@@ -1,6 +1,7 @@
-/// The reader test (AD-6): only <class>OcuRush.Content.Loader</class> reads content files. It scans the compiled
-/// members of the OcuRush classes, with the comments removed: the methods (ObjectScript or Python), the class
-/// queries, triggers and compute code, and the default of each class parameter. It looks for four tokens: a call of
+/// The reader test (AD-6): only <class>OcuRush.Content.Loader</class> reads content files. It scans each OcuRush
+/// class's own members as its class definition holds them, with the comments removed: the methods (ObjectScript or
+/// Python), the class queries, triggers and compute code, and the default of each of its own class parameters.
+/// Inherited and generated members are not read. It looks for four tokens: a call of
 /// the file reader of the JSON classes, the literal file name of a season, the literal file name of the art id list,
 /// and a Python call that loads a JSON file. It reuses the scan helpers of <class>OcuRush.Test.Boundary</class>
 /// (class names, comment removal, text, the members other than methods) and does not copy them. XData blocks are not

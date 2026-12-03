@@ -1,12 +1,14 @@
 /// Pins the content loader (AD-6): the fixture season is accepted with its shape, a season with one of each fault
 /// is refused with exactly those faults, each with its file and JSON path, and a season that does not exist is one
 /// fault. The faulty season is the XData block <b>Faulty</b>: <b>files</b> maps a path relative to the content
-/// folder to the file's content (a string is written as it is, so a file can be invalid JSON; any other value is
-/// written as JSON), and <b>faults</b> lists the <b>file</b> and <b>path</b> of every planted fault. The season also
-/// holds near misses that must not fault: an object marked literal with a digit in its text, digits in JSON numbers
-/// and valid slots. The XData block <b>Shape</b> lists cases (<b>season</b>, <b>files</b>, <b>faults</b>) for the
-/// shape, id, date, vocabulary and folder checks, and <b>Windows</b> lists seasons whose scenes carry day
-/// conditions. Tests build their scratch folders with <method>NewDir</method>, which removes them afterwards.
+/// folder to the file's content (a string is written as it is, so a file can be invalid JSON; <b>null</b> writes no
+/// file; any other value is written as JSON), and <b>faults</b> lists the <b>file</b> and <b>path</b> of every
+/// planted fault. The season also holds near misses that must not fault: an object marked literal with a digit in
+/// its text, digits in JSON numbers and valid slots. The XData block <b>Shape</b> lists cases (<b>season</b>,
+/// <b>files</b>, <b>faults</b>) for the shape, id, date, vocabulary, art list and folder checks, with the files a
+/// season folder may also hold (the play-through report, a name that starts with a dot) as near misses, and <b>Windows</b> lists seasons whose scenes carry day
+/// conditions, and <b>Entries</b> is a season whose <b>when</b> list holds entries that are not objects. Tests build
+/// their scratch folders with <method>NewDir</method>, which removes them afterwards.
 Class OcuRush.Test.ContentLoader Extends OcuRush.Test.ScratchCase
 {
 
@@ -21,12 +23,12 @@ XData Faulty [ MimeType = application/json ]
           "dayZero": "2026-12-11",
           "days": [
             {"date": "2026-12-14", "label": "Monday 14"},
-            {"date": "2026-12-16", "label": "Wednesday"},
+            {"date": "2026-12-16", "label": "Wednesday {date}"},
             {"date": "2026-12-15", "label": "Tuesday"}
           ],
           "design": {"seed": 1, "idPrefix": "BD"},
           "rules": {"maxScenesPerDay": 1},
-          "scenes": ["supplier-late", "expiry-first", "expiry-second", "expiry-missing", "broken", ""]
+          "scenes": ["supplier-late", "expiry-first", "broken", "expiry-second", "expiry-missing", ""]
         },
         "bad/scenes/supplier-late.json": {
           "id": "supplier-late",
@@ -63,9 +65,9 @@ XData Faulty [ MimeType = application/json ]
           "on": {"kind": "expiry", "when": [{"condition": "units-at-least", "value": 100}]},
           "art": "no-such-art",
           "mood": "tense",
-          "situation": "Stock is ageing in {item}.",
+          "situation": "Stock is aging in {item}.",
           "stakes": "It costs {value}.",
-          "recommendation": "Act soon.",
+          "recommendation": "Act soon}.",
           "options": [
             {"id": "second-a", "label": "Pay 100 now", "outcome": "The bill of 100 is paid.", "literal": true}
           ]
@@ -77,9 +79,10 @@ XData Faulty [ MimeType = application/json ]
       "faults": [
         {"file": "bad/season.json", "path": "$.title"},
         {"file": "bad/season.json", "path": "$.days[0].label"},
+        {"file": "bad/season.json", "path": "$.days[1].label"},
         {"file": "bad/season.json", "path": "$.days[2].date"},
         {"file": "bad/season.json", "path": "$.rules.maxScenesPerDay"},
-        {"file": "bad/season.json", "path": "$.scenes[3]"},
+        {"file": "bad/season.json", "path": "$.scenes[4]"},
         {"file": "bad/season.json", "path": "$.scenes[5]"},
         {"file": "bad/season.json", "path": "$.scenes"},
         {"file": "bad/scenes/stray.json", "path": "$"},
@@ -97,6 +100,7 @@ XData Faulty [ MimeType = application/json ]
         {"file": "bad/scenes/expiry-first.json", "path": "$.options[1].effects[0].share"},
         {"file": "bad/scenes/expiry-first.json", "path": "$.options[2].id"},
         {"file": "bad/scenes/expiry-second.json", "path": "$.art"},
+        {"file": "bad/scenes/expiry-second.json", "path": "$.recommendation"},
         {"file": "bad/scenes/expiry-second.json", "path": "$.options"}
       ]
     }
@@ -116,9 +120,15 @@ XData Shape [ MimeType = application/json ]
               "days": [{"date": "2026-12-14", "label": "Monday"}],
               "design": {"seed": -1, "idPrefix": "SH"},
               "rules": {"maxScenesPerDay": 3},
-              "scenes": ["sc-one", "sc-two", "sc-three", "sc-four", "sc-one"]
+              "scenes": ["sc-one", "sc-two", "sc-three", "sc-four", "sc-one", "Sc_Upper"]
             },
             "shape/notes.txt": "A stray file.",
+            "shape/playthrough.json": {},
+            "shape/.keep": "",
+            "shape/scenes/notes.txt": "A stray note.",
+            "shape/scenes/old/sc-old.json": {},
+            "shape/scenes/Sc_Upper.json": {"id": "Sc_Upper"},
+            "shape/scenes/sc-four.JSON": {"id": "sc-four"},
             "shape/scenes/sc-one.json": {
               "id": "sc-one",
               "on": {"kind": "expiry"},
@@ -128,7 +138,7 @@ XData Shape [ MimeType = application/json ]
               "stakes": 5,
               "options": [
                 {"id": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde", "label": "Write it off", "outcome": "It is removed.",
-                 "effects": [{"verb": "write-off-lot", "share": 50, "price": 50}]},
+                 "effects": [{"verb": "write-off-lot", "share": 50.5, "price": 50}]},
                 {"id": "sc-one-b", "label": "Sell it", "outcome": null,
                  "effects": [{"verb": "sell-lot", "share": 101, "price": 0}]}
               ]
@@ -145,7 +155,7 @@ XData Shape [ MimeType = application/json ]
                 {"id": "sc-two-a", "label": "One", "outcome": "Done."},
                 {"id": "sc-two-b", "label": "Two", "outcome": "Done."},
                 {"id": "sc-two-c", "label": "Three", "outcome": "Done."},
-                {"id": "sc-two-d", "label": "Four", "outcome": "Done."}
+                {"id": "Sc_Two_D", "label": "Four", "outcome": "Done."}
               ]
             },
             "shape/scenes/sc-three.json": {
@@ -167,10 +177,10 @@ XData Shape [ MimeType = application/json ]
               "art": "late-truck-bay",
               "mood": "calm",
               "situation": "A truck is late on {date}.",
-              "stakes": "It matters.",
+              "stakes": "",
               "recommendation": "Decide.",
               "options": [
-                {"id": "sc-four-a", "label": "Wait", "outcome": "Done."},
+                {"id": "sc-three-a", "label": "Wait", "outcome": "Done."},
                 {"id": "sc-four-b", "label": "Reroute", "outcome": "Done."}
               ]
             }
@@ -180,11 +190,16 @@ XData Shape [ MimeType = application/json ]
             {"file": "shape/season.json", "path": "$.dayZero"},
             {"file": "shape/season.json", "path": "$.design.seed"},
             {"file": "shape/season.json", "path": "$.scenes[4]"},
+            {"file": "shape/season.json", "path": "$.scenes[5]"},
             {"file": "shape/notes.txt", "path": "$"},
+            {"file": "shape/scenes/notes.txt", "path": "$"},
+            {"file": "shape/scenes/old", "path": "$"},
+            {"file": "shape/scenes/sc-four.JSON", "path": "$"},
             {"file": "shape/scenes/sc-one.json", "path": "$.recommendation"},
             {"file": "shape/scenes/sc-one.json", "path": "$.stakes"},
             {"file": "shape/scenes/sc-one.json", "path": "$.mood"},
             {"file": "shape/scenes/sc-one.json", "path": "$.options[0].id"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[0].effects[0].share"},
             {"file": "shape/scenes/sc-one.json", "path": "$.options[0].effects[0].price"},
             {"file": "shape/scenes/sc-one.json", "path": "$.options[1].outcome"},
             {"file": "shape/scenes/sc-one.json", "path": "$.options[1].effects[0].share"},
@@ -192,7 +207,10 @@ XData Shape [ MimeType = application/json ]
             {"file": "shape/scenes/sc-two.json", "path": "$.id"},
             {"file": "shape/scenes/sc-two.json", "path": "$.on.kind"},
             {"file": "shape/scenes/sc-two.json", "path": "$.options"},
-            {"file": "shape/scenes/sc-three.json", "path": "$.on.when[0].condition"}
+            {"file": "shape/scenes/sc-two.json", "path": "$.options[3].id"},
+            {"file": "shape/scenes/sc-three.json", "path": "$.on.when[0].condition"},
+            {"file": "shape/scenes/sc-four.json", "path": "$.stakes"},
+            {"file": "shape/scenes/sc-four.json", "path": "$.options[0].id"}
           ]
         },
         {
@@ -217,12 +235,36 @@ XData Shape [ MimeType = application/json ]
           "faults": [{"file": "no-days/season.json", "path": "$.days"}]
         },
         {
+          "season": "dates",
+          "files": {
+            "dates/season.json": {"id": "dates", "title": "A date test", "dayZero": "2026-12-14", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-13-01", "label": "Tuesday"}], "design": {"seed": 1, "idPrefix": "DT"}, "rules": {"maxScenesPerDay": 1}, "scenes": ["as-list"]},
+            "dates/scenes/as-list.json": ["as-list"]
+          },
+          "faults": [{"file": "dates/season.json", "path": "$.days[0].date"}, {"file": "dates/season.json", "path": "$.days[1].date"}, {"file": "dates/scenes/as-list.json", "path": "$"}]
+        },
+        {
           "season": "art",
           "files": {
             "art-ids.json": ["late-truck-bay", "late-truck-bay", "Not Kebab"],
             "art/season.json": {"id": "art", "title": "An art list test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "AR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
           },
           "faults": [{"file": "art-ids.json", "path": "$[1]"}, {"file": "art-ids.json", "path": "$[2]"}]
+        },
+        {
+          "season": "art-object",
+          "files": {
+            "art-ids.json": {"ids": ["late-truck-bay"]},
+            "art-object/season.json": {"id": "art-object", "title": "An art list test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "AR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "art-ids.json", "path": "$"}]
+        },
+        {
+          "season": "art-missing",
+          "files": {
+            "art-ids.json": null,
+            "art-missing/season.json": {"id": "art-missing", "title": "An art list test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "AR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "art-ids.json", "path": "$"}]
         }
       ]
     }
@@ -264,6 +306,56 @@ XData Windows [ MimeType = application/json ]
     }
 }
 
+XData Entries [ MimeType = application/json ]
+{
+    {
+      "season": "entries",
+      "files": {
+        "entries/season.json": {
+          "id": "entries",
+          "title": "A season with odd condition entries",
+          "dayZero": "2026-12-11",
+          "days": [{"date": "2026-12-14", "label": "Monday"}],
+          "design": {"seed": 1, "idPrefix": "EN"},
+          "rules": {"maxScenesPerDay": 1},
+          "scenes": ["sup-odd", "sup-all"]
+        },
+        "entries/scenes/sup-odd.json": {
+          "id": "sup-odd",
+          "on": {"kind": "supplier", "when": ["units-at-least", ["units-at-least"], 7, null]},
+          "art": "late-truck-bay",
+          "mood": "calm",
+          "situation": "A truck is late on {date}.",
+          "stakes": "It matters.",
+          "recommendation": "Decide.",
+          "options": [
+            {"id": "sup-odd-a", "label": "Wait", "outcome": "Done."},
+            {"id": "sup-odd-b", "label": "Reroute", "outcome": "Done."}
+          ]
+        },
+        "entries/scenes/sup-all.json": {
+          "id": "sup-all",
+          "on": {"kind": "supplier"},
+          "art": "late-truck-bay",
+          "mood": "calm",
+          "situation": "A truck is late on {date}.",
+          "stakes": "It matters.",
+          "recommendation": "Decide.",
+          "options": [
+            {"id": "sup-all-a", "label": "Wait", "outcome": "Done."},
+            {"id": "sup-all-b", "label": "Reroute", "outcome": "Done."}
+          ]
+        }
+      },
+      "faults": [
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[0]"},
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[1]"},
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[2]"},
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[3]"}
+      ]
+    }
+}
+
 /// The XData block <var>name</var> as a dynamic object.
 ClassMethod Block(name As %String) As %DynamicObject
 {
@@ -292,12 +384,12 @@ ClassMethod WindowFiles(case As %DynamicObject) As %DynamicObject
     Return tFiles
 }
 
-/// Writes <var>files</var> under a new scratch folder (with a valid <b>art-ids.json</b> when it has none) and loads
-/// the season <var>seasonId</var> from it.
+/// Writes <var>files</var> under a new scratch folder (with a valid <b>art-ids.json</b> when it does not name one) and
+/// loads the season <var>seasonId</var> from it.
 Method LoadFiles(files As %DynamicObject, seasonId As %String, Output season, Output faults As %DynamicArray) As %Status
 {
     Set tArtFile = ##class(OcuRush.Content.Loader).#ARTFILE
-    If 'files.%IsDefined(tArtFile) Do files.%Set(tArtFile, ["late-truck-bay", "short-dated-shelf"])
+    If files.%GetTypeOf(tArtFile) = "unassigned" Do files.%Set(tArtFile, ["late-truck-bay", "short-dated-shelf"])
     Set tDir = ..NewDir()
     Do ..WriteFiles(tDir, files)
     Return ##class(OcuRush.Content.Loader).Load(tDir, seasonId, .season, .faults)
@@ -333,11 +425,12 @@ Method AssertFaults(faults As %DynamicArray, want As %DynamicArray, label As %St
 }
 
 /// Writes each entry of <var>files</var> (a path relative to <var>dir</var> mapped to its content) under
-/// <var>dir</var>: a string as it is, any other value as JSON.
+/// <var>dir</var>: a string as it is, an object or an array as JSON; a <b>null</b> entry writes no file.
 Method WriteFiles(dir As %String, files As %DynamicObject)
 {
     Set tIter = files.%GetIterator()
     While tIter.%GetNext(.tRel, .tContent, .tType) {
+        If tType = "null" Continue
         Set tName = ##class(%File).NormalizeFilename(tRel, dir)
         Do ##class(%File).CreateDirectoryChain(##class(%File).GetDirectory(tName))
         Set tStream = ##class(%Stream.FileCharacter).%New()
@@ -426,6 +519,47 @@ Method TestDayWindowsDecideTheLimits()
         Set tWant = tCase.faults.%Get(0)
         Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ tWant.text), tCase.name _ ": the message names the day: " _ tFaults.%ToJSON())
     }
+}
+
+/// A <b>when</b> entry that is not an object (a string, an array whose first element names a condition, a number,
+/// null) is one shape fault at its index, and the semantic checks skip it: the condition, day-window and catch-all
+/// checks must not throw on it, and add no fault of their own. The scene <b>sup-all</b> is the catch-all, so the
+/// season has no other fault.
+Method TestNonObjectConditionsAreSkippedByTheSemanticChecks()
+{
+    Set tCase = ..Block("Entries")
+    Set tSC = ..LoadFiles(tCase.files, tCase.season, .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "the season is refused")
+    Do $$$AssertNotTrue($IsObject(tSeason), "nothing is accepted")
+    Do ..AssertFaults(tFaults, tCase.faults, "")
+    Do $$$AssertNotTrue(tFaults.%ToJSON() [ "ObjectScript error", "no unexpected error was caught: " _ tFaults.%ToJSON())
+}
+
+/// An unexpected error inside the walk never leaves <method>Load</method> as a thrown error and never as a partial
+/// season: it is one fault at the season file, path <b>$</b>, with the error text without its <b>ERROR #n:</b>
+/// prefix, and the status is an error with no season. The error is planted: <class>OcuRush.Test.FailingLoader</class>
+/// is a loader whose day checks fail with a division by zero, and the season is otherwise valid.
+Method TestAnUnexpectedErrorBecomesAFaultNeverAThrow()
+{
+    Set tDir = ..NewDir(), tThrown = ""
+    Set tFiles = {"boom/season.json": {"id": "boom", "title": "A season that breaks the loader", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "BM"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}}
+    Do tFiles.%Set(##class(OcuRush.Content.Loader).#ARTFILE, ["late-truck-bay"])
+    Do ..WriteFiles(tDir, tFiles)
+    Try {
+        Set tSC = ##class(OcuRush.Test.FailingLoader).Load(tDir, "boom", .tSeason, .tFaults)
+    } Catch tEx {
+        Set tThrown = tEx.DisplayString()
+    }
+    Do $$$AssertEquals(tThrown, "", "Load threw nothing")
+    If tThrown '= "" Return
+    Do $$$AssertStatusNotOK(tSC, "the season is refused")
+    Do $$$AssertNotTrue($IsObject(tSeason), "no partial season is returned")
+    Do $$$AssertEquals(tFaults.%Size(), 1, "one fault: " _ tFaults.%ToJSON())
+    If 'tFaults.%Size() Return
+    Set tFault = tFaults.%Get(0)
+    Do $$$AssertEquals(tFault.file _ " " _ tFault.path, "boom/season.json $", "at the season file, path $")
+    Do $$$AssertTrue(tFault.message [ "<DIVIDE>", "the fault carries the error: " _ tFault.message)
+    Do $$$AssertNotTrue(tFault.message [ "ERROR #", "the error prefix is stripped: " _ tFault.message)
 }
 
 /// The Missing season row: an id with no folder, a folder with no season file, and an id that is not kebab-case

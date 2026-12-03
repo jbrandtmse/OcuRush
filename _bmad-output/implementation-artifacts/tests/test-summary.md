@@ -1,16 +1,15 @@
-# Test Automation Summary: Story 2.0
+# Test Automation Summary: Story 2.1
 
 ## Generated Tests
 
-### Unit tests (%UnitTest, `OcuRush.Test.ProductMemberMap`)
-- [x] `TestEveryMovedMemberLivesInItsConcernClass` - each of the 45 moved methods and 12 moved parameters is defined by the concern class the Code Map names (AC 1)
-- [x] `TestTheConcernClassesExtendTheClassesTheCodeMapNames` - five concern classes extend `Gateway`, `ServiceUser` extends `Security` (AC 1)
+### Unit tests (%UnitTest, `OcuRush.Test.ContentLoader`)
+- [x] `TestAnUnexpectedErrorBecomesAFaultNeverAThrow` - a scene id of 40000 characters makes the walk throw `<SUBSCRIPT>`; `Load` returns an error status, no season object, and one fault at the season file, path `$`, without the `ERROR #n:` prefix (review patch P3)
+- [x] `TestNonObjectConditionsAreSkippedByTheSemanticChecks` - `on.when` entries that are a string, an array, a number and null are one shape fault each and add nothing from the day-window and catch-all checks (review patch P4)
 
 ## Coverage
-- AC 1: pinned by `Test.Gateway:TestTheGatewayKeepsOnlyItsOwnMembers` (the gateway's 13 and 9, no name twice) and now by `ProductMemberMap` (where each moved member went). Mutations: two, both red then reverted.
-- AC 2, AC 3, AC 5: already pinned with mutation lines by the implement stage (Boundary fixtures, doubles and callers, subclass credential read).
-- AC 4: a before/after comparison of install output and call-log rows; no standing test can hold it, and the implement stage recorded the diffs.
-- The spec has no I/O and edge-case matrix section.
+- AC 1, AC 2, AC 3, AC 4 and the five matrix rows were already pinned (`ContentLoader`, `ContentVocabulary`, `ContentReaders`) with mutation lines in the spec's `## Verification`.
+- P3 and P4 had no pinning test; both now have one. Mutations: two, each red then reverted (`Try`/`Catch` removed; `DayBound` object guards removed). One equivalent mutant is recorded in the spec.
+- Not added: the `playthrough.json` and dot-name exemptions, a non-JSON file in `scenes/`, a missing or non-array `art-ids.json`, and season-wide option id uniqueness across scenes have no planted case. They are not matrix rows or ACs.
 
 ## Run
-- `OcuRush.Test.ProductMemberMap` 2 of 2 on `ocr-2-0-qa-dev` (removed afterwards).
+- `OcuRush.Test.ContentLoader` 7 of 7 on `ocr-2-1-qa` (removed afterwards); the gate `unit` run follows.

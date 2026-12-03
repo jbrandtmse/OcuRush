@@ -7,7 +7,9 @@ Class OcuRush.Content.Vocabulary Extends %RegisteredObject
 {
 
 /// The vocabulary as a dynamic object: <b>kinds</b>, <b>moods</b>, <b>conditions</b> (name to
-/// <b>kinds</b> and, for a day condition, <b>day</b> as <b>from</b> or <b>to</b>), <b>slots</b> (kind to slot
+/// <b>kinds</b> and, for a day condition, <b>day</b> as <b>from</b> or <b>to</b>: the condition holds on the game
+/// days from its value on, or up to its value, both included, where game day 1 is the first day after day 0),
+/// <b>slots</b> (kind to slot
 /// names, <b>*</b> for every kind), <b>verbs</b> (name to <b>kinds</b> and <b>params</b>, parameter name to
 /// type) and <b>paramTypes</b> (type to <b>min</b> and <b>max</b>).
 ClassMethod Get() As %DynamicObject

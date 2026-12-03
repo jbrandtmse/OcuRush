@@ -271,3 +271,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: retro epic 1 action item 8
 - 2026-12-03T20:53:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=from epic-1-retro-item-8
+
+### DW-47: Loader.Load can still throw: %New parses the vocabulary before the Try, and a season id or content string past the 32 KB subscript limit makes Fault throw again inside the Catch
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Fault keys i%Seen by file, path and message, and tSeen/tListed/OptionIds use ids as subscripts; P3's Catch calls Fault again. A long content string aborts the walk as one fault at the season file
+- 2026-12-03T23:53:46Z status=wontfix-theoretical owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=real when a caller passes a season id, or a content file holds a key or value, over 32 KB, or the vocabulary XData fails to parse
+
+### DW-48: No test checks that the vocabulary XData is consistent with itself (condition and verb kinds, day from/to, verb params, slot keys, param type min and max)
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: ContentVocabulary pins verbs against classes, params against Effect and the kind list only; a day value typo makes OnlyDayConditions and DayAllowed disagree silently; a verb with no params gives INVALID OREF
+- 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=an Epic 3 vocabulary edit adds a condition, verb or slot key whose kinds, day or params entry a loader check misreads
+
+### DW-49: The loader's shape walk knows only %Integer, %Boolean, %String, schema-class properties and list collections; another type (e.g. %Numeric for a rate) is checked as a string
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: WalkValue's Else branch treats every other datatype as a string and WalkField walks an array collection as one value; today's nine schema classes use none, so a valid file of a new type is refused loudly, never accepted wrongly
+- 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=a schema property of another type or an array collection is added and the fixture test shows 'The value must be a string.'
+
+### DW-50: Fixture text '{daysLeft} days left' in expiry-short-dated reads '1 days left' when the slot is 1
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: expiry-short-dated is the expiry catch-all, so any lot can reach it; changing the string is public text beyond ruling U-16 (veto window); the other fixture strings claim only what each effect does
+- 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=a fixture-3day scene view (2.5) or play-through report (2.7) shows daysLeft 1
