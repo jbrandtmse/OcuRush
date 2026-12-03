@@ -245,6 +245,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: measured planning 1.6 on ocr-1-6-probe: KPI defs 200, kpi values 3, kpiissues 500 with and without uid listing; not diagnosed (roles, custom-object KPI defect, other)
 - 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
+- 2026-12-03T23:59:48Z note=owner_U-12:2.4_diagnoses_first;fix_within_REST_if_possible(e.g._service-user_role);else_AD-1_letter_(j)_in-process_KpiIssueUtil.updateIssuesForKpi_one_lettered_method;OcuRushPlayer_gains_nothing;product_defect=minimal_reproduction_for_the_Contest_Planner
 
 ### DW-42: Gateway.BuildOwnCube trusts the cube event row; %BuildCube can skip source rows with fact errors (its pBuildStatistics errors count) and still write an OK build row
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story

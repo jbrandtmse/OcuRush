@@ -45,3 +45,5 @@
 2026-12-03T23:59:31Z	Story 2.1	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_124_of_124_in_cr;reverse_ContentReaders,ContentVocabulary,ContentLoader,Boundary
 2026-12-03T23:59:34Z	Story 2.1	committed	sha=bdd1b04 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none
 2026-12-03T23:59:34Z	Story 2.1	story_cycle	plan_to_commit_min=96 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T23:59:47Z	Epic 2	owner_decision	id=U-12 at=2026-12-03T22:47:58Z#35 via=inbox by=owner relay=Contest_Planner
+2026-12-03T23:59:48Z	Epic 2	spine_updated	ad=AD-1 reason=owner_decision_U-12 by=lead story=2-4-an-advance-raises-the-day-s-issue lint=ok
