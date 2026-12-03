@@ -59,6 +59,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-15 step 2 vs epics
 - 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=add the BI-enable step to the installer in 1.4
+- 2026-12-03T13:18:56Z status=resolved-by:1-4-ocurush-s-product-objects-and-a-health-page by=adjudication note=StepEnableBI turns BI on for /csp/sc; TestProductBIIsOn + BI drift test; AC1 mutation red without it
 
 ### DW-12: Spine Deferred still lists which kit rows the generator keeps although AD-4 adopted keeps every kit row; spike sizing of a full replacement dataset (about 120 lots) conflicts with day 0 equalling the kit
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -146,6 +147,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: TestPartialStateInsideATransaction deletes and counts SC_Data.Carrier rows (rolled back) to make a partial state; 1.3's letter test checks product calls outside the gateway
 - 2026-12-03T11:22:58Z status=routed owner=1-3-the-product-gateway-and-the-service-user by=cr note=1.3's letter test sets its scope for OcuRush.Test.*; an AD-1 test exemption is a Rule 20 spine call
+- 2026-12-03T13:16:35Z occurrence=1-4-ocurush-s-product-objects-and-a-health-page
 
 ### DW-27: README port override fails for sudo users: sudo drops OCURUSH_WEB_PORT set before it, so Compose falls back to 52773
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
@@ -167,3 +169,15 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: implement self-review; only the create and unchanged paths are tested
 - 2026-12-03T12:40:39Z status=open owner=1-4-ocurush-s-product-objects-and-a-health-page by=harvest note=close at 1.4 review or adjudication
+- 2026-12-03T13:18:56Z status=resolved-by:1-4-ocurush-s-product-objects-and-a-health-page by=adjudication note=drift tests in OcuRush.Test.WebApps cover role, granted roles, five app properties, Enabled, BI flag; mutations red on ocr-1-4-cr
+
+### DW-31: Test.Production:TestDriftedSettingIsCorrected restores the interval milliseconds after the drifted Queue Issue Analysis job starts; UpdateProduction can then fail to stop that job within 30 s
+- source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: On the long-lived review stack ocr-1-4-cr the test failed 5 of 9 runs with ErrJobNotStopped (a stop requested 4 ms after the job started never completed, also with a 2 s drift); it passed in every fresh-stack gate run seen (implement, QA, review: 4)
+- 2026-12-03T13:16:35Z status=escalated owner=burndown by=cr note=flaky gate risk; no documented readiness signal for a just-started host; reopen probe: unit run red on ErrJobNotStopped
+- 2026-12-03T13:16:43Z status=escalated owner=burndown by=cr note=correction to evidence: 4 of 7 review-stack runs failed (3 of 4 with the 30 s drift, 1 of 3 with 2 s)
+
+### DW-32: Api.Page takes the content type from %CSP.StreamServer.FileClassify, which answers application/octet-stream for mjs, json, woff2, webp and map, and text/text for txt
+- source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Measured on a throwaway stack: js, css, svg, png, ico and html classify correctly; the listed extensions do not. web/ holds only index.html today
+- 2026-12-03T13:16:35Z status=by-design owner=1-4-ocurush-s-product-objects-and-a-health-page by=cr note=spec says the type comes from FileClassify; reopen_if a story (4.1) serves a web/ file with one of these extensions

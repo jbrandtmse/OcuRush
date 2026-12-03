@@ -127,7 +127,9 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
 /// is not edited. <var>changes</var> returns a dynamic array of plain-words entries, one per item
 /// added ("added OcuRush Workflow") or setting changed ("Queue Issue Analysis Adapter CallInterval
 /// 30 -> 1"), empty when nothing changed. Saves, and updates the production when it is running,
-/// only when something changed. Output of the product's calls is captured and discarded.
+/// only when something changed. Output of the product's calls is captured and discarded. A compile of
+/// the production class reloads its configuration from the class and drops these changes; calling
+/// this again puts them back.
 ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %DynamicArray) As %Status
 {
     Set changes = []
@@ -298,6 +300,14 @@ ClassMethod EnableProductBI(Output changed As %Boolean) As %Status
     Return tSC
 }
 
+/// 1 when a role with the resources <var>resources</var> and the granted roles <var>grantedRoles</var>
+/// (as <class>Security.Roles</class> <b>Get</b> spells them) is not what <parameter>PLAYERROLE</parameter>
+/// must be: exactly <parameter>PLAYERRESOURCES</parameter> and no granted role. Makes no product call.
+ClassMethod PlayerRoleDiffers(resources As %String, grantedRoles As %String) As %Boolean
+{
+    Return (resources '= ..#PLAYERRESOURCES) || (grantedRoles '= "")
+}
+
 /// Exception (i), security setup: makes the role <parameter>PLAYERROLE</parameter> exist, holding exactly
 /// the resources <parameter>PLAYERRESOURCES</parameter> and no granted role. <var>changed</var> is 1 when it
 /// was created or corrected. Switches to %SYS and back.
@@ -312,7 +322,7 @@ ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
             If $$$ISOK(tSC) Set changed = 1
         } Else {
             Set tSC = ##class(Security.Roles).Get(..#PLAYERROLE, .tProps)
-            If $$$ISOK(tSC), ($Get(tProps("Resources")) '= ..#PLAYERRESOURCES) || ($Get(tProps("GrantedRoles")) '= "") {
+            If $$$ISOK(tSC), ..PlayerRoleDiffers($Get(tProps("Resources")), $Get(tProps("GrantedRoles"))) {
                 Set tNewProps("Resources") = ..#PLAYERRESOURCES
                 Set tNewProps("GrantedRoles") = ""
                 Set tSC = ##class(Security.Roles).Modify(..#PLAYERROLE, .tNewProps)
@@ -410,6 +420,70 @@ ClassMethod RoleResources(name As %String) As %String
     }
     Set $NAMESPACE = tNs
     Return tResult
+}
+
+/// Exception (i), security setup, <b>test support</b>: puts one fixed wrong value on the OcuRush web
+/// application <var>name</var> (<b>/ocurush</b> or <b>/ocurush/api</b>, nothing else), so that a test can show
+/// <method>EnsureWebApplication</method> repairs the drift. <var>property</var> is one of AutheEnabled,
+/// MatchRoles, Resource, Enabled and DispatchClass; the value is set here, never by the caller, and
+/// grants no more than the install does: password sign-in only (32), no application role, the
+/// resource %Development, the application turned off, or the other OcuRush dispatch class. Never part
+/// of an install. Switches to %SYS and back.
+ClassMethod DriftWebApplication(name As %String, property As %String) As %Status
+{
+    If '$ListFind($ListBuild("/ocurush", "/ocurush/api"), name) {
+        Return $$$ERROR($$$GeneralError, "Only an OcuRush web application may be drifted, not " _ name _ ".")
+    }
+    Set tNarrow("AutheEnabled") = 32, tNarrow("MatchRoles") = "", tNarrow("Resource") = "%Development", tNarrow("Enabled") = 0
+    Set tNarrow("DispatchClass") = $Select(name = "/ocurush": "OcuRush.Api.Game", 1: "OcuRush.Api.Page")
+    If (property = "") || '$Data(tNarrow(property), tValue) {
+        Return $$$ERROR($$$GeneralError, "The property " _ property _ " may not be drifted.")
+    }
+    Set tProps(property) = tValue
+    Return ..ModifyInSys("application", name, .tProps)
+}
+
+/// Exception (i), security setup, <b>test support</b>: takes every resource from the role
+/// <parameter>PLAYERROLE</parameter>, so that a test can show <method>EnsurePlayerRole</method> repairs
+/// the drift; the drifted role grants less than the install's. Never part of an install. Switches to
+/// %SYS and back.
+ClassMethod DriftPlayerRole() As %Status
+{
+    Set tProps("Resources") = ""
+    Return ..ModifyInSys("role", ..#PLAYERROLE, .tProps)
+}
+
+/// Exception (i), security setup, <b>test support</b>: turns IRIS BI off for
+/// <parameter>BIAPP</parameter> (the value the product ships), so that a test can show
+/// <method>EnableProductBI</method> turns it on again. Never part of an install. Switches to %SYS
+/// and back.
+ClassMethod DriftProductBI() As %Status
+{
+    Set tProps("DeepSeeEnabled") = 0
+    Return ..ModifyInSys("application", ..#BIAPP, .tProps)
+}
+
+/// Exception (i), security setup: applies the properties <var>props</var> to the web application
+/// (<var>kind</var> "application") or the role (<var>kind</var> "role") <var>name</var> with
+/// <class>Security.Applications</class> or <class>Security.Roles</class> <b>Modify</b> in %SYS, and
+/// returns to the caller's namespace on every path.
+ClassMethod ModifyInSys(kind As %String, name As %String, ByRef props) As %Status [ Private ]
+{
+    Set tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If kind = "role" {
+            Set tSC = ##class(Security.Roles).Modify(name, .props)
+        } Else {
+            Set tSC = ##class(Security.Applications).Modify(name, .props)
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
 }
 
 /// Sends the current device's output to a temporary file; returns what

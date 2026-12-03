@@ -110,6 +110,43 @@ This contract covers the side of Story 1.4 that does not need Story 1.3. The cus
 - Given the installed stack, when `Run` runs again, then it succeeds, every step reports `unchanged`, and the row counts are unchanged.
 - Given a fresh image, when the unauthenticated applications are tried without changing any shipped account, then the result is recorded in this spec and in the spine (AD-13, Rule 20), and `lint_spine.py` reports `"ok": true`.
 
+### Review Findings
+
+Code review 2026-12-03 (first review; tier full-opus: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor). 44 raw rows grouped into 30 entries: 9 patch (all applied), 2 defer, 19 rejected. After the patches: `ci/gate.sh` shell PASS, unit PASS (46 of 46 declared), install PASS (elapsed 28 s); `lint_spine.py` `"ok": true`.
+
+- [x] [Review][Patch] (medium) Test-support drift methods could widen the setup: `DriftWebApplication` wrote any caller value (for example `MatchRoles` `:%All`) on any application whose name starts with `/ocurush`, and `DriftPlayerRole` set `%DB_SC:RW`, the value Epic 2 plans for the role [src/OcuRush/Product/Gateway.cls `DriftWebApplication`, `DriftPlayerRole`, `DriftProductBI`] — now exact names, no caller value, each drift grants no more than the install's (role without resources; password only, no application role, a resource requirement, the application off, or the other dispatch class), one `ModifyInSys` helper (Rule 2), and the test pins every drifted value. AD-1: the methods keep letter (i), as the spec's test-only reads and AD-15's restart test do under (h)/(i); the reading is recorded as an occurrence on DW-26 (1.3's ruling).
+- [x] [Review][Patch] (medium) DW-30 left two repairs unpinned: a granted role on `OcuRushPlayer` and a disabled application [src/OcuRush/Product/Gateway.cls `EnsurePlayerRole`; src/OcuRush/Test/WebApps.cls] — `PlayerRoleDiffers` (no product call) holds the role check and is tested on values, so no role is widened; `Enabled` is a drift case and `CheckApplication` asserts it.
+- [x] [Review][Patch] (medium) `OnAfterOneTest` repairs the setup after every test, so `TestProductBIIsOn`, `TestPageApplication`, `TestApiApplication` and the role test read the harness's repair, not the install, and AC 1's mutation no longer turned them red [src/OcuRush/Test/WebApps.cls] — `OnBeforeAllTests` keeps the installed setup in `Installed`; those tests read it; AC 1's mutation re-run on a fresh stack is red.
+- [x] [Review][Patch] (medium) `ScratchCase.CallText` was a near-copy of `Kit.CallCaptured`, which the spec said to reuse (Rule 2) [src/OcuRush/Test/ScratchCase.cls `CallText`, src/OcuRush/Test/Kit.cls `CallCaptured`] — `CallCaptured` now calls `CallText` and returns the length.
+- [x] [Review][Patch] (low) QA's DW-30 mutations were observed on the dev slot (AD-12: never gate evidence) [spec ## Verification] — all re-demonstrated on the throwaway stack `ocr-1-4-cr` and the lines rewritten. The claim that the slot was left drifted is false: the slot read as installed at the start of this review.
+- [x] [Review][Patch] (low) Both test classes' `OnAfterOneTest` stopped at the first failed repair and skipped the base clean-up [src/OcuRush/Test/WebApps.cls, src/OcuRush/Test/Production.cls] — every repair is tried and the statuses are combined with `$$$ADDSC`.
+- [x] [Review][Patch] (low) `CheckListedConfiguration` required `settings` and `poolSize`, which the gateway treats as optional [src/OcuRush/Test/Production.cls; src/OcuRush/Install/ProductionItems.cls doc] — same defaults as the gateway.
+- [x] [Review][Patch] (low) Step tests passed a literal root and profile (AD-15) [src/OcuRush/Test/WebApps.cls, src/OcuRush/Test/Production.cls] — `Config.Root()` and `Config.Profile()`.
+- [x] [Review][Patch] (low) The spine's resolved persistence item and `EnsureProductionItems`' doc did not say that a compile of the product's production class drops OcuRush's items and settings [ARCHITECTURE-SPINE.md ## Deferred; src/OcuRush/Product/Gateway.cls] — measured on `ocr-1-4-cr` (the compile removed `OcuRush Workflow` and reset `CallInterval` to 30; a second `EnsureProductionItems` put both back); one sentence added to each; no AD text changed; lint ok.
+- [x] [Review][Defer] (medium) `TestDriftedSettingIsCorrected` restores the interval milliseconds after the drifted `Queue Issue Analysis` job starts, and `UpdateProduction` then sometimes cannot stop that job within 30 s [src/OcuRush/Test/Production.cls] — deferred: DW-31 `escalated owner=burndown` (found by this review on the long-lived stack, 4 of 7 runs red; green in every fresh-stack gate run; no documented readiness signal to wait on).
+- [x] [Review][Defer] (low) `FileClassify` answers `application/octet-stream` for `mjs`, `json`, `woff2`, `webp`, `map` [src/OcuRush/Api/Page.cls `Serve`] — deferred: DW-32 `by-design` (the spec names `FileClassify`; reopen when a story serves such a file).
+
+Rejected:
+- (low) Stale DW-30 records (frontmatter `deferred:`, triage row VG6, Auto Run Result "41 of 41", DW-30 `open`, DW-11 `routed`): the fix is an edit of the spec under review or the lead's adjudication; the current counts are above.
+- (low) `ProductionStartedAt` reads Ens's own activity global, not a named API: test-only read on the pinned image; reopen_if the image pin changes.
+- (low) The "Drifted setting" row is not run through `StepProduction`: the step's change-line join is pinned by the install test's first-run line.
+- (low) `POST /ocurush/api/<unknown>` answers 405, not 404: the fix needs routing logic; reopen_if a client or contract test needs 404 there.
+- (low) Only `UnknownUser` is read for "no shipped account changed": nothing in the diff writes `Security.Users`; the matrix names the check.
+- (low) The workflow-role check after the restart passes on the role the install created: matrix-specified; the restart is pinned by `ProductionStartedAt`; reopen_if a story needs the workflow operation running after a restart.
+- (low) No drift test for a setting of OcuRush's own item: the test tried in this review made back-to-back production updates that hit DW-31's race; reopen with DW-31.
+- (low) Route errors are not traced: no route can return an error today; the Output convention sends logging to `Engine.Log` once it exists.
+- (low) `NameSpace` and `/ocurush` are not drifted: the same per-key loop as the five pinned keys.
+- (low) Extension taken from a dotted folder name in `Serve`: `web/` holds only our own files.
+- (low) A 403 from `AccessCheck` has no JSON body: no route uses `AccessCheck`.
+- (low) A save while the production is starting or stopping is not applied to it: no such state at install.
+- (low) A list without `items`, `shipped` or with `"settings": null` fails: a loud failure on malformed committed data.
+- (low) Several resources in `PLAYERRESOURCES` stored in another order would always report changed: theoretical while it holds one resource.
+- (low) `EscalationOnly` on the role is not compared: theoretical.
+- (low) `RestartProduction` leaves the production stopped when the start fails: test-only, and the failure is returned.
+- (low) `StepError` shows only the first error of a multi-error status: the fix adds a loop for no seen case.
+- (false) `TestRestartKeepsConfig` fails on an empty item list: the list holds an item and stories only append.
+- (false) The record of the applied split was removed: the Spec Change Log keeps it.
+
 ## Spec Change Log
 
 - 2026-12-03 (lead, unattended): split applied — Story 1.6 takes the custom objects and cubes; the spine task records the unauthenticated-application result under Open Questions, not in AD-13's Rule text; `OcuRushPlayer` = `%DB_SC:R` kept as a veto ruling.
@@ -215,7 +252,7 @@ Recommended sibling: **"The game's custom objects and their cubes"**, placed rig
   - AC 5: the spine's Open Question restored → the `repo.test.sh` spine check red.
   - Path guard: `FilePath` skips the `..` test → the `Test.WebApps` path cases red.
 - Recorded mutations (Rule 19; each applied, red observed, reverted with the tree byte-identical):
-  - mutation: AC 1 — `StepEnableBI` dropped from `Installer.STEPS` → `ci/unit-test.sh` red: `OcuRush.Test.WebApps:TestProductBIIsOn` ("IRIS BI is on for /csp/sc" failed).
+  - mutation: AC 1 — `StepEnableBI` dropped from `Installer.STEPS` → `ci/unit-test.sh` red (review, fresh stack `ocr-1-4-unit`, 45 passed, 1 failed, 46 declared): `OcuRush.Test.WebApps:TestProductBIIsOn` ("the install turned IRIS BI on for /csp/sc"), which reads the setup `OnBeforeAllTests` keeps in `Installed` before any `OnAfterOneTest` repair.
   - mutation: AC 2 — `EnsureProductionItems` does not call `%Save` → `ci/unit-test.sh` red: `OcuRush.Test.Production` cannot start (`OnBeforeAllTests`: "the production has no item OcuRush Workflow"); 34 of 40 declared tests ran.
   - mutation: AC 3 — `Api.Game.Health` answers `500` → `ci/install-test.sh` red: "GET /ocurush/api/health answered 500; expected 200 with no credentials".
   - mutation: AC 3 — `Api.Game` `UseSession = 1` → `ci/install-test.sh` red: "GET /ocurush/api/health set a cookie".
@@ -226,6 +263,14 @@ Recommended sibling: **"The game's custom objects and their cubes"**, placed rig
   - mutation: AC 3 (page sets no cookie) — `Api.Page` `UseSession = 1` → `ci/install-test.sh` red: "GET /ocurush/ set a cookie".
   - mutation: error convention — `Api.Game.ReportHttpStatusCode` without the 405 case → `ci/install-test.sh` red: "POST /ocurush/api/health answered ... bad-request".
   - mutation: page server guard — `Api.Page.Serve` uses the raw path instead of `FilePath` → `ci/unit-test.sh` red: `OcuRush.Test.WebApps:TestServeAnswers404ForAFileOutsideWeb`.
+  - DW-30 tests, in `src/OcuRush/Test/WebApps.cls` (QA, narrowed in review): `TestEnsurePlayerRoleRepairsDrift`, `TestPlayerRoleDiffersOnResourcesOrGrantedRoles`, `TestEnsureWebApplicationRepairsEachDriftedProperty` (AutheEnabled, MatchRoles, Resource, Enabled, DispatchClass, one at a time, each drifted value asserted), `TestEnableProductBIRepairsDrift`, `TestDriftMethodsRefuseWhatIsNotOurs`. The test-support gateway methods `DriftPlayerRole` (takes every resource from the role), `DriftWebApplication(name, property)` (`/ocurush` or `/ocurush/api` only; a fixed value per property that grants no more than the install's) and `DriftProductBI` (the value the product ships) share `ModifyInSys`; none takes a value from the caller. `ci/unit-test.sh`: 46 declared, 46 passed. Each mutation below was applied to a scratch copy, loaded into the throwaway stack `ocr-1-4-cr` (never the slot), red observed, and the stack put back; the repository tree was not touched.
+  - mutation: DW-30 role — `EnsurePlayerRole` without its `Security.Roles.Modify` call → `OcuRush.Test.WebApps:TestEnsurePlayerRoleRepairsDrift` red ("the role holds exactly %DB_SC:R again").
+  - mutation: DW-30 granted roles — `PlayerRoleDiffers` without its `grantedRoles` clause → `OcuRush.Test.WebApps:TestPlayerRoleDiffersOnResourcesOrGrantedRoles` red ("a granted role is drift").
+  - mutation: DW-30 application — `EnsureWebApplication` without its `Security.Applications.Modify` call → `OcuRush.Test.WebApps:TestEnsureWebApplicationRepairsEachDriftedProperty` red (all five properties).
+  - mutation: DW-30 BI — `EnableProductBI` without its `Modify` call → `OcuRush.Test.WebApps:TestEnableProductBIRepairsDrift` red ("IRIS BI is on for /csp/sc again").
+  - mutation: drift never widens (application) — `DriftWebApplication`'s MatchRoles value `":%Developer"` → `TestEnsureWebApplicationRepairsEachDriftedProperty` red ("MatchRoles was narrowed to '', never widened").
+  - mutation: drift never widens (role) — `DriftPlayerRole` sets `%DB_SC:RW` → `TestEnsurePlayerRoleRepairsDrift` red ("the drift is in place").
+  - mutation: drift guard — `DriftWebApplication` admits DeepSeeEnabled → `TestDriftMethodsRefuseWhatIsNotOurs` red ("a property whose drift would not narrow the application is refused").
 
 **Shared surfaces:** `Installer.STEPS` and the install's progress lines (grepped by `ci/install-test.sh`); the second-run expectations in `ci/install-test.sh`; the declared `Test*` count; the `SC` production's items and `Queue Issue Analysis` settings in every built image (the unit restart test leaves the production running); the instance's application and role lists, and `/csp/sc`'s BI flag; `Engine.Config` (new `VERSION`). Every test added or changed passes on a fresh environment, in either order.
 

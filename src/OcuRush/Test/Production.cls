@@ -24,12 +24,12 @@ Method %OnNew(initvalue As %String = "") As %Status
     Return ##super(initvalue)
 }
 
-/// Puts the listed configuration back, whatever the test did.
+/// Puts the listed configuration back, whatever the test did, and returns its status together with
+/// the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Set tSC = ##class(OcuRush.Product.Gateway).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges)
-    If $$$ISERR(tSC) Return tSC
-    Return ##super(testname)
+    Return $$$ADDSC(tSC, ##super(testname))
 }
 
 /// The entry named <var>name</var> in <var>items</var> (the array <method>OcuRush.Product.Gateway.ProductionItems</method>
@@ -66,9 +66,10 @@ Method CheckListedConfiguration(label As %String)
             Continue
         }
         Do $$$AssertEquals(tEntry.className, tSpec.className, label _ ": " _ tSpec.name _ " has its class")
-        Do $$$AssertEquals(tEntry.poolSize, tSpec.poolSize, label _ ": " _ tSpec.name _ " has its pool size")
+        Do $$$AssertEquals(tEntry.poolSize, tSpec.%Get("poolSize", 1), label _ ": " _ tSpec.name _ " has its pool size")
         Do $$$AssertTrue(tEntry.enabled, label _ ": " _ tSpec.name _ " is enabled")
-        Set tSettings = tSpec.settings.%GetIterator()
+        Set tSettingList = $Select(tSpec.%IsDefined("settings"): tSpec.settings, 1: [])
+        Set tSettings = tSettingList.%GetIterator()
         While tSettings.%GetNext(, .tSetting) {
             Do $$$AssertEquals(..SettingValue(tEntry, tSetting.target, tSetting.name), tSetting.value, label _ ": " _ tSpec.name _ " " _ tSetting.target _ " " _ tSetting.name)
         }
@@ -113,7 +114,7 @@ Method TestSecondRunChangesNothing()
 
 Method TestStepReportsUnchanged()
 {
-    Set tSC = ..CallText("OcuRush.Install.Installer", "StepProduction", .tText, "/opt/ocurush/", "test")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepProduction", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
     Do $$$AssertStatusOK(tSC, "the step succeeds")
     Do $$$AssertEquals($ZStrip(tText, "*C"), "Production: unchanged", "the step says unchanged")
 }

@@ -80,26 +80,13 @@ Method ReadFile(path As %String) As %String
     Return tStream.Read(1000000)
 }
 
-/// Calls the class method <var>method</var> of <var>class</var> with <var>args</var> while the
-/// current device points at a temporary file; returns the call's status and, in <var>size</var>,
-/// how many bytes the call wrote to the device (-1 when the file could not be opened).
+/// Calls the class method <var>method</var> of <var>class</var> with <var>args</var> through
+/// <method>CallText</method>; returns the call's status and, in <var>size</var>, how many characters the
+/// call wrote to the current device.
 Method CallCaptured(class As %String, method As %String, Output size As %Integer, args...) As %Status
 {
-    Set size = -1, tSC = $$$OK
-    Set tFile = ##class(%File).TempFilename("txt")
-    Set tIO = $IO
-    Open tFile:"WS":5
-    If '$Test Return $$$ERROR($$$GeneralError, "cannot open the capture file " _ tFile)
-    Try {
-        Use tFile
-        Set tSC = $ClassMethod(class, method, args...)
-    } Catch ex {
-        Set tSC = ex.AsStatus()
-    }
-    Use tIO
-    Close tFile
-    Set size = ##class(%File).GetFileSize(tFile)
-    Do ##class(%File).Delete(tFile)
+    Set tSC = ..CallText(class, method, .tText, args...)
+    Set size = $Length(tText)
     Return tSC
 }
 

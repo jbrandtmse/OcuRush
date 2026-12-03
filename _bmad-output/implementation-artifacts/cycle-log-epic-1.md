@@ -84,3 +84,9 @@
 2026-12-03T12:40:40Z	Story 1.4	dev_complete	model=sonnet effort=high build_sha=51cf6b3 baseline_revision=b6d3ef5 story_base=b6d3ef5 review_loop_iteration=0 followup_review_recommended=true deferred=1 files=13 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
 2026-12-03T12:40:40Z	Story 1.4	adr_verifications_complete	tool=none acs=none result=none_required evidence=lead_grep_no_%All_no_product_call_outside_OcuRush.Product mutations=none model=claude-opus-5-5
 2026-12-03T12:40:40Z	Story 1.4	stage_spawned	stage=qa spawn_at=2026-12-03T12:40:40Z model=sonnet effort=high agent_name=1-4-ocurush-s-product-objects-and-a-health-page-qa-1 cycle_iteration=1
+2026-12-03T12:47:15Z	Story 1.4	qa_complete	model=sonnet effort=high tests=src/OcuRush/Test/WebApps.cls tests_added=4 mutations_demonstrated=3 first_run_failures=2 clarifications=0 closing_sections_present=true closes=DW-30
+2026-12-03T12:47:15Z	Story 1.4	stage_spawned	stage=code-review spawn_at=2026-12-03T12:47:15Z model=opus effort=xhigh agent_name=1-4-ocurush-s-product-objects-and-a-health-page-code-review-1 cycle_iteration=1
+2026-12-03T13:18:56Z	Story 1.4	cr_complete	model=opus effort=xhigh resolved=9 fixed_at_source=9 by_design=1 wontfix_theoretical=0 routed=0 escalated=1 decision_pending=0 deferred=2 dismissed=19 high=0 med=5 low=23 rows=44 unresolved_high_med=1 clarifications=0 closing_sections_present=true review_tier=full-opus
+2026-12-03T13:18:56Z	Story 1.4	ledger_adjudicated	owned=2 resolved=2 reowned=0 terminal=2 model=claude-opus-5-5
+2026-12-03T13:21:33Z	Story 1.4	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_ocr-1-4-smoke:health_200_version_0.1.0_no_set-cookie;/ocurush/_200_text/html;/api/SC_401_unchanged model=claude-opus-5-5
+2026-12-03T13:21:33Z	Story 1.4	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse note=shell_reversed;unit_suite_fresh_stack_46_of_46
