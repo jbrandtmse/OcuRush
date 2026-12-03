@@ -1,0 +1,778 @@
+---
+status: final
+stepsCompleted: [1, 2, 3, 4]
+inputDocuments:
+  - docs/handoff/ocurush-bmad-handoff.md
+  - docs/handoff/contest-facts.md
+  - docs/handoff/platform-facts.md
+  - docs/handoff/spike-findings.md
+  - _bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md
+---
+
+# OcuRush - Epic Breakdown
+
+## Overview
+
+This document breaks OcuRush into epics and stories. By the owner's choice there is no PRD and no UX document: the requirements come from the planning handoff (`docs/handoff/ocurush-bmad-handoff.md` and its three companion files), and the technical decisions from the architecture spine (`AD-1` to `AD-19`). The look arrives later as a one-page art direction plus tokens (`docs/art-direction.md`, `web/theme/tokens.css`).
+
+The epics follow the handoff's build order, which is also the cut line: cuts come from the end. One change to that order, asked for by the Contest Planner: the content schema, the loader, the three-day fixture season and the play-through come inside Epic 2, as early as the engine allows, because every later story is tested through them. Epic 5 then completes the content tooling for the owner's content sessions.
+
+Every story runs its gating tests on throwaway `ocr-*` stacks (AD-12), never on the dev slot. "The fixture" means the season `fixture-3day`.
+
+## Requirements Inventory
+
+### Functional Requirements
+
+FR1: One command from a clean clone, on the required image, installs OcuRush; the setup fetches the contest kit at its pinned commit, loads it with the product's loader and checks the row counts.
+FR2: A new game returns the warehouse to day 0 (Friday, December 11, 2026) with nothing of an earlier game left: no issues, analyses, workflow tasks, waiting processes, changed stock or orders, ledger rows or score.
+FR3: The player advances the warehouse one game day at a time; the advance writes the day's records into the product's tables.
+FR4: Each game day's events are raised as the product's own issues by the product's own issue-raising KPIs.
+FR5: Each event is a scene: an illustration, a short text and two or three choices, written into the issue's analysis by a process in the product's production.
+FR6: The player's choice goes back through the product's workflow (`completeissueworkflow`), is carried out on the product's data, and is recorded in a ledger.
+FR7: The next day differs because of earlier choices (consequences land on later days).
+FR8: Late suppliers: late-truck scenes quote and use a supplier on-time KPI (contest task 1), which changes as the season is played.
+FR9: Expiring stock: an API takes an item and returns the in-stock lot that expires next, skipping expired lots and lots expiring within 21 days (contest task 2); packing and the expiry scenes use the same rule, and a judge can call it.
+FR10: Humidity: a weather source is ingested for the warehouse location and an issue is raised when humidity is high (contest task 3); the scene shows the live forecast with its real time, and a recorded sample covers offline play.
+FR11: A warehouse dashboard in IRIS BI shows the KPIs Sam cares about (contest task 4); the game's end-of-day board and end-of-season result show the same figures.
+FR12: At the end of the season the player sees how they did, in figures the product computed.
+FR13: Every scene can show "what is real here": the product's issue, the KPI that raised it, the figures behind the choice and where each came from.
+FR14: The season "Rush Week" is five game days, Monday, December 14 to Friday, December 18, 2026, on a designed dataset built by a seeded generator in the kit's CSV format; the number of days is content.
+FR15: At day 0 every figure the four tasks report equals what the supplied data gives; the season adds only what lies after the snapshot date, and the README says what it adds.
+FR16: The season's content (scenes, choices, effects, text, illustration names, game rules) is data files with one schema and one loader that checks them.
+FR17: An automated play-through of the whole season runs every scene and every choice before any content change is saved.
+FR18: A content change reloads into a running instance with one command, without a reinstall, followed by the play-through.
+FR19: The game plays in a browser page served by the instance; the page has a holiday theme with original vector art drawn in code.
+FR20: The online demo is single-seat: one player at a time, a short queue, an idle rule, and a reset between players.
+FR21: OcuRush is also an IPM package.
+FR22: A README with a TL;DR, the install, the platform requirements, the task-2 call, the dashboard's access, "What is real here" and the bonus table.
+FR23: The installer leaves a local install with a read-only viewer account for the dashboard; the demo has none.
+FR24: If time allows, a second season from the same generator.
+
+### NonFunctional Requirements
+
+NFR1: Timing on a warm instance (AD-17): advance to every scene ready at most 2 s; click to outcome shown at most 0.5 s; reset at most 1 s; season activation at most 30 s; clean install to playable at most 3 minutes after the image pull.
+NFR2: The install works from a clean clone on arm64 macOS and amd64 Linux.
+NFR3: Security (AD-13): no `%All` on an unauthenticated application; secrets are never printed, logged or committed; no shipped account is changed; ports bind to 127.0.0.1 by default.
+NFR4: Accessibility: motion honors `prefers-reduced-motion`; every illustration has a text equivalent and the game plays without pictures; the game plays by keyboard.
+NFR5: Determinism (AD-19): the same season, seed and choices give the same days; gating tests use recorded weather.
+NFR6: Public text: US English, plain words; the owner is "the owner" (they/them); no other entry or entrant named; reference source never pasted; no file describes how a shipped account can be taken over.
+NFR7: Licenses: every asset not written here is listed with its source and a license from `licences_allowed`; system fonts only.
+NFR8: The game is original and has no AI model.
+NFR9: The demo runs unattended through voting after the code freeze (AD-18).
+NFR10: License use stays at or below 4 of 8 units with 10 visitors (AD-10).
+
+### Additional Requirements
+
+- The architecture spine's 19 decisions bind every story (Rule 6). The ones most stories meet: AD-1 (one gateway, documented REST first, lettered exceptions), AD-2 (two-phase advance), AD-3 (decision status fields), AD-5 (run-scoped ids, reset registry, fingerprint), AD-6 (one loader, closed vocabularies), AD-7 (play-through report with content hash), AD-9 (routes and state contract), AD-12 (throwaway stacks), AD-15 (one installer, its step order), AD-19 (one clock).
+- No starter template: the base is the contest image `supplychainorchestrator-community:2026.1-1.7.3` and the spike's measured patterns.
+- Custom objects are create-only: `RushEvent`, `RushLedger`, `HumidityReading` are final at the first install.
+- The kit's CSV files and the generated dataset are never committed.
+- The GitHub Actions workflow runs only on `ci-check/**` and `main`, on the repository's included minutes only (owner ruling); its first run comes right after Epic 1, and more than 10 runs to get it green goes back to the planner.
+- Recorded National Weather Service forecast samples may be committed as US government public-domain data, each listed in `ASSETS.md` with its source, fetch time and that status (owner ruling); the ruling adds no license for anything else.
+
+### UX Design Requirements
+
+UX-DR1: `web/theme/tokens.css` holds every color, type, spacing and motion value, from the owner's art direction; components use tokens only.
+UX-DR2: The theme's frame comes first: the warehouse in December, palette, snow and lights; the number of illustrated scenes is what flexes.
+UX-DR3: One motion module honors `prefers-reduced-motion`.
+UX-DR4: Original SVG art drawn in code, one module per art id, listed in `web/art/catalog.json` with alt text, source and license; undrawn art shows its alt text in a framed placeholder.
+UX-DR5: The screens follow the spike's flow: overnight summary, then the scene, then an instant result, then the day's board, then the next day; the season ends with the result.
+UX-DR6: A "What is real here" panel on every scene.
+UX-DR7: Keyboard and tablet use.
+
+### FR Coverage Map
+
+FR1: Epic 1 - install from a clean clone, kit fetched, loaded and checked
+FR2: Epic 2 - new game and reset to day 0
+FR3: Epic 2 - advance a day
+FR4: Epic 2 - events raised as product issues
+FR5: Epic 2 - the scene process writes the scene
+FR6: Epic 2 - the choice through the workflow, carried out, ledgered
+FR7: Epic 2 (mechanism), Epic 3 (consequences across days)
+FR8: Epic 3 - supplier events and task 1
+FR9: Epic 3 - expiry events and task 2
+FR10: Epic 3 - humidity events and task 3
+FR11: Epic 7 - IRIS BI dashboard; Epic 3 - the game's board from the same KPIs
+FR12: Epic 3 - score and season result
+FR13: Epic 2 (the `real` block), Epic 7 (the panel)
+FR14: Epic 2 (generator foundation), Epic 6 (Rush Week design and content)
+FR15: Epic 2 (day-0 test), Epic 6 (designed week, README text)
+FR16: Epic 2 (schema and loader), Epic 5 (complete checks)
+FR17: Epic 2 (play-through), Epic 5 (full coverage and gate)
+FR18: Epic 5 - reload in one command
+FR19: Epic 4 - the page and its theme
+FR20: Epic 4 - seat, queue, reset between players
+FR21: Epic 8 - IPM package
+FR22: Epic 8 - README
+FR23: Epic 7 - viewer account
+FR24: Epic 9 - a second season
+
+## Epic List
+
+### Epic 1: Install from a clean clone
+A judge clones the repository, runs one command, and has the contest image running with the kit loaded and checked, OcuRush's product objects in place and a health page answering, on arm64 macOS and amd64 Linux.
+**FRs covered:** FR1, FR23 (prepared), NFR2, NFR3
+**Depends on:** none. **Opens after:** nothing; it is first.
+
+### Epic 2: One game day, end to end
+A player (through the API and the scripted play-through) starts a new game on the three-day fixture, advances a day, sees the day's issue raised by the product as a scene, chooses, sees the choice carried out at once and confirmed behind it, and finds the next day changed. The content schema, the loader, the generator's kit-passthrough and the play-through exist from here on.
+**FRs covered:** FR2, FR3, FR4, FR5, FR6, FR7, FR13 (data), FR14 (foundation), FR15 (day-0 test), FR16, FR17
+**Depends on:** Epic 1. **Opens after:** Epic 1.
+
+### Epic 3: The three problems bite
+Late suppliers, expiring stock and humidity each raise their scenes on their contest task (supplier on-time KPI, next-expiring-lot API, weather ingestion and humidity KPI), consequences land on later days, and the season ends with a score from the product's KPIs. The engine is complete.
+**FRs covered:** FR7, FR8, FR9, FR10, FR11 (board), FR12
+**Depends on:** Epic 2. **Opens after:** Epic 2.
+
+### Epic 4: The game in a browser, with the holiday theme
+A visitor plays the season in a themed browser page: they take the single seat or wait in the queue, and every player starts from a clean day 1. The frame, palette and snow come first; illustrations follow as time allows.
+**FRs covered:** FR19, FR20, NFR4, NFR7, NFR10, UX-DR1 to UX-DR5, UX-DR7
+**Depends on:** Epic 3. **Opens after:** Epic 3.
+
+### Epic 5: Content sessions toolkit
+The owner edits scenes or the season's design in a live session, reloads it into a running instance with one command, and gets a play-through report that covers every scene and choice before the change is saved.
+**FRs covered:** FR16, FR17, FR18
+**Depends on:** Epic 2. **Opens after:** Epic 4 (one lane).
+
+### Epic 6: Rush Week
+The five-day season exists: the generator designs the week on top of the unchanged supplied data, and a complete first draft of the season's scenes plays start to finish and passes the play-through, ready for the owner's sessions to rewrite.
+**FRs covered:** FR14, FR15
+**Depends on:** Epic 3, Epic 5. **Opens after:** Epic 5.
+
+### Epic 7: The dashboard and "What is real here"
+A judge on a local install opens the IRIS BI warehouse dashboard with the viewer account and sees the same figures as the game's board; every scene shows where its figures came from.
+**FRs covered:** FR11, FR13, FR23, UX-DR6
+**Depends on:** Epic 3, Epic 4. **Opens after:** Epic 6.
+
+### Epic 8: Ship it: IPM, the single-seat demo, the README
+OcuRush installs through IPM, the demo profile runs unattended, and the README gets a judge from clone to playing in five minutes.
+**FRs covered:** FR21, FR22, NFR9
+**Depends on:** Epic 4, Epic 6, Epic 7. **Opens after:** Epic 7.
+
+### Epic 9: A second season (if time allows)
+A second, shorter season from the same generator, chosen at install or by reload.
+**FRs covered:** FR24
+**Depends on:** Epic 6. **Opens after:** Epic 8.
+
+## Epic 1: Install from a clean clone
+
+A judge clones the repository, runs one command, and has the contest image running with the kit loaded and checked, OcuRush's product objects in place and a health page answering. Governing decisions: AD-1, AD-12, AD-13, AD-15.
+
+### Story 1.1: Throwaway stacks and the one-command form
+
+As a builder of OcuRush,
+I want committed scripts that start and remove a throwaway instance of the contest image, and a decided one-command form,
+So that every later story installs and tests on a fresh instance, never on the dev slot.
+
+**Acceptance Criteria:**
+
+**Given** a clean clone on a machine with Docker and the `docker compose` plugin
+**When** `ci/stack.sh up <story-key> <purpose>` runs
+**Then** a compose project named `ocr-<story-key>-<purpose>` starts from the pinned image with its ports bound to 127.0.0.1 on free ports, and the script prints the project name and ports
+**And** `ci/stack.sh down <name>` removes the project and its volumes, and a failing script removes what it started (trap)
+
+**Given** the repository's `docker-compose.yml`
+**When** it is read
+**Then** every published port is bound to 127.0.0.1 by default (AD-13)
+
+**Given** how the image keeps its durable data (measured on a throwaway stack and recorded in the story)
+**When** the story closes
+**Then** the one-command form (install at image build, at first start, or by a wrapper script) is decided, written into the spine's Deferred item as resolved (Rule 20), and `ci/gate.sh` exists as the local gate's entry point (running whatever suites exist so far)
+
+**And** `.gitignore` excludes `*.csv` outside test fixtures, and the repository has the folder layout of the spine's Structural Seed
+
+### Story 1.2: The installer loads the supplied data
+
+As a judge,
+I want the one command to fetch the contest kit at its pinned commit and load it with the product's own loader,
+So that the instance holds exactly the supplied data, checked.
+
+**Acceptance Criteria:**
+
+**Given** a fresh throwaway stack
+**When** the one command runs `OcuRush.Install.Installer.Run(root, profile)`
+**Then** the kit's 17 files are fetched at commit `90f15b90705043aab2cd79092db925acc3604a62` and each is checked against the committed SHA-256 manifest; a mismatch stops the install with a plain message
+**And** the BOM file is fixed (file name, headers, YES/NO to 1/0) and the data is loaded with `SC.Core.Util.DataLoader`, and the row counts are checked against the kit's (e.g. 120 inventory lots, 1,777 supply shipments); a short count stops the install
+**And** a cube build that fails on its lock is retried
+
+**Given** the installer has already run
+**When** it runs again
+**Then** it finishes without error and the counts are unchanged (idempotent)
+
+**Given** the install test (`ci/install-test.sh`)
+**When** it runs from a clean clone with the README's commands verbatim
+**Then** it reports the elapsed time and the counts, and removes its stack
+**And** no CSV file is committed
+
+### Story 1.3: The product gateway and the service user
+
+As a builder of OcuRush,
+I want one gateway that calls the product's documented REST API as a dedicated service user,
+So that every later story reaches the product one way, with every call logged.
+
+**Acceptance Criteria:**
+
+**Given** the installer
+**When** it runs
+**Then** it creates `ocurushsvc` with a random password, no forced password change and only the product API roles the gateway needs, stores the password as an interoperability credential, and never prints, logs or writes it (AD-13)
+**And** it changes no shipped account
+
+**Given** `OcuRush.Product.Gateway`
+**When** it calls a documented route (for example `GET /api/SC/scmodel/v1/objects`) over loopback
+**Then** it returns the parsed reply and records the call (method, path, status, milliseconds, run, day, event uid when known) in the call log
+**And** a non-2xx reply becomes an error status with the product's message, without its `ERROR #` prefix repeated
+
+**Given** the gateway's source
+**When** the lettered-exception unit test runs
+**Then** it fails on any gateway method that calls `SC.*`, `Ens*` or `Security.*` in-process without an AD-1 letter in its doc comment, and on any such call outside `OcuRush.Product.*`
+
+### Story 1.4: OcuRush's product objects and a health page
+
+As a judge,
+I want the install to create the game's custom objects, cubes, production items and web applications,
+So that the instance is ready for the game and answers a health check.
+
+**Acceptance Criteria:**
+
+**Given** the installer on a fresh stack
+**When** it runs
+**Then** the custom objects `RushEvent` (with a `payload` JSON attribute), `RushLedger` and `HumidityReading` are created through the documented data model API, then the cube classes in `src/OcuRush/BI/Late/` are loaded and compiled by the installer
+**And** the installer's production step adds items from one list through the `Ens.Config` API, idempotently, without editing the product's production class; this story adds `OcuRush Workflow` (`EnsLib.Workflow.Operation`, with its role) and sets the `Queue Issue Analysis` poll interval to 1 s, and each later story that writes a production host adds its item to the same list (`OcuRush Scene` in 2.5, `OcuRush Entry` and `OcuRush Choice` in 2.6, `OcuRush Weather` in 3.3)
+**And** after a production restart every listed item and the 1 s poll remain (test)
+
+**Given** the web applications `/ocurush` (static) and `/ocurush/api`
+**When** a browser on the host opens `/ocurush/` and `GET /ocurush/api/health`
+**Then** the page placeholder loads and the health route answers `200` with the version (later stories add the weather mode and seat status)
+**And** both applications are unauthenticated with the role `OcuRushPlayer`, never `%All`, and `/ocurush/api` uses no CSP session
+
+**Given** a fresh image
+**When** the unauthenticated applications are tried without changing any shipped account
+**Then** the result is recorded in the story; if they cannot work that way, the story stops with a question for the owner (AD-13)
+
+### Story 1.5: The amd64 install check on GitHub Actions
+
+As the owner,
+I want one small workflow that installs OcuRush from a clean clone on amd64 Linux and runs the scripted check,
+So that the judges' most common platform is proven early, not at the release.
+
+**Acceptance Criteria:**
+
+**Given** `.github/workflows/amd64-install.yml`
+**When** it is read
+**Then** it runs on `ubuntu-24.04`, triggers only on pushes to `ci-check/**` and `main`, has `permissions: contents: read`, and uses no secrets
+**And** it runs the README's one command from a clean clone, then the health check (and the scripted play-through once it exists), and fails on any error
+
+**Given** the owner's ruling (included Actions minutes only)
+**When** the story closes
+**Then** the workflow has run green at least once from a push to a `ci-check/` branch, on amd64 Linux, and the run's link is recorded in the story
+**And** if getting it green takes more than 10 runs, the story stops with a question for the planner
+
+## Epic 2: One game day, end to end
+
+A player, through the API and the scripted play-through, starts a new game on the fixture, advances a day, sees the day's issue raised by the product as a scene, chooses, and finds the next day changed. Governing decisions: AD-2 to AD-9, AD-16, AD-17, AD-19. Milestone: one game day plays end to end in the real code by Tuesday, December 8.
+
+### Story 2.1: The content schema, the loader and the fixture
+
+As the season's author,
+I want one schema for seasons and scenes and one loader that checks them,
+So that content can never break the engine.
+
+**Acceptance Criteria:**
+
+**Given** the `OcuRush.Content.*` schema classes (all extending `%JSON.Adaptor`, unknown fields refused) and `OcuRush.Content.Vocabulary` (event kinds `supplier`, `expiry`, `humidity`; trigger conditions; effect verbs with parameter shapes; text slots per kind)
+**When** `OcuRush.Content.Loader` loads `content/fixture-3day/`
+**Then** it accepts it and returns the loaded copy (days, design, rules including `maxScenesPerDay`, scenes in declared order)
+
+**Given** a season folder with several faults (a duplicate id, an unknown field, a bad reference, a scene with one option, an unknown verb, slot or art id, an ASCII digit in narrative text not marked `literal`)
+**When** the loader runs
+**Then** it reports every fault, each with its file and JSON path, and accepts nothing
+
+**And** `content/art-ids.json` exists; a unit test fails if the vocabulary's verbs and the `OcuRush.Engine.Effect.*` classes differ
+**And** the loader is the only code that opens content files (a test searches the source)
+
+### Story 2.2: Season activation and the generator's kit passthrough
+
+As a judge who knows the supplied data,
+I want the active season's dataset to come from a deterministic generator that keeps every kit row,
+So that day 0 shows exactly the figures the supplied data gives.
+
+**Acceptance Criteria:**
+
+**Given** `OcuRush.Season.Generator` (Embedded Python, standard library only) and the fixture's design
+**When** `OcuRush.Install.Installer.ActivateSeason("fixture-3day")` runs
+**Then** it loads and checks the season's content, generates a dataset in the kit's file names and headers that keeps every kit row, loads it with the product's loader and checks counts, creates or updates the KPI definitions from the season's rules, syncs cubes and takes the starting snapshot
+
+**Given** the same kit commit, design and seed
+**When** the generator runs twice
+**Then** the files are byte-identical; and a changed design field changes them (tests)
+**And** the generator reads no clock and takes its design only from the loader's copy
+
+**Given** an activated season at day 0
+**When** the day-0 test reads the four tasks' figures through the product
+**Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; each supplier's on-time share; the next-expiring lot per item
+**And** the generated files are written only inside the container and never committed
+
+### Story 2.3: New game, run number and reset
+
+As a player,
+I want "New game" to put the warehouse back exactly as the season starts,
+So that no earlier game leaks into mine.
+
+**Acceptance Criteria:**
+
+**Given** `^OcuRush.Run`, `OcuRush.Store.*`, `OcuRush.Engine.Clock` and `OcuRush.Engine.ResetRegistry`
+**When** a new game starts
+**Then** the run number increases by one, the game is at day 0 on the season's day-0 date, and `Clock.Today()` returns it
+
+**Given** a game whose day writes changed registry tables (inserted `OCR-<run>-` rows, changed columns)
+**When** reset runs
+**Then** it marks the game `resetting`, purges the queue of every OcuRush production item that exists, aborts waiting scene processes, deletes the game's issues, analyses, options, workflow tasks and `OCR-` rows, restores the registry's columns from the snapshot, clears store, ledger and score, syncs the cubes, and leaves `^OcuRush.Run` untouched
+**And** the starting fingerprint (counts and unit and dollar totals per registry table, task-1 KPI per supplier, ledger cube fact count, zero issues, analyses, tasks, processes, ledger rows) matches exactly
+**And** reset takes at most 1 s on a warm instance
+
+**And** a unit test fails if any OcuRush class reads the real clock outside the allowed uses (AD-19), and another checks every gateway world-write declaration against the reset registry (AD-1 (e))
+
+### Story 2.4: An advance raises the day's issue
+
+As a player,
+I want "advance" to move the warehouse one day and have the product raise the day's issue,
+So that every scene is the product's own issue.
+
+**Acceptance Criteria:**
+
+**Given** a new game on the fixture at day 0
+**When** `POST /ocurush/api/day/advance` runs
+**Then** phase 1 (under the world lock, in one transaction) applies the day's world writes (arrivals land, packing uses the oldest good stock first), writes the day's `RushEvent` rows with `OCR-<run>-D<day>-<kind>-<seq>` uids, chooses each event's scene by trigger (AD-16) and writes `Store.Scene` rows with `sceneId` = the event uid, and commits with the day `raising`
+**And** phase 2 syncs cubes, raises the KPI issues through the documented `kpiissues` call and starts analysis, then marks the day `open`; rerunning phase 2 changes nothing
+
+**Given** one event kind wired end to end in this story (expiry, using a first version of the next-good-lot rule)
+**When** the advance completes
+**Then** the product holds one issue per event, raised by the event kind's issue-raising KPI
+**And** an event whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day
+
+### Story 2.5: The scene appears
+
+As a player,
+I want the day's issue to arrive as a scene with its situation, stakes and options,
+So that I can decide.
+
+**Acceptance Criteria:**
+
+**Given** an issue raised for a `Store.Scene`
+**When** `OcuRush Scene` runs its analysis
+**Then** it looks the scene up by the issue's record uid (the story adds `OcuRush Scene`, pool at least 3, to the installer's item list), composes it from the content scene with every slot filled through the gateway, writes situation, stakes, recommendation and two or three options into the issue's analysis and action scenarios, and waits on a task to `OcuRush Workflow`
+**And** it never chooses content and never opens the issue object before reporting an action status
+
+**Given** the scene is ready
+**When** `GET /ocurush/api/state` is read
+**Then** the reply matches `tests/contract/state-shape.json`: the game (season, day, date, phase) and the scene (id, kind, art, mood, text, options, decision, `real` block with the issue, the raising KPI, every figure with its source, and the calls made)
+**And** `docs/api.md` describes the routes and the state shape
+**And** advance to every scene ready takes at most 2 s on a warm instance
+
+### Story 2.6: A choice is carried out at once and confirmed behind it
+
+As a player,
+I want my choice accepted the moment I make it and carried out on the warehouse,
+So that I never wait five seconds and tomorrow reflects what I did.
+
+**Acceptance Criteria:**
+
+**Given** a ready scene
+**When** `POST /ocurush/api/scenes/<sceneId>/choice` is sent with an option
+**Then** it answers `202`, records a `Decision` (`status` `pending`, `productStatus` `awaiting`, run-stamped), and sends a request through `OcuRush Entry` to `OcuRush Choice` (both added to the installer's item list, `OcuRush Choice` with pool at least 3), which calls `completeissueworkflow` through the gateway
+**And** the scene process resumes, the engine applies the option's effects (at least two effect verbs on the fixture) and writes ledger rows, and `status` becomes `applied` within 0.5 s of the click
+**And** the same option posted again answers `202`; a different option answers `409`
+
+**Given** `completeissueworkflow` has returned
+**When** `OcuRush Choice` reads the issue every 0.5 s for at most 20 s
+**Then** `productStatus` becomes `confirmed` when the issue is closed, or `actionError` otherwise; until then every read of that issue comes from the issue cache
+
+**Given** a day whose scenes are all `applied`
+**When** the next advance runs
+**Then** it first repairs any `actionError` of earlier days, does not wait on `awaiting`, and the new day's world reflects the earlier choice (test)
+**And** effect work stamped with an earlier run is refused under the lock (test: reset 100 ms after a choice, then the fingerprint 15 s later)
+
+### Story 2.7: The play-through and the content gate
+
+As the season's author,
+I want a scripted play-through that runs every scene and every choice through the real product,
+So that a content change that has never been played cannot be saved.
+
+**Acceptance Criteria:**
+
+**Given** the active fixture season and recorded weather mode
+**When** `OcuRush.Engine.PlayThrough` runs (via `ci/content-gate.sh <stack> fixture-3day`)
+**Then** it plays paths at machine speed through the real pipeline until every scene that can occur and every option of it has been taken, and reports unreachable scenes, unfilled slots, effect errors, scenes not reaching `workflow`, decisions not reaching `applied`, literal text fields, the AD-17 timings and the reset fingerprint
+**And** it refuses to run if the season is not the active one or its dataset does not match the snapshot
+
+**Given** a passing run
+**When** it finishes
+**Then** it writes `content/fixture-3day/playthrough.json` with the season folder's SHA-256 and the result, and `ci/gate.sh` fails if a season's current hash differs from its committed passing report
+
+**And** two full games in a row raise the same issues, and the second starts from the starting fingerprint (test)
+
+## Epic 3: The three problems bite
+
+Late suppliers, expiring stock and humidity each raise their scenes on their contest task, consequences land on later days, and the season ends with a score. Governing decisions: AD-2, AD-4, AD-8, AD-14, AD-16. Milestone: the engine is complete by Sunday, December 13.
+
+### Story 3.1: Late suppliers and the on-time KPI (task 1)
+
+As a seasonal hire,
+I want late-truck scenes that show the supplier's real on-time record,
+So that I learn which suppliers to trust.
+
+**Acceptance Criteria:**
+
+**Given** the installer or `ActivateSeason`
+**When** it runs
+**Then** a Business KPI for on-time delivery by supplier over the product's supply shipment cube exists, created through the documented KPI API, and returns each supplier's share without a zero-denominator error
+
+**Given** a game day with in-transit shipments
+**When** the day step runs
+**Then** shipments from suppliers whose on-time share is under the season's threshold slip by the season's rule, the supplier detector proposes the late-truck event with the most at stake, and the supplier scene quotes the KPI's figures through slots
+**And** at least three supplier effect verbs exist (for example wait, reorder elsewhere, expedite), each writing ledger rows and changing product rows declared in the registry
+**And** the KPI's value moves as trucks land across the fixture's days (test)
+
+### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
+
+As a judge,
+I want to call an API that returns the lot of an item that expires next, skipping expired and short-dated lots,
+So that I can check the rule the game packs by.
+
+**Acceptance Criteria:**
+
+**Given** an activated season
+**When** `GET /ocurush/api/lots/next/<itemId>?asOf=<date>&minDays=21` is called without a seat token
+**Then** it answers `200` with the in-stock lot expiring next that is neither expired nor expiring within `minDays` of `asOf`, or `404` with a plain message when none exists; `asOf` defaults to the current game date (day 0's date when no game runs)
+**And** at day 0 the answer equals the reference computed from the kit's files for every item (test)
+
+**Given** packing and the expiry detector
+**When** a day is played
+**Then** both use the same engine function as the API; the expiry scene names the next good lot through slots
+**And** at least three expiry effect verbs exist (for example pack first, mark down, donate or write off), each writing ledger rows
+
+### Story 3.3: Humidity from a weather source (task 3)
+
+As Sam,
+I want to hear about damp weather before the candy canes get sticky,
+So that I can protect the soft goods in time.
+
+**Acceptance Criteria:**
+
+**Given** `OcuRush Weather` (no polling; added to the installer's item list) and a game day
+**When** the day step calls it synchronously with run, day and mode
+**Then** in live mode it fetches the National Weather Service hourly forecast with Embedded Python (generic application `User-Agent`, coordinates rounded to 4 places) and writes that day's `HumidityReading` rows with run uids, the game date, the real fetch time and the source; on any error or after 3 s it falls back to the day's recorded sample and the scene says so
+**And** in recorded mode it uses the sample; gating tests use recorded mode
+
+**Given** readings whose peak reaches the season's threshold
+**When** phase 2 runs
+**Then** the humidity KPI raises the issue and the humidity scene shows the reading's real time, source and mode; below the threshold no issue is raised and the day says so plainly
+**And** at least two humidity effect verbs exist, each writing ledger rows
+
+**And** the installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode
+**And** the committed recorded samples (at least one wet and one dry) are National Weather Service forecasts for the warehouse, each listed in `ASSETS.md` with its source, fetch time and US government public-domain status
+
+### Story 3.4: Consequences, the day's board and the season's result
+
+As a player,
+I want my choices to come back on later days and the season to end with my result,
+So that I learn what each choice really cost.
+
+**Acceptance Criteria:**
+
+**Given** an effect verb that schedules a consequence for a later day
+**When** that day is advanced
+**Then** the consequence is applied in phase 1 and shown in the overnight summary, and it is ledgered with the decision that caused it
+
+**Given** the ledger
+**When** `GET /ocurush/api/state` is read at the end of a day and at the season's end
+**Then** the `board` and `result` carry figures read through the gateway from KPIs over the `RushLedger` cube and the task-1 KPI, with the score from the season's rule constants, never computed by the page
+**And** the fixture's three days play to `seasonEnd` with a result (play-through)
+**And** the busiest fixture day answers every scene within 3 s and each decision is `applied` within 2 s of its click (timing test)
+
+## Epic 4: The game in a browser, with the holiday theme
+
+A visitor plays the season in a themed page, takes the single seat or waits, and every player starts from a clean day 1. Governing decisions: AD-9, AD-10, AD-11.
+
+### Story 4.1: The page plays the season
+
+As a seasonal hire,
+I want to play the week in a browser page,
+So that I can learn the three rules in ten minutes.
+
+**Acceptance Criteria:**
+
+**Given** the static page at `/ocurush/` (HTML, CSS, ES2022 modules, no framework, no build step)
+**When** a player opens it
+**Then** it renders every phase of the state (`dayStart` with the overnight summary, `scenes`, `outcome`, the day's board, `seasonEnd`) from `GET /ocurush/api/state` only, holds no game rule, and computes or rewords no figure
+**And** after a choice it polls until `status` is `applied` and shows the outcome, and shows `productStatus` as a quiet indicator
+
+**Given** the Playwright suite (pinned `@playwright/test` 1.65.2) on a throwaway stack
+**When** it runs
+**Then** it plays the fixture from new game to the season's result by keyboard only, and the page's fixtures satisfy `tests/contract/state-shape.json`
+**And** a contract test checks live replies against the shape file
+
+### Story 4.2: One seat, a queue and a reset between players
+
+As a visitor to the online demo,
+I want to take the seat or see my place in the queue,
+So that I play my own game from a clean day 1.
+
+**Acceptance Criteria:**
+
+**Given** `POST /seat`, `DELETE /seat` and the `X-OcuRush-Seat` header (token kept in `sessionStorage`)
+**When** a second visitor joins while a game runs
+**Then** they get a queue position; their mutating calls answer `423` with it, they cannot read the seated game's state, and the queue is capped (config, default 20; past it `503`)
+
+**Given** a seated player whose tab is visible
+**When** they read a scene for several minutes
+**Then** the page's heartbeat (at most every 30 s) keeps the seat; a hidden tab sends nothing
+**And** the seat ends after 3 minutes without activity while someone waits, otherwise after 30 minutes (config values), or when the player gives it up or finishes and leaves
+
+**Given** a seat that ends
+**When** the next player is admitted
+**Then** the world was reset first (test: a game with data-changing choices, then a handover, returns the starting fingerprint)
+**And** a local install's "New game" does the same reset
+**And** with 10 simulated visitors, license use stays at or below 4 units (test on a throwaway stack)
+
+### Story 4.3: The holiday frame: tokens, palette, snow and motion
+
+As a player,
+I want the warehouse in December around every screen,
+So that the game feels like the holiday rush.
+
+**Acceptance Criteria:**
+
+**Given** the owner's art direction (`docs/art-direction.md`) and its tokens
+**When** the frame is built
+**Then** `web/theme/tokens.css` holds every color, type, spacing and motion value, components use tokens only (a test searches `web/` for literal colors outside the tokens file), and type uses system font stacks
+**And** the frame shows the warehouse in December with its palette, snow and lights
+
+**Given** a visitor whose system asks for reduced motion
+**When** the page runs
+**Then** the one motion module stops the snow and every animation (Playwright test with reduced motion emulated)
+
+**And** if the art direction has not arrived when the story starts, it stops with a question for the planner rather than inventing a style
+
+### Story 4.4: The art catalog and the key illustrations
+
+As a player,
+I want each scene illustrated, and the game fully playable without the pictures,
+So that the story reads well for everyone.
+
+**Acceptance Criteria:**
+
+**Given** `web/art/catalog.json` and one SVG module per art id
+**When** the catalog test runs
+**Then** the catalog lists exactly the ids in `content/art-ids.json`, each with alt text, source and license
+**And** a scene whose art is not drawn yet shows its alt text in a framed placeholder
+
+**Given** the art direction's list of scenes and items to draw
+**When** the story closes
+**Then** the illustrations for the five key scenes (late truck, short-dated shelf, damp weather, the day's board, the season's end) are drawn in code, original, in the art direction's style
+**And** `ASSETS.md` lists every asset not written here with its source and license from `licences_allowed`
+
+### Story 4.5: Illustrations for every scene kind and item
+
+As a player,
+I want every scene of the season and the products in the data drawn,
+So that the whole week looks finished.
+
+**Acceptance Criteria:**
+
+**Given** the art ids that `rush-week` and the fixture use, and the products in the data (candy canes, gingerbread cookies, chocolate Santas, gift baskets)
+**When** the story closes
+**Then** each has an original illustration in the catalog with alt text, or remains a framed placeholder listed in the story as cut by schedule
+**And** the Playwright suite checks that no scene renders without either an illustration or its alt text
+
+## Epic 5: Content sessions toolkit
+
+The owner edits the season in a live session, reloads it with one command, and gets a play-through report before the change is saved. Governing decisions: AD-4, AD-6, AD-7.
+
+### Story 5.1: Reload a season into a running instance
+
+As the owner in a content session,
+I want one command that reloads my edited scenes or season design into a running instance,
+So that I can try a change in seconds, without a reinstall.
+
+**Acceptance Criteria:**
+
+**Given** a running instance with OcuRush installed (any instance named explicitly)
+**When** `ci/content-reload.sh <container> <seasonId>` runs `OcuRush.Install.Installer.ReloadSeason(id)`
+**Then** the loader checks the season; on errors it prints each with file and JSON path and changes nothing
+**And** if only scenes or rules changed, the new copy is loaded and the game reset; if the design changed, `ActivateSeason` regenerates and reloads the dataset (at most 30 s); then the play-through runs and its report is printed
+
+**Given** `docs/content-guide.md`
+**When** the owner reads it
+**Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
+
+### Story 5.2: Full coverage and a hard gate
+
+As the owner,
+I want the play-through to prove every scene and choice of a five-day season and the gate to refuse unplayed content,
+So that content can never break the build.
+
+**Acceptance Criteria:**
+
+**Given** a season whose scenes depend on earlier choices (trigger conditions over the payload and earlier decisions)
+**When** the play-through runs
+**Then** it searches paths until every reachable (scene, option) pair is covered, reports each unreachable scene with the reason, and finishes a five-day season within 5 minutes on a warm instance
+
+**Given** a commit that changes `content/<season>/` without a matching passing `playthrough.json`
+**When** `ci/gate.sh` runs
+**Then** it fails and names the season
+**And** the report lists literal text fields and the slowest steps against the AD-17 targets
+
+## Epic 6: Rush Week
+
+The generator designs the week on top of the unchanged supplied data, and a complete first draft of the season plays start to finish. Governing decisions: AD-4, AD-6, AD-7, AD-16. The scenes written here are a first draft that the owner's content sessions rewrite.
+
+### Story 6.1: The generator designs the week
+
+As the season's designer,
+I want the generator to add a designed Monday-to-Friday week to the supplied data,
+So that late trucks, expiring stock and damp weather all bite, and day 0 still equals the kit.
+
+**Acceptance Criteria:**
+
+**Given** `content/rush-week/season.json` with a design (seed; firm demand for two or three key parts above stock on set days; two to four late trucks a day carrying the short parts from flaggable suppliers; purchase orders to act on; lots crossing the 21-day line each day; the recorded weather sample per day)
+**When** `ActivateSeason("rush-week")` runs
+**Then** the generator keeps every kit row as it stands on the snapshot date and generates only what lies after it, with `RW-` ids, in the kit's file names and headers; the product's loader loads it unchanged and the counts check
+**And** the day-0 test still passes against the kit's reference figures; any designed change that moves a snapshot-date figure is listed in the design as an exception and fails the test if unlisted
+
+**Given** the same design and seed
+**When** the generator runs twice
+**Then** the dataset is byte-identical; `ActivateSeason` takes at most 30 s
+
+**And** `docs/season-dataset.md` says in plain words what the season adds to the supplied data and how to reproduce it; the README draws on it in Epic 8
+
+### Story 6.2: A first draft of Rush Week, Monday to Wednesday
+
+As the owner,
+I want a complete first draft of the season's first three days,
+So that my content sessions rewrite a working season instead of starting from nothing.
+
+**Acceptance Criteria:**
+
+**Given** the designed week
+**When** the story closes
+**Then** `content/rush-week/` holds scenes for days 1 to 3 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
+**And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
+
+### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
+
+As the owner,
+I want the whole week playable start to finish,
+So that the entry is complete even if the content sessions run short.
+
+**Acceptance Criteria:**
+
+**Given** days 1 to 3 from Story 6.2
+**When** the story closes
+**Then** days 4 and 5 have scenes, the season ends with a result screen whose score rules come from the season's rules, and the whole season plays in about ten minutes by a person
+**And** the play-through passes with every scene and option covered and its report committed; the busiest day meets the AD-17 timing test
+**And** cutting days 4 and 5 is shown to be a content edit only (test: a copy of the season with three days loads and plays)
+
+## Epic 7: The dashboard and "What is real here"
+
+A judge opens the IRIS BI warehouse dashboard on a local install and sees the game's figures; every scene shows where its figures came from. Governing decisions: AD-8, AD-13, AD-14.
+
+### Story 7.1: The warehouse dashboard (task 4)
+
+As Sam,
+I want the state of the warehouse on one screen,
+So that I see on Monday morning what the week holds.
+
+**Acceptance Criteria:**
+
+**Given** the installer with IRIS BI enabled for `/csp/sc`
+**When** it runs
+**Then** an IRIS BI dashboard over the product's cubes and ours shows at least: % of inventory expiring within 21 days of the game date, late sales orders, revenue by product, supplier on-time, the current humidity and its issue, and the season score
+**And** in the `local` profile only, the viewer account `ocurushviewer` exists with read-only access to the dashboard and its cubes and nothing else; its fixed password is in the README; the install's closing lines name the account and point to the README; the `demo` and `test` profiles create no viewer
+
+**Given** a game in progress
+**When** the result screen's dashboard link is opened on a local install
+**Then** the dashboard shows the same score and supplier on-time figures as the game's board (test)
+
+### Story 7.2: The "What is real here" panel
+
+As a judge,
+I want every scene to show the product's issue, the KPI that raised it and where each figure came from,
+So that I can see the product is not a prop.
+
+**Acceptance Criteria:**
+
+**Given** a scene's `real` block
+**When** the player opens the panel
+**Then** it shows the issue uid and status, the raising KPI with its value and thresholds, every figure with its source, the day's raise calls and the scene's own calls (method, path, milliseconds), the weather mode and fetch time for humidity, and the game rules used, labeled as game rules
+**And** a value the product computes from the real clock carries "computed by the product as of <real date>"
+**And** the panel works by keyboard and in reduced motion (Playwright test)
+
+## Epic 8: Ship it: IPM, the single-seat demo, the README
+
+OcuRush installs through IPM, the demo profile runs unattended, and the README gets a judge from clone to playing in five minutes. Governing decisions: AD-12, AD-13, AD-15, AD-18. Milestone: Wednesday, December 16.
+
+### Story 8.1: The IPM package
+
+As a judge who uses IPM,
+I want to install OcuRush with one IPM command,
+So that I can add it to my own instance.
+
+**Acceptance Criteria:**
+
+**Given** `module.xml` at the repository root (IPM 0.10.11, namespace `SC`)
+**When** the README's IPM command runs on a fresh throwaway stack with IPM installed
+**Then** it calls the same `OcuRush.Install.Installer.Run` outside IPM's install transaction, the cube classes in `BI/Late/` are compiled by the installer, and the game plays (health check and the fixture's play-through)
+**And** running the command twice leaves the instance unchanged
+
+### Story 8.2: The demo profile runs unattended
+
+As the owner,
+I want the demo to run through the voting week with nobody watching,
+So that judges always find a working game.
+
+**Acceptance Criteria:**
+
+**Given** the `demo` profile
+**When** the instance or the production restarts
+**Then** the engine resets the world and clears the seat and queue
+**And** live weather that fails falls back to the recorded sample; the engine log keeps the configured days and journals are purged after one day; `GET /ocurush/api/health` reports the version, weather mode and seat status
+
+**Given** a demo compose override (ports and restart policy only) and a sample proxy configuration that serves TLS and forwards only `/ocurush`
+**When** the demo-profile suite runs on a throwaway stack
+**Then** restart, fallback, seat and health behave as above, and `/csp/sc` and the portal are not reachable through the proxy configuration
+**And** the amd64 check is run at the first demo deployment, no later than December 15 (an action item for the planner if the deployment is theirs)
+
+### Story 8.3: The README
+
+As a judge,
+I want a README that gets me from clone to playing in five minutes,
+So that I can judge the entry, not its setup.
+
+**Acceptance Criteria:**
+
+**Given** `README.md`
+**When** it is read
+**Then** it opens with a TL;DR (the same text as the Open Exchange listing), then the one-command install, platform requirements (Docker with the `docker compose` plugin, disk and memory, arm64 or amd64) with any `sudo` step marked, the task-2 `curl` line with `asOf`, how to open the dashboard with the viewer account, "What is real here", what the season adds to the supplied data, and the bonus table
+**And** every claim matches the code, the text follows the public-text rules, and `ASSETS.md` is complete
+
+**Given** the clean-clone install test
+**When** it runs
+**Then** it runs the README's commands verbatim and passes
+
+## Epic 9: A second season (if time allows)
+
+A second, shorter season from the same generator. Governing decision: AD-4.
+
+### Story 9.1: A second season
+
+As a returning player,
+I want a second season with a different week's trouble,
+So that I can play again and see other choices hold up.
+
+**Acceptance Criteria:**
+
+**Given** a second season folder with its own design and scenes
+**When** `ActivateSeason` or `ReloadSeason` selects it
+**Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
+**And** the installer's profile or the README names how to choose it

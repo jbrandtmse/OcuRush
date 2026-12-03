@@ -1,0 +1,95 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 12-03-2026 00:36
+last_updated: 12-03-2026 00:36
+project: OcuRush
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+development_status:
+  epic-1: backlog
+  1-1-throwaway-stacks-and-the-one-command-form: backlog
+  1-2-the-installer-loads-the-supplied-data: backlog
+  1-3-the-product-gateway-and-the-service-user: backlog
+  1-4-ocurush-s-product-objects-and-a-health-page: backlog
+  1-5-the-amd64-install-check-on-github-actions: backlog
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-1-the-content-schema-the-loader-and-the-fixture: backlog
+  2-2-season-activation-and-the-generator-s-kit-passthrough: backlog
+  2-3-new-game-run-number-and-reset: backlog
+  2-4-an-advance-raises-the-day-s-issue: backlog
+  2-5-the-scene-appears: backlog
+  2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it: backlog
+  2-7-the-play-through-and-the-content-gate: backlog
+  epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-1-late-suppliers-and-the-on-time-kpi-task-1: backlog
+  3-2-expiring-stock-and-the-next-expiring-lot-api-task-2: backlog
+  3-3-humidity-from-a-weather-source-task-3: backlog
+  3-4-consequences-the-day-s-board-and-the-season-s-result: backlog
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-the-page-plays-the-season: backlog
+  4-2-one-seat-a-queue-and-a-reset-between-players: backlog
+  4-3-the-holiday-frame-tokens-palette-snow-and-motion: backlog
+  4-4-the-art-catalog-and-the-key-illustrations: backlog
+  4-5-illustrations-for-every-scene-kind-and-item: backlog
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-reload-a-season-into-a-running-instance: backlog
+  5-2-full-coverage-and-a-hard-gate: backlog
+  epic-5-retrospective: optional
+
+  epic-6: backlog
+  6-1-the-generator-designs-the-week: backlog
+  6-2-a-first-draft-of-rush-week-monday-to-wednesday: backlog
+  6-3-a-first-draft-of-rush-week-thursday-and-friday-and-the-resul: backlog
+  epic-6-retrospective: optional
+
+  epic-7: backlog
+  7-1-the-warehouse-dashboard-task-4: backlog
+  7-2-the-what-is-real-here-panel: backlog
+  epic-7-retrospective: optional
+
+  epic-8: backlog
+  8-1-the-ipm-package: backlog
+  8-2-the-demo-profile-runs-unattended: backlog
+  8-3-the-readme: backlog
+  epic-8-retrospective: optional
+
+  epic-9: backlog
+  9-1-a-second-season: backlog
+  epic-9-retrospective: optional
