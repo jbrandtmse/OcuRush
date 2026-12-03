@@ -43,6 +43,39 @@ Method TestClassFilesLeavesOutLateAndInstaller()
     Do $$$AssertEquals($Get(tList(1)), "Engine/Y.cls", "it is Engine/Y.cls")
 }
 
+Method TestLateClassFilesListsOnlyLate()
+{
+    Set tRoot = ..NewDir()
+    Do ..Touch(tRoot, "BI/Late/X.cls")
+    Do ..Touch(tRoot, "BI/Late/Sub/Z.cls")
+    Do ..Touch(tRoot, "BI/Late/notes.txt")
+    Do ..Touch(tRoot, "BI/Cube.cls")
+    Do ..Touch(tRoot, "Install/Installer.cls")
+    Do ..Touch(tRoot, "Engine/Y.cls")
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).ClassFiles(tRoot, .tList, 1), "list the late files")
+    Do $$$AssertEquals(tList, 2, "two late class files")
+    For i = 1:1:tList {
+        Set tFound(tList(i)) = ""
+    }
+    Do $$$AssertTrue($Data(tFound("BI/Late/X.cls")), "BI/Late/X.cls is listed")
+    Do $$$AssertTrue($Data(tFound("BI/Late/Sub/Z.cls")), "BI/Late/Sub/Z.cls is listed")
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).ClassFiles(tRoot, .tAll), "list the normal files")
+    Do $$$AssertEquals(tAll, 2, "the normal list is unchanged: it leaves out the late folder and the installer")
+}
+
+/// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
+/// the objects, and the production after the cubes.
+Method TestStepOrder()
+{
+    Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
+    Set tLoad = $ListFind(tSteps, "StepLoadKit"), tObjects = $ListFind(tSteps, "StepCustomObjects")
+    Set tCubes = $ListFind(tSteps, "StepLateCubes"), tProduction = $ListFind(tSteps, "StepProduction")
+    Do $$$AssertTrue(tLoad > 0, "the kit load is a step")
+    Do $$$AssertEquals(tObjects, tLoad + 1, "the custom objects come right after the kit load")
+    Do $$$AssertEquals(tCubes, tObjects + 1, "the cube classes come right after the objects")
+    Do $$$AssertEquals(tProduction, tCubes + 1, "the production comes right after the cubes")
+}
+
 Method TestClassFilesFindsNestedFilesInOrder()
 {
     Set tRoot = ..NewDir()

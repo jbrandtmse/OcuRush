@@ -2,7 +2,8 @@
 title: "Story 1.6: The game's custom objects and their cubes"
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '2e23650dd5ba9b660bf0e1c1acee4f58234757d1'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -105,6 +106,47 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-03 — Review pass
+- verdicts: 37 findings — high 0, medium 0, low 37, false 0, maybe-false 0 (11 patched, 26 rejected as theoretical, duplicate or spec-bound)
+- findings (BH = blind hunter, EC = edge case hunter, VG = verification gap, IA = intent alignment):
+  - BH1 `[low]` `[patch]` class doc of `CustomObjects` says only run/day/gameDate are required, but `RushEvent.kind` is required (ruled shape) — doc corrected.
+  - EC1 `[low]` `[patch]` same defect as BH1 (grouped) — the same doc fix.
+  - BH2 `[low]` `[reject]` scratch-object tests create permanent objects on whichever instance runs them — spec-bound (Tasks: "the class doc says these objects stay on that stack"); tests never run on a slot (Rule 21).
+  - BH3 `[low]` `[patch]` mutation lines missing for the no-POST, step-order and install POST-count pins, and the Boundary line described a failure not a mutation — five mutations applied and recorded, Boundary line restated (see Verification).
+  - BH4 `[low]` `[reject]` no test reads the cubes' measures, levels or `Records` listing — no AC pins them; the first KPI stories (2.4, 3.3, 3.4) query them; fix is an MDX/listing test beyond a direct correction.
+  - BH5 `[low]` `[patch]` `TestStepReportsUnchanged` calls `MarkCallLog` and never reads it — call removed (the GET-only claim is `TestSecondRunChangesNothing`).
+  - BH6 `[low]` `[reject]` `RetryOnLock`'s locked message does not name the cube — the spec's error is `StepError` naming the cube, which `failed` carries and the test pins; title wording only.
+  - BH7 `[low]` `[reject]` `KitManifest` keeps its own XData lookup — it reads a different block (`Manifest`), not a copy of `List`; the changed message text is plain wording.
+  - BH8 `[low]` `[reject]` nothing ties the list's cube names to the late classes — a missing class fails the build with a message, and an unlisted class is not a spec case; theoretical.
+  - BH9 `[low]` `[patch]` platform-facts sentence about 3641144 lacked its subject, and 32000 was not labelled as the project's cap — reworded.
+  - BH10 `[low]` `[reject]` `Walk` states the late folder rule twice — works, two lines, no named drift risk.
+  - EC2 `[low]` `[reject]` GET of an existing listed object answering 200 with an empty body plans a create — theoretical (the product answers JSON).
+  - EC3 `[low]` `[reject]` an object answer without an `attributes` array raises — theoretical for the documented reply.
+  - EC4 `[low]` `[reject]` an entry without `objectName`, or a paged object list — the API stub documents no paging or missing names; 2 runs on the real product list found all three objects.
+  - EC5 `[low]` `[reject]` duplicate object name in the list — `TestListIsValid` rejects it before the list can ship (now pinned by a needle).
+  - EC6 `[low]` `[reject]` objects created before a later POST fails are not reported — a rerun reports and continues the rest; the failing call's own message is printed once.
+  - EC7 `[low]` `[reject]` another process's build row could be read as this build's — theoretical at install and in the tests.
+  - EC8 `[low]` `[reject]` `late` other than 0 or 1 — internal flag, callers pass 0 or 1.
+  - EC9 `[low]` `[patch]` `TestGeneratedClassesAreNotScanned` fails when the late classes are not compiled (an instance without the objects) — now skips with `$$$AssertSkipped` in that case.
+  - EC10 `[low]` `[reject]` scratch name counter lost while objects stay — theoretical.
+  - EC11 `[low]` `[reject]` install check of a size-0 build row with an error status or a CR — `BuildOwnCube` returns only OK rows; the check ran green on a real stack.
+  - EC12 `[low]` `[reject]` zero late class files — the three classes are in the repository; `repo.test.sh` seed check holds the folder.
+  - VG1 `[low]` `[reject]` same claim as BH4.
+  - VG2 `[low]` `[patch]` `TestGeneratedClassesAreNotScanned` negative assertion could pass vacuously — positive control that the Fact class exists added; mutation recorded naming this test.
+  - VG3 `[low]` `[patch]` AC pinning tests without a `mutation:` line (Rule 19, closed in-pass) — recorded for `TestDifferingObjectStopsBeforeAnyPost`, `TestStepOrder` and the install POST count; tests that pin no AC (`TestRetryOnLockPassesArguments`, `TestUnreachableProductIsAnError`, `TestStepReportsUnchanged`, `TestLateStepReportsCubes`) carry none.
+  - VG4 `[low]` `[patch]` `TestListIsValid` did not exercise four validator branches — empty description, `maxLength` over 32000, duplicate object and duplicate cube added to the bad list with needles.
+  - VG5 `[low]` `[reject]` scratch name counter state — same claim as EC10.
+  - VG6 `[low]` `[reject]` `TestObjectsMatchList` needs good cube builds from the install or the earlier tests' rebuild — the install builds them and `OnAfterOneTest` rebuilds; no order in which they are missing.
+  - VG7 `[low]` `[reject]` step tests need the installed tree and rebuild cubes — intended; they run on the unit stack.
+  - VG8 `[low]` `[reject]` `TestDifferingObjectStopsBeforeAnyPost` asserts GET on the rows it finds but not their count — the 404 check on the absent object and the `changes` check back the claim; now also pinned by the recorded mutation.
+  - VG9 `[low]` `[patch]` the install check counted only `POST /objects` — it now counts answered POSTs to `/api/SC/scmodel/v1/`, so an attribute add on either run is seen.
+  - IA1 `[low]` `[patch]` the step's `Objects: added ...` and mixed lines had no test (matrix row 3) — formatting moved to `Installer.ObjectsLine`, pinned by `TestObjectsLineFormats`.
+  - IA2 `[low]` `[reject]` `StepError` wording is not asserted at step level — `StepError` is shared and private; the gateway message and `stoppedOn` that feed it are pinned.
+  - IA3 `[low]` `[reject]` same claim as BH2.
+  - IA4 `[low]` `[reject]` same claim as BH8.
+  - IA5 `[low]` `[reject]` the ruled shapes are a fixture inside the test class — they are the spine's U-10 text pinned in one place; reading the spine from a test would couple the build to a planning file.
+  - IA6 `[low]` `[reject]` "compile only after the objects step succeeded" rests on `Run`'s stop-on-error loop and `TestStepOrder` — the loop is 1.2's, tested there; scope extras (`ListData`, the `Boundary` filter, the facts section) are in the spec's Tasks or forced by the new generated classes.
+
 ## Design Notes
 
 **Governing decisions:**
@@ -178,6 +220,21 @@ Every object has the product's `uid` (at most 50 characters, unique) with AD-5's
   - AC 5: add a Boolean attribute to the list, and `TestListIsValid` goes red.
   - Lock: pass `maxAttempts` 1 inside `BuildOwnCubes`, and `TestLockedOwnCubeIsBuiltOnRetry` goes red.
   - Late list: make `ClassFiles(...,1)` ignore the flag, and `TestLateClassFilesListsOnlyLate` goes red.
+- Recorded mutations (Rule 19; each applied on a throwaway `ocr-1-6-dev` stack, observed red, reverted from a backup copy, and the tree's `git status` and file hashes were identical before and after):
+  - mutation: AC 1, `payload`'s maxLength in `CustomObjects` changed from 32000 to 31000 after the install -> `TestObjectsMatchList` red ("attribute payload is String(32000), optional on the instance but String(31000), optional in the list").
+  - mutation: AC 1, `StepLateCubes` dropped from `Installer.STEPS` -> `ci/install-test.sh` red on a throwaway `ocr-1-6-install` stack ("the build log has no line 'Cubes: compiled 3 classes; ...'"); the stack was removed and the tree was identical after the revert.
+  - mutation: AC 2, `EnsureCustomObjects` takes every object as `create` without planning -> `TestSecondRunChangesNothing` red (400 "object already exists").
+  - mutation: AC 3, `AttributeText` leaves the maxLength out of a String's text, so `CustomObjectPlan` ignores maxLength -> `TestPlanCases` red.
+  - mutation: AC 4, `BuildOwnCube` returns OK before building -> `TestRecordReachesCube` red (all three cubes fail "counts the record").
+  - mutation: AC 5, a Boolean attribute `flag` added to RushEvent in `CustomObjects` -> `TestListIsValid` red (type and ruled shape).
+  - mutation: lock, `BuildOwnCubes` passes `maxAttempts` 1 to `RetryOnLock` -> `TestLockedOwnCubeIsBuiltOnRetry` red (locked on all 1 attempts).
+  - mutation: late list, `ClassFiles` passes `late` 0 to `Walk` -> `TestLateClassFilesListsOnlyLate` red.
+  - mutation: Boundary scan, `ClassNames` without its `GeneratedBy` filter -> `TestGeneratedClassesAreNotScanned` red ("the generated fact class is not scanned"), and `TestRealTreeHasNoFindings` red on the compiler-generated `OcuRush.BI.Late.*Cube.Fact` classes (seen in the first unit gate run).
+  - mutation: AC 3, the `If tBad {` stop in `EnsureCustomObjects` replaced by `If 0 {` (the plan no longer stops before the POSTs) -> `TestDifferingObjectStopsBeforeAnyPost` red (message, `changes`, GET-only call log and "absent object was not created" all fail).
+  - mutation: AC 1 order (AD-15), `StepLateCubes` and `StepCustomObjects` swapped in `Installer.STEPS` -> `TestStepOrder` red (three assertions).
+  - mutation: AC 1 and AC 2 install level, the expected count of answered POSTs to `/api/SC/scmodel/v1/` in `ci/install-test.sh` changed from 3 to 2 -> `install-test` red ("the call log does not hold exactly 3 answered POSTs"); the same query runs after the second run.
+  - mutation: AC 5, the `maxLength > 32000` check removed from `ListProblems` -> `TestListIsValid` red ("the validator reports 'maximum length over 32000'"); the empty-description, duplicate-object and duplicate-cube needles are in the same bad list.
+  - mutation: matrix row 3 (step line), the semicolon between `created` and `added` in `Installer.ObjectsLine` changed to a comma -> `TestObjectsLineFormats` red ("both").
 
 **Shared surfaces:**
 - The installer's `STEPS` and its output lines, which `ci/install-test.sh` checks in the build log and on the second run.
@@ -196,5 +253,30 @@ Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** The three custom objects `RushEvent`, `RushLedger` and `HumidityReading` and the cubes `OcuRushEventCube`, `OcuRushLedgerCube` and `OcuRushHumidityCube` exist after the install. Two installer steps, `StepCustomObjects` and `StepLateCubes`, run after the kit load and before the production. The objects are created through the documented data model API with a plan-first, create-only call; a rerun sends only GETs and adds a listed attribute that is missing.
+
+**Files changed.**
+- `src/OcuRush/Install/ListData.cls`, new: the shared base of the install's lists (`ProductionItems` extends it).
+- `src/OcuRush/Install/CustomObjects.cls`, new: the one list of objects, attributes and cubes.
+- `src/OcuRush/Install/Installer.cls`: `STEPS`, `StepCustomObjects`, `ObjectsLine`, `StepLateCubes`, and the `late` flag of `ClassFiles`, `Walk` and `LoadClasses`.
+- `src/OcuRush/Product/Gateway.cls`: `CustomObjectPlan`, `EnsureCustomObjects`, `BuildOwnCubes`, `BuildOwnCube` (letter (d)), and `RetryOnLock` with `args...`.
+- `src/OcuRush/BI/Late/EventCube.cls`, `LedgerCube.cls`, `HumidityCube.cls`, new; `.gitkeep` removed.
+- `src/OcuRush/Test/CustomObjects.cls`, new; `src/OcuRush/Test/Installer.cls` (two tests); `src/OcuRush/Test/Boundary.cls` (generated classes are not scanned; one test).
+- `ci/install-test.sh`: the `Objects:` and `Cubes:` lines, the own-cube builds, and the POST count to the data model API.
+- `docs/handoff/platform-facts.md`: "Custom objects (measured, Story 1.6)".
+
+**Review.** Four layers reported 37 findings: no high, no medium, all low; 11 patched in-pass, the rest rejected with a reason. Patches applied: the `CustomObjects` class doc on required attributes, an unused call in `TestStepReportsUnchanged`, the platform-facts wording, the skip and positive control in `TestGeneratedClassesAreNotScanned`, four more faults in `TestListIsValid`, the install POST count, `Installer.ObjectsLine` with `TestObjectsLineFormats`, and five new `mutation:` lines. Nothing deferred (`deferred:` is empty; the `kpiissues` 500 is DW-41). Follow-up review recommended: false (no high, no medium patched).
+
+**Verification.**
+- After the review patches: `bash tests/ci/repo.test.sh` 46 passed; `ci/gate.sh shell` PASS (33 passed); `ci/gate.sh unit` PASS (unit: 103 passed, 0 failed, 103 declared); `ci/gate.sh install` PASS. `docker ps -a`, `volume ls`, `network ls` and `image ls` show nothing named `ocr-1-6-*`.
+- Mutations (Rule 19) applied on the throwaway `ocr-1-6-dev` stack and the `ocr-1-6-install` stack, each observed red and restored byte-identical (`cmp` against the backup).
+- No `scmodel` POST was sent to `ocurush-slot-a`: `SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'SC.Data.Rush'` on the slot (profile `ocurush-slot-a`, namespace `SC`) is 0.
+
+**Residual risks.**
+- `TestAttributeIsAdded` and `TestDifferingObjectStopsBeforeAnyPost` leave scratch objects on any instance that runs them: run them only on a throwaway stack.
+- The cubes' measures, levels and `Records` listing are not read by a test yet; 2.4, 3.3 and 3.4 read them.
+- The issue-raising KPI listing call answers 500 on a custom object (DW-41, Story 2.4).
+- The lead pushes the epic head to `ci-check/epic1-amd64` after this commit (1.5's lead-run CI step); DW-35 is the lead's.

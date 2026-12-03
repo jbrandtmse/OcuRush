@@ -5,9 +5,10 @@
 # The pinned base image is pulled first, so the clock starts after the pull (AD-17).
 # Prints elapsed=<seconds>, whether the install step ran, the 17 row counts, the size each
 # product cube over a kit table had after its latest build, the stored root and profile, and the result
-# of running the installer a second time, the service-user step line and the three product-object step lines
-# (IRIS BI, the production items, the web applications), whether the service user's password occurs in the
-# Docker build log or in the second run's output (only 0 or 1 is printed, never the password), the HTTP
+# of running the installer a second time, the service-user step line and the product-object step lines
+# (IRIS BI, the custom objects, the cubes over them, the production items, the web applications), the latest build
+# of each of OcuRush's own cubes (size 0), the three POSTs that made the custom objects (call log), whether the
+# service user's password occurs in the Docker build log or in the second run's output (only 0 or 1 is printed, never the password), the HTTP
 # answers of /ocurush and /ocurush/api read from the host with no credentials, UnknownUser as the image
 # shipped it and the workflow role; then runs the README's removal command and checks
 # that the built image is gone. Fails on any miss, on a missing README marker, or when the
@@ -118,6 +119,8 @@ fi
 for line in \
   'Service user: ocurushsvc ready' \
   'BI: IRIS BI enabled for /csp/sc' \
+  'Objects: created RushEvent, RushLedger, HumidityReading' \
+  'Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts' \
   'Production: added OcuRush Workflow; Queue Issue Analysis Adapter CallInterval 30 -> 1' \
   'Web: /ocurush and /ocurush/api ready (role OcuRushPlayer)'; do
   if ! grep -qF "$line" "$LOG"; then
@@ -189,6 +192,33 @@ if [ "$built" != "$want" ]; then
   diff <(printf '%s\n' "$want") <(printf '%s\n' "$built") >&2
   fail "the product cubes' latest builds differ from their tables (expected on the left)"
 fi
+
+# OcuRush's own cubes, compiled after the custom objects existed, were built by the install: each latest
+# build is a finished build of 0 facts, since no record has been written.
+OWN_CUBES="OcuRushEventCube OcuRushLedgerCube OcuRushHumidityCube"
+want_own=$(for c in $OWN_CUBES; do printf 'own-cube-built %s=0\n' "$c"; done)
+built_own=$(for c in $OWN_CUBES; do
+  printf '%s\n' \
+    "Set rs=##class(%SQL.Statement).%ExecDirect(,\"SELECT TOP 1 CubeSize FROM %DeepSee_CubeManager.CubeEvent WHERE CubeKey=? AND CubeEvent=? ORDER BY ID DESC\",\$ZConvert(\"$c\",\"U\"),\"build\")" \
+    "Write \"own-cube-built $c=\",\$Select(rs.%Next():rs.CubeSize,1:\"none\"),!"
+done | { cat; echo 'Halt'; } | session 2>&1 | grep '^own-cube-built ')
+printf '%s\n' "$built_own"
+if [ "$built_own" != "$want_own" ]; then
+  diff <(printf '%s\n' "$want_own") <(printf '%s\n' "$built_own") >&2
+  fail "OcuRush's own cubes' latest builds are not 0 facts each (expected on the left)"
+fi
+
+# The three custom objects were made by POST /objects through the gateway as the service user (call log rows);
+# no other POST to the data model API (an attribute add) was sent.
+object_posts() {
+  printf '%s\n' \
+    'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Method=? AND Path %STARTSWITH ? AND Status=200","POST","/api/SC/scmodel/v1/")' \
+    'Do rs.%Next()' \
+    'Write "object-posts=",rs.%GetData(1),!' \
+    'Halt' | session 2>&1 | sed -n 's/^object-posts=//p' | tr -d '\r'
+}
+[ "$(object_posts)" = 3 ] || fail "the call log does not hold exactly 3 answered POSTs to /api/SC/scmodel/v1/ (the three objects)"
+echo "custom objects: 3 answered POSTs to the data model API in the call log"
 
 config=$(printf '%s\n' 'Write "config=",##class(OcuRush.Engine.Config).Root(),"|",##class(OcuRush.Engine.Config).Profile(),!' 'Halt' | session 2>&1 | grep '^config=')
 [ "$config" = "config=/opt/ocurush/|local" ] || fail "the config holds '$config'; expected config=/opt/ocurush/|local"
@@ -272,7 +302,7 @@ second=$(printf '%s\n' \
   'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
   'Write "second-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
   'Halt' | session 2>&1)
-printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Production|Web):'
+printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web):'
 printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did not succeed: $(printf '%s\n' "$second" | grep '^second-run=')"
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
@@ -280,9 +310,12 @@ printf '%s\n' "$second" | grep -q '^Service user: ocurushsvc ready' || fail "the
 holds=$(holds_password /tmp/ocurush-second.log "$second") || fail "cannot check the second run's output for the service user's password"
 [ "$holds" = 0 ] || fail "the second run's output holds the service user's password"
 echo "second run output holds the service user's password: 0"
-for step in BI Production Web; do
+for step in BI Objects Production Web; do
   printf '%s\n' "$second" | grep -q "^$step: unchanged" || fail "the second run did not report '$step: unchanged'"
 done
+printf '%s\n' "$second" | grep -q '^Objects: unchanged (RushEvent, RushLedger, HumidityReading)' || fail "the second run did not name the three objects as unchanged"
+printf '%s\n' "$second" | grep -q '^Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts' || fail "the second run did not rebuild the three cubes at 0 facts"
+[ "$(object_posts)" = 3 ] || fail "the second run sent another POST to /api/SC/scmodel/v1/"
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the second run"
 echo "second run: ok, counts unchanged"
 

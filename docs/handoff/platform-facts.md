@@ -39,6 +39,22 @@ Written 2026-12-03 by the Contest Planner, from tests on the contest image and f
 - **Humidity has no data behind it:** the data has only the warehouse's coordinates and the product categories. Readings must come from a weather source.
 - 380 sales shipment lines have quantity 0.
 
+## Custom objects (measured, Story 1.6)
+
+Measured on throwaway stacks built from this repository (2026-12-03). A custom object can never be deleted or changed, so none was made on a dev slot.
+
+- The documented data model API (`/api/SC/scmodel/v1`) is reachable during `docker build`: the web server answers as soon as the instance starts, so the installer's REST calls work there.
+- `ocurushsvc` (role `SC_SC_API_Datamodel_Admin`) creates an object with `POST /objects` in about 1.3 seconds. The answer lists the class `SC.Data.<Name>` and the API path, which is the lower-case name with an `s`. A second create of the same name is answered 400 "already exists". `GET /objects` lists every object, each with `isCustom`; `GET /objects/<Name>` returns the object's `attributes` sorted by name, each with `required` as true or false and, for a String, `maxLength` as a number (a custom attribute) or a string (the product's own `uid`, "50"). An absent object is answered 404 "Object [<Name>] not found."
+- Every object has the product's own `uid` (a String of at most 50 characters, unique), `recordCreatedTime` and `lastUpdatedTime`. `isCustom` is false for these three.
+- `POST /attributes/<Name>` adds one attribute in about 0.1 seconds and keeps the rows. Adding it again is answered 400 "already exists". There is no call that changes or removes an attribute or an object.
+- Names: an object name is an upper-case letter and then letters and digits, 2 to 32 characters; an attribute name is a lower-case letter and then letters and digits, 2 to 32 characters. A name with an underscore is refused. Every attribute name of the game's three objects was accepted.
+- Descriptions are checked too. A description with a colon, a hyphen, an underscore, a percent sign, a plus sign or an equals sign is answered 400 "Invalid description for ...", on an object and on an attribute. Periods, commas, semicolons, apostrophes, quotes, slashes, question marks, ampersands and parentheses were accepted.
+- The attribute types are String, Integer, Numeric and Date. A String with `maxLength` 32000 held a 29,008-character JSON text, and a `maxLength` of 3641144 was accepted by the product. The list keeps to 32000, which is the project's own cap. A Numeric has scale 2 (1.234 was stored as 1.23). A Date takes `YYYY-MM-DD` over the data API. A DateTime refused `2026-12-15T09:00:00Z`, and a Boolean reads back in two forms (tracker issue 10), so neither is used.
+- Data API `POST`, `GET` and `DELETE` on `/api/SC/scdata/v1/<path>[/<uid>]` work for a custom object, with the path the create answered. A `DELETE` of a record that is not there is answered 404.
+- A cube class over a custom object compiles only after the object exists. `%DeepSee.Utils.%BuildCube` builds it in 0.03 to 0.6 seconds and writes a `build` row with the cube's size to the cube event log; `%SynchronizeCube` is refused because the object has no DSTIME. A build whose lock is held by another process fails at once and writes a build row holding error 20005, so the same retry as for the product's cubes applies. A cube may have a dimension and a measure of the same name (`PeakHumidity`).
+- A custom object's KPI that raises issues raised one issue per row in the KPI's listing (3 issues for 3 rows on one day), with `impactedObjectId` equal to each row's uid.
+- Unresolved: the KPI listings call (`kpiissues`) answers 500 for a KPI whose base object is a custom object (tracker issue 7). It is routed to Story 2.4 (DW-41), which must settle it before an issue-raising KPI over `OcuRushEventCube`.
+
 ## Leads not yet verified on our own instance
 
 - A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.

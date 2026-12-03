@@ -8,11 +8,13 @@ Class OcuRush.Install.Installer Extends %RegisteredObject
 /// The install profiles.
 Parameter PROFILES = "local,demo,test";
 
-/// The step methods, in the order they run. Each is a class method taking (root, profile) and
-/// returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepProduction,StepWebApps";
+/// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
+/// cube classes over them after the objects, and the production after the cubes. Each is a class method
+/// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps";
 
-/// Source folders, under <b>root</b>/src/OcuRush/, that the package compile leaves out.
+/// The source folder, under <b>root</b>/src/OcuRush/, that the package compile leaves out: the cube
+/// classes over the custom objects, which compile only once the objects exist (<method>StepLateCubes</method>).
 Parameter LATE = "BI/Late";
 
 /// This class's own file, relative to <b>root</b>/src/OcuRush/; <method>Run</method> compiles it
@@ -59,18 +61,20 @@ ClassMethod Check(ByRef root As %String, profile As %String) As %Status
 
 /// Fills <var>list</var> with the class files to load: <var>list</var> is the count and
 /// <var>list</var>(n) is the nth file name relative to <var>root</var>/src/OcuRush/, with / separators,
-/// sorted. The late-compile folder and this class's own file are left out.
-ClassMethod ClassFiles(root As %String, Output list) As %Status
+/// sorted. With <var>late</var> 0 the late-compile folder and this class's own file are left out; with
+/// <var>late</var> 1 only the files under the late-compile folder are listed.
+ClassMethod ClassFiles(root As %String, Output list, late As %Boolean = 0) As %Status
 {
     Kill list
     Set list = 0
     Set tSource = ##class(%File).NormalizeDirectory("src/OcuRush", ##class(%File).NormalizeDirectory(root))
-    Do ..Walk(tSource, "", .list)
+    Do ..Walk(tSource, "", .list, late)
     Return $$$OK
 }
 
-/// Adds the class files under <var>dir</var> (named <var>rel</var> relative to the source folder) to <var>list</var>.
-ClassMethod Walk(dir As %String, rel As %String, ByRef list) [ Private ]
+/// Adds the class files under <var>dir</var> (named <var>rel</var> relative to the source folder) to <var>list</var>,
+/// as <method>ClassFiles</method> selects them for <var>late</var>.
+ClassMethod Walk(dir As %String, rel As %String, ByRef list, late As %Boolean) [ Private ]
 {
     Set tRS = ##class(%ResultSet).%New("%File:FileSet")
     Do tRS.Execute(dir, "*", "Name", 1)
@@ -78,9 +82,10 @@ ClassMethod Walk(dir As %String, rel As %String, ByRef list) [ Private ]
         Set tName = tRS.Get("ItemName")
         Set tRel = rel _ tName
         If tRS.Get("Type") = "D" {
-            If tRel '= ..#LATE Do ..Walk(##class(%File).NormalizeDirectory(tRS.Get("Name")), tRel _ "/", .list)
+            If late || (tRel '= ..#LATE) Do ..Walk(##class(%File).NormalizeDirectory(tRS.Get("Name")), tRel _ "/", .list, late)
             Continue
         }
+        If late '= ($Extract(tRel, 1, $Length(..#LATE) + 1) = (..#LATE _ "/")) Continue
         If ($ZConvert($Piece(tName, ".", *), "L") = "cls") && (tRel '= ..#SELF) {
             Set list = list + 1
             Set list(list) = tRel
@@ -88,13 +93,15 @@ ClassMethod Walk(dir As %String, rel As %String, ByRef list) [ Private ]
     }
 }
 
-/// Loads and compiles every class under <var>root</var>/src/OcuRush/ that <method>ClassFiles</method> lists.
-ClassMethod LoadClasses(root As %String) As %Status
+/// Loads and compiles every class under <var>root</var>/src/OcuRush/ that <method>ClassFiles</method> lists for
+/// <var>late</var>; <var>count</var> returns how many that is.
+ClassMethod LoadClasses(root As %String, late As %Boolean = 0, Output count As %Integer) As %Status
 {
-    Do ..ClassFiles(root, .tFiles)
+    Do ..ClassFiles(root, .tFiles, late)
+    Set count = tFiles
     Set tSource = ##class(%File).NormalizeDirectory("src/OcuRush", root)
     If tFiles = 0 {
-        Write "Install: no further classes to load", !
+        Write "Install: no ", $Select(late: "late", 1: "further"), " classes to load", !
         Return $$$OK
     }
     For i = 1:1:tFiles {
@@ -109,7 +116,7 @@ ClassMethod LoadClasses(root As %String) As %Status
     If $$$ISERR(tSC) {
         Return $$$ERROR($$$GeneralError, "OcuRush's classes under " _ tSource _ " did not compile: " _ $System.Status.GetOneStatusText(tSC))
     }
-    Write "Install: loaded and compiled ", tFiles, " classes", !
+    Write "Install: loaded and compiled ", tFiles, $Select(late: " late", 1: ""), " classes", !
     Return $$$OK
 }
 
@@ -138,6 +145,65 @@ ClassMethod StepEnableBI(root As %String, profile As %String) As %Status
     Set tSC = ##class(OcuRush.Product.Gateway).EnableProductBI(.tChanged)
     If $$$ISERR(tSC) Return ..StepError("StepEnableBI", "the web application /csp/sc", tSC)
     Write "BI: ", $Select(tChanged: "IRIS BI enabled for /csp/sc", 1: "unchanged (IRIS BI is on for /csp/sc)"), !
+    Return $$$OK
+}
+
+/// Makes the product hold the custom objects of <class>OcuRush.Install.CustomObjects</class>
+/// (<method>OcuRush.Product.Gateway.EnsureCustomObjects</method>) and prints what changed
+/// (<method>ObjectsLine</method>). Stops, having sent nothing, when an object differs from the list in a way
+/// no call can fix.
+ClassMethod StepCustomObjects(root As %String, profile As %String) As %Status
+{
+    Set tObjects = ##class(OcuRush.Install.CustomObjects).List().objects
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsureCustomObjects(tObjects, .tChanges, .tStoppedOn)
+    If $$$ISERR(tSC) Return ..StepError("StepCustomObjects", $Select(tStoppedOn '= "": tStoppedOn, 1: "the custom objects"), tSC)
+    Write ..ObjectsLine(tObjects, tChanges), !
+    Return $$$OK
+}
+
+/// The line <method>StepCustomObjects</method> prints for <var>changes</var> (the dynamic array of
+/// <b>created &lt;Object&gt;</b> and <b>added &lt;Object&gt;.&lt;attribute&gt;</b> entries that
+/// <method>OcuRush.Product.Gateway.EnsureCustomObjects</method> returns) and <var>objects</var> (the listed
+/// objects): <b>Objects: created A, B</b>, <b>Objects: added A.x, A.y</b>, both joined by a semicolon, or
+/// <b>Objects: unchanged (A, B)</b> when nothing changed.
+ClassMethod ObjectsLine(objects As %DynamicArray, changes As %DynamicArray) As %String
+{
+    Set tCreated = "", tAdded = ""
+    Set tIter = changes.%GetIterator()
+    While tIter.%GetNext(, .tChange) {
+        If $Piece(tChange, " ") = "created" {
+            Set tCreated = tCreated _ $Select(tCreated = "": "", 1: ", ") _ $Piece(tChange, " ", 2)
+        } Else {
+            Set tAdded = tAdded _ $Select(tAdded = "": "", 1: ", ") _ $Piece(tChange, " ", 2)
+        }
+    }
+    If (tCreated = "") && (tAdded = "") {
+        Set tNames = "", tIter = objects.%GetIterator()
+        While tIter.%GetNext(, .tObject) {
+            Set tNames = tNames _ $Select(tNames = "": "", 1: ", ") _ tObject.objectName
+        }
+        Return "Objects: unchanged (" _ tNames _ ")"
+    }
+    Return "Objects: " _ $Select(tCreated '= "": "created " _ tCreated _ $Select(tAdded '= "": "; ", 1: ""), 1: "") _ $Select(tAdded '= "": "added " _ tAdded, 1: "")
+}
+
+/// Loads and compiles the cube classes under src/OcuRush/BI/Late/ (the cubes over the custom objects, which
+/// compile only once the objects exist, so only after <method>StepCustomObjects</method>) and builds every cube
+/// of <class>OcuRush.Install.CustomObjects</class> (<method>OcuRush.Product.Gateway.BuildOwnCubes</method>,
+/// which retries a build that loses its lock); prints the class count and each cube's fact count. Stops at the
+/// first cube that is not built, so the install never reports success over an unbuilt cube.
+ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
+{
+    Set tCubes = ##class(OcuRush.Install.CustomObjects).List().cubes
+    Set tSC = ..LoadClasses(root, 1, .tCount)
+    If $$$ISERR(tSC) Return ..StepError("StepLateCubes", "the cube classes", tSC)
+    Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    If $$$ISERR(tSC) Return ..StepError("StepLateCubes", $Select(tFailed '= "": "the cube " _ tFailed, 1: "the cubes"), tSC)
+    Set tText = "", tIter = tCubes.%GetIterator()
+    While tIter.%GetNext(, .tCube) {
+        Set tText = tText _ $Select(tText = "": "", 1: ", ") _ tCube _ " " _ tFacts(tCube)
+    }
+    Write "Cubes: compiled ", tCount, " classes; built ", tText, " facts", !
     Return $$$OK
 }
 

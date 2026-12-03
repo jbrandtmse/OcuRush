@@ -1,6 +1,6 @@
 /// The letter test (AD-1): only <class>OcuRush.Product.Gateway</class> and its package may reach into the
 /// product in-process, and each such method names its exception letter (a) to (i) in its description. The
-/// scan reads every OcuRush class's own methods, class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
+/// scan reads every OcuRush class's own methods (not the classes the compiler generates from a cube), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
 /// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), a class
 /// query of one run by name, SQL on SC_Data in embedded SQL or in the text of a %ExecDirect, %ExecDirectNoPriv,
 /// Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an extended
@@ -311,11 +311,12 @@ ClassMethod Text(stream) As %String
     Return tText
 }
 
-/// The names of every OcuRush class, sorted.
+/// The names of every OcuRush class that is source of ours, sorted. A class the compiler generates (the fact
+/// and index classes of a cube) is not ours and is left out.
 ClassMethod ClassNames() As %DynamicArray
 {
     Set tNames = []
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'OcuRush.' ORDER BY Name")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'OcuRush.' AND (GeneratedBy IS NULL OR GeneratedBy = '') ORDER BY Name")
     While tRS.%Next() {
         Do tNames.%Push(tRS.%GetData(1))
     }
@@ -505,6 +506,19 @@ Method TestAMethodTakesItsClassLanguage()
 Method TestOnlyTheCredentialReadAddsARole()
 {
     Do $$$AssertEquals(..RoleAdders().%ToJSON(), "[""OcuRush.Product.Gateway:ServiceCredential""]", "the OcuRush methods that add a role")
+}
+
+/// The scan lists a cube class of ours and leaves out the classes the compiler generates from it.
+Method TestGeneratedClassesAreNotScanned()
+{
+    If '##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.EventCube") {
+        Do $$$AssertSkipped("the late cube classes are not compiled on this instance")
+        Return
+    }
+    Set tNames = ..ClassNames().%ToJSON()
+    Do $$$AssertTrue(##class(%Dictionary.ClassDefinition).%ExistsId("OcuRush.BI.Late.EventCube.Fact"), "the cube's generated fact class exists")
+    Do $$$AssertTrue(tNames [ """OcuRush.BI.Late.EventCube""", "the cube class itself is scanned")
+    Do $$$AssertTrue(tNames '[ "OcuRush.BI.Late.EventCube.Fact", "the generated fact class is not scanned")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing
