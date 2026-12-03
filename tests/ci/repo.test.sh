@@ -3,8 +3,8 @@
 # docker-compose.yml is bound to 127.0.0.1 (with and without OCURUSH_WEB_PORT),
 # the compose file has no container_name and no bind mount, *.csv is ignored
 # outside tests/**/fixtures/, no CSV is tracked outside fixtures (the BMAD tooling
-# folders _bmad/ and .claude/ excepted), every Structural Seed folder exists,
-# and ci/gate.sh refuses an unknown suite.
+# folders _bmad/ and .claude/ excepted), and every Structural Seed folder exists
+# and is tracked. With OCURUSH_WEB_PORT empty no fixed host port is published.
 # Needs: docker with the compose plugin, git, jq.
 
 set -uo pipefail
@@ -30,6 +30,14 @@ ports_on_loopback() {
 check "compose ports on 127.0.0.1, OCURUSH_WEB_PORT unset" ports_on_loopback unset
 check "compose ports on 127.0.0.1, OCURUSH_WEB_PORT empty" ports_on_loopback empty
 check "compose ports on 127.0.0.1, OCURUSH_WEB_PORT=8080" ports_on_loopback 8080
+
+# An empty OCURUSH_WEB_PORT leaves the host port to Docker (what ci/stack.sh uses).
+no_fixed_port_when_empty() {
+  compose_json empty | jq -e '
+    [.services[].ports // [] | .[] | .published] as $p
+    | ($p | length) > 0 and ($p | all(. == null))'
+}
+check "compose publishes no fixed host port when OCURUSH_WEB_PORT is empty" no_fixed_port_when_empty
 
 no_container_name() {
   compose_json unset | jq -e '[.services[] | has("container_name")] | any | not'
@@ -77,36 +85,6 @@ no_tracked_csv() {
   [ -z "$stray" ]
 }
 check "no tracked CSV outside tests fixtures and the BMAD tooling folders" no_tracked_csv
-
-# An unknown suite name fails without running anything and lists the suites.
-unknown_suite_refused() {
-  local out rc
-  out=$(bash ci/gate.sh nosuch 2>&1)
-  rc=$?
-  [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q 'suites: shell' && ! printf '%s\n' "$out" | grep -q -E '^(PASS|FAIL) '
-}
-check "gate.sh refuses an unknown suite and lists the suites" unknown_suite_refused
-
-# gate.sh fails when a suite file fails and when there is none: run a copy of it
-# in a scratch tree so the result does not depend on the real suites.
-gate_in_scratch_tree() {
-  # gate_in_scratch_tree <exit status of the suite file, or none>
-  local t out rc
-  t=$(mktemp -d) || return 1
-  mkdir -p "$t/ci" "$t/tests/ci"
-  cp ci/gate.sh "$t/ci/gate.sh"
-  [ "$1" = none ] || printf 'exit %s\n' "$1" >"$t/tests/ci/x.test.sh"
-  out=$(bash "$t/ci/gate.sh" shell 2>&1)
-  rc=$?
-  printf '%s\n' "$out" | grep -q -E "^(PASS|FAIL) shell$" || return 1
-  case $1 in
-    0) [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q '^PASS shell$' ;;
-    *) [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL shell$' ;;
-  esac
-}
-check "gate.sh passes when its suite file passes" gate_in_scratch_tree 0
-check "gate.sh fails when its suite file fails" gate_in_scratch_tree 1
-check "gate.sh fails when there is no suite file" gate_in_scratch_tree none
 
 SEED_DIRS="
 src/OcuRush/Content src/OcuRush/Season src/OcuRush/Engine src/OcuRush/Store

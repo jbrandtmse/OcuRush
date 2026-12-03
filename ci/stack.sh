@@ -14,7 +14,7 @@
 
 set -uo pipefail
 
-REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 COMPOSE_FILE="$REPO/docker-compose.yml"
 PROJECT_LABEL=com.docker.compose.project
 MAX_STACKS=2

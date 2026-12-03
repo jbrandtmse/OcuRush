@@ -81,9 +81,31 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: edge-case review of 1.1; unverified until 1.2 adds the Dockerfile; project_exists looks only at containers, networks and volumes
 - 2026-12-03T09:13:03Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=harvest note=verify and fix when 1.2 adds build: to docker-compose.yml
+- 2026-12-03T09:36:21Z occurrence=1-1-throwaway-stacks-and-the-one-command-form note=image: beside build: tags the built image as the upstream pin; image_is_pinned and stack.test.sh IMAGE lock that shape
+- 2026-12-03T09:36:21Z occurrence=1-1-throwaway-stacks-and-the-one-command-form note=stack.sh leaves OCURUSH_PROFILE and a git-ignored .env to the caller; no way to pick test or demo
 
 ### DW-17: AD-18 says the demo host overrides only ports and restart policy, yet the demo needs installer profile demo
 - source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: spine AD-18 vs AD-15; found while planning 1.1
 - 2026-12-03T09:13:03Z status=routed owner=1-1-throwaway-stacks-and-the-one-command-form by=harvest note=planned in 1.1
 - 2026-12-03T09:13:03Z status=resolved-by:1-1-throwaway-stacks-and-the-one-command-form by=harvest note=1.1 decision: profile comes from OCURUSH_PROFILE build argument (spine Deferred item resolved, commit 66b9a81); 8.2 inherits it
+
+### DW-18: No .dockerignore: the build context src/, content/, web/ takes git-ignored files a clean clone lacks, so a stack may not build what a judge builds
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: 1.1 decision: the Dockerfile copies src/, content/ and web/; no .dockerignore exists; *.csv and other ignored data can sit on disk there (AD-15 Prevents)
+- 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=add a .dockerignore that mirrors .gitignore when 1.2 adds the Dockerfile
+
+### DW-19: The build-time install decision does not say how OcuRush classes are loaded before Installer.Run; a Docker-only load step would encode the BI/Late exclusion apart from module.xml
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: spine Deferred item names only start, Installer.Run and stop in the RUN step; AD-15 keeps src/OcuRush/BI/Late/ outside the normal compile, which IPM's module.xml will also encode
+- 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=unverified: settled by where 1.2 puts the load step; keep one definition of the package's class set
+
+### DW-20: The judge's one command publishes 127.0.0.1:52773, which a judge's own IRIS often holds; the README install section must name OCURUSH_WEB_PORT
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: docker-compose.yml defaults to 52773 (spec-decided); on the build machine 52773 is already bound and up fails with port already allocated
+- 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=README install section (DW-6) names OCURUSH_WEB_PORT for a taken 52773; the install test runs it verbatim
+
+### DW-21: The compose healthcheck allows start_period plus 120 x 5 s, so a judge's up --wait reports a start that never turns healthy only after about 10 minutes
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: docker-compose.yml healthcheck interval 5s, retries 120, start_period 10s; the judge's command has no --wait-timeout
+- 2026-12-03T09:36:29Z status=wontfix-accepted owner=1-1-throwaway-stacks-and-the-one-command-form by=cr note=reopen_if=up --wait hangs past 3 min on a never-healthy start in 1.2's install test or 1.5's workflow

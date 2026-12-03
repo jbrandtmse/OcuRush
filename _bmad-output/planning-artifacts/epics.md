@@ -207,6 +207,9 @@ So that the instance holds exactly the supplied data, checked.
 - DW-6: create a minimal README install section here (1.2's and 1.5's tests run its commands verbatim); 8.3 completes it (ledger; routed by readiness 2026-12-03)
 - DW-13: confirm whether the kit's CSV headers load unchanged through the product's loader or need mapping, and record which route needs it (ledger; routed by readiness 2026-12-03)
 - DW-16: when this story adds `build:` to `docker-compose.yml`, make `ci/stack.sh` remove a built image left by a failed `up`, make `down` remove the built image, and bound the build by a timeout (ledger; routed by harvest 2026-12-03)
+- DW-18: add a `.dockerignore` so the build context takes only what a clean clone has (ledger; routed by cr 2026-12-03)
+- DW-19: say and test how OcuRush's classes are loaded into the image before `Installer.Run` runs at build (ledger; routed by cr 2026-12-03)
+- DW-20: the README's install names `OCURUSH_WEB_PORT` for a judge whose port 52773 is taken (ledger; routed by cr 2026-12-03)
 
 ### Story 1.3: The product gateway and the service user
 

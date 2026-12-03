@@ -1,5 +1,5 @@
-# Shared helpers for tests/ci/*.test.sh: source this file, call check/check_not,
-# end with finish. Needs bash.
+# Shared helpers for tests/ci/*.test.sh: source this file, call check (and out_has
+# on a captured $OUT), end with finish. Needs bash.
 
 PASSED=0
 FAILED=0
@@ -19,18 +19,8 @@ check() {
   fi
 }
 
-# check_not <description> <command...>: passes when the command exits non-zero.
-check_not() {
-  local what=$1
-  shift
-  if "$@" >/dev/null 2>&1; then
-    FAILED=$((FAILED + 1))
-    echo "FAIL $what"
-  else
-    PASSED=$((PASSED + 1))
-    echo "ok   $what"
-  fi
-}
+# out_has <regex>: true when $OUT matches the extended regular expression.
+out_has() { grep -q -E -- "$1" <<<"$OUT"; }
 
 # finish: print the totals and exit non-zero if anything failed or nothing ran.
 finish() {
@@ -39,4 +29,4 @@ finish() {
   exit $?
 }
 
-REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)

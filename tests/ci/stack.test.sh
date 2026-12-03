@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Live checks of every ci/stack.sh behavior against real Docker: refusal of bad
-# and foreign names (with a stub docker that must never be called), down of a
-# project that does not exist, a full up with the instance answering HTTP on
-# the printed 127.0.0.1 port, a second up of the same name, removal by down,
-# the two-project cap (two stand-in containers labeled as ocr projects), and
-# the removal of a project whose up fails (OCR_STACK_READY_TIMEOUT=1).
+# Live checks of every ci/stack.sh behavior against real Docker, each call run
+# from a directory outside the repository (the script finds the repository from
+# its own path): refusal of bad and foreign names (with a stub docker that must
+# never be called), down of a project that does not exist, a full up that ignores
+# a caller's OCURUSH_WEB_PORT, with the instance answering HTTP on the printed
+# 127.0.0.1 port, the compose healthcheck failing when either of its halves fails,
+# a second up of the same name, removal by down, the two-project cap (two stand-in
+# containers labeled as ocr projects, one of them only created), and the removal
+# of a project whose up fails (OCR_STACK_READY_TIMEOUT=1).
 # Needs: docker with the compose plugin, curl, jq, and no other ocr-* project.
 # Starts only projects named ocr-1-1-stacktest-<purpose> and containers named
 # ocr-1-1-captest-<a|b>-fake; removes them on exit.
@@ -17,28 +20,37 @@ KEY=1-1-stacktest
 IMAGE=$(docker compose -f "$REPO/docker-compose.yml" config --format json | jq -r '.services.iris.image')
 LABEL=com.docker.compose.project
 
-# stack_out <args...>: run stack.sh, keep stdout and stderr in $OUT, status in $RC.
+# stack_out <args...>: run stack.sh from outside the repository, keep stdout and
+# stderr in $OUT, status in $RC.
 stack_out() {
-  OUT=$(bash "$STACK" "$@" 2>&1)
+  OUT=$(cd "$ELSEWHERE" && bash "$STACK" "$@" 2>&1)
   RC=$?
 }
-out_has() { grep -q -E -- "$1" <<<"$OUT"; }
+# project_leftovers <name>: how many containers, networks and volumes the project
+# owns; prints error (and so fails any numeric check) when docker fails.
 project_leftovers() {
-  { docker ps -a -q --filter "label=$LABEL=$1"
-    docker network ls -q --filter "label=$LABEL=$1"
-    docker volume ls -q --filter "label=$LABEL=$1"; } | grep -c .
+  local found
+  found=$(docker ps -a -q --filter "label=$LABEL=$1" \
+    && docker network ls -q --filter "label=$LABEL=$1" \
+    && docker volume ls -q --filter "label=$LABEL=$1") || { echo error; return 1; }
+  grep -c . <<<"$found"
 }
+# ocr_project_count: how many ocr-* projects have a container; error when docker fails.
 ocr_project_count() {
-  docker ps -a --filter "label=$LABEL" --format "{{.Label \"$LABEL\"}}" | grep '^ocr-' | sort -u | grep -c .
+  local labels
+  labels=$(docker ps -a --filter "label=$LABEL" --format "{{.Label \"$LABEL\"}}") || { echo error; return 1; }
+  grep '^ocr-' <<<"$labels" | sort -u | grep -c .
 }
 
 if [ "$(ocr_project_count)" != 0 ]; then
-  echo "FAIL precondition: an ocr-* project already exists; remove it first"
+  echo "FAIL precondition: an ocr-* project already exists, or docker is unreachable"
   exit 1
 fi
 
 # Armed only after the precondition, so a refused run never removes another run's stack.
-STUB_DIR=$(mktemp -d)
+STUB_DIR=$(mktemp -d) || exit 1
+ELSEWHERE=$STUB_DIR/elsewhere
+mkdir -p "$ELSEWHERE" || exit 1
 cleanup() {
   local p
   for p in smoke failcase third; do
@@ -64,7 +76,7 @@ export STUB_LOG
 
 stub_stack() {
   : >"$STUB_LOG"
-  OUT=$(PATH="$STUB_DIR:$PATH" bash "$STACK" "$@" 2>&1)
+  OUT=$(cd "$ELSEWHERE" && PATH="$STUB_DIR:$PATH" bash "$STACK" "$@" 2>&1)
   RC=$?
 }
 refused() {
@@ -115,8 +127,9 @@ else
 fi
 
 # --- Up, name taken, down ---------------------------------------------------
+# The caller's OCURUSH_WEB_PORT is ignored: a stack always gets a port Docker picks.
 NAME=ocr-$KEY-smoke
-stack_out up "$KEY" smoke
+OCURUSH_WEB_PORT=52773 stack_out up "$KEY" smoke
 UP_RC=$RC UP_OUT=$OUT
 PORT=$(printf '%s\n' "$UP_OUT" | sed -n 's/^web=127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p')
 if [ "$UP_RC" -eq 0 ] && printf '%s\n' "$UP_OUT" | grep -q "^project=$NAME\$" && [ -n "$PORT" ]; then
@@ -132,9 +145,30 @@ loopback_only() {
     | ($b | length) > 0 and ($b | all(.HostIp == "127.0.0.1"))'
 }
 check "the project's container publishes only on 127.0.0.1" loopback_only
+check "up ignores a caller's OCURUSH_WEB_PORT=52773 and prints the port Docker picked (got ${PORT:-none})" \
+  test "${PORT:-52773}" != 52773
 
 http_status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:${PORT:-0}/csp/sys/UtilHome.csp")
 check "the instance answers HTTP on the printed port (got $http_status)" test "$http_status" -ge 100 -a "$http_status" -le 599
+
+# The healthcheck that up --wait relies on: run its resolved command in the smoke
+# container as is, and with iris or curl replaced by a failing stub.
+HEALTHCHECK=$(docker compose -f "$REPO/docker-compose.yml" config --format json | jq -r '.services.iris.healthcheck.test[1]')
+# healthcheck_status <none|iris|curl>: prints the command's exit status, or nothing.
+healthcheck_status() {
+  docker exec "$CID" sh -c '
+    d=$(mktemp -d) || exit 1
+    case $1 in
+      iris) printf "#!/bin/sh\necho down\n" >"$d/iris"; chmod +x "$d/iris" ;;
+      curl) printf "#!/bin/sh\nexit 7\n" >"$d/curl"; chmod +x "$d/curl" ;;
+    esac
+    PATH="$d:$PATH" sh -c "$2"
+    echo "healthcheck-status=$?"
+    rm -rf "$d"' healthcheck "$1" "$HEALTHCHECK" 2>/dev/null | sed -n 's/^healthcheck-status=//p'
+}
+check "the healthcheck passes on the running instance" test "$(healthcheck_status none)" = 0
+check "the healthcheck fails when iris qlist does not report running" test "$(healthcheck_status iris)" -gt 0
+check "the healthcheck fails when the web server does not answer" test "$(healthcheck_status curl)" -gt 0
 
 stack_out up "$KEY" smoke
 if [ "$RC" -ne 0 ] && out_has 'exists' && [ "$(docker inspect -f '{{.State.Running}}' "$CID" 2>/dev/null)" = true ]; then
@@ -150,8 +184,9 @@ check "nothing of $NAME is left after down" test "$(project_leftovers "$NAME")" 
 check "the pinned image survives down" docker image inspect "$IMAGE"
 
 # --- The two-project cap ----------------------------------------------------
+# One stand-in runs and one is only created: the cap counts any container state.
 docker run -d --name ocr-1-1-captest-a-fake --label "$LABEL=ocr-1-1-captest-a" --entrypoint sleep "$IMAGE" 600 >/dev/null
-docker run -d --name ocr-1-1-captest-b-fake --label "$LABEL=ocr-1-1-captest-b" --entrypoint sleep "$IMAGE" 600 >/dev/null
+docker create --name ocr-1-1-captest-b-fake --label "$LABEL=ocr-1-1-captest-b" --entrypoint sleep "$IMAGE" 600 >/dev/null
 stack_out up "$KEY" third
 if [ "$RC" -ne 0 ] && out_has 'limit is 2' && [ "$(project_leftovers "ocr-$KEY-third")" -eq 0 ]; then
   PASSED=$((PASSED + 1)); echo "ok   a third project is refused and nothing is started"

@@ -33,3 +33,10 @@
 2026-12-03T09:13:17Z	Epic 1	spine_updated	ad=deferred reason=story_task by=stage story=1-1-throwaway-stacks-and-the-one-command-form lint=ok note=one-command-form_resolved_install_at_build
 2026-12-03T09:13:17Z	Story 1.1	adr_verifications_complete	tool=none acs=none result=none_required evidence=lead_spotcheck_compose_config_host_ip_127.0.0.1 mutations=none model=claude-opus-5-5
 2026-12-03T09:13:17Z	Story 1.1	stage_spawned	stage=qa spawn_at=2026-12-03T09:13:17Z model=sonnet effort=high agent_name=1-1-throwaway-stacks-and-the-one-command-form-qa-1 cycle_iteration=1
+2026-12-03T09:16:21Z	Story 1.1	qa_complete	spawn_at=2026-12-03T09:13:17Z model=sonnet effort=high tests=tests/ci/gate.test.sh,tests/ci/stack-edges.test.sh tests_added=2 mutations_demonstrated=4 first_run_failures=1 clarifications=0 closing_sections_present=true
+2026-12-03T09:16:21Z	Story 1.1	stage_spawned	stage=code-review spawn_at=2026-12-03T09:16:21Z model=opus effort=xhigh agent_name=1-1-throwaway-stacks-and-the-one-command-form-code-review-1 cycle_iteration=1
+2026-12-03T09:38:21Z	Story 1.1	cr_complete	spawn_at=2026-12-03T09:16:21Z model=opus effort=xhigh resolved=15 fixed_at_source=15 by_design=0 wontfix_theoretical=0 wontfix_accepted=1 routed=5 escalated=0 decision_pending=0 deferred=6 dismissed=22 high=0 med=10 low=11 rows=57 unresolved_high_med=0 clarifications=0 closing_sections_present=true review_tier=full-opus
+2026-12-03T09:38:21Z	Epic 1	ledger_routed_planned	story=1-2-the-installer-loads-the-supplied-data entries=3 excess=0 by=cr
+2026-12-03T09:38:21Z	Story 1.1	ledger_adjudicated	owned=0 resolved=0 reowned=0 terminal=0 note=slice_empty_DW-17_closed_at_harvest model=claude-opus-5-5
+2026-12-03T09:39:41Z	Story 1.1	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=ci/gate.sh_PASS_shell_36_checks;stack.sh_up_1-1_smoke_healthy_http200_on_127.0.0.1:52507_down_clean model=claude-opus-5-5
+2026-12-03T09:39:41Z	Story 1.1	fresh_check	env=throwaway-stack-per-test tests=3 result=pass order=forward,reverse
