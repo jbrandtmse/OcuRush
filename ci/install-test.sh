@@ -13,7 +13,9 @@
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
 # The project and its built image are removed on exit, also on failure, and the test fails
 # when a container, network, volume or built image of the project is left after that.
-# Needs: docker with the compose plugin, git, jq, tar, pgrep.
+# Also runs ci/health-check.sh from the scratch copy the way the amd64 workflow does (no
+# argument, the project from COMPOSE_PROJECT_NAME) and prints its health: line.
+# Needs: docker with the compose plugin, git, jq, curl, tar, pgrep.
 
 set -uo pipefail
 
@@ -50,13 +52,8 @@ fail() {
 command -v jq >/dev/null || fail "jq is required"
 [[ $LIMIT =~ ^[1-9][0-9]*$ ]] || fail "OCR_INSTALL_LIMIT must be a positive number of seconds"
 
-# The README's block: the lines between the markers, without the code fences.
-BLOCK=$(awk '
-  /<!-- install-commands -->/ { on = 1; next }
-  /<!-- \/install-commands -->/ { on = 0; next }
-  on && !/^```/ { print }
-' "$REPO/README.md")
-[ -n "$BLOCK" ] || fail "README.md has no block between <!-- install-commands --> and <!-- /install-commands -->"
+# The README's block, read by the same reader the workflow test uses.
+BLOCK=$(bash "$REPO/ci/readme-block.sh") || fail "README.md has no block between <!-- install-commands --> and <!-- /install-commands -->"
 
 # Two-project cap, checked before anything is started.
 count=$(bash "$STACK" names | grep -c . || true)
@@ -198,6 +195,10 @@ case $CTYPE in application/json*) ;; *) fail "GET /ocurush/api/health answered t
 [ "$COOKIES" -eq 0 ] || fail "GET /ocurush/api/health set a cookie"
 [ "$BODY" = "{\"status\":\"ok\",\"version\":\"$version\"}" ] || fail "GET /ocurush/api/health answered '$BODY'"
 echo "http: /ocurush/api/health 200 $BODY, no cookie"
+
+# The workflow's step 4, rehearsed here: no argument, the project from COMPOSE_PROJECT_NAME.
+health_line=$(cd "$SCRATCH" && COMPOSE_PROJECT_NAME=$NAME bash ci/health-check.sh) || fail "ci/health-check.sh failed on $NAME"
+echo "$health_line"
 
 fetch /ocurush/api/nosuch
 [ "$CODE" = 404 ] || fail "GET /ocurush/api/nosuch answered $CODE; expected 404"

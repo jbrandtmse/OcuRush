@@ -1,0 +1,42 @@
+# Proves the README's one-command install on amd64 Linux: a clean checkout of the pushed
+# commit, the README's install block verbatim, then the health check. It runs only on pushes
+# to main and ci-check/**, uses no secrets, and gates no story (the local gate does).
+name: amd64 install
+
+on:
+  push:
+    branches:
+      - main
+      - 'ci-check/**'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show free disk before the install
+        run: df -h /
+
+      - name: Install with the README command
+        run: docker compose up -d --build --wait
+
+      - name: Check the health route
+        run: bash ci/health-check.sh
+
+      - name: Show the stack on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 200 iris

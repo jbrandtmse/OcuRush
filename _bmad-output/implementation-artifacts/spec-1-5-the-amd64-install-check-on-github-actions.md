@@ -2,7 +2,8 @@
 title: 'Story 1.5: The amd64 install check on GitHub Actions'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '32b86f8421545788b0ed45474935b1f0de22a986'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -87,6 +88,41 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-03 -- Review pass
+- verdicts: 31 findings -- high 0, medium 3, low 28, false 0, maybe-false 0 (one medium root cause, the hard-coded version, in three rows)
+- findings:
+  - `[low]` `[reject]` Blind: diagnostics step skipped when the job times out or is cancelled (`if: failure()`) -- the intent contract fixes `if: failure()`; a hang is not shown reachable. reopen_if a run times out with no logs.
+  - `[low]` `[reject]` Blind: one health attempt, compose healthcheck probes UtilHome not the route -- decided in-stage; the installer registers the web app at build time, and the 1.4 install test reads health at once and passes. reopen_if a CI run is red with 404 or refused right after `--wait`.
+  - `[low]` `[patch]` Blind: step "Free disk before the install" only prints `df` -- renamed "Show free disk before the install".
+  - `[medium]` `[patch]` Blind: the stub tests hard-code version 0.1.0 -- the test now reads `Parameter VERSION` from Config.cls like the script (same finding as Edge 9 and verification-gap 3).
+  - `[low]` `[patch]` Blind: valid non-object JSON reported as "not JSON" -- message is now "not a JSON object", and a `[1]` case pins it.
+  - `[low]` `[patch]` Blind: `tests/ci/workflow.test.sh` mode 644, the other tests 755 -- made executable.
+  - `[low]` `[reject]` Blind: no `workflow_dispatch` -- excluded by the intent's Never list.
+  - `[low]` `[patch]` Edge 1: non-object JSON misreported -- same as the Blind row above.
+  - `[low]` `[reject]` Edge 2: numeric `.version` equal to VERSION -- VERSION is "0.1.0"; no JSON number prints equal to it. Theoretical.
+  - `[low]` `[patch]` Edge 3: curl honors `http_proxy` for the loopback URL -- added `--noproxy '*'`.
+  - `[low]` `[reject]` Edge 4: `docker compose port` printing `:0` -- not reachable for a published port; the failure message still names the URL.
+  - `[low]` `[reject]` Edge 5: no retry -- same as Blind row 2.
+  - `[low]` `[reject]` Edge 6: `cancelled()` -- same as Blind row 1.
+  - `[low]` `[reject]` Edge 7: disk step frees nothing -- the rename covers the naming; the spec prepares a cleanup rework only if a run needs it.
+  - `[low]` `[reject]` Edge 8: no `concurrency` group -- decided in-stage (Design Notes).
+  - `[medium]` `[patch]` Edge 9: hard-coded version in stub tests -- same as the Blind version row.
+  - `[low]` `[reject]` Edge 10: secrets check lists only four strings -- the list is the spec's own.
+  - `[low]` `[reject]` Edge 11: a second workflow file or job key goes unchecked -- not part of the spec's checks; a new workflow is its own story's review.
+  - `[low]` `[reject]` Edge 12: spine SHA grep not limited to the table -- the pattern needs `actions/checkout` and the SHA on one line; only the Stack row has that.
+  - `[low]` `[reject]` Edge 13: missing README makes the negated grep pass -- the positive README check fails first.
+  - `[low]` `[reject]` Edge 14: `sudo env VAR=...` -- the README line is fixed by AC 4 and ruling U-1.
+  - `[low]` `[reject]` Edge 15: two messages when readme-block fails -- cosmetic.
+  - `[low]` `[reject]` Edge 16: claim that `--wait` covers the route -- same as Blind row 2.
+  - `[low]` `[patch]` verification-gap 1: `ci/readme-block.sh` missing/empty/fenced behavior untested -- four fixture checks added to `workflow.test.sh`; mutation recorded.
+  - `[low]` `[reject]` verification-gap 2: AC 3 has no test -- by design; its evidence is the lead's CI run.
+  - `[medium]` `[patch]` verification-gap 3: hard-coded version -- same as the Blind version row.
+  - `[low]` `[reject]` verification-gap other: several workflow checks have no recorded mutation -- Rule 19 asks one per AC; each filter is falsifiable.
+  - `[low]` `[patch]` verification-gap other: `log_message` assignment on a partial does nothing -- removed; stub output is discarded anyway.
+  - `[low]` `[reject]` verification-gap other: curl proxy sensitivity -- same as Edge 3 (patched).
+  - `[low]` `[reject]` verification-gap other: sudo regex misses `$P sudo` forms -- the regex is the spec's.
+  - `[low]` `[reject]` intent-alignment: the amd64 proof (reading B) needs the lead's push -- by design (Lead-run CI step).
+
 ## Design Notes
 
 **Governing decisions:** AD-12 above all: one workflow on `ubuntu-24.04` that runs the README's one-command install from a clean clone and then the check; triggers only `ci-check/**` and `main`; `contents: read`; no secrets; included minutes only; it does not gate stories; at most 10 runs, then the planner is asked. Also AD-13 (no secrets; the only credential is the read-only, unpersisted job token), AD-15 (the README's command calls the one installer; verbatim), AD-18 (health answers `200` with the version; the demo-time amd64 check is 8.x's), AD-7 (the play-through step comes with 2.7). Conventions: README, Public text. Stack: CI runner.
@@ -133,6 +169,11 @@ deferred: []
   - AC 2: `health-check.sh` ignores the version → the stub's version-`0.0.0` case red; exits 0 when curl fails → the closed-port case red; with no argument it reads port 52774 instead of 52773 → `ci/install-test.sh` red.
   - AC 4: the `sudo` line removed → `repo.test.sh` red.
   - AC 3 has no mutation; its evidence is the run link.
+- mutation: AC 1 -- adding `pull_request:` to the triggers turned "triggers are pushes to main and ci-check/** only" red; `contents: write` turned "top-level permissions are contents: read" red; `runs-on: ubuntu-latest` turned "the job runs on ubuntu-24.04" red; a job `env:` with `${{ secrets.X }}` turned "the file has no secrets., ..." red; checkout by `@v7` turned "every action is pinned to a full commit SHA" and the checkout-pin check red; step 3 as `docker compose up -d --build` and steps 3 and 4 swapped each turned the step-sequence check red. Each reverted; the workflow file is byte-identical to the backup.
+- mutation: AC 2 -- `health-check.sh` ignoring the version turned "version 0.0.0 fails" red; exiting 0 when curl fails turned "a closed port fails" red; reading port 52774 instead of 52773 made `ci/install-test.sh` fail with "health-check: cannot read the web port of the compose service iris" (exit 1). Reverted, byte-identical.
+- mutation: AC 4 -- removing the `sudo OCURUSH_WEB_PORT=52774 ...` line turned "README shows the port override after sudo" red in `tests/ci/repo.test.sh`. Reverted, byte-identical.
+- mutation: ci/readme-block.sh -- both `exit 1` lines changed to `exit 0` turned "readme-block fails on a README with no markers", "... on an empty block" and "... on a missing file" red in `workflow.test.sh`. Reverted, byte-identical.
+- Results (implement stage, 2026-12-03): `workflow.test.sh` 22 passed; `repo.test.sh` 46 passed; `build.test.sh` 17 passed; `ci/install-test.sh` ok, elapsed=30 with `health: http://127.0.0.1:62366/ocurush/api/health 200 {"status":"ok","version":"0.1.0"}`; `gate.sh shell`, `unit` and `install` each PASS; `lint_spine.py` `"ok": true`. One earlier install-test run (the port mutation's first try) failed on the pre-existing cube-built check (SalesShipmentCube read empty); a rerun passed, so it is a flake in that check, not in this story.
 - CI run: (the lead records it here.)
 
 **Shared surfaces:** the README install section (the marked block is read by `ci/install-test.sh` and now the workflow test; the removal line is grepped by the install test); the `ci/*.sh` set that `build.test.sh` copies; the `shell` suite's file list (`tests/ci/*.test.sh`); `repo.test.sh`'s seed check on `.github/workflows`; the install test's output lines; the spine's Stack table. Every test added or changed passes on a fresh environment, in either order.
@@ -142,5 +183,23 @@ deferred: []
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+Summary: the amd64 workflow `.github/workflows/amd64-install.yml`, the committed health check `ci/health-check.sh`, the shared README block reader `ci/readme-block.sh`, the install test's use of both, the workflow shape and stub-server tests in `tests/ci/workflow.test.sh`, the DW-27 `sudo` README line with its `repo.test.sh` check, and the spine Stack row for `actions/checkout`. The GitHub run is the lead's step and has not happened; `CI run:` under `## Verification` is still empty.
+
+Files changed:
+- `.github/workflows/amd64-install.yml` -- new; `.github/workflows/.gitkeep` removed.
+- `ci/readme-block.sh`, `ci/health-check.sh` -- new.
+- `ci/install-test.sh` -- reads the block through `ci/readme-block.sh`; runs `ci/health-check.sh` and prints its line.
+- `tests/ci/workflow.test.sh` -- new, 26 checks.
+- `tests/ci/repo.test.sh` -- DW-27 checks.
+- `README.md` -- `sudo` form of the port override.
+- `ARCHITECTURE-SPINE.md` -- Stack row for `actions/checkout` (lint `"ok": true`).
+
+Review: 31 findings (high 0, medium 3 in one root cause, low 28). Patches applied: stub tests read the expected version from `Config.cls`; "not a JSON object" message; `--noproxy '*'` on the health curl; step renamed "Show free disk before the install"; fixture checks for `ci/readme-block.sh`; dead `log_message` line removed; test file made executable. Deferred: none. Rejected with reasons: see the Review Triage Log.
+Follow-up review recommended: false (one medium root cause patched; no high).
+
+Verification performed: `workflow.test.sh` 26 passed; `repo.test.sh` 46 passed; `build.test.sh` 17 passed; `ci/install-test.sh` ok, elapsed=31, with the `health:` line `200 {"status":"ok","version":"0.1.0"}`; `gate.sh shell`, `unit` and `install` each PASS; `lint_spine.py` ok; no `ocr-1-5-*` container, volume, network or image remains.
+
+Residual risks: the amd64 runner's free disk and first pull are unmeasured until the lead's push; the diagnostics step does not run on a job timeout (`if: failure()` is fixed by the intent); one health attempt with no retry.

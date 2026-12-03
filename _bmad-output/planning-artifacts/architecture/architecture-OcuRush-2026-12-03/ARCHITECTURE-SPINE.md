@@ -236,6 +236,7 @@ sequenceDiagram
 | Weather source | National Weather Service API, `api.weather.gov` hourly forecast (no key; `User-Agent` required) |
 | Docker Compose | the `docker compose` plugin, v2 or later (v5.8.1 current) |
 | CI runner | GitHub Actions `ubuntu-24.04` |
+| `actions/checkout` (CI only) | v7.0.1, pinned to commit 3d3c42e5aac5ba805825da76410c181273ba90b1 (MIT) |
 
 ## Structural Seed
 

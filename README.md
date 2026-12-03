@@ -20,6 +20,12 @@ If port 52773 is taken on your machine, pick another one:
 OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait
 ```
 
+With `sudo`, put the variable after `sudo`, which drops variables set before it:
+
+```
+sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait
+```
+
 To remove the container and the image the build made:
 
 ```

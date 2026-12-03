@@ -6,6 +6,7 @@
 # folders _bmad/ and .claude/ excepted), and every Structural Seed folder exists
 # and is tracked. With OCURUSH_WEB_PORT empty no fixed host port is published.
 # The Dockerfile's FROM line is the pinned image and the compose service builds (no image: key).
+# The README shows the port override after sudo, never before it (DW-27).
 # Needs: docker with the compose plugin, git, jq.
 
 set -uo pipefail
@@ -140,6 +141,16 @@ no_tracked_csv() {
   [ -z "$stray" ]
 }
 check "no tracked CSV outside tests fixtures and the BMAD tooling folders" no_tracked_csv
+
+# DW-27: sudo drops a variable set before it, so the README shows the override after sudo.
+readme_sudo_form() {
+  grep -qxF 'sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait' README.md
+}
+readme_no_var_before_sudo() {
+  ! grep -qE 'OCURUSH_WEB_PORT=[0-9]* +sudo' README.md
+}
+check "README shows the port override after sudo" readme_sudo_form
+check "README never puts the port variable before sudo" readme_no_var_before_sudo
 
 SEED_DIRS="
 src/OcuRush/Content src/OcuRush/Season src/OcuRush/Engine src/OcuRush/Store
