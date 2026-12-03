@@ -77,3 +77,6 @@
 2026-12-03T11:55:20Z	Story 1.4	ruling	question=record_unauth_app_result_in_AD-13_rule_text choice=record_under_Open_Questions_not_AD-13 rejected=edit_AD-13_rule why=U7c_AD-13_cited_by_done_specs category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-03T11:55:20Z	Story 1.6	story_waiting	story=1-6-the-game-s-custom-objects-and-their-cubes on=Story_1.3 reason=split_child_uses_1.3_gateway
 2026-12-03T11:55:20Z	Epic 1	ledger_routed_planned	story=1-6-the-game-s-custom-objects-and-their-cubes entries=2 excess=0 by=unattended_split
+2026-12-03T11:56:58Z	Epic 1	epic_context_compiled	sha=c3372c1 reason=epics_fix_and_split model=claude-opus-5-5
+2026-12-03T11:56:58Z	Story 1.4	story_created	model=opus path=_bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md build_status=ready-for-dev_after_split epic_context=reused spec_words=3549 warnings=oversized
+2026-12-03T11:56:58Z	Story 1.4	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-13,AD-15 decision_dependency=none sections_created=none owned_ledger=DW-11 addressed=1 declined=0 mutates_shared_runtime=false split=1.6 model=claude-opus-5-5
