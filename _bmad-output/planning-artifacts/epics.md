@@ -238,15 +238,14 @@ So that every later story reaches the product one way, with every call logged.
 ### Story 1.4: OcuRush's product objects and a health page
 
 As a judge,
-I want the install to create the game's custom objects, cubes, production items and web applications,
+I want the install to create the game's production items and web applications,
 So that the instance is ready for the game and answers a health check.
 
 **Acceptance Criteria:**
 
 **Given** the installer on a fresh stack
 **When** it runs
-**Then** the custom objects `RushEvent` (with a `payload` JSON attribute), `RushLedger` and `HumidityReading` are created through the documented data model API, then the cube classes in `src/OcuRush/BI/Late/` are loaded and compiled by the installer
-**And** the installer's production step adds items from one list through the `Ens.Config` API, idempotently, without editing the product's production class; this story adds `OcuRush Workflow` (`EnsLib.Workflow.Operation`, with its role) and sets the `Queue Issue Analysis` poll interval to 1 s, and each later story that writes a production host adds its item to the same list (`OcuRush Scene` in 2.5, `OcuRush Entry` and `OcuRush Choice` in 2.6, `OcuRush Weather` in 3.3)
+**Then** the installer's production step adds items from one list through the `Ens.Config` API, idempotently, without editing the product's production class; this story adds `OcuRush Workflow` (`EnsLib.Workflow.Operation`, with its role) and sets the `Queue Issue Analysis` poll interval to 1 s, and each later story that writes a production host adds its item to the same list (`OcuRush Scene` in 2.5, `OcuRush Entry` and `OcuRush Choice` in 2.6, `OcuRush Weather` in 3.3)
 **And** after a production restart every listed item and the 1 s poll remain (test)
 
 **Given** the web applications `/ocurush` (static) and `/ocurush/api`
@@ -258,161 +257,9 @@ So that the instance is ready for the game and answers a health check.
 **When** the unauthenticated applications are tried without changing any shipped account
 **Then** the result is recorded in the story; if they cannot work that way, the story stops with a question for the owner (AD-13)
 
-- DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
-- DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
 - DW-11: the installer enables IRIS BI for /csp/sc (AD-15 step 2) (ledger; routed by readiness 2026-12-03)
 
-
-
-- DW-27: the README's port override for a judge who needs `sudo` reads `sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait` (sudo drops a variable set before it) (ledger; routed by unattended veto ruling 2026-12-03)
-
-## Epic 2: One game day, end to end
-A player (through the API and the scripted play-through) starts a new game on the three-day fixture, advances a day, sees the day's issue raised by the product as a scene, chooses, sees the choice carried out at once and confirmed behind it, and finds the next day changed. The content schema, the loader, the generator's kit-passthrough and the play-through exist from here on.
-**FRs covered:** FR2, FR3, FR4, FR5, FR6, FR7, FR13 (data), FR14 (foundation), FR15 (day-0 test), FR16, FR17
-**Depends on:** Epic 1. **Opens after:** Epic 1.
-
-### Epic 3: The three problems bite
-Late suppliers, expiring stock and humidity each raise their scenes on their contest task (supplier on-time KPI, next-expiring-lot API, weather ingestion and humidity KPI), consequences land on later days, and the season ends with a score from the product's KPIs. The engine is complete.
-**FRs covered:** FR7, FR8, FR9, FR10, FR11 (board), FR12
-**Depends on:** Epic 2. **Opens after:** Epic 2.
-
-### Epic 4: The game in a browser, with the holiday theme
-A visitor plays the season in a themed browser page: they take the single seat or wait in the queue, and every player starts from a clean day 1. The frame, palette and snow come first; illustrations follow as time allows.
-**FRs covered:** FR19, FR20, NFR4, NFR7, NFR10, UX-DR1 to UX-DR5, UX-DR7
-**Depends on:** Epic 3. **Opens after:** Epic 3.
-
-### Epic 5: Content sessions toolkit
-The owner edits scenes or the season's design in a live session, reloads it into a running instance with one command, and gets a play-through report that covers every scene and choice before the change is saved.
-**FRs covered:** FR16, FR17, FR18
-**Depends on:** Epic 2. **Opens after:** Epic 4 (one lane).
-
-### Epic 6: Rush Week
-The five-day season exists: the generator designs the week on top of the unchanged supplied data, and a complete first draft of the season's scenes plays start to finish and passes the play-through, ready for the owner's sessions to rewrite.
-**FRs covered:** FR14, FR15
-**Depends on:** Epic 3, Epic 5. **Opens after:** Epic 5.
-
-### Epic 7: The dashboard and "What is real here"
-A judge on a local install opens the IRIS BI warehouse dashboard with the viewer account and sees the same figures as the game's board; every scene shows where its figures came from.
-**FRs covered:** FR11, FR13, FR23, UX-DR6
-**Depends on:** Epic 3, Epic 4. **Opens after:** Epic 6.
-
-### Epic 8: Ship it: IPM, the single-seat demo, the README
-OcuRush installs through IPM, the demo profile runs unattended, and the README gets a judge from clone to playing in five minutes.
-**FRs covered:** FR21, FR22, NFR9
-**Depends on:** Epic 4, Epic 6, Epic 7. **Opens after:** Epic 7.
-
-### Epic 9: A second season (if time allows)
-A second, shorter season from the same generator, chosen at install or by reload.
-**FRs covered:** FR24
-**Depends on:** Epic 6. **Opens after:** Epic 8.
-
-## Epic 1: Install from a clean clone
-
-A judge clones the repository, runs one command, and has the contest image running with the kit loaded and checked, OcuRush's product objects in place and a health page answering. Governing decisions: AD-1, AD-12, AD-13, AD-15.
-
-### Story 1.1: Throwaway stacks and the one-command form
-
-As a builder of OcuRush,
-I want committed scripts that start and remove a throwaway instance of the contest image, and a decided one-command form,
-So that every later story installs and tests on a fresh instance, never on the dev slot.
-
-**Acceptance Criteria:**
-
-**Given** a clean clone on a machine with Docker and the `docker compose` plugin
-**When** `ci/stack.sh up <story-key> <purpose>` runs
-**Then** a compose project named `ocr-<story-key>-<purpose>` starts from the pinned image with its ports bound to 127.0.0.1 on free ports, and the script prints the project name and ports
-**And** `ci/stack.sh down <name>` removes the project and its volumes, and a failing script removes what it started (trap)
-
-**Given** the repository's `docker-compose.yml`
-**When** it is read
-**Then** every published port is bound to 127.0.0.1 by default (AD-13)
-
-**Given** how the image keeps its durable data (measured on a throwaway stack and recorded in the story)
-**When** the story closes
-**Then** the one-command form (install at image build, at first start, or by a wrapper script) is decided, written into the spine's Deferred item as resolved (Rule 20), and `ci/gate.sh` exists as the local gate's entry point (running whatever suites exist so far)
-
-**And** `.gitignore` excludes `*.csv` outside test fixtures, and the repository has the folder layout of the spine's Structural Seed
-
-### Story 1.2: The installer loads the supplied data
-
-As a judge,
-I want the one command to fetch the contest kit at its pinned commit and load it with the product's own loader,
-So that the instance holds exactly the supplied data, checked.
-
-**Acceptance Criteria:**
-
-**Given** a fresh throwaway stack
-**When** the one command runs `OcuRush.Install.Installer.Run(root, profile)`
-**Then** the kit's 17 files are fetched at commit `90f15b90705043aab2cd79092db925acc3604a62` and each is checked against the committed SHA-256 manifest; a mismatch stops the install with a plain message
-**And** the BOM file is fixed (file name, headers, YES/NO to 1/0) and the data is loaded with `SC.Core.Util.DataLoader`, and the row counts are checked against the kit's (e.g. 120 inventory lots, 1,777 supply shipments); a short count stops the install
-**And** a cube build that fails on its lock is retried
-
-**Given** the installer has already run
-**When** it runs again
-**Then** it finishes without error and the counts are unchanged (idempotent)
-
-**Given** the install test (`ci/install-test.sh`)
-**When** it runs from a clean clone with the README's commands verbatim
-**Then** it reports the elapsed time and the counts, and removes its stack
-**And** no CSV file is committed
-
-- DW-6: create a minimal README install section here (1.2's and 1.5's tests run its commands verbatim); 8.3 completes it (ledger; routed by readiness 2026-12-03)
-- DW-13: confirm whether the kit's CSV headers load unchanged through the product's loader or need mapping, and record which route needs it (ledger; routed by readiness 2026-12-03)
-- DW-16: when this story adds `build:` to `docker-compose.yml`, make `ci/stack.sh` remove a built image left by a failed `up`, make `down` remove the built image, and bound the build by a timeout (ledger; routed by harvest 2026-12-03)
-- DW-18: add a `.dockerignore` so the build context takes only what a clean clone has (ledger; routed by cr 2026-12-03)
-- DW-19: say and test how OcuRush's classes are loaded into the image before `Installer.Run` runs at build (ledger; routed by cr 2026-12-03)
-- DW-20: the README's install names `OCURUSH_WEB_PORT` for a judge whose port 52773 is taken (ledger; routed by cr 2026-12-03)
-
-### Story 1.3: The product gateway and the service user
-
-As a builder of OcuRush,
-I want one gateway that calls the product's documented REST API as a dedicated service user,
-So that every later story reaches the product one way, with every call logged.
-
-**Acceptance Criteria:**
-
-**Given** the installer
-**When** it runs
-**Then** it creates `ocurushsvc` with a random password, no forced password change and only the product API roles the gateway needs, stores the password as an interoperability credential, and never prints, logs or writes it (AD-13)
-**And** it changes no shipped account
-
-**Given** `OcuRush.Product.Gateway`
-**When** it calls a documented route (for example `GET /api/SC/scmodel/v1/objects`) over loopback
-**Then** it returns the parsed reply and records the call (method, path, status, milliseconds, run, day, event uid when known) in the call log
-**And** a non-2xx reply becomes an error status with the product's message, without its `ERROR #` prefix repeated
-
-**Given** the gateway's source
-**When** the lettered-exception unit test runs
-**Then** it fails on any gateway method that calls `SC.*`, `Ens*` or `Security.*` in-process without an AD-1 letter in its doc comment, and on any such call outside `OcuRush.Product.*`
-
-- DW-26: decide whether test classes may query product tables outside the gateway; the gateway-boundary test enforces the answer, and an exemption is written into the spine (Rule 20) (ledger; routed by cr 2026-12-03)
-
-### Story 1.4: OcuRush's product objects and a health page
-
-As a judge,
-I want the install to create the game's custom objects, cubes, production items and web applications,
-So that the instance is ready for the game and answers a health check.
-
-**Acceptance Criteria:**
-
-**Given** the installer on a fresh stack
-**When** it runs
-**Then** the custom objects `RushEvent` (with a `payload` JSON attribute), `RushLedger` and `HumidityReading` are created through the documented data model API, then the cube classes in `src/OcuRush/BI/Late/` are loaded and compiled by the installer
-**And** the installer's production step adds items from one list through the `Ens.Config` API, idempotently, without editing the product's production class; this story adds `OcuRush Workflow` (`EnsLib.Workflow.Operation`, with its role) and sets the `Queue Issue Analysis` poll interval to 1 s, and each later story that writes a production host adds its item to the same list (`OcuRush Scene` in 2.5, `OcuRush Entry` and `OcuRush Choice` in 2.6, `OcuRush Weather` in 3.3)
-**And** after a production restart every listed item and the 1 s poll remain (test)
-
-**Given** the web applications `/ocurush` (static) and `/ocurush/api`
-**When** a browser on the host opens `/ocurush/` and `GET /ocurush/api/health`
-**Then** the page placeholder loads and the health route answers `200` with the version (later stories add the weather mode and seat status)
-**And** both applications are unauthenticated with the role `OcuRushPlayer`, never `%All`, and `/ocurush/api` uses no CSP session
-
-**Given** a fresh image
-**When** the unauthenticated applications are tried without changing any shipped account
-**Then** the result is recorded in the story; if they cannot work that way, the story stops with a question for the owner (AD-13)
-
-- DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
-- DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
-- DW-11: the installer enables IRIS BI for /csp/sc (AD-15 step 2) (ledger; routed by readiness 2026-12-03)
+[AMENDED 2026-12-03, unattended ruling: split. The custom objects and the cube classes over them moved to Story 1.6, because they are created through the gateway's REST call, which Story 1.3 builds.]
 
 ### Story 1.5: The amd64 install check on GitHub Actions
 
@@ -431,6 +278,26 @@ So that the judges' most common platform is proven early, not at the release.
 **When** the story closes
 **Then** the workflow has run green at least once from a push to a `ci-check/` branch, on amd64 Linux, and the run's link is recorded in the story
 **And** if getting it green takes more than 10 runs, the story stops with a question for the planner
+
+- DW-27: the README's port override for a judge who needs `sudo` reads `sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait` (sudo drops a variable set before it) (ledger; routed by unattended veto ruling 2026-12-03)
+
+### Story 1.6: The game's custom objects and their cubes
+
+[ADDED 2026-12-03, unattended ruling: split from Story 1.4. It uses Story 1.3's gateway and service user.]
+
+As a builder of OcuRush,
+I want the install to create the game's custom objects and the cubes over them,
+So that later stories can write events, ledger rows and humidity readings that the product's KPIs read.
+
+**Acceptance Criteria:**
+
+**Given** the installer on a fresh stack
+**When** it runs
+**Then** the custom objects `RushEvent` (with a `payload` JSON attribute), `RushLedger` and `HumidityReading` are created through the documented data model API, through the gateway as the service user (AD-1, AD-13), then the cube classes in `src/OcuRush/BI/Late/` are loaded and compiled by the installer
+**And** a second run finds the objects and changes nothing (create-only)
+
+- DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
+- DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
 
 ## Epic 2: One game day, end to end
 

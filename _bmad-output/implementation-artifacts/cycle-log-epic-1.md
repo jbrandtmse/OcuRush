@@ -70,3 +70,10 @@
 2026-12-03T11:44:28Z	Story 1.3	unattended_stop	unit=Story_1.3 reason=AD-1_amendment_is_re-architecture_U7c inbox=U-2
 2026-12-03T11:44:28Z	Story 1.3	story_parked	story=1-3-the-product-gateway-and-the-service-user stage=plan code=none inbox=U-2 kind=stopped
 2026-12-03T11:44:40Z	Story 1.4	stage_spawned	stage=plan spawn_at=2026-12-03T11:44:40Z model=opus effort=high agent_name=1-4-ocurush-s-product-objects-and-a-health-page-plan-1 cycle_iteration=1
+2026-12-03T11:55:20Z	Epic 1	lead_error	fault=lead what=epics.md_Epic_1_blocks_duplicated_by_lead_DW-27_bullet_insert(substring_match_on_###_Epic_2) introduced=a98fd3b detected_by=1.4_plan_stage fix=rebuilt_from_fea210f_plus_DW-26,DW-27_bullets impact=epic-1-context_compiled_from_duplicated_file
+2026-12-03T11:55:20Z	Story 1.4	plan_clarification_requested	condition=intent_gap needs=Story_1.3_gateway recommendation=split
+2026-12-03T11:55:20Z	Story 1.4	ruling	question=1.4_needs_stopped_1.3_for_custom_objects choice=split_custom_objects_and_cubes_to_new_Story_1.6 rejected=stop_1.4,substitute_gateway why=U5_split_within_epic_planned_next category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T11:55:20Z	Story 1.4	ruling	question=OcuRushPlayer_resources choice=%DB_SC:R_only rejected=none,wider why=measured_minimum_within_AD-13 category=veto reversal=change_one_resource_in_installer_role_step policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 inbox=U-4
+2026-12-03T11:55:20Z	Story 1.4	ruling	question=record_unauth_app_result_in_AD-13_rule_text choice=record_under_Open_Questions_not_AD-13 rejected=edit_AD-13_rule why=U7c_AD-13_cited_by_done_specs category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T11:55:20Z	Story 1.6	story_waiting	story=1-6-the-game-s-custom-objects-and-their-cubes on=Story_1.3 reason=split_child_uses_1.3_gateway
+2026-12-03T11:55:20Z	Epic 1	ledger_routed_planned	story=1-6-the-game-s-custom-objects-and-their-cubes entries=2 excess=0 by=unattended_split

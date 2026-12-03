@@ -21,11 +21,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-2 + Conventions (Custom objects) vs epics 3.3
 - 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=custom objects are final at first install: decide the HumidityReading shape (daily peak/summary row or payload JSON) before creating it, record in spine
+- 2026-12-03T11:54:53Z owner=1-6-the-game-s-custom-objects-and-their-cubes by=unattended note=split from 1.4 (custom objects need 1.3's gateway)
 
 ### DW-5: RushLedger and HumidityReading are create-only (final at first install) but no artifact lists their attributes; only RushEvent's payload is recorded
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine Conventions (Custom objects); epics 1.4
 - 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=list both objects' attributes in the spine (Rule 20) before 1.4 creates them, or give each a payload JSON attribute like RushEvent
+- 2026-12-03T11:54:53Z owner=1-6-the-game-s-custom-objects-and-their-cubes by=unattended note=split from 1.4 (custom objects need 1.3's gateway)
 
 ### DW-6: 1.2's install test and 1.5's workflow run the README's commands verbatim, but no Epic 1 story creates a README (8.3 writes it)
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
