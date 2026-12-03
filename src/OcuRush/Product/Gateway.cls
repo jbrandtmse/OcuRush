@@ -14,6 +14,22 @@ Parameter CUBETASK = "SC.Core.Tasks.BuildCubes";
 /// The product's error number for a cube lock that is held by another process.
 Parameter LOCKERROR = 20005;
 
+/// The product's production, the one OcuRush's items are added to.
+Parameter PRODUCTION = "SC.Core.BP.SCDefaultProduction";
+
+/// The namespace of the product and of OcuRush's web applications.
+Parameter APPNAMESPACE = "SC";
+
+/// The product's web application whose IRIS BI flag the install turns on.
+Parameter BIAPP = "/csp/sc";
+
+/// The application role of OcuRush's web applications.
+Parameter PLAYERROLE = "OcuRushPlayer";
+
+/// The resources of <parameter>PLAYERROLE</parameter>, as IRIS spells them: the one place the list is
+/// kept. Later stories extend it when the engine needs more (for example the SC database for writing).
+Parameter PLAYERRESOURCES = "%DB_SC:R";
+
 /// Exception (c), the dataset load: calls the <parameter>LOADER</parameter> method named by each
 /// entry of <var>loaders</var> (a dynamic array of method names, for example "LoadLocation"),
 /// in order, on the folder <var>dir</var>, and stops at the first error status. Each loader
@@ -100,6 +116,300 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
         If attempts < maxAttempts Hang pauseSeconds
     }
     Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart.")
+}
+
+/// Exception (h), production configuration: makes the production hold what <var>list</var> says
+/// (the dynamic object <method>OcuRush.Install.ProductionItems.List</method> returns). Adds each
+/// item of <b>items</b> that is missing, with its pool size and settings, and sets each of its
+/// settings on an item that is there; sets each <b>shipped</b> setting on the product's item of
+/// that name (a status naming the item when it is not there). The change goes through
+/// <class>Ens.Config.Production</class> and <class>Ens.Config.Item</class> only; the production class
+/// is not edited. <var>changes</var> returns a dynamic array of plain-words entries, one per item
+/// added ("added OcuRush Workflow") or setting changed ("Queue Issue Analysis Adapter CallInterval
+/// 30 -> 1"), empty when nothing changed. Saves, and updates the production when it is running,
+/// only when something changed. Output of the product's calls is captured and discarded.
+ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %DynamicArray) As %Status
+{
+    Set changes = []
+    Set tSC = $$$OK
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tProd = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION, , .tSC)
+        $$$ThrowOnError(tSC)
+        If '$IsObject(tProd) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " was not found."))
+        Set tIter = list.items.%GetIterator()
+        While tIter.%GetNext(, .tSpec) {
+            Set tItem = ..FindItem(tProd, tSpec.name)
+            Set tNew = '$IsObject(tItem)
+            If tNew {
+                Set tItem = ##class(Ens.Config.Item).%New()
+                Set tItem.Production = tProd
+                Set tItem.Name = tSpec.name
+                Set tItem.ClassName = tSpec.className
+                Set tItem.PoolSize = tSpec.%Get("poolSize", 1)
+                Set tItem.Enabled = 1
+                $$$ThrowOnError(tProd.Items.Insert(tItem))
+                Do changes.%Push("added " _ tSpec.name)
+            }
+            Set tSettingList = $Select(tSpec.%IsDefined("settings"): tSpec.settings, 1: [])
+            Set tSettings = tSettingList.%GetIterator()
+            While tSettings.%GetNext(, .tSetting) {
+                If ..SetItemSetting(tItem, tSetting.target, tSetting.name, tSetting.value, .tOld), 'tNew {
+                    Do changes.%Push(tSpec.name _ " " _ tSetting.target _ " " _ tSetting.name _ " " _ tOld _ " -> " _ tSetting.value)
+                }
+            }
+        }
+        Set tIter = list.shipped.%GetIterator()
+        While tIter.%GetNext(, .tSpec) {
+            Set tItem = ..FindItem(tProd, tSpec.item)
+            If '$IsObject(tItem) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named '" _ tSpec.item _ "', so its setting " _ tSpec.name _ " cannot be set."))
+            }
+            If ..SetItemSetting(tItem, tSpec.target, tSpec.name, tSpec.value, .tOld) {
+                Do changes.%Push(tSpec.item _ " " _ tSpec.target _ " " _ tSpec.name _ " " _ tOld _ " -> " _ tSpec.value)
+            }
+        }
+        If changes.%Size() {
+            $$$ThrowOnError(tProd.%Save())
+            If ##class(Ens.Director).IsProductionRunning() {
+                $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
+            }
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
+/// Exception (h), a read of the production configuration: the items of the production as a dynamic
+/// array of objects with <b>name</b>, <b>className</b>, <b>poolSize</b>, <b>enabled</b> and
+/// <b>settings</b> (an array of objects with <b>target</b>, <b>name</b> and <b>value</b>), as saved
+/// in the configuration tables. Empty when the production is not found.
+ClassMethod ProductionItems() As %DynamicArray
+{
+    Set tResult = []
+    Set tProd = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION)
+    If '$IsObject(tProd) Return tResult
+    For i = 1:1:tProd.Items.Count() {
+        Set tItem = tProd.Items.GetAt(i)
+        Set tSettings = []
+        For j = 1:1:tItem.Settings.Count() {
+            Set tSetting = tItem.Settings.GetAt(j)
+            Do tSettings.%Push({"target": (tSetting.Target), "name": (tSetting.Name), "value": (tSetting.Value)})
+        }
+        Set tEntry = {"name": (tItem.Name), "className": (tItem.ClassName), "poolSize": (+tItem.PoolSize), "settings": (tSettings)}
+        Do tEntry.%Set("enabled", tItem.Enabled, "boolean")
+        Do tResult.%Push(tEntry)
+    }
+    Return tResult
+}
+
+/// Exception (h), production configuration: stops the production (up to 60 seconds, then forced),
+/// starts it again and waits up to 60 seconds until it is running. Output of the product's calls
+/// is captured and discarded.
+ClassMethod RestartProduction() As %Status
+{
+    Set tSC = $$$OK
+    Set tCapture = ..CaptureStart()
+    Try {
+        $$$ThrowOnError(##class(Ens.Director).StopProduction(60, 1))
+        $$$ThrowOnError(##class(Ens.Director).StartProduction(..#PRODUCTION))
+        Set tEnd = $ZHorolog + 60
+        While '##class(Ens.Director).IsProductionRunning() {
+            If $ZHorolog > tEnd {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " was not running 60 seconds after it was started."))
+            }
+            Hang 1
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
+/// Exception (h), a read of the production configuration: the time the production was last started
+/// (UTC text), or "" when it never was. It changes with every start.
+ClassMethod ProductionStartedAt() As %String
+{
+    Return $Get(^Ens.Configuration("csp", "Activity", ..#PRODUCTION, "started"))
+}
+
+/// Exception (h), a read of the production configuration: 1 when the workflow role
+/// <var>name</var> exists. The workflow operation creates its role when it starts.
+ClassMethod WorkflowRoleExists(name As %String) As %Boolean
+{
+    Return ''##class(EnsLib.Workflow.RoleDefinition).%ExistsId(name)
+}
+
+/// Exception (h), production configuration: the item named <var>name</var> of <var>prod</var>
+/// (an <class>Ens.Config.Production</class>), or "" when it has none.
+ClassMethod FindItem(prod As Ens.Config.Production, name As %String) As Ens.Config.Item [ Private ]
+{
+    For i = 1:1:prod.Items.Count() {
+        Set tItem = prod.Items.GetAt(i)
+        If tItem.Name = name Return tItem
+    }
+    Return ""
+}
+
+/// Exception (h), production configuration: sets the setting <var>name</var> of <var>target</var>
+/// on <var>item</var> (an <class>Ens.Config.Item</class>) to <var>value</var>, adding it when the item has
+/// none. Returns 1 when that changed anything; <var>old</var> returns the earlier value, or "unset".
+ClassMethod SetItemSetting(item As Ens.Config.Item, target As %String, name As %String, value As %String, Output old As %String) As %Boolean [ Private ]
+{
+    Set tSetting = item.FindSettingByName(name, target)
+    If $IsObject(tSetting) {
+        Set old = tSetting.Value
+        If old = value Return 0
+        Set tSetting.Value = value
+        Return 1
+    }
+    Set old = "unset"
+    Set tSetting = ##class(Ens.Config.Setting).%New()
+    Set tSetting.Target = target
+    Set tSetting.Name = name
+    Set tSetting.Value = value
+    $$$ThrowOnError(item.Settings.Insert(tSetting))
+    Return 1
+}
+
+/// Exception (i), security setup: turns IRIS BI on for the web application <parameter>BIAPP</parameter>
+/// (<b>DeepSeeEnabled</b> 1) and changes nothing else on it or on any other application.
+/// <var>changed</var> is 1 when it was off. Switches to %SYS and back.
+ClassMethod EnableProductBI(Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        Set tSC = ##class(Security.Applications).Get(..#BIAPP, .tProps)
+        If $$$ISOK(tSC), +$Get(tProps("DeepSeeEnabled")) '= 1 {
+            Set tNewProps("DeepSeeEnabled") = 1
+            Set tSC = ##class(Security.Applications).Modify(..#BIAPP, .tNewProps)
+            If $$$ISOK(tSC) Set changed = 1
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), security setup: makes the role <parameter>PLAYERROLE</parameter> exist, holding exactly
+/// the resources <parameter>PLAYERRESOURCES</parameter> and no granted role. <var>changed</var> is 1 when it
+/// was created or corrected. Switches to %SYS and back.
+ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If '##class(Security.Roles).Exists(..#PLAYERROLE) {
+            Set tSC = ##class(Security.Roles).Create(..#PLAYERROLE, "The role of OcuRush's web applications", ..#PLAYERRESOURCES)
+            If $$$ISOK(tSC) Set changed = 1
+        } Else {
+            Set tSC = ##class(Security.Roles).Get(..#PLAYERROLE, .tProps)
+            If $$$ISOK(tSC), ($Get(tProps("Resources")) '= ..#PLAYERRESOURCES) || ($Get(tProps("GrantedRoles")) '= "") {
+                Set tNewProps("Resources") = ..#PLAYERRESOURCES
+                Set tNewProps("GrantedRoles") = ""
+                Set tSC = ##class(Security.Roles).Modify(..#PLAYERROLE, .tNewProps)
+                If $$$ISOK(tSC) Set changed = 1
+            }
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), security setup: makes the web application <var>name</var> exist with the class
+/// <var>dispatchClass</var> as its dispatch class, in the namespace <parameter>APPNAMESPACE</parameter>,
+/// unauthenticated (<b>AutheEnabled</b> 64), with <b>MatchRoles</b> exactly the role
+/// <parameter>PLAYERROLE</parameter>, no resource and IRIS BI off. <var>changed</var> is 1 when it was
+/// created or corrected. Switches to %SYS and back.
+ClassMethod EnsureWebApplication(name As %String, dispatchClass As %String, Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set tWant("NameSpace") = ..#APPNAMESPACE
+        Set tWant("DispatchClass") = dispatchClass
+        Set tWant("AutheEnabled") = 64
+        Set tWant("MatchRoles") = ":" _ ..#PLAYERROLE
+        Set tWant("DeepSeeEnabled") = 0
+        Set tWant("Enabled") = 1
+        Set $NAMESPACE = "%SYS"
+        If '##class(Security.Applications).Exists(name) {
+            Set tCreate = ""
+            Merge tCreate = tWant
+            Set tCreate("Description") = "OcuRush"
+            Set tSC = ##class(Security.Applications).Create(name, .tCreate)
+            If $$$ISOK(tSC) Set changed = 1
+        } Else {
+            Set tSC = ##class(Security.Applications).Get(name, .tProps)
+            If $$$ISOK(tSC) {
+                Set tKey = "", tDiffers = 0
+                For {
+                    Set tKey = $Order(tWant(tKey))
+                    Quit:tKey=""
+                    If $Get(tProps(tKey)) '= tWant(tKey) Set tDiffers = 1
+                }
+                If $Get(tProps("Resource")) '= "" Set tDiffers = 1, tWant("Resource") = ""
+                If tDiffers {
+                    Set tSC = ##class(Security.Applications).Modify(name, .tWant)
+                    If $$$ISOK(tSC) Set changed = 1
+                }
+            }
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), a read of the security setup: the web application <var>name</var> as a dynamic
+/// object with <b>exists</b> (false when there is no such application, and then nothing else) and
+/// <b>namespace</b>, <b>dispatchClass</b>, <b>autheEnabled</b>, <b>matchRoles</b>, <b>resource</b>,
+/// <b>deepSeeEnabled</b> and <b>enabled</b>. Switches to %SYS and back.
+ClassMethod WebApplication(name As %String) As %DynamicObject
+{
+    Set tResult = {"exists": false}, tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Applications).Exists(name), $$$ISOK(##class(Security.Applications).Get(name, .tProps)) {
+            Set tResult = {"exists": true, "namespace": (tProps("NameSpace")), "dispatchClass": (tProps("DispatchClass")), "autheEnabled": (+tProps("AutheEnabled")), "matchRoles": (tProps("MatchRoles")), "resource": (tProps("Resource")), "deepSeeEnabled": (+tProps("DeepSeeEnabled")), "enabled": (+tProps("Enabled"))}
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+    }
+    Set $NAMESPACE = tNs
+    Return tResult
+}
+
+/// Exception (i), a read of the security setup: the resources of the role <var>name</var> as the
+/// text IRIS keeps, for example "%DB_SC:R"; "" when there is no such role. Switches to %SYS and back.
+ClassMethod RoleResources(name As %String) As %String
+{
+    Set tResult = "", tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Roles).Exists(name), $$$ISOK(##class(Security.Roles).Get(name, .tProps)) {
+            Set tResult = tProps("Resources")
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+    }
+    Set $NAMESPACE = tNs
+    Return tResult
 }
 
 /// Sends the current device's output to a temporary file; returns what

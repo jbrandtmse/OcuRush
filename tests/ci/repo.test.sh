@@ -97,6 +97,19 @@ spine_says_how_classes_load() {
 }
 check "the spine's one-command item says Run loads and compiles the classes first" spine_says_how_classes_load
 
+# The spine's two install-epic questions are answered: the unauthenticated application and the
+# persistence of the Ens.Config changes.
+spine_unauthenticated_question_resolved() {
+  grep -q '^- \*\*Unauthenticated `/ocurush` on a fresh image[^*]*(resolved):\*\*' "$SPINE" &&
+    ! grep -q 'the owner decides if it fails' "$SPINE"
+}
+check "the spine has no open question about the unauthenticated /ocurush" spine_unauthenticated_question_resolved
+
+spine_persistence_resolved() {
+  grep -q '^- \*\*How persistent the `Ens.Config` changes are across a production restart (resolved):\*\*' "$SPINE"
+}
+check "the spine's Ens.Config persistence item says resolved" spine_persistence_resolved
+
 healthcheck_needs_instance_and_web() {
   compose_json unset | jq -e '.services.iris.healthcheck.test | map(tostring) | join(" ") | contains("qlist") and contains("curl")'
 }

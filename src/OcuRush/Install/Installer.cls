@@ -10,7 +10,7 @@ Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run. Each is a class method taking (root, profile) and
 /// returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepFetchKit,StepLoadKit";
+Parameter STEPS = "StepConfig,StepEnableBI,StepFetchKit,StepLoadKit,StepProduction,StepWebApps";
 
 /// Source folders, under <b>root</b>/src/OcuRush/, that the package compile leaves out.
 Parameter LATE = "BI/Late";
@@ -118,6 +118,56 @@ ClassMethod StepConfig(root As %String, profile As %String) As %Status
 {
     Do ##class(OcuRush.Engine.Config).Store(root, profile)
     Return $$$OK
+}
+
+/// Turns on IRIS BI for the product's /csp/sc web application; prints <b>unchanged</b> when it was on.
+ClassMethod StepEnableBI(root As %String, profile As %String) As %Status
+{
+    Set tSC = ##class(OcuRush.Product.Gateway).EnableProductBI(.tChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepEnableBI", "the web application /csp/sc", tSC)
+    Write "BI: ", $Select(tChanged: "IRIS BI enabled for /csp/sc", 1: "unchanged (IRIS BI is on for /csp/sc)"), !
+    Return $$$OK
+}
+
+/// Puts the items of <class>OcuRush.Install.ProductionItems</class> and their settings into the
+/// product's production; prints what changed, or <b>unchanged</b>.
+ClassMethod StepProduction(root As %String, profile As %String) As %Status
+{
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges)
+    If $$$ISERR(tSC) Return ..StepError("StepProduction", "the production", tSC)
+    Set tText = ""
+    Set tIter = tChanges.%GetIterator()
+    While tIter.%GetNext(, .tChange) {
+        Set tText = tText _ $Select(tText = "": "", 1: "; ") _ tChange
+    }
+    Write "Production: ", $Select(tText = "": "unchanged", 1: tText), !
+    Return $$$OK
+}
+
+/// Makes the role OcuRushPlayer and the web applications /ocurush (the page server) and
+/// /ocurush/api (the game's routes); prints <b>unchanged</b> when they were all as wanted.
+ClassMethod StepWebApps(root As %String, profile As %String) As %Status
+{
+    Set tRole = ##class(OcuRush.Product.Gateway).#PLAYERROLE
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsurePlayerRole(.tRoleChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the role " _ tRole, tSC)
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication("/ocurush", "OcuRush.Api.Page", .tPageChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush", tSC)
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game", .tApiChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush/api", tSC)
+    If tRoleChanged || tPageChanged || tApiChanged {
+        Write "Web: /ocurush and /ocurush/api ready (role ", tRole, ")", !
+    } Else {
+        Write "Web: unchanged (/ocurush and /ocurush/api, role ", tRole, ")", !
+    }
+    Return $$$OK
+}
+
+/// The status that stops the install when <var>step</var> fails on <var>object</var>: plain words
+/// naming both and holding the cause once.
+ClassMethod StepError(step As %String, object As %String, cause As %Status) As %Status [ Private ]
+{
+    Return $$$ERROR($$$GeneralError, step _ " stopped on " _ object _ ": " _ $System.Status.GetOneStatusText(cause))
 }
 
 /// Fetches the kit and checks it against the manifest.

@@ -5,7 +5,9 @@
 # The pinned base image is pulled first, so the clock starts after the pull (AD-17).
 # Prints elapsed=<seconds>, whether the install step ran, the 17 row counts, the size each
 # product cube over a kit table had after its latest build, the stored root and profile, and the result
-# of running the installer a second time; then runs the README's removal command and checks
+# of running the installer a second time, the three product-object step lines (IRIS BI, the
+# production items, the web applications), the HTTP answers of /ocurush and /ocurush/api read from the
+# host with no credentials, UnknownUser as the image shipped it and the workflow role; then runs the README's removal command and checks
 # that the built image is gone. Fails on any miss, on a missing README marker, or when the
 # install takes longer than its limit: the install is stopped when it passes the limit.
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
@@ -113,6 +115,16 @@ else
   rm -f "$LOG"
   fail "the build log has no 'Install: done' line; the install step did not run"
 fi
+for line in \
+  'BI: IRIS BI enabled for /csp/sc' \
+  'Production: added OcuRush Workflow; Queue Issue Analysis Adapter CallInterval 30 -> 1' \
+  'Web: /ocurush and /ocurush/api ready (role OcuRushPlayer)'; do
+  if ! grep -qF "$line" "$LOG"; then
+    tail -30 "$LOG" >&2
+    rm -f "$LOG"
+    fail "the build log has no line '$line'"
+  fi
+done
 rm -f "$LOG"
 [ "$elapsed" -le "$LIMIT" ] || fail "the install took $elapsed s; the limit is $LIMIT s"
 
@@ -159,14 +171,87 @@ config=$(printf '%s\n' 'Write "config=",##class(OcuRush.Engine.Config).Root(),"|
 [ "$config" = "config=/opt/ocurush/|local" ] || fail "the config holds '$config'; expected config=/opt/ocurush/|local"
 echo "$config"
 
+# The HTTP surface, read from the host with no credentials: health, the not-found error, the
+# placeholder page and the refused paths.
+session_sys() {
+  docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U %SYS
+}
+
+version=$(printf '%s\n' 'Write "version=",##class(OcuRush.Engine.Config).Version(),!' 'Halt' | session 2>&1 | sed -n 's/^version=//p' | tr -d '\r')
+[ -n "$version" ] || fail "cannot read the version from OcuRush.Engine.Config"
+
+PORT=$(docker compose -f "$REPO/docker-compose.yml" -p "$NAME" port iris 52773 | head -1 | sed 's/.*://')
+[[ $PORT =~ ^[0-9]+$ ]] || fail "cannot read the web port of $NAME"
+BASE=http://127.0.0.1:$PORT
+
+# fetch <path>: sets CODE, CTYPE, COOKIES (count of Set-Cookie headers) and BODY.
+fetch() {
+  CODE=$(curl -s --max-time 30 --path-as-is -D "$SCRATCH/.http-headers" -o "$SCRATCH/.http-body" -w '%{http_code}' "$BASE$1") || fail "no answer from $BASE$1"
+  CTYPE=$(grep -i '^content-type:' "$SCRATCH/.http-headers" | head -1 | tr -d '\r' | sed 's/^[^:]*: *//')
+  COOKIES=$(grep -ic '^set-cookie:' "$SCRATCH/.http-headers")
+  BODY=$(cat "$SCRATCH/.http-body")
+}
+
+fetch /ocurush/api/health
+[ "$CODE" = 200 ] || fail "GET /ocurush/api/health answered $CODE; expected 200 with no credentials"
+case $CTYPE in application/json*) ;; *) fail "GET /ocurush/api/health answered the content type '$CTYPE'";; esac
+[ "$COOKIES" -eq 0 ] || fail "GET /ocurush/api/health set a cookie"
+[ "$BODY" = "{\"status\":\"ok\",\"version\":\"$version\"}" ] || fail "GET /ocurush/api/health answered '$BODY'"
+echo "http: /ocurush/api/health 200 $BODY, no cookie"
+
+fetch /ocurush/api/nosuch
+[ "$CODE" = 404 ] || fail "GET /ocurush/api/nosuch answered $CODE; expected 404"
+[ "$(printf '%s' "$BODY" | jq -r '.error.code')" = not-found ] || fail "GET /ocurush/api/nosuch answered '$BODY'"
+echo "http: /ocurush/api/nosuch 404 not-found"
+
+CODE=$(curl -s --max-time 30 -X POST -d '' -o "$SCRATCH/.http-body" -w '%{http_code}' "$BASE/ocurush/api/health") || fail "no answer from POST $BASE/ocurush/api/health"
+[ "$CODE" = 405 ] || fail "POST /ocurush/api/health answered $CODE; expected 405"
+[ "$(jq -r '.error.code' "$SCRATCH/.http-body")" = method-not-allowed ] || fail "POST /ocurush/api/health answered '$(cat "$SCRATCH/.http-body")'"
+echo "http: POST /ocurush/api/health 405 method-not-allowed"
+
+for path in /ocurush/ /ocurush/index.html; do
+  fetch "$path"
+  [ "$CODE" = 200 ] || fail "GET $path answered $CODE; expected 200 with no credentials"
+  case $CTYPE in text/html*) ;; *) fail "GET $path answered the content type '$CTYPE'";; esac
+  [ "$COOKIES" -eq 0 ] || fail "GET $path set a cookie"
+  printf '%s' "$BODY" | grep -q '<h1>OcuRush</h1>' || fail "GET $path did not answer the placeholder page"
+  echo "http: $path 200 $CTYPE"
+done
+
+for path in /ocurush/missing.js /ocurush/../x; do
+  fetch "$path"
+  [ "$CODE" = 404 ] || fail "GET $path answered $CODE; expected 404"
+  echo "http: $path 404"
+done
+
+unknown=$(printf '%s\n' \
+  'Set sc=##class(Security.Users).Get("UnknownUser",.p)' \
+  'Write "unknown-user=",p("Enabled"),"|",p("ChangePassword"),"|",p("Roles"),!' \
+  'Halt' | session_sys 2>&1 | sed -n 's/^unknown-user=//p' | tr -d '\r')
+[ "$unknown" = "1|0|" ] || fail "UnknownUser reads '$unknown'; expected 1|0| (Enabled, ChangePassword, no roles)"
+echo "UnknownUser: Enabled 1, ChangePassword 0, no roles"
+
+# OcuRush Workflow creates its role when the production starts; allow 30 s.
+role=0
+for _ in $(seq 1 30); do
+  role=$(printf '%s\n' 'Write "role=",##class(OcuRush.Product.Gateway).WorkflowRoleExists("OcuRush Workflow"),!' 'Halt' | session 2>&1 | sed -n 's/^role=//p' | tr -d '\r')
+  [ "$role" = 1 ] && break
+  sleep 1
+done
+[ "$role" = 1 ] || fail "the workflow role 'OcuRush Workflow' does not exist 30 s after the install"
+echo "workflow role: OcuRush Workflow exists"
+
 second=$(printf '%s\n' \
   'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
   'Write "second-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
   'Halt' | session 2>&1)
-printf '%s\n' "$second" | grep -E '^(Kit|Install):'
+printf '%s\n' "$second" | grep -E '^(Kit|Install|BI|Production|Web):'
 printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did not succeed: $(printf '%s\n' "$second" | grep '^second-run=')"
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
+for step in BI Production Web; do
+  printf '%s\n' "$second" | grep -q "^$step: unchanged" || fail "the second run did not report '$step: unchanged'"
+done
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the second run"
 echo "second run: ok, counts unchanged"
 

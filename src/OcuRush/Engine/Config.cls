@@ -7,6 +7,10 @@ Class OcuRush.Engine.Config Extends %RegisteredObject
 /// The install profiles, in the order they are named in messages.
 Parameter PROFILES = "local,demo,test";
 
+/// The version of this OcuRush release; the health route reports it. The IPM module's version
+/// carries the same value.
+Parameter VERSION = "0.1.0";
+
 /// The value stored under <var>key</var>, or <var>default</var> when there is none.
 ClassMethod Get(key As %String, default As %String = "") As %String
 {
@@ -17,6 +21,12 @@ ClassMethod Get(key As %String, default As %String = "") As %String
 ClassMethod Put(key As %String, value As %String)
 {
     Set ^OcuRush.Config(key) = value
+}
+
+/// The version of this OcuRush release (<parameter>VERSION</parameter>).
+ClassMethod Version() As %String
+{
+    Return ..#VERSION
 }
 
 /// The installed root folder, with its trailing separator; empty before the first install.

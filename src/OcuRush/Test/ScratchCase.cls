@@ -31,4 +31,30 @@ Method NewDir() As %String
     Return tDir
 }
 
+/// Calls the class method <var>method</var> of <var>class</var> with <var>args</var> while the
+/// current device points at a temporary file; returns the call's status and, in <var>text</var>,
+/// what the call wrote to the device (up to 100000 characters).
+Method CallText(class As %String, method As %String, Output text As %String, args...) As %Status
+{
+    Set text = "", tSC = $$$OK
+    Set tFile = ##class(%File).TempFilename("txt")
+    Set tIO = $IO
+    Open tFile:"WS":5
+    If '$Test Return $$$ERROR($$$GeneralError, "cannot open the capture file " _ tFile)
+    Try {
+        Use tFile
+        Set tSC = $ClassMethod(class, method, args...)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Use tIO
+    Close tFile
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Do tStream.LinkToFile(tFile)
+    Set text = tStream.Read(100000)
+    Set tStream = ""
+    Do ##class(%File).Delete(tFile)
+    Return tSC
+}
+
 }

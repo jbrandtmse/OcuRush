@@ -2,14 +2,22 @@
 title: 'Story 1.4: OcuRush''s product objects and a health page'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'b6d3ef5e2892f11e625f8fa5f48d2f45023c0648'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
   - '{project-root}/.claude/rules/iris-mcp-objectscript-pre-write.md'
 warnings: [multiple-goals, oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The correction branches of EnsurePlayerRole, EnsureWebApplication and EnableProductBI have no drift test.
+    evidence: |-
+      Test.WebApps only runs these methods on already-correct state and asserts changed = 0; deleting the Modify calls leaves every test green. A re-run on an instance where the role or an application was widened would not be caught.
+    location: >-
+      src/OcuRush/Product/Gateway.cls, src/OcuRush/Test/WebApps.cls
+    severity: medium
 ---
 
 <intent-contract>
@@ -107,6 +115,42 @@ This contract covers the side of Story 1.4 that does not need Story 1.3. The cus
 
 ## Review Triage Log
 
+### 2026-12-03 -- Review pass
+- verdicts: 32 rows (findings of the four layers, duplicates grouped by root cause) -- high 0, medium 4, low 27, false 1, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` (VG1) `TestRestartKeepsConfig` passes if `RestartProduction` does nothing -- real; added `Gateway.ProductionStartedAt` (letter h read) and an assertion that the start time changed; mutation line added.
+  - `[low]` `[reject]` (VG2) `UpdateProduction` on a running production is not observed -- real but the saved configuration is what AC 2 pins; fix needs a running-config read for little gain; reopen_if a later story depends on the running host's settings.
+  - `[medium]` `[patch]` (VG3, ECH10) traversal guard pinned only on `FilePath`, not in `Serve` -- added `Test.WebApps:TestServeAnswers404ForAFileOutsideWeb` (a real file outside web/ answers 404 with no text); mutation line added.
+  - `[medium]` `[patch]` (BH3, VG4) no-cookie checked only on health -- install test now requires zero `Set-Cookie` on the page rows; mutation line added.
+  - `[low]` `[patch]` (VG5, BH3 part) framework-status error mapping untested -- install test sends `POST /ocurush/api/health` and requires `405` with `method-not-allowed`; mutation line added.
+  - `[low]` `[patch]` (BH4, ECH5) unlisted 4xx statuses map to `server-error` -- added `bad-request` and `unauthorized`, and any other 4xx now maps to `bad-request`.
+  - `[medium]` `[defer]` (VG6) correction branches of `EnsurePlayerRole`, `EnsureWebApplication`, `EnableProductBI` are not exercised by a drift test -- real; needs test-side tamper methods in the gateway; deferred.
+  - `[low]` `[patch]` (VG7a) "nothing was saved" assertion cannot fail -- the list now holds a valid drift before the unknown item.
+  - `[low]` `[patch]` (VG7b) drift test ignored `tDriftChanges` -- now asserts one change.
+  - `[low]` `[patch]` (BH6, VG7d, ECH14) `OnAfterOneTest` discards the restore status -- it now returns an error status.
+  - `[low]` `[reject]` (VG7c, VG7e, VG7f) other self-containment notes (guards check only item and application presence; restart leaves the production running; the AC 1 mutation names the BI facet) -- the guard is its stated purpose, the running production is the installed state, and one mutation per AC is the rule.
+  - `[low]` `[reject]` (VG, AC 5) AC 5 pin is a text check -- by design: the AC is a recorded result in the spine.
+  - `[low]` `[patch]` (BH10, ECH8, VG other) `FilePath` accepts dot segments such as `.env` -- now refuses any segment that starts with a dot; cases added to the test.
+  - `[low]` `[patch]` (VG other, ECH7) pattern code `A` accepts non-ASCII letters -- `FilePath` now refuses any non-ASCII path; case added.
+  - `[low]` `[reject]` (BH1, ECH1, ECH17) `EnsureProductionItems` does not reconcile class, pool size or enabled of an existing item -- the spec says "add missing items; set each listed setting"; fix would change specified behavior (by-design).
+  - `[low]` `[patch]` (BH2, ECH4) an item without `settings` raises `<INVALID OREF>` -- `settings` is now optional.
+  - `[low]` `[reject]` (BH5) `WebApplication` and `RoleResources` swallow errors -- a read for tests that already fails on the next assertion; reopen_if a caller needs the cause.
+  - `[low]` `[reject]` (BH7) version duplicated for 8.1's module.xml -- the spec assigns the match to 8.1.
+  - `[false]` `[reject]` (BH8, intent E) container restart not tested -- the spine text rests on the spec's measurement of a `docker restart` of the probe stack (Design Notes, "Measured while planning").
+  - `[low]` `[reject]` (BH9) the role test pins the literal `%DB_SC:R` -- the AC states exactly that value; Epic 2 updates it with the parameter.
+  - `[low]` `[reject]` (ECH2, ECH3) `UpdateProduction` failure rerun and a different running production -- theoretical on a fresh single-production image.
+  - `[low]` `[reject]` (ECH6) 405 without an `Allow` header -- not specified; reopen_if a client needs it.
+  - `[low]` `[reject]` (ECH9) `OutputToDevice` failure after headers -- theoretical for a file `Exists` just confirmed.
+  - `[low]` `[patch]` (ECH11) install test traversal row may be normalized away by the gateway -- now covered by the `Serve` unit test.
+  - `[low]` `[patch]` (ECH12) `docker compose port` may print two lines -- `head -1`.
+  - `[low]` `[reject]` (ECH13) first-run line pinned to `30 -> 1` -- the matrix states that exact line.
+  - `[low]` `[reject]` (ECH15) `CallText` ignores a `LinkToFile` failure -- the next assertion fails with the text shown.
+  - `[low]` `[reject]` (ECH17 claim, `/`) `FilePath("/")` is refused -- the route gives `""` for `/ocurush/`; the spec's "no leading /" rule governs.
+  - `[low]` `[reject]` (ECH19, `Error` name) helper is `Fail` -- `%CSP.REST` already has `Error` with another signature; decided in-stage, recorded in Auto Run Result.
+  - `[low]` `[reject]` (ECH20, intent) `Security.*` methods are not output-captured -- the install log shows no stray output.
+  - `[low]` `[reject]` (intent D) `ci/install-test.sh` reads `UnknownUser` directly -- decided in the spec's Design Notes.
+  - `[low]` `[reject]` (intent, Dockerfile COPY) page depends on the `web` COPY -- present at line 14 of the Dockerfile; the install test proves it.
+
 ## Design Notes
 
 **Split (recommended; this is the blocking condition).** AD-1 routes custom-object operations through the documented REST API "as the service user of AD-13". `ocurushsvc`, its credential and `Gateway.Rest` are Story 1.3's, and 1.3 is stopped for the owner (U-2). This plan invents no substitute.
@@ -169,6 +213,18 @@ Recommended sibling: **"The game's custom objects and their cubes"**, placed rig
   - AC 4: `EnsureWebApplication` always reports `changed` → the second-run `unchanged` check red.
   - AC 5: the spine's Open Question restored → the `repo.test.sh` spine check red.
   - Path guard: `FilePath` skips the `..` test → the `Test.WebApps` path cases red.
+- Recorded mutations (Rule 19; each applied, red observed, reverted with the tree byte-identical):
+  - mutation: AC 1 — `StepEnableBI` dropped from `Installer.STEPS` → `ci/unit-test.sh` red: `OcuRush.Test.WebApps:TestProductBIIsOn` ("IRIS BI is on for /csp/sc" failed).
+  - mutation: AC 2 — `EnsureProductionItems` does not call `%Save` → `ci/unit-test.sh` red: `OcuRush.Test.Production` cannot start (`OnBeforeAllTests`: "the production has no item OcuRush Workflow"); 34 of 40 declared tests ran.
+  - mutation: AC 3 — `Api.Game.Health` answers `500` → `ci/install-test.sh` red: "GET /ocurush/api/health answered 500; expected 200 with no credentials".
+  - mutation: AC 3 — `Api.Game` `UseSession = 1` → `ci/install-test.sh` red: "GET /ocurush/api/health set a cookie".
+  - mutation: AC 4 — `EnsureWebApplication` always reports changed → `ci/install-test.sh` red: "the second run did not report 'Web: unchanged'".
+  - mutation: AC 5 — the spine's Open Question restored to its old text → `tests/ci/repo.test.sh` red: "the spine has no open question about the unauthenticated /ocurush".
+  - mutation: path guard — `FilePath` without the dot-segment test → `ci/unit-test.sh` red: `OcuRush.Test.WebApps:TestFilePathAcceptsOnlyPlainRelativePaths` (`../x` and `a/../b` not refused).
+  - mutation: AC 2 (restart really happens) — `RestartProduction` returns OK at once → `ci/unit-test.sh` red: `OcuRush.Test.Production:TestRestartKeepsConfig` ("the production was started again").
+  - mutation: AC 3 (page sets no cookie) — `Api.Page` `UseSession = 1` → `ci/install-test.sh` red: "GET /ocurush/ set a cookie".
+  - mutation: error convention — `Api.Game.ReportHttpStatusCode` without the 405 case → `ci/install-test.sh` red: "POST /ocurush/api/health answered ... bad-request".
+  - mutation: page server guard — `Api.Page.Serve` uses the raw path instead of `FilePath` → `ci/unit-test.sh` red: `OcuRush.Test.WebApps:TestServeAnswers404ForAFileOutsideWeb`.
 
 **Shared surfaces:** `Installer.STEPS` and the install's progress lines (grepped by `ci/install-test.sh`); the second-run expectations in `ci/install-test.sh`; the declared `Test*` count; the `SC` production's items and `Queue Issue Analysis` settings in every built image (the unit restart test leaves the production running); the instance's application and role lists, and `/csp/sc`'s BI flag; `Engine.Config` (new `VERSION`). Every test added or changed passes on a fresh environment, in either order.
 
@@ -177,7 +233,19 @@ Recommended sibling: **"The game's custom objects and their cubes"**, placed rig
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-The split was applied by the lead (unattended ruling, 2026-12-03): the custom objects, the `BI/Late/` cubes, DW-4 and DW-5 moved to Story 1.6 `1-6-the-game-s-custom-objects-and-their-cubes`, which uses Story 1.3's gateway. This spec covers the rest of Story 1.4 as planned.
+**Summary.** Three install steps (`StepEnableBI`, `StepProduction`, `StepWebApps`) at AD-15's positions, over new lettered gateway methods ((h) production, (i) security). `OcuRush Workflow` and the 1 s `Queue Issue Analysis` poll come from one list, `OcuRush.Install.ProductionItems`. The role `OcuRushPlayer` (`%DB_SC:R`) and the unauthenticated applications `/ocurush` (`Api.Page`) and `/ocurush/api` (`Api.Game`, `GET /health`) exist. `web/index.html` is the placeholder. The spine's unauthenticated Open Question and `Ens.Config` persistence Deferred item are resolved (AD Rule text untouched). Measured: unauthenticated applications work on a fresh image with `UnknownUser` unchanged (Enabled 1, ChangePassword 0, no roles).
+
+**Files.** `src/OcuRush/Engine/Config.cls` (VERSION, Version), `src/OcuRush/Install/ProductionItems.cls` (new list), `src/OcuRush/Install/Installer.cls` (STEPS and three steps), `src/OcuRush/Product/Gateway.cls` (lettered (h)/(i) methods), `src/OcuRush/Api/Game.cls` and `Page.cls` (new; `.gitkeep` removed), `web/index.html`, `src/OcuRush/Test/Production.cls`, `WebApps.cls`, `ScratchCase.cls` (`CallText`), `ci/install-test.sh`, `tests/ci/repo.test.sh`, the spine (Open Questions, Deferred, `updated:`).
+
+**Decided in-stage.** The shared error helper is named `Fail`, not `Error`: `%CSP.REST` already has an `Error` method with another signature. `Api.Game` also overrides `ReportHttpStatusCode`, so framework errors use the same JSON body. `GET /ocurush` without a trailing slash is a gateway `404`; only `/ocurush/` is served. `Gateway.ProductionStartedAt` is a lettered (h) read added so the restart test can show a restart happened. `FilePath` refuses any segment that starts with a dot and any non-ASCII character.
+
+**Review.** 32 rows: patches applied 13 (3 medium: restart really happens, `Serve` guard, page cookie; plus LOWs: 405 and 4xx error mapping, three test fixes, dot and non-ASCII paths, optional `settings`, `head -1`), deferred 1 (medium: no drift test for the security `Ensure*` correction branches), rejected 18 with their reasons in the triage log.
+
+**Follow-up review recommended: true.** Three medium findings were patched in this pass (the restart start-time assertion, the `Serve` unit test, the page cookie check). Each was shown red by a recorded mutation, but no fresh reviewer has read the patched tests.
+
+**Verification.** After the last patch: `bash tests/ci/repo.test.sh` 44 passed; `ci/gate.sh shell` PASS (53); `unit` PASS (41 of 41 declared); `install` PASS (elapsed 29 s; health, 405, page and refused-path rows; `UnknownUser 1|0|`; workflow role; second run `unchanged` for BI, Production and Web, counts unchanged); `lint_spine.py` `"ok": true`; no `ocr-1-4-*` container, volume, network or image remains.
+
+**Residual risks.** The dev slot `ocurush-slot-a` was left changed by the handoff while trying things (BI on for `/csp/sc`, the item, the role, both applications). The slot is not a test target, and nothing was changed on a shipped account.
