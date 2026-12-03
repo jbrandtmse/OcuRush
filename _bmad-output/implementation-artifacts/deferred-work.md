@@ -248,3 +248,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: %BuildCube(cube,0,0) is called without pBuildStatistics, so a row that fails to load into the fact table is not seen; the 1.6 cubes read only typed sourceProperty values the product validates, so no such row was shown reachable
 - 2026-12-03T20:18:13Z status=wontfix-theoretical owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=real when a cube level or measure gets a sourceExpression or untyped source; then pass .stats to %BuildCube and fail on stats(errors)>0
+
+### DW-43: Gateway.Rest under an OcuRushPlayer request needs a test (call-log write and output capture under %CSP.REST) and Gateway.Refusal a method-and-path allowlist for the product routes the game sends
+- source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 5 (with DW-39)
+- 2026-12-03T20:53:27Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=x0 note=from epic-1-retro-item-5
+
+### DW-44: EnsureProductionItems should reconcile an existing item's ClassName, PoolSize and Enabled and call UpdateProduction whenever the running production is out of date, even when the saved configuration matches
+- source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 6
+- 2026-12-03T20:53:27Z status=routed owner=2-5-the-scene-appears by=x0 note=from epic-1-retro-item-6
+
+### DW-45: Installer should check it runs in namespace SC, stop when UnknownUser holds %All, read the web port instead of fixed 52773, and report OcuRush classes no longer under src/
+- source: epic-1-retro-2026-12-03.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 7
+- 2026-12-03T20:53:27Z status=routed owner=8-1-the-ipm-package by=x0 note=from epic-1-retro-item-7
+
+### DW-46: Leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile RUN step before iris session
+- source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 8
+- 2026-12-03T20:53:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=from epic-1-retro-item-8

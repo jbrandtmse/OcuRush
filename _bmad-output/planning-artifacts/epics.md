@@ -111,7 +111,7 @@ FR24: Epic 9 - a second season
 
 ### Epic 1: Install from a clean clone
 A judge clones the repository, runs one command, and has the contest image running with the kit loaded and checked, OcuRush's product objects in place and a health page answering, on arm64 macOS and amd64 Linux.
-**FRs covered:** FR1, FR23 (prepared), NFR2, NFR3
+**FRs covered:** FR1, NFR2, NFR3 [AMENDED 2026-12-03, Epic 1 retro: FR23's viewer account is made in Story 7.1; no Epic 1 story prepared it]
 **Depends on:** none. **Opens after:** nothing; it is first.
 
 ### Epic 2: One game day, end to end
@@ -317,6 +317,23 @@ So that a red gate or a red amd64 run always means a real defect.
 
 A player, through the API and the scripted play-through, starts a new game on the fixture, advances a day, sees the day's issue raised by the product as a scene, chooses, and finds the next day changed. Governing decisions: AD-2 to AD-9, AD-16, AD-17, AD-19. Milestone: one game day plays end to end in the real code by Tuesday, December 8.
 
+### Story 2.0: Epic 1 Deferred Cleanup
+
+[ADDED 2026-12-03, unattended: Story X.0 from Epic 1's retrospective (epic-1-retro-2026-12-03.md).]
+
+As a builder of OcuRush,
+I want the product gateway split by concern before Epic 2 adds more lettered calls,
+So that each AD-1 letter lives in a small class and the letter test stays readable.
+
+**Acceptance Criteria:**
+
+**Given** `OcuRush.Product.Gateway` (about 1,360 lines, 58 methods, every product call of Epic 1)
+**When** this story is done
+**Then** its methods are split into per-concern classes under `OcuRush.Product.*` (for example kit and cubes, production, security and the service user, REST and the call log), each lettered method keeps its AD-1 letter, and every caller (installer, tests, `ci/install-test.sh`) uses the new homes
+**And** the package-wide letter test (`OcuRush.Test.Boundary`) still passes and still fails on an unlettered call, the unit, shell and install gates pass, and no behavior changes (the install output and the call log are the same)
+
+- Source: epic-1-retro-item-1 (split the gateway before Story 2.4 adds AD-1 letters (a), (e), (f) and (g)) (retro; x0 2026-12-03)
+
 ### Story 2.1: The content schema, the loader and the fixture
 
 As the season's author,
@@ -405,6 +422,7 @@ So that every scene is the product's own issue.
 - DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
 - DW-39: measure Gateway.Rest under the OcuRushPlayer role (its CallLog write may need write access the role lacks); widen the role only by a ruled privileges change, or move the log write behind the privileged routine (ledger; routed by harvest 2026-12-03)
 - DW-41: diagnose why the documented kpiissues call answers 500 for a KPI over a custom-object cube (service-user roles, product defect) before relying on it; an in-process raise needs an AD-1 letter (ledger; routed by harvest 2026-12-03)
+- DW-43: test Gateway.Rest from an OcuRushPlayer request (call-log write, output capture under %CSP.REST) and add a method-and-path allowlist to Gateway.Refusal for the product routes the game sends (ledger; routed by x0 2026-12-03)
 
 ### Story 2.5: The scene appears
 
@@ -424,6 +442,7 @@ So that I can decide.
 **Then** the reply matches `tests/contract/state-shape.json`: the game (season, day, date, phase) and the scene (id, kind, art, mood, text, options, decision, `real` block with the issue, the raising KPI, every figure with its source, and the calls made)
 **And** `docs/api.md` describes the routes and the state shape
 **And** advance to every scene ready takes at most 2 s on a warm instance
+- DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
 
 ### Story 2.6: A choice is carried out at once and confirmed behind it
 
@@ -791,6 +810,7 @@ So that I can add it to my own instance.
 **When** the README's IPM command runs on a fresh throwaway stack with IPM installed
 **Then** it calls the same `OcuRush.Install.Installer.Run` outside IPM's install transaction, the cube classes in `BI/Late/` are compiled by the installer, and the game plays (health check and the fixture's play-through)
 **And** running the command twice leaves the instance unchanged
+- DW-45: the installer checks it runs in namespace SC, stops when UnknownUser holds %All, reads the web port instead of a fixed 52773, and reports OcuRush classes no longer under src/ (ledger; routed by x0 2026-12-03)
 
 ### Story 8.2: The demo profile runs unattended
 
@@ -809,6 +829,7 @@ So that judges always find a working game.
 **When** the demo-profile suite runs on a throwaway stack
 **Then** restart, fallback, seat and health behave as above, and `/csp/sc` and the portal are not reachable through the proxy configuration
 **And** the amd64 check is run at the first demo deployment, no later than December 15 (an action item for the planner if the deployment is theirs)
+- DW-46: leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile before iris session (ledger; routed by x0 2026-12-03)
 
 ### Story 8.3: The README
 
