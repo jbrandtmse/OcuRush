@@ -64,6 +64,10 @@ Parameter TIMEOUT = 30;
 /// The only path prefix <method>Rest</method> sends.
 Parameter RESTPREFIX = "/api/SC/";
 
+/// The class whose <b>Record</b> writes the call log row of each request <method>Rest</method> sends. A test
+/// double may name another.
+Parameter CALLLOG = "OcuRush.Store.CallLog";
+
 /// Exception (c), the dataset load: calls the <parameter>LOADER</parameter> method named by each
 /// entry of <var>loaders</var> (a dynamic array of method names, for example "LoadLocation"),
 /// in order, on the folder <var>dir</var>, and stops at the first error status. Each loader
@@ -410,7 +414,61 @@ ClassMethod EnableProductBI(Output changed As %Boolean) As %Status
 /// must be: exactly <parameter>PLAYERRESOURCES</parameter> and no granted role. Makes no product call.
 ClassMethod PlayerRoleDiffers(resources As %String, grantedRoles As %String) As %Boolean
 {
-    Return (resources '= ..#PLAYERRESOURCES) || (grantedRoles '= "")
+    Return ..RoleDiffers(resources, grantedRoles, ..#PLAYERRESOURCES)
+}
+
+/// 1 when a role with the resources <var>resources</var> and the granted roles <var>grantedRoles</var>
+/// (as <class>Security.Roles</class> <b>Get</b> spells them) does not hold exactly <var>wanted</var> and no
+/// granted role. Makes no product call.
+ClassMethod RoleDiffers(resources As %String, grantedRoles As %String, wanted As %String) As %Boolean
+{
+    Return (resources '= wanted) || (grantedRoles '= "")
+}
+
+/// Exception (i), security setup, for a caller already in %SYS: makes the role <var>name</var> exist,
+/// holding exactly the resources <var>resources</var> and no granted role, with the description
+/// <var>description</var> when it is made. <var>changed</var> is 1 when it was created or corrected.
+ClassMethod EnsureRoleInSys(name As %String, description As %String, resources As %String, Output changed As %Boolean) As %Status [ Private ]
+{
+    Set changed = 0
+    If '##class(Security.Roles).Exists(name) {
+        Set tSC = ##class(Security.Roles).Create(name, description, resources)
+    } Else {
+        Set tSC = ##class(Security.Roles).Get(name, .tProps)
+        If $$$ISERR(tSC) || '..RoleDiffers($Get(tProps("Resources")), $Get(tProps("GrantedRoles")), resources) Return tSC
+        Set tNewProps("Resources") = resources
+        Set tNewProps("GrantedRoles") = ""
+        Set tSC = ##class(Security.Roles).Modify(name, .tNewProps)
+    }
+    Set changed = ''$$$ISOK(tSC)
+    Return tSC
+}
+
+/// Exception (i), security setup, for a caller already in %SYS: makes the application <var>name</var> exist
+/// with every property in <var>want</var>, and the description <var>description</var> when it is made; when
+/// any of those properties differs, sets them all again. <var>changed</var> is 1 when it was created or
+/// corrected.
+ClassMethod EnsureApplicationInSys(name As %String, description As %String, ByRef want, Output changed As %Boolean) As %Status [ Private ]
+{
+    Set changed = 0
+    If '##class(Security.Applications).Exists(name) {
+        Merge tCreate = want
+        Set tCreate("Description") = description
+        Set tSC = ##class(Security.Applications).Create(name, .tCreate)
+    } Else {
+        Set tSC = ##class(Security.Applications).Get(name, .tProps)
+        If $$$ISERR(tSC) Return tSC
+        Set tKey = "", tDiffers = 0
+        For {
+            Set tKey = $Order(want(tKey))
+            Quit:tKey=""
+            If $Get(tProps(tKey)) '= want(tKey) Set tDiffers = 1
+        }
+        If 'tDiffers Return tSC
+        Set tSC = ##class(Security.Applications).Modify(name, .want)
+    }
+    Set changed = ''$$$ISOK(tSC)
+    Return tSC
 }
 
 /// Exception (i), security setup: makes the role <parameter>PLAYERROLE</parameter> exist, holding exactly
@@ -422,18 +480,7 @@ ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
     New $NAMESPACE
     Try {
         Set $NAMESPACE = "%SYS"
-        If '##class(Security.Roles).Exists(..#PLAYERROLE) {
-            Set tSC = ##class(Security.Roles).Create(..#PLAYERROLE, "The role of OcuRush's web applications", ..#PLAYERRESOURCES)
-            If $$$ISOK(tSC) Set changed = 1
-        } Else {
-            Set tSC = ##class(Security.Roles).Get(..#PLAYERROLE, .tProps)
-            If $$$ISOK(tSC), ..PlayerRoleDiffers($Get(tProps("Resources")), $Get(tProps("GrantedRoles"))) {
-                Set tNewProps("Resources") = ..#PLAYERRESOURCES
-                Set tNewProps("GrantedRoles") = ""
-                Set tSC = ##class(Security.Roles).Modify(..#PLAYERROLE, .tNewProps)
-                If $$$ISOK(tSC) Set changed = 1
-            }
-        }
+        Set tSC = ..EnsureRoleInSys(..#PLAYERROLE, "The role of OcuRush's web applications", ..#PLAYERRESOURCES, .changed)
     } Catch ex {
         Set $NAMESPACE = tNs
         Set tSC = ex.AsStatus()
@@ -458,29 +505,9 @@ ClassMethod EnsureWebApplication(name As %String, dispatchClass As %String, Outp
         Set tWant("MatchRoles") = ":" _ ..#PLAYERROLE
         Set tWant("DeepSeeEnabled") = 0
         Set tWant("Enabled") = 1
+        Set tWant("Resource") = ""
         Set $NAMESPACE = "%SYS"
-        If '##class(Security.Applications).Exists(name) {
-            Set tCreate = ""
-            Merge tCreate = tWant
-            Set tCreate("Description") = "OcuRush"
-            Set tSC = ##class(Security.Applications).Create(name, .tCreate)
-            If $$$ISOK(tSC) Set changed = 1
-        } Else {
-            Set tSC = ##class(Security.Applications).Get(name, .tProps)
-            If $$$ISOK(tSC) {
-                Set tKey = "", tDiffers = 0
-                For {
-                    Set tKey = $Order(tWant(tKey))
-                    Quit:tKey=""
-                    If $Get(tProps(tKey)) '= tWant(tKey) Set tDiffers = 1
-                }
-                If $Get(tProps("Resource")) '= "" Set tDiffers = 1, tWant("Resource") = ""
-                If tDiffers {
-                    Set tSC = ##class(Security.Applications).Modify(name, .tWant)
-                    If $$$ISOK(tSC) Set changed = 1
-                }
-            }
-        }
+        Set tSC = ..EnsureApplicationInSys(name, "OcuRush", .tWant, .changed)
     } Catch ex {
         Set $NAMESPACE = tNs
         Set tSC = ex.AsStatus()
@@ -668,40 +695,14 @@ ClassMethod EnsureCredentialAccess() As %Status [ Private ]
     New $NAMESPACE
     Try {
         Set $NAMESPACE = "%SYS"
-        Set tSC = ##class(Config.Namespaces).Get(..#APPNAMESPACE, .tNsProps)
-        $$$ThrowOnError(tSC)
-        Set tRoutine = ..CredentialRoutine($Get(tNsProps("Routines")))
-        If '##class(Security.Roles).Exists(..#CREDENTIALROLE) {
-            Set tSC = ##class(Security.Roles).Create(..#CREDENTIALROLE, "Reads the OcuRush service credential for one call", ..#CREDENTIALRESOURCES)
-        } Else {
-            $$$ThrowOnError(##class(Security.Roles).Get(..#CREDENTIALROLE, .tProps))
-            If ($Get(tProps("Resources")) '= ..#CREDENTIALRESOURCES) || ($Get(tProps("GrantedRoles")) '= "") {
-                Set tNewProps("Resources") = ..#CREDENTIALRESOURCES
-                Set tNewProps("GrantedRoles") = ""
-                Set tSC = ##class(Security.Roles).Modify(..#CREDENTIALROLE, .tNewProps)
-            }
-        }
-        $$$ThrowOnError(tSC)
+        $$$ThrowOnError(##class(Config.Namespaces).Get(..#APPNAMESPACE, .tNsProps))
+        $$$ThrowOnError(..EnsureRoleInSys(..#CREDENTIALROLE, "Reads the OcuRush service credential for one call", ..#CREDENTIALRESOURCES))
         Set tWant("Type") = 4
         Set tWant("Enabled") = 1
         Set tWant("Resource") = ""
         Set tWant("MatchRoles") = ":" _ ..#CREDENTIALROLE
-        Set tWant("Routines") = tRoutine
-        If '##class(Security.Applications).Exists(..#CREDENTIALAPP) {
-            Set tCreate = ""
-            Merge tCreate = tWant
-            Set tCreate("Description") = "OcuRush: the gateway reads its service credential"
-            Set tSC = ##class(Security.Applications).Create(..#CREDENTIALAPP, .tCreate)
-        } Else {
-            $$$ThrowOnError(##class(Security.Applications).Get(..#CREDENTIALAPP, .tAppProps))
-            Set tKey = "", tDiffers = 0
-            For {
-                Set tKey = $Order(tWant(tKey))
-                Quit:tKey=""
-                If $Get(tAppProps(tKey)) '= tWant(tKey) Set tDiffers = 1
-            }
-            If tDiffers Set tSC = ##class(Security.Applications).Modify(..#CREDENTIALAPP, .tWant)
-        }
+        Set tWant("Routines") = ..CredentialRoutine($Get(tNsProps("Routines")))
+        Set tSC = ..EnsureApplicationInSys(..#CREDENTIALAPP, "OcuRush: the gateway reads its service credential", .tWant)
     } Catch ex {
         Set $NAMESPACE = tNs
         Set tSC = ex.AsStatus()
@@ -710,12 +711,20 @@ ClassMethod EnsureCredentialAccess() As %Status [ Private ]
     Return tSC
 }
 
-/// The entry of the privileged routine application's <b>Routines</b> list that names this class, kept in
-/// the database <var>database</var> (the default routine database of the application namespace).
-/// Makes no product call.
+/// The entry of the privileged routine application's <b>Routines</b> list that names the class
+/// <class>OcuRush.Product.Gateway</class>, which holds <method>ServiceCredential</method>, kept in the database
+/// <var>database</var> (the default routine database of the application namespace). The same entry whatever
+/// class the call came through. Makes no product call.
 ClassMethod CredentialRoutine(database As %String) As %String [ Private ]
 {
-    Return $CLASSNAME() _ ":" _ database _ ":1"
+    Return "OcuRush.Product.Gateway:" _ database _ ":1"
+}
+
+/// The database resource the credential read needs: the resource of <parameter>CREDENTIALRESOURCES</parameter>,
+/// without its permission. Makes no product call.
+ClassMethod CredentialResource() As %String [ Private ]
+{
+    Return $Piece(..#CREDENTIALRESOURCES, ":", 1)
 }
 
 /// Exception (i), security setup: makes the service user as <method>EnsureServiceUser</method> describes
@@ -746,17 +755,17 @@ ClassMethod EnsureUserInSys(password As %String) As %Status [ Private ]
 }
 
 /// Exception (i), the service user's credential: returns the user name in <var>user</var> and the password
-/// in <var>password</var> of the credential <parameter>CREDENTIAL</parameter>. The only place the credential
-/// is read. The password is stored in a database that the roles of an unauthenticated web application do not
-/// read, so when the process cannot read it the method adds <parameter>CREDENTIALROLE</parameter> through the
-/// privileged routine application <parameter>CREDENTIALAPP</parameter>. The added role ends when this method
-/// returns, on every path: the caller's roles are the same before and after.
+/// in <var>password</var> of the credential <parameter>CREDENTIAL</parameter>. The only place the credential's
+/// password is read, and the only method that adds a role. The password is stored in a database that the roles
+/// of an unauthenticated web application do not read, so when the process cannot read it the method adds
+/// <parameter>CREDENTIALROLE</parameter> through the privileged routine application <parameter>CREDENTIALAPP</parameter>.
+/// The added role ends when this method returns, on every path: the caller's roles are the same before and after.
 ClassMethod ServiceCredential(Output user As %String, Output password As %String) As %Status [ Private ]
 {
     Set user = "", password = ""
     New $ROLES
     Try {
-        If '$System.Security.Check("%DB_SCSECONDARY", "READ") {
+        If '$System.Security.Check(..CredentialResource(), "READ") {
             $$$ThrowOnError($System.Security.AddRoles(..#CREDENTIALAPP))
         }
         Set tCredential = ##class(Ens.Config.Credentials).%OpenId(..#CREDENTIAL)
@@ -805,6 +814,7 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     Set tRequest.Username = tUser
     Set tRequest.Password = tPassword
     Set tRequest.Https = 0
+    Set tRequest.FollowRedirect = 0
     If body '= "" {
         Set tRequest.ContentType = "application/json"
         Set tRequest.ContentCharset = "UTF-8"
@@ -835,7 +845,7 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
         Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ ..#PORT _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage(ex.DisplayString()))
     }
     Do ..CaptureStop(tCapture)
-    Set tLog = ##class(OcuRush.Store.CallLog).Record(tMethod, path, tStatus, tMs, tRun, tDay, tUid)
+    Set tLog = $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid)
     If $$$ISOK(tSC) {
         If $$$ISERR(tLog) Return $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
         Set reply = tReply
@@ -847,8 +857,8 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
 
 /// The reason <method>Rest</method> sends nothing for these arguments, or "" when it sends them: a method other
 /// than GET, POST, PUT, PATCH or DELETE; a <var>path</var> that does not start with <parameter>RESTPREFIX</parameter>,
-/// is longer than the call log keeps, or holds a space, a control character, a backslash, a <b>#</b> or a dot
-/// segment (<b>..</b>, also as <b>%2e</b>); a <var>body</var> that is neither "" nor a dynamic object or array; a
+/// is longer than the call log keeps, or holds a space, a control character, a backslash, a <b>#</b> or two dots
+/// in a row (<b>..</b>, also as <b>%2e</b>); a <var>body</var> that is neither "" nor a dynamic object or array; a
 /// <var>context</var> that is neither "" nor a dynamic object, or whose <b>run</b> or <b>day</b> is not a whole
 /// number or whose <b>eventUid</b> is longer than the call log keeps. Makes no product call.
 ClassMethod Refusal(method As %String, path As %String, body, context) As %String [ Private ]
@@ -856,8 +866,8 @@ ClassMethod Refusal(method As %String, path As %String, body, context) As %Strin
     If '$ListFind($ListBuild("GET", "POST", "PUT", "PATCH", "DELETE"), method) {
         Return "The method '" _ method _ "' is not one the gateway sends."
     }
-    If ($Extract(path, 1, $Length(..#RESTPREFIX)) '= ..#RESTPREFIX) || ($Length(path) > 2000) || (path ? .E1C.E) || (path [ " ") || (path [ "\") || (path [ "#") || ($ZConvert(path, "L") [ "%2e") || (path [ "/../") || ($Extract(path, *-2, *) = "/..") {
-        Return "The gateway sends only paths that start " _ ..#RESTPREFIX _ ", are at most 2000 characters and hold no space, control character, backslash, # or dot segment, so '" _ $Extract(path, 1, 200) _ "' was refused."
+    If ($Extract(path, 1, $Length(..#RESTPREFIX)) '= ..#RESTPREFIX) || ($Length(path) > 2000) || (path ? .E1C.E) || (path [ " ") || (path [ "\") || (path [ "#") || ($ZConvert(path, "L") [ "%2e") || (path [ "..") {
+        Return "The gateway sends only paths that start " _ ..#RESTPREFIX _ ", are at most 2000 characters and hold no space, control character, backslash, # or two dots in a row, so '" _ $Extract(path, 1, 200) _ "' was refused."
     }
     If (body '= "") && ('$IsObject(body) || 'body.%IsA("%Library.DynamicAbstractObject")) {
         Return "The body must be a dynamic object or array."
@@ -961,15 +971,17 @@ ClassMethod ServiceUserState() As %DynamicObject
 /// Exception (i), <b>test support</b>: every property of the account <var>name</var> that
 /// <class>Security.Users</class> <b>Get</b> returns, as one text of name=value pairs in name order, without
 /// the password and secret fields (Password, PasswordHash, Salt, LegacyPassword, HOTPKey, TOTPLastValidPasswords)
-/// and without the sign-in fields (Login..., InvalidLogin...). "absent" when there is no such account.
-/// Switches to %SYS and back.
+/// and without the sign-in fields (Login..., InvalidLogin...). "absent" when there is no such account, and
+/// "unreadable" when it exists but cannot be read. Switches to %SYS and back.
 ClassMethod AccountFingerprint(name As %String) As %String
 {
     Set tText = "absent", tNs = $NAMESPACE
     New $NAMESPACE
     Try {
         Set $NAMESPACE = "%SYS"
-        If ##class(Security.Users).Exists(name), $$$ISOK(##class(Security.Users).Get(name, .tProps)) {
+        If ##class(Security.Users).Exists(name) {
+            Set tText = "unreadable"
+            $$$ThrowOnError(##class(Security.Users).Get(name, .tProps))
             Set tText = "", tKey = ""
             For {
                 Set tKey = $Order(tProps(tKey))
@@ -1024,7 +1036,7 @@ ClassMethod CredentialReadProbe() As %DynamicObject
 {
     Set tBefore = $ROLES
     Set tSC = ..ServiceCredential(.tUser, .tPassword)
-    Set tResult = {"read": (tPassword '= ""), "status": ($Select($$$ISOK(tSC): "", 1: $System.Status.GetOneStatusText(tSC))), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canReadAfter": (''$System.Security.Check("%DB_SCSECONDARY", "READ"))}
+    Set tResult = {"read": (tPassword '= ""), "status": ($Select($$$ISOK(tSC): "", 1: $System.Status.GetOneStatusText(tSC))), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canReadAfter": (''$System.Security.Check(..CredentialResource(), "READ"))}
     Return tResult
 }
 

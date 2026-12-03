@@ -25,10 +25,13 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Deletes the probe application, then the call log rows and scratch folders.
+/// Deletes the probe application; after a test that drifts the service user or its elevation role and
+/// application, runs the install step so they are as the install leaves them whatever the test did; then
+/// removes the call log rows and scratch folders.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Set tSC = ##class(OcuRush.Product.Gateway).DeleteTestApplication(..#PROBEAPP)
+    If testname [ "Repairs" Set tSC = $$$ADDSC(tSC, ..RunStep(.tText))
     Return $$$ADDSC(tSC, ##super(testname))
 }
 
@@ -124,6 +127,7 @@ Method TestNoShippedAccountChanges()
         Set tName = $List(tNames, i)
         Set tBefore(tName) = ##class(OcuRush.Product.Gateway).AccountFingerprint(tName)
         Do $$$AssertNotEquals(tBefore(tName), "unreadable", tName _ " could be read before")
+        Do $$$AssertNotEquals(tBefore(tName), "absent", tName _ " is an account the image ships")
     }
     Do $$$AssertStatusOK(..RunStep(.tText), "the step succeeds")
     For i = 1:1:$ListLength(tNames) {
@@ -140,8 +144,9 @@ Method TestNoShippedAccountChanges()
     Do $$$AssertTrue($Length(tBefore("_SYSTEM"), ";") > 10, "the fingerprint of a shipped account holds its properties")
 }
 
-/// The text of every node of every global of OcuRush (name, subscripts and value), checked in blocks.
-Method GlobalsHoldPassword() As %Boolean
+/// The text of every node of every global of OcuRush (name, subscripts and value), checked in blocks by the
+/// <b>SecretIn</b> of <var>searcher</var> (the gateway; tests pass a double): 1, 0 or -1 as it answers.
+Method GlobalsHoldPassword(searcher As %String = "OcuRush.Product.Gateway") As %Integer
 {
     Set tFound = 0, tBuffer = ""
     Set tName = "^OcuRush"
@@ -159,16 +164,17 @@ Method GlobalsHoldPassword() As %Boolean
             Set tValue = @tRef
             Set tBuffer = tBuffer _ tRef _ "=" _ tValue _ $Char(10)
             If $Length(tBuffer) > 500000 {
-                Set tFound = ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+                Set tFound = ..Worst(tFound, $ClassMethod(searcher, "SecretIn", tBuffer))
                 Set tBuffer = ""
             }
         }
     }
-    Return ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+    Return ..Worst(tFound, $ClassMethod(searcher, "SecretIn", tBuffer))
 }
 
-/// The text of every call log row, checked in blocks.
-Method CallLogHoldsPassword() As %Boolean
+/// The text of every call log row, checked in blocks by the <b>SecretIn</b> of <var>searcher</var> (the gateway;
+/// tests pass a double): 1, 0 or -1 as it answers.
+Method CallLogHoldsPassword(searcher As %String = "OcuRush.Product.Gateway") As %Integer
 {
     Set tFound = 0, tBuffer = ""
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.CallLog")
@@ -176,11 +182,11 @@ Method CallLogHoldsPassword() As %Boolean
         Set tRow = ##class(OcuRush.Store.CallLog).%OpenId(tRS.%GetData(1))
         Set tBuffer = tBuffer _ tRow.Method _ "|" _ tRow.Path _ "|" _ tRow.Status _ "|" _ tRow.EventUid _ "|" _ tRow.At _ $Char(10)
         If $Length(tBuffer) > 500000 {
-            Set tFound = ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+            Set tFound = ..Worst(tFound, $ClassMethod(searcher, "SecretIn", tBuffer))
             Set tBuffer = ""
         }
     }
-    Return ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+    Return ..Worst(tFound, $ClassMethod(searcher, "SecretIn", tBuffer))
 }
 
 /// The combined result of two <method>OcuRush.Product.Gateway.SecretIn</method> answers: 1 when either found the
@@ -198,18 +204,21 @@ ClassMethod Verdict(answer As %Integer) As %String
     Return $Select(answer = 1: "found", answer = 0: "not found", 1: "not checked")
 }
 
-/// Reads the file <var>path</var> and returns 1 when the service credential's password occurs in it, 0
-/// when not, and -1 when nothing could be searched (no such file, an empty file or an unreadable credential).
-/// The install test calls it on the Docker build log. Prints nothing.
-ClassMethod LogHoldsPassword(path As %String) As %Integer
+/// Reads the file <var>path</var> in blocks of <var>blockSize</var> characters and returns 1 when the service
+/// credential's password occurs in it, 0 when not, and -1 when nothing could be searched (no such file, an
+/// empty file or an unreadable credential). Each block starts with the last 40 characters of the block before
+/// it, so a password that straddles a block boundary is found. <var>searcher</var> names the class whose
+/// <b>SecretIn</b> does the search (the gateway); tests pass a double. The install test calls it on the Docker
+/// build log with the first argument only. Prints nothing.
+ClassMethod LogHoldsPassword(path As %String, blockSize As %Integer = 500000, searcher As %String = "OcuRush.Product.Gateway") As %Integer
 {
     Set tStream = ##class(%Stream.FileCharacter).%New()
     Set tSC = tStream.LinkToFile(path)
     If $$$ISERR(tSC) || (tStream.Size = 0) Return -1
     Set tFound = 0, tCarry = ""
     While 'tStream.AtEnd {
-        Set tBlock = tCarry _ tStream.Read(500000)
-        Set tFound = ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBlock))
+        Set tBlock = tCarry _ tStream.Read(blockSize)
+        Set tFound = ..Worst(tFound, $ClassMethod(searcher, "SecretIn", tBlock))
         Set tCarry = $Extract(tBlock, *-39, *)
     }
     Return tFound
@@ -285,6 +294,66 @@ Method TestUnauthenticatedRequestReadsTheCredentialForOneRead()
     Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the read are the roles before")
     Do $$$AssertEquals(tAnswer.canReadAfter, 0, "it cannot read the credential database after the read")
     Do $$$AssertEquals(##class(OcuRush.Product.Gateway).RoleResources(##class(OcuRush.Product.Gateway).#PLAYERROLE), ##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "the player role still holds exactly its listed resources")
+}
+
+/// Writes <var>text</var> to a new file in a scratch folder and returns its path.
+Method WriteLog(text As %String) As %String
+{
+    Set tFile = ..NewDir() _ "test.log"
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Do tStream.LinkToFile(tFile)
+    Do tStream.Write(text)
+    Do $$$AssertStatusOK(tStream.%Save(), "the log file is written")
+    Return tFile
+}
+
+/// When the credential cannot be read, <method>OcuRush.Product.Gateway.SecretIn</method> says -1 (not searched)
+/// and never 0 (searched, not found), and <method>LogHoldsPassword</method> passes the -1 on for a file that
+/// has text in it. The double names a credential that does not exist; the real credential is untouched.
+Method TestAnUnreadableCredentialIsNotAnAnswerOfNotFound()
+{
+    Set tDouble = "OcuRush.Test.GatewayNoCredential"
+    Do $$$AssertEquals($ClassMethod(tDouble, "SecretIn", "a text with any content"), -1, "a search with no credential to look for says -1")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn("a text with any content"), 0, "the same search with the real credential reads it and says 0")
+    Set tFile = ..WriteLog("Install: done")
+    Do $$$AssertEquals(..LogHoldsPassword(tFile, , tDouble), -1, "a log that cannot be searched is -1, not 0")
+    Do $$$AssertEquals(..LogHoldsPassword(tFile), 0, "the same log searched with the real credential is 0")
+}
+
+/// A word that straddles the boundary between two blocks is found: the carry passes the end of one block into
+/// the next. The search class is a double that looks for a fixed word, so no password is needed.
+Method TestAWordAcrossABlockBoundaryIsFound()
+{
+    Set tNeedle = ##class(OcuRush.Test.NeedleSearch).#NEEDLE
+    Set tPad = $Justify("", 98)
+    Set tSplit = ..WriteLog(tPad _ tNeedle _ "bbbbbbbbbbbbbbbbbbbb")
+    Do $$$AssertEquals(..LogHoldsPassword(tSplit, 100, "OcuRush.Test.NeedleSearch"), 1, "a word split by the boundary of a 100-character block is found")
+    Set tWhole = ..WriteLog($Extract(tPad, 1, 10) _ tNeedle _ $Extract(tPad, 1, 88) _ "bbbbbbbbbbbbbbbbbbbb")
+    Do $$$AssertEquals(..LogHoldsPassword(tWhole, 100, "OcuRush.Test.NeedleSearch"), 1, "a word inside one block is found")
+    Set tNone = ..WriteLog(tPad _ $Extract(tNeedle, 1, 5) _ "bbbbbbbbbbbbbbbbbbbb")
+    Do $$$AssertEquals(..LogHoldsPassword(tNone, 100, "OcuRush.Test.NeedleSearch"), 0, "a log with only part of the word is 0")
+}
+
+/// The scans of the globals of OcuRush and of the call log find a word that is there, so their 0 means
+/// something: a call whose event uid is the double's word leaves it in a call log row, which both scans read.
+/// The row is removed after the test.
+Method TestTheStorageScansFindAWordThatIsThere()
+{
+    Set tSearch = "OcuRush.Test.NeedleSearch"
+    Do $$$AssertEquals(..GlobalsHoldPassword(tSearch), 0, "before the call no global of OcuRush holds the word")
+    Do $$$AssertEquals(..CallLogHoldsPassword(tSearch), 0, "before the call no call log row holds the word")
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply, {"eventUid": (##class(OcuRush.Test.NeedleSearch).#NEEDLE)})
+    Do $$$AssertStatusOK(tSC, "a call carries the word as its event uid")
+    Do $$$AssertEquals(..GlobalsHoldPassword(tSearch), 1, "the scan of the globals of OcuRush finds it")
+    Do $$$AssertEquals(..CallLogHoldsPassword(tSearch), 1, "the scan of the call log finds it")
+}
+
+/// The helper that deletes the probe application refuses every other name, so a test cannot delete one of
+/// OcuRush's own applications.
+Method TestOnlyATestApplicationCanBeDeleted()
+{
+    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Gateway).DeleteTestApplication("/ocurush/api"), "OcuRush's API application is refused")
+    Do $$$AssertTrue(##class(OcuRush.Product.Gateway).WebApplication("/ocurush/api").exists, "and it still exists")
 }
 
 }

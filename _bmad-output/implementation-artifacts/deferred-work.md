@@ -149,6 +149,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T11:22:58Z status=routed owner=1-3-the-product-gateway-and-the-service-user by=cr note=1.3's letter test sets its scope for OcuRush.Test.*; an AD-1 test exemption is a Rule 20 spine call
 - 2026-12-03T13:16:35Z occurrence=1-4-ocurush-s-product-objects-and-a-health-page
 - 2026-12-03T16:01:21Z occurrence=1-7-epic-1-gap-fill
+- 2026-12-03T18:39:12Z status=resolved-by:1-3-the-product-gateway-and-the-service-user by=adjudication note=Kit_partial-state_test_rewritten_via_Installer.LoadKitFrom_seam;letter_test_covers_test-support_methods_(h)(i)_per_U-7;Test.Boundary_green
 
 ### DW-27: README port override fails for sudo users: sudo drops OCURUSH_WEB_PORT set before it, so Compose falls back to 52773
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
@@ -226,3 +227,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: no test runs Rest under the player role; settle with a probe app like /ocurush/api; widening PLAYERRESOURCES is a privileges call (veto window, AD-13), or move the log write behind the privileged routine
 - 2026-12-03T17:48:25Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=first player-path Rest call is 2.4's
+- 2026-12-03T18:38:14Z occurrence=1-3-the-product-gateway-and-the-service-user note=also unmeasured: Rest's CaptureStart/CaptureStop device switch inside a %CSP.REST request (redirected output)
+
+### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
+- source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: Install runs at image build (AD-15, Dockerfile RUN); Ens.Config.Credentials keeps the password in ^Ens.SecondaryData.Password in scsecondary, a file in the layer; the intent's Never list says no password in the image layers' files
+- 2026-12-03T18:38:12Z status=escalated owner=burndown by=cr note=owner: read 'files' as authored files (as AD-13's 'never written to a file') or rotate the password at container start

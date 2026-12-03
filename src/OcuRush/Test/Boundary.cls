@@ -1,12 +1,15 @@
 /// The letter test (AD-1): only <class>OcuRush.Product.Gateway</class> and its package may reach into the
 /// product in-process, and each such method names its exception letter (a) to (i) in its description. The
 /// scan reads every OcuRush class's own methods, class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
-/// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), SQL on
-/// SC_Data in embedded SQL or in the text of a %ExecDirect or %Prepare call, a reference to an ^Ens or ^SC.
-/// global, and Python iris.cls calls of such a class. A flagged method in OcuRush.Product needs a letter; a
+/// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), a class
+/// query of one run by name, SQL on SC_Data in embedded SQL or in the text of a %ExecDirect, %ExecDirectNoPriv,
+/// Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an extended
+/// one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on SC_Data.
+/// A method with no language of its own takes its class's. A flagged method in OcuRush.Product needs a letter; a
 /// flagged method anywhere else, test classes included, is a finding. A Product method marked
-/// <b>test support</b> carries only (h) or (i), and no class outside OcuRush.Test calls one. The fixtures that
-/// pin the detector and the rules are in the XData block <b>Fixtures</b>, which the scan does not read.
+/// <b>test support</b> carries only (h) or (i), and no class outside OcuRush.Test calls one. Only the gateway's
+/// credential read adds a role (AD-13). The fixtures that pin the detector and the rules are in the XData block
+/// <b>Fixtures</b>, which the scan does not read.
 Class OcuRush.Test.Boundary Extends %UnitTest.TestCase
 {
 
@@ -47,7 +50,15 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "an SC. global", "source": "Kill ^SC.Core.Data(1)"},
         {"name": "python iris.cls of Ens", "language": "python", "source": "return iris.cls(\"Ens.Director\").IsProductionRunning()"},
         {"name": "python iris.cls of SC", "language": "python", "source": "x = iris.cls('SC.Core.X')"},
-        {"name": "a // inside a string does not hide a call", "source": "Set u = \"http://127.0.0.1\" _ ##class(SC.Core.X).Y()"}
+        {"name": "a // inside a string does not hide a call", "source": "Set u = \"http://127.0.0.1\" _ ##class(SC.Core.X).Y()"},
+        {"name": "a class query of Ens run by name", "source": "Set rs = ##class(%ResultSet).%New(\"Ens.Job:Enumerate\")"},
+        {"name": "a class query of SC prepared by name", "source": "Set sc = tStmt.%PrepareClassQuery(\"SC.Core.X\", \"Q\")"},
+        {"name": "%ExecDirectNoPriv on SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirectNoPriv(, \"SELECT ID FROM SC_Data.X\")"},
+        {"name": "a result set prepared on SC_Data", "source": "Set sc = rs.Prepare(\"SELECT ID FROM SC_Data.X\")"},
+        {"name": "$SYSTEM.SQL.Execute on SC_Data", "source": "Set rs = $SYSTEM.SQL.Execute(\"SELECT ID FROM SC_Data.X\")"},
+        {"name": "an extended reference to an Ens global", "source": "Set x = $Get(^|\"SC\"|Ens.Configuration(\"csp\"))"},
+        {"name": "python SQL on SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM SC_Data.X\")"},
+        {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"}
       ],
       "notCalls": [
         {"name": "a subscript that names a table", "source": "Set counts(\"SC_Data.Carrier\") = 3"},
@@ -62,7 +73,9 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "a class parameter that is not a product class", "source": "Set sc = $ClassMethod(..#Q, \"Y\")", "params": {"Q": "OcuRush.Foo"}},
         {"name": "a statement text without SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Store.CallLog\")"},
         {"name": "python without a product class", "language": "python", "source": "return iris.cls(\"OcuRush.Foo\").Bar()"},
-        {"name": "a user global", "source": "Set ^OcuRush.Config(\"a\") = 1"}
+        {"name": "a user global", "source": "Set ^OcuRush.Config(\"a\") = 1"},
+        {"name": "a class query of the system run by name", "source": "Set rs = ##class(%ResultSet).%New(\"%File:FileSet\")"},
+        {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"}
       ],
       "rules": [
         {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
@@ -82,7 +95,9 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "a class calls it from inside its own class", "class": "OcuRush.Product.Gateway", "method": "Other", "source": "Set x = ..HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a call by a name in a string", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = $ClassMethod(class, \"HostJobs\", \"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a method with another name", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Install.ProductionItems).List()", "names": ["ProductionItems"], "findings": 0},
-        {"name": "a comment that names it", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "// ..HostJobs(\"a\")\nSet x = 1", "names": ["HostJobs"], "findings": 0}
+        {"name": "a comment that names it", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "// ..HostJobs(\"a\")\nSet x = 1", "names": ["HostJobs"], "findings": 0},
+        {"name": "a call without parentheses", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Do ..RestartProduction\nSet x = 1", "names": ["RestartProduction"], "findings": 1},
+        {"name": "a longer name that starts the same", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = tItem.HostJobsCount", "names": ["HostJobs"], "findings": 0}
       ]
     }
 }
@@ -175,6 +190,14 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
         While tMatcher.Locate() {
             Do tFlags.%Push("calls " _ tMatcher.Group(1) _ " from Python")
         }
+        Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\biris\.gref\(\s*[""']\^?(Ens[\w.]*|SC\.[\w.]+)", source)
+        While tMatcher.Locate() {
+            Do tFlags.%Push("reads the global ^" _ tMatcher.Group(1) _ " from Python")
+        }
+        Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\biris\.sql\.\w+\(", source)
+        While tMatcher.Locate() {
+            If $Match(..Balanced(source, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL on SC_Data from Python")
+        }
         Return tFlags
     }
     Set tCode = ..StripComments(source)
@@ -192,11 +215,15 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
     While tMatcher.Locate() {
         If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("embedded SQL on SC_Data")
     }
-    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)%(?:ExecDirect|Prepare)\s*\(", tCode)
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%ExecDirect(?:NoPriv)?|%?Prepare|\$SYSTEM\.SQL\.Execute)\s*\(", tCode)
     While tMatcher.Locate() {
         If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL text on SC_Data")
     }
-    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\^(Ens[A-Za-z0-9.]*|SC\.[A-Za-z0-9.]+)", tCode)
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%(?:Library\.)?ResultSet\)\.%New|%PrepareClassQuery)\s*\(", tCode)
+    While tMatcher.Locate() {
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is)\s*""" _ ..#PRODUCT _ ".*") Do tFlags.%Push("runs a class query of the product by name")
+    }
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\^(?:\|[^|]*\||\[[^\]]*\])?(Ens[A-Za-z0-9.]*|SC\.[A-Za-z0-9.]+)", tCode)
     While tMatcher.Locate() {
         Do tFlags.%Push("reads the global ^" _ tMatcher.Group(1))
     }
@@ -245,13 +272,15 @@ ClassMethod MethodFindings(class As %String, method As %String, description As %
 }
 
 /// The findings for one method of a class outside the test package: a call of a test-support method named in
-/// <var>names</var> (a dynamic array of method names), as <b>.Name(</b> or the string <b>"Name"</b>.
+/// <var>names</var> (a dynamic array of method names), as <b>.Name</b> with or without arguments (not followed
+/// by a letter, digit, dot, quote or closing parenthesis, as a class name in <b>##class( )</b> is) or as the
+/// string <b>"Name"</b>.
 ClassMethod CallerFindings(class As %String, method As %String, source As %String, names As %DynamicArray) As %DynamicArray
 {
     Set tFindings = [], tCode = ..StripComments(source)
     Set tIter = names.%GetIterator()
     While tIter.%GetNext(, .tSupport) {
-        If (tCode [ ("." _ tSupport _ "(")) || (tCode [ ("""" _ tSupport _ """")) {
+        If $Match(tCode, "(?s).*\." _ tSupport _ "(?![\w.)""]).*") || (tCode [ ("""" _ tSupport _ """")) {
             Do tFindings.%Push(class _ ":" _ method _ " calls the test-support method " _ tSupport)
         }
     }
@@ -316,9 +345,10 @@ ClassMethod TreeFindings(Output scanned As %DynamicObject) As %DynamicArray
         For i = 1:1:tDef.Methods.Count() {
             Set tMethod = tDef.Methods.GetAt(i)
             Set tSource = ..Text(tMethod.Implementation), tDescription = ..Text(tMethod.Description)
+            Set tLanguage = ..MethodLanguage(tDef, tMethod)
             Set scanned.methods = scanned.methods + 1
-            If ..Flags(tSource, tMethod.Language, .tParams).%Size() Set scanned.flagged = scanned.flagged + 1
-            Set tOwn = ..MethodFindings(tClass, tMethod.Name, tDescription, tSource, tMethod.Language, .tParams)
+            If ..Flags(tSource, tLanguage, .tParams).%Size() Set scanned.flagged = scanned.flagged + 1
+            Set tOwn = ..MethodFindings(tClass, tMethod.Name, tDescription, tSource, tLanguage, .tParams)
             Do ..Append(tFindings, tOwn)
             If $Extract(tClass, 1, $Length(..#TESTPACKAGE)) '= ..#TESTPACKAGE {
                 Do ..Append(tFindings, ..CallerFindings(tClass, tMethod.Name, tSource, tSupport))
@@ -352,6 +382,29 @@ ClassMethod OtherMembers(def As %Dictionary.ClassDefinition) As %DynamicArray
         If tProperty.SqlComputeCode '= "" Do tMembers.%Push({"name": (tProperty.Name), "source": (..Text(tProperty.SqlComputeCode))})
     }
     Return tMembers
+}
+
+/// The language the method <var>method</var> of the class <var>def</var> is written in: its own, else its
+/// class's, else ObjectScript. <var>def</var> and <var>method</var> are dictionary definitions.
+ClassMethod MethodLanguage(def As %Dictionary.ClassDefinition, method As %Dictionary.MethodDefinition) As %String
+{
+    If method.Language '= "" Return method.Language
+    If def.Language '= "" Return def.Language
+    Return "objectscript"
+}
+
+/// The methods of every OcuRush class whose code calls $SYSTEM.Security.AddRoles, as class:method entries.
+ClassMethod RoleAdders() As %DynamicArray
+{
+    Set tAdders = [], tIter = ..ClassNames().%GetIterator()
+    While tIter.%GetNext(, .tClass) {
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            If $Match(..StripComments(..Text(tMethod.Implementation)), "(?is).*\$SYSTEM\.Security\.AddRoles\s*\(.*") Do tAdders.%Push(tClass _ ":" _ tMethod.Name)
+        }
+    }
+    Return tAdders
 }
 
 /// Pushes every entry of <var>more</var> onto <var>list</var>.
@@ -428,6 +481,30 @@ Method TestQueriesTriggersAndComputeCodeAreScanned()
         Set tFindings = ..MethodFindings(tDef.Name, tMember.name, "", tMember.source)
         Do $$$AssertEquals(tFindings.%Size(), 1, tMember.name _ " is flagged outside the Product package: " _ tFindings.%ToJSON())
     }
+}
+
+/// A method takes its class's language when it names none, so the Python of a Python class is scanned as Python.
+Method TestAMethodTakesItsClassLanguage()
+{
+    Set tDef = ##class(%Dictionary.ClassDefinition).%New()
+    Set tDef.Name = "OcuRush.Install.Fixture", tDef.Language = "python"
+    Set tMethod = ##class(%Dictionary.MethodDefinition).%New()
+    Set tMethod.Name = "Run"
+    Do tMethod.Implementation.Write("return iris.cls(""Ens.Director"").IsProductionRunning()")
+    Do $$$AssertEquals(..MethodLanguage(tDef, tMethod), "python", "a method with no language of its own takes its class's")
+    Do $$$AssertEquals(..MethodFindings(tDef.Name, tMethod.Name, "", ..Text(tMethod.Implementation), ..MethodLanguage(tDef, tMethod)).%Size(), 1, "its Python call of the product is a finding")
+    Set tMethod.Language = "objectscript"
+    Do $$$AssertEquals(..MethodLanguage(tDef, tMethod), "objectscript", "a method's own language wins")
+    Set tDef.Language = ""
+    Set tMethod.Language = ""
+    Do $$$AssertEquals(..MethodLanguage(tDef, tMethod), "objectscript", "with neither, ObjectScript")
+}
+
+/// AD-13: only the gateway's credential read adds a role, so the role of the privileged routine application is
+/// held for that one read and nowhere else.
+Method TestOnlyTheCredentialReadAddsARole()
+{
+    Do $$$AssertEquals(..RoleAdders().%ToJSON(), "[""OcuRush.Product.Gateway:ServiceCredential""]", "the OcuRush methods that add a role")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing

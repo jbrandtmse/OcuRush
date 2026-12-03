@@ -261,7 +261,7 @@ echo "UnknownUser: Enabled 1, ChangePassword 0, no roles"
 # OcuRush Workflow creates its role when the production starts; allow 30 s.
 role=0
 for _ in $(seq 1 30); do
-  role=$(printf '%s\n' 'Write "role=",##class(OcuRush.Product.Gateway).WorkflowRoleExists("OcuRush Workflow"),!' 'Halt' | session 2>&1 | sed -n 's/^role=//p' | tr -d '\r')
+  role=$(printf '%s\n' 'Write "role=",##class(OcuRush.Test.Production).WorkflowRoleInstalled("OcuRush Workflow"),!' 'Halt' | session 2>&1 | sed -n 's/^role=//p' | tr -d '\r')
   [ "$role" = 1 ] && break
   sleep 1
 done

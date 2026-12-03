@@ -152,4 +152,11 @@ Method TestRestartKeepsConfig()
     Do $$$AssertTrue(##class(OcuRush.Product.Gateway).WorkflowRoleExists(tName), "the workflow role " _ tName _ " exists")
 }
 
+/// 1 when the workflow role <var>name</var> exists, else 0, read through the gateway's test-support method.
+/// The install test calls it, so that only OcuRush.Test classes call that method. Prints nothing.
+ClassMethod WorkflowRoleInstalled(name As %String) As %Boolean
+{
+    Return ''##class(OcuRush.Product.Gateway).WorkflowRoleExists(name)
+}
+
 }

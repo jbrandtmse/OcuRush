@@ -1,7 +1,7 @@
 /// Tests of <method>OcuRush.Product.Gateway.Rest</method> on an installed instance: it signs in from the
 /// service credential, parses the answer, writes one call log row per request it sends, turns a non-2xx answer
-/// and a transport failure into a plain error status, refuses a path outside /api/SC/ before it sends, and
-/// writes nothing to the current device. Each test gives its calls its own event uid, and the call log rows a
+/// and a transport failure into a plain error status, refuses a path outside /api/SC/ before it sends, never
+/// reports success for a call whose row was not written, and writes nothing to the current device. Each test gives its calls its own event uid, and the call log rows a
 /// test made are removed after it. A run on an instance without the service user stops at the start with a
 /// message that says so.
 Class OcuRush.Test.Gateway Extends OcuRush.Test.ScratchCase
@@ -47,6 +47,14 @@ Method Send(class As %String, method As %String, path As %String, body, context,
     Set tSC = ..CallText(class, "Rest", .tText, method, path, body, .reply, context)
     Do $$$AssertEquals(tText, "", method _ " " _ path _ " wrote nothing to the device")
     Return tSC
+}
+
+/// Sends a request the gateway must refuse and checks that it was refused before anything was sent;
+/// <var>what</var> names the case in the assertions.
+Method AssertRefused(method As %String, path As %String, body, context, what As %String)
+{
+    Set tText = $System.Status.GetOneStatusText(..Send("OcuRush.Product.Gateway", method, path, body, context, .tReply))
+    Do $$$AssertTrue(tText [ "Nothing was sent", "refused before sending: " _ what _ ": " _ $Extract(tText, 1, 160))
 }
 
 /// The call log row <var>id</var> as a dynamic object.
@@ -149,25 +157,17 @@ Method TestRestTransportFailure()
 
 Method TestRestRefusesPathsOutsideTheProductApi()
 {
-    Set tPaths = $ListBuild("/csp/sys/x", "/api/SC", "/api/SCx/y", "api/SC/scmodel/v1/objects", "/api/SC/a b", "", "/api/SC/../../csp/sys/x", "/api/SC/a/..", "/api/SC/a/%2E%2e/b", "/api/SC/a#b", "/api/SC/a" _ $Char(9) _ "b", "/api/SC/a" _ $Char(13, 10) _ "b", "/api/SC/a\b", "/api/SC/" _ $Justify("", 2000))
+    Set tPaths = $ListBuild("/csp/sys/x", "/api/SC", "/api/SCx/y", "api/SC/scmodel/v1/objects", "/api/SC/a b", "", "/api/SC/../../csp/sys/x", "/api/SC/a/..", "/api/SC/a/%2E%2e/b", "/api/SC/..?x", "/api/SC/..%2fcsp/sys/x", "/api/SC/a#b", "/api/SC/a" _ $Char(9) _ "b", "/api/SC/a" _ $Char(13, 10) _ "b", "/api/SC/a\b", "/api/SC/" _ $Translate($Justify("", 1993), " ", "a"))
     For i = 1:1:$ListLength(tPaths) {
         Set tPath = $List(tPaths, i)
-        Set tSC = ..Send("OcuRush.Product.Gateway", "GET", tPath, "", "", .tReply)
-        Do $$$AssertStatusNotOK(tSC, "refused: '" _ $Extract(tPath, 1, 40) _ "'")
-        Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "Nothing was sent", "the refusal says nothing was sent: " _ $Extract($System.Status.GetOneStatusText(tSC), 1, 120))
+        Do ..AssertRefused("GET", tPath, "", "", "the path '" _ $Extract(tPath, 1, 40) _ "' (" _ $Length(tPath) _ " characters)")
     }
-    Set tSC = ..Send("OcuRush.Product.Gateway", "TRACE", ..#OBJECTS, "", "", .tReply)
-    Do $$$AssertStatusNotOK(tSC, "a method the gateway does not send is refused")
-    Set tSC = ..Send("OcuRush.Product.Gateway", "POST", ..#OBJECTS, "a text", "", .tReply)
-    Do $$$AssertStatusNotOK(tSC, "a body that is not a dynamic object or array is refused")
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", [], .tReply)
-    Do $$$AssertStatusNotOK(tSC, "a context that is not a dynamic object is refused")
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"run": "seven"}, .tReply)
-    Do $$$AssertStatusNotOK(tSC, "a run that is not a whole number is refused")
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"day": 2.5}, .tReply)
-    Do $$$AssertStatusNotOK(tSC, "a day that is not a whole number is refused")
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"eventUid": ($Justify("", 201))}, .tReply)
-    Do $$$AssertStatusNotOK(tSC, "an event uid longer than the call log keeps is refused")
+    Do ..AssertRefused("TRACE", ..#OBJECTS, "", "", "a method the gateway does not send")
+    Do ..AssertRefused("POST", ..#OBJECTS, "a text", "", "a body that is not a dynamic object or array")
+    Do ..AssertRefused("GET", ..#OBJECTS, "", [], "a context that is not a dynamic object")
+    Do ..AssertRefused("GET", ..#OBJECTS, "", {"run": "seven"}, "a run that is not a whole number")
+    Do ..AssertRefused("GET", ..#OBJECTS, "", {"day": 2.5}, "a day that is not a whole number")
+    Do ..AssertRefused("GET", ..#OBJECTS, "", {"eventUid": ($Translate($Justify("", 201), " ", "u"))}, "an event uid longer than the call log keeps")
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no request was sent, so no row was written")
 }
 
@@ -200,6 +200,31 @@ Method TestErrorTextHoldsAPrefixedMessageOnce()
     Do $$$AssertTrue((tText [ "GET") && (tText [ "404") && (tText [ "no message"), "an empty reply gives plain words: " _ tText)
     Set tText = ##class(OcuRush.Product.Gateway).ErrorText("GET", "/api/SC/x", 500, [1, 2])
     Do $$$AssertTrue((tText [ "500") && (tText [ "no message"), "a reply that is not an object gives plain words: " _ tText)
+}
+
+/// A call the product answers but whose call log row cannot be written is an error, never a success, and passes
+/// on no answer; a failed call whose row cannot be written either gives both reasons.
+Method TestRestWithoutItsCallLogRowIsAnError()
+{
+    Set tReason = ##class(OcuRush.Test.CallLogDouble).#REASON
+    Set tSC = ..Send("OcuRush.Test.GatewayLogDouble", "GET", ..#OBJECTS, "", "", .tReply)
+    Do $$$AssertStatusNotOK(tSC, "a call whose row was not written is not a success")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ "worked but its call log row was not written") && (tText [ tReason), "the text says the row was not written and why: " _ tText)
+    Do $$$AssertEquals(tReply, "", "no answer is passed on")
+    Set tText = $System.Status.GetOneStatusText(..Send("OcuRush.Test.GatewayLogDouble", "GET", "/api/SC/scmodel/v1/nosuchroute", "", "", .tReply))
+    Do $$$AssertTrue((tText [ "404") && (tText [ "not written either") && (tText [ tReason), "a failed call gives both reasons: " _ tText)
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "the double wrote no row")
+}
+
+/// When the credential cannot be read, <method>OcuRush.Product.Gateway.Rest</method> says so, sends nothing and
+/// writes no row. The double names a credential that does not exist; the real credential is untouched.
+Method TestRestWithoutACredentialSendsNothing()
+{
+    Set tSC = ..Send("OcuRush.Test.GatewayNoCredential", "GET", ..#OBJECTS, "", "", .tReply)
+    Do $$$AssertStatusNotOK(tSC, "no credential, no call")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "does not exist", "the text says the credential is missing: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent, so no row was written")
 }
 
 Method TestRestWritesNothingToTheDevice()
