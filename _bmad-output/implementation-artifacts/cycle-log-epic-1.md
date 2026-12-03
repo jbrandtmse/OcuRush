@@ -141,13 +141,13 @@
 2026-12-03T16:23:31Z	Epic 1	telemetry_gate	pending=0 action=none
 2026-12-03T16:23:31Z	Epic 1	permission_mode_attested	mode=bypassPermissions source=harness_session_context
 2026-12-03T16:23:32Z	Epic 1	unattended_resumed	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 lock_token=1796314948-90527 invocation=interactive
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-2 2026-12-03T16:20:23Z#11 at= via=inbox by=owner relay=Contest_Planner
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-1 2026-12-03T16:20:23Z#12 at= via=inbox by=owner relay=Contest_Planner
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-3 2026-12-03T16:20:23Z#13 at= via=inbox by=owner relay=Contest_Planner
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-4 2026-12-03T16:20:23Z#14 at= via=inbox by=owner relay=Contest_Planner
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-5 2026-12-03T16:21:03Z#15 at= via=inbox by=owner relay=Contest_Planner
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-6 2026-12-03T16:21:03Z#16 at= via=inbox by=owner relay=Contest_Planner
-2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-7 2026-12-03T16:21:03Z#17 at= via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-2 at=2026-12-03T16:20:23Z#11 via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-1 at=2026-12-03T16:20:23Z#12 via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-3 at=2026-12-03T16:20:23Z#13 via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-4 at=2026-12-03T16:20:23Z#14 via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-5 at=2026-12-03T16:21:03Z#15 via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-6 at=2026-12-03T16:21:03Z#16 via=inbox by=owner relay=Contest_Planner
+2026-12-03T16:23:32Z	Epic 1	owner_decision	id=U-7 at=2026-12-03T16:21:03Z#17 via=inbox by=owner relay=Contest_Planner
 2026-12-03T16:23:32Z	Epic 1	spine_updated	ad=AD-1 reason=owner_decision_U-2_U-7 by=lead story=1-3-the-product-gateway-and-the-service-user lint=ok
 2026-12-03T16:23:32Z	Epic 1	spine_updated	ad=AD-13 reason=owner_decision_U-2_condition by=lead story=1-3-the-product-gateway-and-the-service-user lint=ok
 2026-12-03T16:23:32Z	Epic 1	spine_updated	ad=paradigm_arrow_Product_to_Store reason=veto_kept_U-3 by=lead story=1-3-the-product-gateway-and-the-service-user lint=ok
