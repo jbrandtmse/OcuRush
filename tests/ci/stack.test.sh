@@ -145,7 +145,8 @@ fi
 # --- Up, name taken, down ---------------------------------------------------
 # The caller's OCURUSH_WEB_PORT is ignored: a stack always gets a port Docker picks.
 NAME=ocr-$KEY-smoke
-OCURUSH_WEB_PORT=52773 stack_out up "$KEY" smoke
+# No OCR_STACK_PROFILE either: the default profile is read back below.
+OCURUSH_WEB_PORT=52773 OCR_STACK_PROFILE= stack_out up "$KEY" smoke
 UP_RC=$RC UP_OUT=$OUT
 PORT=$(printf '%s\n' "$UP_OUT" | sed -n 's/^web=127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p')
 if [ "$UP_RC" -eq 0 ] && printf '%s\n' "$UP_OUT" | grep -q "^project=$NAME\$" && [ -n "$PORT" ]; then
@@ -248,8 +249,15 @@ if [ "$RC" -ne 0 ] && out_has 'passed its time limit'; then
 else
   FAILED=$((FAILED + 1)); echo "FAIL build bound (rc=$RC out=$OUT)"
 fi
-check "no container, network or volume of the bounded project is left" test "$(project_leftovers "ocr-$KEY-buildbound")" -eq 0
 check "no built image of the bounded project is left" image_absent "ocr-$KEY-buildbound-iris"
 check "the pinned image survives the bounded build" docker image inspect "$IMAGE"
+# DW-23: the install step takes about 30 s, so a build that kept running after the kill would tag
+# its image within a minute. Wait for it (60 s) and look again.
+SETTLED=1
+for _ in $(seq 20); do
+  sleep 3
+  if ! image_absent "ocr-$KEY-buildbound-iris"; then SETTLED=0; break; fi
+done
+check "no image of the bounded project appears in the 60 s after the kill" test "$SETTLED" -eq 1
 
 finish

@@ -33,7 +33,10 @@ ClassMethod LoadKit(dir As %String, loaders As %DynamicArray) As %Status
                 Quit
             }
             Set tSC = $ClassMethod(..#LOADER, tName, tDir)
-            If $$$ISERR(tSC) Quit
+            If $$$ISERR(tSC) {
+                Set tSC = $$$ERROR($$$GeneralError, "The product's loader " _ tName _ " failed on the folder " _ tDir _ ": " _ $System.Status.GetOneStatusText(tSC))
+                Quit
+            }
         }
     } Catch ex {
         Set tSC = ex.AsStatus()
@@ -78,7 +81,8 @@ ClassMethod BuildProductCubes() As %Status
 /// a status), up to <var>maxAttempts</var> times. A status whose error numbers include the lock
 /// error 20005 is retried after <var>pauseSeconds</var>; any other status or error is returned at
 /// once. <var>attempts</var> returns how many calls were made. When every attempt hit the lock the
-/// status says so in plain words.
+/// status says so in plain words. The product call this makes falls under its caller's exception:
+/// (c) when <method>BuildProductCubes</method> calls it.
 ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Integer, Output attempts As %Integer) As %Status
 {
     Set attempts = 0
@@ -95,7 +99,7 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
         If ("," _ $System.Status.GetErrorCodes(tSC) _ ",") '[ ("," _ ..#LOCKERROR _ ",") Return tSC
         If attempts < maxAttempts Hang pauseSeconds
     }
-    Return $$$ERROR($$$GeneralError, "The product's cube build was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart. The kit is loaded but the cubes are not built, and a repeat run does not build them: remove the instance and install again.")
+    Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart.")
 }
 
 /// Sends the current device's output to a temporary file; returns what

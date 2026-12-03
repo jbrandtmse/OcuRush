@@ -1,33 +1,7 @@
 /// Tests of <class>OcuRush.Install.Installer</class>'s arguments and class list. Each test makes
 /// its own scratch tree and removes it.
-Class OcuRush.Test.Installer Extends %UnitTest.TestCase
+Class OcuRush.Test.Installer Extends OcuRush.Test.ScratchCase
 {
-
-/// Scratch folders made by the running test, removed after it.
-Property Dirs As %String [ MultiDimensional ];
-
-Method OnAfterOneTest() As %Status
-{
-    Set tN = ""
-    For {
-        Set tN = $Order(i%Dirs(tN))
-        Quit:tN=""
-        Do ##class(%File).RemoveDirectoryTree(i%Dirs(tN))
-    }
-    Kill i%Dirs
-    Return $$$OK
-}
-
-/// A new empty scratch folder (name with a trailing separator).
-Method NewDir() As %String
-{
-    Set tN = $Increment(i%Dirs)
-    Set tDir = ##class(%File).NormalizeDirectory(##class(%File).ManagerDirectory() _ "ocurush-test-" _ $JOB _ "-" _ tN)
-    Do ##class(%File).RemoveDirectoryTree(tDir)
-    Do ##class(%File).CreateDirectoryChain(tDir)
-    Set i%Dirs(tN) = tDir
-    Return tDir
-}
 
 /// Makes an empty file at <var>rel</var> under <var>root</var>/src/OcuRush/, with its folders.
 Method Touch(root As %String, rel As %String)

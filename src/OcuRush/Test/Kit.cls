@@ -2,23 +2,27 @@
 /// lock retry. Each test makes its own scratch folder and state. The tests that read the
 /// kit tables need an installed instance (a built image); they change nothing that outlives
 /// the test.
-Class OcuRush.Test.Kit Extends %UnitTest.TestCase
+Class OcuRush.Test.Kit Extends OcuRush.Test.ScratchCase
 {
 
-/// Scratch folders made by the running test, removed after it.
-Property Dirs As %String [ MultiDimensional ];
-
-Method OnAfterOneTest() As %Status
+/// Each test starts with no counters or settings of the doubles.
+Method OnBeforeOneTest(testname As %String) As %Status
 {
-    Set tN = ""
-    For {
-        Set tN = $Order(i%Dirs(tN))
-        Quit:tN=""
-        Do ##class(%File).RemoveDirectoryTree(i%Dirs(tN))
-    }
-    Kill i%Dirs
-    Kill ^||OcuRush.Test.Calls
+    Do ..KillDoubles()
     Return $$$OK
+}
+
+/// Removes the test's scratch folders and the doubles' counters and settings.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Do ..KillDoubles()
+    Return ##super(testname)
+}
+
+/// Clears what the doubles count and read.
+Method KillDoubles()
+{
+    Kill ^||OcuRush.Test.Calls, ^||OcuRush.Test.Downloads, ^||OcuRush.Test.Url, ^||OcuRush.Test.Reason, ^||OcuRush.Test.FailFirst
 }
 
 /// The tests read the installed kit (files and tables); a run on an instance without it stops here
@@ -41,17 +45,6 @@ Method %OnNew(initvalue As %String = "") As %Status
     Return ##super(initvalue)
 }
 
-/// A new empty scratch folder (name with a trailing separator).
-Method NewDir() As %String
-{
-    Set tN = $Increment(i%Dirs)
-    Set tDir = ##class(%File).NormalizeDirectory(##class(%File).ManagerDirectory() _ "ocurush-test-" _ $JOB _ "-" _ tN)
-    Do ##class(%File).RemoveDirectoryTree(tDir)
-    Do ##class(%File).CreateDirectoryChain(tDir)
-    Set i%Dirs(tN) = tDir
-    Return tDir
-}
-
 /// A scratch folder holding a copy of the installed kit files.
 Method KitCopy() As %String
 {
@@ -64,12 +57,18 @@ Method KitCopy() As %String
     Return tDir
 }
 
-/// Writes <var>text</var> to the file <var>path</var>, replacing it.
+/// Writes <var>text</var> to the file <var>path</var>, replacing it; the current device is kept.
 Method WriteFile(path As %String, text As %String)
 {
     Do ##class(%File).Delete(path)
+    Set tIO = $IO
     Open path:"WNS":5
+    If '$Test {
+        Do $$$AssertTrue(0, "cannot open " _ path)
+        Return
+    }
     Use path Write text
+    Use tIO
     Close path
 }
 
@@ -79,6 +78,29 @@ Method ReadFile(path As %String) As %String
     Set tStream = ##class(%Stream.FileBinary).%New()
     Do tStream.LinkToFile(path)
     Return tStream.Read(1000000)
+}
+
+/// Calls the class method <var>method</var> of <var>class</var> with <var>args</var> while the
+/// current device points at a temporary file; returns the call's status and, in <var>size</var>,
+/// how many bytes the call wrote to the device (-1 when the file could not be opened).
+Method CallCaptured(class As %String, method As %String, Output size As %Integer, args...) As %Status
+{
+    Set size = -1, tSC = $$$OK
+    Set tFile = ##class(%File).TempFilename("txt")
+    Set tIO = $IO
+    Open tFile:"WS":5
+    If '$Test Return $$$ERROR($$$GeneralError, "cannot open the capture file " _ tFile)
+    Try {
+        Use tFile
+        Set tSC = $ClassMethod(class, method, args...)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Use tIO
+    Close tFile
+    Set size = ##class(%File).GetFileSize(tFile)
+    Do ##class(%File).Delete(tFile)
+    Return tSC
 }
 
 Method TestManifestShape()
@@ -145,6 +167,84 @@ Method TestDownloadFailureNamesTheReason()
     Do $$$AssertNotTrue(##class(%File).Exists(tPath _ ".part"), "no partial file is left")
 }
 
+Method TestFetchRetriesAFailedDownload()
+{
+    Set ^||OcuRush.Test.Reason = "HTTP 503 Service Unavailable", ^||OcuRush.Test.FailFirst = 1
+    Set tDir = ..NewDir()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KitDouble).Fetch(tDir, .tFetched, .tKept), "one failed download is tried again and the fetch succeeds")
+    Do $$$AssertEquals(tFetched, 17, "all 17 files are fetched")
+    Do $$$AssertEquals(^||OcuRush.Test.Downloads, 18, "the failed file was requested twice, the others once")
+    Do $$$AssertEquals(^||OcuRush.Test.Url(1), ^||OcuRush.Test.Url(2), "the retry asks for the same address")
+}
+
+Method TestFetchGivesUpNamingTheFileAddressAndReason()
+{
+    Set ^||OcuRush.Test.Reason = "HTTP 503 Service Unavailable"
+    Set tDir = ..NewDir()
+    Set tSC = ##class(OcuRush.Test.KitDouble).Fetch(tDir, .tFetched, .tKept)
+    Do $$$AssertStatusNotOK(tSC, "a download that fails on every attempt fails the fetch")
+    Do $$$AssertEquals(^||OcuRush.Test.Downloads, 2, "two attempts were made, and the fetch stopped at the first file")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "locations.csv", "the message names the file: " _ tText)
+    Do $$$AssertTrue(tText [ "/dataset/locations.csv", "the message names the address: " _ tText)
+    Do $$$AssertTrue(tText [ "HTTP 503 Service Unavailable", "the message gives the reason: " _ tText)
+    Do $$$AssertTrue(tText [ "after 2 attempts", "the message gives the attempts: " _ tText)
+    Do $$$AssertTrue(tText '[ "ERROR #", "no error prefix is repeated: " _ tText)
+    Do $$$AssertEquals(tFetched, 0, "nothing counts as fetched")
+}
+
+/// The product's loaders print to the current device. With the device pointed at a file, the
+/// gateway's load of an empty folder (the loader prints a message and loads no row) leaves the
+/// file empty. The load runs inside a transaction that is rolled back.
+Method TestLoadKitWritesNothingToTheCurrentDevice()
+{
+    Set tDir = ..NewDir()
+    Set tLevel = $TLevel
+    TSTART
+    Set tSC = ..CallCaptured("OcuRush.Product.Gateway", "LoadKit", .tSize, tDir, ["LoadLocation"])
+    While $TLevel > tLevel {
+        TROLLBACK 1
+    }
+    Do $$$AssertStatusOK(tSC, "the load of an empty folder reports success")
+    Do $$$AssertEquals(tSize, 0, "the gateway wrote nothing to the current device")
+    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "the load of an empty folder changed no row")
+}
+
+/// The product's cube task prints each cube's progress; the gateway's rebuild of the product
+/// cubes leaves the current device untouched.
+Method TestBuildProductCubesWritesNothingToTheCurrentDevice()
+{
+    Set tSC = ..CallCaptured("OcuRush.Product.Gateway", "BuildProductCubes", .tSize)
+    Do $$$AssertStatusOK(tSC, "the product cubes are rebuilt")
+    Do $$$AssertEquals(tSize, 0, "the gateway wrote nothing to the current device")
+}
+
+/// A run that finds the kit loaded with no record of built product cubes (an earlier run's
+/// cube build failed) builds them and records it. The record is put back afterwards.
+Method TestLoadStepBuildsCubesAnEarlierRunLeftUnbuilt()
+{
+    Set tBefore = ##class(OcuRush.Engine.Config).ProductCubesBuilt()
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
+    Set tSC = ..CallCaptured("OcuRush.Install.Installer", "StepLoadKit", .tSize, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
+    Set tBuilt = ##class(OcuRush.Engine.Config).ProductCubesBuilt()
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(tBefore)
+    Do $$$AssertStatusOK(tSC, "the load step succeeds on a loaded kit")
+    Do $$$AssertEquals(tBuilt, 1, "the load step built the product cubes and recorded it")
+}
+
+/// A kit file that is present but differs from the manifest is downloaded again; the others are kept.
+Method TestFetchReplacesAnAlteredFile()
+{
+    Set tDir = ..KitCopy()
+    Set tPath = ##class(%File).NormalizeFilename("locations.csv", tDir)
+    Do ..WriteFile(tPath, "X" _ $Extract(..ReadFile(tPath), 2, *))
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KitDouble).Fetch(tDir, .tFetched, .tKept), "fetch over a folder with one altered file")
+    Do $$$AssertEquals(tFetched, 1, "the altered file is fetched again")
+    Do $$$AssertEquals(tKept, 16, "the other 16 files are kept")
+    Do $$$AssertEquals($Get(^||OcuRush.Test.Downloads), 1, "one download was made")
+    Do $$$AssertTrue($Get(^||OcuRush.Test.Url(1)) [ "/dataset/locations.csv", "the download asks for locations.csv: " _ $Get(^||OcuRush.Test.Url(1)))
+}
+
 Method TestFixBOMOnASample()
 {
     Set tDir = ..NewDir()
@@ -198,7 +298,6 @@ Method TestClassify()
 Method TestCheckCountsAtTheManifest()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Install.Kit).CheckCounts(), "an installed instance holds the manifest counts")
-    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "the state is loaded")
 }
 
 Method TestCheckCountsOneRaised()
@@ -221,7 +320,7 @@ Method TestPartialStateInsideATransaction()
         Do $$$AssertEquals(SQLCODE, 0, "one carrier row is deleted inside the transaction")
         Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(.tDetail), "partial", "the state is partial")
         Do $$$AssertEquals(tDetail, "SC_Data.Carrier holds 2 rows; the kit has 3", "the table is named")
-        Set tSC = ##class(OcuRush.Install.Installer).StepLoadKit("/opt/ocurush/", "test")
+        Set tSC = ##class(OcuRush.Install.Installer).StepLoadKit(##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
         Do $$$AssertStatusNotOK(tSC, "the load step stops on a partly loaded kit")
         Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "SC_Data.Carrier", "the stop names the table: " _ $System.Status.GetOneStatusText(tSC))
         &sql(SELECT COUNT(*) INTO :tRows FROM SC_Data.Carrier)

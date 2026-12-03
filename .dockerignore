@@ -7,6 +7,12 @@
 !web
 
 **/*.csv
+**/.env
+**/.env.*
+!**/.env.example
+**/.vscode/settings.json
+**/*.code-workspace
+**/.memlog.md
 **/.DS_Store
 **/node_modules
 **/__pycache__

@@ -130,14 +130,18 @@ ClassMethod StepFetchKit(root As %String, profile As %String) As %Status
 }
 
 /// Loads the kit with the product's loader when the kit tables are empty, checks the row
-/// counts and rebuilds the product cubes; leaves loaded tables alone; stops when the tables
-/// are partly loaded.
+/// counts and rebuilds the product cubes; leaves loaded tables alone, and rebuilds the product
+/// cubes when no earlier run finished them; stops when the tables are partly loaded.
 ClassMethod StepLoadKit(root As %String, profile As %String) As %Status
 {
     Set tState = ##class(OcuRush.Install.Kit).State(.tDetail)
     If tState = "loaded" {
-        Write "Kit: already loaded; nothing to do", !
-        Return $$$OK
+        If ##class(OcuRush.Engine.Config).ProductCubesBuilt() {
+            Write "Kit: already loaded; nothing to do", !
+            Return $$$OK
+        }
+        Write "Kit: already loaded; the product cubes are not built yet", !
+        Return ..BuildProductCubes()
     }
     If tState = "partial" {
         Return $$$ERROR($$$GeneralError, "The kit tables are partly loaded (" _ tDetail _ "); the installer deletes no product data, so it stops here. Remove the instance and install again.")
@@ -145,6 +149,7 @@ ClassMethod StepLoadKit(root As %String, profile As %String) As %Status
     If tState '= "empty" {
         Return $$$ERROR($$$GeneralError, "Cannot read the kit tables: " _ tDetail)
     }
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
     Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
     Set tSC = ##class(OcuRush.Install.Kit).PrepareLoad(##class(OcuRush.Install.Kit).KitDir(), tLoadDir)
     If $$$ISERR(tSC) Return tSC
@@ -153,8 +158,18 @@ ClassMethod StepLoadKit(root As %String, profile As %String) As %Status
     Set tSC = ##class(OcuRush.Install.Kit).CheckCounts()
     If $$$ISERR(tSC) Return tSC
     Write "Kit: loaded; all 17 tables match the manifest counts", !
+    Return ..BuildProductCubes()
+}
+
+/// Rebuilds the product cubes over the loaded kit and records in the config that they are
+/// built, so a later run that finds the kit loaded knows whether the cubes still need building.
+ClassMethod BuildProductCubes() As %Status
+{
     Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes()
-    If $$$ISERR(tSC) Return tSC
+    If $$$ISERR(tSC) {
+        Return $$$ERROR($$$GeneralError, $System.Status.GetOneStatusText(tSC) _ " The kit is loaded but the product cubes are not built; running the install again builds them.")
+    }
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(1)
     Write "Kit: product cubes built", !
     Return $$$OK
 }

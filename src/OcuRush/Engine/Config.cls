@@ -38,6 +38,18 @@ ClassMethod Store(root As %String, profile As %String)
     Do ..Put("profile", profile)
 }
 
+/// 1 when an install has rebuilt the product's cubes over the loaded kit; 0 before that.
+ClassMethod ProductCubesBuilt() As %Boolean
+{
+    Return +..Get("productCubesBuilt", 0)
+}
+
+/// Records whether the product's cubes are built over the loaded kit (1) or not (0).
+ClassMethod SetProductCubesBuilt(built As %Boolean)
+{
+    Do ..Put("productCubesBuilt", ''built)
+}
+
 /// 1 when <var>profile</var> is one of <parameter>PROFILES</parameter>.
 ClassMethod IsProfile(profile As %String) As %Boolean
 {

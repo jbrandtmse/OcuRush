@@ -57,6 +57,7 @@ echo "unit: $passed passed, $failed failed, $declared declared"
 
 if [ "$failed" -gt 0 ]; then exit 1; fi
 if [ "$((passed + failed))" -lt "$declared" ]; then
+  printf '%s\n' "$out" | grep -E 'LogStateStatus|OnBeforeAllTests' | sed 's/^/  | /' >&2
   echo "unit-test: only $((passed + failed)) of $declared declared Test* methods ran" >&2
   exit 1
 fi

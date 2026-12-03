@@ -19,6 +19,8 @@
 set -uo pipefail
 
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=ci/bounded.sh
+. "$REPO/ci/bounded.sh"
 COMPOSE_FILE="$REPO/docker-compose.yml"
 PROJECT_LABEL=com.docker.compose.project
 MAX_STACKS=2
@@ -40,7 +42,7 @@ compose() {
 # Names of the ocr-* compose projects that have a container in any state.
 ocr_projects() {
   docker ps -a --filter "label=$PROJECT_LABEL" --format "{{.Label \"$PROJECT_LABEL\"}}" \
-    | grep '^ocr-' | sort -u
+    | { grep '^ocr-' || true; } | sort -u
 }
 
 # True when the project still owns a container, network or volume.
@@ -89,42 +91,16 @@ cmd_names() {
   ocr_projects
 }
 
-# Sends signal $1 to process $2 and all its descendants, children first.
-kill_tree() {
-  local sig=$1 pid=$2 child
-  for child in $(pgrep -P "$pid" 2>/dev/null); do
-    kill_tree "$sig" "$child"
-  done
-  kill "-$sig" "$pid" 2>/dev/null
-}
-
-# Runs the image build for the project, ending it when it passes <seconds>.
-# No GNU timeout: a watchdog subshell ends the build's process group.
+# Runs the image build for the project, ending it (and every process it started) when it
+# passes <seconds>; see ci/bounded.sh.
 build_bounded() {
-  local name=$1 limit=$2 build_pid watch_pid rc marker
-  marker=$(mktemp) || return 1
-  compose "$name" build &
-  build_pid=$!
-  (
-    exec >/dev/null 2>&1
-    sleep "$limit" || exit 0
-    echo expired >"$marker"
-    kill_tree TERM "$build_pid"
-    sleep 5
-    kill_tree KILL "$build_pid"
-  ) &
-  watch_pid=$!
-  wait "$build_pid"
+  local name=$1 limit=$2 rc
+  run_bounded "$limit" compose "$name" build
   rc=$?
-  pkill -P "$watch_pid" 2>/dev/null
-  kill "$watch_pid" 2>/dev/null
-  wait "$watch_pid" 2>/dev/null
-  if [ -s "$marker" ]; then
-    rm -f "$marker"
+  if [ "$RUN_BOUNDED_EXPIRED" -eq 1 ]; then
     echo "stack.sh: the build of $name passed its time limit of $limit seconds" >&2
     return 1
   fi
-  rm -f "$marker"
   return "$rc"
 }
 

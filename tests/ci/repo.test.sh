@@ -63,8 +63,10 @@ service_builds_without_image_key() {
 }
 check "compose builds the iris service and sets no image: beside build:" service_builds_without_image_key
 
+# Neither the caller's environment nor a .env file may supply the value under test.
 profile_arg_defaults_to_local() {
-  compose_json unset | jq -e '.services.iris.build.args.PROFILE == "local"'
+  env -u OCURUSH_PROFILE docker compose --env-file /dev/null -f docker-compose.yml config --format json \
+    | jq -e '.services.iris.build.args.PROFILE == "local"'
 }
 check "the PROFILE build argument defaults to local" profile_arg_defaults_to_local
 

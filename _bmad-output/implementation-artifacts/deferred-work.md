@@ -31,6 +31,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: epics 1.2/1.5 vs 8.3; README.md is a 10-byte stub
 - 2026-12-03T08:46:00Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=readiness note=create a minimal README install section in 1.2, which 8.3 completes
+- 2026-12-03T11:27:24Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
 
 ### DW-7: ActivateSeason loads a generated dataset containing every kit row again with the same loader; nothing says whether DataLoader replaces, appends or upserts, so day-0 counts may double
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -66,6 +67,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: platform-facts Data vs handoff s2 and AD-4
 - 2026-12-03T08:46:00Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=readiness note=confirm on the slot or a throwaway stack and note which load route needs mapping
+- 2026-12-03T11:27:24Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
 
 ### DW-14: Story 2.6 requires applied within 0.5 s of the click, while AD-17's timing test and story 3.4 allow 2 s and the gate fails only past twice the target
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -83,6 +85,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T09:13:03Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=harvest note=verify and fix when 1.2 adds build: to docker-compose.yml
 - 2026-12-03T09:36:21Z occurrence=1-1-throwaway-stacks-and-the-one-command-form note=image: beside build: tags the built image as the upstream pin; image_is_pinned and stack.test.sh IMAGE lock that shape
 - 2026-12-03T09:36:21Z occurrence=1-1-throwaway-stacks-and-the-one-command-form note=stack.sh leaves OCURUSH_PROFILE and a git-ignored .env to the caller; no way to pick test or demo
+- 2026-12-03T11:27:24Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
 
 ### DW-17: AD-18 says the demo host overrides only ports and restart policy, yet the demo needs installer profile demo
 - source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
@@ -94,16 +97,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: 1.1 decision: the Dockerfile copies src/, content/ and web/; no .dockerignore exists; *.csv and other ignored data can sit on disk there (AD-15 Prevents)
 - 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=add a .dockerignore that mirrors .gitignore when 1.2 adds the Dockerfile
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
 
 ### DW-19: The build-time install decision does not say how OcuRush classes are loaded before Installer.Run; a Docker-only load step would encode the BI/Late exclusion apart from module.xml
 - source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: spine Deferred item names only start, Installer.Run and stop in the RUN step; AD-15 keeps src/OcuRush/BI/Late/ outside the normal compile, which IPM's module.xml will also encode
 - 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=unverified: settled by where 1.2 puts the load step; keep one definition of the package's class set
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
 
 ### DW-20: The judge's one command publishes 127.0.0.1:52773, which a judge's own IRIS often holds; the README install section must name OCURUSH_WEB_PORT
 - source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: docker-compose.yml defaults to 52773 (spec-decided); on the build machine 52773 is already bound and up fails with port already allocated
 - 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=README install section (DW-6) names OCURUSH_WEB_PORT for a taken 52773; the install test runs it verbatim
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
 
 ### DW-21: The compose healthcheck allows start_period plus 120 x 5 s, so a judge's up --wait reports a start that never turns healthy only after about 10 minutes
 - source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: low | fix-risk: med | footprint: in-story
@@ -114,18 +120,43 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: StepLoadKit returns at already-loaded before BuildProductCubes; a cubes-built flag would fix it
 - 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=cubes-built flag in ^OcuRush.Config + TestLoadStepBuildsCubesAnEarlierRunLeftUnbuilt (cr patch)
 
 ### DW-23: The build-bound test asserts no built image within seconds of the kill, before a still-building daemon could tag one
 - source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: tests/ci/stack.test.sh build bound case
 - 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=60 s settle check in tests/ci/stack.test.sh (QA), re-observed against ci/bounded.sh
 
 ### DW-24: Kit.Fetch retry loop and failure message have no unit test; the gateway no-device-output rule has no capture test
 - source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: manifest base URL fixed, needs a seam; LoadKit/BuildProductCubes redirect output
 - 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=KitDouble Fetch tests + LoadKit and BuildProductCubes no-device-output tests (QA + cr)
 
 ### DW-25: ci/install-test.sh checks elapsed time only after the README command returns, so a hung build is not cut off at 360 s
 - source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: stack.sh 900 s bound not used by the README command
 - 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=ci/bounded.sh timer stops the README command past 360 s (cr patch)
+
+### DW-26: OcuRush.Test.Kit runs SQL on SC_Data.Carrier outside OcuRush.Product.*; AD-1 names no exemption for test classes
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: TestPartialStateInsideATransaction deletes and counts SC_Data.Carrier rows (rolled back) to make a partial state; 1.3's letter test checks product calls outside the gateway
+- 2026-12-03T11:22:58Z status=routed owner=1-3-the-product-gateway-and-the-service-user by=cr note=1.3's letter test sets its scope for OcuRush.Test.*; an AD-1 test exemption is a Rule 20 spine call
+
+### DW-27: README port override fails for sudo users: sudo drops OCURUSH_WEB_PORT set before it, so Compose falls back to 52773
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: README says to put sudo before each docker command; OCURUSH_WEB_PORT=52774 sudo docker compose ... loses the variable under sudo's default env_reset
+- 2026-12-03T11:22:58Z status=decision-pending owner=burndown by=cr note=public README text (veto window); recommend: sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait
+- 2026-12-03T11:27:40Z status=routed owner=1-5-the-amd64-install-check-on-github-actions by=unattended note=veto ruling U-1: adopt the sudo-inside form; 1.5 edits the README line
+
+### DW-28: Kit work folders are built from the manager directory, not root; AD-15 says no class builds a path any other way
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Kit.WorkDir, KitDir and LoadDir use %File.ManagerDirectory(); the spec's Boundaries put the kit under the manager directory, never under root
+- 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=spec Boundaries: kit under the manager dir, never under root; lead may clarify AD-15's path rule (Rule 20)
+
+### DW-29: A kit table holding more rows than the manifest classifies as partial, so a repeat Run stops
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Kit.Classify treats any count other than the manifest's as out of line; rows added after install (a season) would stop a repeat Run
+- 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=matrix row Partly loaded; 2.2 decides how a re-run treats a loaded season against Kit.State()
