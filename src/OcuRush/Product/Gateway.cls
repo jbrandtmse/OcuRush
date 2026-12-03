@@ -434,7 +434,15 @@ ClassMethod EnsureCustomObjects(objects As %DynamicArray, Output changes As %Dyn
         Set tAfter = ..CustomObjectPlan(tWanted, tNow)
         If tAfter.action '= "unchanged" {
             Set stoppedOn = "the custom object " _ tName
-            Return $$$ERROR($$$GeneralError, "The product's answer for " _ tName _ " still differs from the list after the change: " _ tAfter.problems.%Size() _ " attributes differ and " _ tAfter.add.%Size() _ " are missing.")
+            Set tText = "", tProblemIter = tAfter.problems.%GetIterator()
+            While tProblemIter.%GetNext(, .tProblem) {
+                Set tText = tText _ $Select(tText = "": "", 1: "; ") _ tProblem
+            }
+            Set tAddIter = tAfter.add.%GetIterator()
+            While tAddIter.%GetNext(, .tAttr) {
+                Set tText = tText _ $Select(tText = "": "", 1: "; ") _ "attribute " _ tAttr.name _ " is missing"
+            }
+            Return $$$ERROR($$$GeneralError, "The product's answer for " _ tName _ " still differs from the list after the change: " _ tText _ ".")
         }
     }
     Return $$$OK

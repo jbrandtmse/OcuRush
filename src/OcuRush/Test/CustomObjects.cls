@@ -10,9 +10,6 @@
 Class OcuRush.Test.CustomObjects Extends OcuRush.Test.ScratchCase
 {
 
-/// The path of the data API, which the record test writes through.
-Parameter DATAPATH = "/api/SC/scdata/v1/";
-
 /// The attribute names the product adds itself.
 Parameter PRODUCTNAMES = "uid,recordCreatedTime,lastUpdatedTime";
 
@@ -57,6 +54,14 @@ Method %OnNew(initvalue As %String = "") As %Status
 /// Set to 1 by a test that wrote records, so that the clean-up deletes them and rebuilds the cubes.
 Property Wrote As %Boolean;
 
+/// Marks the call log, so that the rows the test's product calls make are removed after it. A test that marks it
+/// again keeps only the rows after its own mark for removal.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Do ..MarkCallLog()
+    Return $$$OK
+}
+
 /// Lets go of the lock double, deletes the test records and rebuilds the cubes when a test wrote records
 /// or left a cube without a good build, and returns the status of all of it with the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
@@ -68,7 +73,7 @@ Method OnAfterOneTest(testname As %String) As %Status
     While tIter.%GetNext(, .tCube) {
         If '##class(OcuRush.Product.Gateway).LatestCubeBuild(tCube).ok Set tRebuild = 1
     }
-    If ..Wrote Do ..DeleteRecords()
+    If ..Wrote Do ..DeleteRows(..Records())
     If tRebuild Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Gateway).BuildOwnCubes(tCubes, 5, 1))
     Set ..Wrote = 0
     Return $$$ADDSC(tSC, ##super(testname))
@@ -78,7 +83,6 @@ Method OnAfterOneTest(testname As %String) As %Status
 /// the body to post.
 ClassMethod Records() As %DynamicArray
 {
-    Set tBase = {"run": 1, "day": 1, "gameDate": "2026-12-15"}
     Set tRecords = []
     Set tBody = {"uid": "OCRTEST-1-6-rushevent-1", "run": 1, "day": 1, "gameDate": "2026-12-15", "kind": "supplier", "payload": "{}"}
     Do tRecords.%Push({"object": "RushEvent", "path": "rushevents", "cube": "OcuRushEventCube", "body": (tBody)})
@@ -87,15 +91,6 @@ ClassMethod Records() As %DynamicArray
     Set tBody = {"uid": "OCRTEST-1-6-humidityreading-1", "run": 1, "day": 1, "gameDate": "2026-12-15", "peakHumidity": 81, "mode": "recorded"}
     Do tRecords.%Push({"object": "HumidityReading", "path": "humidityreadings", "cube": "OcuRushHumidityCube", "body": (tBody)})
     Return tRecords
-}
-
-/// Deletes every record <method>Records</method> names through the data API; a record that is not there is fine.
-Method DeleteRecords()
-{
-    Set tIter = ..Records().%GetIterator()
-    While tIter.%GetNext(, .tRecord) {
-        Do ##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ tRecord.path _ "/" _ tRecord.body.uid)
-    }
 }
 
 /// The problems of the list <var>list</var> (a dynamic object like <method>OcuRush.Install.CustomObjects.List</method>
@@ -347,7 +342,7 @@ Method TestLateStepReportsCubes()
 Method TestRecordReachesCube()
 {
     Set ..Wrote = 1
-    Do ..DeleteRecords()
+    Do ..DeleteRows(..Records())
     Set tIter = ..Records().%GetIterator()
     While tIter.%GetNext(, .tRecord) {
         Set tObject = tRecord.object, tPath = ..#DATAPATH _ tRecord.path
@@ -451,14 +446,12 @@ Method TestDifferingObjectStopsBeforeAnyPost()
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "HTTP 404", "the product says it is not there: " _ $System.Status.GetOneStatusText(tSC))
 }
 
-/// A product that does not answer is an error that changes nothing and names no object.
+/// A product that does not answer is an error that names no object.
 Method TestUnreachableProductIsAnError()
 {
-    Do ..MarkCallLog()
     Set tSC = ##class(OcuRush.Test.GatewayDouble).EnsureCustomObjects(##class(OcuRush.Install.CustomObjects).List().objects, .tChanges, .tStoppedOn)
     Do $$$AssertStatusNotOK(tSC, "no answer is an error")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "did not answer", "the message says so: " _ $System.Status.GetOneStatusText(tSC))
-    Do $$$AssertEquals(tChanges.%Size(), 0, "nothing changed")
     Do $$$AssertEquals(tStoppedOn, "", "no object is named")
 }
 

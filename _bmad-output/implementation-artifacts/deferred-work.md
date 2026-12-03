@@ -22,12 +22,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spine AD-2 + Conventions (Custom objects) vs epics 3.3
 - 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=custom objects are final at first install: decide the HumidityReading shape (daily peak/summary row or payload JSON) before creating it, record in spine
 - 2026-12-03T11:54:53Z owner=1-6-the-game-s-custom-objects-and-their-cubes by=unattended note=split from 1.4 (custom objects need 1.3's gateway)
+- 2026-12-03T20:27:13Z status=resolved-by:1-6-the-game-s-custom-objects-and-their-cubes by=adjudication note=HumidityReading_one_row_per_run_and_day_U-10_in_spine;CustomCubes_test_reads_PeakHumidity_MAX
 
 ### DW-5: RushLedger and HumidityReading are create-only (final at first install) but no artifact lists their attributes; only RushEvent's payload is recorded
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine Conventions (Custom objects); epics 1.4
 - 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=list both objects' attributes in the spine (Rule 20) before 1.4 creates them, or give each a payload JSON attribute like RushEvent
 - 2026-12-03T11:54:53Z owner=1-6-the-game-s-custom-objects-and-their-cubes by=unattended note=split from 1.4 (custom objects need 1.3's gateway)
+- 2026-12-03T20:27:13Z status=resolved-by:1-6-the-game-s-custom-objects-and-their-cubes by=adjudication note=RushLedger_and_HumidityReading_attributes_listed_in_spine_Custom_objects_row_U-10;CustomObjects_list_matches
 
 ### DW-6: 1.2's install test and 1.5's workflow run the README's commands verbatim, but no Epic 1 story creates a README (8.3 writes it)
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -238,3 +240,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: measured planning 1.6 on ocr-1-6-probe: KPI defs 200, kpi values 3, kpiissues 500 with and without uid listing; not diagnosed (roles, custom-object KPI defect, other)
 - 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
+
+### DW-42: Gateway.BuildOwnCube trusts the cube event row; %BuildCube can skip source rows with fact errors (its pBuildStatistics errors count) and still write an OK build row
+- source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: %BuildCube(cube,0,0) is called without pBuildStatistics, so a row that fails to load into the fact table is not seen; the 1.6 cubes read only typed sourceProperty values the product validates, so no such row was shown reachable
+- 2026-12-03T20:18:13Z status=wontfix-theoretical owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=real when a cube level or measure gets a sourceExpression or untyped source; then pass .stats to %BuildCube and fail on stats(errors)>0

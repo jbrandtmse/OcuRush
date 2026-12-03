@@ -2,9 +2,13 @@
 /// one under the instance's manager directory, and every folder a test made is removed after
 /// that test. A test that makes <class>OcuRush.Store.CallLog</class> rows calls
 /// <method>MarkCallLog</method> first, and the rows made after the mark are removed after that
-/// test. Abstract, so the test manager does not run it.
+/// test. A test that writes records through the product's documented data API removes them with
+/// <method>DeleteRows</method>. Abstract, so the test manager does not run it.
 Class OcuRush.Test.ScratchCase Extends %UnitTest.TestCase [ Abstract ]
 {
+
+/// The path of the product's documented data API, which tests write and delete records through.
+Parameter DATAPATH = "/api/SC/scdata/v1/";
 
 /// Scratch folders made by the running test, removed after it.
 Property Dirs As %String [ MultiDimensional ];
@@ -55,6 +59,17 @@ Method RemoveCallLogRows()
         Do ##class(OcuRush.Store.CallLog).%DeleteId(tId)
     }
     Set ..CallLogMark = ""
+}
+
+/// Deletes each record of <var>rows</var> through the data API (<parameter>DATAPATH</parameter>), as the service
+/// user: <var>rows</var> is a dynamic array of objects with <b>path</b> (the object's data API path) and <b>body</b>
+/// (holding the record's <b>uid</b>). A record that is not there is fine.
+Method DeleteRows(rows As %DynamicArray)
+{
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Do ##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ tRow.path _ "/" _ tRow.body.uid)
+    }
 }
 
 /// A new empty scratch folder (name with a trailing separator).

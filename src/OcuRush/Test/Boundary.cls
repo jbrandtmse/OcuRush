@@ -1,6 +1,7 @@
 /// The letter test (AD-1): only <class>OcuRush.Product.Gateway</class> and its package may reach into the
 /// product in-process, and each such method names its exception letter (a) to (i) in its description. The
-/// scan reads every OcuRush class's own methods (not the classes the compiler generates from a cube), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
+/// scan reads every OcuRush class's own methods (generated classes included, except the fact, listing and star
+/// classes of a cube of ours), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
 /// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), a class
 /// query of one run by name, SQL on SC_Data in embedded SQL or in the text of a %ExecDirect, %ExecDirectNoPriv,
 /// Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an extended
@@ -311,16 +312,32 @@ ClassMethod Text(stream) As %String
     Return tText
 }
 
-/// The names of every OcuRush class that is source of ours, sorted. A class the compiler generates (the fact
-/// and index classes of a cube) is not ours and is left out.
+/// The names of every OcuRush class the scan reads, sorted: every class except those the compiler generates for
+/// a cube of ours (<method>CubeGenerated</method>) and the stubs (Deployed 2) it makes for the collections of a
+/// generated class, which have no code and do not open. Every other generated class is read, such as the context
+/// and thread classes a BPL process compiles into, which hold the process's own code.
 ClassMethod ClassNames() As %DynamicArray
 {
     Set tNames = []
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'OcuRush.' AND (GeneratedBy IS NULL OR GeneratedBy = '') ORDER BY Name")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name, GeneratedBy, Deployed FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'OcuRush.' ORDER BY Name")
     While tRS.%Next() {
+        If (tRS.%GetData(3) = 2) || ..CubeGenerated(tRS.%GetData(1), tRS.%GetData(2)) Continue
         Do tNames.%Push(tRS.%GetData(1))
     }
     Return tNames
+}
+
+/// 1 when the class <var>name</var>, whose GeneratedBy keyword is <var>generatedBy</var>, is one the compiler
+/// generates for a cube of ours: the generator (<b>&lt;class&gt;.CLS</b>) is a compiled OcuRush class that extends
+/// %DeepSee.CubeDefinition, and <var>name</var> is the generator's name with one more part (its fact, listing and
+/// star classes). Else 0.
+ClassMethod CubeGenerated(name As %String, generatedBy As %String) As %Boolean
+{
+    If $ZConvert($Piece(generatedBy, ".", *), "U") '= "CLS" Return 0
+    Set tCube = $Piece(generatedBy, ".", 1, *-1)
+    If ($Extract(tCube, 1, 8) '= "OcuRush.") || ($Piece(name, ".", 1, *-1) '= tCube) Return 0
+    Set tDef = ##class(%Dictionary.CompiledClass).%OpenId(tCube)
+    Return $IsObject(tDef) && (tDef.PrimarySuper [ "~%DeepSee.CubeDefinition~")
 }
 
 /// The findings of the whole tree: <var>scanned</var> returns a dynamic object with <b>classes</b>,
@@ -519,6 +536,49 @@ Method TestGeneratedClassesAreNotScanned()
     Do $$$AssertTrue(##class(%Dictionary.ClassDefinition).%ExistsId("OcuRush.BI.Late.EventCube.Fact"), "the cube's generated fact class exists")
     Do $$$AssertTrue(tNames [ """OcuRush.BI.Late.EventCube""", "the cube class itself is scanned")
     Do $$$AssertTrue(tNames '[ "OcuRush.BI.Late.EventCube.Fact", "the generated fact class is not scanned")
+}
+
+/// Of the generated classes, only a cube's are left out of the scan: a class that a BPL compile generates holds the
+/// process's own code and is scanned, and so is a class whose generator is not a cube of ours or that is not named
+/// under the cube. Saves a class definition with a generator and deletes it again.
+Method TestOnlyACubesGeneratedClassesAreLeftOut()
+{
+    Do $$$AssertNotTrue(..CubeGenerated("OcuRush.Production.Scene.Thread1", "Ens.BPL.Compiler.CLS"), "a BPL's thread class is scanned")
+    Do $$$AssertNotTrue(..CubeGenerated("OcuRush.Product.Gateway.Fact", "OcuRush.Product.Gateway.CLS"), "a class whose generator is not a cube is scanned")
+    Do $$$AssertNotTrue(..CubeGenerated("OcuRush.Engine.Fact", "OcuRush.BI.Late.EventCube.CLS"), "a class not named under the cube is scanned")
+    Do $$$AssertNotTrue(..CubeGenerated("OcuRush.Engine.Day", ""), "a class nothing generated is scanned")
+    Set tName = "OcuRush.Test.ScratchGenerated"
+    Do $System.OBJ.Delete(tName, "-d")
+    Set tDef = ##class(%Dictionary.ClassDefinition).%New(tName)
+    Set tDef.GeneratedBy = "Ens.BPL.Compiler.CLS"
+    Set tSC = tDef.%Save()
+    Set tListed = ..ClassNames().%ToJSON() [ ("""" _ tName _ """")
+    Do $System.OBJ.Delete(tName, "-d")
+    Do $$$AssertStatusOK(tSC, "a class definition with a generator is saved")
+    Do $$$AssertTrue(tListed, "the scan lists a class that a BPL compile generated")
+    Do $$$AssertNotTrue(##class(%Dictionary.ClassDefinition).%ExistsId(tName), "the class definition is deleted again")
+    If ##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.EventCube") {
+        Do $$$AssertTrue(..CubeGenerated("OcuRush.BI.Late.EventCube.Fact", "OcuRush.BI.Late.EventCube.CLS"), "a cube's fact class is left out")
+    }
+}
+
+/// Every class with a source file under src/OcuRush/ is scanned, so no class of ours leaves the scan by naming a
+/// generator. The late cube classes count when they are compiled on this instance.
+Method TestEverySourceClassIsScanned()
+{
+    Set tNames = ..ClassNames().%ToJSON(), tRoot = ##class(OcuRush.Engine.Config).Root()
+    Set tFiles = 0, tMissing = ""
+    For tLate = 0, 1 {
+        If tLate, '##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.EventCube") Continue
+        Do ##class(OcuRush.Install.Installer).ClassFiles(tRoot, .tList, tLate)
+        For i = 1:1:tList {
+            Set tFiles = tFiles + 1
+            Set tClass = "OcuRush." _ $Translate($Piece(tList(i), ".", 1, *-1), "/", ".")
+            If tNames '[ ("""" _ tClass _ """") Set tMissing = tMissing _ " " _ tClass
+        }
+    }
+    Do $$$AssertTrue(tFiles > 10, "the source tree was read: " _ tFiles _ " class files under " _ tRoot)
+    Do $$$AssertEquals(tMissing, "", "every source class is scanned")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing

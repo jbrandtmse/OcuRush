@@ -11,8 +11,8 @@
 /// <b>day</b> and <b>gameDate</b> of every object and <b>kind</b> of RushEvent are required; every other attribute
 /// is optional, because a required flag can never be relaxed.
 /// There is no Boolean or DateTime attribute. A time is a String of 20 characters, ISO 8601 UTC with a Z.
-/// A <b>payload</b> is JSON object text. Every <b>uid</b> is <b>OCR-&lt;run&gt;-D&lt;day&gt;-&lt;kind&gt;-&lt;seq&gt;</b>
-/// and at most 50 characters (the product's own limit).
+/// A <b>payload</b> is JSON object text. Every <b>uid</b> starts <b>OCR-&lt;run&gt;-</b> and has at most 50 characters
+/// (the product's own limit); a RushEvent's and a HumidityReading's is <b>OCR-&lt;run&gt;-D&lt;day&gt;-&lt;kind&gt;-&lt;seq&gt;</b> (AD-5).
 Class OcuRush.Install.CustomObjects Extends OcuRush.Install.ListData
 {
 
