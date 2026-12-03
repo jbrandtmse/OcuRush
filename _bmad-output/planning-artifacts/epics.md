@@ -299,7 +299,19 @@ So that later stories can write events, ledger rows and humidity readings that t
 - DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
 - DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
 - DW-35: after this story commits, the lead pushes the epic head to `ci-check/epic1-amd64` again so the amd64 workflow proves the whole install epic (AD-12) (ledger; routed by cr 2026-12-03)
-- DW-34: confirm whether the install's cube rebuild can lose a lock race with the product's every-minute synch task (a `build` row without a size, EventStatus #20005) and make the install retry or fail on it (ledger; routed by adjudication 2026-12-03)
+
+### Story 1.7: Epic 1 gap-fill
+
+[ADDED 2026-12-03, unattended ruling: gap-fill (doctrine U10), chartered while Story 1.3 waits on the owner and Story 1.6 waits on Story 1.3. Its acceptance criteria are ledger entries this epic owns that do not need Story 1.3.]
+
+As a builder of OcuRush,
+I want the install and the unit suite free of the two known flakes,
+So that a red gate or a red amd64 run always means a real defect.
+
+**Acceptance Criteria:**
+
+- DW-34: find out whether the install's cube rebuild can lose a lock race with the product's every-minute synch task (a cube `build` event row with no size, EventStatus #20005) and make the install retry or fail on it with a plain message, so a fresh install never ends with a cube left unbuilt and "Install: done" printed (ledger; routed by unattended gap-fill ruling 2026-12-03)
+- DW-31: make `OcuRush.Test.Production`'s `TestDriftedSettingIsCorrected` wait for a documented readiness signal of the `Queue Issue Analysis` job before it asks the job to stop, or restructure the test so it no longer races the restart; the test passes repeatedly on a long-lived stack (ledger; routed by unattended gap-fill ruling 2026-12-03)
 
 ## Epic 2: One game day, end to end
 

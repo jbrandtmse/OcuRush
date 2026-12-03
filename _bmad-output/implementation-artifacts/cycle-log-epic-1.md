@@ -115,3 +115,6 @@
 2026-12-03T14:20:53Z	Story 1.5	committed	sha=f3a3121 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none
 2026-12-03T14:24:42Z	Story 1.5	ci_resolved	story=1.5 sha=f3a3121 runs=47125637520 failed=none via=ci-check/epic1-amd64 result=success resolved_at=post_commit_lead_step workflow=amd64-install.yml runs_used=1
 2026-12-03T14:24:42Z	Story 1.5	story_cycle	plan_to_commit_min=60 implement_passes=1 reviews=1 rework=0 first_ci=success models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T14:25:18Z	Epic 1	ruling	question=no_independent_story_remains_1.3_stopped_1.6_waits choice=charter_gap-fill_Story_1.7_with_DW-34,DW-31 rejected=end_run_now why=U10_gap_fill_burndown_two_closable_flakes category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T14:25:18Z	Epic 1	ruling	question=DW-31_escalated_flaky_test choice=fix_in_1.7 rejected=hold_for_decision_sheet,wontfix why=flaky_unit_gate_threatens_every_later_story_fix_is_test-only category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T14:25:18Z	Epic 1	ledger_routed_planned	story=1-7-epic-1-gap-fill entries=2 excess=0 by=unattended_gap_fill

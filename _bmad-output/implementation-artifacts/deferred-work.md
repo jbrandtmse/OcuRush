@@ -177,6 +177,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: On the long-lived review stack ocr-1-4-cr the test failed 5 of 9 runs with ErrJobNotStopped (a stop requested 4 ms after the job started never completed, also with a 2 s drift); it passed in every fresh-stack gate run seen (implement, QA, review: 4)
 - 2026-12-03T13:16:35Z status=escalated owner=burndown by=cr note=flaky gate risk; no documented readiness signal for a just-started host; reopen probe: unit run red on ErrJobNotStopped
 - 2026-12-03T13:16:43Z status=escalated owner=burndown by=cr note=correction to evidence: 4 of 7 review-stack runs failed (3 of 4 with the 30 s drift, 1 of 3 with 2 s)
+- 2026-12-03T14:25:18Z owner=1-7-epic-1-gap-fill status=routed by=unattended note=decided early (decide): fix in gap-fill story 1.7; a flaky unit gate threatens every later story
 
 ### DW-32: Api.Page takes the content type from %CSP.StreamServer.FileClassify, which answers application/octet-stream for mjs, json, woff2, webp and map, and text/text for txt
 - source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: low | fix-risk: low | footprint: in-story
@@ -196,6 +197,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=cause(inference): build row saved before a 1 s cube lock; a minute synch holds it -> #20005, row has no CubeSize
 - 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=probe: on next sighting read that row's EventStatus (#20005 confirms); fix: installer checks each kit cube's CubeSize
 - 2026-12-03T14:18:01Z owner=1-6-the-game-s-custom-objects-and-their-cubes status=routed by=adjudication note=1.6 adds cube builds through the same RetryOnLock path; confirm the cause (EventStatus #20005 on the build row) and make the install fail or retry on it
+- 2026-12-03T14:25:18Z owner=1-7-epic-1-gap-fill status=routed by=unattended note=gap-fill story 1.7 (U10) while 1.3 is stopped
 
 ### DW-35: The amd64 proof (Story 1.5's green ci-check run) comes before 1.3's and 1.6's install steps, and no ci-check run is planned after the install epic's last story (AD-12)
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
