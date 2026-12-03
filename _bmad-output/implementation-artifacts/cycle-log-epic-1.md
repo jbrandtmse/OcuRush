@@ -62,3 +62,5 @@
 2026-12-03T11:32:26Z	Story 1.2	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse
 2026-12-03T11:32:28Z	Story 1.2	committed	sha=a98fd3b submodules= ci=none runs=none amendments=docs/handoff/platform-facts.md:DW-13_correction
 2026-12-03T11:32:28Z	Story 1.2	story_cycle	plan_to_commit_min=111 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T11:33:44Z	Epic 1	epic_context_compiled	sha=5e54271 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-03T11:33:44Z	Story 1.3	stage_spawned	stage=plan spawn_at=2026-12-03T11:33:44Z model=opus effort=high agent_name=1-3-the-product-gateway-and-the-service-user-plan-1 cycle_iteration=1
