@@ -186,3 +186,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: 1.5 plan observation; spec Consumed-by names 2.7
 - 2026-12-03T13:29:53Z status=routed owner=2-7-the-play-through-and-the-content-gate by=readiness note=veto ruling: add the step in 2.7
+
+### DW-34: flake: ci/install-test.sh cube check read SalesShipmentCube empty once on a fresh install, then passed on rerun
+- source: _bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: seen by the 1.5 implement stage; the cube-build check reads the BI cube log after BuildProductCubes
+- 2026-12-03T13:47:42Z status=routed owner=burndown by=harvest note=flake; burn-down with priority
