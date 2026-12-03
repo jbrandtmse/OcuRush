@@ -361,6 +361,7 @@ So that day 0 shows exactly the figures the supplied data gives.
 - DW-2: the day-0 test and the 2.3 reset fingerprint read the task-1 KPI and the next-expiring lot, which exist only from 3.1 and 3.2: create them earlier or limit the tests to figures that exist and extend them in 3.1 and 3.2 (ledger; routed by readiness 2026-12-03)
 - DW-7: measure what the product's loader does on a second load of every kit row (replace, append or upsert) and record the rule (ledger; routed by readiness 2026-12-03)
 - DW-12: mark the spine's Deferred item on which kit rows the generator keeps as resolved by AD-4 (ledger; routed by readiness 2026-12-03)
+- DW-29: once ActivateSeason adds rows to the kit tables, Kit.State reads partial and a repeat Installer.Run stops; define how the installer recognizes a loaded season so AD-15's repeat install keeps working (ledger; routed by readiness 2026-12-03)
 
 ### Story 2.3: New game, run number and reset
 
