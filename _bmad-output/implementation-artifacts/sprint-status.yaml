@@ -45,8 +45,8 @@ development_status:
   1-7-epic-1-gap-fill: done
   epic-1-retrospective: done
 
-  epic-2: backlog
-  2-0-epic-1-deferred-cleanup: ready-for-dev
+  epic-2: in-progress
+  2-0-epic-1-deferred-cleanup: in-progress
   2-1-the-content-schema-the-loader-and-the-fixture: backlog
   2-2-season-activation-and-the-generator-s-kit-passthrough: backlog
   2-3-new-game-run-number-and-reset: backlog

@@ -14,3 +14,4 @@
 2026-12-03T21:07:18Z	Story 2.0	ruling	question=concern_classes_inherit_ServiceCredential choice=keep_inheritance_plus_subclass_probe_measurement rejected=separate_base_without_credential_read why=same_package_same_grant_measured category=veto reversal=split_base_class inbox=U-15 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-03T21:07:18Z	Epic 2	spine_updated	ad=seed reason=x0_gateway_split by=lead story=2-0-epic-1-deferred-cleanup lint=ok
 2026-12-03T21:07:18Z	Story 2.0	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-1,AD-12,AD-13,AD-15 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false model=claude-opus-5-5
+2026-12-03T21:07:19Z	Story 2.0	stage_spawned	stage=implement spawn_at=2026-12-03T21:07:19Z model=sonnet effort=high agent_name=2-0-epic-1-deferred-cleanup-implement-1 cycle_iteration=1 story_base=121764c
