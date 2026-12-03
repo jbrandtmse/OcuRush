@@ -40,3 +40,7 @@ web/playwright-report/
 __pycache__/
 *.pyc
 /release-tree/
+
+# The contest kit and generated data are never committed; test fixtures may hold small CSV files.
+*.csv
+!tests/**/fixtures/**/*.csv

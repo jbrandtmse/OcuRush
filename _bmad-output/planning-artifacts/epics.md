@@ -204,6 +204,13 @@ So that the instance holds exactly the supplied data, checked.
 **Then** it reports the elapsed time and the counts, and removes its stack
 **And** no CSV file is committed
 
+- DW-6: create a minimal README install section here (1.2's and 1.5's tests run its commands verbatim); 8.3 completes it (ledger; routed by readiness 2026-12-03)
+- DW-13: confirm whether the kit's CSV headers load unchanged through the product's loader or need mapping, and record which route needs it (ledger; routed by readiness 2026-12-03)
+- DW-16: when this story adds `build:` to `docker-compose.yml`, make `ci/stack.sh` remove a built image left by a failed `up`, make `down` remove the built image, and bound the build by a timeout (ledger; routed by harvest 2026-12-03)
+- DW-18: add a `.dockerignore` so the build context takes only what a clean clone has (ledger; routed by cr 2026-12-03)
+- DW-19: say and test how OcuRush's classes are loaded into the image before `Installer.Run` runs at build (ledger; routed by cr 2026-12-03)
+- DW-20: the README's install names `OCURUSH_WEB_PORT` for a judge whose port 52773 is taken (ledger; routed by cr 2026-12-03)
+
 ### Story 1.3: The product gateway and the service user
 
 As a builder of OcuRush,
@@ -226,18 +233,19 @@ So that every later story reaches the product one way, with every call logged.
 **When** the lettered-exception unit test runs
 **Then** it fails on any gateway method that calls `SC.*`, `Ens*` or `Security.*` in-process without an AD-1 letter in its doc comment, and on any such call outside `OcuRush.Product.*`
 
+- DW-26: decide whether test classes may query product tables outside the gateway; the gateway-boundary test enforces the answer, and an exemption is written into the spine (Rule 20) (ledger; routed by cr 2026-12-03)
+
 ### Story 1.4: OcuRush's product objects and a health page
 
 As a judge,
-I want the install to create the game's custom objects, cubes, production items and web applications,
+I want the install to create the game's production items and web applications,
 So that the instance is ready for the game and answers a health check.
 
 **Acceptance Criteria:**
 
 **Given** the installer on a fresh stack
 **When** it runs
-**Then** the custom objects `RushEvent` (with a `payload` JSON attribute), `RushLedger` and `HumidityReading` are created through the documented data model API, then the cube classes in `src/OcuRush/BI/Late/` are loaded and compiled by the installer
-**And** the installer's production step adds items from one list through the `Ens.Config` API, idempotently, without editing the product's production class; this story adds `OcuRush Workflow` (`EnsLib.Workflow.Operation`, with its role) and sets the `Queue Issue Analysis` poll interval to 1 s, and each later story that writes a production host adds its item to the same list (`OcuRush Scene` in 2.5, `OcuRush Entry` and `OcuRush Choice` in 2.6, `OcuRush Weather` in 3.3)
+**Then** the installer's production step adds items from one list through the `Ens.Config` API, idempotently, without editing the product's production class; this story adds `OcuRush Workflow` (`EnsLib.Workflow.Operation`, with its role) and sets the `Queue Issue Analysis` poll interval to 1 s, and each later story that writes a production host adds its item to the same list (`OcuRush Scene` in 2.5, `OcuRush Entry` and `OcuRush Choice` in 2.6, `OcuRush Weather` in 3.3)
 **And** after a production restart every listed item and the 1 s poll remain (test)
 
 **Given** the web applications `/ocurush` (static) and `/ocurush/api`
@@ -248,6 +256,10 @@ So that the instance is ready for the game and answers a health check.
 **Given** a fresh image
 **When** the unauthenticated applications are tried without changing any shipped account
 **Then** the result is recorded in the story; if they cannot work that way, the story stops with a question for the owner (AD-13)
+
+- DW-11: the installer enables IRIS BI for /csp/sc (AD-15 step 2) (ledger; routed by readiness 2026-12-03)
+
+[AMENDED 2026-12-03, unattended ruling: split. The custom objects and the cube classes over them moved to Story 1.6, because they are created through the gateway's REST call, which Story 1.3 builds.]
 
 ### Story 1.5: The amd64 install check on GitHub Actions
 
@@ -266,6 +278,40 @@ So that the judges' most common platform is proven early, not at the release.
 **When** the story closes
 **Then** the workflow has run green at least once from a push to a `ci-check/` branch, on amd64 Linux, and the run's link is recorded in the story
 **And** if getting it green takes more than 10 runs, the story stops with a question for the planner
+
+- DW-27: the README's port override for a judge who needs `sudo` reads `sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait` (sudo drops a variable set before it) (ledger; routed by unattended veto ruling 2026-12-03)
+
+### Story 1.6: The game's custom objects and their cubes
+
+[ADDED 2026-12-03, unattended ruling: split from Story 1.4. It uses Story 1.3's gateway and service user.]
+
+As a builder of OcuRush,
+I want the install to create the game's custom objects and the cubes over them,
+So that later stories can write events, ledger rows and humidity readings that the product's KPIs read.
+
+**Acceptance Criteria:**
+
+**Given** the installer on a fresh stack
+**When** it runs
+**Then** the custom objects `RushEvent` (with a `payload` JSON attribute), `RushLedger` and `HumidityReading` are created through the documented data model API, through the gateway as the service user (AD-1, AD-13), then the cube classes in `src/OcuRush/BI/Late/` are loaded and compiled by the installer
+**And** a second run finds the objects and changes nothing (create-only)
+
+- DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
+- DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
+- DW-35: after this story commits, the lead pushes the epic head to `ci-check/epic1-amd64` again so the amd64 workflow proves the whole install epic (AD-12) (ledger; routed by cr 2026-12-03)
+
+### Story 1.7: Epic 1 gap-fill
+
+[ADDED 2026-12-03, unattended ruling: gap-fill (doctrine U10), chartered while Story 1.3 waits on the owner and Story 1.6 waits on Story 1.3. Its acceptance criteria are ledger entries this epic owns that do not need Story 1.3.]
+
+As a builder of OcuRush,
+I want the install and the unit suite free of the two known flakes,
+So that a red gate or a red amd64 run always means a real defect.
+
+**Acceptance Criteria:**
+
+- DW-34: find out whether the install's cube rebuild can lose a lock race with the product's every-minute synch task (a cube `build` event row with no size, EventStatus #20005) and make the install retry or fail on it with a plain message, so a fresh install never ends with a cube left unbuilt and "Install: done" printed (ledger; routed by unattended gap-fill ruling 2026-12-03)
+- DW-31: make `OcuRush.Test.Production`'s `TestDriftedSettingIsCorrected` wait for a documented readiness signal of the `Queue Issue Analysis` job before it asks the job to stop, or restructure the test so it no longer races the restart; the test passes repeatedly on a long-lived stack (ledger; routed by unattended gap-fill ruling 2026-12-03)
 
 ## Epic 2: One game day, end to end
 
@@ -312,6 +358,10 @@ So that day 0 shows exactly the figures the supplied data gives.
 **Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; each supplier's on-time share; the next-expiring lot per item
 **And** the generated files are written only inside the container and never committed
 
+- DW-2: the day-0 test and the 2.3 reset fingerprint read the task-1 KPI and the next-expiring lot, which exist only from 3.1 and 3.2: create them earlier or limit the tests to figures that exist and extend them in 3.1 and 3.2 (ledger; routed by readiness 2026-12-03)
+- DW-7: measure what the product's loader does on a second load of every kit row (replace, append or upsert) and record the rule (ledger; routed by readiness 2026-12-03)
+- DW-12: mark the spine's Deferred item on which kit rows the generator keeps as resolved by AD-4 (ledger; routed by readiness 2026-12-03)
+
 ### Story 2.3: New game, run number and reset
 
 As a player,
@@ -349,6 +399,11 @@ So that every scene is the product's own issue.
 **When** the advance completes
 **Then** the product holds one issue per event, raised by the event kind's issue-raising KPI
 **And** an event whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day
+
+- DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
+- DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
+- DW-39: measure Gateway.Rest under the OcuRushPlayer role (its CallLog write may need write access the role lacks); widen the role only by a ruled privileges change, or move the log write behind the privileged routine (ledger; routed by harvest 2026-12-03)
+- DW-41: diagnose why the documented kpiissues call answers 500 for a KPI over a custom-object cube (service-user roles, product defect) before relying on it; an in-process raise needs an AD-1 letter (ledger; routed by harvest 2026-12-03)
 
 ### Story 2.5: The scene appears
 
@@ -392,6 +447,9 @@ So that I never wait five seconds and tomorrow reflects what I did.
 **Then** it first repairs any `actionError` of earlier days, does not wait on `awaiting`, and the new day's world reflects the earlier choice (test)
 **And** effect work stamped with an earlier run is refused under the lock (test: reset 100 ms after a choice, then the fingerprint 15 s later)
 
+- DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
+- DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
+
 ### Story 2.7: The play-through and the content gate
 
 As the season's author,
@@ -410,6 +468,8 @@ So that a content change that has never been played cannot be saved.
 **Then** it writes `content/fixture-3day/playthrough.json` with the season folder's SHA-256 and the result, and `ci/gate.sh` fails if a season's current hash differs from its committed passing report
 
 **And** two full games in a row raise the same issues, and the second starts from the starting fingerprint (test)
+
+- DW-33: the amd64 workflow (`.github/workflows/amd64-install.yml`) runs the scripted play-through after its health check, and the workflow test's expected step list is updated (AD-12) (ledger; routed by unattended veto ruling 2026-12-03)
 
 ## Epic 3: The three problems bite
 
@@ -432,6 +492,8 @@ So that I learn which suppliers to trust.
 **Then** shipments from suppliers whose on-time share is under the season's threshold slip by the season's rule, the supplier detector proposes the late-truck event with the most at stake, and the supplier scene quotes the KPI's figures through slots
 **And** at least three supplier effect verbs exist (for example wait, reorder elsewhere, expedite), each writing ledger rows and changing product rows declared in the registry
 **And** the KPI's value moves as trucks land across the fixture's days (test)
+
+- DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
 
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 
@@ -472,6 +534,8 @@ So that I can protect the soft goods in time.
 **And** the installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode
 **And** the committed recorded samples (at least one wet and one dry) are National Weather Service forecasts for the warehouse, each listed in `ASSETS.md` with its source, fetch time and US government public-domain status
 
+- DW-3: the weather call runs before phase 1, outside the advance lock, run-stamped; phase 1 detects humidity from readings already written (ledger; routed by readiness 2026-12-03)
+
 ### Story 3.4: Consequences, the day's board and the season's result
 
 As a player,
@@ -511,6 +575,8 @@ So that I can learn the three rules in ten minutes.
 **When** it runs
 **Then** it plays the fixture from new game to the season's result by keyboard only, and the page's fixtures satisfy `tests/contract/state-shape.json`
 **And** a contract test checks live replies against the shape file
+
+- DW-15: a tablet viewport in the browser run (UX-DR7), or the reason it is not tested (ledger; routed by readiness 2026-12-03)
 
 ### Story 4.2: One seat, a queue and a reset between players
 

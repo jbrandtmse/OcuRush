@@ -1,0 +1,147 @@
+/// Tests of the gateway's product cube rebuild when another process holds a cube's lock, on
+/// <b>SalesShipmentCube</b>. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
+/// minute synch, and <class>OcuRush.Test.CubeTaskDouble</class> stands in for the product's cube task
+/// where a test needs a build the product does not make. Needs an installed instance. After each test the
+/// doubles are stopped and their log rows deleted, a cube a test left unbuilt is rebuilt and
+/// <b>ProductCubesBuilt</b> is put back.
+Class OcuRush.Test.CubeBuild Extends OcuRush.Test.ScratchCase
+{
+
+/// The cube whose lock the tests hold.
+Parameter CUBE = "SalesShipmentCube";
+
+/// <b>ProductCubesBuilt</b> as it was before the running test.
+Property Built As %Boolean;
+
+/// The tests build cubes over the installed kit; a run on an instance without it stops here with a
+/// message that says what is missing.
+Method OnBeforeAllTests() As %Status
+{
+    Set tState = ##class(OcuRush.Install.Kit).State(.tDetail)
+    If tState '= "loaded" {
+        Return $$$ERROR($$$GeneralError, "OcuRush.Test.CubeBuild needs an installed instance: the kit state is " _ tState _ " (" _ tDetail _ ").")
+    }
+    Return $$$OK
+}
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Set ..Built = ##class(OcuRush.Engine.Config).ProductCubesBuilt()
+    Return $$$OK
+}
+
+/// Lets the lock go, deletes the rows the task double wrote, rebuilds the product cubes when the
+/// cube's latest build did not succeed, and restores <b>ProductCubesBuilt</b>; returns the status of
+/// all of it with the base class's clean-up.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Set tSC = ##class(OcuRush.Test.SynchDouble).Stop(..#CUBE)
+    Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Test.CubeTaskDouble).Reset())
+    If '##class(OcuRush.Product.Gateway).LatestCubeBuild(..#CUBE).ok {
+        Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Gateway).BuildProductCubes())
+    }
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(..Built)
+    Return $$$ADDSC(tSC, ##super(testname))
+}
+
+/// The lock is lost on the first attempt and let go after it: the rebuild succeeds on a later
+/// attempt and the cube holds every row of its fact table.
+Method TestALockedCubeIsBuiltOnRetry()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 1, 60), "the lock is held")
+    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes(5, 1, .tAttempts)
+    Do $$$AssertStatusOK(tSC, "the rebuild succeeds once the lock clears")
+    Do $$$AssertTrue(tAttempts >= 2, "the lost lock cost an attempt: " _ tAttempts)
+    Set tBuild = ##class(OcuRush.Product.Gateway).LatestCubeBuild(..#CUBE)
+    Do $$$AssertTrue(tBuild.ok, "the cube's latest build is OK: " _ tBuild.message)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).KitTableCounts(["SC_Data.SalesShipment"], .tCounts), "the table is counted")
+    Do $$$AssertEquals(+tBuild.size, +$Get(tCounts("SC_Data.SalesShipment")), "the cube holds every row of the table")
+}
+
+/// The lock is held through every attempt: the rebuild fails and the message names the cube.
+Method TestALockThatNeverClearsFailsNamingTheCube()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 120), "the lock is held")
+    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes(2, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "a lock that never clears fails")
+    Do $$$AssertEquals(tAttempts, 2, "every attempt was made")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "SALESSHIPMENTCUBE", "the message names the cube: " _ tText)
+    Do $$$AssertTrue(tText [ "locked on all 2 attempts", "the message says every attempt was locked: " _ tText)
+    Do $$$AssertTrue(tText '[ "ERROR #", "no error prefix is repeated: " _ tText)
+}
+
+/// The install's load step with the lock held through every attempt stops with the cube named and
+/// does not record the cubes as built.
+Method TestInstallStopsWhileACubeStaysLocked()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 120), "the lock is held")
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepLoadKit", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
+    Do $$$AssertStatusNotOK(tSC, "the load step stops")
+    Set tMessage = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tMessage [ "SALESSHIPMENTCUBE", "the message names the cube: " _ tMessage)
+    Do $$$AssertTrue(tMessage [ "not built", "the message says the cubes are not built: " _ tMessage)
+    Do $$$AssertTrue(tMessage [ ". The kit is loaded", "the cube's text ends its sentence before the installer's: " _ tMessage)
+    Do $$$AssertTrue(tText '[ "Kit: product cubes built", "the step did not print that the cubes are built: " _ tText)
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).ProductCubesBuilt(), 0, "the cubes are still recorded as not built")
+}
+
+/// The install's load step with the lock let go after one failed attempt finishes with the cubes
+/// built, on the installer's own retry settings.
+Method TestInstallSucceedsWhenALockClears()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 1, 60), "the lock is held")
+    Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepLoadKit", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
+    Do $$$AssertStatusOK(tSC, "the load step succeeds once the lock clears")
+    Do $$$AssertTrue(tText [ "Kit: product cubes built", "the step printed that the cubes are built: " _ tText)
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).ProductCubesBuilt(), 1, "the cubes are recorded as built")
+    Set tBuild = ##class(OcuRush.Product.Gateway).LatestCubeBuild(..#CUBE)
+    Do $$$AssertTrue(tBuild.ok, "the cube's latest build is OK: " _ tBuild.message)
+}
+
+/// A build row that fails for a reason other than the lock, written next to one that lost its lock,
+/// is returned at once, with the product's text once; no retry follows.
+Method TestANonLockFailureIsReturnedAtOnce()
+{
+    Set tMessage = ##class(OcuRush.Test.CubeTaskDouble).#MESSAGE
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("mixed")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).%New().RebuildAllCubes()
+    Do $$$AssertStatusNotOK(tSC, "the failed build is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertEquals($Length(tText, tMessage), 2, "the product's text is kept once: " _ tText)
+    Do $$$AssertTrue(tText '[ "ERROR #", "no error prefix is repeated: " _ tText)
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "RebuildAllCubes", 5, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "the failure is returned")
+    Do $$$AssertEquals(tAttempts, 1, "a failure that is not the lock error is not retried")
+}
+
+/// A task that writes no build row built no cube, and that is an error; what the task printed does
+/// not reach the current device.
+Method TestATaskThatBuildsNothingFails()
+{
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("none")
+    Set tSC = ..CallText("OcuRush.Test.GatewayDouble", "RetryOnLock", .tOut, "OcuRush.Test.GatewayDouble", "RebuildAllCubes", 1, 0)
+    Do $$$AssertStatusNotOK(tSC, "a task that built nothing is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "built no cube", "the message says no cube was built: " _ tText)
+    Do $$$AssertEquals(tOut, "", "nothing reached the current device: " _ tOut)
+}
+
+/// A task that returns its own error is answered with that error at once, even when the build rows
+/// it wrote are OK.
+Method TestATaskErrorIsReturnedAtOnce()
+{
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("error")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "RebuildAllCubes", 5, 0, .tAttempts)
+    Do $$$AssertEquals($System.Status.GetOneStatusText(tSC), ##class(OcuRush.Test.CubeTaskDouble).#TASKERROR, "the task's own error is returned")
+    Do $$$AssertEquals(tAttempts, 1, "a task error is not retried")
+}
+
+}

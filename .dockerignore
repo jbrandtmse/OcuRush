@@ -1,0 +1,25 @@
+# The build context is what a clean clone holds under src/, content/ and web/, plus
+# the Dockerfile; nothing else, and none of what .gitignore ignores inside them.
+*
+!Dockerfile
+!src
+!content
+!web
+
+**/*.csv
+**/.env
+**/.env.*
+!**/.env.example
+**/.vscode/settings.json
+**/*.code-workspace
+**/.memlog.md
+**/.DS_Store
+**/node_modules
+**/__pycache__
+**/*.pyc
+web/dist
+web/dist-*
+web/.angular
+web/src/generated
+web/test-results
+web/playwright-report

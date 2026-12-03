@@ -1,0 +1,249 @@
+# Deferred Work Ledger
+
+See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
+
+### DW-1: No artifact records what an advance does to the world: which SC_Data tables/columns change, how a delivery becomes stock, packing need (daily demand x BOM qty), order fulfilment, what counts as a late sales order
+- source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-1(e)/AD-2 and epics 2.4 silent; spike world rules were throwaway
+- 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=record the world-step rule (spine row or AD-2 extension, Rule 20) before implementing; also feeds 2.3 reset registry, 3.1, 3.4
+
+### DW-2: Forward dependency: the 2.2 day-0 test reads each supplier's on-time share and the next-expiring lot, and the 2.3 reset fingerprint includes the task-1 KPI, but the KPI is created in 3.1 and the full lot rule arrives in 3.2
+- source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
+- evidence: epics 2.2/2.3 vs 3.1/3.2
+- 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
+
+### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
+- source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
+- evidence: spine Consistency (Concurrency), AD-2, AD-14 vs epics 3.3
+- 2026-12-03T08:46:00Z status=routed owner=3-3-humidity-from-a-weather-source-task-3 by=readiness note=record that the weather call runs before phase 1, outside the lock, run-stamped, and phase 1 detects humidity from readings already written (2.4 design should leave this slot)
+
+### DW-4: The product raises one issue per KPI and record, so hourly HumidityReading rows would raise one issue per reading; story 3.3 expects one per day and no artifact says which record uid becomes the sceneId
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-2 + Conventions (Custom objects) vs epics 3.3
+- 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=custom objects are final at first install: decide the HumidityReading shape (daily peak/summary row or payload JSON) before creating it, record in spine
+- 2026-12-03T11:54:53Z owner=1-6-the-game-s-custom-objects-and-their-cubes by=unattended note=split from 1.4 (custom objects need 1.3's gateway)
+- 2026-12-03T20:27:13Z status=resolved-by:1-6-the-game-s-custom-objects-and-their-cubes by=adjudication note=HumidityReading_one_row_per_run_and_day_U-10_in_spine;CustomCubes_test_reads_PeakHumidity_MAX
+
+### DW-5: RushLedger and HumidityReading are create-only (final at first install) but no artifact lists their attributes; only RushEvent's payload is recorded
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine Conventions (Custom objects); epics 1.4
+- 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=list both objects' attributes in the spine (Rule 20) before 1.4 creates them, or give each a payload JSON attribute like RushEvent
+- 2026-12-03T11:54:53Z owner=1-6-the-game-s-custom-objects-and-their-cubes by=unattended note=split from 1.4 (custom objects need 1.3's gateway)
+- 2026-12-03T20:27:13Z status=resolved-by:1-6-the-game-s-custom-objects-and-their-cubes by=adjudication note=RushLedger_and_HumidityReading_attributes_listed_in_spine_Custom_objects_row_U-10;CustomObjects_list_matches
+
+### DW-6: 1.2's install test and 1.5's workflow run the README's commands verbatim, but no Epic 1 story creates a README (8.3 writes it)
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: epics 1.2/1.5 vs 8.3; README.md is a 10-byte stub
+- 2026-12-03T08:46:00Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=readiness note=create a minimal README install section in 1.2, which 8.3 completes
+- 2026-12-03T11:27:24Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
+
+### DW-7: ActivateSeason loads a generated dataset containing every kit row again with the same loader; nothing says whether DataLoader replaces, appends or upserts, so day-0 counts may double
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-4/AD-15; epics 1.2, 2.2
+- 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=measure DataLoader on a second load (throwaway stack) and record the rule in the spine
+
+### DW-8: Late trucks have two sources: AD-14/story 3.1 slip shipments of suppliers under a KPI threshold, AD-4/story 6.1 has the season design fix two to four late trucks a day; nothing says which wins
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-14 vs AD-4; epics 3.1 vs 6.1
+- 2026-12-03T08:46:00Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=readiness note=record one rule, e.g. the design names the slips and the KPI only flags and quotes the supplier
+
+### DW-9: Day 0 is Fri Dec 11 and day 1 is Mon Dec 14: nothing says what the first advance does with Sat/Sun Dec 12-13 arrivals, orders and expiries; fixture season dates are not recorded
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-4
+- 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=state whether an advance plays every calendar date between game days or only the listed days, and give the fixture's dates
+
+### DW-10: AD-3's rule that a decision still pending 15 s after the click becomes failed and the page offers to choose again is in no story; it clashes with a different option answering 409, and re-choice after a completed workflow is undefined
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-3 vs epics 2.6
+- 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=add to 2.6 ACs and state the re-choice semantics
+
+### DW-11: No story owns AD-15 step 2 enable IRIS BI for /csp/sc; 7.1 assumes it is done and Epic 1 claims FR23 prepared
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-15 step 2 vs epics
+- 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=add the BI-enable step to the installer in 1.4
+- 2026-12-03T13:18:56Z status=resolved-by:1-4-ocurush-s-product-objects-and-a-health-page by=adjudication note=StepEnableBI turns BI on for /csp/sc; TestProductBIIsOn + BI drift test; AC1 mutation red without it
+
+### DW-12: Spine Deferred still lists which kit rows the generator keeps although AD-4 adopted keeps every kit row; spike sizing of a full replacement dataset (about 120 lots) conflicts with day 0 equalling the kit
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: spine Deferred vs AD-4; spike-findings
+- 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=mark the Deferred item resolved by AD-4 (Rule 20) and note the spike sizing counts only post-snapshot additions
+
+### DW-13: platform-facts says the kit CSV headers do not match the product's column names and need mapping, while the handoff and spine say the loader loads the kit format unchanged
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: platform-facts Data vs handoff s2 and AD-4
+- 2026-12-03T08:46:00Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=readiness note=confirm on the slot or a throwaway stack and note which load route needs mapping
+- 2026-12-03T11:27:24Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
+
+### DW-14: Story 2.6 requires applied within 0.5 s of the click, while AD-17's timing test and story 3.4 allow 2 s and the gate fails only past twice the target
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: epics 2.6 vs AD-17, 3.4
+- 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=align 2.6 with AD-17: 0.5 s target for outcome shown, 2 s test bound for applied
+
+### DW-15: UX-DR7 tablet use is tested by no story
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: epics UX-DR7
+- 2026-12-03T08:46:00Z status=routed owner=4-1-the-page-plays-the-season by=readiness note=add a tablet viewport to 4.1's browser run, or record why not
+
+### DW-16: ci/stack.sh with a build: section: a failed up before any container exists may leave a built image; down --rmi local skips an image that also has an image: tag; OCR_STACK_READY_TIMEOUT does not bound the build
+- source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: edge-case review of 1.1; unverified until 1.2 adds the Dockerfile; project_exists looks only at containers, networks and volumes
+- 2026-12-03T09:13:03Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=harvest note=verify and fix when 1.2 adds build: to docker-compose.yml
+- 2026-12-03T09:36:21Z occurrence=1-1-throwaway-stacks-and-the-one-command-form note=image: beside build: tags the built image as the upstream pin; image_is_pinned and stack.test.sh IMAGE lock that shape
+- 2026-12-03T09:36:21Z occurrence=1-1-throwaway-stacks-and-the-one-command-form note=stack.sh leaves OCURUSH_PROFILE and a git-ignored .env to the caller; no way to pick test or demo
+- 2026-12-03T11:27:24Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
+
+### DW-17: AD-18 says the demo host overrides only ports and restart policy, yet the demo needs installer profile demo
+- source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: spine AD-18 vs AD-15; found while planning 1.1
+- 2026-12-03T09:13:03Z status=routed owner=1-1-throwaway-stacks-and-the-one-command-form by=harvest note=planned in 1.1
+- 2026-12-03T09:13:03Z status=resolved-by:1-1-throwaway-stacks-and-the-one-command-form by=harvest note=1.1 decision: profile comes from OCURUSH_PROFILE build argument (spine Deferred item resolved, commit 66b9a81); 8.2 inherits it
+
+### DW-18: No .dockerignore: the build context src/, content/, web/ takes git-ignored files a clean clone lacks, so a stack may not build what a judge builds
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: 1.1 decision: the Dockerfile copies src/, content/ and web/; no .dockerignore exists; *.csv and other ignored data can sit on disk there (AD-15 Prevents)
+- 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=add a .dockerignore that mirrors .gitignore when 1.2 adds the Dockerfile
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
+
+### DW-19: The build-time install decision does not say how OcuRush classes are loaded before Installer.Run; a Docker-only load step would encode the BI/Late exclusion apart from module.xml
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: spine Deferred item names only start, Installer.Run and stop in the RUN step; AD-15 keeps src/OcuRush/BI/Late/ outside the normal compile, which IPM's module.xml will also encode
+- 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=unverified: settled by where 1.2 puts the load step; keep one definition of the package's class set
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
+
+### DW-20: The judge's one command publishes 127.0.0.1:52773, which a judge's own IRIS often holds; the README install section must name OCURUSH_WEB_PORT
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: docker-compose.yml defaults to 52773 (spec-decided); on the build machine 52773 is already bound and up fails with port already allocated
+- 2026-12-03T09:36:29Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=cr note=README install section (DW-6) names OCURUSH_WEB_PORT for a taken 52773; the install test runs it verbatim
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=delivered in 1.2 (cr confirmed); see spec-1-2-the-installer-loads-the-supplied-data.md Review Findings
+
+### DW-21: The compose healthcheck allows start_period plus 120 x 5 s, so a judge's up --wait reports a start that never turns healthy only after about 10 minutes
+- source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: docker-compose.yml healthcheck interval 5s, retries 120, start_period 10s; the judge's command has no --wait-timeout
+- 2026-12-03T09:36:29Z status=wontfix-accepted owner=1-1-throwaway-stacks-and-the-one-command-form by=cr note=reopen_if=up --wait hangs past 3 min on a never-healthy start in 1.2's install test or 1.5's workflow
+
+### DW-22: A repeat Installer.Run on an instance whose first cube build failed finds the kit loaded and skips the cubes
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: StepLoadKit returns at already-loaded before BuildProductCubes; a cubes-built flag would fix it
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=cubes-built flag in ^OcuRush.Config + TestLoadStepBuildsCubesAnEarlierRunLeftUnbuilt (cr patch)
+
+### DW-23: The build-bound test asserts no built image within seconds of the kill, before a still-building daemon could tag one
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: tests/ci/stack.test.sh build bound case
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=60 s settle check in tests/ci/stack.test.sh (QA), re-observed against ci/bounded.sh
+
+### DW-24: Kit.Fetch retry loop and failure message have no unit test; the gateway no-device-output rule has no capture test
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: manifest base URL fixed, needs a seam; LoadKit/BuildProductCubes redirect output
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=KitDouble Fetch tests + LoadKit and BuildProductCubes no-device-output tests (QA + cr)
+
+### DW-25: ci/install-test.sh checks elapsed time only after the README command returns, so a hung build is not cut off at 360 s
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: stack.sh 900 s bound not used by the README command
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+- 2026-12-03T11:27:25Z status=resolved-by:1-2-the-installer-loads-the-supplied-data by=adjudication note=ci/bounded.sh timer stops the README command past 360 s (cr patch)
+
+### DW-26: OcuRush.Test.Kit runs SQL on SC_Data.Carrier outside OcuRush.Product.*; AD-1 names no exemption for test classes
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: TestPartialStateInsideATransaction deletes and counts SC_Data.Carrier rows (rolled back) to make a partial state; 1.3's letter test checks product calls outside the gateway
+- 2026-12-03T11:22:58Z status=routed owner=1-3-the-product-gateway-and-the-service-user by=cr note=1.3's letter test sets its scope for OcuRush.Test.*; an AD-1 test exemption is a Rule 20 spine call
+- 2026-12-03T13:16:35Z occurrence=1-4-ocurush-s-product-objects-and-a-health-page
+- 2026-12-03T16:01:21Z occurrence=1-7-epic-1-gap-fill
+- 2026-12-03T18:39:12Z status=resolved-by:1-3-the-product-gateway-and-the-service-user by=adjudication note=Kit_partial-state_test_rewritten_via_Installer.LoadKitFrom_seam;letter_test_covers_test-support_methods_(h)(i)_per_U-7;Test.Boundary_green
+
+### DW-27: README port override fails for sudo users: sudo drops OCURUSH_WEB_PORT set before it, so Compose falls back to 52773
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: README says to put sudo before each docker command; OCURUSH_WEB_PORT=52774 sudo docker compose ... loses the variable under sudo's default env_reset
+- 2026-12-03T11:22:58Z status=decision-pending owner=burndown by=cr note=public README text (veto window); recommend: sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait
+- 2026-12-03T11:27:40Z status=routed owner=1-5-the-amd64-install-check-on-github-actions by=unattended note=veto ruling U-1: adopt the sudo-inside form; 1.5 edits the README line
+- 2026-12-03T14:18:01Z status=resolved-by:1-5-the-amd64-install-check-on-github-actions by=adjudication note=README sudo-inside line + repo.test.sh check + AC4 mutation (cr confirmed)
+
+### DW-28: Kit work folders are built from the manager directory, not root; AD-15 says no class builds a path any other way
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Kit.WorkDir, KitDir and LoadDir use %File.ManagerDirectory(); the spec's Boundaries put the kit under the manager directory, never under root
+- 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=spec Boundaries: kit under the manager dir, never under root; lead may clarify AD-15's path rule (Rule 20)
+
+### DW-29: A kit table holding more rows than the manifest classifies as partial, so a repeat Run stops
+- source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Kit.Classify treats any count other than the manifest's as out of line; rows added after install (a season) would stop a repeat Run
+- 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=matrix row Partly loaded; 2.2 decides how a re-run treats a loaded season against Kit.State()
+
+### DW-30: The correction branches of EnsurePlayerRole, EnsureWebApplication and EnableProductBI (repairing drift on a second install) have no test
+- source: _bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: implement self-review; only the create and unchanged paths are tested
+- 2026-12-03T12:40:39Z status=open owner=1-4-ocurush-s-product-objects-and-a-health-page by=harvest note=close at 1.4 review or adjudication
+- 2026-12-03T13:18:56Z status=resolved-by:1-4-ocurush-s-product-objects-and-a-health-page by=adjudication note=drift tests in OcuRush.Test.WebApps cover role, granted roles, five app properties, Enabled, BI flag; mutations red on ocr-1-4-cr
+
+### DW-31: Test.Production:TestDriftedSettingIsCorrected restores the interval milliseconds after the drifted Queue Issue Analysis job starts; UpdateProduction can then fail to stop that job within 30 s
+- source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: On the long-lived review stack ocr-1-4-cr the test failed 5 of 9 runs with ErrJobNotStopped (a stop requested 4 ms after the job started never completed, also with a 2 s drift); it passed in every fresh-stack gate run seen (implement, QA, review: 4)
+- 2026-12-03T13:16:35Z status=escalated owner=burndown by=cr note=flaky gate risk; no documented readiness signal for a just-started host; reopen probe: unit run red on ErrJobNotStopped
+- 2026-12-03T13:16:43Z status=escalated owner=burndown by=cr note=correction to evidence: 4 of 7 review-stack runs failed (3 of 4 with the 30 s drift, 1 of 3 with 2 s)
+- 2026-12-03T14:25:18Z owner=1-7-epic-1-gap-fill status=routed by=unattended note=decided early (decide): fix in gap-fill story 1.7; a flaky unit gate threatens every later story
+- 2026-12-03T16:06:46Z status=resolved-by:1-7-epic-1-gap-fill by=adjudication note=drift saved only (DriftQueueAnalysisInterval), no job stopped; Production 10 of 10 on a stack up over 5 min
+
+### DW-32: Api.Page takes the content type from %CSP.StreamServer.FileClassify, which answers application/octet-stream for mjs, json, woff2, webp and map, and text/text for txt
+- source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Measured on a throwaway stack: js, css, svg, png, ico and html classify correctly; the listed extensions do not. web/ holds only index.html today
+- 2026-12-03T13:16:35Z status=by-design owner=1-4-ocurush-s-product-objects-and-a-health-page by=cr note=spec says the type comes from FileClassify; reopen_if a story (4.1) serves a web/ file with one of these extensions
+
+### DW-33: The amd64 workflow should run the scripted play-through after the health check once it exists (AD-12; Story 1.5's AC says 'and the scripted play-through once it exists'), but Story 2.7's ACs do not say to add it
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: 1.5 plan observation; spec Consumed-by names 2.7
+- 2026-12-03T13:29:53Z status=routed owner=2-7-the-play-through-and-the-content-gate by=readiness note=veto ruling: add the step in 2.7
+
+### DW-34: flake: ci/install-test.sh cube check read SalesShipmentCube empty once on a fresh install, then passed on rerun
+- source: _bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: seen by the 1.5 implement stage; the cube-build check reads the BI cube log after BuildProductCubes
+- 2026-12-03T13:47:42Z status=routed owner=burndown by=harvest note=flake; burn-down with priority
+- 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=QA did not reproduce it: 4 fresh installs, 60 cube-built reads across a minute synch
+- 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=cause(inference): build row saved before a 1 s cube lock; a minute synch holds it -> #20005, row has no CubeSize
+- 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=probe: on next sighting read that row's EventStatus (#20005 confirms); fix: installer checks each kit cube's CubeSize
+- 2026-12-03T14:18:01Z owner=1-6-the-game-s-custom-objects-and-their-cubes status=routed by=adjudication note=1.6 adds cube builds through the same RetryOnLock path; confirm the cause (EventStatus #20005 on the build row) and make the install fail or retry on it
+- 2026-12-03T14:25:18Z owner=1-7-epic-1-gap-fill status=routed by=unattended note=gap-fill story 1.7 (U10) while 1.3 is stopped
+- 2026-12-03T16:06:46Z status=resolved-by:1-7-epic-1-gap-fill by=adjudication note=RebuildAllCubes reads this run's build rows; lost lock retried, a lock that never clears stops the install naming the cube; CubeBuild tests with mutations
+
+### DW-35: The amd64 proof (Story 1.5's green ci-check run) comes before 1.3's and 1.6's install steps, and no ci-check run is planned after the install epic's last story (AD-12)
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: AD-12: the workflow's first run comes right after the install epic. 1.5 runs it with 1.3 stopped (U-2) and 1.6 waiting, so the service user, custom objects and late cubes (REST calls during docker build, not measured) first meet amd64 on main
+- 2026-12-03T14:09:40Z status=routed owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=after 1.6's commit the lead pushes the epic head to ci-check/epic1-amd64 and records a green amd64 run (AD-12)
+- 2026-12-03T20:35:27Z status=resolved-by:1-6-the-game-s-custom-objects-and-their-cubes by=adjudication note=epic_head_36a9253_pushed_to_ci-check/epic1-amd64;run_47196912054_success_covers_1.3_and_1.6_install_steps
+
+### DW-36: README line 5 says to put sudo before each docker command; applied to the port override line it gives the DW-27 form, which the next lines then correct
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: README.md:5 'put it before each docker command below' read with line 20 gives 'OCURUSH_WEB_PORT=52774 sudo docker compose ...', which loses the variable; lines 23-27 show the sudo form
+- 2026-12-03T14:09:40Z status=by-design owner=1-5-the-amd64-install-check-on-github-actions by=cr note=spec-bound: README changes only by the sudo line; 8.3 completes the README; reopen_if 8.3 keeps line 5 as is
+
+### DW-37: ci/health-check.sh makes one attempt right after --wait, while the compose healthcheck counts any HTTP answer as healthy; the spec's reason (1.4's install test reads health at once) is inaccurate
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: docker-compose.yml healthcheck runs curl -s without -f on UtilHome.csp; ci/install-test.sh reads health only after the build-log checks and four iris session calls
+- 2026-12-03T14:13:38Z status=by-design owner=1-5-the-amd64-install-check-on-github-actions by=cr note=arm64: 3/3 fresh starts answered health 0 s after --wait; reopen_if the CI run's step 4 is red with refused, 5xx or 404
+
+### DW-38: RebuildAllCubes reads every build row after its start ID, so the product's own midnight cube rebuild (SC_SCDailyTask) overlapping an install or unit run is read as this run's
+- source: spec-1-7-epic-1-gap-fill.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: SC.Tasks.DailyTask runs SC.Core.Tasks.BuildCubes at 00:00 (task 1000, not suspended); its in-progress row (5001) returns at once and its 20005 rows force a retry; never a false pass
+- 2026-12-03T16:01:21Z status=wontfix-accepted owner=1-7-epic-1-gap-fill by=cr note=reopen_if=an install or unit run fails in RebuildAllCubes with Build In Progress or another cube's error near 00:00 container time
+
+### DW-39: Gateway.Rest from an OcuRushPlayer request writes OcuRush.Store.CallLog, which needs write access PLAYERRESOURCES (%DB_SC:R) does not give (unmeasured)
+- source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: no test runs Rest under the player role; settle with a probe app like /ocurush/api; widening PLAYERRESOURCES is a privileges call (veto window, AD-13), or move the log write behind the privileged routine
+- 2026-12-03T17:48:25Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=first player-path Rest call is 2.4's
+- 2026-12-03T18:38:14Z occurrence=1-3-the-product-gateway-and-the-service-user note=also unmeasured: Rest's CaptureStart/CaptureStop device switch inside a %CSP.REST request (redirected output)
+
+### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
+- source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: Install runs at image build (AD-15, Dockerfile RUN); Ens.Config.Credentials keeps the password in ^Ens.SecondaryData.Password in scsecondary, a file in the layer; the intent's Never list says no password in the image layers' files
+- 2026-12-03T18:38:12Z status=escalated owner=burndown by=cr note=owner: read 'files' as authored files (as AD-13's 'never written to a file') or rotate the password at container start
+- 2026-12-03T20:48:12Z status=wontfix-accepted by=unattended note=reopen_if=an_OcuRush_image_is_pushed_to_a_registry_or_copied_off_the_building_machine;veto_U-11
+
+### DW-41: POST /api/SC/scbi/v1/kpiissues via Gateway.Rest as ocurushsvc answers HTTP 500 (no body) for an issue-raising KPI over a custom-object cube; in-process KpiIssueUtil.updateIssuesForKpi raises them
+- source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: measured planning 1.6 on ocr-1-6-probe: KPI defs 200, kpi values 3, kpiissues 500 with and without uid listing; not diagnosed (roles, custom-object KPI defect, other)
+- 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
+
+### DW-42: Gateway.BuildOwnCube trusts the cube event row; %BuildCube can skip source rows with fact errors (its pBuildStatistics errors count) and still write an OK build row
+- source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: %BuildCube(cube,0,0) is called without pBuildStatistics, so a row that fails to load into the fact table is not seen; the 1.6 cubes read only typed sourceProperty values the product validates, so no such row was shown reachable
+- 2026-12-03T20:18:13Z status=wontfix-theoretical owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=real when a cube level or measure gets a sourceExpression or untyped source; then pass .stats to %BuildCube and fail on stats(errors)>0

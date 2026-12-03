@@ -1,0 +1,176 @@
+/// Tests that read what the game's three cubes hold, on an installed instance: the measures (the ledger's sums,
+/// the humidity's maximum), the level members (kind, account, verb, mode, peak humidity) and the default listing
+/// <b>Records</b> (the record uid) of <b>OcuRushEventCube</b>, <b>OcuRushLedgerCube</b> and
+/// <b>OcuRushHumidityCube</b>. The rows are written and deleted through the product's documented data API
+/// (<method>OcuRush.Test.ScratchCase.DeleteRows</method>), and the cubes are rebuilt after each test; the call log
+/// rows those calls make are removed after each test. Test rows have uids that start <b>OCRTEST-1-6-qa-</b> and the
+/// run number <b>9161</b>, so every query filters on that run and sees no other row. The tests make no custom
+/// object, so they leave nothing behind on the instance.
+Class OcuRush.Test.CustomCubes Extends OcuRush.Test.ScratchCase
+{
+
+/// The run number every test row carries, and every query filters on.
+Parameter RUN = 9161;
+
+/// The cubes the tests read; a run on an instance where one is not built stops with a message that names it.
+Method OnBeforeAllTests() As %Status
+{
+    Set tIter = ##class(OcuRush.Install.CustomObjects).List().cubes.%GetIterator()
+    While tIter.%GetNext(, .tCube) {
+        If '##class(OcuRush.Product.Gateway).LatestCubeBuild(tCube).found {
+            Return $$$ERROR($$$GeneralError, "OcuRush.Test.CustomCubes needs an installed instance: the cube " _ tCube _ " was never built.")
+        }
+    }
+    Return $$$OK
+}
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+/// Set to 1 by a test that wrote rows, so that the clean-up deletes them and rebuilds the cubes.
+Property Wrote As %Boolean;
+
+/// Marks the call log, so that the rows the test's product calls make are removed after it.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Do ..MarkCallLog()
+    Return $$$OK
+}
+
+/// Deletes the test rows and rebuilds the cubes when a test wrote rows, with the base class's clean-up.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Set tSC = $$$OK
+    If ..Wrote {
+        Do ..DeleteRows(..Rows())
+        Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1)
+    }
+    Set ..Wrote = 0
+    Return $$$ADDSC(tSC, ##super(testname))
+}
+
+/// The rows the tests write: the data API path and the body of each. Two ledger rows and two humidity rows, so
+/// that a sum differs from a maximum and from a count.
+ClassMethod Rows() As %DynamicArray
+{
+    Set tRows = []
+    Set tBase = ", ""run"": " _ ..#RUN _ ", ""day"": 1, ""gameDate"": ""2026-12-15"""
+    Do tRows.%Push({"path": "rushevents", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-event-1"", ""kind"": ""supplier""" _ tBase _ ", ""payload"": ""{}""}"))})
+    Do tRows.%Push({"path": "rushledgers", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-ledger-1"", ""account"": ""cash"", ""verb"": ""pay"", ""amount"": 12.5, ""units"": -3, ""sceneId"": ""OCR-9161-D1-supplier-1""" _ tBase _ "}"))})
+    Do tRows.%Push({"path": "rushledgers", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-ledger-2"", ""account"": ""cash"", ""verb"": ""refund"", ""amount"": -2.25, ""units"": 1, ""sceneId"": ""OCR-9161-D1-supplier-1""" _ tBase _ "}"))})
+    Do tRows.%Push({"path": "humidityreadings", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-humidity-1"", ""peakHumidity"": 64, ""mode"": ""recorded""" _ tBase _ "}"))})
+    Do tRows.%Push({"path": "humidityreadings", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-humidity-2"", ""peakHumidity"": 81, ""mode"": ""recorded""" _ tBase _ "}"))})
+    Return tRows
+}
+
+/// Deletes any row a crashed run left, writes the rows, and builds the three cubes.
+Method WriteRowsAndBuild()
+{
+    Set ..Wrote = 1
+    Do ..DeleteRows(..Rows())
+    Set tIter = ..Rows().%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tRow.path, tRow.body), "written: " _ tRow.body.uid)
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1), "the three cubes are built with the rows")
+}
+
+/// Runs <var>mdx</var> and returns the result set in <var>rs</var>.
+ClassMethod Query(mdx As %String, Output rs As %DeepSee.ResultSet) As %Status
+{
+    Set rs = ##class(%DeepSee.ResultSet).%New()
+    Set tSC = rs.%PrepareMDX(mdx)
+    If $$$ISERR(tSC) Return tSC
+    Return rs.%Execute()
+}
+
+/// The labels on the row axis of <var>mdx</var>, sorted (see <method>Joined</method>), since a level declares no
+/// member order.
+Method RowLabels(mdx As %String) As %String
+{
+    Set tSC = ..Query(mdx, .tRS)
+    Do $$$AssertStatusOK(tSC, "the query runs: " _ mdx)
+    If $$$ISERR(tSC) Return ""
+    For tPos = 1:1:tRS.%GetRowCount() {
+        Kill tLabel
+        Do tRS.%GetOrdinalLabel(.tLabel, 2, tPos)
+        Do $Increment(tFound($Get(tLabel(1))))
+    }
+    Return ..Joined(.tFound)
+}
+
+/// The subscripts of <var>items</var> in collation order (numbers first, by value), each as many times as its count,
+/// joined with commas.
+ClassMethod Joined(ByRef items) As %String
+{
+    Set tText = "", tKey = ""
+    For {
+        Set tKey = $Order(items(tKey))
+        Quit:tKey=""
+        For i = 1:1:items(tKey) {
+            Set tText = tText _ $Select(tText = "": "", 1: ",") _ tKey
+        }
+    }
+    Return tText
+}
+
+/// The cell values of the first row of <var>mdx</var>, joined with commas.
+Method Cells(mdx As %String) As %String
+{
+    Set tSC = ..Query(mdx, .tRS)
+    Do $$$AssertStatusOK(tSC, "the query runs: " _ mdx)
+    If $$$ISERR(tSC) Return ""
+    Set tText = ""
+    For tCol = 1:1:tRS.%GetColumnCount() {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tRS.%GetOrdinalValue(tCol, 1)
+    }
+    Return tText
+}
+
+/// The uids on the default listing of <var>cube</var>, for the test run, sorted (see <method>Joined</method>), since
+/// the listing declares no order; "" when the query fails. The default listing is the one the cube names, so no
+/// listing is named in the query.
+Method ListingUids(cube As %String) As %String
+{
+    Set tSC = ..Query("DRILLTHROUGH SELECT FROM [" _ cube _ "] %FILTER [Run].[Run].&[" _ ..#RUN _ "]", .tRS)
+    Do $$$AssertStatusOK(tSC, cube _ ": the drillthrough runs")
+    If $$$ISERR(tSC) Return ""
+    Set tSC = tRS.%GetListingResultSet(.tList)
+    Do $$$AssertStatusOK(tSC, cube _ ": the default listing opens")
+    If $$$ISERR(tSC) Return ""
+    While tList.%Next() {
+        Do $Increment(tFound(tList.%GetData(1)))
+    }
+    Return ..Joined(.tFound)
+}
+
+/// Rows written to the objects are readable through the cubes (the use the later stories rely on): the ledger
+/// cube sums its Amount and Units, the humidity cube takes the maximum of its PeakHumidity, the levels hold the
+/// rows' values as members, and each cube's default listing Records gives the record uids.
+Method TestCubesReadTheirRows()
+{
+    Do ..WriteRowsAndBuild()
+    Set tFilter = " %FILTER [Run].[Run].&[" _ ..#RUN _ "]"
+
+    Set tLedger = "[OcuRushLedgerCube]" _ tFilter
+    Do $$$AssertEquals(..Cells("SELECT {MEASURES.[Amount],MEASURES.[Units],MEASURES.[%COUNT]} ON 0 FROM " _ tLedger), "10.25,-2,2", "ledger: Amount and Units are sums over both rows, the count is 2")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Account].[Account].Members ON 1 FROM " _ tLedger), "cash", "ledger: the Account member")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Verb].[Verb].Members ON 1 FROM " _ tLedger), "pay,refund", "ledger: the Verb members")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Scene].[Scene].Members ON 1 FROM " _ tLedger), "OCR-9161-D1-supplier-1", "ledger: the Scene member is the sceneId")
+    Do $$$AssertEquals(..ListingUids("OcuRushLedgerCube"), "OCRTEST-1-6-qa-ledger-1,OCRTEST-1-6-qa-ledger-2", "ledger: the default listing gives the uids")
+
+    Set tHumidity = "[OcuRushHumidityCube]" _ tFilter
+    Do $$$AssertEquals(..Cells("SELECT {MEASURES.[PeakHumidity],MEASURES.[%COUNT]} ON 0 FROM " _ tHumidity), "81,2", "humidity: PeakHumidity is the maximum (81, not the sum), the count is 2")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [PeakHumidity].[PeakHumidity].Members ON 1 FROM " _ tHumidity), "64,81", "humidity: the PeakHumidity level holds the peaks")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Mode].[Mode].Members ON 1 FROM " _ tHumidity), "recorded", "humidity: the Mode member")
+    Do $$$AssertEquals(..ListingUids("OcuRushHumidityCube"), "OCRTEST-1-6-qa-humidity-1,OCRTEST-1-6-qa-humidity-2", "humidity: the default listing gives the uids")
+
+    Set tEvent = "[OcuRushEventCube]" _ tFilter
+    Do $$$AssertEquals(..Cells("SELECT MEASURES.[%COUNT] ON 0 FROM " _ tEvent), "1", "event: the count is 1")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Kind].[Kind].Members ON 1 FROM " _ tEvent), "supplier", "event: the Kind member")
+    Do $$$AssertEquals(..ListingUids("OcuRushEventCube"), "OCRTEST-1-6-qa-event-1", "event: the default listing gives the uid")
+}
+
+}
