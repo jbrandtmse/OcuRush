@@ -24,3 +24,5 @@
 2026-12-03T22:19:06Z	Story 2.0	ledger_adjudicated	owned=0 resolved=0 reowned=0 terminal=0 model=claude-opus-5-5
 2026-12-03T22:21:16Z	Story 2.0	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack:37_classes;service_user_ready;Objects_unchanged_on_rerun;elapsed=39s model=claude-opus-5-5
 2026-12-03T22:21:16Z	Story 2.0	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_110_of_110_in_cr;reverse_ProductMemberMap,ServiceUser,Gateway,Boundary
+2026-12-03T22:21:19Z	Story 2.0	committed	sha=e3cdf16 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/handoff/platform-facts.md:player-path_Rest_PROTECT_fact
+2026-12-03T22:21:19Z	Story 2.0	story_cycle	plan_to_commit_min=85 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
