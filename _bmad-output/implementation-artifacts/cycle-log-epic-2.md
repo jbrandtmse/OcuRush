@@ -8,3 +8,5 @@
 2026-12-03T20:53:51Z	Epic 2	ruling	question=X.0_scope_from_epic-1_retro choice=2.0_is_the_Gateway_split_only;items_2,5-8_routed_to_stories;items_3,4_owner(U-12,U-11);item_9_epics_FR23_fixed;items_10,11_lead_process category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-03T20:53:51Z	Epic 2	ledger_routed_planned	story=2-4,2-5,8-1,8-2 entries=4 excess=0 by=x0
 2026-12-03T20:53:51Z	Epic 2	retro_review_complete	source_retro=_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md resolved=0 owned=0 terminal=0 dropped=0 routed_new=4 action_items_triaged=11 load_before=13 load_after=17 cap=8 x0=2-0-epic-1-deferred-cleanup
+2026-12-03T20:56:12Z	Epic 2	epic_context_compiled	sha=392900a reason=initial model=claude-opus-5-5
+2026-12-03T20:56:12Z	Story 2.0	stage_spawned	stage=plan spawn_at=2026-12-03T20:56:12Z model=opus effort=high agent_name=2-0-epic-1-deferred-cleanup-plan-1 cycle_iteration=1
