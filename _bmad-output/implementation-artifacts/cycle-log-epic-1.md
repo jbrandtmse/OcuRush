@@ -27,3 +27,4 @@
 2026-12-03T08:47:25Z	Story 1.1	stage_spawned	stage=plan spawn_at=2026-12-03T08:47:25Z model=opus effort=high agent_name=1-1-throwaway-stacks-and-the-one-command-form-plan-1 cycle_iteration=1
 2026-12-03T08:53:40Z	Story 1.1	story_created	spawn_at=2026-12-03T08:47:25Z model=opus path=_bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md build_status=ready-for-dev epic_context=reused spec_words=2697 warnings=oversized
 2026-12-03T08:53:40Z	Story 1.1	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-12,AD-13,AD-15,AD-17,AD-18 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false model=claude-opus-5-5
+2026-12-03T08:53:41Z	Story 1.1	stage_spawned	stage=implement spawn_at=2026-12-03T08:53:41Z model=sonnet effort=high agent_name=1-1-throwaway-stacks-and-the-one-command-form-implement-1 cycle_iteration=1 story_base=284655d
