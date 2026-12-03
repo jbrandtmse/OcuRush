@@ -162,3 +162,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Kit.Classify treats any count other than the manifest's as out of line; rows added after install (a season) would stop a repeat Run
 - 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=matrix row Partly loaded; 2.2 decides how a re-run treats a loaded season against Kit.State()
+
+### DW-30: The correction branches of EnsurePlayerRole, EnsureWebApplication and EnableProductBI (repairing drift on a second install) have no test
+- source: _bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: implement self-review; only the create and unchanged paths are tested
+- 2026-12-03T12:40:39Z status=open owner=1-4-ocurush-s-product-objects-and-a-health-page by=harvest note=close at 1.4 review or adjudication
