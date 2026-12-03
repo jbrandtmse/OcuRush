@@ -200,3 +200,5 @@
 2026-12-03T20:48:12Z	Epic 1	ruling	question=DW-40_service_password_in_built_image choice=accept_local_build_only rejected=rotate_at_container_start why=image_local_never_pushed;random_per_build;3_API_roles;127.0.0.1_ports category=veto reversal=start-time_rotation_step_plus_test inbox=U-11 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-03T20:48:12Z	Epic 1	decision_sheet_recorded	decided=1 to_action_items=0 to_x0=0 by=unattended
 2026-12-03T20:48:12Z	Epic 1	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md findings=25 action_items=11 inbox=U-12
+2026-12-03T20:51:40Z	Epic 1	ci_green_verified	runs=47196912054 head=36a9253 result=none via=36a9253_ci-check/epic1-amd64 local_green=unit_106_of_106,install_retro1_pass without_ci=local_green
+2026-12-03T20:51:41Z	Epic 1	epic_merge_started	head=3901eb1 feature=feature/OCR_OcuRush_Build
