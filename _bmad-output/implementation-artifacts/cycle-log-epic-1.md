@@ -181,3 +181,4 @@
 2026-12-03T19:03:22Z	Epic 1	spine_updated	ad=conv_custom_objects reason=unattended_ruling by=lead story=1-6-the-game-s-custom-objects-and-their-cubes lint=ok
 2026-12-03T19:03:22Z	Epic 1	ledger_routed_planned	story=2-4-an-advance-raises-the-day-s-issue entries=1 excess=0 by=harvest
 2026-12-03T19:03:22Z	Story 1.6	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-5,AD-12,AD-13,AD-14,AD-15,AD-16,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-4,DW-5,DW-35 addressed=3 declined=0 mutates_shared_runtime=false model=claude-opus-5-5 note=DW-35_lead_action_after_commit;plan_deferral_harvested_DW-41
+2026-12-03T19:03:23Z	Story 1.6	stage_spawned	stage=implement spawn_at=2026-12-03T19:03:23Z model=sonnet effort=high agent_name=1-6-the-game-s-custom-objects-and-their-cubes-implement-1 cycle_iteration=1 story_base=b885923
