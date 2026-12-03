@@ -60,3 +60,5 @@
 2026-12-03T11:27:40Z	Story 1.2	ledger_adjudicated	owned=10 resolved=10 reowned=0 terminal=10 model=claude-opus-5-5
 2026-12-03T11:32:26Z	Story 1.2	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=ci/gate.sh_install:README_command_on_fresh_stack_elapsed=28s_17_counts_cubes_built_second_run_unchanged_image_removed model=claude-opus-5-5
 2026-12-03T11:32:26Z	Story 1.2	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse
+2026-12-03T11:32:28Z	Story 1.2	committed	sha=a98fd3b submodules= ci=none runs=none amendments=docs/handoff/platform-facts.md:DW-13_correction
+2026-12-03T11:32:28Z	Story 1.2	story_cycle	plan_to_commit_min=111 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
