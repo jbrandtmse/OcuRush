@@ -174,3 +174,5 @@
 2026-12-03T18:45:58Z	Story 1.3	fresh_check	env=throwaway-stack-per-order tests=5 result=pass order=forward,reverse note=forward_full_unit_86_of_86;reverse_ServiceUser,Production,Kit,Gateway,Boundary_one_call_each
 2026-12-03T18:46:10Z	Story 1.3	committed	sha=6f0b48b submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/handoff/platform-facts.md:AD-13_measurement
 2026-12-03T18:46:10Z	Story 1.3	story_cycle	plan_to_commit_min=141 implement_passes=2 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T18:47:18Z	Epic 1	epic_context_compiled	sha=056ed01 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-03T18:47:18Z	Story 1.6	stage_spawned	stage=plan spawn_at=2026-12-03T18:47:18Z model=opus effort=high agent_name=1-6-the-game-s-custom-objects-and-their-cubes-plan-1 cycle_iteration=1
