@@ -110,3 +110,8 @@
 2026-12-03T14:18:01Z	Story 1.5	ledger_adjudicated	owned=1 resolved=1 reowned=0 terminal=1 also=DW-34_reowned_burndown_to_1-6 model=claude-opus-5-5
 2026-12-03T14:20:41Z	Story 1.5	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install:README_block_verbatim_then_ci/health-check.sh_200_version_0.1.0_elapsed=31s model=claude-opus-5-5
 2026-12-03T14:20:41Z	Story 1.5	fresh_check	env=throwaway-stack-per-suite tests=6 result=pass order=forward,reverse
+2026-12-03T14:20:53Z	Epic 1	ci_mode_changed	from=none to=gh sha=f3a3121 note=workflow_amd64-install.yml_triggers_ci-check/**_and_main_only
+2026-12-03T14:20:53Z	Epic 1	epic_ci_check	branch=OCR-epic1 ci=unavailable reason=no_push_trigger without_ci=local_green
+2026-12-03T14:20:53Z	Story 1.5	committed	sha=f3a3121 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none
+2026-12-03T14:24:42Z	Story 1.5	ci_resolved	story=1.5 sha=f3a3121 runs=47125637520 failed=none via=ci-check/epic1-amd64 result=success resolved_at=post_commit_lead_step workflow=amd64-install.yml runs_used=1
+2026-12-03T14:24:42Z	Story 1.5	story_cycle	plan_to_commit_min=60 implement_passes=1 reviews=1 rework=0 first_ci=success models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
