@@ -1,0 +1,42 @@
+# The platform: facts for OcuRush
+
+Written 2026-12-03 by the Contest Planner, from tests on the contest image and from the public bug tracker. Each fact is a starting point: confirm it on your slot before you build on it. `spike-findings.md` beside this file has what the spike measured.
+
+- The product's documentation: https://docs.intersystems.com/supplychain20261/csp/docbook/ (the data API is under `framework-api/scdata.html`; its base path on an instance is `/api/SC/scdata/v1`).
+- The public bug tracker: https://github.com/intersystems-community/sco-bug-reports (11 reports as of December 2).
+- The reference source and how to search it: `CLAUDE.md`.
+
+## The instance
+
+- IRIS 2026.1 (Build 234U). The product lives in namespace `SC`; its production `SC.Core.BP.SCDefaultProduction` starts by itself.
+- One instance uses about 1.6 GB idle and about 2.3 GB under load. The image is 6.5 GB.
+- Community Edition license: 8 users at once. How many units a browser session or an API call holds has to be measured.
+- A fresh instance answers 401 to every REST call until the shipped accounts' forced password change is cleared (tracker issue 2). On a dev slot this is already done for `_SYSTEM`.
+- Embedded Python (3.12) is on the image.
+- IRIS BI dashboards need IRIS BI turned on for the product's web application `/csp/sc`.
+
+## Issues and KPIs (the part a game's events would stand on)
+
+- A KPI marked as issue-raising makes the product create one issue per matching record. The product's own task does this once a minute.
+- **One issue per KPI and record, once.** A condition that comes back on the same record does not raise a new issue, and once a KPI issue for a record is closed the KPI never raises one for that record again (tracker issue 9). An event that should happen again needs a new record. A "new game" needs a real reset: issues, analyses, waiting processes and workflow tasks all have to go, or the instance's data folder is restored from a saved copy.
+- The issue analysis process is slow by default: the production polls every 30 seconds and takes one analysis per poll, and status is stamped once a minute (four analyses took 139 seconds). With the poll interval at 1 second and the product's task called on demand, one analysis completed in 1.6 seconds.
+- A KPI on shipments or inventory rows raises one issue per row, which is dozens to hundreds. For a handful of events, one product-native way is a custom data object with one record per event, a cube over it and an issue-raising KPI.
+- Known defects to step around: a percentage KPI returns HTTP 500 when its denominator is zero (issue 4); the KPI listings call returns 500 for a KPI whose base object is a custom object (issue 7); closing an issue leaves its close time empty (issue 8); data API searches with ISO date-times never match and date ranges compare as text (issue 5); a Boolean custom attribute reads back in two forms (issue 10); the analysis process and `closeissue` have timing quirks (issues 6 and 11).
+- Custom objects are created through the data model API. There is no delete for a custom object.
+- The product's scenario analysis ("what if") works and returned correct numbers in a test, but needs five kinds of artifact per template.
+
+## The data
+
+- Load it yourself: the Workbench's load route drops 54 columns and refuses 3 files (issue 3), and the bill-of-materials loader reports success even when every row is rejected. Check row counts after loading.
+- The CSV headers do not match the product's column names; they need mapping.
+- 120 inventory lots hold 122,783 units across 16 parts. On December 11: 8 lots (5,091 units) are expired; 54 lots (64,569 units, 52.6%) are not expired but expire within 21 days.
+- Six suppliers, with on-time shares from about 60% to 97%.
+- Two supply stories are planted in the data: parts that run short against the forecast in mid and late December, and about $416,000 on order for parts already covered.
+- **Humidity has no data behind it:** the data has only the warehouse's coordinates and the product categories. Readings must come from a weather source.
+- 380 sales shipment lines have quantity 0.
+
+## Leads not yet verified on our own instance
+
+- A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.
+- `GROUP BY` on a string column returns the upper-case collated value unless `%EXACT` is used.
+- `iris.sql.exec` with a Python `None` among the bound values does not send NULL.
