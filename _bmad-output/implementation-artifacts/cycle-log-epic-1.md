@@ -202,3 +202,4 @@
 2026-12-03T20:48:12Z	Epic 1	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md findings=25 action_items=11 inbox=U-12
 2026-12-03T20:51:40Z	Epic 1	ci_green_verified	runs=47196912054 head=36a9253 result=none via=36a9253_ci-check/epic1-amd64 local_green=unit_106_of_106,install_retro1_pass without_ci=local_green
 2026-12-03T20:51:41Z	Epic 1	epic_merge_started	head=3901eb1 feature=feature/OCR_OcuRush_Build
+2026-12-03T20:51:58Z	Epic 1	epic_merged_to_feature	repos=. feature_sha=2a891ba merge_sha=2a891ba submodules= by=unattended_when_green
