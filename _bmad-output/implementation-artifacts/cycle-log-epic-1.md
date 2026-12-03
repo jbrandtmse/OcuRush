@@ -69,3 +69,4 @@
 2026-12-03T11:44:28Z	Story 1.3	ruling	question=design_paradigm_Product_to_Store_call_log choice=add_arrow_call_log_only rejected=caller_writes_log,table_in_Product why=narrowest_change_meeting_the_AC category=veto reversal=remove_arrow_and_move_the_write policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 inbox=U-3
 2026-12-03T11:44:28Z	Story 1.3	unattended_stop	unit=Story_1.3 reason=AD-1_amendment_is_re-architecture_U7c inbox=U-2
 2026-12-03T11:44:28Z	Story 1.3	story_parked	story=1-3-the-product-gateway-and-the-service-user stage=plan code=none inbox=U-2 kind=stopped
+2026-12-03T11:44:40Z	Story 1.4	stage_spawned	stage=plan spawn_at=2026-12-03T11:44:40Z model=opus effort=high agent_name=1-4-ocurush-s-product-objects-and-a-health-page-plan-1 cycle_iteration=1
