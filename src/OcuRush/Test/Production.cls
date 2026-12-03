@@ -1,6 +1,7 @@
 /// Tests of OcuRush's production configuration on an installed instance: the items and settings of
 /// <class>OcuRush.Install.ProductionItems</class>, the correction of a drifted setting, a second run
-/// and a production restart. Every product call goes through <class>OcuRush.Product.Gateway</class>.
+/// and a production restart. The drift is made in the saved configuration only, so no running host
+/// is restarted. Every product call goes through <class>OcuRush.Product.Gateway</class>.
 /// After each test the listed configuration is put back.
 Class OcuRush.Test.Production Extends OcuRush.Test.ScratchCase
 {
@@ -90,11 +91,17 @@ Method TestListedItemsPresent()
     Do ..CheckListedConfiguration("installed")
 }
 
+/// The interval is drifted in the saved configuration only, so the running host is never restarted
+/// and no job is asked to stop; the list puts the value back and the host keeps its job.
 Method TestDriftedSettingIsCorrected()
 {
-    Set tDrift = {"items": [], "shipped": [{"item": "Queue Issue Analysis", "target": "Adapter", "name": "CallInterval", "value": "30"}]}
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).EnsureProductionItems(tDrift, .tDriftChanges), "the drift is applied")
-    Do $$$AssertEquals(tDriftChanges.%Size(), 1, "the drift is reported as one change")
+    For i = 1:1:30 {
+        If ##class(OcuRush.Product.Gateway).HostJobs("Queue Issue Analysis") '= "" Quit
+        Hang 1
+    }
+    Set tJobs = ##class(OcuRush.Product.Gateway).HostJobs("Queue Issue Analysis")
+    Do $$$AssertTrue(tJobs '= "", "the host has a job")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).DriftQueueAnalysisInterval(), "the drift is saved")
     Set tItems = ##class(OcuRush.Product.Gateway).ProductionItems()
     Do $$$AssertEquals(..SettingValue(..FindEntry(tItems, "Queue Issue Analysis"), "Adapter", "CallInterval"), "30", "the interval drifted to 30")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges), "the list is applied")
@@ -102,6 +109,7 @@ Method TestDriftedSettingIsCorrected()
     Do $$$AssertEquals(tChanges.%Get(0), "Queue Issue Analysis Adapter CallInterval 30 -> 1", "the change names the item, the setting and both values")
     Set tItems = ##class(OcuRush.Product.Gateway).ProductionItems()
     Do $$$AssertEquals(..SettingValue(..FindEntry(tItems, "Queue Issue Analysis"), "Adapter", "CallInterval"), "1", "the interval is back at 1")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).HostJobs("Queue Issue Analysis"), tJobs, "no job was restarted")
 }
 
 Method TestSecondRunChangesNothing()

@@ -2,9 +2,10 @@
 title: 'Story 1.7: Epic 1 gap-fill'
 type: 'bugfix'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '9b946a86cd3514bb51c5d8203d8060528fc7e545'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
 warnings: [multiple-goals, oversized]
@@ -68,6 +69,11 @@ deferred: []
 - `src/OcuRush/Test/CubeBuild.cls` -- new, extends `ScratchCase`, on `SalesShipmentCube`. `OnBeforeAllTests`: the kit must be loaded. `OnBeforeOneTest` saves `ProductCubesBuilt`; `OnAfterOneTest` stops the double, rebuilds the product cubes if `LatestCubeBuild` is not OK, restores the flag. Tests: `TestALockedCubeIsBuiltOnRetry` (`Start(cube,1,60)`, `BuildProductCubes(5,1,.n)` OK, n >= 2, latest row OK, size = `KitTableCounts` of `SC_Data.SalesShipment`); `TestALockThatNeverClearsFailsNamingTheCube` (`Start(cube,0,120)`, `BuildProductCubes(2,0,.n)` not OK, n = 2, text has `SALESSHIPMENTCUBE` and "locked on all 2 attempts", no `ERROR #`); `TestInstallStopsWhileACubeStaysLocked` (`Start(cube,0,120)`, flag 0, `CallText` of `Installer.StepLoadKit` with the stored root and profile: not OK, text has the cube and "not built", output lacks "Kit: product cubes built", flag still 0).
 - `src/OcuRush/Test/Production.cls` -- `TestDriftedSettingIsCorrected`: read `HostJobs("Queue Issue Analysis")` (not empty), `DriftQueueAnalysisInterval()` OK, saved value 30, `EnsureProductionItems(List)` OK with exactly one change `Queue Issue Analysis Adapter CallInterval 30 -> 1`, saved value 1, `HostJobs` equal to before ("no job was restarted"). Update the class doc if it describes the old drift.
 - `_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md` (Rule 20) -- Conventions "Product defects": replace "retry a cube build that fails on its lock" with "retry a cube build that fails on its lock; the product's rebuild-all task reports success when a cube's build lost its lock, so check each cube's latest build row"; refresh `updated:`; `memlog.py append --type decision --text "Conventions: the product's cube rebuild hides a lost lock; check each cube's build row (DW-34, AD-1 (c))"`; `lint_spine.py` must say `"ok": true`.
+- Review patches (pass 1; matrix rows 4 and 5 and AC 1 need these tests):
+  - `src/OcuRush/Test/CubeBuild.cls` and a new double class `src/OcuRush/Test/CubeTaskDouble.cls` (plus, if needed, a gateway subclass in `src/OcuRush/Test/` that overrides `CUBETASK` with the double; the double has no tests of its own, like `KitDouble`) -- `TestANonLockFailureIsReturnedAtOnce` (matrix row 4): `RebuildAllCubes` on the subclass, with a task double whose `OnTask` writes one failed `build` row with an error code other than 20005 for a cube key of its own; expect not OK, the product's text kept, no `ERROR #` doubling, and, through `RetryOnLock` on the same subclass, `attempts` = 1. `TestATaskThatBuildsNothingFails` (row 5): a task double whose `OnTask` writes no row; expect not OK with the text "built no cube". Each test removes any log row its double wrote and leaves the real cubes' latest rows untouched; each is self-contained and passes in either order.
+  - `src/OcuRush/Test/CubeBuild.cls` -- `TestInstallSucceedsWhenALockClears` (AC 1, first half, through the installer's own defaults): `SynchDouble.Start(cube,1,60)`, `ProductCubesBuilt` 0, `CallText` of `Installer.StepLoadKit` as in the existing install test: OK, output has "Kit: product cubes built", `ProductCubesBuilt` is 1, `LatestCubeBuild(cube).ok`.
+  - `src/OcuRush/Product/Gateway.cls` `HostJobs` -- list only rows whose `State` column is `Alive` (the query also lists dead jobs with their old numbers, and `TestDriftedSettingIsCorrected`'s wait and its "no job was restarted" comparison must read live jobs only); doc comment says so.
+  - For each new test add its `mutation:` line to `## Verification` (name the mutation, apply it, observe red, revert, tree byte-identical): rows 4 and 5 (classify every failure as a lock failure; drop the "built no cube" return), AC 1 (default `maxAttempts` 1), `HostJobs` (drop the `Alive` filter, where a dead row is staged by the test only if it can be staged without touching the production's state; otherwise record why it cannot).
 
 **Acceptance Criteria:**
 - Given a fresh install whose cube rebuild loses a cube's lock to another process, when the lock clears within the retries, then the install finishes with every cube's latest build row OK; when it never clears, then the install stops with a plain message naming the cube and never prints "Install: done" (DW-34; matrix rows 1-3).
@@ -76,7 +82,47 @@ deferred: []
 
 ## Spec Change Log
 
+- Implementation, small decisions within the intent: `LatestCubeBuild` also returns `codes` (the row's error numbers), because the product's in-progress build row is itself an error status ("Build In Progress"), so `SynchDouble` releases on error number 20005 rather than on "not OK". `TestDriftedSettingIsCorrected` first waits up to 30 s for `HostJobs` to list a job (a signal read from the product, not a guess), because the test before it in a repeated run restarts the production. The give-up message is not given a closing period, so it reads as the spec words it.
+- Review patch pass 1: the task double is swapped in by `OcuRush.Test.GatewayDouble` (a Test-side subclass of the gateway that overrides `CUBETASK`; no production change beyond `HostJobs`). In its "mixed" mode `OcuRush.Test.CubeTaskDouble` writes two failed build rows for a cube key of its own (`OCURUSHDOUBLECUBE`), one that lost its lock (20005) and one that did not, because with a lone non-lock row "classify every failure as a lock failure" returns the same status and cannot turn the test red; mixed, a wrong classification makes `RetryOnLock` retry. Its "none" mode writes no row. The double is the one test-side writer of the cube event log and deletes its rows in `Reset`, called from `CubeBuild.OnAfterOneTest`. `HostJobs` lists only `Alive` rows.
+
 ## Review Triage Log
+
+### 2026-12-03 — Review pass
+- verdicts: 32 findings — high 0, medium 2, low 27, false 3, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind: `RebuildAllCubes` could count a build row from another process or one still running — the task is synchronous so none of its own rows is in progress, the product's synch writes `synch` rows (filtered out by `CubeEvent = 'build'`), and a second concurrent installer is not a supported case; a guard adds branches for a case not shown reachable.
+  - `[medium]` `[patch]` Blind + Verification-gap: matrix rows 4 (non-lock failure) and 5 (task built nothing) have no test — added `TestANonLockFailureIsReturnedAtOnce` and `TestATaskThatBuildsNothingFails` over `CubeTaskDouble` and `GatewayDouble`; mutations recorded.
+  - `[false]` `[reject]` Blind: `TestDriftedSettingIsCorrected` passes with no job — `AssertTrue(tJobs '= "")` records a failure when the wait ends with none, so the test goes red.
+  - `[low]` `[reject]` Blind: restart check reads `HostJobs` right after `EnsureProductionItems` — the drift is in the saved configuration only, so no restart is asked for; measured 8 ms, jobs unchanged; 10 of 10 runs pass.
+  - `[low]` `[reject]` Blind: `SynchDouble` stale "held" state, `Start` not checking an earlier holder, no Try/Catch in `Hold` — a holder dies only on an unexpected error in a test double; `Stop` reports it with a clear message; no everyday path.
+  - `[low]` `[reject]` Blind: `maxAttempts` below 1, and the retry cost is undocumented — the only caller passes 5 or a test's own value; a guard adds a branch for no reachable call. The retry cost is in the spec's AD-17 note.
+  - `[low]` `[reject]` Blind: the spine "Product defects" row is long and mixes styles — cosmetic, and the spec task states the wording.
+  - `[low]` `[reject]` Edge: an in-progress row with empty `EventStatus` makes a blank status — same non-reachable concurrency as the first Blind row.
+  - `[low]` `[reject]` Edge: a fetch error mid-loop could give a partial read — theoretical, a failed SQL fetch on a local table; the added guard is a new branch.
+  - `[low]` `[reject]` Edge: a failed `MAX(ID)` query returns 0 — theoretical (the same table was readable a statement earlier).
+  - `[low]` `[reject]` Edge: a row with 20005 plus another code counts as a lock failure — the spec's rule is "codes include 20005 retries", the same as `RetryOnLock`; by design.
+  - `[low]` `[reject]` Edge: `maxAttempts` below 1 — same as the Blind row.
+  - `[low]` `[reject]` Edge: the give-up text names only the first lock failure — the spec says the last attempt's text via the first error text; it names a locked cube, which is the AC.
+  - `[low]` `[reject]` Edge: `SynchDouble` orphan holder when `Start` times out — narrow window, test-only, and the holder's own `seconds` bounds it.
+  - `[low]` `[reject]` Edge: `Stop` with a stale state — same as the Blind `SynchDouble` row.
+  - `[low]` `[reject]` Edge: a concurrent `UpdateProduction` during the drift — theoretical; the unit stack runs one test at a time.
+  - `[low]` `[reject]` Edge: `Ens.Job:Enumerate` execute failure reads as no jobs — the first assertion (`the host has a job`) fails, so a failure is not hidden.
+  - `[low]` `[reject]` Edge claim: each cube's row is not checked, so a cube the task skips passes — decided in-stage in Design Notes (status of the rows the task wrote covers the measured failure; `ci/install-test.sh` keeps its size check); by design.
+  - `[low]` `[reject]` Edge claim: `Hold` releases only on 20005 — decided in the Spec Change Log; releasing on "not OK" would let go on the in-progress row; by design.
+  - `[low]` `[reject]` Edge claim: mixed-code classification — same as the mixed-code row above.
+  - `[medium]` `[patch]` Verification-gap: nothing runs the install step with a lock that clears and the installer's own defaults, so AC 1's first half has no install-level pin — added `TestInstallSucceedsWhenALockClears`; mutation (default `maxAttempts` 1) turns it red.
+  - `[low]` `[patch]` Verification-gap: `HostJobs` lists dead jobs (`State` Dead, old numbers), so the wait and the unchanged-job comparison could read a dead row — `HostJobs` now lists only `Alive` rows. No red test can stage a dead row without writing the product's job table; the reason is recorded under `## Verification`.
+  - `[low]` `[reject]` Verification-gap other: the lock holder is time-bound (120 s) while the install test needs about 28 s — a 4x margin, measured by the 10-run and gate passes.
+  - `[low]` `[reject]` Verification-gap other: a slow holder start could leak the lock — same as the `SynchDouble` orphan row.
+  - `[false]` `[reject]` Verification-gap other: no recorded run results — `## Auto Run Result` is written at finalize; the gate and repeat results are recorded there.
+  - `[low]` `[reject]` Intent audit: the lock holder is a double, not the product's own synch — the product's synch cannot be staged on demand; the double takes the same lock the product's code takes (`^DeepSee.Build(<KEY>,"SYNC")`), measured at planning.
+  - `[low]` `[reject]` Intent audit: the install test calls `StepLoadKit`, not `Run` — decided in-stage in Design Notes; `Run` reloads and compiles every class.
+  - `[false]` `[reject]` Intent audit: `EnsureProductionItems` still calls `UpdateProduction` — it does so only when a running host's setting differs, and with a saved-only drift the running value matches, so no job stops (measured, 10 of 10).
+  - `[low]` `[reject]` Intent audit: "job listed" as the ready signal is not a start-up signal — with the `Alive` filter it is a written signal from the product's job table; no sleep guess.
+  - `[low]` `[reject]` Intent audit: the spine row is an edit the intent did not ask for — it is the spec's own Rule 20 task.
+  - `[low]` `[reject]` Intent audit: the 10-run repeat and "install up at least 5 minutes" are not in the diff — they are verification commands, run and recorded below.
+  - `[low]` `[reject]` Intent audit: `TestRestartKeepsConfig` still restarts the production — it is unchanged by design and is not the flaky test.
+
 
 ## Design Notes
 
@@ -102,19 +148,44 @@ deferred: []
 
 **Commands:**
 - `bash ci/stack.sh up 1-7 dev` (loop, `timeout: 600000`) -- a stack of the current tree; after a code change, `bash ci/stack.sh down ocr-1-7-dev` then up again.
-- One class per call (loop, `timeout: 600000`), for each of `OcuRush.Test.CubeBuild`, `OcuRush.Test.Kit`, `OcuRush.Test.Production`: `printf '%s\n' 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"' 'Do ##class(%UnitTest.Manager).RunTest("Test:<class>","/noload/nodelete/run")' 'Halt' | docker compose -f docker-compose.yml -p ocr-1-7-dev exec -T iris iris session IRIS -U SC 2>&1 | grep -E '^ {4,6}(OcuRush|Test)[A-Za-z0-9.]+ (passed|failed)$'` -- expected: every line `passed` (CubeBuild 3 tests).
+- One class per call (loop, `timeout: 600000`), for each of `OcuRush.Test.CubeBuild`, `OcuRush.Test.Kit`, `OcuRush.Test.Production`: `printf '%s\n' 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"' 'Do ##class(%UnitTest.Manager).RunTest("Test:<class>","/noload/nodelete/run")' 'Halt' | docker compose -f docker-compose.yml -p ocr-1-7-dev exec -T iris iris session IRIS -U SC 2>&1 | grep -E '^ {4,6}(OcuRush|Test)[A-Za-z0-9.]+ (passed|failed)$'` -- expected: every line `passed` (CubeBuild 6 tests).
 - DW-31 repeat (loop, two calls of 5 sequential runs each, `timeout: 600000`): the Production command above in `for i in 1 2 3 4 5`, on `ocr-1-7-dev` up at least 5 minutes (record `docker inspect -f '{{.State.StartedAt}}' ocr-1-7-dev-iris-1`) -- expected: 10 of 10 `OcuRush.Test.Production passed`. Baseline before the change: 2 of 5 failed.
 - `bash ci/stack.sh down ocr-1-7-dev` before the gate.
 - `OCR_STORY_KEY=1-7 bash ci/gate.sh shell`, then `... unit`, then `... install` (once, each its own call, `timeout: 600000`) -- each `PASS`; unit total = declared.
 - `uv run --no-cache .claude/skills/bmad-architecture/scripts/lint_spine.py --workspace _bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03` (once) -- `"ok": true`.
 - Planned mutations (Rule 19; record each as `mutation:`): AC 1 -- `RebuildAllCubes` returns `OnTask`'s status without reading the rows → `TestALockedCubeIsBuiltOnRetry` and `TestInstallStopsWhileACubeStaysLocked` red; the give-up text without the last attempt's text → `TestALockThatNeverClearsFailsNamingTheCube` red. AC 2 -- `DriftQueueAnalysisInterval` calls `UpdateProduction(30)` after `%Save` → `TestDriftedSettingIsCorrected` red on the unchanged-job assertion.
+- mutation: `RebuildAllCubes` returns `OnTask`'s status without reading the rows -> `TestALockedCubeIsBuiltOnRetry` (attempts 1, latest row not OK) and `TestInstallStopsWhileACubeStaysLocked` (step returns OK) red, and `TestALockThatNeverClearsFailsNamingTheCube` red too; reverted, the tree is byte-identical (ran on `ocr-1-7-dev`, 2026-12-03).
+- mutation: the give-up text without "; the last attempt said: ..." -> `TestALockThatNeverClearsFailsNamingTheCube` and `TestInstallStopsWhileACubeStaysLocked` red on the cube-name assertion; reverted.
+- mutation: `DriftQueueAnalysisInterval` calls `UpdateProduction(30)` after `%Save` -> `TestDriftedSettingIsCorrected` red on "no job was restarted"; reverted.
+- mutation: `RebuildAllCubes` treats every failed row as a lock failure (`If 1 {` for the lock-code test) -> `TestANonLockFailureIsReturnedAtOnce` red (the text is the lock text and `attempts` is 5, not 1); reverted, the gateway file is byte-identical (checked by `shasum`; ran on `ocr-1-7-dev`, 2026-12-03).
+- mutation: `RebuildAllCubes` without the "built no cube" return -> `TestATaskThatBuildsNothingFails` red (status OK); reverted, byte-identical.
+- mutation: `BuildProductCubes` default `maxAttempts` 1 instead of 5 -> `TestInstallSucceedsWhenALockClears` red (step error "locked on all 1 attempts", cubes not recorded as built, cube's latest row not OK); the other five `CubeBuild` tests stayed green because they pass their attempts; reverted, byte-identical.
+- mutation: `HostJobs` without the `Alive` filter -> `OcuRush.Test.Production` stayed green, so there is no test for it, by design. A dead row cannot be staged without touching the production: `Ens.Job:Enumerate` lists a dead job only from a `Z` subscript of the product's own job table (`^IRIS.Temp.EnsJobStatus`), which only a crashed job leaves (a measured production restart leaves none), so a test would have to write that table, outside the gateway, or kill a job of the running production. The filter is read from the query's `State` column as documented in `Ens.Job`'s `EnumerateFetch`.
 
-**Shared surfaces:** the unit suite's declared `Test*` count (+3, counted by `ci/unit-test.sh`); the gateway's method list; `ProductCubesBuilt` in `^OcuRush.Config` (restored); the unit stack's cube event log and cube contents (rebuilt after a test); the saved `Queue Issue Analysis` `CallInterval` (restored by `OnAfterOneTest`); `^OcuRush.Test.SynchDouble` (killed after each test); the spine's Conventions table. Every test added or changed passes on a fresh environment, in either order.
+**Shared surfaces:** the unit suite's declared `Test*` count (+6, counted by `ci/unit-test.sh`); the gateway's method list; `ProductCubesBuilt` in `^OcuRush.Config` (restored); the unit stack's cube event log and cube contents (rebuilt after a test); the saved `Queue Issue Analysis` `CallInterval` (restored by `OnAfterOneTest`); `^OcuRush.Test.SynchDouble` (killed after each test); the spine's Conventions table. Every test added or changed passes on a fresh environment, in either order.
 
 **Manual checks:**
 - Before the stage ends, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-1-7-*`.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary:** DW-34: `BuildProductCubes` now retries `RebuildAllCubes`, which runs the product's cube task and reads the new `build` rows of the cube event log, so a lost cube lock (error 20005) is retried and any other failure or a task that wrote no row is returned; `RetryOnLock`'s give-up text ends with the last attempt's text, naming the cube. DW-31: `TestDriftedSettingIsCorrected` drifts `CallInterval` in the saved configuration only (`DriftQueueAnalysisInterval`), reads live job numbers with `HostJobs`, and pins that the host keeps its job. The spine's "Product defects" convention names the hidden lost lock.
+
+**Files changed:**
+- `src/OcuRush/Product/Gateway.cls` -- `BuildProductCubes` arguments, `RebuildAllCubes`, `LastCubeEventId`, `LatestCubeBuild`, `DriftQueueAnalysisInterval`, `HostJobs`, `RetryOnLock` message.
+- `src/OcuRush/Test/CubeBuild.cls` (new) -- six tests on `SalesShipmentCube` and a double task.
+- `src/OcuRush/Test/SynchDouble.cls` (new) -- stands in for the product's minute synch lock.
+- `src/OcuRush/Test/CubeTaskDouble.cls`, `src/OcuRush/Test/GatewayDouble.cls` (new) -- a cube task and a gateway subclass for matrix rows 4 and 5.
+- `src/OcuRush/Test/Production.cls` -- `TestDriftedSettingIsCorrected` restructured.
+- `_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md` -- Conventions "Product defects" row; memlog entry; lint `"ok": true`.
+
+**Review findings:** 32 findings; patches applied 3 (two medium: the row 4 and 5 tests, the install-level success test; one low: `HostJobs` live jobs only); deferred 0; rejected 29, each with its reason in the Review Triage Log.
+
+**Follow-up review recommended:** true. Two medium patches landed, and one patch has no red test: the `HostJobs` `Alive` filter, because a dead job row cannot be staged without writing the product's job table. The new double-based tests (rows 4 and 5) are pinned by recorded mutations.
+
+**Verification performed (after the last patch):** `OCR_STORY_KEY=1-7 bash ci/gate.sh shell` PASS (33 checks); `unit` PASS (52 passed, 52 declared); `install` PASS (32 s); `lint_spine.py` `"ok": true`; `OcuRush.Test.CubeBuild` 6 of 6 passed (twice, and once in each order with `Production`), `OcuRush.Test.Kit` passed; the DW-31 repeat: `OcuRush.Test.Production` 10 of 10 passed, one run per call, 15:19:02Z to 15:19:33Z on `ocr-1-7-dev`, which started at 2026-12-03T15:13:56Z (5 minutes or more); the earlier implement pass also passed 10 of 10 on a different stack. Mutations recorded in `## Verification`. Every `ocr-1-7-*` container, volume, network and image is removed.
+
+**Residual risks:** `TestInstallStopsWhileACubeStaysLocked` takes about 28 s (five real attempts). `SynchDouble` waits up to 8 s for its lock, so the product's own minute synch holding that cube at that moment could fail a test's start with a clear error. The DW-31 pass bar rests on 10 runs on one stack.

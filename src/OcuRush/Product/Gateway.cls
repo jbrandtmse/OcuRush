@@ -83,22 +83,86 @@ ClassMethod KitTableCounts(tables As %DynamicArray, Output counts) As %Status
 }
 
 /// Exception (c), the dataset load's cube rebuild: runs the product's own rebuild of every
-/// product cube (<parameter>CUBETASK</parameter>, its OnTask method), retrying when another process
-/// holds a cube lock (see <method>RetryOnLock</method>: 5 attempts, 2 seconds apart).
-ClassMethod BuildProductCubes() As %Status
+/// product cube (see <method>RebuildAllCubes</method>), retrying when another process holds a cube
+/// lock (see <method>RetryOnLock</method>): up to <var>maxAttempts</var> attempts, <var>pauseSeconds</var>
+/// apart. <var>attempts</var> returns how many were made. The defaults are what the installer uses.
+/// Nothing is written to the current device.
+ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Integer = 2, Output attempts As %Integer) As %Status
 {
     Set tCapture = ..CaptureStart()
-    Set tSC = ..RetryOnLock(..#CUBETASK, "OnTask", 5, 2)
+    Set tSC = ..RetryOnLock($CLASSNAME(), "RebuildAllCubes", maxAttempts, pauseSeconds, .attempts)
     Do ..CaptureStop(tCapture)
     Return tSC
+}
+
+/// Exception (c), the dataset load's cube rebuild: runs the product's cube task
+/// (<parameter>CUBETASK</parameter>, its OnTask method) once and then reads the cube event log. The task
+/// reports success when one cube's build lost its lock to another process, so every <b>build</b> row
+/// it wrote is checked. Returns the task's own error if it has one; an error saying the task built no
+/// cube when it wrote no build row; the failures of any build row whose error is not the lock error
+/// <parameter>LOCKERROR</parameter>, at once; otherwise the lock failures combined, so that
+/// <method>RetryOnLock</method> retries; otherwise OK.
+Method RebuildAllCubes() As %Status
+{
+    Set tLast = ..LastCubeEventId()
+    Set tTask = $ClassMethod(..#CUBETASK, "%New")
+    Set tSC = $Method(tTask, "OnTask")
+    If $$$ISERR(tSC) Return tSC
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND CubeEvent = 'build' ORDER BY ID", tLast)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "Reading the cube event log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    Set tRows = 0, tLocked = $$$OK, tOther = $$$OK
+    While tRS.%Next() {
+        Set tRows = tRows + 1
+        Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%OpenId(tRS.%GetData(1))
+        If '$IsObject(tEvent) Continue
+        Set tStatus = tEvent.EventStatus
+        If $$$ISOK(tStatus) Continue
+        If ("," _ $System.Status.GetErrorCodes(tStatus) _ ",") [ ("," _ ..#LOCKERROR _ ",") {
+            Set tLocked = $$$ADDSC(tLocked, tStatus)
+        } Else {
+            Set tOther = $$$ADDSC(tOther, tStatus)
+        }
+    }
+    If tRows = 0 Return $$$ERROR($$$GeneralError, "The product's cube task built no cube: it wrote no build row to the cube event log.")
+    If $$$ISERR(tOther) Return tOther
+    Return tLocked
+}
+
+/// Exception (c), a read of the cube event log: the highest event ID, 0 when the log is empty.
+ClassMethod LastCubeEventId() As %Integer [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM %DeepSee_CubeManager.CubeEvent")
+    If (tRS.%SQLCODE < 0) || 'tRS.%Next() Return 0
+    Return +tRS.%GetData(1)
+}
+
+/// Exception (c), a read of the cube event log: the latest <b>build</b> row of the cube <var>cube</var>
+/// (the name in any case) as a dynamic object with <b>found</b> (false when there is none, and then
+/// nothing else), <b>id</b>, <b>size</b> (the cube's fact count, "" when the build did not finish),
+/// <b>ok</b> (true when the row's status is OK), <b>codes</b> (the row's error numbers, comma
+/// separated, "" when OK) and <b>message</b> (the row's status text without the error prefix, "" when OK).
+/// A build that is under way reads as not OK.
+ClassMethod LatestCubeBuild(cube As %String) As %DynamicObject
+{
+    Set tResult = {"found": false}
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM %DeepSee_CubeManager.CubeEvent WHERE CubeKey = ? AND CubeEvent = 'build' ORDER BY ID DESC", $ZConvert(cube, "U"))
+    If (tRS.%SQLCODE < 0) || 'tRS.%Next() Return tResult
+    Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%OpenId(tRS.%GetData(1))
+    If '$IsObject(tEvent) Return tResult
+    Set tStatus = tEvent.EventStatus
+    Set tOK = $$$ISOK(tStatus)
+    Set tResult = {"found": true, "id": (+tEvent.%Id()), "size": (tEvent.CubeSize), "ok": (tOK), "codes": ($Select(tOK: "", 1: $System.Status.GetErrorCodes(tStatus))), "message": ($Select(tOK: "", 1: $System.Status.GetOneStatusText(tStatus)))}
+    Return tResult
 }
 
 /// Creates an instance of <var>class</var> and calls its <var>method</var> (no arguments, returning
 /// a status), up to <var>maxAttempts</var> times. A status whose error numbers include the lock
 /// error 20005 is retried after <var>pauseSeconds</var>; any other status or error is returned at
 /// once. <var>attempts</var> returns how many calls were made. When every attempt hit the lock the
-/// status says so in plain words. The product call this makes falls under its caller's exception:
-/// (c) when <method>BuildProductCubes</method> calls it.
+/// status says so in plain words and ends with the last attempt's own text. The product call this
+/// makes falls under its caller's exception: (c) when <method>BuildProductCubes</method> calls it.
 ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Integer, Output attempts As %Integer) As %Status
 {
     Set attempts = 0
@@ -115,7 +179,7 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
         If ("," _ $System.Status.GetErrorCodes(tSC) _ ",") '[ ("," _ ..#LOCKERROR _ ",") Return tSC
         If attempts < maxAttempts Hang pauseSeconds
     }
-    Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart.")
+    Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart; the last attempt said: " _ $System.Status.GetOneStatusText(tSC))
 }
 
 /// Exception (h), production configuration: makes the production hold what <var>list</var> says
@@ -461,6 +525,49 @@ ClassMethod DriftProductBI() As %Status
 {
     Set tProps("DeepSeeEnabled") = 0
     Return ..ModifyInSys("application", ..#BIAPP, .tProps)
+}
+
+/// Exception (h), production configuration, <b>test support</b>: sets the shipped value 30 on the
+/// <b>CallInterval</b> setting of the Adapter of the item <b>Queue Issue Analysis</b> in the saved
+/// configuration and saves it, without updating the production, so a running host keeps its job and a
+/// test can show <method>EnsureProductionItems</method> repairs the drift. Never part of an install.
+ClassMethod DriftQueueAnalysisInterval() As %Status
+{
+    Set tSC = $$$OK
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tProd = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION, , .tSC)
+        $$$ThrowOnError(tSC)
+        If '$IsObject(tProd) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " was not found."))
+        Set tItem = ..FindItem(tProd, "Queue Issue Analysis")
+        If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named 'Queue Issue Analysis'."))
+        Do ..SetItemSetting(tItem, "Adapter", "CallInterval", 30)
+        $$$ThrowOnError(tProd.%Save())
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
+/// Exception (h), a read of the running production: the job numbers that <b>Ens.Job:Enumerate</b>
+/// lists for the item <var>name</var> and marks <b>Alive</b> (the query also lists dead jobs, with their
+/// old numbers, and jobs still starting, which have none), sorted as numbers and joined with commas; ""
+/// when it lists none.
+ClassMethod HostJobs(name As %String) As %String
+{
+    Set tRS = ##class(%ResultSet).%New("Ens.Job:Enumerate")
+    Do tRS.Execute()
+    While tRS.Next() {
+        If (tRS.Get("ConfigName") = name) && (tRS.Get("State") = "Alive") && (tRS.Get("Job") '= "") Set tJobs(+tRS.Get("Job")) = ""
+    }
+    Set tText = "", tJob = ""
+    For {
+        Set tJob = $Order(tJobs(tJob))
+        Quit:tJob=""
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tJob
+    }
+    Return tText
 }
 
 /// Exception (i), security setup: applies the properties <var>props</var> to the web application
