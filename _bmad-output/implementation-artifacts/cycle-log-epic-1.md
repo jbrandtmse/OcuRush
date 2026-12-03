@@ -43,3 +43,5 @@
 2026-12-03T09:39:43Z	Story 1.1	committed	sha=fea210f submodules= ci=none runs=none amendments=none
 2026-12-03T09:39:48Z	Story 1.1	story_cycle	plan_to_commit_min=52 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-03T09:39:58Z	Epic 1	planning_input_imported	source=contest-planner_message owner_choice=style_A files=docs/art-direction.md,docs/art/tokens-input.css,docs/art/reference/ sha=10e2ec5 public_text_check=clean category=decide
+2026-12-03T09:40:51Z	Epic 1	epic_context_compiled	sha=234d92a reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-03T09:40:51Z	Story 1.2	stage_spawned	stage=plan spawn_at=2026-12-03T09:40:51Z model=opus effort=high agent_name=1-2-the-installer-loads-the-supplied-data-plan-1 cycle_iteration=1
