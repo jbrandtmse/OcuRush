@@ -1,0 +1,8 @@
+# Branch naming for /epic-cycle (Rule SC-1 and SC-2).
+# Feature branch: feature/OCR_OcuRush_Build, rooted at origin/main. Epic branches: OCR-epic{N}.
+feature_pattern: "feature/{TICKET}_{Description}"
+epic_pattern: "{TICKET}-epic{N}"
+ticket_format: "^(OCR|SPIKE|EXPLORE|REFACTOR)$"
+ticket_required: true
+description_format: "^[A-Za-z][A-Za-z0-9_-]{2,60}$"
+separator: "_"

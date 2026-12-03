@@ -1,0 +1,10 @@
+_bmad/scripts/*.sh text eol=lf
+_bmad-output/implementation-artifacts/deferred-work.md merge=union
+_bmad-output/planning-artifacts/architecture/**/.memlog.md merge=union
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff2 binary
+/.claude/** -text
