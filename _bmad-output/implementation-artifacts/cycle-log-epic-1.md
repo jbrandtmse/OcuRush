@@ -99,3 +99,4 @@
 2026-12-03T13:29:53Z	Epic 1	ledger_routed_planned	story=2-7-the-play-through-and-the-content-gate entries=1 excess=0 by=unattended
 2026-12-03T13:29:53Z	Story 1.5	story_created	spawn_at=2026-12-03T13:23:01Z model=opus path=_bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md build_status=ready-for-dev epic_context=reused warnings=oversized
 2026-12-03T13:29:53Z	Story 1.5	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-12,AD-13 decision_dependency=none sections_created=none owned_ledger=DW-27 addressed=1 declined=0 mutates_shared_runtime=false lead_post_commit_step=ci-check_push model=claude-opus-5-5
+2026-12-03T13:29:54Z	Story 1.5	stage_spawned	stage=implement spawn_at=2026-12-03T13:29:54Z model=sonnet effort=high agent_name=1-5-the-amd64-install-check-on-github-actions-implement-1 cycle_iteration=1 story_base=52a86c5
