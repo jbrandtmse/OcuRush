@@ -1,0 +1,318 @@
+---
+name: 'OcuRush'
+type: architecture-spine
+purpose: build-substrate
+altitude: feature
+paradigm: 'ports and adapters around a data-driven content interpreter'
+scope: 'The whole OcuRush entry: install, day engine on Supply Chain Orchestrator, season generator, content schema and tooling, the themed page, the dashboard, the IPM package and the single-seat online demo'
+status: draft
+created: '2026-12-03'
+updated: '2026-12-03'
+binds: [handoff-s2-owner, handoff-s3-tasks, handoff-s4-split, handoff-s5-q1-q7, handoff-s6-look, handoff-s7-build-order, handoff-s10-public-text]
+sources:
+  - docs/handoff/ocurush-bmad-handoff.md
+  - docs/handoff/contest-facts.md
+  - docs/handoff/platform-facts.md
+  - docs/handoff/spike-findings.md
+  - _bmad/custom/unattended.yaml
+companions: []
+---
+
+# Architecture Spine: OcuRush
+
+## Design Paradigm
+
+**Ports and adapters around a data-driven content interpreter.** The engine owns the game's rules and knows the product only through one gateway. A season (its generator design, scenes, choices, effects, text and game rules) is data that the engine interprets; content never contains code. The page is a pure renderer of server state.
+
+| Layer | Package / folder | Holds |
+| --- | --- | --- |
+| Content | `OcuRush.Content.*`, `content/` | Schema classes, the loader and its checks, the vocabularies, the art id list; the season folders |
+| Season | `OcuRush.Season.*` | The seeded generator: kit CSVs plus a loaded season design in, the season dataset in the kit's CSV format out |
+| Engine | `OcuRush.Engine.*` | Clock, day step, detectors, scene selection, composer, effect verbs, score, seat, reset, play-through, config, log |
+| Store | `OcuRush.Store.*` | The engine's own persistent state: game, day, scene, decision, issue cache, call log |
+| Product gateway | `OcuRush.Product.*` | Every call into Supply Chain Orchestrator (AD-1) |
+| Production | `OcuRush.Production.*` | Hosts in the product's production: `OcuRush Entry` (service, the only way in from outside the production), `OcuRush Scene` (analysis process), `OcuRush Workflow` (workflow operation), `OcuRush Choice` (operation that completes the workflow), `OcuRush Weather` (service) |
+| Api | `OcuRush.Api.*` | The page's REST dispatch and the public next-expiring-lot route (task 2) |
+| BI | `OcuRush.BI.*` | Our cubes over custom objects, the IRIS BI dashboard (task 4) |
+| Install | `OcuRush.Install.*` | The one installer, its profiles, the kit manifest |
+| Page | `web/` | Static HTML, CSS, JavaScript modules, theme tokens, art |
+| Tooling | `ci/`, `tests/`, `.github/workflows/` | Throwaway stacks, gate scripts, play-through runner, contract and browser tests, the one CI workflow |
+
+```mermaid
+flowchart LR
+  Page[web/ page] -->|HTTP JSON| Api
+  Api --> Engine
+  Engine -->|OcuRush Entry only| Production
+  Production --> Engine
+  Engine --> Content
+  Engine --> Season
+  Season --> Content
+  Engine --> Store
+  Engine --> Product[Product gateway]
+  Production --> Product
+  BI --> Product
+  Install -.->|may call every layer| Engine
+  Product -->|documented REST, listed in-process calls| SCO[(Supply Chain Orchestrator, namespace SC)]
+```
+
+Arrows are the only allowed dependencies. Install may call every layer. Content depends on nothing of ours. Nothing depends on Api, Page or Install.
+
+## Invariants & Rules
+
+### AD-1: One product gateway, documented REST first
+
+- **Binds:** every layer that touches the product; handoff question 1
+- **Prevents:** product calls scattered across classes, in-process calls where a documented call exists, and the in-process KPI call's stray terminal output landing in replies
+- **Rule:** Only `OcuRush.Product.*` calls the product, `Ens*` or `Security.*`. Product operations (custom objects, KPI definitions, raising KPI issues, starting an analysis, reading issues, reading KPI values, completing a workflow) go through the documented REST API (`/api/SC/...`) over loopback HTTP inside the container, as the service user of AD-13. The only in-process exceptions, each one gateway method whose doc comment names its letter: (a) on-demand cube synchronization and analysis-status stamping (`SC.Core.Tasks.SynchCube`, `SynchIssueCube`, `AnalyzeAllNewIssues`, `CheckIssueAnalysisStatus`), which have no REST call; (b) writing analysis content inside the scene process, which the product allows only there; (c) the dataset load (`SC.Core.Util.DataLoader`), since the Workbench route drops columns; (d) building our own cubes; (e) the day's world writes: SQL on the documented `SC_Data` tables, one typed method per write that declares its table and columns; (f) the scene process's `SC.Core.Util.IssueUtil.WorkflowActionStatus` call, the documented workflow pattern; (g) reset's deletion of the game's issues, analyses, options and workflow tasks (SQL) and of waiting scene processes (`Ens` APIs); (h) production configuration at install (`Ens.Config.*`, `Ens.Director`); (i) security setup at install (`Security.*` in `%SYS`). A unit test lists the gateway methods that call `SC.*`, `Ens*` or `Security.*` in-process and fails on any without a letter; another checks every (e) declaration against the reset registry (AD-5).
+
+### AD-2: Every scene is a product issue, raised by a product KPI
+
+- **Binds:** Engine (detectors, day step), Production; handoff sections 1 and 3
+- **Prevents:** a game that shows its own events while the product is a prop
+- **Rule:** An event exists only as a record the product can see: a `RushEvent` row (late supplier, expiring stock) or the day's `HumidityReading` rows (humidity). An issue-raising KPI per event kind raises the issue; the engine never creates an issue. The closed list of event kinds is `supplier`, `expiry`, `humidity`, one per contest problem; a new kind is an engine story. An advance has two phases. Phase 1, under the engine lock and in one transaction: the world writes, the event rows, the day's `Store.Scene` rows (AD-16), day status `raising`; commit. Phase 2, after the commit and outside the lock: cube sync, raise, analyze, through the gateway; day status `open`. Phase 2 is idempotent; the next mutating call reruns it while the day is still `raising`. The scene process (`OcuRush Scene`) looks its scene up by the issue's record uid, writes it into the issue's analysis and options, and waits on a task to `OcuRush Workflow`; it never chooses content and never takes the engine lock except to apply effects. After the decision it never opens the issue object before calling `WorkflowActionStatus`.
+
+### AD-3: A choice is accepted at once and confirmed behind it
+
+- **Binds:** Api, Engine, Production, Page; handoff question 2
+- **Prevents:** a five-second wait on every click, double decisions, a confirmation nobody observes, and a page stuck reading an issue the product holds
+- **Rule:** `POST /ocurush/api/scenes/<sceneId>/choice` checks the seat (AD-10) and the option, records a `Decision`, sends a request through `OcuRush Entry` to `OcuRush Choice`, and answers `202`. The same option posted again answers `202` with the existing decision; a different option answers `409`. A `Decision` has two status fields. `status` (the game's): `pending` → `applied`, or `pending` → `failed`; only the scene process sets `applied` (after the engine has applied the effects) or `failed`; a decision still `pending` 15 s after the click becomes `failed` and the page offers to choose again. `productStatus` (the product's): `awaiting` → `confirmed`, or `awaiting` → `actionError` → `repaired`; only `OcuRush Choice` and the engine's repair step set it. After `completeissueworkflow` returns, `OcuRush Choice` reads the issue through the gateway every 0.5 s until it is `closed` (`confirmed`) or in `workflow action error` (`actionError`), for at most 20 s, and records a timeout as `actionError`. No other code reads that issue from the product until `productStatus` is final; meanwhile reads use the issue cache. The next advance needs every live scene of the day `applied`; before phase 1 it repairs every `actionError` of earlier days (re-report the action status from another job) and never waits on `awaiting`. The page shows `productStatus` as a quiet indicator.
+
+### AD-4: A season is content; its world is generated; the number of days is content
+
+- **Binds:** Content, Season, Engine, Install; handoff question 3, build items 6 and 9
+- **Prevents:** season facts, day counts, dates or thresholds hard-coded in classes; a season whose data cannot be reproduced; two readers of a season's design
+- **Rule:** A season is a folder of content (AD-6): `season.json` holds the days (date, label), the generator's design (seed; the designed shortages, late trucks, lots crossing the 21-day line, the recorded weather sample per day) and the game rules (fees, rates, score constants, `maxScenesPerDay`, and every threshold a KPI uses, such as the humidity peak); `scenes/` holds the scenes. The number of days is the length of the day list; no class holds a day count, a date or a season fact, so cutting a day is a content edit. `rush-week` is five game days, Monday, December 14 to Friday, December 18, 2026 [ADOPTED: owner]. Day 0 is the starting state: Friday, December 11, 2026 (the kit's snapshot), no scenes, the opening screen; the first advance plays day 1. "A clean day 1" (owner) means a game at day 0 that has not advanced. The world data comes only from `OcuRush.Season.Generator` (Embedded Python, standard library only), which takes the design as JSON from the loader's accepted copy (never from a file) and the kit's CSV files, and writes a complete dataset with the kit's file names and headers that the product's loader loads unchanged. It is the entry's own dataset. The generator reads no clock and no unseeded randomness; the same kit commit, design and seed give byte-identical files (tested), and a changed design field changes them (tested). Generated ids carry the season's code as a prefix (`RW-` for `rush-week`). The generated files are written only inside the container and never committed. `OcuRush.Install.Installer.ActivateSeason(id)` is the one way to make a season active: load and check its content, generate, load the dataset with the product's loader and check counts, create or update the KPI definitions from its rules, sync cubes, snapshot (AD-5). Two seasons ship: `fixture-3day` (the test fixture) and `rush-week`.
+
+### AD-5: Replay by run-scoped ids and a real reset
+
+- **Binds:** Engine (reset, new game, day step, seat), Production, Product gateway; handoff question 4
+- **Prevents:** the product's one-issue-per-KPI-and-record rule silently suppressing an event in a later game, late asynchronous work writing into the next game, and anything of one player leaking into the next
+- **Rule:** The run number is `^OcuRush.Run`, outside `OcuRush.Store.*` and the snapshot; every new game increments it, and nothing else changes it. Every row the game inserts has a `uid` starting `OCR-<run>-` (`OCR-<run>-D<day>-<kind>-<seq>` for events and readings). Every asynchronous unit of work carries its run: scene process contexts, requests to `OcuRush Choice` and `OcuRush Weather`, effect applications, call-log entries. Under the engine lock, work whose run is not the current run is refused, logged and changes nothing. The reset target is the active season's starting snapshot, taken by `ActivateSeason`. `OcuRush.Engine.ResetRegistry` lists every table the engine inserts into or changes, with its columns. Reset: (1) marks the game `resetting` (mutating calls answer `409 reset-in-progress`); (2) purges the queues of `OcuRush Choice`, `OcuRush Scene` and `OcuRush Weather` and aborts waiting scene processes; (3) deletes the game's issues, analyses, options and workflow tasks and every `OCR-` row in the registry's tables, restores the registry's columns from the snapshot, and clears the store, ledger and score; (4) syncs every cube the game, the board or the dashboard reads. New game = reset, run + 1, day 0. Nothing is kept across games: no leaderboard, no history. The starting fingerprint is row counts and unit and dollar totals per registry table, the task-1 KPI value per supplier, the ledger cube's fact count, and zero issues, analyses, tasks, waiting processes and ledger rows. Tests: a full game with data-changing choices then a new game returns the fingerprint exactly; two games in a row raise the same issues; a reset 100 ms after a choice, checked 15 s later, returns the fingerprint.
+
+### AD-6: One content schema, one loader, closed vocabularies
+
+- **Binds:** Content, Season, Engine, content sessions; handoff section 4
+- **Prevents:** content that breaks the engine, two readers of content files, and content that smuggles behavior or figures
+- **Rule:** The schema is the `OcuRush.Content.*` classes; every one of them extends `%JSON.Adaptor` and keeps its default of refusing unknown fields. `OcuRush.Content.Loader` is the only code that reads content files; everything else uses its accepted copy. It walks the files itself so that it collects every error with its file and JSON path (the adaptor stops at the first error and gives no path). It checks at least: ids unique; references resolve; each scene has two or three options; every event kind, trigger condition, effect verb, text slot and art id is in its closed vocabulary; no day can produce more than `maxScenesPerDay` scenes; narrative text holds no ASCII digit (numbers, dates and counts come from slots, AD-8) unless the field is marked `"literal": true`, which the play-through report lists. The vocabularies are engine-owned (`OcuRush.Content.Vocabulary`); art ids are listed in `content/art-ids.json`. Each effect verb is one class `OcuRush.Engine.Effect.<Verb>`, and a unit test fails if the vocabulary and the classes differ. A new verb, slot, condition or event kind is an engine story, never a content change. `OcuRush.Install.Installer.ReloadSeason(id)` (wrapped by `ci/content-reload.sh <container> <id>`) reloads a changed season into a running instance without a reinstall: loader, then `ActivateSeason` if the design changed, then reset, then the play-through.
+
+### AD-7: The play-through is the content gate
+
+- **Binds:** Engine, Tooling, content sessions; handoff section 4
+- **Prevents:** a content change that has never been played reaching the repository
+- **Rule:** `OcuRush.Engine.PlayThrough` refuses unless the season it plays is the active season and its dataset matches the snapshot. It plays through the real product pipeline at machine speed, in recorded weather mode, choosing paths so that every scene that can occur and every option of it is taken at least once (reachability uses the same trigger evaluation as the day step, AD-16). It reports unreachable scenes, unfilled slots, effect errors, scenes that never reached `workflow`, decisions that never reached `applied`, literal text fields, the timings of AD-17, and a reset that misses the fingerprint. It writes `content/<season>/playthrough.json` with the season folder's SHA-256 (the report excluded) and the result; that file is committed with the content. `ci/gate.sh` fails if a season's current hash differs from its committed passing report.
+
+### AD-8: "What is real here" comes only from the gateway
+
+- **Binds:** Engine (composer), Api, Page; handoff question 7
+- **Prevents:** text that claims figures the product never computed, and an honesty view that drifts from what the game shows
+- **Rule:** Every figure in a scene fills a slot, and every slot resolves through the gateway to a value with its source (KPI name, table and record, or documented REST path). The gateway logs every call with run, day and, when known, the event uid. The scene view carries a `real` block: the issue (uid, status, raising KPI), the KPI value and thresholds, every figure with its source, the day's raise calls and the scene's own calls (method, path, milliseconds), the weather mode and fetch time for humidity, and the game rules used (from content, labeled as game rules). A value the product computes from the real clock is shown with "computed by the product as of <real date>" (AD-19). The page shows the block as it is and never computes or rewords a figure.
+
+### AD-9: The page is a renderer of server state, on a written contract
+
+- **Binds:** Page, Api
+- **Prevents:** game rules in JavaScript, two sources of truth for the day, and a page and an Api built weeks apart on different shapes
+- **Rule:** The page calls only `/ocurush/api` and holds no game rule. Routes: `POST /seat` (join, returns token and position), `DELETE /seat` (give up), `GET /state`, `POST /game` (new game), `POST /day/advance`, `POST /scenes/<sceneId>/choice`, `GET /lots/next/<itemId>` (public, not seat-gated), `GET /health`. The seat token travels in the `X-OcuRush-Seat` header; the page keeps it in `sessionStorage`. `GET /state` returns `{seat, game: {season, day, date, phase}, scenes: [{id, kind, art, mood, text, options, decision: {status, productStatus, outcome}, real}], board, result}` with phases `queue`, `dayStart`, `scenes`, `outcome`, `seasonEnd`, `resetting`. `docs/api.md` defines the routes and shape for people; `tests/contract/state-shape.json` defines the required keys and enum values for machines; a contract test checks live replies on a throwaway stack against it, and the page's fixtures must satisfy it. Adding a key is allowed; renaming or removing one changes the Api, the page and the shape file in one story. After a choice the page polls until `status` is `applied`, then shows the outcome.
+
+### AD-10: One seat, a short queue, a reset between players
+
+- **Binds:** Api, Engine, Page, online demo; handoff question 5
+- **Prevents:** two visitors moving one world, a player seeing another player's game, a demo stuck on an abandoned game, and queued visitors eating the license
+- **Rule:** One instance runs one game for one player [ADOPTED: owner: single seat, no multiplayer]. A visitor joins with `POST /seat`; the server keeps the lease and a first-in, first-out queue, capped by config (default 20; past it `503` with a plain message). Mutating calls without the seat's token answer `423` with the queue position. Activity is any request carrying the token; the page sends none while hidden and stops polling when nothing is pending. The seat ends when its player gives it up, finishes and leaves, or is idle past the timeout (config, default 3 minutes); the engine then resets the world (AD-5) before admitting the next player, so every player starts from a clean day 1 [ADOPTED: owner]. A local install does the same on "New game". Only the seated player reads the game's state; others see the queue. `/ocurush/api` uses no CSP session; queued visitors poll at most every 5 s, the seated page at most every 250 ms. Tests: a game with data-changing choices, then a seat handover, returns the starting fingerprint; 10 simulated visitors keep license use at or below 4 units.
+
+### AD-11: Theme through tokens; art through a catalog
+
+- **Binds:** Page, Content (art ids); handoff section 6, owner_fixed
+- **Prevents:** palette and type scattered through the page, art with no text equivalent or no license record, and a style change that touches every file
+- **Rule:** `web/theme/tokens.css` (CSS custom properties) is the only place for colors, type, spacing and motion durations; components use tokens only. The art direction lands as `docs/art-direction.md` plus that file. Type uses system font stacks; no font file ships unless the owner rules on its license. Illustrations are original SVG drawn in code, one module per art id, registered in `web/art/catalog.json` with alt text, source and license; a test checks that the catalog lists exactly the ids in `content/art-ids.json`. A scene whose art is not drawn yet shows its alt text in a framed placeholder, and the game stays fully playable as text. All motion goes through one module that honors `prefers-reduced-motion`. Every asset not written in this repository is listed in `ASSETS.md` with its source and license. Nothing is taken from an existing game: no character, art, music, level, name or look [owner].
+
+### AD-12: Tests and installs run on throwaway stacks; one CI workflow proves amd64
+
+- **Binds:** Tooling, every story's verification; handoff question 6, Rule 21
+- **Prevents:** gates passing on state left on a dev slot, tests damaging the slot, and an install that only works on arm64 macOS
+- **Rule:** The gating suites run on throwaway compose projects named `ocr-<story-key>-<purpose>`, ports bound to 127.0.0.1, at most two at once, started and removed by committed `ci/` scripts (removed on failure too): the clean-clone install test (the README's commands, verbatim), the unit classes (`OcuRush.Test.*`), the content gate (AD-7), the contract test and the browser tests (`tests/e2e`, Playwright). `ci/gate.sh` runs them all and is the local gate for stories and merges. One GitHub Actions workflow on `ubuntu-24.04` (amd64) runs the README's one-command install from a clean clone, then the scripted play-through; it triggers only on pushes to `ci-check/**` and `main`, with `permissions: contents: read` and no secrets; it proves amd64 Linux and does not gate stories. Its first run comes right after the install epic, once the owner has allowed the Actions minutes. The slot is for loading, compiling and trying; one unit class may run there while iterating, never as gate evidence. The content-session instance belongs to the planner; no build stage touches it.
+
+### AD-13: Security posture
+
+- **Binds:** Install, Api, Product gateway, online demo
+- **Prevents:** an unauthenticated web application with `%All`, secrets in files or output, and changes to shipped accounts
+- **Rule:** `/ocurush` (static page) and `/ocurush/api` are unauthenticated and run with one application role, `OcuRushPlayer`, holding only the resources the engine needs; never `%All`. The gateway's loopback calls sign in as `ocurushsvc`, created by the installer with a random password, no forced password change and only the product API roles it needs; the password is stored as an interoperability credential and never printed, logged or written to a file. The installer changes no shipped account; whether the unauthenticated application works on a fresh image without changing one is checked on a throwaway stack in the install epic, and if it does not, the owner decides. The online demo exposes only `/ocurush`: no login, no portal page, no `/csp/sc`; its configuration keeps room for an allow-listed, read-only dashboard path on its proxy, off by default [ADOPTED: planner; owner may reverse].
+
+### AD-14: The four contest tasks are product features the game uses
+
+- **Binds:** Engine, Production, Api, BI; handoff section 3
+- **Prevents:** a task built beside the game instead of inside it, and two writers of the weather readings
+- **Rule:** Task 1: a Business KPI for on-time delivery by supplier over the product's supply shipment cube, created through the KPI API; supplier scenes quote it and the day step uses it to decide which trucks slip. Task 2: `GET /ocurush/api/lots/next/<itemId>` (query `asOf`, default the current game date or day 0's date; `minDays`, default 21), backed by one engine function that packing and the expiry scenes also use; the README's `curl` line passes `asOf`. Task 3: `OcuRush Weather` has no polling; the day step calls it synchronously through the production once per advance with run, day and mode. In live mode it fetches the National Weather Service hourly forecast with Embedded Python (generic application `User-Agent`, coordinates rounded to 4 places) and falls back to the day's recorded sample on any error or after 3 s; in recorded mode it uses the sample. It writes that day's `HumidityReading` rows (run uids, game date, real fetch time and source) before phase 2; the KPI raises the issue at the season's threshold. The installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode. Task 4: an IRIS BI dashboard over the product's cubes and ours, installed on every instance and opened from the game with the install's own account. It shows at least % of inventory expiring within 21 days of the game date, late sales orders, revenue by product, supplier on-time, the current humidity and its issue, and the season score. The page's end-of-day board and season result read the same KPIs through the gateway, so the demo shows the task without exposing IRIS BI; a test checks that board and dashboard give the same score.
+
+### AD-15: One installer
+
+- **Binds:** Install, Docker, IPM, Tooling; handoff section 3, build item 1
+- **Prevents:** install paths that drift, a judge's install that differs from what the tests ran, a cube compile before its custom object exists, and a half-rolled-back IPM install
+- **Rule:** `OcuRush.Install.Installer.Run(root, profile)` is idempotent; `root` is the folder holding `content/` and `web/`, stored in config, and no class builds a path any other way. Steps, in order: service user and roles; enable IRIS BI for `/csp/sc`; fetch the kit's 17 files at commit `90f15b90705043aab2cd79092db925acc3604a62`, checked against a committed SHA-256 manifest; fix the BOM file; load the kit with the product's loader and check row counts (the contest's requirement); custom objects; load and compile the cube classes over them (kept in `src/OcuRush/BI/Late/`, outside the package's normal compile); production items and settings; web applications; the dashboard; `ActivateSeason` for the profile's season (AD-4); reset to day 0. Production items (`OcuRush Entry`, `OcuRush Scene` and `OcuRush Choice` with pool `maxScenesPerDay + 1`, at least 3; `OcuRush Workflow` with its role; `OcuRush Weather`) are added through the `Ens.Config` API, never by editing the product's production class; the `Queue Issue Analysis` poll interval is set to 1 s the same way; an install test restarts the production and checks that every item and the poll interval remain. Docker setup, IPM and the test stacks call this one entry point; shell scripts only start containers and call it. The IPM path runs it outside IPM's install transaction, and the clean-clone test runs the README's exact IPM command. The kit's CSV files and the generated dataset are never committed (`.gitignore` excludes `*.csv` outside test fixtures).
+
+### AD-16: A day's scenes
+
+- **Binds:** Engine (day step, detectors, play-through), Content (scene triggers), Production
+- **Prevents:** two places choosing which scene an event becomes, an undefined `sceneId`, and a day blocked forever by an issue the product never raised
+- **Rule:** Detectors propose the day's events; the day step chooses each event's scene by the scenes' `on` trigger (one event kind plus conditions from the closed condition vocabulary), taking the first match in the season's declared order, and writes a `Store.Scene` row with `sceneId` = the event's uid, the content scene id and the run. At most `maxScenesPerDay` events a day; like events are grouped into one with a payload list. An event with no matching scene is a loader error where it can be found statically, and a play-through error otherwise. A scene whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day. The day gate counts the day's scenes that are not `failed`. One engine method evaluates triggers for both the day step and the play-through.
+
+### AD-17: Timing targets [ASSUMPTION: values for the planner]
+
+- **Binds:** Engine, Production, Install, the play-through report
+- **Prevents:** a later story quietly bringing back the product's 30-to-60-second day or a five-second click
+- **Rule:** On a warm instance: advance to every scene ready at most 2 s; click to outcome shown at most 0.5 s; reset at most 1 s; `ActivateSeason` at most 30 s; clean install to playable at most 3 minutes after the image is pulled. The play-through report records each; the gate fails past twice the target. A timing test answers every scene of the busiest day within 3 s and checks each decision is `applied` within 2 s of its click.
+
+### AD-18: The demo runs the release unattended
+
+- **Binds:** Install, Engine, Api, online demo; handoff section 8
+- **Prevents:** a demo that needs a person during voting, after the code freeze
+- **Rule:** The installer's profile, `local`, `demo` or `test`, sets `OcuRush.Engine.Config` (weather mode, seat timeout, queue cap, dashboard link); nothing else differs between them. The demo host runs the release's `docker-compose.yml` with an override that changes only ports and the restart policy, behind a proxy that serves TLS and forwards only `/ocurush`. On instance or production start the engine resets the world and clears the seat and queue; a game does not survive a restart. `OcuRush.Engine.Log` keeps a configured number of days, and the demo profile purges journals after one day. `GET /ocurush/api/health` answers `200` with the version, weather mode and seat status. Every behavior here is in the frozen code and tested on a throwaway stack with the `demo` profile. The amd64 check runs at the first demo deployment, no later than December 15.
+
+### AD-19: One clock; the engine is deterministic
+
+- **Binds:** Engine, Season, Api, BI, tests
+- **Prevents:** stories each picking their own "today" while judges play after December 21, and nondeterminism that breaks the play-through and the reset test
+- **Rule:** `OcuRush.Engine.Clock.Today()` (the current game date) is the only "today" in business logic. No OcuRush class reads `$Horolog`, `$ZTimeStamp`, `NOW()`, `GETDATE()` or Python `datetime.now()` except for provenance times, call timings and the seat timeout; a unit test searches `src/OcuRush` for them. Every KPI, cube filter, detector and query we define takes the game date or filters on dates the engine stamps. Given the same season, seed and choices, the engine produces the same days; any variation draws from a generator seeded with the season seed and day. All gating tests run weather in recorded mode.
+
+```mermaid
+sequenceDiagram
+  participant P as Page
+  participant A as Api
+  participant E as Engine
+  participant G as Product gateway
+  participant S as SCO (KPIs, issues, workflow)
+  participant SP as OcuRush Scene
+  participant C as OcuRush Choice
+  P->>A: POST /day/advance
+  A->>E: phase 1 (lock, one transaction): world writes, events, Store.Scene rows
+  E->>G: phase 2: sync cubes, raise KPI issues, analyze
+  G->>S: documented REST + listed calls
+  S->>SP: analysis request
+  SP->>S: scene into analysis and options; task to OcuRush Workflow
+  P->>A: GET /state (scenes ready)
+  P->>A: POST /scenes/id/choice
+  A->>E: Decision pending (run-stamped)
+  E->>C: via OcuRush Entry
+  C->>S: completeissueworkflow (5 s)
+  S->>SP: resume (ms)
+  SP->>E: apply effects (run checked): status applied
+  P->>A: GET /state (outcome)
+  C->>G: read issue until closed: productStatus confirmed
+```
+
+## Consistency Conventions
+
+| Concern | Convention |
+| --- | --- |
+| Class names | `OcuRush.<Layer>.<Name>`, PascalCase, no `_`; files at `src/OcuRush/<Layer>/<Name>.cls`. Nothing of ours in `SC.*` or any `%` package |
+| Custom objects | Created through the data model API at install; names final: `RushEvent`, `RushLedger`, `HumidityReading` (the product names their classes `SC.Data.<Name>`). `RushEvent` carries a `payload` JSON string, so later fields need no new object |
+| Production items, KPIs, cubes | Item names start `OcuRush ` (AD-15's list); KPI and cube names start `OcuRush` |
+| Ids | Game rows: AD-5. Generated dataset rows: the season prefix (AD-4). Content ids: lowercase kebab-case, unique in a season. `sceneId` = the event's uid |
+| Dates | Game dates ISO `YYYY-MM-DD`; real times ISO 8601 UTC with `Z`; business dates written into product rows are game dates (AD-19) |
+| Money and units | JSON numbers; dollars to two decimals, units as integers; formatting is the page's job |
+| API JSON | camelCase keys; errors `{"error":{"code":"<kebab-code>","message":"<plain words>"}}` with a matching HTTP status |
+| Engine state | `OcuRush.Store.*`; globals only under `^OcuRush.*` (the run number, snapshot, caches, config, lock) |
+| Concurrency | One lock, `^OcuRush.Lock("world")`, 10 s timeout, around every world mutation (advance phase 1, applying effects, reset, new game, seat change). No holder of it waits on the production or on a REST call |
+| Output | No engine, gateway or Api code writes to the current device; logging goes to `OcuRush.Engine.Log` |
+| Config | `OcuRush.Engine.Config`, set by the installer's profile (AD-18) |
+| Content files | JSON under `content/<season-id>/` (`season.json`, `scenes/<scene-id>.json`, `playthrough.json`); `content/art-ids.json`; recorded weather samples under `content/weather/` |
+| Product defects | Guard percentage KPIs against a zero denominator; never search the data API with ISO date-times or text date ranges; never list a custom-object KPI through the listings call; take an issue's close time from our ledger; read Boolean attributes through one gateway helper; insert into `SC_Data` without `recordCreatedTime` and `lastUpdatedTime` and check `SQLCODE` after every statement; retry a cube build that fails on its lock |
+| Public text | US English, plain words; the owner is "the owner" (they/them), no employer named; no other entry or entrant named; reference source cited by class and method, never pasted; no file describes how a shipped account can be taken over; text claims only what the product does |
+| README | TL;DR first (the same text as the Open Exchange listing); the one-command install; platform requirements (Docker with the `docker compose` plugin, disk and memory for a 6.5 GB image and about 2.3 GB in use, arm64 or amd64) with any `sudo` step marked; the task-2 `curl` line; how to open the dashboard; "What is real here"; the bonus table. The clean-clone test runs its commands verbatim |
+| External requests | Only the kit fetch at install and the weather fetch; the `User-Agent` names only the application |
+| No AI | No AI model or AI service anywhere in the product [owner] |
+
+## Stack
+
+| Name | Version |
+| --- | --- |
+| Supply Chain Orchestrator Community Edition image | `supplychainorchestrator-community:2026.1-1.7.3` |
+| InterSystems IRIS (ObjectScript) | 2026.1 Build 234U |
+| Embedded Python | 3.12 (on the image), standard library only |
+| Page | HTML, CSS, JavaScript ES2022 modules; no framework, no build step |
+| Playwright (`@playwright/test`, test only) | 1.65.2, pinned exactly (Apache-2.0) |
+| Node.js (test only) | 26 LTS |
+| IPM (package format; not on the image) | 0.10.11, installed in namespace `SC` |
+| Contest kit | commit `90f15b90705043aab2cd79092db925acc3604a62` |
+| Weather source | National Weather Service API, `api.weather.gov` hourly forecast (no key; `User-Agent` required) |
+| Docker Compose | the `docker compose` plugin, v2 or later (v5.8.1 current) |
+| CI runner | GitHub Actions `ubuntu-24.04` |
+
+## Structural Seed
+
+```text
+OcuRush/
+  src/OcuRush/
+    Content/      # schema classes, Loader, Vocabulary
+    Season/       # Generator (Embedded Python)
+    Engine/       # Clock, Day, Detectors, Triggers, Composer, Effect/<Verb>, Score, Seat, Reset, ResetRegistry, PlayThrough, Config, Log
+    Store/        # Game, Day, Scene, Decision, IssueCache, CallLog
+    Product/      # Gateway
+    Production/   # EntryService, SceneProcess, ChoiceOperation, WeatherService
+    Api/          # Game (the page's REST), Lots (task 2)
+    BI/           # dashboard; Late/ holds the cubes over custom objects, compiled by the installer
+    Install/      # Installer, profiles, kit manifest
+    Test/         # %UnitTest classes
+  content/
+    art-ids.json
+    fixture-3day/ # season.json, scenes/, playthrough.json
+    rush-week/    # the five-day season written with the owner
+    weather/      # recorded samples (wet, dry)
+  web/
+    index.html
+    js/           # state client, screens, motion
+    theme/tokens.css
+    art/          # catalog.json, one SVG module per art id
+  ci/             # stack.sh, gate.sh, content-gate.sh, content-reload.sh, install-test.sh
+  tests/contract/ # state-shape.json
+  tests/e2e/      # Playwright
+  .github/workflows/  # the one amd64 install-and-play workflow
+  docs/api.md, docs/art-direction.md
+  docker-compose.yml, module.xml, README.md, ASSETS.md
+```
+
+```mermaid
+flowchart TB
+  subgraph Host[Judge's machine, CI runner or demo server]
+    subgraph C[One container: the contest image]
+      WEB[/ocurush page and /ocurush/api/]
+      SC[(Namespace SC: product, OcuRush classes, production)]
+      BIW[/csp/sc IRIS BI dashboard, local installs/]
+    end
+    PX[Demo only: TLS proxy forwarding /ocurush]
+  end
+  NWS[api.weather.gov] -->|hourly forecast| SC
+  KIT[Kit on GitHub at the pinned commit] -->|install only| SC
+  Browser --> PX --> WEB
+  Browser --> BIW
+```
+
+## Capability → Architecture Map
+
+| Capability / Area | Lives in | Governed by |
+| --- | --- | --- |
+| Install with one command, kit fetched and checked, reset to day 0 (build item 1) | Install, `ci/`, `docker-compose.yml`, CI workflow | AD-15, AD-12, AD-13 |
+| Day engine: advance, events, choice written back (item 2) | Engine, Store, Product, Production | AD-1, AD-2, AD-3, AD-5, AD-16, AD-19 |
+| The three event kinds on their tasks (item 3) | Engine detectors, Production weather, Api lots | AD-2, AD-14 |
+| Page with theme (item 4) | `web/` | AD-9, AD-11, AD-3 |
+| Content schema, loader, play-through (item 5) | Content, Engine PlayThrough, `ci/content-gate.sh` | AD-6, AD-7, AD-16 |
+| The season: generator for the five-day dataset, then its content (item 6) | Season, `content/rush-week/` | AD-4, AD-6, AD-7 |
+| Dashboard, "what is real here" (item 7) | BI, Engine composer, page panel | AD-14, AD-8 |
+| README, IPM, single-seat online demo (item 8) | `README.md`, `module.xml`, demo profile | AD-15, AD-10, AD-13, AD-18 |
+| A second season (item 9) | Another season folder | AD-4 |
+
+## Open Questions
+
+- **Timing targets (AD-17):** the values are a proposal for the planner.
+- **Recorded weather samples:** National Weather Service data is US government public domain, which is not in `licences_allowed`. Owner ruling needed before the weather story commits samples; the alternative is samples written here in the forecast's shape with invented values.
+- **Unauthenticated `/ocurush` on a fresh image without changing a shipped account (AD-13):** checked in the install epic; the owner decides if it fails.
+
+## Deferred
+
+- **The one-command form** (`docker compose up` with install at build or first start, or a wrapper script): the install epic decides after measuring how the image keeps its durable data (the slot's manager directory is `/durable/iris/mgr`); bound by AD-15.
+- **How persistent the `Ens.Config` changes are across a production restart:** measured in the install epic; AD-15's restart test is the bar.
+- **The season's scenes and which kit rows the generator keeps:** season design with the owner; bound by AD-4.
+- **A second season:** build item 9; another season folder through the same generator.
+- **An allow-listed, read-only dashboard path on the demo's proxy:** decided when the contest's bonus definitions are published; AD-13 keeps it off.
+- **Running the GitHub Actions workflow:** waits on the owner's word on Actions minutes; AD-12.
+- **Starting values for game rules:** the spike's final report used a 95% humidity peak and a $100,000 contingency budget; the season's content sets them (AD-4).
+- **Audio:** none in the first cut.

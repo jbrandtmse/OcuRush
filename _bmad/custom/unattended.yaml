@@ -16,6 +16,9 @@ owner_fixed:           # values the owner chose; quoted verbatim in every stage,
   - "Code freezes on Sunday, December 20, 2026, at 8:59 pm Pacific. Nothing changes after it."
   - "The game has a holiday theme and graphics. All art is original or under an allowed license, and every asset is listed with its source and license."
   - "The season starts on Monday, December 14, 2026."
+  - "The season is five game days, Monday, December 14 to Friday, December 18, 2026."
+  - "The online demo is single-seat: one player at a time. No multiplayer."
+  - "The game resets between players: every player starts from a clean day 1."
   - "No AI model in the product."
   - "The game is original: no character, art, music, level, name or look taken from an existing game."
 stage_preamble: ""     # a project line that must head every stage prompt (e.g. "one test-runner call per message")

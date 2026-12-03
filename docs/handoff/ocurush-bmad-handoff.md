@@ -15,12 +15,13 @@ The product is not a prop. Every scene is one of the product's own issues, raise
 ## 2. Decisions already made by the owner
 
 - The name is OcuRush. The repository is private until its release.
-- The form is an adventure played day by day. The season starts on Monday, December 14, 2026. Working length: ten game days, to be confirmed once a day's play time is known.
+- The form is an adventure played day by day. The season, "Rush Week", is five game days, Monday, December 14 to Friday, December 18, 2026 (decided December 3). It plays on a designed season dataset built by a seeded generator in the kit's CSV format, which the product's loader loads unchanged; the same dataset is the entry's own dataset. The number of days is content, not code, so days 4 and 5 can be cut late.
 - The game has a holiday theme and graphics. This is part of the product, not an extra.
 - The audience is both: seasonal hires and new shift leads, and Sam.
 - No AI model in the product.
 - The game is original: nothing taken from an existing game.
-- The online demo runs on its own server.
+- The online demo runs on its own server. It is single-seat: one player at a time, a short queue, an idle timeout. No multiplayer (decided December 3).
+- The game resets between players: every player starts from a clean day 1, and nothing of a previous game carries over. A local install does the same on "New game". No leaderboard or other state is kept across players (decided December 3).
 - Code freezes on Sunday, December 20, 2026, at 8:59 pm Pacific.
 
 ## 3. What the contest requires, and where it lives in the game
@@ -58,9 +59,9 @@ Questions the architecture must settle:
 
 1. **Documented calls first.** The spike called the product's API implementation classes in-process. Use the documented REST API wherever it does the job in acceptable time, and say where it does not.
 2. **The five-second decision.** Completing an issue's workflow takes five seconds inside the product, every time. Decide what the player sees during it, and whether a choice can be accepted on the page at once and confirmed behind it.
-3. **A season where every problem bites.** On the supplied data, a late truck does not hurt in the first days, because plenty of stock arrives; expiry is where the money is. The season needs designed data. The same data can be the entry's own dataset (a contest bonus), built by a generator and loaded beside or instead of the supplied one.
+3. **A season where every problem bites.** On the supplied data, a late truck does not hurt in the first days, because plenty of stock arrives; expiry is where the money is. The season needs designed data. The same data can be the entry's own dataset (a contest bonus), built by a generator and loaded beside or instead of the supplied one. **Settled December 3 by the owner:** a five-day designed season from a seeded generator in the kit's CSV format, loaded by the product's loader; it is the entry's own dataset.
 4. **Replays and the product's one-issue rule.** The product raises one issue per KPI and record, once. Every event is a new record, and "new game" is a real reset.
-5. **More than one player.** An instance holds one data set, and the license allows eight users at once. Decide what the online demo does when several people play: one shared world, a queue, or play in the browser with results written back.
+5. **More than one player.** An instance holds one data set, and the license allows eight users at once. Decide what the online demo does when several people play: one shared world, a queue, or play in the browser with results written back. **Settled December 3 by the owner:** single seat with a short queue and an idle timeout, a reset between players, no multiplayer.
 6. **Where tests and installs run.** Not on a dev slot (Rule 21): on throwaway stacks the build starts and removes itself.
 7. **"What is real here."** Every scene can show the product's issue, the KPI that raised it and the figures behind the choice. The last contest's jury rewarded visible honesty.
 
@@ -80,10 +81,10 @@ Cuts come from the end.
 3. The three event kinds, each on its contest task: late supplier, expiring stock, humidity with the live forecast.
 4. The page with the holiday theme: scenes, choices, the day's board, the end-of-season result. The theme's frame, palette and snow come first; the number of illustrated scenes is what flexes.
 5. The content schema, loader, checks and the automated play-through.
-6. The season's data and content.
+6. The season: the generator for the designed five-day dataset, then the season's content.
 7. The dashboard as IRIS BI; the "what is real here" view.
-8. README, IPM package, the online demo.
-9. If time allows: the generator for the entry's own dataset as a second season; several players on one demo.
+8. README, IPM package, the single-seat online demo.
+9. If time allows: a second season from the same generator.
 
 ## 8. Dates
 

@@ -1,39 +1,95 @@
 # What the spike measured
 
-From the spike's interim note, 2026-12-03, on a clean instance of the contest image. The spike's code is throwaway and is not in this repository. Its final report replaces this file.
+A summary of the spike's final report, 2026-12-03. The spike ran a three-day slice of the game on a clean instance of the contest image (Supply Chain Orchestrator Community Edition 2026.1-1.7.3, IRIS 2026.1 Build 234U, arm64). Its code is throwaway and is not in this repository. Every number below was measured on that instance.
 
-## The day loop works on the product's own features
+## The answer
 
-Three game days were played end to end through a REST API (no page yet).
+One game day plays end to end on the product's own features, and three days were played. An "advance" writes the day's records into the product; an issue-raising KPI raises the day's issue; the product runs our analysis process, which writes the scene (situation, stakes, three options) into the issue's analysis and waits on a workflow task; the player's choice goes back through `completeissueworkflow` and changes the product's data, so the next day starts from it.
 
-| Measure | Result |
+The platform is not the risk. The story is: on the supplied data a late supplier costs nothing in the first days, and expiry is where the money is. A good season needs designed data.
+
+## Timings
+
+| Measure | As shipped | Tuned |
+| --- | --- | --- |
+| "Advance" to the scene on the page | 30.1 s and 54.6 s | 0.5 to 1.7 s (server part 0.12 to 0.63 s); 2.47 s on the first, cold day; 4.12 s with a scene process pool of 2 (fixed with 3) |
+| Click to the choice carried out in the product | 0.10 to 0.11 s | 0.11 to 0.18 s |
+| `completeissueworkflow` returns | 5.0 s, every time | 5.0 s |
+| Issue `closed` | 5.2 s | 5.2 s, sometimes 10.1 s |
+| A whole day as the player feels it | 35 to 60 s | under 2 s if the page waits only for the result |
+| Three days at machine speed | | 2.5 to 3.0 s |
+| Reset to day 0 after a full game | | 0.09 to 0.28 s (0.17 s over HTTP) |
+| Full reload of the kit's data, cubes included | | 11 s |
+| Clean install to a playable day 1 | | 17 s (the container starts in 6 s) |
+
+Tuning: the `Queue Issue Analysis` poll interval set to 1 s (a setting on a shipped production item), and the product's minute-task steps (`SynchCube`, `UpdateKPIIssue`, `AnalyzeAllNewIssues`, `CheckIssueAnalysisStatus`) called on demand.
+
+## Documented REST calls against in-process calls
+
+Every documented call did its job over HTTP inside the container in 5 to 32 ms, except `completeissueworkflow` (5.0 s either way).
+
+| Job | Documented REST call | Over HTTP |
+| --- | --- | --- |
+| Create or delete a KPI definition | `POST` / `DELETE /api/SC/scbi/v1/kpi/definitions` | 0.005 s |
+| Raise issues for one KPI | `POST /api/SC/scbi/v1/kpiissues` | 0.007 s |
+| KPI value | `GET /api/SC/scbi/v1/kpi/values/{name}` | 0.016 s |
+| One issue with its analysis | `GET /api/SC/scdata/v1/issues/{uid}` | 0.007 s |
+| Complete the workflow | `POST /api/SC/scbi/v1/completeissueworkflow/{uid}` | 5.007 s |
+| A custom-object record | `POST /api/SC/scdata/v1/<objects>` (generated path) | 0.006 s |
+| List custom objects | `GET /api/SC/scmodel/v1/objects` | 0.032 s (creating one is permanent, so it was not timed) |
+
+Two jobs have no documented call: stamping an analysis's status on demand, and synchronizing the cubes on demand. Without them the game waits for the product's minute task, or calls those task classes from its own server code. Writing a scene into an analysis can only be done by the analysis process.
+
+## The choice can be accepted at once
+
+`completeissueworkflow` completes the workflow task at the start of its 5-second call: the waiting process resumed 2 ms after the call began, and the choice's effects were in the product's data 0.11 s after the click. The call's return and the issue's close follow in the background. Risks, each seen or measured:
+
+- A data-API read of that issue waits while the call runs (4.4 s measured in-process). Use the last copy read.
+- `SC.Core.Util.IssueUtil.WorkflowActionStatus` blocks the process job for 5 or 10 s. A pool of 1 delayed the next scene by 4.1 s; a pool of 3 removed the wait.
+- If the status call fails after the player has moved on, the issue lands in `workflow action error` and the game must show and repair it. Not seen in the spike.
+- The product records neither who decided nor when, so the game's ledger is the record.
+
+## Replays
+
+Every game run gives its event records new ids, and the reset deletes the game's issues, analyses, options, workflow tasks, waiting processes and custom-object records, deletes the rows the game created (by a uid prefix) and restores the rows it changed from a snapshot taken after the load. Afterwards the data matched the kit exactly: 122,783 units in 120 lots, 110 shipments in transit, 1,777 shipments, 1,510 purchase orders, no issues.
+
+## More than one player
+
+An unauthenticated browser game held 1 to 2 of the 8 license units for its whole length (one of them was the sampling session). Authenticated documented REST calls did not raise the count. Many distinct players at once was not verified. The real limit is the data: the game advances the product's one data set in its one supply chain namespace. The report recommended one seat at a time with a reset per game.
+
+## A season where every problem bites
+
+On the supplied data, firm demand for candy canes is about 37 to 60 units a day, 81 trucks with 35,064 units land on day 1, and no part ran short at packing on any day: the honest advice in a late-truck scene is "wait". Expiry is where the money is: Butter Sugar Cookies alone held 17,204 units ($73,117 at cost) inside the 3-week window on December 15. Humidity bites every December day at the warehouse.
+
+A five-day season that makes all three problems bite needs, in the kit's own CSV headers: the same masters (16 parts, 8 baskets, BOM, 6 suppliers, the warehouse and stores); about 600 sales orders and 1,400 lines due December 14 to 18, with firm demand for two or three key parts above stock on set days; about 120 supply shipments with 250 lines in the week, two to four late trucks a day carrying exactly the short parts, from suppliers whose delivery history makes them flaggable; about 200 purchase orders; about 120 lots with expiry dates placed so that a lot of a key part crosses the 21-day line each day. Humidity is not in any dataset: live, with recorded wet and dry forecasts for offline play. A seeded generator writes it, so the numbers are reproducible.
+
+## Platform facts
+
+1. `completeissueworkflow` completes the workflow task at its start; the call itself takes 5.0 s.
+2. `WorkflowActionStatus` blocks the calling process for 5 or 10 s; the scene process needs a pool of 3.
+3. A data-API read of an issue waits while `completeissueworkflow` runs on it.
+4. `SC.Core.API.KPI.KpiApiImpl.GetKpiValue`, called in-process, writes a dump of `%request` to the current device. Over HTTP the documented call's body is clean JSON.
+5. SQL inserts into `SC_Data` tables must omit `recordCreatedTime` and `lastUpdatedTime` (read-only, SQLCODE -138). Check `SQLCODE` after every insert.
+6. A cube class over a custom object does not compile until the custom object exists (`ERROR #5373`): create the custom objects first.
+7. Called outside a REST request, the custom-object create implementation needs a `%response` object.
+8. The product's minute task competes for cube locks: a cube build during a reload failed once with `ERROR #20005` and passed on a retry.
+9. A Business KPI can sum a cube measure, and returns 0, not an error, on an empty cube.
+10. The National Weather Service API (`api.weather.gov`) needs no key, is public domain, gives hourly relative humidity, covers United States locations only, and asks for a `User-Agent`. It answered in 0.37 s from inside the container, fetched with Embedded Python. Send a generic application name only. Another free service answered only from inside the container, and its data license is not one the run policy allows.
+11. The demand plan has a computed `DailyDemand` column: packing need is daily demand times the BOM quantity.
+12. The kit's `BOM.csv` needs fixing before `LoadBOM` (a lowercase file name, headers without spaces, YES/NO to 1/0), and the loaders report success even when rows are rejected: check row counts.
+
+## What could seed the real build
+
+| Part of the slice | Verdict |
 | --- | --- |
-| Advance a day until the scene can be read | 1.0, 0.95 and 1.7 seconds for days 1 to 3, after tuning (the server's part is 0.16 to 0.63 seconds; the rest is the analysis queue's poll) |
-| The same, untuned | 30 to 90 seconds on the product's own timing |
-| Completing an issue's workflow | 5.0 seconds on every call (5.005 to 5.07 over five calls); the issue is closed 0 to 0.3 seconds later |
-| A whole day as the player feels it | 6.0 to 6.9 seconds |
-| Reset after a full three-day game | 0.16 seconds, back to the kit's exact figures (122,783 units in 120 lots, 110 in transit; no issues, analyses, tasks or waiting processes) |
-| Full data reload with the product's loader | 2.3 seconds, plus 1 second for the cubes |
+| The analysis process with its workflow task | Seed: it follows the documented workflow pattern and never opens the issue object before reporting the action status |
+| The day loop: advance, raise on demand, stamp on demand, cached read during the decision, per-run ids, snapshot reset | Seed, with its product calls moved to the documented REST API |
+| The installer steps: kit load with count checks, custom objects before cubes, KPIs, production items | Seed |
+| Custom objects for events, a ledger and humidity readings, with cubes and KPIs | Seed; names are final at the first real install, because custom objects cannot be deleted |
+| The weather fetch with a recorded fallback | Seed, moved into a production business service for task 3 |
+| The world rules and scene texts | Throwaway: the season is designed data and its own writing |
+| The page | Throwaway, but its flow holds: overnight summary, scene, instant result, ledger, next day; scenes name their illustration and mood and the page decides how to draw them |
 
-Tuning: the analysis queue's poll interval set to 1 second, and the product's own task steps called on demand instead of once a minute.
+## Not verified
 
-## What carried each step
-
-- **Data:** the kit loaded with the product's own loader class (`SC.Core.Util.DataLoader`: `LoadData`, and `LoadBOM` after fixing `BOM.csv`).
-- **Advance:** the spike's code writes the day's records into the product's tables (shipments arrive, new lots, packing uses the oldest good stock first), plus one event record per event in a custom data object. Three custom objects were created through the data model API: a humidity reading, an event and a ledger.
-- **Issue:** cubes over those objects, then issue-raising KPIs created through the product's KPI API. The product's task steps (synchronize the cube, update KPI issues, analyze new issues, check analysis status) are called on demand. The product raises the issue and runs the analysis process.
-- **Scene:** a plain ObjectScript business process in the product's production writes the situation, stakes, recommendation and three options into the product's issue analysis and action scenario records, then waits on an `EnsLib.Workflow` task. The page reads the scene through the data API.
-- **Choice:** the product's "complete workflow" call. The process carries out the option on product data (cancels a shipment, creates a purchase order with lines and a supply shipment, moves or writes down lots, spoils soft goods), writes ledger rows, then reports the action's status.
-- **Next day:** a day 2 choice ("ship anyway") came back on day 3 as store returns. The product's own supplier-late KPI moved from 286 of 1,667 to 330 of 1,765 as trucks arrived.
-- **Humidity:** the hourly forecast of the United States National Weather Service (no key, public domain, United States locations only), fetched with Embedded Python inside IRIS in 0.37 seconds and stored as a humidity reading. The KPI fires at a peak of 95% or more. A recorded sample covers offline play.
-- **Score:** four KPIs over the ledger's cube, plus the product's supplier-late KPI.
-
-The spike called the product's API implementation classes in-process. Whether the documented REST calls do the same jobs in acceptable time is still to be reported.
-
-## Findings to build on
-
-1. A second free weather service timed out from the host and answered from inside the container; its data license is not one the run policy allows, so the public-domain forecast was used.
-2. The product's KPI value call, used in-process, writes a dump of the request to the current device on every call. Inside a REST handler that output has to be captured and dropped, or it corrupts the reply. Not yet checked over the product's own HTTP endpoint.
-3. `recordCreatedTime` and `lastUpdatedTime` are read-only in SQL inserts on the product's data tables (SQLCODE -138).
-4. The product's minute task competes for cube locks: one cube build during a reload failed with ERROR #20005 and passed on a retry.
-5. On the supplied data there is no real shortage in the first three game days: firm demand is small and more than 30,000 units arrive on day 1, so the honest advice in a late-truck scene is "wait". Expiry is where the money is (one cookie product alone has 17,204 short-dated units, about $73,000 at cost). A season where lateness hurts needs designed data.
+Many players at once from different addresses; the dry-forecast path (no issue raised); a `workflow action error` after the player moved on; the amd64 image on a Linux host.
