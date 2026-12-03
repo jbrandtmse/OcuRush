@@ -1,0 +1,162 @@
+/// The one install entry (AD-15): <method>Run</method> loads and compiles OcuRush's classes from
+/// the installed source, then runs the install steps in order. Docker's build, the IPM
+/// module and the test stacks call only this. Only this class has to be compiled before
+/// <method>Run</method> is called; it refers to every other OcuRush class by name at run time.
+Class OcuRush.Install.Installer Extends %RegisteredObject
+{
+
+/// The install profiles.
+Parameter PROFILES = "local,demo,test";
+
+/// The step methods, in the order they run. Each is a class method taking (root, profile) and
+/// returning a status. A story that adds a step inserts its name at AD-15's position.
+Parameter STEPS = "StepConfig,StepFetchKit,StepLoadKit";
+
+/// Source folders, under <b>root</b>/src/OcuRush/, that the package compile leaves out.
+Parameter LATE = "BI/Late";
+
+/// This class's own file, relative to <b>root</b>/src/OcuRush/; <method>Run</method> compiles it
+/// before it starts, so the class load leaves it out.
+Parameter SELF = "Install/Installer.cls";
+
+/// Installs OcuRush under <var>root</var> (a folder holding src/, content/ and web/) with
+/// <var>profile</var> (local, demo or test). Returns a status whose text is plain words;
+/// writes progress lines to the current device. Running it again is safe.
+ClassMethod Run(root As %String, profile As %String) As %Status
+{
+    Try {
+        Set tSC = ..Check(.root, profile)
+        If $$$ISERR(tSC) Return tSC
+        Write "Install: profile ", profile, ", root ", root, !
+        Set tSC = ..LoadClasses(root)
+        If $$$ISERR(tSC) Return tSC
+        For i = 1:1:$Length(..#STEPS, ",") {
+            Set tStep = $Piece(..#STEPS, ",", i)
+            Set tSC = $ClassMethod($CLASSNAME(), tStep, root, profile)
+            If $$$ISERR(tSC) Return tSC
+        }
+        Write "Install: done", !
+    } Catch ex {
+        Return $$$ERROR($$$GeneralError, "The install stopped on a runtime error: " _ ex.DisplayString())
+    }
+    Return $$$OK
+}
+
+/// Checks the arguments and puts <var>root</var> in its normal form (a folder name with a
+/// trailing separator).
+ClassMethod Check(ByRef root As %String, profile As %String) As %Status
+{
+    If $ListFind($ListFromString(..#PROFILES), profile) = 0 {
+        Return $$$ERROR($$$GeneralError, "The profile '" _ profile _ "' is not one of: " _ $Replace(..#PROFILES, ",", ", ") _ ".")
+    }
+    Set root = ##class(%File).NormalizeDirectory(root)
+    Set tSource = ##class(%File).NormalizeDirectory("src/OcuRush", root)
+    If '##class(%File).DirectoryExists(tSource) {
+        Return $$$ERROR($$$GeneralError, "The install root " _ root _ " has no src/OcuRush folder; expected the folder " _ tSource _ ".")
+    }
+    Return $$$OK
+}
+
+/// Fills <var>list</var> with the class files to load: <var>list</var> is the count and
+/// <var>list</var>(n) is the nth file name relative to <var>root</var>/src/OcuRush/, with / separators,
+/// sorted. The late-compile folder and this class's own file are left out.
+ClassMethod ClassFiles(root As %String, Output list) As %Status
+{
+    Kill list
+    Set list = 0
+    Set tSource = ##class(%File).NormalizeDirectory("src/OcuRush", ##class(%File).NormalizeDirectory(root))
+    Do ..Walk(tSource, "", .list)
+    Return $$$OK
+}
+
+/// Adds the class files under <var>dir</var> (named <var>rel</var> relative to the source folder) to <var>list</var>.
+ClassMethod Walk(dir As %String, rel As %String, ByRef list) [ Private ]
+{
+    Set tRS = ##class(%ResultSet).%New("%File:FileSet")
+    Do tRS.Execute(dir, "*", "Name", 1)
+    While tRS.Next() {
+        Set tName = tRS.Get("ItemName")
+        Set tRel = rel _ tName
+        If tRS.Get("Type") = "D" {
+            If tRel '= ..#LATE Do ..Walk(##class(%File).NormalizeDirectory(tRS.Get("Name")), tRel _ "/", .list)
+            Continue
+        }
+        If ($ZConvert($Piece(tName, ".", *), "L") = "cls") && (tRel '= ..#SELF) {
+            Set list = list + 1
+            Set list(list) = tRel
+        }
+    }
+}
+
+/// Loads and compiles every class under <var>root</var>/src/OcuRush/ that <method>ClassFiles</method> lists.
+ClassMethod LoadClasses(root As %String) As %Status
+{
+    Do ..ClassFiles(root, .tFiles)
+    Set tSource = ##class(%File).NormalizeDirectory("src/OcuRush", root)
+    If tFiles = 0 {
+        Write "Install: no further classes to load", !
+        Return $$$OK
+    }
+    For i = 1:1:tFiles {
+        Set tFile = ##class(%File).NormalizeFilename(tFiles(i), tSource)
+        Set tSC = $System.OBJ.Load(tFile, "k-d")
+        If $$$ISERR(tSC) {
+            Return $$$ERROR($$$GeneralError, "The class file " _ tFile _ " did not load: " _ $System.Status.GetOneStatusText(tSC))
+        }
+        Set tClasses("OcuRush." _ $Replace($Piece(tFiles(i), ".cls", 1), "/", ".") _ ".cls") = ""
+    }
+    Set tSC = $System.OBJ.CompileList(.tClasses, "ck-d")
+    If $$$ISERR(tSC) {
+        Return $$$ERROR($$$GeneralError, "OcuRush's classes under " _ tSource _ " did not compile: " _ $System.Status.GetOneStatusText(tSC))
+    }
+    Write "Install: loaded and compiled ", tFiles, " classes", !
+    Return $$$OK
+}
+
+/// Stores the root and the profile in the engine's config.
+ClassMethod StepConfig(root As %String, profile As %String) As %Status
+{
+    Do ##class(OcuRush.Engine.Config).Store(root, profile)
+    Return $$$OK
+}
+
+/// Fetches the kit and checks it against the manifest.
+ClassMethod StepFetchKit(root As %String, profile As %String) As %Status
+{
+    Set tDir = ##class(OcuRush.Install.Kit).KitDir()
+    Set tSC = ##class(OcuRush.Install.Kit).Fetch(tDir)
+    If $$$ISERR(tSC) Return tSC
+    Return ##class(OcuRush.Install.Kit).Verify(tDir)
+}
+
+/// Loads the kit with the product's loader when the kit tables are empty, checks the row
+/// counts and rebuilds the product cubes; leaves loaded tables alone; stops when the tables
+/// are partly loaded.
+ClassMethod StepLoadKit(root As %String, profile As %String) As %Status
+{
+    Set tState = ##class(OcuRush.Install.Kit).State(.tDetail)
+    If tState = "loaded" {
+        Write "Kit: already loaded; nothing to do", !
+        Return $$$OK
+    }
+    If tState = "partial" {
+        Return $$$ERROR($$$GeneralError, "The kit tables are partly loaded (" _ tDetail _ "); the installer deletes no product data, so it stops here. Remove the instance and install again.")
+    }
+    If tState '= "empty" {
+        Return $$$ERROR($$$GeneralError, "Cannot read the kit tables: " _ tDetail)
+    }
+    Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
+    Set tSC = ##class(OcuRush.Install.Kit).PrepareLoad(##class(OcuRush.Install.Kit).KitDir(), tLoadDir)
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ##class(OcuRush.Product.Gateway).LoadKit(tLoadDir, ##class(OcuRush.Install.Kit).Loaders())
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ##class(OcuRush.Install.Kit).CheckCounts()
+    If $$$ISERR(tSC) Return tSC
+    Write "Kit: loaded; all 17 tables match the manifest counts", !
+    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes()
+    If $$$ISERR(tSC) Return tSC
+    Write "Kit: product cubes built", !
+    Return $$$OK
+}
+
+}

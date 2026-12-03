@@ -28,7 +28,7 @@ Written 2026-12-03 by the Contest Planner, from tests on the contest image and f
 ## The data
 
 - Load it yourself: the Workbench's load route drops 54 columns and refuses 3 files (issue 3), and the bill-of-materials loader reports success even when every row is rejected. Check row counts after loading.
-- The CSV headers do not match the product's column names; they need mapping.
+- The CSV headers do not match the product's column names, but the product's own loader (`SC.Core.Util.DataLoader`) maps them itself: the kit loads unchanged except the bill-of-materials file, which needs the BOM fix (a lowercase file name, headers without spaces, YES and NO written as 1 and 0). Every table reached its manifest row count this way (confirmed by Story 1.2). Any other route, such as a direct `LOAD DATA`, the data API or the Workbench, needs the mapping done by hand.
 - 120 inventory lots hold 122,783 units across 16 parts. On December 11: 8 lots (5,091 units) are expired; 54 lots (64,569 units, 52.6%) are not expired but expire within 21 days.
 - Six suppliers, with on-time shares from about 60% to 97%.
 - Two supply stories are planted in the data: parts that run short against the forecast in mid and late December, and about $416,000 on order for parts already covered.

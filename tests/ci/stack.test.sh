@@ -7,7 +7,10 @@
 # 127.0.0.1 port, the compose healthcheck failing when either of its halves fails,
 # a second up of the same name, removal by down, the two-project cap (two stand-in
 # containers labeled as ocr projects, one of them only created), and the removal
-# of a project whose up fails (OCR_STACK_READY_TIMEOUT=1).
+# of a project whose up fails (OCR_STACK_READY_TIMEOUT=1), the refusal of a bad
+# profile or build timeout before any docker call, the default profile test read back
+# from ^OcuRush.Config, the build bound (OCR_STACK_BUILD_TIMEOUT=1), and the removal of the
+# built image by down (after an up, and after a build with no container) and after a failed up.
 # Needs: docker with the compose plugin, curl, jq, and no other ocr-* project.
 # Starts only projects named ocr-1-1-stacktest-<purpose> and containers named
 # ocr-1-1-captest-<a|b>-fake; removes them on exit.
@@ -17,7 +20,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 STACK="$REPO/ci/stack.sh"
 KEY=1-1-stacktest
-IMAGE=$(docker compose -f "$REPO/docker-compose.yml" config --format json | jq -r '.services.iris.image')
+IMAGE=$(sed -n 's/^FROM //p' "$REPO/Dockerfile")
 LABEL=com.docker.compose.project
 
 # stack_out <args...>: run stack.sh from outside the repository, keep stdout and
@@ -53,7 +56,7 @@ ELSEWHERE=$STUB_DIR/elsewhere
 mkdir -p "$ELSEWHERE" || exit 1
 cleanup() {
   local p
-  for p in smoke failcase third; do
+  for p in smoke failcase third buildbound imageonly; do
     bash "$STACK" down "ocr-$KEY-$p" >/dev/null 2>&1
   done
   docker rm -f ocr-1-1-captest-a-fake ocr-1-1-captest-b-fake >/dev/null 2>&1
@@ -84,7 +87,7 @@ refused() {
   local what=$1
   shift
   stub_stack "$@"
-  if [ "$RC" -ne 0 ] && out_has 'usage|ocr-|OCR_STACK_READY_TIMEOUT' && [ ! -s "$STUB_LOG" ]; then
+  if [ "$RC" -ne 0 ] && out_has 'usage|ocr-|OCR_STACK_READY_TIMEOUT|OCR_STACK_PROFILE|OCR_STACK_BUILD_TIMEOUT' && [ ! -s "$STUB_LOG" ]; then
     PASSED=$((PASSED + 1)); echo "ok   refused: $what"
   else
     FAILED=$((FAILED + 1)); echo "FAIL refused: $what (rc=$RC out=$OUT calls=$(cat "$STUB_LOG"))"
@@ -109,6 +112,19 @@ refused "down of a one-part name" down ocr-x
 OCR_STACK_READY_TIMEOUT=0 refused "up with a zero timeout" up 1-1-x smoke
 OCR_STACK_READY_TIMEOUT=abc refused "up with a non-numeric timeout" up 1-1-x smoke
 refused "down of a name with a slash" down ocr-1-1-x/../y
+OCR_STACK_PROFILE=nosuch refused "up with an unknown profile" up 1-1-x smoke
+OCR_STACK_PROFILE=Test refused "up with an upper-case profile" up 1-1-x smoke
+OCR_STACK_BUILD_TIMEOUT=0 refused "up with a zero build timeout" up 1-1-x smoke
+OCR_STACK_BUILD_TIMEOUT=abc refused "up with a non-numeric build timeout" up 1-1-x smoke
+refused "names with an argument" names extra
+
+# The profile refusal names the choices.
+OCR_STACK_PROFILE=nosuch stub_stack up 1-1-x smoke
+if out_has 'local, demo, test'; then
+  PASSED=$((PASSED + 1)); echo "ok   the profile refusal names local, demo and test"
+else
+  FAILED=$((FAILED + 1)); echo "FAIL the profile refusal does not name the choices (out=$OUT)"
+fi
 
 # --- Down with the daemon unreachable (the stub's docker always fails) ----------
 stub_stack down ocr-1-1-stacktest-gone
@@ -148,6 +164,13 @@ check "the project's container publishes only on 127.0.0.1" loopback_only
 check "up ignores a caller's OCURUSH_WEB_PORT=52773 and prints the port Docker picked (got ${PORT:-none})" \
   test "${PORT:-52773}" != 52773
 
+# No OCR_STACK_PROFILE was given: the stack was installed with the default profile, test.
+profile_in_config() {
+  printf '%s\n' 'Write "profile=",##class(OcuRush.Engine.Config).Profile(),!' 'Halt' \
+    | docker exec -i "$CID" iris session IRIS -U SC 2>&1 | sed -n 's/^profile=//p'
+}
+check "the default profile test is stored in ^OcuRush.Config (got $(profile_in_config))" test "$(profile_in_config)" = test
+
 http_status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1:${PORT:-0}/csp/sys/UtilHome.csp")
 check "the instance answers HTTP on the printed port (got $http_status)" test "$http_status" -ge 100 -a "$http_status" -le 599
 
@@ -182,6 +205,17 @@ DOWN_RC=$RC
 check "down exits 0" test "$DOWN_RC" -eq 0
 check "nothing of $NAME is left after down" test "$(project_leftovers "$NAME")" -eq 0
 check "the pinned image survives down" docker image inspect "$IMAGE"
+image_absent() { ! docker image inspect "$1" >/dev/null 2>&1; }
+check "the built image of $NAME is gone after down" image_absent "$NAME-iris"
+
+# --- Down removes a built image that has no container ------------------------
+ONLY=ocr-$KEY-imageonly
+OCURUSH_WEB_PORT= docker compose -f "$REPO/docker-compose.yml" -p "$ONLY" build >/dev/null 2>&1
+check "a compose build leaves the image $ONLY-iris" docker image inspect "$ONLY-iris"
+stack_out down "$ONLY"
+check "down after a build with no container exits 0" test "$RC" -eq 0
+check "down removes the built image when there is no container" image_absent "$ONLY-iris"
+check "the pinned image survives that down" docker image inspect "$IMAGE"
 
 # --- The two-project cap ----------------------------------------------------
 # One stand-in runs and one is only created: the cap counts any container state.
@@ -204,5 +238,18 @@ else
   FAILED=$((FAILED + 1)); echo "FAIL failing up (rc=$RC out=$OUT)"
 fi
 check "no container, network or volume of the failed project is left" test "$(project_leftovers "ocr-$KEY-failcase")" -eq 0
+check "no built image of the failed project is left" image_absent "ocr-$KEY-failcase-iris"
+
+# --- The build is bounded ----------------------------------------------------
+# A fresh install stamp makes the install step run, so a 1 second bound is passed.
+OCURUSH_INSTALL_STAMP="bound-$$-$RANDOM" OCR_STACK_BUILD_TIMEOUT=1 stack_out up "$KEY" buildbound
+if [ "$RC" -ne 0 ] && out_has 'passed its time limit'; then
+  PASSED=$((PASSED + 1)); echo "ok   a build that passes OCR_STACK_BUILD_TIMEOUT fails and says so"
+else
+  FAILED=$((FAILED + 1)); echo "FAIL build bound (rc=$RC out=$OUT)"
+fi
+check "no container, network or volume of the bounded project is left" test "$(project_leftovers "ocr-$KEY-buildbound")" -eq 0
+check "no built image of the bounded project is left" image_absent "ocr-$KEY-buildbound-iris"
+check "the pinned image survives the bounded build" docker image inspect "$IMAGE"
 
 finish

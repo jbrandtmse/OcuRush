@@ -2,14 +2,43 @@
 title: 'Story 1.2: The installer loads the supplied data'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '91d7ce5053db3dac9bed411c5fc062deb49ad0b6'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
   - '{project-root}/.claude/rules/iris-mcp-objectscript-pre-write.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      A repeat Run on an instance whose first cube build failed finds the kit loaded and skips the cubes.
+    evidence: |-
+      StepLoadKit returns at "already loaded" before BuildProductCubes; the lock-failure message now says to remove the instance and install again. A cubes-built flag in ^OcuRush.Config would let a repeat run finish the cubes, but it changes how stored config is kept (veto-window item) and the spec's second-run wording.
+    location: >-
+      src/OcuRush/Install/Installer.cls StepLoadKit
+    severity: low
+  - summary: >-
+      The build-bound test asserts no built image right after the kill, before a daemon that kept building could tag one.
+    evidence: |-
+      tests/ci/stack.test.sh checks image absence within seconds of the timeout; a plain kill of the build instead of the process-tree kill would pass until the daemon finishes (about 30 s).
+    location: >-
+      tests/ci/stack.test.sh (build bound case)
+    severity: low
+  - summary: >-
+      Kit.Fetch's retry loop and its failure message have no unit test, and the gateway's no-device-output rule has no capture test.
+    evidence: |-
+      The manifest's base URL is fixed, so no test can make Fetch fail end to end; a seam (a base URL argument defaulting to the manifest) is needed. LoadKit and BuildProductCubes redirect product output to a file; no test redirects the device around them.
+    location: >-
+      src/OcuRush/Install/Kit.cls Fetch; src/OcuRush/Product/Gateway.cls CaptureStart
+    severity: low
+  - summary: >-
+      ci/install-test.sh checks elapsed time only after the README command returns, so a hung build is not cut off at 360 s.
+    evidence: |-
+      The stack.sh bound (900 s) is not used by the README command; a hang ends only when the CI job itself times out.
+    location: >-
+      ci/install-test.sh
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -107,6 +136,31 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-03 -- Review pass
+- verdicts: 46 findings (Blind 10, Edge 24, Verification 11 including its two others, Intent 1), grouped below by shared root cause or reject reason: high 0; medium 6 rows (Dockerfile exit, install-test elapsed bound, the three pinning gaps, Test.Kit hermeticity); low 12 rows; false 2 rows (profile list, shipped Test classes)
+- findings:
+  - `[medium]` `[patch]` Blind 1 / Edge 1, 2, 22: an exception in `Run` or before its status is assigned left `sc` at the load status 1, so the build exited 0 -- Dockerfile now clears `sc` before `Run`, `Run` has Try/Catch returning a plain status; the semantics were probed in a throwaway `ocr-1-2-semprobe` container (exit 1).
+  - `[low]` `[patch]` Blind 2, Edge 5: a repeat run after a cube lock failure skips the cubes -- the failure message now says to remove the instance and install again; the flag fix is deferred (config change).
+  - `[low]` `[patch]` Blind 3, Edge 6: the partial-state stop gave no way out -- the message now adds "Remove the instance and install again."
+  - `[low]` `[reject]` Blind 4: product output discarded -- row counts and the cube status carry the failure; low and the fix adds plumbing.
+  - `[low]` `[patch]` Blind 5, Edge 8: `.part` file left after a failed read -- Download removes it in the failure path.
+  - `[low]` `[reject]` Blind 6, Edge 13: `build_bounded` does not clean on INT/TERM -- developer-run interrupt only; the gate's trap runs `down`.
+  - `[false]` `[reject]` Blind 7, Verification other 1: profile list in three places, `Config.IsProfile` unused -- the Installer is compiled alone before `Config` exists, so `Check` cannot call it.
+  - `[low]` `[patch]` Blind 8: README omits the internet requirement -- one sentence added; the post-install URL is Story 1.4's.
+  - `[low]` `[reject]` Blind 9, Verification other 2: installer tests cover argument checks only; `Config` has no test class -- the Docker-level tests and the install test cover the paths; low.
+  - `[low]` `[reject]` Blind 10: spine prose grep and the 360 s bound -- the 360 s bound is the spec's; the grep pins the Rule 20 text on purpose.
+  - `[low]` `[reject]` Edge 3, 4, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 24: unreadable file, quote in PROFILE, truncated read, slow trickle, no pause between attempts, upper-case `.CLS`, only the first compile error, multi-word profile, masked `names`, log outside scratch, `-e` in the block, git quoting, unit-test hang, `maxAttempts` below 1, capture open failing -- not reachable on the judge's path (single README command, fixed manifest, own environment); each fix adds guards.
+  - `[medium]` `[defer]` Edge 23: install-test checks elapsed only after the command returns -- recorded in `deferred`.
+  - `[medium]` `[patch]` Verification 1: cube rebuild never observed (AC 1) -- install-test now reads the ProductInventory cube's fact count (120); mutation recorded.
+  - `[medium]` `[patch]` Verification 2: partly-loaded branch of `StepLoadKit` untested -- the transaction test now calls the step and asserts the stop, the table name and the unchanged count; mutation recorded.
+  - `[medium]` `[patch]` Verification 3: AC 5 pinned only by the suite-name string -- repo.test.sh now checks each suite's script; mutation recorded.
+  - `[low]` `[defer]` Verification 4: build-bound image check races the daemon -- recorded in `deferred`.
+  - `[low]` `[patch]` Verification 5: the README removal command never run alone -- install-test now runs it and asserts the image is gone.
+  - `[low]` `[defer]` Verification 6, 7: Fetch failure path and gateway device silence untested -- recorded in `deferred`.
+  - `[medium]` `[patch]` Verification 8: `OcuRush.Test.Kit` depends on the installed instance without saying so -- `OnBeforeAllTests` fails with a named message unless the kit is loaded and verified; the suite runs only on the built image.
+  - `[low]` `[reject]` Verification 9: mutation coverage beyond the pinning tests -- one mutation per AC is the rule; lines added for the new pinning tests.
+  - `[false]` `[reject]` Intent audit: `src/OcuRush/Test/` ships in the image -- decided in-stage (Design Notes).
+
 ## Design Notes
 
 **Governing decisions:** AD-1 (gateway; letter (c) the dataset load), AD-12 (throwaway stacks, gate), AD-13 (no shipped account; 127.0.0.1), AD-15 (one installer, step order, manifest, `*.csv`), AD-17 (install at most 3 minutes after the pull; gate fails past twice), AD-18 (profiles `local|demo|test` set config). Conventions: Class names, Engine state (`^OcuRush.*`), Output, Config, External requests, Product defects (retry a cube build on its lock), README, Public text. The spine's resolved Deferred item "The one-command form" is the Dockerfile's contract.
@@ -134,6 +188,13 @@ deferred: []
 - `ci/stack.sh` default profile `test`; build bound 900 s; `names` verb.
 - `ci/unit-test.sh` is the `unit` gate suite 1.1 anticipated for 1.3/1.4; 1.2 needs it first. Test classes are compiled into every image (they live under `src/OcuRush/Test/`).
 - Gate suite scripts name projects `ocr-${OCR_STORY_KEY:-gate}-<purpose>`; this story runs them with `OCR_STORY_KEY=1-2`.
+- `OcuRush.Product.Gateway.LoadKit(dir, loaders)` and `KitTableCounts(tables, .counts)` take the loader names and table names from the manifest (through `Kit.Loaders()` and `Kit.Tables()`), so the manifest stays the one list of files and order; the gateway accepts only `Load*` names other than `LoadData` and only `SC_Data.<name>` tables. `BuildProductCubes` is `RetryOnLock("SC.Core.Tasks.BuildCubes", "OnTask", 5, 2)`; on the slot it took 3.7 s and left the product cubes at the row counts of their tables.
+- The gateway captures the loaders' and the cube task's terminal output in a temporary file and discards it. The header fix writes `UnitofMeasure` (the kit's "Unit of Measure" with its spaces removed); the loader accepted it and every count matched.
+- `Kit.State()`/`Classify` name the first table out of line in load order. `Installer.Run` checks the profile and root first, then loads and compiles the classes (`Load` with `k-d` per file, then `CompileList`), then runs the steps `StepConfig,StepFetchKit,StepLoadKit` named in `Installer.#STEPS`. `$SYSTEM.OBJ.LoadList` does not exist in this release.
+- The Dockerfile's `RUN` sets `ok=0` and clears `sc` before `Run` is called, so an exception raised outside `Run` is a failure too (a session that hits a runtime error would otherwise go on and exit 0), and `Run` turns an exception inside it into an error status; the build fails through `Do $SYSTEM.Process.Terminate($JOB,1)` (exit 1, measured).
+- The seed `.gitkeep` files in `src/OcuRush/Install`, `Engine`, `Product` and `Test` are removed because real classes now keep those folders tracked.
+- `ci/stack.sh` kills the whole process tree of a timed-out build (a plain kill of `docker compose build` left the daemon finishing the build and tagging the image afterwards).
+- Measured on the arm64 build host: the full install, from `docker compose up --build` to healthy, takes 28 to 35 s with the base image present.
 - README carries no clone URL ("Clone this repository"), so it names no account.
 
 ## Verification
@@ -147,6 +208,15 @@ deferred: []
 - `OCR_STORY_KEY=1-2 bash ci/gate.sh shell` (once, `timeout: 600000`), then `OCR_STORY_KEY=1-2 bash ci/gate.sh unit` (once), then `OCR_STORY_KEY=1-2 bash ci/gate.sh install` (once) -- together the full gate; each prints `PASS <suite>`. If one call nears the cap, the shell suite's files run as separate `bash tests/ci/<file>` calls instead.
 - `uv run --no-cache .claude/skills/bmad-architecture/scripts/lint_spine.py --workspace _bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03` (once) -- expected: `"ok": true`, no `ad_id`/`ad_fields`/`placeholder` finding.
 - Each AC's pinning test carries a `mutation:` line here (Rule 19).
+- mutation (AC 1, `ci/install-test.sh` cube check): `Installer.StepLoadKit`'s `BuildProductCubes()` call made `Set tSC = $$$OK` -> "the ProductInventory cube holds 'cube-facts=0'; expected cube-facts=120" red; reverted, tree byte-identical.
+- mutation (AC 1, `OcuRush.Test.Kit.TestPartialStateInsideATransaction`, matrix row "Partly loaded"): `StepLoadKit`'s partial-state error made `Return $$$OK` -> `AssertStatusNotOK` red (unit 20 of 21 passed); reverted.
+- mutation (AC 1, `ci/install-test.sh` count check): manifest `rows` for `SC_Data.ProductInventory` 120 to 121 -> the build failed with "SC_Data.ProductInventory holds 120 rows; the kit has 121" and `ci/install-test.sh` went red; reverted, tree byte-identical.
+- mutation (AC 2, `tests/ci/build.test.sh` hash-mismatch build): `Kit.Verify`'s `If tHash '= tEntry.sha256` made `If 0` -> the three hash-mismatch checks went red (the build exited 0); reverted.
+- mutation (AC 3, `ci/install-test.sh` second run): `Installer.StepLoadKit`'s `If tState = "loaded"` made `If 0` -> "the second run did not succeed" red; reverted.
+- mutation (AC 4, `ci/install-test.sh` time bound): `LIMIT=360` made `LIMIT=10` -> "the install took 28 s; the limit is 10 s" red; reverted.
+- mutation (AC 5, `tests/ci/repo.test.sh` gate suite bodies): `suite_install` made to run `ci/unit-test.sh` in `ci/gate.sh` -> "ci/gate.sh's unit suite runs ci/unit-test.sh and its install suite ci/install-test.sh" red; reverted.
+- mutation (AC 5, `tests/ci/repo.test.sh` gate suites): `SUITES="shell unit install"` made `SUITES="shell unit"` in `ci/gate.sh` -> "ci/gate.sh lists the suites shell, unit and install" red; reverted.
+- mutation (AC 6, `tests/ci/repo.test.sh` spine check): "load and compile every class" made "load every class" in the spine's Deferred item -> "the spine's one-command item says Run loads and compiles the classes first" red; reverted (`lint_spine.py` reports `"ok": true`).
 
 **Shared surfaces:** `docker-compose.yml`'s service shape (`image:` removed, `build:` added) and the pin's location, which `repo.test.sh` (`image_is_pinned`) and `stack.test.sh` (`IMAGE`) assert on; `ci/gate.sh`'s suite list (`gate.test.sh` runs scratch copies with its own list, unaffected); `ci/stack.sh`'s verbs, environment and printed lines; the `SC_Data` kit tables and `^OcuRush.Config` in every built image; `README.md`'s marked install block, which 1.5's workflow will run. Every test added or changed passes on a fresh environment, in either order.
 
@@ -156,5 +226,17 @@ deferred: []
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** The Dockerfile, compose `build:` section and `.dockerignore`; `OcuRush.Install.Installer.Run` with the kit steps (`KitManifest`, `Kit`, `Engine.Config`, `Product.Gateway`); the README install section; `ci/stack.sh` fixes (profile, bounded build, built-image removal, `names`); `ci/unit-test.sh`, `ci/install-test.sh`, `ci/gate.sh` suites; unit, shell and build tests; the platform-facts correction (DW-13) and the spine's Deferred item (Rule 20, lint ok).
+
+**Files changed.** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `README.md`, `ci/{stack,gate,unit-test,install-test}.sh`, `tests/ci/{repo,stack,build}.test.sh`, `src/OcuRush/{Install/{Installer,Kit,KitManifest},Engine/Config,Product/Gateway,Test/{Kit,Installer}}.cls`, `docs/handoff/platform-facts.md`, `ARCHITECTURE-SPINE.md`, this spec; the four seed `.gitkeep` files removed.
+
+**Review.** Four layers, 46 findings (see the Review Triage Log). Patched: the Dockerfile exit on an exception (medium), the cube check, the partial-state test, the gate suite check, the `Test.Kit` precondition, the README removal check, the `.part` cleanup, two message remedies, a README requirement line. Deferred: 4 (see `deferred`). Rejected: the rest, each with a reason in the log.
+
+**Follow-up review recommended: true.** Six medium findings were patched on a first pass; the unverified risk is that the new install-test cube and removal checks and the Dockerfile's `sc` clearing have each been observed red or probed once, on one machine (arm64).
+
+**Verification.** `repo.test.sh` 42 passed; `stack.test.sh` 53 passed; `build.test.sh` 9 passed; `gate.sh shell`, `unit` (21 of 21 declared), `install` (elapsed 29 s, 17 counts, cube facts 120, second run unchanged, removal command leaves no image) each `PASS`; `lint_spine.py` `"ok": true`; no `ocr-*` container, volume, network or image left; pinned base image present.
+
+**Residual risks.** amd64 build and the `demo` profile not exercised (Story 1.5); the dev slot now holds the loaded kit and OcuRush classes; deferred items above.

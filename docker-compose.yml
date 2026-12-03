@@ -1,9 +1,15 @@
 # OcuRush on the contest image. Every published port is bound to 127.0.0.1.
+# The base image's pin is the FROM line of the Dockerfile; the build installs OcuRush.
 # OCURUSH_WEB_PORT: host port for the instance's web server; set it empty and
 # Docker picks a free port (ci/stack.sh does).
+# OCURUSH_PROFILE: install profile (local, demo, test); default local.
 services:
   iris:
-    image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+    build:
+      context: .
+      args:
+        PROFILE: ${OCURUSH_PROFILE:-local}
+        INSTALL_STAMP: ${OCURUSH_INSTALL_STAMP:-}
     ports:
       - "127.0.0.1:${OCURUSH_WEB_PORT-52773}:52773"
     healthcheck:

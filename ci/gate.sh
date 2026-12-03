@@ -6,7 +6,9 @@
 #   ci/gate.sh <suite>...  run only the named suites
 #
 # Suites:
-#   shell  every tests/ci/*.test.sh, in name order, each in its own process
+#   shell    every tests/ci/*.test.sh, in name order, each in its own process
+#   unit     ci/unit-test.sh: the OcuRush.Test.* classes on a throwaway stack
+#   install  ci/install-test.sh: the README's install command on a throwaway stack
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
 # Needs: bash, git, jq, curl and docker with the compose plugin.
@@ -14,7 +16,7 @@
 set -uo pipefail
 
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-SUITES="shell"
+SUITES="shell unit install"
 
 suite_shell() {
   local rc=0 f found=0
@@ -30,6 +32,10 @@ suite_shell() {
   fi
   return "$rc"
 }
+
+suite_unit() { bash "$REPO/ci/unit-test.sh"; }
+
+suite_install() { bash "$REPO/ci/install-test.sh"; }
 
 list_suites() { echo "suites: $SUITES" >&2; }
 

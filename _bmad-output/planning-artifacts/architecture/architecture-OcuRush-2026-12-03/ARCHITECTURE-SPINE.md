@@ -311,6 +311,7 @@ flowchart TB
   - `ISC_DATA_DIRECTORY` on a named volume works only at a path the image owns and starts in 7 s; it is not wanted, since a game does not survive a restart (AD-18).
   - `iris session IRIS -U SC` runs as `irisowner` with `%All` and no password, in a running container and in a `docker build` `RUN` step after `iris start`, so the installer needs no shipped account's password and changes none (AD-13); the unauthenticated `/ocurush` is still the Open Question above.
   - A cold `up` to healthy takes 6 s with the image pulled.
+  - Story 1.2 settled the contract: the pinned base image is the `FROM` line of the `Dockerfile`, and the compose service has no `image:` key (Compose would tag the built image with the upstream pin). The one `RUN` step compiles only `OcuRush.Install.Installer` and calls `Run`; `Run`'s first act is to load and compile every class under `root/src/OcuRush/` except `BI/Late/` and the installer class itself, which is the one definition of the package's normal compile (the IPM path in item 8 calls the same `Run`). The step fails the build, with the installer's plain message, when `Run` returns an error. The `ci/` scripts and the build bound are described in the story 1.2 spec.
 - **How persistent the `Ens.Config` changes are across a production restart:** measured in the install epic; AD-15's restart test is the bar.
 - **The season's scenes and which kit rows the generator keeps:** season design with the owner; bound by AD-4.
 - **A second season:** build item 9; another season folder through the same generator.

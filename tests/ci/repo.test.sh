@@ -5,6 +5,7 @@
 # outside tests/**/fixtures/, no CSV is tracked outside fixtures (the BMAD tooling
 # folders _bmad/ and .claude/ excepted), and every Structural Seed folder exists
 # and is tracked. With OCURUSH_WEB_PORT empty no fixed host port is published.
+# The Dockerfile's FROM line is the pinned image and the compose service builds (no image: key).
 # Needs: docker with the compose plugin, git, jq.
 
 set -uo pipefail
@@ -50,10 +51,49 @@ no_bind_mount() {
 check "compose has no bind mount" no_bind_mount
 
 IMAGE_PIN=containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+# The pin is the Dockerfile's FROM line; the service has no image: key (Compose would tag
+# the built image with the upstream pin).
 image_is_pinned() {
-  [ "$(compose_json unset | jq -r '.services.iris.image')" = "$IMAGE_PIN" ]
+  [ "$(sed -n 's/^FROM //p' Dockerfile)" = "$IMAGE_PIN" ]
 }
-check "compose runs the pinned image" image_is_pinned
+check "the Dockerfile builds on the pinned image" image_is_pinned
+
+service_builds_without_image_key() {
+  compose_json unset | jq -e '.services.iris | has("build") and (has("image") | not)'
+}
+check "compose builds the iris service and sets no image: beside build:" service_builds_without_image_key
+
+profile_arg_defaults_to_local() {
+  compose_json unset | jq -e '.services.iris.build.args.PROFILE == "local"'
+}
+check "the PROFILE build argument defaults to local" profile_arg_defaults_to_local
+
+profile_arg_follows_environment() {
+  [ "$(OCURUSH_PROFILE=demo docker compose -f docker-compose.yml config --format json | jq -r '.services.iris.build.args.PROFILE')" = demo ]
+}
+check "the PROFILE build argument follows OCURUSH_PROFILE" profile_arg_follows_environment
+
+# The gate's suites: shell, unit and install (an unknown name lists them, runs nothing).
+gate_lists_three_suites() {
+  local out
+  out=$(bash ci/gate.sh nosuch 2>&1)
+  [ "$(printf '%s\n' "$out" | grep -c '^suites: shell unit install$')" -eq 1 ]
+}
+check "ci/gate.sh lists the suites shell, unit and install" gate_lists_three_suites
+
+# Each new suite runs its own script.
+gate_suites_run_their_scripts() {
+  grep -q '^suite_unit() { bash "\$REPO/ci/unit-test.sh"; }$' ci/gate.sh &&
+    grep -q '^suite_install() { bash "\$REPO/ci/install-test.sh"; }$' ci/gate.sh
+}
+check "ci/gate.sh's unit suite runs ci/unit-test.sh and its install suite ci/install-test.sh" gate_suites_run_their_scripts
+
+# The spine's resolved Deferred item says how classes are loaded before Run.
+SPINE=_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md
+spine_says_how_classes_load() {
+  grep -q 'first act is to load and compile every class under `root/src/OcuRush/`' "$SPINE"
+}
+check "the spine's one-command item says Run loads and compiles the classes first" spine_says_how_classes_load
 
 healthcheck_needs_instance_and_web() {
   compose_json unset | jq -e '.services.iris.healthcheck.test | map(tostring) | join(" ") | contains("qlist") and contains("curl")'

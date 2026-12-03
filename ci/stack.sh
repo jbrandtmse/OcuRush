@@ -6,10 +6,14 @@
 #                                          healthy, print project= and web= lines
 #   ci/stack.sh down <name>                remove that project's containers, network,
 #                                          volumes and locally built images
+#   ci/stack.sh names                      print the ocr-* projects that exist
 #
 # Each name part matches [a-z0-9][a-z0-9-]*. At most two ocr-* projects exist at
 # once. The web port is bound to 127.0.0.1 on a port Docker picks.
 # OCR_STACK_READY_TIMEOUT: seconds to wait for a healthy instance (default 300).
+# OCR_STACK_BUILD_TIMEOUT: seconds the image build may take (default 900).
+# OCR_STACK_PROFILE: install profile, local, demo or test (default test), passed to the
+# build as OCURUSH_PROFILE.
 # Needs: docker with the compose plugin.
 
 set -uo pipefail
@@ -20,16 +24,17 @@ PROJECT_LABEL=com.docker.compose.project
 MAX_STACKS=2
 PART_RE='^[a-z0-9][a-z0-9-]*$'
 NAME_RE='^ocr-[a-z0-9][a-z0-9-]*-[a-z0-9][a-z0-9-]*$'
+PROFILES="local demo test"
 
 usage() {
-  echo "usage: ci/stack.sh up <story-key> <purpose> | ci/stack.sh down <name>" >&2
+  echo "usage: ci/stack.sh up <story-key> <purpose> | ci/stack.sh down <name> | ci/stack.sh names" >&2
   echo "  names are ocr-<story-key>-<purpose>; each part matches [a-z0-9][a-z0-9-]*" >&2
 }
 
 compose() {
   local name=$1
   shift
-  OCURUSH_WEB_PORT= docker compose -f "$COMPOSE_FILE" -p "$name" "$@"
+  OCURUSH_WEB_PORT= OCURUSH_PROFILE=${OCR_STACK_PROFILE:-test} docker compose -f "$COMPOSE_FILE" -p "$name" "$@"
 }
 
 # Names of the ocr-* compose projects that have a container in any state.
@@ -47,13 +52,80 @@ project_exists() {
   [ -n "$found" ]
 }
 
-down_project() {
+# The image Compose builds for the project's iris service.
+built_image() { echo "$1-iris"; }
+
+# True when the project's built image exists.
+image_exists() {
+  docker image inspect "$(built_image "$1")" >/dev/null 2>&1
+}
+
+# Removes the project's built image when it is there; the pinned base image stays.
+remove_built_image() {
   local name=$1
-  if ! project_exists "$name"; then
+  image_exists "$name" || return 0
+  docker image rm "$(built_image "$name")" >/dev/null
+}
+
+down_project() {
+  local name=$1 rc=0
+  if ! project_exists "$name" && ! image_exists "$name"; then
     echo "nothing to remove: no project $name"
     return 0
   fi
-  compose "$name" down -v --remove-orphans --rmi local
+  if project_exists "$name"; then
+    compose "$name" down -v --remove-orphans --rmi local || rc=1
+  fi
+  remove_built_image "$name" || rc=1
+  return "$rc"
+}
+
+cmd_names() {
+  if [ $# -ne 0 ]; then usage; return 2; fi
+  if ! docker info >/dev/null 2>&1; then
+    echo "stack.sh: cannot reach the Docker daemon" >&2
+    return 1
+  fi
+  ocr_projects
+}
+
+# Sends signal $1 to process $2 and all its descendants, children first.
+kill_tree() {
+  local sig=$1 pid=$2 child
+  for child in $(pgrep -P "$pid" 2>/dev/null); do
+    kill_tree "$sig" "$child"
+  done
+  kill "-$sig" "$pid" 2>/dev/null
+}
+
+# Runs the image build for the project, ending it when it passes <seconds>.
+# No GNU timeout: a watchdog subshell ends the build's process group.
+build_bounded() {
+  local name=$1 limit=$2 build_pid watch_pid rc marker
+  marker=$(mktemp) || return 1
+  compose "$name" build &
+  build_pid=$!
+  (
+    exec >/dev/null 2>&1
+    sleep "$limit" || exit 0
+    echo expired >"$marker"
+    kill_tree TERM "$build_pid"
+    sleep 5
+    kill_tree KILL "$build_pid"
+  ) &
+  watch_pid=$!
+  wait "$build_pid"
+  rc=$?
+  pkill -P "$watch_pid" 2>/dev/null
+  kill "$watch_pid" 2>/dev/null
+  wait "$watch_pid" 2>/dev/null
+  if [ -s "$marker" ]; then
+    rm -f "$marker"
+    echo "stack.sh: the build of $name passed its time limit of $limit seconds" >&2
+    return 1
+  fi
+  rm -f "$marker"
+  return "$rc"
 }
 
 cmd_down() {
@@ -90,10 +162,22 @@ cmd_up() {
     return 2
   fi
   local name="ocr-$key-$purpose" timeout=${OCR_STACK_READY_TIMEOUT:-300}
+  local build_timeout=${OCR_STACK_BUILD_TIMEOUT:-900} profile=${OCR_STACK_PROFILE:-test}
   if ! [[ $timeout =~ ^[1-9][0-9]*$ ]]; then
     echo "stack.sh: OCR_STACK_READY_TIMEOUT must be a positive number of seconds" >&2
     return 2
   fi
+  if ! [[ $build_timeout =~ ^[1-9][0-9]*$ ]]; then
+    echo "stack.sh: OCR_STACK_BUILD_TIMEOUT must be a positive number of seconds" >&2
+    return 2
+  fi
+  case " $PROFILES " in
+    *" $profile "*) ;;
+    *)
+      echo "stack.sh: OCR_STACK_PROFILE '$profile' is not one of: local, demo, test" >&2
+      return 2
+      ;;
+  esac
   if ! docker info >/dev/null 2>&1; then
     echo "stack.sh: cannot reach the Docker daemon" >&2
     return 1
@@ -114,7 +198,8 @@ cmd_up() {
   trap cleanup EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  compose "$name" up -d --build --wait --wait-timeout "$timeout" || return 1
+  build_bounded "$name" "$build_timeout" || return 1
+  compose "$name" up -d --no-build --wait --wait-timeout "$timeout" || return 1
   local addr port
   addr=$(compose "$name" port iris 52773) || return 1
   port=${addr##*:}
@@ -132,5 +217,6 @@ verb=${1:-}
 case $verb in
   up) cmd_up "$@" ;;
   down) cmd_down "$@" ;;
+  names) cmd_names "$@" ;;
   *) usage; exit 2 ;;
 esac
