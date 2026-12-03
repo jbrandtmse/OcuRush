@@ -64,3 +64,8 @@
 2026-12-03T11:32:28Z	Story 1.2	story_cycle	plan_to_commit_min=111 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-03T11:33:44Z	Epic 1	epic_context_compiled	sha=5e54271 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-03T11:33:44Z	Story 1.3	stage_spawned	stage=plan spawn_at=2026-12-03T11:33:44Z model=opus effort=high agent_name=1-3-the-product-gateway-and-the-service-user-plan-1 cycle_iteration=1
+2026-12-03T11:44:28Z	Story 1.3	plan_clarification_requested	condition=intent_gap questions=3 spec=_bmad-output/implementation-artifacts/spec-1-3-the-product-gateway-and-the-service-user.md
+2026-12-03T11:44:28Z	Story 1.3	ruling	question=DW-26_test_classes_and_AD-1 choice=comply_no_exemption rejected=AD-1_exemption_for_OcuRush.Test why=U7_step1_compliance_possible category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T11:44:28Z	Story 1.3	ruling	question=design_paradigm_Product_to_Store_call_log choice=add_arrow_call_log_only rejected=caller_writes_log,table_in_Product why=narrowest_change_meeting_the_AC category=veto reversal=remove_arrow_and_move_the_write policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 inbox=U-3
+2026-12-03T11:44:28Z	Story 1.3	unattended_stop	unit=Story_1.3 reason=AD-1_amendment_is_re-architecture_U7c inbox=U-2
+2026-12-03T11:44:28Z	Story 1.3	story_parked	story=1-3-the-product-gateway-and-the-service-user stage=plan code=none inbox=U-2 kind=stopped
