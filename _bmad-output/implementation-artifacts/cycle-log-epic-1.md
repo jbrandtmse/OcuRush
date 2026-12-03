@@ -90,3 +90,5 @@
 2026-12-03T13:18:56Z	Story 1.4	ledger_adjudicated	owned=2 resolved=2 reowned=0 terminal=2 model=claude-opus-5-5
 2026-12-03T13:21:33Z	Story 1.4	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_ocr-1-4-smoke:health_200_version_0.1.0_no_set-cookie;/ocurush/_200_text/html;/api/SC_401_unchanged model=claude-opus-5-5
 2026-12-03T13:21:33Z	Story 1.4	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse note=shell_reversed;unit_suite_fresh_stack_46_of_46
+2026-12-03T13:21:36Z	Story 1.4	committed	sha=50a5b6d submodules= ci=none runs=none amendments=none
+2026-12-03T13:21:36Z	Story 1.4	story_cycle	plan_to_commit_min=145 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
