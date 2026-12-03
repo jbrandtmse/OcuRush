@@ -23,8 +23,11 @@ owner_fixed:           # values the owner chose; quoted verbatim in every stage,
   - "No AI model in the product."
   - "The game is original: no character, art, music, level, name or look taken from an existing game."
 stage_preamble: ""     # a project line that must head every stage prompt (e.g. "one test-runner call per message")
-milestones: []         # TODO Planner: set OcuRush's milestones once its epics exist, as [{date: YYYY-MM-DD, scope: [1, 2], name: "step 1"}].
-                       # They define "the release"; the run report measures pace and risk against these. With none, every AC move is owner_only.
+milestones:            # set by the Contest Planner on 2026-12-03 from the epics; they define "the release"
+  - {date: 2026-12-08, scope: [1, 2], name: "one game day end to end in the real code"}
+  - {date: 2026-12-13, scope: [3, 4, 5, 6], name: "engine complete; Rush Week playable in the page"}
+  - {date: 2026-12-16, scope: [7, 8], name: "dashboard, package, demo and README"}
+                       # Epic 9 (a second season) is outside every milestone: it is built only if time allows.
 licences_allowed: [MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD]   # 0BSD allowed by the owner's ruling of 2026-12-01
 hard_stops:            # checked FIRST. Stop the affected unit (story, epic, slot or run); record; continue elsewhere
   - a security incident (a secret in a commit, log, trace or ANY printed output; pushing to any remote other than origin; changing repository or package visibility) - never rewrite history
