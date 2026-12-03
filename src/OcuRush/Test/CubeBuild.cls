@@ -87,6 +87,7 @@ Method TestInstallStopsWhileACubeStaysLocked()
     Set tMessage = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tMessage [ "SALESSHIPMENTCUBE", "the message names the cube: " _ tMessage)
     Do $$$AssertTrue(tMessage [ "not built", "the message says the cubes are not built: " _ tMessage)
+    Do $$$AssertTrue(tMessage [ ". The kit is loaded", "the cube's text ends its sentence before the installer's: " _ tMessage)
     Do $$$AssertTrue(tText '[ "Kit: product cubes built", "the step did not print that the cubes are built: " _ tText)
     Do $$$AssertEquals(##class(OcuRush.Engine.Config).ProductCubesBuilt(), 0, "the cubes are still recorded as not built")
 }
@@ -121,14 +122,26 @@ Method TestANonLockFailureIsReturnedAtOnce()
     Do $$$AssertEquals(tAttempts, 1, "a failure that is not the lock error is not retried")
 }
 
-/// A task that writes no build row built no cube, and that is an error.
+/// A task that writes no build row built no cube, and that is an error; what the task printed does
+/// not reach the current device.
 Method TestATaskThatBuildsNothingFails()
 {
     Do ##class(OcuRush.Test.CubeTaskDouble).Arm("none")
-    Set tSC = ##class(OcuRush.Test.GatewayDouble).%New().RebuildAllCubes()
+    Set tSC = ..CallText("OcuRush.Test.GatewayDouble", "RetryOnLock", .tOut, "OcuRush.Test.GatewayDouble", "RebuildAllCubes", 1, 0)
     Do $$$AssertStatusNotOK(tSC, "a task that built nothing is an error")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tText [ "built no cube", "the message says no cube was built: " _ tText)
+    Do $$$AssertEquals(tOut, "", "nothing reached the current device: " _ tOut)
+}
+
+/// A task that returns its own error is answered with that error at once, even when the build rows
+/// it wrote are OK.
+Method TestATaskErrorIsReturnedAtOnce()
+{
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("error")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "RebuildAllCubes", 5, 0, .tAttempts)
+    Do $$$AssertEquals($System.Status.GetOneStatusText(tSC), ##class(OcuRush.Test.CubeTaskDouble).#TASKERROR, "the task's own error is returned")
+    Do $$$AssertEquals(tAttempts, 1, "a task error is not retried")
 }
 
 }

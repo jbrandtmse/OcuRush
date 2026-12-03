@@ -95,6 +95,7 @@ Method TestListedItemsPresent()
 /// and no job is asked to stop; the list puts the value back and the host keeps its job.
 Method TestDriftedSettingIsCorrected()
 {
+    Do ..CheckListedConfiguration("before the drift")
     For i = 1:1:30 {
         If ##class(OcuRush.Product.Gateway).HostJobs("Queue Issue Analysis") '= "" Quit
         Hang 1

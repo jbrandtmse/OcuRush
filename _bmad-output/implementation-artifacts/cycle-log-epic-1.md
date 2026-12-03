@@ -126,3 +126,9 @@
 2026-12-03T15:25:15Z	Story 1.7	dev_complete	model=sonnet effort=high build_sha=b30aee0 baseline_revision=9b946a8 story_base=9b946a8 review_loop_iteration=0 followup_review_recommended=true deferred=0 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
 2026-12-03T15:25:15Z	Story 1.7	adr_verifications_complete	tool=none acs=none result=none_required evidence=lead_grep_AD-1_clean mutations=none model=claude-opus-5-5
 2026-12-03T15:25:15Z	Story 1.7	stage_spawned	stage=qa spawn_at=2026-12-03T15:25:15Z model=sonnet effort=high agent_name=1-7-epic-1-gap-fill-qa-1 cycle_iteration=1
+2026-12-03T15:30:15Z	Story 1.7	qa_complete	model=sonnet effort=high tests=none tests_added=0 mutations_demonstrated=0 first_run_failures=0 clarifications=0 closing_sections_present=true note=all_ACs_already_pinned
+2026-12-03T15:30:15Z	Story 1.7	stage_spawned	stage=code-review spawn_at=2026-12-03T15:30:15Z model=opus effort=xhigh agent_name=1-7-epic-1-gap-fill-code-review-1 cycle_iteration=1
+2026-12-03T16:06:46Z	Story 1.7	cr_complete	model=opus effort=xhigh resolved=6 fixed_at_source=6 by_design=0 wontfix_accepted=1 routed=0 escalated=0 decision_pending=0 deferred=2 dismissed=11 high=0 med=0 low=19 rows=28 unresolved_high_med=0 clarifications=0 closing_sections_present=true review_tier=full-opus
+2026-12-03T16:06:46Z	Story 1.7	ledger_adjudicated	owned=2 resolved=2 reowned=0 terminal=2 model=claude-opus-5-5
+2026-12-03T16:10:55Z	Story 1.7	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack_5_cubes_built_Install_done_elapsed=37s model=claude-opus-5-5
+2026-12-03T16:10:55Z	Story 1.7	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse

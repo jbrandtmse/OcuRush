@@ -101,12 +101,17 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Inte
 /// it wrote is checked. Returns the task's own error if it has one; an error saying the task built no
 /// cube when it wrote no build row; the failures of any build row whose error is not the lock error
 /// <parameter>LOCKERROR</parameter>, at once; otherwise the lock failures combined, so that
-/// <method>RetryOnLock</method> retries; otherwise OK.
+/// <method>RetryOnLock</method> retries; otherwise OK. What the task prints is captured and discarded.
 Method RebuildAllCubes() As %Status
 {
     Set tLast = ..LastCubeEventId()
-    Set tTask = $ClassMethod(..#CUBETASK, "%New")
-    Set tSC = $Method(tTask, "OnTask")
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tSC = $Method($ClassMethod(..#CUBETASK, "%New"), "OnTask")
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
     If $$$ISERR(tSC) Return tSC
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND CubeEvent = 'build' ORDER BY ID", tLast)
     If tRS.%SQLCODE < 0 {
@@ -161,8 +166,9 @@ ClassMethod LatestCubeBuild(cube As %String) As %DynamicObject
 /// a status), up to <var>maxAttempts</var> times. A status whose error numbers include the lock
 /// error 20005 is retried after <var>pauseSeconds</var>; any other status or error is returned at
 /// once. <var>attempts</var> returns how many calls were made. When every attempt hit the lock the
-/// status says so in plain words and ends with the last attempt's own text. The product call this
-/// makes falls under its caller's exception: (c) when <method>BuildProductCubes</method> calls it.
+/// status says so in plain words and ends with the last attempt's own text, closed with a period so
+/// that a caller can add a sentence. The product call this makes falls under its caller's exception:
+/// (c) when <method>BuildProductCubes</method> calls it.
 ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Integer, Output attempts As %Integer) As %Status
 {
     Set attempts = 0
@@ -179,7 +185,8 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
         If ("," _ $System.Status.GetErrorCodes(tSC) _ ",") '[ ("," _ ..#LOCKERROR _ ",") Return tSC
         If attempts < maxAttempts Hang pauseSeconds
     }
-    Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart; the last attempt said: " _ $System.Status.GetOneStatusText(tSC))
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart; the last attempt said: " _ tText _ $Select($Extract(tText, *) = ".": "", 1: "."))
 }
 
 /// Exception (h), production configuration: makes the production hold what <var>list</var> says

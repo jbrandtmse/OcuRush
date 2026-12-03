@@ -148,6 +148,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: TestPartialStateInsideATransaction deletes and counts SC_Data.Carrier rows (rolled back) to make a partial state; 1.3's letter test checks product calls outside the gateway
 - 2026-12-03T11:22:58Z status=routed owner=1-3-the-product-gateway-and-the-service-user by=cr note=1.3's letter test sets its scope for OcuRush.Test.*; an AD-1 test exemption is a Rule 20 spine call
 - 2026-12-03T13:16:35Z occurrence=1-4-ocurush-s-product-objects-and-a-health-page
+- 2026-12-03T16:01:21Z occurrence=1-7-epic-1-gap-fill
 
 ### DW-27: README port override fails for sudo users: sudo drops OCURUSH_WEB_PORT set before it, so Compose falls back to 52773
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
@@ -178,6 +179,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T13:16:35Z status=escalated owner=burndown by=cr note=flaky gate risk; no documented readiness signal for a just-started host; reopen probe: unit run red on ErrJobNotStopped
 - 2026-12-03T13:16:43Z status=escalated owner=burndown by=cr note=correction to evidence: 4 of 7 review-stack runs failed (3 of 4 with the 30 s drift, 1 of 3 with 2 s)
 - 2026-12-03T14:25:18Z owner=1-7-epic-1-gap-fill status=routed by=unattended note=decided early (decide): fix in gap-fill story 1.7; a flaky unit gate threatens every later story
+- 2026-12-03T16:06:46Z status=resolved-by:1-7-epic-1-gap-fill by=adjudication note=drift saved only (DriftQueueAnalysisInterval), no job stopped; Production 10 of 10 on a stack up over 5 min
 
 ### DW-32: Api.Page takes the content type from %CSP.StreamServer.FileClassify, which answers application/octet-stream for mjs, json, woff2, webp and map, and text/text for txt
 - source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: low | fix-risk: low | footprint: in-story
@@ -198,6 +200,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=probe: on next sighting read that row's EventStatus (#20005 confirms); fix: installer checks each kit cube's CubeSize
 - 2026-12-03T14:18:01Z owner=1-6-the-game-s-custom-objects-and-their-cubes status=routed by=adjudication note=1.6 adds cube builds through the same RetryOnLock path; confirm the cause (EventStatus #20005 on the build row) and make the install fail or retry on it
 - 2026-12-03T14:25:18Z owner=1-7-epic-1-gap-fill status=routed by=unattended note=gap-fill story 1.7 (U10) while 1.3 is stopped
+- 2026-12-03T16:06:46Z status=resolved-by:1-7-epic-1-gap-fill by=adjudication note=RebuildAllCubes reads this run's build rows; lost lock retried, a lock that never clears stops the install naming the cube; CubeBuild tests with mutations
 
 ### DW-35: The amd64 proof (Story 1.5's green ci-check run) comes before 1.3's and 1.6's install steps, and no ci-check run is planned after the install epic's last story (AD-12)
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
@@ -213,3 +216,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: docker-compose.yml healthcheck runs curl -s without -f on UtilHome.csp; ci/install-test.sh reads health only after the build-log checks and four iris session calls
 - 2026-12-03T14:13:38Z status=by-design owner=1-5-the-amd64-install-check-on-github-actions by=cr note=arm64: 3/3 fresh starts answered health 0 s after --wait; reopen_if the CI run's step 4 is red with refused, 5xx or 404
+
+### DW-38: RebuildAllCubes reads every build row after its start ID, so the product's own midnight cube rebuild (SC_SCDailyTask) overlapping an install or unit run is read as this run's
+- source: spec-1-7-epic-1-gap-fill.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: SC.Tasks.DailyTask runs SC.Core.Tasks.BuildCubes at 00:00 (task 1000, not suspended); its in-progress row (5001) returns at once and its 20005 rows force a retry; never a false pass
+- 2026-12-03T16:01:21Z status=wontfix-accepted owner=1-7-epic-1-gap-fill by=cr note=reopen_if=an install or unit run fails in RebuildAllCubes with Build In Progress or another cube's error near 00:00 container time
