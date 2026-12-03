@@ -402,6 +402,7 @@ So that every scene is the product's own issue.
 
 - DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
 - DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
+- DW-39: measure Gateway.Rest under the OcuRushPlayer role (its CallLog write may need write access the role lacks); widen the role only by a ruled privileges change, or move the log write behind the privileged routine (ledger; routed by harvest 2026-12-03)
 
 ### Story 2.5: The scene appears
 

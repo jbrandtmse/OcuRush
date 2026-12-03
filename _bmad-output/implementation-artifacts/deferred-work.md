@@ -221,3 +221,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-7-epic-1-gap-fill.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: SC.Tasks.DailyTask runs SC.Core.Tasks.BuildCubes at 00:00 (task 1000, not suspended); its in-progress row (5001) returns at once and its 20005 rows force a retry; never a false pass
 - 2026-12-03T16:01:21Z status=wontfix-accepted owner=1-7-epic-1-gap-fill by=cr note=reopen_if=an install or unit run fails in RebuildAllCubes with Build In Progress or another cube's error near 00:00 container time
+
+### DW-39: Gateway.Rest from an OcuRushPlayer request writes OcuRush.Store.CallLog, which needs write access PLAYERRESOURCES (%DB_SC:R) does not give (unmeasured)
+- source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: no test runs Rest under the player role; settle with a probe app like /ocurush/api; widening PLAYERRESOURCES is a privileges call (veto window, AD-13), or move the log write behind the privileged routine
+- 2026-12-03T17:48:25Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=first player-path Rest call is 2.4's
