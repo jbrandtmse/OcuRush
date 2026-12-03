@@ -26,3 +26,5 @@
 2026-12-03T22:21:16Z	Story 2.0	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_110_of_110_in_cr;reverse_ProductMemberMap,ServiceUser,Gateway,Boundary
 2026-12-03T22:21:19Z	Story 2.0	committed	sha=e3cdf16 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/handoff/platform-facts.md:player-path_Rest_PROTECT_fact
 2026-12-03T22:21:19Z	Story 2.0	story_cycle	plan_to_commit_min=85 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T22:22:49Z	Epic 2	epic_context_compiled	sha=35b84d6 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-03T22:22:49Z	Story 2.1	stage_spawned	stage=plan spawn_at=2026-12-03T22:22:49Z model=opus effort=high agent_name=2-1-the-content-schema-the-loader-and-the-fixture-plan-1 cycle_iteration=1
