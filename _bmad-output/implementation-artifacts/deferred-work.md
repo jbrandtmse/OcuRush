@@ -232,6 +232,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: no test runs Rest under the player role; settle with a probe app like /ocurush/api; widening PLAYERRESOURCES is a privileges call (veto window, AD-13), or move the log write behind the privileged routine
 - 2026-12-03T17:48:25Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=first player-path Rest call is 2.4's
 - 2026-12-03T18:38:14Z occurrence=1-3-the-product-gateway-and-the-service-user note=also unmeasured: Rest's CaptureStart/CaptureStop device switch inside a %CSP.REST request (redirected output)
+- 2026-12-03T21:48:43Z occurrence=2-0-epic-1-deferred-cleanup
 
 ### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story

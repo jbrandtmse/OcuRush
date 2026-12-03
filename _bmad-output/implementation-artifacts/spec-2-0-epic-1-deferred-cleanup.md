@@ -4,19 +4,13 @@ type: 'refactor'
 created: '2026-12-03'
 status: 'done'
 baseline_revision: 'dffa16e9e75abf05ea114498c14d7867f16599f8'
+baseline_commit: 'dffa16e9e75abf05ea114498c14d7867f16599f8'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      A `Rest` call made under the `OcuRushPlayer` request role cannot write its call log row, so it answers "worked but its call log row was not written".
-    evidence: |-
-      Measured by the new subclass probe test on a throwaway stack: the player role holds only `%DB_SC:R`, so `OcuRush.Store.CallLog` cannot be written from a web request. Story 2.0 did not cause it; the test accepts exactly OK or that one failure.
-    location: >-
-      src/OcuRush/Test/ServiceUser.cls:TestRequestThroughAConcernClassReadsTheCredentialForOneRead
-    severity: low
+deferred: []
 ---
 
 <intent-contract>
