@@ -132,3 +132,6 @@
 2026-12-03T16:06:46Z	Story 1.7	ledger_adjudicated	owned=2 resolved=2 reowned=0 terminal=2 model=claude-opus-5-5
 2026-12-03T16:10:55Z	Story 1.7	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack_5_cubes_built_Install_done_elapsed=37s model=claude-opus-5-5
 2026-12-03T16:10:55Z	Story 1.7	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse
+2026-12-03T16:10:58Z	Story 1.7	committed	sha=1123eca submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/handoff/platform-facts.md:two_measured_facts
+2026-12-03T16:10:58Z	Story 1.7	story_cycle	plan_to_commit_min=150 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T16:11:20Z	Epic 1	unattended_report	run=20261203T0847Z-1-9 reason=stopped_remaining_work_blocked done=1.1,1.2,1.4,1.5,1.7 stopped=1.3 waiting=1.6 merged=none veto_open=5 inbox=U-7 ledger_total=38 terminal=23 routed=15 pace_h_per_story=1.5
