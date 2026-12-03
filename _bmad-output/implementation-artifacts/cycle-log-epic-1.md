@@ -92,3 +92,5 @@
 2026-12-03T13:21:33Z	Story 1.4	fresh_check	env=throwaway-stack-per-suite tests=5 result=pass order=forward,reverse note=shell_reversed;unit_suite_fresh_stack_46_of_46
 2026-12-03T13:21:36Z	Story 1.4	committed	sha=50a5b6d submodules= ci=none runs=none amendments=none
 2026-12-03T13:21:36Z	Story 1.4	story_cycle	plan_to_commit_min=145 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T13:23:01Z	Epic 1	epic_context_compiled	sha=b2f729a reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-03T13:23:01Z	Story 1.5	stage_spawned	stage=plan spawn_at=2026-12-03T13:23:01Z model=opus effort=high agent_name=1-5-the-amd64-install-check-on-github-actions-plan-1 cycle_iteration=1
