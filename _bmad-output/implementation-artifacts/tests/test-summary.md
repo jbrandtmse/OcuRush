@@ -1,19 +1,16 @@
-# Test Automation Summary: Story 1.3
+# Test Automation Summary: Story 2.0
 
 ## Generated Tests
 
-### Unit tests (%UnitTest, `OcuRush.Test.ServiceUser`)
-- [x] `TestAnUnreadableCredentialIsNotAnAnswerOfNotFound` - `Gateway.SecretIn` says -1 (not 0) when the credential cannot be read; `LogHoldsPassword` passes the -1 on
-- [x] `TestAWordAcrossABlockBoundaryIsFound` - the block carry in `LogHoldsPassword` finds a word split by a block boundary
-
-### Test doubles (no tests of their own)
-- [x] `src/OcuRush/Test/GatewayNoCredential.cls`
-- [x] `src/OcuRush/Test/NeedleSearch.cls`
+### Unit tests (%UnitTest, `OcuRush.Test.ProductMemberMap`)
+- [x] `TestEveryMovedMemberLivesInItsConcernClass` - each of the 45 moved methods and 12 moved parameters is defined by the concern class the Code Map names (AC 1)
+- [x] `TestTheConcernClassesExtendTheClassesTheCodeMapNames` - five concern classes extend `Gateway`, `ServiceUser` extends `Security` (AC 1)
 
 ## Coverage
-- Every matrix row and AC of Story 1.3 has a pinning test with a recorded mutation; the two gaps the implement stage named are closed.
-- Real-runtime evidence already present: `Test.Gateway` (real HTTP to the product API), `Test.ServiceUser` (unauthenticated probe request), `ci/install-test.sh` (Docker build and second run).
-- Open: `Rest` under the player role writing `CallLog` (deferred, unverified).
+- AC 1: pinned by `Test.Gateway:TestTheGatewayKeepsOnlyItsOwnMembers` (the gateway's 13 and 9, no name twice) and now by `ProductMemberMap` (where each moved member went). Mutations: two, both red then reverted.
+- AC 2, AC 3, AC 5: already pinned with mutation lines by the implement stage (Boundary fixtures, doubles and callers, subclass credential read).
+- AC 4: a before/after comparison of install output and call-log rows; no standing test can hold it, and the implement stage recorded the diffs.
+- The spec has no I/O and edge-case matrix section.
 
 ## Run
-- `OcuRush.Test.ServiceUser` 11 of 11 and `OcuRush.Test.Boundary` 6 of 6 on `ocr-1-3-qa`; `ci/gate.sh unit` PASS.
+- `OcuRush.Test.ProductMemberMap` 2 of 2 on `ocr-2-0-qa-dev` (removed afterwards).

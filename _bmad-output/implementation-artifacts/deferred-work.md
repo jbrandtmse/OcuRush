@@ -233,6 +233,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T17:48:25Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=first player-path Rest call is 2.4's
 - 2026-12-03T18:38:14Z occurrence=1-3-the-product-gateway-and-the-service-user note=also unmeasured: Rest's CaptureStart/CaptureStop device switch inside a %CSP.REST request (redirected output)
 - 2026-12-03T21:48:43Z occurrence=2-0-epic-1-deferred-cleanup
+- 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=measured: Rest under the player probe signs in, then its CallLog row fails with <PROTECT> (no longer unmeasured)
 
 ### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
@@ -254,6 +255,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: retro epic 1 action item 5 (with DW-39)
 - 2026-12-03T20:53:27Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=x0 note=from epic-1-retro-item-5
+- 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=part measured: Rest's output capture under %CSP.REST left the JSON reply intact; the call-log write fails (DW-39)
 
 ### DW-44: EnsureProductionItems should reconcile an existing item's ClassName, PoolSize and Enabled and call UpdateProduction whenever the running production is out of date, even when the saved configuration matches
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint

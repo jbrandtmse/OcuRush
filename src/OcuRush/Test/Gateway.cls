@@ -275,7 +275,7 @@ Method TestTheGatewayKeepsOnlyItsOwnMembers()
         Set tClass = tRS.%Get("Name")
         Do $$$AssertTrue($ClassMethod(tClass, "%IsA", tGateway), tClass _ " extends the gateway")
     }
-    Do $$$AssertTrue(tCount > 1, "the package holds the gateway and its concern classes")
+    Do $$$AssertTrue(tCount >= 7, "the package holds the gateway and its six concern classes: " _ tCount)
 }
 
 }

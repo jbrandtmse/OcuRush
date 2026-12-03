@@ -91,6 +91,7 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "test support with (i)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (i), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 0},
         {"name": "test support with (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "test support with (h) and (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exceptions (h) and (c), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 1},
+        {"name": "test support of another Product class with (c)", "class": "OcuRush.Product.Security", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 1},
         {"name": "test support with no letter", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "<b>test support</b>: reads.", "source": "Set x = 1", "findings": 1}
       ],
       "callers": [
