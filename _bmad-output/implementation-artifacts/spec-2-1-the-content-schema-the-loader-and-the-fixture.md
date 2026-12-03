@@ -2,9 +2,10 @@
 title: 'Story 2.1: The content schema, the loader and the fixture'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'a1990841f4d2d9ce56ca12273ef0fdb3c201ccaf'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
@@ -109,6 +110,20 @@ deferred: []
   - `TestDetector` (XData fixtures). Flagged: `%FromJSONFile(`, the literal `"season.json"`, the literal `"art-ids.json"`, and Python `json.load(`. Not flagged: `%FromJSON(`, `json.loads(`, a route `"/scenes/:sceneId/choice"`, and a token inside a `//` comment.
   - `TestOnlyTheLoaderReadsContentFiles`: the comment-stripped source of every method, class query, trigger and compute code (Boundary's `OtherMembers`), and every own class parameter's default, of every class in `ClassNames()` except `OcuRush.Content.Loader`, holds no token. It also asserts that the scan saw more than 10 classes and that the loader itself is flagged (so the scan reads it).
 
+**Review patches (pass 1; apply on top of the implemented tree, smallest change each):**
+- P1 `src/OcuRush/Content/Loader.cls` -- an empty string in the season's `scenes` is a fault at `$.scenes[<i>]` ("A scene id must not be empty."), reported once (`CheckSeason`'s loop).
+- P2 `Loader.CheckFolder` -- a file in `scenes/` whose name has no id before `.json` (for example `.json`) is one fault at that file, path `$`; no `<SUBSCRIPT>` error.
+- P3 `Loader.Load` -- wrap the walk and the import in `Try`/`Catch`; an unexpected error becomes one fault at the season file (`$`) with the error text (strip the `ERROR #n:` prefix with the existing `StatusText`), so `Load` always returns a status and the fault list. No `Quit` with a value inside `Try`/`Catch`.
+- P4 `Loader.CheckScene`, `Loader.DayBound` -- an `on.when` element that is not an object is skipped by the semantic checks (the shape walk already faults it); `DayBound` returns "" for a value that is not a `%Library.DynamicObject`.
+- P5 `src/OcuRush/Test/ContentReaders.cls` -- the header says what is scanned: the compiled members of the classes (methods in either language, class queries, triggers, compute code, parameter defaults), not source files. Split `Findings(class)` so the member scan runs on a class definition (`%Dictionary.ClassDefinition`) the test builds in memory and never saves; add `TestFindingsReadMethodBodiesAndOtherMembers`: such a definition with a token in a method body and another in a class query is flagged by name (`<class>:<member> holds <token>`), and one without tokens is not.
+- P6 `src/OcuRush/Test/ContentLoader.cls`:
+  - a. `TestFixtureIsAccepted` also asserts scene 1's `trigger.kind`, `trigger.when` (`units-at-least`, 1000), `art`, `mood`, option ids, and each effect's `verb`, `share`, `price` (`sell-lot` 100 and 60, `write-off-lot` 50), and scene 2's empty `when`.
+  - b. Add to the `Faulty` season: an unmarked digit in an option `outcome`; an unmarked digit in a day `label`; a `{` in the season `title`; an unbalanced `{` in a scene text; a `"literal": true` option whose text holds an unknown slot (so literal still checks slots); an empty scene id in `scenes`; a file named `.json` in `scenes/`. Keep the near misses.
+  - c. New `TestDayWindowsDecideTheLimits` (own XData season or seasons): scenes with `day-at-least` and `day-at-most`. An accepted season where a day-only scene is the catch-all for each day and the per-day kind count stays within `maxScenesPerDay` only because of the windows; a refused one where the limit is exceeded on one day only, and one where a kind has no catch-all on one day only. Assert the `(file, path)` and that the message names the day number.
+  - d. New `TestShapeIdAndVocabularyFaultsAreReported` (own XData, set equality of `(file, path)`): required field missing; wrong JSON type; `null`; string over `MAXLEN`; integer under `MINVAL`; `idPrefix` `OCR` and a lowercase one; `season.id` not the folder name; scene `id` not the file name; a bad `dayZero`; an empty `days`; a `mood` and an `on.kind` not in the vocabulary; a condition not allowed for the kind; four options; a percent outside 1 to 100; a parameter the verb does not take; a scene listed twice; a stray file in the season folder; and a bad `art-ids.json` (a duplicate and a non-kebab id).
+  - e. `TestAMissingSeasonIsOneFault` also loops over an id that is not kebab-case (`../bad`), with one fault at `<id>/season.json`.
+- P7 `## Verification` -- a `mutation:` line for every new or changed pinning test above and for the earlier gaps: AC 3 second clause (add an `OcuRush.Engine.Effect.*` class with no vocabulary verb), `TestEffectSchemaCoversEveryVerbParameter` (remove `price` from `OcuRush.Content.Effect`), `TestEventKindsAreTheClosedList`, `TestDetector`, `TestAMissingSeasonIsOneFault`, and AC 5 (a recorded note that a failing test turns `unit` red). Mutations are loaded into a throwaway `ocr-2-1-*` stack only and restored by copying the repo file back.
+
 **Acceptance Criteria:**
 - AC 1: Given the story's tree on `ocr-2-1-dev`, when `Load(Root() _ "content/", "fixture-3day", .s, .f)` runs, then it returns `$$$OK`, `f` is empty and `s` is the loaded copy of the Fixture row (days, dayZero, design, rules with `maxScenesPerDay`, scenes in declared order, each with 2 or 3 options).
 - AC 2: Given the faulty season of `TestEveryFaultIsReportedWithFileAndPath`, when the loader runs, then it returns an error, accepts nothing, and reports exactly the planted faults, each with its file and JSON path.
@@ -119,6 +134,50 @@ deferred: []
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-03 — Review pass
+- verdicts: 40 findings — high 0, medium 13, low 25, false 2, maybe-false 0
+- findings (layers in order: blind-hunter B, edge-case-hunter E, verification-gap V, intent-alignment I):
+  - B1 `[medium]` `[patch]` empty scene id in `scenes` passes with no fault (`WalkValue` single=0, `CheckSeason`/`Run` skip it) — patch P1.
+  - B2 `[low]` `[reject]` empty `scenes` list accepted — the spec's check list does not require a scene; a season with no scene plays nothing visible and 2.7's play-through reports it.
+  - B3 `[false]` `[reject]` reachability only for a kind with a scene on that day — check 10 is worded exactly so ("each kind with a scene allowed that day").
+  - B4 `[medium]` `[patch]` day-condition logic has no test — patch P6c (with V1).
+  - B5 `[medium]` `[patch]` many documented checks have no planted fault — patch P6d (with V4).
+  - B6 `[low]` `[reject]` vocabulary XData re-parsed per use — a few small parses per load, no user-visible cost.
+  - B7 `[low]` `[reject]` two faults at one path for one bad `idPrefix` — different messages; the (file, path) set is still exact and each fault is reported once.
+  - B8 `[low]` `[reject]` blank slot name in the `{}` message; `literal` can be set to dodge the rule — message cosmetic; `literal` is listed by 2.7 (AD-7).
+  - B9 `[low]` `[reject]` reader scan bypassable, `StripPython` gaps — the four-token detector is the ruled design (Decided 7); no Python source exists under `src/OcuRush`.
+  - B10 `[false]` `[reject]` option id `whole-lot-donate` is misleading — the id and its effect are fixed by the spec's Fixture text.
+  - B11 `[low]` `[reject]` `tChecked >= 9` floor is loose — the class count is 9 today and `TestEffectSchema...` covers the pairing; not worth an exact count that breaks on any helper class.
+  - E1 `[low]` `[patch]` a file named `.json` in `scenes/` makes `$Data(listed(""))` throw `<SUBSCRIPT>` — patch P2.
+  - E2 `[medium]` `[patch]` no Try/Catch around the walk: an unexpected throw escapes `Load` — patch P3.
+  - E3 `[low]` `[patch]` very long keys as subscripts throw — covered by P3 (one fault at the season file).
+  - E4 `[medium]` `[patch]` empty scene id (same root cause as B1) — patch P1.
+  - E5 `[low]` `[reject]` empty `scenes` list (same as B2).
+  - E6 `[low]` `[reject]` dot-named file in `scenes/` is a fault while the season folder tolerates them — check 1 exempts dot names for the season folder only; a stray `.DS_Store` in `scenes/` is not in git or the image.
+  - E7 `[low]` `[patch]` an array element in `on.when` reaches `Str`/`DayBound` — patch P4.
+  - E8 `[low]` `[reject]` dates before 1841 read as errors — theoretical for this game.
+  - E9 `[low]` `[reject]` duplicate JSON keys keep the last — theoretical, the parser's behavior.
+  - E10 `[low]` `[reject]` effect shares may add to more than 100 — apply semantics are 2.6's.
+  - E11 `[low]` `[reject]` file names built by concatenation evade the reader scan — the four-token detector is the ruled design (Decided 7).
+  - E12 `[low]` `[reject]` `StripPython` ignores escaped quotes — same as B9.
+  - E13 `[medium]` `[patch]` empty scene id claim (same as B1) — patch P1.
+  - E14 `[low]` `[patch]` the readers test header says it scans source files, but it reads compiled class members — patch P5 reword.
+  - V1 `[medium]` `[patch]` checks 9 and 10 never run with a day condition — patch P6c.
+  - V2 `[medium]` `[patch]` text checks on options, day labels and the season title have no planted fault — patch P6b.
+  - V3 `[medium]` `[patch]` "literal: slots still checked" not pinned — patch P6b.
+  - V4 `[medium]` `[patch]` most shape, id, date and vocabulary checks have no planted case — patch P6d.
+  - V5 `[low]` `[patch]` a non-kebab season id guard is unpinned — patch P6e.
+  - V6 `[medium]` `[patch]` the readers test's only positive control is a parameter default, not a method body — patch P5.
+  - V7 `[medium]` `[patch]` the fixture test does not assert trigger, effects, art or mood — patch P6a.
+  - V8 `[low]` `[patch]` `mutation:` lines missing for AC 3 second clause, AC 5 and the new tests — Rule 19, closed in the patch pass (P7).
+  - V9 `[low]` `[reject]` fixture reads the installed tree, whole-instance dictionary scans, no-assertion corner — by design (the spec's Fixture row reads `Root()`); the fresh-stack run is the hermeticity evidence.
+  - V10 `[medium]` `[patch]` empty scene id (same as B1) — patch P1.
+  - V11 `[low]` `[reject]` empty `scenes: []` (same as B2).
+  - V12 `[low]` `[reject]` an unreadable `season.json` ends the walk, so the folder check is skipped — scene files cannot be told from strays without the scene list; the Unreadable row concerns scene files.
+  - I1 `[low]` `[reject]` messages and fault order are not asserted — the matrix asserts the (file, path) set; the order is fixed by the code and no later story depends on it yet.
+  - I2 `[low]` `[reject]` no test for "no clock, no global, no device output, no file change" — the code does none of it, and `Boundary` plus the reader scan cover the dependency direction; no realistic failure.
+  - I3 `[low]` `[reject]` the Fixture row loads from `Root()`, not the image path — the spec fixes that.
 
 ## Design Notes
 
@@ -248,6 +307,30 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each cal
   - AC 3: remove `write-off-lot` from the vocabulary → `ContentVocabulary:TestVerbsMatchEffectClasses` red.
   - AC 4: add `Set x = {}.%FromJSONFile("/tmp/x")` to a method of `OcuRush.Engine.Config` → `ContentReaders:TestOnlyTheLoaderReadsContentFiles` red, naming `OcuRush.Engine.Config`.
   - Schema: `%JSONIGNOREINVALIDFIELD = 1` on `OcuRush.Content.Option` → `TestSchemaClassesRefuseUnknownFields` red.
+- (recorded, 2026-12-03, each loaded into `ocr-2-1-dev` only and restored by copying the repo file back; the host tree was never edited, `git status --short` and `git diff --stat` unchanged)
+  - mutation: `Load` iterated the folder-sorted scene ids instead of the `scenes` list → `ContentLoader:TestFixtureIsAccepted` red ("the scenes in the declared order").
+  - mutation: the digit check disabled (`If 0 && ...`) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red ("every planted fault is reported": the `$.recommendation` path missing).
+  - mutation: `literal` ignored (`Set tLiteral = 0`) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red ("nothing else is reported": the literal option's `$.options[0].label` and `$.options[0].outcome` paths extra).
+  - mutation: `write-off-lot` removed from the vocabulary XData → `ContentVocabulary:TestVerbsMatchEffectClasses` red.
+  - mutation: `Set x = {}.%FromJSONFile("/tmp/x")` added to `OcuRush.Engine.Config.Version` → `ContentReaders:TestOnlyTheLoaderReadsContentFiles` red, naming `OcuRush.Engine.Config:Version holds %FromJSONFile`.
+  - mutation: `%JSONIGNOREINVALIDFIELD = 1` on `OcuRush.Content.Option` → `ContentVocabulary:TestSchemaClassesRefuseUnknownFields` red.
+- (recorded, 2026-12-03, review pass 1 patches; each loaded into `ocr-2-1-dev` only and restored by copying the repo file back and recompiling; the host tree was never edited)
+  - mutation: fixture `expiry-whole-lot.json` price 60 changed to 61 → `ContentLoader:TestFixtureIsAccepted` red ("the markdown effect").
+  - mutation: `CheckOption` no longer calls `CheckText` (option text unchecked) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red (the option `outcome` paths missing).
+  - mutation: the slot check skipped when the object is literal → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red (the literal option's unknown slot, `$.options[1].outcome`, missing).
+  - mutation: `CheckSeason` no longer calls `CheckText` for the season (title unchecked) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red (`$.title` missing).
+  - mutation: `CheckSeason` no longer calls `CheckText` for a day (label unchecked) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red (`$.days[0].label` missing).
+  - mutation: the empty scene id fault removed (P1) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red (`$.scenes[5]` missing).
+  - mutation: the nameless scene file branch removed (P2) → `ContentLoader:TestEveryFaultIsReportedWithFileAndPath` red (`bad/scenes/.json` missing; the error the walk then throws is one fault at the season file, which the P3 catch reports).
+  - mutation: `DayAllowed` ignores `day-at-least` (`If (tBound = "from") && 0`) → `ContentLoader:TestDayWindowsDecideTheLimits` red (the accepted season is refused with "Day 1 can produce 2 scenes", and the one-day limit fault names day 1 instead of day 3).
+  - mutation: the OCR prefix fault removed (`ElseIf 0`) → `ContentLoader:TestShapeIdAndVocabularyFaultsAreReported` red (case `prefix-ocr` accepted).
+  - mutation: `Run` without the kebab-case guard on the season id (`If '##class(%File).DirectoryExists ...`) → `ContentLoader:TestAMissingSeasonIsOneFault` red (`../bad` reads the season file beside the content folder and reports eight faults, not one).
+  - mutation: `DefinitionFindings` with no class-member scan (`[].%GetIterator()` for `OtherMembers`) → `ContentReaders:TestFindingsReadMethodBodiesAndOtherMembers` red; with no method scan (`For i = 1:1:0`) → the same test red.
+  - mutation: the `json.load` token changed to `json.loadx` → `ContentReaders:TestDetector` red (the two Python load fixtures not flagged).
+  - mutation: `OcuRush.Engine.Effect.DonateLot` (`VERB = "donate-lot"`, no vocabulary verb) loaded → `ContentVocabulary:TestVerbsMatchEffectClasses` red ("the vocabulary verbs equal the verbs of the classes"); the class was then deleted from the stack.
+  - mutation: `Property price` removed from `OcuRush.Content.Effect` → `ContentVocabulary:TestEffectSchemaCoversEveryVerbParameter` red ("sell-lot: price is a property of the effect schema").
+  - mutation: `"weather"` added to the vocabulary kinds → `ContentVocabulary:TestEventKindsAreTheClosedList` red ("the event kinds").
+  - note (AC 5): `ci/unit-test.sh` counts the `Test... failed` lines of the run and exits 1 when there is one, so each red above, run through `gate.sh unit`, turns `unit` red. The parent runs the gate suites.
 
 **Shared surfaces:**
 - `content/fixture-3day/` and `content/art-ids.json`, which every later story and Epic 4's catalog test read;
@@ -264,7 +347,22 @@ Every test added or changed passes on a fresh environment, in either order. Each
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Summary: Planned only (halt after planning). The spec defines the content schema (`OcuRush.Content.*`), the vocabulary, the loader's ten groups of checks with file-and-path faults, `content/art-ids.json`, the fixture season `fixture-3day` (two expiry scenes, both verbs), the verb classes `OcuRush.Engine.Effect.{SellLot,WriteOffLot}` with base `OcuRush.Engine.EffectVerb`, and three test classes with their planned mutations. Ledger inbox: none (owned_ledger none). Two items are marked for the lead's ruling (veto window): the content file format and first vocabulary (stored-data format), and the minimal player-facing fixture text. One spine Conventions/Seed edit is proposed for the lead (Rule 20). No AD conflict and no NFR tripwire.
+Summary: Implemented the content schema (`OcuRush.Content.{Season,Day,Design,Rules,Scene,Trigger,Condition,Option,Effect}`), the engine-owned `OcuRush.Content.Vocabulary`, and `OcuRush.Content.Loader` (`Load` collects every fault with file and JSON path, imports only when there is none, and never throws). Added `content/art-ids.json`, the `fixture-3day` season (two expiry scenes), the verb classes `OcuRush.Engine.Effect.{SellLot,WriteOffLot}` on the abstract `OcuRush.Engine.EffectVerb`, and the tests `ContentLoader` (5), `ContentVocabulary` (4) and `ContentReaders` (3). Both `.gitkeep` files were removed with `git rm`.
+
+Files changed:
+- `src/OcuRush/Content/*.cls` -- schema classes, vocabulary and loader.
+- `src/OcuRush/Engine/EffectVerb.cls`, `src/OcuRush/Engine/Effect/{SellLot,WriteOffLot}.cls` -- the verb base and the two verbs.
+- `content/art-ids.json`, `content/fixture-3day/season.json`, `content/fixture-3day/scenes/*.json` -- art ids and the fixture season.
+- `src/OcuRush/Test/{ContentLoader,ContentVocabulary,ContentReaders}.cls` -- the pinning tests.
+- `_bmad-output/implementation-artifacts/spec-2-1-*.md` -- this spec (triage log, review patches, mutation lines).
+
+Review findings: 40 findings (high 0, medium 13, low 25, false 2). Patched (P1 to P7, 8 medium entries, 4 low entries): an empty scene id fault, a `.json`-only scene file fault, a `Try`/`Catch` in `Load`, non-object `on.when` elements skipped by the semantic checks, a fixture assertion on triggers and effects, planted faults for option, day and title text and for a literal object's slots, a day-window test, a shape/id/vocabulary fault test, a `../bad` season id case, a positive control for the member scan, a reworded readers header, and the missing `mutation:` lines. Deferred: none. Rejected with a recorded reason: 2 false (reachability wording, fixture option id) and 21 low (see the triage log).
+
+Follow-up review recommended: true. Risk: the patch pass added about 380 lines of test and loader code that no second reviewer has read (8 medium entries patched), and P3 (`Try`/`Catch` in `Load`) and P4 (non-object `on.when` elements) have no dedicated pinning test.
+
+Verification performed (throwaway stacks `ocr-2-1-*`, all removed): `ContentLoader`, `ContentVocabulary`, `ContentReaders` and `Boundary` each passed, one class per call, before and after the patches; the fixture load printed `1 0 3 expiry-whole-lot` before the patches; gates `shell` (33 passed), `unit` (122 passed, 0 failed, 122 declared) and `install` each printed PASS after the patches. Matrix rows Fixture, Faulty season, Literal, Unreadable and Missing season are each covered by a passing test. Planned and added mutations are recorded in `## Verification`. The digit grep over `content/fixture-3day/scenes` finds digits only in JSON numbers, ids and `when` values. No non-ASCII bytes in the new files.
+
+Residual risks: the spine's Rule 20 edits (a `Content files` Conventions row extension and `EffectVerb` in the Seed's `Engine/` line) are the lead's and were not made. A JSON parse fault carries the parser's own wording. A dot-named file in `scenes/` is a fault (the exemption is for the season folder only).

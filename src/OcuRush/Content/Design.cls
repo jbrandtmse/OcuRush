@@ -1,0 +1,20 @@
+/// The generator's design of a season (AD-4): what the season generator reads, as JSON. The schema refuses
+/// unknown fields.
+Class OcuRush.Content.Design Extends (%RegisteredObject, %JSON.Adaptor)
+{
+
+Parameter %JSONIGNOREINVALIDFIELD = 0;
+
+/// The narrative properties, comma separated.
+Parameter NARRATIVE;
+
+/// 1 when a narrative text may hold <b>{slot}</b> names; 0 when braces are not allowed.
+Parameter SLOTTED = 0;
+
+/// The generator's seed.
+Property seed As %Integer(MINVAL = 0) [ Required ];
+
+/// The prefix of the ids the generator makes: two to four uppercase letters, not <b>OCR</b>.
+Property idPrefix As %String(MAXLEN = 4) [ Required ];
+
+}
