@@ -42,8 +42,8 @@ Method OnAfterOneTest(testname As %String) As %Status
 {
     Set tSC = ##class(OcuRush.Test.SynchDouble).Stop(..#CUBE)
     Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Test.CubeTaskDouble).Reset())
-    If '##class(OcuRush.Product.Gateway).LatestCubeBuild(..#CUBE).ok {
-        Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Gateway).BuildProductCubes())
+    If '##class(OcuRush.Product.Cubes).LatestCubeBuild(..#CUBE).ok {
+        Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Cubes).BuildProductCubes())
     }
     Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(..Built)
     Return $$$ADDSC(tSC, ##super(testname))
@@ -54,12 +54,12 @@ Method OnAfterOneTest(testname As %String) As %Status
 Method TestALockedCubeIsBuiltOnRetry()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 1, 60), "the lock is held")
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes(5, 1, .tAttempts)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildProductCubes(5, 1, .tAttempts)
     Do $$$AssertStatusOK(tSC, "the rebuild succeeds once the lock clears")
     Do $$$AssertTrue(tAttempts >= 2, "the lost lock cost an attempt: " _ tAttempts)
-    Set tBuild = ##class(OcuRush.Product.Gateway).LatestCubeBuild(..#CUBE)
+    Set tBuild = ##class(OcuRush.Product.Cubes).LatestCubeBuild(..#CUBE)
     Do $$$AssertTrue(tBuild.ok, "the cube's latest build is OK: " _ tBuild.message)
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).KitTableCounts(["SC_Data.SalesShipment"], .tCounts), "the table is counted")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).KitTableCounts(["SC_Data.SalesShipment"], .tCounts), "the table is counted")
     Do $$$AssertEquals(+tBuild.size, +$Get(tCounts("SC_Data.SalesShipment")), "the cube holds every row of the table")
 }
 
@@ -67,7 +67,7 @@ Method TestALockedCubeIsBuiltOnRetry()
 Method TestALockThatNeverClearsFailsNamingTheCube()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 120), "the lock is held")
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes(2, 0, .tAttempts)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildProductCubes(2, 0, .tAttempts)
     Do $$$AssertStatusNotOK(tSC, "a lock that never clears fails")
     Do $$$AssertEquals(tAttempts, 2, "every attempt was made")
     Set tText = $System.Status.GetOneStatusText(tSC)
@@ -102,7 +102,7 @@ Method TestInstallSucceedsWhenALockClears()
     Do $$$AssertStatusOK(tSC, "the load step succeeds once the lock clears")
     Do $$$AssertTrue(tText [ "Kit: product cubes built", "the step printed that the cubes are built: " _ tText)
     Do $$$AssertEquals(##class(OcuRush.Engine.Config).ProductCubesBuilt(), 1, "the cubes are recorded as built")
-    Set tBuild = ##class(OcuRush.Product.Gateway).LatestCubeBuild(..#CUBE)
+    Set tBuild = ##class(OcuRush.Product.Cubes).LatestCubeBuild(..#CUBE)
     Do $$$AssertTrue(tBuild.ok, "the cube's latest build is OK: " _ tBuild.message)
 }
 

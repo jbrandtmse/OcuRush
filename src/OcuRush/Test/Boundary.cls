@@ -1,4 +1,4 @@
-/// The letter test (AD-1): only <class>OcuRush.Product.Gateway</class> and its package may reach into the
+/// The letter test (AD-1): only the classes of the <b>OcuRush.Product</b> package (the gateway) may reach into the
 /// product in-process, and each such method names its exception letter (a) to (i) in its description. The
 /// scan reads every OcuRush class's own methods (generated classes included, except the fact, listing and star
 /// classes of a cube of ours), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
@@ -82,6 +82,8 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "a Product method with its letter", "class": "OcuRush.Product.Gateway", "method": "Lettered", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 0},
         {"name": "a Product method that calls nothing needs no letter", "class": "OcuRush.Product.Gateway", "method": "Quiet", "description": "Reads a thing.", "source": "Set x = 1", "findings": 0},
+        {"name": "a method of another Product class with no letter", "class": "OcuRush.Product.Production", "method": "Plain", "description": "Reads a thing.", "source": "Do ##class(Ens.Director).Z()", "findings": 1},
+        {"name": "a method of another Product class with its letter", "class": "OcuRush.Product.Production", "method": "Lettered", "description": "Exception (h), the items.", "source": "Do ##class(Ens.Director).Z()", "findings": 0},
         {"name": "another class with a call, even with a letter in its description", "class": "OcuRush.Install.Kit", "method": "Stray", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "a test class with a call", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Carrier)", "findings": 1},
         {"name": "a test class with an SQL text on SC_Data", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"DELETE FROM SC_Data.Carrier\")", "findings": 1},
@@ -92,8 +94,9 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "test support with no letter", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "<b>test support</b>: reads.", "source": "Set x = 1", "findings": 1}
       ],
       "callers": [
-        {"name": "a non-test class calls a test-support method", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Product.Gateway).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a non-test class calls a test-support method", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Product.Production).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a class calls it from inside its own class", "class": "OcuRush.Product.Gateway", "method": "Other", "source": "Set x = ..HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a Product class calls it from another Product class", "class": "OcuRush.Product.Security", "method": "Other", "source": "Set x = ##class(OcuRush.Product.Production).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a call by a name in a string", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = $ClassMethod(class, \"HostJobs\", \"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a method with another name", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Install.ProductionItems).List()", "names": ["ProductionItems"], "findings": 0},
         {"name": "a comment that names it", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "// ..HostJobs(\"a\")\nSet x = 1", "names": ["HostJobs"], "findings": 0},

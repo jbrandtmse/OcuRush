@@ -2,7 +2,7 @@
 /// day. The peak humidity is both a level, which a KPI condition picks wet days by, and a measure (the
 /// maximum). It compiles only after the object exists, so the install compiles it in its late step
 /// (<method>OcuRush.Install.Installer.StepLateCubes</method>), never with the package. The object has no
-/// DSTIME, so the cube is rebuilt (<method>OcuRush.Product.Gateway.BuildOwnCubes</method>), not synchronized.
+/// DSTIME, so the cube is rebuilt (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>), not synchronized.
 /// The default listing <b>Records</b> lists the record uid, which is the impacted object of the issue a KPI
 /// raises for the day.
 Class OcuRush.BI.Late.HumidityCube Extends %DeepSee.CubeDefinition [ DependsOn = SC.Data.HumidityReading, ProcedureBlock ]

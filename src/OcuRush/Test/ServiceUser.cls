@@ -30,7 +30,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
 /// removes the call log rows and scratch folders.
 Method OnAfterOneTest(testname As %String) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).DeleteTestApplication(..#PROBEAPP)
+    Set tSC = ##class(OcuRush.Product.Security).DeleteTestApplication(..#PROBEAPP)
     If testname [ "Repairs" Set tSC = $$$ADDSC(tSC, ..RunStep(.tText))
     Return $$$ADDSC(tSC, ##super(testname))
 }
@@ -50,27 +50,27 @@ Method CheckServiceUser(state As %DynamicObject)
     Do $$$AssertTrue(state.passwordNeverExpires, "its password never expires")
     Do $$$AssertTrue(state.accountNeverExpires, "its account never expires")
     Do $$$AssertEquals(state.roles, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "it holds exactly the three product API roles")
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).#SERVICEROLES, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "the role list is the gateway's one parameter")
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).#SERVICEROLES, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "the role list is the gateway's one parameter")
     Do $$$AssertTrue(state.credentialExists, "the credential exists")
     Do $$$AssertEquals(state.credentialUser, "ocurushsvc", "the credential holds the user name")
 }
 
 Method TestInstallLeftTheServiceUser()
 {
-    Do ..CheckServiceUser(##class(OcuRush.Product.Gateway).ServiceUserState())
+    Do ..CheckServiceUser(##class(OcuRush.Product.ServiceUser).ServiceUserState())
 }
 
 Method TestStepRunsTwiceAndTheUserStillSignsIn()
 {
-    Set tDigest = ##class(OcuRush.Product.Gateway).ServiceUserState().passwordDigest
+    Set tDigest = ##class(OcuRush.Product.ServiceUser).ServiceUserState().passwordDigest
     For tRun = 1, 2 {
         Set tSC = ..RunStep(.tText)
         Do $$$AssertStatusOK(tSC, "run " _ tRun _ " succeeds")
         Do $$$AssertTrue(tText [ "Service user: ocurushsvc ready (roles SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin)", "run " _ tRun _ " says the user is ready: " _ tText)
-        Do ..CheckServiceUser(##class(OcuRush.Product.Gateway).ServiceUserState())
+        Do ..CheckServiceUser(##class(OcuRush.Product.ServiceUser).ServiceUserState())
         Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply)
         Do $$$AssertStatusOK(tSC, "after run " _ tRun _ " the gateway signs in")
-        Set tNext = ##class(OcuRush.Product.Gateway).ServiceUserState().passwordDigest
+        Set tNext = ##class(OcuRush.Product.ServiceUser).ServiceUserState().passwordDigest
         Do $$$AssertTrue((tNext '= "") && (tNext '= tDigest), "run " _ tRun _ " gave the credential a new password")
         Set tDigest = tNext
     }
@@ -79,29 +79,29 @@ Method TestStepRunsTwiceAndTheUserStillSignsIn()
 Method TestStepRepairsADriftedServiceUser()
 {
     Do $$$AssertStatusOK(..RunStep(.tText), "the user is in its stated state first")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).DriftServiceUser(), "the user is drifted")
-    Set tState = ##class(OcuRush.Product.Gateway).ServiceUserState()
+    Do $$$AssertStatusOK(##class(OcuRush.Product.ServiceUser).DriftServiceUser(), "the user is drifted")
+    Set tState = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
     Do $$$AssertNotTrue(tState.enabled, "drift: the user is off")
     Do $$$AssertTrue(tState.changePassword, "drift: a password change is forced")
     Do $$$AssertNotTrue(tState.passwordNeverExpires, "drift: the password can expire")
     Do $$$AssertTrue(tState.roles [ "SC_SC_Developer", "drift: the user holds a role it must not hold: " _ tState.roles)
     Do $$$AssertStatusOK(..RunStep(.tText), "the step repairs it")
-    Do ..CheckServiceUser(##class(OcuRush.Product.Gateway).ServiceUserState())
+    Do ..CheckServiceUser(##class(OcuRush.Product.ServiceUser).ServiceUserState())
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply), "the gateway signs in after the repair")
 }
 
 Method TestStepRepairsDriftedCredentialAccess()
 {
-    Set tWant = ##class(OcuRush.Product.Gateway).CredentialAccessState()
+    Set tWant = ##class(OcuRush.Product.ServiceUser).CredentialAccessState()
     Do ..CheckCredentialAccess(tWant)
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).DriftCredentialAccess(), "the elevation role and application are drifted")
-    Set tState = ##class(OcuRush.Product.Gateway).CredentialAccessState()
+    Do $$$AssertStatusOK(##class(OcuRush.Product.ServiceUser).DriftCredentialAccess(), "the elevation role and application are drifted")
+    Set tState = ##class(OcuRush.Product.ServiceUser).CredentialAccessState()
     Do $$$AssertTrue(tState.resources '= tWant.resources, "drift: the role holds more resources: " _ tState.resources)
     Do $$$AssertTrue(tState.grantedRoles '= "", "drift: the role holds a granted role: " _ tState.grantedRoles)
     Do $$$AssertNotTrue(tState.appEnabled, "drift: the application is off")
     Do $$$AssertEquals(tState.appRoutines, "", "drift: the application lists no routine")
     Do $$$AssertStatusOK(..RunStep(.tText), "the step repairs them")
-    Do ..CheckCredentialAccess(##class(OcuRush.Product.Gateway).CredentialAccessState())
+    Do ..CheckCredentialAccess(##class(OcuRush.Product.ServiceUser).CredentialAccessState())
 }
 
 /// The elevation role holds exactly the credential database read and no granted role; its application is a
@@ -125,14 +125,14 @@ Method TestNoShippedAccountChanges()
     Set tNames = $ListFromString(..#SHIPPED, ",")
     For i = 1:1:$ListLength(tNames) {
         Set tName = $List(tNames, i)
-        Set tBefore(tName) = ##class(OcuRush.Product.Gateway).AccountFingerprint(tName)
+        Set tBefore(tName) = ##class(OcuRush.Product.Security).AccountFingerprint(tName)
         Do $$$AssertNotEquals(tBefore(tName), "unreadable", tName _ " could be read before")
         Do $$$AssertNotEquals(tBefore(tName), "absent", tName _ " is an account the image ships")
     }
     Do $$$AssertStatusOK(..RunStep(.tText), "the step succeeds")
     For i = 1:1:$ListLength(tNames) {
         Set tName = $List(tNames, i)
-        Set tAfter = ##class(OcuRush.Product.Gateway).AccountFingerprint(tName)
+        Set tAfter = ##class(OcuRush.Product.Security).AccountFingerprint(tName)
         Do $$$AssertNotEquals(tAfter, "unreadable", tName _ " could be read after")
         Set tChanged = ""
         For j = 1:1:$Length(tAfter, ";") {
@@ -266,9 +266,9 @@ Method TestTheSearchCanFindAndCanRefuse()
 
 Method TestTheCredentialRoleHoldsOnlyTheCredentialStoreRead()
 {
-    Do ..CheckCredentialAccess(##class(OcuRush.Product.Gateway).CredentialAccessState())
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).RoleResources(##class(OcuRush.Product.Gateway).#PLAYERROLE), ##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "the player role holds exactly its listed resources")
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "%DB_SC:R", "and that list has no credential access")
+    Do ..CheckCredentialAccess(##class(OcuRush.Product.ServiceUser).CredentialAccessState())
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).RoleResources(##class(OcuRush.Product.Security).#PLAYERROLE), ##class(OcuRush.Product.Security).#PLAYERRESOURCES, "the player role holds exactly its listed resources")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).#PLAYERRESOURCES, "%DB_SC:R", "and that list has no credential access")
 }
 
 /// AD-13: a request to a web application set up exactly like /ocurush/api reads the credential for that
@@ -276,24 +276,50 @@ Method TestTheCredentialRoleHoldsOnlyTheCredentialStoreRead()
 /// it cannot read the credential database after.
 Method TestUnauthenticatedRequestReadsTheCredentialForOneRead()
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged)
     Do $$$AssertStatusOK(tSC, "the probe application is made like /ocurush/api")
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).WebApplication(..#PROBEAPP).autheEnabled, 64, "it is unauthenticated")
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).WebApplication(..#PROBEAPP).matchRoles, ":" _ ##class(OcuRush.Product.Gateway).#PLAYERROLE, "it matches exactly the player role")
-    Set tRequest = ##class(%Net.HttpRequest).%New()
-    Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
-    Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
-    Set tRequest.Timeout = 30
-    Set tSC = tRequest.Get(..#PROBEAPP _ "/credential")
-    Do $$$AssertStatusOK(tSC, "the request with no credentials is answered")
-    Do $$$AssertEquals(tRequest.HttpResponse.StatusCode, 200, "with HTTP 200")
-    Set tAnswer = {}.%FromJSON(tRequest.HttpResponse.Data)
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).WebApplication(..#PROBEAPP).autheEnabled, 64, "it is unauthenticated")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).WebApplication(..#PROBEAPP).matchRoles, ":" _ ##class(OcuRush.Product.Security).#PLAYERROLE, "it matches exactly the player role")
+    Set tAnswer = ..ProbeAnswer("/credential")
     Do $$$AssertTrue(tAnswer.read, "the credential was read: " _ tAnswer.status)
     Do $$$AssertTrue((","_tAnswer.rolesBefore_",") [ ",OcuRushPlayer,", "the request held the player role: " _ tAnswer.rolesBefore)
     Do $$$AssertNotTrue((","_tAnswer.rolesBefore_",") [ (","_##class(OcuRush.Product.Gateway).#CREDENTIALROLE_","), "and not the elevation role: " _ tAnswer.rolesBefore)
     Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the read are the roles before")
     Do $$$AssertEquals(tAnswer.canReadAfter, 0, "it cannot read the credential database after the read")
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).RoleResources(##class(OcuRush.Product.Gateway).#PLAYERROLE), ##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "the player role still holds exactly its listed resources")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).RoleResources(##class(OcuRush.Product.Security).#PLAYERROLE), ##class(OcuRush.Product.Security).#PLAYERRESOURCES, "the player role still holds exactly its listed resources")
+}
+
+/// AD-13 through the concern classes: the credential read reached through <class>OcuRush.Product.DataModel</class>,
+/// which inherits <method>OcuRush.Product.Gateway.ServiceCredential</method>, adds the elevation role for that read
+/// only under the probe application, and so does a <b>Rest</b> call made through it. The request's role cannot write
+/// the call log, so that call is answered either OK or with the one failure that says the product call worked and
+/// only its call log row was not written.
+Method TestRequestThroughAConcernClassReadsTheCredentialForOneRead()
+{
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged)
+    Do $$$AssertStatusOK(tSC, "the probe application is made like /ocurush/api")
+    Set tAnswer = ..ProbeAnswer("/credential/datamodel")
+    Do $$$AssertTrue(tAnswer.read, "the credential was read through DataModel: " _ tAnswer.status)
+    Do $$$AssertTrue((","_tAnswer.rolesBefore_",") [ ",OcuRushPlayer,", "the request held the player role: " _ tAnswer.rolesBefore)
+    Do $$$AssertNotTrue((","_tAnswer.rolesBefore_",") [ (","_##class(OcuRush.Product.Gateway).#CREDENTIALROLE_","), "and not the elevation role: " _ tAnswer.rolesBefore)
+    Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the read are the roles before")
+    Do $$$AssertEquals(tAnswer.canReadAfter, 0, "it cannot read the credential database after the read")
+    Set tRest = ..ProbeAnswer("/rest/datamodel")
+    Do $$$AssertTrue(tRest.ok || (tRest.status [ " worked but its call log row was not written: "), "a Rest call through DataModel reaches the product: " _ tRest.status)
+    Do $$$AssertEquals(tRest.rolesAfter, tRest.rolesBefore, "its roles after the call are the roles before")
+}
+
+/// Sends the request <var>path</var> under the probe application with no credentials and returns the JSON answer.
+Method ProbeAnswer(path As %String) As %DynamicObject
+{
+    Set tRequest = ##class(%Net.HttpRequest).%New()
+    Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
+    Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
+    Set tRequest.Timeout = 30
+    Set tSC = tRequest.Get(..#PROBEAPP _ path)
+    Do $$$AssertStatusOK(tSC, "the request with no credentials is answered: " _ path)
+    Do $$$AssertEquals(tRequest.HttpResponse.StatusCode, 200, "with HTTP 200")
+    Return {}.%FromJSON(tRequest.HttpResponse.Data)
 }
 
 /// Writes <var>text</var> to a new file in a scratch folder and returns its path.
@@ -352,8 +378,8 @@ Method TestTheStorageScansFindAWordThatIsThere()
 /// OcuRush's own applications.
 Method TestOnlyATestApplicationCanBeDeleted()
 {
-    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Gateway).DeleteTestApplication("/ocurush/api"), "OcuRush's API application is refused")
-    Do $$$AssertTrue(##class(OcuRush.Product.Gateway).WebApplication("/ocurush/api").exists, "and it still exists")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Security).DeleteTestApplication("/ocurush/api"), "OcuRush's API application is refused")
+    Do $$$AssertTrue(##class(OcuRush.Product.Security).WebApplication("/ocurush/api").exists, "and it still exists")
 }
 
 }

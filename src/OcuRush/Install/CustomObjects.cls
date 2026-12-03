@@ -3,7 +3,7 @@
 /// attribute with <b>name</b>, <b>dataType</b>, <b>required</b> (0 or 1), <b>description</b> and, for a String,
 /// <b>maxLength</b>) and <b>cubes</b> (the names of the cubes whose classes are under src/OcuRush/BI/Late/).
 /// The product adds <b>uid</b>, <b>recordCreatedTime</b> and <b>lastUpdatedTime</b> to every object.
-/// <method>OcuRush.Product.Gateway.EnsureCustomObjects</method> applies the objects.
+/// <method>OcuRush.Product.DataModel.EnsureCustomObjects</method> applies the objects.
 ///
 /// The list is append-only. The product never removes a custom object and never changes or removes an
 /// attribute, so an attribute that is listed stays as listed; a new attribute is added at the end of its

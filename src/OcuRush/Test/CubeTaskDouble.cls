@@ -1,4 +1,4 @@
-/// A double for the product's cube task (<parameter>OcuRush.Product.Gateway.CUBETASK</parameter>), used
+/// A double for the product's cube task (<parameter>OcuRush.Product.Cubes.CUBETASK</parameter>), used
 /// through <class>OcuRush.Test.GatewayDouble</class> by <class>OcuRush.Test.CubeBuild</class>. Like the
 /// product's task, its OnTask prints a line and returns OK whatever rows it wrote, except in the
 /// "error" mode. <method>Arm</method> sets what the next

@@ -4,7 +4,7 @@
 /// object: <b>items</b> (each with name and className, and optionally poolSize, 1 when left out,
 /// and settings, each with target, name and value) and <b>shipped</b> (each with item, target, name
 /// and value, for an item the product already has).
-/// <method>OcuRush.Product.Gateway.EnsureProductionItems</method> applies it.
+/// <method>OcuRush.Product.Production.EnsureProductionItems</method> applies it.
 Class OcuRush.Install.ProductionItems Extends OcuRush.Install.ListData
 {
 

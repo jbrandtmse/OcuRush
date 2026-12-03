@@ -17,7 +17,7 @@ Method OnBeforeAllTests() As %Status
 {
     Set tIter = ##class(OcuRush.Install.CustomObjects).List().cubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {
-        If '##class(OcuRush.Product.Gateway).LatestCubeBuild(tCube).found {
+        If '##class(OcuRush.Product.Cubes).LatestCubeBuild(tCube).found {
             Return $$$ERROR($$$GeneralError, "OcuRush.Test.CustomCubes needs an installed instance: the cube " _ tCube _ " was never built.")
         }
     }
@@ -45,7 +45,7 @@ Method OnAfterOneTest(testname As %String) As %Status
     Set tSC = $$$OK
     If ..Wrote {
         Do ..DeleteRows(..Rows())
-        Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1)
+        Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1)
     }
     Set ..Wrote = 0
     Return $$$ADDSC(tSC, ##super(testname))
@@ -74,7 +74,7 @@ Method WriteRowsAndBuild()
     While tIter.%GetNext(, .tRow) {
         Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tRow.path, tRow.body), "written: " _ tRow.body.uid)
     }
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1), "the three cubes are built with the rows")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1), "the three cubes are built with the rows")
 }
 
 /// Runs <var>mdx</var> and returns the result set in <var>rs</var>.

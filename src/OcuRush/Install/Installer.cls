@@ -128,34 +128,34 @@ ClassMethod StepConfig(root As %String, profile As %String) As %Status
 }
 
 /// Makes the service user the gateway signs in as, with a new password stored only as its credential
-/// (<method>OcuRush.Product.Gateway.EnsureServiceUser</method>); prints its name and roles, never the
+/// (<method>OcuRush.Product.ServiceUser.EnsureServiceUser</method>); prints its name and roles, never the
 /// password. Each run rotates the password.
 ClassMethod StepServiceUser(root As %String, profile As %String) As %Status
 {
-    Set tUser = ##class(OcuRush.Product.Gateway).#SERVICEUSER
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureServiceUser()
+    Set tUser = ##class(OcuRush.Product.ServiceUser).#SERVICEUSER
+    Set tSC = ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
     If $$$ISERR(tSC) Return ..StepError("StepServiceUser", "the service user " _ tUser, tSC)
-    Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.Gateway).#SERVICEROLES, ")", !
+    Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.ServiceUser).#SERVICEROLES, ")", !
     Return $$$OK
 }
 
 /// Turns on IRIS BI for the product's /csp/sc web application; prints <b>unchanged</b> when it was on.
 ClassMethod StepEnableBI(root As %String, profile As %String) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).EnableProductBI(.tChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnableProductBI(.tChanged)
     If $$$ISERR(tSC) Return ..StepError("StepEnableBI", "the web application /csp/sc", tSC)
     Write "BI: ", $Select(tChanged: "IRIS BI enabled for /csp/sc", 1: "unchanged (IRIS BI is on for /csp/sc)"), !
     Return $$$OK
 }
 
 /// Makes the product hold the custom objects of <class>OcuRush.Install.CustomObjects</class>
-/// (<method>OcuRush.Product.Gateway.EnsureCustomObjects</method>) and prints what changed
+/// (<method>OcuRush.Product.DataModel.EnsureCustomObjects</method>) and prints what changed
 /// (<method>ObjectsLine</method>). Stops, having sent nothing, when an object differs from the list in a way
 /// no call can fix.
 ClassMethod StepCustomObjects(root As %String, profile As %String) As %Status
 {
     Set tObjects = ##class(OcuRush.Install.CustomObjects).List().objects
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureCustomObjects(tObjects, .tChanges, .tStoppedOn)
+    Set tSC = ##class(OcuRush.Product.DataModel).EnsureCustomObjects(tObjects, .tChanges, .tStoppedOn)
     If $$$ISERR(tSC) Return ..StepError("StepCustomObjects", $Select(tStoppedOn '= "": tStoppedOn, 1: "the custom objects"), tSC)
     Write ..ObjectsLine(tObjects, tChanges), !
     Return $$$OK
@@ -163,7 +163,7 @@ ClassMethod StepCustomObjects(root As %String, profile As %String) As %Status
 
 /// The line <method>StepCustomObjects</method> prints for <var>changes</var> (the dynamic array of
 /// <b>created &lt;Object&gt;</b> and <b>added &lt;Object&gt;.&lt;attribute&gt;</b> entries that
-/// <method>OcuRush.Product.Gateway.EnsureCustomObjects</method> returns) and <var>objects</var> (the listed
+/// <method>OcuRush.Product.DataModel.EnsureCustomObjects</method> returns) and <var>objects</var> (the listed
 /// objects): <b>Objects: created A, B</b>, <b>Objects: added A.x, A.y</b>, both joined by a semicolon, or
 /// <b>Objects: unchanged (A, B)</b> when nothing changed.
 ClassMethod ObjectsLine(objects As %DynamicArray, changes As %DynamicArray) As %String
@@ -189,7 +189,7 @@ ClassMethod ObjectsLine(objects As %DynamicArray, changes As %DynamicArray) As %
 
 /// Loads and compiles the cube classes under src/OcuRush/BI/Late/ (the cubes over the custom objects, which
 /// compile only once the objects exist, so only after <method>StepCustomObjects</method>) and builds every cube
-/// of <class>OcuRush.Install.CustomObjects</class> (<method>OcuRush.Product.Gateway.BuildOwnCubes</method>,
+/// of <class>OcuRush.Install.CustomObjects</class> (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>,
 /// which retries a build that loses its lock); prints the class count and each cube's fact count. Stops at the
 /// first cube that is not built, so the install never reports success over an unbuilt cube.
 ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
@@ -197,7 +197,7 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
     Set tCubes = ##class(OcuRush.Install.CustomObjects).List().cubes
     Set tSC = ..LoadClasses(root, 1, .tCount)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", "the cube classes", tSC)
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", $Select(tFailed '= "": "the cube " _ tFailed, 1: "the cubes"), tSC)
     Set tText = "", tIter = tCubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {
@@ -211,7 +211,7 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
 /// product's production; prints what changed, or <b>unchanged</b>.
 ClassMethod StepProduction(root As %String, profile As %String) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges)
+    Set tSC = ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges)
     If $$$ISERR(tSC) Return ..StepError("StepProduction", "the production", tSC)
     Set tText = ""
     Set tIter = tChanges.%GetIterator()
@@ -226,12 +226,12 @@ ClassMethod StepProduction(root As %String, profile As %String) As %Status
 /// /ocurush/api (the game's routes); prints <b>unchanged</b> when they were all as wanted.
 ClassMethod StepWebApps(root As %String, profile As %String) As %Status
 {
-    Set tRole = ##class(OcuRush.Product.Gateway).#PLAYERROLE
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsurePlayerRole(.tRoleChanged)
+    Set tRole = ##class(OcuRush.Product.Security).#PLAYERROLE
+    Set tSC = ##class(OcuRush.Product.Security).EnsurePlayerRole(.tRoleChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the role " _ tRole, tSC)
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication("/ocurush", "OcuRush.Api.Page", .tPageChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush", "OcuRush.Api.Page", .tPageChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush", tSC)
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game", .tApiChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game", .tApiChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush/api", tSC)
     If tRoleChanged || tPageChanged || tApiChanged {
         Write "Web: /ocurush and /ocurush/api ready (role ", tRole, ")", !
@@ -289,7 +289,7 @@ ClassMethod LoadKitFrom(state As %String, detail As %String) As %Status
     Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
     Set tSC = ##class(OcuRush.Install.Kit).PrepareLoad(##class(OcuRush.Install.Kit).KitDir(), tLoadDir)
     If $$$ISERR(tSC) Return tSC
-    Set tSC = ##class(OcuRush.Product.Gateway).LoadKit(tLoadDir, ##class(OcuRush.Install.Kit).Loaders())
+    Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tLoadDir, ##class(OcuRush.Install.Kit).Loaders())
     If $$$ISERR(tSC) Return tSC
     Set tSC = ##class(OcuRush.Install.Kit).CheckCounts()
     If $$$ISERR(tSC) Return tSC
@@ -301,7 +301,7 @@ ClassMethod LoadKitFrom(state As %String, detail As %String) As %Status
 /// built, so a later run that finds the kit loaded knows whether the cubes still need building.
 ClassMethod BuildProductCubes() As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes()
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildProductCubes()
     If $$$ISERR(tSC) {
         Return $$$ERROR($$$GeneralError, $System.Status.GetOneStatusText(tSC) _ " The kit is loaded but the product cubes are not built; running the install again builds them.")
     }

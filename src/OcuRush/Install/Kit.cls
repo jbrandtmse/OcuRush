@@ -181,7 +181,7 @@ ClassMethod State(Output detail As %String) As %String
 {
     Set detail = ""
     Do ..ExpectedCounts(.tExpected)
-    Set tSC = ##class(OcuRush.Product.Gateway).KitTableCounts(..Tables(), .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts)
     If $$$ISERR(tSC) {
         Set detail = $System.Status.GetOneStatusText(tSC)
         Return "unknown"
@@ -195,7 +195,7 @@ ClassMethod State(Output detail As %String) As %String
 ClassMethod CheckCounts(ByRef expected) As %Status
 {
     If '$Data(expected) Do ..ExpectedCounts(.expected)
-    Set tSC = ##class(OcuRush.Product.Gateway).KitTableCounts(..Tables(), .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts)
     If $$$ISERR(tSC) Return tSC
     Set tIter = ..Tables().%GetIterator()
     While tIter.%GetNext(, .tTable) {
@@ -210,7 +210,7 @@ ClassMethod CheckCounts(ByRef expected) As %Status
 /// Writes one line per kit file, "<file> <table> <count>", with the table's current row count.
 ClassMethod Report() As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).KitTableCounts(..Tables(), .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts)
     If $$$ISERR(tSC) Return tSC
     Set tIter = ##class(OcuRush.Install.KitManifest).Get().files.%GetIterator()
     While tIter.%GetNext(, .tEntry) {

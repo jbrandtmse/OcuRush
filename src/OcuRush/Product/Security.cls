@@ -1,0 +1,310 @@
+/// The gateway's security setup (AD-1 exception (i)): the BI flag, the player role, OcuRush's web applications
+/// and the in-%SYS helpers that <class>OcuRush.Product.ServiceUser</class> shares, with the test support that reads or
+/// drifts them.
+Class OcuRush.Product.Security Extends OcuRush.Product.Gateway
+{
+
+/// The namespace of the product and of OcuRush's web applications.
+Parameter APPNAMESPACE = "SC";
+
+/// The product's web application whose IRIS BI flag the install turns on.
+Parameter BIAPP = "/csp/sc";
+
+/// The application role of OcuRush's web applications.
+Parameter PLAYERROLE = "OcuRushPlayer";
+
+/// The resources of <parameter>PLAYERROLE</parameter>, as IRIS spells them: the one place the list is
+/// kept. Later stories extend it when the engine needs more (for example the SC database for writing).
+Parameter PLAYERRESOURCES = "%DB_SC:R";
+
+/// Exception (i), security setup: turns IRIS BI on for the web application <parameter>BIAPP</parameter>
+/// (<b>DeepSeeEnabled</b> 1) and changes nothing else on it or on any other application.
+/// <var>changed</var> is 1 when it was off. Switches to %SYS and back.
+ClassMethod EnableProductBI(Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        Set tSC = ##class(Security.Applications).Get(..#BIAPP, .tProps)
+        If $$$ISOK(tSC), +$Get(tProps("DeepSeeEnabled")) '= 1 {
+            Set tNewProps("DeepSeeEnabled") = 1
+            Set tSC = ##class(Security.Applications).Modify(..#BIAPP, .tNewProps)
+            If $$$ISOK(tSC) Set changed = 1
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// 1 when a role with the resources <var>resources</var> and the granted roles <var>grantedRoles</var>
+/// (as <class>Security.Roles</class> <b>Get</b> spells them) is not what <parameter>PLAYERROLE</parameter>
+/// must be: exactly <parameter>PLAYERRESOURCES</parameter> and no granted role. Makes no product call.
+ClassMethod PlayerRoleDiffers(resources As %String, grantedRoles As %String) As %Boolean
+{
+    Return ..RoleDiffers(resources, grantedRoles, ..#PLAYERRESOURCES)
+}
+
+/// 1 when a role with the resources <var>resources</var> and the granted roles <var>grantedRoles</var>
+/// (as <class>Security.Roles</class> <b>Get</b> spells them) does not hold exactly <var>wanted</var> and no
+/// granted role. Makes no product call.
+ClassMethod RoleDiffers(resources As %String, grantedRoles As %String, wanted As %String) As %Boolean
+{
+    Return (resources '= wanted) || (grantedRoles '= "")
+}
+
+/// Exception (i), security setup, for a caller already in %SYS: makes the role <var>name</var> exist,
+/// holding exactly the resources <var>resources</var> and no granted role, with the description
+/// <var>description</var> when it is made. <var>changed</var> is 1 when it was created or corrected.
+ClassMethod EnsureRoleInSys(name As %String, description As %String, resources As %String, Output changed As %Boolean) As %Status [ Private ]
+{
+    Set changed = 0
+    If '##class(Security.Roles).Exists(name) {
+        Set tSC = ##class(Security.Roles).Create(name, description, resources)
+    } Else {
+        Set tSC = ##class(Security.Roles).Get(name, .tProps)
+        If $$$ISERR(tSC) || '..RoleDiffers($Get(tProps("Resources")), $Get(tProps("GrantedRoles")), resources) Return tSC
+        Set tNewProps("Resources") = resources
+        Set tNewProps("GrantedRoles") = ""
+        Set tSC = ##class(Security.Roles).Modify(name, .tNewProps)
+    }
+    Set changed = ''$$$ISOK(tSC)
+    Return tSC
+}
+
+/// Exception (i), security setup, for a caller already in %SYS: makes the application <var>name</var> exist
+/// with every property in <var>want</var>, and the description <var>description</var> when it is made; when
+/// any of those properties differs, sets them all again. <var>changed</var> is 1 when it was created or
+/// corrected.
+ClassMethod EnsureApplicationInSys(name As %String, description As %String, ByRef want, Output changed As %Boolean) As %Status [ Private ]
+{
+    Set changed = 0
+    If '##class(Security.Applications).Exists(name) {
+        Merge tCreate = want
+        Set tCreate("Description") = description
+        Set tSC = ##class(Security.Applications).Create(name, .tCreate)
+    } Else {
+        Set tSC = ##class(Security.Applications).Get(name, .tProps)
+        If $$$ISERR(tSC) Return tSC
+        Set tKey = "", tDiffers = 0
+        For {
+            Set tKey = $Order(want(tKey))
+            Quit:tKey=""
+            If $Get(tProps(tKey)) '= want(tKey) Set tDiffers = 1
+        }
+        If 'tDiffers Return tSC
+        Set tSC = ##class(Security.Applications).Modify(name, .want)
+    }
+    Set changed = ''$$$ISOK(tSC)
+    Return tSC
+}
+
+/// Exception (i), security setup: makes the role <parameter>PLAYERROLE</parameter> exist, holding exactly
+/// the resources <parameter>PLAYERRESOURCES</parameter> and no granted role. <var>changed</var> is 1 when it
+/// was created or corrected. Switches to %SYS and back.
+ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        Set tSC = ..EnsureRoleInSys(..#PLAYERROLE, "The role of OcuRush's web applications", ..#PLAYERRESOURCES, .changed)
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), security setup: makes the web application <var>name</var> exist with the class
+/// <var>dispatchClass</var> as its dispatch class, in the namespace <parameter>APPNAMESPACE</parameter>,
+/// unauthenticated (<b>AutheEnabled</b> 64), with <b>MatchRoles</b> exactly the role
+/// <parameter>PLAYERROLE</parameter>, no resource and IRIS BI off. <var>changed</var> is 1 when it was
+/// created or corrected. Switches to %SYS and back.
+ClassMethod EnsureWebApplication(name As %String, dispatchClass As %String, Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set tWant("NameSpace") = ..#APPNAMESPACE
+        Set tWant("DispatchClass") = dispatchClass
+        Set tWant("AutheEnabled") = 64
+        Set tWant("MatchRoles") = ":" _ ..#PLAYERROLE
+        Set tWant("DeepSeeEnabled") = 0
+        Set tWant("Enabled") = 1
+        Set tWant("Resource") = ""
+        Set $NAMESPACE = "%SYS"
+        Set tSC = ..EnsureApplicationInSys(name, "OcuRush", .tWant, .changed)
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), a read of the security setup, <b>test support</b>: the web application <var>name</var> as a dynamic
+/// object with <b>exists</b> (false when there is no such application, and then nothing else) and
+/// <b>namespace</b>, <b>dispatchClass</b>, <b>autheEnabled</b>, <b>matchRoles</b>, <b>resource</b>,
+/// <b>deepSeeEnabled</b> and <b>enabled</b>. Switches to %SYS and back.
+ClassMethod WebApplication(name As %String) As %DynamicObject
+{
+    Set tResult = {"exists": false}, tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Applications).Exists(name), $$$ISOK(##class(Security.Applications).Get(name, .tProps)) {
+            Set tResult = {"exists": true, "namespace": (tProps("NameSpace")), "dispatchClass": (tProps("DispatchClass")), "autheEnabled": (+tProps("AutheEnabled")), "matchRoles": (tProps("MatchRoles")), "resource": (tProps("Resource")), "deepSeeEnabled": (+tProps("DeepSeeEnabled")), "enabled": (+tProps("Enabled"))}
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+    }
+    Set $NAMESPACE = tNs
+    Return tResult
+}
+
+/// Exception (i), a read of the security setup, <b>test support</b>: the resources of the role <var>name</var> as the
+/// text IRIS keeps, for example "%DB_SC:R"; "" when there is no such role. Switches to %SYS and back.
+ClassMethod RoleResources(name As %String) As %String
+{
+    Set tResult = "", tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Roles).Exists(name), $$$ISOK(##class(Security.Roles).Get(name, .tProps)) {
+            Set tResult = tProps("Resources")
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+    }
+    Set $NAMESPACE = tNs
+    Return tResult
+}
+
+/// Exception (i), security setup, <b>test support</b>: puts one fixed wrong value on the OcuRush web
+/// application <var>name</var> (<b>/ocurush</b> or <b>/ocurush/api</b>, nothing else), so that a test can show
+/// <method>EnsureWebApplication</method> repairs the drift. <var>property</var> is one of AutheEnabled,
+/// MatchRoles, Resource, Enabled and DispatchClass; the value is set here, never by the caller, and
+/// grants no more than the install does: password sign-in only (32), no application role, the
+/// resource %Development, the application turned off, or the other OcuRush dispatch class. Never part
+/// of an install. Switches to %SYS and back.
+ClassMethod DriftWebApplication(name As %String, property As %String) As %Status
+{
+    If '$ListFind($ListBuild("/ocurush", "/ocurush/api"), name) {
+        Return $$$ERROR($$$GeneralError, "Only an OcuRush web application may be drifted, not " _ name _ ".")
+    }
+    Set tNarrow("AutheEnabled") = 32, tNarrow("MatchRoles") = "", tNarrow("Resource") = "%Development", tNarrow("Enabled") = 0
+    Set tNarrow("DispatchClass") = $Select(name = "/ocurush": "OcuRush.Api.Game", 1: "OcuRush.Api.Page")
+    If (property = "") || '$Data(tNarrow(property), tValue) {
+        Return $$$ERROR($$$GeneralError, "The property " _ property _ " may not be drifted.")
+    }
+    Set tProps(property) = tValue
+    Return ..ModifyInSys("application", name, .tProps)
+}
+
+/// Exception (i), security setup, <b>test support</b>: takes every resource from the role
+/// <parameter>PLAYERROLE</parameter>, so that a test can show <method>EnsurePlayerRole</method> repairs
+/// the drift; the drifted role grants less than the install's. Never part of an install. Switches to
+/// %SYS and back.
+ClassMethod DriftPlayerRole() As %Status
+{
+    Set tProps("Resources") = ""
+    Return ..ModifyInSys("role", ..#PLAYERROLE, .tProps)
+}
+
+/// Exception (i), security setup, <b>test support</b>: turns IRIS BI off for
+/// <parameter>BIAPP</parameter> (the value the product ships), so that a test can show
+/// <method>EnableProductBI</method> turns it on again. Never part of an install. Switches to %SYS
+/// and back.
+ClassMethod DriftProductBI() As %Status
+{
+    Set tProps("DeepSeeEnabled") = 0
+    Return ..ModifyInSys("application", ..#BIAPP, .tProps)
+}
+
+/// Exception (i), security setup: applies the properties <var>props</var> to the web application
+/// (<var>kind</var> "application"), the role (<var>kind</var> "role") or the user (<var>kind</var> "user")
+/// <var>name</var> with <class>Security.Applications</class>, <class>Security.Roles</class> or
+/// <class>Security.Users</class> <b>Modify</b> in %SYS, and returns to the caller's namespace on every path.
+ClassMethod ModifyInSys(kind As %String, name As %String, ByRef props) As %Status [ Private ]
+{
+    Set tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If kind = "role" {
+            Set tSC = ##class(Security.Roles).Modify(name, .props)
+        } ElseIf kind = "user" {
+            Set tSC = ##class(Security.Users).Modify(name, .props)
+        } Else {
+            Set tSC = ##class(Security.Applications).Modify(name, .props)
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), <b>test support</b>: every property of the account <var>name</var> that
+/// <class>Security.Users</class> <b>Get</b> returns, as one text of name=value pairs in name order, without
+/// the password and secret fields (Password, PasswordHash, Salt, LegacyPassword, HOTPKey, TOTPLastValidPasswords)
+/// and without the sign-in fields (Login..., InvalidLogin...). "absent" when there is no such account, and
+/// "unreadable" when it exists but cannot be read. Switches to %SYS and back.
+ClassMethod AccountFingerprint(name As %String) As %String
+{
+    Set tText = "absent", tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Users).Exists(name) {
+            Set tText = "unreadable"
+            $$$ThrowOnError(##class(Security.Users).Get(name, .tProps))
+            Set tText = "", tKey = ""
+            For {
+                Set tKey = $Order(tProps(tKey))
+                Quit:tKey=""
+                If (tKey = "Password") || (tKey = "PasswordHash") || (tKey = "Salt") || (tKey = "LegacyPassword") || (tKey = "TOTPLastValidPasswords") || ($Extract(tKey, 1, 7) = "HOTPKey") || ($Extract(tKey, 1, 5) = "Login") || ($Extract(tKey, 1, 12) = "InvalidLogin") Continue
+                Set tText = tText _ tKey _ "=" _ $Get(tProps(tKey)) _ ";"
+                Set tSub = ""
+                For {
+                    Set tSub = $Order(tProps(tKey, tSub))
+                    Quit:tSub=""
+                    Set tText = tText _ tKey _ "(" _ tSub _ ")=" _ $Get(tProps(tKey, tSub)) _ ";"
+                }
+            }
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tText = "unreadable"
+    }
+    Set $NAMESPACE = tNs
+    Return tText
+}
+
+/// Exception (i), security setup, <b>test support</b>: deletes the web application <var>name</var>, which
+/// must start <b>/ocurush-test-</b>; any other name is refused. Switches to %SYS and back.
+ClassMethod DeleteTestApplication(name As %String) As %Status
+{
+    If $Extract(name, 1, 14) '= "/ocurush-test-" {
+        Return $$$ERROR($$$GeneralError, "Only an application whose name starts /ocurush-test- may be deleted here, not " _ name _ ".")
+    }
+    Set tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Applications).Exists(name) Set tSC = ##class(Security.Applications).Delete(name)
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+}

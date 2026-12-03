@@ -1,7 +1,8 @@
 /// Tests of <method>OcuRush.Product.Gateway.Rest</method> on an installed instance: it signs in from the
 /// service credential, parses the answer, writes one call log row per request it sends, turns a non-2xx answer
 /// and a transport failure into a plain error status, refuses a path outside /api/SC/ before it sends, never
-/// reports success for a call whose row was not written, and writes nothing to the current device. Each test gives its calls its own event uid, and the call log rows a
+/// reports success for a call whose row was not written, and writes nothing to the current device. The gateway class
+/// keeps only its own members, and the other classes of the package extend it. Each test gives its calls its own event uid, and the call log rows a
 /// test made are removed after it. A run on an instance without the service user stops at the start with a
 /// message that says so.
 Class OcuRush.Test.Gateway Extends OcuRush.Test.ScratchCase
@@ -21,7 +22,7 @@ Method %OnNew(initvalue As %String = "") As %Status
 /// The tests sign in as the service user; a run without it stops here.
 Method OnBeforeAllTests() As %Status
 {
-    If '##class(OcuRush.Product.Gateway).ServiceUserState().credentialExists {
+    If '##class(OcuRush.Product.ServiceUser).ServiceUserState().credentialExists {
         Return $$$ERROR($$$GeneralError, "OcuRush.Test.Gateway needs an installed instance: the credential " _ ##class(OcuRush.Product.Gateway).#CREDENTIAL _ " does not exist.")
     }
     Return $$$OK
@@ -238,6 +239,43 @@ Method TestRestWritesNothingToTheDevice()
     Set tSC = ..Send("OcuRush.Product.Gateway", "GET", "/csp/sys/x", "", "", .tReply)
     Do $$$AssertStatusNotOK(tSC, "a refused call")
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 3, "three requests were sent, so three rows were written")
+}
+
+/// The gateway class defines only the REST client, the call log, the credential read and the output capture:
+/// no other class of the <b>OcuRush.Product</b> package defines a method or a parameter of the same name, and
+/// every class of the package extends the gateway.
+Method TestTheGatewayKeepsOnlyItsOwnMembers()
+{
+    Set tGateway = "OcuRush.Product.Gateway"
+    Set tKinds = $ListBuild("MethodDefinition", "ParameterDefinition")
+    Set tExpected = $ListBuild("CaptureStart,CaptureStop,Contains,CredentialReadProbe,CredentialResource,ErrorText,ProductMessage,ReadReply,Refusal,Rest,SearchControl,SecretIn,ServiceCredential", "CALLLOG,CREDENTIAL,CREDENTIALAPP,CREDENTIALRESOURCES,CREDENTIALROLE,HOST,PORT,RESTPREFIX,TIMEOUT")
+    For k = 1:1:2 {
+        Kill tOwn, tHome
+        Set tTwice = "", tOwnList = ""
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT parent, Name FROM %Dictionary." _ $List(tKinds, k) _ " WHERE parent LIKE 'OcuRush.Product.%'")
+        While tRS.%Next() {
+            Set tClass = tRS.%Get("parent"), tName = tRS.%Get("Name")
+            If $Data(tHome(tName)) Set tTwice = tTwice _ $Select(tTwice = "": "", 1: ",") _ tName
+            Set tHome(tName) = tClass
+            If tClass = tGateway Set tOwn(tName) = ""
+        }
+        Set tName = ""
+        For {
+            Set tName = $Order(tOwn(tName))
+            If tName = "" Quit
+            Set tOwnList = tOwnList _ $Select(tOwnList = "": "", 1: ",") _ tName
+        }
+        Do $$$AssertEquals(tOwnList, $List(tExpected, k), "the gateway defines exactly these " _ $Piece($List(tKinds, k), "Definition") _ "s")
+        Do $$$AssertEquals(tTwice, "", "no " _ $Piece($List(tKinds, k), "Definition") _ " name is defined by two classes of the package")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name LIKE 'OcuRush.Product.%'")
+    Set tCount = 0
+    While tRS.%Next() {
+        Set tCount = tCount + 1
+        Set tClass = tRS.%Get("Name")
+        Do $$$AssertTrue($ClassMethod(tClass, "%IsA", tGateway), tClass _ " extends the gateway")
+    }
+    Do $$$AssertTrue(tCount > 1, "the package holds the gateway and its concern classes")
 }
 
 }

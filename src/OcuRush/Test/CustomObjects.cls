@@ -1,9 +1,9 @@
 /// Tests of the game's custom objects and their cubes on an installed instance: the list
 /// <class>OcuRush.Install.CustomObjects</class> (its rules and its shapes), the plan
-/// <method>OcuRush.Product.Gateway.CustomObjectPlan</method>, the create-only call
-/// <method>OcuRush.Product.Gateway.EnsureCustomObjects</method>, the install steps, and the cubes over rows written
-/// through the product's documented data API. Every product call goes through
-/// <class>OcuRush.Product.Gateway</class>. Test records have uids that start <b>OCRTEST-1-6-</b> and are deleted,
+/// <method>OcuRush.Product.DataModel.CustomObjectPlan</method>, the create-only call
+/// <method>OcuRush.Product.DataModel.EnsureCustomObjects</method>, the install steps, and the cubes over rows written
+/// through the product's documented data API. The data model calls go through
+/// <class>OcuRush.Product.DataModel</class> and the cube builds through <class>OcuRush.Product.Cubes</class>. Test records have uids that start <b>OCRTEST-1-6-</b> and are deleted,
 /// with a cube rebuild, after each test. A custom object can never be removed, so the tests that make a scratch
 /// object (<b>OcrTestAdd</b>, <b>OcrTestDiff</b> and <b>OcrTestNone</b> with a number) leave it on the instance; run
 /// them only on a throwaway stack.
@@ -31,7 +31,7 @@ XData Shapes [ MimeType = application/json ]
 /// that names the missing object.
 Method OnBeforeAllTests() As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.Gateway).#MODELPATH _ "objects", , .tList)
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.DataModel).#MODELPATH _ "objects", , .tList)
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "OcuRush.Test.CustomObjects needs an installed instance: " _ $System.Status.GetOneStatusText(tSC))
     Set tIter = tList.%GetIterator()
     While tIter.%GetNext(, .tEntry) {
@@ -71,10 +71,10 @@ Method OnAfterOneTest(testname As %String) As %Status
     Set tRebuild = ..Wrote
     Set tIter = tCubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {
-        If '##class(OcuRush.Product.Gateway).LatestCubeBuild(tCube).ok Set tRebuild = 1
+        If '##class(OcuRush.Product.Cubes).LatestCubeBuild(tCube).ok Set tRebuild = 1
     }
     If ..Wrote Do ..DeleteRows(..Records())
-    If tRebuild Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Gateway).BuildOwnCubes(tCubes, 5, 1))
+    If tRebuild Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, 5, 1))
     Set ..Wrote = 0
     Return $$$ADDSC(tSC, ##super(testname))
 }
@@ -232,35 +232,35 @@ Method TestListIsValid()
 Method TestPlanCases()
 {
     Set tWanted = ..Wanted()
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, "")
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, "")
     Do $$$AssertEquals(tPlan.action, "create", "an absent object is created")
     Do $$$AssertEquals(tPlan.add.%Size(), 3, "with every listed attribute")
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, ..Answer(..WantedAsReported()))
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, ..Answer(..WantedAsReported()))
     Do $$$AssertEquals(tPlan.action, "unchanged", "an equal object is unchanged, with true and false, text lengths, the scale and the product's attributes ignored: " _ tPlan.%ToJSON())
     Set tReported = ..WantedAsReported()
     Do tReported.%Remove(0)
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, ..Answer(tReported))
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, ..Answer(tReported))
     Do $$$AssertEquals(tPlan.action, "add", "a missing attribute is added")
     Do $$$AssertEquals(tPlan.add.%Size(), 1, "one attribute")
     Do $$$AssertEquals(tPlan.add.%Get(0).name, "amount", "the missing one")
     Set tReported = ..WantedAsReported()
     Do tReported.%Set(2, ..Attr("run", "String", 1, "16"))
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, ..Answer(tReported))
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, ..Answer(tReported))
     Do $$$AssertEquals(tPlan.action, "mismatch", "another type is a mismatch")
     Do $$$AssertTrue(tPlan.problems.%Get(0) [ "attribute run is String(16), required on the instance but Integer, required in the list", "naming the attribute: " _ tPlan.problems.%ToJSON())
     Set tReported = ..WantedAsReported()
     Do tReported.%Set(1, ..Attr("kind", "String", 1, "8"))
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, ..Answer(tReported))
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, ..Answer(tReported))
     Do $$$AssertEquals(tPlan.action, "mismatch", "another maximum length is a mismatch")
     Do $$$AssertTrue(tPlan.problems.%Get(0) [ "attribute kind is String(8), required on the instance but String(16), required in the list", "naming the attribute: " _ tPlan.problems.%ToJSON())
     Set tReported = ..WantedAsReported()
     Do tReported.%Set(1, ..Attr("kind", "String", 0, "16"))
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, ..Answer(tReported))
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, ..Answer(tReported))
     Do $$$AssertEquals(tPlan.action, "mismatch", "another required flag is a mismatch")
     Do $$$AssertTrue(tPlan.problems.%Get(0) [ "attribute kind is String(16), optional on the instance but String(16), required in the list", "naming the attribute: " _ tPlan.problems.%ToJSON())
     Set tReported = ..WantedAsReported()
     Do tReported.%Push(..Attr("extra", "Integer", 0))
-    Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tWanted, ..Answer(tReported))
+    Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tWanted, ..Answer(tReported))
     Do $$$AssertEquals(tPlan.action, "mismatch", "an extra custom attribute is a mismatch")
     Do $$$AssertTrue(tPlan.problems.%Get(0) [ "attribute extra is Integer, optional on the instance but not in the list", "naming the attribute: " _ tPlan.problems.%ToJSON())
 }
@@ -271,15 +271,15 @@ Method TestObjectsMatchList()
     Set tList = ##class(OcuRush.Install.CustomObjects).List()
     Set tIter = tList.objects.%GetIterator()
     While tIter.%GetNext(, .tObject) {
-        Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.Gateway).#MODELPATH _ "objects/" _ tObject.objectName, , .tActual)
+        Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.DataModel).#MODELPATH _ "objects/" _ tObject.objectName, , .tActual)
         Do $$$AssertStatusOK(tSC, "the product answers for " _ tObject.objectName)
         If $$$ISERR(tSC) Continue
-        Set tPlan = ##class(OcuRush.Product.Gateway).CustomObjectPlan(tObject, tActual)
+        Set tPlan = ##class(OcuRush.Product.DataModel).CustomObjectPlan(tObject, tActual)
         Do $$$AssertEquals(tPlan.action, "unchanged", tObject.objectName _ " is as listed: " _ tPlan.%ToJSON())
     }
     Set tIter = tList.cubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {
-        Set tBuild = ##class(OcuRush.Product.Gateway).LatestCubeBuild(tCube)
+        Set tBuild = ##class(OcuRush.Product.Cubes).LatestCubeBuild(tCube)
         Do $$$AssertTrue(tBuild.found, tCube _ " has a build row")
         Do $$$AssertTrue(tBuild.ok, tCube _ "'s latest build is good: " _ tBuild.message)
     }
@@ -289,7 +289,7 @@ Method TestObjectsMatchList()
 Method TestSecondRunChangesNothing()
 {
     Do ..MarkCallLog()
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureCustomObjects(##class(OcuRush.Install.CustomObjects).List().objects, .tChanges, .tStoppedOn)
+    Set tSC = ##class(OcuRush.Product.DataModel).EnsureCustomObjects(##class(OcuRush.Install.CustomObjects).List().objects, .tChanges, .tStoppedOn)
     Do $$$AssertStatusOK(tSC, "the objects are ensured again")
     Do $$$AssertEquals(tChanges.%Size(), 0, "nothing changed")
     Set tIds = ..CallLogRowsSince()
@@ -346,14 +346,14 @@ Method TestRecordReachesCube()
     Set tIter = ..Records().%GetIterator()
     While tIter.%GetNext(, .tRecord) {
         Set tObject = tRecord.object, tPath = ..#DATAPATH _ tRecord.path
-        Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tBefore), tObject _ ": the cube is built before")
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tBefore), tObject _ ": the cube is built before")
         Set tSC = ##class(OcuRush.Product.Gateway).Rest("POST", tPath, tRecord.body)
         Do $$$AssertStatusOK(tSC, tObject _ ": the record is written")
-        Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tWith), tObject _ ": the cube is built with the record")
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tWith), tObject _ ": the cube is built with the record")
         Do $$$AssertEquals(tWith(tRecord.cube), tBefore(tRecord.cube) + 1, tObject _ ": the cube counts the record")
         Set tSC = ##class(OcuRush.Product.Gateway).Rest("DELETE", tPath _ "/" _ tRecord.body.uid)
         Do $$$AssertStatusOK(tSC, tObject _ ": the record is deleted")
-        Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tAfter), tObject _ ": the cube is built after the delete")
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tAfter), tObject _ ": the cube is built after the delete")
         Do $$$AssertEquals(tAfter(tRecord.cube), tBefore(tRecord.cube), tObject _ ": the cube is back to its earlier count")
     }
 }
@@ -362,10 +362,10 @@ Method TestRecordReachesCube()
 Method TestLockedOwnCubeIsBuiltOnRetry()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start("OcuRushLedgerCube", 1, 120), "the lock is held")
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(["OcuRushLedgerCube"], 5, 1, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(["OcuRushLedgerCube"], 5, 1, .tAttempts, .tFacts, .tFailed)
     Do $$$AssertStatusOK(tSC, "the build succeeds once the lock clears: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertTrue(tAttempts >= 2, "the lost lock cost an attempt: " _ tAttempts)
-    Set tBuild = ##class(OcuRush.Product.Gateway).LatestCubeBuild("OcuRushLedgerCube")
+    Set tBuild = ##class(OcuRush.Product.Cubes).LatestCubeBuild("OcuRushLedgerCube")
     Do $$$AssertTrue(tBuild.ok, "the cube's latest build is good: " _ tBuild.message)
 }
 
@@ -373,7 +373,7 @@ Method TestLockedOwnCubeIsBuiltOnRetry()
 Method TestLockThatNeverClearsFailsNamingTheCube()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start("OcuRushLedgerCube", 0, 120), "the lock is held")
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(["OcuRushLedgerCube"], 2, 0, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(["OcuRushLedgerCube"], 2, 0, .tAttempts, .tFacts, .tFailed)
     Do $$$AssertStatusNotOK(tSC, "a lock that never clears fails")
     Do $$$AssertEquals(tAttempts, 2, "every attempt was made")
     Do $$$AssertEquals(tFailed, "OcuRushLedgerCube", "the failed cube is named")
@@ -396,7 +396,7 @@ Method LockOnceWithArgument(argument As %String) As %Status
 Method TestRetryOnLockPassesArguments()
 {
     Kill ^||OcuRush.Test.ArgumentCalls, ^||OcuRush.Test.Argument
-    Set tSC = ##class(OcuRush.Product.Gateway).RetryOnLock($CLASSNAME(), "LockOnceWithArgument", 5, 0, .tAttempts, "the-argument")
+    Set tSC = ##class(OcuRush.Product.Cubes).RetryOnLock($CLASSNAME(), "LockOnceWithArgument", 5, 0, .tAttempts, "the-argument")
     Do $$$AssertStatusOK(tSC, "the call succeeds after one lock")
     Do $$$AssertEquals(tAttempts, 2, "two calls were made")
     Do $$$AssertEquals($Get(^||OcuRush.Test.Argument), "the-argument", "the method got the argument")
@@ -409,14 +409,14 @@ Method TestAttributeIsAdded()
     Set tName = ..ScratchName("OcrTestAdd")
     Set tFirst = {"objectName": (tName), "description": "A scratch object of the tests.", "attributes": [{"name": "run", "dataType": "Integer", "required": 1, "description": "d"}]}
     Set tSecond = {"objectName": (tName), "description": "A scratch object of the tests.", "attributes": [{"name": "run", "dataType": "Integer", "required": 1, "description": "d"}, {"name": "note", "dataType": "String", "maxLength": 16, "required": 0, "description": "d"}]}
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).EnsureCustomObjects([(tFirst)], .tChanges), "the object is made")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.DataModel).EnsureCustomObjects([(tFirst)], .tChanges), "the object is made")
     Do $$$AssertEquals(tChanges.%ToJSON(), "[""created " _ tName _ """]", "it was created")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).EnsureCustomObjects([(tSecond)], .tChanges), "the new attribute is added")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.DataModel).EnsureCustomObjects([(tSecond)], .tChanges), "the new attribute is added")
     Do $$$AssertEquals(tChanges.%ToJSON(), "[""added " _ tName _ ".note""]", "it was added")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).EnsureCustomObjects([(tSecond)], .tChanges), "the next run succeeds")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.DataModel).EnsureCustomObjects([(tSecond)], .tChanges), "the next run succeeds")
     Do $$$AssertEquals(tChanges.%Size(), 0, "the next run changes nothing")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.Gateway).#MODELPATH _ "objects/" _ tName, , .tActual), "the product answers for the object")
-    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).CustomObjectPlan(tSecond, tActual).action, "unchanged", "the object is as listed")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.DataModel).#MODELPATH _ "objects/" _ tName, , .tActual), "the product answers for the object")
+    Do $$$AssertEquals(##class(OcuRush.Product.DataModel).CustomObjectPlan(tSecond, tActual).action, "unchanged", "the object is as listed")
 }
 
 /// An object that differs from the list in a way no call can fix stops the objects call before any POST, and the
@@ -425,11 +425,11 @@ Method TestDifferingObjectStopsBeforeAnyPost()
 {
     Set tName = ..ScratchName("OcrTestDiff"), tAbsent = ..ScratchName("OcrTestNone")
     Set tHas = {"objectName": (tName), "description": "A scratch object of the tests.", "attributes": [{"name": "run", "dataType": "Integer", "required": 1, "description": "d"}]}
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).EnsureCustomObjects([(tHas)], .tChanges), "the object is made")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.DataModel).EnsureCustomObjects([(tHas)], .tChanges), "the object is made")
     Set tWants = {"objectName": (tName), "description": "A scratch object of the tests.", "attributes": [{"name": "run", "dataType": "String", "maxLength": 10, "required": 1, "description": "d"}, {"name": "later", "dataType": "Integer", "required": 0, "description": "d"}]}
     Set tNew = {"objectName": (tAbsent), "description": "A scratch object of the tests.", "attributes": [{"name": "run", "dataType": "Integer", "required": 1, "description": "d"}]}
     Do ..MarkCallLog()
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureCustomObjects([(tNew), (tWants)], .tChanges, .tStoppedOn)
+    Set tSC = ##class(OcuRush.Product.DataModel).EnsureCustomObjects([(tNew), (tWants)], .tChanges, .tStoppedOn)
     Do $$$AssertStatusNotOK(tSC, "the object that differs stops the call")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tText [ "attribute run is Integer, required on the instance but String(10), required in the list", "the message names the attribute and both forms: " _ tText)
@@ -441,7 +441,7 @@ Method TestDifferingObjectStopsBeforeAnyPost()
         Set tRow = ##class(OcuRush.Store.CallLog).%OpenId(tId)
         Do $$$AssertEquals(tRow.Method, "GET", "call " _ tId _ " is a GET: " _ tRow.Path)
     }
-    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.Gateway).#MODELPATH _ "objects/" _ tAbsent, , .tReply)
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.DataModel).#MODELPATH _ "objects/" _ tAbsent, , .tReply)
     Do $$$AssertStatusNotOK(tSC, "the absent object was not created")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "HTTP 404", "the product says it is not there: " _ $System.Status.GetOneStatusText(tSC))
 }

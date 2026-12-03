@@ -1,7 +1,7 @@
 /// The cube <b>OcuRushEventCube</b> over the custom object RushEvent: one fact per event row. It compiles
 /// only after the object exists, so the install compiles it in its late step
 /// (<method>OcuRush.Install.Installer.StepLateCubes</method>), never with the package. The object has no
-/// DSTIME, so the cube is rebuilt (<method>OcuRush.Product.Gateway.BuildOwnCubes</method>), not synchronized.
+/// DSTIME, so the cube is rebuilt (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>), not synchronized.
 /// The default listing <b>Records</b> lists the record uid, which an issue-raising KPI takes as the
 /// impacted object.
 Class OcuRush.BI.Late.EventCube Extends %DeepSee.CubeDefinition [ DependsOn = SC.Data.RushEvent, ProcedureBlock ]

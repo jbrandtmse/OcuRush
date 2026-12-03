@@ -2,13 +2,21 @@
 title: 'Story 2.0: Epic 1 deferred cleanup (split the product gateway by concern)'
 type: 'refactor'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'dffa16e9e75abf05ea114498c14d7867f16599f8'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      A `Rest` call made under the `OcuRushPlayer` request role cannot write its call log row, so it answers "worked but its call log row was not written".
+    evidence: |-
+      Measured by the new subclass probe test on a throwaway stack: the player role holds only `%DB_SC:R`, so `OcuRush.Store.CallLog` cannot be written from a web request. Story 2.0 did not cause it; the test accepts exactly OK or that one failure.
+    location: >-
+      src/OcuRush/Test/ServiceUser.cls:TestRequestThroughAConcernClassReadsTheCredentialForOneRead
+    severity: low
 ---
 
 <intent-contract>
@@ -86,6 +94,27 @@ Line numbers are those of `src/OcuRush/Product/Gateway.cls` at the story base (1
 
 ## Review Triage Log
 
+### 2026-12-03 — Review pass
+- verdicts: 17 findings — high 0, medium 1, low 15, false 1, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind: spec says no test added for AC 1, 4, 5 although a test was added — fix edits the spec; the Verification line was corrected in the same pass as a tracking edit.
+  - `[low]` `[reject]` Blind: spec records no results for the dictionary, install diff and gates — fix edits the spec; the results are in Auto Run Result.
+  - `[medium]` `[patch]` Blind and Verification-gap, same root cause: the member map (13 and 9 on Gateway, no name defined twice, every class extends Gateway) is pinned only by one-off commands, so a forwarder or a duplicate would stay green — added `OcuRush.Test.Gateway:TestTheGatewayKeepsOnlyItsOwnMembers` with a `mutation:` line (red, reverted).
+  - `[false]` `[reject]` Blind: `ServiceUser` extends `Security`, contradicting AC 1 — the Code Map specifies it, and `Security` extends Gateway; the new test asserts every class `IsA` Gateway.
+  - `[low]` `[defer]` Blind: the new probe test accepts "worked but its call log row was not written" and the player role cannot write the call log — pre-existing product behavior, deferred (owner DW-39, Story 2.4).
+  - `[low]` `[reject]` Blind: `ProbeAnswer` does not guard a failed request — a failed request still fails the test loudly; a guard adds a branch for no reachable gain.
+  - `[low]` `[patch]` Blind: the `Test.CustomObjects` header claims every product call goes through DataModel — header reworded to name DataModel and Cubes. The Gateway header listing the concern classes is by design (Code Map); the Cubes letters were moved verbatim by rule.
+  - `[low]` `[reject]` Edge: `ProbeAnswer` guard (same as above).
+  - `[low]` `[reject]` Edge: `RestViaDataModel` has no Try/Catch — a throw gives HTTP 500 and the test fails; test-only probe.
+  - `[low]` `[reject]` Edge: `<parameter>` tag in the `Rest` doc names a class-qualified parameter — cosmetic, and the spec requires the reference to name its new home.
+  - `[low]` `[reject]` Edge: new probe routes and test are not in the Tasks list — the lead ruling in Design Notes requires them.
+  - `[low]` `[patch]` Verification-gap: the new Boundary fixtures and AC 1 have no `mutation:` line — lines written after demonstrating both (see Verification); closed in-pass per Rule 19.
+  - `[low]` `[reject]` Verification-gap: other double halves, AC 4 and AC 5 have no mutation line — one demonstrated mutation per AC is the bar and AC 3 has one; AC 4 and AC 5 are pinned by the diffs and existing assertions.
+  - `[low]` `[reject]` Verification-gap: the probe test depends on installed state and has no readiness wait — same as the existing tests of the class.
+  - `[low]` `[reject]` Verification-gap: `Install.Kit.Report` has no unit test — covered by the install gate's output diff (AC 4).
+  - `[low]` `[reject]` Verification-gap: the "unit total unchanged" sentence is stale — spec edit; the unit gate compares total with declared and passed.
+  - `[low]` `[reject]` Intent-alignment: R1 has no committed test — resolved by the member-map patch above; R4 and R5 divergences are descriptive and match the Code Map and the lead ruling.
+
 ## Design Notes
 
 **Governing ADs:** AD-1 (`OcuRush.Product.*` is the gateway; one lettered method per in-process call); AD-13 (the credential read and its privileged routine application are unchanged); AD-15 (`LoadClasses` compiles every file under `src/OcuRush/`, so new files need no installer step); AD-12 (tests run on throwaway stacks).
@@ -145,7 +174,14 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. `S` is t
   - AC 2: delete `(h)` from `OcuRush.Product.Production.EnsureProductionItems`'s doc → `Boundary:TestRealTreeHasNoFindings` red, naming `OcuRush.Product.Production:EnsureProductionItems`.
   - AC 3, the doubles: `GatewayDouble` `Extends OcuRush.Product.Cubes` only → `CustomObjects:TestUnreachableProductIsAnError` red.
   - AC 3, the callers: `Install.Kit.CheckCounts` back on `##class(OcuRush.Product.Gateway).KitTableCounts` → the stale-home check lists it, and `Kit:TestCheckCountsAtTheManifest` is red.
-  - AC 1, AC 4 and AC 5 are pinned by the dictionary check, the diffs and the existing `ServiceUser` assertions. This story adds or changes no test of its own for them.
+  - AC 1 is pinned by the dictionary check and by `Gateway:TestTheGatewayKeepsOnlyItsOwnMembers`. AC 4 and AC 5 are pinned by the diffs and the `ServiceUser` assertions, including the subclass case below.
+  - mutation: deleted `(h)` from the doc of `OcuRush.Product.Production.EnsureProductionItems` -> `Boundary:TestRealTreeHasNoFindings` red, finding `OcuRush.Product.Production:EnsureProductionItems reaches into the product ... names no exception letter`; reverted, tree byte-identical.
+  - mutation: `OcuRush.Test.GatewayDouble` `Extends OcuRush.Product.Cubes` only -> `CustomObjects:TestUnreachableProductIsAnError` red (`<METHOD DOES NOT EXIST> *EnsureCustomObjects,OcuRush.Test.GatewayDouble`); reverted, tree byte-identical.
+  - mutation: `OcuRush.Install.Kit.CheckCounts` calling `OcuRush.Product.Gateway.KitTableCounts` -> the stale-home check lists `Kit.cls:198`, and `Kit:TestCheckCountsAtTheManifest` and `Kit:TestCheckCountsOneRaised` red; reverted, tree byte-identical.
+  - mutation (the added subclass case, `ServiceUser:TestRequestThroughAConcernClassReadsTheCredentialForOneRead`): a copy of `ServiceCredential` added to `OcuRush.Product.DataModel` (its own routine is not on the privileged application's list) -> that test red twice (`Routine OcuRush.Product.DataModel.1 ... is not authorized to add roles for application OcuRushCredentialRead`), while `TestUnauthenticatedRequestReadsTheCredentialForOneRead` stays green; reverted, tree byte-identical.
+  - mutation (`Gateway:TestTheGatewayKeepsOnlyItsOwnMembers`, AC 1): `ClassMethod CaptureStop()` added to `OcuRush.Product.DataModel` (a name Gateway also defines) -> `no Method name is defined by two classes of the package` red; the mutated class was loaded into the throwaway stack only, the working tree was never changed, and the original class was loaded back.
+  - mutation (`Boundary` fixtures, AC 2): the letter rule's package test narrowed to `class = "OcuRush.Product.Gateway"` -> the `Lettered` fixture of `OcuRush.Product.Production` red (and `TestRealTreeHasNoFindings`); `CallerFindings` returning early for Product classes other than Gateway -> only the `OcuRush.Product.Security` callers fixture red. Both loaded into the throwaway stack only; the working tree was never changed.
+  - Measurement (subclass credential read, unmutated tree): under the player probe application, the credential read through `OcuRush.Product.DataModel` elevates (read, roles after = roles before, no read access after), and a `Rest` call through `DataModel` signs in and reaches the product. The inherited `ServiceCredential` runs in the Gateway routine. The request's role cannot write the call log, so that call answers OK or "worked but its call log row was not written"; the test accepts exactly those two.
 
 **Shared surfaces:**
 - the member list of `OcuRush.Product.*`, and every test that names a member (all updated here);
@@ -160,7 +196,17 @@ Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (halt after planning). Epic context reused from the committed `epic-2-context.md`; no ledger inbox. Two items are marked for the lead under Design Notes: the security-posture ruling (concern classes inherit the private credential read; the privileged routine entry is unchanged) and the Structural Seed line edit.
+Summary: `OcuRush.Product.Gateway` is split by concern. Gateway keeps 13 methods and 9 parameters (REST client, call log, credential read, output capture). Six new classes carry the other 45 methods and 12 parameters, copied verbatim: `Dataset`, `Cubes`, `DataModel`, `Production`, `Security` and `ServiceUser` (which extends `Security`). Every caller, double and doc reference points at the new homes. A line-level comparison showed only class headers and the allowed doc references changed.
+
+Files changed: `src/OcuRush/Product/{Gateway,Dataset,Cubes,DataModel,Production,Security,ServiceUser}.cls` (the split); `src/OcuRush/Install/{Installer,Kit,CustomObjects,ProductionItems}.cls` and `src/OcuRush/BI/Late/{EventCube,HumidityCube,LedgerCube}.cls` (callers and doc references); `src/OcuRush/Test/{GatewayDouble,CubeTaskDouble,SynchDouble,Kit,CubeBuild,CustomCubes,CustomObjects,Production,ServiceUser,WebApps,Gateway,Boundary,PlayerProbe}.cls` (callers, doubles, Boundary fixtures, the subclass credential-read case and the member-map test).
+
+Lead ruling measurement: under the player probe application, the credential read through `OcuRush.Product.DataModel` still elevates and drops the role; a `Rest` call through `DataModel` signs in. The inherited `ServiceCredential` runs in the Gateway routine, so `OcuRushCredentialRead` still lists only Gateway.
+
+Review: 1 medium patched (the member-map test, with its mutation lines; also covers the missing mutation lines for AC 1 and the Boundary fixtures), 1 low patched (the `Test.CustomObjects` header), 1 low deferred (the player role cannot write the call log; owner DW-39), the rest rejected with reasons in the triage log. Follow-up review recommended: false.
+
+Verification: dictionary check 7 classes, 58 methods, 21 parameters, no name twice, Gateway 13 and 9; stale-home check prints nothing; call-log dump identical to the baseline (7 rows); classes `Boundary`, `Gateway`, `Kit`, `CubeBuild`, `CustomObjects`, `CustomCubes`, `Production`, `ServiceUser`, `WebApps` and `Installer` each passed on `ocr-2-0-dev`; gates `shell` (33 of 33), `unit` and `install` PASS; the install output differs from the baseline only by `30 classes` becoming `36 classes`. After the patch, `Gateway`, `Boundary` and the `unit` gate were run again and passed. No `ocr-2-0-*` container, volume, network or image remains.
+
+Residual risks: the concern classes inherit the private `ServiceCredential`; it stays safe only while none of them overrides or copies it, and `ServiceUser:TestRequestThroughAConcernClassReadsTheCredentialForOneRead` and the member-map test guard that. The unit gate also moved to the background after 180 s on this harness, and each run was waited out.
