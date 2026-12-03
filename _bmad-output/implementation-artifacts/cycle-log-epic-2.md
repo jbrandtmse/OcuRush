@@ -10,3 +10,7 @@
 2026-12-03T20:53:51Z	Epic 2	retro_review_complete	source_retro=_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md resolved=0 owned=0 terminal=0 dropped=0 routed_new=4 action_items_triaged=11 load_before=13 load_after=17 cap=8 x0=2-0-epic-1-deferred-cleanup
 2026-12-03T20:56:12Z	Epic 2	epic_context_compiled	sha=392900a reason=initial model=claude-opus-5-5
 2026-12-03T20:56:12Z	Story 2.0	stage_spawned	stage=plan spawn_at=2026-12-03T20:56:12Z model=opus effort=high agent_name=2-0-epic-1-deferred-cleanup-plan-1 cycle_iteration=1
+2026-12-03T21:07:18Z	Story 2.0	story_created	spawn_at=2026-12-03T20:56:12Z model=opus path=_bmad-output/implementation-artifacts/spec-2-0-epic-1-deferred-cleanup.md build_status=ready-for-dev epic_context=reused warnings=oversized
+2026-12-03T21:07:18Z	Story 2.0	ruling	question=concern_classes_inherit_ServiceCredential choice=keep_inheritance_plus_subclass_probe_measurement rejected=separate_base_without_credential_read why=same_package_same_grant_measured category=veto reversal=split_base_class inbox=U-15 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T21:07:18Z	Epic 2	spine_updated	ad=seed reason=x0_gateway_split by=lead story=2-0-epic-1-deferred-cleanup lint=ok
+2026-12-03T21:07:18Z	Story 2.0	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-1,AD-12,AD-13,AD-15 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false model=claude-opus-5-5

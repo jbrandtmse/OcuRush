@@ -248,7 +248,7 @@ OcuRush/
     Season/       # Generator (Embedded Python)
     Engine/       # Clock, Day, Detectors, Triggers, Composer, Effect/<Verb>, Score, Seat, Reset, ResetRegistry, PlayThrough, Config, Log
     Store/        # Game, Day, Scene, Decision, IssueCache, CallLog
-    Product/      # Gateway
+    Product/      # Gateway (REST client, call log, credential read) and the concern classes that extend it: Dataset, Cubes, DataModel, Production, Security, ServiceUser
     Production/   # EntryService, SceneProcess, ChoiceOperation, WeatherService
     Api/          # Game (the page's REST), Lots (task 2)
     BI/           # dashboard; Late/ holds the cubes over custom objects, compiled by the installer
