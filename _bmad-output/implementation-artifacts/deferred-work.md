@@ -109,3 +109,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: docker-compose.yml healthcheck interval 5s, retries 120, start_period 10s; the judge's command has no --wait-timeout
 - 2026-12-03T09:36:29Z status=wontfix-accepted owner=1-1-throwaway-stacks-and-the-one-command-form by=cr note=reopen_if=up --wait hangs past 3 min on a never-healthy start in 1.2's install test or 1.5's workflow
+
+### DW-22: A repeat Installer.Run on an instance whose first cube build failed finds the kit loaded and skips the cubes
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: StepLoadKit returns at already-loaded before BuildProductCubes; a cubes-built flag would fix it
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+
+### DW-23: The build-bound test asserts no built image within seconds of the kill, before a still-building daemon could tag one
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: tests/ci/stack.test.sh build bound case
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+
+### DW-24: Kit.Fetch retry loop and failure message have no unit test; the gateway no-device-output rule has no capture test
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: manifest base URL fixed, needs a seam; LoadKit/BuildProductCubes redirect output
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
+
+### DW-25: ci/install-test.sh checks elapsed time only after the README command returns, so a hung build is not cut off at 360 s
+- source: _bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: stack.sh 900 s bound not used by the README command
+- 2026-12-03T10:38:15Z status=open owner=1-2-the-installer-loads-the-supplied-data by=harvest note=close at 1.2 review or adjudication
