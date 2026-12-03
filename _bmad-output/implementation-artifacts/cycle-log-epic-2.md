@@ -28,3 +28,7 @@
 2026-12-03T22:21:19Z	Story 2.0	story_cycle	plan_to_commit_min=85 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-03T22:22:49Z	Epic 2	epic_context_compiled	sha=35b84d6 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-03T22:22:49Z	Story 2.1	stage_spawned	stage=plan spawn_at=2026-12-03T22:22:49Z model=opus effort=high agent_name=2-1-the-content-schema-the-loader-and-the-fixture-plan-1 cycle_iteration=1
+2026-12-03T22:33:27Z	Story 2.1	story_created	spawn_at=2026-12-03T22:22:49Z model=opus path=_bmad-output/implementation-artifacts/spec-2-1-the-content-schema-the-loader-and-the-fixture.md build_status=ready-for-dev epic_context=reused
+2026-12-03T22:33:27Z	Story 2.1	ruling	question=content_file_format_and_fixture_player_text choice=accept_as_planned rejected=none_offered why=format_is_the_base_for_2.2-2.7;fixture_text_minimal_original category=veto reversal=engine_story_plus_fixture_edit inbox=U-16 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T22:33:27Z	Epic 2	spine_updated	ad=conv_content_files,seed reason=story_2.1 by=lead story=2-1-the-content-schema-the-loader-and-the-fixture lint=ok
+2026-12-03T22:33:27Z	Story 2.1	spec_validated	service_introducing=true integration_ac=declared-none first_consumer=2.2 adr_constrained_acs=AD-6,AD-4,AD-16,AD-8,AD-11,AD-7,AD-19,AD-1,AD-15,AD-12 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false model=claude-opus-5-5

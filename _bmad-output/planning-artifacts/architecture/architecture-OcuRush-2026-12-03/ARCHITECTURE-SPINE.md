@@ -215,7 +215,7 @@ sequenceDiagram
 | Concurrency | One lock, `^OcuRush.Lock("world")`, 10 s timeout, around every world mutation (advance phase 1, applying effects, reset, new game, seat change). No holder of it waits on the production or on a REST call |
 | Output | No engine, gateway or Api code writes to the current device; logging goes to `OcuRush.Engine.Log` |
 | Config | `OcuRush.Engine.Config`, set by the installer's profile (AD-18) |
-| Content files | JSON under `content/<season-id>/` (`season.json`, `scenes/<scene-id>.json`, `playthrough.json`); `content/art-ids.json`; recorded weather samples under `content/weather/` |
+| Content files | JSON under `content/<season-id>/` (`season.json`, `scenes/<scene-id>.json`, `playthrough.json`); `content/art-ids.json`; recorded weather samples under `content/weather/`. `season.json` lists the scene order; a scene's trigger is `on: {kind, when}`; slots are `{camelCase}`; `"literal": true` on an object exempts its text from the digit rule (Story 2.1) |
 | Product defects | Guard percentage KPIs against a zero denominator; never search the data API with ISO date-times or text date ranges; never list a custom-object KPI through the listings call; take an issue's close time from our ledger; read Boolean attributes through one gateway helper; insert into `SC_Data` without `recordCreatedTime` and `lastUpdatedTime` and check `SQLCODE` after every statement; retry a cube build that fails on its lock; the product's rebuild-all task reports success when a cube's build lost its lock, so check each cube's latest build row |
 | Public text | US English, plain words; the owner is "the owner" (they/them), no employer named; no other entry or entrant named; reference source cited by class and method, never pasted; no file describes how a shipped account can be taken over; text claims only what the product does |
 | README | TL;DR first (the same text as the Open Exchange listing); the one-command install; platform requirements (Docker with the `docker compose` plugin, disk and memory for a 6.5 GB image and about 2.3 GB in use, arm64 or amd64) with any `sudo` step marked; the task-2 `curl` line; how to open the dashboard; "What is real here"; the bonus table. The clean-clone test runs its commands verbatim |
@@ -246,7 +246,7 @@ OcuRush/
   src/OcuRush/
     Content/      # schema classes, Loader, Vocabulary
     Season/       # Generator (Embedded Python)
-    Engine/       # Clock, Day, Detectors, Triggers, Composer, Effect/<Verb>, Score, Seat, Reset, ResetRegistry, PlayThrough, Config, Log
+    Engine/       # Clock, Day, Detectors, Triggers, Composer, EffectVerb, Effect/<Verb>, Score, Seat, Reset, ResetRegistry, PlayThrough, Config, Log
     Store/        # Game, Day, Scene, Decision, IssueCache, CallLog
     Product/      # Gateway (REST client, call log, credential read) and the concern classes that extend it: Dataset, Cubes, DataModel, Production, Security, ServiceUser
     Production/   # EntryService, SceneProcess, ChoiceOperation, WeatherService
