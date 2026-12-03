@@ -43,3 +43,5 @@
 2026-12-03T23:58:22Z	Story 2.1	ledger_adjudicated	owned=0 resolved=0 reowned=0 terminal=0 model=claude-opus-5-5
 2026-12-03T23:59:31Z	Story 2.1	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack_55_classes_elapsed=38s;Loader.Load(fixture-3day)_status_1_on_fresh_stack model=claude-opus-5-5
 2026-12-03T23:59:31Z	Story 2.1	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_124_of_124_in_cr;reverse_ContentReaders,ContentVocabulary,ContentLoader,Boundary
+2026-12-03T23:59:34Z	Story 2.1	committed	sha=bdd1b04 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none
+2026-12-03T23:59:34Z	Story 2.1	story_cycle	plan_to_commit_min=96 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
