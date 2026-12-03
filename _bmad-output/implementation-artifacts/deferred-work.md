@@ -76,3 +76,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: epics UX-DR7
 - 2026-12-03T08:46:00Z status=routed owner=4-1-the-page-plays-the-season by=readiness note=add a tablet viewport to 4.1's browser run, or record why not
+
+### DW-16: ci/stack.sh with a build: section: a failed up before any container exists may leave a built image; down --rmi local skips an image that also has an image: tag; OCR_STACK_READY_TIMEOUT does not bound the build
+- source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: edge-case review of 1.1; unverified until 1.2 adds the Dockerfile; project_exists looks only at containers, networks and volumes
+- 2026-12-03T09:13:03Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=harvest note=verify and fix when 1.2 adds build: to docker-compose.yml
+
+### DW-17: AD-18 says the demo host overrides only ports and restart policy, yet the demo needs installer profile demo
+- source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: spine AD-18 vs AD-15; found while planning 1.1
+- 2026-12-03T09:13:03Z status=routed owner=1-1-throwaway-stacks-and-the-one-command-form by=harvest note=planned in 1.1
+- 2026-12-03T09:13:03Z status=resolved-by:1-1-throwaway-stacks-and-the-one-command-form by=harvest note=1.1 decision: profile comes from OCURUSH_PROFILE build argument (spine Deferred item resolved, commit 66b9a81); 8.2 inherits it
