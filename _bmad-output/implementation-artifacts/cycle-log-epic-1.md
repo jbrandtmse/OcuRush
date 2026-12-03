@@ -118,3 +118,5 @@
 2026-12-03T14:25:18Z	Epic 1	ruling	question=no_independent_story_remains_1.3_stopped_1.6_waits choice=charter_gap-fill_Story_1.7_with_DW-34,DW-31 rejected=end_run_now why=U10_gap_fill_burndown_two_closable_flakes category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-03T14:25:18Z	Epic 1	ruling	question=DW-31_escalated_flaky_test choice=fix_in_1.7 rejected=hold_for_decision_sheet,wontfix why=flaky_unit_gate_threatens_every_later_story_fix_is_test-only category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-03T14:25:18Z	Epic 1	ledger_routed_planned	story=1-7-epic-1-gap-fill entries=2 excess=0 by=unattended_gap_fill
+2026-12-03T14:26:43Z	Epic 1	epic_context_compiled	sha=b19124e reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-03T14:26:43Z	Story 1.7	stage_spawned	stage=plan spawn_at=2026-12-03T14:26:43Z model=opus effort=high agent_name=1-7-epic-1-gap-fill-plan-1 cycle_iteration=1
