@@ -21,3 +21,7 @@
 2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=3-3-humidity-from-a-weather-source-task-3 1 entries= excess=0 by=readiness
 2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=4-1-the-page-plays-the-season 1 entries= excess=0 by=readiness
 2026-12-03T08:46:32Z	Epic 1	retro_review_skipped	reason=no_retro_no_action_items_ledger_all_routed_to_planned_stories
+2026-12-03T08:46:48Z	Epic 1	harness_note	agent_calls_return_async=true run_in_background_false_not_honoured=true pacing=completion_notifications
+2026-12-03T08:46:48Z	Epic 1	unattended_started	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 range=1-9 ci=none visibility=PRIVATE notify=push lock_token=1796287605-19960
+2026-12-03T08:47:25Z	Epic 1	epic_context_compiled	sha=a3edd3b reason=initial model=claude-opus-5-5
+2026-12-03T08:47:25Z	Story 1.1	stage_spawned	stage=plan spawn_at=2026-12-03T08:47:25Z model=opus effort=high agent_name=1-1-throwaway-stacks-and-the-one-command-form-plan-1 cycle_iteration=1
