@@ -1,0 +1,160 @@
+---
+title: 'Story 1.2: The installer loads the supplied data'
+type: 'feature'
+created: '2026-12-03'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
+  - '{project-root}/.claude/rules/iris-mcp-objectscript-pre-write.md'
+warnings: [oversized]
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** The judge's one command (`docker compose up -d --build --wait`, decided in 1.1) has nothing to build: there is no `Dockerfile`, no installer and no README install section, so a clean clone gets the bare product with empty `SC_Data` tables instead of the contest kit, fetched at its pinned commit, checked and loaded.
+
+**Approach:** Add the `Dockerfile` and the compose `build:` section, `OcuRush.Install.Installer.Run(root, profile)` with its kit steps (fetch the 17 files at commit `90f15b90705043aab2cd79092db925acc3604a62`, verify each against a committed SHA-256 manifest, fix the BOM file, load with `SC.Core.Util.DataLoader` through the product gateway, check row counts, rebuild the product's cubes with a lock retry), the README's minimal install section, `ci/install-test.sh` (the README's commands verbatim), `ci/unit-test.sh` (the `OcuRush.Test.*` classes on a stack), and the `ci/stack.sh` fixes the build needs (DW-16).
+
+## Boundaries & Constraints
+
+**Always:**
+- `Run(root, profile)` is the only install entry (AD-15): the Dockerfile's one `RUN` starts the instance, compiles `OcuRush.Install.Installer` alone, calls `Run("/opt/ocurush/", <PROFILE>)`, stops the instance, and fails the build (non-zero) with the installer's plain message when `Run` returns an error. `Run` first loads and compiles every `.cls` under `root/src/OcuRush/` except `BI/Late/` and the Installer class itself (the one definition of the package's normal compile, DW-19), then runs its steps.
+- Idempotent: a second `Run` in the same instance succeeds, does not refetch files whose hashes match, skips the load when every kit table already holds its manifest count, and leaves counts unchanged.
+- Only `OcuRush.Product.Gateway` calls `SC.*` (AD-1): the 17 loader calls, the kit table counts (SQL on `SC_Data`) and the product cube rebuild are gateway methods whose doc comments name letter (c); the gateway writes nothing to the current device (the loaders' terminal output is captured or discarded, per the pre-write checklist).
+- The kit is fetched with Embedded Python's standard library (`urllib.request`, HTTPS), `User-Agent` `OcuRush` only, from `https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/<commit>/dataset/<file>`, into a folder under the instance's manager directory, never under `root` and never in the repository.
+- Every failure message is plain US English and names the file or table, what was expected and what was found; no `ERROR #` prefix doubled.
+- Stacks, builds and tests run only on throwaway `ocr-*` projects bound to 127.0.0.1 (AD-12); the dev slot `ocurush-slot-a` (namespace `SC`) is only for compiling and trying.
+- Install time stays within AD-17: the install test fails past 360 s (twice the 3-minute target).
+
+**Never:**
+- No CSV (kit, fixed BOM or other) is committed or enters the build context; no `*.csv` rule is weakened.
+- No `image:` key beside `build:` (Compose would tag the built image with the upstream pin); the pin lives in the Dockerfile's `FROM`.
+- No `LoadData` (it also calls `LoadSLA` and `LoadProductSupplier`, whose files the kit does not have); no deletion of product data (`DeleteAll`, `PurgeData`) by the installer; no SSL configuration created in `%SYS`.
+- Not in this story: service user, roles, gateway REST and call logging (1.3); IRIS BI enablement, custom objects, cubes of ours, production items, web apps, health route, viewer account (1.4); the CI workflow (1.5); profile-specific config beyond storing `root` and `profile` (later epics).
+- No shipped account changed or its password used (AD-13); no `rm` on a computed path in a tool call (Rule 22).
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Install, happy path | Clean scratch tree, README command, profile unset | Build log shows plain progress lines: 17 files fetched and verified, BOM fixed, loaded, 17 counts match, product cubes built; container healthy; `^OcuRush.Config` holds root `/opt/ocurush/` and profile `local` | none |
+| Hash mismatch | Manifest hash of one file altered (scratch tree) | Build fails non-zero; output names the file and says it does not match the manifest; nothing loaded | stack/test removes what it started |
+| File missing or fetch fails | Verify on a folder lacking a file; unreachable URL | Error naming the file (and the HTTP status or reason) | `Run` returns the error; build fails |
+| Short count | A table holds fewer rows than the manifest | Error: `<table> holds <n> rows; the kit has <m>` | install stops |
+| Second run | `Run` again in the running container | Succeeds, says already loaded, no refetch, counts unchanged | none |
+| Partly loaded | Kit tables neither all empty nor all at manifest counts | Stops naming the first table out of line; deletes nothing | install stops |
+| Cube lock | Build attempt returns ERROR #20005 | Retried (at most 5 attempts, 2 s apart); success after a retry is success; another error is returned at once; 5 lock failures return a plain message | as stated |
+| Bad profile | `Run(root, "nosuch")`; `OCR_STACK_PROFILE=nosuch ci/stack.sh up ...` | Error naming `local`, `demo`, `test`; config unchanged / refused before any docker call | non-zero |
+| Class set | Scratch tree with `BI/Late/X.cls`, `Install/Installer.cls`, `Engine/Y.cls` | The class-file list holds only `Engine/Y.cls` | none |
+| Build bound (DW-16) | `OCR_STACK_BUILD_TIMEOUT=1 ci/stack.sh up ...` | Fails saying the build passed its time limit; no container, network or built image of that project left | non-zero |
+| Built image removed (DW-16) | `down` after `up`; `down` after a `compose build` with no container | Image `<project>-iris` gone; the pinned base image still present | exit 0 |
+| Build context (DW-18) | Scratch tree with `content/x.csv`, `web/dist/a.js`, `src/OcuRush/.DS_Store` | Context listing has none of them and has `src/OcuRush/Install/Installer.cls` | test fails otherwise |
+| Install test (integration) | `ci/install-test.sh` | Runs the README's marked block verbatim in a scratch tree from `git ls-files -co --exclude-standard`, with `COMPOSE_PROJECT_NAME=ocr-<key>-install`, `OCURUSH_WEB_PORT=` empty, `OCURUSH_PROFILE` unset; prints `elapsed=<s>`, whether the install step ran, the 17 counts; runs `Run` again and compares counts; removes the stack and image | non-zero on any miss, missing markers or > 360 s |
+
+</intent-contract>
+
+## Code Map
+
+- `docker-compose.yml` -- service `iris`; replace `image:` with `build:` (context `.`, args `PROFILE: ${OCURUSH_PROFILE:-local}`, `INSTALL_STAMP: ${OCURUSH_INSTALL_STAMP:-}`); keep the port line and healthcheck byte-for-byte.
+- `ci/stack.sh` -- `compose()` (line ~31) sets env; `down_project` uses `down -v --remove-orphans --rmi local`; `project_exists` checks containers, networks, volumes only; `cmd_up` runs `up -d --build --wait`. DW-16 changes land here.
+- `ci/gate.sh` -- `SUITES="shell"`; add `suite_unit`, `suite_install` the documented way.
+- `tests/ci/lib.sh` (`check`, `finish`, `out_has`), `tests/ci/repo.test.sh` (`IMAGE_PIN`, `image_is_pinned` reads compose `.services.iris.image` at line ~53), `tests/ci/stack.test.sh` (`IMAGE=` from compose at line 20; "the pinned image survives down" line ~184) -- these assert the old compose shape and must read the pin from the Dockerfile's `FROM` instead (shared surface).
+- `README.md` -- 10-byte stub (`# OcuRush`).
+- `src/OcuRush/{Install,Product,Engine,Test}/` -- empty seed folders (`.gitkeep`).
+- `docs/handoff/platform-facts.md` -- "The data" bullet "The CSV headers do not match the product's column names; they need mapping." (DW-13 correction target).
+- `_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md` -- `## Deferred`, first bullet "The one-command form (resolved)" (line ~309).
+- `irislib/SC/Core/Util/DataLoader.cls` -- deployed stub: `LoadLocation`, `LoadCarrier`, `LoadProduct`, `LoadBOM`, `LoadCustomer`, `LoadSupplier`, `LoadInventoryThreshold`, `LoadProductInventory`, `LoadSalesOrder`, `LoadSalesOrderLine`, `LoadSalesShipment`, `LoadSalesShipmentLine`, `LoadPurchaseOrder`, `LoadPurchaseOrderLine`, `LoadSupplyShipment`, `LoadSupplyShipmentLine`, `LoadDemandPlan` (each `(filedir) As %Status`).
+- `irislib/SC/Core/Tasks/BuildCubes.cls` -- deployed stub, task `RebuildAllCubes`, `Method OnTask() As %Status`; product cubes in `irislib/SC/Core/Analytics/Cube/` (fallback: `%DeepSee.Utils` build per cube).
+- `irislib/SC/Data/*.cls` -- the `SC_Data` tables the counts read.
+- Measured while planning (slot `ocurush-slot-a`, namespace `SC`, and a host fetch to the session scratchpad; see Design Notes): file names each loader reads, the kit's hashes and data-row counts, the HTTPS fetch route.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `src/OcuRush/Install/KitManifest.cls` -- XData JSON: commit, base URL, and per file in load order: `file`, `sha256`, `rows`, `loader`, `table`, plus `loadAs` for the BOM -- the committed manifest; values from Design Notes, re-derived by a fresh fetch in this stage (they must match).
+- `src/OcuRush/Engine/Config.cls` -- class methods to set and read `root` and `profile` in `^OcuRush.Config` -- AD-15 "root stored in config"; later stories add keys.
+- `src/OcuRush/Product/Gateway.cls` -- `LoadKit(dir)`, `KitTableCounts(.counts)`, `BuildProductCubes()` (prefer `SC.Core.Tasks.BuildCubes`'s `OnTask`, confirmed on the slot; it builds every product cube and reports a failure), and `RetryOnLock(class, method, maxAttempts, pauseSeconds)` used by it; each doc comment names letter (c); no device output -- AD-1; 1.3 extends this class with REST and logging.
+- `src/OcuRush/Install/Kit.cls` -- `Fetch(dir)` (Embedded Python, skip a present file whose hash matches, 30 s timeout, 2 attempts), `Verify(dir)`, `PrepareLoad(kitDir, loadDir)` (copies the 16 files, writes the fixed `bom.csv`: lowercase name, header spaces removed, `Is Alternate` YES/NO to 1/0, CRLF kept), `State()` (empty / loaded / partial from gateway counts), `CheckCounts(.expected)`, `Report()` (one `<file> <table> <count>` line each) -- the kit steps, writing plain progress lines.
+- `src/OcuRush/Install/Installer.cls` -- `Run(root, profile) As %Status`: validate profile and root, `ClassFiles(root, .list)` + load/compile them, store config, then the kit steps (skip load when loaded, stop when partial, load + check + cubes when empty); structured as an ordered list of step methods so 1.3/1.4 insert theirs at AD-15's positions.
+- `Dockerfile` -- `FROM` the pin; `ARG PROFILE=local`, `ARG INSTALL_STAMP=`; `COPY --chown=irisowner:irisowner` `src`, `content`, `web` to `/opt/ocurush/`; one `RUN` as in Boundaries (reference `INSTALL_STAMP` in it so a new value reruns only that step); keep the base image's user and entrypoint.
+- `.dockerignore` -- exclude everything except `src/`, `content/`, `web/`, `Dockerfile`, then exclude inside them every pattern `.gitignore` ignores there (`*.csv`, `.DS_Store`, `node_modules/`, `web/dist*/`, `web/.angular/`, `web/src/generated/`, `web/test-results/`, `web/playwright-report/`, `__pycache__/`, `*.pyc`) -- DW-18.
+- `docker-compose.yml` -- as in Code Map -- DW-16 (`image:` beside `build:`).
+- `ci/stack.sh` -- `OCR_STACK_PROFILE` (default `test`, `local|demo|test`, refused otherwise before any docker call) exported as `OCURUSH_PROFILE`; build first with `compose build` bounded by `OCR_STACK_BUILD_TIMEOUT` (default 900 s, positive integer, portable watchdog: no GNU `timeout`), then `up -d --no-build --wait`; `down` (and the failure trap) also removes the image `<name>-iris` when present, even with no container; new verb `names` prints the `ocr-*` projects -- DW-16.
+- `src/OcuRush/Test/Kit.cls`, `src/OcuRush/Test/Installer.cls` -- `%UnitTest.TestCase` classes, each creating and removing its own scratch folder and state: Verify pass / altered byte / missing file; `PrepareLoad`'s BOM output on a written sample; `CheckCounts` with one expected count raised by 1; partial state inside `TSTART`/`TROLLBACK`; `RetryOnLock` against test doubles in the test class (fails with ERROR #20005 once then succeeds; another error; always #20005); `Run` with a bad profile; `ClassFiles` on a scratch tree -- the matrix rows below the integration level.
+- `ci/unit-test.sh` -- `ci/stack.sh up ${OCR_STORY_KEY:-gate} unit`, run every `OcuRush.Test.*` class already compiled in the image through `%UnitTest.Manager` via `docker compose exec -T iris iris session IRIS -U SC`, print per-class and total pass/fail, fail if any failed or if fewer `Test*` methods ran than `src/OcuRush/Test/*.cls` declares; trap removes the stack.
+- `README.md` -- DW-6, DW-20: after the title, `## Install`: requirements (Docker with the `docker compose` plugin v2 or later; disk and memory for the 6.5 GB image and about 2.3 GB in use; arm64 or amd64; if your Docker needs `sudo`, put it before each `docker` command); "Clone this repository, then from its folder run:" and the marked block holding only `docker compose up -d --build --wait`; one sentence on what the first run does (fetch at the pinned commit, SHA-256 check, product loader, row counts, a plain message on failure); port 52773 taken: `OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait`; remove: `docker compose down --rmi local`. Claims only what this story delivers; 8.3 completes it.
+- `ci/install-test.sh` -- the matrix row "Install test"; extracts the fenced block between `<!-- install-commands -->` and `<!-- /install-commands -->` in `README.md`; enforces the two-project cap with `ci/stack.sh names`; sets `OCURUSH_INSTALL_STAMP` to a fresh value so the install step runs; counts through `Kit.Report()` checked against the manifest; trap calls `ci/stack.sh down`.
+- `ci/gate.sh` -- `SUITES="shell unit install"`; `suite_unit` runs `ci/unit-test.sh`, `suite_install` runs `ci/install-test.sh`.
+- `tests/ci/repo.test.sh`, `tests/ci/stack.test.sh` -- read the pin from the Dockerfile `FROM`; add: compose has `build:` and no `image:`, the `PROFILE` arg defaults to `local`; stack rows for profile refusal, build bound, built image removed (both cases), default profile `test` read back from `^OcuRush.Config` in the smoke stack.
+- `tests/ci/build.test.sh` -- context probe (builds `ocr-1-2-ctxprobe:local` from the pin with `COPY . /ctx` in a scratch tree, lists files with `docker run --rm`, removes the image by literal name) and the hash-mismatch build (scratch tree, one manifest hash altered, `docker compose -p ocr-1-2-buildtest-badhash build` fails and prints the file's name; removed after).
+- `docs/handoff/platform-facts.md` -- DW-13: replace the mapping bullet with the measured route: `SC.Core.Util.DataLoader` maps the kit's headers itself and loads the kit unchanged except the BOM fix; a direct `LOAD DATA`, the data API or the Workbench route needs mapping (confirmed by Story 1.2).
+- `ARCHITECTURE-SPINE.md` -- Rule 20: append to the resolved Deferred item "The one-command form": the pin moves to the Dockerfile's `FROM` and the service has no `image:`; the `RUN` compiles only `OcuRush.Install.Installer` and calls `Run`, whose first act loads and compiles every class under `root/src/OcuRush/` except `BI/Late/` (the one definition of the package's normal compile; 8.1's IPM path calls the same `Run`); refresh `updated:`; `memlog.py append --type decision`; `lint_spine.py` must report `"ok": true`.
+
+**Acceptance Criteria:**
+- Given a clean scratch tree of the repository, when the README's marked command runs, then the build fetches the 17 kit files at the pinned commit, verifies each against the manifest, fixes the BOM, loads them with `DataLoader` through the gateway, finds each table at its manifest count (e.g. `SC_Data.ProductInventory` 120, `SC_Data.SupplyShipment` 1,777) and rebuilds the product cubes, and the instance is healthy.
+- Given a manifest whose hash for one file differs from the fetched bytes, when the image builds, then the build fails with a message naming that file.
+- Given an installed instance, when `Run` runs again, then it finishes without error and every count is unchanged.
+- Given `ci/install-test.sh`, when it runs, then it prints the elapsed time and the 17 counts, fails past 360 s, and leaves no `ocr-*` container, network, volume or built image; and `git ls-files` lists no `*.csv` outside test fixtures.
+- Given `ci/gate.sh`, when run with no arguments, then it runs `shell`, `unit` and `install` and prints one line each.
+- Given the spine after this story, when `lint_spine.py` runs, then it reports `"ok": true` and the Deferred item says how classes are loaded before `Run`.
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+**Governing decisions:** AD-1 (gateway; letter (c) the dataset load), AD-12 (throwaway stacks, gate), AD-13 (no shipped account; 127.0.0.1), AD-15 (one installer, step order, manifest, `*.csv`), AD-17 (install at most 3 minutes after the pull; gate fails past twice), AD-18 (profiles `local|demo|test` set config). Conventions: Class names, Engine state (`^OcuRush.*`), Output, Config, External requests, Product defects (retry a cube build on its lock), README, Public text. The spine's resolved Deferred item "The one-command form" is the Dockerfile's contract.
+
+**Measured while planning (2026-12-03):**
+- Slot probe, each loader called on an empty folder: every loader is a SQL `LOAD DATA` from a fixed file name (`locations.csv`, `carriers.csv`, `products.csv`, `bom.csv`, `sla.csv`, `customers.csv`, `suppliers.csv`, `partsupplier.csv`, `inventoryThresholds.csv`, `productInventory.csv`, `salesOrders.csv`, `salesOrderLines.csv`, `salesShipments.csv`, `salesShipmentLines.csv`, `purchaseOrders.csv`, `purchaseOrderLines.csv`, `supplyShipments.csv`, `supplyShipmentLines.csv`, `demandPlan.csv`), writes its SQL error and "Loaded" text to the current device, and returns OK even when the file is missing. The kit has no `sla.csv` or `partsupplier.csv` and names the BOM `BOM.csv`.
+- `SC_Data` column names differ from the kit headers (for example `productInventory.csv` `id,LocationId,...` against `uid`, `siteLocationId`, `expirationDate`), so the mapping is inside `DataLoader` (DW-13; the counts in this stage confirm it).
+- Embedded Python `urllib.request` fetched `carriers.csv` over HTTPS from the slot (same image) with no IRIS SSL configuration: status 200, 101 bytes, SHA-256 equal to the host's. Python `bytes` arrive in ObjectScript as an 8-bit string.
+- Kit at the pinned commit (fetched to the session scratchpad; CRLF line endings; quoted fields with commas in `locations.csv`, `salesShipments.csv`, `supplyShipments.csv`). Data rows (lines minus header) and SHA-256: `BOM.csv` 39 `840d398e22e3787031881cc6ba788cf7108c64499f54f41ca6bff1e911a77c16`; `carriers.csv` 3 `d695064972435872dfd46cdd3e29888eba22b99d1dc3c247952b970f65859d34`; `customers.csv` 10 `b81852662e326fd924b3231fe566041f185a6e4264d051e755691530128526f3`; `demandPlan.csv` 38 `a2dba63922291d3984ebfdd737bc74f3830248ce4d3fb9bd367d3c8c4fcd95d3`; `inventoryThresholds.csv` 24 `43ce0abefbb8a17e045eb98ae79722fa1f2767dc8fde9300d0399d1c90497047`; `locations.csv` 17 `d11d1ab784af399a3680ebda2fd6a6583256a9888f6579a7f300c7bbad6e6b45`; `productInventory.csv` 120 `18791bc28acfb60d9817953a66834a31b1417be0d794702c0a09ca5274315104`; `products.csv` 24 `f94d761d56e7a3d0efee4edc5bdb36565413592c5e1f941d370077978b98de52`; `purchaseOrderLines.csv` 2974 `7a3a2ff748127ff2f2e4744740a2c31e927806a5fd913aa55aa6a8753246de08`; `purchaseOrders.csv` 1510 `86835e24850b17af4c3d89dbeb044234d479276cff82198ef716b465b89788a3`; `salesOrderLines.csv` 7161 `3f3366b587f2eb19a53517fe208662f3e0b62023d812f618ec6ce438ece23496`; `salesOrders.csv` 3620 `c69f348703a51cf5eddb7a8397734d513f77bf786a12e9806473c65badaad0f1`; `salesShipmentLines.csv` 6625 `77244e2237fb9b971f25c6221fa4e8ae69796a2efd84e772ec76907fd8731c53`; `salesShipments.csv` 4204 `36029ccddf1173d4a2b91f51c79fbbd0cdad23180e7912ed8c4f27e4f24dc705`; `suppliers.csv` 6 `dcda6dc4e0ec31760853ec4651e1a1b28d5cb7ed8fd6bd1bbfe87755a12d7db9`; `supplyShipmentLines.csv` 2786 `74df38c647adc75e397775025e56079981e613de021ce441bb2d8fe25ae28967`; `supplyShipments.csv` 1777 `e36b47be75ba9384c4f289753d9b31daa949ffcf823e5a4809be90283b7cdf88`. `productInventory.csv` quantities sum to 122,783; 110 supply shipments are `Shipped`. A count the loader cannot reach (for example a quoted field) is a finding for the manifest, not a reason to lower it silently: record it here.
+- The slot's `SC_Data` tables were empty (0 rows in `ProductInventory`, `SupplyShipment`, `BOM`).
+
+**Ledger inbox (Rule 17):** DW-6 README install section (task `README.md`, AC 1 and 4); DW-13 which route needs mapping (measurement above, task `platform-facts.md`, AC 1's counts); DW-16 `stack.sh` with `build:` (tasks `docker-compose.yml`, `ci/stack.sh`, matrix rows "Build bound", "Built image removed", "Bad profile"); DW-18 `.dockerignore` (task, matrix row "Build context"); DW-19 class loading before `Run` (Boundaries, task `Installer.cls`, matrix row "Class set", spine task); DW-20 `OCURUSH_WEB_PORT` in the README (task `README.md`). None declined.
+
+**Not an AD amendment:** AD-15's install steps and their order are unchanged; loading the package's classes precedes them, and is recorded in the resolved Deferred item, which 1.1 created for exactly this contract. If the implement stage finds `Run` cannot compile the package from inside itself, it stops with an `intent gap` instead of moving the class load into the Dockerfile.
+
+**Integration ACs:** consumer `ci/install-test.sh` (run by `ci/gate.sh install`) runs the README's command and reads the counts `Kit.Report()` prints after the Docker build called `Run` (matrix row "Install test"); consumer the Docker build reads `Run`'s status (matrix row "Hash mismatch").
+**Consumed-by:** 1.3 (adds the service-user step at AD-15's first position; extends `OcuRush.Product.Gateway` with REST, call logging and the letter test; adds unit classes to `ci/unit-test.sh`); 1.4 (BI enablement, custom objects, `BI/Late/` cubes through `RetryOnLock`, production items, web apps, health route; more `^OcuRush.Config` keys); 1.5 (the workflow runs the README's marked command); 2.2 (`ActivateSeason` changes kit tables, so it decides how a re-run of `Run` treats a loaded season against `Kit.State()`); 8.1 (IPM calls `Run`); 8.3 (completes the README).
+**Consumes:** `ci/stack.sh` and `ci/gate.sh` (1.1), extended per Rule 2; `tests/ci/lib.sh` helpers; no story's classes.
+**Extend, don't copy (Rule 2):** `install-test.sh` and `unit-test.sh` remove stacks through `ci/stack.sh down` and count projects with `ci/stack.sh names` instead of repeating its logic; new shell cases go into `stack.test.sh` and `repo.test.sh` where their siblings are; `build.test.sh` is new because its cases need scratch trees and builds that no sibling makes.
+
+**Decided in-stage:**
+- Kit files go to `<manager dir>/ocurush/kit/`; the loader reads `<manager dir>/ocurush/load/` (16 copies plus the fixed `bom.csv`), so `BOM.csv` and `bom.csv` never share a folder on a case-insensitive file system. Files are kept for a re-run.
+- The product cube rebuild after the load belongs to letter (c), the dataset load (the spike timed "full reload, cubes included"); lock retry 5 attempts, 2 s apart.
+- `INSTALL_STAMP` build argument (default empty) exists so the install test measures a real install step on a machine with a warm build cache; the judge never sets it.
+- `ci/stack.sh` default profile `test`; build bound 900 s; `names` verb.
+- `ci/unit-test.sh` is the `unit` gate suite 1.1 anticipated for 1.3/1.4; 1.2 needs it first. Test classes are compiled into every image (they live under `src/OcuRush/Test/`).
+- Gate suite scripts name projects `ocr-${OCR_STORY_KEY:-gate}-<purpose>`; this story runs them with `OCR_STORY_KEY=1-2`.
+- README carries no clone URL ("Clone this repository"), so it names no account.
+
+## Verification
+
+**Commands:**
+- `bash tests/ci/repo.test.sh` (loop) -- expected: exit 0, every check passes, including the new compose-shape checks.
+- `bash tests/ci/stack.test.sh` (loop, `timeout: 600000`) -- expected: exit 0; nothing `ocr-1-1-stacktest-*` or its `-iris` image left.
+- `bash tests/ci/build.test.sh` (loop, `timeout: 600000`) -- expected: exit 0; no `ocr-1-2-*` image or project left.
+- `OCR_STORY_KEY=1-2 bash ci/unit-test.sh` (loop, `timeout: 600000`) -- expected: every `OcuRush.Test.*` method passes; total equals the declared `Test*` count.
+- `OCR_STORY_KEY=1-2 bash ci/install-test.sh` (loop, `timeout: 600000`) -- expected: exit 0, `elapsed=` at most 360, the install step ran, 17 counts equal the manifest, second run unchanged.
+- `OCR_STORY_KEY=1-2 bash ci/gate.sh shell` (once, `timeout: 600000`), then `OCR_STORY_KEY=1-2 bash ci/gate.sh unit` (once), then `OCR_STORY_KEY=1-2 bash ci/gate.sh install` (once) -- together the full gate; each prints `PASS <suite>`. If one call nears the cap, the shell suite's files run as separate `bash tests/ci/<file>` calls instead.
+- `uv run --no-cache .claude/skills/bmad-architecture/scripts/lint_spine.py --workspace _bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03` (once) -- expected: `"ok": true`, no `ad_id`/`ad_fields`/`placeholder` finding.
+- Each AC's pinning test carries a `mutation:` line here (Rule 19).
+
+**Shared surfaces:** `docker-compose.yml`'s service shape (`image:` removed, `build:` added) and the pin's location, which `repo.test.sh` (`image_is_pinned`) and `stack.test.sh` (`IMAGE`) assert on; `ci/gate.sh`'s suite list (`gate.test.sh` runs scratch copies with its own list, unaffected); `ci/stack.sh`'s verbs, environment and printed lines; the `SC_Data` kit tables and `^OcuRush.Config` in every built image; `README.md`'s marked install block, which 1.5's workflow will run. Every test added or changed passes on a fresh environment, in either order.
+
+**Manual checks:**
+- After the stage, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-1-2-*` (nor a leftover `ocr-1-1-stacktest-*`), and the pinned base image is still present.
+- The README install section reads as plain US English and claims only what the install does.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none

@@ -45,3 +45,5 @@
 2026-12-03T09:39:58Z	Epic 1	planning_input_imported	source=contest-planner_message owner_choice=style_A files=docs/art-direction.md,docs/art/tokens-input.css,docs/art/reference/ sha=10e2ec5 public_text_check=clean category=decide
 2026-12-03T09:40:51Z	Epic 1	epic_context_compiled	sha=234d92a reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-03T09:40:51Z	Story 1.2	stage_spawned	stage=plan spawn_at=2026-12-03T09:40:51Z model=opus effort=high agent_name=1-2-the-installer-loads-the-supplied-data-plan-1 cycle_iteration=1
+2026-12-03T09:53:10Z	Story 1.2	story_created	spawn_at=2026-12-03T09:40:51Z model=opus path=_bmad-output/implementation-artifacts/spec-1-2-the-installer-loads-the-supplied-data.md build_status=ready-for-dev epic_context=reused spec_words=3524 warnings=oversized
+2026-12-03T09:53:10Z	Story 1.2	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-12,AD-13,AD-15,AD-17,AD-18 decision_dependency=none sections_created=none owned_ledger=DW-6,DW-13,DW-16,DW-18,DW-19,DW-20 addressed=6 declined=0 mutates_shared_runtime=false model=claude-opus-5-5
