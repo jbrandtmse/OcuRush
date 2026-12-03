@@ -103,3 +103,10 @@
 2026-12-03T13:47:43Z	Story 1.5	dev_complete	model=sonnet effort=high build_sha=aac13fa baseline_revision=32b86f8 story_base=32b86f8 review_loop_iteration=0 followup_review_recommended=false deferred=0 harvested_flake=1 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
 2026-12-03T13:47:43Z	Story 1.5	adr_verifications_complete	tool=github_actions acs=AC2 result=deferred_to_post_commit_ci-check_run evidence=lead_step_after_commit mutations=none model=claude-opus-5-5
 2026-12-03T13:47:43Z	Story 1.5	stage_spawned	stage=qa spawn_at=2026-12-03T13:47:43Z model=sonnet effort=high agent_name=1-5-the-amd64-install-check-on-github-actions-qa-1 cycle_iteration=1
+2026-12-03T13:57:21Z	Story 1.5	qa_complete	model=sonnet effort=high tests=tests/ci/workflow.test.sh tests_added=2 mutations_demonstrated=1 first_run_failures=0 clarifications=0 closing_sections_present=true flake_DW-34=not_reproduced
+2026-12-03T13:57:21Z	Story 1.5	stage_spawned	stage=code-review spawn_at=2026-12-03T13:57:21Z model=opus effort=xhigh agent_name=1-5-the-amd64-install-check-on-github-actions-code-review-1 cycle_iteration=1
+2026-12-03T14:18:01Z	Story 1.5	cr_complete	model=opus effort=xhigh resolved=9 fixed_at_source=9 by_design=2 wontfix_theoretical=0 routed=1 escalated=0 decision_pending=0 deferred=3 dismissed=6 high=0 med=3 low=9 rows=31 unresolved_high_med=0 clarifications=0 closing_sections_present=true review_tier=full-opus
+2026-12-03T14:18:01Z	Epic 1	ledger_routed_planned	story=1-6-the-game-s-custom-objects-and-their-cubes entries=2 excess=0 by=cr,adjudication
+2026-12-03T14:18:01Z	Story 1.5	ledger_adjudicated	owned=1 resolved=1 reowned=0 terminal=1 also=DW-34_reowned_burndown_to_1-6 model=claude-opus-5-5
+2026-12-03T14:20:41Z	Story 1.5	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install:README_block_verbatim_then_ci/health-check.sh_200_version_0.1.0_elapsed=31s model=claude-opus-5-5
+2026-12-03T14:20:41Z	Story 1.5	fresh_check	env=throwaway-stack-per-suite tests=6 result=pass order=forward,reverse

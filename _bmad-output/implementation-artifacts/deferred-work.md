@@ -154,6 +154,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: README says to put sudo before each docker command; OCURUSH_WEB_PORT=52774 sudo docker compose ... loses the variable under sudo's default env_reset
 - 2026-12-03T11:22:58Z status=decision-pending owner=burndown by=cr note=public README text (veto window); recommend: sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait
 - 2026-12-03T11:27:40Z status=routed owner=1-5-the-amd64-install-check-on-github-actions by=unattended note=veto ruling U-1: adopt the sudo-inside form; 1.5 edits the README line
+- 2026-12-03T14:18:01Z status=resolved-by:1-5-the-amd64-install-check-on-github-actions by=adjudication note=README sudo-inside line + repo.test.sh check + AC4 mutation (cr confirmed)
 
 ### DW-28: Kit work folders are built from the manager directory, not root; AD-15 says no class builds a path any other way
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
@@ -191,3 +192,22 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: seen by the 1.5 implement stage; the cube-build check reads the BI cube log after BuildProductCubes
 - 2026-12-03T13:47:42Z status=routed owner=burndown by=harvest note=flake; burn-down with priority
+- 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=QA did not reproduce it: 4 fresh installs, 60 cube-built reads across a minute synch
+- 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=cause(inference): build row saved before a 1 s cube lock; a minute synch holds it -> #20005, row has no CubeSize
+- 2026-12-03T14:09:40Z status=routed owner=burndown by=cr note=probe: on next sighting read that row's EventStatus (#20005 confirms); fix: installer checks each kit cube's CubeSize
+- 2026-12-03T14:18:01Z owner=1-6-the-game-s-custom-objects-and-their-cubes status=routed by=adjudication note=1.6 adds cube builds through the same RetryOnLock path; confirm the cause (EventStatus #20005 on the build row) and make the install fail or retry on it
+
+### DW-35: The amd64 proof (Story 1.5's green ci-check run) comes before 1.3's and 1.6's install steps, and no ci-check run is planned after the install epic's last story (AD-12)
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: AD-12: the workflow's first run comes right after the install epic. 1.5 runs it with 1.3 stopped (U-2) and 1.6 waiting, so the service user, custom objects and late cubes (REST calls during docker build, not measured) first meet amd64 on main
+- 2026-12-03T14:09:40Z status=routed owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=after 1.6's commit the lead pushes the epic head to ci-check/epic1-amd64 and records a green amd64 run (AD-12)
+
+### DW-36: README line 5 says to put sudo before each docker command; applied to the port override line it gives the DW-27 form, which the next lines then correct
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: README.md:5 'put it before each docker command below' read with line 20 gives 'OCURUSH_WEB_PORT=52774 sudo docker compose ...', which loses the variable; lines 23-27 show the sudo form
+- 2026-12-03T14:09:40Z status=by-design owner=1-5-the-amd64-install-check-on-github-actions by=cr note=spec-bound: README changes only by the sudo line; 8.3 completes the README; reopen_if 8.3 keeps line 5 as is
+
+### DW-37: ci/health-check.sh makes one attempt right after --wait, while the compose healthcheck counts any HTTP answer as healthy; the spec's reason (1.4's install test reads health at once) is inaccurate
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: docker-compose.yml healthcheck runs curl -s without -f on UtilHome.csp; ci/install-test.sh reads health only after the build-log checks and four iris session calls
+- 2026-12-03T14:13:38Z status=by-design owner=1-5-the-amd64-install-check-on-github-actions by=cr note=arm64: 3/3 fresh starts answered health 0 s after --wait; reopen_if the CI run's step 4 is red with refused, 5xx or 404

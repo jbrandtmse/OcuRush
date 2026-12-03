@@ -25,23 +25,27 @@ command -v jq >/dev/null || fail "jq is required"
 WANT=$(sed -n 's/^Parameter VERSION = "\([^"]*\)";.*/\1/p' "$REPO/src/OcuRush/Engine/Config.cls" | head -1)
 [ -n "$WANT" ] || fail "cannot read Parameter VERSION from src/OcuRush/Engine/Config.cls"
 
+BODYFILE=$(mktemp) || fail "cannot make a temporary file"
+ERRFILE=$(mktemp) || fail "cannot make a temporary file"
+trap 'rm -f "$BODYFILE" "$ERRFILE"' EXIT
+# errtext: "; " and the first line the last command wrote to stderr, or nothing.
+errtext() { [ -s "$ERRFILE" ] && printf '; %s' "$(head -1 "$ERRFILE")"; }
+
 if [ $# -ge 1 ]; then
   BASE=${1%/}
 else
-  PORT=$(docker compose port iris 52773 2>/dev/null | head -1 | sed 's/.*://')
-  [[ $PORT =~ ^[0-9]+$ ]] || fail "cannot read the web port of the compose service iris in $(pwd)"
+  command -v docker >/dev/null || fail "docker is required when no base URL is given"
+  PORT=$(docker compose port iris 52773 2>"$ERRFILE" | head -1 | sed 's/.*://')
+  [[ $PORT =~ ^[0-9]+$ ]] || fail "cannot read the web port of the compose service iris in $(pwd) (docker compose port gave '$PORT'$(errtext))"
   BASE=http://127.0.0.1:$PORT
 fi
 URL=$BASE/ocurush/api/health
 
-BODYFILE=$(mktemp) || fail "cannot make a temporary file"
-trap 'rm -f "$BODYFILE"' EXIT
-
-CODE=$(curl -s --noproxy '*' --max-time 30 -o "$BODYFILE" -w '%{http_code}' "$URL") || fail "no answer from $URL"
+CODE=$(curl -sS --noproxy '*' --max-time 30 -o "$BODYFILE" -w '%{http_code}' "$URL" 2>"$ERRFILE") || fail "no answer from $URL (curl exit $?$(errtext))"
 BODY=$(cat "$BODYFILE")
 [ "$CODE" = 200 ] || fail "GET $URL answered $CODE; expected 200 (body: $BODY)"
-STATUS=$(printf '%s' "$BODY" | jq -r '.status' 2>/dev/null) || fail "GET $URL answered 200 with a body that is not a JSON object: $BODY"
-[ "$STATUS" = ok ] || fail "GET $URL answered status '$STATUS'; expected 'ok' (body: $BODY)"
-VERSION=$(printf '%s' "$BODY" | jq -r '.version' 2>/dev/null)
-[ "$VERSION" = "$WANT" ] || fail "GET $URL answered version '$VERSION'; expected '$WANT' (body: $BODY)"
+# The checks run inside jq, so an empty or null body, or a value with a trailing newline, fails.
+printf '%s' "$BODY" | jq -e 'type == "object"' >/dev/null 2>&1 || fail "GET $URL answered 200 with a body that is not a JSON object: $BODY"
+printf '%s' "$BODY" | jq -e '.status == "ok"' >/dev/null || fail "GET $URL answered status '$(printf '%s' "$BODY" | jq -r '.status')'; expected 'ok' (body: $BODY)"
+printf '%s' "$BODY" | jq -e --arg want "$WANT" '.version == $want' >/dev/null || fail "GET $URL answered version '$(printf '%s' "$BODY" | jq -r '.version')'; expected '$WANT' (body: $BODY)"
 echo "health: $URL 200 $BODY"

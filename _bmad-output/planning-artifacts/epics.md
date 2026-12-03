@@ -298,6 +298,8 @@ So that later stories can write events, ledger rows and humidity readings that t
 
 - DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
 - DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
+- DW-35: after this story commits, the lead pushes the epic head to `ci-check/epic1-amd64` again so the amd64 workflow proves the whole install epic (AD-12) (ledger; routed by cr 2026-12-03)
+- DW-34: confirm whether the install's cube rebuild can lose a lock race with the product's every-minute synch task (a `build` row without a size, EventStatus #20005) and make the install retry or fail on it (ledger; routed by adjudication 2026-12-03)
 
 ## Epic 2: One game day, end to end
 
