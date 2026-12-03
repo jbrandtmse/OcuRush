@@ -120,3 +120,5 @@
 2026-12-03T14:25:18Z	Epic 1	ledger_routed_planned	story=1-7-epic-1-gap-fill entries=2 excess=0 by=unattended_gap_fill
 2026-12-03T14:26:43Z	Epic 1	epic_context_compiled	sha=b19124e reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-03T14:26:43Z	Story 1.7	stage_spawned	stage=plan spawn_at=2026-12-03T14:26:43Z model=opus effort=high agent_name=1-7-epic-1-gap-fill-plan-1 cycle_iteration=1
+2026-12-03T14:40:36Z	Story 1.7	story_created	spawn_at=2026-12-03T14:26:43Z model=opus path=_bmad-output/implementation-artifacts/spec-1-7-epic-1-gap-fill.md build_status=ready-for-dev epic_context=reused warnings=multiple-goals,oversized
+2026-12-03T14:40:36Z	Story 1.7	spec_validated	service_introducing=false integration_ac=n/a adr_constrained_acs=AD-1,AD-12,AD-15 decision_dependency=none sections_created=none owned_ledger=DW-31,DW-34 addressed=2 declined=0 mutates_shared_runtime=false model=claude-opus-5-5
