@@ -80,3 +80,4 @@
 2026-12-03T11:56:58Z	Epic 1	epic_context_compiled	sha=c3372c1 reason=epics_fix_and_split model=claude-opus-5-5
 2026-12-03T11:56:58Z	Story 1.4	story_created	model=opus path=_bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md build_status=ready-for-dev_after_split epic_context=reused spec_words=3549 warnings=oversized
 2026-12-03T11:56:58Z	Story 1.4	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-13,AD-15 decision_dependency=none sections_created=none owned_ledger=DW-11 addressed=1 declined=0 mutates_shared_runtime=false split=1.6 model=claude-opus-5-5
+2026-12-03T11:56:59Z	Story 1.4	stage_spawned	stage=implement spawn_at=2026-12-03T11:56:59Z model=sonnet effort=high agent_name=1-4-ocurush-s-product-objects-and-a-health-page-implement-1 cycle_iteration=1 story_base=493f04c
