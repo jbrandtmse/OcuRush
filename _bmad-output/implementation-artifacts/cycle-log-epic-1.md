@@ -197,3 +197,6 @@
 2026-12-03T20:35:39Z	Epic 1	ledger_burndown_complete	open_before=1 resolved=0 terminal=0 chartered=0 chartered_size=0 overflow=0 reowned=0 to_decision_sheet=1 open_after=0 cap=8 story_max=12 filed_this_epic=42 closed_this_epic=28 drain_ratio=0.67 note=all_other_non-terminal_entries_routed_to_named_later-epic_stories
 2026-12-03T20:35:40Z	Epic 1	epic_status_done	stories=7
 2026-12-03T20:35:40Z	Epic 1	model_tier_checkpoint	armed=false stack_risk=none review_tier=full-opus implement_model=sonnet high_med_avg=5.57 unresolved_high_med_avg=0.71 metric=unresolved rework_stories=0 review_loop_thrash=0 rework_lang_defects=0 review_high=2 review_med=37 implement_effort=high qa_effort=high cr_effort=xhigh result=hold applied=false
+2026-12-03T20:48:12Z	Epic 1	ruling	question=DW-40_service_password_in_built_image choice=accept_local_build_only rejected=rotate_at_container_start why=image_local_never_pushed;random_per_build;3_API_roles;127.0.0.1_ports category=veto reversal=start-time_rotation_step_plus_test inbox=U-11 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-03T20:48:12Z	Epic 1	decision_sheet_recorded	decided=1 to_action_items=0 to_x0=0 by=unattended
+2026-12-03T20:48:12Z	Epic 1	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md findings=25 action_items=11 inbox=U-12
