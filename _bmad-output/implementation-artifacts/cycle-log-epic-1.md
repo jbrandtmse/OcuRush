@@ -40,3 +40,6 @@
 2026-12-03T09:38:21Z	Story 1.1	ledger_adjudicated	owned=0 resolved=0 reowned=0 terminal=0 note=slice_empty_DW-17_closed_at_harvest model=claude-opus-5-5
 2026-12-03T09:39:41Z	Story 1.1	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=ci/gate.sh_PASS_shell_36_checks;stack.sh_up_1-1_smoke_healthy_http200_on_127.0.0.1:52507_down_clean model=claude-opus-5-5
 2026-12-03T09:39:41Z	Story 1.1	fresh_check	env=throwaway-stack-per-test tests=3 result=pass order=forward,reverse
+2026-12-03T09:39:43Z	Story 1.1	committed	sha=fea210f submodules= ci=none runs=none amendments=none
+2026-12-03T09:39:48Z	Story 1.1	story_cycle	plan_to_commit_min=52 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T09:39:58Z	Epic 1	planning_input_imported	source=contest-planner_message owner_choice=style_A files=docs/art-direction.md,docs/art/tokens-input.css,docs/art/reference/ sha=10e2ec5 public_text_check=clean category=decide
