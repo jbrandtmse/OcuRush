@@ -453,6 +453,8 @@ So that a content change that has never been played cannot be saved.
 
 **And** two full games in a row raise the same issues, and the second starts from the starting fingerprint (test)
 
+- DW-33: the amd64 workflow (`.github/workflows/amd64-install.yml`) runs the scripted play-through after its health check, and the workflow test's expected step list is updated (AD-12) (ledger; routed by unattended veto ruling 2026-12-03)
+
 ## Epic 3: The three problems bite
 
 Late suppliers, expiring stock and humidity each raise their scenes on their contest task, consequences land on later days, and the season ends with a score. Governing decisions: AD-2, AD-4, AD-8, AD-14, AD-16. Milestone: the engine is complete by Sunday, December 13.

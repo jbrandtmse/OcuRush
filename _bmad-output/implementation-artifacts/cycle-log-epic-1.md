@@ -94,3 +94,8 @@
 2026-12-03T13:21:36Z	Story 1.4	story_cycle	plan_to_commit_min=145 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-03T13:23:01Z	Epic 1	epic_context_compiled	sha=b2f729a reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-03T13:23:01Z	Story 1.5	stage_spawned	stage=plan spawn_at=2026-12-03T13:23:01Z model=opus effort=high agent_name=1-5-the-amd64-install-check-on-github-actions-plan-1 cycle_iteration=1
+2026-12-03T13:29:53Z	Story 1.5	ruling	question=new_dependency_actions/checkout choice=pin_full_SHA_v7.0.1_MIT_persist-credentials_false rejected=hand-written_clone why=allowed_licence_pinned_safer_token_handling category=veto reversal=edit_one_workflow_step policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 inbox=U-5
+2026-12-03T13:29:53Z	Story 1.5	ruling	question=play-through_step_in_amd64_workflow choice=route_AC_bullet_to_2.7 rejected=leave_unplanned why=AD-12_and_1.5_AC_expect_it category=veto reversal=remove_bullet_close_entry policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 inbox=U-6
+2026-12-03T13:29:53Z	Epic 1	ledger_routed_planned	story=2-7-the-play-through-and-the-content-gate entries=1 excess=0 by=unattended
+2026-12-03T13:29:53Z	Story 1.5	story_created	spawn_at=2026-12-03T13:23:01Z model=opus path=_bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md build_status=ready-for-dev epic_context=reused warnings=oversized
+2026-12-03T13:29:53Z	Story 1.5	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-12,AD-13 decision_dependency=none sections_created=none owned_ledger=DW-27 addressed=1 declined=0 mutates_shared_runtime=false lead_post_commit_step=ci-check_push model=claude-opus-5-5

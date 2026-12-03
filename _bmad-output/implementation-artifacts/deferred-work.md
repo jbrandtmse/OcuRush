@@ -181,3 +181,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Measured on a throwaway stack: js, css, svg, png, ico and html classify correctly; the listed extensions do not. web/ holds only index.html today
 - 2026-12-03T13:16:35Z status=by-design owner=1-4-ocurush-s-product-objects-and-a-health-page by=cr note=spec says the type comes from FileClassify; reopen_if a story (4.1) serves a web/ file with one of these extensions
+
+### DW-33: The amd64 workflow should run the scripted play-through after the health check once it exists (AD-12; Story 1.5's AC says 'and the scripted play-through once it exists'), but Story 2.7's ACs do not say to add it
+- source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: 1.5 plan observation; spec Consumed-by names 2.7
+- 2026-12-03T13:29:53Z status=routed owner=2-7-the-play-through-and-the-content-gate by=readiness note=veto ruling: add the step in 2.7
