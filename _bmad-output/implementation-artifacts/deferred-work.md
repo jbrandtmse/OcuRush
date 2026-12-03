@@ -1,0 +1,78 @@
+# Deferred Work Ledger
+
+See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
+
+### DW-1: No artifact records what an advance does to the world: which SC_Data tables/columns change, how a delivery becomes stock, packing need (daily demand x BOM qty), order fulfilment, what counts as a late sales order
+- source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-1(e)/AD-2 and epics 2.4 silent; spike world rules were throwaway
+- 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=record the world-step rule (spine row or AD-2 extension, Rule 20) before implementing; also feeds 2.3 reset registry, 3.1, 3.4
+
+### DW-2: Forward dependency: the 2.2 day-0 test reads each supplier's on-time share and the next-expiring lot, and the 2.3 reset fingerprint includes the task-1 KPI, but the KPI is created in 3.1 and the full lot rule arrives in 3.2
+- source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
+- evidence: epics 2.2/2.3 vs 3.1/3.2
+- 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
+
+### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
+- source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
+- evidence: spine Consistency (Concurrency), AD-2, AD-14 vs epics 3.3
+- 2026-12-03T08:46:00Z status=routed owner=3-3-humidity-from-a-weather-source-task-3 by=readiness note=record that the weather call runs before phase 1, outside the lock, run-stamped, and phase 1 detects humidity from readings already written (2.4 design should leave this slot)
+
+### DW-4: The product raises one issue per KPI and record, so hourly HumidityReading rows would raise one issue per reading; story 3.3 expects one per day and no artifact says which record uid becomes the sceneId
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-2 + Conventions (Custom objects) vs epics 3.3
+- 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=custom objects are final at first install: decide the HumidityReading shape (daily peak/summary row or payload JSON) before creating it, record in spine
+
+### DW-5: RushLedger and HumidityReading are create-only (final at first install) but no artifact lists their attributes; only RushEvent's payload is recorded
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine Conventions (Custom objects); epics 1.4
+- 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=list both objects' attributes in the spine (Rule 20) before 1.4 creates them, or give each a payload JSON attribute like RushEvent
+
+### DW-6: 1.2's install test and 1.5's workflow run the README's commands verbatim, but no Epic 1 story creates a README (8.3 writes it)
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: epics 1.2/1.5 vs 8.3; README.md is a 10-byte stub
+- 2026-12-03T08:46:00Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=readiness note=create a minimal README install section in 1.2, which 8.3 completes
+
+### DW-7: ActivateSeason loads a generated dataset containing every kit row again with the same loader; nothing says whether DataLoader replaces, appends or upserts, so day-0 counts may double
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-4/AD-15; epics 1.2, 2.2
+- 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=measure DataLoader on a second load (throwaway stack) and record the rule in the spine
+
+### DW-8: Late trucks have two sources: AD-14/story 3.1 slip shipments of suppliers under a KPI threshold, AD-4/story 6.1 has the season design fix two to four late trucks a day; nothing says which wins
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-14 vs AD-4; epics 3.1 vs 6.1
+- 2026-12-03T08:46:00Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=readiness note=record one rule, e.g. the design names the slips and the KPI only flags and quotes the supplier
+
+### DW-9: Day 0 is Fri Dec 11 and day 1 is Mon Dec 14: nothing says what the first advance does with Sat/Sun Dec 12-13 arrivals, orders and expiries; fixture season dates are not recorded
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-4
+- 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=state whether an advance plays every calendar date between game days or only the listed days, and give the fixture's dates
+
+### DW-10: AD-3's rule that a decision still pending 15 s after the click becomes failed and the page offers to choose again is in no story; it clashes with a different option answering 409, and re-choice after a completed workflow is undefined
+- source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-3 vs epics 2.6
+- 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=add to 2.6 ACs and state the re-choice semantics
+
+### DW-11: No story owns AD-15 step 2 enable IRIS BI for /csp/sc; 7.1 assumes it is done and Epic 1 claims FR23 prepared
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: spine AD-15 step 2 vs epics
+- 2026-12-03T08:46:00Z status=routed owner=1-4-ocurush-s-product-objects-and-a-health-page by=readiness note=add the BI-enable step to the installer in 1.4
+
+### DW-12: Spine Deferred still lists which kit rows the generator keeps although AD-4 adopted keeps every kit row; spike sizing of a full replacement dataset (about 120 lots) conflicts with day 0 equalling the kit
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: spine Deferred vs AD-4; spike-findings
+- 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=mark the Deferred item resolved by AD-4 (Rule 20) and note the spike sizing counts only post-snapshot additions
+
+### DW-13: platform-facts says the kit CSV headers do not match the product's column names and need mapping, while the handoff and spine say the loader loads the kit format unchanged
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: platform-facts Data vs handoff s2 and AD-4
+- 2026-12-03T08:46:00Z status=routed owner=1-2-the-installer-loads-the-supplied-data by=readiness note=confirm on the slot or a throwaway stack and note which load route needs mapping
+
+### DW-14: Story 2.6 requires applied within 0.5 s of the click, while AD-17's timing test and story 3.4 allow 2 s and the gate fails only past twice the target
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: epics 2.6 vs AD-17, 3.4
+- 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=align 2.6 with AD-17: 0.5 s target for outcome shown, 2 s test bound for applied
+
+### DW-15: UX-DR7 tablet use is tested by no story
+- source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: epics UX-DR7
+- 2026-12-03T08:46:00Z status=routed owner=4-1-the-page-plays-the-season by=readiness note=add a tablet viewport to 4.1's browser run, or record why not

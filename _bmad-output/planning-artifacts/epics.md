@@ -204,6 +204,9 @@ So that the instance holds exactly the supplied data, checked.
 **Then** it reports the elapsed time and the counts, and removes its stack
 **And** no CSV file is committed
 
+- DW-6: create a minimal README install section here (1.2's and 1.5's tests run its commands verbatim); 8.3 completes it (ledger; routed by readiness 2026-12-03)
+- DW-13: confirm whether the kit's CSV headers load unchanged through the product's loader or need mapping, and record which route needs it (ledger; routed by readiness 2026-12-03)
+
 ### Story 1.3: The product gateway and the service user
 
 As a builder of OcuRush,
@@ -248,6 +251,10 @@ So that the instance is ready for the game and answers a health check.
 **Given** a fresh image
 **When** the unauthenticated applications are tried without changing any shipped account
 **Then** the result is recorded in the story; if they cannot work that way, the story stops with a question for the owner (AD-13)
+
+- DW-4: decide HumidityReading's record shape so the humidity KPI raises one issue per day (daily row, or payload JSON) before the create-only object is made; record it in the spine (ledger; routed by readiness 2026-12-03)
+- DW-5: list RushLedger's and HumidityReading's attributes in the spine before they are created (create-only), or give each a payload JSON attribute (ledger; routed by readiness 2026-12-03)
+- DW-11: the installer enables IRIS BI for /csp/sc (AD-15 step 2) (ledger; routed by readiness 2026-12-03)
 
 ### Story 1.5: The amd64 install check on GitHub Actions
 
@@ -312,6 +319,10 @@ So that day 0 shows exactly the figures the supplied data gives.
 **Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; each supplier's on-time share; the next-expiring lot per item
 **And** the generated files are written only inside the container and never committed
 
+- DW-2: the day-0 test and the 2.3 reset fingerprint read the task-1 KPI and the next-expiring lot, which exist only from 3.1 and 3.2: create them earlier or limit the tests to figures that exist and extend them in 3.1 and 3.2 (ledger; routed by readiness 2026-12-03)
+- DW-7: measure what the product's loader does on a second load of every kit row (replace, append or upsert) and record the rule (ledger; routed by readiness 2026-12-03)
+- DW-12: mark the spine's Deferred item on which kit rows the generator keeps as resolved by AD-4 (ledger; routed by readiness 2026-12-03)
+
 ### Story 2.3: New game, run number and reset
 
 As a player,
@@ -349,6 +360,9 @@ So that every scene is the product's own issue.
 **When** the advance completes
 **Then** the product holds one issue per event, raised by the event kind's issue-raising KPI
 **And** an event whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day
+
+- DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
+- DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
 
 ### Story 2.5: The scene appears
 
@@ -392,6 +406,9 @@ So that I never wait five seconds and tomorrow reflects what I did.
 **Then** it first repairs any `actionError` of earlier days, does not wait on `awaiting`, and the new day's world reflects the earlier choice (test)
 **And** effect work stamped with an earlier run is refused under the lock (test: reset 100 ms after a choice, then the fingerprint 15 s later)
 
+- DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
+- DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
+
 ### Story 2.7: The play-through and the content gate
 
 As the season's author,
@@ -433,6 +450,8 @@ So that I learn which suppliers to trust.
 **And** at least three supplier effect verbs exist (for example wait, reorder elsewhere, expedite), each writing ledger rows and changing product rows declared in the registry
 **And** the KPI's value moves as trucks land across the fixture's days (test)
 
+- DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
+
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 
 As a judge,
@@ -471,6 +490,8 @@ So that I can protect the soft goods in time.
 
 **And** the installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode
 **And** the committed recorded samples (at least one wet and one dry) are National Weather Service forecasts for the warehouse, each listed in `ASSETS.md` with its source, fetch time and US government public-domain status
+
+- DW-3: the weather call runs before phase 1, outside the advance lock, run-stamped; phase 1 detects humidity from readings already written (ledger; routed by readiness 2026-12-03)
 
 ### Story 3.4: Consequences, the day's board and the season's result
 
@@ -511,6 +532,8 @@ So that I can learn the three rules in ten minutes.
 **When** it runs
 **Then** it plays the fixture from new game to the season's result by keyboard only, and the page's fixtures satisfy `tests/contract/state-shape.json`
 **And** a contract test checks live replies against the shape file
+
+- DW-15: a tablet viewport in the browser run (UX-DR7), or the reason it is not tested (ledger; routed by readiness 2026-12-03)
 
 ### Story 4.2: One seat, a queue and a reset between players
 

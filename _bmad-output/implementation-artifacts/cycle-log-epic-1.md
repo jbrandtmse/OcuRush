@@ -1,0 +1,23 @@
+2026-12-03T08:42:33Z	Epic 1	lead_model_gate	model=claude-opus-5-5 action=proceed
+2026-12-03T08:42:33Z	Epic 1	runtime_gate	bmad=6.12.4 uv=0.12.9 ci=none
+2026-12-03T08:42:33Z	Epic 1	launch_env	depth=4 watchdog=1 bash_max_ms=default
+2026-12-03T08:42:33Z	Epic 1	telemetry_gate	pending=0 action=none
+2026-12-03T08:42:33Z	Epic 1	mode_resolved	mode=sequential reason=parallel_max_parallel_epics_1_one_lane_rule21_slot_A ide_sync=not_applicable
+2026-12-03T08:42:33Z	Epic 1	permission_mode_attested	mode=bypassPermissions source=harness_session_context
+2026-12-03T08:42:33Z	Epic 1	ci_mode_chosen	without_ci=local_green source=policy
+2026-12-03T08:42:33Z	Epic 1	repo_visibility	visibility=PRIVATE
+2026-12-03T08:42:33Z	Epic 1	epic_branch_created	repos=. from=e0b09dc
+2026-12-03T08:42:33Z	Epic 1	epic_branch_checked_out	repos=. head=e0b09dc slot=A container=c50-rush-a profile=ocurush-slot-a
+2026-12-03T08:42:41Z	Epic 1	slot_verified	server=ocurush-slot-a version=2026.1_Build_234U namespaces=%SYS,HSCUSTOM,SC,USER
+2026-12-03T08:42:41Z	Epic 1	spine_resolved	path=_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md ads=19 status=final
+2026-12-03T08:42:41Z	Epic 1	ledger_load	total=0 open=0 routed=0 escalated=0 decision_pending=0 terminal=0 owner_unknown=0 burndown=0 reowned_none=0
+2026-12-03T08:46:32Z	Epic 1	sprint_planning_complete	gate=CONCERNS findings=15 doc=_bmad-output/planning-artifacts/implementation-readiness.md range=1-9 model=claude-opus-5-5
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=1-2-the-installer-loads-the-supplied-data 2 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=1-4-ocurush-s-product-objects-and-a-health-page 3 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=2-2-season-activation-and-the-generator-s-kit-passthrough 3 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=2-4-an-advance-raises-the-day-s-issue 2 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it 2 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=3-1-late-suppliers-and-the-on-time-kpi-task-1 1 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=3-3-humidity-from-a-weather-source-task-3 1 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	ledger_routed_planned	story=4-1-the-page-plays-the-season 1 entries= excess=0 by=readiness
+2026-12-03T08:46:32Z	Epic 1	retro_review_skipped	reason=no_retro_no_action_items_ledger_all_routed_to_planned_stories
