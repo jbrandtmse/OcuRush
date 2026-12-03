@@ -209,6 +209,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: AD-12: the workflow's first run comes right after the install epic. 1.5 runs it with 1.3 stopped (U-2) and 1.6 waiting, so the service user, custom objects and late cubes (REST calls during docker build, not measured) first meet amd64 on main
 - 2026-12-03T14:09:40Z status=routed owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=after 1.6's commit the lead pushes the epic head to ci-check/epic1-amd64 and records a green amd64 run (AD-12)
+- 2026-12-03T20:35:27Z status=resolved-by:1-6-the-game-s-custom-objects-and-their-cubes by=adjudication note=epic_head_36a9253_pushed_to_ci-check/epic1-amd64;run_47196912054_success_covers_1.3_and_1.6_install_steps
 
 ### DW-36: README line 5 says to put sudo before each docker command; applied to the port override line it gives the DW-27 form, which the next lines then correct
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: low | fix-risk: low | footprint: in-story

@@ -191,3 +191,9 @@
 2026-12-03T20:31:36Z	Story 1.6	ledger_adjudicated	owned=3 resolved=2 reowned=0 terminal=0 pending_lead_action=DW-35_after_commit model=claude-opus-5-5
 2026-12-03T20:31:36Z	Story 1.6	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack:objects_created_first_run;second_run_Objects_unchanged;3_cubes_compiled_and_built;elapsed=41s model=claude-opus-5-5
 2026-12-03T20:31:36Z	Story 1.6	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_106_of_106_fresh_stack_in_cr;reverse_Installer,CustomObjects,CustomCubes,Boundary
+2026-12-03T20:32:11Z	Story 1.6	committed	sha=36a9253 submodules= ci=pending runs=47196912054 via=ci-check/epic1-amd64 note=OCR-epic1_no_push_trigger;DW-35_proof_push amendments=docs/handoff/platform-facts.md:custom_object_and_cube_facts
+2026-12-03T20:32:11Z	Story 1.6	story_cycle	plan_to_commit_min=104 implement_passes=1 reviews=1 rework=0 first_ci=pending models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-03T20:35:27Z	Story 1.6	ci_resolved	story=1.6 sha=36a9253 runs=47196912054 failed=none via=ci-check/epic1-amd64 result=success resolved_at=burndown workflow=amd64-install.yml
+2026-12-03T20:35:39Z	Epic 1	ledger_burndown_complete	open_before=1 resolved=0 terminal=0 chartered=0 chartered_size=0 overflow=0 reowned=0 to_decision_sheet=1 open_after=0 cap=8 story_max=12 filed_this_epic=42 closed_this_epic=28 drain_ratio=0.67 note=all_other_non-terminal_entries_routed_to_named_later-epic_stories
+2026-12-03T20:35:40Z	Epic 1	epic_status_done	stories=7
+2026-12-03T20:35:40Z	Epic 1	model_tier_checkpoint	armed=false stack_risk=none review_tier=full-opus implement_model=sonnet high_med_avg=5.57 unresolved_high_med_avg=0.71 metric=unresolved rework_stories=0 review_loop_thrash=0 rework_lang_defects=0 review_high=2 review_med=37 implement_effort=high qa_effort=high cr_effort=xhigh result=hold applied=false
