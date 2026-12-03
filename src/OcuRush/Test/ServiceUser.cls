@@ -1,0 +1,290 @@
+/// Tests of the service user on an installed instance: <method>OcuRush.Install.Installer.StepServiceUser</method>
+/// leaves <b>ocurushsvc</b> with the stated flags and exactly the three product API roles and its credential
+/// holding the user name, a second run rotates the password and still signs in, no shipped account changes,
+/// the password appears nowhere (the step's output, the globals of OcuRush, the call log), and the credential
+/// read works for an unauthenticated request set up like OcuRush's own without that request's roles changing.
+/// The checks print only whether the password was found. The probe web application a test makes is deleted
+/// after the test, and the call log rows a test made are removed after it.
+Class OcuRush.Test.ServiceUser Extends OcuRush.Test.ScratchCase
+{
+
+/// The name of the probe web application the credential-read test makes.
+Parameter PROBEAPP = "/ocurush-test-probe";
+
+/// The accounts the product image ships; the step must not touch any of them.
+Parameter SHIPPED = "Admin,CSPSystem,IAM,SuperUser,UnknownUser,_Ensemble,_PUBLIC,_SYSTEM,irisowner";
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Do ..MarkCallLog()
+    Return $$$OK
+}
+
+/// Deletes the probe application, then the call log rows and scratch folders.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Set tSC = ##class(OcuRush.Product.Gateway).DeleteTestApplication(..#PROBEAPP)
+    Return $$$ADDSC(tSC, ##super(testname))
+}
+
+/// Runs the install step once with the device on a file; <var>text</var> returns what it wrote.
+Method RunStep(Output text As %String) As %Status
+{
+    Return ..CallText("OcuRush.Install.Installer", "StepServiceUser", .text, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
+}
+
+/// Checks the service user and its credential against the stated state.
+Method CheckServiceUser(state As %DynamicObject)
+{
+    Do $$$AssertTrue(state.exists, "the service user exists")
+    Do $$$AssertTrue(state.enabled, "the service user is enabled")
+    Do $$$AssertNotTrue(state.changePassword, "the service user is not forced to change its password")
+    Do $$$AssertTrue(state.passwordNeverExpires, "its password never expires")
+    Do $$$AssertTrue(state.accountNeverExpires, "its account never expires")
+    Do $$$AssertEquals(state.roles, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "it holds exactly the three product API roles")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).#SERVICEROLES, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "the role list is the gateway's one parameter")
+    Do $$$AssertTrue(state.credentialExists, "the credential exists")
+    Do $$$AssertEquals(state.credentialUser, "ocurushsvc", "the credential holds the user name")
+}
+
+Method TestInstallLeftTheServiceUser()
+{
+    Do ..CheckServiceUser(##class(OcuRush.Product.Gateway).ServiceUserState())
+}
+
+Method TestStepRunsTwiceAndTheUserStillSignsIn()
+{
+    Set tDigest = ##class(OcuRush.Product.Gateway).ServiceUserState().passwordDigest
+    For tRun = 1, 2 {
+        Set tSC = ..RunStep(.tText)
+        Do $$$AssertStatusOK(tSC, "run " _ tRun _ " succeeds")
+        Do $$$AssertTrue(tText [ "Service user: ocurushsvc ready (roles SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin)", "run " _ tRun _ " says the user is ready: " _ tText)
+        Do ..CheckServiceUser(##class(OcuRush.Product.Gateway).ServiceUserState())
+        Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply)
+        Do $$$AssertStatusOK(tSC, "after run " _ tRun _ " the gateway signs in")
+        Set tNext = ##class(OcuRush.Product.Gateway).ServiceUserState().passwordDigest
+        Do $$$AssertTrue((tNext '= "") && (tNext '= tDigest), "run " _ tRun _ " gave the credential a new password")
+        Set tDigest = tNext
+    }
+}
+
+Method TestStepRepairsADriftedServiceUser()
+{
+    Do $$$AssertStatusOK(..RunStep(.tText), "the user is in its stated state first")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).DriftServiceUser(), "the user is drifted")
+    Set tState = ##class(OcuRush.Product.Gateway).ServiceUserState()
+    Do $$$AssertNotTrue(tState.enabled, "drift: the user is off")
+    Do $$$AssertTrue(tState.changePassword, "drift: a password change is forced")
+    Do $$$AssertNotTrue(tState.passwordNeverExpires, "drift: the password can expire")
+    Do $$$AssertTrue(tState.roles [ "SC_SC_Developer", "drift: the user holds a role it must not hold: " _ tState.roles)
+    Do $$$AssertStatusOK(..RunStep(.tText), "the step repairs it")
+    Do ..CheckServiceUser(##class(OcuRush.Product.Gateway).ServiceUserState())
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply), "the gateway signs in after the repair")
+}
+
+Method TestStepRepairsDriftedCredentialAccess()
+{
+    Set tWant = ##class(OcuRush.Product.Gateway).CredentialAccessState()
+    Do ..CheckCredentialAccess(tWant)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).DriftCredentialAccess(), "the elevation role and application are drifted")
+    Set tState = ##class(OcuRush.Product.Gateway).CredentialAccessState()
+    Do $$$AssertTrue(tState.resources '= tWant.resources, "drift: the role holds more resources: " _ tState.resources)
+    Do $$$AssertTrue(tState.grantedRoles '= "", "drift: the role holds a granted role: " _ tState.grantedRoles)
+    Do $$$AssertNotTrue(tState.appEnabled, "drift: the application is off")
+    Do $$$AssertEquals(tState.appRoutines, "", "drift: the application lists no routine")
+    Do $$$AssertStatusOK(..RunStep(.tText), "the step repairs them")
+    Do ..CheckCredentialAccess(##class(OcuRush.Product.Gateway).CredentialAccessState())
+}
+
+/// The elevation role holds exactly the credential database read and no granted role; its application is a
+/// privileged routine application that lists only the gateway's class and gives only that role.
+Method CheckCredentialAccess(state As %DynamicObject)
+{
+    Do $$$AssertTrue(state.roleExists, "the elevation role exists")
+    Do $$$AssertEquals(state.resources, "%DB_SCSECONDARY:R", "it holds exactly the read on the credential database")
+    Do $$$AssertEquals(state.grantedRoles, "", "it holds no granted role")
+    Do $$$AssertTrue(state.appExists, "the privileged routine application exists")
+    Do $$$AssertEquals(state.appType, 4, "it is a privileged routine application")
+    Do $$$AssertTrue(state.appEnabled, "it is enabled")
+    Do $$$AssertEquals(state.appResource, "", "it needs no resource to use")
+    Do $$$AssertEquals(state.appMatchRoles, ":" _ ##class(OcuRush.Product.Gateway).#CREDENTIALROLE, "it gives that role and no other")
+    Do $$$AssertTrue($Piece(state.appRoutines, ":", 1) = "OcuRush.Product.Gateway", "it lists the gateway: " _ state.appRoutines)
+    Do $$$AssertEquals($Length(state.appRoutines, ","), 1, "and only the gateway: " _ state.appRoutines)
+}
+
+Method TestNoShippedAccountChanges()
+{
+    Set tNames = $ListFromString(..#SHIPPED, ",")
+    For i = 1:1:$ListLength(tNames) {
+        Set tName = $List(tNames, i)
+        Set tBefore(tName) = ##class(OcuRush.Product.Gateway).AccountFingerprint(tName)
+        Do $$$AssertNotEquals(tBefore(tName), "unreadable", tName _ " could be read before")
+    }
+    Do $$$AssertStatusOK(..RunStep(.tText), "the step succeeds")
+    For i = 1:1:$ListLength(tNames) {
+        Set tName = $List(tNames, i)
+        Set tAfter = ##class(OcuRush.Product.Gateway).AccountFingerprint(tName)
+        Do $$$AssertNotEquals(tAfter, "unreadable", tName _ " could be read after")
+        Set tChanged = ""
+        For j = 1:1:$Length(tAfter, ";") {
+            If $Piece(tAfter, ";", j) '= $Piece(tBefore(tName), ";", j) Set tChanged = tChanged _ $Piece($Piece(tAfter, ";", j), "=", 1) _ " "
+        }
+        Do $$$AssertEquals($Length(tAfter, ";") = $Length(tBefore(tName), ";"), 1, tName _ " keeps the same properties")
+        Do $$$AssertEquals(tChanged, "", tName _ " changed in: " _ tChanged)
+    }
+    Do $$$AssertTrue($Length(tBefore("_SYSTEM"), ";") > 10, "the fingerprint of a shipped account holds its properties")
+}
+
+/// The text of every node of every global of OcuRush (name, subscripts and value), checked in blocks.
+Method GlobalsHoldPassword() As %Boolean
+{
+    Set tFound = 0, tBuffer = ""
+    Set tName = "^OcuRush"
+    For {
+        Set tName = $Order(^$GLOBAL(tName))
+        If $Extract(tName, 1, 9) '= "^OcuRush." Quit
+        Set tRef = tName
+        If $Data(@tRef) # 2 {
+            Set tValue = @tRef
+            Set tBuffer = tBuffer _ tRef _ "=" _ tValue _ $Char(10)
+        }
+        For {
+            Set tRef = $Query(@tRef)
+            Quit:tRef=""
+            Set tValue = @tRef
+            Set tBuffer = tBuffer _ tRef _ "=" _ tValue _ $Char(10)
+            If $Length(tBuffer) > 500000 {
+                Set tFound = ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+                Set tBuffer = ""
+            }
+        }
+    }
+    Return ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+}
+
+/// The text of every call log row, checked in blocks.
+Method CallLogHoldsPassword() As %Boolean
+{
+    Set tFound = 0, tBuffer = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.CallLog")
+    While tRS.%Next() {
+        Set tRow = ##class(OcuRush.Store.CallLog).%OpenId(tRS.%GetData(1))
+        Set tBuffer = tBuffer _ tRow.Method _ "|" _ tRow.Path _ "|" _ tRow.Status _ "|" _ tRow.EventUid _ "|" _ tRow.At _ $Char(10)
+        If $Length(tBuffer) > 500000 {
+            Set tFound = ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+            Set tBuffer = ""
+        }
+    }
+    Return ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBuffer))
+}
+
+/// The combined result of two <method>OcuRush.Product.Gateway.SecretIn</method> answers: 1 when either found the
+/// password, else -1 when either could not search, else 0.
+ClassMethod Worst(a As %Integer, b As %Integer) As %Integer
+{
+    If (a = 1) || (b = 1) Return 1
+    If (a = -1) || (b = -1) Return -1
+    Return 0
+}
+
+/// The words for a <method>OcuRush.Product.Gateway.SecretIn</method> answer: found, not found or not checked.
+ClassMethod Verdict(answer As %Integer) As %String
+{
+    Return $Select(answer = 1: "found", answer = 0: "not found", 1: "not checked")
+}
+
+/// Reads the file <var>path</var> and returns 1 when the service credential's password occurs in it, 0
+/// when not, and -1 when nothing could be searched (no such file, an empty file or an unreadable credential).
+/// The install test calls it on the Docker build log. Prints nothing.
+ClassMethod LogHoldsPassword(path As %String) As %Integer
+{
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Set tSC = tStream.LinkToFile(path)
+    If $$$ISERR(tSC) || (tStream.Size = 0) Return -1
+    Set tFound = 0, tCarry = ""
+    While 'tStream.AtEnd {
+        Set tBlock = tCarry _ tStream.Read(500000)
+        Set tFound = ..Worst(tFound, ##class(OcuRush.Product.Gateway).SecretIn(tBlock))
+        Set tCarry = $Extract(tBlock, *-39, *)
+    }
+    Return tFound
+}
+
+Method TestThePasswordIsNeverShown()
+{
+    Set tSC = ..RunStep(.tText)
+    Do $$$AssertStatusOK(tSC, "the step succeeds")
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply, {"eventUid": "OCRTEST-secret"})
+    Do $$$AssertStatusOK(tSC, "the credential can be read and used, so a search for its password means something")
+    Set tFound = ##class(OcuRush.Product.Gateway).SecretIn(tText)
+    Do $$$AssertEquals(tFound, 0, "the password is not in the step's output: " _ ..Verdict(tFound))
+    Set tFound = ..GlobalsHoldPassword()
+    Do $$$AssertEquals(tFound, 0, "the password is not in a global of OcuRush: " _ ..Verdict(tFound))
+    Set tFound = ..CallLogHoldsPassword()
+    Do $$$AssertEquals(tFound, 0, "the password is not in a call log row: " _ ..Verdict(tFound))
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scdata/v1/issues/OCRTEST-NOSUCH")
+    Do $$$AssertStatusNotOK(tSC, "a product error is returned")
+    Set tFound = ##class(OcuRush.Product.Gateway).SecretIn($System.Status.GetErrorText(tSC))
+    Do $$$AssertEquals(tFound, 0, "the password is not in an error status: " _ ..Verdict(tFound))
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn("a text that holds no password"), 0, "a search of a text without it says not found")
+}
+
+/// The search finds the password where it is and says it did not search when it cannot: the control that makes
+/// a 0 from <method>LogHoldsPassword</method> mean something.
+Method TestTheSearchCanFindAndCanRefuse()
+{
+    Do $$$AssertTrue(##class(OcuRush.Product.Gateway).SearchControl(), "the search finds the password in a text that holds it and not in one that holds part of it")
+    Set tDir = ..NewDir()
+    Set tFile = tDir _ "build.log"
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Do tStream.LinkToFile(tFile)
+    Do tStream.WriteLine("Install: done")
+    Do $$$AssertStatusOK(tStream.%Save(), "the file is written")
+    Kill tStream
+    Do $$$AssertEquals(..LogHoldsPassword(tFile), 0, "a log without the password says 0")
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Do tStream.LinkToFile(tDir _ "empty.log")
+    Do $$$AssertStatusOK(tStream.%Save(), "an empty file is written")
+    Kill tStream
+    Do $$$AssertEquals(..LogHoldsPassword(tDir _ "empty.log"), -1, "an empty file is not checked")
+    Do $$$AssertEquals(..LogHoldsPassword(tDir _ "missing.log"), -1, "a file that is not there is not checked")
+}
+
+Method TestTheCredentialRoleHoldsOnlyTheCredentialStoreRead()
+{
+    Do ..CheckCredentialAccess(##class(OcuRush.Product.Gateway).CredentialAccessState())
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).RoleResources(##class(OcuRush.Product.Gateway).#PLAYERROLE), ##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "the player role holds exactly its listed resources")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "%DB_SC:R", "and that list has no credential access")
+}
+
+/// AD-13: a request to a web application set up exactly like /ocurush/api reads the credential for that
+/// read only: it holds the player role and not the elevation role before, its roles are the same after, and
+/// it cannot read the credential database after.
+Method TestUnauthenticatedRequestReadsTheCredentialForOneRead()
+{
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged)
+    Do $$$AssertStatusOK(tSC, "the probe application is made like /ocurush/api")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).WebApplication(..#PROBEAPP).autheEnabled, 64, "it is unauthenticated")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).WebApplication(..#PROBEAPP).matchRoles, ":" _ ##class(OcuRush.Product.Gateway).#PLAYERROLE, "it matches exactly the player role")
+    Set tRequest = ##class(%Net.HttpRequest).%New()
+    Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
+    Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
+    Set tRequest.Timeout = 30
+    Set tSC = tRequest.Get(..#PROBEAPP _ "/credential")
+    Do $$$AssertStatusOK(tSC, "the request with no credentials is answered")
+    Do $$$AssertEquals(tRequest.HttpResponse.StatusCode, 200, "with HTTP 200")
+    Set tAnswer = {}.%FromJSON(tRequest.HttpResponse.Data)
+    Do $$$AssertTrue(tAnswer.read, "the credential was read: " _ tAnswer.status)
+    Do $$$AssertTrue((","_tAnswer.rolesBefore_",") [ ",OcuRushPlayer,", "the request held the player role: " _ tAnswer.rolesBefore)
+    Do $$$AssertNotTrue((","_tAnswer.rolesBefore_",") [ (","_##class(OcuRush.Product.Gateway).#CREDENTIALROLE_","), "and not the elevation role: " _ tAnswer.rolesBefore)
+    Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the read are the roles before")
+    Do $$$AssertEquals(tAnswer.canReadAfter, 0, "it cannot read the credential database after the read")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).RoleResources(##class(OcuRush.Product.Gateway).#PLAYERROLE), ##class(OcuRush.Product.Gateway).#PLAYERRESOURCES, "the player role still holds exactly its listed resources")
+}
+
+}

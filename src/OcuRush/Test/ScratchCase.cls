@@ -1,15 +1,21 @@
 /// The base of OcuRush's test classes that need scratch folders: <method>NewDir</method> makes
 /// one under the instance's manager directory, and every folder a test made is removed after
-/// that test. Abstract, so the test manager does not run it.
+/// that test. A test that makes <class>OcuRush.Store.CallLog</class> rows calls
+/// <method>MarkCallLog</method> first, and the rows made after the mark are removed after that
+/// test. Abstract, so the test manager does not run it.
 Class OcuRush.Test.ScratchCase Extends %UnitTest.TestCase [ Abstract ]
 {
 
 /// Scratch folders made by the running test, removed after it.
 Property Dirs As %String [ MultiDimensional ];
 
-/// Removes the scratch folders the test made.
+/// The highest call log row id when <method>MarkCallLog</method> ran; "" when it did not.
+Property CallLogMark As %Integer;
+
+/// Removes the scratch folders the test made and the call log rows made after the mark.
 Method OnAfterOneTest(testname As %String) As %Status
 {
+    Do ..RemoveCallLogRows()
     Set tN = ""
     For {
         Set tN = $Order(i%Dirs(tN))
@@ -18,6 +24,37 @@ Method OnAfterOneTest(testname As %String) As %Status
     }
     Kill i%Dirs
     Return $$$OK
+}
+
+/// Notes the highest call log row id (0 when there is none); <method>CallLogRowsSince</method> and
+/// the end of the test use it.
+Method MarkCallLog()
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Set ..CallLogMark = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The ids of the call log rows made after <method>MarkCallLog</method>, in order, as a dynamic array.
+Method CallLogRowsSince() As %DynamicArray
+{
+    Set tIds = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.CallLog WHERE ID > ? ORDER BY ID", +..CallLogMark)
+    While tRS.%Next() {
+        Do tIds.%Push(+tRS.%GetData(1))
+    }
+    Return tIds
+}
+
+/// Deletes the call log rows made after <method>MarkCallLog</method>, then forgets the mark.
+Method RemoveCallLogRows()
+{
+    If ..CallLogMark = "" Return
+    Set tIds = ..CallLogRowsSince()
+    Set tIter = tIds.%GetIterator()
+    While tIter.%GetNext(, .tId) {
+        Do ##class(OcuRush.Store.CallLog).%DeleteId(tId)
+    }
+    Set ..CallLogMark = ""
 }
 
 /// A new empty scratch folder (name with a trailing separator).

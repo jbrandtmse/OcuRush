@@ -2,15 +2,22 @@
 title: 'Story 1.3: The product gateway and the service user'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
-baseline_revision: '149af9d7d71752aba6aecfb2b497e59e9dbc8397'
+status: 'done'
+baseline_revision: '68e399fa7f1bbdc876df0d47ad7777e1324e24f8'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
   - '{project-root}/.claude/rules/iris-mcp-objectscript-pre-write.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      `Gateway.Rest` called from an `OcuRushPlayer` request writes `OcuRush.Store.CallLog`, which needs write access that `PLAYERRESOURCES` (`%DB_SC:R`) does not give.
+    evidence: |-
+      Not measured: the credential read is measured under the player (AD-13), but no test runs `Rest` under that role. The spec's Consumed-by notes the same inference for Epic 2.4. Settle it by calling `Rest` through a probe application set up like `/ocurush/api`; if the log write fails, the story that adds the first player-path `Rest` call must widen `PLAYERRESOURCES` (an owner decision, AD-13) or move the log write behind the privileged routine application.
+    location: >-
+      src/OcuRush/Product/Gateway.cls (Rest, CallLog.Record)
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -140,6 +147,61 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-03 — Review pass
+- verdicts: 51 findings — high 0, medium 18, low 27, false 6, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Blind: `LogHoldsPassword`/`SecretIn` return 0 when nothing was searched — `SecretIn` now gives -1 when the credential cannot be read and `LogHoldsPassword` gives -1 for a missing or empty file; `holds_password` in `ci/install-test.sh` already fails on anything but 0 or 1; `TestTheSearchCanFindAndCanRefuse` and `Gateway.SearchControl` are the control
+  - `[low]` `[patch]` Blind: 500000-character blocks miss a password split across a boundary — `LogHoldsPassword` carries the last 40 characters into the next block
+  - `[low]` `[reject]` Blind: password rotated before `SetCredential`, so a failure between them leaves the two stores apart — the step returns the error and the install stops; a re-run sets both again; no running game reaches that state; the fix (rollback) is more than a direct correction
+  - `[false]` `[reject]` Blind: every run rotates the password — spec-stated (`Always`: the step rotates the password each time, and the second run signs in); `TestStepRunsTwiceAndTheUserStillSignsIn` now compares digests
+  - `[medium]` `[patch]` Blind: `RESTPREFIX` guard bypassed by `..`, a tab, `#` or `%2e` — verified: `GET /api/SC/../../csp/sys/x` was sent. New private `Gateway.Refusal` rejects them; `TestRestRefusesPathsOutsideTheProductApi` covers each
+  - `[medium]` `[patch]` Blind: a failed call-log write turns a completed call into an error — inputs the log cannot store (path over 2000, uid over 200, non-whole run or day) are refused before sending, so the write fails only on a storage fault; that residual stays loud (AD-8: no unlogged product call)
+  - `[low]` `[reject]` Blind: `CallLog` has no index and no retention — no query reads it yet; retention is Epic 2 (reset), stated in the intent's Never list; `reopen_if` a story queries by run or event
+  - `[low]` `[reject]` Blind: `ScratchCase` cleanup deletes every row above the mark — spec-stated (rows without context are found by ID above the highest ID taken before the call); runs only on throwaway stacks with no other writer
+  - `[medium]` `[patch]` Blind: test helpers hide errors so the shipped-account check can pass vacuously — `TestNoShippedAccountChanges` asserts no fingerprint is `unreadable`, before and after
+  - `[medium]` `[patch]` Blind: repair paths of `EnsureServiceUser` untested — new test-support `DriftServiceUser`, `DriftCredentialAccess`, `CredentialAccessState` and tests `TestStepRepairsADriftedServiceUser`, `TestStepRepairsDriftedCredentialAccess`
+  - `[low]` `[patch]` Blind: detector blind spots (queries, triggers, compute code; SC_Core SQL; single-quote state; loose thresholds) — class queries, triggers and SQL compute code are scanned (`OtherMembers`); the rest is low, unlikely to meet in daily use, and the fix adds branches: rejected
+  - `[low]` `[reject]` Blind: `StepLoadKit` to `LoadKitFrom` wiring has no test — the seam is the spec's; `TestClassify` pins the classification and `StepLoadKit` is two lines
+  - `[medium]` `[patch]` Edge: path guard bypass (same root cause as Blind path finding) — see the Blind path row
+  - `[medium]` `[patch]` Edge: request sent, log row fails validation, caller sees an error and may retry — see the Blind log-write row
+  - `[low]` `[patch]` Edge: a failed call whose log write also fails is silent — the failure text of the log write is appended to the call's error
+  - `[low]` `[patch]` Edge: a string body is dropped and a wrong object type throws outside the Try — `Refusal` refuses a body or context of the wrong type before sending; `TestRestRefusesPathsOutsideTheProductApi` covers both
+  - `[medium]` `[defer]` Edge: `Rest` under the player's `%DB_SC:R` cannot write `CallLog` — the spec already carries this as an inference for Epic 2.4; no consumer in this story calls `Rest` from a player request; recorded in `deferred:` for the harvest (unverified)
+  - `[low]` `[reject]` Edge: password and credential out of step after a failed `SetCredential` — same as the Blind ordering row
+  - `[medium]` `[patch]` Edge: `SecretIn` returns 0 when it searched nothing — same as the first Blind row
+  - `[medium]` `[patch]` Edge: `LogHoldsPassword` returns 0 for a missing file or unreadable credential — same as the first Blind row
+  - `[low]` `[patch]` Edge: password straddling a block boundary — same as the Blind chunk row
+  - `[low]` `[reject]` Edge: cleanup deletes rows made by other writers — same as the Blind `ScratchCase` row
+  - `[low]` `[patch]` Edge: Boundary does not scan queries, triggers, compute code — same as the Blind detector row
+  - `[low]` `[reject]` Edge: `;` or `//` inside a single-quoted SQL literal truncates the scan — a missed detection needs an SC_Data reference after such a literal on the same line; unlikely; the fix tracks quote state in two scanners
+  - `[low]` `[reject]` Edge: test-support caller check is name based — it errs on the safe side (false findings, never a miss for the cited names); `reopen_if` a false finding appears
+  - `[low]` `[reject]` Edge: no fallback when the product's error JSON has no `Message` — the empty-body case is the matrix row and yields plain words; no product route is known to answer another key
+  - `[medium]` `[patch]` Gap: `ErrorText` prefix cleanup not pinned where the status is built — `ErrorText` is public (no product call) and `TestErrorTextHoldsAPrefixedMessageOnce` runs it on a prefixed reply
+  - `[medium]` `[patch]` Gap: request body and non-GET methods untested — `TestRestSendsTheBodyAsJson` (a POST with a body gets the product's 404 message; with none, 415)
+  - `[medium]` `[patch]` Gap: drift repair of the service user untested — see the Blind drift row
+  - `[medium]` `[patch]` Gap: elevation role and application properties pinned only by what works — `CheckCredentialAccess` asserts resources, no granted role, type 4, enabled, no resource, `MatchRoles` and the one routine entry; repair is tested
+  - `[medium]` `[patch]` Gap: DW-26 test cannot tell the partial branch from the unreadable branch — `TestPartialStateStopsTheLoadStep` asserts `partly loaded` and not `Cannot read`
+  - `[medium]` `[patch]` Gap: the letter test scans only method bodies — same as the Blind detector row
+  - `[medium]` `[patch]` Gap: shipped-account check can pass without reading anything — same as the Blind helpers row; a pre-install baseline in the install test is `low` and rejected: the image build is the only install, and the existing `UnknownUser` check covers the fresh image
+  - `[medium]` `[patch]` Gap: leak checks return 0 on a read failure, with no positive control — same as the first Blind row
+  - `[low]` `[patch]` Gap: pinning tests without a `mutation:` line — lines written for every added or changed pinning test (see `## Verification`)
+  - `[low]` `[reject]` Gap: `OcuRush.Test.ServiceUser` has no guard for a missing install — it fails loudly through its first assertion; a guard adds nothing
+  - `[low]` `[reject]` Gap: `ScratchCase` deletes foreign rows — same as the Blind `ScratchCase` row
+  - `[low]` `[reject]` Gap: probe request has no readiness wait — measured green forward and in reverse on fresh stacks; the application exists once `EnsureWebApplication` returns
+  - `[low]` `[patch]` Gap: no record of the reverse-order hermeticity run — recorded under `## Verification` after the final run
+  - `[low]` `[patch]` Gap (other): block-boundary miss in `LogHoldsPassword` — same as the Blind chunk row
+  - `[low]` `[reject]` Gap (other): `StripComments` and single-quoted SQL — same as the Edge quote row
+  - `[low]` `[reject]` Intent: boundary scan reads the compiled dictionary, with fixtures for the mutations — spec-stated (every class compiled on the stack; fixtures in XData); the spec's mutation lines show the tree scan going red
+  - `[low]` `[reject]` Intent: AD-13 is measured on a probe application and the credential read, not on `/ocurush/api` through `Rest` — spec-stated (a probe set up exactly like `/ocurush/api`); `Rest` under the player is the deferred Edge row
+  - `[low]` `[reject]` Intent: shipped accounts compared across a second run, not across the first install — the Docker build is the first install and `ci/install-test.sh` checks `UnknownUser` on the fresh image; the step never signs in as a shipped account
+  - `[false]` `[reject]` Intent: the password also sits in the `scsecondary` database in the image — AD-13 stores it as the interoperability credential; the intent's file list (README, `.env`, compose, build arguments) holds none
+  - `[false]` `[reject]` Intent: test-support methods live in the production gateway class — owner ruling U-7 and AD-1; the letter test enforces who calls them
+  - `[low]` `[reject]` Intent: port 52773 not asserted separately — the happy path signs in on it; the test double changes it and fails
+  - `[false]` `[reject]` Intent: a new role and privileged application — ruled (veto U-9), `OcuRushCredentialRead` holding exactly `%DB_SCSECONDARY:R`
+  - `[false]` `[reject]` Intent: install step sits after `StepConfig` — the spec's `STEPS` order; AD-15's first position among the product steps
+  - `[low]` `[patch]` Intent: call-log failure paths differ (failed write after OK, after a failed call, refused call) — same as the Blind log-write and Edge failed-call rows; a refused call writes no row, as stated
+  - `[false]` `[reject]` Intent: unit tests were not run by the auditor — the auditor reads only; not a defect of the change
+
 ## Design Notes
 
 **Governing decisions:** AD-1 (one gateway, documented REST first, the lettered exceptions, letter (i) for the credential read, test-support methods under (h)/(i), no test-package exemption, the letter test); AD-13 (`ocurushsvc`, the random password, no forced change, only the API roles, the credential, no shipped account changed, the credential condition on `OcuRushPlayer`); AD-15 (the service-user step comes first); AD-5 (call-log entries carry the run); AD-8 (the gateway logs every call with run, day and event uid); AD-12 (throwaway stacks); AD-17 (install time); AD-19 (`$ZHorolog` for call timings, `$ZTimeStamp` for the `At` provenance time); the Design Paradigm arrow `Product -->|call log only| Store`. Conventions: Class names, Output, Public text. Structural Seed: `Store/CallLog`, `Product/Gateway`.
@@ -169,6 +231,22 @@ deferred: []
 - So the planned `OcuRushCredentialRead` role (`%Ens_Credentials:R`) gives the unauthenticated player no ability to read the password, and the read needs the database resource `%DB_SCSECONDARY:R`. That is the case the spec lists as an owner stop ("more than read permission on the credential store's resource, for example a database resource"). The implement stage built nothing past the measurement, granted no role on the dev slot or a stack beyond the probe's, and did not widen `OcuRushPlayer`.
 
 **Reconciling the intent block with the current tree:** the intent's "Not in this story: `OcuRushPlayer`, the web applications, ... custom objects (1.4)" predates the 1.4 split. 1.4 delivered `OcuRushPlayer` and both applications, and the custom objects are now Story 1.6. This story changes neither the role, its resources nor either application. The probe application is a test fixture, removed after its test, on throwaway stacks only.
+
+**Decided in-stage (implement pass 2):**
+- `OcuRushCredentialRead` (role and privileged routine application, type 4) is made by `EnsureServiceUser` through the private `EnsureCredentialAccess`. The application's `Routines` entry is `OcuRush.Product.Gateway:SC:1` (class name, the routine database of the application namespace, flag 1), measured to work with `AddRoles` from the gateway's private credential read. The role holds exactly the new parameter `CREDENTIALRESOURCES` (`%DB_SCSECONDARY:R`); no other resource or grant exists, and `OcuRushPlayer` is unchanged.
+- `ErrorText` and `ReadReply` are private helpers of `Rest`. `Rest` also refuses a method outside GET, POST, PUT, PATCH and DELETE, and a path with a space or a line break, and a call log write that fails after an OK answer returns an error. A new parameter `RESTPREFIX` ("/api/SC/") holds the only path prefix.
+- `ScratchCase` gained `MarkCallLog`, `CallLogRowsSince` and `RemoveCallLogRows`, and its `OnAfterOneTest` removes the call log rows made after the mark, so `Test.Gateway` and `Test.ServiceUser` share one cleanup.
+- The `At` column is spelled `"At"` in SQL (a bare `At` is a reserved word there).
+- `Test.Boundary` reads each class's own `%Dictionary` method definitions; the `StripComments` scan skips comment signs inside double-quoted strings. Its fixtures are the XData block `Fixtures`.
+- The unit total is 72 `Test*` methods (gate `unit`).
+
+**Decided in-stage (review patches):**
+- `Rest` calls the private `Refusal` first and sends nothing, and writes no row, for: a method other than GET, POST, PUT, PATCH or DELETE; a path that does not start `/api/SC/`, is over 2000 characters or holds a space, control character, backslash, `#` or a dot segment (also `%2e`); a body that is not a dynamic object or array; a context that is not a dynamic object; a `run` or `day` that is not a whole number; an `eventUid` over 200 characters. A failed call whose log write also fails returns both reasons.
+- `ErrorText` is public and makes no product call, so a test can pin the prefix cleanup where the status is built.
+- `SecretIn` returns 1, 0 or -1 (nothing searched); `LogHoldsPassword` returns -1 for a missing or empty file. `ci/install-test.sh` prints only 0 or 1 and fails on anything else. `Gateway.SearchControl` is the positive control; `Gateway.Contains` is the one search both use.
+- New test-support methods, letter (i): `DriftServiceUser`, `DriftCredentialAccess` and `CredentialAccessState`; `ServiceUserState` also returns `passwordDigest` (a SHA-256 hash, never the password) so a test can see rotation.
+- `Test.Boundary` also scans class queries, triggers and SQL compute code (`OtherMembers`).
+- Rejected as low or false (Review Triage Log): ordering of the password change and the credential store, rotation on every run, an index or retention for `CallLog`, wiring of `StepLoadKit`, quote state inside SQL literals, a fallback for a reply without `Message`.
 
 **Decided in-stage:**
 - The test-support marker is the text `<b>test support</b>` in the doc comment, already used by the `Drift*` methods. The letter test keys on it.
@@ -209,13 +287,26 @@ deferred: []
 - `bash ci/stack.sh down ocr-1-3-dev` (once) before the gate.
 - `bash tests/ci/repo.test.sh` (loop) -- expected: exit 0.
 - `OCR_STORY_KEY=1-3 bash ci/gate.sh shell`, then `OCR_STORY_KEY=1-3 bash ci/gate.sh unit`, then `OCR_STORY_KEY=1-3 bash ci/gate.sh install` (once, each its own call, `timeout: 600000`) -- expected: each prints `PASS <suite>`; for unit, the total equals the declared `Test*` count; for install, the `Service user` line is present, both leak checks print 0, and `elapsed=` is at most 360.
-- Planned mutations (Rule 19; the implement stage records each result as a `mutation:` line):
-  - AC 1: `SERVICEROLES` gains `SC_SC_Developer` → the `Test.ServiceUser` roles test goes red. `StepServiceUser` writes the password → the `Test.ServiceUser` secret test and the install-test leak check go red.
-  - AC 2: `Rest` skips `CallLog.Record` → the `Test.Gateway` happy path goes red.
-  - AC 3: `ProductMessage` returns its input → the prefixed-message test goes red.
-  - AC 4: `(c)` removed from `LoadKit`'s doc comment → the `Test.Boundary` real-tree check goes red. `Installer.StepProduction` calls `Gateway.HostJobs` → red.
-  - DW-26: the old `&sql` on `SC_Data.Carrier` put back into `Test.Kit` → the real-tree check goes red.
-  - AD-13: `ServiceCredential` without `AddRoles` → the probe test goes red (`read` false). Without `New $ROLES` → the probe test goes red (`rolesAfter` holds `OcuRushCredentialRead`).
+- Mutations (Rule 19), each applied to a scratch copy loaded on the throwaway stack `ocr-1-3-dev`, observed red, and reloaded from the tree (the tree itself stayed byte-identical; the one mutation made in the tree, for the install test, was restored from a copy and `git status --short` and `git diff --stat` matched before and after):
+  - AC 1: mutation: `SERVICEROLES` gains `SC_SC_Developer` -> `Test.ServiceUser` `TestInstallLeftTheServiceUser` and `TestStepRunsTwiceAndTheUserStillSignsIn` red (roles assertions). mutation: `EnsureServiceUser` writes the password to the device -> `Test.ServiceUser` `TestThePasswordIsNeverShown` red ("the password is not in the step's output: found"), and `ci/gate.sh install` fails with "the Docker build log holds the service user's password".
+  - AC 2: mutation: `Rest` skips `CallLog.Record` -> `Test.Gateway` `TestRestHappyPath` (and the four other row-counting tests) red.
+  - AC 3: mutation: `ProductMessage` loop disabled (returns its input) -> `Test.Gateway` `TestProductMessageRemovesTheErrorPrefix` red.
+  - AC 4: mutation: `(c)` removed from `LoadKit`'s doc comment -> `Test.Boundary` `TestRealTreeHasNoFindings` red (names `OcuRush.Product.Gateway:LoadKit`). mutation: `Installer.StepProduction` calls `Gateway.HostJobs` -> `TestRealTreeHasNoFindings` red (names `StepProduction`). The other two reds in the AC (a flagged call outside Product, a test-support letter other than (h)/(i)) are pinned by the `rules` and `callers` fixtures in `Test.Boundary`.
+  - DW-26: mutation: `&sql` on `SC_Data.Carrier` put back into `Test.Kit.TestPartialStateStopsTheLoadStep` -> `Test.Boundary` `TestRealTreeHasNoFindings` red (names `OcuRush.Test.Kit:TestPartialStateStopsTheLoadStep`).
+  - AD-13: mutation: `ServiceCredential` without `AddRoles` -> `Test.ServiceUser` `TestUnauthenticatedRequestReadsTheCredentialForOneRead` red (read false: "its user name or password is empty"). mutation: `ServiceCredential` without `New $ROLES` -> the same test red (`rolesAfter` differs from `rolesBefore`, and `canReadAfter` is 1).
+  - Review patches (applied to the tree file, deployed to `ocr-1-3-dev`, observed red, restored from a copy; `git status --short` and `git diff` byte-identical after each):
+    - AC 1, stated flags and roles repaired on a drifted user: mutation: `EnsureUserInSys` drops `PasswordNeverExpires` -> `Test.ServiceUser` `TestStepRepairsADriftedServiceUser` red; drops `Roles` -> the same test red ("three product API roles"); drops `Password` -> the same test red (HTTP 401 after the repair). `ChangePassword` is cleared by the password change itself, so no mutation of that line goes red.
+    - AC 1, rotation: pinned by the digest comparison in `TestStepRunsTwiceAndTheUserStillSignsIn`; its mutation (the password line dropped, above) leaves the user on the old password and the same test red.
+    - AC 1, no shipped account changed: mutation: `AccountFingerprint` switches to a namespace that does not exist (every read "unreadable") -> `Test.ServiceUser` `TestNoShippedAccountChanges` red (Admin, CSPSystem, IAM, SuperUser could not be read).
+    - AC 2, context reaches the row: mutation: `Rest` writes "" as the event uid -> `Test.Gateway` `TestRestHappyPath` and `TestRestTransportFailure` red.
+    - AC 2, device silence: mutation: `Rest` writes `x` to the device before its capture starts -> `Test.Gateway` `TestRestEmptyBodyError` (and the other `Send` tests) red.
+    - AC 2, request body: mutation: `Rest` never sets the body -> `Test.Gateway` `TestRestSendsTheBodyAsJson` red (HTTP 415).
+    - AC 2, path guard: mutation: the `/../` test dropped from `Refusal` -> `Test.Gateway` `TestRestRefusesPathsOutsideTheProductApi` red (the path was sent, a row written).
+    - AC 3, prefix cleanup where the status is built: mutation: `ErrorText` skips `ProductMessage` -> `Test.Gateway` `TestErrorTextHoldsAPrefixedMessageOnce` red.
+    - AC 4, a flagged call outside Product: mutation: `MethodFindings` skips the outside-Product finding -> `Test.Boundary` `TestLetterRules` red. A test-support method with another letter: mutation: `MethodFindings` accepts (c) as a test-support letter -> `TestLetterRules` red. Class queries, triggers and compute code: mutation: `OtherMembers` skips queries -> `TestQueriesTriggersAndComputeCodeAreScanned` red.
+    - DW-26: mutation: the `partly loaded` message of `Installer.LoadKitFrom` changed -> `Test.Kit` `TestPartialStateStopsTheLoadStep` red.
+    - AD-13, the elevation role and application: mutation: `EnsureCredentialAccess` no longer clears `GrantedRoles` -> `Test.ServiceUser` `TestStepRepairsDriftedCredentialAccess` and `TestTheCredentialRoleHoldsOnlyTheCredentialStoreRead` red; no longer repairs the application -> the same two tests red ("it is enabled", "it lists the gateway").
+    - Leak-check controls: mutation: `LogHoldsPassword` returns 0 for an empty or missing file -> `Test.ServiceUser` `TestTheSearchCanFindAndCanRefuse` red; `Gateway.Contains` returns 0 -> the same test red. Not pinned by a test: `SecretIn` returning -1 when the credential cannot be read (the state is unreachable without removing the credential) and the block carry in `LogHoldsPassword` (the build log is far below one block).
 
 **Shared surfaces:** `Installer.STEPS` and the install progress lines that `ci/install-test.sh` greps; `GatewayDouble` (gains `PORT`; `Test.CubeBuild` uses it); `Test.Kit` (one test rewritten); the `OcuRush.Test.*` declared `Test*` count; the instance's users, roles, applications and credentials in every built image (new: `ocurushsvc`, `OcuRushCredentialRead` role and application, `OcuRushService`); the gateway's method list and doc comments, which `Test.Boundary` reads; the `OcuRush_Store.CallLog` table; the credential's password (rotated by each `StepServiceUser` run). Every test added or changed passes on a fresh environment, in either order.
 
@@ -224,7 +315,27 @@ deferred: []
 
 ## Auto Run Result
 
-Status: blocked
-Blocking condition: intent gap: AD-13 credential condition cannot pass with the planned role. The service credential's password is stored in the database `scsecondary` (resource `%DB_SCSECONDARY`), not under `%Ens_Credentials`, so `OcuRushCredentialRead` holding `%Ens_Credentials:R` gives the unauthenticated player no ability to read it (measured, see Design Notes "AD-13 measurement, implement stage"). The read needs `%DB_SCSECONDARY:R` (a new grant, owner-only), or mechanism B (a production operation with a Credentials setting; needs Epic 2's `OcuRush Entry`), or another way to keep the password out of the credential store. Nothing was implemented; `OcuRushPlayer` was not widened.
+Status: done
+Blocking condition: none
 
-Owner decision needed (recommended amendment): option (a), grant `OcuRushCredentialRead` the single database resource `%DB_SCSECONDARY:R` (the credential database only), keep the privileged routine application plus `New $ROLES` elevation for the one read, and read through `%OpenId(id).Password` (`GetValue` goes through SQL and fails under the player roles). `OcuRushPlayer` still never holds it, so the AD-13 condition stands; AD-13's wording of the read permission and the spec's role description are amended to name `%DB_SCSECONDARY:R`.
+**Summary.** The product gateway and the service user. `Gateway.Rest` signs in as `ocurushsvc` from the credential `OcuRushService`, calls `/api/SC/...` on loopback, parses the answer, writes one `CallLog` row per request and turns a non-2xx answer or a transport failure into a plain error status. `Gateway.EnsureServiceUser` (installer step 2, `StepServiceUser`) makes the user (three API roles, no forced change), stores the password only as the credential and makes the elevation role `OcuRushCredentialRead` (exactly `%DB_SCSECONDARY:R`) with its privileged routine application. The private `ServiceCredential` adds that role with `AddRoles` under `New $ROLES` for the one read, through `%OpenId(id).Password`. `OcuRushPlayer` is unchanged. `Test.Boundary` is the letter test; DW-26 is closed through `Installer.LoadKitFrom`. The AD-13 owner condition passes on a throwaway stack (platform-facts has the measurement).
+
+**Files changed.**
+- `src/OcuRush/Product/Gateway.cls`: `Rest`, `Refusal`, `ErrorText`, `ProductMessage`, `EnsureServiceUser` and its helpers, `ServiceCredential`, the test-support reads and drifts, the `<b>test support</b>` markers.
+- `src/OcuRush/Store/CallLog.cls`: the call log.
+- `src/OcuRush/Install/Installer.cls`: `StepServiceUser`, `LoadKitFrom`.
+- `src/OcuRush/Test/Gateway.cls`, `ServiceUser.cls`, `Boundary.cls`, `PlayerProbe.cls`: new tests and the probe's dispatch class.
+- `src/OcuRush/Test/Kit.cls`, `GatewayDouble.cls`, `ScratchCase.cls`: DW-26 test, `PORT = 1`, call-log cleanup.
+- `ci/install-test.sh`: the `Service user` line and the two leak checks (prints only 0 or 1).
+- `docs/handoff/platform-facts.md`: line 14 and the two measured facts.
+
+**Review.** 51 findings from four layers: 0 high, 18 medium, 27 low, 6 false. Patches applied: 27 rows, in 14 root causes (path guard bypass, log-write failure handling, unsearched leak checks, drift repair tests, elevation role and application pins, `ErrorText` pin, request body test, DW-26 wording, shipped-account vacuity, queries and triggers in the letter test, mutation lines, and smaller ones). Deferred: 1 (`Rest` under the player role writing `CallLog`, unverified medium). Rejected with reasons in the Review Triage Log: 23.
+
+**Follow-up review recommended: true.** Nine medium entries were patched after the layers read the diff (a new `Refusal` guard, drift test-support methods, `SecretIn` returning -1). Each is pinned by a test with a recorded mutation, but no reviewer has read the patched code.
+
+**Verification.** On throwaway `ocr-1-3-dev`: `Test.Gateway`, `ServiceUser`, `Boundary`, `Kit`, `WebApps`, `Production` and `CubeBuild` all passed (one class per call). Hermeticity: Gateway, ServiceUser, Boundary and Kit passed in that order on a fresh stack and in reverse order on a rebuilt one. `bash tests/ci/repo.test.sh` exit 0. `ci/gate.sh shell` PASS (33), `unit` PASS (78 of 78 declared), `install` PASS with `Service user: ocurushsvc ready`, both leak checks 0 and `elapsed=45`. No `ocr-1-3-*` project, container, volume or image remains. The dev slot was not used in this pass.
+
+**Residual risks.**
+- `Rest` under the player role: the call-log write is unmeasured (deferred above).
+- `SecretIn` returning -1 and the block carry in `LogHoldsPassword` have no test (stated under the mutation lines).
+- The elevation application's `Routines` entry `OcuRush.Product.Gateway:SC:1` was measured on one image; it names the namespace's default routine database.

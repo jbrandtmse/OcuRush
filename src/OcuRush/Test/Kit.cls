@@ -296,29 +296,34 @@ Method TestCheckCountsOneRaised()
     Do $$$AssertEquals($System.Status.GetOneStatusText(tSC), "SC_Data.ProductInventory holds 120 rows; the kit has 121", "the message names the table and both counts")
 }
 
-Method TestPartialStateInsideATransaction()
+/// DW-26: the load step stops on a partly loaded kit, names the table and loads and deletes nothing. The
+/// partial state is made up (<method>OcuRush.Install.Installer.LoadKitFrom</method> takes the state and its
+/// detail), so no product table is written; the counts before and after are the same.
+Method TestPartialStateStopsTheLoadStep()
 {
     Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "precondition: the kit is loaded")
-    Set tLevel = $TLevel
-    TSTART
-    Try {
-        &sql(SELECT MIN(ID) INTO :tID FROM SC_Data.Carrier)
-        &sql(DELETE FROM SC_Data.Carrier WHERE ID = :tID)
-        Do $$$AssertEquals(SQLCODE, 0, "one carrier row is deleted inside the transaction")
-        Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(.tDetail), "partial", "the state is partial")
-        Do $$$AssertEquals(tDetail, "SC_Data.Carrier holds 2 rows; the kit has 3", "the table is named")
-        Set tSC = ##class(OcuRush.Install.Installer).StepLoadKit(##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
-        Do $$$AssertStatusNotOK(tSC, "the load step stops on a partly loaded kit")
-        Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "SC_Data.Carrier", "the stop names the table: " _ $System.Status.GetOneStatusText(tSC))
-        &sql(SELECT COUNT(*) INTO :tRows FROM SC_Data.Carrier)
-        Do $$$AssertEquals(tRows, 2, "the step loaded and deleted nothing")
-    } Catch ex {
-        Do $$$AssertTrue(0, "exception: " _ ex.DisplayString())
+    Do ##class(OcuRush.Install.Kit).ExpectedCounts(.tExpected)
+    Set tTables = []
+    Set tTable = ""
+    For {
+        Set tTable = $Order(tExpected(tTable))
+        Quit:tTable=""
+        Do tTables.%Push(tTable)
     }
-    While $TLevel > tLevel {
-        TROLLBACK 1
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).KitTableCounts(tTables, .tBefore), "the tables are counted before")
+    Set tSC = ##class(OcuRush.Install.Installer).LoadKitFrom("partial", "SC_Data.Carrier holds 2 rows; the kit has 3")
+    Do $$$AssertStatusNotOK(tSC, "the load step stops on a partly loaded kit")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "SC_Data.Carrier", "the stop names the table: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "partly loaded", "the stop says the kit is partly loaded: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals($System.Status.GetOneStatusText(tSC) [ "Cannot read", 0, "and not that it could not be read")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).KitTableCounts(tTables, .tAfter), "the tables are counted after")
+    Set tTable = ""
+    For {
+        Set tTable = $Order(tBefore(tTable))
+        Quit:tTable=""
+        Do $$$AssertEquals($Get(tAfter(tTable)), tBefore(tTable), tTable _ " holds the same rows after the stop")
     }
-    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "after the rollback the kit is loaded again")
+    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "the kit is still loaded")
 }
 
 /// A double for the product's cube build: fails with the lock error on its first call, then succeeds.

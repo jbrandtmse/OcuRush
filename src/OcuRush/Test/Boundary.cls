@@ -1,0 +1,444 @@
+/// The letter test (AD-1): only <class>OcuRush.Product.Gateway</class> and its package may reach into the
+/// product in-process, and each such method names its exception letter (a) to (i) in its description. The
+/// scan reads every OcuRush class's own methods, class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
+/// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), SQL on
+/// SC_Data in embedded SQL or in the text of a %ExecDirect or %Prepare call, a reference to an ^Ens or ^SC.
+/// global, and Python iris.cls calls of such a class. A flagged method in OcuRush.Product needs a letter; a
+/// flagged method anywhere else, test classes included, is a finding. A Product method marked
+/// <b>test support</b> carries only (h) or (i), and no class outside OcuRush.Test calls one. The fixtures that
+/// pin the detector and the rules are in the XData block <b>Fixtures</b>, which the scan does not read.
+Class OcuRush.Test.Boundary Extends %UnitTest.TestCase
+{
+
+/// The class names the product owns, as a regular expression.
+Parameter PRODUCT = "(?:SC\.|Ens|Security\.)";
+
+/// The package whose methods may call the product.
+Parameter PRODUCTPACKAGE = "OcuRush.Product.";
+
+/// The package of the test classes: they get no exemption from the scan.
+Parameter TESTPACKAGE = "OcuRush.Test.";
+
+/// The text in a doc comment that marks a test-support method.
+Parameter MARKER = "<b>test support</b>";
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+XData Fixtures [ MimeType = application/json ]
+{
+    {
+      "flagged": [
+        {"name": "class call of SC", "source": "Set x = ##class(SC.Core.X).Y()"},
+        {"name": "class call of Ens", "source": "Do ##class(Ens.Director).Z()"},
+        {"name": "class call of EnsLib", "source": "Return ''##class(EnsLib.Workflow.RoleDefinition).%ExistsId(name)"},
+        {"name": "class call of Security", "source": "Set sc = ##class(Security.Users).Get(\"a\", .p)"},
+        {"name": "class call with spaces and upper case", "source": "Do ##CLASS( Ens.Director ).Z()"},
+        {"name": "$ClassMethod with a class parameter", "source": "Set sc = $ClassMethod(..#P, \"LoadX\", dir)", "params": {"P": "SC.Core.Util.DataLoader"}},
+        {"name": "$ClassMethod with a literal", "source": "Set sc = $ClassMethod(\"SC.Core.X\", \"Y\")"},
+        {"name": "$Method with a class parameter", "source": "Set sc = $Method(..#P, \"Y\")", "params": {"P": "Ens.Director"}},
+        {"name": "embedded SQL on SC_Data", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Carrier)"},
+        {"name": "embedded SQL on several lines", "source": "&sql(SELECT MIN(ID)\n    INTO :id\n    FROM SC_Data.Carrier)"},
+        {"name": "%ExecDirect on SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM SC_Data.X\")"},
+        {"name": "%Prepare on SC_Data", "source": "Set sc = tStmt.%Prepare(\"SELECT ID FROM SC_Data.X\")"},
+        {"name": "an Ens global", "source": "Return $Get(^Ens.Configuration(\"csp\", \"Activity\"))"},
+        {"name": "an SC. global", "source": "Kill ^SC.Core.Data(1)"},
+        {"name": "python iris.cls of Ens", "language": "python", "source": "return iris.cls(\"Ens.Director\").IsProductionRunning()"},
+        {"name": "python iris.cls of SC", "language": "python", "source": "x = iris.cls('SC.Core.X')"},
+        {"name": "a // inside a string does not hide a call", "source": "Set u = \"http://127.0.0.1\" _ ##class(SC.Core.X).Y()"}
+      ],
+      "notCalls": [
+        {"name": "a subscript that names a table", "source": "Set counts(\"SC_Data.Carrier\") = 3"},
+        {"name": "a // comment", "source": "// ##class(SC.Core.X).Y()\nSet x = 1"},
+        {"name": "a /// comment", "source": "/// ##class(SC.Core.X).Y()\nSet x = 1"},
+        {"name": "a ; comment after code", "source": "Set x = 1 ; ##class(Ens.X).Y()"},
+        {"name": "a #; comment", "source": "#; ##class(Ens.X).Y()\nSet x = 1"},
+        {"name": "a block comment", "source": "/* ##class(SC.Core.X).Y()\n   &sql(SELECT 1 FROM SC_Data.X) */ Set x = 1"},
+        {"name": "the system SQL class", "source": "Set rs = ##class(%SQL.Statement).%New()"},
+        {"name": "a class of OcuRush", "source": "Do ##class(OcuRush.Install.Kit).Report()"},
+        {"name": "a variable class", "source": "Set sc = $ClassMethod(class, \"Y\")"},
+        {"name": "a class parameter that is not a product class", "source": "Set sc = $ClassMethod(..#Q, \"Y\")", "params": {"Q": "OcuRush.Foo"}},
+        {"name": "a statement text without SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Store.CallLog\")"},
+        {"name": "python without a product class", "language": "python", "source": "return iris.cls(\"OcuRush.Foo\").Bar()"},
+        {"name": "a user global", "source": "Set ^OcuRush.Config(\"a\") = 1"}
+      ],
+      "rules": [
+        {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
+        {"name": "a Product method with its letter", "class": "OcuRush.Product.Gateway", "method": "Lettered", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 0},
+        {"name": "a Product method that calls nothing needs no letter", "class": "OcuRush.Product.Gateway", "method": "Quiet", "description": "Reads a thing.", "source": "Set x = 1", "findings": 0},
+        {"name": "another class with a call, even with a letter in its description", "class": "OcuRush.Install.Kit", "method": "Stray", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
+        {"name": "a test class with a call", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Carrier)", "findings": 1},
+        {"name": "a test class with an SQL text on SC_Data", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"DELETE FROM SC_Data.Carrier\")", "findings": 1},
+        {"name": "test support with (h)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (h), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 0},
+        {"name": "test support with (i)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (i), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 0},
+        {"name": "test support with (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
+        {"name": "test support with (h) and (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exceptions (h) and (c), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 1},
+        {"name": "test support with no letter", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "<b>test support</b>: reads.", "source": "Set x = 1", "findings": 1}
+      ],
+      "callers": [
+        {"name": "a non-test class calls a test-support method", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Product.Gateway).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a class calls it from inside its own class", "class": "OcuRush.Product.Gateway", "method": "Other", "source": "Set x = ..HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a call by a name in a string", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = $ClassMethod(class, \"HostJobs\", \"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a method with another name", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Install.ProductionItems).List()", "names": ["ProductionItems"], "findings": 0},
+        {"name": "a comment that names it", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "// ..HostJobs(\"a\")\nSet x = 1", "names": ["HostJobs"], "findings": 0}
+      ]
+    }
+}
+
+/// The fixture group <var>group</var> of the XData block <b>Fixtures</b>, as a dynamic array.
+ClassMethod Fixtures(group As %String) As %DynamicArray
+{
+    Set tXData = ##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Fixtures")
+    Return {}.%FromJSON(tXData.Data).%Get(group)
+}
+
+/// The parameter map of a fixture (its <b>params</b> object) as the local array <var>params</var>.
+ClassMethod FixtureParams(fixture As %DynamicObject, Output params)
+{
+    Kill params
+    If 'fixture.%IsDefined("params") Return
+    Set tIter = fixture.params.%GetIterator()
+    While tIter.%GetNext(.tName, .tValue) {
+        Set params(tName) = tValue
+    }
+}
+
+/// <var>text</var> without its comments: <b>//</b>, <b>;</b> and <b>#;</b> to the end of the line, and
+/// <b>/* */</b>. A comment sign inside a double-quoted string is text.
+ClassMethod StripComments(text As %String) As %String
+{
+    Set tOut = "", tLen = $Length(text), i = 1, tInString = 0
+    While i <= tLen {
+        Set c = $Extract(text, i), tTwo = $Extract(text, i, i + 1)
+        If tInString {
+            Set tOut = tOut _ c
+            If c = """" {
+                If $Extract(text, i + 1) = """" {
+                    Set tOut = tOut _ """", i = i + 1
+                } Else {
+                    Set tInString = 0
+                }
+            }
+            Set i = i + 1
+            Continue
+        }
+        If c = """" {
+            Set tInString = 1, tOut = tOut _ c, i = i + 1
+            Continue
+        }
+        If tTwo = "/*" {
+            Set j = $Find(text, "*/", i + 2)
+            Set i = $Select(j = 0: tLen + 1, 1: j)
+            Continue
+        }
+        If (tTwo = "//") || (tTwo = "#;") || (c = ";") {
+            Set j = $Find(text, $Char(10), i)
+            Set i = $Select(j = 0: tLen + 1, 1: j - 1)
+            Continue
+        }
+        Set tOut = tOut _ c, i = i + 1
+    }
+    Return tOut
+}
+
+/// The text between the parenthesis that opens at position <var>start</var> - 1 of <var>text</var> and its
+/// closing parenthesis (double-quoted strings skipped); the rest of the text when it never closes.
+ClassMethod Balanced(text As %String, start As %Integer) As %String
+{
+    Set tDepth = 1, tInString = 0, i = start, tLen = $Length(text)
+    While i <= tLen {
+        Set c = $Extract(text, i)
+        If c = """" {
+            Set tInString = 'tInString
+        } ElseIf 'tInString {
+            If c = "(" Set tDepth = tDepth + 1
+            If c = ")" {
+                Set tDepth = tDepth - 1
+                If tDepth = 0 Return $Extract(text, start, i - 1)
+            }
+        }
+        Set i = i + 1
+    }
+    Return $Extract(text, start, tLen)
+}
+
+/// What in <var>source</var> reaches into the product, as a dynamic array of plain-words entries (empty
+/// when nothing does). <var>language</var> is the method's language; <var>params</var> maps class
+/// parameter names to their values, for a $ClassMethod that names its class by <b>..#NAME</b>.
+ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef params) As %DynamicArray
+{
+    Set tFlags = []
+    If $ZConvert(language, "L") = "python" {
+        Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\biris\.cls\(\s*[""'](" _ ..#PRODUCT _ "[\w.]*)", source)
+        While tMatcher.Locate() {
+            Do tFlags.%Push("calls " _ tMatcher.Group(1) _ " from Python")
+        }
+        Return tFlags
+    }
+    Set tCode = ..StripComments(source)
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)##class\(\s*(" _ ..#PRODUCT _ "[\w.]*)", tCode)
+    While tMatcher.Locate() {
+        Do tFlags.%Push("calls the class " _ tMatcher.Group(1))
+    }
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\$(?:ZObj)?(?:Class)?Method\(\s*(?:""([^""]*)""|\.\.#(\w+))", tCode)
+    While tMatcher.Locate() {
+        Set tName = tMatcher.Group(1)
+        If tName = "" Set tName = $Get(params(tMatcher.Group(2)))
+        If $Match(tName, "(?i)" _ ..#PRODUCT _ ".*") Do tFlags.%Push("calls the class " _ tName _ " by name")
+    }
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)&sql\(", tCode)
+    While tMatcher.Locate() {
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("embedded SQL on SC_Data")
+    }
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)%(?:ExecDirect|Prepare)\s*\(", tCode)
+    While tMatcher.Locate() {
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL text on SC_Data")
+    }
+    Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\^(Ens[A-Za-z0-9.]*|SC\.[A-Za-z0-9.]+)", tCode)
+    While tMatcher.Locate() {
+        Do tFlags.%Push("reads the global ^" _ tMatcher.Group(1))
+    }
+    Return tFlags
+}
+
+/// The exception letters (a) to (i) that <var>description</var> names, comma separated, each once.
+ClassMethod Letters(description As %String) As %String
+{
+    Set tLetters = ""
+    Set tMatcher = ##class(%Regex.Matcher).%New("\(([a-i])\)", description)
+    While tMatcher.Locate() {
+        If (","_tLetters_",") '[ (","_tMatcher.Group(1)_",") Set tLetters = tLetters _ $Select(tLetters = "": "", 1: ",") _ tMatcher.Group(1)
+    }
+    Return tLetters
+}
+
+/// The findings for one method (a dynamic array of plain-words entries naming class and method): a flagged
+/// method outside <parameter>PRODUCTPACKAGE</parameter>, a flagged Product method whose description names no
+/// letter, and a Product method marked <parameter>MARKER</parameter> whose letters are not only (h) or (i).
+ClassMethod MethodFindings(class As %String, method As %String, description As %String, source As %String, language As %String = "objectscript", ByRef params) As %DynamicArray
+{
+    Set tFindings = [], tName = class _ ":" _ method
+    Set tFlags = ..Flags(source, language, .params)
+    Set tLetters = ..Letters(description)
+    Set tProduct = ($Extract(class, 1, $Length(..#PRODUCTPACKAGE)) = ..#PRODUCTPACKAGE)
+    If tFlags.%Size() {
+        Set tReasons = "", tIter = tFlags.%GetIterator()
+        While tIter.%GetNext(, .tFlag) {
+            Set tReasons = tReasons _ $Select(tReasons = "": "", 1: "; ") _ tFlag
+        }
+        If 'tProduct {
+            Do tFindings.%Push(tName _ " reaches into the product outside " _ ..#PRODUCTPACKAGE _ ": " _ tReasons)
+        } ElseIf tLetters = "" {
+            Do tFindings.%Push(tName _ " reaches into the product (" _ tReasons _ ") and its description names no exception letter (a) to (i)")
+        }
+    }
+    If tProduct, description [ ..#MARKER {
+        Set tWrong = (tLetters = "")
+        For i = 1:1:$Length(tLetters, ",") {
+            If '$ListFind($ListBuild("h", "i"), $Piece(tLetters, ",", i)) Set tWrong = 1
+        }
+        If tWrong Do tFindings.%Push(tName _ " is test support and names the letters '" _ tLetters _ "'; it must name (h) or (i) and no other")
+    }
+    Return tFindings
+}
+
+/// The findings for one method of a class outside the test package: a call of a test-support method named in
+/// <var>names</var> (a dynamic array of method names), as <b>.Name(</b> or the string <b>"Name"</b>.
+ClassMethod CallerFindings(class As %String, method As %String, source As %String, names As %DynamicArray) As %DynamicArray
+{
+    Set tFindings = [], tCode = ..StripComments(source)
+    Set tIter = names.%GetIterator()
+    While tIter.%GetNext(, .tSupport) {
+        If (tCode [ ("." _ tSupport _ "(")) || (tCode [ ("""" _ tSupport _ """")) {
+            Do tFindings.%Push(class _ ":" _ method _ " calls the test-support method " _ tSupport)
+        }
+    }
+    Return tFindings
+}
+
+/// The compiled class parameters of <var>class</var> as the local array <var>params</var> (name to value).
+ClassMethod ClassParams(class As %String, Output params)
+{
+    Kill params
+    Set tClass = ##class(%Dictionary.CompiledClass).%OpenId(class)
+    If '$IsObject(tClass) Return
+    For i = 1:1:tClass.Parameters.Count() {
+        Set tParam = tClass.Parameters.GetAt(i)
+        Set params(tParam.Name) = tParam.Default
+    }
+}
+
+/// The text of the stream <var>stream</var> (or <var>stream</var> itself when it is a string).
+ClassMethod Text(stream) As %String
+{
+    If '$IsObject(stream) Return stream
+    Do stream.Rewind()
+    Set tText = ""
+    While 'stream.AtEnd {
+        Set tText = tText _ stream.Read(32000)
+    }
+    Return tText
+}
+
+/// The names of every OcuRush class, sorted.
+ClassMethod ClassNames() As %DynamicArray
+{
+    Set tNames = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'OcuRush.' ORDER BY Name")
+    While tRS.%Next() {
+        Do tNames.%Push(tRS.%GetData(1))
+    }
+    Return tNames
+}
+
+/// The findings of the whole tree: <var>scanned</var> returns a dynamic object with <b>classes</b>,
+/// <b>methods</b>, <b>flagged</b> (methods that reach into the product) and <b>testSupport</b> (the names
+/// of the marked methods).
+ClassMethod TreeFindings(Output scanned As %DynamicObject) As %DynamicArray
+{
+    Set tFindings = [], tNames = ..ClassNames(), tSupport = []
+    Set scanned = {"classes": (tNames.%Size()), "methods": 0, "members": 0, "flagged": 0, "testSupport": (tSupport)}
+    Set tIter = tNames.%GetIterator()
+    While tIter.%GetNext(, .tClass) {
+        If $Extract(tClass, 1, $Length(..#PRODUCTPACKAGE)) '= ..#PRODUCTPACKAGE Continue
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            If ..Text(tMethod.Description) [ ..#MARKER Do tSupport.%Push(tMethod.Name)
+        }
+    }
+    Set tIter = tNames.%GetIterator()
+    While tIter.%GetNext(, .tClass) {
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        Do ..ClassParams(tClass, .tParams)
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            Set tSource = ..Text(tMethod.Implementation), tDescription = ..Text(tMethod.Description)
+            Set scanned.methods = scanned.methods + 1
+            If ..Flags(tSource, tMethod.Language, .tParams).%Size() Set scanned.flagged = scanned.flagged + 1
+            Set tOwn = ..MethodFindings(tClass, tMethod.Name, tDescription, tSource, tMethod.Language, .tParams)
+            Do ..Append(tFindings, tOwn)
+            If $Extract(tClass, 1, $Length(..#TESTPACKAGE)) '= ..#TESTPACKAGE {
+                Do ..Append(tFindings, ..CallerFindings(tClass, tMethod.Name, tSource, tSupport))
+            }
+        }
+        Set tOther = ..OtherMembers(tDef).%GetIterator()
+        While tOther.%GetNext(, .tMember) {
+            Set scanned.members = scanned.members + 1
+            Do ..Append(tFindings, ..MethodFindings(tClass, tMember.name, "", tMember.source, "objectscript", .tParams))
+        }
+    }
+    Return tFindings
+}
+
+/// The code of the class members other than methods that run SQL or code: each class query (its SQL as an
+/// embedded statement), each trigger and each property's SQL compute code, as a dynamic array of objects with
+/// <b>name</b> and <b>source</b>. <var>def</var> is a <class>%Dictionary.ClassDefinition</class>.
+ClassMethod OtherMembers(def As %Dictionary.ClassDefinition) As %DynamicArray
+{
+    Set tMembers = []
+    For i = 1:1:def.Queries.Count() {
+        Set tQuery = def.Queries.GetAt(i)
+        Do tMembers.%Push({"name": (tQuery.Name), "source": ("&sql(" _ ..Text(tQuery.SqlQuery) _ ")")})
+    }
+    For i = 1:1:def.Triggers.Count() {
+        Set tTrigger = def.Triggers.GetAt(i)
+        Do tMembers.%Push({"name": (tTrigger.Name), "source": (..Text(tTrigger.Code))})
+    }
+    For i = 1:1:def.Properties.Count() {
+        Set tProperty = def.Properties.GetAt(i)
+        If tProperty.SqlComputeCode '= "" Do tMembers.%Push({"name": (tProperty.Name), "source": (..Text(tProperty.SqlComputeCode))})
+    }
+    Return tMembers
+}
+
+/// Pushes every entry of <var>more</var> onto <var>list</var>.
+ClassMethod Append(list As %DynamicArray, more As %DynamicArray)
+{
+    Set tIter = more.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Do list.%Push(tEntry)
+    }
+}
+
+Method TestDetectorFlagsEveryCallForm()
+{
+    Set tIter = ..Fixtures("flagged").%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Do ..FixtureParams(tFixture, .tParams)
+        Set tFlags = ..Flags(tFixture.source, tFixture.%Get("language", "objectscript"), .tParams)
+        Do $$$AssertTrue(tFlags.%Size() > 0, "flagged: " _ tFixture.name)
+    }
+}
+
+Method TestDetectorIgnoresWhatIsNotACall()
+{
+    Set tIter = ..Fixtures("notCalls").%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Do ..FixtureParams(tFixture, .tParams)
+        Set tFlags = ..Flags(tFixture.source, tFixture.%Get("language", "objectscript"), .tParams)
+        Do $$$AssertEquals(tFlags.%Size(), 0, "not flagged: " _ tFixture.name _ " " _ tFlags.%ToJSON())
+    }
+}
+
+Method TestLetterRules()
+{
+    Set tIter = ..Fixtures("rules").%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Do ..FixtureParams(tFixture, .tParams)
+        Set tFindings = ..MethodFindings(tFixture.class, tFixture.method, tFixture.description, tFixture.source, tFixture.%Get("language", "objectscript"), .tParams)
+        Do $$$AssertEquals(tFindings.%Size(), tFixture.findings, tFixture.name _ ": " _ tFindings.%ToJSON())
+        If tFixture.findings {
+            Do $$$AssertTrue(tFindings.%Get(0) [ (tFixture.class _ ":" _ tFixture.method), "the finding names the class and method: " _ tFixture.name)
+        }
+    }
+}
+
+Method TestTestSupportMethodsAreCalledOnlyByTests()
+{
+    Set tIter = ..Fixtures("callers").%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Set tFindings = ..CallerFindings(tFixture.class, tFixture.method, tFixture.source, tFixture.names)
+        Do $$$AssertEquals(tFindings.%Size(), tFixture.findings, tFixture.name _ ": " _ tFindings.%ToJSON())
+    }
+}
+
+Method TestQueriesTriggersAndComputeCodeAreScanned()
+{
+    Set tDef = ##class(%Dictionary.ClassDefinition).%New()
+    Set tDef.Name = "OcuRush.Install.Fixture"
+    Set tQuery = ##class(%Dictionary.QueryDefinition).%New()
+    Set tQuery.Name = "ByCarrier", tQuery.SqlQuery = "SELECT ID FROM SC_Data.Carrier"
+    Do tDef.Queries.Insert(tQuery)
+    Set tTrigger = ##class(%Dictionary.TriggerDefinition).%New()
+    Set tTrigger.Name = "AfterSave", tTrigger.Code = " Do ##class(" _ "Ens.Director).Z()"
+    Do tDef.Triggers.Insert(tTrigger)
+    Set tProperty = ##class(%Dictionary.PropertyDefinition).%New()
+    Set tProperty.Name = "Computed", tProperty.SqlComputeCode = "Set {Computed} = $Get(^" _ "Ens.Configuration)"
+    Do tDef.Properties.Insert(tProperty)
+    Set tQuiet = ##class(%Dictionary.PropertyDefinition).%New()
+    Set tQuiet.Name = "Plain"
+    Do tDef.Properties.Insert(tQuiet)
+    Set tMembers = ..OtherMembers(tDef)
+    Do $$$AssertEquals(tMembers.%Size(), 3, "the query, the trigger and the compute code are members to scan: " _ tMembers.%ToJSON())
+    Set tIter = tMembers.%GetIterator()
+    While tIter.%GetNext(, .tMember) {
+        Set tFindings = ..MethodFindings(tDef.Name, tMember.name, "", tMember.source)
+        Do $$$AssertEquals(tFindings.%Size(), 1, tMember.name _ " is flagged outside the Product package: " _ tFindings.%ToJSON())
+    }
+}
+
+/// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing
+/// outside the test package calls a test-support method. The counts show the scan saw the tree.
+Method TestRealTreeHasNoFindings()
+{
+    Set tFindings = ..TreeFindings(.tScanned)
+    Do $$$AssertTrue(tScanned.classes > 10, "the scan saw the OcuRush classes: " _ tScanned.classes)
+    Do $$$AssertTrue(tScanned.flagged > 10, "the scan found the gateway's product calls: " _ tScanned.flagged)
+    Do $$$AssertTrue(tScanned.testSupport.%Size() > 10, "the scan found the test-support methods: " _ tScanned.testSupport.%Size())
+    Do $$$AssertEquals(tFindings.%Size(), 0, "findings: " _ tFindings.%ToJSON())
+}
+
+}

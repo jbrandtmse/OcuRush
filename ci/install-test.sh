@@ -5,9 +5,11 @@
 # The pinned base image is pulled first, so the clock starts after the pull (AD-17).
 # Prints elapsed=<seconds>, whether the install step ran, the 17 row counts, the size each
 # product cube over a kit table had after its latest build, the stored root and profile, and the result
-# of running the installer a second time, the three product-object step lines (IRIS BI, the
-# production items, the web applications), the HTTP answers of /ocurush and /ocurush/api read from the
-# host with no credentials, UnknownUser as the image shipped it and the workflow role; then runs the README's removal command and checks
+# of running the installer a second time, the service-user step line and the three product-object step lines
+# (IRIS BI, the production items, the web applications), whether the service user's password occurs in the
+# Docker build log or in the second run's output (only 0 or 1 is printed, never the password), the HTTP
+# answers of /ocurush and /ocurush/api read from the host with no credentials, UnknownUser as the image
+# shipped it and the workflow role; then runs the README's removal command and checks
 # that the built image is gone. Fails on any miss, on a missing README marker, or when the
 # install takes longer than its limit: the install is stopped when it passes the limit.
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
@@ -114,6 +116,7 @@ else
   fail "the build log has no 'Install: done' line; the install step did not run"
 fi
 for line in \
+  'Service user: ocurushsvc ready' \
   'BI: IRIS BI enabled for /csp/sc' \
   'Production: added OcuRush Workflow; Queue Issue Analysis Adapter CallInterval 30 -> 1' \
   'Web: /ocurush and /ocurush/api ready (role OcuRushPlayer)'; do
@@ -123,12 +126,34 @@ for line in \
     fail "the build log has no line '$line'"
   fi
 done
-rm -f "$LOG"
-[ "$elapsed" -le "$LIMIT" ] || fail "the install took $elapsed s; the limit is $LIMIT s"
 
 session() {
   docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U SC
 }
+
+# Whether the service user's password occurs in a text the install printed: the text is copied into the
+# container and searched there; prints 0 or 1, never the password.
+holds_password() {
+  local file=$1 text=$2 out
+  printf '%s\n' "$text" | docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris sh -c "cat > $file" || return 1
+  out=$(printf '%s\n' "Write \"holds=\",##class(OcuRush.Test.ServiceUser).LogHoldsPassword(\"$file\"),!" 'Halt' | session 2>&1 | sed -n 's/^holds=//p' | tr -d '\r')
+  case $out in
+    0 | 1) printf '%s\n' "$out" ;;
+    *) return 1 ;;
+  esac
+}
+
+holds=$(holds_password /tmp/ocurush-build.log "$(cat "$LOG")") || {
+  rm -f "$LOG"
+  fail "cannot check the build log for the service user's password"
+}
+if [ "$holds" != 0 ]; then
+  rm -f "$LOG"
+  fail "the Docker build log holds the service user's password"
+fi
+echo "build log holds the service user's password: 0"
+rm -f "$LOG"
+[ "$elapsed" -le "$LIMIT" ] || fail "the install took $elapsed s; the limit is $LIMIT s"
 
 # <file> <table> <rows> from the manifest, one line per kit file.
 expected=$(grep -E '^    \{"file"' "$REPO/src/OcuRush/Install/KitManifest.cls" \
@@ -247,10 +272,14 @@ second=$(printf '%s\n' \
   'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
   'Write "second-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
   'Halt' | session 2>&1)
-printf '%s\n' "$second" | grep -E '^(Kit|Install|BI|Production|Web):'
+printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Production|Web):'
 printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did not succeed: $(printf '%s\n' "$second" | grep '^second-run=')"
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
+printf '%s\n' "$second" | grep -q '^Service user: ocurushsvc ready' || fail "the second run did not report 'Service user: ocurushsvc ready'"
+holds=$(holds_password /tmp/ocurush-second.log "$second") || fail "cannot check the second run's output for the service user's password"
+[ "$holds" = 0 ] || fail "the second run's output holds the service user's password"
+echo "second run output holds the service user's password: 0"
 for step in BI Production Web; do
   printf '%s\n' "$second" | grep -q "^$step: unchanged" || fail "the second run did not report '$step: unchanged'"
 done

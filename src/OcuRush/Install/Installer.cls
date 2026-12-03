@@ -10,7 +10,7 @@ Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run. Each is a class method taking (root, profile) and
 /// returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepEnableBI,StepFetchKit,StepLoadKit,StepProduction,StepWebApps";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepProduction,StepWebApps";
 
 /// Source folders, under <b>root</b>/src/OcuRush/, that the package compile leaves out.
 Parameter LATE = "BI/Late";
@@ -120,6 +120,18 @@ ClassMethod StepConfig(root As %String, profile As %String) As %Status
     Return $$$OK
 }
 
+/// Makes the service user the gateway signs in as, with a new password stored only as its credential
+/// (<method>OcuRush.Product.Gateway.EnsureServiceUser</method>); prints its name and roles, never the
+/// password. Each run rotates the password.
+ClassMethod StepServiceUser(root As %String, profile As %String) As %Status
+{
+    Set tUser = ##class(OcuRush.Product.Gateway).#SERVICEUSER
+    Set tSC = ##class(OcuRush.Product.Gateway).EnsureServiceUser()
+    If $$$ISERR(tSC) Return ..StepError("StepServiceUser", "the service user " _ tUser, tSC)
+    Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.Gateway).#SERVICEROLES, ")", !
+    Return $$$OK
+}
+
 /// Turns on IRIS BI for the product's /csp/sc web application; prints <b>unchanged</b> when it was on.
 ClassMethod StepEnableBI(root As %String, profile As %String) As %Status
 {
@@ -185,7 +197,15 @@ ClassMethod StepFetchKit(root As %String, profile As %String) As %Status
 ClassMethod StepLoadKit(root As %String, profile As %String) As %Status
 {
     Set tState = ##class(OcuRush.Install.Kit).State(.tDetail)
-    If tState = "loaded" {
+    Return ..LoadKitFrom(tState, tDetail)
+}
+
+/// What <method>StepLoadKit</method> does for the kit state <var>state</var> (<b>loaded</b>,
+/// <b>partial</b>, <b>empty</b> or anything else for an unreadable one) with <var>detail</var> as
+/// <method>OcuRush.Install.Kit.State</method> returns it. The <b>partial</b> state loads and deletes nothing.
+ClassMethod LoadKitFrom(state As %String, detail As %String) As %Status
+{
+    If state = "loaded" {
         If ##class(OcuRush.Engine.Config).ProductCubesBuilt() {
             Write "Kit: already loaded; nothing to do", !
             Return $$$OK
@@ -193,11 +213,11 @@ ClassMethod StepLoadKit(root As %String, profile As %String) As %Status
         Write "Kit: already loaded; the product cubes are not built yet", !
         Return ..BuildProductCubes()
     }
-    If tState = "partial" {
-        Return $$$ERROR($$$GeneralError, "The kit tables are partly loaded (" _ tDetail _ "); the installer deletes no product data, so it stops here. Remove the instance and install again.")
+    If state = "partial" {
+        Return $$$ERROR($$$GeneralError, "The kit tables are partly loaded (" _ detail _ "); the installer deletes no product data, so it stops here. Remove the instance and install again.")
     }
-    If tState '= "empty" {
-        Return $$$ERROR($$$GeneralError, "Cannot read the kit tables: " _ tDetail)
+    If state '= "empty" {
+        Return $$$ERROR($$$GeneralError, "Cannot read the kit tables: " _ detail)
     }
     Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
     Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
