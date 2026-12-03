@@ -25,3 +25,5 @@
 2026-12-03T08:46:48Z	Epic 1	unattended_started	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 range=1-9 ci=none visibility=PRIVATE notify=push lock_token=1796287605-19960
 2026-12-03T08:47:25Z	Epic 1	epic_context_compiled	sha=a3edd3b reason=initial model=claude-opus-5-5
 2026-12-03T08:47:25Z	Story 1.1	stage_spawned	stage=plan spawn_at=2026-12-03T08:47:25Z model=opus effort=high agent_name=1-1-throwaway-stacks-and-the-one-command-form-plan-1 cycle_iteration=1
+2026-12-03T08:53:40Z	Story 1.1	story_created	spawn_at=2026-12-03T08:47:25Z model=opus path=_bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md build_status=ready-for-dev epic_context=reused spec_words=2697 warnings=oversized
+2026-12-03T08:53:40Z	Story 1.1	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-12,AD-13,AD-15,AD-17,AD-18 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false model=claude-opus-5-5
