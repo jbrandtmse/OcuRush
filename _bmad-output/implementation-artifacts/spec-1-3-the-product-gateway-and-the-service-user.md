@@ -2,7 +2,7 @@
 title: 'Story 1.3: The product gateway and the service user'
 type: 'feature'
 created: '2026-12-03'
-status: 'blocked'
+status: 'draft'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -97,6 +97,7 @@ deferred: []
 ## Spec Change Log
 
 - 2026-12-03: plan halted on three spine questions; Q2 and Q3 ruled unattended, Q1 stopped for the owner (U-2).
+- 2026-12-03: owner answered U-2 (letter (i) widened, with the credential condition), kept U-3, and ruled test-support methods under (h)/(i) (U-7). Spine amended; status reset to draft for a re-plan.
 
 ## Review Triage Log
 
@@ -126,6 +127,12 @@ deferred: []
 **Consumed-by:** 1.4 (custom objects through `POST /api/SC/scmodel/v1/...` via `Rest`. Possibly at build time: whether the web server answers during `docker build` is not measured, (inference) 1.4 must check it. `OcuRushPlayer` needs read access to the credential (`%Ens_Credentials`, not measured) for API-driven calls). Epic 2: 2.2 (`ActivateSeason`), 2.3 (reset clears `CallLog`; run number into `context`), 2.4 (KPI issues), 2.6 (`completeissueworkflow`). Epic 3: KPIs. Epic 7: "what is real here" reads `CallLog` (AD-8).
 **Consumes:** 1.2's `Gateway`, `Installer.STEPS`, `ScratchCase`, `ci/unit-test.sh`, `ci/install-test.sh`, `ci/stack.sh`.
 **Extend, don't copy (Rule 2):** `Rest` goes in the existing `OcuRush.Product.Gateway`, and its device silence reuses `CaptureStart`/`CaptureStop` if `%Net.HttpRequest` prints anything. `GatewayDouble` follows `KitDouble`. `CallCaptured` moves to the shared base rather than being copied. The install-test check extends `ci/install-test.sh`'s `session()`.
+
+**Owner decisions (2026-12-03, inbox U-2, U-3, U-7; written into the spine — AD-1, AD-13, Design Paradigm):**
+- U-2 (Q1): AD-1 letter (i) now reads "security setup at install (`Security.*` in `%SYS`) and the service user's interoperability credential (`Ens.Config.Credentials`), stored at install and read by the gateway to sign in". Use letter (i) for the credential read; no new letter (j). **Owner's condition (AD-13):** `OcuRushPlayer` never holds `%Ens_Credentials` or any other credential-store access. If the gateway must read the credential while serving a player request (the unauthenticated `/ocurush/api` application, role `OcuRushPlayer`), it gains that access for that one read only: either a privileged routine application with `$SYSTEM.Security.AddRoles`, or the call goes through a production business operation using its Credentials setting. The build measures which works (on a throwaway stack, under the real `OcuRushPlayer` application) and records the measurement. If neither works, escalate with `## Clarification Needed` (owner-only: the owner decides before `OcuRushPlayer` is widened) — never widen the role.
+- U-7 (Q3 / DW-26): letters (h) and (i) also cover gateway methods whose only use is to set up or check a test, called only from `OcuRush.Test.*` classes. Each such method names its letter as any other; the letter test checks that no non-test class calls it. Tests get no package exemption (the lead's Q3 ruling stands). Other test-time product reads or writes (for example 1.2's carrier-row partial state, which is (e)-shaped) go through a lettered gateway method or a test double.
+- U-3 (Q2): kept. The Design Paradigm now has `Product -->|call log only| Store`; the gateway writes only `OcuRush.Store.CallLog`.
+- Since this spec was written, Stories 1.4, 1.5 and 1.7 landed (custom objects, the health page, the amd64 workflow, cube lock checks, the `OcuRushPlayer` role with `%DB_SC:R`, and lettered test-support gateway methods such as `Drift*` and `HostJobs`). Re-plan against the current tree: extend what exists, and re-letter any test-support method under the wording above.
 
 **Unattended rulings (lead, 2026-12-03, after the plan's intent-gap halt):**
 - Q3 / DW-26 (decide, U7 step 1 comply): no exemption for test classes. `OcuRush.Test.*` reaches the product, `Ens*` and `Security.*` only through gateway methods that carry an AD-1 letter; the letter test covers every package. Story 1.2's `TestPartialStateInsideATransaction` is rewritten to make its partial state through lettered gateway methods or a test double, never by SQL on `SC_Data` from the test class. Rejected: an AD-1 exemption for `OcuRush.Test.*` (an AD amendment, not needed to meet the AC).
