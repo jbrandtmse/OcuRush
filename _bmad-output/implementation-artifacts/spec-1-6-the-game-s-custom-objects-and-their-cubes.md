@@ -1,0 +1,200 @@
+---
+title: "Story 1.6: The game's custom objects and their cubes"
+type: 'feature'
+created: '2026-12-03'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
+warnings: [oversized]
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** Later stories write game events, ledger lines and humidity readings that the product's own KPIs must read, but the instance has no place for them. The three custom objects `RushEvent`, `RushLedger` and `HumidityReading` do not exist, and neither do the cubes over them. Custom objects can never be deleted and their attributes can never be changed, so their shapes must be right at the first install (DW-4, DW-5).
+
+**Approach:** Keep one list of the three objects and their attributes, plus the three cubes over them. Add two installer steps after the kit load, at AD-15's position. The first creates each missing object through the documented data model API (`/api/SC/scmodel/v1`) via `Gateway.Rest` as `ocurushsvc`. The second loads and compiles the cube classes in `src/OcuRush/BI/Late/` and builds those cubes (AD-1 letter (d)). A second run finds every object as listed and sends no change. The record shapes are under Design Notes and are for the lead's ruling.
+
+## Boundaries & Constraints
+
+**Always:**
+- Objects, attributes and cubes come from one list, `OcuRush.Install.CustomObjects` (an XData JSON block, as in `OcuRush.Install.ProductionItems`). The shapes are those under Design Notes "Record shapes", as the lead rules them. Every attribute names its `dataType`, `required` (0 or 1) and, for String, `maxLength`. The product refuses an attribute without `required`.
+- Product calls for objects go only through `Gateway.Rest` (documented REST, signed in as `ocurushsvc`): `GET /api/SC/scmodel/v1/objects`, `GET .../objects/<Name>`, `POST .../objects` and `POST .../attributes/<Name>`. Nothing in-process creates or changes an object.
+- Plan first, then write. The gateway reads every listed object and compares it with the list. If any object differs in a way it cannot fix, it stops before sending any POST. Cannot fix means: a listed attribute with another `dataType`, `maxLength` or `required`, or a custom attribute that the list does not have. It ignores the product's own attributes (`uid`, `recordCreatedTime`, `lastUpdatedTime`), descriptions and Numeric `scale`. It compares `required` (the reply gives true/false) and `maxLength` (the reply gives a number or a string) after normalizing them. An absent object is created. A listed attribute missing from an existing object is added (the documented call is additive only).
+- Step order in `Installer.STEPS`: `...,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps` (AD-15). The cube classes compile only in `StepLateCubes`, never in the package's normal compile, and only after `StepCustomObjects` has succeeded.
+- `StepLateCubes` loads and compiles every class under `src/OcuRush/BI/Late/`. Then it builds each listed cube through a new lettered gateway method (AD-1 (d)), which retries a build that loses its lock (the product-defect convention). It checks each cube's latest build row through `Gateway.LatestCubeBuild`, so the install never prints success over an unbuilt cube.
+- Cube names start `OcuRush`, are at most 32 characters (the product's KPI spec keeps 32), and each cube has a default listing `Records` with the field `uid`.
+- Output lines: `Objects: created RushEvent, RushLedger, HumidityReading`. On a rerun, `Objects: unchanged (RushEvent, RushLedger, HumidityReading)`. When an attribute is added, `Objects: added <Object>.<attribute>[, ...]`. Every run prints `Cubes: compiled 3 classes; built OcuRushEventCube <n>, OcuRushLedgerCube <n>, OcuRushHumidityCube <n> facts`. Errors are plain words that name the step, the object and, where it applies, the attribute (`StepError`).
+- Tests that write records use uids starting `OCRTEST-1-6-` (never `OCR-`). They delete them through the documented data API and rebuild the cubes after the test.
+
+**Never:**
+- Never create, or POST anything to `scmodel`, on the dev slot `ocurush-slot-a` or any instance other than a throwaway `ocr-1-6-*` stack. A custom object can never be removed again. On the slot, only reads and loads or compiles of classes that need no custom object are allowed.
+- The installer never deletes a custom object or record, and never changes or removes an attribute. Its only change to an existing object is to add a listed attribute that is missing. No Boolean or DateTime attribute (tracker issue 10; DateTime refuses ISO 8601 with `Z`, measured). No index or validation rule (the API has none).
+- No KPI definition, issue, production item, Store class or engine code in this story (Epics 2 and 3). No spine edit by the stage: the lead writes the ruled shapes (Rule 20). No change to the product's classes or to `irislib/`.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Fresh install | Fresh image build; no OcuRush object | The three objects are created via `POST /objects` as `ocurushsvc` (call log rows) with exactly the listed attributes. The three cube classes compile and each cube builds with 0 facts. The build log has the `Objects: created ...` and `Cubes: ...` lines; the install ends `Install: done` | none |
+| Second run (create-only) | `Installer.Run` again on the same instance | `Objects: unchanged (...)`. Every call the objects step sends is a GET (call log). The cubes are rebuilt with unchanged fact counts | none |
+| Listed attribute missing on the instance | An object exists without one listed attribute (test: a scratch object on the unit stack, see Tasks) | `POST /attributes/<Name>` adds it; `Objects: added <Object>.<attribute>`; the next run reports unchanged | none |
+| Object differs from the list | An attribute has another dataType, maxLength or required, or there is an extra custom attribute | Nothing is POSTed; the install stops | `StepCustomObjects stopped on the custom object <Name>: attribute <a> is <actual> on the instance but <wanted> in the list; custom objects cannot be changed, so the install stops. Remove the instance and install again.` |
+| Product does not answer | `Rest` fails (no answer, 401, 5xx) | The install stops before `StepLateCubes`; no cube class compiles | the gateway's message, once, inside `StepError` |
+| Cube lock lost | Another process holds a cube's build lock | The build is retried (5 attempts, 2 s apart) and then succeeds | All attempts locked: `StepLateCubes stopped on the cube <Name>: The cube build ... was locked on all 5 attempts ...` |
+| Record reaches its cube (Integration, DW-5) | The test writes one `OCRTEST-1-6-*` row to each object via `POST /api/SC/scdata/v1/<path>` (`rushevents`, `rushledgers`, `humidityreadings`) | After `BuildOwnCubes`, each cube's latest build size is its earlier size + 1. After `DELETE` and a rebuild, it is back | test fails naming the object |
+| Humidity day record (DW-4) | The list's `HumidityReading` | One row per run and game day; its `uid` `OCR-<run>-D<day>-humidity-1` is the event uid, so it is the issue's record uid and the `sceneId` (AD-16); `TestListIsValid` pins the attributes | none |
+| Invalid list | A name or type outside the product's rules, a String without maxLength, a duplicate or reserved attribute, a cube name over 32 characters | `TestListIsValid` red before anything reaches the create-only call | none |
+
+</intent-contract>
+
+## Code Map
+
+- `src/OcuRush/Install/Installer.cls` -- `STEPS` (line 13): insert `StepCustomObjects,StepLateCubes` after `StepLoadKit`. `LATE` = "BI/Late". `ClassFiles`/`Walk` (lines 63-89) skip `LATE`. Extend them with a `late` flag (default 0): with 1, list only the files under `BI/Late/`, relative to `src/OcuRush/`. `LoadClasses(root)` (92-114) loads with `k-d` and compiles with `ck-d`. Give it the same `late` flag, which changes only its file list and its `Install:` line. `StepEnableBI`/`StepProduction` (136-157) show the step shape: one gateway call, one line, `StepError`.
+- `src/OcuRush/Install/ProductionItems.cls` -- the list pattern: `List()` reads its XData `Items` as JSON.
+- `src/OcuRush/Product/Gateway.cls` -- `Rest` (798) returns parsed JSON or an error status whose text holds `HTTP <n>` and the product's message once. `RetryOnLock(class, method, maxAttempts, pauseSeconds, .attempts)` (210) retries on error 20005; it takes no method arguments today. `RebuildAllCubes` (143) reads the build rows after a task. `LatestCubeBuild(cube)` (190) returns `{found,id,size,ok,codes,message}`. `CaptureStart`/`CaptureStop` (1118) discard device output. `EnsureProductionItems` (242) is the model for a plan-then-change method that returns plain `changes`.
+- `src/OcuRush/Test/ScratchCase.cls` -- `MarkCallLog`, `CallLogRowsSince`, `CallText`, and cleanup in `OnAfterOneTest`.
+- `src/OcuRush/Test/SynchDouble.cls` -- `Start(cube, releaseAfterOneFailure, seconds)` holds `^DeepSee.Build(<KEY>,"SYNC")` for any cube name; `Stop(cube)`. Reuse it for the lock test on an own cube.
+- `src/OcuRush/Test/Production.cls` -- the shape of an installed-instance test: `OnBeforeAllTests` stops with a plain message when the install is missing; `TestStepReportsUnchanged` uses `CallText`.
+- `src/OcuRush/Test/Installer.cls` -- `Touch` and the `ClassFiles` tests (`TestClassFilesLeavesOutLateAndInstaller`).
+- `src/OcuRush/Test/Boundary.cls` -- the letter test scans every OcuRush class's methods. It flags `SC.*`/`Ens*`/`Security.*` calls and SQL on `SC_Data`. It does not flag `%DeepSee` or a cube's XData, but AD-1 still wants letter (d) on the cube-build methods. Tests must not run SQL on `SC_Data`: use REST or `LatestCubeBuild`.
+- `ci/install-test.sh` -- build-log line checks at about 116-128. Second run at about 270-287: the regex `^(Kit|Install|Service user|BI|Production|Web):` and the `for step in BI Production Web` unchanged loop. The kit cube-built check is at about 175-191 (reads `%DeepSee_CubeManager.CubeEvent` through `session`).
+- `ci/unit-test.sh` counts `^Method Test` lines, so new test classes need no change there. `tests/ci/repo.test.sh` `SEED_DIRS` (line 158) has `src/OcuRush/BI/Late`, which must hold a tracked file.
+- `docs/handoff/platform-facts.md` -- the measured-facts record (1.3 added its measurements there).
+- Reference, read only and cited by name: `irislib/scmodelAPI/spec.cls` (stub) defines `CreateCustomObject` (POST `/objects`, body `ObjectDefinition`: `objectName`, `description`, `attributes`), `AddAttribute` (POST `/attributes/{objectName}`) and `PropertyDefinition` (`name`, `dataType` one of String, Integer, Boolean, Numeric, DateTime, Date; `maxLength`; `required`; `description`). `SC.Core.API.Data.CustomObjectApiImpl` (stub): parameters OBJECTREGEX and PROPERTYREGEX (object names: an upper-case letter then letters and digits; attribute names: a lower-case letter then letters and digits; 2 to 32 characters). `SC.Core.Data.CustomObjectBase`: `uid` with a unique index. `SC.Core.Analytics.KPI.DeepseeKpiSpec`: `cube` keeps 32 characters; `valueType` is `raw` or `percentage`, required. `SC.Core.Util.KpiIssueUtil.updateIssuesForKpi` raises one issue per uid in the KPI listing and closes issues whose uid drops out.
+- Measured while planning (2026-12-03). An image build on the pinned base (`ocr-1-6-buildprobe`, removed) ran `iris start` in a `RUN` step, and the web server answered `/api/SC/scmodel/v1/objects` with 401 in 7-17 ms, so `Rest` is reachable during `docker build` (1.3 left this unmeasured). The throwaway stack `ocr-1-6-probe` (built from this tree, then removed) gave the rest of the record. A create as `ocurushsvc` took 1.27 s and answered `{"status":"Success",...,"Custom Objects:":[{"className":"SC.Data.<Name>","objName":"<Name>","APIPath":"<name lower-case>s"}]}`. A second create answered 400 "Failed to create object <Name> as the object already exists". `GET /objects/<Name>` returns `attributes` sorted by name with `required` true/false and the product's own `uid` (maxLength "50"), `recordCreatedTime` and `lastUpdatedTime`; an absent object gives 404 "Object [<Name>] not found." The class is `SC.Data.<Name>` (superclass `SC.Core.Data.CustomObjectBase`, table `SC_Data.<Name>`, `DSTIME` empty). String `maxLength` 32000 held a 29,008-character JSON value, and maxLength 3641144 was accepted. Numeric has scale 2 (1.234 became 1.23). Date takes `YYYY-MM-DD` over the data API, and in SQL in ODBC mode. DateTime refused `2026-12-15T09:00:00Z`. The uid is unique (a duplicate gave SQLCODE -119) and limited to 50 characters. Every planned attribute name was accepted, and an object name with `_` was refused. `POST /attributes/<Name>` added an attribute in 0.12 s with the rows kept; a second identical add gave 400 "already exists". Data API `POST`, `GET` and `DELETE /api/SC/scdata/v1/<path>[/<uid>]` worked, and the reply has the record with ISO times. A cube class over the object compiled once the object existed, `%DeepSee.Utils.%BuildCube` built it in 0.03-0.12 s and wrote a `build` event row with its size, and `%SynchronizeCube` was refused ("does not support %SynchronizeCube"). An issue-raising KPI whose condition picked one day raised 3 issues for that day's 3 rows, with `impactedObjectId` equal to each row's uid.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `src/OcuRush/Install/ListData.cls` -- new, abstract: `ClassMethod List() As %DynamicAbstractObject` reads the XData `Items` of the class it is called on (`$CLASSNAME()`), with the existing error when it is missing. `ProductionItems` extends it and drops its own `List` body. -- extend, don't copy (Rule 2).
+- `src/OcuRush/Install/CustomObjects.cls` -- new, extends `ListData`. Its XData `Items` is `{"objects":[...],"cubes":["OcuRushEventCube","OcuRushLedgerCube","OcuRushHumidityCube"]}` with the three shapes from Design Notes, each attribute with `name`, `dataType`, `required`, `description` and, for String, `maxLength`. The class doc says the list is append-only: an attribute is never removed or changed, only added.
+- `src/OcuRush/Product/Gateway.cls` -- add the following.
+  - `CustomObjectPlan(wanted As %DynamicObject, actual) As %DynamicObject`: makes no product call. `actual` is the `GET /objects/<Name>` reply, or "" when absent. Returns `{"action":"create"|"add"|"unchanged"|"mismatch","add":[attribute objects],"problems":[plain words]}` under the comparison rules in Always.
+  - `EnsureCustomObjects(objects As %DynamicArray, Output changes As %DynamicArray) As %Status`: documented REST only, so no letter. It plans every object first, then returns one error naming every mismatch and sends no POST, or creates and adds. `changes` holds `created <Name>` and `added <Name>.<attr>`, empty when nothing changed. After each POST it re-reads the object and fails if the object still differs from the list.
+  - `BuildOwnCubes(cubes As %DynamicArray, maxAttempts=5, pauseSeconds=2, Output attempts, Output facts) As %Status`, letter (d): builds each cube through `RetryOnLock`; `facts(cube)` is its latest build's size.
+  - Instance `BuildOwnCube(cube As %String) As %Status`, letter (d): `%DeepSee.Utils.%BuildCube(cube,0,0)` with output captured, then that cube's latest build row: a lock failure comes back as its 20005 status, and a missing or not-OK row is an error.
+  - `RetryOnLock` gains a trailing `args...` passed to `$Method(tObj, method, args...)`, so existing calls are unchanged.
+- `src/OcuRush/Install/Installer.cls` -- `STEPS` as in Always. `StepCustomObjects` calls `EnsureCustomObjects(CustomObjects.List().objects)` and prints the `Objects:` line. `StepLateCubes` calls `LoadClasses(root, 1)` and then `BuildOwnCubes(CustomObjects.List().cubes)`, and prints the `Cubes:` line. `ClassFiles`, `Walk` and `LoadClasses` get the `late` flag; with 0 the behavior is unchanged. Doc comments state the order (AD-15).
+- `src/OcuRush/BI/Late/EventCube.cls`, `LedgerCube.cls`, `HumidityCube.cls` -- new `%DeepSee.CubeDefinition` classes `OcuRush.BI.Late.<X>Cube` with `DependsOn = SC.Data.<Object>` and the cubes in Design Notes "Cubes". `git rm src/OcuRush/BI/Late/.gitkeep`.
+- `src/OcuRush/Test/CustomObjects.cls` -- new, extends `ScratchCase`. `OnBeforeAllTests` stops with a plain message when an object is missing. Tests:
+  - `TestListIsValid` (pure): the product's name rules, the dataType set without Boolean/DateTime, maxLength on every String, required 0/1, unique names, no product-owned names, cube names starting `OcuRush` and at most 32 characters.
+  - `TestPlanCases` (pure): absent→create; equal→unchanged; with true/false and "50"/50 normalized; a missing attribute→add; another type, maxLength or required→mismatch naming the attribute; an extra custom attribute→mismatch; the product attributes ignored.
+  - `TestObjectsMatchList`: GET each object; `CustomObjectPlan` says unchanged.
+  - `TestSecondRunChangesNothing`: `MarkCallLog`, then `EnsureCustomObjects`. Changes are empty, and every new call log row is a GET.
+  - `TestStepReportsUnchanged`: `CallText` of `StepCustomObjects` gives `Objects: unchanged (RushEvent, RushLedger, HumidityReading)`.
+  - `TestRecordReachesCube`: the integration row of the matrix, for all three objects; `OnAfterOneTest` deletes the `OCRTEST-1-6-` records (a 404 is fine) and rebuilds.
+  - `TestLockedOwnCubeIsBuiltOnRetry`: `SynchDouble.Start("OcuRushLedgerCube",1,60)`, then `BuildOwnCubes` gives attempts ≥ 2 and an OK latest build; the double is stopped after the test.
+  - `TestAttributeIsAdded`: creates a scratch object `OcrTestAdd<n>` on the unit stack, with `n` = `$Increment(^OcuRush.Test.ScratchObject)`. That stack is throwaway, which allows a permanent object there. It calls `EnsureCustomObjects` with a list that has one more attribute, then checks the `added` change and a rerun reporting unchanged. The class doc says these objects stay on that stack.
+- `src/OcuRush/Test/Installer.cls` -- `TestLateClassFilesListsOnlyLate` (`ClassFiles(root,.list,1)` gives only `BI/Late/*`); `TestStepOrder` (`StepCustomObjects` then `StepLateCubes`, after `StepLoadKit` and before `StepProduction`).
+- `ci/install-test.sh` -- build-log lines: `Objects: created RushEvent, RushLedger, HumidityReading`, and a `Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts` line. An own-cube check: each latest build row of the three cubes exists with size 0. Second run: add `Objects|Cubes` to the printed regex and `Objects` to the unchanged loop. Update the header comment.
+- `docs/handoff/platform-facts.md` -- add a "Custom objects (measured, Story 1.6)" section that restates the planning measurements in plain words, and the `kpiissues` 500 note as unresolved, citing classes by name only.
+
+**Acceptance Criteria:**
+- Given a fresh throwaway stack built from the README command, when the install runs, then `RushEvent`, `RushLedger` and `HumidityReading` exist with exactly the listed attributes. They were created through `POST /api/SC/scmodel/v1/objects` by `Gateway.Rest` as `ocurushsvc` (call log rows with status 200). After that, the cube classes in `src/OcuRush/BI/Late/` were loaded, compiled and built (0 facts each), in AD-15's order.
+- Given an installed instance, when `Installer.Run` runs again, then it reports `Objects: unchanged (...)`, sends only GETs to `scmodel`, and the objects and kit counts are unchanged (create-only).
+- Given an object on the instance that differs from the list, when the objects step runs, then it stops with the plain message naming the object and attribute, and sends no POST.
+- Given a record written to each object through the documented data API, when `BuildOwnCubes` runs, then the object's cube counts it. This is the integration AC: the consumer, the cube classes, reads the custom object's rows, which is what 2.4, 2.6, 3.3 and 3.4 rely on.
+- Given the list, when `TestListIsValid` runs, then every name, type, length, required flag and cube name passes the product's measured rules, and the shapes match the lead-ruled record shapes (DW-4, DW-5).
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+**Governing decisions:**
+- AD-15: one installer; custom objects come after the kit load, then the cube classes in `BI/Late`, then production.
+- AD-1: documented REST first; letter (d) covers building our own cubes.
+- AD-13: `ocurushsvc` holds `SC_SC_API_Datamodel_Admin`, measured enough to create.
+- AD-2: events exist only as `RushEvent` or `HumidityReading` records that a KPI raises.
+- AD-5: uids are `OCR-<run>-D<day>-<kind>-<seq>`, and reset deletes `OCR-` rows.
+- AD-16: `sceneId` is the event uid.
+- AD-14: task 3's readings.
+- AD-19: business dates are game dates; real times are provenance only.
+- AD-12: throwaway stacks only.
+- Conventions: Custom objects, Ids, Dates, Money and units, Product defects (no Boolean attribute; retry and check cube builds), Production items, KPIs and cubes (`OcuRush` prefix), Class names.
+
+**Lead ruling (2026-12-03, unattended, veto window — inbox U-10):** shape (A) above is adopted as written, including additive attributes on a rerun; it is in the spine's Conventions "Custom objects" row. AD-2's and AD-14's "rows" wording is left unchanged (it stays true across days; no AD amendment). Rejected: (B) hourly rows with a peak flag, (C) payload-only objects. The plan's deferred `kpiissues` 500 finding is harvested as DW-41, routed to Story 2.4; do not re-defer it.
+
+**Record shapes (for the lead's ruling: veto window, stored-data format; DW-4, DW-5). Rule 20 has the lead write them into the spine's Custom objects row.**
+Every object has the product's `uid` (at most 50 characters, unique) with AD-5's format. Every object has `run` Integer, `day` Integer and `gameDate` Date, all required. Every other attribute is `required` 0, because a required flag can never be relaxed later; the engine checks values instead. There are no Boolean or DateTime attributes. Real times are String(20) ISO 8601 UTC with `Z` (Conventions, Dates). `payload` is always String(32000) of JSON object text.
+- `RushEvent`, one row per supplier or expiry event (an issue per row is an issue per event): `kind` String(16), required, `supplier` or `expiry` (AD-2's closed list; humidity is `HumidityReading`); `payload` (the event's details, including AD-16's grouped list).
+- `RushLedger`, one row per ledger line: `sceneId` String(50) is the scene whose decision caused the line, including a later consequence; `optionId` String(64); `verb` String(32), the effect verb; `account` String(32), what the line counts toward on the board and in the score (3.4 fixes the vocabulary); `amount` Numeric, signed dollars, two decimals; `units` Integer, signed; `payload` (lots, supplier, item, the scheduled day of a consequence).
+- `HumidityReading`, one row per run and game day, which answers DW-4. The product raises one issue per record in the KPI's listing; measured, 3 rows on one day gave 3 issues. Hourly rows would therefore give one issue per wet hour. With one row per day, the row's uid `OCR-<run>-D<day>-humidity-1` is the event uid, the issue's `impactedObjectId`, and the `sceneId`. The attributes: `peakHumidity` Integer, the day's highest relative humidity in percent; `peakAt` String(20), the forecast hour of the peak; `fetchedAt` String(20), the real fetch time, or the sample's recorded fetch time; `mode` String(16), `live` or `recorded`; `source` String(128), where the forecast came from; `payload` (the hourly series as `[{"at":"…Z","rh":n}]`, the rounded coordinates, a fallback reason). The row is written whether or not the day is wet. 3.3's KPI picks wet days by a condition on the cube's `PeakHumidity` level that `ActivateSeason` writes from the season's threshold (inference for 3.3).
+- Alternatives considered. (B) Hourly rows plus an engine-set peak flag that the KPI filters on. This keeps AD-2's and AD-14's plural "rows" literally, but adds a flag the engine decides and a uid known only after the readings. (C) One `payload` attribute per object, as the spine's fallback for DW-5. That leaves the KPIs, the board and the dashboard nothing to filter or sum, since a cube cannot dimension inside JSON cheaply. The recommendation is the shape above. If the lead rules it, the spine's Custom objects row should name the attributes and "one HumidityReading row per game day". AD-2's and AD-14's "rows" stays true across days; the lead decides whether those words change.
+- New measured fact for the ruling: attributes can be added later (`POST /attributes`, rows kept), but never changed or removed. So the shapes are final in what they hold, not in what may be added. The installer's rerun adds a newly listed attribute (matrix row 3). This is additive data-format behavior, so it is also for the lead's ruling.
+
+**Cubes (our classes; they may change in later stories):**
+- `OcuRushEventCube` over `SC.Data.RushEvent`: dimensions Kind, Run, Day and GameDate (day level); `%COUNT`.
+- `OcuRushLedgerCube` over `SC.Data.RushLedger`: dimensions Account, Verb, Scene, Run, Day and GameDate; measures Amount (SUM) and Units (SUM).
+- `OcuRushHumidityCube` over `SC.Data.HumidityReading`: dimensions Run, Day, GameDate, Mode and PeakHumidity (the value as a level); measure PeakHumidity (MAX).
+- Each cube has `defaultListing="Records"` with `fieldList="uid"`, so the product's KPI listing has the record uid.
+- The objects have no `DSTIME`, so `%SynchronizeCube` is refused. Phase 2 of 2.4 and reset in 2.3 rebuild these cubes through `BuildOwnCubes` (letter (d), 0.03-0.12 s measured).
+
+**Ledger inbox (Rule 17):** DW-4 and DW-5 are addressed by the record shapes, matrix rows "Humidity day record (DW-4)" and "Record reaches its cube (Integration, DW-5)", and AC 5. DW-35 is addressed by the lead, not by implement. After this story commits, the lead pushes the epic head to `ci-check/epic1-amd64` and records the run, following 1.5's "Lead-run CI step" (at most 10 runs; never force-push).
+
+**Integration ACs:** in this story the consumers are the cube classes `OcuRush.BI.Late.*`, which read rows written through the documented data API (`TestRecordReachesCube`), and the Docker build, which runs both steps (`ci/install-test.sh`).
+**Consumes:** 1.3's `Gateway.Rest`, `ocurushsvc` with `SC_SC_API_Datamodel_Admin`, and `CallLog`; 1.2's `Installer`, `LoadClasses`/`ClassFiles` and `ci/install-test.sh`; 1.7's `RetryOnLock`, `LatestCubeBuild` and `SynchDouble`; 1.4's `ProductionItems` list pattern.
+**Consumed-by:**
+- 2.3 (reset deletes `OCR-` rows of all three objects and rebuilds the cubes; the fingerprint reads the ledger cube's fact count).
+- 2.4 (writes `RushEvent` rows; the issue-raising KPIs over `OcuRushEventCube` with `valueType` `raw`; it must settle the deferred `kpiissues` 500 first).
+- 2.6 and 3.1/3.2 (ledger rows).
+- 3.3 (`HumidityReading` day rows; the humidity KPI).
+- 3.4 (board and result KPIs over `OcuRushLedgerCube`).
+- 7.1 (the dashboard over all three cubes).
+- 8.1 (IPM's `Run` runs the same steps).
+
+**Extend, don't copy (Rule 2):**
+- `CustomObjects` and `ProductionItems` share `ListData.List`.
+- `EnsureCustomObjects` follows `EnsureProductionItems`: plan, then change, then report `changes`.
+- `BuildOwnCubes` reuses `RetryOnLock`, extended with `args...`, and `LatestCubeBuild`.
+- The late compile extends `ClassFiles`/`Walk`/`LoadClasses` with a flag.
+- The lock test reuses `SynchDouble`; the step test reuses `CallText`.
+- No copy.
+
+**Decided in-stage:**
+- Cube names `OcuRushEventCube`, `OcuRushLedgerCube` and `OcuRushHumidityCube`, and class names `OcuRush.BI.Late.EventCube` and so on.
+- Building the cubes at install is part of the late step, so a later KPI never meets an unbuilt cube. It rebuilds on every run because the cubes only reflect their source.
+- An extra custom attribute stops the install (safe default) rather than being ignored.
+- The test uid prefix is `OCRTEST-1-6-`, so 2.3's reset never touches test rows.
+
+## Verification
+
+**Commands:**
+- `OCR_STORY_KEY=1-6 bash ci/unit-test.sh` (loop, `timeout: 600000`) -- expected: exit 0; every declared `Test*` ran and passed, including `OcuRush.Test.CustomObjects` and the two new `Installer` tests.
+- `OCR_STORY_KEY=1-6 bash ci/install-test.sh` (loop, `timeout: 600000`) -- expected: exit 0; the `Objects: created ...` and `Cubes: ...` build lines, own-cube builds of size 0, and a second run with `Objects: unchanged (...)`; elapsed within the limit.
+- `bash tests/ci/repo.test.sh` (loop) -- expected: exit 0 (`BI/Late` holds tracked files after `.gitkeep` is removed).
+- `OCR_STORY_KEY=1-6 bash ci/gate.sh shell` (once, `timeout: 600000`), then `OCR_STORY_KEY=1-6 bash ci/gate.sh unit` (once, `timeout: 600000`), then `OCR_STORY_KEY=1-6 bash ci/gate.sh install` (once, `timeout: 600000`) -- each prints `PASS <suite>`.
+- Planned mutations (Rule 19; implement records each as a `mutation:` line):
+  - AC 1: drop `StepLateCubes` from `STEPS`, and the own-cube install check and `TestObjectsMatchList`'s cube check go red. Change `payload`'s maxLength in the list after the install, and `TestObjectsMatchList` goes red.
+  - AC 2: make `EnsureCustomObjects` POST without planning, and `TestSecondRunChangesNothing` goes red (400 already exists).
+  - AC 3: make `CustomObjectPlan` ignore maxLength, and `TestPlanCases` goes red.
+  - AC 4: make `BuildOwnCube` return OK without building, and `TestRecordReachesCube` goes red.
+  - AC 5: add a Boolean attribute to the list, and `TestListIsValid` goes red.
+  - Lock: pass `maxAttempts` 1 inside `BuildOwnCubes`, and `TestLockedOwnCubeIsBuiltOnRetry` goes red.
+  - Late list: make `ClassFiles(...,1)` ignore the flag, and `TestLateClassFilesListsOnlyLate` goes red.
+
+**Shared surfaces:**
+- The installer's `STEPS` and its output lines, which `ci/install-test.sh` checks in the build log and on the second run.
+- The product's custom object list (`GET /objects`; `Test.Gateway` looks only for `BOM`).
+- The IRIS BI cube event log (the `CubeBuild` tests read per cube; new cubes add rows).
+- The unit total that `ci/unit-test.sh` counts.
+- The `Boundary` letter scan, which covers the new gateway methods.
+- `repo.test.sh`'s seed check on `src/OcuRush/BI/Late`.
+- `ProductionItems.List` callers.
+- `docs/handoff/platform-facts.md`.
+
+Every test added or changed passes on a fresh environment, in either order.
+
+**Manual checks:**
+- After the stage, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-1-6-*`. No `scmodel` POST was sent to `ocurush-slot-a`: confirm with `iris_sql_query` on the slot that `SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH 'SC.Data.Rush'` is 0.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none

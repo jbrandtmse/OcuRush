@@ -233,3 +233,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
 - evidence: Install runs at image build (AD-15, Dockerfile RUN); Ens.Config.Credentials keeps the password in ^Ens.SecondaryData.Password in scsecondary, a file in the layer; the intent's Never list says no password in the image layers' files
 - 2026-12-03T18:38:12Z status=escalated owner=burndown by=cr note=owner: read 'files' as authored files (as AD-13's 'never written to a file') or rotate the password at container start
+
+### DW-41: POST /api/SC/scbi/v1/kpiissues via Gateway.Rest as ocurushsvc answers HTTP 500 (no body) for an issue-raising KPI over a custom-object cube; in-process KpiIssueUtil.updateIssuesForKpi raises them
+- source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: measured planning 1.6 on ocr-1-6-probe: KPI defs 200, kpi values 3, kpiissues 500 with and without uid listing; not diagnosed (roles, custom-object KPI defect, other)
+- 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
