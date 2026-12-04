@@ -154,3 +154,5 @@
 2026-12-04T11:06:32Z	Epic 2	ledger_routed_planned	story=2-4d-the-game-s-routes entries=1 excess=0 by=lead
 2026-12-04T11:09:13Z	Story 2.4c	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=fresh_stack_Test.Advance_advances_3_fixture_days_raising_one_issue_each;reverse_order_classes_pass;gate_install_pass_47s model=claude-opus-5-5
 2026-12-04T11:09:13Z	Story 2.4c	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=reverse note=WorldLock,AdvanceRule,Advance,Reset;forward_full_suite_flake_DW-74
+2026-12-04T11:09:16Z	Story 2.4c	committed	sha=5483f2f submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine:conv_concurrency,conv_product_defects;epics.md:2.4d,2.5,2.6_bullets
+2026-12-04T11:09:16Z	Story 2.4c	story_cycle	plan_to_commit_min=138 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
