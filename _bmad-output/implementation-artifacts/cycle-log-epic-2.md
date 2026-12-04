@@ -67,3 +67,5 @@
 2026-12-04T01:49:03Z	Story 2.2	ledger_adjudicated	owned=3 resolved=3 reowned=0 terminal=0 note=DW-7,DW-12,DW-29_resolved;DW-2_residual_re-owned_to_3.1_at_spec_gate model=claude-opus-5-5
 2026-12-04T01:50:45Z	Story 2.2	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack:Season_fixture-3day_active;second_run_already_loaded;elapsed=45s model=claude-opus-5-5
 2026-12-04T01:50:45Z	Story 2.2	fresh_check	env=throwaway-stack-per-order tests=5 result=pass order=forward,reverse note=forward_full_unit_149_of_149_in_cr;reverse_SeasonActivation,Generator,Installer,ContentLoader,Kit
+2026-12-04T01:50:48Z	Story 2.2	committed	sha=2eb7042 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.2_ACs,2.3,2.4,3.1,6.1_bullets(U-17)
+2026-12-04T01:50:48Z	Story 2.2	story_cycle	plan_to_commit_min=109 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
