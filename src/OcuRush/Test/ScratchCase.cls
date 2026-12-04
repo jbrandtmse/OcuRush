@@ -3,7 +3,8 @@
 /// that test. A test that makes <class>OcuRush.Store.CallLog</class> rows calls
 /// <method>MarkCallLog</method> first, and the rows made after the mark are removed after that
 /// test. A test that writes records through the product's documented data API removes them with
-/// <method>DeleteRows</method>. Abstract, so the test manager does not run it.
+/// <method>DeleteRows</method>. <method>WriteFiles</method> writes files under a scratch folder and
+/// <method>Bytes</method> reads one. Abstract, so the test manager does not run it.
 Class OcuRush.Test.ScratchCase Extends %UnitTest.TestCase [ Abstract ]
 {
 
@@ -81,6 +82,32 @@ Method NewDir() As %String
     Do ##class(%File).CreateDirectoryChain(tDir)
     Set i%Dirs(tN) = tDir
     Return tDir
+}
+
+/// Writes each entry of <var>files</var> (a path relative to <var>dir</var> mapped to its content) under
+/// <var>dir</var>: a string as it is, an object or an array as JSON; a <b>null</b> entry writes no file.
+Method WriteFiles(dir As %String, files As %DynamicObject)
+{
+    Set tIter = files.%GetIterator()
+    While tIter.%GetNext(.tRel, .tContent, .tType) {
+        If tType = "null" Continue
+        Set tName = ##class(%File).NormalizeFilename(tRel, dir)
+        Do ##class(%File).CreateDirectoryChain(##class(%File).GetDirectory(tName))
+        Set tStream = ##class(%Stream.FileCharacter).%New()
+        Set tStream.TranslateTable = "UTF8"
+        Do $$$AssertStatusOK(tStream.LinkToFile(tName), "linked " _ tRel)
+        Do tStream.Write($Select(tType = "string": tContent, 1: tContent.%ToJSON()))
+        Do $$$AssertStatusOK(tStream.%Save(), "wrote " _ tRel)
+    }
+}
+
+/// The content of the file <var>path</var> as bytes in a string, or "" when there is no such file.
+ClassMethod Bytes(path As %String) As %String
+{
+    If '##class(%File).Exists(path) Return ""
+    Set tStream = ##class(%Stream.FileBinary).%New()
+    Do tStream.LinkToFile(path)
+    Return tStream.Read(3000000)
 }
 
 /// Calls the class method <var>method</var> of <var>class</var> with <var>args</var> while the

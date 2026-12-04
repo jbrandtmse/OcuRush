@@ -16,7 +16,8 @@
 /// <li>Ids: lowercase kebab-case; the season id equals its folder name and a scene id its file name; scene and
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
-/// <li>The id prefix is two to four uppercase letters and not OCR.</li>
+/// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
+/// later than the date of day 0.</li>
 /// <li>Each scene has two or three options.</li>
 /// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
 /// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
@@ -482,6 +483,19 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
             Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must be two to four uppercase letters.")
         } ElseIf tPrefix = "OCR" {
             Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must not be OCR: game rows own that prefix.")
+        }
+    }
+    Set tZeroH = $Select(tZero '= "": ..DateH(tZero), 1: -1)
+    Set tIter = ..Arr(..Obj(season, "design"), "forecasts").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tForecast, .tType) {
+        If tType '= "object" Continue
+        Set tStart = ..Str(tForecast, "start")
+        If tStart = "" Continue
+        Set tH = ..DateH(tStart)
+        If tH < 0 {
+            Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be a real date written YYYY-MM-DD.")
+        } ElseIf (tZeroH >= 0) && (tH <= tZeroH) {
+            Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be later than day 0, " _ tZero _ ".")
         }
     }
     Do ..CheckText(season, ..#SCHEMA _ "Season", tFile, "$", "")

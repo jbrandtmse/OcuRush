@@ -7,7 +7,7 @@
     {"date": "2026-12-15", "label": "Tuesday"},
     {"date": "2026-12-16", "label": "Wednesday"}
   ],
-  "design": {"seed": 1214, "idPrefix": "FX"},
+  "design": {"seed": 1214, "idPrefix": "FX", "forecasts": [{"product": "PROD001", "location": "LOC-WARE-001", "start": "2027-02-01", "days": 7, "quantity": 60}]},
   "rules": {"maxScenesPerDay": 3},
   "scenes": ["expiry-whole-lot", "expiry-short-dated"]
 }

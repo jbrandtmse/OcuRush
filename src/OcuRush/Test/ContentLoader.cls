@@ -214,6 +214,24 @@ XData Shape [ MimeType = application/json ]
           ]
         },
         {
+          "season": "forecasts",
+          "files": {
+            "forecasts/season.json": {"id": "forecasts", "title": "A forecast test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "FC", "forecasts": [
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2026-12-11", "days": 7, "quantity": 60},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2027-02-30", "days": 7, "quantity": 60},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2027-02-01", "days": 0, "quantity": 60},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2026-12-12", "days": 1, "quantity": 1},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2026-12-10", "days": 1, "quantity": 1}
+            ]}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[0].start"},
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[1].start"},
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[2].days"},
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[4].start"}
+          ]
+        },
+        {
           "season": "prefix-ocr",
           "files": {
             "prefix-ocr/season.json": {"id": "prefix-ocr", "title": "A prefix test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "OCR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
@@ -424,23 +442,6 @@ Method AssertFaults(faults As %DynamicArray, want As %DynamicArray, label As %St
     Do $$$AssertEquals(faults.%Size(), want.%Size(), label _ "each fault is reported once")
 }
 
-/// Writes each entry of <var>files</var> (a path relative to <var>dir</var> mapped to its content) under
-/// <var>dir</var>: a string as it is, an object or an array as JSON; a <b>null</b> entry writes no file.
-Method WriteFiles(dir As %String, files As %DynamicObject)
-{
-    Set tIter = files.%GetIterator()
-    While tIter.%GetNext(.tRel, .tContent, .tType) {
-        If tType = "null" Continue
-        Set tName = ##class(%File).NormalizeFilename(tRel, dir)
-        Do ##class(%File).CreateDirectoryChain(##class(%File).GetDirectory(tName))
-        Set tStream = ##class(%Stream.FileCharacter).%New()
-        Set tStream.TranslateTable = "UTF8"
-        Do $$$AssertStatusOK(tStream.LinkToFile(tName), "linked " _ tRel)
-        Do tStream.Write($Select(tType = "string": tContent, 1: tContent.%ToJSON()))
-        Do $$$AssertStatusOK(tStream.%Save(), "wrote " _ tRel)
-    }
-}
-
 /// The Fixture row: the fixture season loads with no fault, with its days, design, rules and scenes in the
 /// declared order, which is not alphabetical.
 Method TestFixtureIsAccepted()
@@ -457,6 +458,9 @@ Method TestFixtureIsAccepted()
     Do $$$AssertEquals(tSeason.rules.maxScenesPerDay, 3, "the scene limit")
     Do $$$AssertEquals(tSeason.design.seed, 1214, "the seed")
     Do $$$AssertEquals(tSeason.design.idPrefix, "FX", "the id prefix")
+    Do $$$AssertEquals(tSeason.design.forecasts.Count(), 1, "one designed forecast")
+    Set tForecast = tSeason.design.forecasts.GetAt(1)
+    Do $$$AssertEquals(tForecast.product _ " " _ tForecast.location _ " " _ tForecast.start _ " " _ tForecast.days _ " " _ tForecast.quantity, "PROD001 LOC-WARE-001 2027-02-01 7 60", "the forecast")
     Do $$$AssertEquals(tSeason.sceneObjects.Count(), 2, "two scenes")
     Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id, "expiry-whole-lot expiry-short-dated", "the scenes in the declared order")
     For i = 1:1:tSeason.sceneObjects.Count() {

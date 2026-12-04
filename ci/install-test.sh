@@ -6,11 +6,15 @@
 # Prints elapsed=<seconds>, whether the install step ran, the 17 row counts, the size each
 # product cube over a kit table had after its latest build, the stored root and profile, and the result
 # of running the installer a second time, the service-user step line and the product-object step lines
-# (IRIS BI, the custom objects, the cubes over them, the production items, the web applications), the latest build
+# (IRIS BI, the custom objects, the cubes over them, the production items, the web applications, the season), the latest build
 # of each of OcuRush's own cubes (size 0), the three POSTs that made the custom objects (call log), whether the
 # service user's password occurs in the Docker build log or in the second run's output (only 0 or 1 is printed, never the password), the HTTP
 # answers of /ocurush and /ocurush/api read from the host with no credentials, UnknownUser as the image
-# shipped it and the workflow role; then runs the README's removal command and checks
+# shipped it and the workflow role. The build log must hold the season line, "Season: fixture-3day active; loaded 1
+# generated row (SC_Data.DemandPlan 1) in <n.n> s; dataset <12 hex>", with n at most 30 (AD-17), and
+# Active.Report() must print "season fixture-3day FX <64 hex>" and "generated SC_Data.DemandPlan 1" only; the second
+# run must print "Season: fixture-3day active; dataset <the same 12 hex> already loaded" and leave that report
+# unchanged. Then runs the README's removal command and checks
 # that the built image is gone. Fails on any miss, on a missing README marker, or when the
 # install takes longer than its limit: the install is stopped when it passes the limit.
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
@@ -130,6 +134,23 @@ for line in \
   fi
 done
 
+# The season line of the build, with its seconds checked against AD-17's 30 s; sets HASH12 (the dataset's first
+# 12 hex digits, which the second run must repeat).
+season_line=$(tr -d '\r' <"$LOG" | grep -E 'Season: fixture-3day active; loaded 1 generated row \(SC_Data\.DemandPlan 1\) in [0-9]+\.[0-9] s; dataset [0-9a-f]{12}$' | head -1)
+if [ -z "$season_line" ]; then
+  tail -30 "$LOG" >&2
+  rm -f "$LOG"
+  fail "the build log has no line 'Season: fixture-3day active; loaded 1 generated row (SC_Data.DemandPlan 1) in <n.n> s; dataset <12 hex>'"
+fi
+season_secs=${season_line##* in }
+season_secs=${season_secs%% s;*}
+HASH12=${season_line##*dataset }
+if ! awk -v n="$season_secs" 'BEGIN { exit !(n <= 30) }'; then
+  rm -f "$LOG"
+  fail "the season activation took $season_secs s; AD-17's limit is 30 s"
+fi
+echo "season: activation $season_secs s, dataset $HASH12"
+
 session() {
   docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U SC
 }
@@ -167,6 +188,11 @@ report() {
   printf '%s\n' 'Do ##class(OcuRush.Install.Kit).Report()' 'Halt' | session 2>&1 | grep -E '^[A-Za-z]+\.csv SC_Data\.[A-Za-z]+ [0-9]+$'
 }
 
+# The active season's record: its id, prefix and dataset hash, and the rows it added to each table.
+active_report() {
+  printf '%s\n' 'Do ##class(OcuRush.Season.Active).Report()' 'Halt' | session 2>&1 | tr -d '\r' | grep -E '^(season|generated) '
+}
+
 counts=$(report)
 printf '%s\n' "$counts"
 if [ "$counts" != "$expected" ]; then
@@ -174,6 +200,13 @@ if [ "$counts" != "$expected" ]; then
   fail "the row counts differ from the manifest (expected on the left)"
 fi
 echo "counts: 17 tables match the manifest"
+
+active=$(active_report)
+printf '%s\n' "$active"
+[ "$(printf '%s\n' "$active" | grep -c .)" -eq 2 ] || fail "Active.Report() did not print exactly two lines"
+printf '%s\n' "$active" | sed -n 1p | grep -qE "^season fixture-3day FX $HASH12[0-9a-f]{52}$" || fail "Active.Report() did not print 'season fixture-3day FX <64 hex>' for the dataset $HASH12"
+[ "$(printf '%s\n' "$active" | sed -n 2p)" = "generated SC_Data.DemandPlan 1" ] || fail "Active.Report() did not print 'generated SC_Data.DemandPlan 1' only"
+echo "season: fixture-3day FX, one generated SC_Data.DemandPlan row"
 
 # Each product cube built over a kit table was rebuilt by the install: its latest build in
 # IRIS BI's cube event log left it at one fact per row of that table. The cubes' fact counts
@@ -302,9 +335,10 @@ second=$(printf '%s\n' \
   'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
   'Write "second-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
   'Halt' | session 2>&1)
-printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web):'
+printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web|Season):'
 printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did not succeed: $(printf '%s\n' "$second" | grep '^second-run=')"
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
+printf '%s\n' "$second" | tr -d '\r' | grep -qx "Season: fixture-3day active; dataset $HASH12 already loaded" || fail "the second run did not report 'Season: fixture-3day active; dataset $HASH12 already loaded'"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
 printf '%s\n' "$second" | grep -q '^Service user: ocurushsvc ready' || fail "the second run did not report 'Service user: ocurushsvc ready'"
 holds=$(holds_password /tmp/ocurush-second.log "$second") || fail "cannot check the second run's output for the service user's password"
@@ -317,6 +351,7 @@ printf '%s\n' "$second" | grep -q '^Objects: unchanged (RushEvent, RushLedger, H
 printf '%s\n' "$second" | grep -q '^Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts' || fail "the second run did not rebuild the three cubes at 0 facts"
 [ "$(object_posts)" = 3 ] || fail "the second run sent another POST to /api/SC/scmodel/v1/"
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the second run"
+[ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the second run"
 echo "second run: ok, counts unchanged"
 
 # The README's removal command takes the built image away (checked before the cleanup's own removal).

@@ -17,4 +17,7 @@ Property seed As %Integer(MINVAL = 0) [ Required ];
 /// The prefix of the ids the generator makes: two to four uppercase letters, not <b>OCR</b>.
 Property idPrefix As %String(MAXLEN = 4) [ Required ];
 
+/// The designed demand-plan rows, in the order the generator numbers them.
+Property forecasts As list Of OcuRush.Content.Forecast;
+
 }

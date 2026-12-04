@@ -176,12 +176,26 @@ ClassMethod Classify(ByRef counts, ByRef expected, Output detail As %String) As 
     Return "partial"
 }
 
-/// The state of the kit tables now: "empty", "loaded" or "partial" (see <method>Classify</method>).
-ClassMethod State(Output detail As %String) As %String
+/// The uid prefixes of the rows that are not kit rows, as a $List: <b>OCR-</b> (the game's rows, AD-5) and the
+/// active season's prefix with its dash when a season is active, and <var>extra</var> (a prefix without its dash)
+/// when given.
+ClassMethod KitPrefixes(extra As %String = "") As %List [ Private ]
+{
+    Set tPrefixes = $ListBuild("OCR-")
+    If extra '= "" Set tPrefixes = tPrefixes _ $ListBuild(extra _ "-")
+    Set tSeason = ##class(OcuRush.Season.Active).Prefix()
+    If tSeason '= "" Set tPrefixes = tPrefixes _ $ListBuild(tSeason _ "-")
+    Return tPrefixes
+}
+
+/// The state of the kit tables now, counting kit rows only: "empty", "loaded" or "partial" (see
+/// <method>Classify</method>), or "unknown" when the tables cannot be counted. <var>extraPrefix</var> (a season's
+/// id prefix, without its dash) also leaves out the rows of a season that is being activated.
+ClassMethod State(Output detail As %String, extraPrefix As %String = "") As %String
 {
     Set detail = ""
     Do ..ExpectedCounts(.tExpected)
-    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts, ..KitPrefixes(extraPrefix))
     If $$$ISERR(tSC) {
         Set detail = $System.Status.GetOneStatusText(tSC)
         Return "unknown"
@@ -189,13 +203,13 @@ ClassMethod State(Output detail As %String) As %String
     Return ..Classify(.tCounts, .tExpected, .detail)
 }
 
-/// Checks the kit tables against <var>expected</var> (row counts by table, from
+/// Checks the kit rows of the kit tables against <var>expected</var> (row counts by table, from
 /// <method>ExpectedCounts</method> when not given). The first table that differs is named with
 /// what it holds and what the kit has.
 ClassMethod CheckCounts(ByRef expected) As %Status
 {
     If '$Data(expected) Do ..ExpectedCounts(.expected)
-    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts, ..KitPrefixes())
     If $$$ISERR(tSC) Return tSC
     Set tIter = ..Tables().%GetIterator()
     While tIter.%GetNext(, .tTable) {
@@ -207,10 +221,10 @@ ClassMethod CheckCounts(ByRef expected) As %Status
     Return $$$OK
 }
 
-/// Writes one line per kit file, "<file> <table> <count>", with the table's current row count.
+/// Writes one line per kit file, "<file> <table> <count>", with the table's current count of kit rows.
 ClassMethod Report() As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(..Tables(), .tCounts, ..KitPrefixes())
     If $$$ISERR(tSC) Return tSC
     Set tIter = ##class(OcuRush.Install.KitManifest).Get().files.%GetIterator()
     While tIter.%GetNext(, .tEntry) {
