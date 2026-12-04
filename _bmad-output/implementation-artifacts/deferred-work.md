@@ -303,6 +303,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T01:33:53Z status=escalated owner=burndown by=cr note=fix moves Keep before the cube rebuild (ProductCubesBuilt=0 before the load) or adds a pending prefix node; 2.3/2.4 add steps here
 - 2026-12-04T01:34:05Z status=escalated owner=burndown by=cr note=residual of DW-29 (kit-rows-only rule covers recorded seasons and OCR- rows; not unrecorded season rows)
 - 2026-12-04T01:49:02Z status=routed owner=2-3-new-game-run-number-and-reset by=lead note=decide:keep_the_ruled_^OcuRush.Season_layout;fix_by_ordering_Keep_before_the_cube_rebuild_so_a_stopped_activation_leaves_a_record_and_Run_resumes;2.3_adds_steps_to_the_same_sequence
+- 2026-12-04T04:11:37Z status=resolved-by:2-3-new-game-run-number-and-reset by=adjudication note=Keep_before_cube_rebuild;install-test_resume_through_Installer.Run_to_run_3
 
 ### DW-52: Reset over documented REST may exceed AD-17's 1 s on a warm instance after a full five-day game (about 100 calls at about 10 ms each, inference)
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-epic
@@ -313,6 +314,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: ListRecords refuses a full page; called with 1000; full-game row counts not measured (unverified)
 - 2026-12-04T03:17:22Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures a full play-through's row counts; page through if near the cap
+- 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
 
 ### DW-54: Activating a season whose dataset differs from the snapshot's while OCR- game rows exist ends in a refuse-refuse circle (Take refuses on game rows; Reset refuses on the other dataset)
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -323,6 +325,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: BuildProductCubes checks the cube event log for the same reason; sync task behavior not measured (unverified)
 - 2026-12-04T03:17:22Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4's KPI issues read the synced cubes; check synch rows as BuildProductCubes does
+- 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
 
 ### DW-56: Snapshot.Take with no snapshot records whatever the product holds, so a game's changed quantities could become the baseline; Take refuses only OCR- rows
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-story
@@ -333,3 +336,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: no test calls ActivateSeason directly with a recorded season, no load and the flag at 0
 - 2026-12-04T03:17:22Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=harvest note=reopen_if=a direct ActivateSeason caller is added (ReloadSeason, 5.1)
+
+### DW-58: POST /game must stay open while Engine.Reset.InProgress(): a reset or new game that stops (error or process death) leaves the game resetting, and the next NewGame is its only recovery, so a 409 on POST /game would strand the seat
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: epics.md 2.4 says mutating routes answer 409 while InProgress(); Reset/NewGame mark resetting before the REST phase and only Finish clears it (Engine.Reset Mark/Finish)
+- 2026-12-04T03:51:14Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=cr note=2.4: exempt POST /game from the reset-in-progress 409 (it runs the recovering NewGame); answer 409 on every other mutating route
+
+### DW-59: The world lock's name and 10 s timeout are literals in Engine.Reset Mark and Finish, with no shared accessor for the other lock takers AD's Concurrency row lists (advance, effects, seat)
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Engine.Reset Mark and Finish each write Lock +^OcuRush.Lock("world"):..#LOCKSECONDS; Reset.#CALLLOG repeats Gateway.#CALLLOG
+- 2026-12-04T03:51:14Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a second class takes ^OcuRush.Lock("world") with its own literal or timeout
+
+### DW-60: ResetRegistry.CheckDeclarations ignores a malformed Writes/Inserts line (no colon, HTML-wrapped) when the same method also holds a valid one, so that second write goes unchecked
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: CheckMethod counts a method as declared on any one matching line; non-matching lines are skipped silently
+- 2026-12-04T03:51:14Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=an (e) method's doc comment holds a Writes or Inserts line that does not match the grammar
+
+### DW-61: ci/unit-test.sh fails only when fewer Test methods ran than are declared, so a Test method declared in a base class (run once per subclass) can make up for a class that never started
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: Review mutation: Method TestNeverRuns() in the abstract ScratchCase gave 'unit: 186 passed, 0 failed, 173 declared' and PASS; the check is passed+failed -lt declared
+- 2026-12-04T04:07:45Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a base test class declares a Test method, or a unit run prints more passed than declared

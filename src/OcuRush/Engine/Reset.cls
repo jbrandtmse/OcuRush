@@ -56,7 +56,9 @@ ClassMethod NewGame(Output run As %Integer) As %Status
     Return ..Execute(1, 0, .run)
 }
 
-/// Resets the game to day 0 of the active season and leaves the run number as it is. <var>oldRegistry</var> is 1
+/// Resets the game to day 0 of the active season and leaves the run number as it is, so work that carries the
+/// current run is not refused by its run after it; a game is started over with <method>NewGame</method>, whose new
+/// run makes the old game's late work refused (AD-5). <var>oldRegistry</var> is 1
 /// only for <method>OcuRush.Install.Installer.ActivateSeason</method>, which restores what a snapshot taken for an
 /// older registry holds before it takes a new one: the snapshot's dataset must match, its registry signature need
 /// not.
@@ -205,13 +207,13 @@ ClassMethod SyncCubes() As %Status [ Private ]
 /// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 5).
 ClassMethod Finish() As %Status [ Private ]
 {
+    Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
+    If $$$ISERR(tSC) Return tSC
     Set tWait = ..#LOCKSECONDS
     Lock +^OcuRush.Lock("world"):tWait
     If '$Test Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ tWait _ " seconds, so the reset is not finished.")
-    Set tSC = $$$OK
     Try {
         $$$ThrowOnError(..ClearStore())
-        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
         Set tGame = ##class(OcuRush.Store.Game).Current()
         If '$IsObject(tGame) Set tGame = ##class(OcuRush.Store.Game).%New()
         Set tGame.Season = ##class(OcuRush.Season.Active).Id()
@@ -231,6 +233,9 @@ ClassMethod Finish() As %Status [ Private ]
 ClassMethod ClearStore() As %Status [ Private ]
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH ? ORDER BY Name", ..#STORE)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "Listing the store's classes failed, so the store was not cleared: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
     While tRS.%Next() {
         Set tName = tRS.%GetData(1)
         If tName = ..#GAME Continue

@@ -429,6 +429,7 @@ So that every scene is the product's own issue.
 - Reset deletes the game's issues, analyses and options (AD-1 (g)), and the fingerprint counts zero analyses (moved from 2.3; unattended ruling U-18)
 - `POST /ocurush/api/game` starts a new game through `Engine.Reset.NewGame`, and mutating routes answer `409 reset-in-progress` while `Engine.Reset.InProgress()`; a player request must be able to write the run, the game row and the call log (see DW-39) (moved from 2.3; unattended ruling U-18)
 - DW-55: after a reset or an advance, check the product cube sync's synch rows as BuildProductCubes checks its build rows, so a cube that lost its lock is not read stale (ledger; routed by harvest 2026-12-04)
+- DW-58: `POST /game` is never refused with 409 reset-in-progress: after a stopped reset a new game is the only way back, so blocking it would leave the seat stuck (ledger; routed by cr 2026-12-04)
 
 ### Story 2.5: The scene appears
 

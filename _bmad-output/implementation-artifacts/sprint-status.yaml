@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-04-2026 03:17
+last_updated: 12-04-2026 04:10
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -49,7 +49,7 @@ development_status:
   2-0-epic-1-deferred-cleanup: done
   2-1-the-content-schema-the-loader-and-the-fixture: done
   2-2-season-activation-and-the-generator-s-kit-passthrough: done
-  2-3-new-game-run-number-and-reset: review
+  2-3-new-game-run-number-and-reset: done
   2-4-an-advance-raises-the-day-s-issue: backlog
   2-5-the-scene-appears: backlog
   2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it: backlog

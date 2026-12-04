@@ -81,3 +81,10 @@
 2026-12-04T03:17:32Z	Story 2.3	protocol_violation	stage=implement depth=3 agent=2-3-implement-1/handoff violation=two_test-runner_calls_in_one_message consequence=none_both_passed detected_by=self_report outcome=not_repeated
 2026-12-04T03:17:32Z	Story 2.3	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-19_clock_scan_and_AD-1_(e)_declaration_check_in_unit_gate mutations=none model=claude-opus-5-5
 2026-12-04T03:17:32Z	Story 2.3	stage_spawned	stage=qa spawn_at=2026-12-04T03:17:32Z model=sonnet effort=high agent_name=2-3-new-game-run-number-and-reset-qa-1 cycle_iteration=1
+2026-12-04T03:25:57Z	Story 2.3	qa_complete	spawn_at=2026-12-04T03:17:32Z model=sonnet effort=high tests=src/OcuRush/Test/Reset.cls tests_added=4 mutations_demonstrated=6 first_run_failures=0 clarifications=0 closing_sections_present=true
+2026-12-04T03:25:57Z	Story 2.3	stage_spawned	stage=code-review spawn_at=2026-12-04T03:25:57Z model=opus effort=xhigh agent_name=2-3-new-game-run-number-and-reset-code-review-1 cycle_iteration=1
+2026-12-04T04:11:37Z	Story 2.3	cr_complete	spawn_at=2026-12-04T03:25:57Z model=opus effort=xhigh resolved=17 fixed_at_source=17 by_design=0 wontfix_theoretical=0 wontfix_accepted=3 routed=1 escalated=0 decision_pending=0 deferred=6 dismissed=13 high=0 med=12 low=11 rows=36 unresolved_high_med=0 clarifications=0 closing_sections_present=true final=done
+2026-12-04T04:11:37Z	Epic 2	ledger_routed_planned	story=2-4-an-advance-raises-the-day-s-issue entries=1 excess=0 by=cr
+2026-12-04T04:11:37Z	Story 2.3	ledger_adjudicated	owned=1 resolved=1 reowned=0 terminal=0 model=claude-opus-5-5
+2026-12-04T04:13:44Z	Story 2.3	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=gate_install_fresh_stack:snapshot_taken;new_game_runs_1-3;reset_0.1-0.2s;stopped_activation_resumed_through_Run;elapsed=45s model=claude-opus-5-5
+2026-12-04T04:13:44Z	Story 2.3	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_172_of_172_in_cr;reverse_ResetRegistry,Reset,Installer,Clock

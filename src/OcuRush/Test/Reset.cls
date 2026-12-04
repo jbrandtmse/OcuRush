@@ -3,9 +3,12 @@
 /// returns the starting fingerprint within a second; a reset that cannot restore a row stays <b>resetting</b>;
 /// a reset stops on a row it does not know; a missing, stale or foreign-dataset snapshot is refused before anything
 /// changes; an activation keeps the snapshot it finds, and retakes it only after a reset when the registry changed; a
-/// take refuses a game row; a record call refuses a uid or API name that is not a plain record path. Each test makes
-/// and removes its own game rows and lots, restores the snapshot it found, and leaves the game reset to day 0. It
-/// resets and starts games, so it runs only on a throwaway stack.
+/// take refuses a game row; a record call refuses a uid or API name that is not a plain record path; the fingerprint
+/// sums the columns the registry names; with no game row the clock reads nothing and a reset makes the row; with no
+/// active season a reset is refused; no product call runs under the world lock. Each test starts from a reset whose
+/// fingerprint is the starting one, makes and removes its own game rows and lots, restores the snapshot and the season
+/// record it found, and leaves the game reset to day 0. It resets and starts games, so it runs only on a throwaway
+/// stack.
 Class OcuRush.Test.Reset Extends OcuRush.Test.ScratchCase
 {
 
@@ -23,8 +26,14 @@ Parameter MARKERPATH = "/api/SC/test/reset-marker";
 /// The starting snapshot as the running test found it; put back after the test.
 Property Snap As %String [ MultiDimensional ];
 
+/// The active season's record (<b>^OcuRush.Season</b>) as the running test found it; put back after the test.
+Property Season As %String [ MultiDimensional ];
+
 /// The JSON text of the kit lots the running test deleted, as a dynamic array; posted back after the test.
 Property DeletedLots As %String(MAXLEN = "");
+
+/// The uid of a lot the running test wrote that is neither a game row nor in the snapshot; deleted after the test.
+Property StrayUid As %String;
 
 Method %OnNew(initvalue As %String = "") As %Status
 {
@@ -44,30 +53,46 @@ Method OnBeforeAllTests() As %Status
     Return $$$OK
 }
 
-/// Marks the call log and keeps the starting snapshot as it is.
+/// Starts the test from the starting snapshot whatever ran before it: resets the game and checks that the fingerprint is
+/// the starting one, and stops the test with the reason otherwise. Then marks the call log and keeps the starting
+/// snapshot and the season record as they are.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
+    Set tSC = ##class(OcuRush.Engine.Reset).Reset()
+    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint)
+    If $$$ISERR(tSC) {
+        Return $$$ERROR($$$GeneralError, "OcuRush.Test.Reset starts " _ testname _ " from the starting snapshot, and the reset before it failed: " _ $System.Status.GetOneStatusText(tSC))
+    }
+    If tFingerprint.%ToJSON() '= ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON() {
+        Return $$$ERROR($$$GeneralError, "OcuRush.Test.Reset starts " _ testname _ " from the starting snapshot, and after a reset the fingerprint is " _ tFingerprint.%ToJSON() _ ", not the starting " _ ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON())
+    }
     Do ..MarkCallLog()
     Kill i%Snap
     Merge i%Snap = ^OcuRush.Snapshot
-    Set ..DeletedLots = ""
+    Kill i%Season
+    Merge i%Season = ^OcuRush.Season
+    Set ..DeletedLots = "", ..StrayUid = ""
     Return $$$OK
 }
 
-/// Best effort, also after a failed test: puts back the snapshot, posts back the lots the test deleted and resets the
-/// game; then the base class removes the call log rows made after the mark.
+/// Best effort, also after a failed test: puts back the snapshot, posts back the lots the test deleted, deletes the stray
+/// lot it wrote and resets the game; then the base class removes the call log rows made after the mark.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Try {
         Kill ^OcuRush.Snapshot
         Merge ^OcuRush.Snapshot = i%Snap
         Kill i%Snap
+        Kill ^OcuRush.Season
+        Merge ^OcuRush.Season = i%Season
+        Kill i%Season
         If ..DeletedLots '= "" {
             Set tIter = {}.%FromJSON("{""lots"":" _ ..DeletedLots _ "}").lots.%GetIterator()
             While tIter.%GetNext(, .tLot) {
                 Do ..PostBack(tLot)
             }
         }
+        If ..StrayUid '= "" Do ##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ ..#LOTAPI _ "/" _ ..StrayUid)
         Do ##class(OcuRush.Engine.Reset).Reset()
     } Catch ex {
     }
@@ -258,8 +283,9 @@ Method TestAResetThatCannotRestoreARowStaysResetting()
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue((tText [ ..#LOTTABLE) && (tText [ tLot.uid), "the error names the table and the uid: " _ tText)
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game stays resetting")
-    Do $$$AssertStatusOK(..PostBack(tLot), "the lot is posted back")
-    Set ..DeletedLots = ""
+    Set tSC = ..PostBack(tLot)
+    Do $$$AssertStatusOK(tSC, "the lot is posted back")
+    If $$$ISOK(tSC) Set ..DeletedLots = ""
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the next reset succeeds")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
 }
@@ -328,8 +354,9 @@ Method TestAChangedRegistryRetakesAfterAReset()
     Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), tStarting, "the starting fingerprint is the same")
 }
 
-/// A take refuses while a registry table holds a game row: it names the table and the uid and changes nothing; with
-/// the row deleted, the same take succeeds and gives the same snapshot.
+/// A take refuses while a registry table holds a game row, in a table whose columns it keeps and in one whose columns
+/// it does not: it names the table and the uid and changes nothing; with the rows deleted, the same take succeeds and
+/// gives the same snapshot.
 Method TestTakeRefusesAGameRow()
 {
     Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-lot-1"
@@ -342,6 +369,14 @@ Method TestTakeRefusesAGameRow()
     Do $$$AssertTrue((tText [ ..#LOTTABLE) && (tText [ tUid), "the error names the table and the uid: " _ tText)
     Do $$$AssertEquals(..SnapshotText(), tBefore, "the snapshot is unchanged")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ tRow.api _ "/" _ tUid), "the game row is deleted")
+    Set tEvent = ..GameRows(##class(OcuRush.Engine.Reset).Run()).%Get(0)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tEvent.api, tEvent.body), "a game event is written")
+    Set tSC = ##class(OcuRush.Engine.Snapshot).Take(##class(OcuRush.Season.Active).Dataset())
+    Do $$$AssertStatusNotOK(tSC, "the take is refused for a game row in a table with no kept columns")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ "SC_Data.RushEvent") && (tText [ tEvent.body.uid), "the error names the event table and the uid: " _ tText)
+    Do $$$AssertEquals(..SnapshotText(), tBefore, "the snapshot is still unchanged")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ tEvent.api _ "/" _ tEvent.body.uid), "the game event is deleted")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Take(##class(OcuRush.Season.Active).Dataset()), "the take succeeds without it")
     Do $$$AssertEquals(..SnapshotText(), tBefore, "the snapshot is the same")
 }
@@ -353,13 +388,16 @@ Method TestAResetStopsOnARowItDoesNotKnow()
     Set tUid = "STRAY-" _ ##class(OcuRush.Engine.Reset).Run()
     Set tBody = ..GameRows(1).%Get(3).body
     Set tBody.uid = tUid
+    Set ..StrayUid = tUid
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody), "the stray row is written")
     Set tSC = ##class(OcuRush.Engine.Reset).Reset()
     Do $$$AssertStatusNotOK(tSC, "the reset stops on the stray row")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue((tText [ ..#LOTTABLE) && (tText [ tUid), "the error names the table and the uid: " _ tText)
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game stays resetting")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ ..#LOTAPI _ "/" _ tUid), "the stray row is deleted")
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ ..#LOTAPI _ "/" _ tUid)
+    Do $$$AssertStatusOK(tSC, "the stray row is deleted")
+    If $$$ISOK(tSC) Set ..StrayUid = ""
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the next reset succeeds")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
 }
@@ -378,20 +416,142 @@ Method TestASnapshotOfAnotherDatasetIsRefused()
     Do $$$AssertEquals(..State(), tState, "the run, the game and the call log are unchanged")
 }
 
-/// A record call refuses an API name that is not lowercase letters and a uid that is not a plain record uid, sends
-/// nothing (no call log row) and returns an error; a plain uid is sent.
+/// A record call refuses an API name that is not lowercase letters and a uid that is not a plain record uid with its
+/// own message, before the gateway sees it, sends nothing (no call log row) and returns an error; a plain uid with a
+/// dash, an underscore and a dot is sent.
 Method TestARecordCallRefusesABadUidOrApiName()
 {
+    Set tOwn = "A data API record needs"
     For tUid = "a/b", "x?y", "..", ".", "a..b", "", "a b" {
-        Do $$$AssertStatusNotOK(##class(OcuRush.Product.Dataset).DeleteRecord(..#LOTAPI, tUid), "DELETE refuses the uid '" _ tUid _ "'")
-        Do $$$AssertStatusNotOK(##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, tUid, {"quantity": 1}), "PATCH refuses the uid '" _ tUid _ "'")
+        Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord(..#LOTAPI, tUid)
+        Do $$$AssertTrue($$$ISERR(tSC) && ($System.Status.GetOneStatusText(tSC) [ tOwn), "DELETE refuses the uid '" _ tUid _ "' itself: " _ $System.Status.GetOneStatusText(tSC))
+        Set tSC = ##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, tUid, {"quantity": 1})
+        Do $$$AssertTrue($$$ISERR(tSC) && ($System.Status.GetOneStatusText(tSC) [ tOwn), "PATCH refuses the uid '" _ tUid _ "' itself: " _ $System.Status.GetOneStatusText(tSC))
     }
     For tApi = "Product", "a1", "", "a/b" {
-        Do $$$AssertStatusNotOK(##class(OcuRush.Product.Dataset).DeleteRecord(tApi, "OCR-1"), "DELETE refuses the API name '" _ tApi _ "'")
+        Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord(tApi, "OCR-1")
+        Do $$$AssertTrue($$$ISERR(tSC) && ($System.Status.GetOneStatusText(tSC) [ tOwn), "DELETE refuses the API name '" _ tApi _ "' itself: " _ $System.Status.GetOneStatusText(tSC))
     }
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent")
-    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, "OCR-1", "not an object"), "PATCH refuses a body that is not an object")
+    Set tSC = ##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, "OCR-1", "not an object")
+    Do $$$AssertTrue($$$ISERR(tSC) && ($System.Status.GetOneStatusText(tSC) [ "PatchRecord needs the columns"), "PATCH refuses a body that is not an object itself: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for the bad body")
+    Do ##class(OcuRush.Product.Dataset).DeleteRecord(..#LOTAPI, "OCR-0-a_b.c")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 1, "a uid of letters, digits, a dash, an underscore and a dot is sent")
+}
+
+/// The fingerprint reads what it sums and counts: a changed column alone moves <b>units</b> of the lots and nothing
+/// else, a game's rows move each table's <b>rows</b> and the ledger's <b>units</b> and <b>dollars</b>, and building the
+/// ledger cube moves <b>ledgerCubeFacts</b>. A fingerprint that did not read them could not tell a game from the kit.
+Method TestTheFingerprintSumsTheColumnsAndCountsTheCube()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tStarting = ##class(OcuRush.Engine.Snapshot).Starting().tables
+    Set tLot = ..Lots(1).%Get(0)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, tLot.uid, {"quantity": (tLot.quantity + 1000)}, {"run": (tRun)}), "the lot is changed")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFp), "the fingerprint is read after a column change")
+    Set tLots = tFp.tables.%Get(..#LOTTABLE)
+    Do $$$AssertEquals(tLots.rows, 120, "a column change adds no row")
+    Do $$$AssertEquals(tLots.units, tStarting.%Get(..#LOTTABLE).units + 1000, "the lots' units moved by the change")
+    Do $$$AssertEquals(tFp.tables.%Get("SC_Data.RushLedger").rows, 0, "the ledger is still empty")
+    Set tExpected = ##class(OcuRush.Engine.Snapshot).Starting()
+    Do tExpected.tables.%Get(..#LOTTABLE).%Set("units", tStarting.%Get(..#LOTTABLE).units + 1000)
+    Do $$$AssertEquals(tFp.%ToJSON(), tExpected.%ToJSON(), "a column change moves the lots' units and nothing else")
+    Do ..PostGameRows(..GameRows(tRun), tRun)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFp), "the fingerprint is read after the game's rows")
+    Set tLots = tFp.tables.%Get(..#LOTTABLE)
+    Do $$$AssertEquals(tLots.rows _ "|" _ tLots.units, "121|" _ (tStarting.%Get(..#LOTTABLE).units + 1005), "the game's lot is counted and summed")
+    Do $$$AssertEquals(tFp.tables.%Get("SC_Data.RushEvent").rows, 1, "the game's event is counted")
+    Do $$$AssertEquals(tFp.tables.%Get("SC_Data.HumidityReading").rows, 1, "the game's humidity reading is counted")
+    Set tLedger = tFp.tables.%Get("SC_Data.RushLedger")
+    Do $$$AssertEquals(tLedger.rows _ "|" _ tLedger.units _ "|" _ tLedger.dollars, "1|7|12.5", "the ledger row is counted and its units and dollars summed")
+    Do $$$AssertEquals(tFp.ledgerCubeFacts, 0, "the ledger cube is not built yet")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 2), "the cubes are built with the game's rows")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFp), "the fingerprint is read after the build")
+    Do $$$AssertEquals(tFp.ledgerCubeFacts, 1, "the ledger cube's fact is counted")
+}
+
+/// With no game row, the game clock reads "" and no reset is in progress; a reset makes the row again, at day 0 on the
+/// season's day zero and ready, and leaves the run as it is.
+Method TestWithNoGameRowTheClockIsEmptyAndAResetMakesTheRow()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ##class(OcuRush.Store.Game).%KillExtent()
+    Do $$$AssertEquals($IsObject(##class(OcuRush.Store.Game).Current()), 0, "there is no game row")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Clock).Today(), "", "with no game row the game clock reads nothing")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "with no game row no reset is in progress")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "a reset succeeds")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertTrue($IsObject(tGame), "the reset made the game row")
+    Do $$$AssertEquals(tGame.Season _ "|" _ tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, ..#SEASON _ "|0|2026-12-11|ready", "the game is at day 0 of the season, ready")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Clock).Today(), "2026-12-11", "the game clock reads the day zero date")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the reset leaves the run as it is")
+}
+
+/// With no active season, a new game and a reset are refused with the cause and "run the installer again"; the run, the
+/// game row and the call log are as they were.
+Method TestWithNoActiveSeasonAResetIsRefused()
+{
+    Set tState = ..State()
+    Kill ^OcuRush.Season
+    Do ..AssertRefused("no season", "no season is active", tState)
+}
+
+/// No product call, cube build or reset step runs between taking the world lock and releasing it (Conventions,
+/// Concurrency): in every class of the engine and the product, the code between a lock on the world (<b>Lock</b> or
+/// <b>L</b>, in any case) and its release, together with the code of the methods of the same class that it calls
+/// (<method>WithCallees</method>), names no <b>OcuRush.Product</b> class, no <class>OcuRush.Engine.Snapshot</class> call
+/// (its take and fingerprint read through the data API) and none of the REST and cube steps of
+/// <class>OcuRush.Engine.Reset</class>.
+Method TestNoCallToTheProductRunsUnderTheWorldLock()
+{
+    Set tOpen = "(?i)\bl(?:ock)?\s+\+\s*\(?\s*\^OcuRush\.Lock\(""world""\)"
+    Set tClose = "(?i)\bl(?:ock)?\s+-\s*\(?\s*\^OcuRush\.Lock\(""world""\)"
+    Set tRegions = 0
+    Set tNames = ##class(OcuRush.Test.Boundary).ClassNames().%GetIterator()
+    While tNames.%GetNext(, .tClass) {
+        If $Extract(tClass, 1, 13) = "OcuRush.Test." Continue
+        Set tMembers = ##class(OcuRush.Test.Clock).Code(tClass)
+        Kill tByName
+        Set tIter = tMembers.%GetIterator()
+        While tIter.%GetNext(, .tMember) {
+            Set tByName(tMember.name) = tMember.code
+        }
+        Set tIter = tMembers.%GetIterator()
+        While tIter.%GetNext(, .tMember) {
+            Set tCode = tMember.code, tFrom = 1
+            Set tOpener = ##class(%Regex.Matcher).%New(tOpen, tCode), tCloser = ##class(%Regex.Matcher).%New(tClose, tCode)
+            While tOpener.Locate(tFrom) {
+                Set tFound = tCloser.Locate(tOpener.End)
+                Do $$$AssertTrue(tFound, tMember.member _ " releases the world lock it takes")
+                If 'tFound Quit
+                Set tRegions = tRegions + 1
+                Set tHeld = ..WithCallees($Extract(tCode, tOpener.End, tCloser.Start - 1), .tByName)
+                Set tBad = $Select(tHeld [ "OcuRush.Product": "a product class", tHeld [ "OcuRush.Engine.Snapshot": "a snapshot call", tHeld [ "RestoreTable": "the REST step", tHeld [ "SyncCubes": "the cube step", 1: "")
+                Do $$$AssertEquals(tBad, "", tMember.member _ " holds the world lock with no product call, REST or cube step")
+                Set tFrom = tCloser.End
+            }
+        }
+    }
+    Do $$$AssertTrue(tRegions >= 2, "the scan found the two locked steps of the reset: " _ tRegions)
+}
+
+/// <var>code</var> followed by the code of each method of the same class that it calls as <b>..Name(</b>, and of the
+/// methods those call, to any depth, each once; <var>byName</var> holds the class's members' code by member name.
+ClassMethod WithCallees(code As %String, ByRef byName) As %String
+{
+    Set tText = code, tFrom = 1
+    Kill tSeen
+    For {
+        Set tCall = ##class(%Regex.Matcher).%New("\.\.(%?[A-Za-z][A-Za-z0-9]*)\(", tText)
+        Quit:'tCall.Locate(tFrom)
+        Set tName = tCall.Group(1), tFrom = tCall.End
+        If $Data(byName(tName)) && '$Data(tSeen(tName)) {
+            Set tSeen(tName) = ""
+            Set tText = tText _ $Char(10) _ byName(tName)
+        }
+    }
+    Return tText
 }
 
 /// The starting fingerprint is the kit: 120 lots with 122783 units, no game row anywhere, an empty ledger cube and no
