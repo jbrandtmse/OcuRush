@@ -121,3 +121,4 @@
 2026-12-04T06:56:30Z	Story 2.4b	story_created	spawn_at=2026-12-04T06:45:56Z model=opus path=_bmad-output/implementation-artifacts/spec-2-4b-the-day-s-world-step.md build_status=ready-for-dev epic_context=reused cycle_iteration=2
 2026-12-04T06:56:30Z	Epic 2	spine_updated	ad=conv_world_step reason=story_2.4b_DW-1_DW-9 by=lead story=2-4b-the-day-s-world-step lint=ok
 2026-12-04T06:56:30Z	Story 2.4b	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-4,AD-5,AD-14,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-1,DW-9 addressed=2 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-4b-* model=claude-opus-5-5
+2026-12-04T06:56:31Z	Story 2.4b	stage_spawned	stage=implement spawn_at=2026-12-04T06:56:31Z model=sonnet effort=high agent_name=2-4b-the-day-s-world-step-implement-1 cycle_iteration=1 story_base=e584223
