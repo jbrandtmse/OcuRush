@@ -99,3 +99,4 @@
 2026-12-04T04:39:02Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.4_DW-41 by=lead story=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it lint=ok
 2026-12-04T04:39:02Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run_no_epic-dependencies.yaml
 2026-12-04T04:39:02Z	Story 2.4	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-2,AD-1,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-41,DW-55 addressed=2 declined=0 split=2.4b,2.4c,2.4d mutates_shared_runtime=true env=throwaway_ocr-2-4-* model=claude-opus-5-5
+2026-12-04T04:39:03Z	Story 2.4	stage_spawned	stage=implement spawn_at=2026-12-04T04:39:03Z model=sonnet effort=high agent_name=2-4-product-raises-issue-implement-1 cycle_iteration=1 story_base=2805ae5

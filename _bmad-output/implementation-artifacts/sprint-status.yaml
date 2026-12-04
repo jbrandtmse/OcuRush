@@ -50,7 +50,7 @@ development_status:
   2-1-the-content-schema-the-loader-and-the-fixture: done
   2-2-season-activation-and-the-generator-s-kit-passthrough: done
   2-3-new-game-run-number-and-reset: done
-  2-4-the-product-raises-an-event-s-issue-and-reset-removes-it: ready-for-dev
+  2-4-the-product-raises-an-event-s-issue-and-reset-removes-it: in-progress
   2-4b-the-day-s-world-step: backlog
   2-4c-an-advance-raises-the-day-s-issue: backlog
   2-4d-the-game-s-routes: backlog
