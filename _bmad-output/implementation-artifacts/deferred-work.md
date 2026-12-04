@@ -308,3 +308,28 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: planner estimate from measured 8-13 ms warm REST calls; the fixture game is 3 days
 - 2026-12-04T02:09:31Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures reset after the play-through; if over, an AD-1 change for SQL under (g) is a re-architecture for the owner
+
+### DW-53: Reset, Snapshot.Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows; a game writing 1000 rows to one table makes every reset fail and leaves the game resetting
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: ListRecords refuses a full page; called with 1000; full-game row counts not measured (unverified)
+- 2026-12-04T03:17:22Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures a full play-through's row counts; page through if near the cap
+
+### DW-54: Activating a season whose dataset differs from the snapshot's while OCR- game rows exist ends in a refuse-refuse circle (Take refuses on game rows; Reset refuses on the other dataset)
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: EnsureSnapshot calls Reset(1) only for equal datasets; path needs ReloadSeason (5.1) (unverified)
+- 2026-12-04T03:17:22Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=harvest note=ReloadSeason must reset before taking the new snapshot
+
+### DW-55: Cubes.SynchProductCubes trusts the product sync task's status without reading new synch rows, so a cube that silently lost its lock stays stale after Reset
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: BuildProductCubes checks the cube event log for the same reason; sync task behavior not measured (unverified)
+- 2026-12-04T03:17:22Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4's KPI issues read the synced cubes; check synch rows as BuildProductCubes does
+
+### DW-56: Snapshot.Take with no snapshot records whatever the product holds, so a game's changed quantities could become the baseline; Take refuses only OCR- rows
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: reachable only by killing the snapshot mid-game and re-running the installer (unverified)
+- 2026-12-04T03:17:22Z status=wontfix-theoretical owner=2-3-new-game-run-number-and-reset by=harvest note=real if anything deletes ^OcuRush.Snapshot while a game is played; then compare the take with the kit fingerprint
+
+### DW-57: ActivateSeason's rebuild clause on an unset ProductCubesBuilt flag and Keep-before-count are pinned only through Installer.Run
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: no test calls ActivateSeason directly with a recorded season, no load and the flag at 0
+- 2026-12-04T03:17:22Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=harvest note=reopen_if=a direct ActivateSeason caller is added (ReloadSeason, 5.1)

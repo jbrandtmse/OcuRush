@@ -76,3 +76,8 @@
 2026-12-04T02:09:45Z	Epic 2	ledger_routed_planned	story=2-7-the-play-through-and-the-content-gate entries=1 excess=0 by=harvest
 2026-12-04T02:09:45Z	Story 2.3	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-5,AD-1,AD-19,AD-17,AD-15,AD-12 decision_dependency=none sections_created=none owned_ledger=DW-51 addressed=1 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-3-* model=claude-opus-5-5
 2026-12-04T02:09:46Z	Story 2.3	stage_spawned	stage=implement spawn_at=2026-12-04T02:09:46Z model=sonnet effort=high agent_name=2-3-new-game-run-number-and-reset-implement-1 cycle_iteration=1 story_base=aefee8c
+2026-12-04T03:17:32Z	Story 2.3	dev_complete	spawn_at=2026-12-04T02:09:46Z model=sonnet effort=high build_sha=22304a2 baseline_revision=8a0583f story_base=aefee8c review_loop_iteration=0 followup_review_recommended=true deferred=5 harvested=DW-53,DW-54,DW-55,DW-56,DW-57 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
+2026-12-04T03:17:32Z	Epic 2	ledger_routed_planned	story=2-7,2-4,5-1 entries=3 excess=0 by=harvest
+2026-12-04T03:17:32Z	Story 2.3	protocol_violation	stage=implement depth=3 agent=2-3-implement-1/handoff violation=two_test-runner_calls_in_one_message consequence=none_both_passed detected_by=self_report outcome=not_repeated
+2026-12-04T03:17:32Z	Story 2.3	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-19_clock_scan_and_AD-1_(e)_declaration_check_in_unit_gate mutations=none model=claude-opus-5-5
+2026-12-04T03:17:32Z	Story 2.3	stage_spawned	stage=qa spawn_at=2026-12-04T03:17:32Z model=sonnet effort=high agent_name=2-3-new-game-run-number-and-reset-qa-1 cycle_iteration=1

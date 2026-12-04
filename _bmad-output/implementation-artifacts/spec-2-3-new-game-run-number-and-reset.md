@@ -4,59 +4,13 @@ type: 'feature'
 created: '2026-12-03'
 status: 'done'
 baseline_revision: '8a0583f0daaa4734ecd7628ffe8cf9accbeca67b'
+baseline_commit: '8a0583f0daaa4734ecd7628ffe8cf9accbeca67b'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      Reset, Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows, so a game
-      that writes 1000 rows to one registry table makes every reset fail and leaves the game resetting.
-    evidence: |-
-      ListRecords refuses an answer that holds pageSize rows; Reset.RestoreTables, Snapshot.Take and
-      Snapshot.Fingerprint call it with 1000. Whether a full five-day game reaches 1000 rows in rushledgers or
-      rushevents is not measured (unverified).
-    location: >-
-      src/OcuRush/Engine/Reset.cls RestoreTables; src/OcuRush/Product/Dataset.cls ListRecords
-    severity: medium (unverified)
-  - summary: >-
-      Activating a season whose dataset differs from the snapshot's, while OCR- game rows are in the product, ends in
-      a circle: Take refuses on the game row, and a reset refuses because the snapshot is for the other dataset.
-    evidence: |-
-      EnsureSnapshot calls Reset(1) only when the datasets are equal; Take names "Reset the game first". The path
-      needs a dataset change over a played game, which ReloadSeason (5.1) introduces; today ActivateSeason stops
-      earlier with its own refusal when season rows are already loaded (unverified).
-    location: >-
-      src/OcuRush/Install/Installer.cls EnsureSnapshot; src/OcuRush/Engine/Reset.cls Precondition
-    severity: medium (unverified)
-  - summary: >-
-      SynchProductCubes returns the status of the product's synchronization task without reading the new synch rows,
-      so a cube that lost its lock silently would leave a stale cube after Reset.
-    evidence: |-
-      BuildProductCubes checks the cube event log because the build task reports success when a cube lost its lock.
-      Whether the synch task does the same is not measured (unverified).
-    location: >-
-      src/OcuRush/Product/Cubes.cls SynchProductCubes
-    severity: medium (unverified)
-  - summary: >-
-      A take with no snapshot (killed or never made) records whatever the product tables hold, so quantities changed
-      by a game become the starting baseline; Take refuses only OCR- rows.
-    evidence: |-
-      Snapshot.Take refuses OCR- rows (ruled), and the fingerprint is not compared with the kit at take time.
-      Reachable only by killing the snapshot mid-game and running the installer (unverified).
-    location: >-
-      src/OcuRush/Engine/Snapshot.cls Take
-    severity: medium (unverified)
-  - summary: >-
-      ActivateSeason's rebuild clause on an unset ProductCubesBuilt flag, and Keep before the count check, are pinned
-      only through Installer.Run, where StepLoadKit rebuilds first.
-    evidence: |-
-      No test calls ActivateSeason directly with a recorded season, no load and the flag at 0; a direct caller
-      arrives with ReloadSeason (5.1).
-    location: >-
-      src/OcuRush/Install/Installer.cls ActivateSeason
-    severity: low
+deferred: []
 ---
 
 <intent-contract>

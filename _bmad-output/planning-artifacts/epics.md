@@ -428,6 +428,7 @@ So that every scene is the product's own issue.
 - `ActivateSeason` creates or updates the expiry KPI definition from the season's rules (moved from 2.2; unattended ruling U-17)
 - Reset deletes the game's issues, analyses and options (AD-1 (g)), and the fingerprint counts zero analyses (moved from 2.3; unattended ruling U-18)
 - `POST /ocurush/api/game` starts a new game through `Engine.Reset.NewGame`, and mutating routes answer `409 reset-in-progress` while `Engine.Reset.InProgress()`; a player request must be able to write the run, the game row and the call log (see DW-39) (moved from 2.3; unattended ruling U-18)
+- DW-55: after a reset or an advance, check the product cube sync's synch rows as BuildProductCubes checks its build rows, so a cube that lost its lock is not read stale (ledger; routed by harvest 2026-12-04)
 
 ### Story 2.5: The scene appears
 
@@ -497,6 +498,7 @@ So that a content change that has never been played cannot be saved.
 
 - DW-33: the amd64 workflow (`.github/workflows/amd64-install.yml`) runs the scripted play-through after its health check, and the workflow test's expected step list is updated (AD-12) (ledger; routed by unattended veto ruling 2026-12-03)
 - DW-52: measure reset's time on a warm instance after the play-through against AD-17's 1 s (ledger; routed by harvest 2026-12-04)
+- DW-53: measure a full play-through's row count per registry table and keep reset under ListRecords' 1000-row page (page through if needed) (ledger; routed by harvest 2026-12-04)
 
 ## Epic 3: The three problems bite
 
@@ -700,6 +702,7 @@ So that I can try a change in seconds, without a reinstall.
 **Given** `docs/content-guide.md`
 **When** the owner reads it
 **Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
+- DW-54: a season reload over a played game resets before taking the new snapshot, so Take and Reset do not refuse each other (ledger; routed by harvest 2026-12-04)
 
 ### Story 5.2: Full coverage and a hard gate
 
