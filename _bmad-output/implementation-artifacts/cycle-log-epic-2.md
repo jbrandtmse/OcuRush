@@ -100,3 +100,6 @@
 2026-12-04T04:39:02Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run_no_epic-dependencies.yaml
 2026-12-04T04:39:02Z	Story 2.4	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-2,AD-1,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-41,DW-55 addressed=2 declined=0 split=2.4b,2.4c,2.4d mutates_shared_runtime=true env=throwaway_ocr-2-4-* model=claude-opus-5-5
 2026-12-04T04:39:03Z	Story 2.4	stage_spawned	stage=implement spawn_at=2026-12-04T04:39:03Z model=sonnet effort=high agent_name=2-4-product-raises-issue-implement-1 cycle_iteration=1 story_base=2805ae5
+2026-12-04T05:34:49Z	Story 2.4	dev_complete	spawn_at=2026-12-04T04:39:03Z model=sonnet effort=high build_sha=988c9b2 baseline_revision=9155999 story_base=2805ae5 review_loop_iteration=0 followup_review_recommended=false deferred=2 harvested=DW-62,DW-52_occurrence nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
+2026-12-04T05:34:49Z	Story 2.4	adr_verifications_complete	tool=throwaway_stack_kpiissues acs=AD-1_REST_raise,AD-2_issue_per_event result=pass evidence=Test.Issues_on_ocr-2-4-dev mutations=see_spec_Verification model=claude-opus-5-5
+2026-12-04T05:34:49Z	Story 2.4	stage_spawned	stage=qa spawn_at=2026-12-04T05:34:49Z model=sonnet effort=high agent_name=2-4-product-raises-issue-qa-1 cycle_iteration=1

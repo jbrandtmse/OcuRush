@@ -4,26 +4,13 @@ type: 'feature'
 created: '2026-12-03'
 status: 'done'
 baseline_revision: '9155999de5532334a9230daa3ca6440cd8f93a19'
+baseline_commit: '9155999de5532334a9230daa3ca6440cd8f93a19'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized, multiple-goals]
-deferred:
-  - summary: >-
-      No test makes ClearIssues fail, so nothing shows that an error there stops the reset with the game still resetting.
-    evidence: |-
-      Test.Reset pins the stop only for RestoreTables. Ignoring the ClearIssues status would let Finish mark the game ready with game issues left; no test reads red. A test needs a seam that makes one issue delete or the analysis delete fail (a gateway double or a refused call), which a real stack cannot give.
-    location: >-
-      src/OcuRush/Engine/Reset.cls (Execute, ClearIssues)
-    severity: medium
-  - summary: >-
-      The 1 s reset bound is shown with one game issue; ClearIssues sends one DELETE (about 19 ms) per game issue.
-    evidence: |-
-      Unverified. Settled by timing Reset on a game with a full five-day set of issues (Story 2.6's run check or 2.7's report); at about 19 ms a delete the bound holds to roughly 40 issues.
-    location: >-
-      src/OcuRush/Engine/Reset.cls (ClearIssues)
-    severity: medium (unverified)
+deferred: []
 ---
 
 <intent-contract>

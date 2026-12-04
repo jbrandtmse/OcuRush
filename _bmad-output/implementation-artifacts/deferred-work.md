@@ -314,6 +314,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: planner estimate from measured 8-13 ms warm REST calls; the fixture game is 3 days
 - 2026-12-04T02:09:31Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures reset after the play-through; if over, an AD-1 change for SQL under (g) is a re-architecture for the owner
+- 2026-12-04T05:34:48Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=ClearIssues_one_DELETE_per_issue_about_19ms;bound_holds_to_about_40_issues
 
 ### DW-53: Reset, Snapshot.Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows; a game writing 1000 rows to one table makes every reset fail and leaves the game resetting
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
@@ -363,3 +364,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: Review mutation: Method TestNeverRuns() in the abstract ScratchCase gave 'unit: 186 passed, 0 failed, 173 declared' and PASS; the check is passed+failed -lt declared
 - 2026-12-04T04:07:45Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a base test class declares a Test method, or a unit run prints more passed than declared
+
+### DW-62: No test makes Reset.ClearIssues fail, so nothing pins that an error there stops the reset with the game still resetting
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Test.Reset pins the stop only for RestoreTables; ignoring ClearIssues' status would mark the game ready with issues left
+- 2026-12-04T05:34:48Z status=open owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=harvest note=needs a gateway double or a refused call as the failure seam
