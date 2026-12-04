@@ -2,14 +2,22 @@
 title: 'Story 2.5b: The state shows the scene (second child of the 2.5 split: GET /state and its written contract)'
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '8136403ffda27c4feff291479e8ecb2abc0bf2ef'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      One advance answered non-200 in Test.State:TestASceneNotYetComposedShowsItsStatusAndNoView on the first run of Test.State on a fresh stack.
+    evidence: |-
+      Three later runs of the class passed (the first run is not reproduced) and the implement stage saw a stray issue after a reset once, probably the product's once-a-minute task racing a reset. Settle what status the advance answered when it recurs.
+    location: >-
+      src/OcuRush/Test/State.cls
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -168,6 +176,32 @@ Measured on `ocr-2-5b-measure` (Design Notes). All rows are read over real HTTP.
 
 ## Review Triage Log
 
+### 2026-12-04 — Review pass
+- verdicts: 36 findings — high 0, medium 2, low 34, false 0, maybe-false 0 (plus one observation of this pass's own test run, `maybe-false`, deferred)
+- findings:
+  - `[medium]` `[patch]` Blind: AC 8's "no lock in `Engine.State`" has no test (verification-gap, pre-verified) — `Test.Boundary:TestTheSceneProcessTakesNoLock` now scans `OcuRush.Engine.State`; mutation line added, red observed on `ocr-2-5b-rv`.
+  - `[medium]` `[patch]` verification-gap: the stopped-reset assertions pass without the `resetting` guard (no scene row held) — `TestTheStateAtDayZeroAndDuringAStoppedReset` now advances, marks the game `resetting` by SQL with the scene row held, and asserts `[]` and no new call-log row; mutation `If 1` red.
+  - `[low]` `[patch]` Edge: docs said reading the state "does not change" the call lists, but the settle that precedes it can add the scene's own reads while a scene is `raising`/`raised` — `docs/api.md` sentence corrected.
+  - `[low]` `[patch]` Blind: the `busy` row says "still changing the game", but a state read can also be what waits — cause column now says "still using the game".
+  - `[low]` `[patch]` verification-gap: AC 7 and AC 8 lack `mutation:` lines — added (AC 7 by the AC 1/AC 2 mutations, AC 8 by the lock mutation).
+  - `[maybe-false]` `[defer]` Observed on the first run of `Test.State` on a fresh stack: `TestASceneNotYetComposedShowsItsStatusAndNoView` got a non-200 advance once; three later runs and the earlier gates passed — recorded in `deferred:` (unverified, medium if real).
+  - `[low]` `[reject]` Blind: the call log grows with every state read — spec-bound (reads are logged with the run only, by design), reset clears the log, and the text claims nothing about its size.
+  - `[low]` `[reject]` Blind, Edge, verification-gap: a product failure (issue list, KPI value or definition) or a `Settle` error makes `GET /state` answer `500 server-error` (five rows: Blind 2, Edge 1-3, verification-gap) — the spec orders `500` for other failures and the text claims nothing else; degrading would show data the product did not give. wontfix-accepted, reopen_if the product is seen failing one read in play.
+  - `[low]` `[reject]` Blind, Edge: a missing threshold shows `0`, a non-numeric KPI value breaks `%Set` (three rows) — the definition is written by the installer with both thresholds and the product answers numbers; theoretical.
+  - `[low]` `[reject]` Blind, verification-gap: `KpiValue` has no test for the no-`kpi`-entry and non-2xx branches — needs a gateway double and a new `Test*` method (about 40 lines): not a two-way door, wontfix-accepted, reopen_if `KpiValue` changes its selection.
+  - `[low]` `[reject]` Blind: `Issue` does not compare the returned uid with the one asked for and asks for a page of 1000 — the product's `uid` filter is the documented call and the gone-issue test shows it filters; a guard adds code for a case not shown.
+  - `[low]` `[reject]` Blind, Edge: `ORDER BY SceneId` is a text order, wrong from ten scenes of a kind on — the spec orders by `SceneId`, and a day has at most a few scenes in the fixture season.
+  - `[low]` `[reject]` Blind: the 2 s test counts poll granularity and may be flaky on a slow runner — AC 2 as written; measured 0.5 s.
+  - `[low]` `[reject]` Blind: `source` and `date` are not pinned by the shape file — the spec allows only the listed keywords; the docs describe them.
+  - `[low]` `[reject]` Blind: the build test's decoy covers `tests/ci` only — the Code Map names `tests/ci/x.sh`, and `.dockerignore`'s `tests/*` rule is what it exercises.
+  - `[low]` `[reject]` Blind: `GET /state` writes through `Settle` — stated in the route's docs row and in Design Notes 1.
+  - `[low]` `[reject]` Edge: a stored view that is malformed or has null members, a scene status outside the four, two game rows, a scalar root for `Shape.Check` (five rows) — the engine writes the view, 2.6 extends the scene statuses, the game table holds one row and the checker is test support; theoretical.
+  - `[low]` `[reject]` Edge: an assertion failure inside the no-game test leaves no game row — every test of the class starts from a reset game, so the next test recovers.
+  - `[low]` `[reject]` Edge: `Engine.State`'s class doc says its product reads appear in neither list — true of its own reads; the docs sentence that overstated it is patched above.
+  - `[low]` `[reject]` Edge: the shape file is copied after the install step, so install cannot read it — nothing in the install reads it.
+  - `[low]` `[reject]` verification-gap: the 2 s test does not warm the instance; the shape file needs the image's copy; a silent `Return` after a failed holder start; no `/state` row in the 405 list; AC 6's docs half is a manual check (five rows) — each is covered by the matrix wording or a failed assertion earlier in the test, and none is user-reachable.
+  - `[low]` `[reject]` Intent: `GET /state` sets no cookie is not asserted, and "each KPI at most once per request" is not exercised by the one-scene fixture (two rows, descriptive) — wontfix-accepted, reopen_if a second scene per day or a cookie is added to the page.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -277,6 +311,24 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
   - AC 6: `Shape.Check` ignores `enum` → `TestEachMisfitIsNamedWithItsPath` red; the `Dockerfile` `COPY` removed (fresh build) → `TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums` red;
   - AC 8: a `$ZHorolog` read in `Engine.State` → `Test.Clock` red.
 
+Observed (throwaway `ocr-2-5b-dev`; each mutation loaded from a scratchpad copy, then the repo file loaded again; `git status --short` and `git diff --stat` unchanged afterwards):
+- mutation: AC 1, `Engine.State` leaves `decision` out of the scene → `Test.State:TestTheStateOfAReadySceneMatchesTheContract` red (and the other `Read`-checking tests, by the shape fault).
+- mutation: AC 1, `Calls` drops the event-uid filter (`EventUid = ?` becomes `(EventUid = ? OR 1 = 1)`) → `TestTheStateOfAReadySceneMatchesTheContract` red, the only red.
+- mutation: AC 1, `Issues.KpiValue` sets `value` to "" → `TestTheStateOfAReadySceneMatchesTheContract` red, the only red.
+- mutation: AC 1, the state's reads carry `{run, day, eventUid}` → `TestTheStateOfAReadySceneMatchesTheContract` red, the only red.
+- mutation: AC 2, the `Settle` call removed from the `state` branch of `Turn.Serve` → `TestEverySceneIsReadyThroughTheStateWithinTwoSeconds` red (also `TestTheStateOfAReadySceneMatchesTheContract` and `TestAGoneIssueShowsNoStatusAndNoKpi`).
+- mutation: AC 3, `Phase` answers `dayStart` for an open day with every scene failed → `Test.StateRule:TestThePhaseOfEachGameAndSceneState` and `Test.State:TestAFailedSceneMakesTheDayAnOutcomeAndTheLastDayTheSeasonEnd` red.
+- mutation: AC 3, `Read` ignores `resetting` (`If tStatus '= "resetting"` becomes `If 1`) while the day's scene row is held → `TestTheStateAtDayZeroAndDuringAStoppedReset` red (scenes not `[]`, call log row written), the only red.
+- mutation: AC 4, `Issue` throws when the product lists no issue → `TestAGoneIssueShowsNoStatusAndNoKpi` red, the only red.
+- mutation: AC 4, no game row answered 200 with a state → `TestTheStateWithNoGameIsRefusedNoGame` red, the only red.
+- mutation: AC 5, the turn lock skipped for `state` → `TestTheStateWaitsItsTurnAndHoldsTheEngineRoleForThatCallOnly` red; `New $ROLES` removed from `Serve` → the same test red, the only red.
+- mutation: AC 6, `Shape.Check` skips `enum` → `Test.StateRule:TestEachMisfitIsNamedWithItsPath` red; the `Dockerfile` `COPY` of `tests/contract` removed (scratch repo copy, fresh image `ocr-2-5b-mut`) → `Test.StateRule:TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums` red (with the other two tests that read the file).
+- mutation: AC 8, `Set tNow = $ZHorolog` in `Engine.State.Calls` → `Test.Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red, the only red.
+- mutation: AC 8, `Lock +^OcuRush.Lock("state")` in `Engine.State.Read` → `Test.Boundary:TestTheSceneProcessTakesNoLock` red, the only red.
+- mutation: AC 7, the same mutations as AC 1 (`KpiValue` returns "") and AC 2 (`Settle` removed from the `state` branch): the consumer chain is pinned by `TestTheStateOfAReadySceneMatchesTheContract` and `TestEverySceneIsReadyThroughTheStateWithinTwoSeconds`, both red.
+
+Hermeticity (`ocr-2-5b-f2`): `Test.State` (8) and `Test.Routes` (13), each test renamed in a scratchpad copy so the run order is the reverse, all passed; the repo files were copied back. Unit gate on `ocr-2-5b-f1`: B1 76, B2 30, B3a 110, B3b 13, B4 50, B5 12, total 291 = 279 + 12, all passed.
+
 **Shared surfaces:**
 - `Api.Game`'s routes and the 404/405 lists (`Test.Routes:TestOtherMethodsAndPathsAreRefusedPlainly`, `ci/install-test.sh`);
 - `Turn`'s reply keys and its reset guard (`Test.Routes`, `Test.PlayerProbe`);
@@ -298,7 +350,24 @@ The implement stage searches `src/OcuRush/Test`, `ci/` and `tests/` for each and
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (halt after planning). Measured on the throwaway stack `ocr-2-5b-measure`, now removed; the dev slot was not used. The veto-window items for the lead's ruling are in Design Notes: the public text of `docs/api.md`, including the new `no-game` words for `GET /state`, and the state's added keys. The plan adds no grant, role or resource, and no stored-data change.
+**Summary.** `GET /ocurush/api/state` answers the game and the day's scenes through `Turn.State` (the turn lock and the engine role for that call only, `Advance.Settle`, then `Engine.State.Read`), with the `real` block read from the product through two new documented-REST gateway methods (`Issues.KpiValue`, `Issues.KpiDefinition`, the latter extracted from `EnsureKpiDefinition`). No new grant, role, resource or stored-data change. The contract is written twice: `docs/api.md` and `tests/contract/state-shape.json` (copied into the image after the install step), checked by the new `Test.Shape`.
+
+**Files changed.**
+- `src/OcuRush/Engine/State.cls` (new): the state, `Phase`, `NOGAMETEXT`.
+- `src/OcuRush/Engine/Turn.cls`, `src/OcuRush/Api/Game.cls`: the `state` action and the `/state` route.
+- `src/OcuRush/Product/Issues.cls`, `Product/Gateway.cls`: `KpiDefinition`, `KpiValue`, the `kpi/values/{name}` route.
+- `tests/contract/state-shape.json`, `Dockerfile`, `.dockerignore`, `tests/ci/build.test.sh`: the machine contract in the image.
+- `docs/api.md`: the route, the `no-game` row and "The state".
+- `src/OcuRush/Test/ApiCase.cls` (new), `Routes.cls`, `Clock.cls`, `PlayerProbe.cls`, `Gateway.cls`, `ProductMemberMap.cls`, `Boundary.cls`: shared HTTP helpers and shared surfaces.
+- `src/OcuRush/Test/Shape.cls`, `StateRule.cls`, `State.cls` (new): the checker, 4 pure tests, 8 real-HTTP tests.
+
+**Review.** 36 findings from the four layers: 2 medium patched (lock scan of `Engine.State` in `Test.Boundary`; the stopped-reset test now holds a scene row), 3 low patched (docs sentence on the call lists, the `busy` cause wording, `mutation:` lines for AC 7 and AC 8), 31 low rejected with their reasons in the Review Triage Log. Deferred: one unreproduced advance failure on the first `Test.State` run of a fresh stack (medium, unverified).
+
+**Follow-up review recommended: true.** Two medium findings were patched on a first pass. Unverified risk: the reworked `TestTheStateAtDayZeroAndDuringAStoppedReset` and the lock scan were run on one throwaway stack only, and the one-off advance failure is unexplained.
+
+**Verification performed.** Implement stage: unit gate B1 to B5 on a fresh stack (291 tests, 279 + 12), reverse-order run of `Test.State` and `Test.Routes`, the six `tests/ci/*.test.sh` files and `ci/install-test.sh` exit 0, every planned mutation red. Review pass, on `ocr-2-5b-rv` (removed): `Test.State` (8) green on three of four runs, the first run showing the deferred one-off failure; `Test.Boundary` (13) green; the two new mutations red and reverted; `tests/ci/repo.test.sh` 46 passed. No `ocr-2-5b-*` container, volume, network or image remains. The dev slot `c50-rush-a` was used by the implement stage only to load and compile.
+
+**Residual risks.** A product failure while building the state answers `500 server-error` (accepted: the spec orders it, and the text claims nothing else). `KpiValue`'s no-entry and non-2xx branches have no test. Each state read adds a few call-log rows with the run only.

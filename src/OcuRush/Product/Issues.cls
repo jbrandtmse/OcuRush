@@ -1,4 +1,4 @@
-/// The gateway's issue-raising KPIs and issues (AD-1, AD-2): the KPI definitions, the raise of a KPI's issues through the
+/// The gateway's issue-raising KPIs and issues (AD-1, AD-2): the KPI definitions and values, the raise of a KPI's issues through the
 /// documented REST call, and the in-process deletion and count of the issue analyses that a reset needs. The REST methods
 /// need no exception letter; the two that read or delete the analysis tables name theirs.
 Class OcuRush.Product.Issues Extends OcuRush.Product.Gateway
@@ -20,7 +20,7 @@ ClassMethod EnsureKpiDefinition(definition As %DynamicObject, Output change As %
 {
     Set change = ""
     Set tPath = ..#BIPATH _ "kpi/definitions"
-    Set tSC = ..Rest("GET", tPath _ "/" _ definition.name, , .tReply, , .tHttp)
+    Set tSC = ..KpiDefinition(definition.name, .tReply, , .tHttp)
     If $$$ISOK(tSC) {
         If '..Differs(definition, tReply) {
             Set change = "unchanged"
@@ -39,6 +39,35 @@ ClassMethod EnsureKpiDefinition(definition As %DynamicObject, Output change As %
         Return $$$ERROR($$$GeneralError, "The product did not accept the KPI definition " _ definition.name _ ": " _ ..ProductMessage(tReply.%Get("Message")))
     }
     Set change = tChange
+    Return $$$OK
+}
+
+/// Reads the KPI definition <var>name</var> through the documented REST call <b>GET /api/SC/scbi/v1/kpi/definitions/&lt;name&gt;</b>:
+/// <var>definition</var> returns the product's answer (a dynamic object; "" on an error), <var>httpStatus</var> its HTTP status (404 when the
+/// product holds no such definition, 0 when no answer came). <var>context</var> goes to <method>Rest</method> unchanged. An answer that is not
+/// 2xx comes back as an error that names the call, the HTTP status and the product's text.
+ClassMethod KpiDefinition(name As %String, Output definition, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
+{
+    Return ..Rest("GET", ..#BIPATH _ "kpi/definitions/" _ name, , .definition, context, .httpStatus)
+}
+
+/// Reads the current value of the KPI <var>name</var> through the documented REST call <b>GET /api/SC/scbi/v1/kpi/values/&lt;name&gt;</b>:
+/// <var>value</var> returns the <b>value</b> of the entry of the answer's <b>values</b> labeled <b>kpi</b>, "" when the answer has no such
+/// entry. <var>context</var> goes to <method>Rest</method> unchanged. An answer that is not 2xx comes back as an error that names the call, the
+/// HTTP status and the product's text.
+ClassMethod KpiValue(name As %String, Output value, context As %DynamicObject = "") As %Status
+{
+    Set value = ""
+    Set tSC = ..Rest("GET", ..#BIPATH _ "kpi/values/" _ name, , .tReply, context)
+    If $$$ISERR(tSC) Return tSC
+    If '$IsObject(tReply) || 'tReply.%IsA("%Library.DynamicObject") || '$IsObject(tReply.%Get("values")) || 'tReply.values.%IsA("%Library.DynamicArray") Return $$$OK
+    Set tIter = tReply.values.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If $IsObject(tEntry) && (tEntry.%Get("label") = "kpi") {
+            Set value = tEntry.%Get("value")
+            Quit
+        }
+    }
     Return $$$OK
 }
 

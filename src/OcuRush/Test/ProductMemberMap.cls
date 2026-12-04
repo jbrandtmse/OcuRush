@@ -2,7 +2,8 @@
 /// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class), the
 /// three world writes of <class>OcuRush.Product.World</class> with the two parameters of its lot writes, and the analysis start of
 /// <class>OcuRush.Product.Issues</class>, and the members Story 2.5 put in the map (the <class>OcuRush.Product.Analysis</class> class, the option
-/// count of <class>OcuRush.Product.Issues</class> and the scene item's drift of <class>OcuRush.Product.Production</class>): every member the split moved lives in the
+/// count of <class>OcuRush.Product.Issues</class> and the scene item's drift of <class>OcuRush.Product.Production</class>), and the members Story 2.5b
+/// put in the map (the KPI definition read and the KPI value read of <class>OcuRush.Product.Issues</class>): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -30,7 +31,7 @@ ClassMethod Map() As %List
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
         "Analysis|M|ClearSceneWork,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
-        "Issues|M|AnalysisCount,DeleteGameAnalyses,EnsureKpiDefinition,OptionCount,RaiseKpiIssues,StartAnalysis",
+        "Issues|M|AnalysisCount,DeleteGameAnalyses,EnsureKpiDefinition,KpiDefinition,KpiValue,OptionCount,RaiseKpiIssues,StartAnalysis",
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
@@ -56,8 +57,8 @@ ClassMethod OwnNames(class As %String, kind As %String) As %String
 
 /// Every mapped member is defined by its mapped class. The two totals check this test's own map, not the
 /// classes: it lists the 44 methods and 12 parameters the split moved, the 8 methods and 4 parameters Story 2.4 put in the map, the 4 methods and 2 parameters of the world
-/// writes and the analysis start, and the 7 methods and 3 parameters of the analysis class, the option count and the scene item's drift,
-/// so a name dropped from the map fails here instead of leaving its member unchecked.
+/// writes and the analysis start, the 7 methods and 3 parameters of the analysis class, the option count and the scene item's drift, and the
+/// 2 methods of Story 2.5b (the KPI definition read and the KPI value read), so a name dropped from the map fails here instead of leaving its member unchecked.
 Method TestEveryMovedMemberLivesInItsConcernClass()
 {
     Set tMap = ..Map()
@@ -78,7 +79,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 65, "this test's map lists the 65 methods of the split, of Story 2.4, of the world writes, of the analysis start and of the scene (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 67, "this test's map lists the 67 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene and of the state (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

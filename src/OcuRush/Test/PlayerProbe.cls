@@ -4,7 +4,8 @@
 /// GET /credential answers <method>OcuRush.Product.Gateway.CredentialReadProbe</method>, and
 /// GET /credential/datamodel answers the same probe called through <class>OcuRush.Product.DataModel</class>, a
 /// concern class that extends the gateway, GET /rest/datamodel the roles around a <b>Rest</b> call made through it, and GET /engine/game
-/// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance.
+/// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance, and GET /engine/state the
+/// roles around a read of the state through the same class.
 /// This class has no tests of its own.
 Class OcuRush.Test.PlayerProbe Extends %CSP.REST
 {
@@ -23,6 +24,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/credential/datamodel" Method="GET" Call="CredentialViaDataModel"/>
   <Route Url="/rest/datamodel" Method="GET" Call="RestViaDataModel"/>
   <Route Url="/engine/game" Method="GET" Call="EngineGame"/>
+  <Route Url="/engine/state" Method="GET" Call="EngineState"/>
 </Routes>
 }
 
@@ -48,10 +50,28 @@ ClassMethod CredentialViaDataModel() As %Status
 ClassMethod EngineGame() As %Status
 {
     Set %response.Status = ..#HTTP200OK
-    Set tBefore = $ROLES
-    Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
-    Write {"ok": ($$$ISOK(tSC)), "refusal": (tReply.refusal), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canWriteAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE")), "credentialAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Gateway).#CREDENTIALRESOURCES, ":", 1), "READ"))}.%ToJSON()
+    Write ..EngineCall("NewGame").%ToJSON()
     Return $$$OK
+}
+
+/// GET /engine/state: reads the state through <method>OcuRush.Engine.Turn.State</method> as the JSON of <method>EngineGame</method> and
+/// <b>phase</b>, the state's phase ("" when the call gave no state).
+ClassMethod EngineState() As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Set tAnswer = ..EngineCall("State", .tReply)
+    Do tAnswer.%Set("phase", $Select($IsObject(tReply.state): tReply.state.game.phase, 1: ""))
+    Write tAnswer.%ToJSON()
+    Return $$$OK
+}
+
+/// Calls the method <var>method</var> of <class>OcuRush.Engine.Turn</class> and returns the JSON of <method>EngineGame</method>;
+/// <var>reply</var> returns the call's reply.
+ClassMethod EngineCall(method As %String, Output reply As %DynamicObject) As %DynamicObject [ Private ]
+{
+    Set tBefore = $ROLES
+    Set tSC = $ClassMethod("OcuRush.Engine.Turn", method, .reply)
+    Return {"ok": ($$$ISOK(tSC)), "refusal": (reply.refusal), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canWriteAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE")), "credentialAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Gateway).#CREDENTIALRESOURCES, ":", 1), "READ"))}
 }
 
 /// GET /rest/datamodel: a <b>Rest</b> call to the product's list of objects made through a concern class that

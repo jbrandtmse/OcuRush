@@ -9,8 +9,9 @@ The page calls only `/ocurush/api`. The routes are unauthenticated, hold no sess
 | `GET /health` | Says the server is up. | `200` `{"status": "ok", "version": "<release version>"}` |
 | `POST /game` | Starts a new game: the world goes back to the season's starting state, the run number goes up by one and the game is at day 0. It is also accepted while a reset is in progress, because a new game is the way out of a reset that stopped. | `200` `{"run", "game"}` |
 | `POST /day/advance` | Moves the game to the next day and raises the day's events. | `200` `{"run", "game", "events"}` |
+| `GET /state` | Reads the game and today's scenes. It first settles the day's scenes: a scene whose issue the product has taken into its workflow becomes `ready`, and one whose issue did not get there within 10 seconds becomes `failed`. | `200` the state (see "The state") |
 
-A `GET` to any path other than `/health` answers `404` `not-found`, also `GET /game` and `GET /day/advance`. `POST`, `PUT`, `PATCH` or `DELETE` to a path and method that are not listed above answers `405` `method-not-allowed`, for example `PUT /game` or `POST /health`. An `OPTIONS` or `HEAD` request is answered by the web framework itself, with no JSON body.
+A `GET` to any path other than `/health` and `/state` answers `404` `not-found`, also `GET /game` and `GET /day/advance`. `POST`, `PUT`, `PATCH` or `DELETE` to a path and method that are not listed above answers `405` `method-not-allowed`, for example `PUT /game` or `POST /health`. An `OPTIONS` or `HEAD` request is answered by the web framework itself, with no JSON body.
 
 ## Answers
 
@@ -27,15 +28,102 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 | Status | Code | When | Message |
 | --- | --- | --- | --- |
 | `409` | `reset-in-progress` | A reset is running or stopped, and the route is not `POST /game`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
-| `409` | `busy` | Another request is still changing the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
+| `409` | `busy` | Another request is still using the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
 | `409` | `day-in-play` | `POST /day/advance` while a scene of the day is not settled. | Today's scenes are not settled yet, so the day cannot advance. |
 | `409` | `no-game` | `POST /day/advance` when there is no game. | There is no game yet, so there is no day to advance. |
+| `409` | `no-game` | `GET /state` when there is no game. | There is no game yet. |
 | `409` | `season-over` | `POST /day/advance` after the season's last day. | The season is over: its last day has been played. |
 | `409` | `game-moved-on` | The game changed while the day was being prepared. | The game moved on while the day was being prepared, so the day was not advanced. |
-| `404` | `not-found` | A `GET` to any path other than `/health`. | There is no such route. |
+| `404` | `not-found` | A `GET` to any path other than `/health` and `/state`. | There is no such route. |
 | `405` | `method-not-allowed` | A `POST`, `PUT`, `PATCH` or `DELETE` that is not one of the routes. | This route does not take that method. |
 | `500` | `server-error` | Any other failure. No detail of it is sent. | The server could not answer. |
 
-A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues and settling its scenes. Requests that change the game are served one at a time.
+A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. `GET /state` is also served while a reset is in progress: its phase is then `resetting`. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues and settling its scenes. Requests that change or read the game are served one at a time; `GET /state` waits its turn and may answer `busy`.
 
 A `500` may follow a change that was already made: an advance can fail after the game has moved to the new day, and a new game can stop part way and leave a reset in progress (another `POST /game` ends it). So a `500` does not mean that nothing changed.
+
+## The state
+
+`GET /state` answers `{"seat", "game", "scenes", "board", "result"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
+
+- `seat` is `null` in this version.
+- `game` is `{"season", "day", "date", "phase"}`: the season being played, the game day (0 before the first advance), the game date (`YYYY-MM-DD`) and the phase.
+- `scenes` is an array with one entry for each scene of the game's day, in the order of their ids; `[]` at day 0, while a reset is in progress and when the day has no scene.
+- `board` and `result` are `null` in this version.
+
+### The phase
+
+`phase` is one of these, by the first rule that fits:
+
+| Phase | When |
+| --- | --- |
+| `resetting` | A reset is running or stopped. The state then has no scenes and the server asks the product nothing. |
+| `dayStart` | The game is at day 0, or the day's issues are still being raised, or a scene of the day is still `raising` or `raised`. |
+| `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready`. |
+| `outcome` | The day is open, every scene of it `failed` or it has none, and it is not the season's last day. |
+| `seasonEnd` | The same, on the season's last day. |
+
+The phase `queue` is not answered yet.
+
+### A scene
+
+A scene is `{"id", "kind", "status", "message", "art", "mood", "text", "options", "decision", "real"}`.
+
+- `id` is the scene's id, which is the uid of the day's event. `kind` is `supplier`, `expiry` or `humidity`.
+- `status` is `raising`, `raised`, `ready` or `failed`. `message` is the plain words that say why a scene `failed`, and `""` otherwise.
+- `art`, `mood`, `text` and `options` come from the scene's composed view and are `null` until it is written. `text` is `{"situation", "stakes", "recommendation"}`. `options` is an array of `{"id", "letter", "label"}` in the order of the content, with the letters `A`, `B` and `C`. An option does not carry its outcome.
+- `decision` is `{"status", "productStatus", "outcome"}`. No choice can be made yet, so its three members are `null` in this version.
+
+### The `real` block of a scene
+
+`real` shows what the product holds for the scene. It is `{"issue", "kpi", "figures", "calls", "dayCalls"}`.
+
+- `issue` is `null` while the scene has no issue. Otherwise it is `{"uid", "status", "kpi"}`: the issue's uid, its status in the product (`open`, `workflow` and so on) and the name of the KPI that raised it. When the product holds no such issue, `status` and `kpi` are `null`.
+- `kpi` is `null` when the issue has no KPI. Otherwise it is `{"name", "value", "watchingThreshold", "warningThreshold"}`: the KPI's current value as the product answers it (`null` when it answers none) and the two thresholds of its definition.
+- `figures` is an array of `{"slot", "value", "text", "source"}`, one for each figure the scene's texts use, as the server composed them (`[]` before the view is written). `value` is a string or a number. `source` says where the figure comes from: a product record read (`{"method", "path", "field"}`) or a rule of the game (`{"rule", "from"}`, the rule in words and the product paths it reads).
+- `calls` is the scene's own calls to the product, in the order they were made: `{"method", "path", "status", "ms"}`, with the HTTP status and the milliseconds the call took.
+- `dayCalls` is the same list for the calls of the day that name no scene, such as the reads of the world step and the raise of the day's KPI issues.
+
+The state's own reads of the product (the issue, the KPI value and the KPI definition) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raising` or `raised` that can add the scene's own settling reads to its `calls`. The issue's status and the KPI are read from the product on every request.
+
+### Example
+
+The state of day 1 of `fixture-3day` once its scene is ready, trimmed: the texts are cut, the figures and the calls are shortened, the uids are shortened and the day's calls are left empty.
+
+```json
+{
+  "seat": null,
+  "game": {"season": "fixture-3day", "day": 1, "date": "2026-12-14", "phase": "scenes"},
+  "scenes": [
+    {
+      "id": "OCR-3-D1-expiry-1",
+      "kind": "expiry",
+      "status": "ready",
+      "message": "",
+      "art": "short-dated-shelf",
+      "mood": "urgent",
+      "text": {"situation": "...", "stakes": "...", "recommendation": "..."},
+      "options": [
+        {"id": "whole-lot-markdown", "letter": "A", "label": "..."},
+        {"id": "whole-lot-donate", "letter": "B", "label": "..."},
+        {"id": "whole-lot-keep", "letter": "C", "label": "..."}
+      ],
+      "decision": {"status": null, "productStatus": null, "outcome": null},
+      "real": {
+        "issue": {"uid": "...", "status": "workflow", "kpi": "OcuRushExpiry"},
+        "kpi": {"name": "OcuRushExpiry", "value": 1, "watchingThreshold": 0, "warningThreshold": 1},
+        "figures": [
+          {"slot": "units", "value": 1804, "text": "1,804", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/...", "field": "quantity"}},
+          {"slot": "date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}
+        ],
+        "calls": [
+          {"method": "GET", "path": "/api/SC/scdata/v1/products/PART010", "status": 200, "ms": 6.2}
+        ],
+        "dayCalls": []
+      }
+    }
+  ],
+  "board": null,
+  "result": null
+}
+```

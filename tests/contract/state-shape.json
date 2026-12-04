@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ocurush:state-shape",
+  "$comment": "The required keys and enum values of the reply of GET /ocurush/api/state (AD-9). Keys may be added to a reply; this file lists the ones a reader may rely on. Only the keywords $schema, $id, $comment, title, description, type, required, properties, items and enum are used, so a small checker can apply the file.",
+  "title": "The state of an OcuRush game",
+  "type": "object",
+  "required": [
+    "seat",
+    "game",
+    "scenes",
+    "board",
+    "result"
+  ],
+  "properties": {
+    "seat": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "game": {
+      "type": "object",
+      "required": [
+        "season",
+        "day",
+        "date",
+        "phase"
+      ],
+      "properties": {
+        "season": {
+          "type": "string"
+        },
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "queue",
+            "dayStart",
+            "scenes",
+            "outcome",
+            "seasonEnd",
+            "resetting"
+          ]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "message",
+          "art",
+          "mood",
+          "text",
+          "options",
+          "decision",
+          "real"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The scene id, which is the uid of the event."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "supplier",
+              "expiry",
+              "humidity"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "raising",
+              "raised",
+              "ready",
+              "failed"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Plain words that say why a scene failed; empty otherwise."
+          },
+          "art": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mood": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "situation",
+              "stakes",
+              "recommendation"
+            ],
+            "properties": {
+              "situation": {
+                "type": "string"
+              },
+              "stakes": {
+                "type": "string"
+              },
+              "recommendation": {
+                "type": "string"
+              }
+            }
+          },
+          "options": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "letter",
+                "label"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "letter": {
+                  "type": "string",
+                  "enum": [
+                    "A",
+                    "B",
+                    "C"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "decision": {
+            "type": "object",
+            "required": [
+              "status",
+              "productStatus",
+              "outcome"
+            ],
+            "properties": {
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "pending",
+                  "applied",
+                  "failed",
+                  null
+                ]
+              },
+              "productStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "awaiting",
+                  "confirmed",
+                  "actionError",
+                  "repaired",
+                  null
+                ]
+              },
+              "outcome": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          },
+          "real": {
+            "type": "object",
+            "required": [
+              "issue",
+              "kpi",
+              "figures",
+              "calls",
+              "dayCalls"
+            ],
+            "properties": {
+              "issue": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "uid",
+                  "status",
+                  "kpi"
+                ],
+                "properties": {
+                  "uid": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kpi": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "kpi": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "name",
+                  "value",
+                  "watchingThreshold",
+                  "warningThreshold"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "watchingThreshold": {
+                    "type": "number"
+                  },
+                  "warningThreshold": {
+                    "type": "number"
+                  }
+                }
+              },
+              "figures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "slot",
+                    "value",
+                    "text",
+                    "source"
+                  ],
+                  "properties": {
+                    "slot": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "calls": {
+                "type": "array",
+                "description": "The call log rows of the scene's own calls, in the order they were written.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "path",
+                    "status",
+                    "ms"
+                  ],
+                  "properties": {
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "ms": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "dayCalls": {
+                "type": "array",
+                "description": "The call log rows of the day that name no scene, in the order they were written.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "path",
+                    "status",
+                    "ms"
+                  ],
+                  "properties": {
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "ms": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "board": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "result": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

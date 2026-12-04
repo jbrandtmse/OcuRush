@@ -663,18 +663,18 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
 /// global.
 Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 
-/// The scene process and the classes it calls to read, compose and write a scene take no lock of the engine: no method of
-/// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class> or <class>OcuRush.Product.Analysis</class> names
-/// the world lock, the turn lock or the lock's global. The detector is shown on code that takes a lock and code that does not.
+/// The scene process, the classes it calls to read, compose and write a scene, and the state's reader take no lock of the engine: no method
+/// of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Product.Analysis</class> or
+/// <class>OcuRush.Engine.State</class> names the world lock, the turn lock or the lock's global. The detector is shown on code that takes a lock and code that does not.
 Method TestTheSceneProcessTakesNoLock()
 {
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Do ##class(OcuRush.Engine.WorldLock).Take()").Locate(), "the world lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis"), ..#LOCKS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State"), ..#LOCKS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the three classes: " _ tScanned)
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the four classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method takes or names a lock")
 }
 

@@ -3,7 +3,8 @@
 #  - the build context: a scratch tree with the repository's .dockerignore, a CSV, a
 #    web/dist file, a .DS_Store and files outside the allow-list is copied into an image
 #    (COPY . /ctx, from the pinned base image) and listed; the junk and the files outside
-#    src/, content/, web/ and the Dockerfile are absent and the installer class is there;
+#    src/, content/, web/, tests/contract/ and the Dockerfile are absent, and the installer
+#    class and the state shape file are there;
 #  - the hash-mismatch build: a scratch copy of the repository whose manifest holds a
 #    wrong hash for locations.csv fails to build, and the output names that file;
 #  - a class that does not compile: a scratch copy with one broken class under
@@ -44,9 +45,11 @@ copy_tracked() {
 
 # --- Build context ----------------------------------------------------------
 CTX=$WORK/ctx
-mkdir -p "$CTX/content" "$CTX/web/dist" "$CTX/src/OcuRush/Install" "$CTX/docs" || exit 1
+mkdir -p "$CTX/content" "$CTX/web/dist" "$CTX/src/OcuRush/Install" "$CTX/docs" "$CTX/tests/contract" "$CTX/tests/ci" || exit 1
 cp "$REPO/.dockerignore" "$CTX/.dockerignore"
 cp "$REPO/src/OcuRush/Install/Installer.cls" "$CTX/src/OcuRush/Install/Installer.cls"
+cp "$REPO/tests/contract/state-shape.json" "$CTX/tests/contract/state-shape.json"
+printf '#!/usr/bin/env bash\n' >"$CTX/tests/ci/x.sh"
 printf 'a,b\n1,2\n' >"$CTX/content/x.csv"
 printf 'x\n' >"$CTX/web/dist/a.js"
 printf 'x\n' >"$CTX/src/OcuRush/.DS_Store"
@@ -72,6 +75,8 @@ listing_has() { grep -q -- "$1" <<<"$LISTING"; }
 listing_lacks() { ! grep -q -- "$1" <<<"$LISTING"; }
 check "the context has src/OcuRush/Install/Installer.cls" listing_has '^/ctx/src/OcuRush/Install/Installer.cls$'
 check "the context has the Dockerfile" listing_has '^/ctx/Dockerfile$'
+check "the context has tests/contract/state-shape.json" listing_has '^/ctx/tests/contract/state-shape.json$'
+check "the context has no other file under tests/" listing_lacks '/ctx/tests/ci'
 check "the context has no CSV" listing_lacks '\.csv$'
 check "the context has no web/dist file" listing_lacks 'web/dist'
 check "the context has no .DS_Store" listing_lacks '\.DS_Store'

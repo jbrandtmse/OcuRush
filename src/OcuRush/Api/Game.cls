@@ -5,6 +5,8 @@
 /// <li>GET /health: the release version.</li>
 /// <li>POST /game: a new game (<method>OcuRush.Engine.Turn.NewGame</method>), 200 {"run", "game": {"season", "day", "date"}}.</li>
 /// <li>POST /day/advance: the next day (<method>OcuRush.Engine.Turn.Advance</method>), 200 {"run", "game", "events": [{"id", "kind"}]}.</li>
+/// <li>GET /state: the game and the day's scenes (<method>OcuRush.Engine.Turn.State</method>), 200 with the state
+/// (<class>OcuRush.Engine.State</class>).</li>
 /// </ul>
 /// A refusal of the engine answers 409 with its code (<b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>,
 /// <b>day-in-play</b>, <b>game-moved-on</b> or <b>busy</b>) and its plain words; any other failure answers 500 with the code
@@ -28,6 +30,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/health" Method="GET" Call="Health"/>
   <Route Url="/game" Method="POST" Call="NewGame"/>
   <Route Url="/day/advance" Method="POST" Call="AdvanceDay"/>
+  <Route Url="/state" Method="GET" Call="State"/>
   <Route Url="/(.*)" Method="GET" Call="NotFound"/>
 </Routes>
 }
@@ -58,6 +61,18 @@ ClassMethod AdvanceDay() As %Status
     Try {
         Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game), "events": (tReply.events)})
+    } Catch ex {
+    }
+    Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
+}
+
+/// GET /state: reads the game and the day's scenes. 200 with the state; 409 for a refusal (<b>busy</b> or <b>no-game</b>); 500 for any
+/// other failure.
+ClassMethod State() As %Status
+{
+    Try {
+        Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
+        Return ..Answer(tSC, tReply, tReply.state)
     } Catch ex {
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)

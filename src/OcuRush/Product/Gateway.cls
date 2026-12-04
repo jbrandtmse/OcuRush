@@ -40,7 +40,7 @@ Parameter RESTPREFIX = "/api/SC/";
 /// <b>.</b>) and <b>{name}</b> one or more letters and digits, each a whole path segment; <b>{?query}</b> at the end allows a
 /// query of <b>&amp;</b>-joined <b>key=value</b> pairs, where a key starts with a letter and holds letters and digits and a value holds
 /// letters, digits, <b>-</b> and <b>_</b>. A path with a query matches only a template that ends with <b>{?query}</b>.
-Parameter ROUTES = "GET /api/SC/scdata/v1/{api}{?query},GET /api/SC/scdata/v1/{api}/{uid},PATCH /api/SC/scdata/v1/{api}/{uid},DELETE /api/SC/scdata/v1/{api}/{uid},GET /api/SC/scmodel/v1/objects,POST /api/SC/scmodel/v1/objects,GET /api/SC/scmodel/v1/objects/{name},POST /api/SC/scmodel/v1/attributes/{name},POST /api/SC/scbi/v1/kpi/definitions,GET /api/SC/scbi/v1/kpi/definitions/{name},PUT /api/SC/scbi/v1/kpi/definitions/{name},POST /api/SC/scbi/v1/kpiissues,POST /api/SC/scbi/v1/runissueanalysis/{uid}";
+Parameter ROUTES = "GET /api/SC/scdata/v1/{api}{?query},GET /api/SC/scdata/v1/{api}/{uid},PATCH /api/SC/scdata/v1/{api}/{uid},DELETE /api/SC/scdata/v1/{api}/{uid},GET /api/SC/scmodel/v1/objects,POST /api/SC/scmodel/v1/objects,GET /api/SC/scmodel/v1/objects/{name},POST /api/SC/scmodel/v1/attributes/{name},POST /api/SC/scbi/v1/kpi/definitions,GET /api/SC/scbi/v1/kpi/definitions/{name},GET /api/SC/scbi/v1/kpi/values/{name},PUT /api/SC/scbi/v1/kpi/definitions/{name},POST /api/SC/scbi/v1/kpiissues,POST /api/SC/scbi/v1/runissueanalysis/{uid}";
 
 /// The class whose <b>Record</b> writes the call log row of each request <method>Rest</method> sends. A test
 /// double may name another.

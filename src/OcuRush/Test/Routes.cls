@@ -10,75 +10,14 @@
 /// and setting of no cookie, and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game, and the request in a queue that a new game aborts. Each test starts from a reset game, stops the holder job
 /// it may have started and deletes the probe application it may have made. It resets and starts games, so it runs only on a throwaway
 /// stack.
-Class OcuRush.Test.Routes Extends OcuRush.Test.GameCase
+Class OcuRush.Test.Routes Extends OcuRush.Test.ApiCase
 {
-
-/// The name of the probe web application, set up exactly like <b>/ocurush/api</b>.
-Parameter PROBEAPP = "/ocurush-test-probe";
-
-/// The path of the game's routes on the instance's web server.
-Parameter API = "/ocurush/api";
 
 /// The words of the refusal <b>day-in-play</b>.
 Parameter DAYINPLAY = "{""error"":{""code"":""day-in-play"",""message"":""Today's scenes are not settled yet, so the day cannot advance.""}}";
 
 /// The answer to an unexpected failure.
 Parameter SERVERERROR = "{""error"":{""code"":""server-error"",""message"":""The server could not answer.""}}";
-
-/// Stops the holder job a test may have started, deletes the probe application and puts the production's items back as the list gives
-/// them for the active season (a test may have disabled the scene item), then the base class's clean-up.
-Method OnAfterOneTest(testname As %String) As %Status
-{
-    Do ##class(OcuRush.Test.WorldLock).StopHolder()
-    Set tSC = ##class(OcuRush.Product.Security).DeleteTestApplication(..#PROBEAPP)
-    Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges))
-    Return $$$ADDSC(tSC, ##super(testname))
-}
-
-/// Sends the request <var>verb</var> <var>location</var> to the instance's web server with no credentials, with the text
-/// <var>entity</var> as its JSON body when that is not ""; <var>body</var> returns the parsed JSON answer ("" when it is not JSON)
-/// and <var>cookie</var> the answer's <b>Set-Cookie</b> header ("" when it has none). Returns the HTTP status, 0 when no answer came.
-Method Request(verb As %String, location As %String, Output body, entity As %String = "", Output cookie As %String) As %Integer
-{
-    Set body = "", cookie = ""
-    Set tRequest = ##class(%Net.HttpRequest).%New()
-    Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
-    Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
-    Set tRequest.Timeout = 30
-    If entity '= "" {
-        Do tRequest.EntityBody.Write(entity)
-        Set tRequest.ContentType = "application/json"
-    }
-    Set tSC = tRequest.Send(verb, location)
-    Do $$$AssertStatusOK(tSC, verb _ " " _ location _ " is answered")
-    If $$$ISERR(tSC) Return 0
-    Set cookie = tRequest.HttpResponse.GetHeader("SET-COOKIE")
-    Try {
-        Set body = {}.%FromJSON(tRequest.HttpResponse.Data)
-    } Catch ex {
-        Set body = ""
-    }
-    Return tRequest.HttpResponse.StatusCode
-}
-
-/// <b>POST</b> <var>path</var> under <b>/ocurush/api</b> with no body and no credentials; <var>body</var> returns the parsed
-/// answer and <var>ms</var> the milliseconds the request took (a call timing). Returns the HTTP status.
-Method Post(path As %String, Output body, Output ms As %Numeric) As %Integer
-{
-    Set tStart = $ZHorolog
-    Set tStatus = ..Request("POST", ..#API _ path, .body)
-    Set ms = ($ZHorolog - tStart) * 1000
-    Return tStatus
-}
-
-/// The game's state as one string: the run, the game row and the number of scene rows.
-ClassMethod State() As %String
-{
-    Set tGame = ##class(OcuRush.Store.Game).Current()
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.Scene")
-    Do tRS.%Next()
-    Return ##class(OcuRush.Engine.Reset).Run() _ "|" _ $Select($IsObject(tGame): tGame.Season _ "|" _ tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, 1: "none") _ "|" _ tRS.%GetData(1)
-}
 
 /// The number of call log rows of the run <var>run</var> and the day <var>day</var> whose path starts <var>prefix</var>.
 ClassMethod CallsOf(prefix As %String, run As %Integer, day As %Integer) As %Integer

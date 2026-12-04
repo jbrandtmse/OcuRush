@@ -1,0 +1,184 @@
+/// The state of the game as the page reads it (AD-8, AD-9): <method>Read</method> builds
+/// <b>{seat, game: {season, day, date, phase}, scenes, board, result}</b> from the store and, for each scene, its <b>real</b> block
+/// from the product through the gateway. <b>seat</b>, <b>board</b> and <b>result</b> are <b>null</b>. A scene is
+/// <b>{id, kind, status, message, art, mood, text: {situation, stakes, recommendation}, options: [{id, letter, label}], decision:
+/// {status, productStatus, outcome}, real: {issue, kpi, figures, calls, dayCalls}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
+/// <b>options</b> are <b>null</b> until the scene process wrote the view, and the three members of <b>decision</b> are <b>null</b>
+/// (no choice exists yet). <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the scene has no issue; <b>status</b> and
+/// <b>kpi</b> <b>null</b> when the product holds no such issue), <b>real.kpi</b> is <b>{name, value, watchingThreshold,
+/// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.calls</b> the call
+/// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
+/// ms}</b> in the order they were written. The class settles nothing, takes no lock, reads no clock and writes nothing: the turn that
+/// calls it (<class>OcuRush.Engine.Turn</class>) holds the turn and has settled the day. Its product reads carry the run only, so
+/// they appear in neither call list.
+Class OcuRush.Engine.State Extends %RegisteredObject
+{
+
+/// The words of the refusal <b>no-game</b> for a read of the state.
+Parameter NOGAMETEXT = "There is no game yet.";
+
+/// The state in <var>state</var> (a dynamic object; "" when there is no game row). When there is no game row, <var>code</var> is
+/// <b>no-game</b> and <var>message</var> <parameter>NOGAMETEXT</parameter>, and the status is OK. The game row and the scenes are read
+/// by SQL, never through an object this process may hold. While the game is <b>resetting</b>, the scenes are <b>[]</b> and no product
+/// call is made. Any other failure, including a game status that <method>Phase</method> does not know, is returned as an error.
+ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output message As %String) As %Status
+{
+    Set state = "", code = "", message = ""
+    Try {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 Season, Day, ""Date"", Status FROM OcuRush_Store.Game ORDER BY ID")
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the game row failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        If 'tRS.%Next() {
+            Set code = "no-game", message = ..#NOGAMETEXT
+            Return $$$OK
+        }
+        Set tSeason = tRS.%GetData(1), tDay = +tRS.%GetData(2), tDate = tRS.%GetData(3), tStatus = tRS.%GetData(4)
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Set tScenes = []
+        Set tStatuses = ""
+        If tStatus '= "resetting" {
+            $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tActive))
+            Set tDayCount = tActive.days.Count()
+            Do ..Rows(tRun, tDay, .tRows, .tStatuses)
+            Do ..Scenes(tRun, tDay, .tRows, tScenes)
+        }
+        Set tPhase = ..Phase(tStatus, tDay, +$Get(tDayCount), tStatuses)
+        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null}
+    } Catch ex {
+        Set state = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The phase of the game, one of <b>resetting</b>, <b>dayStart</b>, <b>scenes</b>, <b>outcome</b> or <b>seasonEnd</b>, from the game's
+/// status <var>gameStatus</var>, its day <var>day</var>, the season's number of days <var>dayCount</var> and the statuses of the day's scenes
+/// <var>sceneStatuses</var> (a <b>$List</b>). <b>resetting</b> is <b>resetting</b>; <b>ready</b> (day 0) and <b>raising</b> are
+/// <b>dayStart</b>; <b>open</b> is <b>dayStart</b> while a scene is <b>raising</b> or <b>raised</b>, else <b>scenes</b> while a scene is
+/// <b>ready</b>, else (every scene <b>failed</b>, or none) <b>seasonEnd</b> from the season's last day on and <b>outcome</b> before it.
+/// Throws a status that names <var>gameStatus</var> when it is none of these. Pure: it reads nothing.
+ClassMethod Phase(gameStatus As %String, day As %Integer, dayCount As %Integer, sceneStatuses As %List) As %String
+{
+    If gameStatus = "resetting" Return "resetting"
+    If (gameStatus = "ready") || (gameStatus = "raising") Return "dayStart"
+    If gameStatus '= "open" {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "The game status '" _ gameStatus _ "' has no phase."))
+    }
+    Set tReady = 0
+    For i = 1:1:$ListLength(sceneStatuses) {
+        Set tStatus = $List(sceneStatuses, i)
+        If (tStatus = "raising") || (tStatus = "raised") Return "dayStart"
+        If tStatus = "ready" Set tReady = 1
+    }
+    If tReady Return "scenes"
+    Return $Select(day >= dayCount: "seasonEnd", 1: "outcome")
+}
+
+/// The scene rows of day <var>day</var> of run <var>run</var> in <var>rows</var>, by number, each a <b>$List</b> of the scene id, the
+/// kind, the status, the message, the issue uid and the view text, in <b>SceneId</b> order, and their statuses in
+/// <var>statuses</var> (a <b>$List</b>). Read by SQL.
+ClassMethod Rows(run As %Integer, day As %Integer, Output rows, Output statuses As %List) [ Private ]
+{
+    Kill rows
+    Set statuses = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT SceneId, Kind, Status, Message, IssueId, ""View"" FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ? ORDER BY SceneId", run, day)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Set tN = 0
+    While tRS.%Next() {
+        Set tN = tN + 1
+        Set rows(tN) = $ListBuild(tRS.%GetData(1), tRS.%GetData(2), tRS.%GetData(3), tRS.%GetData(4), tRS.%GetData(5), tRS.%GetData(6))
+        Set statuses = statuses _ $ListBuild(tRS.%GetData(3))
+    }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+}
+
+/// Adds the scene of each of <var>rows</var> (see <method>Rows</method>) to <var>scenes</var>, in order. A KPI is read from the product
+/// at most once for all of them.
+ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %DynamicArray) [ Private ]
+{
+    Kill tKpis
+    Set tN = ""
+    For {
+        Set tN = $Order(rows(tN), 1, tRow)
+        Quit:tN=""
+        Do scenes.%Push(..Scene(run, day, tRow, .tKpis))
+    }
+}
+
+/// The scene of <var>row</var> (a <b>$List</b> as <method>Rows</method> makes it) of day <var>day</var> of run <var>run</var>.
+/// <var>kpis</var> holds the KPIs read so far, by name.
+ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As %DynamicObject [ Private ]
+{
+    Set tId = $List(row, 1), tView = $List(row, 6)
+    Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": {"status": null, "productStatus": null, "outcome": null}, "real": {}}
+    Set tFigures = []
+    If tView '= "" {
+        Set tViewObject = {}.%FromJSON(tView)
+        Do tScene.%Set("art", tViewObject.%Get("art"))
+        Do tScene.%Set("mood", tViewObject.%Get("mood"))
+        Do tScene.%Set("text", {"situation": (tViewObject.%Get("situation")), "stakes": (tViewObject.%Get("stakes")), "recommendation": (tViewObject.%Get("recommendation"))})
+        Set tOptions = []
+        Set tIter = tViewObject.options.%GetIterator()
+        While tIter.%GetNext(, .tOption) {
+            Do tOptions.%Push({"id": (tOption.%Get("id")), "letter": (tOption.%Get("letter")), "label": (tOption.%Get("label"))})
+        }
+        Do tScene.%Set("options", tOptions)
+        If $IsObject(tViewObject.%Get("figures")) Set tFigures = tViewObject.figures
+    }
+    Set tContext = {"run": (run)}
+    Set tIssue = ..Issue($List(row, 5), tContext)
+    Set tScene.real = {"issue": null, "kpi": null, "figures": (tFigures), "calls": (..Calls(run, day, tId)), "dayCalls": (..Calls(run, day, ""))}
+    If $IsObject(tIssue) {
+        Do tScene.real.%Set("issue", tIssue)
+        If tIssue.%Get("kpi") '= "" Do tScene.real.%Set("kpi", ..Kpi(tIssue.kpi, tContext, .kpis))
+    }
+    Return tScene
+}
+
+/// The issue <var>uid</var> as <b>{uid, status, kpi}</b> from the product's list of issues (a search on its uid), read with
+/// <var>context</var>; "" (the scene shows <b>null</b>) for a <var>uid</var> of "". <b>status</b> and <b>kpi</b> are <b>null</b> when the product holds no such issue.
+ClassMethod Issue(uid As %String, context As %DynamicObject) As %DynamicObject [ Private ]
+{
+    If uid = "" Return ""
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, context, {"uid": (uid)}))
+    Set tIssue = {"uid": (uid), "status": null, "kpi": null}
+    If tFound.%Size() > 0 {
+        Do tIssue.%Set("status", tFound.%Get(0).%Get("status"))
+        Do tIssue.%Set("kpi", tFound.%Get(0).%Get("triggerObjectId"))
+    }
+    Return tIssue
+}
+
+/// The KPI <var>name</var> as <b>{name, value, watchingThreshold, warningThreshold}</b>, the value from
+/// <method>OcuRush.Product.Issues.KpiValue</method> (<b>null</b> when the product has no entry for it) and the thresholds from
+/// <method>OcuRush.Product.Issues.KpiDefinition</method>, read with <var>context</var> the first time and kept in <var>kpis</var> after.
+ClassMethod Kpi(name As %String, context As %DynamicObject, ByRef kpis) As %DynamicObject [ Private ]
+{
+    If '$Data(kpis(name)) {
+        $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiValue(name, .tValue, context))
+        $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiDefinition(name, .tDefinition, context))
+        Set kpis(name) = $ListBuild(tValue, +tDefinition.%Get("watchingThreshold"), +tDefinition.%Get("warningThreshold"))
+    }
+    Set tKpi = {"name": (name), "value": null, "watchingThreshold": ($List(kpis(name), 2)), "warningThreshold": ($List(kpis(name), 3))}
+    If $List(kpis(name), 1) '= "" Do tKpi.%Set("value", $List(kpis(name), 1), "number")
+    Return tKpi
+}
+
+/// The call log rows of run <var>run</var> and day <var>day</var> whose event uid is <var>eventUid</var>, or has none when
+/// <var>eventUid</var> is "", as an array of <b>{method, path, status, ms}</b> in the order they were written.
+ClassMethod Calls(run As %Integer, day As %Integer, eventUid As %String) As %DynamicArray [ Private ]
+{
+    Set tCalls = []
+    Set tSQL = "SELECT Method, Path, Status, Ms FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? AND " _ $Select(eventUid = "": "(EventUid IS NULL OR EventUid = '')", 1: "EventUid = ?") _ " ORDER BY ID"
+    If eventUid = "" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, tSQL, run, day)
+    } Else {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, tSQL, run, day, eventUid)
+    }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the call log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    While tRS.%Next() {
+        Do tCalls.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
+    }
+    Return tCalls
+}
+
+}

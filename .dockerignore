@@ -1,10 +1,14 @@
-# The build context is what a clean clone holds under src/, content/ and web/, plus
-# the Dockerfile; nothing else, and none of what .gitignore ignores inside them.
+# The build context is what a clean clone holds under src/, content/, web/ and
+# tests/contract/, plus the Dockerfile; nothing else, and none of what .gitignore ignores
+# inside them.
 *
 !Dockerfile
 !src
 !content
 !web
+!tests
+tests/*
+!tests/contract
 
 **/*.csv
 **/.env
