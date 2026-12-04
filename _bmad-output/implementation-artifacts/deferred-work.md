@@ -359,6 +359,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Engine.Reset Mark and Finish each write Lock +^OcuRush.Lock("world"):..#LOCKSECONDS; Reset.#CALLLOG repeats Gateway.#CALLLOG
 - 2026-12-04T03:51:14Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a second class takes ^OcuRush.Lock("world") with its own literal or timeout
+- 2026-12-04T09:08:32Z note=reopen_condition_met_by_2.4c_(second_lock_holder);settled_by_Engine.WorldLock;adjudicate_at_2.4c
 
 ### DW-60: ResetRegistry.CheckDeclarations ignores a malformed Writes/Inserts line (no colon, HTML-wrapped) when the same method also holds a valid one, so that second write goes unchecked
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story

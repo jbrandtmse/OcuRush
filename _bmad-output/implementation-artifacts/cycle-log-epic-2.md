@@ -137,3 +137,7 @@
 2026-12-04T08:32:16Z	Story 2.4b	story_cycle	plan_to_commit_min=124 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=2 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-04T08:51:02Z	Epic 2	epic_context_compiled	sha=86e7386 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-04T08:51:02Z	Story 2.4c	stage_spawned	stage=plan spawn_at=2026-12-04T08:51:02Z model=opus effort=high agent_name=2-4c-an-advance-raises-the-day-s-issue-plan-1 cycle_iteration=1
+2026-12-04T09:08:32Z	Story 2.4c	story_created	spawn_at=2026-12-04T08:51:02Z model=opus path=_bmad-output/implementation-artifacts/spec-2-4c-an-advance-raises-the-day-s-issue.md build_status=ready-for-dev epic_context=reused
+2026-12-04T09:08:32Z	Story 2.4c	ruling	question=2.4c_formats_messages_AD-19_reading choice=accept_as_planned rejected=none why=smallest_formats;timeout_is_call_timing category=veto reversal=small inbox=U-21 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T09:08:32Z	Epic 2	spine_updated	ad=conv_concurrency,conv_product_defects reason=story_2.4c by=lead story=2-4c-an-advance-raises-the-day-s-issue lint=ok
+2026-12-04T09:08:32Z	Story 2.4c	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-2,AD-16,AD-1,AD-5,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-67 addressed=1 declined=0 also=DW-59_settled mutates_shared_runtime=true env=throwaway_ocr-2-4c-* model=claude-opus-5-5
