@@ -237,3 +237,4 @@
 2026-12-04T20:22:07Z	Story 2.6	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_unchanged_(a)-(j);no_Ens_call_outside_production mutations=none model=claude-opus-5-5
 2026-12-04T20:22:07Z	Story 2.6	hold_saved	story=2-6-a-choice-is-accepted-at-once stage=implement patch=none tree=clean note=implement_committed_b58752b;next_stage_qa_not_started
 2026-12-04T20:22:07Z	Epic 2	hold_complete	shas=b58752b(2.6_implement),bookkeeping_head resume_at=Story_2.6_QA_stage(spec_status_done,tracker_review) runtimes_up=none
+2026-12-04T20:22:38Z	Epic 2	unattended_report	run=20261203T0847Z-1-9 reason=hold_owner_usage done_epic2=2.0,2.1,2.2,2.3,2.4,2.4b,2.4c,2.4d,2.5,2.5b in_pipeline=2.6@qa inbox=U-28_hold
