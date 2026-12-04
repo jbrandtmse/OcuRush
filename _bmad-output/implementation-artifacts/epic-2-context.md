@@ -55,11 +55,12 @@ Through the API and a scripted play-through, a player starts a new game on the t
   - the private credential read `ServiceCredential` (i), which no class overrides.
 
   Concern classes extend it:
-  - `Dataset`: `LoadKit` (c), `KitTableCounts`, and documented REST through `ListRecords(api, .rows, pageSize=1000, context)`, `DeleteRecord(api, uid, context)` and `PatchRecord(api, uid, body, context)`. `ListRecords` errors on a full page;
+  - `Dataset`: `LoadKit` (c), `KitTableCounts`, and documented REST through `ListRecords(api, .rows, pageSize=1000, context, filter)`, `DeleteRecord(api, uid, context)` and `PatchRecord(api, uid, body, context)`. `ListRecords` errors on a full page and does not page (DW-53). Its optional `filter` (a dynamic object) adds `&key=value` per member: keys letters and digits (not `pageSize`/`pageIndex`), values letters, digits, `-` and `_`; anything else (a date-time, a range) is refused and nothing is sent;
   - `Cubes`: `BuildOwnCubes` (d), `SynchProductCubes` (a), and `LatestCubeBuild(cube, event="build")`. `SynchProductCubes` runs `SynchAllCubes` through `RetryOnLock`; it and `RebuildAllCubes` share `CheckEventRows`, which reads every `synch`/`build` row after the noted ID: no row is an error, a non-lock failure returns at once, and lock failures or an unfinished row are retried (DW-55);
   - `Issues`: `EnsureKpiDefinition(definition, .change)` (REST: GET, then POST on 404 or PUT only when a key differs; `change` is `created`/`updated`/`unchanged`), `RaiseKpiIssues(kpiName, .result, context)` (REST `POST /api/SC/scbi/v1/kpiissues`), and (g) `DeleteGameAnalyses(.count)` and `AnalysisCount()`;
   - `Security` (i): adds `EnsureKpiListingAccess(cube)` and the test probe `KpiRoleState`; `ServiceUser` (i): `SERVICEROLES` holds the three product API roles plus `OcuRushKpiRead`;
-  - `DataModel` and `Production` (h).
+  - `DataModel` and `Production` (h);
+  - `World` (e): the world writes, `InsertLot(uid, productId, siteLocationId, quantity, expirationDate, storageDate)` (`Inserts SC_Data.ProductInventory`; uid must start `LOTPREFIX` `OCR-`, whole quantity above 0, a duplicate uid fails) and `SetLotQuantity(uid, before, after)` (`Writes SC_Data.ProductInventory: quantity`; re-reads only that row and updates only while it still holds `before`, else an error naming the lot, planned and found quantity).
 
   Put each new lettered method in the matching class, or in a new class that extends `Gateway`. `Test.ProductMemberMap` lists every member.
 - **AD-1 letters**: only `OcuRush.Product.*` calls `SC.*`, `Ens*` or `Security.*`. Product operations go through documented REST. Each in-process exception is one method that names its letter:
@@ -67,7 +68,7 @@ Through the API and a scripted play-through, a player starts a new game on the t
   - (b) writing analysis content in the scene process;
   - (c) the dataset load;
   - (d) our own cubes;
-  - (e) the day's world writes. Each is one typed method per `SC_Data` write, whose doc comment holds `Writes <SC_Data.Table>: <col>[, <col>]` or `Inserts <SC_Data.Table>` lines. `ResetRegistry.CheckDeclarations` checks them against the registry, and `Test.ResetRegistry` fails on an unregistered table or column, or on an (e) method with no declaration;
+  - (e) the day's world writes (today `Product.World`'s two). Each is one typed method per `SC_Data` write that re-reads only the row it writes, whose doc comment holds `Writes <SC_Data.Table>: <col>[, <col>]` or `Inserts <SC_Data.Table>` lines. `ResetRegistry.CheckDeclarations` checks them against the registry, and `Test.ResetRegistry` fails on an unregistered table or column, or on an (e) method with no declaration;
   - (f) `WorkflowActionStatus`;
   - (g) reset's in-process deletion of analyses and their options (no documented call), and the analysis count that checks it; workflow tasks and processes join in 2.5. Issues and registry rows are deleted over documented REST, with no letter;
   - (h) production config;
@@ -121,9 +122,17 @@ Through the API and a scripted play-through, a player starts a new game on the t
     6. `Finish`, under the lock: clear every persistent `OcuRush.Store.*` class except `Game` (call-log rows with no run stay), then set `Game` to day 0 and `ready`.
 
     An error at any step returns and leaves the game `resetting`; the next `Reset` or `NewGame` recovers it. `Reset` does not check the fingerprint; tests and the play-through do. Reset does not sync the product's `IssueCube`.
-- **Concurrency**: the world lock is `^OcuRush.Lock("world")` with a 10 s timeout, still a literal in `Reset`'s `Mark` and `Finish` (DW-59: share an accessor when a second class takes it). No lock holder waits on REST or the production. `Test.Reset` follows same-class callees to check this.
-- **Advance**: phase 1 runs under the lock, in one transaction:
-  - the world writes and the event rows;
+- **World step** (2.4b, as built; the rule is a Conventions row of the architecture):
+  - Calendar: game day *d* covers every date after day *d−1*'s date (`dayZero` for *d* = 1) through day *d*'s date, from `Season.Active.Copy`. The fixture's day 1 covers Sat Dec 12 to Mon Dec 14; days 2 and 3 one date each.
+  - Arrivals: a `Shipped` shipment (any case) lands on the first day whose window holds its `estimatedTimeOfArrival` date (overdue ones on day 1). A day's lines of one part at one location become one lot `OCR-<run>-D<d>-lot-<n>` (n in part, location order), stored on the game date, expiring after the part's shelf life (days from `dayZero` to its latest non-`OCR-` lot expiry; a part with none is an error). A landing below 1 unit makes no lot. Shipment rows are not written.
+  - Packing: need per part and location = sum over covered dates and active demand-plan rows of `DailyDemand` × non-alternate BOM quantity, summed as exact fractions and rounded half up once per day; taken from good lots (new lots included) earliest expiry, then lowest uid. Shortfall is reported in the plan, never written. Expired and short-dated lots are never touched; expiry writes nothing. No sales order or shipment is written; late orders are derived (107 late at day 0).
+  - `OcuRush.Engine.Lots.Good(lots, item, asOf, minDays=MINDAYS 21, location)` is the one good-lot rule (quantity > 0, expiry date after `asOf` + 21), pure, in packing order. The expiry detector and 3.2's API must use it.
+  - `Engine.World.Plan(day, .plan)` runs before the lock: it refuses when this process holds the lock (read from `^$LOCK(..#LOCKNAME,"OWNER")`) or the day is outside 1..day count, and reads `supplyshipments` (filter `status=Shipped`), `demandplans`, `billofmaterials` and `productinventories` through `ListRecords` with context `{run, day}`, one page each. The plan is the step's summary: `run`, `day`, `date`, `covers`, `landed[]`, `packing[{productId, siteLocationId, need, packed, shortfall, takes[{uid, before, after}]}]`. Pure helpers (`Covers`, `Landings`, `ShelfLife`, `Need`, `Draw`, `Build`) are public for tests.
+  - `Engine.World.Apply(plan)` runs under the lock, inside the caller's transaction: it refuses without the lock, a non-object plan, or a plan of another run; inserts the lots then sets each take, through `$ClassMethod(..#GATEWAY, ...)` (a test double may swap it), in its own `TSTART`. On error `TROLLBACK 1` undoes its writes at once and leaves the caller's level open. No REST, production or cube call; neither call takes or releases the lock. It writes only `ProductInventory` (already registered), draws no random number, and the same season, kit and day give the same writes.
+  - A stale-run refusal is only returned; no `Engine.Log` exists (DW-68, escalated to the owner).
+- **Concurrency**: the world lock is `^OcuRush.Lock("world")` with a 10 s timeout, still a literal in `Reset`'s `Mark` and `Finish`; `Engine.World` names it in `LOCKNAME` only to read the lock table (DW-59: share an accessor when a second class takes it). No lock holder waits on REST or the production. `Test.Reset` follows same-class callees to check this.
+- **Advance**: `World.Plan` (and Epic 3's weather call) run before the lock. Phase 1 runs under the lock, in one transaction, and refuses while `Reset.InProgress()` (DW-67: reset restores tables outside the lock):
+  - `World.Apply` (any error rolls back the whole transaction) and the event rows;
   - each event's scene: the first in declared order whose trigger matches, from one evaluator shared with the play-through;
   - `Store.Scene` rows with `sceneId` = the event uid;
   - the day set to `raising`.
@@ -140,10 +149,10 @@ Through the API and a scripted play-through, a player starts a new game on the t
   - `real` holds the issue, the raising KPI and its thresholds, each figure with its source, the calls (method, path, ms) and labeled game rules.
   - `docs/api.md` and `tests/contract/state-shape.json` define it. Keys may be added, never renamed or removed alone.
 - **Clock**: `Clock.Today()` is the only "today". `Test.Clock` scans every member kind for clock reads. Each read must be listed in its `Allowed` XData with a use (`provenance`, `call timing`, `seat timeout`). A new timing read needs an entry.
-- **Tests**: `Test.GameCase` (abstract, extends `ScratchCase`, no `Test` method, DW-61) holds the game setup and teardown; game tests such as `Test.Reset` and `Test.Issues` extend it.
+- **Tests**: `Test.GameCase` (abstract, extends `ScratchCase`, no `Test` method, DW-61) holds the game setup and teardown; game tests such as `Test.Reset`, `Test.Issues` and `Test.World` extend it. Pure rules are tested with no instance (`Test.WorldRule`, `Test.WorldPlan`). Doubles (`WorldGatewayDouble`, `WorldStepDouble`) swap a class through its parameter. A test that takes the world lock does so itself; `Test.Reset`'s lock scan skips test classes. `Test.ProductMemberMap` counts 55 methods.
 - **Measured product behavior**:
   - Insert into `SC_Data` without `recordCreatedTime`/`lastUpdatedTime`, and check `SQLCODE`. Guard percentage KPIs against zero denominators. Never search the data API with ISO date-times or text date ranges. Take close times from our ledger. Retry cube builds that lose their lock, and check each cube's latest build row.
-  - The data API returns 100 rows unless you pass `pageSize`. `?uid=` does not prefix-match. A listed custom-object Date column reads back as a `$Horolog` number, though POST takes ISO. `PUT` cannot carry `uid`, so use `PATCH`. Warm REST calls take about 10 ms.
+  - The data API returns 100 rows unless you pass `pageSize`, which is capped at 1,000 (`pageIndex` counts from 0). `?uid=` does not prefix-match; `?status=` ignores case. Dates list as `YYYY-MM-DDTHH:MM:SSZ` text (compare the first ten characters); an SQL date written `'YYYY-MM-DD 00:00:00'` lists that way. A demand-plan and BOM `productId` is the basket, the BOM `itemId` and stock rows name the part. The kit's lots are all at `LOC-WARE-001`. A duplicate uid insert gives SQLCODE -119. A listed custom-object Date column reads back as a `$Horolog` number, though POST takes ISO. `PUT` cannot carry `uid`, so use `PATCH`. Warm REST calls take about 10 ms.
   - An issue-raising KPI over one of our cubes needs the service user to hold `SELECT` on that cube's listing table; without it `kpiissues` answers 500 `<INVALID OREF>`.
   - Never use `kpi/listings` for a custom-object KPI (500 even for `%All`). `issueKpi` must be a JSON boolean. `PUT kpi/definitions/<name>` keeps keys it is not sent; a missing definition answers 404.
   - An issue lists `uid` (GUID), `triggerType` `KPI`, `triggerObjectId` (the KPI), `impactedObjectType` and `impactedObjectId` (the row's uid). The minute task raises issues for new rows on its own within a minute. With no `analysisService`, no analysis is made.
@@ -151,9 +160,8 @@ Through the API and a scripted play-through, a player starts a new game on the t
 
 ## Cross-Story Dependencies
 
-- 2.0 to 2.4 are done. Order: 2.4b → 2.4c → 2.4d, then 2.5 → 2.6 → 2.7.
-- **2.4b**: record the world-step rule (DW-1) and the weekend between day 0 and day 1 plus the fixture's dates (DW-9). Each world write is one (e) method with its declaration; register every table and column it writes.
-- **2.4c**: needs 2.4b. Two-phase advance; the trigger evaluator reads `sceneObjects`, `trigger.kind`, `trigger.when` and `maxScenesPerDay`; adds `Store.Scene`; raises through `Issues.RaiseKpiIssues("OcuRushExpiry")` with a first next-good-lot rule.
+- 2.0 to 2.4b are done. Order: 2.4c → 2.4d, then 2.5 → 2.6 → 2.7.
+- **2.4c**: needs 2.4b. Two-phase advance: `World.Plan` before the lock, `World.Apply` under it with a rollback of the whole transaction on its error, refused while `Reset.InProgress()` (DW-67); the trigger evaluator reads `sceneObjects`, `trigger.kind`, `trigger.when` and `maxScenesPerDay`; adds `Store.Scene`; raises through `Issues.RaiseKpiIssues("OcuRushExpiry")` with a first next-good-lot rule built on `Lots.Good`. The game day order and a stale plan are 2.4c's to handle. If it adds a lock taker, settle DW-59.
 - **2.4d**: needs 2.4c. Add `POST /game` through `NewGame`, never refused while `InProgress()` (DW-58); other mutating routes answer `409 reset-in-progress`. DW-39: a player request fails with `<PROTECT>` on the store; the privileged routine application option (an `OcuRushEngine` role with `%DB_SC:RW` and the needed SQL grants, no credential access) is ruled when 2.4d is planned. That role now also needs `SELECT` on `SC_Core_Data_Internal.IssueAnalysis` and `SC_Data.Issue`, which reset reads through privilege-checked SQL. DW-43: test `Rest` from a player request and add a method-and-path allowlist to `Refusal`.
 - **2.5**:
   - Add `analysisService` `OcuRush Scene` to the expiry KPI definition, and the item through `Production` (DW-44: reconcile class, pool size and enabled flag).
@@ -163,7 +171,7 @@ Through the API and a scripted play-through, a player starts a new game on the t
   - If an analysis can run during a reset, delete issues before analyses in `ClearIssues`.
   - Watch "1 days left" (DW-50).
 - **2.6**: add the apply contract to `EffectVerb` and implement `SellLot` and `WriteOffLot` with ledger rows; refuse stale-run work; state the 15 s pending-to-failed rule and re-choice against `409` (DW-10); test a reset 100 ms after a choice with the fingerprint checked 15 s later.
-- **2.7**: check `Active.Id()` and `Snapshot.Matches(Active.Dataset())`; compute the season-folder SHA-256 with a new loader method; report the fingerprint and test that two games raise the same issues; DW-52: measure reset after a full play-through against 1 s; DW-53: measure rows per registry table and page `ListRecords` if near 1000; add the play-through to the amd64 workflow (DW-33).
+- **2.7**: check `Active.Id()` and `Snapshot.Matches(Active.Dataset())`; compute the season-folder SHA-256 with a new loader method; report the fingerprint and test that two games raise the same issues; DW-52: measure reset after a full play-through against 1 s; DW-53: measure rows per registry table and page `ListRecords` if near 1000 (the stock read grows by about 11 lots a day; shipment and order tables already exceed a page, so a story that writes them pages first); add the play-through to the amd64 workflow (DW-33).
 - **Later**:
   - 3.1 adds the supplier KPI entry through `ActivateSeason`, the day-0 on-time test and the KPI in the fingerprint; 3.2 reuses the day-0 lot rule.
   - 4.2's handover and 8.2's start-up call `NewGame`.
