@@ -185,3 +185,4 @@
 2026-12-04T13:59:09Z	Epic 2	spine_updated	ad=conv_player_request_privileges,conv_product_defects reason=story_2.5 by=lead story=2-5-the-scene-appears lint=ok
 2026-12-04T13:59:09Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run
 2026-12-04T13:59:09Z	Story 2.5	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-2,AD-3,AD-6,AD-7,AD-8,AD-16,AD-1,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-44,DW-73 addressed=2 declined=0 split=2.5b mutates_shared_runtime=true env=throwaway_ocr-2-5-* model=claude-opus-5-5
+2026-12-04T13:59:10Z	Story 2.5	stage_spawned	stage=implement spawn_at=2026-12-04T13:59:10Z model=sonnet effort=high agent_name=2-5-the-scene-appears-implement-1 cycle_iteration=1 story_base=00d57b6
