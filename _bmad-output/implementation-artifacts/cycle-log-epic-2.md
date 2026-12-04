@@ -159,3 +159,5 @@
 2026-12-04T11:09:27Z	Epic 2	owner_decision	id=U-11 at=2026-12-04T09:04:42Z#41 via=inbox by=owner relay=Contest_Planner
 2026-12-04T11:09:27Z	Epic 2	owner_decision	id=U-19 at=2026-12-04T09:06:47Z#42 via=inbox by=owner relay=Contest_Planner
 2026-12-04T11:09:27Z	Epic 2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1 excess=0 by=owner_U-11
+2026-12-04T11:12:16Z	Epic 2	epic_context_compiled	sha=f97a378 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T11:12:16Z	Story 2.4d	stage_spawned	stage=plan spawn_at=2026-12-04T11:12:16Z model=opus effort=high agent_name=2-4d-the-game-s-routes-plan-1 cycle_iteration=1
