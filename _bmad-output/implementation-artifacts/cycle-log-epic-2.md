@@ -75,3 +75,4 @@
 2026-12-04T02:09:45Z	Story 2.3	ruling	question=2.3_formats_reset_AC_moves_route_to_2.4_install_lines choice=accept_as_planned rejected=keep_untestable_reset_parts_in_2.3 why=artifacts_first_exist_in_2.4_2.5_3.1 category=veto reversal=epics_bullets inbox=U-18 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-04T02:09:45Z	Epic 2	ledger_routed_planned	story=2-7-the-play-through-and-the-content-gate entries=1 excess=0 by=harvest
 2026-12-04T02:09:45Z	Story 2.3	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-5,AD-1,AD-19,AD-17,AD-15,AD-12 decision_dependency=none sections_created=none owned_ledger=DW-51 addressed=1 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-3-* model=claude-opus-5-5
+2026-12-04T02:09:46Z	Story 2.3	stage_spawned	stage=implement spawn_at=2026-12-04T02:09:46Z model=sonnet effort=high agent_name=2-3-new-game-run-number-and-reset-implement-1 cycle_iteration=1 story_base=aefee8c
