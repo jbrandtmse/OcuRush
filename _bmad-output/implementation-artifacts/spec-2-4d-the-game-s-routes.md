@@ -195,6 +195,51 @@ Measured on `ocr-2-4d-measure` through a scratch unauthenticated application set
 
   `gate.sh shell`, `unit` and `install` each print `PASS`, with unit declared 245.
 
+### Review Findings
+
+Code review 2026-12-04 (full mode; review tier `full-opus`: Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor, each with no model override; 47 layer findings and 1 of the reviewer's own, 38 after grouping). Security checks: the `OcuRushEngine` grant set is exactly the listed set (no `%All`, `%Ens_Credentials` or `%DB_SCSECONDARY`); the application lists only `OcuRush.Engine.Turn`; roles after equal roles before on the success, `busy` and 500 paths (measured; the `busy` path is now pinned); no request input reaches the gateway, SQL or a lock name. The declared unit count after this review is 248 (AC 9 above says 245; QA added four and this review removed one).
+
+- [x] [Review][Patch] (medium) A world lock held by another process fails `OnBeforeOneTest`'s reset before `Unclean()` runs, so its owner is never named (AC 7) [src/OcuRush/Test/GameCase.cls:62-66, src/OcuRush/Test/Reset.cls:TestAnUncleanStartIsNamed]
+- [x] [Review][Patch] (medium, Rule 2) `Test.Routes.Privileges` copied `Security.EnginePrivileges`; one public `Security.RolePrivileges(role)` now serves the install, `EngineAccessState` and the test [src/OcuRush/Product/Security.cls:208, src/OcuRush/Test/Routes.cls]
+- [x] [Review][Patch] (medium) `ci/unit-test.sh` without `OCR_UNIT_STACK` removed `ocr-<key>-unit` on every exit, also when it never started it (a refused class name, a failed start), which can be another run's stack [ci/unit-test.sh:42-50,76, tests/ci/unit-test.test.sh]
+- [x] [Review][Patch] (medium) The allowlist made the two-dots, length and method refusals unpinned (`{uid}` fits `..`, and every pinned path is also off the list); listed-shape paths and `TRACE` now assert their own words [src/OcuRush/Test/Gateway.cls:TestRestSendsOnlyTheListedRoutes]
+- [x] [Review][Patch] (medium) `TestRouteCallsGiveThePlayerRoleNothing`'s after-call comparisons could not fail (no request role can change the role setup); the test is removed and its one live check, no SQL privilege for the player role, joins `Test.WebApps:TestPlayerRoleHoldsOnlyTheListedResources` [src/OcuRush/Test/Routes.cls, src/OcuRush/Test/WebApps.cls:87]
+- [x] [Review][Patch] (medium) The full-suite evidence predated QA's tests; the four batches passed on the final tree, 248 of 248, and `gate.sh shell` passed [spec ## Verification]
+- [x] [Review][Patch] (low) No test showed the roles unchanged on a refusal path; `TestRoutesWaitTheirTurn` now calls the probe while the turn is held (`busy`, roles before = after, no write access) [src/OcuRush/Test/Routes.cls:TestRoutesWaitTheirTurn]
+- [x] [Review][Patch] (low) The world-lock scan flagged `TurnLock` text but not a call to `OcuRush.Engine.Turn` under the lock [src/OcuRush/Test/Reset.cls:459]
+- [x] [Review][Patch] (low, Rule 2) `Test.WorldLock.OnAfterOneTest` repeated `GameCase.ReleaseLocks()`'s two-lock loop [src/OcuRush/Test/WorldLock.cls:23]
+- [x] [Review][Patch] (low) `EngineAccessState` read the privileges in the caller's namespace while its doc says `APPNAMESPACE` [src/OcuRush/Product/Security.cls:235]
+- [x] [Review][Patch] (low) `EnsureEngineAccess`'s doc said `changed` reports privileges that "were not what the list says"; it compares before and after its grants and revokes nothing, and now says so [src/OcuRush/Product/Security.cls:178-183]
+- [x] [Review][Patch] (low) `EnsureRoutineApplication`'s doc said "for a caller already in %SYS"; it switches to %SYS itself [src/OcuRush/Product/Security.cls:149]
+- [x] [Review][Patch] (low) The `Test.WebApps` class doc said the drift methods only narrow; `DriftEngineAccess` also widens the engine role [src/OcuRush/Test/WebApps.cls:5-7]
+- [x] [Review][Patch] (low) `docs/api.md` gave `"run": 3` as the answer at the start of `fixture-3day`; a fresh install's first `POST /game` answers run 2 [docs/api.md:21]
+- [x] [Review][Patch] (low) `docs/api.md` did not say `GET /game` and `GET /day/advance` are 404; the 404 and 405 rows are reworded (`PATCH`, `DELETE /health`, `GET /` measured) [docs/api.md:13,35-36]
+- [x] [Review][Patch] (low) `docs/api.md` said every answer is JSON; `OPTIONS` answers 401 and `HEAD` 405, both with no body (measured) [docs/api.md:13]
+- [x] [Review][Patch] (low) `docs/api.md` said what a 409 leaves but not that a 500 may follow a change already made (an advance whose day moved before phase 2 failed, a new game that stopped) [docs/api.md:41]
+- [x] [Review][Patch] (low) `docs/api.md`'s "events is empty on a day with no event" is true in the code (`Turn.Serve` and `Advance.Advance` start `events` as `[]`) but no shipped season has such a day to show it; the clause is removed, "one for each event of the day" stays [docs/api.md:19]
+- [x] [Review][Patch] (low) `print_failures` was silent when the second session gave no `FAIL` line, which is the DW-74 loss again [ci/unit-test.sh:102-126, tests/ci/unit-test.test.sh]
+- [x] [Review][Patch] (low) The `ci/unit-test.sh` header did not say batches on one stack run one at a time [ci/unit-test.sh:18-22]
+- [x] [Review][Patch] (low) `whole_suite_runs_one_run_test` ignored `$RC` and accepted either total line, and a `stack\.sh` pattern in another check could never match [tests/ci/unit-test.test.sh]
+- [x] [Review][Patch] (low, Rule 19) Missing `mutation:` lines for AC 1 (`TestNewGameRouteStartsTheNextRun`), AC 3 (`TestPlayerRoleHoldsOnlyTheListedResources`) and AC 9 (`Test.Clock`); demonstrated and recorded [spec ## Verification]
+- [x] [Review][Defer] (low) The privilege-only branch of `EnsureEngineAccess`'s `changed` flag is seen by no test (`DriftEngineAccess` drifts the role and application too) [src/OcuRush/Product/Security.cls:199] — deferred: DW-75, wontfix-accepted (a test needs a privilege-only drift method in the product class)
+- [x] [Review][Defer] (low) `print_failures`' SQL runs against IRIS in no automated test [ci/unit-test.sh:106-113] — deferred: DW-76, wontfix-accepted (needs a live instance in a shell test; the new notice makes a broken query visible)
+- [x] [Review][Defer] (low) `tests/ci/unit-test.test.sh` never runs the default path that starts and removes its own stack [tests/ci/unit-test.test.sh:unit] — deferred: DW-77, wontfix-accepted (every real `gate.sh unit` run exercises it)
+
+Rejected:
+- (low, wontfix-theoretical; lead check (e)) `EnsureEngineAccess` grants and never revokes a privilege outside `ENGINEGRANTS`. A fresh install holds exactly the list (`TestTheEngineRoleHoldsOnlyItsListedAccess`), the role's resources and granted roles and the application are reset exactly, and `EnsureKpiListingAccess` follows the same grant-only pattern. Real when a clause leaves `ENGINEGRANTS` and the installer reruns over an instance that held it (AD-15 rerun): that story revokes it. The doc now says nothing is revoked.
+- (low, wontfix-theoretical) A reset outside `Turn` starting between `Turn`'s check and `Advance`'s would answer `reset-in-progress` with `Advance`'s own words. No reset runs outside `Turn` while a request is served; real when 8.2's start-up reset can overlap a request.
+- (low, wontfix-theoretical) A caller that can write `%DB_SC` but holds neither `%All` nor the grants skips `AddRoles` and fails its SQL. Requests hold `%DB_SC:R`; the installer and tests hold `%All`. Real if `/ocurush/api`'s role gains write access.
+- (low, wontfix-theoretical) `Unclean`'s scene count would skip silently on an SQL error: our own table, read by a test process with `%All`.
+- (low) `FingerprintDifferences` gives no reason when `ListRecords` fails: a product outage during a failed start already fails the test loudly, and the fix adds a branch.
+- (low, wontfix-theoretical) More than ten holds of one lock in one process escape `ReleaseLocks`: no code nests holds.
+- (low, wontfix-theoretical) `GameCase.OnAfterOneTest` does not roll back a transaction a test left open; the next test's start rolls it back and fails naming it. No test or engine path leaves one, and `TestAnUncleanStartIsNamed` asserts its own rollback.
+- (low) A whitespace-only `OCR_UNIT_CLASSES` leaves the file list empty: unlikely, and the fix adds a guard.
+- (low, wontfix-theoretical) Two runs on one `OCR_UNIT_STACK` would list each other's failures: Rule 18 forbids concurrent test runs, and the header now says so.
+- (low, by-design) A failure in phase 2 after the day moved answers 500: the spec answers 500 for every error that is not a refusal; the doc now says a 500 may follow a change.
+- (low) `TestAnUncleanStartIsNamed` names the turn lock by its literal: it pins the sentence's text, and `TestTheTurnIsALockOfItsOwn` pins the name.
+- (false) The code differs from the Code Map and the Spec Change Log is empty: each difference is recorded in the implementation notes, and no behavior differs from an AC.
+- (low, by-design) `TestNewGameRouteStartsTheNextRun` does not assert its timing: no AC bounds a new game over HTTP; AD-17's reset bound belongs to the play-through report (2.7).
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -406,6 +451,35 @@ The implement stage searches `src/OcuRush/Test`, `ci/` and `tests/` for each and
 - mutation: AC 8 `Turn.Serve` answering an advance without calling `Advance.Advance` -> `Test.Routes:TestAdvanceRouteRaisesTheDaysIssue` red (day, event, issue and call log rows).
 - Failure text for a method error: a scratch `Test.WorldRule` method with `Set tX = 1 / 0` printed `FAIL OcuRush.Test.WorldRule.TestGoodLotsComeInExpiryOrder: ... <DIVIDE>` and exited 1; the repo file was loaded again.
 - After the patches: the four batches (63, 30, 113 and 39 passed, 245 declared) passed on a fresh `ocr-2-4d-fin` stack, and `gate.sh shell` printed PASS (33 passed). No `ocr-2-4d-*` resource remains.
+
+**QA pass (2026-12-04, throwaway `ocr-2-4d-qa`, removed; the dev slot was not used).** Gaps found by walking `docs/api.md`, the ACs and the matrix row by row, and closed:
+- `src/OcuRush/Test/Routes.cls` (changed `(QA)`): `Request` takes an optional JSON body and returns the `Set-Cookie` header; new `Test*`: `TestOtherMethodsAndPathsAreRefusedPlainly` (404 `not-found` for a `GET` to a route's path, 405 `method-not-allowed` for another method, exact words, nothing changes), `TestTheRoutesReadNoBodyAndSetNoCookie` (a body that does not parse is answered as none; no cookie on 200 or 409), `TestTheOtherRefusalsOfAnAdvanceKeepTheirWords` (`season-over` and `no-game` over HTTP with their words; the `game-moved-on` words through phase 1, which no single request can reach), `TestRouteCallsGiveThePlayerRoleNothing` (AC 3: after a new game and an advance over HTTP the player role holds `%DB_SC:R` and no SQL privilege, the engine role, application and privileges are unchanged, `/ocurush/api` still matches `:OcuRushPlayer`). Declared `Test*` count 245 to 249.
+- `tests/ci/unit-test.test.sh` (new `(QA)`; run by `gate.sh shell`, no Docker): `ci/unit-test.sh` against a stub docker, 11 checks: one `RunTest` per class in the given order with the declared count of those files, the whole suite in one `RunTest`, an `OCR_UNIT_STACK` neither started nor removed, a red run printing each failure once as `FAIL ...` from the second session with the run's mark and exiting 1, a short run, a missing `MARK` line, a session that cannot start, and the refusals (class not a test file or a path, stack not an `ocr-*` name, stack not running) before any docker call. This closes AC 7's second sentence, which had only the recorded probes.
+- Pinned already, nothing added: `GET /health` 200 body, no cookie, `GET` unknown path 404 and `POST /health` 405 (`ci/install-test.sh`, lines 330-349); every route AC (1-6, 8) by `Test.Routes`; the allowlist rows of the matrix by `Test.Gateway:TestRestSendsOnlyTheListedRoutes`; AC 9 by the static tests.
+- Not testable with the shipped season, so not pinned: `docs/api.md` says `events` "is empty on a day with no event", but every day of `fixture-3day` has one event and `Turn` has no hook to plan a day with none (the empty array is the reply's initial value in `Turn.Serve`).
+
+**QA mutations (Rule 19; a scratchpad copy loaded into `ocr-2-4d-qa`, red observed, the repo file loaded again and byte-identical; for `ci/unit-test.sh` the file was edited in place and restored from a copy, `cmp` identical):**
+- mutation: `Api.Game` UrlMap with `GET /game` routed to `NewGame` -> `Test.Routes:TestOtherMethodsAndPathsAreRefusedPlainly` red (a GET started a game: 200 instead of 404, state changed).
+- mutation: `Api.Game` `UseSession` 1 -> `Test.Routes:TestTheRoutesReadNoBodyAndSetNoCookie` red (three cookie assertions; no other test red).
+- mutation: `Api.Game.NewGame` parsing `%request.Content` -> `Test.Routes:TestTheRoutesReadNoBodyAndSetNoCookie` red (a body that does not parse gave 500).
+- mutation: `Engine.Advance` words of `season-over`, of `no-game` and of `game-moved-on` each shortened (three loads) -> `Test.Routes:TestTheOtherRefusalsOfAnAdvanceKeepTheirWords` red each time.
+- mutation: `GRANT SELECT ON SC_Data.Issue TO OcuRushPlayer` (revoked after; the role's privileges read empty again) -> `Test.WebApps:TestPlayerRoleHoldsOnlyTheListedResources` red ("the player role holds no SQL privilege"; the code review moved this check there from `Test.Routes`, whose test of it was removed). The player's `MatchRoles` drifted to "" is pinned by `Test.WebApps:TestApiApplication`.
+- mutation: `ci/unit-test.sh` red branch without `print_failures` -> `tests/ci/unit-test.test.sh` two checks red (the red run and the missing `MARK` line).
+- mutation: `ci/unit-test.sh` cleanup removing the external stack too -> `tests/ci/unit-test.test.sh` three checks red (the stack neither started nor removed, and the two refusals that must call no docker).
+- After the pass: `Test.Routes` (11 of 11), `Test.Clock`, `Test.Boundary` and `Test.Reset` passed on `ocr-2-4d-qa`; `tests/ci/unit-test.test.sh` 11 passed, `repo.test.sh` and `gate.test.sh` passed. No `ocr-2-4d-*` resource remains.
+
+**Code review pass (2026-12-04, throwaway `ocr-2-4d-cr`, IRIS 2026.1 Build 234U, port 127.0.0.1 only, removed; the dev slot was not used).** The review's patched classes were copied into the stack and compiled (`ckb`); every mutation below was loaded from a scratchpad copy, red observed, the repo file loaded again (container sources md5-identical to the tree after); the two `ci/unit-test.sh` mutations were edited in place and restored from a scratchpad copy (`cmp` identical).
+- Full suite on the final tree, the four batches in order: 63, 30, 116 and 39 passed, 248 of 248 declared (QA's 249, less the removed `Test.Routes:TestRouteCallsGiveThePlayerRoleNothing`). `OCR_STORY_KEY=2-4d bash ci/gate.sh shell` PASS (`unit-test.test.sh` 13 passed), run after the stack was removed.
+- Measured over HTTP through the probe application: a new game refused `busy` and one that failed (no active season) each left the request's roles `OcuRushPlayer` before and after, with no write access and no credential access after. `OPTIONS` answers 401 with no body and `HEAD` 405 with no body; `PATCH /game`, `PATCH /nosuch`, `DELETE /health` and `PUT /day/advance` answer 405, and `GET /` 404, each with the plain JSON body.
+- mutation: AC 7 (a world lock held by another process) `GameCase.OnBeforeOneTest`'s reset-failure branch without the `Unclean()` sentence -> `Test.Reset:TestAnUncleanStartIsNamed` red (the text stops at the reset's failure; no owner).
+- mutation: AC 4 (the shape check under the allowlist) `|| (path [ "..")` removed from `Gateway.Refusal` -> `Test.Gateway:TestRestSendsOnlyTheListedRoutes` red (three listed-shape paths reached the credential read).
+- mutation: AC 3 (the refusal path) `New $ROLES` removed from `Turn.Serve` -> `Test.Routes:TestRoutesWaitTheirTurn` red (roles after `OcuRushEngine,OcuRushPlayer`, write access after).
+- mutation: AC 1 `Turn.Serve` calling `Reset.Reset()` for `newgame` -> `Test.Routes:TestNewGameRouteStartsTheNextRun` red (the run is not one higher).
+- mutation: AC 3 (player role) the `GRANT` line above -> `Test.WebApps:TestPlayerRoleHoldsOnlyTheListedResources` red.
+- mutation: AC 9 (clock) a `$ZHorolog` read in `Turn.Serve` -> `Test.Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
+- mutation: AC 9 (the turn under the world lock) `If 0 Do ##class(OcuRush.Engine.Turn).Advance(.r)` inside `Engine.Advance.Commit`'s world-lock region -> `Test.Reset:TestNoCallToTheProductRunsUnderTheWorldLock` red (before this review the scan matched only `TurnLock` text).
+- mutation: AC 7 (failure text) `ci/unit-test.sh` without the empty-listing notice -> `tests/ci/unit-test.test.sh` "a red run whose second session gives no FAIL line says so" red; its cleanup on the old `[ -z "$EXTERNAL" ]` test -> "without OCR_UNIT_STACK, a refusal before the stack is started calls no docker and removes no stack" red.
+- `Test.ProductMemberMap` is named in AC 9 as a static run with no clause of its own (the map is a floor for moved members); no mutation applies to it.
 
 **Implementation notes for review:**
 - `GatewayLogDouble`'s case in `TestRestWithoutItsCallLogRowIsAnError` sends `GET /api/SC/scdata/v1/nosuchapi`, not `.../issues/<new uid>`: the product's 404 for an issue holds `[<uid>]`, and `GetOneStatusText` cuts a status text at that bracket, so the "not written either" assertion could not see its own text. The assertions are the same.

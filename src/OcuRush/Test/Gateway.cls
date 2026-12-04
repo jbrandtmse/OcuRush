@@ -251,7 +251,8 @@ Method TestRestWithoutACredentialSendsNothing()
 }
 
 /// A method and path pair that is not on the gateway's list of routes is refused before anything is sent, and one that is
-/// on it passes the check. The requests go through a double whose credential does not exist, so that a request that passes the
+/// on it passes the check; a path that fits a listed route but holds two dots in a row or is longer than 2000 characters, and a
+/// method the gateway does not send, are still refused by their own checks. The requests go through a double whose credential does not exist, so that a request that passes the
 /// check stops at the credential read (nothing is sent and no row is written), while a refused one stops earlier with the
 /// refusal's words; only the last two requests reach the product.
 Method TestRestSendsOnlyTheListedRoutes()
@@ -269,6 +270,14 @@ Method TestRestSendsOnlyTheListedRoutes()
         Set tText = $System.Status.GetOneStatusText(..Send(tDouble, $Piece(tPair, " ", 1), $Piece(tPair, " ", 2), "", "", .tReply))
         Do $$$AssertTrue((tText [ "is not one the game sends") && (tText [ "Nothing was sent"), "an unlisted route is refused before sending: " _ tPair _ ": " _ $Extract(tText, 1, 120))
     }
+    Set tShaped = $ListBuild("GET /api/SC/scdata/v1/issues/..", "DELETE /api/SC/scdata/v1/issues/a..b", "POST /api/SC/scbi/v1/runissueanalysis/..", "GET /api/SC/scdata/v1/issues/" _ $Translate($Justify("", 1980), " ", "a"))
+    For i = 1:1:$ListLength(tShaped) {
+        Set tPair = $List(tShaped, i)
+        Set tText = $System.Status.GetOneStatusText(..Send(tDouble, $Piece(tPair, " ", 1), $Piece(tPair, " ", 2), "", "", .tReply))
+        Do $$$AssertTrue((tText [ "two dots in a row, so '") && (tText '[ "is not one the game sends") && (tText [ "Nothing was sent"), "a path that fits a listed route is still refused by its shape: " _ $Extract(tPair, 1, 60) _ ": " _ $Extract(tText, 1, 120))
+    }
+    Set tText = $System.Status.GetOneStatusText(..Send(tDouble, "TRACE", ..#OBJECTS, "", "", .tReply))
+    Do $$$AssertTrue((tText [ "The method 'TRACE' is not one the gateway sends.") && (tText [ "Nothing was sent"), "a method the gateway does not send is refused by the method check: " _ $Extract(tText, 1, 120))
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no request was sent, so no call log row was written")
     Do $$$AssertEquals($System.Status.GetOneStatusText(..Send("OcuRush.Product.Gateway", "POST", "/api/SC/scdata/v1/issues", {}, "", .tReply)) [ "is not one the game sends", 1, "the gateway itself refuses a post to a list route")
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "and sends nothing")

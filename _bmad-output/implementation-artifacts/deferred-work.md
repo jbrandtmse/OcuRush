@@ -244,6 +244,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=measured: Rest under the player probe signs in, then its CallLog row fails with <PROTECT> (no longer unmeasured)
 - 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
 - 2026-12-04T06:18:11Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=engine role needs SELECT on SC_Core_Data_Internal.IssueAnalysis and SC_Data.Issue too (DeleteGameAnalyses, AnalysisCount)
+- 2026-12-04T13:35:16Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
 
 ### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
@@ -271,6 +272,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T20:53:27Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=x0 note=from epic-1-retro-item-5
 - 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=part measured: Rest's output capture under %CSP.REST left the JSON reply intact; the call-log write fails (DW-39)
 - 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T13:35:16Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
 
 ### DW-44: EnsureProductionItems should reconcile an existing item's ClassName, PoolSize and Enabled and call UpdateProduction whenever the running production is out of date, even when the saved configuration matches
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -355,6 +357,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: epics.md 2.4 says mutating routes answer 409 while InProgress(); Reset/NewGame mark resetting before the REST phase and only Finish clears it (Engine.Reset Mark/Finish)
 - 2026-12-04T03:51:14Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=cr note=2.4: exempt POST /game from the reset-in-progress 409 (it runs the recovering NewGame); answer 409 on every other mutating route
 - 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T13:35:17Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
 
 ### DW-59: The world lock's name and 10 s timeout are literals in Engine.Reset Mark and Finish, with no shared accessor for the other lock takers AD's Concurrency row lists (advance, effects, seat)
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
@@ -415,6 +418,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 2.4c implement; phase 2 runs outside the world lock by design (no REST under the lock)
 - 2026-12-04T10:08:46Z status=routed owner=2-4d-the-game-s-routes by=harvest note=the routes serialize advance, new game and reset (one at a time, single seat)
 - 2026-12-04T10:51:39Z occurrence=2-4c-an-advance-raises-the-day-s-issue by=cr note=a reset during phase 2 makes MarkOpen a no-op yet Advance returns OK; MarkFailed checks no run
+- 2026-12-04T13:35:17Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
 
 ### DW-70: No test pins 'exactly one issue per scene' in Advance.Raise's issue lookup
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
@@ -445,3 +449,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead fresh check after 2.4c review (ci/unit-test.sh, key 2-4c-fwd) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: 1 of 3 fresh full runs red; failures cascaded across four classes in one run, suggesting one test left shared state (a game left resetting or raising, an orphan analysis, or a held lock) that later classes inherit; per-class runs pass; failure text not captured
 - 2026-12-04T11:06:32Z status=routed owner=2-4d-the-game-s-routes by=lead note=priority: make Advance/Reset tests start from a reset and assert a clean start (as Test.Reset does); capture failure text; rerun the full suite 3 times
+- 2026-12-04T13:35:17Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
+
+### DW-75: EnsureEngineAccess's privilege-only repair is reported as a change by no test: DriftEngineAccess drifts the role, the application and a privilege together
+- source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Test.WebApps:TestEnsureEngineAccessRepairsDrift asserts changed=1, but EnsureRoutineApplication already sets it for the role and application drift; deleting the privilege comparison in Security.EnsureEngineAccess keeps every test green (verification-gap layer, 2.4d review).
+- 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a second install after only an engine SQL privilege was revoked prints 'Web: unchanged'
+
+### DW-76: ci/unit-test.sh's failure-text queries (print_failures) run against IRIS in no automated test; only a stub check and the recorded probes cover them
+- source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: tests/ci/unit-test.test.sh's stub docker answers canned FAIL lines whatever SQL it is sent; the queries were shown against IRIS only by the implement pass's dw74 and DIVIDE probes. A red run with an empty listing now says so on stderr.
+- 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a red ci/unit-test.sh run prints 'the second session gave no failure text'
+
+### DW-77: tests/ci/unit-test.test.sh never runs ci/unit-test.sh's default path (its own stack.sh up and down); every check but one names OCR_UNIT_STACK
+- source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: unit() always sets OCR_UNIT_STACK; the 2.4d review's check clears it only for a refusal before the start. The up and down path is run by every real gate.sh unit run, which would fail or leave a project behind.
+- 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a gate.sh unit run leaves an ocr-<key>-unit project behind or fails before starting one

@@ -6,8 +6,9 @@
 # After a red or short run, a second session prints each failure as
 #   FAIL <class>.<method>: <action> <description>
 # (a failed assertion, or the error of a method; a case that could not start prints
-# FAIL <class>: ...), so the text of a failure is not lost with the stack. The stack is
-# removed on exit, also on failure, unless OCR_UNIT_STACK names it.
+# FAIL <class>: ...), so the text of a failure is not lost with the stack. The stack the
+# script started is removed on exit, also on failure; a stack it did not start (one that
+# OCR_UNIT_STACK names, or one it was refused before starting) is never removed.
 #
 # Environment:
 #   OCR_STORY_KEY     the story key of the stack's name (default gate).
@@ -17,7 +18,9 @@
 #                     of those files. Without it every class runs and every file counts.
 #   OCR_UNIT_STACK    optional: the name of an ocr-* compose project that is already up
 #                     (for example ocr-2-4d-f1). The script runs on it and neither starts
-#                     nor removes it, so batches of classes can share one stack.
+#                     nor removes it, so batches of classes can share one stack. Batches
+#                     on one stack run one at a time: a run lists the failures of every
+#                     test instance made on the stack after its MARK line.
 # Needs: docker with the compose plugin, bash.
 
 set -uo pipefail
@@ -36,10 +39,11 @@ if [ -n "$EXTERNAL" ]; then
   NAME=$EXTERNAL
 fi
 
+STARTED=0
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM
-  if [ -z "$EXTERNAL" ]; then
+  if [ "$STARTED" -eq 1 ]; then
     bash "$STACK" down "$NAME" >&2 || rc=1
   fi
   exit "$rc"
@@ -69,6 +73,7 @@ fi
 
 if [ -z "$EXTERNAL" ]; then
   bash "$STACK" up "$KEY" unit || exit 1
+  STARTED=1
 elif ! docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris true >/dev/null 2>&1; then
   echo "unit-test: the stack $NAME is not running" >&2
   exit 1
@@ -95,22 +100,28 @@ if [ "$rc" -ne 0 ]; then
   exit 1
 fi
 
-# Prints each failure of the instances the run made (those after the MARK line).
+# Prints each failure of the instances the run made (those after the MARK line), and says
+# so on stderr when the second session gives no failure text.
 print_failures() {
-  local mark
+  local mark fails
   mark=$(printf '%s\n' "$out" | grep -oE 'MARK=[0-9]+' | head -1 | cut -d= -f2)
   if [ -z "$mark" ]; then
     echo "unit-test: no MARK line in the session output, so the text of the failures was not collected" >&2
     return 0
   fi
-  printf '%s\n' \
+  fails=$(printf '%s\n' \
     'Set mark='"$mark" \
     'Set sql(1)="SELECT TestMethod->TestCase->Name, TestMethod->Name, Action, Description FROM %UnitTest_Result.TestAssert WHERE Status = 0 AND TestMethod->TestCase->TestSuite->TestInstance > ?"' \
     'Set sql(2)="SELECT TestCase->Name, Name, ErrorAction, ErrorDescription FROM %UnitTest_Result.TestMethod WHERE ErrorDescription IS NOT NULL AND ErrorDescription NOT LIKE '"'There are failed%'"' AND TestCase->TestSuite->TestInstance > ?"' \
     'Set sql(3)="SELECT Name, Name, ErrorAction, ErrorDescription FROM %UnitTest_Result.TestCase WHERE ErrorDescription IS NOT NULL AND ErrorDescription NOT LIKE '"'There are failed%'"' AND TestSuite->TestInstance > ?"' \
     'For i=1:1:3 { Set rs=##class(%SQL.Statement).%ExecDirect(,sql(i),mark) While rs.%Next() { Set t=rs.%GetData(1)_$Select(i=3:"",1:"."_rs.%GetData(2))_": "_$ZStrip(rs.%GetData(3)_" "_rs.%GetData(4),"<>W") Write "FAIL ",$Translate(t,$Char(13,10),"  "),! } }' \
     'Halt' \
-    | iris_session | grep -E '^FAIL ' | sort -u
+    | iris_session | grep -E '^FAIL ' | sort -u)
+  if [ -z "$fails" ]; then
+    echo "unit-test: the second session gave no failure text for the run after MARK=$mark" >&2
+    return 0
+  fi
+  printf '%s\n' "$fails"
 }
 
 # Class lines have 4 leading spaces, method lines 6.

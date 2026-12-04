@@ -419,7 +419,8 @@ Method TestWithNoActiveSeasonAResetIsRefused()
 /// names the lock itself, and in every class of the engine and the product, the code between <b>Take</b> and <b>Release</b> of the
 /// accessor, together with the code of the methods of the same class that it calls (<method>WithCallees</method>), names no
 /// <b>OcuRush.Product</b> class, no <class>OcuRush.Engine.Snapshot</class> call (its take and fingerprint read through the data
-/// API), no <class>OcuRush.Engine.TurnLock</class> and none of the REST and cube steps of <class>OcuRush.Engine.Reset</class>.
+/// API), neither <class>OcuRush.Engine.Turn</class> nor <class>OcuRush.Engine.TurnLock</class>, and none of the REST and cube steps of
+/// <class>OcuRush.Engine.Reset</class>.
 /// The turn lock is taken by <class>OcuRush.Engine.Turn</class> only, and no other non-test class calls its <b>Take</b>.
 Method TestNoCallToTheProductRunsUnderTheWorldLock()
 {
@@ -455,7 +456,7 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
                 If 'tFound Quit
                 Set tRegions = tRegions + 1
                 Set tHeld = ..WithCallees($Extract(tCode, tOpener.End, tCloser.Start - 1), .tByName)
-                Set tBad = $Select(tHeld [ "OcuRush.Product": "a product class", tHeld [ "OcuRush.Engine.Snapshot": "a snapshot call", tHeld [ "RestoreTable": "the REST step", tHeld [ "SyncCubes": "the cube step", tHeld [ "TurnLock": "the turn lock", 1: "")
+                Set tBad = $Select(tHeld [ "OcuRush.Product": "a product class", tHeld [ "OcuRush.Engine.Snapshot": "a snapshot call", tHeld [ "RestoreTable": "the REST step", tHeld [ "SyncCubes": "the cube step", tHeld [ "OcuRush.Engine.Turn": "the turn", 1: "")
                 Do $$$AssertEquals(tBad, "", tMember.member _ " holds the world lock with no product call, REST or cube step")
                 Set tFrom = tCloser.End
             }
@@ -486,7 +487,9 @@ ClassMethod WithCallees(code As %String, ByRef byName) As %String
 /// A start that is not clean is named in one sentence that holds every fault (<method>OcuRush.Test.GameCase.Unclean</method>): a
 /// turn lock owned by another process with its job number, a game row at another day and status, a scene row, and a fingerprint that
 /// differs in the event table and the issue count with the product's issue (its uid, trigger object, impacted object and status).
-/// The clean start gives "", and so does the start after the faults are removed.
+/// The clean start gives "", and so does the start after the faults are removed. <method>OcuRush.Test.GameCase.OnBeforeOneTest</method>
+/// rolls back an open transaction and gives back this process's locks, names a turn held by another process, and names the owner of a
+/// world lock held by another process, which makes its reset fail.
 Method TestAnUncleanStartIsNamed()
 {
     Do $$$AssertEquals(..Unclean(), "", "a start after a reset is clean")
@@ -524,10 +527,19 @@ Method TestAnUncleanStartIsNamed()
     Do $$$AssertEquals($TLevel, 0, "after rolling the transaction back")
     Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held() _ ##class(OcuRush.Engine.TurnLock).Held(), "00", "and with both locks given back")
     Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn again")
+    If $Get(^OcuRush.Test.WorldLock) '= "held" Return
     Set tOwner = $Get(^$LOCK("^OcuRush.Lock(""turn"")", "OWNER"))
     Set tStart = ..OnBeforeOneTest("TestProbe")
     Do $$$AssertStatusNotOK(tStart, "a start that a reset cannot clean fails the test")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tStart) [ ("is held by job " _ tOwner), "with the sentence that names the owner: " _ $System.Status.GetOneStatusText(tStart))
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.WorldLock"), "another process holds the world lock")
+    If $Get(^OcuRush.Test.WorldLock) '= "held" Return
+    Set tOwner = $Get(^$LOCK("^OcuRush.Lock(""world"")", "OWNER"))
+    Set tStart = ..OnBeforeOneTest("TestProbe")
+    Set tText = $System.Status.GetOneStatusText(tStart)
+    Do $$$AssertStatusNotOK(tStart, "a start whose reset cannot take the world lock fails the test")
+    Do $$$AssertTrue((tText [ "the reset before it failed") && (tText [ ("the world lock ^OcuRush.Lock(""world"") is held by job " _ tOwner)), "with the reset's failure and the sentence that names the world lock's owner: " _ tText)
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
 }
 

@@ -3,7 +3,8 @@
 /// privileges (AD-13), the page path guard, and the
 /// steps that make them reporting <b>unchanged</b> on a second run, and the repair of drift (a role
 /// stripped of its resources, a changed application, IRIS BI turned off, the engine's access widened or switched off) by a second install. The drift
-/// methods only ever narrow the setup, never widen it. Every product call goes
+/// methods narrow the setup, except <method>OcuRush.Product.Security.DriftEngineAccess</method>, which also gives the engine's role one
+/// more resource and a granted role; its test repairs them and <method>OnAfterOneTest</method> runs the install's step again. Every product call goes
 /// through <class>OcuRush.Product.Security</class>. The drift tests change the setup on purpose and
 /// <method>OnAfterOneTest</method> puts it back after every test, whatever the test did; the tests of
 /// what the install made read <property>Installed</property>, taken before any test ran.
@@ -87,6 +88,7 @@ Method TestPlayerRoleHoldsOnlyTheListedResources()
 {
     Do $$$AssertEquals(..Installed.roleResources, "%DB_SC:R", "the install gave the player role exactly %DB_SC:R")
     Do $$$AssertEquals(##class(OcuRush.Product.Security).#PLAYERRESOURCES, "%DB_SC:R", "the list is the one parameter")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).RolePrivileges(##class(OcuRush.Product.Security).#PLAYERROLE).%ToJSON(), "[]", "the player role holds no SQL privilege")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsurePlayerRole(.tChanged), "ensuring it again succeeds")
     Do $$$AssertEquals(tChanged, 0, "ensuring it again changes nothing")
 }

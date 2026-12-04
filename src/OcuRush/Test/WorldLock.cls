@@ -20,12 +20,7 @@ ClassMethod Seconds() As %Numeric
 /// Lets go of every hold of this process of either lock, stops the holder job and clears its global.
 Method OnAfterOneTest(testname As %String) As %Status
 {
-    For tClass = "OcuRush.Engine.WorldLock", "OcuRush.Engine.TurnLock" {
-        For i = 1:1:10 {
-            If '$ClassMethod(tClass, "Held") Quit
-            Do $ClassMethod(tClass, "Release")
-        }
-    }
+    Do ##class(OcuRush.Test.GameCase).ReleaseLocks()
     Do ..StopHolder()
     Return $$$OK
 }

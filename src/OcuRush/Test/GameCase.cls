@@ -47,7 +47,8 @@ Method OnBeforeAllTests() As %Status
 
 /// Starts the test from the starting snapshot whatever ran before it, in order: lets go of the world lock and the turn lock that
 /// this process holds and turns the switches of the doubles off; stops the test, after rolling back, when a transaction is open;
-/// resets the game; and stops the test with the sentence of <method>Unclean</method> when the start is not clean. Then marks the
+/// resets the game; and stops the test with the sentence of <method>Unclean</method> when the start is not clean, also after a
+/// reset that failed (a world lock held by another process fails the reset, and the sentence names its owner). Then marks the
 /// call log and keeps the starting snapshot and the season record as they are.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
@@ -60,7 +61,8 @@ Method OnBeforeOneTest(testname As %String) As %Status
     }
     Set tSC = ##class(OcuRush.Engine.Reset).Reset()
     If $$$ISERR(tSC) {
-        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and the reset before it failed: " _ $System.Status.GetOneStatusText(tSC))
+        Set tUnclean = ..Unclean()
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and the reset before it failed: " _ $System.Status.GetOneStatusText(tSC) _ $Select(tUnclean = "": "", 1: " The start is not clean: " _ tUnclean))
     }
     Set tUnclean = ..Unclean()
     If tUnclean '= "" {

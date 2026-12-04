@@ -4,8 +4,10 @@
 /// <method>OcuRush.Engine.Reset.NewGame</method> and <method>OcuRush.Engine.Advance.Advance</method> on the real instance. The tests show a new game
 /// after a day (the next run, day 0, the starting fingerprint), an advance (day 1, the day's event, its issue in the product, the call
 /// log rows of its REST calls with run and day, within 2 seconds), the refusal of a day in play, the recovery of a stopped
-/// reset by a new game, the answer <b>busy</b> while another process holds the turn, the engine role that a request holds for
-/// its one call only, and the plain server error for an unexpected failure. Each test starts from a reset game, stops the holder job
+/// reset by a new game, the answer <b>busy</b> while another process holds the turn (with the roles of a request refused busy left as
+/// they were), the engine role that a request holds for
+/// its one call only, the plain server error for an unexpected failure, the plain 404 and 405 answers, the routes' reading of no body
+/// and setting of no cookie, and the words of the other refusals of an advance. Each test starts from a reset game, stops the holder job
 /// it may have started and deletes the probe application it may have made. It resets and starts games, so it runs only on a throwaway
 /// stack.
 Class OcuRush.Test.Routes Extends OcuRush.Test.GameCase
@@ -31,18 +33,24 @@ Method OnAfterOneTest(testname As %String) As %Status
     Return $$$ADDSC(tSC, ##super(testname))
 }
 
-/// Sends the request <var>verb</var> <var>location</var> to the instance's web server with no credentials; <var>body</var>
-/// returns the parsed JSON answer ("" when it is not JSON). Returns the HTTP status, 0 when no answer came.
-Method Request(verb As %String, location As %String, Output body) As %Integer
+/// Sends the request <var>verb</var> <var>location</var> to the instance's web server with no credentials, with the text
+/// <var>entity</var> as its JSON body when that is not ""; <var>body</var> returns the parsed JSON answer ("" when it is not JSON)
+/// and <var>cookie</var> the answer's <b>Set-Cookie</b> header ("" when it has none). Returns the HTTP status, 0 when no answer came.
+Method Request(verb As %String, location As %String, Output body, entity As %String = "", Output cookie As %String) As %Integer
 {
-    Set body = ""
+    Set body = "", cookie = ""
     Set tRequest = ##class(%Net.HttpRequest).%New()
     Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
     Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
     Set tRequest.Timeout = 30
+    If entity '= "" {
+        Do tRequest.EntityBody.Write(entity)
+        Set tRequest.ContentType = "application/json"
+    }
     Set tSC = tRequest.Send(verb, location)
     Do $$$AssertStatusOK(tSC, verb _ " " _ location _ " is answered")
     If $$$ISERR(tSC) Return 0
+    Set cookie = tRequest.HttpResponse.GetHeader("SET-COOKIE")
     Try {
         Set body = {}.%FromJSON(tRequest.HttpResponse.Data)
     } Catch ex {
@@ -157,8 +165,9 @@ Method TestNewGameRouteRecoversAStoppedReset()
     Do $$$AssertEquals(..Unclean(), "", "and the start is clean")
 }
 
-/// While another process holds the turn, each route is refused <b>busy</b> after about 5 seconds and changes nothing; once the
-/// holder lets go, <b>POST /game</b> is answered 200 (DW-69).
+/// While another process holds the turn, each route is refused <b>busy</b> after about 5 seconds and changes nothing, and a request
+/// under an application set up like <b>/ocurush/api</b> that is refused <b>busy</b> has the same roles after the call as before it and
+/// cannot write the product's database (AD-13, the refusal path); once the holder lets go, <b>POST /game</b> is answered 200 (DW-69).
 Method TestRoutesWaitTheirTurn()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn")
@@ -172,6 +181,14 @@ Method TestRoutesWaitTheirTurn()
         Do $$$AssertTrue((tMs >= 4500) && (tMs < 10000), "after about 5 seconds: " _ tMs _ " ms")
         Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
     }
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
+    Do $$$AssertEquals(..Request("GET", ..#PROBEAPP _ "/engine/game", .tAnswer), 200, "the probe is answered 200")
+    Do $$$AssertTrue($IsObject(tAnswer) && (tAnswer.refusal = "busy"), "a new game under the request is refused busy: " _ $Select($IsObject(tAnswer): tAnswer.%ToJSON(), 1: ""))
+    If $IsObject(tAnswer) {
+        Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "the refused request's roles after the call are the roles before: " _ tAnswer.rolesAfter)
+        Do $$$AssertEquals(tAnswer.canWriteAfter, 0, "and it cannot write the product's database after the call")
+    }
+    Do $$$AssertEquals(..State(), tState, "and the refused new game changed nothing")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     Set tStatus = ..Post("/game", .tBody)
     Do $$$AssertEquals(tStatus, 200, "once the holder let go, a new game is answered 200")
@@ -208,6 +225,67 @@ Method TestAnUnexpectedErrorIsAPlainServerError()
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Turn).NewGame(.tReply), "the same failure through the engine's entry")
     Do $$$AssertEquals(tReply.refusal, "", "is no refusal")
     Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
+}
+
+/// A <b>GET</b> to either route's path is 404 <b>not-found</b> (it must not start a game or advance a day), any other method on a route's
+/// path or on a path that is no route is 405 <b>method-not-allowed</b>, each with its exact plain words as <b>docs/api.md</b> says, and
+/// none of them changes the run or the game.
+Method TestOtherMethodsAndPathsAreRefusedPlainly()
+{
+    Set tState = ..State()
+    Set tNotFound = "{""error"":{""code"":""not-found"",""message"":""There is no such route.""}}"
+    Set tNotAllowed = "{""error"":{""code"":""method-not-allowed"",""message"":""This route does not take that method.""}}"
+    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "PUT /game|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405")
+    For i = 1:1:$ListLength(tPairs) {
+        Set tPair = $List(tPairs, i), tRequest = $Piece(tPair, "|", 1), tWanted = $Piece(tPair, "|", 2)
+        Set tStatus = ..Request($Piece(tRequest, " ", 1), ..#API _ $Piece(tRequest, " ", 2), .tBody)
+        Do $$$AssertEquals(tStatus, tWanted, tRequest _ " is answered " _ tWanted)
+        Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), $Select(tWanted = 404: tNotFound, 1: tNotAllowed), tRequest _ " has the plain error body")
+    }
+    Do $$$AssertEquals(..State(), tState, "and no request changed the run, the game or the scenes")
+}
+
+/// Both routes read no body and set no cookie: a <b>POST</b> that carries a JSON body that does not parse is answered 200 as without one,
+/// and no answer carries a <b>Set-Cookie</b> header.
+Method TestTheRoutesReadNoBodyAndSetNoCookie()
+{
+    Set tStatus = ..Request("POST", ..#API _ "/game", .tBody, "{not json", .tCookie)
+    Do $$$AssertEquals(tStatus, 200, "a new game with a body that does not parse is answered 200")
+    Do $$$AssertTrue($IsObject(tBody) && (tBody.game.day = 0), "with the game at day 0")
+    Do $$$AssertEquals(tCookie, "", "and no cookie")
+    Set tStatus = ..Request("POST", ..#API _ "/day/advance", .tBody, "{not json", .tCookie)
+    Do $$$AssertEquals(tStatus, 200, "an advance with a body that does not parse is answered 200")
+    Do $$$AssertTrue($IsObject(tBody) && (tBody.game.day = 1), "with the game at day 1")
+    Do $$$AssertEquals(tCookie, "", "and no cookie")
+    Set tStatus = ..Request("POST", ..#API _ "/day/advance", .tBody, "", .tCookie)
+    Do $$$AssertEquals(tStatus, 409, "a refusal is answered 409")
+    Do $$$AssertEquals(tCookie, "", "and sets no cookie either")
+}
+
+/// The refusals of <b>POST /day/advance</b> that <b>docs/api.md</b> lists besides <b>day-in-play</b> and <b>reset-in-progress</b> keep their
+/// words: with no game row it is 409 <b>no-game</b>, with the game past the season's last day it is 409 <b>season-over</b> (each over
+/// real HTTP, changing nothing), and a plan of another day is refused <b>game-moved-on</b> with the words the page gives (no single
+/// request can make it, so the engine's phase 1 is asked directly).
+Method TestTheOtherRefusalsOfAnAdvanceKeepTheirWords()
+{
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Set tGame.Day = 3
+    Do $$$AssertStatusOK(tGame.%Save(), "the game is put at the season's last day")
+    Set tState = ..State()
+    Set tStatus = ..Post("/day/advance", .tBody)
+    Do $$$AssertEquals(tStatus, 409, "an advance after the last day is answered 409")
+    Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), "{""error"":{""code"":""season-over"",""message"":""The season is over: its last day has been played.""}}", "with season-over and its words")
+    Do $$$AssertEquals(..State(), tState, "and changes nothing")
+    Do $$$AssertStatusOK(##class(OcuRush.Store.Game).%DeleteId(##class(OcuRush.Store.Game).Current().%Id()), "the game row is removed")
+    Set tState = ..State()
+    Set tStatus = ..Post("/day/advance", .tBody)
+    Do $$$AssertEquals(tStatus, 409, "an advance with no game is answered 409")
+    Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), "{""error"":{""code"":""no-game"",""message"":""There is no game yet, so there is no day to advance.""}}", "with no-game and its words")
+    Do $$$AssertEquals(..State(), tState, "and changes nothing")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Set tSC = ##class(OcuRush.Engine.Advance).Commit({"run": (##class(OcuRush.Engine.Reset).Run()), "day": 9}, [], .tRefusal)
+    Do $$$AssertEquals(tRefusal, "game-moved-on", "a plan of another day is refused game-moved-on")
+    Do $$$AssertEquals($System.Status.GetOneStatusText(tSC), "The game moved on while the day was being prepared, so the day was not advanced.", "with the words the page gives")
 }
 
 }

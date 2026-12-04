@@ -146,7 +146,7 @@ ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
     Return tSC
 }
 
-/// Exception (i), security setup, for a caller already in %SYS: makes the role <var>role</var> exist, holding exactly the
+/// Exception (i), security setup: makes the role <var>role</var> exist, holding exactly the
 /// resources <var>resources</var> and no granted role, and the privileged routine application <var>app</var> (type 4,
 /// enabled, no resource, <b>MatchRoles</b> exactly the role) that lists the class <var>className</var> and nothing else,
 /// kept in the routine database of the namespace <parameter>APPNAMESPACE</parameter>, with flag 1. A role and an application
@@ -179,8 +179,8 @@ ClassMethod EnsureRoutineApplication(app As %String, appDescription As %String, 
 /// no granted role) and the privileged routine application <parameter>ENGINEAPP</parameter> that lists
 /// <parameter>ENGINECLASS</parameter> only, and grants the role each clause of <parameter>ENGINEGRANTS</parameter> in the
 /// namespace <parameter>APPNAMESPACE</parameter>, checking the SQL status of each. A grant the role already holds is granted again
-/// harmlessly. <var>changed</var> is 1 when the role or the application was created or corrected, or the role's privileges
-/// were not what the list says before the grants. Switches to %SYS and back.
+/// harmlessly; a privilege the role holds that is not on the list is not revoked. <var>changed</var> is 1 when the role or the
+/// application was created or corrected, or the grants changed the role's privileges. Switches to %SYS and back.
 ClassMethod EnsureEngineAccess(Output changed As %Boolean) As %Status
 {
     Set changed = 0, tSC = $$$OK
@@ -188,7 +188,7 @@ ClassMethod EnsureEngineAccess(Output changed As %Boolean) As %Status
     Try {
         $$$ThrowOnError(..EnsureRoutineApplication(..#ENGINEAPP, "OcuRush: the engine writes the game for one request", ..#ENGINEROLE, "Writes the OcuRush game for one request", ..#ENGINERESOURCES, ..#ENGINECLASS, .changed))
         Set $NAMESPACE = ..#APPNAMESPACE
-        Set tBefore = ..EnginePrivileges().%ToJSON()
+        Set tBefore = ..RolePrivileges(..#ENGINEROLE).%ToJSON()
         For i = 1:1:$Length(..#ENGINEGRANTS, ";") {
             Set tClause = $Piece(..#ENGINEGRANTS, ";", i)
             Set tResult = ##class(%SQL.Statement).%ExecDirect(, "GRANT " _ tClause _ " TO " _ ..#ENGINEROLE)
@@ -196,20 +196,20 @@ ClassMethod EnsureEngineAccess(Output changed As %Boolean) As %Status
                 $$$ThrowStatus($$$ERROR($$$GeneralError, "Granting " _ tClause _ " to " _ ..#ENGINEROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message))
             }
         }
-        If ..EnginePrivileges().%ToJSON() '= tBefore Set changed = 1
+        If ..RolePrivileges(..#ENGINEROLE).%ToJSON() '= tBefore Set changed = 1
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
     Return tSC
 }
 
-/// The SQL privileges <parameter>ENGINEROLE</parameter> holds in the caller's namespace, as a dynamic array of
-/// <b>TYPE NAME PRIVILEGE</b> texts in sorted order. Makes no product call.
-ClassMethod EnginePrivileges() As %DynamicArray [ Private ]
+/// The SQL privileges the role <var>role</var> holds in the caller's namespace, as a dynamic array of
+/// <b>TYPE NAME PRIVILEGE</b> texts in sorted order (empty when it holds none). Makes no product call.
+ClassMethod RolePrivileges(role As %String) As %DynamicArray
 {
     Kill tRows
     Set tRS = ##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges")
-    If $$$ISOK(tRS.Execute(..#ENGINEROLE)) {
+    If $$$ISOK(tRS.Execute(role)) {
         While tRS.Next() {
             Set tRows(tRS.GetData(1) _ " " _ tRS.GetData(2) _ " " _ tRS.GetData(3)) = ""
         }
@@ -232,7 +232,8 @@ ClassMethod EngineAccessState() As %DynamicObject
     Set tResult = {"roleExists": false, "resources": "", "grantedRoles": "", "appExists": false, "appType": "", "appEnabled": false, "appResource": "", "appMatchRoles": "", "appRoutines": "", "privileges": []}, tNs = $NAMESPACE
     New $NAMESPACE
     Try {
-        Set tResult.privileges = ..EnginePrivileges()
+        Set $NAMESPACE = ..#APPNAMESPACE
+        Set tResult.privileges = ..RolePrivileges(..#ENGINEROLE)
         Set $NAMESPACE = "%SYS"
         If ##class(Security.Roles).Exists(..#ENGINEROLE), $$$ISOK(##class(Security.Roles).Get(..#ENGINEROLE, .tRole)) {
             Do tResult.%Set("roleExists", 1, "boolean")
