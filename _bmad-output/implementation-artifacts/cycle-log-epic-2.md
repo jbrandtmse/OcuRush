@@ -69,3 +69,5 @@
 2026-12-04T01:50:45Z	Story 2.2	fresh_check	env=throwaway-stack-per-order tests=5 result=pass order=forward,reverse note=forward_full_unit_149_of_149_in_cr;reverse_SeasonActivation,Generator,Installer,ContentLoader,Kit
 2026-12-04T01:50:48Z	Story 2.2	committed	sha=2eb7042 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.2_ACs,2.3,2.4,3.1,6.1_bullets(U-17)
 2026-12-04T01:50:48Z	Story 2.2	story_cycle	plan_to_commit_min=109 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-04T01:52:20Z	Epic 2	epic_context_compiled	sha=0823df9 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T01:52:20Z	Story 2.3	stage_spawned	stage=plan spawn_at=2026-12-04T01:52:20Z model=opus effort=high agent_name=2-3-new-game-run-number-and-reset-plan-1 cycle_iteration=1
