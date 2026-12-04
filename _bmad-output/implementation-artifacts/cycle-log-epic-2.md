@@ -175,3 +175,5 @@
 2026-12-04T13:35:17Z	Story 2.4d	ledger_adjudicated	owned=5 resolved=5 reowned=0 terminal=0 model=claude-opus-5-5
 2026-12-04T13:37:42Z	Story 2.4d	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_curl:POST_game_200_run2_day0;POST_advance_200_day1_event_OCR-2-D1-expiry-1;repeat_409_day-in-play;GET_game_404_not-found;health_200 model=claude-opus-5-5
 2026-12-04T13:37:42Z	Story 2.4d	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_suite_248_of_248_in_4_batches_in_cr_and_3_fresh_runs_in_implement;reverse_WebApps,Routes,Reset,Gateway
+2026-12-04T13:37:44Z	Story 2.4d	committed	sha=b771918 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine:conv_player_request_privileges,conv_concurrency,conv_engine_state
+2026-12-04T13:37:44Z	Story 2.4d	story_cycle	plan_to_commit_min=145 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
