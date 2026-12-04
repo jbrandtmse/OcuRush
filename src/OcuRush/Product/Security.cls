@@ -14,8 +14,29 @@ Parameter BIAPP = "/csp/sc";
 Parameter PLAYERROLE = "OcuRushPlayer";
 
 /// The resources of <parameter>PLAYERROLE</parameter>, as IRIS spells them: the one place the list is
-/// kept. Later stories extend it when the engine needs more (for example the SC database for writing).
+/// kept. The role holds read access to the product's database and nothing else: it holds no write access and no
+/// credential access (<parameter>ENGINEROLE</parameter> adds write access for one call).
 Parameter PLAYERRESOURCES = "%DB_SC:R";
+
+/// The role that <method>OcuRush.Engine.Turn.Serve</method> adds for the one call that starts a game or advances a day:
+/// exactly <parameter>ENGINERESOURCES</parameter>, no granted role and no access to the credential store. No user holds it.
+Parameter ENGINEROLE = "OcuRushEngine";
+
+/// The privileged routine application through which <parameter>ENGINEROLE</parameter> is added. It lists the class
+/// <parameter>ENGINECLASS</parameter> only.
+Parameter ENGINEAPP = "OcuRushEngine";
+
+/// The resources of <parameter>ENGINEROLE</parameter>: read and write access to the product's database.
+Parameter ENGINERESOURCES = "%DB_SC:RW";
+
+/// The class that the application <parameter>ENGINEAPP</parameter> lists.
+Parameter ENGINECLASS = "OcuRush.Engine.Turn";
+
+/// The SQL privileges of <parameter>ENGINEROLE</parameter> in the namespace <parameter>APPNAMESPACE</parameter>, the only
+/// place the list is kept: clauses separated by semicolons, each sent as <b>GRANT &lt;clause&gt; TO</b> the role. The engine reads the
+/// event cube's rows, the class dictionary and the issues and analyses, writes its own store, inserts and updates the lots,
+/// and inserts the day's event rows.
+Parameter ENGINEGRANTS = "SELECT ON %DeepSee_CubeManager.CubeEvent;SELECT ON %Dictionary.CompiledClass;SELECT, INSERT, UPDATE, DELETE ON SCHEMA OcuRush_Store;SELECT ON SC_Core_Data_Internal.IssueAnalysis;SELECT ON SC_Data.Issue;INSERT ON SC_Data.ProductInventory;SELECT (uid, quantity) ON SC_Data.ProductInventory;UPDATE (quantity) ON SC_Data.ProductInventory;INSERT ON SC_Data.RushEvent";
 
 /// The role of the service user that reads the listing tables of OcuRush's cubes: no resource and no granted role.
 /// It holds SQL <b>SELECT</b> on those tables and nothing else (<method>EnsureKpiListingAccess</method>); the product
@@ -123,6 +144,131 @@ ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
     }
     Set $NAMESPACE = tNs
     Return tSC
+}
+
+/// Exception (i), security setup, for a caller already in %SYS: makes the role <var>role</var> exist, holding exactly the
+/// resources <var>resources</var> and no granted role, and the privileged routine application <var>app</var> (type 4,
+/// enabled, no resource, <b>MatchRoles</b> exactly the role) that lists the class <var>className</var> and nothing else,
+/// kept in the routine database of the namespace <parameter>APPNAMESPACE</parameter>, with flag 1. A role and an application
+/// that are made get the descriptions <var>roleDescription</var> and <var>appDescription</var>. <var>changed</var> is 1 when
+/// either was created or corrected. Switches to %SYS and back.
+ClassMethod EnsureRoutineApplication(app As %String, appDescription As %String, role As %String, roleDescription As %String, resources As %String, className As %String, Output changed As %Boolean) As %Status [ Private ]
+{
+    Set changed = 0, tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        $$$ThrowOnError(##class(Config.Namespaces).Get(..#APPNAMESPACE, .tNsProps))
+        $$$ThrowOnError(..EnsureRoleInSys(role, roleDescription, resources, .tRoleChanged))
+        Set tWant("Type") = 4
+        Set tWant("Enabled") = 1
+        Set tWant("Resource") = ""
+        Set tWant("MatchRoles") = ":" _ role
+        Set tWant("Routines") = className _ ":" _ $Get(tNsProps("Routines")) _ ":1"
+        $$$ThrowOnError(..EnsureApplicationInSys(app, appDescription, .tWant, .tAppChanged))
+        Set changed = tRoleChanged || tAppChanged
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    Return tSC
+}
+
+/// Exception (i), security setup: makes the role <parameter>ENGINEROLE</parameter> (exactly <parameter>ENGINERESOURCES</parameter>,
+/// no granted role) and the privileged routine application <parameter>ENGINEAPP</parameter> that lists
+/// <parameter>ENGINECLASS</parameter> only, and grants the role each clause of <parameter>ENGINEGRANTS</parameter> in the
+/// namespace <parameter>APPNAMESPACE</parameter>, checking the SQL status of each. A grant the role already holds is granted again
+/// harmlessly. <var>changed</var> is 1 when the role or the application was created or corrected, or the role's privileges
+/// were not what the list says before the grants. Switches to %SYS and back.
+ClassMethod EnsureEngineAccess(Output changed As %Boolean) As %Status
+{
+    Set changed = 0, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        $$$ThrowOnError(..EnsureRoutineApplication(..#ENGINEAPP, "OcuRush: the engine writes the game for one request", ..#ENGINEROLE, "Writes the OcuRush game for one request", ..#ENGINERESOURCES, ..#ENGINECLASS, .changed))
+        Set $NAMESPACE = ..#APPNAMESPACE
+        Set tBefore = ..EnginePrivileges().%ToJSON()
+        For i = 1:1:$Length(..#ENGINEGRANTS, ";") {
+            Set tClause = $Piece(..#ENGINEGRANTS, ";", i)
+            Set tResult = ##class(%SQL.Statement).%ExecDirect(, "GRANT " _ tClause _ " TO " _ ..#ENGINEROLE)
+            If tResult.%SQLCODE < 0 {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "Granting " _ tClause _ " to " _ ..#ENGINEROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message))
+            }
+        }
+        If ..EnginePrivileges().%ToJSON() '= tBefore Set changed = 1
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Return tSC
+}
+
+/// The SQL privileges <parameter>ENGINEROLE</parameter> holds in the caller's namespace, as a dynamic array of
+/// <b>TYPE NAME PRIVILEGE</b> texts in sorted order. Makes no product call.
+ClassMethod EnginePrivileges() As %DynamicArray [ Private ]
+{
+    Kill tRows
+    Set tRS = ##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges")
+    If $$$ISOK(tRS.Execute(..#ENGINEROLE)) {
+        While tRS.Next() {
+            Set tRows(tRS.GetData(1) _ " " _ tRS.GetData(2) _ " " _ tRS.GetData(3)) = ""
+        }
+    }
+    Set tList = [], tRow = ""
+    For {
+        Set tRow = $Order(tRows(tRow))
+        Quit:tRow=""
+        Do tList.%Push(tRow)
+    }
+    Return tList
+}
+
+/// Exception (i), a read of the security setup, <b>test support</b>: the engine's role and its privileged routine application
+/// as a dynamic object with <b>roleExists</b>, <b>resources</b>, <b>grantedRoles</b>, <b>appExists</b>, <b>appType</b>,
+/// <b>appEnabled</b>, <b>appResource</b>, <b>appMatchRoles</b>, <b>appRoutines</b> and <b>privileges</b> (the role's SQL privileges
+/// in the namespace <parameter>APPNAMESPACE</parameter> as a sorted array of <b>TYPE NAME PRIVILEGE</b> texts). Switches to %SYS and back.
+ClassMethod EngineAccessState() As %DynamicObject
+{
+    Set tResult = {"roleExists": false, "resources": "", "grantedRoles": "", "appExists": false, "appType": "", "appEnabled": false, "appResource": "", "appMatchRoles": "", "appRoutines": "", "privileges": []}, tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set tResult.privileges = ..EnginePrivileges()
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Roles).Exists(..#ENGINEROLE), $$$ISOK(##class(Security.Roles).Get(..#ENGINEROLE, .tRole)) {
+            Do tResult.%Set("roleExists", 1, "boolean")
+            Set tResult.resources = tRole("Resources"), tResult.grantedRoles = tRole("GrantedRoles")
+        }
+        If ##class(Security.Applications).Exists(..#ENGINEAPP), $$$ISOK(##class(Security.Applications).Get(..#ENGINEAPP, .tApp)) {
+            Do tResult.%Set("appExists", 1, "boolean")
+            Do tResult.%Set("appEnabled", +tApp("Enabled"), "boolean")
+            Set tResult.appType = tApp("Type"), tResult.appResource = tApp("Resource"), tResult.appMatchRoles = tApp("MatchRoles"), tResult.appRoutines = tApp("Routines")
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+    }
+    Set $NAMESPACE = tNs
+    Return tResult
+}
+
+/// Exception (i), security setup, <b>test support</b>: gives the role <parameter>ENGINEROLE</parameter> a second resource and a
+/// granted role, turns the application <parameter>ENGINEAPP</parameter> off with an empty routine list and revokes the role's
+/// <b>INSERT</b> on <b>SC_Data.RushEvent</b>, so that a test can show <method>EnsureEngineAccess</method> repairs the drift. Never part
+/// of an install. Switches to %SYS and back.
+ClassMethod DriftEngineAccess() As %Status
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = ..#APPNAMESPACE
+    Set tResult = ##class(%SQL.Statement).%ExecDirect(, "REVOKE INSERT ON SC_Data.RushEvent FROM " _ ..#ENGINEROLE)
+    Set $NAMESPACE = tNs
+    If tResult.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Revoking INSERT on SC_Data.RushEvent from " _ ..#ENGINEROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message)
+    Set tRole("Resources") = ..#ENGINERESOURCES _ ",%Development:U"
+    Set tRole("GrantedRoles") = ..#PLAYERROLE
+    Set tSC = ..ModifyInSys("role", ..#ENGINEROLE, .tRole)
+    If $$$ISERR(tSC) Return tSC
+    Set tApp("Enabled") = 0
+    Set tApp("Routines") = ""
+    Return ..ModifyInSys("application", ..#ENGINEAPP, .tApp)
 }
 
 /// Exception (i), security setup: gives the role <parameter>KPIROLE</parameter> SQL <b>SELECT</b> on the listing table of

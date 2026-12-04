@@ -35,6 +35,13 @@ Parameter TIMEOUT = 30;
 /// The only path prefix <method>Rest</method> sends.
 Parameter RESTPREFIX = "/api/SC/";
 
+/// The only method and path pairs <method>Rest</method> sends, comma separated, each <b>METHOD template</b>. In a template
+/// <b>{api}</b> is one or more lowercase letters, <b>{uid}</b> one or more letters, digits, <b>-</b>, <b>_</b> and <b>.</b> (not just
+/// <b>.</b>) and <b>{name}</b> one or more letters and digits, each a whole path segment; <b>{?query}</b> at the end allows a
+/// query of <b>&amp;</b>-joined <b>key=value</b> pairs, where a key starts with a letter and holds letters and digits and a value holds
+/// letters, digits, <b>-</b> and <b>_</b>. A path with a query matches only a template that ends with <b>{?query}</b>.
+Parameter ROUTES = "GET /api/SC/scdata/v1/{api}{?query},GET /api/SC/scdata/v1/{api}/{uid},PATCH /api/SC/scdata/v1/{api}/{uid},DELETE /api/SC/scdata/v1/{api}/{uid},GET /api/SC/scmodel/v1/objects,POST /api/SC/scmodel/v1/objects,GET /api/SC/scmodel/v1/objects/{name},POST /api/SC/scmodel/v1/attributes/{name},POST /api/SC/scbi/v1/kpi/definitions,GET /api/SC/scbi/v1/kpi/definitions/{name},PUT /api/SC/scbi/v1/kpi/definitions/{name},POST /api/SC/scbi/v1/kpiissues,POST /api/SC/scbi/v1/runissueanalysis/{uid}";
+
 /// The class whose <b>Record</b> writes the call log row of each request <method>Rest</method> sends. A test
 /// double may name another.
 Parameter CALLLOG = "OcuRush.Store.CallLog";
@@ -80,8 +87,8 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 /// <parameter>HOST</parameter>:<parameter>PORT</parameter>, signed in as <parameter>OcuRush.Product.ServiceUser.SERVICEUSER</parameter> from its
 /// credential, and returns the parsed JSON answer in <var>reply</var> (<b>%DynamicAbstractObject</b>; "" when
 /// the answer has no body). <var>httpStatus</var> returns the HTTP status of the answer, 0 when no answer came (the
-/// request was refused, the credential could not be read or the product did not answer). <var>path</var> must start with <parameter>RESTPREFIX</parameter>, else nothing is
-/// sent and no row is written. <var>body</var> (a dynamic object or array) is sent as JSON when given.
+/// request was refused, the credential could not be read or the product did not answer). <var>path</var> must start with <parameter>RESTPREFIX</parameter> and, with <var>method</var>,
+/// match an entry of <parameter>ROUTES</parameter>, else nothing is sent and no row is written. <var>body</var> (a dynamic object or array) is sent as JSON when given.
 /// <var>context</var> (a dynamic object) may hold <b>run</b>, <b>day</b> and <b>eventUid</b>, which go to
 /// the call log unchanged. Refuses, before it sends anything and without a row, arguments <method>Refusal</method>
 /// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends,
@@ -154,7 +161,8 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
 /// is longer than the call log keeps, or holds a space, a control character, a backslash, a <b>#</b> or two dots
 /// in a row (<b>..</b>, also as <b>%2e</b>); a <var>body</var> that is neither "" nor a dynamic object or array; a
 /// <var>context</var> that is neither "" nor a dynamic object, or whose <b>run</b> or <b>day</b> is not a whole
-/// number or whose <b>eventUid</b> is longer than the call log keeps. Makes no product call.
+/// number or whose <b>eventUid</b> is longer than the call log keeps; and, after those, a method and path pair that
+/// matches no entry of <method>Routes</method> (<method>OnRoute</method>). Makes no product call.
 ClassMethod Refusal(method As %String, path As %String, body, context) As %String [ Private ]
 {
     If '$ListFind($ListBuild("GET", "POST", "PUT", "PATCH", "DELETE"), method) {
@@ -174,7 +182,60 @@ ClassMethod Refusal(method As %String, path As %String, body, context) As %Strin
         }
         If $Length(context.%Get("eventUid")) > 200 Return "The context's eventUid is longer than 200 characters."
     }
+    If '..OnRoute(method, path) {
+        Return "The route " _ method _ " " _ $Extract(path, 1, 200) _ " is not one the game sends."
+    }
     Return ""
+}
+
+/// The method and path pairs <method>Rest</method> sends, as <parameter>ROUTES</parameter> lists them. A test double
+/// overrides it to add the routes its test needs.
+ClassMethod Routes() As %String [ Private ]
+{
+    Return ..#ROUTES
+}
+
+/// 1 when the method <var>method</var> and the path <var>path</var> match an entry of <method>Routes</method>: the same method and
+/// a template whose segments the path's segments fit (see <parameter>ROUTES</parameter>). Makes no product call.
+ClassMethod OnRoute(method As %String, path As %String) As %Boolean [ Private ]
+{
+    Set tBase = $Piece(path, "?", 1), tQuery = $Piece(path, "?", 2, *), tHasQuery = (path [ "?")
+    Set tRoutes = ..Routes()
+    For i = 1:1:$Length(tRoutes, ",") {
+        Set tEntry = $Piece(tRoutes, ",", i)
+        If $Piece(tEntry, " ", 1) '= method Continue
+        Set tTemplate = $Piece(tEntry, " ", 2)
+        Set tQueryAllowed = ($Extract(tTemplate, *-7, *) = "{?query}")
+        If tQueryAllowed Set tTemplate = $Extract(tTemplate, 1, *-8)
+        If tHasQuery && ('tQueryAllowed || '..QueryFits(tQuery)) Continue
+        If ..SegmentsFit(tTemplate, tBase) Return 1
+    }
+    Return 0
+}
+
+/// 1 when each segment of <var>path</var> fits the same segment of <var>template</var>: the same text for a literal segment, or the
+/// kind of text its placeholder names (see <parameter>ROUTES</parameter>); the two have the same number of segments. Makes no product call.
+ClassMethod SegmentsFit(template As %String, path As %String) As %Boolean [ Private ]
+{
+    If $Length(template, "/") '= $Length(path, "/") Return 0
+    For j = 1:1:$Length(template, "/") {
+        Set tPart = $Piece(template, "/", j), tSegment = $Piece(path, "/", j)
+        Set tFits = $Case(tPart, "{api}": (tSegment ? 1.L), "{uid}": ((tSegment ? 1.(1AN,1"-",1"_",1".")) && (tSegment '= ".")), "{name}": (tSegment ? 1.AN), : (tSegment = tPart))
+        If 'tFits Return 0
+    }
+    Return 1
+}
+
+/// 1 when <var>query</var> is one or more <b>key=value</b> pairs joined by <b>&amp;</b>, each key starting with a letter and holding
+/// letters and digits and each value holding letters, digits, <b>-</b> and <b>_</b>. Makes no product call.
+ClassMethod QueryFits(query As %String) As %Boolean [ Private ]
+{
+    If query = "" Return 0
+    For j = 1:1:$Length(query, "&") {
+        Set tPair = $Piece(query, "&", j)
+        If (tPair '? 1A.AN1"=".(1AN,1"-",1"_")) || ($Piece(tPair, "=", 2) = "") Return 0
+    }
+    Return 1
 }
 
 /// Reads the answer body <var>stream</var> into <var>reply</var>: the parsed JSON, or "" when the body is

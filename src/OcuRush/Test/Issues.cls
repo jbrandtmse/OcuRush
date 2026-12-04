@@ -68,7 +68,7 @@ Method WriteEvent(kind As %String) As %String
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = "OCR-" _ tRun _ "-D1-" _ kind _ "-" _ $Increment(i%Seq)
     Set tBody = {"uid": (tUid), "run": (tRun), "day": 1, "gameDate": "2026-12-14", "kind": (kind), "payload": "{}"}
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ "rushevents", tBody, , {"run": (tRun)}), "the " _ kind _ " event row " _ tUid _ " is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "rushevents", tBody, , {"run": (tRun)}), "the " _ kind _ " event row " _ tUid _ " is written")
     Do ..Events.%Push(tUid)
     Return tUid
 }
@@ -234,7 +234,7 @@ Method WriteOtherIssue() As %String
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords(..#LOTAPI, .tLots), "the kit lots are listed")
     Set tUid = $System.Util.CreateGUID()
     Set tBody = {"uid": (tUid), "triggerType": "KPI", "triggerObjectId": "OcuRushOther", "impactedObjectType": "ProductInventory", "impactedObjectId": (tLots.%Get(0).uid), "status": "open", "severity": 2}
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ "issues", tBody), "an issue for a kit lot is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody), "an issue for a kit lot is written")
     Set ..OtherIssue = tUid
     Return tUid
 }

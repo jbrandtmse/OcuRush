@@ -2,9 +2,10 @@
 title: "Story 2.4d: The game's routes"
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '763806fc884aa7087f6e460c55e91d71b29a58cf'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
@@ -197,6 +198,44 @@ Measured on `ocr-2-4d-measure` through a scratch unauthenticated application set
 
 ## Review Triage Log
 
+### 2026-12-04 — Review pass
+- verdicts: 31 findings — high 0, medium 4, low 26, false 1, maybe-false 0 (one row per finding of each layer; the intent auditor's four rows are descriptive observations, graded low)
+- findings:
+  - Blind Hunter:
+    - `[low]` `patch` docs/api.md 404/405 wording did not say which answers which — `GET` to an unknown path (and to `/game`) is 404, other methods on a non-route path 405; the doc now says so.
+    - `[low]` `patch` the `reset-in-progress` row did not say how to leave a stopped reset — the row now names `POST /game`; the ruled message text is unchanged.
+    - `[low]` `reject` every 500 is silent on the server — spec decision 2 puts the detail log in DW-68 (`Engine.Log`, with the owner).
+    - `[low]` `reject` `EnsureEngineAccess` never revokes extra SQL privileges — a hand-added privilege needs an administrator, and a revoke pass is new behavior beyond the spec; the repair of a missing grant is pinned (see the patched gap below).
+    - `[low]` `reject` `EnginePrivileges`/`EngineAccessState` hide a failed read — the exact-list test fails loudly on an empty list.
+    - `[low]` `reject` `{api}` lets PATCH/DELETE through for any API name — ruled in the contract (`{api}` = `1.L`).
+    - `[low]` `reject` a refusal's message comes from the engine status text — ruled engine texts (U-21), pinned by `Test.Routes`.
+    - `[medium]` `patch` no test shows the turn is given back on refusal and failure paths — see the verification-gap row; the HTTP-level read could not fail, so the checks call `Turn` in the test process.
+    - `[low]` `reject` `Test.WebApps.OnAfterOneTest` reruns the install only for names holding `Repairs` — a naming convention stated in the class; rerunning after every test would add time to 15 tests.
+    - `[low]` `reject` Auto Run Result stale and no AC 8 mutation — the result is written at finalize; the AC 8 mutation line is added.
+    - `[low]` `reject` the 2 s assertion may flake — it is the AC's own bound; measured 906 ms cold.
+  - Edge Case Hunter:
+    - `[low]` `reject` (twice) engine privileges never revoked — as above.
+    - `[low]` `patch` docs/api.md "A 409 changes nothing" — an advance refusal may follow the finishing of the previous day (the `Advance` doc says so); the doc now says a 409 never moves the game to a new day.
+    - `[low]` `reject` POST /game while a reset runs in another process — no route or caller starts a reset outside `Turn` yet (4.2 routes the handover reset through `Turn`); wontfix-theoretical.
+    - `[low]` `reject` a read failing after a successful engine call answers 500 — theoretical (plain reads of rows just written).
+    - `[low]` `reject` empty Catch in `Api.Game` drops the cause — DW-68, as above.
+    - `[low]` `reject` (claim) 405 wording — the same doc patch as above.
+    - `[low]` `patch` the `ROUTES` doc said "letters" for `{api}` — it now says lowercase letters (`1.L`).
+    - `[false]` `reject` `FingerprintDifferences` raises when a table is absent — both fingerprints are built from the same table list (`Snapshot`), so no table is absent.
+    - `[low]` `patch` `print_failures` printed nothing when the MARK line was missing — it now says so on stderr.
+  - Verification Gap:
+    - `[medium]` `patch` `OnBeforeOneTest` itself unpinned — `TestAnUncleanStartIsNamed` now calls it with a transaction and both locks held (rolled back, locks given back) and with a turn holder (the sentence names the owner); two mutations recorded.
+    - `[medium]` `patch` revoked SQL privilege never repaired in a test — `DriftEngineAccess` also revokes `INSERT` on the event table and `TestEnsureEngineAccessRepairsDrift` asserts it returns; mutation recorded.
+    - `[medium]` `patch` turn release on refusal and failure paths — see above; mutation recorded.
+    - `[low]` `reject` `ci/unit-test.sh` has no automated test — the spec's Verification pins it by the recorded probes (a failed assertion and a method error); a stub-docker harness is new work and a rotted script shows at the next red run.
+    - `[low]` `patch` AC 8 and AC 5 (second sentence) and the repair test had no `mutation:` line — written.
+    - `[low]` `reject` wall-clock bounds, a constant compared with its literal, the web server premise — bounds are the ACs' own; the premise is the `ProbeAnswer` precedent.
+  - Intent Alignment Auditor (descriptive; no defect claimed):
+    - `[low]` `reject` the credential application's builder was rewritten into a shared helper — the Code Map names it (`EnsureRoutineApplication`, `CredentialRoutine` goes).
+    - `[low]` `reject` test-seeding POSTs go through `GatewayOpenDouble` — named in the Code Map and Design Notes decision 6.
+    - `[low]` `reject` the role is added only when the process cannot write `%DB_SC`, so a test process skips it — the contract says so; the HTTP tests reach the added branch.
+    - `[low]` `reject` 409 codes `no-game`, `season-over`, `game-moved-on` not requested over HTTP — mapped by the same `Answer` as `day-in-play`; the engine's tests pin their causes.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -336,9 +375,63 @@ The implement stage searches `src/OcuRush/Test`, `ci/` and `tests/` for each and
 - `git ls-files '*.csv'` lists nothing new.
 - `OcuRushPlayer` on a fresh stack: `Security.RoleResources("OcuRushPlayer")` = `%DB_SC:R`.
 
+**Results (implement pass, 2026-12-04):**
+- Loop, on `ocr-2-4d-dev`: every class named above passed, and so did `Test.WorldRule` after the failure-text probe (the repo file was loaded again).
+- Host-side real HTTP on `ocr-2-4d-dev`: `POST /game` 200 day 0; `POST /day/advance` 200 day 1 (906 ms cold) with `OCR-<run>-D1-expiry-1`; the same again 409 `day-in-play`; `GET /health` 200. A `POST` to an unknown path and a `GET /game` answer 405 and 404 with the plain texts.
+- Gates: `OCR_STORY_KEY=2-4d bash ci/gate.sh shell` PASS (33 passed); `install` PASS; `unit` PASS with `unit: 245 passed, 0 failed, 245 declared` in one full run.
+- DW-74, three fresh stacks `ocr-2-4d-f1`, `-f2`, `-f3`, each with the four batches (63, 30, 113 and 39 passed, 245 in all): every batch passed on every stack, and no `FAIL` line was printed.
+- Failure text: with `$$$AssertTrue(0, "dw74 probe")` in a scratch copy of `Test.WorldRule` the run printed `FAIL OcuRush.Test.WorldRule.TestGoodLotsComeInExpiryOrder: AssertTrue dw74 probe` and exited 1.
+- Every mutation below was loaded from a scratchpad copy, never written into the tree; the tree was byte-identical before and after (`git status --short` and the md5 of the six mutated files unchanged), and the repo file was loaded again each time.
+
+**Mutations (Rule 19):**
+- mutation: AC 1 `Turn` guarding `newgame` too (`If ##class(OcuRush.Engine.Reset).InProgress()` with no action test) -> `Test.Routes:TestNewGameRouteRecoversAStoppedReset` red (the new game was refused, so the reset stayed in progress).
+- mutation: AC 2 `Api.Game.Answer` answering a refusal with `..#HTTP200OK` -> `Test.Routes:TestAdvanceRouteRefusesADayInPlay` red (also `TestNewGameRouteRecoversAStoppedReset` and `TestRoutesWaitTheirTurn`).
+- mutation: AC 3 `AddRoles` removed from `Turn.Serve` -> `Test.Routes:TestAdvanceRouteRaisesTheDaysIssue` red (no 200; the probe's `ok` was 0).
+- mutation: AC 3 `New $ROLES` removed from `Turn.Serve` -> `Test.Routes:TestARouteWritesThroughTheEngineForThatCallOnly` red (roles after differ from roles before, and the request can write `%DB_SC` after).
+- mutation: AC 3 `%DB_SCSECONDARY:R` added to `ENGINERESOURCES` -> `Test.WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red (and `TestEnsureEngineAccessRepairsDrift`); the role it widened on the stack was put back by `StepWebApps` with the repo class.
+- mutation: AC 4 the route check (`OnRoute`) removed from `Gateway.Refusal` -> `Test.Gateway:TestRestSendsOnlyTheListedRoutes` red (the unlisted routes reached the credential read).
+- mutation: AC 5 `TurnLock.Take` skipped in `Turn.Serve` -> `Test.Routes:TestRoutesWaitTheirTurn` red (no `busy`, 203 ms instead of 5 s).
+- mutation: AC 6 `Api.Game.Answer` putting the status text in `message` -> `Test.Routes:TestAnUnexpectedErrorIsAPlainServerError` red.
+- mutation: AC 7 `GameCase.Unclean` without the game-status check -> `Test.Reset:TestAnUncleanStartIsNamed` red.
+- mutation: AC 9 a `TurnLock.Take` in `Engine.Advance.Commit` -> `Test.Reset:TestNoCallToTheProductRunsUnderTheWorldLock` red (two assertions).
+- mutation: AC 9 an `AddRoles` call in `Api.Game.NewGame` -> `Test.Boundary:TestOnlyTheCredentialReadAndTheEngineTurnAddARole` red.
+
+**Mutations added in the review pass (Rule 19; each loaded from a scratchpad copy on a throwaway `ocr-2-4d-rv` stack, red observed, the repo file loaded again, the tree unchanged):**
+- mutation: AC 5 (the turn given back on every path) `Turn.Serve` releasing only when the status is OK -> `Test.Routes:TestAdvanceRouteRefusesADayInPlay`, `TestNewGameRouteRecoversAStoppedReset` and `TestAnUnexpectedErrorIsAPlainServerError` red (the first version of these assertions read the lock table after the HTTP request, which could not fail because a web request frees its locks when it ends; they now call `Turn` in the test process).
+- mutation: AC 5 (the turn is a lock of its own) `TurnLock.NAME` set to the world lock's name -> `Test.WorldLock:TestTheTurnIsALockOfItsOwn` red.
+- mutation: AC 7 `GameCase.OnBeforeOneTest` without `ReleaseLocks()` -> `Test.Reset:TestAnUncleanStartIsNamed` red (locks still held).
+- mutation: AC 7 `GameCase.OnBeforeOneTest` without the `Unclean()` check -> `Test.Reset:TestAnUncleanStartIsNamed` red.
+- mutation: AC 3 (repair) `EnsureEngineAccess` with an empty grant loop -> `Test.WebApps:TestEnsureEngineAccessRepairsDrift` red (the revoked `INSERT` on the event table stays revoked).
+- mutation: AC 8 `Turn.Serve` answering an advance without calling `Advance.Advance` -> `Test.Routes:TestAdvanceRouteRaisesTheDaysIssue` red (day, event, issue and call log rows).
+- Failure text for a method error: a scratch `Test.WorldRule` method with `Set tX = 1 / 0` printed `FAIL OcuRush.Test.WorldRule.TestGoodLotsComeInExpiryOrder: ... <DIVIDE>` and exited 1; the repo file was loaded again.
+- After the patches: the four batches (63, 30, 113 and 39 passed, 245 declared) passed on a fresh `ocr-2-4d-fin` stack, and `gate.sh shell` printed PASS (33 passed). No `ocr-2-4d-*` resource remains.
+
+**Implementation notes for review:**
+- `GatewayLogDouble`'s case in `TestRestWithoutItsCallLogRowIsAnError` sends `GET /api/SC/scdata/v1/nosuchapi`, not `.../issues/<new uid>`: the product's 404 for an issue holds `[<uid>]`, and `GetOneStatusText` cuts a status text at that bracket, so the "not written either" assertion could not see its own text. The assertions are the same.
+- `TestRestSendsOnlyTheListedRoutes` sends through `Test.GatewayNoCredential`, so a listed route stops at the credential read and an unlisted one at the refusal, with no request sent. Through a port with no listener each of the 15 listed pairs took about 15 s, which made the class run for minutes.
+- `Gateway` also defines the private helpers `SegmentsFit` and `QueryFits` next to `Routes` and `OnRoute` (`Test.Gateway:TestTheGatewayKeepsOnlyItsOwnMembers` lists all four); `{uid}` never matches the single segment ".".
+- `EnsureEngineAccess` also reports `changed` when the role's SQL privileges differ before and after its grants; `Product.Security` holds the private `EnginePrivileges` for that and for `EngineAccessState`.
+- `Test.ProductMemberMap` lost its `CredentialRoutine` entry (56 methods); `Test.Reset` has an `OnAfterOneTest` that stops the lock holder.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (halt after planning). Measured on the throwaway `ocr-2-4d-measure` (removed); a fresh full unit run on `ocr-2-4d-plan-unit` (removed) passed 233 of 233 in 252 s. The dev slot was not used. Veto-window items for the lead's ruling are listed under Design Notes: DW-39 privileges (P1 recommended), the AD-13 and AD-5 readings, the turn lock in the Concurrency convention, and the new public texts.
+**Summary.** `POST /ocurush/api/game` and `POST /ocurush/api/day/advance` work over real HTTP with no credentials. `OcuRush.Engine.Turn` adds the role `OcuRushEngine` for each call only (privileged routine application, `New $ROLES`), takes the new turn lock `OcuRush.Engine.TurnLock` (5 s, `busy` on timeout) and guards `reset-in-progress` for every action but a new game. `Gateway.Refusal` refuses any method and path pair not on `ROUTES`. Game tests start from a reset and fail with the `Unclean()` sentence; `ci/unit-test.sh` prints each failure and takes `OCR_UNIT_CLASSES` and `OCR_UNIT_STACK`. `docs/api.md` and the platform facts are written.
+
+**Files changed.**
+- `src/OcuRush/Engine/Turn.cls` (new), `Engine/TurnLock.cls` (new), `Engine/WorldLock.cls` (parameterized), `Engine/Reset.cls` (doc): the elevated, serialized entry and its lock.
+- `src/OcuRush/Api/Game.cls`: the two routes, `Answer`, `SERVERTEXT`.
+- `src/OcuRush/Product/Security.cls`, `Product/ServiceUser.cls`, `Install/Installer.cls`: engine role, application and grants; shared `EnsureRoutineApplication`; `StepWebApps` ensures the engine access.
+- `src/OcuRush/Product/Gateway.cls`: the allowlist (`ROUTES`, `Routes`, `OnRoute`, `SegmentsFit`, `QueryFits`).
+- `src/OcuRush/Test/Routes.cls` (new), `Test/GatewayOpenDouble.cls` (new), and changed `GameCase`, `Gateway`, `WebApps`, `WorldLock`, `Reset`, `Boundary`, `Clock`, `PlayerProbe`, `ProductMemberMap`, `Advance` and the call sites of the open double in `Issues`, `CustomCubes`, `CustomObjects`, `SeasonActivation`.
+- `ci/unit-test.sh`, `docs/api.md` (new), `docs/handoff/platform-facts.md`.
+
+**Review.** 31 findings from four layers (high 0, medium 4, low 26, false 1). Patched: the unpinned `OnBeforeOneTest`, the unrepaired revoked privilege, the unpinned release of the turn on refusal and failure paths (and the in-test assertion that could not fail), the 404/405, reset and 409 wording of `docs/api.md`, the `ROUTES` doc, a silent `print_failures`, and six missing `mutation:` lines. Deferred: none. Rejected with reasons are in the Review Triage Log.
+
+**Follow-up review recommended: true** (four medium findings patched in one pass). The unverified risk: the new `Test.Reset` assertions call `GameCase.OnBeforeOneTest` from inside a test, and the new `Test.Routes` assertions call `Turn` in the test process; a reviewer should confirm neither leaves a lock or transaction behind for a later test (both passed with the whole suite, 245 of 245, on a fresh stack).
+
+**Verification.** Three fresh full runs on `ocr-2-4d-f1` to `-f3` (four batches each, 245 in all) and, after the patches, one more on `ocr-2-4d-fin`: every batch passed and no `FAIL` line was printed. `gate.sh shell` PASS (33 passed); `gate.sh install` and `unit` PASS in the implement pass. Host-side curl: game 200, advance 200, repeat 409 `day-in-play`, health 200. Every planned and added mutation went red. The dev slot was not used; no `ocr-2-4d-*` resource remains.
+
+**Residual risks.** The wait of 5 s for `busy` and the 2 s advance bound are wall-clock assertions. `EnsureEngineAccess` adds grants and does not revoke extras. A 500 leaves no log until DW-68.

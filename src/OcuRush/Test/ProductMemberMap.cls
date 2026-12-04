@@ -35,7 +35,7 @@ ClassMethod Map() As %List
         "Production|P|PRODUCTION",
         "Security|M|AccountFingerprint,DeleteTestApplication,DriftPlayerRole,DriftProductBI,DriftWebApplication,EnableProductBI,EnsureApplicationInSys,EnsureKpiListingAccess,EnsurePlayerRole,EnsureRoleInSys,EnsureWebApplication,KpiRoleState,ModifyInSys,PlayerRoleDiffers,RoleDiffers,RoleResources,WebApplication",
         "Security|P|APPNAMESPACE,BIAPP,KPIROLE,PLAYERRESOURCES,PLAYERROLE",
-        "ServiceUser|M|CredentialAccessState,CredentialRoutine,DriftCredentialAccess,DriftServiceUser,EnsureCredentialAccess,EnsureServiceUser,EnsureUserInSys,ServiceUserState",
+        "ServiceUser|M|CredentialAccessState,DriftCredentialAccess,DriftServiceUser,EnsureCredentialAccess,EnsureServiceUser,EnsureUserInSys,ServiceUserState",
         "ServiceUser|P|SERVICEROLES,SERVICEUSER")
 }
 
@@ -52,8 +52,7 @@ ClassMethod OwnNames(class As %String, kind As %String) As %String
 }
 
 /// Every mapped member is defined by its mapped class. The two totals check this test's own map, not the
-/// classes: it lists the 45 methods and 12 parameters the split moved (with the gateway's 13 and 9, the 58 and
-/// 21 of that spec), the 8 methods and 4 parameters Story 2.4 put in the map, the 4 methods and 2 parameters of the world
+/// classes: it lists the 44 methods and 12 parameters the split moved, the 8 methods and 4 parameters Story 2.4 put in the map, the 4 methods and 2 parameters of the world
 /// writes and the analysis start, so a name dropped from the map fails here instead of leaving its member unchecked.
 Method TestEveryMovedMemberLivesInItsConcernClass()
 {
@@ -75,7 +74,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 57, "this test's map lists the 57 methods of the split, of Story 2.4, of the world writes and of the analysis start (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 56, "this test's map lists the 56 methods of the split, of Story 2.4, of the world writes and of the analysis start (a check of the map itself)")
     Do $$$AssertEquals(tParams, 18, "this test's map lists the 18 parameters of the split, of Story 2.4 and of the world writes (a check of the map itself)")
 }
 

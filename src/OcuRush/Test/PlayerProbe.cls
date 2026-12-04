@@ -3,7 +3,8 @@
 /// unauthenticated request does. Its routes answer as JSON, which never holds the password:
 /// GET /credential answers <method>OcuRush.Product.Gateway.CredentialReadProbe</method>, and
 /// GET /credential/datamodel answers the same probe called through <class>OcuRush.Product.DataModel</class>, a
-/// concern class that extends the gateway, and GET /rest/datamodel the roles around a <b>Rest</b> call made through it.
+/// concern class that extends the gateway, GET /rest/datamodel the roles around a <b>Rest</b> call made through it, and GET /engine/game
+/// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance.
 /// This class has no tests of its own.
 Class OcuRush.Test.PlayerProbe Extends %CSP.REST
 {
@@ -21,6 +22,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/credential" Method="GET" Call="Credential"/>
   <Route Url="/credential/datamodel" Method="GET" Call="CredentialViaDataModel"/>
   <Route Url="/rest/datamodel" Method="GET" Call="RestViaDataModel"/>
+  <Route Url="/engine/game" Method="GET" Call="EngineGame"/>
 </Routes>
 }
 
@@ -37,6 +39,18 @@ ClassMethod CredentialViaDataModel() As %Status
 {
     Set %response.Status = ..#HTTP200OK
     Write ##class(OcuRush.Product.DataModel).CredentialReadProbe().%ToJSON()
+    Return $$$OK
+}
+
+/// GET /engine/game: starts a new game through <method>OcuRush.Engine.Turn.NewGame</method> as JSON with <b>ok</b>, <b>refusal</b>
+/// (the reply's), <b>rolesBefore</b> and <b>rolesAfter</b> (the request's roles around the call), <b>canWriteAfter</b> (1 when the request can
+/// write the product's database after the call) and <b>credentialAfter</b> (1 when it can read the credential database after the call).
+ClassMethod EngineGame() As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Set tBefore = $ROLES
+    Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
+    Write {"ok": ($$$ISOK(tSC)), "refusal": (tReply.refusal), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canWriteAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE")), "credentialAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Gateway).#CREDENTIALRESOURCES, ":", 1), "READ"))}.%ToJSON()
     Return $$$OK
 }
 

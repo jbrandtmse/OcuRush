@@ -1,7 +1,9 @@
 /// The one world lock (Conventions, Concurrency): <b>^OcuRush.Lock("world")</b>, around every world mutation. The reset's
 /// marking and finishing steps and the advance's phase 1 and its two day-status writes take and release it only through
 /// <method>Take</method> and <method>Release</method>, and no holder of it calls the product, a cube or the production. A
-/// test class may keep a lock helper of its own.
+/// test class may keep a lock helper of its own. The lock's name, wait and label are parameters, which
+/// <class>OcuRush.Engine.TurnLock</class>, the lock of the engine's turn, sets for itself; <method>Take</method>,
+/// <method>Release</method> and <method>Held</method> read them through the class they are called on.
 Class OcuRush.Engine.WorldLock Extends %RegisteredObject
 {
 
@@ -11,13 +13,17 @@ Parameter SECONDS = 10;
 /// The name of the lock, as the lock table lists it.
 Parameter NAME = "^OcuRush.Lock(""world"")";
 
+/// What the lock is called in the text of the error <method>Take</method> returns.
+Parameter LABEL = "world lock";
+
 /// Takes the lock, waiting up to <parameter>SECONDS</parameter>. Returns an error, holding nothing more than before, when
 /// it was not taken in time. Each successful call is matched by one <method>Release</method>.
 ClassMethod Take() As %Status
 {
-    Lock +^OcuRush.Lock("world"):(..#SECONDS)
+    Set tName = ..#NAME
+    Lock +@tName:(..#SECONDS)
     If '$Test {
-        Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ ..#SECONDS _ " seconds.")
+        Return $$$ERROR($$$GeneralError, "The " _ ..#LABEL _ " was not taken within " _ ..#SECONDS _ " seconds.")
     }
     Return $$$OK
 }
@@ -25,7 +31,8 @@ ClassMethod Take() As %Status
 /// Gives back one hold of the lock that <method>Take</method> took.
 ClassMethod Release()
 {
-    Lock -^OcuRush.Lock("world")
+    Set tName = ..#NAME
+    Lock -@tName
 }
 
 /// 1 when this process holds the lock, read from the lock table.

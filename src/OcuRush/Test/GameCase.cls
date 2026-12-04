@@ -1,6 +1,8 @@
 /// The base of the test classes that run on an installed instance whose active season is <b>fixture-3day</b> and whose
-/// starting snapshot matches it and that make game rows, issues and analyses: before each test it resets the game and
-/// checks that the fingerprint is the starting one, and after each test, also a failed one, it puts back the snapshot and
+/// starting snapshot matches it and that make game rows, issues and analyses: before each test it lets go of the locks of its
+/// process, turns off the switches of the doubles, resets the game and checks, through <method>Unclean</method>, that the
+/// start is clean, and stops the test with the sentence that names every fault otherwise; after each test, also a failed one, it lets go of the locks and
+/// turns the switches off again, puts back the snapshot and
 /// the season record it found and the kit lots the test deleted, deletes the stray lot the test wrote and resets the game
 /// again, so that a test leaves a game at day 0 with the starting fingerprint. A subclass makes and removes its own rows. It
 /// resets, so it runs only on a throwaway stack. Abstract, with no test of its own, so the test manager does not run it.
@@ -43,18 +45,26 @@ Method OnBeforeAllTests() As %Status
     Return $$$OK
 }
 
-/// Starts the test from the starting snapshot whatever ran before it: resets the game and checks that the fingerprint is
-/// the starting one, and stops the test with the reason otherwise. Then marks the call log and keeps the starting
-/// snapshot and the season record as they are.
+/// Starts the test from the starting snapshot whatever ran before it, in order: lets go of the world lock and the turn lock that
+/// this process holds and turns the switches of the doubles off; stops the test, after rolling back, when a transaction is open;
+/// resets the game; and stops the test with the sentence of <method>Unclean</method> when the start is not clean. Then marks the
+/// call log and keeps the starting snapshot and the season record as they are.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
+    Do ..ReleaseLocks()
+    Do ..ClearSwitches()
+    If $TLevel > 0 {
+        Set tLevel = $TLevel
+        TRollback
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " with a transaction open at level " _ tLevel _ ", which an earlier test left; it was rolled back.")
+    }
     Set tSC = ##class(OcuRush.Engine.Reset).Reset()
-    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint)
     If $$$ISERR(tSC) {
         Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and the reset before it failed: " _ $System.Status.GetOneStatusText(tSC))
     }
-    If tFingerprint.%ToJSON() '= ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON() {
-        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and after a reset the fingerprint is " _ tFingerprint.%ToJSON() _ ", not the starting " _ ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON())
+    Set tUnclean = ..Unclean()
+    If tUnclean '= "" {
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and after a reset the start is not clean: " _ tUnclean)
     }
     Do ..MarkCallLog()
     Kill i%Snap
@@ -65,10 +75,13 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Best effort, also after a failed test: puts back the snapshot, posts back the lots the test deleted, deletes the stray
+/// Best effort, also after a failed test: lets go of the locks and turns the switches of the doubles off, puts back the
+/// snapshot, posts back the lots the test deleted, deletes the stray
 /// lot it wrote and resets the game; then the base class removes the call log rows made after the mark.
 Method OnAfterOneTest(testname As %String) As %Status
 {
+    Do ..ReleaseLocks()
+    Do ..ClearSwitches()
     Try {
         Kill ^OcuRush.Snapshot
         Merge ^OcuRush.Snapshot = i%Snap
@@ -89,6 +102,88 @@ Method OnAfterOneTest(testname As %String) As %Status
     Return ##super(testname)
 }
 
+/// Gives back every hold of the world lock and of the turn lock that this process has.
+ClassMethod ReleaseLocks()
+{
+    For tClass = "OcuRush.Engine.WorldLock", "OcuRush.Engine.TurnLock" {
+        For i = 1:1:10 {
+            If '$ClassMethod(tClass, "Held") Quit
+            Do $ClassMethod(tClass, "Release")
+        }
+    }
+}
+
+/// Turns off the switches of this process that the doubles of the game tests have: the failure of the day opening and the skip of
+/// the early refusal check of <class>OcuRush.Test.AdvanceDouble</class>, and the count of <class>OcuRush.Test.ResetDouble</class>.
+ClassMethod ClearSwitches()
+{
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
+    Do ##class(OcuRush.Test.AdvanceDouble).SkipEarlyCheck(0)
+    Do ##class(OcuRush.Test.ResetDouble).Clear()
+}
+
+/// What is not clean about the start of a test, as one plain sentence that names every fault it finds, or "" when the start is
+/// clean: a world lock or a turn lock that another process owns (with the owner's job number); a game row that is missing, or is not
+/// at day 0, <b>ready</b>, of the active season and on its <b>dayZero</b> date; any <class>OcuRush.Store.Scene</class> row; and a
+/// fingerprint other than the starting one (with the keys that differ and, for each issue the product holds, its uid, trigger
+/// object, impacted object and status). Reads only; it changes nothing.
+ClassMethod Unclean() As %String
+{
+    Set tFaults = ""
+    For tClass = "OcuRush.Engine.WorldLock", "OcuRush.Engine.TurnLock" {
+        Set tName = $Parameter(tClass, "NAME")
+        Set tOwner = $Get(^$LOCK(tName, "OWNER"))
+        If (tOwner '= "") && (tOwner '= $Job) Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the " _ $Parameter(tClass, "LABEL") _ " " _ tName _ " is held by job " _ tOwner
+    }
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    If '$IsObject(tGame) {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the game row is missing"
+    } Else {
+        Set tDayZero = $Select(##class(OcuRush.Season.Active).Copy(.tSeason): tSeason.dayZero, 1: "")
+        Set tWrong = ""
+        If tGame.Season '= ##class(OcuRush.Season.Active).Id() Set tWrong = tWrong _ ", season " _ tGame.Season _ " (the active season is " _ ##class(OcuRush.Season.Active).Id() _ ")"
+        If tGame.Day '= 0 Set tWrong = tWrong _ ", day " _ tGame.Day _ " (not 0)"
+        If tGame.Date '= tDayZero Set tWrong = tWrong _ ", date " _ tGame.Date _ " (not " _ tDayZero _ ")"
+        If tGame.Status '= "ready" Set tWrong = tWrong _ ", status " _ tGame.Status _ " (not ready)"
+        If tWrong '= "" Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the game row is wrong:" _ $Extract(tWrong, 2, *)
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.Scene")
+    If tRS.%Next(), tRS.%GetData(1) > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the store holds " _ tRS.%GetData(1) _ " scene row(s)"
+    Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint)
+    If $$$ISERR(tSC) {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint could not be read: " _ $System.Status.GetOneStatusText(tSC)
+    } ElseIf tFingerprint.%ToJSON() '= ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON() {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint is not the starting one (differs in " _ ..FingerprintDifferences(tFingerprint, ##class(OcuRush.Engine.Snapshot).Starting()) _ ")"
+    }
+    If tFaults = "" Return ""
+    Return tFaults _ "."
+}
+
+/// The keys in which the fingerprint <var>now</var> differs from <var>starting</var>, comma separated, each table as its name; when the issue
+/// count differs, each issue the product holds follows as <b>uid (trigger object, impacted object, status)</b>.
+ClassMethod FingerprintDifferences(now As %DynamicObject, starting As %DynamicObject) As %String
+{
+    Set tKeys = ""
+    Set tIter = starting.tables.%GetIterator()
+    While tIter.%GetNext(.tTable, .tFigures) {
+        If tFigures.%ToJSON() '= now.tables.%Get(tTable).%ToJSON() Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tTable
+    }
+    For tKey = "ledgerCubeFacts", "issues", "analyses" {
+        If now.%Get(tKey) '= starting.%Get(tKey) Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tKey _ " " _ now.%Get(tKey) _ " (not " _ starting.%Get(tKey) _ ")"
+    }
+    If now.issues '= starting.issues {
+        Set tText = ""
+        If $$$ISOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues)) {
+            Set tIter = tIssues.%GetIterator()
+            While tIter.%GetNext(, .tIssue) {
+                Set tText = tText _ $Select(tText = "": "", 1: "; ") _ tIssue.uid _ " (" _ tIssue.triggerObjectId _ ", " _ tIssue.impactedObjectId _ ", " _ tIssue.status _ ")"
+            }
+        }
+        Set tKeys = tKeys _ "; the product holds these issues: " _ tText
+    }
+    Return tKeys
+}
+
 /// The product's row <var>lot</var> (a GET record) written again: the same record without the two times the product
 /// sets itself.
 Method PostBack(lot As %DynamicObject) As %Status
@@ -96,7 +191,7 @@ Method PostBack(lot As %DynamicObject) As %Status
     Set tBody = {}.%FromJSON(lot.%ToJSON())
     Do tBody.%Remove("recordCreatedTime")
     Do tBody.%Remove("lastUpdatedTime")
-    Return ##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody)
+    Return ##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody)
 }
 
 /// The seconds <method>OcuRush.Engine.Reset.Reset</method> takes; <var>status</var> returns its status.

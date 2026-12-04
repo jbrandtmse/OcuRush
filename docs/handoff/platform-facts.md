@@ -90,6 +90,18 @@ Measured on throwaway stacks built from this repository (2026-12-04 UTC); the de
 - **Analysis start.** `POST /api/SC/scbi/v1/runissueanalysis/<uid>` with no process name, for an issue whose KPI names no `analysisService`, answers 400 "There is no business process defined in issue ...". The same call while the issue's last analysis is still running answers 400 "The last analysis for the issue ... is still running."
 - **The clock.** `$ZHorolog` is one instance-wide counter: a jobbed process read a value 2 ms from its parent's. The scene timeout of 10 s is measured on it as a call timing; it is not a date.
 
+## The player path (measured, Story 2.4d)
+
+Measured on throwaway stacks built from this repository (2026-12-04 UTC), through an unauthenticated web application set up like `/ocurush/api` (the role `OcuRushPlayer`, `%DB_SC:R`); the dev slot was not used.
+
+- **What the player role cannot do.** A new game started with only `OcuRushPlayer` failed with `<PROTECT>` on the game row's global: the role cannot write the SC database, so it cannot write the run, the game row, the store or the call log.
+- **What the engine needs beyond a write role.** With `%DB_SC:RW` and only the privileges the earlier stories granted, a new game failed in the deletion of the game's analyses (SQLCODE -99 on `SC_Core_Data_Internal.IssueAnalysis`); an advance failed when it inserted the lot (SQLCODE -99) and rolled back to day 0. A failed new game leaves the game `resetting`, and the next new game recovers it. The working set is `SELECT` on the event cube's table (`%DeepSee_CubeManager.CubeEvent`), on `%Dictionary.CompiledClass`, on the issue tables, `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the `OcuRush_Store` schema, `INSERT` and the column privileges `SELECT (uid, quantity)` and `UPDATE (quantity)` on the lot table, and `INSERT` on the event table. Column privileges list as `TABLE <table>.<column> <privilege>`; a grant on a schema lists as `SCHEMA <SCHEMA> <privilege>`.
+- **A role for one call.** A privileged routine application that lists the engine's entry class (`OcuRush.Engine.Turn`) gives the role `OcuRushEngine` to a request when that class calls `$SYSTEM.Security.AddRoles`; the role ends when the method that holds a `New $ROLES` returns. Measured: the roles before and after every call were `OcuRushPlayer`, during it `OcuRushPlayer,OcuRushEngine`; afterwards the request could not write `%DB_SC` and could read the credential database neither during nor after. The role holds no credential-store access, so the gateway's credential read still adds its own role inside the call, and it ends there.
+- **A lock needs no write access.** `Lock +^OcuRush.Lock("turn")` worked for a request that held only the player role.
+- **Timings.** A new game took 54 to 66 ms from a new game and 234 to 241 ms after an advance; an advance took 626 ms cold and 113 to 118 ms warm, within the 2 s target, and an immediate repeat was refused `day-in-play` in 2.4 ms; the next day advanced once the previous day's scenes had settled. Over HTTP on a fresh stack: new game 169 ms, first advance 906 ms.
+- **The call log.** An advance through the route wrote a call log row, with run and day, for each REST call it made (supply shipments, demand plans, bill of materials, inventory, `kpiissues` and the issue search).
+- **The unit suite.** A full fresh run of the unit classes took 252 s on a stack of this image; per class on a warm stack the longest were Advance 28 s, CubeBuild 61 s, CustomObjects 39 s and Gateway 60 s.
+
 ## Leads not yet verified on our own instance
 
 - A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.

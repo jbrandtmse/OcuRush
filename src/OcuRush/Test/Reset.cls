@@ -5,7 +5,8 @@
 /// changes; an activation keeps the snapshot it finds, and retakes it only after a reset when the registry changed; a
 /// take refuses a game row; a record call refuses a uid or API name that is not a plain record path; the fingerprint
 /// sums the columns the registry names; with no game row the clock reads nothing and a reset makes the row; with no
-/// active season a reset is refused; no product call runs under the world lock. Each test starts from a reset whose
+/// active season a reset is refused; no product call runs under the world lock and only the engine's turn takes the turn lock; a
+/// start that is not clean is named in one sentence. Each test starts from a reset whose
 /// fingerprint is the starting one, makes and removes its own game rows and lots, restores the snapshot and the season
 /// record it found, and leaves the game reset to day 0. It resets and starts games, so it runs only on a throwaway
 /// stack.
@@ -17,6 +18,13 @@ Parameter LOTTABLE = "SC_Data.ProductInventory";
 
 /// The path the tests write their own call log rows with.
 Parameter MARKERPATH = "/api/SC/test/reset-marker";
+
+/// Stops the holder job of <class>OcuRush.Test.WorldLock</class> that a test may have started, then the base class's clean-up.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Return ##super(testname)
+}
 
 /// The rows a game of run <var>run</var> writes into the four registry tables, as a dynamic array of objects with the
 /// data API name <b>api</b> and the <b>body</b> to post.
@@ -37,7 +45,7 @@ Method PostGameRows(rows As %DynamicArray, run As %Integer)
 {
     Set tIter = rows.%GetIterator()
     While tIter.%GetNext(, .tRow) {
-        Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tRow.api, tRow.body, , {"run": (run)}), "the game row " _ tRow.body.uid _ " is written")
+        Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tRow.api, tRow.body, , {"run": (run)}), "the game row " _ tRow.body.uid _ " is written")
     }
 }
 
@@ -254,7 +262,7 @@ Method TestTakeRefusesAGameRow()
 {
     Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-lot-1"
     Set tRow = ..GameRows(##class(OcuRush.Engine.Reset).Run()).%Get(3)
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tRow.api, tRow.body), "the game row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tRow.api, tRow.body), "the game row is written")
     Set tBefore = ..SnapshotText()
     Set tSC = ##class(OcuRush.Engine.Snapshot).Take(##class(OcuRush.Season.Active).Dataset())
     Do $$$AssertStatusNotOK(tSC, "the take is refused")
@@ -263,7 +271,7 @@ Method TestTakeRefusesAGameRow()
     Do $$$AssertEquals(..SnapshotText(), tBefore, "the snapshot is unchanged")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ tRow.api _ "/" _ tUid), "the game row is deleted")
     Set tEvent = ..GameRows(##class(OcuRush.Engine.Reset).Run()).%Get(0)
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tEvent.api, tEvent.body), "a game event is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tEvent.api, tEvent.body), "a game event is written")
     Set tSC = ##class(OcuRush.Engine.Snapshot).Take(##class(OcuRush.Season.Active).Dataset())
     Do $$$AssertStatusNotOK(tSC, "the take is refused for a game row in a table with no kept columns")
     Set tText = $System.Status.GetOneStatusText(tSC)
@@ -282,7 +290,7 @@ Method TestAResetStopsOnARowItDoesNotKnow()
     Set tBody = ..GameRows(1).%Get(3).body
     Set tBody.uid = tUid
     Set ..StrayUid = tUid
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody), "the stray row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody), "the stray row is written")
     Set tSC = ##class(OcuRush.Engine.Reset).Reset()
     Do $$$AssertStatusNotOK(tSC, "the reset stops on the stray row")
     Set tText = $System.Status.GetOneStatusText(tSC)
@@ -411,17 +419,19 @@ Method TestWithNoActiveSeasonAResetIsRefused()
 /// names the lock itself, and in every class of the engine and the product, the code between <b>Take</b> and <b>Release</b> of the
 /// accessor, together with the code of the methods of the same class that it calls (<method>WithCallees</method>), names no
 /// <b>OcuRush.Product</b> class, no <class>OcuRush.Engine.Snapshot</class> call (its take and fingerprint read through the data
-/// API) and none of the REST and cube steps of <class>OcuRush.Engine.Reset</class>.
+/// API), no <class>OcuRush.Engine.TurnLock</class> and none of the REST and cube steps of <class>OcuRush.Engine.Reset</class>.
+/// The turn lock is taken by <class>OcuRush.Engine.Turn</class> only, and no other non-test class calls its <b>Take</b>.
 Method TestNoCallToTheProductRunsUnderTheWorldLock()
 {
     Set tRawLock = "\^OcuRush\.Lock\("
     Set tOpen = "(?i)##class\(\s*OcuRush\.Engine\.WorldLock\s*\)\.Take\("
     Set tClose = "(?i)##class\(\s*OcuRush\.Engine\.WorldLock\s*\)\.Release\("
-    Set tRegions = 0
+    Set tTurnTake = "(?i)##class\(\s*OcuRush\.Engine\.TurnLock\s*\)\.Take\("
+    Set tRegions = 0, tTurnTakers = 0
     Set tNames = ##class(OcuRush.Test.Boundary).ClassNames().%GetIterator()
     While tNames.%GetNext(, .tClass) {
         If $Extract(tClass, 1, 13) = "OcuRush.Test." Continue
-        If tClass = "OcuRush.Engine.WorldLock" Continue
+        If (tClass = "OcuRush.Engine.WorldLock") || (tClass = "OcuRush.Engine.TurnLock") Continue
         Set tMembers = ##class(OcuRush.Test.Clock).Code(tClass)
         Kill tByName
         Set tIter = tMembers.%GetIterator()
@@ -431,6 +441,12 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
         Set tIter = tMembers.%GetIterator()
         While tIter.%GetNext(, .tMember) {
             Set tCode = tMember.code, tFrom = 1
+            Set tTakes = ##class(%Regex.Matcher).%New(tTurnTake, tCode).Locate()
+            If tClass = "OcuRush.Engine.Turn" {
+                Set tTurnTakers = tTurnTakers + tTakes
+            } Else {
+                Do $$$AssertNotTrue(tTakes, tMember.member _ " does not take the turn: only OcuRush.Engine.Turn does")
+            }
             Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tRawLock, tCode).Locate(), tMember.member _ " names the world lock only through OcuRush.Engine.WorldLock")
             Set tOpener = ##class(%Regex.Matcher).%New(tOpen, tCode), tCloser = ##class(%Regex.Matcher).%New(tClose, tCode)
             While tOpener.Locate(tFrom) {
@@ -439,13 +455,14 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
                 If 'tFound Quit
                 Set tRegions = tRegions + 1
                 Set tHeld = ..WithCallees($Extract(tCode, tOpener.End, tCloser.Start - 1), .tByName)
-                Set tBad = $Select(tHeld [ "OcuRush.Product": "a product class", tHeld [ "OcuRush.Engine.Snapshot": "a snapshot call", tHeld [ "RestoreTable": "the REST step", tHeld [ "SyncCubes": "the cube step", 1: "")
+                Set tBad = $Select(tHeld [ "OcuRush.Product": "a product class", tHeld [ "OcuRush.Engine.Snapshot": "a snapshot call", tHeld [ "RestoreTable": "the REST step", tHeld [ "SyncCubes": "the cube step", tHeld [ "TurnLock": "the turn lock", 1: "")
                 Do $$$AssertEquals(tBad, "", tMember.member _ " holds the world lock with no product call, REST or cube step")
                 Set tFrom = tCloser.End
             }
         }
     }
     Do $$$AssertTrue(tRegions >= 5, "the scan found the locked steps of the reset (Mark, Finish) and of the advance (Commit, MarkOpen, MarkFailed): " _ tRegions)
+    Do $$$AssertEquals(tTurnTakers, 1, "the scan found the one place that takes the turn, OcuRush.Engine.Turn")
 }
 
 /// <var>code</var> followed by the code of each method of the same class that it calls as <b>..Name(</b>, and of the
@@ -464,6 +481,54 @@ ClassMethod WithCallees(code As %String, ByRef byName) As %String
         }
     }
     Return tText
+}
+
+/// A start that is not clean is named in one sentence that holds every fault (<method>OcuRush.Test.GameCase.Unclean</method>): a
+/// turn lock owned by another process with its job number, a game row at another day and status, a scene row, and a fingerprint that
+/// differs in the event table and the issue count with the product's issue (its uid, trigger object, impacted object and status).
+/// The clean start gives "", and so does the start after the faults are removed.
+Method TestAnUncleanStartIsNamed()
+{
+    Do $$$AssertEquals(..Unclean(), "", "a start after a reset is clean")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tEvent = ..GameRows(tRun).%Get(0)
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tEvent.api, tEvent.body, , {"run": (tRun)}), "an event row is written")
+    Set tIssue = $System.Util.CreateGUID()
+    Set tBody = {"uid": (tIssue), "triggerType": "KPI", "triggerObjectId": "OcuRushOther", "impactedObjectType": "RushEvent", "impactedObjectId": (tEvent.body.uid), "status": "open", "severity": 2}
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody, , {"run": (tRun)}), "an issue for the event is written")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Set tGame.Day = 2, tGame.Status = "open"
+    Do $$$AssertStatusOK(tGame.%Save(), "the game row is moved to day 2, open")
+    Set tScene = ##class(OcuRush.Store.Scene).%New()
+    Set tScene.SceneId = tEvent.body.uid, tScene.Run = tRun, tScene.Day = 1, tScene.Status = "raising"
+    Do $$$AssertStatusOK(tScene.%Save(), "a scene row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn")
+    Set tOwner = $Get(^$LOCK("^OcuRush.Lock(""turn"")", "OWNER"))
+    Set tText = ..Unclean()
+    Do $$$AssertTrue((tOwner '= "") && (tOwner '= $Job), "the turn's owner is another job: " _ tOwner)
+    Do $$$AssertTrue(tText [ ("the engine turn ^OcuRush.Lock(""turn"") is held by job " _ tOwner), "the turn lock is named with its owner: " _ tText)
+    Do $$$AssertTrue(tText '[ "world lock", "the world lock is not named: " _ tText)
+    Do $$$AssertTrue((tText [ "the game row is wrong") && (tText [ "day 2 (not 0)") && (tText [ "status open (not ready)"), "the game row's day and status are named: " _ tText)
+    Do $$$AssertTrue(tText [ "the store holds 1 scene row(s)", "the scene row is named: " _ tText)
+    Do $$$AssertTrue((tText [ "SC_Data.RushEvent") && (tText [ "issues 1 (not 0)"), "the event table and the issue count are named: " _ tText)
+    Do $$$AssertTrue(tText [ (tIssue _ " (OcuRushOther, " _ tEvent.body.uid _ ", open)"), "the issue is named with its trigger object, impacted object and status: " _ tText)
+    Do $$$AssertTrue(($Extract(tText, $Length(tText)) = ".") && ($Find($Extract(tText, 1, *-1), ". ") = 0), "the text is one sentence: " _ tText)
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset runs")
+    Do $$$AssertEquals(..Unclean(), "", "after the reset and the lock's release the start is clean again")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.WorldLock).Take(), "this process takes the world lock")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.TurnLock).Take(), "and the turn")
+    TStart
+    Set tStart = ..OnBeforeOneTest("TestProbe")
+    Do $$$AssertStatusNotOK(tStart, "a start with a transaction open fails the test")
+    Do $$$AssertEquals($TLevel, 0, "after rolling the transaction back")
+    Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held() _ ##class(OcuRush.Engine.TurnLock).Held(), "00", "and with both locks given back")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn again")
+    Set tOwner = $Get(^$LOCK("^OcuRush.Lock(""turn"")", "OWNER"))
+    Set tStart = ..OnBeforeOneTest("TestProbe")
+    Do $$$AssertStatusNotOK(tStart, "a start that a reset cannot clean fails the test")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tStart) [ ("is held by job " _ tOwner), "with the sentence that names the owner: " _ $System.Status.GetOneStatusText(tStart))
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
 }
 
 /// The starting fingerprint is the kit: 120 lots with 122783 units, no game row anywhere, an empty ledger cube, no

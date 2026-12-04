@@ -43,8 +43,8 @@ ClassMethod Run() As %Integer
     Return +$Get(^OcuRush.Run)
 }
 
-/// 1 while the game is marked <b>resetting</b>: a reset or a new game began and has not finished. The mutating
-/// routes answer <b>409 reset-in-progress</b> while it is 1.
+/// 1 while the game is marked <b>resetting</b>: a reset or a new game began and has not finished. Every mutating route
+/// answers <b>409 reset-in-progress</b> while it is 1, except <b>POST /game</b>, which is the way out of a reset that stopped.
 ClassMethod InProgress() As %Boolean
 {
     Set tGame = ##class(OcuRush.Store.Game).Current()

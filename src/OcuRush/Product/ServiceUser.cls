@@ -38,36 +38,12 @@ ClassMethod EnsureServiceUser() As %Status
 
 /// Exception (i), security setup: makes the role <parameter>CREDENTIALROLE</parameter> and the privileged
 /// routine application <parameter>CREDENTIALAPP</parameter> as <method>EnsureServiceUser</method> describes
-/// them. Switches to %SYS and back.
+/// them, through <method>OcuRush.Product.Security.EnsureRoutineApplication</method>. The application lists the class
+/// <class>OcuRush.Product.Gateway</class>, which holds <method>ServiceCredential</method>, whatever class the call came through.
+/// Switches to %SYS and back.
 ClassMethod EnsureCredentialAccess() As %Status [ Private ]
 {
-    Set tNs = $NAMESPACE, tSC = $$$OK
-    New $NAMESPACE
-    Try {
-        Set $NAMESPACE = "%SYS"
-        $$$ThrowOnError(##class(Config.Namespaces).Get(..#APPNAMESPACE, .tNsProps))
-        $$$ThrowOnError(..EnsureRoleInSys(..#CREDENTIALROLE, "Reads the OcuRush service credential for one call", ..#CREDENTIALRESOURCES))
-        Set tWant("Type") = 4
-        Set tWant("Enabled") = 1
-        Set tWant("Resource") = ""
-        Set tWant("MatchRoles") = ":" _ ..#CREDENTIALROLE
-        Set tWant("Routines") = ..CredentialRoutine($Get(tNsProps("Routines")))
-        Set tSC = ..EnsureApplicationInSys(..#CREDENTIALAPP, "OcuRush: the gateway reads its service credential", .tWant)
-    } Catch ex {
-        Set $NAMESPACE = tNs
-        Set tSC = ex.AsStatus()
-    }
-    Set $NAMESPACE = tNs
-    Return tSC
-}
-
-/// The entry of the privileged routine application's <b>Routines</b> list that names the class
-/// <class>OcuRush.Product.Gateway</class>, which holds <method>ServiceCredential</method>, kept in the database
-/// <var>database</var> (the default routine database of the application namespace). The same entry whatever
-/// class the call came through. Makes no product call.
-ClassMethod CredentialRoutine(database As %String) As %String [ Private ]
-{
-    Return "OcuRush.Product.Gateway:" _ database _ ":1"
+    Return ..EnsureRoutineApplication(..#CREDENTIALAPP, "OcuRush: the gateway reads its service credential", ..#CREDENTIALROLE, "Reads the OcuRush service credential for one call", ..#CREDENTIALRESOURCES, "OcuRush.Product.Gateway")
 }
 
 /// Exception (i), security setup: makes the service user as <method>EnsureServiceUser</method> describes

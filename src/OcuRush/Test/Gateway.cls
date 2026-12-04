@@ -1,6 +1,7 @@
 /// Tests of <method>OcuRush.Product.Gateway.Rest</method> on an installed instance: it signs in from the
 /// service credential, parses the answer, writes one call log row per request it sends, turns a non-2xx answer
-/// and a transport failure into a plain error status, refuses a path outside /api/SC/ before it sends, never
+/// and a transport failure into a plain error status, refuses a path outside /api/SC/ and a method and path pair that
+/// is not on its list of routes before it sends, never
 /// reports success for a call whose row was not written, and writes nothing to the current device. The gateway class
 /// keeps only its own members, and the other classes of the package extend it. Each test gives its calls its own event uid, and the call log rows a
 /// test made are removed after it. A run on an instance without the service user stops at the start with a
@@ -125,7 +126,7 @@ Method TestRestProductErrorReply()
 Method TestRestEmptyBodyError()
 {
     Set tPath = "/api/SC/scmodel/v1/nosuchroute"
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", tPath, "", "", .tReply)
+    Set tSC = ..Send("OcuRush.Test.GatewayOpenDouble", "GET", tPath, "", "", .tReply)
     Do $$$AssertStatusNotOK(tSC, "an unknown route is an error")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tText [ "404", "the text names the HTTP status: " _ tText)
@@ -180,14 +181,14 @@ Method TestRestRefusesPathsOutsideTheProductApi()
 Method TestRestSendsTheBodyAsJson()
 {
     Set tPath = "/api/SC/scdata/v1/issues"
-    Set tSC = ..Send("OcuRush.Product.Gateway", "POST", tPath, {}, {"eventUid": (..NewUid())}, .tReply)
+    Set tSC = ..Send("OcuRush.Test.GatewayOpenDouble", "POST", tPath, {}, {"eventUid": (..NewUid())}, .tReply)
     Do $$$AssertStatusNotOK(tSC, "the product rejects an empty issue")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tText [ "POST", "the text names the method: " _ tText)
     Do $$$AssertTrue(tText [ "404", "the product read the JSON body and answered from it: " _ tText)
     Do $$$AssertTrue(tText [ "Unable to find", "the text holds the product's message: " _ tText)
     Do $$$AssertEquals(tText [ "415", 0, "it was not refused for a missing content type: " _ tText)
-    Set tSC = ..Send("OcuRush.Product.Gateway", "POST", tPath, "", "", .tReply)
+    Set tSC = ..Send("OcuRush.Test.GatewayOpenDouble", "POST", tPath, "", "", .tReply)
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "415", "with no body the product answers 415, so the body above did arrive: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 2, "one row for each of the two requests")
 }
@@ -234,7 +235,7 @@ Method TestRestWithoutItsCallLogRowIsAnError()
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue((tText [ "worked but its call log row was not written") && (tText [ tReason), "the text says the row was not written and why: " _ tText)
     Do $$$AssertEquals(tReply, "", "no answer is passed on")
-    Set tText = $System.Status.GetOneStatusText(..Send("OcuRush.Test.GatewayLogDouble", "GET", "/api/SC/scmodel/v1/nosuchroute", "", "", .tReply))
+    Set tText = $System.Status.GetOneStatusText(..Send("OcuRush.Test.GatewayLogDouble", "GET", "/api/SC/scdata/v1/nosuchapi", "", "", .tReply))
     Do $$$AssertTrue((tText [ "404") && (tText [ "not written either") && (tText [ tReason), "a failed call gives both reasons: " _ tText)
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "the double wrote no row")
 }
@@ -249,11 +250,37 @@ Method TestRestWithoutACredentialSendsNothing()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent, so no row was written")
 }
 
+/// A method and path pair that is not on the gateway's list of routes is refused before anything is sent, and one that is
+/// on it passes the check. The requests go through a double whose credential does not exist, so that a request that passes the
+/// check stops at the credential read (nothing is sent and no row is written), while a refused one stops earlier with the
+/// refusal's words; only the last two requests reach the product.
+Method TestRestSendsOnlyTheListedRoutes()
+{
+    Set tDouble = "OcuRush.Test.GatewayNoCredential"
+    Set tListed = $ListBuild("GET /api/SC/scdata/v1/issues", "GET /api/SC/scdata/v1/productinventories?pageSize=1000", "GET /api/SC/scdata/v1/issues?pageSize=1000&impactedObjectId=OCR-2-D1-expiry-1", "GET /api/SC/scdata/v1/issues/OCR-2-D1-expiry-1", "PATCH /api/SC/scdata/v1/issues/a.b_c-1", "DELETE /api/SC/scdata/v1/issues/x", "GET /api/SC/scmodel/v1/objects", "POST /api/SC/scmodel/v1/objects", "GET /api/SC/scmodel/v1/objects/RushEvent", "POST /api/SC/scmodel/v1/attributes/RushEvent", "POST /api/SC/scbi/v1/kpi/definitions", "GET /api/SC/scbi/v1/kpi/definitions/OcuRushExpiry", "PUT /api/SC/scbi/v1/kpi/definitions/OcuRushExpiry", "POST /api/SC/scbi/v1/kpiissues", "POST /api/SC/scbi/v1/runissueanalysis/OCR-2-D1-expiry-1")
+    Set tOff = $ListBuild("POST /api/SC/scdata/v1/issues", "DELETE /api/SC/scdata/v1/issues", "PUT /api/SC/scdata/v1/issues/x", "DELETE /api/SC/scbi/v1/kpiissues", "GET /api/SC/scbi/v1/kpiissues", "GET /api/SC/scmodel/v1/nosuchroute", "GET /api/SC/scmodel/v1/objects/", "GET /api/SC/scmodel/v1/objects/a_b", "GET /api/SC/scmodel/v1/objects?x=1", "GET /api/SC/scdata/v1/issues/x?a=b", "GET /api/SC/scdata/v1/issues/", "GET /api/SC/scdata/v1/issues/.", "GET /api/SC/scdata/v1/issues?", "GET /api/SC/scdata/v1/issues?pageSize=", "GET /api/SC/scdata/v1/issues?1a=b", "GET /api/SC/scdata/v1/issues?a=b/c", "GET /api/SC/scdata/v1/issues?a=b?c", "GET /api/SC/scdata/v1/issues?a=b&", "GET /api/SC/scdata/v1/issue-s", "GET /api/SC/scdata/v1/issues/x/y", "GET /api/SC/scdata/v1/", "GET /api/SC/scdata/v2/issues", "POST /api/SC/scbi/v1/runissueanalysis/", "POST /api/SC/scbi/v1/runissueanalysis/a/b")
+    For i = 1:1:$ListLength(tListed) {
+        Set tPair = $List(tListed, i)
+        Set tText = $System.Status.GetOneStatusText(..Send(tDouble, $Piece(tPair, " ", 1), $Piece(tPair, " ", 2), "", "", .tReply))
+        Do $$$AssertTrue((tText [ "does not exist") && (tText '[ "Nothing was sent"), "a listed route passes the check: " _ tPair _ ": " _ $Extract(tText, 1, 120))
+    }
+    For i = 1:1:$ListLength(tOff) {
+        Set tPair = $List(tOff, i)
+        Set tText = $System.Status.GetOneStatusText(..Send(tDouble, $Piece(tPair, " ", 1), $Piece(tPair, " ", 2), "", "", .tReply))
+        Do $$$AssertTrue((tText [ "is not one the game sends") && (tText [ "Nothing was sent"), "an unlisted route is refused before sending: " _ tPair _ ": " _ $Extract(tText, 1, 120))
+    }
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no request was sent, so no call log row was written")
+    Do $$$AssertEquals($System.Status.GetOneStatusText(..Send("OcuRush.Product.Gateway", "POST", "/api/SC/scdata/v1/issues", {}, "", .tReply)) [ "is not one the game sends", 1, "the gateway itself refuses a post to a list route")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "and sends nothing")
+    Do $$$AssertEquals($System.Status.GetOneStatusText(..Send("OcuRush.Test.GatewayOpenDouble", "POST", "/api/SC/scdata/v1/issues", {}, "", .tReply)) [ "is not one the game sends", 0, "the test double allows it")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 1, "and sends it")
+}
+
 Method TestRestWritesNothingToTheDevice()
 {
     Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", "", .tReply)
     Do $$$AssertStatusOK(tSC, "a successful call")
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", "/api/SC/scmodel/v1/nosuchroute", "", "", .tReply)
+    Set tSC = ..Send("OcuRush.Test.GatewayOpenDouble", "GET", "/api/SC/scmodel/v1/nosuchroute", "", "", .tReply)
     Do $$$AssertStatusNotOK(tSC, "a failed call")
     Set tSC = ..Send("OcuRush.Test.GatewayDouble", "GET", ..#OBJECTS, "", "", .tReply)
     Do $$$AssertStatusNotOK(tSC, "a call that fails in transport")
@@ -262,14 +289,14 @@ Method TestRestWritesNothingToTheDevice()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 3, "three requests were sent, so three rows were written")
 }
 
-/// The gateway class defines only the REST client, the call log, the credential read and the output capture:
+/// The gateway class defines only the REST client and its list of routes, the call log, the credential read and the output capture:
 /// no other class of the <b>OcuRush.Product</b> package defines a method or a parameter of the same name, and
 /// every class of the package extends the gateway.
 Method TestTheGatewayKeepsOnlyItsOwnMembers()
 {
     Set tGateway = "OcuRush.Product.Gateway"
     Set tKinds = $ListBuild("MethodDefinition", "ParameterDefinition")
-    Set tExpected = $ListBuild("CaptureStart,CaptureStop,Contains,CredentialReadProbe,CredentialResource,ErrorText,ProductMessage,ReadReply,Refusal,Rest,SearchControl,SecretIn,ServiceCredential", "CALLLOG,CREDENTIAL,CREDENTIALAPP,CREDENTIALRESOURCES,CREDENTIALROLE,HOST,PORT,RESTPREFIX,TIMEOUT")
+    Set tExpected = $ListBuild("CaptureStart,CaptureStop,Contains,CredentialReadProbe,CredentialResource,ErrorText,OnRoute,ProductMessage,QueryFits,ReadReply,Refusal,Rest,Routes,SearchControl,SecretIn,SegmentsFit,ServiceCredential", "CALLLOG,CREDENTIAL,CREDENTIALAPP,CREDENTIALRESOURCES,CREDENTIALROLE,HOST,PORT,RESTPREFIX,ROUTES,TIMEOUT")
     For k = 1:1:2 {
         Kill tOwn, tHome
         Set tTwice = "", tOwnList = ""

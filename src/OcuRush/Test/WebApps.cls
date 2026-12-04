@@ -1,7 +1,8 @@
 /// Tests of OcuRush's security setup on an installed instance: IRIS BI for /csp/sc, the role
-/// OcuRushPlayer, the web applications /ocurush and /ocurush/api, the page path guard, and the
+/// OcuRushPlayer, the web applications /ocurush and /ocurush/api, the engine's role, privileged routine application and SQL
+/// privileges (AD-13), the page path guard, and the
 /// steps that make them reporting <b>unchanged</b> on a second run, and the repair of drift (a role
-/// stripped of its resources, a changed application, IRIS BI turned off) by a second install. The drift
+/// stripped of its resources, a changed application, IRIS BI turned off, the engine's access widened or switched off) by a second install. The drift
 /// methods only ever narrow the setup, never widen it. Every product call goes
 /// through <class>OcuRush.Product.Security</class>. The drift tests change the setup on purpose and
 /// <method>OnAfterOneTest</method> puts it back after every test, whatever the test did; the tests of
@@ -33,13 +34,17 @@ Method %OnNew(initvalue As %String = "") As %Status
 }
 
 /// Puts the installed security setup back (BI flag, role, both applications), whatever the test did:
-/// every repair is tried, and the statuses are returned together.
+/// every repair is tried, and the statuses are returned together. After a test whose name holds <b>Repairs</b> it runs the
+/// installer's step again as well, so that the engine's access is as the install leaves it.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Set tSC = ##class(OcuRush.Product.Security).EnableProductBI()
     Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Security).EnsurePlayerRole())
     Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush", "OcuRush.Api.Page"))
     Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game"))
+    If testname [ "Repairs" {
+        Set tSC = $$$ADDSC(tSC, ..CallText("OcuRush.Install.Installer", "StepWebApps", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile()))
+    }
     Return $$$ADDSC(tSC, ##super(testname))
 }
 
@@ -100,6 +105,50 @@ Method TestStepsReportUnchanged()
         Do $$$AssertStatusOK(tSC, tStep _ " succeeds")
         Do $$$AssertTrue(tText [ "unchanged", tStep _ " says unchanged: " _ tText)
     }
+}
+
+/// AD-13: the engine's role holds exactly <b>%DB_SC:RW</b> and no granted role, so no credential-store access; its application is
+/// type 4, enabled, with no resource, matches only that role and lists only <b>OcuRush.Engine.Turn</b>; in the namespace SC the role holds
+/// exactly the SQL privileges of the list and no others; the player role keeps exactly <b>%DB_SC:R</b>; and a second ensure changes nothing.
+Method TestTheEngineRoleHoldsOnlyItsListedAccess()
+{
+    Set tState = ##class(OcuRush.Product.Security).EngineAccessState()
+    Do $$$AssertEquals(tState.roleExists, 1, "the role exists")
+    Do $$$AssertEquals(tState.resources, "%DB_SC:RW", "it holds exactly %DB_SC:RW")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).#ENGINERESOURCES, "%DB_SC:RW", "and the list is the one parameter")
+    Do $$$AssertEquals(tState.grantedRoles, "", "it holds no granted role")
+    Do $$$AssertTrue((tState.resources '[ "SCSECONDARY") && (tState.resources '[ "Ens_Credentials"), "so it has no credential-store access")
+    Do $$$AssertEquals(tState.appExists, 1, "the application exists")
+    Do $$$AssertEquals(tState.appType, 4, "it is a privileged routine application")
+    Do $$$AssertEquals(tState.appEnabled, 1, "it is enabled")
+    Do $$$AssertEquals(tState.appResource, "", "it has no resource")
+    Do $$$AssertEquals(tState.appMatchRoles, ":OcuRushEngine", "it matches exactly the engine role")
+    Do $$$AssertEquals(tState.appRoutines, "OcuRush.Engine.Turn:SC:1", "it lists OcuRush.Engine.Turn only")
+    Set tWanted = "[""SCHEMA OCURUSH_STORE DELETE"",""SCHEMA OCURUSH_STORE INSERT"",""SCHEMA OCURUSH_STORE SELECT"",""SCHEMA OCURUSH_STORE UPDATE"",""TABLE %DeepSee_CubeManager.CubeEvent SELECT"",""TABLE %Dictionary.CompiledClass SELECT"",""TABLE SC_Core_Data_Internal.IssueAnalysis SELECT"",""TABLE SC_Data.Issue SELECT"",""TABLE SC_Data.ProductInventory INSERT"",""TABLE SC_Data.ProductInventory.quantity SELECT"",""TABLE SC_Data.ProductInventory.quantity UPDATE"",""TABLE SC_Data.ProductInventory.uid SELECT"",""TABLE SC_Data.RushEvent INSERT""]"
+    Do $$$AssertEquals(tState.privileges.%ToJSON(), tWanted, "it holds exactly the listed SQL privileges")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).RoleResources(##class(OcuRush.Product.Security).#PLAYERROLE), "%DB_SC:R", "the player role still holds exactly %DB_SC:R")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureEngineAccess(.tChanged), "ensuring the access again succeeds")
+    Do $$$AssertEquals(tChanged, 0, "ensuring it again changes nothing")
+}
+
+/// A second install repairs the engine's access that was widened (a second resource, a granted role), switched off (the
+/// application disabled, its routine list empty) and cut (a revoked SQL privilege), reports that it did, and then reports no change.
+Method TestEnsureEngineAccessRepairsDrift()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).DriftEngineAccess(), "the engine's access was drifted")
+    Set tState = ##class(OcuRush.Product.Security).EngineAccessState()
+    Do $$$AssertNotTrue((tState.resources = "%DB_SC:RW") && (tState.grantedRoles = "") && tState.appEnabled && (tState.appRoutines '= ""), "the drift is in place: " _ tState.%ToJSON())
+    Do $$$AssertNotTrue(tState.privileges.%ToJSON() [ "TABLE SC_Data.RushEvent INSERT", "the INSERT on the event table is revoked")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureEngineAccess(.tChanged), "ensuring the access succeeds")
+    Do $$$AssertEquals(tChanged, 1, "the repair is reported as a change")
+    Set tState = ##class(OcuRush.Product.Security).EngineAccessState()
+    Do $$$AssertEquals(tState.resources, "%DB_SC:RW", "the role holds exactly %DB_SC:RW again")
+    Do $$$AssertEquals(tState.grantedRoles, "", "and no granted role")
+    Do $$$AssertEquals(tState.appEnabled, 1, "the application is enabled again")
+    Do $$$AssertEquals(tState.appRoutines, "OcuRush.Engine.Turn:SC:1", "and lists OcuRush.Engine.Turn again")
+    Do $$$AssertTrue(tState.privileges.%ToJSON() [ "TABLE SC_Data.RushEvent INSERT", "and holds the INSERT on the event table again")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureEngineAccess(.tChanged), "ensuring the access again succeeds")
+    Do $$$AssertEquals(tChanged, 0, "a second ensure changes nothing")
 }
 
 Method TestFilePathAcceptsOnlyPlainRelativePaths()

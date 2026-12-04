@@ -347,7 +347,7 @@ Method TestRecordReachesCube()
     While tIter.%GetNext(, .tRecord) {
         Set tObject = tRecord.object, tPath = ..#DATAPATH _ tRecord.path
         Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tBefore), tObject _ ": the cube is built before")
-        Set tSC = ##class(OcuRush.Product.Gateway).Rest("POST", tPath, tRecord.body)
+        Set tSC = ##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", tPath, tRecord.body)
         Do $$$AssertStatusOK(tSC, tObject _ ": the record is written")
         Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes([(tRecord.cube)], 5, 1, , .tWith), tObject _ ": the cube is built with the record")
         Do $$$AssertEquals(tWith(tRecord.cube), tBefore(tRecord.cube) + 1, tObject _ ": the cube counts the record")

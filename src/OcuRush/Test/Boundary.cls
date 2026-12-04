@@ -11,7 +11,7 @@
 /// A method with no language of its own takes its class's. A flagged method in OcuRush.Product needs a letter; a
 /// flagged method anywhere else, test classes included, is a finding. A Product method marked
 /// <b>test support</b> carries only (h) or (i), and no class outside OcuRush.Test calls one. Only the gateway's
-/// credential read adds a role (AD-13). The fixtures that pin the detector and the rules are in the XData block
+/// credential read and the engine's turn add a role (AD-13). The fixtures that pin the detector and the rules are in the XData block
 /// <b>Fixtures</b>, which the scan does not read.
 Class OcuRush.Test.Boundary Extends %UnitTest.TestCase
 {
@@ -529,11 +529,11 @@ Method TestAMethodTakesItsClassLanguage()
     Do $$$AssertEquals(..MethodLanguage(tDef, tMethod), "objectscript", "with neither, ObjectScript")
 }
 
-/// AD-13: only the gateway's credential read adds a role, so the role of the privileged routine application is
-/// held for that one read and nowhere else.
-Method TestOnlyTheCredentialReadAddsARole()
+/// AD-13: only the gateway's credential read and the engine's turn add a role, so the role of a privileged routine
+/// application is held for that one read or that one turn and nowhere else.
+Method TestOnlyTheCredentialReadAndTheEngineTurnAddARole()
 {
-    Do $$$AssertEquals(..RoleAdders().%ToJSON(), "[""OcuRush.Product.Gateway:ServiceCredential""]", "the OcuRush methods that add a role")
+    Do $$$AssertEquals(..RoleAdders().%ToJSON(), "[""OcuRush.Engine.Turn:Serve"",""OcuRush.Product.Gateway:ServiceCredential""]", "the OcuRush methods that add a role")
 }
 
 /// The scan lists a cube class of ours and leaves out the classes the compiler generates from it.

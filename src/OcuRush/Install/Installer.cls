@@ -227,7 +227,9 @@ ClassMethod StepProduction(root As %String, profile As %String) As %Status
 }
 
 /// Makes the role OcuRushPlayer and the web applications /ocurush (the page server) and
-/// /ocurush/api (the game's routes); prints <b>unchanged</b> when they were all as wanted.
+/// /ocurush/api (the game's routes), then the engine's access for one request (the role OcuRushEngine, its privileged
+/// routine application and its SQL privileges, <method>OcuRush.Product.Security.EnsureEngineAccess</method>); prints
+/// <b>unchanged</b> when they were all as wanted.
 ClassMethod StepWebApps(root As %String, profile As %String) As %Status
 {
     Set tRole = ##class(OcuRush.Product.Security).#PLAYERROLE
@@ -237,7 +239,9 @@ ClassMethod StepWebApps(root As %String, profile As %String) As %Status
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush", tSC)
     Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game", .tApiChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush/api", tSC)
-    If tRoleChanged || tPageChanged || tApiChanged {
+    Set tSC = ##class(OcuRush.Product.Security).EnsureEngineAccess(.tEngineChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the engine's access", tSC)
+    If tRoleChanged || tPageChanged || tApiChanged || tEngineChanged {
         Write "Web: /ocurush and /ocurush/api ready (role ", tRole, ")", !
     } Else {
         Write "Web: unchanged (/ocurush and /ocurush/api, role ", tRole, ")", !

@@ -24,18 +24,6 @@ Parameter DOUBLE = "OcuRush.Test.AdvanceDouble";
 /// The KPI of the expiry kind, which raises the day's issue.
 Parameter KPI = "OcuRushExpiry";
 
-/// Releases any world lock this process still holds and turns the double's switches off, then the base class resets the game.
-Method OnAfterOneTest(testname As %String) As %Status
-{
-    For i = 1:1:10 {
-        If '##class(OcuRush.Engine.WorldLock).Held() Quit
-        Do ##class(OcuRush.Engine.WorldLock).Release()
-    }
-    Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
-    Do ##class(OcuRush.Test.AdvanceDouble).SkipEarlyCheck(0)
-    Return ##super(testname)
-}
-
 /// The seconds that <method>Advance</method> of <var>class</var> takes; <var>status</var> returns its status and
 /// <var>summary</var> its summary.
 Method TimedAdvance(Output status As %Status, Output summary As %DynamicObject, class As %String = {..#STEP}) As %Numeric
@@ -480,7 +468,7 @@ Method CommittedDayOne() As %String
 Method WriteSecondIssue(uid As %String)
 {
     Set tBody = {"uid": ($System.Util.CreateGUID()), "triggerType": "KPI", "triggerObjectId": "OcuRushOther", "impactedObjectType": "RushEvent", "impactedObjectId": (uid), "status": "open", "severity": 2}
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ "issues", tBody, , {"run": (##class(OcuRush.Engine.Reset).Run())}), "a second issue for the event is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody, , {"run": (##class(OcuRush.Engine.Reset).Run())}), "a second issue for the event is written")
 }
 
 /// The product holds two issues for a scene (one of them raised by the KPI in phase 2, one written before): phase 2 returns an error

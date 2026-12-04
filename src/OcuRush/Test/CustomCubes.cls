@@ -72,7 +72,7 @@ Method WriteRowsAndBuild()
     Do ..DeleteRows(..Rows())
     Set tIter = ..Rows().%GetIterator()
     While tIter.%GetNext(, .tRow) {
-        Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ tRow.path, tRow.body), "written: " _ tRow.body.uid)
+        Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tRow.path, tRow.body), "written: " _ tRow.body.uid)
     }
     Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1), "the three cubes are built with the rows")
 }
