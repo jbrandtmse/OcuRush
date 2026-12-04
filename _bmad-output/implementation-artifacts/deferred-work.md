@@ -417,6 +417,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: AD-5 Rule: under the engine lock, work whose run is not the current run is refused, logged and changes nothing. Apply, the first such refusal, returns an error naming both runs and writes nothing; no OcuRush.Engine.Log class exists and no story before Epic 8 creates one.
 - 2026-12-04T08:14:42Z status=escalated owner=burndown by=cr note=decide which story builds Engine.Log (a stored-data format) before refusals ship, or where 'logged' goes until then
 - 2026-12-04T16:05:17Z occurrence=2-5-the-scene-appears by=cr note=SceneProcess.OnRequest ends a stale, gone or resetting request with a bare OK and no trace (AD-5 refused, logged)
+- 2026-12-04T22:32:57Z occurrence=2-6b-the-choice-is-carried-out note=Choice.Apply_refusals_are_silent_like_the_scene_process_and_OcuRush_Choice_exits
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic

@@ -252,3 +252,7 @@
 2026-12-04T22:06:52Z	Story 2.6	story_cycle	plan_to_commit_min=227 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=2 note=includes_hold_~1.5h models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-04T22:11:02Z	Epic 2	epic_context_compiled	sha=00a4ec8 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-04T22:11:02Z	Story 2.6b	stage_spawned	stage=plan spawn_at=2026-12-04T22:11:02Z model=opus effort=high agent_name=2-6b-the-choice-is-carried-out-plan-1 cycle_iteration=1
+2026-12-04T22:32:57Z	Story 2.6b	story_created	spawn_at=2026-12-04T22:11:02Z model=opus path=_bmad-output/implementation-artifacts/spec-2-6b-the-choice-is-carried-out.md build_status=ready-for-dev epic_context=reused
+2026-12-04T22:32:57Z	Story 2.6b	ruling	question=ledger_row_format_applied_status_docs choice=accept_as_planned rejected=one_line_per_effect why=board_shows_stock_and_sales_apart category=veto reversal=ledger_writer_docs inbox=U-30 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T22:32:57Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.6b_measurements by=lead story=2-6b-the-choice-is-carried-out lint=ok
+2026-12-04T22:32:57Z	Story 2.6b	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-13,AD-16,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-14,DW-72 addressed=2 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-6b-* model=claude-opus-5-5
