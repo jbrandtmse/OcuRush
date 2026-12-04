@@ -480,3 +480,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 2.5 implement
 - 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=QA closes with a held-queue test
 - 2026-12-04T16:05:17Z status=resolved-by:2-5-the-scene-appears by=cr note=QA tests hold a request in the OcuRush Scene queue and pin both ClearWork passes and the engine-role purge (Scene, Routes; mutations shown)
+
+### DW-80: Every issue-raising KPI description written by EnsureKpiDefinition must be 128 characters or fewer: a longer one is accepted but kpiissues then raises no issue and reports no error (product tracker issue 15; SC.Data.Issue.description MAXLEN 128)
+- source: Contest Planner relay of tracker issue 15 (2026-12-04) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: today's only KPI (OcuRushExpiry) has a 54-character description; no test enforces the bound
+- 2026-12-04T16:18:37Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=lead note=add a test over every KpiDefinitions entry when 3.1 adds the task-1 KPI

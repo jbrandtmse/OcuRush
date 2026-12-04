@@ -197,3 +197,7 @@
 2026-12-04T16:17:53Z	Story 2.5	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_279_of_279;reverse_Scene,Production,Advance,Boundary
 2026-12-04T16:17:55Z	Story 2.5	committed	sha=6907f2e submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine:conv_player_request_privileges,conv_product_defects;epics.md:2.5_split
 2026-12-04T16:17:55Z	Story 2.5	story_cycle	plan_to_commit_min=158 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-04T16:18:23Z	Epic 2	owner_decision	id=U-24 at=2026-12-04T14:34:36Z#49 via=inbox by=owner relay=Contest_Planner
+2026-12-04T16:18:37Z	Epic 2	ledger_routed_planned	story=3-1-late-suppliers-and-the-on-time-kpi-task-1 entries=1 excess=0 by=lead
+2026-12-04T16:18:37Z	Epic 2	spine_updated	ad=conv_product_defects reason=tracker_issues_15_16_and_issue_read_500 by=lead story=none lint=ok
+2026-12-04T16:18:37Z	Epic 2	deps_hash_rerecorded	reason=owner_drop note=owner_U-24_added_Epic_10;run_order_1-8_then_10_then_9

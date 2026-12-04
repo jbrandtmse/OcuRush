@@ -149,10 +149,15 @@ OcuRush installs through IPM, the demo profile runs unattended, and the README g
 **FRs covered:** FR21, FR22, NFR9
 **Depends on:** Epic 4, Epic 6, Epic 7. **Opens after:** Epic 7.
 
+### Epic 10: External BI report (Superset)
+A judge opens a prebuilt Apache Superset dashboard over the game's SC data and, with a native filter, picks what Sam must act on and decides. Added by the owner on 2026-12-04 (inbox U-24) for the external-BI bonus; not a release gate.
+**FRs covered:** the contest's external-BI bonus (owner decision U-24)
+**Depends on:** Epic 8. **Opens after:** Epic 8; runs before Epic 9.
+
 ### Epic 9: A second season (if time allows)
 A second, shorter season from the same generator, chosen at install or by reload.
 **FRs covered:** FR24
-**Depends on:** Epic 6. **Opens after:** Epic 8.
+**Depends on:** Epic 6. **Opens after:** Epic 10 (owner decision U-24: Epic 10 runs after Epic 8 and before Epic 9).
 
 ## Epic 1: Install from a clean clone
 
@@ -603,6 +608,7 @@ So that I learn which suppliers to trust.
 - DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
 - DW-2: at day 0 each supplier's on-time share read from the KPI equals the reference computed independently from the kit's files (moved from 2.2; unattended ruling U-17)
 - The reset fingerprint includes the task-1 KPI per supplier (DW-2; moved from 2.3; unattended ruling U-18)
+- DW-80: a test checks that every issue-raising KPI description in `OcuRush.Install.KpiDefinitions` is 128 characters or fewer (product tracker issue 15) (ledger; routed by lead 2026-12-04)
 
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 
@@ -939,6 +945,7 @@ So that I can judge the entry, not its setup.
 **Given** the clean-clone install test
 **When** it runs
 **Then** it runs the README's commands verbatim and passes
+- The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. The external-BI row of the bonus table is added by Epic 10, not here.
 
 ## Epic 9: A second season (if time allows)
 
@@ -956,3 +963,32 @@ So that I can play again and see other choices hold up.
 **When** `ActivateSeason` or `ReloadSeason` selects it
 **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
 **And** the installer's profile or the README names how to choose it
+
+## Epic 10: External BI report (Superset)
+
+[ADDED 2026-12-04, owner decision U-24: runs after Epic 8 and before Epic 9; release does not wait for it.]
+
+An external BI tool, Apache Superset, connected to the game's SC data, with an interactive report that helps Sam decide. Planning input: the Contest Planner's spike, `contest-50/research/superset-spike-2026-12-04.md` (outside this repository).
+
+### Story 10.1: A Superset report that helps Sam decide
+
+As a judge,
+I want to open a prebuilt Superset dashboard over the game's SC data and use its filter to choose what Sam must act on,
+So that I see an external BI tool helping Sam make a decision.
+
+**Acceptance Criteria:**
+
+**Given** the Docker install (and the online demo)
+**When** it starts
+**Then** Apache Superset 6.1 runs alongside IRIS, connected to the SC data through a read-only IRIS SQL user with `SELECT` on only the tables the report reads, and a fresh install opens with the dashboard imported (no manual setup)
+**And** the dashboard has a native filter that lets Sam choose something and decide (for example a supplier, its late shipments, and whom to call), with "late" computed from the date fields the game's KPIs already use
+
+**Given** the spike's measured fixes
+**When** Superset is built
+**Then** `sqlalchemy-iris` is pinned to `0.18.1`, the entry ships its own small IRIS engine spec (the community `superset-iris` package does not load on 6.1), `superset_config.py` maps `iris` to sqlglot's Teradata dialect, and no report query combines a grouped query with both `ORDER BY` and `LIMIT n` (IRIS fails it); a ranked chart is checked to sort before its row limit
+
+**Given** reviewers
+**When** they read the README
+**Then** it gives Superset's URL and the demo login (a documented read-only role, never an admin secret), and the README's bonus table gains the external-BI row
+**And** `SUPERSET_SECRET_KEY` is generated at install and never committed, and the demo host's memory headroom for Superset is checked
+
