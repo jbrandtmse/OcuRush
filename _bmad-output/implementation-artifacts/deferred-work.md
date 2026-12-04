@@ -62,6 +62,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-3 vs epics 2.6
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=add to 2.6 ACs and state the re-choice semantics
+- 2026-12-04T18:50:17Z owner=2-6c-the-product-confirms-the-choice by=spec_gate note=Story_2.6_split_(decide)
 
 ### DW-11: No story owns AD-15 step 2 enable IRIS BI for /csp/sc; 7.1 assumes it is done and Epic 1 claims FR23 prepared
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -85,6 +86,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: epics 2.6 vs AD-17, 3.4
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=align 2.6 with AD-17: 0.5 s target for outcome shown, 2 s test bound for applied
+- 2026-12-04T18:50:17Z owner=2-6b-the-choice-is-carried-out by=spec_gate note=Story_2.6_split_(decide)
 
 ### DW-15: UX-DR7 tablet use is tested by no story
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -323,6 +325,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: planner estimate from measured 8-13 ms warm REST calls; the fixture game is 3 days
 - 2026-12-04T02:09:31Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures reset after the play-through; if over, an AD-1 change for SQL under (g) is a re-architecture for the owner
 - 2026-12-04T05:34:48Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=ClearIssues_one_DELETE_per_issue_about_19ms;bound_holds_to_about_40_issues
+- 2026-12-04T18:50:17Z occurrence=2-6-a-choice-is-accepted-at-once note=measured:a_new_game_within_5s_of_a_choice_waits_4.0-4.9s_on_the_product's_issue_lock(completeissueworkflow_answers_after_5s);2.7_measures_reset_after_the_last_completion
 
 ### DW-53: Reset, Snapshot.Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows; a game writing 1000 rows to one table makes every reset fail and leaves the game resetting
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
@@ -438,6 +441,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: noted by 2.4c implement
 - 2026-12-04T10:08:46Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=harvest note=2.6's applied state must release the day
+- 2026-12-04T18:50:17Z owner=2-6b-the-choice-is-carried-out by=spec_gate note=Story_2.6_split_(decide)
 
 ### DW-73: Reset deletes the game's issues before their analyses; an issue deleted while its analysis is still 'created' leaves an orphan that the product's Queue Issue Analysis retries every 30 s and that blocks every later analysis on the instance (product tracker issue 13)
 - source: contest-50/sco-bugs/repro/bug-5-kpiissues-invalid-oref/bug6-queue.log (Contest Planner, measured) | severity: med | fix-risk: low | footprint: in-epic

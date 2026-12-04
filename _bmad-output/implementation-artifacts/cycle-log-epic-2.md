@@ -220,3 +220,10 @@
 2026-12-04T18:17:02Z	Story 2.5b	story_cycle	plan_to_commit_min=114 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-04T18:19:23Z	Epic 2	epic_context_compiled	sha=3dec368 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-04T18:19:23Z	Story 2.6	stage_spawned	stage=plan spawn_at=2026-12-04T18:19:23Z model=opus effort=high agent_name=2-6-a-choice-is-carried-out-plan-1 cycle_iteration=1
+2026-12-04T18:50:18Z	Story 2.6	story_created	spawn_at=2026-12-04T18:19:23Z model=opus path=_bmad-output/implementation-artifacts/spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md build_status=ready-for-dev epic_context=reused
+2026-12-04T18:50:18Z	Story 2.6	ruling	question=split_2.6 choice=2.6,2.6b,2.6c rejected=one_story why=three_independent_goals category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T18:50:18Z	Story 2.6	ruling	question=AD-1_letter_(k)_Ens.Director.CreateBusinessService choice=refused;comply_with_polling_inbound_adapter rejected=AD-1_amendment why=U7_AD-1_cited_by_done_stories category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T18:50:18Z	Story 2.6	ruling	question=2.6_stored_data_items_public_API choice=accept_as_planned rejected=none category=veto reversal=Entry_adapter_flag_docs inbox=U-26 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T18:50:18Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.6_measurements by=lead story=2-6-a-choice-is-accepted-at-once lint=ok
+2026-12-04T18:50:18Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run
+2026-12-04T18:50:18Z	Story 2.6	plan_clarification_requested	condition=spec_gate_replan round=1 reason=AD-1_comply_polling_adapter spec=_bmad-output/implementation-artifacts/spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md

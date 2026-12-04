@@ -533,33 +533,59 @@ So that the page and the play-through see what the product holds.
 **And** `docs/api.md` describes the routes and the state shape
 **And** advance to every scene ready, read through `GET /state`, takes at most 2 s on a warm instance
 
-### Story 2.6: A choice is carried out at once and confirmed behind it
+### Story 2.6: A choice is accepted at once
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
 
 As a player,
-I want my choice accepted the moment I make it and carried out on the warehouse,
-So that I never wait five seconds and tomorrow reflects what I did.
+I want my choice accepted the moment I make it,
+So that I never wait five seconds for the product.
 
 **Acceptance Criteria:**
 
 **Given** a ready scene
 **When** `POST /ocurush/api/scenes/<sceneId>/choice` is sent with an option
-**Then** it answers `202`, records a `Decision` (`status` `pending`, `productStatus` `awaiting`, run-stamped), and sends a request through `OcuRush Entry` to `OcuRush Choice` (both added to the installer's item list, `OcuRush Choice` with pool at least 3), which calls `completeissueworkflow` through the gateway
-**And** the scene process resumes, the engine applies the option's effects (at least two effect verbs on the fixture) and writes ledger rows, and `status` becomes `applied` within 0.5 s of the click
+**Then** it answers `202`, records a `Decision` (`status` `pending`, `productStatus` `awaiting`, run-stamped) and sends a request through `OcuRush Entry` to `OcuRush Choice` (both added to the installer's item list, `OcuRush Choice` with pool at least 3), which calls `completeissueworkflow` through the gateway
 **And** the same option posted again answers `202`; a different option answers `409`
+**And** work stamped with an earlier run is refused, and a reset 100 ms after a choice leaves the starting fingerprint 15 s later (AD-5)
+
+- While a choice is unconfirmed, `GET /state` reads the issue from the issue cache, not live from the product (AD-3) (from 2.5b)
+
+### Story 2.6b: The choice is carried out
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
+
+As a player,
+I want my choice carried out on the warehouse,
+So that tomorrow reflects what I did.
+
+**Acceptance Criteria:**
+
+**Given** a choice was accepted
+**When** the product completes the workflow
+**Then** the scene process resumes, the engine applies the option's effects under the lock (at least two effect verbs on the fixture), writes ledger rows, reports the action status, and `status` becomes `applied`
+**And** effect work stamped with an earlier run is refused under the lock (the 2.6 reset test, with effects)
+**And** the new day's world reflects the earlier choice (test)
+
+- DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
+- DW-72: once a choice is applied, a scene whose issue has left `open` no longer blocks the next advance (ledger; routed by harvest 2026-12-04)
+
+### Story 2.6c: The product confirms the choice
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
+
+As a player,
+I want to see that the product confirmed my choice, and to choose again when it could not be carried out,
+So that a choice never hangs.
+
+**Acceptance Criteria:**
 
 **Given** `completeissueworkflow` has returned
 **When** `OcuRush Choice` reads the issue every 0.5 s for at most 20 s
 **Then** `productStatus` becomes `confirmed` when the issue is closed, or `actionError` otherwise; until then every read of that issue comes from the issue cache
-
-**Given** a day whose scenes are all `applied`
-**When** the next advance runs
-**Then** it first repairs any `actionError` of earlier days, does not wait on `awaiting`, and the new day's world reflects the earlier choice (test)
-**And** effect work stamped with an earlier run is refused under the lock (test: reset 100 ms after a choice, then the fingerprint 15 s later)
+**And** the next advance first repairs any `actionError` of earlier days and does not wait on `awaiting`
 
 - DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
-- DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
-- DW-72: once a choice is applied, a scene whose issue has left `open` no longer blocks the next advance (ledger; routed by harvest 2026-12-04)
-- While a choice is unconfirmed, `GET /state` reads the issue from the issue cache, not live from the product (AD-3); 2.5b reads it fresh on every call (from 2.5b)
 
 ### Story 2.7: The play-through and the content gate
 
