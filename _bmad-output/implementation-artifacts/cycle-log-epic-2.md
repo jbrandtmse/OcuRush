@@ -47,3 +47,5 @@
 2026-12-03T23:59:34Z	Story 2.1	story_cycle	plan_to_commit_min=96 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-03T23:59:47Z	Epic 2	owner_decision	id=U-12 at=2026-12-03T22:47:58Z#35 via=inbox by=owner relay=Contest_Planner
 2026-12-03T23:59:48Z	Epic 2	spine_updated	ad=AD-1 reason=owner_decision_U-12 by=lead story=2-4-an-advance-raises-the-day-s-issue lint=ok
+2026-12-04T00:01:29Z	Epic 2	epic_context_compiled	sha=0a5e9e3 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T00:01:29Z	Story 2.2	stage_spawned	stage=plan spawn_at=2026-12-04T00:01:29Z model=opus effort=high agent_name=2-2-season-activation-and-the-generator-s-kit-passthrough-plan-1 cycle_iteration=1
