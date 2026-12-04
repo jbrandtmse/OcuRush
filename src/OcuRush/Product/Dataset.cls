@@ -121,6 +121,19 @@ ClassMethod FilterQuery(filter As %DynamicObject, Output query As %String) As %S
     Return $$$OK
 }
 
+/// Reads the record <var>uid</var> of the documented data API <var>apiName</var>: sends
+/// <b>GET /api/SC/scdata/v1/&lt;apiName&gt;/&lt;uid&gt;</b> through <method>Rest</method> with <var>context</var> and returns
+/// the answer in <var>record</var> ("" on an error). <var>httpStatus</var> returns the HTTP status of the answer, 404 when the
+/// product holds no such record. Refuses what <method>DeleteRecord</method> refuses. Documented REST, so it needs no exception
+/// letter.
+ClassMethod GetRecord(apiName As %String, uid As %String, Output record, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
+{
+    Set record = "", httpStatus = 0
+    Set tSC = ..RecordPath(apiName, uid, .tPath)
+    If $$$ISERR(tSC) Return tSC
+    Return ..Rest("GET", tPath, , .record, context, .httpStatus)
+}
+
 /// Deletes the record <var>uid</var> of the documented data API <var>apiName</var>: sends
 /// <b>DELETE /api/SC/scdata/v1/&lt;apiName&gt;/&lt;uid&gt;</b> through <method>Rest</method> with <var>context</var>.
 /// Sends nothing and returns an error when <var>apiName</var> is not letters only or <var>uid</var> is not letters,

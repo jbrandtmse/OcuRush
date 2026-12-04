@@ -2,13 +2,35 @@
 title: "Story 2.4c: An advance raises the day's issue"
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '7c5d8983b69d901aba5e302d085100b328f9e227'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Phase 2 (Raise) is not serialized against a second Advance or a reset that starts during it.
+    evidence: |-
+      Two overlapping advances both run phase 2; MarkOpen re-checks status under the lock, so today the second is harmless, but with 2.5's analysisService a second runissueanalysis while the first runs answers 400, and a reset beginning during Raise can leave old-run issues. Settle by running two jobs against a build with a named analysis process, and a reset job during Raise.
+    location: >-
+      src/OcuRush/Engine/Advance.cls (Raise)
+    severity: medium (unverified)
+  - summary: >-
+      The one-issue-per-scene error in Raise has no test.
+    evidence: |-
+      Removing the size check leaves every test green, because only the one-issue case is ever reached; a second issue for a scene cannot be made through the gateway.
+    location: >-
+      src/OcuRush/Engine/Advance.cls (Raise)
+    severity: medium
+  - summary: >-
+      MarkOpen's moved-on guard (status, day, run) is not pinned.
+    evidence: |-
+      Needs a reset between Commit and MarkOpen in another process; with the guard removed every test is green.
+    location: >-
+      src/OcuRush/Engine/Advance.cls (MarkOpen)
+    severity: medium
 ---
 
 <intent-contract>
@@ -174,6 +196,16 @@ The figures were measured on `ocr-2-4c-measure` (see Design Notes).
 - `src/OcuRush/Test/AdvanceDouble.cls`, `AdvanceStepDouble.cls`; the changed `Test.Reset`, `Test.World`, `Test.ProductMemberMap`, `Test.Clock`, as in the Code Map.
 - `docs/handoff/platform-facts.md`: the measured facts.
 
+**Review patches (2026-12-04 pass; every item is in `src/OcuRush`, test-side unless named):**
+- P1 `Test/Advance.cls`: new `TestAnAdvanceFinishesADayLeftRaising`. Day 1 is left `raising` with `AdvanceDouble`'s `MarkOpen` failure on; the failure is switched off; `Advance()` is called once and must finish day 1 first (scene `raised`, day `open`) and then, the scene being `failed` by `SCENESECONDS` 0 in the double or refused `day-in-play`, behave as the next call. Assert what the order of steps promises: the day-1 scene is `raised` or `failed` and the game is not stuck `raising`.
+- P2 `Test/Advance.cls`: `Settle` tests. (a) the issue patched to status `workflow` through `Dataset.PatchRecord`: after the elapsed time the scene stays `raised`; (b) the issue deleted through `Dataset.DeleteRecord`: the scene is `failed`; (c) `RaisedAt` stored greater than `Now()` with the issue `open`: the scene is `failed`. If the product refuses the `workflow` patch, say so in the report and drop (a) rather than weaken it.
+- P3 `Test/Advance.cls`: `Advance()` with no game row is refused `no-game` and writes nothing; `Commit` with a plan whose `run` differs but whose `day` is the game's day plus 1 is refused `game-moved-on`.
+- P4 `Test/Advance.cls`, `TestAFailedWorldStepRollsTheWholeAdvanceBack` part 2: also assert `refusal` is "" and that the error text names the event (`BAD-1` or `InsertEvent`).
+- P5 `Test/AdvanceRule.cls`, `TestEveryConditionOfTheVocabularyIsEvaluated`: assert the vocabulary lists 4 conditions before the loop.
+- P6 `Product/World.cls`, `InsertEvent`: an ISO-shaped but impossible date returns an error status (no throw); `Test.World:TestTheWorldWritesRefuseWhatTheyShouldNot` asserts it with `2026-13-45`.
+- P7 comments: `Engine/Advance.cls` class doc and `Refusal` doc say a scene that is not `failed` blocks the day (2.6 adds applied), not "settled"; the comment of `TestTheStockAfterThePlanHoldsTheNewLotsAndTheTakes` says `Build` appends the new lots to the stock it is given and the quantities of the stock read are kept.
+- Each new or changed pinning test gets its `mutation:` line in `## Verification`. The declared `Test*` count rises by the new methods; `gate.sh unit` computes it from the source.
+
 **Acceptance Criteria:**
 - AC 1: Given a new game on the fixture at day 0, when `Engine.Advance.Advance()` runs, then phase 1, under the world lock in one transaction, applies the day's world step and writes `RushEvent` `OCR-<run>-D1-expiry-1` with the grouped expiry facts. It chooses `expiry-whole-lot` by trigger, writes the `Store.Scene` row with `SceneId` = the event uid, and commits with the day `raising` (`TestAnAdvanceRaisesTheDaysIssue`, `TestPhaseOneRunsUnderTheLockAndCallsNoProductApi`).
 - AC 2: Given phase 1 committed, when phase 2 runs, then it syncs the cubes and raises through `kpiissues`, and the product holds exactly one issue for the event, raised by `OcuRushExpiry`. It starts analysis only where the kind names a process, the day becomes `open`, and rerunning phase 2 changes nothing (`TestAnAdvanceRaisesTheDaysIssue`, `TestRerunningPhaseTwoChangesNothing`).
@@ -190,6 +222,36 @@ The figures were measured on `ocr-2-4c-measure` (see Design Notes).
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-04 — Review pass
+- verdicts: 40 findings — high 0, medium 7, low 14, false 4, maybe-false 2 (the rest by-design or descriptive, graded low)
+- findings:
+  - `[low]` `patch` Blind 1: `InsertEvent` throws on a well-formed but impossible date (2026-13-45) instead of returning a status — `$ZDateH` raises outside a Try; `InsertLot` takes dates as text so has no sibling form. Fix: return an error status, assert it in the existing refusal test (P6).
+  - `[low]` `reject` Blind 2 / Edge 6: payload over 32000 chars wedges a day — the fixture's days cross 3, 1 and 1 lots (about 150 chars each); the failure is loud and rolls back. wontfix-theoretical: would be real with a season whose day crosses over about 200 lots.
+  - `[maybe-false]` `defer` Blind 3 / Edge 1: `Raise` is not serialized, so two overlapping advances both run phase 2 — today `MarkOpen` re-checks status under the lock and no kind names an analysis service, so the second is harmless; with 2.5's `analysisService` the second `runissueanalysis` answers 400. Would settle it: two jobs calling `Advance` once 2.5 names a process. If true: medium.
+  - `[low]` `patch` Blind 4 / Edge 2 / Edge 9 / Intent 1-2: a scene whose issue left `open` stays `raised` and blocks `day-in-play` — by-design (spec: the gate counts scenes that are not `failed`, 2.6 adds applied; Settle fails only an `open` or gone issue). Only the doc wording "nor settled" is wrong: reworded (P7).
+  - `[false]` `reject` Blind 5: counter restart — a counter below the stored one is treated as elapsed, and a counter above it still has the issue read decide, so the scene is failed only when its issue is `open` or gone; nothing waits too long.
+  - `[low]` `reject` Blind 6: `FAILEDTEXT` fixes "10 seconds" — the message is the ruled text (U-21), verbatim.
+  - `[low]` `reject` Blind 7: `PAYLOADMAX` missing from `ProductMemberMap` — the map is a floor for moved members (its doc says later members are not forbidden), and the spec fixes the totals at the two additions it names.
+  - `[low]` `reject` Blind 8 / VG other 5: wall-clock assertions (`<= 2 s`, `<= 1 s`, `Hang 11`) — AC-mandated (AD-17, AC 3, matrix), margin measured (cold 1.03 s of 2 s).
+  - `[medium]` `patch` Blind 9: untested branches of `Settle`, `Refusal` — see VG 1-4 and 6; the Settle, no-game and run-mismatch branches are patched (P1-P3), the rest are VG's deferred or rejected rows.
+  - `[low]` `patch` Blind 10: the test comment for `After` says the stock read is unchanged while `Build` appended the new lots — comment corrected (P7).
+  - `[maybe-false]` `defer` Edge 3: `Raise` does not recheck the game before each product call, so a reset beginning during phase 2 can leave old-run issues — a concurrent-reset race, same root as Blind 3; would settle it: a reset job during `Raise`. If true: medium.
+  - `[low]` `reject` Edge 4: scene row deleted between `ForDay` and `%OpenId` raises `<INVALID OREF>` — needs a concurrent reset (the root of Edge 3); the error is returned and the day stays as it was.
+  - `[false]` `reject` Edge 5: `MarkOpen` with no issue for a scene — every pending scene either sets its issue in the loop or throws before `MarkOpen`.
+  - `[low]` `patch` Edge 7: same as Blind 1.
+  - `[low]` `reject` Edge 8: a stock lot with an empty `productId` — product lots always carry a part; wontfix-theoretical.
+  - `[medium]` `patch` VG 1: `Advance()`'s first step (rerun phase 2 of a `raising` day) has no test; removing it leaves the game blocked and every test green — new test (P1).
+  - `[medium]` `patch` VG 2: `Settle`'s workflow, gone-issue and counter-restart branches are untested — new tests (P2).
+  - `[medium]` `defer` VG 3: the "exactly one issue per scene" check is unpinned — a second issue for a scene needs a product-side duplicate that the gateway cannot make.
+  - `[medium]` `patch` VG 4 (the `no-game` and run-mismatch halves): new tests (P3). The `MarkOpen` moved-on guard needs two processes and is deferred.
+  - `[low]` `reject` VG 5: no day without a crossing lot is advanced — the fixture has none; wontfix-accepted, reopen_if=a season day crosses no lot (Epic 3).
+  - `[low]` `reject` VG other 1: `Hang 2` then `status = open` cannot tell a failed analysis from none — the analysis count and call-log assertions in the same test show it started; the spec calls it a confirmation only.
+  - `[low]` `patch` VG other 2: part 2 of the rollback test does not pin why the commit failed — assertion on the refusal and the error text added (P4).
+  - `[low]` `reject` VG other 3: `OnAfterOneTest` releases leaked holds — the static scan in `Test.Reset` covers each release site and `TestPhaseOne...` asserts `Held() = 0`; wontfix-accepted, reopen_if=a leak found in a refusal path.
+  - `[low]` `patch` VG other 4: the vocabulary loop passes on zero conditions — a count assertion added (P5).
+  - `[low]` `reject` VG other 6, 7: no test for `WorldLock.Take`'s timeout or for `StartAnalysis`'s own refusals — not changed behavior of this story's ACs; unreachable from the advance (a fixed process name, a held lock is 10 s); wontfix-accepted.
+  - Intent Alignment (descriptive, 9 divergences): (1) Settle tests only the open branch — the same as VG 2, patched (P2); (2) Settle runs lazily at the next `Advance` — by-design (spec: step 2 of the order; `GET /state` calls it in 2.5), `low` `reject`; (3) DW-67 refused in `Commit`, not `Apply` — by-design (spec), `low` `reject`; (4) analysis start proven only through a double — by-design (no real process until 2.5), `low` `reject`; (5) idempotence shown sequentially — Blind 3's defer; (6) subclass doubles drive several tests while the real class runs the matrix rows — by-design (spec), `low` `reject`; (7) lock accessor enforced by text scan — by-design (spec AC 7 and the project's scan pattern), `low` `reject`; (8) gates and timings are outside the diff — verified by the lead's gate run, `low` `reject`; (9) "settled" wording — P7.
 
 ## Design Notes
 
@@ -272,7 +334,7 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-4c dev`. Expected: `project=ocr-2-4c-dev`. After a class change, copy the file into the stack and load it with `$SYSTEM.OBJ.Load(<path>,"ck")`.
 - (loop) Run one class per call, with the full class name: `Advance`, `AdvanceRule`, `World`, `WorldRule`, `WorldPlan`, `Reset`, `Issues`, `ProductMemberMap`, `ResetRegistry`, `Boundary`, `Clock`, `ContentReaders`, `Gateway`, each under `OcuRush.Test.`. Use `printf '%s\n' 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"' 'Do ##class(%UnitTest.Manager).RunTest("Test:OcuRush.Test.<class>","/noload/nodelete/run")' 'Halt' | docker compose -f docker-compose.yml -p ocr-2-4c-dev exec -T iris iris session IRIS -U SC 2>&1 | grep -E '^ {4,6}(OcuRush|Test)'`. Expected: each method `passed`.
-- (once) `bash ci/stack.sh down ocr-2-4c-dev`. Then, each in its own call: `OCR_STORY_KEY=2-4c bash ci/gate.sh shell`, `… unit` and `… install`. Expected: `PASS` each; unit declared 220 (206 + 14 new `Test*`).
+- (once) `bash ci/stack.sh down ocr-2-4c-dev`. Then, each in its own call: `OCR_STORY_KEY=2-4c bash ci/gate.sh shell`, `… unit` and `… install`. Expected: `PASS` each; unit declared 220 (206 + 14 new `Test*`), 226 with the six tests of the review patches.
 - (once) Planned mutations (Rule 19). Load each into `ocr-2-4c-dev` from a scratchpad copy, observe red, reload the repo file, confirm `git status --short` and `git diff --stat` are unchanged, and record the line as `mutation:`:
   - AC 1: the event uid without its run, or `Store.Scene.SceneId` set to the content id → `TestAnAdvanceRaisesTheDaysIssue` red;
   - AC 2:
@@ -294,6 +356,44 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
     - the lead by earliest expiry → `TestTheDetectorGroupsTheLotsThatCrossTheLine` red;
     - `units-at-least` as `>` → `TestTheFirstMatchingSceneInDeclaredOrderIsChosen` red;
   - AC 8: an `OnBeforeAllTests` error in `Test.Advance` → `gate.sh unit` FAIL (declared count).
+
+**Mutations demonstrated (Rule 19).** Each was loaded into `ocr-2-4c-dev` from a scratchpad copy, observed red, then the repo file was loaded again; `git status --short` and `git diff --stat` were unchanged.
+- mutation: AC 1, `Store.Scene.SceneId` set to the content id in `Commit` → `TestAnAdvanceRaisesTheDaysIssue` red (no scene row under the event uid; the other advance tests stop at "the product holds 0 issues for the scene").
+- mutation: AC 2, `Raise` without the `RaiseKpiIssues` call → `TestAnAdvanceRaisesTheDaysIssue` red ("the product holds 0 issues for the scene").
+- mutation: AC 2, the `latestAnalysis` guard replaced by `If 1` → `TestRerunningPhaseTwoChangesNothing` red (the rerun sends a second `runissueanalysis`, and the product answers 400 "still running").
+- mutation: AC 3, `SCENESECONDS` 100 → `TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene` red (the scene is not failed after 11 s, so the advance is refused `day-in-play`).
+- mutation: AC 3, the `day-in-play` scene check in `Refusal` replaced by `If 0` → `TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene` red (the advance at once is not refused).
+- mutation: AC 4, `Commit`'s `TRollback 1` replaced by `TCommit` → `TestAFailedWorldStepRollsTheWholeAdvanceBack` red (its second part fails the event write after the world step: the 16 lots stay). The first part (a failing `Apply`) cannot show this, because `Apply` rolls back its own level.
+- mutation: AC 5, the `reset-in-progress` check removed from `Refusal` (used before planning and under the lock) → `TestTheAdvanceRefusesWhileAResetIsInProgress` red (the advance and `Commit` write rows and send calls).
+- mutation: AC 6, event uid and `InsertEvent` prefix `OCX-` in place of `OCR-` → `TestAResetAfterAnAdvanceGivesTheStartingFingerprint` red (the event row and its issue survive the reset).
+- mutation: AC 6, the event number from the global `^OcuRush.TestSeq` (`$Increment`) in place of the per-kind count → `TestTheSameDayGivesTheSameEventInTwoGames` red.
+- mutation: AC 7, `Dataset.GetRecord` called in `Commit` after `Take()` → `TestPhaseOneRunsUnderTheLockAndCallsNoProductApi` red (a call log row) and `Test.Reset:TestNoCallToTheProductRunsUnderTheWorldLock` red (a product class under the lock).
+- mutation: AC 7, `InsertEvent` declaring `Inserts SC_Data.Location` → `Test.ResetRegistry:TestEveryWorldWriteIsInTheRegistry` red.
+- mutation: AC 7, `$Horolog` read in `Engine.Expiry:Detect` → `Test.Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
+- mutation: `Detect`'s lead taken as the last crossing lot in place of the first → `TestTheDetectorGroupsTheLotsThatCrossTheLine` red.
+- mutation: `units-at-least` as `>` → `TestTheFirstMatchingSceneInDeclaredOrderIsChosen` and `TestEveryConditionOfTheVocabularyIsEvaluated` red.
+- mutation: the `days-left-at-most` branch of `Scenes.Holds` removed → `TestEveryConditionOfTheVocabularyIsEvaluated` and `TestTheFirstMatchingSceneInDeclaredOrderIsChosen` red.
+- mutation: the cap `If tKept >= maxScenesPerDay` as `>` → `TestTheDaysEventsAreCappedAndEachHasAScene` red.
+- mutation: the event number from a global counter → `TestTheDaysEventsAreCappedAndEachHasAScene` red (numbers do not count from 1 in each kind).
+- mutation: `World.After` leaving the takes out → `TestTheStockAfterThePlanHoldsTheNewLotsAndTheTakes` red.
+- mutation: `game.Day >= days.Count()` as `>` in `Refusal` → `TestTheSeasonEndsAfterItsLastDay` red (`season-over` is not the refusal).
+- mutation: the plan check (`game-moved-on`) in `Refusal` replaced by `If 0` → `TestPhaseOneRunsUnderTheLockAndCallsNoProductApi` red.
+
+- mutation: AC 8, an `OnBeforeAllTests` returning an error added to `Test.Advance` (applied to the repo file, restored from a scratchpad copy with `cmp` identical) → `gate.sh unit` FAIL ("only 211 of 220 declared Test* methods ran").
+
+Review patches (2026-12-04 pass), each loaded into `ocr-2-4c-dev` from a scratchpad copy, observed red, then the repo file loaded again; `git status --short`, `git diff --stat` and the md5 of every touched file were unchanged:
+- mutation: P1, the rerun of phase 2 of a `raising` day removed from the start of `Advance` → `TestAnAdvanceFinishesADayLeftRaising` red (the next advance is refused `day-in-play`, the scene stays `raising` with no issue).
+- mutation: P2 (a), the `status` test in `Settle` replaced by `If 1` → `TestASceneWhoseIssueReachedTheWorkflowStaysRaised` red (the scene is failed).
+- mutation: P2 (b), `Settle` counting a 404 as "not gone" → `TestASceneWhoseIssueIsGoneFails` red (`<INVALID OREF>`, no failed scene).
+- mutation: P2 (c), `(tElapsed >= 0) &&` removed from `Settle` → `TestACounterThatWasRestartedFailsAnOpenScene` red (a time ahead of the counter leaves the scene `raised`).
+- mutation: P3, the `no-game` check in `Refusal` replaced by `If 0` → `TestTheAdvanceRefusesWhenThereIsNoGame` red (no `no-game` code).
+- mutation: P3, the run comparison removed from the `game-moved-on` check → `TestPhaseOneRefusesAPlanOfAnotherRun` red (the code is not `game-moved-on`).
+- mutation: P4, a failed `InsertEvent` in `Commit` rethrown as "The event write failed." → `TestAFailedWorldStepRollsTheWholeAdvanceBack` red (the error text does not name `BAD-1`).
+- mutation: P4, a failed `InsertEvent` in `Commit` setting `refusal` to `game-moved-on` → `TestAFailedWorldStepRollsTheWholeAdvanceBack` red ("the failure is not a refusal").
+- mutation: P5, `days-left-at-most` removed from the vocabulary's conditions → `TestEveryConditionOfTheVocabularyIsEvaluated` red (count assertion; the loop alone would pass on three conditions).
+- mutation: P6, `InsertEvent`'s `$ZDateH` read without its `Try` → `TestTheWorldWritesRefuseWhatTheyShouldNot` red (`<ILLEGAL VALUE>` on `2026-13-45`).
+- P7 changes only comments; no mutation applies.
+- Settle test (a) ran green: the product accepts `PATCH status = workflow` on an issue. The three Settle tests move the scene's stored `RaisedAt` by 11 s back or 100,000 s ahead instead of waiting, so they read no clock.
 
 **Shared surfaces:**
 - `Engine.World` (`Plan`'s new output; `LOCKNAME`/`HoldsLock` removed);
@@ -318,5 +418,19 @@ The implement stage searches `src/OcuRush/Test` and `ci/` for each and updates e
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** `Engine.Advance` (the two-phase advance with the day order, refusals, `Events`, `Commit`, `Raise`, `Settle`), `Engine.Expiry`, `Engine.Scenes`, `Engine.WorldLock` (DW-59), `Store.Scene`, the (e) write `Product.World.InsertEvent`, the REST `Dataset.GetRecord` and `Issues.StartAnalysis`; `World.Plan` returns the stock after, `Reset.SyncCubes` is public; DW-67 is refused under the lock in `Commit`.
+
+**Files changed.**
+- New: `src/OcuRush/Engine/{Advance,Expiry,Scenes,WorldLock}.cls`, `src/OcuRush/Store/Scene.cls`, `src/OcuRush/Test/{Advance,AdvanceRule,AdvanceDouble,AdvanceStepDouble}.cls`.
+- Changed: `Engine/{Reset,World}.cls`, `Product/{World,Dataset,Issues}.cls`, `Store/Game.cls`, `Test/{Clock,Issues,ProductMemberMap,Reset,World}.cls`, `docs/handoff/platform-facts.md`.
+
+**Review.** 40 findings (Blind Hunter, Edge Case Hunter, Verification Gap, Intent Alignment). Patched: 7 groups P1-P7 (the `Advance()` rerun of a `raising` day, three `Settle` branches, the `no-game` and run-mismatch refusals, the rollback test's second part, the vocabulary count, `InsertEvent` on an impossible date, two doc and comment corrections) — patched counts: medium 4, low 6. Deferred (frontmatter `deferred:`): phase 2 not serialized against a second advance or a reset, the one-issue-per-scene error untested, `MarkOpen`'s moved-on guard unpinned. Rejected with reasons: see `## Review Triage Log`.
+
+**Verification.** All touched test classes passed on `ocr-2-4c-dev` (removed). The lead ran `gate.sh shell` (PASS, 33 checks), `unit` (PASS, 226 passed, 226 declared: 206 + 14 + 6 review-patch tests) and `install` (PASS). The mutation lines of `## Verification` were observed red and restored byte-identical. No `ocr-*` container, volume or network remains. AC 8's "206 + 14" in the intent block is read as the count before the review patches.
+
+**Follow-up review recommended: true.** Four medium findings were patched in one pass; the new `Settle` tests (a product `workflow` patch, a deleted issue, a shifted `RaisedAt`) and `TestAnAdvanceFinishesADayLeftRaising` have only their own mutations as evidence, and the three deferred concurrency items are unverified.
+
+**Residual risks.** Phase 2 is not serialized (deferred, medium unverified); a scene whose issue left `open` stays `raised` and blocks the day until 2.6 adds applied; the lead owns the DW-59 trailer and the two suggested spine edits.

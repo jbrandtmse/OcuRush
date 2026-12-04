@@ -1,6 +1,7 @@
 /// Pins the member map of Story 2.0's split of the product gateway, with the members Story 2.4 put in the map (the
-/// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class) and the
-/// two world writes of <class>OcuRush.Product.World</class> with its two parameters: every member the split moved lives in the
+/// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class), the
+/// three world writes of <class>OcuRush.Product.World</class> with its two parameters, and the analysis start of
+/// <class>OcuRush.Product.Issues</class>: every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -22,11 +23,11 @@ ClassMethod Map() As %List
     Return $ListBuild(
         "Dataset|M|KitTableCounts,LoadKit",
         "Dataset|P|LOADER",
-        "World|M|InsertLot,SetLotQuantity",
+        "World|M|InsertEvent,InsertLot,SetLotQuantity",
         "World|P|LOTPREFIX,LOTUOM",
         "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
-        "Issues|M|AnalysisCount,DeleteGameAnalyses,EnsureKpiDefinition,RaiseKpiIssues",
+        "Issues|M|AnalysisCount,DeleteGameAnalyses,EnsureKpiDefinition,RaiseKpiIssues,StartAnalysis",
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
@@ -52,8 +53,8 @@ ClassMethod OwnNames(class As %String, kind As %String) As %String
 
 /// Every mapped member is defined by its mapped class. The two totals check this test's own map, not the
 /// classes: it lists the 45 methods and 12 parameters the split moved (with the gateway's 13 and 9, the 58 and
-/// 21 of that spec), the 8 methods and 4 parameters Story 2.4 put in the map and the 2 methods and 2 parameters of the world
-/// writes, so a name dropped from the map fails here instead of leaving its member unchecked.
+/// 21 of that spec), the 8 methods and 4 parameters Story 2.4 put in the map, the 3 methods and 2 parameters of the world
+/// writes and the analysis start, so a name dropped from the map fails here instead of leaving its member unchecked.
 Method TestEveryMovedMemberLivesInItsConcernClass()
 {
     Set tMap = ..Map()
@@ -74,7 +75,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 55, "this test's map lists the 55 methods of the split, of Story 2.4 and of the world writes (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 57, "this test's map lists the 57 methods of the split, of Story 2.4, of the world writes and of the analysis start (a check of the map itself)")
     Do $$$AssertEquals(tParams, 18, "this test's map lists the 18 parameters of the split, of Story 2.4 and of the world writes (a check of the map itself)")
 }
 

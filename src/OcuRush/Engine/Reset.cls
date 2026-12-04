@@ -5,7 +5,7 @@
 /// <ol>
 /// <li>The precondition, which changes nothing when it fails: a season is active, and the snapshot is the one to
 /// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>).</li>
-/// <li>Under <b>^OcuRush.Lock("world")</b> (10 seconds): the game row's status becomes <b>resetting</b> (the row
+/// <li>Under the world lock, <class>OcuRush.Engine.WorldLock</class> (10 seconds): the game row's status becomes <b>resetting</b> (the row
 /// is made when there is none), and <method>NewGame</method> adds one to the run.</li>
 /// <li>Outside the lock, through the documented data API with the run in the call context: each registry table's
 /// rows are listed, each row whose uid starts <b>OCR-</b> is deleted, and in a table the snapshot holds rows for each
@@ -27,9 +27,6 @@
 /// current device.
 Class OcuRush.Engine.Reset Extends %RegisteredObject
 {
-
-/// The seconds a call waits for the world lock.
-Parameter LOCKSECONDS = 10;
 
 /// The prefix of the class names of the engine's store.
 Parameter STORE = "OcuRush.Store.";
@@ -117,9 +114,9 @@ ClassMethod Precondition(oldRegistry As %Boolean) As %Status [ Private ]
 /// returns the run number.
 ClassMethod Mark(newRun As %Boolean, Output run As %Integer) As %Status [ Private ]
 {
-    Set tWait = ..#LOCKSECONDS
-    Lock +^OcuRush.Lock("world"):tWait
-    If '$Test Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ tWait _ " seconds, so nothing was changed.")
+    If $$$ISERR(##class(OcuRush.Engine.WorldLock).Take()) {
+        Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ ##class(OcuRush.Engine.WorldLock).#SECONDS _ " seconds, so nothing was changed.")
+    }
     Set tSC = $$$OK
     Try {
         Set tGame = ##class(OcuRush.Store.Game).Current()
@@ -130,7 +127,7 @@ ClassMethod Mark(newRun As %Boolean, Output run As %Integer) As %Status [ Privat
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
-    Lock -^OcuRush.Lock("world")
+    Do ##class(OcuRush.Engine.WorldLock).Release()
     Return tSC
 }
 
@@ -201,8 +198,9 @@ ClassMethod Differs(snap As %DynamicObject, row As %DynamicObject) As %Boolean [
     Return 0
 }
 
-/// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4).
-ClassMethod SyncCubes() As %Status [ Private ]
+/// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4). The advance's phase 2 calls it too, so the
+/// event cube lists the day's new rows.
+ClassMethod SyncCubes() As %Status
 {
     Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The reset could not synchronize the product's cubes: " _ $System.Status.GetOneStatusText(tSC))
@@ -234,9 +232,9 @@ ClassMethod Finish() As %Status [ Private ]
 {
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
     If $$$ISERR(tSC) Return tSC
-    Set tWait = ..#LOCKSECONDS
-    Lock +^OcuRush.Lock("world"):tWait
-    If '$Test Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ tWait _ " seconds, so the reset is not finished.")
+    If $$$ISERR(##class(OcuRush.Engine.WorldLock).Take()) {
+        Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ ##class(OcuRush.Engine.WorldLock).#SECONDS _ " seconds, so the reset is not finished.")
+    }
     Try {
         $$$ThrowOnError(..ClearStore())
         Set tGame = ##class(OcuRush.Store.Game).Current()
@@ -249,7 +247,7 @@ ClassMethod Finish() As %Status [ Private ]
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
-    Lock -^OcuRush.Lock("world")
+    Do ##class(OcuRush.Engine.WorldLock).Release()
     Return tSC
 }
 

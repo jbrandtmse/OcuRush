@@ -25,22 +25,20 @@ Class OcuRush.Engine.World Extends %RegisteredObject
 /// The class whose methods write the plan; a test double may name another.
 Parameter GATEWAY = "OcuRush.Product.World";
 
-/// The name of the world lock, as the lock table lists it.
-Parameter LOCKNAME = "^OcuRush.Lock(""world"")";
-
 /// The separator of the part and the location in the keys of <method>Landings</method> and <method>Need</method>.
 Parameter KEYSEP = "|";
 
 /// Plans game day <var>day</var> (1 to the season's day count) into <var>plan</var>, reading the product through the data
-/// API with <b>{run, day}</b> as the call context. Returns an error, and sends nothing, when this process holds the world
-/// lock or when <var>day</var> is outside the season; returns an error that names the part when a part lands that no kit
-/// lot gives a shelf life, or the product's error when a read fails or fills a page. <var>plan</var> is "" on an error.
-/// Writes nothing.
-ClassMethod Plan(day As %Integer, Output plan As %DynamicObject) As %Status
+/// API with <b>{run, day}</b> as the call context. <var>stock</var> returns the stock as <method>Apply</method> will leave it
+/// (<method>After</method>): the lots read, the plan's new lots, and the quantity of each taken lot after its take. Returns an
+/// error, and sends nothing, when this process holds the world lock or when <var>day</var> is outside the season; returns an error
+/// that names the part when a part lands that no kit lot gives a shelf life, or the product's error when a read fails or fills a
+/// page. <var>plan</var> and <var>stock</var> are "" on an error. Writes nothing.
+ClassMethod Plan(day As %Integer, Output plan As %DynamicObject, Output stock As %DynamicArray) As %Status
 {
-    Set plan = ""
+    Set plan = "", stock = ""
     Try {
-        If ..HoldsLock() {
+        If ##class(OcuRush.Engine.WorldLock).Held() {
             Return $$$ERROR($$$GeneralError, "The world step plans before the world lock is taken, and this process holds it, so nothing was read.")
         }
         $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
@@ -56,11 +54,35 @@ ClassMethod Plan(day As %Integer, Output plan As %DynamicObject) As %Status
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("billofmaterials", .tBom, 1000, tContext))
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, tContext))
         Set plan = ..Build(tRun, day, tDate, tAfter, tSeason.dayZero, tShipments, tDemand, tBom, tStock)
+        Set stock = ..After(tStock, plan)
     } Catch ex {
-        Set plan = ""
+        Set plan = "", stock = ""
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// A copy of <var>stock</var> (a dynamic array of lots as the data API lists them, <b>Build</b>'s new lots among them) in which
+/// each lot that <var>plan</var> takes from holds its take's <b>after</b> as its <b>quantity</b>. Changes neither argument and
+/// reads nothing else.
+ClassMethod After(stock As %DynamicArray, plan As %DynamicObject) As %DynamicArray
+{
+    Kill tAfter
+    Set tPacks = plan.packing.%GetIterator()
+    While tPacks.%GetNext(, .tPack) {
+        Set tTakes = tPack.takes.%GetIterator()
+        While tTakes.%GetNext(, .tTake) {
+            Set tAfter(tTake.uid) = tTake.after
+        }
+    }
+    Set tResult = []
+    Set tIter = stock.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tCopy = {}.%FromJSON(tLot.%ToJSON())
+        If $Data(tAfter(tLot.uid)) Set tCopy.quantity = tAfter(tLot.uid)
+        Do tResult.%Push(tCopy)
+    }
+    Return tResult
 }
 
 /// The plan for game day <var>day</var> of run <var>run</var>, dated <var>date</var>, whose window starts after the date
@@ -108,7 +130,7 @@ ClassMethod Build(run As %Integer, day As %Integer, date As %String, after As %S
 /// level, with the caller's own writes, for the caller to roll back. Makes no REST call and takes no lock.
 ClassMethod Apply(plan As %DynamicObject) As %Status
 {
-    If '..HoldsLock() {
+    If '##class(OcuRush.Engine.WorldLock).Held() {
         Return $$$ERROR($$$GeneralError, "The world step applies its plan only under the world lock, and this process does not hold it, so nothing was written.")
     }
     If '$IsObject(plan) || 'plan.%IsA("%Library.DynamicObject") {
@@ -141,12 +163,6 @@ ClassMethod Apply(plan As %DynamicObject) As %Status
         TRollback 1
     }
     Return tSC
-}
-
-/// 1 when this process holds the world lock, read from the lock table.
-ClassMethod HoldsLock() As %Boolean [ Private ]
-{
-    Return $Get(^$LOCK(..#LOCKNAME, "OWNER")) = $Job
 }
 
 /// The ISO dates after <var>after</var> up to and including <var>through</var>, as a dynamic array.

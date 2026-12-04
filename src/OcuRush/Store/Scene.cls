@@ -1,0 +1,93 @@
+/// One scene of a game day (AD-16): the row the advance writes in phase 1 for each event of the day, with the event's uid
+/// as its <b>SceneId</b> (the product's issue names the event as its impacted object, so the scene process finds its scene by
+/// that id). <class>OcuRush.Engine.Advance</class> writes it: <b>raising</b> from phase 1, <b>raised</b> with the product's
+/// issue once phase 2 found it, and <b>failed</b> when the issue did not reach the workflow in time. A reset clears the table.
+Class OcuRush.Store.Scene Extends %Persistent
+{
+
+/// The event's uid, <b>OCR-&lt;run&gt;-D&lt;day&gt;-&lt;kind&gt;-&lt;n&gt;</b>; one scene per event.
+Property SceneId As %String(MAXLEN = 50) [ Required ];
+
+/// The id of the content scene the event became.
+Property ContentId As %String(MAXLEN = 64);
+
+/// The event kind.
+Property Kind As %String(MAXLEN = 16);
+
+/// The run the scene belongs to.
+Property Run As %Integer;
+
+/// The game day.
+Property Day As %Integer;
+
+/// The uid of the product's issue for the event; "" until phase 2 found it.
+Property IssueId As %String(MAXLEN = 64);
+
+/// <b>raising</b>, <b>raised</b> or <b>failed</b>.
+Property Status As %String(MAXLEN = 16);
+
+/// The plain words that say why a scene failed.
+Property Message As %String(MAXLEN = 500);
+
+/// The elapsed-time counter (<method>OcuRush.Engine.Advance.Now</method>) when phase 2 found the issue.
+Property RaisedAt As %Numeric(SCALE = 6);
+
+Index SceneIdIdx On SceneId [ Unique ];
+
+/// The ids of the scenes of day <var>day</var> of run <var>run</var>, in <b>SceneId</b> order, as a dynamic array.
+ClassMethod ForDay(run As %Integer, day As %Integer) As %DynamicArray
+{
+    Set tIds = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ? ORDER BY SceneId", run, day)
+    If tRS.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    }
+    While tRS.%Next() {
+        Do tIds.%Push(tRS.%GetData(1))
+    }
+    Return tIds
+}
+
+Storage Default
+{
+<Data name="SceneDefaultData">
+<Value name="1">
+<Value>%%CLASSNAME</Value>
+</Value>
+<Value name="2">
+<Value>SceneId</Value>
+</Value>
+<Value name="3">
+<Value>ContentId</Value>
+</Value>
+<Value name="4">
+<Value>Kind</Value>
+</Value>
+<Value name="5">
+<Value>Run</Value>
+</Value>
+<Value name="6">
+<Value>Day</Value>
+</Value>
+<Value name="7">
+<Value>IssueId</Value>
+</Value>
+<Value name="8">
+<Value>Status</Value>
+</Value>
+<Value name="9">
+<Value>Message</Value>
+</Value>
+<Value name="10">
+<Value>RaisedAt</Value>
+</Value>
+</Data>
+<DataLocation>^OcuRush.Store.SceneD</DataLocation>
+<DefaultData>SceneDefaultData</DefaultData>
+<IdLocation>^OcuRush.Store.SceneD</IdLocation>
+<IndexLocation>^OcuRush.Store.SceneI</IndexLocation>
+<StreamLocation>^OcuRush.Store.SceneS</StreamLocation>
+<Type>%Storage.Persistent</Type>
+}
+
+}

@@ -76,6 +76,23 @@ ClassMethod RaiseKpiIssues(kpiName As %String, Output result, context As %Dynami
     Return ..Rest("POST", ..#BIPATH _ "kpiissues", tBody, .result, context)
 }
 
+/// Starts the analysis of the issue <var>issueUid</var> with the business process <var>processName</var> through the
+/// documented REST call <b>POST /api/SC/scbi/v1/runissueanalysis/&lt;issueUid&gt;</b> with the body
+/// <b>{"processName": &lt;processName&gt;}</b>; <var>context</var> goes to <method>Rest</method> unchanged. The product answers 400
+/// when it is given no process and the issue's KPI names none, so this method refuses an empty <var>processName</var> and
+/// sends nothing. It also refuses an <var>issueUid</var> that is not letters, digits, dashes, underscores and dots. An answer
+/// that is not 2xx comes back as an error that names the call, the HTTP status and the product's text.
+ClassMethod StartAnalysis(issueUid As %String, processName As %String, context As %DynamicObject = "") As %Status
+{
+    If (issueUid '? 1.(1AN,1"-",1"_",1".")) || (issueUid = ".") || (issueUid [ "..") {
+        Return $$$ERROR($$$GeneralError, "An issue analysis starts for an issue uid of letters, digits, dashes, underscores and dots; it was given '" _ issueUid _ "'. Nothing was sent.")
+    }
+    If processName = "" {
+        Return $$$ERROR($$$GeneralError, "The analysis of the issue " _ issueUid _ " needs a business process name, so nothing was sent.")
+    }
+    Return ..Rest("POST", ..#BIPATH _ "runissueanalysis/" _ issueUid, {"processName": (processName)}, , context)
+}
+
 /// Exception (g), reset's deletion of the game's issues, analyses and options: deletes every issue analysis whose issue is
 /// a game issue (its <b>impactedObjectId</b> starts <parameter>GAMEPREFIX</parameter>) or no longer exists, and each option
 /// (<b>SC.Core.Data.Internal.ActionScenario</b>) the analysis lists, which deleting the analysis does not delete. An

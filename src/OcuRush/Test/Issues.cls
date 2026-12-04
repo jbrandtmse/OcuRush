@@ -98,7 +98,7 @@ ClassMethod IssuesOf(uid As %String) As %DynamicArray
 /// analysis through the documented call.
 Method Analyze(issueUid As %String)
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).Rest("POST", "/api/SC/scbi/v1/runissueanalysis/" _ issueUid, {"processName": (..#NOPROCESS)}, , {"run": (##class(OcuRush.Engine.Reset).Run())})
+    Set tSC = ##class(OcuRush.Product.Issues).StartAnalysis(issueUid, ..#NOPROCESS, {"run": (##class(OcuRush.Engine.Reset).Run())})
     Do $$$AssertStatusOK(tSC, "an analysis of the issue " _ issueUid _ " is made")
 }
 

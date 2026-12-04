@@ -1,8 +1,9 @@
 /// The gateway's world writes (AD-1 exception (e)): the two writes the day's world step makes to
-/// <b>SC_Data.ProductInventory</b>, each one typed method that declares its table and columns. They are the only SQL
-/// the step runs; its reads go through the documented data API (<method>OcuRush.Product.Dataset.ListRecords</method>).
-/// Each checks <b>SQLCODE</b> and the affected row count and returns an error status in plain words, and neither writes
-/// <b>recordCreatedTime</b> or <b>lastUpdatedTime</b>. Neither opens or ends a transaction: the caller's does.
+/// <b>SC_Data.ProductInventory</b> and the write of the day's event row to <b>SC_Data.RushEvent</b>, each one typed method
+/// that declares its table and columns. They are the only SQL the advance runs; its reads go through the documented data API
+/// (<method>OcuRush.Product.Dataset.ListRecords</method>). Each checks <b>SQLCODE</b> and the affected row count and returns an
+/// error status in plain words, and none writes <b>recordCreatedTime</b> or <b>lastUpdatedTime</b>. None opens or ends a
+/// transaction: the caller's does.
 Class OcuRush.Product.World Extends OcuRush.Product.Gateway
 {
 
@@ -11,6 +12,48 @@ Parameter LOTPREFIX = "OCR-";
 
 /// The unit of measure of a lot the step inserts.
 Parameter LOTUOM = "Each";
+
+/// The longest payload of an event row, the length of the custom object's <b>payload</b> attribute.
+Parameter PAYLOADMAX = 32000;
+
+/// Exception (e), the day's world writes: inserts one event row into the product's custom object <b>RushEvent</b>.
+/// <var>uid</var> must start <parameter>LOTPREFIX</parameter>, <var>run</var> is a whole number, <var>day</var> a whole number of
+/// at least 1, <var>gameDate</var> the game date, ISO <b>YYYY-MM-DD</b> and a date that exists, written as the logical date (the
+/// table's date column does not take ISO text), <var>kind</var> is not empty and <var>payload</var> is at most
+/// <parameter>PAYLOADMAX</parameter> characters. A <var>uid</var> that already exists fails the write, and so does any
+/// statement that does not insert exactly one row.
+/// Inserts SC_Data.RushEvent
+ClassMethod InsertEvent(uid As %String, run As %Integer, day As %Integer, gameDate As %String, kind As %String, payload As %String) As %Status
+{
+    If $Extract(uid, 1, $Length(..#LOTPREFIX)) '= ..#LOTPREFIX {
+        Return $$$ERROR($$$GeneralError, "An event the day's step inserts has a uid that starts " _ ..#LOTPREFIX _ "; '" _ uid _ "' does not, so nothing was inserted.")
+    }
+    If kind = "" {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " needs a kind, so nothing was inserted.")
+    }
+    If (run '? 1.N) || (day '? 1.N) || (+day < 1) {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " needs a whole run number and a whole day of at least 1; it was given '" _ run _ "' and '" _ day _ "', so nothing was inserted.")
+    }
+    If gameDate '? 4N1"-"2N1"-"2N {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " needs an ISO game date (YYYY-MM-DD); it was given '" _ gameDate _ "', so nothing was inserted.")
+    }
+    If $Length(payload) > ..#PAYLOADMAX {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " has a payload of " _ $Length(payload) _ " characters, more than " _ ..#PAYLOADMAX _ ", so nothing was inserted.")
+    }
+    Try {
+        Set tLogicalDate = $ZDateH(gameDate, 3)
+    } Catch ex {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " needs a game date that exists; '" _ gameDate _ "' is not one, so nothing was inserted.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO SC_Data.RushEvent (uid, run, day, gameDate, kind, payload) VALUES (?, ?, ?, ?, ?, ?)", uid, run, day, tLogicalDate, kind, payload)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " was not inserted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If tRS.%ROWCOUNT '= 1 {
+        Return $$$ERROR($$$GeneralError, "The event " _ uid _ " was not inserted: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    }
+    Return $$$OK
+}
 
 /// Exception (e), the day's world writes: inserts one lot into the product's stock. <var>uid</var> must start
 /// <parameter>LOTPREFIX</parameter>, <var>quantity</var> is a whole number above 0, and <var>expirationDate</var> and

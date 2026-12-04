@@ -4,7 +4,7 @@
 /// 21 days of the game date changes; the same days give the same writes in two games; a reset after three days restores the
 /// starting fingerprint within a second; the plan is made before the world lock and applied under it; a lot that changed since
 /// the plan, a plan of another run and a write that fails part-way each fail the step and leave the lots as they were; the in-transit
-/// shipments are read in one page; and from the class dictionary, the step's SQL is its two world writes and nothing it runs under
+/// shipments are read in one page; and from the class dictionary, the gateway's world writes are the two lot writes of the step and the event write of the advance, and nothing the step runs under
 /// the lock calls the product. Each test starts from a reset game, takes the world lock only inside one helper call that
 /// releases it on every path, and leaves a game at day 0. It writes lots and resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.World Extends OcuRush.Test.GameCase
@@ -437,8 +437,9 @@ Method TestAFailedWriteLeavesNothing()
 }
 
 /// Applying the plan of day 1 a second time fails on the lots it already inserted (the uid index) and leaves the lots as the first
-/// apply left them; the two world writes refuse a uid the game does not own, a quantity below 1 or not whole, a date that is not an
-/// ISO date and a lot that does not exist, and write nothing.
+/// apply left them; the two lot writes refuse a uid the game does not own, a quantity below 1 or not whole, a date that is not an
+/// ISO date and a lot that does not exist, and the event write refuses a uid the game does not own, no kind, a day below 1, a date that
+/// is not an ISO date or does not exist and a payload of more than 32,000 characters; none of them writes anything.
 Method TestTheWorldWritesRefuseWhatTheyShouldNot()
 {
     Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
@@ -459,7 +460,15 @@ Method TestTheWorldWritesRefuseWhatTheyShouldNot()
     Set tSC = $ClassMethod(tGateway, "SetLotQuantity", "OCR-9-D9-lot-2", 5, 4)
     Do $$$AssertStatusNotOK(tSC, "a lot that does not exist is refused")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "OCR-9-D9-lot-2", "the error names the lot: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "KIT-1", 1, 1, "2026-12-14", "expiry", "{}"), "an event uid the game does not own is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-12-14", "", "{}"), "an event with no kind is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 0, "2026-12-14", "expiry", "{}"), "an event of day 0 is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "12/14/2026", "expiry", "{}"), "an event date that is not an ISO date is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-13-45", "expiry", "{}"), "an event date of ISO shape that does not exist is refused with a status")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-12-14", "expiry", $Justify("", 32001)), "a payload of more than 32,000 characters is refused")
     Do $$$AssertEquals(..Stock().%ToJSON(), tAfter, "the refused writes changed no lot")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushevents", .tEvents), "the event rows are read")
+    Do $$$AssertEquals(tEvents.%Size(), 0, "the refused event writes inserted no row")
 }
 
 /// Inside the caller's transaction, a plan that fails part-way returns its error and leaves the caller's transaction level where
@@ -528,16 +537,16 @@ Method TestTheShipmentsInTransitAreReadInOnePage()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
 }
 
-/// From the class dictionary: the gateway's world class has exactly the two world writes, each naming the exception letter (e) with its
+/// From the class dictionary: the gateway's world class has exactly the three world writes, each naming the exception letter (e) with its
 /// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
 /// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
 Method TestNoProductReadRunsUnderTheLock()
 {
     Set tClass = "OcuRush.Product.World"
-    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertLot,SetLotQuantity", "the world class has exactly the two world writes")
-    Set tDeclared = $ListBuild("InsertLot", "Inserts SC_Data.ProductInventory", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertEvent,InsertLot,SetLotQuantity", "the world class has exactly the three world writes")
+    Set tDeclared = $ListBuild("InsertEvent", "Inserts SC_Data.RushEvent", "InsertLot", "Inserts SC_Data.ProductInventory", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
     Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
-    For i = 1:2:3 {
+    For i = 1:2:5 {
         Set tName = $List(tDeclared, i)
         Set tText = ##class(OcuRush.Test.Boundary).Text(##class(%Dictionary.MethodDefinition).%OpenId(tClass _ "||" _ tName).Description)
         Do $$$AssertEquals(##class(OcuRush.Test.Boundary).Letters(tText), "e", tName _ " names the exception letter (e) and no other")

@@ -407,19 +407,21 @@ Method TestWithNoActiveSeasonAResetIsRefused()
 }
 
 /// No product call, cube build or reset step runs between taking the world lock and releasing it (Conventions,
-/// Concurrency): in every class of the engine and the product, the code between a lock on the world (<b>Lock</b> or
-/// <b>L</b>, in any case) and its release, together with the code of the methods of the same class that it calls
-/// (<method>WithCallees</method>), names no <b>OcuRush.Product</b> class, no <class>OcuRush.Engine.Snapshot</class> call
-/// (its take and fingerprint read through the data API) and none of the REST and cube steps of
-/// <class>OcuRush.Engine.Reset</class>.
+/// Concurrency): the lock is taken and released only through <class>OcuRush.Engine.WorldLock</class>, so no class but that one
+/// names the lock itself, and in every class of the engine and the product, the code between <b>Take</b> and <b>Release</b> of the
+/// accessor, together with the code of the methods of the same class that it calls (<method>WithCallees</method>), names no
+/// <b>OcuRush.Product</b> class, no <class>OcuRush.Engine.Snapshot</class> call (its take and fingerprint read through the data
+/// API) and none of the REST and cube steps of <class>OcuRush.Engine.Reset</class>.
 Method TestNoCallToTheProductRunsUnderTheWorldLock()
 {
-    Set tOpen = "(?i)\bl(?:ock)?\s+\+\s*\(?\s*\^OcuRush\.Lock\(""world""\)"
-    Set tClose = "(?i)\bl(?:ock)?\s+-\s*\(?\s*\^OcuRush\.Lock\(""world""\)"
+    Set tRawLock = "(?i)\bl(?:ock)?\s+[-+]\s*\(?\s*\^OcuRush\.Lock\(""world""\)"
+    Set tOpen = "(?i)##class\(\s*OcuRush\.Engine\.WorldLock\s*\)\.Take\("
+    Set tClose = "(?i)##class\(\s*OcuRush\.Engine\.WorldLock\s*\)\.Release\("
     Set tRegions = 0
     Set tNames = ##class(OcuRush.Test.Boundary).ClassNames().%GetIterator()
     While tNames.%GetNext(, .tClass) {
         If $Extract(tClass, 1, 13) = "OcuRush.Test." Continue
+        If tClass = "OcuRush.Engine.WorldLock" Continue
         Set tMembers = ##class(OcuRush.Test.Clock).Code(tClass)
         Kill tByName
         Set tIter = tMembers.%GetIterator()
@@ -429,6 +431,7 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
         Set tIter = tMembers.%GetIterator()
         While tIter.%GetNext(, .tMember) {
             Set tCode = tMember.code, tFrom = 1
+            Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tRawLock, tCode).Locate(), tMember.member _ " takes the world lock only through OcuRush.Engine.WorldLock")
             Set tOpener = ##class(%Regex.Matcher).%New(tOpen, tCode), tCloser = ##class(%Regex.Matcher).%New(tClose, tCode)
             While tOpener.Locate(tFrom) {
                 Set tFound = tCloser.Locate(tOpener.End)
@@ -442,7 +445,7 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
             }
         }
     }
-    Do $$$AssertTrue(tRegions >= 2, "the scan found the two locked steps of the reset: " _ tRegions)
+    Do $$$AssertTrue(tRegions >= 5, "the scan found the locked steps of the reset (Mark, Finish) and of the advance (Commit, MarkOpen, MarkFailed): " _ tRegions)
 }
 
 /// <var>code</var> followed by the code of each method of the same class that it calls as <b>..Name(</b>, and of the
