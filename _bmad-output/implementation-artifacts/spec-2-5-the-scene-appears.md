@@ -4,27 +4,14 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: '5b0bb2e56b7e498c0a36112ed9f48106994d1161'
+baseline_commit: '5b0bb2e56b7e498c0a36112ed9f48106994d1161'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      Phase 2 (Raise) reads one issue with GetRecord, which answers HTTP 500 while the issue's analysis runs a custom process, so a rerun of phase 2 after the analysis started fails until the product's minute task stamps the analysis.
-    evidence: |-
-      platform-facts.md "The scene process" records the 500; Raise (Engine/Advance.cls) calls GetRecord before checking latestAnalysis, and the issue list carries no latestAnalysis. Reachable only when MarkOpen failed after StartAnalysis.
-    location: >-
-      src/OcuRush/Engine/Advance.cls (Raise)
-    severity: medium
-  - summary: >-
-      No test holds a message in an OcuRush queue under the engine role, so the queue purge of ClearSceneWork and each of the two ClearWork passes in Reset.Execute has no pinning test of its own.
-    evidence: |-
-      The contract records that no request can hold a message in a queue on demand; every reset test finds the queue empty, so removing the AbortQueue loop or either ClearWork call alone leaves the suite green. A test would disable the scene item (DriftSceneItem) and send it a request.
-    location: >-
-      src/OcuRush/Product/Analysis.cls (ClearSceneWork), src/OcuRush/Engine/Reset.cls (Execute)
-    severity: medium
+deferred: []
 ---
 
 <intent-contract>
@@ -235,6 +222,8 @@ Measured on `ocr-2-5-measure` with a scratch process built like the one above (D
   - Shared surfaces updated: `ci/install-test.sh` (the `Production:` line now also says `added OcuRush Scene`), `Test.Advance` (`AdvancedDayOne` takes the advancing class; the three failure tests and the 10 s test advance through `Test.AdvanceNoSceneDouble`), `Test.GameCase.FingerprintDifferences` (`tasks`, `processes`).
   - `ProductionItems` also has `ForActiveSeason()` (`List` with the active season's `maxScenesPerDay`), which `StepProduction` and the production tests use.
   - `EnsureProductionItems` reports `running production updated` only when `ProductionNeedsUpdate` says the running production was behind the saved one, so a saved-only correction (`TestDriftedSettingIsCorrected`) still reports one change.
+
+- 2026-12-04 (lead): accepted the implement-stage deviation as intent-preserving (Rule 5 tier 1): the service user's `GET issues/<uid>` answers 500 while a custom analysis runs, so the scene process and `Settle` read issues through the issues list, and `Settle` stamps once per call whenever a scene is `raised`. The observable outcomes of the ACs are unchanged.
 
 ## Review Triage Log
 

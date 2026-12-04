@@ -186,3 +186,6 @@
 2026-12-04T13:59:09Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run
 2026-12-04T13:59:09Z	Story 2.5	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-2,AD-3,AD-6,AD-7,AD-8,AD-16,AD-1,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-44,DW-73 addressed=2 declined=0 split=2.5b mutates_shared_runtime=true env=throwaway_ocr-2-5-* model=claude-opus-5-5
 2026-12-04T13:59:10Z	Story 2.5	stage_spawned	stage=implement spawn_at=2026-12-04T13:59:10Z model=sonnet effort=high agent_name=2-5-the-scene-appears-implement-1 cycle_iteration=1 story_base=00d57b6
+2026-12-04T15:13:01Z	Story 2.5	dev_complete	spawn_at=2026-12-04T13:59:10Z model=sonnet effort=high build_sha=eb4d5dc baseline_revision=5b0bb2e story_base=00d57b6 review_loop_iteration=0 followup_review_recommended=true deferred=2 harvested=DW-78,DW-79 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1 note=deviation_issues_list_reads_accepted_tier1
+2026-12-04T15:13:01Z	Story 2.5	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_lock_scan_in_unit_gate mutations=none model=claude-opus-5-5
+2026-12-04T15:13:01Z	Story 2.5	stage_spawned	stage=qa spawn_at=2026-12-04T15:13:01Z model=sonnet effort=high agent_name=2-5-the-scene-appears-qa-1 cycle_iteration=1

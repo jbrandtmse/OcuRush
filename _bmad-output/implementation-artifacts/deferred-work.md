@@ -465,3 +465,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: unit() always sets OCR_UNIT_STACK; the 2.4d review's check clears it only for a refusal before the start. The up and down path is run by every real gate.sh unit run, which would fail or leave a project behind.
 - 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a gate.sh unit run leaves an ocr-<key>-unit project behind or fails before starting one
+
+### DW-78: Advance.Raise reads one issue with Dataset.GetRecord, which answers 500 as the service user while a custom analysis runs, so a phase-2 rerun after the analysis started fails
+- source: spec-2-5-the-scene-appears.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: measured in 2.5 implement: GET issues/<uid> 500 during a custom analysis; Settle and the scene process already read through the issues list
+- 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=patch Raise to read through the issues list, as Settle does
+
+### DW-79: No test holds a message in an OcuRush production queue, so reset's queue purge and the two ClearWork passes have no pin of their own
+- source: spec-2-5-the-scene-appears.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.5 implement
+- 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=QA closes with a held-queue test
