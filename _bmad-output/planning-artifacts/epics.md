@@ -493,6 +493,8 @@ So that the page and the play-through drive the real engine.
 
 ### Story 2.5: The scene appears
 
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.5 into 2.5 and 2.5b; every AC kept]
+
 As a player,
 I want the day's issue to arrive as a scene with its situation, stakes and options,
 So that I can decide.
@@ -503,16 +505,28 @@ So that I can decide.
 **When** `OcuRush Scene` runs its analysis
 **Then** it looks the scene up by the issue's record uid (the story adds `OcuRush Scene`, pool at least 3, to the installer's item list), composes it from the content scene with every slot filled through the gateway, writes situation, stakes, recommendation and two or three options into the issue's analysis and action scenarios, and waits on a task to `OcuRush Workflow`
 **And** it never chooses content and never opens the issue object before reporting an action status
+**And** advance to every scene ready takes at most 2 s on a warm instance
+
+- DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
+- Reset purges the queue of every OcuRush production item that exists, aborts waiting scene processes and deletes their workflow tasks, and the fingerprint counts zero tasks and processes (moved from 2.3; U-18)
+- A reset after a scene leaves none of its options (moved from 2.4; U-19)
+- DW-73: reset deletes the game's analyses (any status, above all `created`) before or together with their issues, never leaving an analysis whose issue is gone; a test resets right after an advance with an analysis still `created` and then shows a later analysis completes (product tracker issue 13) (ledger; routed by lead 2026-12-04)
+
+### Story 2.5b: The state shows the scene
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.5 into 2.5 and 2.5b; every AC kept]
+
+As a player,
+I want to read the game and today's scenes from one route,
+So that the page and the play-through see what the product holds.
+
+**Acceptance Criteria:**
 
 **Given** the scene is ready
 **When** `GET /ocurush/api/state` is read
 **Then** the reply matches `tests/contract/state-shape.json`: the game (season, day, date, phase) and the scene (id, kind, art, mood, text, options, decision, `real` block with the issue, the raising KPI, every figure with its source, and the calls made)
 **And** `docs/api.md` describes the routes and the state shape
-**And** advance to every scene ready takes at most 2 s on a warm instance
-- DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
-- Reset purges the queue of every OcuRush production item that exists, aborts waiting scene processes and deletes their workflow tasks, and the fingerprint counts zero tasks and processes (moved from 2.3; unattended ruling U-18)
-- A reset after a scene leaves none of its options (moved from 2.4; unattended ruling U-19)
-- DW-73: reset deletes the game's analyses (any status, above all `created`) before or together with their issues, never leaving an analysis whose issue is gone; a test resets right after an advance with an analysis still `created` and then shows a later analysis completes (product tracker issue 13) (ledger; routed by lead 2026-12-04)
+**And** advance to every scene ready, read through `GET /state`, takes at most 2 s on a warm instance
 
 ### Story 2.6: A choice is carried out at once and confirmed behind it
 

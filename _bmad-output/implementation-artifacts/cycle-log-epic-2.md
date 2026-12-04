@@ -179,3 +179,9 @@
 2026-12-04T13:37:44Z	Story 2.4d	story_cycle	plan_to_commit_min=145 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-04T13:39:33Z	Epic 2	epic_context_compiled	sha=7bcc88a reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-04T13:39:33Z	Story 2.5	stage_spawned	stage=plan spawn_at=2026-12-04T13:39:33Z model=opus effort=high agent_name=2-5-the-scene-appears-plan-1 cycle_iteration=1
+2026-12-04T13:59:09Z	Story 2.5	story_created	spawn_at=2026-12-04T13:39:33Z model=opus path=_bmad-output/implementation-artifacts/spec-2-5-the-scene-appears.md build_status=ready-for-dev epic_context=reused
+2026-12-04T13:59:09Z	Story 2.5	ruling	question=split_2.5 choice=2.5,2.5b_siblings_next_in_epic rejected=one_story why=two_independent_goals;product_default_4 category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T13:59:09Z	Story 2.5	ruling	question=engine_role_additions_Scene.View_figure_formats choice=accept_as_planned rejected=none why=measured_needed_per-call category=veto reversal=grant_list_property inbox=U-23 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T13:59:09Z	Epic 2	spine_updated	ad=conv_player_request_privileges,conv_product_defects reason=story_2.5 by=lead story=2-5-the-scene-appears lint=ok
+2026-12-04T13:59:09Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run
+2026-12-04T13:59:09Z	Story 2.5	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-2,AD-3,AD-6,AD-7,AD-8,AD-16,AD-1,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-44,DW-73 addressed=2 declined=0 split=2.5b mutates_shared_runtime=true env=throwaway_ocr-2-5-* model=claude-opus-5-5
