@@ -228,3 +228,6 @@
 2026-12-04T18:50:18Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run
 2026-12-04T18:50:18Z	Story 2.6	plan_clarification_requested	condition=spec_gate_replan round=1 reason=AD-1_comply_polling_adapter spec=_bmad-output/implementation-artifacts/spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md
 2026-12-04T18:50:18Z	Story 2.6	stage_spawned	stage=plan spawn_at=2026-12-04T18:50:18Z model=opus effort=high agent_name=2-6-a-choice-is-accepted-plan-2 cycle_iteration=2
+2026-12-04T19:06:24Z	Story 2.6	story_created	spawn_at=2026-12-04T18:50:18Z model=opus path=_bmad-output/implementation-artifacts/spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md build_status=ready-for-dev epic_context=reused cycle_iteration=2
+2026-12-04T19:06:24Z	Story 2.6	ruling	question=choice_route_send_wording choice=recorded_at_once_sent_within_a_fraction_of_a_second category=veto reversal=one_sentence inbox=U-27 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T19:06:24Z	Story 2.6	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-6-* model=claude-opus-5-5
