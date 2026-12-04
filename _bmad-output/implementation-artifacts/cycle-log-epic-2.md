@@ -248,3 +248,5 @@
 2026-12-04T21:54:53Z	Story 2.6	ledger_adjudicated	owned=1 resolved=1 reowned=0 terminal=0 model=claude-opus-5-5
 2026-12-04T22:06:49Z	Story 2.6	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_curl:game_200;advance_200;state_ready_on_poll_2;POST_choice_202_pending/awaiting_option_A;same_option_again_202;issue_read_from_cache_workflow(applied=2.6b,confirmation=2.6c);gate_install_pass_46s model=claude-opus-5-5
 2026-12-04T22:06:49Z	Story 2.6	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_318_of_318;reverse_Production,ChoiceHosts,Choice,Boundary
+2026-12-04T22:06:52Z	Story 2.6	committed	sha=30bc306 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.6_split;spine:conv_product_defects
+2026-12-04T22:06:52Z	Story 2.6	story_cycle	plan_to_commit_min=227 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=2 note=includes_hold_~1.5h models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
