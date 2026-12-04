@@ -1,0 +1,545 @@
+/// Pins the day's world step (<class>OcuRush.Engine.World</class>, DW-1 and DW-9) on an installed instance whose active season
+/// is <b>fixture-3day</b> and whose starting snapshot matches it: the first day lands every truck due by Monday, December 14,
+/// and the next two land only their own date; the day's need is packed from the oldest good lots, and no lot that expires within
+/// 21 days of the game date changes; the same days give the same writes in two games; a reset after three days restores the
+/// starting fingerprint within a second; the plan is made before the world lock and applied under it; a lot that changed since
+/// the plan, a plan of another run and a write that fails part-way each fail the step and leave the lots as they were; the in-transit
+/// shipments are read in one page; and from the class dictionary, the step's SQL is its two world writes and nothing it runs under
+/// the lock calls the product. Each test starts from a reset game, takes the world lock only inside one helper call that
+/// releases it on every path, and leaves a game at day 0. It writes lots and resets, so it runs only on a throwaway stack.
+Class OcuRush.Test.World Extends OcuRush.Test.GameCase
+{
+
+/// The class under test.
+Parameter STEP = "OcuRush.Engine.World";
+
+/// Releases any world lock this process still holds, then the base class resets the game.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    For i = 1:1:10 {
+        If $Get(^$LOCK("^OcuRush.Lock(""world"")", "OWNER")) '= $Job Quit
+        Lock -^OcuRush.Lock("world")
+    }
+    Return ##super(testname)
+}
+
+/// Applies <var>plan</var> through the class <var>class</var> while this process holds the world lock, and releases the lock
+/// on every path. Returns the status of <b>Apply</b>.
+Method ApplyUnderLock(plan As %DynamicObject, class As %String = {..#STEP}) As %Status
+{
+    Lock +^OcuRush.Lock("world"):10
+    If '$Test Return $$$ERROR($$$GeneralError, "The test could not take the world lock.")
+    Set tSC = $$$OK
+    Try {
+        Set tSC = $ClassMethod(class, "Apply", plan)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Lock -^OcuRush.Lock("world")
+    Return tSC
+}
+
+/// Plans <var>day</var> while this process holds the world lock, and releases the lock on every path. Returns the status of
+/// <b>Plan</b>.
+Method PlanUnderLock(day As %Integer, Output plan As %DynamicObject) As %Status
+{
+    Lock +^OcuRush.Lock("world"):10
+    If '$Test Return $$$ERROR($$$GeneralError, "The test could not take the world lock.")
+    Set tSC = $$$OK
+    Try {
+        Set tSC = $ClassMethod(..#STEP, "Plan", day, .plan)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Lock -^OcuRush.Lock("world")
+    Return tSC
+}
+
+/// Plans <var>day</var> with no lock held, then applies the plan under the lock. Returns the first error status, else OK.
+Method Step(day As %Integer, Output plan As %DynamicObject) As %Status
+{
+    Set tSC = $ClassMethod(..#STEP, "Plan", day, .plan)
+    If $$$ISERR(tSC) Return tSC
+    Return ..ApplyUnderLock(plan)
+}
+
+/// The product's lots as the data API lists them now, as a dynamic array.
+ClassMethod Stock() As %DynamicArray
+{
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(..#LOTAPI, .tRows))
+    Return tRows
+}
+
+/// The sum of <var>column</var> over <var>rows</var> (a dynamic array of objects).
+ClassMethod Sum(rows As %DynamicArray, column As %String) As %Integer
+{
+    Set tSum = 0
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tSum = tSum + tRow.%Get(column)
+    }
+    Return tSum
+}
+
+/// The lots of <var>rows</var> as a dynamic object from each uid to its record.
+ClassMethod ByUid(rows As %DynamicArray) As %DynamicObject
+{
+    Set tByUid = {}
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Do tByUid.%Set(tRow.uid, tRow)
+    }
+    Return tByUid
+}
+
+/// The rows of <var>rows</var> whose uid starts <var>prefix</var>, as a dynamic array.
+ClassMethod WithPrefix(rows As %DynamicArray, prefix As %String) As %DynamicArray
+{
+    Set tFound = []
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If $Extract(tRow.uid, 1, $Length(prefix)) = prefix Do tFound.%Push(tRow)
+    }
+    Return tFound
+}
+
+/// The date (first ten characters) of <var>text</var>.
+ClassMethod DateOf(text As %String) As %String
+{
+    Return $Extract(text, 1, 10)
+}
+
+/// The sum of <var>column</var> over the <b>packing</b> entries of <var>plan</var>.
+ClassMethod PackingSum(plan As %DynamicObject, column As %String) As %Integer
+{
+    Return ..Sum(plan.packing, column)
+}
+
+/// Steps days 1 to 3 and asserts that each one worked. Returns the plans, as a dynamic array.
+Method ThreeDays() As %DynamicArray
+{
+    Set tPlans = []
+    For tDay = 1:1:3 {
+        Do $$$AssertStatusOK(..Step(tDay, .tPlan), "day " _ tDay _ " is planned and applied")
+        If $IsObject(tPlan) Do tPlans.%Push(tPlan)
+    }
+    Return tPlans
+}
+
+/// The lots of the product as text, one line per lot sorted by uid, with <b>OCR-&lt;run&gt;-</b> taken out of every uid.
+ClassMethod LotText(run As %Integer) As %String
+{
+    Kill tLines
+    Set tIter = ..Stock().%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tUid = $Replace(tLot.uid, "OCR-" _ run _ "-", "OCR-")
+        Set tLines(tUid) = tUid _ "|" _ tLot.productId _ "|" _ tLot.siteLocationId _ "|" _ tLot.quantity _ "|" _ tLot.expirationDate _ "|" _ tLot.storageDate
+    }
+    Set tText = "", tUid = ""
+    For {
+        Set tUid = $Order(tLines(tUid), 1, tLine)
+        Quit:tUid=""
+        Set tText = tText _ tLine _ $Char(10)
+    }
+    Return tText
+}
+
+/// The plan <var>plan</var> as text without its run, with <b>OCR-&lt;run&gt;-</b> taken out of every uid.
+ClassMethod PlanText(plan As %DynamicObject) As %String
+{
+    Set tCopy = {}.%FromJSON(plan.%ToJSON())
+    Set tRun = tCopy.run
+    Do tCopy.%Remove("run")
+    Return $Replace(tCopy.%ToJSON(), "OCR-" _ tRun _ "-", "OCR-")
+}
+
+/// Day 1 lands every truck whose date is on or before Monday, December 14 (the weekend and the trucks overdue at day 0), as
+/// one lot per part with the part's shelf life: 16 lots with 38,804 units, of which 27,517 were due before December 12, 4,659
+/// on December 12, 4,125 on December 13 and 2,503 on December 14. Days 2 and 3 land only their own date's trucks.
+Method TestDayOneLandsEveryTruckDueByMonday()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipments, 1000, , {"status": "Shipped"}), "the shipments in transit are read")
+    For tWindow = $ListBuild("", "2026-12-11", 27517), $ListBuild("2026-12-11", "2026-12-12", 4659), $ListBuild("2026-12-12", "2026-12-13", 4125), $ListBuild("2026-12-13", "2026-12-14", 2503) {
+        Set tLanded = ##class(OcuRush.Engine.World).Landings(tShipments, $List(tWindow, 1), $List(tWindow, 2))
+        Set tUnits = 0
+        Set tIter = tLanded.%GetIterator()
+        While tIter.%GetNext(.tKey, .tLand) {
+            Set tUnits = tUnits + tLand.quantity
+        }
+        Do $$$AssertEquals(tUnits, $List(tWindow, 3), "the trucks due after '" _ $List(tWindow, 1) _ "' through " _ $List(tWindow, 2) _ " hold " _ $List(tWindow, 3) _ " units")
+    }
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Do $$$AssertEquals(tPlan.covers.%ToJSON(), "[""2026-12-12"",""2026-12-13"",""2026-12-14""]", "day 1 covers Saturday, Sunday and Monday")
+    Do $$$AssertEquals(tPlan.run _ "|" _ tPlan.day _ "|" _ tPlan.date, tRun _ "|1|2026-12-14", "the plan names its run, day and date")
+    Do $$$AssertEquals(tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity"), "16|38804", "the plan lands 16 lots with 38,804 units")
+    Set tLife = ##class(OcuRush.Engine.World).ShelfLife(..Stock(), "2026-12-11")
+    Do ..MarkCallLog()
+    Do $$$AssertStatusOK(..ApplyUnderLock(tPlan), "day 1 is applied")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "applying sent nothing to the product")
+    Set tRows = ..Stock()
+    Set tNew = ..WithPrefix(tRows, "OCR-" _ tRun _ "-D1-lot-")
+    Kill tPacked
+    Set tTaken = 0
+    Set tIter = tPlan.packing.%GetIterator()
+    While tIter.%GetNext(, .tPack) {
+        Set tTakes = tPack.takes.%GetIterator()
+        While tTakes.%GetNext(, .tTake) {
+            Set tPacked(tTake.uid) = tTake.before - tTake.after
+            If $Extract(tTake.uid, 1, 4) = "OCR-" Set tTaken = tTaken + tTake.before - tTake.after
+        }
+    }
+    Do $$$AssertEquals(tNew.%Size() _ "|" _ (..Sum(tNew, "quantity") + tTaken), "16|38804", "the data API lists the 16 new lots, which hold 38,804 units before packing")
+    Set tByUid = ..ByUid(tRows)
+    Set tIter = tPlan.landed.%GetIterator()
+    Set tN = 0
+    While tIter.%GetNext(, .tLot) {
+        Set tN = tN + 1
+        Set tRow = tByUid.%Get(tLot.uid)
+        Do $$$AssertEquals(tLot.uid, "OCR-" _ tRun _ "-D1-lot-" _ tN, "the lots are numbered in part order")
+        Do $$$AssertTrue($IsObject(tRow), tLot.uid _ " is in the product")
+        If '$IsObject(tRow) Continue
+        Do $$$AssertEquals(tRow.productId _ "|" _ tRow.siteLocationId _ "|" _ tRow.quantity _ "|" _ ..DateOf(tRow.expirationDate) _ "|" _ ..DateOf(tRow.storageDate), tLot.productId _ "|" _ tLot.siteLocationId _ "|" _ (tLot.quantity - $Get(tPacked(tLot.uid), 0)) _ "|" _ tLot.expirationDate _ "|2026-12-14", tLot.uid _ " is stored on the game date and holds what the plan says, less what packing took")
+        If tLot.productId = "PART003" Do $$$AssertEquals(tLot.expirationDate, "2027-01-22", "PART003 keeps 39 days")
+        If tLot.productId = "PART008" Do $$$AssertEquals(tLot.expirationDate, "2027-02-01", "PART008 keeps 49 days")
+    }
+    Do $$$AssertEquals(..Sum(tRows, "quantity"), 157714, "the lots hold 157,714 units after day 1")
+    Do $$$AssertStatusOK(..Step(2, .tPlan), "day 2 is planned and applied")
+    Do $$$AssertEquals(tPlan.covers.%ToJSON(), "[""2026-12-15""]", "day 2 covers only its own date")
+    Do $$$AssertEquals(tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity") _ "|" _ ..PackingSum(tPlan, "need"), "10|3880|1391", "day 2 lands 10 lots with 3,880 units and packs 1,391")
+    Do $$$AssertEquals(..Sum(..Stock(), "quantity"), 160203, "the lots hold 160,203 units after day 2")
+    Do ..AssertShelfLives(tPlan, tLife)
+    Do $$$AssertStatusOK(..Step(3, .tPlan), "day 3 is planned and applied")
+    Do $$$AssertEquals(tPlan.covers.%ToJSON(), "[""2026-12-16""]", "day 3 covers only its own date")
+    Do $$$AssertEquals(tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity") _ "|" _ ..PackingSum(tPlan, "need"), "8|2770|1093", "day 3 lands 8 lots with 2,770 units and packs 1,093")
+    Do $$$AssertEquals(..Sum(..Stock(), "quantity"), 161880, "the lots hold 161,880 units after day 3")
+    Do ..AssertShelfLives(tPlan, tLife)
+}
+
+/// Asserts that every lot <var>plan</var> lands expires after its part's kit shelf life from <var>life</var> (a dynamic object
+/// from each part to its days), counted from the plan's game date.
+Method AssertShelfLives(plan As %DynamicObject, life As %DynamicObject)
+{
+    Set tIter = plan.landed.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Do $$$AssertEquals(tLot.expirationDate, $ZDate($ZDateH(plan.date, 3) + life.%Get(tLot.productId), 3), tLot.uid _ " expires after the kit shelf life of " _ tLot.productId _ " from " _ plan.date)
+    }
+}
+
+/// Day 1 packs a need of 3,873 in full from the oldest good lots: PART003 takes 519 from its lot that expires 2027-01-11 and
+/// leaves its lots that expire from December 14 to January 4 alone, and PART008 empties its five good kit lots (380 units) and
+/// takes 666 of the day's lot. On each of the three days no lot that expires within 21 days of the game date changes, and each lot
+/// the plan takes from holds the plan's quantity afterwards.
+Method TestPackingTakesTheOldestGoodStockFirst()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    For tDay = 1:1:3 {
+        Set tBefore = ..ByUid(..Stock())
+        Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", tDay, .tPlan), "day " _ tDay _ " is planned")
+        Do $$$AssertStatusOK(..ApplyUnderLock(tPlan), "day " _ tDay _ " is applied")
+        Set tAfter = ..ByUid(..Stock())
+        Set tLimit = $ZDate($ZDateH(tPlan.date, 3) + 21, 3)
+        Set tTaken = {}
+        Set tIter = tPlan.packing.%GetIterator()
+        While tIter.%GetNext(, .tPack) {
+            Do $$$AssertEquals(tPack.packed + tPack.shortfall, tPack.need, tPack.productId _ " packs its need or reports the rest as shortfall")
+            Set tLast = "", tUnits = 0
+            Set tTakes = tPack.takes.%GetIterator()
+            While tTakes.%GetNext(, .tTake) {
+                Do tTaken.%Set(tTake.uid, 1)
+                Set tRow = tAfter.%Get(tTake.uid)
+                Do $$$AssertEquals(tRow.quantity, tTake.after, tTake.uid _ " holds the planned quantity afterwards")
+                Set tExpires = $Select($IsObject(tBefore.%Get(tTake.uid)): tBefore.%Get(tTake.uid).expirationDate, 1: tRow.expirationDate)
+                Do $$$AssertTrue(tExpires ] tLast || (tExpires = tLast), tTake.uid _ " is taken in expiry order")
+                Do $$$AssertTrue(..DateOf(tExpires) ] tLimit, tTake.uid _ " is good stock: it expires after " _ tLimit)
+                Set tLast = tExpires, tUnits = tUnits + tTake.before - tTake.after
+            }
+            Do $$$AssertEquals(tUnits, tPack.packed, tPack.productId _ " lowers its lots by the units it packs")
+        }
+        Set tIter = tBefore.%GetIterator()
+        While tIter.%GetNext(.tUid, .tRow) {
+            If '(..DateOf(tRow.expirationDate) ] tLimit) {
+                Do $$$AssertEquals(tAfter.%Get(tUid).quantity, tRow.quantity, tUid _ " expires on or before " _ tLimit _ " and is not changed")
+            }
+            If 'tTaken.%IsDefined(tUid) {
+                Do $$$AssertEquals(tAfter.%Get(tUid).quantity, tRow.quantity, tUid _ " is not taken from and is not changed")
+            }
+        }
+        If tDay '= 1 Continue
+        Do $$$AssertEquals(..PackingSum(tPlan, "need") _ "|" _ ..PackingSum(tPlan, "packed") _ "|" _ ..PackingSum(tPlan, "shortfall"), "3873|3873|0", "day 1 needs 3,873 units and packs them all")
+        Set tIter = tPlan.packing.%GetIterator()
+        While tIter.%GetNext(, .tPack) {
+            If tPack.productId = "PART003" {
+                Do $$$AssertEquals(tPack.need _ "|" _ tPack.takes.%Size(), "519|1", "PART003 needs 519 and takes from one lot")
+                Set tTake = tPack.takes.%Get(0)
+                Do $$$AssertEquals(tTake.before - tTake.after, 519, "the lot gives 519")
+                Do $$$AssertEquals(..DateOf(tBefore.%Get(tTake.uid).expirationDate), "2027-01-11", "the lot expires 2027-01-11")
+            }
+            If tPack.productId = "PART008" {
+                Do $$$AssertEquals(tPack.need _ "|" _ tPack.takes.%Size(), "1046|6", "PART008 needs 1,046 and takes from six lots")
+                Set tEmptied = 0
+                For i = 0:1:4 {
+                    Set tTake = tPack.takes.%Get(i)
+                    Do $$$AssertEquals(tTake.after, 0, "the good kit lot " _ tTake.uid _ " is emptied")
+                    Set tEmptied = tEmptied + tTake.before
+                }
+                Do $$$AssertEquals(tEmptied, 380, "the five good kit lots hold 380 units")
+                Set tTake = tPack.takes.%Get(5)
+                Do $$$AssertEquals(tTake.uid _ "|" _ tTake.before _ "|" _ tTake.after, "OCR-" _ tRun _ "-D1-lot-8|1528|862", "666 units come from the day's lot")
+            }
+        }
+    }
+}
+
+/// Days 1 to 3 in one game and again after a new game write the same lots and make the same plans, once the run is taken out of the
+/// uids and the plans.
+Method TestTheSameDaysGiveTheSameWrites()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tPlans = ..ThreeDays()
+    Set tFirst = ..LotText(tRun)
+    Set tFirstPlans = ""
+    Set tIter = tPlans.%GetIterator()
+    While tIter.%GetNext(, .tPlan) {
+        Set tFirstPlans = tFirstPlans _ ..PlanText(tPlan) _ $Char(10)
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(.tNew), "a new game starts")
+    Do $$$AssertEquals(tNew, tRun + 1, "its run is one higher")
+    Set tPlans = ..ThreeDays()
+    Set tSecondPlans = ""
+    Set tIter = tPlans.%GetIterator()
+    While tIter.%GetNext(, .tPlan) {
+        Set tSecondPlans = tSecondPlans _ ..PlanText(tPlan) _ $Char(10)
+    }
+    Do $$$AssertEquals($Length(tFirst, $Char(10)), 155, "the product holds the 120 kit lots and the 34 the days made")
+    Do $$$AssertEquals(..LotText(tNew), tFirst, "the lots are the same")
+    Do $$$AssertEquals(tSecondPlans, tFirstPlans, "the plans are the same")
+}
+
+/// After three days (34 lots inserted and 30 kit lots lowered), a reset restores the starting fingerprint within a second.
+Method TestAResetAfterThreeDaysGivesTheStartingFingerprint()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tStart = ..ByUid(..Stock())
+    Do ..ThreeDays()
+    Set tRows = ..Stock()
+    Do $$$AssertEquals(..WithPrefix(tRows, "OCR-" _ tRun _ "-").%Size(), 34, "the three days inserted 34 lots")
+    Set tChanged = 0
+    Set tIter = tStart.%GetIterator()
+    While tIter.%GetNext(.tUid, .tRow) {
+        If ..ByUid(tRows).%Get(tUid).quantity '= tRow.quantity Set tChanged = tChanged + 1
+    }
+    Do $$$AssertEquals(tChanged, 30, "the three days lowered 30 kit lots")
+    Set tSeconds = ..Timed(.tSC)
+    Do $$$AssertStatusOK(tSC, "the reset worked")
+    Do $$$AssertTrue(tSeconds <= 1, "the reset took " _ tSeconds _ " seconds, at most 1")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint), "the fingerprint is read")
+    Do $$$AssertEquals(tFingerprint.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
+}
+
+/// A plan made while this process holds the world lock is refused and sends nothing (no call log row); a plan applied with no
+/// lock is refused and writes nothing; a day outside the season, 0 or 4, or one that is not a plain whole number, "01", is
+/// refused and sends nothing.
+Method TestThePlanRunsBeforeTheLockAndTheApplyUnderIt()
+{
+    Set tStart = ..Sum(..Stock(), "quantity")
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned with no lock held")
+    Do ..MarkCallLog()
+    Set tSC = ..PlanUnderLock(1, .tUnder)
+    Do $$$AssertStatusNotOK(tSC, "planning under the lock is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "plans before the world lock is taken", "the refusal says why: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(tUnder, "", "no plan comes back")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent")
+    Set tSC = ##class(OcuRush.Engine.World).Apply(tPlan)
+    Do $$$AssertStatusNotOK(tSC, "applying with no lock is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "applies its plan only under the world lock", "the refusal says why: " _ $System.Status.GetOneStatusText(tSC))
+    Set tRows = ..Stock()
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ ..Sum(tRows, "quantity"), "120|" _ tStart, "nothing was written")
+    Do ..MarkCallLog()
+    For tDay = 0, 4, "01" {
+        Set tSC = $ClassMethod(..#STEP, "Plan", tDay, .tOut)
+        Do $$$AssertStatusNotOK(tSC, "day " _ tDay _ " is refused")
+        Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ ("The day " _ tDay _ " "), "the refusal names the day: " _ $System.Status.GetOneStatusText(tSC))
+    }
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for a day outside the season")
+}
+
+/// A lot the plan takes from that holds another quantity when the plan is applied fails the step with an error that names the lot, the
+/// planned and the found quantity; no lot the plan inserted is left, the other lots are as before and the transaction level is
+/// unchanged.
+Method TestALotChangedSincePlanningFailsTheStep()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Set tTake = ""
+    Set tIter = tPlan.packing.%GetIterator()
+    While (tTake = "") && tIter.%GetNext(, .tPack) {
+        If tPack.takes.%Size() Set tTake = tPack.takes.%Get(0)
+    }
+    Do $$$AssertTrue($IsObject(tTake), "the plan takes from a lot")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, tTake.uid, {"quantity": (tTake.before + 1)}, {"run": (tRun)}), "the lot is changed after planning")
+    Set tBefore = ..Stock()
+    Set tLevel = $TLevel
+    Set tSC = ..ApplyUnderLock(tPlan)
+    Do $$$AssertStatusNotOK(tSC, "the step fails")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tTake.uid) && (tText [ ("holds " _ (tTake.before + 1))) && (tText [ ("the " _ tTake.before _ " the plan")), "the error names the lot, the found and the planned quantity: " _ tText)
+    Do $$$AssertEquals($TLevel, tLevel, "the transaction level is unchanged")
+    Set tRows = ..Stock()
+    Do $$$AssertEquals(..WithPrefix(tRows, "OCR-").%Size(), 0, "no lot of the plan was left")
+    Do $$$AssertEquals(tRows.%ToJSON(), tBefore.%ToJSON(), "the lots are as before")
+}
+
+/// A plan made in one game and applied after a new game is refused with an error that names both runs, and writes nothing.
+Method TestAPlanOfAnotherRunIsRefused()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(.tNew), "a new game starts")
+    Set tSC = ..ApplyUnderLock(tPlan)
+    Do $$$AssertStatusNotOK(tSC, "the plan of the old run is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ ("run " _ tRun)) && (tText [ ("current run is " _ tNew)), "the error names both runs: " _ tText)
+    Set tRows = ..Stock()
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ ..WithPrefix(tRows, "OCR-").%Size(), "120|0", "nothing was written")
+}
+
+/// A write that fails after the lots were inserted (the gateway double fails the first lot quantity) returns the error and leaves the lots as before,
+/// with the transaction level unchanged.
+Method TestAFailedWriteLeavesNothing()
+{
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Set tLevel = $TLevel
+    Set tSC = ..ApplyUnderLock(tPlan, "OcuRush.Test.WorldStepDouble")
+    Do $$$AssertStatusNotOK(tSC, "the step fails")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ ##class(OcuRush.Test.WorldGatewayDouble).#FAILURE, "the error is the double's: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals($TLevel, tLevel, "the transaction level is unchanged")
+    Set tRows = ..Stock()
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ ..Sum(tRows, "quantity"), "120|122783", "the lots are as before")
+}
+
+/// Applying the plan of day 1 a second time fails on the lots it already inserted (the uid index) and leaves the lots as the first
+/// apply left them; the two world writes refuse a uid the game does not own, a quantity below 1, a date that is not an ISO date
+/// and a lot that does not exist, and write nothing.
+Method TestTheWorldWritesRefuseWhatTheyShouldNot()
+{
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Do $$$AssertStatusOK(..ApplyUnderLock(tPlan), "day 1 is applied")
+    Set tAfter = ..Stock().%ToJSON()
+    Set tSC = ..ApplyUnderLock(tPlan)
+    Do $$$AssertStatusNotOK(tSC, "applying the same plan twice fails")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "-119", "the duplicate uid is the reason: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(..Stock().%ToJSON(), tAfter, "the lots are as the first apply left them")
+    Set tGateway = "OcuRush.Product.World"
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertLot", "KIT-1", "PART001", "LOC-WARE-001", 5, "2027-01-01", "2026-12-14"), "a uid the game does not own is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertLot", "OCR-9-D9-lot-1", "PART001", "LOC-WARE-001", 0, "2027-01-01", "2026-12-14"), "a quantity of 0 is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertLot", "OCR-9-D9-lot-1", "PART001", "LOC-WARE-001", 5, "01/01/2027", "2026-12-14"), "a date that is not an ISO date is refused")
+    Set tSC = $ClassMethod(tGateway, "SetLotQuantity", "OCR-9-D9-lot-2", 5, 4)
+    Do $$$AssertStatusNotOK(tSC, "a lot that does not exist is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "OCR-9-D9-lot-2", "the error names the lot: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(..Stock().%ToJSON(), tAfter, "the refused writes changed no lot")
+}
+
+/// Inside the caller's transaction, a plan that fails part-way returns its error and leaves the caller's transaction level where
+/// it was, and the caller's own rollback then leaves the lots as before; a plan that is applied is undone by the caller's rollback
+/// too.
+Method TestApplyNestedInTheCallersTransactionLeavesTheCallersLevel()
+{
+    Set tBefore = ..Stock().%ToJSON()
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Set tLevel = $TLevel
+    TStart
+    Try {
+        Set tFailed = ..ApplyUnderLock(tPlan, "OcuRush.Test.WorldStepDouble")
+        Set tInside = $TLevel
+        Set tCaught = ""
+    } Catch ex {
+        Set tCaught = ex.DisplayString()
+    }
+    While $TLevel > tLevel {
+        TRollback
+    }
+    Do $$$AssertEquals(tCaught, "", "the failing apply raised no error")
+    Do $$$AssertStatusNotOK($Get(tFailed, $$$OK), "the step fails inside the caller's transaction")
+    Do $$$AssertEquals($Get(tInside), tLevel + 1, "the caller's transaction level is as it was")
+    Do $$$AssertEquals(..Stock().%ToJSON(), tBefore, "after the caller's rollback the lots are as before")
+    TStart
+    Try {
+        Set tApplied = ..ApplyUnderLock(tPlan)
+        Set tInside = $TLevel
+        Set tCaught = ""
+    } Catch ex {
+        Set tCaught = ex.DisplayString()
+    }
+    While $TLevel > tLevel {
+        TRollback
+    }
+    Do $$$AssertEquals(tCaught, "", "the apply raised no error")
+    Do $$$AssertStatusOK($Get(tApplied, $$$OK), "the step is applied inside the caller's transaction")
+    Do $$$AssertEquals($Get(tInside), tLevel + 1, "a successful apply leaves the caller's transaction level as it was")
+    Do $$$AssertEquals(..Stock().%ToJSON(), tBefore, "the caller's rollback undoes an applied plan")
+}
+
+/// The data API lists the 110 shipments in transit in one page, all <b>Shipped</b>, with their 184 lines; a filter value that is a
+/// date-time, a key that is not letters and digits or is a paging argument, and a filter that is not an object are refused, and nothing is sent.
+Method TestTheShipmentsInTransitAreReadInOnePage()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tRows, 1000, , {"status": "Shipped"}), "the shipments in transit are read in one page")
+    Set tLines = 0
+    Set tOther = 0
+    Set tIter = tRows.%GetIterator()
+    While tIter.%GetNext(, .tShipment) {
+        If tShipment.status '= "Shipped" Set tOther = tOther + 1
+        Set tLines = tLines + tShipment.lineItems.%Size()
+    }
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ tOther _ "|" _ tLines, "110|0|184", "110 shipments, all Shipped, with 184 lines")
+    Do ..MarkCallLog()
+    For tFilter = {"status": "2026-12-14T09:00:00Z"}, {"status": "a b"}, {"sta-tus": "Shipped"}, {"": "Shipped"}, {"status": {"a": 1}}, {"status": 1.5}, {"pageSize": 5}, {"pageIndex": 1} {
+        Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tNone, 1000, , tFilter)
+        Do $$$AssertStatusNotOK(tSC, "the filter " _ tFilter.%ToJSON() _ " is refused")
+        Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "Nothing was sent", "the refusal says nothing was sent")
+    }
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tNone, 1000, , "status=Shipped")
+    Do $$$AssertStatusNotOK(tSC, "a filter that is not an object is refused")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
+}
+
+/// From the class dictionary: the gateway's world class has exactly the two world writes, each naming the exception letter (e) with its
+/// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
+/// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
+Method TestNoProductReadRunsUnderTheLock()
+{
+    Set tClass = "OcuRush.Product.World"
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertLot,SetLotQuantity", "the world class has exactly the two world writes")
+    Set tDeclared = $ListBuild("InsertLot", "Inserts SC_Data.ProductInventory", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
+    Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
+    For i = 1:2:3 {
+        Set tName = $List(tDeclared, i)
+        Set tText = ##class(OcuRush.Test.Boundary).Text(##class(%Dictionary.MethodDefinition).%OpenId(tClass _ "||" _ tName).Description)
+        Do $$$AssertEquals(##class(OcuRush.Test.Boundary).Letters(tText), "e", tName _ " names the exception letter (e) and no other")
+        Do $$$AssertTrue(tText [ $List(tDeclared, i + 1), tName _ " declares '" _ $List(tDeclared, i + 1) _ "'")
+        Set tIter = tCode.%GetIterator()
+        While tIter.%GetNext(, .tMember) {
+            If tMember.name = tName Do $$$AssertTrue(tMember.code '[ "Rest(", tName _ " makes no REST call")
+        }
+    }
+    Kill tByName
+    Set tMembers = ##class(OcuRush.Test.Clock).Code("OcuRush.Engine.World")
+    Set tIter = tMembers.%GetIterator()
+    While tIter.%GetNext(, .tMember) {
+        Set tByName(tMember.name) = tMember.code
+    }
+    Set tApply = ##class(OcuRush.Test.Reset).WithCallees(tByName("Apply"), .tByName)
+    Do $$$AssertTrue(tApply [ "InsertLot", "the scan read Apply's code")
+    Set tLock = "(?i)\bl(?:ock)?\s+[-+^(]"
+    For tBanned = "OcuRush.Product", "Rest(", "ListRecords", "Cubes" {
+        Do $$$AssertTrue(tApply '[ tBanned, "Apply and its callees do not hold '" _ tBanned _ "'")
+    }
+    Do $$$AssertTrue('##class(%Regex.Matcher).%New(tLock, tApply).Locate(), "Apply and its callees take no lock")
+    Set tPlan = ##class(OcuRush.Test.Reset).WithCallees(tByName("Plan"), .tByName)
+    Do $$$AssertTrue(tPlan [ "ListRecords", "the scan read Plan's code")
+    Do $$$AssertTrue(tPlan '[ "..#GATEWAY", "Plan and its callees never reach the gateway's writes")
+    Do $$$AssertTrue('##class(%Regex.Matcher).%New(tLock, tPlan).Locate(), "Plan and its callees take no lock")
+}
+
+}

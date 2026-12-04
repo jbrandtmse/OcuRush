@@ -75,15 +75,21 @@ ClassMethod KitTableCounts(tables As %DynamicArray, Output counts, exclude As %L
 /// Reads the records of the documented data API <var>apiName</var> (for example "productinventories"): sends
 /// <b>GET /api/SC/scdata/v1/&lt;apiName&gt;?pageSize=&lt;pageSize&gt;</b> through <method>Rest</method> and returns
 /// the answer's array in <var>rows</var>. Returns an error when the answer holds <var>pageSize</var> rows, because
-/// the API may hold more. <var>context</var> goes to <method>Rest</method> unchanged. Documented REST, so it needs
-/// no exception letter.
-ClassMethod ListRecords(apiName As %String, Output rows As %DynamicArray, pageSize As %Integer = 1000, context As %DynamicObject = "") As %Status
+/// the API may hold more. <var>context</var> goes to <method>Rest</method> unchanged. <var>filter</var>, a dynamic
+/// object, adds <b>&amp;&lt;key&gt;=&lt;value&gt;</b> to the query for each of its members, in order, which the API
+/// reads as a search on that column. Each key must be letters and digits (starting with a letter) and not <b>pageSize</b>
+/// or <b>pageIndex</b>, and each value a
+/// string or a number of letters, digits, <b>-</b> and <b>_</b>; anything else, such as a date-time or a range, is
+/// refused and nothing is sent. Documented REST, so it needs no exception letter.
+ClassMethod ListRecords(apiName As %String, Output rows As %DynamicArray, pageSize As %Integer = 1000, context As %DynamicObject = "", filter As %DynamicObject = "") As %Status
 {
     Set rows = ""
     If (apiName '? 1.L) || (pageSize '? 1.N) || (pageSize < 1) {
         Return $$$ERROR($$$GeneralError, "ListRecords needs a data API name of letters and a page size of at least 1; it was given '" _ apiName _ "' and '" _ pageSize _ "'.")
     }
-    Set tSC = ..Rest("GET", ..#DATAPATH _ apiName _ "?pageSize=" _ pageSize, , .tReply, context)
+    Set tSC = ..FilterQuery(filter, .tQuery)
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ..Rest("GET", ..#DATAPATH _ apiName _ "?pageSize=" _ pageSize _ tQuery, , .tReply, context)
     If $$$ISERR(tSC) Return tSC
     If '$IsObject(tReply) || 'tReply.%IsA("%Library.DynamicArray") {
         Return $$$ERROR($$$GeneralError, "The product's answer to GET " _ ..#DATAPATH _ apiName _ " is not a JSON array.")
@@ -92,6 +98,26 @@ ClassMethod ListRecords(apiName As %String, Output rows As %DynamicArray, pageSi
         Return $$$ERROR($$$GeneralError, "GET " _ ..#DATAPATH _ apiName _ " returned " _ tReply.%Size() _ " rows, a full page of " _ pageSize _ "; there may be more. Ask for a larger page.")
     }
     Set rows = tReply
+    Return $$$OK
+}
+
+/// The query text for <var>filter</var> (see <method>ListRecords</method>) in <var>query</var>: <b>&amp;key=value</b> for
+/// each member, "" for no filter. Returns an error naming the member when a key or a value is not allowed. Makes no
+/// product call.
+ClassMethod FilterQuery(filter As %DynamicObject, Output query As %String) As %Status [ Private ]
+{
+    Set query = ""
+    If filter = "" Return $$$OK
+    If '$IsObject(filter) || 'filter.%IsA("%Library.DynamicObject") {
+        Return $$$ERROR($$$GeneralError, "The filter of ListRecords must be a dynamic object.")
+    }
+    Set tIter = filter.%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue, .tType) {
+        If (tKey '? 1A.AN) || (tKey = "pageSize") || (tKey = "pageIndex") || ((tType '= "string") && (tType '= "number")) || (tValue '? 1.(1AN,1"-",1"_")) {
+            Return $$$ERROR($$$GeneralError, "A filter of ListRecords takes keys of letters and digits (not pageSize or pageIndex) and values of letters, digits, dashes and underscores; it was given '" _ tKey _ "' with '" _ tValue _ "'. Nothing was sent.")
+        }
+        Set query = query _ "&" _ tKey _ "=" _ tValue
+    }
     Return $$$OK
 }
 

@@ -2,9 +2,10 @@
 title: "Story 2.4b: The day's world step"
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '6f97d704abfc203ac2889bbac4fe9cf3a778119e'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
@@ -187,6 +188,51 @@ The reference figures were measured from the kit's rows. They were first worked 
 
 ## Review Triage Log
 
+### 2026-12-03 — Review pass
+- verdicts: 37 findings — high 0, medium 13, low 21, false 3, maybe-false 0
+- findings:
+  - Blind hunter:
+    - `[low]` `[patch]` a landing summing to 0 fails every `Apply` — a landing below 1 unit now makes no lot (`Build`); pinned by `TestThePlanLandsOneLotPerPartAndLocation`.
+    - `[medium]` `[patch]` `Apply` never tested inside a caller's transaction — `TestApplyNestedInTheCallersTransactionLeavesTheCallersLevel` added.
+    - `[low]` `[reject]` `Apply` trusts `plan.day`/shape — `Plan` makes the plan and 2.4c owns the game's day order; no `Store.Game` exists in this story (by-design, intent "Never").
+    - `[medium]` `[patch]` helper error and edge paths untested — `Landings`, `ShelfLife`, `Build` (no kit lot, no units) and `Draw` per location now have `WorldRule` tests.
+    - `[low]` `[reject]` empty `locationId` makes `Draw` take from any location — the kit rows always carry a location; theoretical.
+    - `[low]` `[reject]` one-page stock read grows by 11 lots a day — the season has 5 days (about 175 lots) and a full page is `ListRecords`' error, never truncation.
+    - `[low]` `[patch]` `FilterQuery` accepts `pageSize`/`pageIndex` — refused now, with two test filters.
+    - `[low]` `[reject]` `InsertLot` date check is format-only — a bad date returns the SQL error as a status in plain words; no caller supplies one.
+    - `[low]` `[reject]` the lock name is spelled in three places — `Engine.Reset` spells it as a literal with no parameter to reuse; a mismatch fails the lock tests, which take the real lock.
+    - `[false]` `[reject]` mutation line gap and date — the one-lot-per-line variant is recorded as not run, and 2026-12-04 is UTC for this session's evening.
+    - `[low]` `[reject]` 1 s reset assertion may flake — it is AC 4 and AD-17 as written; measured 0.38 to 0.60 s.
+  - Edge case hunter:
+    - `[low]` `[patch]` zero or fractional landing — duplicate of the first blind finding (zero skipped; a fractional quantity is not in the data).
+    - `[low]` `[reject]` empty ids become subscripts — the kit and the API always carry them; theoretical.
+    - `[low]` `[reject]` fractional `timeFrameDays` or empty `startDate` — kit rows hold whole days and ISO dates; theoretical.
+    - `[low]` `[patch]` day `"01"` passes `1.N` — `Plan` refuses it (`day '= +day`); `"01"` added to `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt`.
+    - `[medium]` `[reject]` a failed nested `Apply` leaves its writes until the caller rolls back — the spec's measured nested `TROLLBACK 1` behavior, documented on `Apply`; now pinned by the nested test (by-design, spec-bound).
+    - `[low]` `[reject]` plan applied out of day order — 2.4c's advance owns the order (by-design, no game state in this story).
+    - `[low]` `[reject]` `Plan` during a reset — the game is single-seat and 2.4c plans only inside an advance; theoretical.
+    - `[low]` `[patch]` reserved filter keys — same fix as the blind finding.
+    - `[medium]` `[patch]` the text scan cannot see cross-class or assembled calls — `TestDayOneLandsEveryTruckDueByMonday` now asserts no call log row during `Apply`; mutation run.
+    - `[false]` `[reject]` "one lot per part" versus per part and location — the spec and the code agree (one per part and location; 16 on the fixture's single location).
+    - `[medium]` `[patch]` AC 6 holds only at level 0 — same as the nested finding above; test added.
+  - Verification gap:
+    - `[medium]` `[patch]` no test applies inside an open transaction — the nested test.
+    - `[medium]` `[patch]` no-REST-under-lock is a text scan only — the call-log assertion around `Apply`.
+    - `[medium]` `[patch]` `Landings` status re-check and case not pinned — `TestLandingsTakeTheShippedTrucksOfTheWindow`.
+    - `[medium]` `[patch]` `ShelfLife` `OCR-` exclusion and the no-kit-lot error not pinned — `TestTheShelfLifeComesFromTheKitLotsOnly`, `TestThePlanLandsOneLotPerPartAndLocation` and the day-2 and day-3 expiry assertions.
+    - `[medium]` `[patch]` write failure paths never run — `TestTheWorldWritesRefuseWhatTheyShouldNot` (duplicate uid, foreign uid, quantity 0, bad date, missing lot).
+    - `[low]` `[patch]` `Draw` never crosses locations — `TestPackingTakesOnlyFromTheLotsOfItsLocation`.
+    - `[low]` `[patch]` `packed + shortfall = need` cannot fail — replaced by an assertion that the lots are lowered by the units packed.
+    - `[low]` `[reject]` redundant size assertion in `WorldRule` — harmless duplicate, not worth a change.
+    - `[low]` `[patch]` two lock scans have no recorded mutation — covered by the recorded `TestNoProductReadRunsUnderTheLock` mutation (a `ListRecords` call added to a method `Apply` calls).
+    - `[low]` `[reject]` reset-time flake — as the blind finding.
+  - Intent alignment (descriptive):
+    - `[medium]` `[patch]` nested transaction expectation exercised only at level 0 — the nested test.
+    - `[medium]` `[patch]` lock and REST rules checked by text — the call-log assertion.
+    - `[medium]` `[patch]` no test for a part with no shelf life — `TestThePlanLandsOneLotPerPartAndLocation`.
+    - `[false]` `[reject]` figures asserted only against the live kit — the pure rules have synthetic-value tests in `WorldRule`, and the matrix figures belong to the kit.
+    - `[low]` `[reject]` differences between contract and code (key starts with a letter, `quantityUom`, quantity checks, `GATEWAY` parameter) — each follows the spec's Code Map or the table's required column; none changes a stated behavior.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -300,7 +346,7 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-4b dev`. Expected: `project=ocr-2-4b-dev`. After a class change, copy the file into the stack and load it with `$SYSTEM.OBJ.Load(<path>,"ck")`.
 - (loop) Run one class per call: `World`, `WorldRule`, `ProductMemberMap`, `ResetRegistry`, `Boundary`, `Reset`, `Gateway`, `SeasonActivation`, `Clock`, `ContentReaders`, each under `OcuRush.Test`. Use `printf '%s\n' 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"' 'Do ##class(%UnitTest.Manager).RunTest("Test:<class>","/noload/nodelete/run")' 'Halt' | docker compose -f docker-compose.yml -p ocr-2-4b-dev exec -T iris iris session IRIS -U SC 2>&1 | grep -E '^ {4,6}(OcuRush|Test)'`. Expected: each method `passed`.
-- (once) `bash ci/stack.sh down ocr-2-4b-dev`. Then, each in its own call: `OCR_STORY_KEY=2-4b bash ci/gate.sh shell`, `… unit` and `… install`. Expected: `PASS` each, with the unit total equal to the declared count (13 new `Test*` methods).
+- (once) `bash ci/stack.sh down ocr-2-4b-dev`. Then, each in its own call: `OCR_STORY_KEY=2-4b bash ci/gate.sh shell`, `… unit` and `… install`. Expected: `PASS` each, with the unit total equal to the declared count (19 new `Test*` methods).
 - (once) Planned mutations (Rule 19). Load each into `ocr-2-4b-dev` from a scratchpad copy, observe red, reload the repo file, confirm `git status --short` and `git diff --stat` are unchanged, and record the line as `mutation:`:
   - AC 1: the window covering only the game date makes `TestDayOneLandsEveryTruckDueByMonday` red (2,503 units). One lot per line makes it red too (lot count).
   - AC 2: `Lots.Good` ordering by latest expiry, or skipping the 21-day test, makes `TestPackingTakesTheOldestGoodStockFirst` and `TestGoodLotsComeInExpiryOrder` red. Rounding down makes `TestNeedCoversEveryDateAndRoundsHalfUp` red.
@@ -317,6 +363,28 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
     - the owner check removed from `Apply` makes `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt` red;
     - `TCOMMIT` in place of `TROLLBACK 1` makes `TestAFailedWriteLeavesNothing` red.
   - AC 7: an `OnBeforeAllTests` error in `Test.World` makes `gate.sh unit` FAIL (declared count).
+
+**Recorded mutations (Rule 19; run on `ocr-2-4b-dev`, 2026-12-04, each loaded from a scratchpad copy, then the repo file reloaded and its checksum unchanged; the gates' stacks were separate):**
+- mutation: AC 1: day 1's window passed to `Landings` as the game date's own day only (lower bound the day before) -> `TestDayOneLandsEveryTruckDueByMonday` red (also `TestTheSameDaysGiveTheSameWrites`, `TestPackingTakesTheOldestGoodStockFirst`, `TestAResetAfterThreeDaysGivesTheStartingFingerprint`). The per-line lot variant was not run.
+- mutation: AC 2: `Lots.Good` visiting the latest expiry first -> `TestGoodLotsComeInExpiryOrder`, `TestPackingReportsTheShortfall`, `TestPackingTakesTheOldestGoodStockFirst` red; `Lots.Good` testing the expiry date against the game date instead of game date + 21 -> `TestGoodLotsComeInExpiryOrder`, `TestPackingReportsTheShortfall`, `TestPackingTakesTheOldestGoodStockFirst` red; `Round` rounding down -> `TestNeedCoversEveryDateAndRoundsHalfUp`, `TestDayOneLandsEveryTruckDueByMonday`, `TestPackingTakesTheOldestGoodStockFirst` red.
+- mutation: AC 3: lot number from a process-private counter that survives `NewGame` -> `TestTheSameDaysGiveTheSameWrites` red (also `TestDayOneLandsEveryTruckDueByMonday`, `TestPackingTakesTheOldestGoodStockFirst`).
+- mutation: AC 4: lots inserted as `OCX-` (the uid in `Engine.World:Build` and the prefix in `Product.World`) -> `TestAResetAfterThreeDaysGivesTheStartingFingerprint` red ("the row OCX-... is neither a game row nor in the starting snapshot"); the stray rows were then deleted and the game reset.
+- mutation: AC 5: the lock refusal of `Plan` replaced by `If 0` -> `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt` red; a `Dataset.ListRecords` call added in `HoldsLock`, a method `Apply` calls -> `TestNoProductReadRunsUnderTheLock` red; `InsertLot` declaring `Inserts SC_Data.Location` -> `Test.ResetRegistry:TestEveryWorldWriteIsInTheRegistry` red; the `filter` value check removed from `Dataset.ListRecords` -> `TestTheShipmentsInTransitAreReadInOnePage` red.
+- mutation: AC 6: the `before` comparison removed from `SetLotQuantity` (the re-read guard and `AND quantity = ?`) -> `TestALotChangedSincePlanningFailsTheStep` red; the run check of `Apply` replaced by `If 0` -> `TestAPlanOfAnotherRunIsRefused` red; the lock owner check of `Apply` replaced by `If 0` -> `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt` red; `TCommit` in place of `TRollback 1` -> `TestAFailedWriteLeavesNothing` and `TestALotChangedSincePlanningFailsTheStep` red.
+- mutation: AC 7: `OnBeforeAllTests` returning an error in `Test.World` -> `OCR_STORY_KEY=2-4b bash ci/gate.sh unit` prints `unit: 188 passed, 0 failed, 198 declared` and `FAIL unit`.
+- mutation: review patches (each loaded from a scratchpad copy into `ocr-2-4b-dev`, then the repo file reloaded, the working tree unchanged):
+  - `Landings` without its `status` check -> `TestLandingsTakeTheShippedTrucksOfTheWindow` red.
+  - `ShelfLife` without its `OCR-` skip -> `TestTheShelfLifeComesFromTheKitLotsOnly` and `TestDayOneLandsEveryTruckDueByMonday` red (the day-2 and day-3 expiry assertions).
+  - `Draw` passing `""` as the location -> `TestPackingTakesOnlyFromTheLotsOfItsLocation` red.
+  - `Build` without its no-units skip -> `TestThePlanLandsOneLotPerPartAndLocation` red.
+  - `Build` without its no-kit-lot error -> `TestThePlanLandsOneLotPerPartAndLocation` red.
+  - `TRollback` in place of `TRollback 1` in `Apply` -> `TestApplyNestedInTheCallersTransactionLeavesTheCallersLevel` red.
+  - `InsertLot` without its `SQLCODE` and row-count checks -> `TestTheWorldWritesRefuseWhatTheyShouldNot` red.
+  - a `ListRecords` call assembled from string parts in `Apply` (invisible to the text scan) -> `TestDayOneLandsEveryTruckDueByMonday` red (the call log row).
+  - `FilterQuery` without its `pageSize` and `pageIndex` refusal -> `TestTheShipmentsInTransitAreReadInOnePage` red.
+  - `Plan` without its `day '= +day` test -> `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt` red (day `"01"`).
+- Gate results on the final tree: `shell` PASS (33 checks), `unit` PASS (204 passed, 204 declared), `install` PASS; after the review patches the same gates were run again with these results (`shell` 33 checks, `unit` 204 of 204, `install`), and `Test.World`, `WorldRule`, `ProductMemberMap`, `ResetRegistry`, `Boundary`, `Reset`, `Gateway`, `SeasonActivation`, `Clock` and `ContentReaders` each passed on `ocr-2-4b-dev`.
+- Runner form: the class argument of `RunTest` is the full class name, `"Test:OcuRush.Test.World"`; `"Test:World"` finds no compiled class.
 
 **Shared surfaces:**
 - `Dataset.ListRecords`' signature (a new trailing optional argument; callers in `Engine.Reset`, `Engine.Snapshot` and the tests);
@@ -337,5 +405,25 @@ The implement stage searches `src/OcuRush/Test` and `ci/` for each of these and 
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** `OcuRush.Engine.World` has `Plan(day)` (before the world lock, reads through `Dataset.ListRecords`) and `Apply(plan)` (under the lock, in its own nested transaction), with the pure helpers `Landings`, `ShelfLife`, `Need`, `Draw` and `Build`. `OcuRush.Engine.Lots.Good` is the one good-lot rule. `OcuRush.Product.World` holds the two (e) writes. `ListRecords` gained an optional `filter`. All matrix figures reproduce (day 1: 16 lots, 38,804 units, need 3,873, total 157,714; days 2 and 3 as specified; reset after three days 0.4 to 0.6 s).
+
+**Files changed.**
+- `src/OcuRush/Engine/World.cls`, `Engine/Lots.cls`, `Product/World.cls` (new): the step, the good-lot rule, the two writes.
+- `src/OcuRush/Product/Dataset.cls`: `ListRecords` `filter`, refusing bad keys and values and the paging keys.
+- `src/OcuRush/Test/World.cls`, `WorldRule.cls`, `WorldGatewayDouble.cls`, `WorldStepDouble.cls` (new): the matrix on a real instance, the pure rules, the rollback doubles.
+- `src/OcuRush/Test/ProductMemberMap.cls`: the two new members.
+- `docs/handoff/platform-facts.md`: the measured facts.
+
+**Review.** 37 findings: high 0, medium 13, low 21, false 3. Patches applied: the nested-transaction test, tests for `Landings`, `ShelfLife`, `Build` and `Draw` per location, the write-refusal test, the call-log assertion around `Apply`, expiry assertions for days 2 and 3, the paging-key refusal, `Plan` refusing `"01"`, and `Build` making no lot for a landing below 1 unit. Deferred: none. Rejected with reasons are in the Review Triage Log.
+
+**Follow-up review recommended: true.** Three medium entries were patched. The unverified risk is the patch set itself: six new tests and three small code changes (`Build`, `FilterQuery`, the day check) that no second review layer has read.
+
+**Verification.** Gates `shell`, `unit` (204 of 204) and `install` PASS on the final tree. Each planned and review mutation was observed red and reverted. No `ocr-2-4b-*` project, volume, network or image remains. The dev slot was not used.
+
+**Residual risks.**
+- `Apply` inside the caller's open transaction leaves its writes pending after an error until the caller rolls back; 2.4c must roll back on an error status (pinned by the nested test).
+- The rounding rule is once per game day over its covered dates (the matrix's figures); the spine's World step row says "rounded half up per day" and may be reworded to say once per game day.
+- `Product.World` names its parameters `LOTPREFIX` and `LOTUOM` because `Issues` already defines `GAMEPREFIX`.

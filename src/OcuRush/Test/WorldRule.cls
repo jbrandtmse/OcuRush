@@ -1,0 +1,184 @@
+/// Pins the rules of the day's world step that need no instance (DW-1, AD-14): the good-lot function
+/// (<class>OcuRush.Engine.Lots</class>), the shortfall of a take (<method>OcuRush.Engine.World.Draw</method>), the need of a part over a
+/// window of dates (<method>OcuRush.Engine.World.Need</method>), the trucks that land in a window
+/// (<method>OcuRush.Engine.World.Landings</method>), the shelf life of a part (<method>OcuRush.Engine.World.ShelfLife</method>) and the
+/// lots a day's plan lands (<method>OcuRush.Engine.World.Build</method>). It reads only the values it builds, so it runs anywhere the classes are
+/// compiled.
+Class OcuRush.Test.WorldRule Extends %UnitTest.TestCase
+{
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+/// A lot as the data API lists it: <var>uid</var>, <var>item</var> at <var>location</var> holding <var>quantity</var> and
+/// expiring at <var>expires</var>.
+ClassMethod Lot(uid As %String, item As %String, location As %String, quantity As %Integer, expires As %String) As %DynamicObject
+{
+    Return {"uid": (uid), "productId": (item), "siteLocationId": (location), "quantity": (quantity), "expirationDate": (expires)}
+}
+
+/// The uids of <var>lots</var> in order, comma separated.
+ClassMethod Uids(lots As %DynamicArray) As %String
+{
+    Set tText = ""
+    Set tIter = lots.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tLot.uid
+    }
+    Return tText
+}
+
+/// Good lots come back earliest expiry first, then lowest uid. A lot that is expired, holds nothing, expires on the game
+/// date plus 21 days or belongs to another part is left out, and one that expires a day later is in; a location keeps only
+/// its lots; a smaller <b>minDays</b> lets a shorter-dated lot in.
+Method TestGoodLotsComeInExpiryOrder()
+{
+    Set tLots = [
+        (..Lot("c-late", "PART1", "LOC-A", 10, "2027-02-01T09:00:00Z")),
+        (..Lot("b-tie", "PART1", "LOC-A", 10, "2027-01-10T09:00:00Z")),
+        (..Lot("a-tie", "PART1", "LOC-B", 10, "2027-01-10T09:00:00Z")),
+        (..Lot("d-edge-out", "PART1", "LOC-A", 10, "2027-01-04T23:00:00Z")),
+        (..Lot("e-edge-in", "PART1", "LOC-A", 10, "2027-01-05T00:00:00Z")),
+        (..Lot("f-expired", "PART1", "LOC-A", 10, "2026-12-01T09:00:00Z")),
+        (..Lot("g-empty", "PART1", "LOC-A", 0, "2027-03-01T09:00:00Z")),
+        (..Lot("h-other-part", "PART2", "LOC-A", 10, "2027-03-01T09:00:00Z"))
+    ]
+    Set tGood = ##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14")
+    Do $$$AssertEquals(..Uids(tGood), "e-edge-in,a-tie,b-tie,c-late", "good lots: expiry order, uid on a tie, and the 21-day edge is out at +21 and in at +22")
+    Do $$$AssertEquals(..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", , "LOC-A")), "e-edge-in,b-tie,c-late", "a location keeps only its lots")
+    Do $$$AssertEquals(..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", 0)), "d-edge-out,e-edge-in,a-tie,b-tie,c-late", "with no minimum, every lot that is not expired and holds some is good")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).#MINDAYS, 21, "the default is 21 days")
+    Do $$$AssertEquals(tGood.%Size(), 4, "the call changes no lot and returns the good ones")
+}
+
+/// Good stock of 50 against a need of 80 takes every good lot in expiry order and reports a shortfall of 30; the expired,
+/// short-dated and empty lots are not taken from; a need that good stock covers has no shortfall and takes only what it
+/// needs.
+Method TestPackingReportsTheShortfall()
+{
+    Set tLots = [
+        (..Lot("late", "PART1", "LOC-A", 20, "2027-03-01T09:00:00Z")),
+        (..Lot("early", "PART1", "LOC-A", 30, "2027-02-01T09:00:00Z")),
+        (..Lot("short", "PART1", "LOC-A", 99, "2026-12-30T09:00:00Z")),
+        (..Lot("expired", "PART1", "LOC-A", 99, "2026-12-01T09:00:00Z")),
+        (..Lot("empty", "PART1", "LOC-A", 0, "2027-04-01T09:00:00Z"))
+    ]
+    Set tShortfall = ##class(OcuRush.Engine.World).Draw(tLots, "PART1", "LOC-A", 80, "2026-12-14", .tTakes)
+    Do $$$AssertEquals(tShortfall, 30, "the shortfall is the need that good stock cannot cover")
+    Do $$$AssertEquals(tTakes.%ToJSON(), "[{""uid"":""early"",""before"":30,""after"":0},{""uid"":""late"",""before"":20,""after"":0}]", "every good lot is taken in expiry order, and no other")
+    Set tShortfall = ##class(OcuRush.Engine.World).Draw(tLots, "PART1", "LOC-A", 40, "2026-12-14", .tTakes)
+    Do $$$AssertEquals(tShortfall, 0, "a need that good stock covers has no shortfall")
+    Do $$$AssertEquals(tTakes.%ToJSON(), "[{""uid"":""early"",""before"":30,""after"":0},{""uid"":""late"",""before"":20,""after"":10}]", "the last lot is taken as far as the need goes")
+}
+
+/// The need sums every covered date: a row that starts inside the window counts from its start, one that ends inside it stops
+/// at its end, a row outside it counts nothing, and only the lines of the basket that are not alternates count. The sum is
+/// rounded half up once for the window, from exact fractions: one unit over two days for one date is 1, and 4 units over 7
+/// days for three dates is 2, not 1 + 1 + 1.
+Method TestNeedCoversEveryDateAndRoundsHalfUp()
+{
+    Set tBom = [
+        {"productId": "PROD1", "itemId": "PARTX", "isAlternate": 0, "quantity": 3},
+        {"productId": "PROD1", "itemId": "PARTY", "isAlternate": 1, "quantity": 5},
+        {"productId": "PROD2", "itemId": "PARTZ", "isAlternate": 0, "quantity": 1},
+        {"productId": "PROD3", "itemId": "PARTW", "isAlternate": 0, "quantity": 1}
+    ]
+    Set tDemand = [
+        {"locationId": "LOC-A", "productId": "PROD1", "startDate": "2026-12-10T09:00:00Z", "timeFrameDays": 7, "quantity": 7},
+        {"locationId": "LOC-A", "productId": "PROD1", "startDate": "2026-12-14T09:00:00Z", "timeFrameDays": 2, "quantity": 4},
+        {"locationId": "LOC-A", "productId": "PROD1", "startDate": "2026-12-06T09:00:00Z", "timeFrameDays": 8, "quantity": 8},
+        {"locationId": "LOC-A", "productId": "PROD1", "startDate": "2026-12-15T09:00:00Z", "timeFrameDays": 7, "quantity": 700},
+        {"locationId": "LOC-B", "productId": "PROD2", "startDate": "2026-12-14T09:00:00Z", "timeFrameDays": 2, "quantity": 1},
+        {"locationId": "LOC-A", "productId": "PROD3", "startDate": "2026-12-01T09:00:00Z", "timeFrameDays": 7, "quantity": 4}
+    ]
+    Set tNeed = ##class(OcuRush.Engine.World).Need(tDemand, tBom, "2026-12-11", "2026-12-14")
+    Do $$$AssertEquals(tNeed.%Get("PARTX|LOC-A"), 21, "dates 12, 13, 14: the row active on all three gives 9, the row that starts on the 14th 6 and the row that ends on the 13th 6")
+    Do $$$AssertEquals(tNeed.%IsDefined("PARTY|LOC-A"), 0, "an alternate line adds no need")
+    Do $$$AssertEquals(tNeed.%Get("PARTZ|LOC-B"), 1, "one unit over two days for one date is a half, which rounds up to 1")
+    Do $$$AssertEquals(tNeed.%IsDefined("PARTW|LOC-A"), 0, "a row that ended before the window adds no need")
+    Do $$$AssertEquals(tNeed.%ToJSON(), "{""PARTX|LOC-A"":21,""PARTZ|LOC-B"":1}", "a need of 0 is not listed")
+    Set tNeed = ##class(OcuRush.Engine.World).Need([{"locationId": "LOC-A", "productId": "PROD3", "startDate": "2026-12-10T09:00:00Z", "timeFrameDays": 7, "quantity": 4}], tBom, "2026-12-11", "2026-12-14")
+    Do $$$AssertEquals(tNeed.%Get("PARTW|LOC-A"), 2, "4 units over 7 days for three dates is 12/7, which rounds to 2")
+    Set tNeed = ##class(OcuRush.Engine.World).Need([{"locationId": "LOC-A", "productId": "PROD3", "startDate": "2026-12-01T09:00:00Z", "timeFrameDays": 30, "quantity": 5}, {"locationId": "LOC-A", "productId": "PROD3", "startDate": "2026-12-01T09:00:00Z", "timeFrameDays": 7, "quantity": 7}], tBom, "2026-12-03", "2026-12-06")
+    Do $$$AssertEquals(tNeed.%Get("PARTW|LOC-A"), 4, "5/30 and 7/7 over three dates add to exactly 3.5, which rounds up to 4")
+}
+
+
+/// A need is taken only from the lots at its own location: the lots of another location are left alone, even when they expire
+/// sooner.
+Method TestPackingTakesOnlyFromTheLotsOfItsLocation()
+{
+    Set tLots = [
+        (..Lot("b-sooner", "PART1", "LOC-B", 40, "2027-02-01T09:00:00Z")),
+        (..Lot("a-later", "PART1", "LOC-A", 40, "2027-03-01T09:00:00Z"))
+    ]
+    Set tShortfall = ##class(OcuRush.Engine.World).Draw(tLots, "PART1", "LOC-A", 25, "2026-12-14", .tTakes)
+    Do $$$AssertEquals(tShortfall, 0, "the lot at the location covers the need")
+    Do $$$AssertEquals(tTakes.%ToJSON(), "[{""uid"":""a-later"",""before"":40,""after"":15}]", "the lot of the other location, which expires sooner, is not taken from")
+}
+
+/// The trucks of a window are the shipments whose status is Shipped in any case and whose date of arrival is after the window's
+/// start and on or before its end; with no start there is no lower bound. Their lines add up by part and location, and a shipment
+/// with no lines adds nothing.
+Method TestLandingsTakeTheShippedTrucksOfTheWindow()
+{
+    Set tShipments = [
+        {"status": "Shipped", "estimatedTimeOfArrival": "2026-12-13T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 5}, {"productId": "PARTY", "quantityShipped": 1}]},
+        {"status": "shipped", "estimatedTimeOfArrival": "2026-12-14T23:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 3}]},
+        {"status": "Shipped", "estimatedTimeOfArrival": "2026-12-14T09:00:00Z", "destinationLocationId": "LOC-B", "lineItems": [{"productId": "PARTX", "quantityShipped": 2}]},
+        {"status": "Delivered", "estimatedTimeOfArrival": "2026-12-13T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 100}]},
+        {"status": "Cancelled", "estimatedTimeOfArrival": "2026-12-13T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 200}]},
+        {"status": "Shipped", "estimatedTimeOfArrival": "2026-12-15T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 400}]},
+        {"status": "Shipped", "estimatedTimeOfArrival": "2026-12-11T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 800}]},
+        {"status": "Shipped", "estimatedTimeOfArrival": "2026-12-13T09:00:00Z", "destinationLocationId": "LOC-A"}
+    ]
+    Set tLanded = ##class(OcuRush.Engine.World).Landings(tShipments, "2026-12-12", "2026-12-14")
+    Do $$$AssertEquals(tLanded.%Get("PARTX|LOC-A").quantity, 8, "Shipped in any case lands, and the lines of a part at a location add up")
+    Do $$$AssertEquals(tLanded.%Get("PARTX|LOC-B").quantity, 2, "a part lands at each location")
+    Do $$$AssertEquals(tLanded.%Get("PARTY|LOC-A").quantity, 1, "each part of a truck lands")
+    Do $$$AssertEquals(tLanded.%ToJSON(), "{""PARTX|LOC-A"":{""productId"":""PARTX"",""siteLocationId"":""LOC-A"",""quantity"":8},""PARTY|LOC-A"":{""productId"":""PARTY"",""siteLocationId"":""LOC-A"",""quantity"":1},""PARTX|LOC-B"":{""productId"":""PARTX"",""siteLocationId"":""LOC-B"",""quantity"":2}}", "no other truck lands: not a Delivered or Cancelled one, not one after the window or on its start date, and not a truck with no lines")
+    Set tLanded = ##class(OcuRush.Engine.World).Landings(tShipments, "", "2026-12-14")
+    Do $$$AssertEquals(tLanded.%Get("PARTX|LOC-A").quantity, 808, "with no start, the trucks dated before the window land too")
+}
+
+/// The shelf life of a part is the days from day 0 to the latest expiry among its lots that the game did not insert; a lot
+/// of the game never counts, and a part with only such lots has no shelf life.
+Method TestTheShelfLifeComesFromTheKitLotsOnly()
+{
+    Set tLots = [
+        (..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-05T00:00:00Z")),
+        (..Lot("kit-2", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z")),
+        (..Lot("OCR-1-D1-lot-1", "PARTX", "LOC-A", 5, "2027-03-01T00:00:00Z")),
+        (..Lot("OCR-1-D1-lot-2", "PARTY", "LOC-A", 5, "2027-03-01T00:00:00Z"))
+    ]
+    Set tLife = ##class(OcuRush.Engine.World).ShelfLife(tLots, "2026-12-11")
+    Do $$$AssertEquals(tLife.%ToJSON(), "{""PARTX"":30}", "PARTX keeps 30 days, from December 11 to its latest kit expiry, and PARTY has none")
+}
+
+/// A day's plan lands one lot per part and location, numbered in part order, expiring after the part's shelf life; a landing of
+/// no units makes no lot; a part that lands with no kit lot fails the plan with an error that names it.
+Method TestThePlanLandsOneLotPerPartAndLocation()
+{
+    Set tShipments = [
+        {"status": "Shipped", "estimatedTimeOfArrival": "2026-12-14T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 5}, {"productId": "PARTX", "quantityShipped": 4}, {"productId": "PARTZ", "quantityShipped": 0}]}
+    ]
+    Set tKit = [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z")), (..Lot("kit-2", "PARTZ", "LOC-A", 5, "2027-01-10T00:00:00Z"))]
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 1, "2026-12-14", "2026-12-11", "2026-12-11", tShipments, [], [], tKit)
+    Do $$$AssertEquals(tPlan.landed.%ToJSON(), "[{""uid"":""OCR-7-D1-lot-1"",""productId"":""PARTX"",""siteLocationId"":""LOC-A"",""quantity"":9,""expirationDate"":""2027-01-13""}]", "the lines of PARTX make one lot that expires after the 30 days of its shelf life, and the landing of no units makes none")
+    Do $$$AssertEquals(tKit.%Size(), 3, "the new lot is added to the stock that packing takes from")
+    Set tShipment = tShipments.%Get(0)
+    Set tShipment.lineItems = [{"productId": "PARTN", "quantityShipped": 5}]
+    Set tFailed = 0
+    Try {
+        Set tPlan = ##class(OcuRush.Engine.World).Build(7, 1, "2026-12-14", "2026-12-11", "2026-12-11", tShipments, [], [], tKit)
+    } Catch ex {
+        Set tFailed = 1
+        Set tText = $System.Status.GetOneStatusText(ex.AsStatus())
+    }
+    Do $$$AssertTrue(tFailed, "a part with no kit lot fails the plan")
+    Do $$$AssertTrue($Get(tText) [ "PARTN", "the error names the part: " _ $Get(tText))
+}
+
+}
