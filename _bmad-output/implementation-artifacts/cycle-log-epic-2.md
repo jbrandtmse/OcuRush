@@ -111,3 +111,5 @@
 2026-12-04T06:24:52Z	Story 2.4	fresh_check	env=throwaway-stack-per-order tests=5 result=pass order=forward,reverse note=forward_full_unit_185_of_185_in_cr;reverse_Issues,Reset,CubeBuild,ServiceUser,Gateway
 2026-12-04T06:24:55Z	Story 2.4	committed	sha=64e29ce submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.4_split(2.4,2.4b,2.4c,2.4d),2.5_bullet;spine:conv_product_defects
 2026-12-04T06:24:55Z	Story 2.4	story_cycle	plan_to_commit_min=128 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-04T06:27:29Z	Epic 2	epic_context_compiled	sha=decb752 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T06:27:29Z	Story 2.4b	stage_spawned	stage=plan spawn_at=2026-12-04T06:27:29Z model=opus effort=high agent_name=2-4b-the-day-s-world-step-plan-1 cycle_iteration=1
