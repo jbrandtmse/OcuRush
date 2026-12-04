@@ -238,3 +238,7 @@
 2026-12-04T20:22:07Z	Story 2.6	hold_saved	story=2-6-a-choice-is-accepted-at-once stage=implement patch=none tree=clean note=implement_committed_b58752b;next_stage_qa_not_started
 2026-12-04T20:22:07Z	Epic 2	hold_complete	shas=b58752b(2.6_implement),bookkeeping_head resume_at=Story_2.6_QA_stage(spec_status_done,tracker_review) runtimes_up=none
 2026-12-04T20:22:38Z	Epic 2	unattended_report	run=20261203T0847Z-1-9 reason=hold_owner_usage done_epic2=2.0,2.1,2.2,2.3,2.4,2.4b,2.4c,2.4d,2.5,2.5b in_pipeline=2.6@qa inbox=U-28_hold
+2026-12-04T21:16:45Z	Epic 2	owner_decision	id=U-28 at=2026-12-04T21:16:33Z#58 via=inbox by=owner relay=Contest_Planner
+2026-12-04T21:16:45Z	Epic 2	unattended_resumed	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 lock_token=1796419005-1297 invocation=owner_resume_after_account_switch
+2026-12-04T21:16:45Z	Epic 2	hold_restored	story=2-6-a-choice-is-accepted-at-once note=no_patch;tree_clean;resume_at_qa
+2026-12-04T21:16:46Z	Story 2.6	stage_spawned	stage=qa spawn_at=2026-12-04T21:16:45Z model=sonnet effort=high agent_name=2-6-a-choice-is-accepted-qa-1 cycle_iteration=1
