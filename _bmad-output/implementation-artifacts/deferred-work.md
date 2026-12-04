@@ -485,3 +485,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Contest Planner relay of tracker issue 15 (2026-12-04) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: today's only KPI (OcuRushExpiry) has a 54-character description; no test enforces the bound
 - 2026-12-04T16:18:37Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=lead note=add a test over every KpiDefinitions entry when 3.1 adds the task-1 KPI
+
+### DW-81: flake: on a fresh stack's first Test.State run, TestASceneNotYetComposedShowsItsStatusAndNoView got a non-200 advance; three later runs green; the implement stage also saw one stray issue after a reset (possibly the product's once-a-minute task racing a reset)
+- source: spec-2-5b-the-state-shows-the-scene.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: unverified; failure text not captured
+- 2026-12-04T17:17:46Z status=open owner=2-5b-the-state-shows-the-scene by=harvest note=QA: run Test.State several times on fresh stacks, capture the failure text, find the cause; tie to the product's minute tasks if confirmed

@@ -4,20 +4,14 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: '8136403ffda27c4feff291479e8ecb2abc0bf2ef'
+baseline_commit: '8136403ffda27c4feff291479e8ecb2abc0bf2ef'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      One advance answered non-200 in Test.State:TestASceneNotYetComposedShowsItsStatusAndNoView on the first run of Test.State on a fresh stack.
-    evidence: |-
-      Three later runs of the class passed (the first run is not reproduced) and the implement stage saw a stray issue after a reset once, probably the product's once-a-minute task racing a reset. Settle what status the advance answered when it recurs.
-    location: >-
-      src/OcuRush/Test/State.cls
-    severity: medium (unverified)
+deferred: []
 ---
 
 <intent-contract>
