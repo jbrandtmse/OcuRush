@@ -394,8 +394,8 @@ So that no earlier game leaks into mine.
 
 **Given** a game whose day writes changed registry tables (inserted `OCR-<run>-` rows, changed columns)
 **When** reset runs
-**Then** it marks the game `resetting`, purges the queue of every OcuRush production item that exists, aborts waiting scene processes, deletes the game's issues, analyses, options, workflow tasks and `OCR-` rows, restores the registry's columns from the snapshot, clears store, ledger and score, syncs the cubes, and leaves `^OcuRush.Run` untouched
-**And** the starting fingerprint (counts and unit and dollar totals per registry table, task-1 KPI per supplier, ledger cube fact count, zero issues, analyses, tasks, processes, ledger rows) matches exactly
+**Then** it marks the game `resetting`, deletes the game's `OCR-` rows, restores the registry's columns from the snapshot, clears store, ledger and score, syncs the cubes, and leaves `^OcuRush.Run` untouched; the deletion of issues, analyses and options arrives with 2.4, and the queue purge, the abort of waiting scene processes and the deletion of workflow tasks with 2.5 [AMENDED 2026-12-04, Story 2.3 plan, unattended ruling U-18]
+**And** the starting fingerprint (counts and unit and dollar totals per registry table, ledger cube fact count, zero issues and ledger rows) matches exactly; the task-1 KPI per supplier joins it in 3.1, zero analyses in 2.4, zero tasks and processes in 2.5 [AMENDED 2026-12-04, Story 2.3 plan, unattended ruling U-18]
 **And** reset takes at most 1 s on a warm instance
 
 **And** a unit test fails if any OcuRush class reads the real clock outside the allowed uses (AD-19), and another checks every gateway world-write declaration against the reset registry (AD-1 (e))
@@ -426,6 +426,8 @@ So that every scene is the product's own issue.
 - DW-41: diagnose why the documented kpiissues call answers 500 for a KPI over a custom-object cube (service-user roles, product defect) before relying on it; an in-process raise needs an AD-1 letter (ledger; routed by harvest 2026-12-03)
 - DW-43: test Gateway.Rest from an OcuRushPlayer request (call-log write, output capture under %CSP.REST) and add a method-and-path allowlist to Gateway.Refusal for the product routes the game sends (ledger; routed by x0 2026-12-03)
 - `ActivateSeason` creates or updates the expiry KPI definition from the season's rules (moved from 2.2; unattended ruling U-17)
+- Reset deletes the game's issues, analyses and options (AD-1 (g)), and the fingerprint counts zero analyses (moved from 2.3; unattended ruling U-18)
+- `POST /ocurush/api/game` starts a new game through `Engine.Reset.NewGame`, and mutating routes answer `409 reset-in-progress` while `Engine.Reset.InProgress()`; a player request must be able to write the run, the game row and the call log (see DW-39) (moved from 2.3; unattended ruling U-18)
 
 ### Story 2.5: The scene appears
 
@@ -446,6 +448,7 @@ So that I can decide.
 **And** `docs/api.md` describes the routes and the state shape
 **And** advance to every scene ready takes at most 2 s on a warm instance
 - DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
+- Reset purges the queue of every OcuRush production item that exists, aborts waiting scene processes and deletes their workflow tasks, and the fingerprint counts zero tasks and processes (moved from 2.3; unattended ruling U-18)
 
 ### Story 2.6: A choice is carried out at once and confirmed behind it
 
@@ -493,6 +496,7 @@ So that a content change that has never been played cannot be saved.
 **And** two full games in a row raise the same issues, and the second starts from the starting fingerprint (test)
 
 - DW-33: the amd64 workflow (`.github/workflows/amd64-install.yml`) runs the scripted play-through after its health check, and the workflow test's expected step list is updated (AD-12) (ledger; routed by unattended veto ruling 2026-12-03)
+- DW-52: measure reset's time on a warm instance after the play-through against AD-17's 1 s (ledger; routed by harvest 2026-12-04)
 
 ## Epic 3: The three problems bite
 
@@ -518,6 +522,7 @@ So that I learn which suppliers to trust.
 
 - DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
 - DW-2: at day 0 each supplier's on-time share read from the KPI equals the reference computed independently from the kit's files (moved from 2.2; unattended ruling U-17)
+- The reset fingerprint includes the task-1 KPI per supplier (DW-2; moved from 2.3; unattended ruling U-18)
 
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 

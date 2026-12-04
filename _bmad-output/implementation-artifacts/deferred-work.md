@@ -303,3 +303,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T01:33:53Z status=escalated owner=burndown by=cr note=fix moves Keep before the cube rebuild (ProductCubesBuilt=0 before the load) or adds a pending prefix node; 2.3/2.4 add steps here
 - 2026-12-04T01:34:05Z status=escalated owner=burndown by=cr note=residual of DW-29 (kit-rows-only rule covers recorded seasons and OCR- rows; not unrecorded season rows)
 - 2026-12-04T01:49:02Z status=routed owner=2-3-new-game-run-number-and-reset by=lead note=decide:keep_the_ruled_^OcuRush.Season_layout;fix_by_ordering_Keep_before_the_cube_rebuild_so_a_stopped_activation_leaves_a_record_and_Run_resumes;2.3_adds_steps_to_the_same_sequence
+
+### DW-52: Reset over documented REST may exceed AD-17's 1 s on a warm instance after a full five-day game (about 100 calls at about 10 ms each, inference)
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: planner estimate from measured 8-13 ms warm REST calls; the fixture game is 3 days
+- 2026-12-04T02:09:31Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures reset after the play-through; if over, an AD-1 change for SQL under (g) is a re-architecture for the owner
