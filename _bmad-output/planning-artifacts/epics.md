@@ -559,6 +559,7 @@ So that I never wait five seconds and tomorrow reflects what I did.
 - DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
 - DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
 - DW-72: once a choice is applied, a scene whose issue has left `open` no longer blocks the next advance (ledger; routed by harvest 2026-12-04)
+- While a choice is unconfirmed, `GET /state` reads the issue from the issue cache, not live from the product (AD-3); 2.5b reads it fresh on every call (from 2.5b)
 
 ### Story 2.7: The play-through and the content gate
 

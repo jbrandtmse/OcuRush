@@ -203,3 +203,6 @@
 2026-12-04T16:18:37Z	Epic 2	deps_hash_rerecorded	reason=owner_drop note=owner_U-24_added_Epic_10;run_order_1-8_then_10_then_9
 2026-12-04T16:22:36Z	Epic 2	epic_context_compiled	sha=afe2d24 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-04T16:22:36Z	Story 2.5b	stage_spawned	stage=plan spawn_at=2026-12-04T16:22:36Z model=opus effort=high agent_name=2-5b-the-state-shows-the-scene-plan-1 cycle_iteration=1
+2026-12-04T16:36:14Z	Story 2.5b	story_created	spawn_at=2026-12-04T16:22:36Z model=opus path=_bmad-output/implementation-artifacts/spec-2-5b-the-state-shows-the-scene.md build_status=ready-for-dev epic_context=reused
+2026-12-04T16:36:14Z	Story 2.5b	ruling	question=state_keys_and_texts choice=accept_as_planned rejected=none why=AD-8_real_block category=veto reversal=contract_and_docs inbox=U-25 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T16:36:14Z	Story 2.5b	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-3,AD-7,AD-8,AD-9,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-5b-* model=claude-opus-5-5
