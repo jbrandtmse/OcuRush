@@ -122,3 +122,7 @@
 2026-12-04T06:56:30Z	Epic 2	spine_updated	ad=conv_world_step reason=story_2.4b_DW-1_DW-9 by=lead story=2-4b-the-day-s-world-step lint=ok
 2026-12-04T06:56:30Z	Story 2.4b	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-4,AD-5,AD-14,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-1,DW-9 addressed=2 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-4b-* model=claude-opus-5-5
 2026-12-04T06:56:31Z	Story 2.4b	stage_spawned	stage=implement spawn_at=2026-12-04T06:56:31Z model=sonnet effort=high agent_name=2-4b-the-day-s-world-step-implement-1 cycle_iteration=1 story_base=e584223
+2026-12-04T07:47:46Z	Story 2.4b	dev_complete	spawn_at=2026-12-04T06:56:31Z model=sonnet effort=high build_sha=1ad37fe baseline_revision=6f97d70 story_base=e584223 review_loop_iteration=0 followup_review_recommended=true deferred=0 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
+2026-12-04T07:47:46Z	Epic 2	spine_updated	ad=conv_world_step reason=wording_rounding_once_per_game_day by=lead story=2-4b-the-day-s-world-step lint=ok
+2026-12-04T07:47:46Z	Story 2.4b	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_and_lock_scan_in_unit_gate mutations=none model=claude-opus-5-5
+2026-12-04T07:47:46Z	Story 2.4b	stage_spawned	stage=qa spawn_at=2026-12-04T07:47:46Z model=sonnet effort=high agent_name=2-4b-the-day-s-world-step-qa-1 cycle_iteration=1
