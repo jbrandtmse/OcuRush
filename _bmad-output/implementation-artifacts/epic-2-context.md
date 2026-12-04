@@ -4,7 +4,7 @@
 
 ## Goal
 
-Through the API and a scripted play-through, a player starts a new game on the three-day fixture season and advances a day. The day's event is raised by the product as its own issue and written into that issue's analysis as a scene. The player chooses, sees the choice accepted at once, carried out on the product's data and confirmed behind it, and finds the next day changed. The epic builds the engine that every later epic is tested through: the content schema and loader, the generator's kit passthrough, season activation and the snapshot, new game and a real reset, the two-phase advance, the scene process, the choice pipeline, and the play-through that gates content. Milestone: one day plays end to end in real code by Tuesday, December 8.
+Through the API and a scripted play-through, a player starts a new game on the three-day fixture season and advances a day. The day's event is raised by the product as its own issue and written into that issue's analysis as a scene. The player chooses, sees the choice accepted at once, carried out on the product's data and confirmed behind it, and finds the next day changed. The epic builds the engine that every later epic is tested through: the content schema and loader, the generator's kit passthrough, season activation, new game with a snapshot and a real reset, the two-phase advance, the scene process, the choice pipeline, and the play-through that gates content. Milestone: one day plays end to end in real code by Tuesday, December 8.
 
 ## Stories
 
@@ -20,106 +20,43 @@ Through the API and a scripted play-through, a player starts a new game on the t
 ## Requirements & Constraints
 
 - New game returns the warehouse to day 0 (Friday, December 11, 2026) with nothing left of an earlier game: no issues, analyses, options, workflow tasks, waiting processes, changed rows, ledger or score. Two games in a row raise the same issues.
-- Day 0 equals the supplied data: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; each supplier's on-time share; the next-expiring lot per item. Tests check these against figures computed independently from the kit's files.
+- Day 0 equals the supplied data: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; the next-expiring lot for each of the 16 items. 2.2 tests these through the product's data API against a reference computed from the kit's file. Each supplier's on-time share at day 0 is tested in 3.1, with the task-1 KPI.
+- The day-0 rules that reproduce those figures:
+  - expired: expiry date before day 0;
+  - within 21 days: day 0 to day 0 + 21, both ends included, by date;
+  - next lot per item: quantity above 0 and expiry after day 0 + 21; earliest expiry, then lowest uid.
 - Every scene is a product issue raised by an issue-raising KPI, and the engine never creates an issue. Event kinds are a closed list (`supplier`, `expiry`, `humidity`). This epic wires `expiry` end to end.
 - A choice answers `202` at once. The same option posted again also answers `202`; a different option answers `409`. The product's confirmation follows in the background.
-- Timing on a warm instance:
-  - advance to all scenes ready: at most 2 s
-  - click to outcome shown: at most 0.5 s (the test bound for `applied` is 2 s)
-  - reset: at most 1 s
-  - activation: at most 30 s
-
-  The play-through records each timing and fails past twice the target.
-- Determinism: the same season, seed and choices give the same days. The generator reads no clock and gives byte-identical files for the same kit, design and seed. Gating tests use recorded weather and run on throwaway `ocr-*` stacks, never on the dev slot. Generated datasets stay inside the container and are never committed.
+- Timing on a warm instance: advance to all scenes ready at most 2 s; click to outcome shown at most 0.5 s (the test bound for `applied` is 2 s); reset at most 1 s; activation at most 30 s. The play-through records each and fails past twice the target.
+- Determinism: the same season, seed and choices give the same days. Gating tests use recorded weather and run on throwaway `ocr-*` stacks, never on the dev slot. Generated datasets stay inside the container and are never committed.
 - A season whose hash has no committed passing play-through fails the gate.
 
 ## Technical Decisions
 
-- **Built on (Epic 1, 2.0 and 2.1, `src/OcuRush/`)**:
-  - `Install.Installer.Run` runs these steps: config, service user, BI, kit fetch, kit load, custom objects, late cubes, production, web apps. The dashboard, `ActivateSeason` and reset-to-day-0 steps are still to add. `LoadClasses` compiles every file under `src/OcuRush/` except `BI/Late/`, so a new class needs no installer step.
-  - `Install.ProductionItems` is the one item list. So far it holds only `OcuRush Workflow` and the 1 s `Queue Issue Analysis` interval.
-  - `Engine.Config` (`^OcuRush.Config`, with `Root()`), `Store.CallLog`, and `Api.Game` (`%CSP.REST`, no session, only `/health`, the JSON error shape).
-  - `BI/Late` cubes over the three custom objects. Each object has `uid`, `run`, `day` and `gameDate`. `RushEvent` adds `kind` and `payload`. `RushLedger` has one row per ledger line, and `HumidityReading` one row per run and day.
-  - Tests: `Test.Boundary` (package-wide letter test), `Test.ScratchCase` (scratch and call-log cleanup), `Test.ProductMemberMap`, `Test.ContentReaders` (only the loader reads content files), `Test.ContentVocabulary` (verbs equal the verb classes) and `Test.ContentLoader`.
-  - `content/fixture-3day/` and `content/art-ids.json` exist. `content/rush-week/`, `content/weather/` and `tests/contract/` are empty.
-- **Gateway**: the `OcuRush.Product` package is the gateway.
-  - `Product.Gateway` is the base class. It holds `Rest` (documented loopback REST as `ocurushsvc`, with the `Refusal` check, a call-log row, and device output captured), the private credential read `ServiceCredential` (i), and the credential test probes.
-  - Six concern classes extend it without copying its code: `Dataset` (c: kit load, table counts), `Cubes` (c and d), `DataModel` (custom objects over REST), `Production` (h), `Security` (i: BI flag, player role, web apps) and `ServiceUser` (i, extends `Security`).
-  - Put each new lettered method in the matching concern class, or in a new class that extends `Gateway`.
-  - The privileged application `OcuRushCredentialRead` lists only Gateway's routine. Never override `ServiceCredential`, and never add a subclass routine to that application without a ruling.
-- **AD-1 letters**: only `OcuRush.Product.*` calls `SC.*`, `Ens*` or `Security.*`. Product operations go through documented REST. Each in-process exception is one method that names its letter in its doc comment:
-  - (a) cube sync and analysis-status stamping
-  - (b) writing analysis content in the scene process
-  - (c) the dataset load
-  - (d) our own cubes
-  - (e) the day's world writes: one typed method per `SC_Data` write, declaring its table and columns, checked against the reset registry
-  - (f) `WorkflowActionStatus`
-  - (g) reset's deletions
-  - (h) production config
-  - (i) security setup and the credential read
-  - (j) conditional: raising KPI issues in-process through `KpiIssueUtil.updateIssuesForKpi`, in one gateway method. Use it only if `kpiissues` is measured unable to raise the issues and the cause cannot be fixed within REST (for example by a role for the service user). `OcuRushPlayer` gains no new access for it.
-
-  Test-support methods carry only (h) or (i), and only tests call them. Test classes get no exemption. The gateway writes nothing in Store except the call log, and nothing to the device.
-- **Content (built in 2.1)**:
-  - Files: `content/<season-id>/season.json`, `scenes/<scene-id>.json`, and `playthrough.json` (written by 2.7). `season.json` lists the scene order. A scene's trigger is `on: {kind, when: [{condition, value}]}`. Slots are `{camelCase}`. `"literal": true` on an object exempts its text from the digit rule. Effects are flat: `{"verb": ..., <params>}`.
-  - Schema: the `OcuRush.Content.*` classes `Season`, `Day`, `Design`, `Rules`, `Scene`, `Trigger`, `Condition`, `Option` and `Effect`. Each extends `%JSON.Adaptor`, refuses unknown fields, and declares `NARRATIVE` and `SLOTTED` for the text checks. Ids are at most 64 characters (this matches `RushLedger.optionId`), and narrative text is at most 1000. `Design` holds only `seed` and `idPrefix`, and `Rules` only `maxScenesPerDay`.
-  - `Loader.Load(contentDir, seasonId, Output season, Output faults) As %Status` is the only reader of content files. The caller passes `contentDir`, because content depends on nothing of ours. It collects every fault as `{file, path, message}` (file relative to `contentDir`; path such as `$.options[1].effects[0].verb`) and accepts nothing on any fault. On success, `season.sceneObjects` holds the scenes in declared order.
-  - `Content.Vocabulary` (XData) provides `Get()`, `Conditions(kind)` and `Slots(kind)`. It lists the kinds, the moods (`calm`, `tense`, `urgent`) and the conditions:
-    - `day-at-least` and `day-at-most`, for every kind. Game day 1 is the first day after day 0, and both bounds are included.
-    - `units-at-least` and `days-left-at-most`, for expiry.
-
-    It also lists the slots (`date` for every kind; for expiry `item`, `lot`, `units`, `expiresOn`, `daysLeft`, `value`), the verbs with their params, and the `percent` type (1 to 100). A new entry is an engine story, never a content change.
-  - Verbs: each is one class `OcuRush.Engine.Effect.<Verb>` extending the abstract `OcuRush.Engine.EffectVerb` (`Parameter VERB`). They declare only their verb so far: `sell-lot` sells `share`% of the event's lot at `price`% of its unit price, and `write-off-lot` removes `share`% of it from stock.
-  - Fixture: day 0 is 2026-12-11; the days are Mon to Wed, Dec 14 to 16; `seed` 1214; `idPrefix` `FX`; `maxScenesPerDay` 3. It has two expiry scenes: `expiry-whole-lot` (`units-at-least` 1000, three options) and the catch-all `expiry-short-dated` (two options). Between them they use both verbs.
-  - No class holds a day count, a date or a season fact.
-- **Season**: `OcuRush.Season.Generator` (Embedded Python, standard library only) takes the design from the loader's copy, plus the kit CSVs. It keeps every kit row and adds only post-snapshot rows, which carry the season's id prefix. `Installer.ActivateSeason(id)` is the only way to activate a season. It loads the content, generates the dataset, loads it into the product and checks counts, creates the KPI definitions from the rules, syncs cubes and takes the snapshot.
-- **Run and reset**:
-  - `^OcuRush.Run` increments only on new game.
-  - Inserted rows carry `OCR-<run>-` uids. Events use `OCR-<run>-D<day>-<kind>-<seq>`.
-  - Every asynchronous unit carries its run, and work from a stale run is refused under the lock.
-  - `Engine.ResetRegistry` lists every table and column the engine touches.
-  - Reset marks the game `resetting`, and mutating calls then answer `409 reset-in-progress`. It purges the OcuRush queues and aborts waiting scene processes. It deletes the game's product artifacts and `OCR-` rows, and restores the registry columns from the snapshot. It clears the store, ledger and score, and syncs cubes. The result must match the starting fingerprint exactly.
-- **Advance**:
-  - Phase 1 runs under `^OcuRush.Lock("world")` (10 s timeout), in one transaction. It applies the world writes, writes the event rows, and picks each event's scene: the first scene in declared order whose trigger matches. The same trigger evaluator serves the play-through. It writes `Store.Scene` rows with `sceneId` = the event uid and sets the day to `raising`.
-  - Phase 2 runs outside the lock and is idempotent: sync, raise, analyze, then the day is `open`.
-  - A scene that has not reached `workflow` 10 s after phase 2 becomes `failed` and does not block the day. No lock holder waits on the production or on a REST call.
-- **Scene process**: `OcuRush Scene` (pool ≥ 3) finds its scene by the issue's record uid and fills every slot through the gateway, with its source. It writes the situation, stakes, recommendation and options, then waits on a task to `OcuRush Workflow`. It never chooses content, and never opens the issue object before reporting the action status. `WorkflowActionStatus` blocks for 5–10 s.
-- **Choice**:
-  - `Decision.status` goes `pending`→`applied` or `failed`, and only the scene process sets it.
-  - `productStatus` goes `awaiting`→`confirmed`, or `actionError`→`repaired`. Only `OcuRush Choice` and repair set it.
-  - A request goes through `OcuRush Entry` to `OcuRush Choice` (pool ≥ 3). It calls `completeissueworkflow` (about 5 s), then reads the issue every 0.5 s for at most 20 s. Until the status is final, reads use the issue cache.
-  - The next advance repairs earlier `actionError`s and never waits on `awaiting`.
-- **State contract**: the routes are `GET /state`, `POST /game`, `POST /day/advance` and `POST /scenes/<sceneId>/choice`. `/state` returns `{seat, game:{season, day, date, phase}, scenes:[{id, kind, art, mood, text, options, decision:{status, productStatus, outcome}, real}], board, result}`. `real` holds the issue, the raising KPI and its thresholds, each figure with its source, the calls made (method, path, ms) and the game rules, labeled as such. `docs/api.md` and `tests/contract/state-shape.json` define the contract. Keys may be added; renaming or removing one means changing both.
-- **Clock**: `Engine.Clock.Today()` is the only "today". Nothing else reads the real clock, apart from provenance times, call timings and the seat timeout. A test searches the source for this.
-- **Product defects**:
-  - Insert into `SC_Data` without `recordCreatedTime` or `lastUpdatedTime`, and check `SQLCODE` after every statement.
-  - Guard percentage KPIs against zero denominators.
-  - Never search the data API with ISO date-times or text date ranges.
-  - Take close times from our ledger.
-  - Retry cube builds that lose their lock.
+- **Installer**: `Install.Installer.Run` runs config, service user, BI, kit fetch, kit load, custom objects, late cubes, production, web apps, then `StepActivateSeason`. The dashboard and reset-to-day-0 steps are still to add. `SEASONS` maps every profile to `fixture-3day` until 6.1. `LoadClasses` compiles everything under `src/OcuRush/` except `BI/Late/`, so a new class needs no installer step. `Install.ProductionItems` is the one item list; it holds only `OcuRush Workflow` and the 1 s `Queue Issue Analysis` interval.
+- **Gateway** (`OcuRush.Product`): `Gateway` is the base class. It holds `Rest` (documented loopback REST as `ocurushsvc`, with the `Refusal` check, a call-log row and device output captured), the private credential read `ServiceCredential` (i), and the credential probes. Concern classes extend it without copying its code: `Dataset` (c: `LoadKit`, `KitTableCounts` with `exclude` and `only` uid-prefix filters; plus `ListRecords`, documented REST), `Cubes` (c, d), `DataModel`, `Production` (h), `Security` (i) and `ServiceUser` (i). Put each new lettered method in the matching class, or in a new class that extends `Gateway`. Never override `ServiceCredential`, and never add a subclass routine to the `OcuRushCredentialRead` application without a ruling.
+- **AD-1 letters**: only `OcuRush.Product.*` calls `SC.*`, `Ens*` or `Security.*`; product operations go through documented REST. Each in-process exception is one method that names its letter: (a) cube sync and analysis-status stamping; (b) writing analysis content in the scene process; (c) the dataset load; (d) our own cubes; (e) the day's world writes, one typed method per `SC_Data` write declaring its table and columns, checked against the reset registry; (f) `WorkflowActionStatus`; (g) reset's deletions; (h) production config; (i) security setup and the credential read; (j) conditional: raising KPI issues in-process through `KpiIssueUtil.updateIssuesForKpi`, only if `kpiissues` is measured unable and the cause cannot be fixed within REST; `OcuRushPlayer` gains nothing for it. Test-support methods carry only (h) or (i). Test classes get no exemption and run no SQL on `SC_Data`. The gateway writes nothing in Store except the call log, and nothing to the device.
+- **Content** (2.1, extended in 2.2): `content/<season-id>/season.json`, `scenes/<scene-id>.json`, `playthrough.json` (2.7). Schema classes `OcuRush.Content.*` (`Season`, `Day`, `Design`, `Forecast`, `Rules`, `Scene`, `Trigger`, `Condition`, `Option`, `Effect`) extend `%JSON.Adaptor` and refuse unknown fields. `Design` holds `seed`, `idPrefix` and `forecasts` (designed demand-plan rows: product, location, start after day 0, days, quantity); `Rules` holds only `maxScenesPerDay`. `Loader.Load(contentDir, seasonId, .season, .faults)` is the only reader of content files and accepts nothing on any fault (`{file, path, message}`); `season.sceneObjects` holds the scenes in declared order. The literal `season.json` appears in no other class. `Content.Vocabulary` gives `Get()`, `Conditions(kind)` and `Slots(kind)`: conditions `day-at-least`/`day-at-most` (every kind; day 1 is the first day after day 0, bounds inclusive), `units-at-least` and `days-left-at-most` (expiry); slots `date` plus, for expiry, `item`, `lot`, `units`, `expiresOn`, `daysLeft`, `value`. A new entry is an engine story. Verbs are classes `OcuRush.Engine.Effect.<Verb>` extending abstract `EffectVerb`; `SellLot` (`share`%, `price`%) and `WriteOffLot` (`share`%) declare only their verb so far.
+- **Fixture**: day 0 2026-12-11; days Mon to Wed, Dec 14 to 16; `seed` 1214; `idPrefix` `FX`; one forecast (PROD001, LOC-WARE-001, 2027-02-01, 7 days, 60); `maxScenesPerDay` 3; two expiry scenes, `expiry-whole-lot` (`units-at-least` 1000, three options) and the catch-all `expiry-short-dated` (two options). No class holds a day count, a date or a season fact.
+- **Season** (2.2):
+  - `Season.Generator.Generate(design, kitDir, outDir, .summary)` wraps one standard-library Python method. It reads `Kit.LoadDir()`, writes `dataset/` (every kit file's bytes, then the generated rows) and `additions/` (header plus generated rows, only for files that have them), and returns per-file counts and SHA-256 plus a dataset hash. Generated uids are `<idPrefix>-<code>-<nnn>`; the fixture yields only `FX-DP-001` in `SC_Data.DemandPlan`. It reads no clock, takes the design only as JSON from the loader's copy, and refuses a prefix a kit uid starts with or a design id not in the kit, writing nothing. `seed` is unused until 6.1.
+  - `Season.Active` keeps the active season in `^OcuRush.Season` (outside Store, so reset keeps it): `id`, `prefix`, `dataset`, `generated` counts per table, the season JSON and each scene's JSON. It offers `Keep`, `Id()`, `Prefix()`, `Dataset()`, `Copy(.season)` (the accepted copy with `sceneObjects`) and `Report()`. Engine code reads content through `Copy`, never the files.
+  - `Installer.ActivateSeason(id, contentDir="")` is the only way to activate: load content, require the kit loaded, generate into `Kit.WorkDir()/season/<id>/`, decide the load, load `additions/` with `Dataset.LoadKit`, check counts, rebuild product cubes (unless already active), `Keep`, print one `Season:` line with its elapsed seconds. It refuses, changing nothing, when another season's rows exist, or the design changed and rows exist; a repeat with the same dataset loads nothing. The KPI-definition step and the snapshot are still to add.
+  - Season load and kit check: the product's loader only inserts, rejecting a row whose uid exists, so activation loads only generated rows onto the installed kit. Kit counts (`Kit.State`, `CheckCounts`, `Report`) count kit rows only, leaving out `OCR-` and the active prefix, so a repeat `Run` with a season or game loaded still reads `loaded`.
+- **Run and reset**: `^OcuRush.Run` increments only on new game. Inserted rows carry `OCR-<run>-` uids; events `OCR-<run>-D<day>-<kind>-<seq>`. Every asynchronous unit carries its run, and stale-run work is refused under the lock. `Engine.ResetRegistry` lists every table and column the engine touches. Reset marks the game `resetting` (mutating calls answer `409 reset-in-progress`), purges the OcuRush queues, aborts waiting scene processes, deletes the game's product artifacts and `OCR-` rows, restores registry columns from the snapshot, clears store, ledger and score, syncs cubes, and must match the starting fingerprint exactly.
+- **Advance**: phase 1 under `^OcuRush.Lock("world")` (10 s), one transaction: world writes, event rows, each event's scene (first in declared order whose trigger matches; one evaluator shared with the play-through), `Store.Scene` rows with `sceneId` = the event uid, day `raising`. Phase 2 outside the lock, idempotent: sync, raise, analyze, day `open`. A scene not at `workflow` 10 s after phase 2 becomes `failed` without blocking the day. No lock holder waits on the production or a REST call.
+- **Scene process**: `OcuRush Scene` (pool ≥ 3) finds its scene by the issue's record uid, fills every slot through the gateway with its source, writes situation, stakes, recommendation and options, then waits on a task to `OcuRush Workflow`. It never chooses content, and never opens the issue object before reporting the action status.
+- **Choice**: `Decision.status` `pending`→`applied`/`failed` (set only by the scene process); `productStatus` `awaiting`→`confirmed`, or `actionError`→`repaired` (only `OcuRush Choice` and repair). Requests go `OcuRush Entry` → `OcuRush Choice` (pool ≥ 3), which calls `completeissueworkflow` and reads the issue every 0.5 s for at most 20 s; until final, reads use the issue cache. The next advance repairs earlier `actionError`s and never waits on `awaiting`.
+- **State contract**: `GET /state`, `POST /game`, `POST /day/advance`, `POST /scenes/<sceneId>/choice`. `/state` returns `{seat, game:{season, day, date, phase}, scenes:[{id, kind, art, mood, text, options, decision:{status, productStatus, outcome}, real}], board, result}`; `real` holds the issue, raising KPI and thresholds, each figure with its source, the calls (method, path, ms) and labeled game rules. `docs/api.md` and `tests/contract/state-shape.json` define it; keys may be added, never renamed or removed alone.
+- **Clock**: `Engine.Clock.Today()` is the only "today"; only provenance times, call timings (including the activation line's elapsed time) and the seat timeout read the real clock. A test searches the source.
+- **Product defects**: insert into `SC_Data` without `recordCreatedTime`/`lastUpdatedTime` and check `SQLCODE` after each statement; guard percentage KPIs against zero denominators; never search the data API with ISO date-times or text date ranges; take close times from our ledger; retry cube builds that lose their lock. The data API returns 100 rows by default: pass `pageSize`.
 
 ## Cross-Story Dependencies
 
-- 2.0 and 2.1 are done. 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 build on them.
-- 2.2:
-  - `ActivateSeason` calls `Loader.Load(Config.Root() _ "content/", id)`, keeps the accepted copy (2.2 decides where), and hands `season.design` to the generator as JSON.
-  - It adds the `Design` fields the generator needs, with fixture values.
-  - It defines how a repeat install recognizes a loaded season (DW-29) and measures the product loader's second load of every kit row (DW-7).
-- 2.2/2.3: the tests name the task-1 KPI and the next-expiring lot, which fully arrive only in 3.1 and 3.2. Either create them earlier, or test what exists and extend the tests later (DW-2).
-- 2.3 and 2.4 add letter (g). 2.4 also adds (a), (e) and (f).
-- 2.4:
-  - The trigger evaluator reads `sceneObjects` order, `trigger.kind`, `trigger.when` and `rules.maxScenesPerDay`, using `Vocabulary.Conditions`.
-  - 2.4 decides what an event of a kind with no scene does.
-  - It records the world-step rule (DW-1) and the weekend between day 0 and day 1 (DW-9).
-  - `kpiissues` answered 500 over a custom-object cube (DW-41). 2.4 diagnoses this first and fixes it within REST if possible; only then does it fall back to letter (j). If the cause is a product defect, it writes a minimal reproduction for the Contest Planner.
-  - `Rest` under `OcuRushPlayer`: the call-log write fails with `<PROTECT>` (DW-39). Fixing it needs a ruled privileges change, or moving the log write behind the privileged routine. Add a method-and-path allowlist to `Refusal` (DW-43).
-- 2.5:
-  - It fills slots from `Vocabulary.Slots(kind)`, adds `OcuRush Scene` through `Production`, and production-item setup must converge on class, pool size and enabled flag (DW-44).
-  - The fixture's "{daysLeft} days left" reads "1 days left" (DW-50, reopen if seen).
-- 2.6:
-  - It adds the apply contract to `EffectVerb` and implements `SellLot` and `WriteOffLot`, with ledger rows.
-  - It states the 15 s pending-to-failed rule and how a re-choice differs from the `409` (DW-10).
-- 2.7:
-  - The play-through lists `literal` objects from the loaded copy. The season-folder SHA-256 must come from a new loader method.
-  - Add the play-through to the amd64 workflow (DW-33).
-- Epic 3 adds the other event kinds and their vocabulary entries; recheck DW-48 and DW-49 when it does. Its weather call runs before phase 1, outside the lock.
+- 2.0, 2.1 and 2.2 are done; 2.3 → 2.4 → 2.5 → 2.6 → 2.7 build on them.
+- 2.3: `Active.Copy` gives `dayZero` and the days. `ActivateSeason` takes the starting snapshot of the registry's columns. The fingerprint leaves out the task-1 KPI until 3.1 extends it. DW-51: keep the record before the cube rebuild, so an activation stopped after loading resumes through `Run` (test it through `Run`). The clock test must allow the activation line's timing. Adds letter (g).
+- 2.4: `ActivateSeason` creates or updates the expiry KPI definition from the season's rules. The trigger evaluator reads `sceneObjects`, `trigger.kind`, `trigger.when` and `rules.maxScenesPerDay` via `Vocabulary.Conditions`; 2.4 decides what an event of a kind with no scene does. Records the world-step rule (DW-1) and the weekend between day 0 and day 1 (DW-9). DW-41: `kpiissues` answered 500 over a custom-object cube; diagnose and fix within REST first, fall back to letter (j) only then, and write a minimal reproduction if it is a product defect. DW-39/DW-43: `Rest` under `OcuRushPlayer` (call-log write may hit `<PROTECT>`; fix by a ruled privileges change or behind the privileged routine) and a method-and-path allowlist in `Refusal`. Adds letters (a), (e), (f).
+- 2.5: fills slots from `Vocabulary.Slots(kind)`; adds `OcuRush Scene` through `Production`, and item setup must reconcile class, pool size and enabled flag (DW-44). Watch "1 days left" in the fixture (DW-50).
+- 2.6: adds the apply contract to `EffectVerb`, implements `SellLot` and `WriteOffLot` with ledger rows, and states the 15 s pending-to-failed rule and re-choice versus `409` (DW-10).
+- 2.7: checks `Active.Id()` and `Active.Dataset()`; lists `literal` objects from the loaded copy; the season-folder SHA-256 comes from a new loader method; adds the play-through to the amd64 workflow (DW-33).
+- Later: 3.1 adds the task-1 KPI through `ActivateSeason` and the day-0 on-time test; 3.2 reuses the day-0 lot rule; 5.1's `ReloadSeason` must replace loaded season rows (no deletion letter exists yet); 6.1 designs `rush-week`, extends the generator and maps `local` and `demo` to it. Epic 3 adds other event kinds (recheck DW-48, DW-49); its weather call runs before phase 1, outside the lock.
