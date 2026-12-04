@@ -500,3 +500,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead smoke of 2.5b over HTTP | severity: low | fix-risk: low | footprint: in-epic
 - evidence: fixture-3day scene text fills a lot slot with the product's lot uid
 - 2026-12-04T18:15:32Z status=wontfix-accepted owner=2-5b-the-state-shows-the-scene by=lead note=reopen_if=Rush Week (Epic 6) scene text or the page (Epic 4) shows a raw lot uid to the player
+
+### DW-83: Test of a reset 100 ms after a choice can run before the poll claims the decision, so it may not overlap a completion; the implement pass saw it fail once with no captured cause, then pass about 30 times
+- source: spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.6 implement; assertion messages now carry the answer body and Unclean text
+- 2026-12-04T20:22:06Z status=open owner=2-6-a-choice-is-accepted-at-once by=harvest note=QA: make the test wait for the claim (Sent=1) before resetting, run it several times on fresh stacks

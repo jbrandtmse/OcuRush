@@ -4,20 +4,14 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: 'dc256037e824ac419c88de7f4da3dc825acc54dc'
+baseline_commit: 'dc256037e824ac419c88de7f4da3dc825acc54dc'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      The pinning test for the reset 100 ms after a choice does not assert that the completion was in flight when the reset ran, and one early run of it failed without a captured cause.
-    evidence: |-
-      TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint hangs 0.1 s and posts /game; the poll claims within about 0.1 s, so whether the reset runs before or after the claim is a race, and if the reset wins an unsent decision is deleted and Unclean() is "" without a completion in flight. The implement pass saw the test fail once (new game not answered 200, start not clean) in its first run on a fresh stack and then pass in about 30 later runs; this review's run passed. The assertion messages now carry the answer body and the Unclean text, so a recurrence shows its cause. Settling it needs the failing run's text, or a measured overlap assertion (the new game took 4.96-5.02 s when the claim came first).
-    location: >-
-      src/OcuRush/Test/Choice.cls:TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint
-    severity: medium (unverified)
+deferred: []
 ---
 
 <intent-contract>
