@@ -227,3 +227,4 @@
 2026-12-04T18:50:18Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.6_measurements by=lead story=2-6-a-choice-is-accepted-at-once lint=ok
 2026-12-04T18:50:18Z	Epic 2	deps_hash_rerecorded	reason=split note=sequential_run
 2026-12-04T18:50:18Z	Story 2.6	plan_clarification_requested	condition=spec_gate_replan round=1 reason=AD-1_comply_polling_adapter spec=_bmad-output/implementation-artifacts/spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md
+2026-12-04T18:50:18Z	Story 2.6	stage_spawned	stage=plan spawn_at=2026-12-04T18:50:18Z model=opus effort=high agent_name=2-6-a-choice-is-accepted-plan-2 cycle_iteration=2
