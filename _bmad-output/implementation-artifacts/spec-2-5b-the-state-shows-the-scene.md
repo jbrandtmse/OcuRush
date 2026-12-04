@@ -166,6 +166,38 @@ Measured on `ocr-2-5b-measure` (Design Notes). All rows are read over real HTTP.
 - AC 7 (Integration, Rule 1): Given an installed instance, when `GET /ocurush/api/state` is sent after an advance, then `Api.Game` consumes `Turn.State`, which consumes `Advance.Settle`, `Engine.State` and the gateway (`Issues.KpiValue`, `Issues.KpiDefinition`, `Dataset.ListRecords`). The observable effects are the scene `ready` in `Store.Scene` with no other caller, and the reply's `real` values equal to what the product answers (`TestEverySceneIsReadyThroughTheStateWithinTwoSeconds`, `TestTheStateOfAReadySceneMatchesTheContract`).
 - AC 8 (static): Given the tree, when `Test.Boundary`, `Test.Reset`, `Test.Clock`, `Test.Gateway`, `Test.ProductMemberMap` and `Test.WebApps` run, then they pass: no new clock read outside `ApiCase:Send`, no lock in `Engine.State`, the new product calls are documented REST on the allowlist, and the engine role is unchanged. Every `tests/ci/*.test.sh` file and `ci/install-test.sh` exit 0, and every unit batch passes.
 
+### Review Findings
+
+Code review 2026-12-04 (full mode, four layers: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor). Every patch was applied in the review pass and run on the throwaway stack `ocr-2-5b-cr` (removed). No high finding; no AD violation.
+
+- [x] [Review][Patch] (med, Rule 2) The shape file's loader was copied: `Test.State.Schema()` and `Test.StateRule.Schema()` were the same method, and the path was spelled a third time; now one `Test.Shape.LoadState` with `STATEFILE` [src/OcuRush/Test/Shape.cls:19]
+- [x] [Review][Patch] (med, Rule 19) Two "the turn is given back" assertions could not fail: `TurnLock.Held()` answers for the calling process, and the turn was taken by the web server's job; now `ApiCase.TurnFree()` reads the lock's owner (also `Test.Routes`, the HTTP-only check of the scene test) [src/OcuRush/Test/ApiCase.cls:65]
+- [x] [Review][Patch] (med) No read of a day still `raising`: "no phase-2 rerun from `GET /state`" (AD-2) and `real.issue` `null` without an issue were unpinned; new `TestADayStillRaisingIsDayStartAndTheReadRaisesNothing` [src/OcuRush/Test/State.cls:211]
+- [x] [Review][Patch] (med) The shape file's nested `required` lists were unpinned (dropping `calls` from `real.required` left every test green); new `StateRule:TestEveryKeyOfAFullStateIsRequired` [src/OcuRush/Test/StateRule.cls:102]
+- [x] [Review][Patch] (low) `docs/api.md` claimed more than the route does: the `reset-in-progress` row covered `GET /state`, and the `resetting` phase said "running", which a read never sees (it waits its turn) [docs/api.md:30]
+- [x] [Review][Patch] (low) `docs/api.md`: figures are one per slot of the kind (not "the figures the texts use"); settling reads come only from `raised` scenes; `real.kpi` is `null` also with no issue [docs/api.md:82]
+- [x] [Review][Patch] (low) `Turn.Serve`'s reset guard named `advance` only, so a new action (2.6's choice) would run during a stopped reset; now every action but `newgame` and `state` is refused (same behavior today) [src/OcuRush/Engine/Turn.cls:67]
+- [x] [Review][Patch] (low) The 10-second test passed with a 6-second timeout (`tPolls >= 5`); now timed from just before the advance [src/OcuRush/Test/State.cls:353]
+- [x] [Review][Patch] (low) AC 5's roles check ran only on a day-0 read with no settle and no product call; the second probe now reads day 1 and checks the read asked the product [src/OcuRush/Test/State.cls:295]
+- [x] [Review][Patch] (low) `AdvanceDay`'s failure report could itself throw and named no production state; now in a `Try`, with the scene item's live jobs (DW-81) [src/OcuRush/Test/ApiCase.cls:86]
+- [x] [Review][Patch] (low) `Engine.State`'s class doc said "writes nothing"; its gateway reads write call log rows [src/OcuRush/Engine/State.cls:11]
+- [x] [Review][Patch] (low) `Engine.State`: a fetch error on the game row read as `no-game`, and `Calls` did not check `%SQLCODE` after its loop as `Rows` does [src/OcuRush/Engine/State.cls:32]
+- [x] [Review][Patch] (low) The shape file fixed `decision.outcome` as an object, a choice 2.6 has not made; now string, object or `null` [tests/contract/state-shape.json:191]
+- [x] [Review][Patch] (low) The route test's two `200` replies were not checked against the shape file (Tasks: every 200 reply is) [src/OcuRush/Test/State.cls:395]
+- [x] [Review][Patch] (low) Poll loops raised `<INVALID OREF>` on an error body instead of polling on or asserting [src/OcuRush/Test/State.cls:37]
+- [x] [Review][Patch] (low) `Test.StateRule` credited the event kinds to AD-3; they are AD-2's [src/OcuRush/Test/StateRule.cls:63]
+- [x] [Review][Patch] (low) No unit run was recorded after QA's files: this review ran `Boundary`, `Clock`, `Gateway`, `ProductMemberMap`, `KpiRead`, `StateRule`, `State`, `Routes` and `WebApps` on the fresh stack, all green (Verification)
+- [x] [Review][Ledger] DW-81 closed `wontfix-theoretical`: a fifth fresh first run of `Test.State` (on `ocr-2-5b-cr`) passed; real if `AdvanceDay` fails again, and its report now carries the cause
+
+Rejected:
+- `busy`'s words say "Another change" while a state read can hold the turn (blind, auditor): low; a read holds the turn for tens of milliseconds, and new words are public text that needs a ruling. wontfix-accepted, reopen_if a `GET /state` is seen holding the turn past 5 s.
+- The Auto Run Result and the triage log are stale after QA (blind, edge, auditor): the fix edits the spec under review; QA's paragraph and these findings supersede them (`KpiValue` branches, the cookie, each KPI read once and the `/state` 405 row are now tested).
+- `KpiDefinition` OK with no object gives `<INVALID OREF>` (edge): low; the answer is `500` either way and no detail is sent. wontfix-theoretical, real if the product answers a 2xx definition read with no JSON object.
+- `Serve` runs an advance for an unknown action (edge): false; `Serve` is private and its three callers pass `newgame`, `advance` and `state` (the guard's default is patched above).
+- A scene settled between `Settle` and `Read` shows `raised` beside an issue at `workflow` (edge): by-design; the scene status is the game's stored one and the issue status the product's live one (Design Notes 8), and the next read agrees.
+- Dropping the throw on `KpiValue` in `Engine.State` would show `null` (verification-gap): low; pinning it needs an injection point in product code. wontfix-accepted, reopen_if `Engine.State`'s product reads gain one or a state shows `kpi.value` `null` while the product answers a value.
+- `mutation:` lines missing for AC 3's not-composed row, AC 6's docs half and AC 8's allowlist (verification-gap): false; Rule 19 asks one demonstrated mutation per AC, and AC 1 to AC 8 each have one.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -322,6 +354,27 @@ Observed (throwaway `ocr-2-5b-dev`; each mutation loaded from a scratchpad copy,
 - mutation: AC 7, the same mutations as AC 1 (`KpiValue` returns "") and AC 2 (`Settle` removed from the `state` branch): the consumer chain is pinned by `TestTheStateOfAReadySceneMatchesTheContract` and `TestEverySceneIsReadyThroughTheStateWithinTwoSeconds`, both red.
 
 Hermeticity (`ocr-2-5b-f2`): `Test.State` (8) and `Test.Routes` (13), each test renamed in a scratchpad copy so the run order is the reverse, all passed; the repo files were copied back. Unit gate on `ocr-2-5b-f1`: B1 76, B2 30, B3a 110, B3b 13, B4 50, B5 12, total 291 = 279 + 12, all passed.
+
+QA stage (2026-12-04; throwaway stacks `ocr-2-5b-f1` to `f4`, all removed; the dev slot was not used). Test files added `(QA)`: `src/OcuRush/Test/KpiRead.cls` (4 tests), `src/OcuRush/Test/KpiRestDouble.cls` (double, no tests); changed `(QA)`: `src/OcuRush/Test/State.cls` (+3 tests, 11 in all; its four advances go through the new `ApiCase.AdvanceDay`), `src/OcuRush/Test/ApiCase.cls` (`AdvanceDay`, `LastCalls`, `GameIssues`). The declared count is 291 + 7 = 298.
+- DW-81 (the flake on a fresh stack's first `Test.State` run): not reproduced. First runs on fresh stacks `f1`, `f2`, `f3` (8 of 8 passed each) and on `f4` built from the QA files (11 of 11); 15 more runs of the 8-test class on `f3` (4 of them with 8 CPU burners running in the container); a loop of 50 advance, reset, issue-check cycles in a session across two minute boundaries of the product's task showed no failed advance, no failed reset and no stray issue, at once or 1.5 s later. No cause was found, so no product or teardown change was made. A recurrence now reports itself: `AdvanceDay` puts the answer, the game, the last six call log rows and the product's game issues into the failed assertion's text.
+- mutation: AC 1, `KpiValue` takes the first entry of `values` whatever its label (`If $IsObject(tEntry) {`) → `Test.KpiRead:TestTheValueIsTheEntryLabeledKpi` and `TestAnAnswerWithNoKpiEntryGivesAnEmptyValue` red.
+- mutation: AC 1, `KpiValue` ignores a non-2xx answer (the `If $$$ISERR(tSC) Return tSC` line removed) → `Test.KpiRead:TestAnAnswerThatIsNotSuccessIsAnError` red.
+- mutation: AC 1, `KpiDefinition` drops the context it was given → `Test.KpiRead:TestTheDefinitionComesBackWithItsHttpStatus` red.
+- mutation: AC 1 ("each KPI read at most once per request"), `Engine.State.Kpi` rereads the KPI for every scene (`If 1 {`) → `Test.State:TestEachSceneOfTheDayIsListedInIdOrderAndEachKpiIsReadOnce` red (3|3|3 reads).
+- mutation: AC 1 (scenes in the order of their ids), `Engine.State.Rows` orders by `ID` → the same test red.
+- mutation: AC 2 / docs row "10 seconds become failed", the `Settle` call replaced by `$$$OK` in the `state` branch of `Turn.Serve` → `Test.State:TestASceneTheProductNeverTakesUpFailsThroughTheStateAfterTenSeconds` red (scene stays raised; also the AC 2 test and four others).
+- mutation: AC 6 (docs: no session, no cookie), `Api.Game` `UseSession = 1` → `Test.State:TestTheStateRouteTakesOnlyGetAndSetsNoCookie` red.
+- mutation: AC 6 (docs: 405 for other methods), a `POST /state` route added to `Api.Game`'s `UrlMap` → the same test red.
+- Each mutation was loaded from a scratchpad copy and the repo file loaded again; the repo files were never edited, and `git rev-parse HEAD` is unchanged. `Test.State` also passes with its methods renamed to run in reverse order, and `docs/api.md`'s example fits `tests/contract/state-shape.json` (`Shape.Check`: 0 faults).
+- Not pinned (residual): `Engine.State.Kpi` shows `null` for a KPI value of "" (the product gives an entry on every real read, so it cannot be reached over HTTP; the product-side half is pinned by `Test.KpiRead`).
+
+Code review (2026-12-04, throwaway `ocr-2-5b-cr`, removed; each mutation loaded from a scratchpad copy, the repo file loaded again, the working tree untouched by it). Before the patches, on the fresh stack: `Test.State` 11 of 11 on its first run (DW-81 not reproduced), `KpiRead`, `StateRule`, `Clock`, `Boundary`, `ProductMemberMap` 26, `Gateway` 15, `Routes` and `WebApps` 28. After them: `State` 12, `StateRule` 5, `KpiRead` 4, `Routes`, `Clock`, `Boundary`, `ProductMemberMap`, `WebApps` 46, all passed; `tests/ci/repo.test.sh` 46 passed. The declared count is 298 + 2 = 300.
+- mutation: AC 3 (no phase-2 rerun from `GET /state`, AD-2), the `state` branch of `Turn.Serve` calls `Advance.Raise()` before `Settle` → `Test.State:TestADayStillRaisingIsDayStartAndTheReadRaisesNothing` red (phase, scene, call log, game status).
+- mutation: AC 1 (`real.issue` `null` with no issue), `Engine.State.Issue` answers `{uid: "", status: null, kpi: null}` for no issue → the same test red; the shape check alone stays green.
+- mutation: AC 1 (the shape file requires every key at every level), `calls` taken out of `real.required` in the image's shape file → `Test.StateRule:TestEveryKeyOfAFullStateIsRequired` red, the only red.
+- mutation: docs row "within 10 seconds becomes failed", `Advance.SCENESECONDS` 10 → 6 → `Test.State:TestASceneTheProductNeverTakesUpFailsThroughTheStateAfterTenSeconds` red (failed at 6.5 s); before this review the same mutation left it green.
+- mutation: AC 5, `New $ROLES` removed from `Serve` → `TestTheStateWaitsItsTurnAndHoldsTheEngineRoleForThatCallOnly` red on both probes (the second now reads day 1, with product calls).
+- `ApiCase.TurnFree`: with another process holding the turn, `TurnLock.Held()` answered 0 and `TurnFree()` 0; once it let go, `TurnFree()` 1. The replaced `Held()` checks could not fail after HTTP-only calls.
 
 **Shared surfaces:**
 - `Api.Game`'s routes and the 404/405 lists (`Test.Routes:TestOtherMethodsAndPathsAreRefusedPlainly`, `ci/install-test.sh`);

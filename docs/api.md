@@ -27,7 +27,7 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 
 | Status | Code | When | Message |
 | --- | --- | --- | --- |
-| `409` | `reset-in-progress` | A reset is running or stopped, and the route is not `POST /game`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
+| `409` | `reset-in-progress` | A reset is running or stopped, and the route is `POST /day/advance`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
 | `409` | `busy` | Another request is still using the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
 | `409` | `day-in-play` | `POST /day/advance` while a scene of the day is not settled. | Today's scenes are not settled yet, so the day cannot advance. |
 | `409` | `no-game` | `POST /day/advance` when there is no game. | There is no game yet, so there is no day to advance. |
@@ -57,7 +57,7 @@ A `500` may follow a change that was already made: an advance can fail after the
 
 | Phase | When |
 | --- | --- |
-| `resetting` | A reset is running or stopped. The state then has no scenes and the server asks the product nothing. |
+| `resetting` | A reset stopped part way and `POST /game` has not ended it yet. The state then has no scenes and the server asks the product nothing. |
 | `dayStart` | The game is at day 0, or the day's issues are still being raised, or a scene of the day is still `raising` or `raised`. |
 | `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready`. |
 | `outcome` | The day is open, every scene of it `failed` or it has none, and it is not the season's last day. |
@@ -79,12 +79,12 @@ A scene is `{"id", "kind", "status", "message", "art", "mood", "text", "options"
 `real` shows what the product holds for the scene. It is `{"issue", "kpi", "figures", "calls", "dayCalls"}`.
 
 - `issue` is `null` while the scene has no issue. Otherwise it is `{"uid", "status", "kpi"}`: the issue's uid, its status in the product (`open`, `workflow` and so on) and the name of the KPI that raised it. When the product holds no such issue, `status` and `kpi` are `null`.
-- `kpi` is `null` when the issue has no KPI. Otherwise it is `{"name", "value", "watchingThreshold", "warningThreshold"}`: the KPI's current value as the product answers it (`null` when it answers none) and the two thresholds of its definition.
-- `figures` is an array of `{"slot", "value", "text", "source"}`, one for each figure the scene's texts use, as the server composed them (`[]` before the view is written). `value` is a string or a number. `source` says where the figure comes from: a product record read (`{"method", "path", "field"}`) or a rule of the game (`{"rule", "from"}`, the rule in words and the product paths it reads).
+- `kpi` is `null` when there is no issue or the product names no KPI for it. Otherwise it is `{"name", "value", "watchingThreshold", "warningThreshold"}`: the KPI's current value as the product answers it (`null` when it answers none) and the two thresholds of its definition.
+- `figures` is an array of `{"slot", "value", "text", "source"}`, the figures the server composed for the scene, one for each slot of its kind, the game date among them (`[]` before the view is written). `value` is a string or a number. `source` says where the figure comes from: a product record read (`{"method", "path", "field"}`) or a rule of the game (`{"rule", "from"}`, the rule in words and the product paths it reads).
 - `calls` is the scene's own calls to the product, in the order they were made: `{"method", "path", "status", "ms"}`, with the HTTP status and the milliseconds the call took.
 - `dayCalls` is the same list for the calls of the day that name no scene, such as the reads of the world step and the raise of the day's KPI issues.
 
-The state's own reads of the product (the issue, the KPI value and the KPI definition) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raising` or `raised` that can add the scene's own settling reads to its `calls`. The issue's status and the KPI are read from the product on every request.
+The state's own reads of the product (the issue, the KPI value and the KPI definition) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raised` that can add the scene's own settling reads to its `calls`. The issue's status and the KPI are read from the product on every request.
 
 ### Example
 

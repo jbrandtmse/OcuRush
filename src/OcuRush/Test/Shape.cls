@@ -4,12 +4,22 @@
 /// <b>array</b>, <b>string</b>, <b>number</b>, <b>integer</b>, <b>boolean</b>, <b>null</b>), <b>required</b>, <b>properties</b>,
 /// <b>items</b> and <b>enum</b>; <b>$schema</b>, <b>$id</b>, <b>$comment</b>, <b>title</b> and <b>description</b> are read as notes. Any other
 /// keyword anywhere in a schema is itself a fault, so a schema file cannot quietly use a keyword that is not checked. It has no
-/// <b>additionalProperties</b> rule: a value may hold keys the schema does not list. <method>Load</method> reads a schema file.
+/// <b>additionalProperties</b> rule: a value may hold keys the schema does not list. <method>Load</method> reads a schema file, and
+/// <method>LoadState</method> the state's shape file as the install copied it.
 Class OcuRush.Test.Shape Extends %RegisteredObject
 {
 
 /// The keywords a schema may use, comma separated.
 Parameter KEYWORDS = "$schema,$id,$comment,title,description,type,required,properties,items,enum";
+
+/// The state's shape file, under the install's root (<method>OcuRush.Engine.Config.Root</method>).
+Parameter STATEFILE = "tests/contract/state-shape.json";
+
+/// Reads the state's shape file <parameter>STATEFILE</parameter> from the install's root into <var>schema</var>, as <method>Load</method> does.
+ClassMethod LoadState(Output schema As %DynamicObject) As %Status
+{
+    Return ..Load(##class(OcuRush.Engine.Config).Root() _ ..#STATEFILE, .schema)
+}
 
 /// The number of faults of <var>value</var> against <var>schema</var> (both dynamic objects or arrays), and the faults themselves in
 /// <var>faults</var>, a dynamic array of sentences, schema faults first.

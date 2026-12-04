@@ -8,9 +8,10 @@
 /// <b>kpi</b> <b>null</b> when the product holds no such issue), <b>real.kpi</b> is <b>{name, value, watchingThreshold,
 /// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.calls</b> the call
 /// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
-/// ms}</b> in the order they were written. The class settles nothing, takes no lock, reads no clock and writes nothing: the turn that
-/// calls it (<class>OcuRush.Engine.Turn</class>) holds the turn and has settled the day. Its product reads carry the run only, so
-/// they appear in neither call list.
+/// ms}</b> in the order they were written. The class settles nothing, takes no lock, reads no clock and writes nothing of its own: the
+/// turn that calls it (<class>OcuRush.Engine.Turn</class>) holds the turn and has settled the day. Its product reads go through the
+/// gateway, which times each one and writes its call log row; they carry the run only (no day, no event uid), so they appear in neither
+/// call list.
 Class OcuRush.Engine.State Extends %RegisteredObject
 {
 
@@ -28,6 +29,7 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 Season, Day, ""Date"", Status FROM OcuRush_Store.Game ORDER BY ID")
         If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the game row failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
         If 'tRS.%Next() {
+            If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the game row failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
             Set code = "no-game", message = ..#NOGAMETEXT
             Return $$$OK
         }
@@ -178,6 +180,7 @@ ClassMethod Calls(run As %Integer, day As %Integer, eventUid As %String) As %Dyn
     While tRS.%Next() {
         Do tCalls.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
     }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the call log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Return tCalls
 }
 

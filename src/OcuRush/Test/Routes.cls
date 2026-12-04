@@ -219,7 +219,7 @@ Method TestAdvanceRouteBringsTheSceneToTheWorkflow()
         Set tLetters = tLetters _ tOption.optionNumber
     }
     Do $$$AssertEquals(tLetters, "ABC", "its analysis holds the options A, B and C")
-    Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
+    Do $$$AssertEquals(..TurnFree(), 1, "and the turn is given back")
 }
 
 /// A day advanced through the routes and settled until its scene is <b>ready</b> (see <method>TestAdvanceRouteBringsTheSceneToTheWorkflow</method>);

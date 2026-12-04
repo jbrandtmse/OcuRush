@@ -190,6 +190,7 @@
               },
               "outcome": {
                 "type": [
+                  "string",
                   "object",
                   "null"
                 ]

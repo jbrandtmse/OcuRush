@@ -60,6 +60,13 @@ Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric
     Return tStatus
 }
 
+/// 1 when no process holds the engine's turn (<class>OcuRush.Engine.TurnLock</class>). A request served over HTTP takes the turn in a job
+/// of the web server, which <method>OcuRush.Engine.TurnLock.Held</method> does not see: it answers for the calling process only.
+ClassMethod TurnFree() As %Boolean
+{
+    Return $Get(^$LOCK(##class(OcuRush.Engine.TurnLock).#NAME, "OWNER")) = ""
+}
+
 /// <b>POST</b> <var>path</var> under <b>/ocurush/api</b>; see <method>Send</method>.
 Method Post(path As %String, Output body, Output ms As %Numeric) As %Integer
 {
@@ -70,6 +77,57 @@ Method Post(path As %String, Output body, Output ms As %Numeric) As %Integer
 Method Get(path As %String, Output body, Output ms As %Numeric) As %Integer
 {
     Return ..Send("GET", path, .body, .ms)
+}
+
+/// <b>POST /day/advance</b> as <method>Post</method> sends it, with the answer checked to be 200. When it is not, the description of the
+/// failed assertion carries the answer, the game and run as the store holds them, the last call log rows, the product's issues of the game (an
+/// issue the reset should have deleted would show here) and the live jobs of the scene item (a test may have disabled it just before), so a
+/// failure that does not repeat leaves its cause in the report; a report that cannot be finished says why. Returns the HTTP status.
+Method AdvanceDay(Output body, Output ms As %Numeric) As %Integer
+{
+    Set tStatus = ..Post("/day/advance", .body, .ms)
+    Set tNote = ""
+    If tStatus '= 200 {
+        Try {
+            Set tNote = ": the answer " _ $Select($IsObject(body): body.%ToJSON(), 1: "'" _ body _ "'") _ "; the game " _ ..State() _ "; the last calls " _ ..LastCalls(6) _ "; the product's issues of the game " _ ..GameIssues() _ "; the scene item's live jobs '" _ ##class(OcuRush.Product.Production).HostJobs("OcuRush Scene") _ "'"
+        } Catch ex {
+            Set tNote = tNote _ " (the report stopped: " _ ex.DisplayString() _ ")"
+        }
+    }
+    Do $$$AssertEquals(tStatus, 200, "the advance is answered 200" _ tNote)
+    Return tStatus
+}
+
+/// The last <var>count</var> call log rows, newest first, each as <b>run/day/event uid method path status</b>; for a failure report only.
+ClassMethod LastCalls(count As %Integer) As %String
+{
+    Set tText = ""
+    Try {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP " _ +count _ " Run, Day, EventUid, Method, Path, Status FROM OcuRush_Store.CallLog ORDER BY ID DESC")
+        While tRS.%Next() {
+            Set tText = tText _ "[" _ tRS.%GetData(1) _ "/" _ tRS.%GetData(2) _ "/" _ tRS.%GetData(3) _ " " _ tRS.%GetData(4) _ " " _ tRS.%GetData(5) _ " " _ tRS.%GetData(6) _ "]"
+        }
+    } Catch ex {
+        Set tText = "(unreadable: " _ ex.DisplayString() _ ")"
+    }
+    Return tText
+}
+
+/// The product's issues whose impacted object is a game event, each as <b>impactedObjectId/status</b>; for a failure report only.
+ClassMethod GameIssues() As %String
+{
+    Set tText = ""
+    Try {
+        Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000)
+        If $$$ISERR(tSC) Return "(unreadable: " _ $System.Status.GetOneStatusText(tSC) _ ")"
+        Set tIter = tFound.%GetIterator()
+        While tIter.%GetNext(, .tIssue) {
+            If $Extract(tIssue.impactedObjectId, 1, 4) = "OCR-" Set tText = tText _ "[" _ tIssue.impactedObjectId _ "/" _ tIssue.status _ "]"
+        }
+    } Catch ex {
+        Set tText = "(unreadable: " _ ex.DisplayString() _ ")"
+    }
+    Return tText
 }
 
 /// The game's state as one string: the run, the game row and the number of scene rows.

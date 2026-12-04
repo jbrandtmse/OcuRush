@@ -45,7 +45,7 @@ ClassMethod State(Output reply As %DynamicObject) As %Status
 
 /// Serves <var>action</var> (<b>newgame</b>, <b>advance</b> or <b>state</b>), in order: adds the engine role when the process cannot write the
 /// product's database; takes the turn (<class>OcuRush.Engine.TurnLock</class>), and answers <b>busy</b> without running anything when it
-/// is not taken in time; for <b>advance</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
+/// is not taken in time; for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
 /// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which does
 /// nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
 /// gives the turn back on every path after it was taken. The added role ends when this method returns. Returns an error
@@ -64,7 +64,7 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject) As %Status 
             Set reply.refusal = "busy", reply.message = ..#BUSYTEXT
         } Else {
             Set tTaken = 1
-            If (action = "advance") && ##class(OcuRush.Engine.Reset).InProgress() {
+            If (action '= "newgame") && (action '= "state") && ##class(OcuRush.Engine.Reset).InProgress() {
                 Set reply.refusal = "reset-in-progress", reply.message = ..#RESETTEXT
                 Set tSC = $$$ERROR($$$GeneralError, ..#RESETTEXT)
             } ElseIf action = "newgame" {

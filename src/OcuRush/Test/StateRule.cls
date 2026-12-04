@@ -1,7 +1,7 @@
 /// Pins the written contract of the state (<class>OcuRush.Engine.State</class>, AD-9) without a running game: the phase rules of
 /// <method>OcuRush.Engine.State.Phase</method>; the shape file <b>tests/contract/state-shape.json</b>, as the install copied it, uses only
-/// keywords that <class>OcuRush.Test.Shape</class> applies and carries the enum values of AD-9 and AD-3; a state that fits the shape has
-/// no fault; and each kind of misfit (a missing key, a wrong type, a value outside its enum, an array item that misfits, a
+/// keywords that <class>OcuRush.Test.Shape</class> applies and carries the enum values of AD-9, AD-2 and AD-3; a state that fits the shape has
+/// no fault; every key of a full state is required at its level; and each kind of misfit (a missing key, a wrong type, a value outside its enum, an array item that misfits, a
 /// <b>null</b> where none is allowed, a keyword nothing applies) is named with its JSON path. It reads only the shape file, from the
 /// install's root, so it needs an installed instance and no game.
 Class OcuRush.Test.StateRule Extends %UnitTest.TestCase
@@ -10,13 +10,6 @@ Class OcuRush.Test.StateRule Extends %UnitTest.TestCase
 Method %OnNew(initvalue As %String = "") As %Status
 {
     Return ##super(initvalue)
-}
-
-/// The shape file's schema, read from the install's root.
-ClassMethod Schema() As %DynamicObject
-{
-    $$$ThrowOnError(##class(OcuRush.Test.Shape).Load(##class(OcuRush.Engine.Config).Root() _ "tests/contract/state-shape.json", .tSchema))
-    Return tSchema
 }
 
 /// A state at day 0, as the engine answers it.
@@ -67,10 +60,10 @@ Method TestThePhaseOfEachGameAndSceneState()
 }
 
 /// The file parses, has no keyword that nothing applies, requires exactly the five top-level keys, and holds the enum values of the
-/// architecture: the six phases (AD-9), the three event kinds (AD-3's scenes) and the decision's statuses.
+/// architecture: the six phases (AD-9), the three event kinds (AD-2) and the decision's statuses (AD-3).
 Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
 {
-    Set tSC = ##class(OcuRush.Test.Shape).Load(##class(OcuRush.Engine.Config).Root() _ "tests/contract/state-shape.json", .tSchema)
+    Set tSC = ##class(OcuRush.Test.Shape).LoadState(.tSchema)
     Do $$$AssertStatusOK(tSC, "the shape file is in the install and parses")
     If $$$ISERR(tSC) Return
     Do ##class(OcuRush.Test.Shape).Check({}, tSchema, .tFaults)
@@ -95,7 +88,7 @@ Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
 /// A literal state at day 0 and a literal state with a ready scene, as the engine answers them, have no fault against the file.
 Method TestAStateThatFitsTheShapeHasNoFault()
 {
-    Set tSchema = ..Schema()
+    $$$ThrowOnError(##class(OcuRush.Test.Shape).LoadState(.tSchema))
     Do $$$AssertEquals(##class(OcuRush.Test.Shape).Check(..DayZero(), tSchema, .tFaults), 0, "the day-0 state fits: " _ tFaults.%ToJSON())
     Do $$$AssertEquals(##class(OcuRush.Test.Shape).Check(..ReadyScene(), tSchema, .tFaults), 0, "the ready-scene state fits: " _ tFaults.%ToJSON())
     Set tScene = ..ReadyScene()
@@ -104,11 +97,56 @@ Method TestAStateThatFitsTheShapeHasNoFault()
     Do $$$AssertEquals(##class(OcuRush.Test.Shape).Check(tScene, tSchema, .tFaults), 0, "a scene with no view yet fits: " _ tFaults.%ToJSON())
 }
 
+/// Every key of a full state, at every level, is one the file requires: the ready-scene state with a day call, without any one of its keys,
+/// has exactly one fault, which names that key at its path. A figure's <b>source</b> is not looked into: the file does not list its keys.
+Method TestEveryKeyOfAFullStateIsRequired()
+{
+    $$$ThrowOnError(##class(OcuRush.Test.Shape).LoadState(.tSchema))
+    Set tState = ..ReadyScene()
+    Do tState.scenes.%Get(0).real.dayCalls.%Push({"method": "POST", "path": "/api/SC/scbi/v1/kpiissues", "status": 200, "ms": 9.5})
+    Set tTried = 0
+    Do ..EachKeyRequired(tState, tState, "$", tSchema, .tTried)
+    Do $$$AssertEquals(tTried, 59, "every key of the state was taken out once")
+}
+
+/// Takes each key of <var>node</var>, the object or array at <var>path</var> in <var>root</var>, out in turn, asserts that <var>root</var> then
+/// has one fault and that it names the key at its path, and puts the key back; then does the same inside each object and array the node
+/// holds, except a figure's <b>source</b>. <var>tried</var> counts the keys taken out.
+Method EachKeyRequired(root As %DynamicObject, node As %DynamicAbstractObject, path As %String, schema As %DynamicObject, ByRef tried As %Integer)
+{
+    If node.%IsA("%Library.DynamicArray") {
+        Set tIter = node.%GetIterator()
+        While tIter.%GetNext(.tIndex, .tItem) {
+            If $IsObject(tItem) Do ..EachKeyRequired(root, tItem, path _ "[" _ tIndex _ "]", schema, .tried)
+        }
+        Return
+    }
+    Set tKeys = "", tIter = node.%GetIterator()
+    While tIter.%GetNext(.tKey) {
+        Set tKeys = tKeys _ $ListBuild(tKey)
+    }
+    For i = 1:1:$ListLength(tKeys) {
+        Set tKey = $List(tKeys, i), tType = node.%GetTypeOf(tKey), tValue = node.%Get(tKey)
+        Do node.%Remove(tKey)
+        Set tCount = ##class(OcuRush.Test.Shape).Check(root, schema, .tFaults)
+        Do $$$AssertTrue((tCount = 1) && (tFaults.%Get(0) = (path _ ": the key '" _ tKey _ "' is missing.")), "without " _ path _ "." _ tKey _ " the state has that one fault: " _ tFaults.%ToJSON())
+        If tType = "null" {
+            Do node.%Set(tKey, "", "null")
+        } ElseIf (tType = "number") || (tType = "boolean") {
+            Do node.%Set(tKey, tValue, tType)
+        } Else {
+            Do node.%Set(tKey, tValue)
+        }
+        Set tried = tried + 1
+        If $IsObject(tValue) && (tKey '= "source") Do ..EachKeyRequired(root, tValue, path _ "." _ tKey, schema, .tried)
+    }
+}
+
 /// One misfit of each kind is one fault that names its JSON path: a missing key, a wrong type, a value outside its enum, an array
 /// item that misfits, a null where none is allowed, and a keyword in a schema that nothing applies.
 Method TestEachMisfitIsNamedWithItsPath()
 {
-    Set tSchema = ..Schema()
+    $$$ThrowOnError(##class(OcuRush.Test.Shape).LoadState(.tSchema))
     Set tState = ..ReadyScene()
     Do tState.scenes.%Get(0).%Remove("decision")
     Do $$$AssertEquals(##class(OcuRush.Test.Shape).Check(tState, tSchema, .tFaults), 1, "a missing key is one fault: " _ tFaults.%ToJSON())

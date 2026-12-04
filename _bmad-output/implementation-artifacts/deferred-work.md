@@ -490,3 +490,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-5b-the-state-shows-the-scene.md | severity: med | fix-risk: med | footprint: in-story
 - evidence: unverified; failure text not captured
 - 2026-12-04T17:17:46Z status=open owner=2-5b-the-state-shows-the-scene by=harvest note=QA: run Test.State several times on fresh stacks, capture the failure text, find the cause; tie to the product's minute tasks if confirmed
+- 2026-12-04T18:06:01Z status=wontfix-theoretical owner=2-5b-the-state-shows-the-scene by=cr note=unreproduced: 5 fresh first runs, 15 reruns, 50 cycles; real if AdvanceDay fails again (its report now names the cause)
+
+### DW-82: The fixture's expiry scene text shows the raw lot uid (a UUID such as 6742eed0-...) to the player in its situation sentence
+- source: lead smoke of 2.5b over HTTP | severity: low | fix-risk: low | footprint: in-epic
+- evidence: fixture-3day scene text fills a lot slot with the product's lot uid
+- 2026-12-04T18:15:32Z status=wontfix-accepted owner=2-5b-the-state-shows-the-scene by=lead note=reopen_if=Rush Week (Epic 6) scene text or the page (Epic 4) shows a raw lot uid to the player
