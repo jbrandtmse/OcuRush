@@ -250,6 +250,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Install runs at image build (AD-15, Dockerfile RUN); Ens.Config.Credentials keeps the password in ^Ens.SecondaryData.Password in scsecondary, a file in the layer; the intent's Never list says no password in the image layers' files
 - 2026-12-03T18:38:12Z status=escalated owner=burndown by=cr note=owner: read 'files' as authored files (as AD-13's 'never written to a file') or rotate the password at container start
 - 2026-12-03T20:48:12Z status=wontfix-accepted by=unattended note=reopen_if=an_OcuRush_image_is_pushed_to_a_registry_or_copied_off_the_building_machine;veto_U-11
+- 2026-12-04T11:09:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-11:keep_for_images_built_on_a_player's_own_machine;reopen_condition_met_by_the_approved_release_plan_gate_4;fix_in_8.2_before_any_image_leaves_the_machine_that_built_it
 
 ### DW-41: POST /api/SC/scbi/v1/kpiissues via Gateway.Rest as ocurushsvc answers HTTP 500 (no body) for an issue-raising KPI over a custom-object cube; in-process KpiIssueUtil.updateIssuesForKpi raises them
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint

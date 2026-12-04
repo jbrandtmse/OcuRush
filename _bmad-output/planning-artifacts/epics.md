@@ -907,6 +907,7 @@ So that judges always find a working game.
 **Then** restart, fallback, seat and health behave as above, and `/csp/sc` and the portal are not reachable through the proxy configuration
 **And** the amd64 check is run at the first demo deployment, no later than December 15 (an action item for the planner if the deployment is theirs)
 - DW-46: leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile before iris session (ledger; routed by x0 2026-12-03)
+- DW-40: no image holding `ocurushsvc`'s password goes to a demo host or the InterSystems platform; the demo image gets the service password at container start (or otherwise never carries it), and `EnsureServiceUser` keeps the user and its credential from ending with different passwords (owner decision U-11, 2026-12-04; ledger)
 
 ### Story 8.3: The README
 
