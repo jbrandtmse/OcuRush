@@ -414,7 +414,7 @@ Method TestWithNoActiveSeasonAResetIsRefused()
 /// API) and none of the REST and cube steps of <class>OcuRush.Engine.Reset</class>.
 Method TestNoCallToTheProductRunsUnderTheWorldLock()
 {
-    Set tRawLock = "(?i)\bl(?:ock)?\s+[-+]\s*\(?\s*\^OcuRush\.Lock\(""world""\)"
+    Set tRawLock = "\^OcuRush\.Lock\("
     Set tOpen = "(?i)##class\(\s*OcuRush\.Engine\.WorldLock\s*\)\.Take\("
     Set tClose = "(?i)##class\(\s*OcuRush\.Engine\.WorldLock\s*\)\.Release\("
     Set tRegions = 0
@@ -431,7 +431,7 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
         Set tIter = tMembers.%GetIterator()
         While tIter.%GetNext(, .tMember) {
             Set tCode = tMember.code, tFrom = 1
-            Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tRawLock, tCode).Locate(), tMember.member _ " takes the world lock only through OcuRush.Engine.WorldLock")
+            Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tRawLock, tCode).Locate(), tMember.member _ " names the world lock only through OcuRush.Engine.WorldLock")
             Set tOpener = ##class(%Regex.Matcher).%New(tOpen, tCode), tCloser = ##class(%Regex.Matcher).%New(tClose, tCode)
             While tOpener.Locate(tFrom) {
                 Set tFound = tCloser.Locate(tOpener.End)

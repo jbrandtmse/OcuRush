@@ -489,6 +489,7 @@ So that the page and the play-through drive the real engine.
 - DW-43: test Gateway.Rest from an OcuRushPlayer request and add a method-and-path allowlist to Gateway.Refusal (ledger; routed by x0 2026-12-03)
 - DW-58: POST /game is never refused with 409 reset-in-progress (ledger; routed by cr 2026-12-04)
 - DW-69: the routes run advance, new game and reset one at a time, so an advance's phase 2 never overlaps a second advance or a reset (ledger; routed by harvest 2026-12-04)
+- DW-74: the full unit suite passes on a fresh stack three runs in a row; the advance and reset tests start from a reset and assert a clean start, so no test inherits a game, an analysis or a lock another left behind (ledger; routed by lead 2026-12-04, priority)
 
 ### Story 2.5: The scene appears
 

@@ -203,9 +203,9 @@ ClassMethod Differs(snap As %DynamicObject, row As %DynamicObject) As %Boolean [
 ClassMethod SyncCubes() As %Status
 {
     Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
-    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The reset could not synchronize the product's cubes: " _ $System.Status.GetOneStatusText(tSC))
+    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The product's cubes could not be synchronized: " _ $System.Status.GetOneStatusText(tSC))
     Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 2, .tAttempts, .tFacts, .tFailed)
-    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The reset could not rebuild the cube " _ tFailed _ ": " _ $System.Status.GetOneStatusText(tSC))
+    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The cube " _ tFailed _ " could not be rebuilt: " _ $System.Status.GetOneStatusText(tSC))
     Return $$$OK
 }
 

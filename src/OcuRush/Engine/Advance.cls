@@ -8,11 +8,13 @@
 /// REST, cube or production call. Any error or refusal rolls all of it back. Phase 2 runs outside the lock and is idempotent: it
 /// synchronizes the cubes, raises the issues of each kind's KPI, finds each scene's issue, starts an analysis where the kind
 /// names an analysis service, and opens the day.</p>
-/// <p>An advance moves the game from day <i>d</i> to <i>d</i> + 1, and is refused, writing nothing, with one of these codes:
+/// <p>An advance moves the game from day <i>d</i> to <i>d</i> + 1. Before its refusal check it finishes day <i>d</i> (phase 2 of
+/// a day still <b>raising</b>, and <method>Settle</method>), which may write; the refusal itself writes nothing. Its codes:
 /// <b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b> (a scene of the day that is not
 /// <b>failed</b> blocks the day) and <b>game-moved-on</b> (the game or the run changed after the plan was made). The summary of
 /// <method>Advance</method> is <b>{refusal, run, day, date, world, events}</b>: <b>refusal</b> is the code or "", <b>world</b> the
-/// plan of <class>OcuRush.Engine.World</class>, and <b>events</b> an array of <b>{uid, kind, scene, facts}</b>.</p>
+/// plan of <class>OcuRush.Engine.World</class>, and <b>events</b> an array of <b>{uid, kind, scene, facts}</b>; <b>day</b>,
+/// <b>date</b>, <b>world</b> and <b>events</b> are set once phase 1 has committed the day, and are empty otherwise.</p>
 Class OcuRush.Engine.Advance Extends %RegisteredObject
 {
 
@@ -31,9 +33,10 @@ Parameter FAILEDTEXT = "The product did not take up this scene's issue within 10
 /// Moves the game to the next day and returns its summary in <var>summary</var>. The steps, in order: phase 2 of a day that is
 /// still <b>raising</b> (an error is returned); <method>Settle</method>; the refusal check; the plan of the next day's world
 /// step, with no lock held; the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
-/// <b>summary.refusal</b> and nothing written. A plan that went stale before phase 1 fails <b>Apply</b>, rolls everything back
-/// and is returned; the plan is not made again. An error in phase 2 is returned and leaves the day <b>raising</b>, for the next
-/// call to finish.
+/// <b>summary.refusal</b>; the refusal writes nothing, though the first two steps may already have finished day <i>d</i>. A plan
+/// that went stale before phase 1 fails <b>Apply</b>, rolls everything back and is returned; the plan is not made again. The
+/// summary's <b>day</b>, <b>date</b>, <b>world</b> and <b>events</b> are set only once phase 1 has committed the day. An error in
+/// phase 2 is returned and leaves the day <b>raising</b>, for the next call to finish.
 ClassMethod Advance(Output summary As %DynamicObject) As %Status
 {
     Set summary = {"refusal": "", "run": (##class(OcuRush.Engine.Reset).Run()), "day": "", "date": "", "world": "", "events": []}
@@ -43,26 +46,24 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
             $$$ThrowOnError(..Raise())
         }
         $$$ThrowOnError(..Settle())
-        Set tMessage = ..Refusal(##class(OcuRush.Store.Game).Current(), "", .tCode)
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        Set tMessage = ..Refusal(tGame, "", .tCode)
         If tMessage '= "" {
             Set summary.refusal = tCode
             Return $$$ERROR($$$GeneralError, tMessage)
         }
-        Set tGame = ##class(OcuRush.Store.Game).Current()
         Set tDay = tGame.Day + 1
-        Set summary.day = tDay
         $$$ThrowOnError($ClassMethod(..#WORLD, "Plan", tDay, .tPlan, .tStock))
-        Set summary.date = tPlan.date, summary.world = tPlan
         $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
         Set tPrevious = $Select(tDay = 1: tSeason.dayZero, 1: tSeason.days.GetAt(tDay - 1).date)
         Set tCandidates = []
         Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, tPrevious, tPlan.date)
         If tFacts '= "" Do tCandidates.%Push({"kind": "expiry", "facts": (tFacts)})
         $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents))
-        Set summary.events = tEvents
         Set tSC = ..Commit(tPlan, tEvents, .tRefusal)
         Set summary.refusal = tRefusal
         $$$ThrowOnError(tSC)
+        Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.events = tEvents
         $$$ThrowOnError(..Raise())
     } Catch ex {
         Return ex.AsStatus()
@@ -294,16 +295,14 @@ ClassMethod Refusal(game, plan, Output code As %String) As %String [ Private ]
         Set code = "season-over"
         Return "The season is over: its last day has been played."
     }
-    If game.Status = "raising" {
-        Set code = "day-in-play"
-        Return "The day's issues are still being raised, so the day cannot advance yet."
-    }
+    Set tInPlay = (game.Status = "raising")
     Set tIds = ##class(OcuRush.Store.Scene).ForDay(##class(OcuRush.Engine.Reset).Run(), game.Day).%GetIterator()
-    While tIds.%GetNext(, .tId) {
-        If ##class(OcuRush.Store.Scene).%OpenId(tId).Status '= "failed" {
-            Set code = "day-in-play"
-            Return "Today's scenes are not settled yet, so the day cannot advance."
-        }
+    While 'tInPlay && tIds.%GetNext(, .tId) {
+        Set tInPlay = (##class(OcuRush.Store.Scene).%OpenId(tId).Status '= "failed")
+    }
+    If tInPlay {
+        Set code = "day-in-play"
+        Return "Today's scenes are not settled yet, so the day cannot advance."
     }
     If $IsObject(plan) && ((plan.day '= (game.Day + 1)) || (plan.run '= ##class(OcuRush.Engine.Reset).Run())) {
         Set code = "game-moved-on"

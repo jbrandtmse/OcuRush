@@ -199,6 +199,45 @@ The figures were measured on `ocr-2-4c-measure` (see Design Notes).
   - the only new clock read outside tests is `Advance:Now`.
 - AC 8: Given the tree, when the gate suites `shell`, `unit` and `install` run, then each prints `PASS`, and the unit total equals the declared count (206 + 14).
 
+### Review Findings
+
+Code review 2026-12-04 (full mode; layers Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor; 42 layer findings and 2 of the reviewer's own, 32 after grouping).
+
+- [x] [Review][Patch] (medium) The matrix facts the pinning tests skip: the event row's `gameDate` (row 1) and the lead lot of days 2 and 3 (row 2) [src/OcuRush/Test/Advance.cls:128,408]
+- [x] [Review][Patch] (medium) `Settle`'s read error other than 404 is untested; a mutation counting every error as gone stays green [src/OcuRush/Test/Advance.cls, new test]
+- [x] [Review][Patch] (medium) A refusal under the lock never reaches `summary.refusal` in a test; every `Advance()` refusal comes from the early check [src/OcuRush/Test/AdvanceDouble.cls, src/OcuRush/Test/Advance.cls]
+- [x] [Review][Patch] (low) The class and `Advance` docs say a refused advance writes nothing, though steps 1 and 2 (phase 2 of a raising day, `Settle`) may write first [src/OcuRush/Engine/Advance.cls:11,33]
+- [x] [Review][Patch] (low) `Reset.SyncCubes`, now also phase 2's step, says "The reset could not ..." on a failure during an advance [src/OcuRush/Engine/Reset.cls:206,208]
+- [x] [Review][Patch] (low) `TestAnAdvanceFinishesADayLeftRaising` does not assert that the call reached day 2, as its doc promises [src/OcuRush/Test/Advance.cls:296]
+- [x] [Review][Patch] (low) `ProductMemberMap` docs: "3 methods" where the map adds 4, and "its two parameters" where `Product.World` has three [src/OcuRush/Test/ProductMemberMap.cls:3,56]
+- [x] [Review][Patch] (low) The "only through `WorldLock`" scan misses an unsigned or postconditional `Lock` of the world lock [src/OcuRush/Test/Reset.cls:417]
+- [x] [Review][Patch] (low) `day-in-play` has two texts, six for the five ruled refusal messages (U-21) [src/OcuRush/Engine/Advance.cls:297-306]
+- [x] [Review][Patch] (low) `Advance` reads the game row twice around the early refusal, so a concurrent change between them is planned unchecked [src/OcuRush/Engine/Advance.cls:46-52]
+- [x] [Review][Patch] (low) `summary.day`, `date`, `world` and `events` stay set after a refused or rolled-back phase 1, describing a day that was not written [src/OcuRush/Engine/Advance.cls:53-62]
+- [x] [Review][Patch] (low) AC 7 tests with no `mutation:` line: `Test.Boundary`, `Test.ProductMemberMap`, `Test.World:TestNoProductReadRunsUnderTheLock`, the raw-lock assertion [spec ## Verification]
+- [x] [Review][Patch] (low) `AdvanceRule`'s "no candidate, no event" passes on the previous call's `[]` and skips the status [src/OcuRush/Test/AdvanceRule.cls:185]
+- [x] [Review][Patch] (low) DW-73 says reset deletes issues before analyses; `Reset.ClearIssues` already calls `DeleteGameAnalyses` first (ledger note) [deferred-work.md DW-73]
+- [x] [Review][Patch] (low) DW-70 and DW-71 still read `open` after QA's tests closed them (ledger adjudication) [deferred-work.md DW-70, DW-71]
+- [x] [Review][Defer] (medium) A reset during phase 2 makes `MarkOpen` a no-op while `Raise` and `Advance` return OK; `MarkFailed` re-checks no run under the lock [src/OcuRush/Engine/Advance.cls:212,326,357] — deferred: DW-69 occurrence (routed `2-4d-the-game-s-routes`: the routes serialize advance, new game and reset)
+- [x] [Review][Defer] (maybe-false; medium if true) Three tests reset within about a second of `AdvanceDouble` starting a real analysis, DW-73's risky case [src/OcuRush/Test/Advance.cls:147,287,399] — deferred: DW-73 occurrence (routed `2-5-the-scene-appears`); would settle: an orphan `created` analysis or a blocked Queue Issue Analysis after a full `Test.Advance` run (one run on `ocr-2-4c-cr` left 0 analyses and 0 issues, and `Test.Issues` passed after it)
+
+Rejected:
+- (low, by-design) `Expiry.Detect` can count a lot that landed already short-dated as crossing (`Lots.Good` ignores the storage date). The spec defines crossing over the stock the step leaves. reopen_if: a season part's shelf life is at most 21 days.
+- (maybe-false, low if true) The KPI raising a new issue for an earlier day's event after `Settle`'s gone branch. This needs an issue deleted mid-game, and in play only reset deletes issues. To settle: an issue deleted through the product UI during a day.
+- (low) The spec's bookkeeping is stale after QA (226 against 231 declared, the Auto Run Result's deferred list, `status`). The fix edits the spec under review; the declared count after this review is 233.
+- (false) "`WorldLock` names the lock in two forms, so `Held` could silently disagree". `Test.WorldLock:TestTheLockIsHeldFromTakeUntilItsRelease` goes red when they diverge.
+- (low, wontfix-theoretical) `Test.WorldLock.StopHolder` may leave a late holder job owning the lock for 60 s. This needs another holder for over 10 s, which a gate run does not have.
+- (low, by-design) A stale plan whose day is in play is refused `day-in-play` before `game-moved-on`. The check order follows the spec's list, `TestPhaseOneRunsUnderTheLockAndCallsNoProductApi` pins it, and both codes are 409 with true texts.
+- (low) AC 8 has no recorded gate run on the final tree. The lead's pre-push fresh check runs `gate.sh unit`, and every class this story touches passed on `ocr-2-4c-cr`.
+- (low, wontfix-theoretical) The world-lock release is deferred when `Advance` runs inside a caller's transaction. No caller opens one. reopen_if: a route or job calls `Advance` with `$TLevel` > 0.
+- (low, wontfix-theoretical) `Raise` or `Settle` called by a process holding the lock would send REST under it. No caller holds it.
+- (low, wontfix-theoretical) A kind with no KPI definition leaves the day raising. Only `expiry` is detected; `Test.Issues:TestTheSecondKindNeedsItsOwnDefinition` covers new kinds (Epic 3).
+- (low, by-design) A second issue on an event from another trigger keeps the day raising. The spec asks for exactly one, else an error, and `TestTwoIssuesForOneSceneAreAnError` pins it.
+- (low, by-design) The lock-region text scan cannot see `$ClassMethod(..#PARAM, ...)`. Design Notes 7 checks `Commit`'s no-REST rule through the call log, and resolving the parameter would flag the (e) writes that belong under the lock.
+- (low, wontfix-theoretical) `Events` throws on a candidate with no kind. Its only caller's detector always gives `expiry`.
+- (low, wontfix-accepted) No test makes a caller of `WorldLock.Take` (`Mark`, `Finish`, `Commit`, `MarkOpen`, `MarkFailed`) meet a timeout; each checks the status today. reopen_if: a caller stops checking `Take`'s status.
+- (low, wontfix-accepted, Rule 2) `Issues.StartAnalysis` repeats `Dataset.RecordPath`'s one-line uid check, which is private to another concern class. reopen_if: the uid rule changes in one of them.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -374,6 +413,30 @@ Review patches (2026-12-04 pass), each loaded into `ocr-2-4c-dev` from a scratch
 - mutation: P6, `InsertEvent`'s `$ZDateH` read without its `Try` → `TestTheWorldWritesRefuseWhatTheyShouldNot` red (`<ILLEGAL VALUE>` on `2026-13-45`).
 - P7 changes only comments; no mutation applies.
 - Settle test (a) ran green: the product accepts `PATCH status = workflow` on an issue. The three Settle tests move the scene's stored `RaisedAt` by 11 s back or 100,000 s ahead instead of waiting, so they read no clock.
+
+**QA stage (2026-12-04), closing DW-70, DW-71 and one more gap.** Each mutation was loaded into `ocr-2-4c-qa` from a scratchpad copy, observed red, then the repo file loaded again; the repo file's md5 was unchanged (the mutated copy never replaced it).
+- New test file `src/OcuRush/Test/WorldLock.cls` (QA): 2 tests, `TestTheLockIsHeldFromTakeUntilItsRelease` and `TestAnotherProcessHoldingTheLockRefusesTake` (a second job holds the lock through the engine). `Test/Clock.cls` `Allowed` gains `OcuRush.Test.WorldLock:Seconds` (`call timing`).
+- Changed by QA: `src/OcuRush/Test/Advance.cls` (3 tests: `TestTwoIssuesForOneSceneAreAnError`, `TestNoIssueForOneSceneIsAnError`, `TestOpeningTheDayDoesNothingWhenTheGameMovedOn`, and helpers `CommittedDayOne`, `WriteSecondIssue`) and `src/OcuRush/Test/AdvanceDouble.cls` (`OpenDay`, a public call of `MarkOpen`). The declared `Test*` count rises by 5 (226 to 231).
+- mutation: DW-70, the issue count check in `Raise` as `< 1` in place of `'= 1` → `TestTwoIssuesForOneSceneAreAnError` red (the day is opened with the first of two issues).
+- mutation: DW-70, the same check as `> 1` → `TestNoIssueForOneSceneIsAnError` red (`<INVALID OREF>` in place of the error that names the scene and 0 issues).
+- mutation: DW-71, `(tGame.Status = "raising")` removed from `MarkOpen`'s guard → `TestOpeningTheDayDoesNothingWhenTheGameMovedOn` red (an open day's raising scene is raised).
+- mutation: DW-71, `(tGame.Day = day)` removed from the guard → `TestOpeningTheDayDoesNothingWhenTheGameMovedOn` red ("another day: no row changed").
+- mutation: DW-71, `(Run() = run)` removed from the guard → `TestOpeningTheDayDoesNothingWhenTheGameMovedOn` red ("another run: no row changed").
+- mutation: AC 7 / DW-59, `WorldLock.Held` as "any owner" in place of `$Job` → `TestAnotherProcessHoldingTheLockRefusesTake` red.
+- mutation: DW-59, `WorldLock.Take`'s wait `:(..#SECONDS)` as `:1` → `TestAnotherProcessHoldingTheLockRefusesTake` red (waited 1.01 s).
+- mutation: DW-59, `WorldLock.Release` as a bare `Lock` (releases every hold) → `TestTheLockIsHeldFromTakeUntilItsRelease` red ("after one release of two it is still held").
+
+**Code review (2026-12-04).** Each mutation was loaded into `ocr-2-4c-cr` from a scratchpad copy and observed red, then the repo file was loaded again. The md5 of every mutated file, `git status --short` and `git diff --stat` were unchanged. The declared `Test*` count rises by 2 (231 to 233): `TestASceneWhoseIssueCannotBeReadStaysRaised` and `TestARefusalUnderTheLockReachesTheSummary`.
+- mutation: AC 1, `InsertEvent` writing the logical date minus 1 → `TestAnAdvanceRaisesTheDaysIssue` red (the event row's `gameDate`). `TestTheSameDayGivesTheSameEventInTwoGames` alone cannot show it.
+- mutation: matrix row 2, `daysLeft` one too many in `Expiry.Detect` → `TestTheSeasonEndsAfterItsLastDay` red (each day's lead lot).
+- mutation: `Settle` without `If tHttp '= 404 $$$ThrowStatus(tSC)` (every read error counts as gone) → `TestASceneWhoseIssueCannotBeReadStaysRaised` red.
+- mutation: `Advance` without `Set summary.refusal = tRefusal` → `TestARefusalUnderTheLockReachesTheSummary` red.
+- mutation: `Advance` setting `summary.day` before phase 1 → `TestARefusalUnderTheLockReachesTheSummary` red (the summary names a day).
+- mutation: `Advance` returning after phase 2 of a raising day → `TestAnAdvanceFinishesADayLeftRaising` red, on its day-2 assertion only.
+- mutation: AC 7, an unsigned `Lock ^OcuRush.Lock("world"):1` in a method of `Engine.Scenes` → `Test.Reset:TestNoCallToTheProductRunsUnderTheWorldLock` red (the earlier `[-+]` pattern passed it).
+- mutation: AC 7, `Product.World.InsertEvent` renamed `InsertEvents` → `Test.ProductMemberMap:TestEveryMovedMemberLivesInItsConcernClass` red and `Test.World:TestNoProductReadRunsUnderTheLock` red.
+- mutation: AC 7, `InsertEvent`'s doc without "Exception (e)" → `Test.Boundary:TestRealTreeHasNoFindings` red.
+- mutation: `Events` returning before it makes `events` when there is no candidate → `TestTheDaysEventsAreCappedAndEachHasAScene` red (the sentinel stays).
 
 **Shared surfaces:**
 - `Engine.World` (`Plan`'s new output; `LOCKNAME`/`HoldsLock` removed);

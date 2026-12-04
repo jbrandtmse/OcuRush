@@ -146,3 +146,11 @@
 2026-12-04T10:08:55Z	Epic 2	ledger_routed_planned	story=2-4d,2-6,2-5 entries=3 excess=0 by=harvest,lead note=DW-73_from_Contest_Planner_measurement_(tracker_issue_13)
 2026-12-04T10:08:55Z	Story 2.4c	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_lock_scan_clock_scan_in_unit_gate mutations=none model=claude-opus-5-5
 2026-12-04T10:08:55Z	Story 2.4c	stage_spawned	stage=qa spawn_at=2026-12-04T10:08:55Z model=sonnet effort=high agent_name=2-4c-an-advance-raises-the-day-s-issue-qa-1 cycle_iteration=1
+2026-12-04T10:27:41Z	Story 2.4c	qa_complete	spawn_at=2026-12-04T10:08:55Z model=sonnet effort=high tests=src/OcuRush/Test/Advance.cls,src/OcuRush/Test/WorldLock.cls tests_added=5 mutations_demonstrated=8 first_run_failures=1 clarifications=0 closing_sections_present=true closes=DW-70,DW-71
+2026-12-04T10:27:41Z	Story 2.4c	stage_spawned	stage=code-review spawn_at=2026-12-04T10:27:41Z model=opus effort=xhigh agent_name=2-4c-an-advance-raises-the-day-s-issue-code-review-1 cycle_iteration=1
+2026-12-04T10:52:59Z	Story 2.4c	cr_complete	spawn_at=2026-12-04T10:27:41Z model=opus effort=xhigh resolved=15 fixed_at_source=15 by_design=0 wontfix_theoretical=0 routed=2 escalated=0 decision_pending=0 deferred=2 dismissed=15 high=0 med=4 low=25 rows=44 unresolved_high_med=0 clarifications=0 closing_sections_present=true final=done
+2026-12-04T10:53:00Z	Story 2.4c	ledger_adjudicated	owned=4 resolved=4 reowned=0 terminal=0 note=DW-67,DW-59,DW-70,DW-71 model=claude-opus-5-5
+2026-12-04T11:06:32Z	Story 2.4c	fresh_check	env=throwaway-stack-per-order tests=full_suite result=flake order=forward note=run1_red_4_classes(Advance,Issues,Reset,World);run2_and_run3_233_all_green;filed_DW-74(flake,priority)_to_2.4d
+2026-12-04T11:06:32Z	Epic 2	ledger_routed_planned	story=2-4d-the-game-s-routes entries=1 excess=0 by=lead
+2026-12-04T11:09:13Z	Story 2.4c	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=fresh_stack_Test.Advance_advances_3_fixture_days_raising_one_issue_each;reverse_order_classes_pass;gate_install_pass_47s model=claude-opus-5-5
+2026-12-04T11:09:13Z	Story 2.4c	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=reverse note=WorldLock,AdvanceRule,Advance,Reset;forward_full_suite_flake_DW-74

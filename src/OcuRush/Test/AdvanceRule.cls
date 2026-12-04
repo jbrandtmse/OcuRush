@@ -182,7 +182,9 @@ Method TestTheDaysEventsAreCappedAndEachHasAScene()
     Set tSC = ##class(OcuRush.Engine.Advance).Events(7, 2, [{"kind": "humidity", "facts": {}}], ..Season(3, tScenes), .tEvents)
     Do $$$AssertStatusNotOK(tSC, "an event that no scene matches is an error")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "OCR-7-D2-humidity-1", "the error names the event's uid: " _ $System.Status.GetOneStatusText(tSC))
+    Set tEvents = ["not yet made"]
     Set tSC = ##class(OcuRush.Engine.Advance).Events(7, 2, [], ..Season(3, tScenes), .tEvents)
+    Do $$$AssertStatusOK(tSC, "no candidate is no error")
     Do $$$AssertEquals(tEvents.%Size(), 0, "no candidate, no event")
 }
 

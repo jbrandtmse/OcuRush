@@ -360,6 +360,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Engine.Reset Mark and Finish each write Lock +^OcuRush.Lock("world"):..#LOCKSECONDS; Reset.#CALLLOG repeats Gateway.#CALLLOG
 - 2026-12-04T03:51:14Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a second class takes ^OcuRush.Lock("world") with its own literal or timeout
 - 2026-12-04T09:08:32Z note=reopen_condition_met_by_2.4c_(second_lock_holder);settled_by_Engine.WorldLock;adjudicate_at_2.4c
+- 2026-12-04T10:53:00Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=adjudication note=Engine.WorldLock_single_accessor;Test.WorldLock;Test.Reset_lock_scan
 
 ### DW-60: ResetRegistry.CheckDeclarations ignores a malformed Writes/Inserts line (no colon, HTML-wrapped) when the same method also holds a valid one, so that second write goes unchecked
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
@@ -401,6 +402,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: Engine.Reset marks the game resetting under the lock, then lists and restores the registry tables outside it (class doc steps 2-3). Apply checks only the lock owner and the run. AD-5 (1): mutating calls answer 409 reset-in-progress. Reachable once 2.4c's advance calls Apply.
 - 2026-12-04T08:14:39Z status=routed owner=2-4c-an-advance-raises-the-day-s-issue by=cr note=2.4c's advance refuses under the world lock while Engine.Reset.InProgress(), before World.Apply; pin it with a test
+- 2026-12-04T10:52:59Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=adjudication note=Commit_refuses_reset-in-progress_under_the_lock;Test.Advance
 
 ### DW-68: AD-5 'refused, logged' has no log to write to: OcuRush.Engine.Log (Conventions Output, AD-18) is built by no Epic 2 story, so Engine.World.Apply's stale-run refusal is only returned
 - source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -411,16 +413,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: deferred by 2.4c implement; phase 2 runs outside the world lock by design (no REST under the lock)
 - 2026-12-04T10:08:46Z status=routed owner=2-4d-the-game-s-routes by=harvest note=the routes serialize advance, new game and reset (one at a time, single seat)
+- 2026-12-04T10:51:39Z occurrence=2-4c-an-advance-raises-the-day-s-issue by=cr note=a reset during phase 2 makes MarkOpen a no-op yet Advance returns OK; MarkFailed checks no run
 
 ### DW-70: No test pins 'exactly one issue per scene' in Advance.Raise's issue lookup
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 2.4c implement
 - 2026-12-04T10:08:46Z status=open owner=2-4c-an-advance-raises-the-day-s-issue by=harvest note=close at QA or review
+- 2026-12-04T10:51:39Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=cr note=TestTwoIssuesForOneSceneAreAnError and TestNoIssueForOneSceneIsAnError (QA) pin it; mutations red
 
 ### DW-71: No test pins MarkOpen's moved-on guard (a day already advanced past is not reopened)
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 2.4c implement
 - 2026-12-04T10:08:46Z status=open owner=2-4c-an-advance-raises-the-day-s-issue by=harvest note=close at QA or review
+- 2026-12-04T10:51:39Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=cr note=TestOpeningTheDayDoesNothingWhenTheGameMovedOn (QA) pins the run, day and status guard; mutations red
 
 ### DW-72: A scene whose issue has left 'open' stays raised and blocks the next advance until 2.6 adds the applied state
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-epic
@@ -431,3 +436,11 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: contest-50/sco-bugs/repro/bug-5-kpiissues-invalid-oref/bug6-queue.log (Contest Planner, measured) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: measured by the Contest Planner: orphan stays created, Run Issue Analysis fails Object to Load not found; deleting the orphan unblocks; reset 100 ms after an advance is the risky case
 - 2026-12-04T10:08:46Z status=routed owner=2-5-the-scene-appears by=lead note=first in-game analysis starts in 2.5
+- 2026-12-04T10:51:39Z occurrence=2-4c-an-advance-raises-the-day-s-issue by=cr note=AdvanceDouble tests reset under 1 s after a real analysis start; two full runs on ocr-2-4c-cr left 0
+- 2026-12-04T10:51:39Z by=cr note=Reset.ClearIssues already deletes analyses (DeleteGameAnalyses) before issues; play starts none before 2.5
+- 2026-12-04T10:53:00Z note=correction:Reset.ClearIssues_already_deletes_analyses_before_issues_(2.4_review);2.5_still_owns_the_test:reset_right_after_an_advance_with_an_analysis_created_then_a_later_analysis_completes
+
+### DW-74: flake: full unit suite on a fresh stack failed once in Advance, Issues, Reset and World (TestNoIssueForOneSceneIsAnError, TestOpeningTheDayDoesNothingWhenTheGameMovedOn, TestPhaseOneRefusesAPlanOfAnotherRun, TestPhaseOneRunsUnderTheLockAndCallsNoProductApi, TestRerunningPhaseTwoChangesNothing, TestTheAdvanceRefusesWhenThereIsNoGame, ...), then passed on two unchanged reruns
+- source: lead fresh check after 2.4c review (ci/unit-test.sh, key 2-4c-fwd) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: 1 of 3 fresh full runs red; failures cascaded across four classes in one run, suggesting one test left shared state (a game left resetting or raising, an orphan analysis, or a held lock) that later classes inherit; per-class runs pass; failure text not captured
+- 2026-12-04T11:06:32Z status=routed owner=2-4d-the-game-s-routes by=lead note=priority: make Advance/Reset tests start from a reset and assert a clean start (as Test.Reset does); capture failure text; rerun the full suite 3 times

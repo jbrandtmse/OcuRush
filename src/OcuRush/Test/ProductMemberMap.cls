@@ -1,6 +1,6 @@
 /// Pins the member map of Story 2.0's split of the product gateway, with the members Story 2.4 put in the map (the
 /// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class), the
-/// three world writes of <class>OcuRush.Product.World</class> with its two parameters, and the analysis start of
+/// three world writes of <class>OcuRush.Product.World</class> with the two parameters of its lot writes, and the analysis start of
 /// <class>OcuRush.Product.Issues</class>: every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
@@ -53,7 +53,7 @@ ClassMethod OwnNames(class As %String, kind As %String) As %String
 
 /// Every mapped member is defined by its mapped class. The two totals check this test's own map, not the
 /// classes: it lists the 45 methods and 12 parameters the split moved (with the gateway's 13 and 9, the 58 and
-/// 21 of that spec), the 8 methods and 4 parameters Story 2.4 put in the map, the 3 methods and 2 parameters of the world
+/// 21 of that spec), the 8 methods and 4 parameters Story 2.4 put in the map, the 4 methods and 2 parameters of the world
 /// writes and the analysis start, so a name dropped from the map fails here instead of leaving its member unchecked.
 Method TestEveryMovedMemberLivesInItsConcernClass()
 {
