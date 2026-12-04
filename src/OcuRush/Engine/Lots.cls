@@ -1,7 +1,7 @@
 /// The one rule for good stock (AD-14): a lot is <b>good</b> on a game date when it holds some quantity and does
 /// not expire within the next <parameter>MINDAYS</parameter> days. Packing in <class>OcuRush.Engine.World</class> takes
-/// from good lots in the order <method>Good</method> returns them, and the expiry detector and the task-2 route use the same
-/// function. It is pure: it reads only the values it is given.
+/// from good lots in the order <method>Good</method> returns them, and any other reader of good stock uses this function
+/// instead of a rule of its own. It is pure: it reads only the values it is given.
 Class OcuRush.Engine.Lots Extends %RegisteredObject
 {
 

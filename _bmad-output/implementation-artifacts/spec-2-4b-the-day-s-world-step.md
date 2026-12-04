@@ -174,6 +174,52 @@ The reference figures were measured from the kit's rows. They were first worked 
 - AC 6: Given no world lock, a day outside the season, a lot changed after planning, a plan of another run, or a write that fails part-way, when the step runs, then it returns an error and the product's lots are as before (`TestThePlanRunsBeforeTheLockAndTheApplyUnderIt`, `TestALotChangedSincePlanningFailsTheStep`, `TestAPlanOfAnotherRunIsRefused`, `TestAFailedWriteLeavesNothing`).
 - AC 7: Given the tree, when the gate suites `shell`, `unit` and `install` run, then each prints `PASS`, the unit total equals the declared count, and `Boundary`, `Clock` and `ContentReaders` report no finding.
 
+### Review Findings
+
+Code review 2026-12-04 (follow-up review, full mode, base `6f97d70`, HEAD `e949ca6` plus QA's `WorldPlan.cls`). Four layers on the session model (no model overrides): blind hunter, edge case hunter, verification gap, acceptance auditor. 38 raw findings (blind 12, edge 8, verification gap 7, acceptance 8, this reviewer 3) make 36 entries after two merges: high 0, medium 3, low 29, false 4. The tally: 19 patched, 2 deferred to the ledger, 1 closed and 14 rejected. Each item gives (severity; fix-risk; footprint; spec-status). AD-1 (e) complies: the only `SC_Data` SQL is in `Product.World:InsertLot` and `SetLotQuantity`, `SetLotQuantity` re-reads only the row it writes, `Plan` reads through `ListRecords` and refuses under the lock, and `Apply` makes no REST call. The code matches the World step row on rounding, the good-lot rule, the order and one lot per part, location and day. Rule 3 does not apply: no route or page.
+
+- [x] [Review][Patch] A failed nested `Apply` is not checked at the caller's level, and the handoff says its writes stay pending until the caller rolls back. Measured on `ocr-2-4b-cr`: a nested `TROLLBACK 1` removes the inner level's rows at once (med; low; in-story; clear) [src/OcuRush/Test/World.cls:TestApplyNestedInTheCallersTransactionLeavesTheCallersLevel, docs/handoff/platform-facts.md, src/OcuRush/Engine/World.cls:Apply]
+- [x] [Review][Patch] The whole-number guards of the world writes accept fractions: `$IsValidNum(x, 0, …)` passes 1.5 and -0.4 (measured) (low; low; in-story; clear) [src/OcuRush/Product/World.cls:InsertLot, SetLotQuantity]
+- [x] [Review][Patch] `Engine.World` spells the AD-5 prefix `"OCR-"` by hand, although `Snapshot.GAMEPREFIX` exists and `Engine.Reset` uses it (low; low; in-story; clear) [src/OcuRush/Engine/World.cls:Build, ShelfLife]
+- [x] [Review][Patch] The member map leaves out `Product.World`'s parameters `LOTPREFIX` and `LOTUOM` (low; low; in-story; clear) [src/OcuRush/Test/ProductMemberMap.cls:Map]
+- [x] [Review][Patch] No test fails `Apply` after a quantity write has gone through: both failure tests fail on the first `SetLotQuantity` (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestALotChangedSincePlanningFailsTheStep]
+- [x] [Review][Patch] The `Engine.Lots` class doc says the expiry detector and the task-2 route use `Good`; neither exists yet (low; low; in-story; clear) [src/OcuRush/Engine/Lots.cls:1]
+- [x] [Review][Patch] Platform facts: "(from 157,714 units in all afterwards)" reads as if the need came from the total (low; low; in-story; clear) [docs/handoff/platform-facts.md]
+- [x] [Review][Patch] The nested test's cleanup uses an argumentless `TRollback`, which rolls back every level (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestApplyNestedInTheCallersTransactionLeavesTheCallersLevel]
+- [x] [Review][Patch] The lock scan misses a postconditional `Lock:cond +^…` (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestNoProductReadRunsUnderTheLock]
+- [x] [Review][Patch] `packed + shortfall = need` is true by construction and cannot fail on the kit; the earlier triage said it was replaced, but it is still there (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestPackingTakesTheOldestGoodStockFirst]
+- [x] [Review][Patch] The `{run, day}` context of `Plan`'s four reads is unpinned (QA survivor) (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestDayOneLandsEveryTruckDueByMonday]
+- [x] [Review][Patch] The `00:00:00` time `InsertLot` writes is unpinned (QA survivor) (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestDayOneLandsEveryTruckDueByMonday]
+- [x] [Review][Patch] No mutation shows `Test.Boundary` (AC 5: the only SQL is the two (e) writes) or `Test.Clock` (AC 7) going red for this story's classes (low; low; in-story; clear) [spec ## Verification]
+- [x] [Review][Patch] The `KIT-1` refusal does not register its uid as the stray lot, so a regression would leave a row that stops every later reset (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestTheWorldWritesRefuseWhatTheyShouldNot]
+- [x] [Review][Patch] `tGood.%Size() = 4` repeats the assertion above it, and its message "the call changes no lot" describes something it does not check (low; low; in-story; clear) [src/OcuRush/Test/WorldRule.cls:TestGoodLotsComeInExpiryOrder]
+- [x] [Review][Patch] Day 1's expiry is checked against the shelf life for only 2 of its 16 lots (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestDayOneLandsEveryTruckDueByMonday]
+- [x] [Review][Patch] Nothing pins that two BOM lines of one part in a basket add up in `Need` (QA survivor) (low; low; in-story; clear) [src/OcuRush/Test/WorldRule.cls:TestNeedCoversEveryDateAndRoundsHalfUp]
+- [x] [Review][Patch] `Apply`'s refusal of a plan that is not an object is unpinned (QA survivor) (low; low; in-story; clear) [src/OcuRush/Test/World.cls:TestThePlanRunsBeforeTheLockAndTheApplyUnderIt]
+- [x] [Review][Patch] `WorldPlan.Lot` is a copy of `WorldRule.Lot` (Rule 2) (low; low; in-story; clear) [src/OcuRush/Test/WorldPlan.cls:Lot]
+- [x] [Review][Defer] `Apply` writes while a reset is in progress, because `Engine.Reset` restores the tables outside the world lock (med; low; in-epic; clear) [src/OcuRush/Engine/World.cls:Apply]. Routed as DW-67 (`routed`, owner `2-4c-an-advance-raises-the-day-s-issue`): the advance refuses while `Engine.Reset.InProgress()`, checked under the lock (AD-5 (1)).
+- [x] [Review][Defer] AD-5 says a refusal under the lock is "refused, logged", but `Apply`'s stale-run refusal is only returned: no `OcuRush.Engine.Log` exists, and no Epic 2 story builds one (med; med; out-of-footprint; clear) [src/OcuRush/Engine/World.cls:Apply]. Filed as DW-68 (`escalated`, owner `burndown`) for the decision sheet: the log is a stored-data format, so the owner decides it.
+- [x] [Review][Closed] `ShelfLife` would count season-prefixed lots as kit lots (low; med; in-story; spec-bound). `wontfix-theoretical`: the generator writes no `ProductInventory` row (only `<prefix>-DP-` rows), and the spec defines the kit's lots as uids that do not start `OCR-`. This becomes real when a season's generator writes lots.
+
+Rejected:
+- `false`: the handoff to 2.4c says nothing about a stale plan. Design Notes decision 13 hands that choice to 2.4c. AD-3 has every live scene of the day applied before the next advance, so in play no effect lowers a lot between `Plan` and `Apply`.
+- `false`: the scan's `OcuRush.Product` ban cannot see the gateway call, and its lock regex is not the word `Lock`. The gateway call is the intended one: the scan checks that `InsertLot` is present, and the call-log assertion covers REST. The regex keeps `HoldsLock` and `^$LOCK` from matching.
+- `false`: the spine and `epics.md` edits are in the diff. They are the lead's, in bookkeeping commit `e949ca6`, and the cycle log records `spine_updated by=lead`.
+- `false`: `WorldPlan.cls` is uncommitted. QA's tests are uncommitted by protocol, and the lead commits them with these patches.
+- `low`, not worth fixing:
+  - A lot with no `expirationDate` is never good. The kit's 120 lots all carry one (measured), and the spec defines a good lot by its expiry date.
+  - A shelf life of 21 days or less lands stock that is never good. The kit's shelf lives are 38 to 725 days, and a fix would add a guard.
+  - `Round`'s common multiple could overflow. The kit's denominators give 630.
+  - An `SQL` error during `%Next` reads as a missing lot. That is unlikely, and the write still fails loudly.
+- Rejected because the fix edits the spec under review (the lead's bookkeeping owns these):
+  - the Auto Run Result's file list, gate totals and `Test*` count (204 and 19), from before QA's `WorldPlan`;
+  - the follow-up count of patched medium findings;
+  - the residual risk about the spine's rounding wording, which is already done;
+  - the 2026-12-03 headings on 2026-12-04 work;
+  - the residual risk that a nested failure leaves its writes pending, which the first patch above disproves;
+  - the Boundaries text that does not mention `Build` skipping a landing below 1 unit;
+  - the proposed spine row's "rounded half up per day".
+
 ## Spec Change Log
 
 - 2026-12-04: lead spec gate: AD-1 reading not accepted (U7 comply); re-plan with REST reads before the lock and read-modify-write only inside (e) methods. Status reset to draft.
@@ -186,6 +232,8 @@ The reference figures were measured from the kit's rows. They were first worked 
   - Matrix: the reset row is now measured (0.38 to 0.60 s), and four rows are new: planning under the lock, a lot changed after planning, a plan of another run, applying without the lock.
   - The calendar, arrivals, shelf-life, packing and order rules and every figure are unchanged, and were re-measured through the data API.
   - KEEP: the figures, one lot per part and day, `Lots.Good` pure, and the nested transaction with `TROLLBACK 1`.
+
+- 2026-12-04 (lead, after code review): measured, a failed `Apply`'s nested `TROLLBACK 1` removes its writes at once (corrected in platform-facts and the `Apply` doc); any residual-risk text saying they stay pending is superseded. Final declared test count 206 incl. `WorldPlan.cls` (QA).
 
 ## Review Triage Log
 
@@ -386,6 +434,32 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
   - `Plan` without its `day '= +day` test -> `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt` red (day `"01"`).
 - Gate results on the final tree: `shell` PASS (33 checks), `unit` PASS (204 passed, 204 declared), `install` PASS; after the review patches the same gates were run again with these results (`shell` 33 checks, `unit` 204 of 204, `install`), and `Test.World`, `WorldRule`, `ProductMemberMap`, `ResetRegistry`, `Boundary`, `Reset`, `Gateway`, `SeasonActivation`, `Clock` and `ContentReaders` each passed on `ocr-2-4b-dev`.
 - Runner form: the class argument of `RunTest` is the full class name, `"Test:OcuRush.Test.World"`; `"Test:World"` finds no compiled class.
+
+**QA stage (2026-12-03; throwaway `ocr-2-4b-qa`, removed; each mutant loaded from a scratchpad copy, then the repo file reloaded and the working tree unchanged):**
+- `src/OcuRush/Test/WorldPlan.cls` (QA): two pure tests of `Engine.World:Build`, `TestLotsAreNumberedInPartThenLocationOrder` and `TestThePlanReportsAShortfall`. Both close survivors found by mutation: the kit has one location and never falls short, so no other test could see them.
+- mutation: AC 1: one lot per shipment line (`Landings` keyed by part, location and a running line count) -> `TestThePlanLandsOneLotPerPartAndLocation` and `TestLandingsTakeTheShippedTrucksOfTheWindow` red in `WorldRule`; `TestDayOneLandsEveryTruckDueByMonday` ("the plan lands 16 lots", "the data API lists the 16 new lots", the day-2 and day-3 counts), `TestAResetAfterThreeDaysGivesTheStartingFingerprint`, `TestPackingTakesTheOldestGoodStockFirst` and `TestTheSameDaysGiveTheSameWrites` red in `World`. This is the planned line that the implement stage did not run.
+- mutation: AC 1: lots numbered in location order, then part (`Ordered` keyed by location first) -> survived `WorldRule` and `World` (one location); `TestLotsAreNumberedInPartThenLocationOrder` red.
+- mutation: AC 1: lot numbers from a counter that does not restart each day -> `TestLotsAreNumberedInPartThenLocationOrder` red (day 2 numbering).
+- mutation: AC 2: the plan's `packed` set to the need -> survived `WorldRule` and `World` (the kit has no shortfall); `TestThePlanReportsAShortfall` red.
+- mutation: AC 2: the plan's `shortfall` set to 0 -> survived `WorldRule` and `World`; `TestThePlanReportsAShortfall` red.
+- Mutants that were red in the existing tests (no change needed): the `through` bound of `Landings` (`]` to `]=`), `Lots.Good` with quantity 0 allowed, with the 21-day edge in, without the location filter and without the uid tie-break, `ShelfLife` taking the earliest expiry or one day more, `Need` ignoring a row's start, ending one day late, or losing the location, the day bound of `Plan` off by one, the expiry counted from the window start, `Covers` starting a day early, and day 1's window starting at the game date.
+- Left unpinned, outside the ACs and the matrix (recorded, not closed): the time of day `InsertLot` writes (a `12:00:00` mutant survived all of `Test.World`); the `run` and `day` context of `Plan`'s four reads (a mutant sending none survived); two lines of one basket for one part adding up in `Need` (the kit has none); the plan-is-an-object refusal of `Apply`.
+- Result: `Test.WorldPlan` passed on `ocr-2-4b-qa` beside `WorldRule` and `World`, with `Boundary`, `Clock`, `ContentReaders` and `ProductMemberMap`; `OCR_STORY_KEY=2-4b bash ci/gate.sh unit` printed `PASS unit` with the new class declared (206 `Test*` methods, 2 new).
+
+**Code review (2026-12-04; throwaway `ocr-2-4b-cr`, removed; each mutant loaded from a scratchpad copy, then the repo file reloaded and its checksum matched):**
+- Measured: in a nested transaction, `TROLLBACK 1` removes a row inserted at the inner level at once (1 row, then 0, `$TLEVEL` 1). `$IsValidNum(1.5, 0, 1)` and `$IsValidNum(-0.4, 0, 0)` both return 1.
+- mutation: AC 6 (nested): `TCommit` in place of `TRollback 1` in `Apply` -> `TestApplyNestedInTheCallersTransactionLeavesTheCallersLevel` red ("before the caller rolls back, the failed apply has undone its own writes"), also `TestAFailedWriteLeavesNothing` and `TestALotChangedSincePlanningFailsTheStep`.
+- mutation: AC 6 (part-way): `Apply` committing after each lot quantity (`TCommit  TStart`) -> `TestALotChangedSincePlanningFailsTheStep` red: it now changes the last kit lot taken, after 30 quantity writes. HEAD's version of the test, which changed the first take, passed with this mutant.
+- mutation: AC 5 (only SQL is the two (e) writes): an `%ExecDirect` `SELECT` on `SC_Data.ProductInventory` added to `Engine.World:Plan` -> `Test.Boundary:TestRealTreeHasNoFindings` red ("reaches into the product outside OcuRush.Product.").
+- mutation: AC 5 (no lock under `Apply`): `Lock:0 +^OcuRush.Lock("world")` added to `Apply` -> `TestNoProductReadRunsUnderTheLock` red. HEAD's regex does not match a postconditional lock.
+- mutation: AC 7 (no clock): a `$Horolog` read added to `Engine.World:Build` -> `Test.Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
+- mutation: `Plan` sending `""` as its call context -> `TestDayOneLandsEveryTruckDueByMonday` red (the run and day of the four reads).
+- mutation: `InsertLot` writing `12:00:00` -> `TestDayOneLandsEveryTruckDueByMonday` red (each new lot's full expiry and storage text).
+- mutation: `Need` keeping only the last BOM line of a part -> `TestNeedCoversEveryDateAndRoundsHalfUp` red.
+- mutation: `Apply` without its non-object refusal -> `TestThePlanRunsBeforeTheLockAndTheApplyUnderIt` red (`<INVALID OREF>` in place of the refusal).
+- mutation: `InsertLot` and `SetLotQuantity` back on `$IsValidNum(x, 0, …)` -> `TestTheWorldWritesRefuseWhatTheyShouldNot` red (1.5 is inserted, and 0.5 reaches the re-read).
+- mutation: `InsertLot` without its uid prefix check -> `TestTheWorldWritesRefuseWhatTheyShouldNot` red. The teardown removed the `KIT-1` stray, and a reset then gave the starting fingerprint.
+- Result after the patches, one class per call: `World`, `WorldRule`, `WorldPlan`, `ProductMemberMap`, `ResetRegistry`, `Boundary`, `Clock`, `Reset` and `Gateway` passed. `SeasonActivation` and `ContentReaders` passed before the patches and are not affected by them. No `Test*` method was added (206 declared). The gates were not run again: the lead's fresh check runs them.
 
 **Shared surfaces:**
 - `Dataset.ListRecords`' signature (a new trailing optional argument; callers in `Engine.Reset`, `Engine.Snapshot` and the tests);

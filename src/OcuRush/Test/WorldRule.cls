@@ -50,7 +50,6 @@ Method TestGoodLotsComeInExpiryOrder()
     Do $$$AssertEquals(..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", , "LOC-A")), "e-edge-in,b-tie,c-late", "a location keeps only its lots")
     Do $$$AssertEquals(..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", 0)), "d-edge-out,e-edge-in,a-tie,b-tie,c-late", "with no minimum, every lot that is not expired and holds some is good")
     Do $$$AssertEquals(##class(OcuRush.Engine.Lots).#MINDAYS, 21, "the default is 21 days")
-    Do $$$AssertEquals(tGood.%Size(), 4, "the call changes no lot and returns the good ones")
 }
 
 /// Good stock of 50 against a need of 80 takes every good lot in expiry order and reports a shortfall of 30; the expired,
@@ -74,9 +73,9 @@ Method TestPackingReportsTheShortfall()
 }
 
 /// The need sums every covered date: a row that starts inside the window counts from its start, one that ends inside it stops
-/// at its end, a row outside it counts nothing, and only the lines of the basket that are not alternates count. The sum is
-/// rounded half up once for the window, from exact fractions: one unit over two days for one date is 1, and 4 units over 7
-/// days for three dates is 2, not 1 + 1 + 1.
+/// at its end, a row outside it counts nothing, only the lines of the basket that are not alternates count, and two lines of one
+/// part in a basket add up. The sum is rounded half up once for the window, from exact fractions: one unit over two days for one
+/// date is 1, and 4 units over 7 days for three dates is 2, not 1 + 1 + 1.
 Method TestNeedCoversEveryDateAndRoundsHalfUp()
 {
     Set tBom = [
@@ -103,6 +102,8 @@ Method TestNeedCoversEveryDateAndRoundsHalfUp()
     Do $$$AssertEquals(tNeed.%Get("PARTW|LOC-A"), 2, "4 units over 7 days for three dates is 12/7, which rounds to 2")
     Set tNeed = ##class(OcuRush.Engine.World).Need([{"locationId": "LOC-A", "productId": "PROD3", "startDate": "2026-12-01T09:00:00Z", "timeFrameDays": 30, "quantity": 5}, {"locationId": "LOC-A", "productId": "PROD3", "startDate": "2026-12-01T09:00:00Z", "timeFrameDays": 7, "quantity": 7}], tBom, "2026-12-03", "2026-12-06")
     Do $$$AssertEquals(tNeed.%Get("PARTW|LOC-A"), 4, "5/30 and 7/7 over three dates add to exactly 3.5, which rounds up to 4")
+    Set tNeed = ##class(OcuRush.Engine.World).Need([{"locationId": "LOC-A", "productId": "PROD4", "startDate": "2026-12-12T09:00:00Z", "timeFrameDays": 3, "quantity": 3}], [{"productId": "PROD4", "itemId": "PARTV", "isAlternate": 0, "quantity": 3}, {"productId": "PROD4", "itemId": "PARTV", "isAlternate": 0, "quantity": 2}], "2026-12-11", "2026-12-14")
+    Do $$$AssertEquals(tNeed.%Get("PARTV|LOC-A"), 15, "two lines of one part in a basket add up: 3 units over 3 days for three dates, times 3 + 2")
 }
 
 

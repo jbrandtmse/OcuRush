@@ -47,8 +47,8 @@ Written 2026-12-03 by the Contest Planner, from tests on the contest image and f
 - **World writes (measured, Story 2.4b):**
   - An insert into `SC_Data.ProductInventory` needs no `recordCreatedTime` or `lastUpdatedTime`; a date written as `'YYYY-MM-DD 00:00:00'` reads back through the data API as `YYYY-MM-DDT00:00:00Z`. A duplicate uid gives SQLCODE -119 (the uid index). An update that compares the quantity it expects gives SQLCODE 100 and 0 rows when the quantity has changed.
   - `^$LOCK(<lock name>, "OWNER")` returns the `$Job` of the process that holds a lock, which is how a process tells that it holds `^OcuRush.Lock("world")`.
-  - `TSTART` twice and `TROLLBACK 1` leaves `$TLEVEL` at 1, and the outer rollback undoes the nested writes; with no outer transaction, one `TSTART` and `TROLLBACK 1` leaves nothing written.
-  - Day 1 of `fixture-3day` (covering December 12 to 14) lands 16 lots with 38,804 units and packs a need of 3,873 (from 157,714 units in all afterwards); days 2 and 3 land 3,880 and 2,770 units and pack 1,391 and 1,093. Over the three days: 34 lots inserted and 30 kit lots changed, and a reset afterwards takes 0.4 to 0.6 s (an empty reset 0.13 to 0.15 s).
+  - `TSTART` twice and then `TROLLBACK 1` undoes at once the writes made since the inner `TSTART` (a row inserted there is gone before the outer transaction ends) and leaves `$TLEVEL` at 1, with the outer level's own writes still pending for the outer rollback or commit; with no outer transaction, one `TSTART` and `TROLLBACK 1` leaves nothing written.
+  - Day 1 of `fixture-3day` (covering December 12 to 14) lands 16 lots with 38,804 units and packs a need of 3,873, leaving 157,714 units in all; days 2 and 3 land 3,880 and 2,770 units and pack 1,391 and 1,093. Over the three days: 34 lots inserted and 30 kit lots changed, and a reset afterwards takes 0.4 to 0.6 s (an empty reset 0.13 to 0.15 s).
 
 ## Custom objects (measured, Story 1.6)
 

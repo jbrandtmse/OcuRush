@@ -463,7 +463,8 @@ So that every scene is the product's own issue.
 **When** the advance completes
 **Then** the product holds one issue per event, raised by the event kind's issue-raising KPI
 **And** an event whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day
-- The advance plans the world step (`Engine.World.Plan`) before taking the world lock and, under it, rolls its transaction back whenever `Engine.World.Apply` returns an error (a nested rollback drops only one level) (from 2.4b)
+- The advance plans the world step (`Engine.World.Plan`) before taking the world lock and, under it, rolls its whole transaction back whenever `Engine.World.Apply` returns an error (from 2.4b)
+- DW-67: the advance refuses while a reset is in progress, because `Engine.Reset` restores the tables outside the world lock and an `Apply` in that window would insert lots the reset misses (ledger; routed by cr 2026-12-04)
 
 ### Story 2.4d: The game's routes
 

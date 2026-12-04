@@ -126,3 +126,10 @@
 2026-12-04T07:47:46Z	Epic 2	spine_updated	ad=conv_world_step reason=wording_rounding_once_per_game_day by=lead story=2-4b-the-day-s-world-step lint=ok
 2026-12-04T07:47:46Z	Story 2.4b	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_and_lock_scan_in_unit_gate mutations=none model=claude-opus-5-5
 2026-12-04T07:47:46Z	Story 2.4b	stage_spawned	stage=qa spawn_at=2026-12-04T07:47:46Z model=sonnet effort=high agent_name=2-4b-the-day-s-world-step-qa-1 cycle_iteration=1
+2026-12-04T07:58:30Z	Story 2.4b	qa_complete	spawn_at=2026-12-04T07:47:46Z model=sonnet effort=high tests=src/OcuRush/Test/WorldPlan.cls tests_added=2 mutations_demonstrated=5 first_run_failures=0 clarifications=0 closing_sections_present=true
+2026-12-04T07:58:30Z	Story 2.4b	stage_spawned	stage=code-review spawn_at=2026-12-04T07:58:30Z model=opus effort=xhigh agent_name=2-4b-the-day-s-world-step-code-review-1 cycle_iteration=1
+2026-12-04T08:26:03Z	Story 2.4b	cr_complete	spawn_at=2026-12-04T07:58:30Z model=opus effort=xhigh resolved=19 fixed_at_source=19 by_design=0 wontfix_theoretical=1 routed=1 escalated=1 decision_pending=0 deferred=2 dismissed=14 high=0 med=3 low=29 rows=36 unresolved_high_med=0 clarifications=0 closing_sections_present=true final=done
+2026-12-04T08:26:03Z	Epic 2	ledger_routed_planned	story=2-4c-an-advance-raises-the-day-s-issue entries=1 excess=0 by=cr
+2026-12-04T08:26:03Z	Story 2.4b	ledger_adjudicated	owned=2 resolved=2 reowned=0 terminal=0 model=claude-opus-5-5
+2026-12-04T08:32:13Z	Story 2.4b	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=fresh_stack_Test.World_plans_and_applies_3_days(16_lots_38804_units_day1;157714/160203/161880);reset_returns_starting_fingerprint;gate_install_pass_45s model=claude-opus-5-5
+2026-12-04T08:32:13Z	Story 2.4b	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_206_of_206;reverse_WorldPlan,WorldRule,World,ProductMemberMap

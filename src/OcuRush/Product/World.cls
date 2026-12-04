@@ -26,7 +26,7 @@ ClassMethod InsertLot(uid As %String, productId As %String, siteLocationId As %S
     If (productId = "") || (siteLocationId = "") {
         Return $$$ERROR($$$GeneralError, "The lot " _ uid _ " needs a part and a location, so nothing was inserted.")
     }
-    If '$IsValidNum(quantity, 0, 1) {
+    If (quantity '? 1.N) || (+quantity < 1) {
         Return $$$ERROR($$$GeneralError, "The lot " _ uid _ " needs a whole quantity above 0; it was given '" _ quantity _ "', so nothing was inserted.")
     }
     For tDate = expirationDate, storageDate {
@@ -52,7 +52,7 @@ ClassMethod InsertLot(uid As %String, productId As %String, siteLocationId As %S
 /// Writes SC_Data.ProductInventory: quantity
 ClassMethod SetLotQuantity(uid As %String, before As %Integer, after As %Integer) As %Status
 {
-    If (uid = "") || '$IsValidNum(before, 0, 0) || '$IsValidNum(after, 0, 0) {
+    If (uid = "") || (before '? 1.N) || (after '? 1.N) {
         Return $$$ERROR($$$GeneralError, "A lot's quantity is set from a whole number to a whole number of at least 0; it was given the lot '" _ uid _ "' from '" _ before _ "' to '" _ after _ "', so nothing was written.")
     }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT quantity FROM SC_Data.ProductInventory WHERE uid = ?", uid)

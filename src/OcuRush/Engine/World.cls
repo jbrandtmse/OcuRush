@@ -84,7 +84,7 @@ ClassMethod Build(run As %Integer, day As %Integer, date As %String, after As %S
         }
         Set tN = tN + 1
         Set tExpires = $ZDate(tToday + tLife.%Get(tLand.productId), 3)
-        Set tLot = {"uid": ("OCR-" _ run _ "-D" _ day _ "-lot-" _ tN), "productId": (tLand.productId), "siteLocationId": (tLand.siteLocationId), "quantity": (tLand.quantity), "expirationDate": (tExpires)}
+        Set tLot = {"uid": (##class(OcuRush.Engine.Snapshot).#GAMEPREFIX _ run _ "-D" _ day _ "-lot-" _ tN), "productId": (tLand.productId), "siteLocationId": (tLand.siteLocationId), "quantity": (tLand.quantity), "expirationDate": (tExpires)}
         Do tPlanLanded.%Push(tLot)
         Do stock.%Push({"uid": (tLot.uid), "productId": (tLot.productId), "siteLocationId": (tLot.siteLocationId), "quantity": (tLot.quantity), "expirationDate": (tExpires _ "T00:00:00Z")})
     }
@@ -103,9 +103,9 @@ ClassMethod Build(run As %Integer, day As %Integer, date As %String, after As %S
 /// Writes <var>plan</var> (<method>Plan</method>'s) through the two world writes: each <b>landed</b> lot is inserted, then
 /// each take's quantity is set from <b>before</b> to <b>after</b>, in plan order, inside this method's own transaction,
 /// nested in the caller's. Returns an error, and writes nothing, unless this process holds the world lock and
-/// <b>plan.run</b> is the current run. On a failed write it ends its own transaction level with a rollback and returns
-/// the write's error: with no transaction open before the call that leaves no row written, and with the caller's open
-/// the caller rolls back its own. Makes no REST call and takes no lock.
+/// <b>plan.run</b> is the current run. On a failed write it rolls back its own transaction level (<b>TROLLBACK 1</b>),
+/// which undoes every write it made, and returns the write's error. A caller's open transaction is left open at its own
+/// level, with the caller's own writes, for the caller to roll back. Makes no REST call and takes no lock.
 ClassMethod Apply(plan As %DynamicObject) As %Status
 {
     If '..HoldsLock() {
@@ -196,9 +196,10 @@ ClassMethod Landings(shipments As %DynamicArray, after As %String, through As %S
 ClassMethod ShelfLife(lots As %DynamicArray, dayZero As %String) As %DynamicObject
 {
     Kill tLatest
+    Set tPrefix = ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX
     Set tIter = lots.%GetIterator()
     While tIter.%GetNext(, .tLot) {
-        If $Extract(tLot.uid, 1, 4) = "OCR-" Continue
+        If $Extract(tLot.uid, 1, $Length(tPrefix)) = tPrefix Continue
         Set tDate = $Extract(tLot.expirationDate, 1, 10)
         If tDate = "" Continue
         If '$Data(tLatest(tLot.productId)) || (tDate ] tLatest(tLot.productId)) Set tLatest(tLot.productId) = tDate

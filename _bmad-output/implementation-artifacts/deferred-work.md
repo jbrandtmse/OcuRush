@@ -7,6 +7,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spine AD-1(e)/AD-2 and epics 2.4 silent; spike world rules were throwaway
 - 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=record the world-step rule (spine row or AD-2 extension, Rule 20) before implementing; also feeds 2.3 reset registry, 3.1, 3.4
 - 2026-12-04T04:38:27Z owner=2-4b-the-day-s-world-step by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T08:26:03Z status=resolved-by:2-4b-the-day-s-world-step by=adjudication note=World_step_Conventions_row_in_spine;Engine.World_Plan/Apply;Test.World_figures
 
 ### DW-2: Forward dependency: the 2.2 day-0 test reads each supplier's on-time share and the next-expiring lot, and the 2.3 reset fingerprint includes the task-1 KPI, but the KPI is created in 3.1 and the full lot rule arrives in 3.2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
@@ -55,6 +56,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spine AD-4
 - 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=state whether an advance plays every calendar date between game days or only the listed days, and give the fixture's dates
 - 2026-12-04T04:38:27Z owner=2-4b-the-day-s-world-step by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T08:26:03Z status=resolved-by:2-4b-the-day-s-world-step by=adjudication note=World_step_Conventions_row_in_spine;Engine.World_Plan/Apply;Test.World_figures
 
 ### DW-10: AD-3's rule that a decision still pending 15 s after the click becomes failed and the page offers to choose again is in no story; it clashes with a different option answering 409, and re-choice after a completed workflow is undefined
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -393,3 +395,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Review Rule 2 check: about 8 of its 20 lines repeat WriteContent's export-and-write steps; its scene set differs (one scene kept, one added)
 - 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a third test class writes a scratch copy of the active season
+
+### DW-67: Engine.World.Apply writes while a reset is in progress: Engine.Reset restores the tables outside the world lock, so an Apply in that window inserts lots the reset missed
+- source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Engine.Reset marks the game resetting under the lock, then lists and restores the registry tables outside it (class doc steps 2-3). Apply checks only the lock owner and the run. AD-5 (1): mutating calls answer 409 reset-in-progress. Reachable once 2.4c's advance calls Apply.
+- 2026-12-04T08:14:39Z status=routed owner=2-4c-an-advance-raises-the-day-s-issue by=cr note=2.4c's advance refuses under the world lock while Engine.Reset.InProgress(), before World.Apply; pin it with a test
+
+### DW-68: AD-5 'refused, logged' has no log to write to: OcuRush.Engine.Log (Conventions Output, AD-18) is built by no Epic 2 story, so Engine.World.Apply's stale-run refusal is only returned
+- source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: AD-5 Rule: under the engine lock, work whose run is not the current run is refused, logged and changes nothing. Apply, the first such refusal, returns an error naming both runs and writes nothing; no OcuRush.Engine.Log class exists and no story before Epic 8 creates one.
+- 2026-12-04T08:14:42Z status=escalated owner=burndown by=cr note=decide which story builds Engine.Log (a stored-data format) before refusals ship, or where 'logged' goes until then
