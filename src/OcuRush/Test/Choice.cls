@@ -1,8 +1,9 @@
 /// Pins <b>POST /ocurush/api/scenes/&lt;sceneId&gt;/choice</b> (<class>OcuRush.Api.Game</class>, AD-3, AD-5, AD-9, AD-13) with real HTTP on an installed
 /// instance whose active season is <b>fixture-3day</b>, sent with no credentials to the instance's web server, so that the route consumes
 /// <class>OcuRush.Engine.Turn</class>, <class>OcuRush.Engine.Choice</class>, <class>OcuRush.Store.Decision</class>, the polling job of
-/// <b>OcuRush Entry</b>, <b>OcuRush Choice</b> and the product's workflow. The tests show a choice accepted at once and completed in the
-/// product, the same option again and another one, the state while the product completes (the cached issue and no read of it), the choices
+/// <b>OcuRush Entry</b>, <b>OcuRush Choice</b>, the scene process and the product's workflow. The tests show a choice accepted at once,
+/// completed in the product and carried out on the warehouse (the scene and its decision <b>applied</b>), the same option again and another
+/// one, the state while the product completes (the cached issue and no read of it) and after it has (the issue closed), the choices
 /// that cannot be taken, the turn the route waits for and the engine role it holds for that call only, the poll's latency, a request of an
 /// earlier run, a reset of a decision not yet sent and a reset right after a choice. Requests sent are counted as rows of
 /// <b>OcuRush_Production.ChoiceRequest</b> before and after, since messages outlive a reset. A wait is a loop of <b>Hang</b>, so that a wait
@@ -69,15 +70,16 @@ ClassMethod Completions(eventUid As %String = "") As %Integer
 }
 
 /// Waits at most 8 seconds (40 rounds of 0.2 second) for the product's completion for the scene <var>sceneId</var> to be in the call log, which it
-/// is once the product has answered (about 5 seconds after it started); returns 1 when it is. A test that makes a real choice ends with it, so
-/// that the call does not outlive the test.
+/// is once the product has answered (about 5 seconds after it started), and for no scene process to be waiting any more (the scene process
+/// reports the action status of its issue while the completion is under way, and ends after it); returns 1 when both hold. A test that makes a
+/// real choice ends with it, so that neither the call nor the scene process outlives the test.
 ClassMethod WaitCompleted(sceneId As %String) As %Boolean
 {
     For i = 1:1:40 {
-        If ..Completions(sceneId) Return 1
+        If ..Completions(sceneId) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Return 1
         Hang 0.2
     }
-    Return ..Completions(sceneId)
+    Return ''..Completions(sceneId) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0)
 }
 
 /// The workflow tasks of the product as <b>status/action</b> of the first, "" when there is none.
@@ -114,10 +116,10 @@ Method AssertDecisionFits(decision)
 
 /// A ready scene's second option chosen through the route: the answer is 202 within 500 ms with <b>{run, scene, decision}</b>, the decision
 /// pending and awaiting with the option and its letter <b>B</b> and fitting the shape file; within 0.5 second of the 202 the decision is marked
-/// sent and one request went to <b>OcuRush Choice</b>, and within 1 second of it the product's task is completed with the letter <b>B</b> and the
-/// scene process has ended (one loop of rounds of 0.02 second from the 202 notes the round of each); one decision (run-stamped) and one issue
-/// cache row (the product's status <b>workflow</b> and the raising KPI) are in the store; and within 7 seconds the scene's own calls in the
-/// state hold the completion with 200.
+/// sent and one request went to <b>OcuRush Choice</b>, and within 1 second of it the product's task is completed with the letter <b>B</b> (one
+/// loop of rounds of 0.02 second from the 202 notes the round of each); one decision (run-stamped, carried out: <b>applied</b> and still
+/// <b>awaiting</b> the product) and one issue cache row (the product's status <b>workflow</b> and the raising KPI) are in the store; within 7 seconds
+/// the scene's own calls in the state hold the completion with 200; and the scene process has ended by the end of the 8 seconds.
 Method TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -125,12 +127,13 @@ Method TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow()
     Set tOption = $List(..OptionIds(tState), 2), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Set tRequests = ..Requests()
     Set tStatus = ..Choose(tUid, tOption, .tBody, .tMs)
-    Set tSent = 0, tRequested = 0, tDone = 0
+    Set tSent = 0, tRequested = 0, tDone = 0, tApplied = 0
     For i = 1:1:50 {
         If 'tSent, ..SentFlag(tUid) Set tSent = i
         If 'tRequested, ..Requests() > tRequests Set tRequested = i
-        If 'tDone, (..FirstTask() = "Completed/B") && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Set tDone = i
-        If tSent && tRequested && tDone Quit
+        If 'tDone, (..FirstTask() = "Completed/B") Set tDone = i
+        If 'tApplied, ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Status = 'applied'", tUid) Set tApplied = i
+        If tSent && tRequested && tDone && tApplied Quit
         Hang 0.02
     }
     Do $$$AssertEquals(tStatus, 202, "the choice is accepted: " _ ..Text(tBody))
@@ -138,7 +141,8 @@ Method TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow()
     Do $$$AssertTrue(tSent && (tSent <= 25), "within 0.5 second of the 202 the poll marked the decision sent (round " _ tSent _ " of 25)")
     Do $$$AssertTrue(tRequested && (tRequested <= 25), "and a request went to OcuRush Choice (round " _ tRequested _ " of 25)")
     Do $$$AssertEquals(..Requests(), tRequests + 1, "one request")
-    Do $$$AssertTrue(tDone, "within 1 second of the 202 the product's task is completed with the letter B and the scene process has ended: " _ ..FirstTask())
+    Do $$$AssertTrue(tDone, "within 1 second of the 202 the product's task is completed with the letter B: " _ ..FirstTask())
+    Do $$$AssertTrue(tApplied, "and the decision is applied within that second")
     If '$IsObject(tBody) Return
     Do $$$AssertEquals(tBody.run _ "|" _ tBody.scene, tRun _ "|" _ tUid, "the answer names the run and the scene")
     Do $$$AssertEquals(tBody.decision.%ToJSON(), ..PendingDecision(tOption, "B"), "the decision is pending and awaiting, with the second option and its letter B")
@@ -147,7 +151,7 @@ Method TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, OptionId, Letter, IssueId, Status, ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid)
     Do tRS.%Next()
     Set tStored = tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3) _ "|" _ tRS.%GetData(4) _ "|" _ tRS.%GetData(5) _ "|" _ tRS.%GetData(6) _ "|" _ tRS.%GetData(7)
-    Do $$$AssertEquals(tStored, tRun _ "|1|" _ tOption _ "|B|" _ tIssue _ "|pending|awaiting", "it holds the run, the day, the option, the letter B, the issue and both statuses")
+    Do $$$AssertEquals(tStored, tRun _ "|1|" _ tOption _ "|B|" _ tIssue _ "|applied|awaiting", "it holds the run, the day, the option, the letter B, the issue, applied and awaiting")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache"), 1, "one issue cache row is stored")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Status, Kpi FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue)
     Do tRS.%Next()
@@ -166,48 +170,72 @@ Method TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow()
         Hang 0.2
     }
     Do $$$AssertEquals(tFound, 200, "within 7 seconds the scene's calls hold the completion with 200")
-    Do ..WaitCompleted(tUid)
+    Do $$$AssertTrue(..WaitCompleted(tUid), "the scene process has ended within 8 seconds of the choice")
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "no scene process waits")
 }
 
-/// The same option posted again answers 202 with the same decision and sends no second request; another option answers 409 <b>choice-made</b> with
-/// its words, and the stored decision is unchanged.
+/// The scene's third option, which keeps the lot and has no effect, chosen: the same option posted again answers 202 with the same chosen option
+/// and sends no second request; once the state shows the scene applied, the same option answers 202 with the applied decision and its outcome and
+/// another option answers 409 <b>choice-made</b> with its words; the stored decision is unchanged, and the lot, the ledger and the scene's own
+/// calls to the product are as they were (an option with no effect reads and writes nothing of the warehouse). An option with no effect reports
+/// the action status within a millisecond of the product's completion starting, and the product then takes up to 10 seconds to return it,
+/// so the scene process is waited for up to 14 seconds.
 Method TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused()
 {
     Set tUid = ..ReadyScene(.tState)
-    Set tIds = ..OptionIds(tState), tOption = $List(tIds, 1), tOther = $List(tIds, 2)
+    Set tIds = ..OptionIds(tState), tOption = $List(tIds, 3), tOther = $List(tIds, 1)
+    Set tLot = ##class(OcuRush.Test.ChoiceApplied).LotOf(tUid), tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tQuantity = ##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot)
     Set tRequests = ..Requests()
     Do $$$AssertEquals(..Choose(tUid, tOption, .tFirst), 202, "the first choice is accepted")
+    Set tCalls = ..CallRows(tRun, 1, tUid)
     Do $$$AssertTrue(..WaitSent(tUid), "and sent")
     Do $$$AssertEquals(..WaitRequests(tRequests + 1), tRequests + 1, "as one request")
     Do $$$AssertEquals(..Choose(tUid, tOption, .tAgain), 202, "the same option again is accepted")
-    Do $$$AssertEquals(tAgain.decision.%ToJSON(), tFirst.decision.%ToJSON(), "with the same decision")
+    Do $$$AssertEquals(tAgain.decision.option.%ToJSON(), tFirst.decision.option.%ToJSON(), "with the same chosen option")
     Do $$$AssertEquals(..Request("POST", ..#API _ "/scenes/" _ tUid _ "/choice", .tRaw, {"option": (tOption)}.%ToJSON(), .tCookie), 202, "the same option sent once more is accepted")
     Do $$$AssertEquals(tCookie, "", "and the route sets no cookie")
+    Do $$$AssertTrue(..ReadUntilApplied(.tRead), "the state shows the scene applied")
+    Do $$$AssertEquals(..Choose(tUid, tOption, .tApplied), 202, "once it is applied, the same option is accepted")
+    Do $$$AssertEquals(tApplied.decision.%ToJSON(), {"status": "applied", "productStatus": "awaiting", "outcome": "The lot stays in stock.", "option": {"id": (tOption), "letter": "C"}}.%ToJSON(), "with the applied decision and its outcome")
+    Do ..AssertDecisionFits(tApplied.decision)
     Do $$$AssertEquals(..Choose(tUid, tOther, .tRefused), 409, "another option is refused")
     Do $$$AssertEquals(..Text(tRefused), "{""error"":{""code"":""choice-made"",""message"":""Another option was already chosen for this scene.""}}", "with choice-made and its words")
     Hang 0.4
     Do $$$AssertEquals(..Requests(), tRequests + 1, "no second request was sent")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND OptionId = ?", tUid, tOption), 1, "and the decision is the first one, unchanged")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 1, "the only one")
-    Do ..WaitCompleted(tUid)
+    For i = 1:1:70 {
+        If ..Completions(tUid) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Quit
+        Hang 0.2
+    }
+    Do $$$AssertEquals(..Completions(tUid), 1, "the product's completion has answered")
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "and the scene process has ended within 14 seconds")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, , {"uid": (##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId)}), "the product is asked for the issue")
+    Do $$$AssertEquals(tIssues.%Get(0).status, "closed", "and its list says the issue is closed")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), tQuantity, "the lot is as it was")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LedgerRows(tUid).%Size(), 0, "no ledger line was written")
+    Set tBefore = {}.%FromJSON(tCalls), tAfter = {}.%FromJSON(..CallRows(tRun, 1, tUid))
+    Do $$$AssertEquals(tAfter.%Size(), tBefore.%Size() + 1, "the scene's calls grew by one since the choice was recorded: " _ tAfter.%ToJSON())
+    Do $$$AssertEquals(tAfter.%Get(tAfter.%Size() - 1).path, ..#COMPLETION _ ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId, "and it is the product's completion: no read of the lot, the part or its cost was made")
 }
 
-/// Checks that the first scene of the state <var>state</var> is ready, shows the decision of the answer <var>chosen</var> and shows the issue
+/// Checks that the first scene of the state <var>state</var> shows the chosen option of the answer <var>chosen</var> and shows the issue
 /// <var>issue</var> as the cached copy: <b>workflow</b>, raised by the expiry KPI.
 Method AssertCached(state As %DynamicObject, chosen As %DynamicObject, issue As %String)
 {
     Set tScene = state.scenes.%Get(0)
-    Do $$$AssertEquals(tScene.decision.%ToJSON(), chosen.decision.%ToJSON(), "the decision is the answer's")
+    Do $$$AssertEquals(tScene.decision.option.%ToJSON(), chosen.decision.option.%ToJSON(), "the chosen option is the answer's")
     Do $$$AssertEquals(tScene.real.issue.%ToJSON(), {"uid": (issue), "status": "workflow", "kpi": "OcuRushExpiry"}.%ToJSON(), "the issue is the cached copy: workflow, raised by the expiry KPI")
-    Do $$$AssertEquals(tScene.status, "ready", "and the scene is still ready")
 }
 
 /// While the product completes the workflow (5 seconds), <b>GET /state</b> 0.2 second and 6 seconds after the choice answers 200 within 1 second
-/// and fits the shape file; its decision is the 202's, and the scene's issue is the cached <b>workflow</b> in both reads. Once the completion has
-/// answered, the call log since the choice holds no row for that issue but the completion, and the product's own list says <b>workflow action
-/// triggered</b>. With the decision's product status then set by SQL, the issue is read from the product for <b>confirmed</b> and <b>repaired</b>
-/// and is still the cached copy for <b>actionError</b>.
-Method TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting()
+/// and fits the shape file; its chosen option is the 202's, and the scene's issue is the cached <b>workflow</b> in both reads. The 6 second read
+/// shows the scene and the decision <b>applied</b>, with the chosen option's outcome. Once the completion has answered and the scene process has
+/// ended, the call log since the choice holds no row for that issue but the completion, and the product's own list says <b>closed</b>. With
+/// the decision's product status then set by SQL, the issue is read from the product, and read <b>closed</b>, for <b>confirmed</b> and
+/// <b>repaired</b> and is still the cached copy, <b>workflow</b>, for <b>actionError</b>.
+Method TestTheStateShowsTheAppliedDecisionAndTheCachedIssueWithoutWaiting()
 {
     Set tUid = ..ReadyScene(.tState)
     Set tOption = $List(..OptionIds(tState), 1), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
@@ -221,7 +249,11 @@ Method TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting()
     Do $$$AssertTrue(tLateMs < 1000, "within 1 second: " _ tLateMs)
     Do ..AssertCached(tEarly, tChosen, tIssue)
     Do ..AssertCached(tLate, tChosen, tIssue)
-    Do $$$AssertTrue(..WaitCompleted(tUid), "the product's completion has answered")
+    Set tScene = tLate.scenes.%Get(0)
+    Do $$$AssertEquals(tScene.status _ "|" _ tScene.decision.status _ "|" _ tScene.decision.productStatus, "applied|applied|awaiting", "the 6 second read shows the scene and the decision applied, the product still awaited")
+    Do $$$AssertEquals(tScene.decision.outcome, "The whole lot is sold at a lower price.", "with the chosen option's outcome")
+    Do $$$AssertEquals(tLate.game.phase, "outcome", "and the phase is outcome")
+    Do $$$AssertTrue(..WaitCompleted(tUid), "the product's completion has answered and the scene process has ended")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path FROM OcuRush_Store.CallLog WHERE ID > ? AND Path [ ? ORDER BY ID", tLast, tIssue)
     Set tRows = ""
     While tRS.%Next() {
@@ -229,11 +261,11 @@ Method TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting()
     }
     Do $$$AssertEquals(tRows, "POST " _ ..#COMPLETION _ tIssue, "the only call about the issue since the choice is the completion: " _ tRows)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, , {"uid": (tIssue)}), "the product is asked for the issue")
-    Do $$$AssertEquals(tFound.%Get(0).status, "workflow action triggered", "and its own list says workflow action triggered by then")
+    Do $$$AssertEquals(tFound.%Get(0).status, "closed", "and its own list says closed by then")
     For tProduct = "confirmed", "repaired", "actionError" {
         Do ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = ? WHERE SceneId = ?", tProduct, tUid)
         Do ..Read(.tAfter)
-        Set tWanted = $Select(tProduct = "actionError": "workflow", 1: "workflow action triggered")
+        Set tWanted = $Select(tProduct = "actionError": "workflow", 1: "closed")
         Do $$$AssertEquals(tAfter.scenes.%Get(0).real.issue.status, tWanted, "with the product's status " _ tProduct _ " the issue is " _ $Select(tProduct = "actionError": "still the cached copy", 1: "read from the product, not the cache"))
     }
 }
@@ -379,8 +411,8 @@ Method TestAResetClearsADecisionNotYetSent()
     Do $$$AssertEquals(..Unclean(), "", "and the start is clean")
 }
 
-/// A new game started about 100 ms after a choice, as soon as the product's completion of it is under way, waits for the product to finish
-/// completing it; 15 seconds later the start is clean: the starting fingerprint, with no issue, analysis, task or waiting process, and no row in
+/// A new game started about 100 ms after a choice of an option that has effects (the first option sells the lot), as soon as the product's
+/// completion of it is under way, waits for the product to finish completing it and answers 200; 15 seconds later the start is clean: the starting fingerprint, with no issue, analysis, task or waiting process, and no row in
 /// the store. Before the new game the test waits for the claim (the decision marked sent and the request at <b>OcuRush Choice</b>) and for the
 /// product's task to be completed with the option's letter, which the product does as soon as the completion call reaches it, so that
 /// <b>OcuRush Choice</b> has passed its reset check; it checks that the product's 5 second completion has not been logged yet, so that the new

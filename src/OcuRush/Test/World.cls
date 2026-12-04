@@ -439,7 +439,10 @@ Method TestAFailedWriteLeavesNothing()
 /// Applying the plan of day 1 a second time fails on the lots it already inserted (the uid index) and leaves the lots as the first
 /// apply left them; the two lot writes refuse a uid the game does not own, a quantity below 1 or not whole, a date that is not an
 /// ISO date and a lot that does not exist, and the event write refuses a uid the game does not own, no kind, a day below 1, a date that
-/// is not an ISO date or does not exist and a payload of more than 32,000 characters; none of them writes anything.
+/// is not an ISO date or does not exist and a payload of more than 32,000 characters; and the ledger write refuses a uid the game does not own,
+/// a missing scene, option, verb or account, a day below 1, a date that is not an ISO date or does not exist, an amount that is not a number
+/// or has more than two decimals, units that are not whole and a payload of more than 32,000 characters; none of them writes anything, and the
+/// line that each of the ledger refusals varies is accepted and writes one row.
 Method TestTheWorldWritesRefuseWhatTheyShouldNot()
 {
     Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
@@ -467,6 +470,24 @@ Method TestTheWorldWritesRefuseWhatTheyShouldNot()
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-13-45", "expiry", "{}"), "an event date of ISO shape that does not exist is refused with a status")
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-12-14", "expiry", $Justify("", 32001)), "a payload of more than 32,000 characters is refused")
     Do $$$AssertEquals(..Stock().%ToJSON(), tAfter, "the refused writes changed no lot")
+    Set tLedger = "InsertLedger"
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "KIT-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger uid the game does not own is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger line with no scene is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "", "sell-lot", "stock", -1, -1, "{}"), "a ledger line with no option is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "", "stock", -1, -1, "{}"), "a ledger line with no verb is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "", -1, -1, "{}"), "a ledger line with no account is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 0, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger line of day 0 is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "12/14/2026", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger date that is not an ISO date is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-13-45", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger date of ISO shape that does not exist is refused with a status")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", 1.005, -1, "{}"), "an amount of three decimals is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", "many", -1, "{}"), "an amount that is not a number is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, 1.5, "{}"), "units that are not whole are refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, $Justify("", 32001)), "a ledger payload of more than 32,000 characters is refused")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushledgers", .tLedgerRows), "the ledger rows are read")
+    Do $$$AssertEquals(tLedgerRows.%Size(), 0, "the refused ledger writes wrote no row")
+    Do $$$AssertStatusOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "the line that every refusal above varies is accepted")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushledgers", .tLedgerOne), "the ledger rows are read again")
+    Do $$$AssertEquals(tLedgerOne.%Size(), 1, "and it wrote one row")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushevents", .tEvents), "the event rows are read")
     Do $$$AssertEquals(tEvents.%Size(), 0, "the refused event writes inserted no row")
 }
@@ -537,16 +558,16 @@ Method TestTheShipmentsInTransitAreReadInOnePage()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
 }
 
-/// From the class dictionary: the gateway's world class has exactly the three world writes, each naming the exception letter (e) with its
+/// From the class dictionary: the gateway's world class has exactly the four world writes, each naming the exception letter (e) with its
 /// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
 /// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
 Method TestNoProductReadRunsUnderTheLock()
 {
     Set tClass = "OcuRush.Product.World"
-    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertEvent,InsertLot,SetLotQuantity", "the world class has exactly the three world writes")
-    Set tDeclared = $ListBuild("InsertEvent", "Inserts SC_Data.RushEvent", "InsertLot", "Inserts SC_Data.ProductInventory", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertEvent,InsertLedger,InsertLot,SetLotQuantity", "the world class has exactly the four world writes")
+    Set tDeclared = $ListBuild("InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
     Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
-    For i = 1:2:5 {
+    For i = 1:2:7 {
         Set tName = $List(tDeclared, i)
         Set tText = ##class(OcuRush.Test.Boundary).Text(##class(%Dictionary.MethodDefinition).%OpenId(tClass _ "||" _ tName).Description)
         Do $$$AssertEquals(##class(OcuRush.Test.Boundary).Letters(tText), "e", tName _ " names the exception letter (e) and no other")

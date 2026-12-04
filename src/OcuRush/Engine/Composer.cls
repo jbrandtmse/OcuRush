@@ -113,14 +113,7 @@ ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObjec
     Set tLinesPath = tApi _ "purchaseorderlines?pageSize=1000&productId=" _ tItem
     Set tUnits = +tInventory.quantity
     Set tExpires = $Extract(tInventory.expirationDate, 1, 10)
-    Set tQuantity = 0, tValue = 0
-    Set tIter = tLines.%GetIterator()
-    While tIter.%GetNext(, .tLine) {
-        If +tLine.quantity > 0 {
-            Set tQuantity = tQuantity + tLine.quantity, tValue = tValue + tLine.value
-        }
-    }
-    If tQuantity = 0 {
+    If '..PartCost(tLines, .tQuantity, .tValue) {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "the part " _ tItem _ " has no purchase order line with a quantity above 0, so its unit cost is not known"))
     }
     Set tToday = ##class(OcuRush.Engine.Clock).Today()
@@ -133,6 +126,22 @@ ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObjec
     Set tDollars = $Number(tUnits * tValue / tQuantity, 2)
     Set by("value") = ..Figure("value", tDollars, ..FormatDollars(tDollars), {"rule": "the lot's units times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, rounded to cents", "from": [(tLotPath), (tLinesPath)]}, "number")
     Return $$$OK
+}
+
+/// The cost of a part from its purchase order lines <var>lines</var> (a dynamic array of records with <b>quantity</b> and <b>value</b>):
+/// <var>quantity</var> is the sum of the quantities and <var>value</var> the sum of the values of the lines whose quantity is above 0, so
+/// that the part's unit cost is <var>value</var> over <var>quantity</var>. Returns 1 when <var>quantity</var> is above 0, that is, when a unit
+/// cost is known, else 0. Pure.
+ClassMethod PartCost(lines As %DynamicArray, Output quantity, Output value) As %Boolean
+{
+    Set quantity = 0, value = 0
+    Set tIter = lines.%GetIterator()
+    While tIter.%GetNext(, .tLine) {
+        If +tLine.quantity > 0 {
+            Set quantity = quantity + tLine.quantity, value = value + tLine.value
+        }
+    }
+    Return (quantity > 0)
 }
 
 /// A figure <b>{slot, value, text, source}</b>: <var>value</var> is a JSON value of the JSON type <var>type</var>, <b>string</b> or <b>number</b>.

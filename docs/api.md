@@ -7,9 +7,9 @@ The page calls only `/ocurush/api`. The routes are unauthenticated, hold no sess
 | Method and path | What it does | Answer |
 | --- | --- | --- |
 | `GET /health` | Says the server is up. | `200` `{"status": "ok", "version": "<release version>"}` |
-| `POST /game` | Starts a new game: the world goes back to the season's starting state, the run number goes up by one and the game is at day 0. It is also accepted while a reset is in progress, because a new game is the way out of a reset that stopped. Started within about 5 seconds of a choice, a new game waits until the product has finished completing that choice's workflow. | `200` `{"run", "game"}` |
+| `POST /game` | Starts a new game: the world goes back to the season's starting state, the run number goes up by one and the game is at day 0. It is also accepted while a reset is in progress, because a new game is the way out of a reset that stopped. Started while the product is still completing a choice's workflow, which takes about 5 seconds and sometimes 10, a new game waits until it has finished. | `200` `{"run", "game"}` |
 | `POST /day/advance` | Moves the game to the next day and raises the day's events. | `200` `{"run", "game", "events"}` |
-| `POST /scenes/<sceneId>/choice` | Chooses an option of a scene of today that is ready. The body is `{"option": "<option id>"}`. The choice is recorded at once and sent to the product within a fraction of a second; the answer does not wait for the product. Posting the same option again answers the same; another option is refused. | `202` `{"run", "scene", "decision"}` |
+| `POST /scenes/<sceneId>/choice` | Chooses an option of a scene of today that is ready. The body is `{"option": "<option id>"}`. The choice is recorded at once and sent to the product within a fraction of a second; the answer does not wait for the product. Posting the same option again is accepted and answers with the decision as it then stands; another option is refused. A moment later the server carries the choice out on the warehouse, and the scene and its decision then read `applied` in the state. | `202` `{"run", "scene", "decision"}` |
 | `GET /state` | Reads the game and today's scenes. It first settles the day's scenes: a scene whose issue the product has taken into its workflow becomes `ready`, and one whose issue did not get there within 10 seconds becomes `failed`. | `200` the state (see "The state") |
 
 A `GET` to any path other than `/health` and `/state` answers `404` `not-found`, also `GET /game`, `GET /day/advance` and `GET /scenes/<sceneId>/choice`. `POST`, `PUT`, `PATCH` or `DELETE` to a path and method that are not listed above answers `405` `method-not-allowed`, for example `PUT /game`, `PUT /scenes/<sceneId>/choice` or `POST /health`. An `OPTIONS` or `HEAD` request is answered by the web framework itself, with no JSON body.
@@ -31,7 +31,7 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 | --- | --- | --- | --- |
 | `409` | `reset-in-progress` | A reset is running or stopped, and the route is `POST /day/advance` or `POST /scenes/<sceneId>/choice`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
 | `409` | `busy` | Another request is still using the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
-| `409` | `day-in-play` | `POST /day/advance` while a scene of the day is not settled. | Today's scenes are not settled yet, so the day cannot advance. |
+| `409` | `day-in-play` | `POST /day/advance` while a scene of the day has neither been carried out (`applied`) nor `failed`. | Today's scenes are not settled yet, so the day cannot advance. |
 | `409` | `no-game` | `POST /day/advance` when there is no game. | There is no game yet, so there is no day to advance. |
 | `409` | `no-game` | `GET /state` or `POST /scenes/<sceneId>/choice` when there is no game. | There is no game yet. |
 | `400` | `bad-request` | The body of `POST /scenes/<sceneId>/choice` is not `{"option": "<option id>"}`: it is missing, is not JSON, is not an object, or has no `option` that is a non-empty string. | The request could not be understood. |
@@ -66,8 +66,8 @@ A `500` may follow a change that was already made: an advance can fail after the
 | --- | --- |
 | `resetting` | A reset stopped part way and `POST /game` has not ended it yet. The state then has no scenes and the server asks the product nothing. |
 | `dayStart` | The game is at day 0, or the day's issues are still being raised, or a scene of the day is still `raising` or `raised`. |
-| `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready`. |
-| `outcome` | The day is open, every scene of it `failed` or it has none, and it is not the season's last day. |
+| `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready` (waiting for a choice). |
+| `outcome` | The day is open, every scene of it `applied` or `failed`, or it has none, and it is not the season's last day. |
 | `seasonEnd` | The same, on the season's last day. |
 
 The phase `queue` is not answered yet.
@@ -77,9 +77,9 @@ The phase `queue` is not answered yet.
 A scene is `{"id", "kind", "status", "message", "art", "mood", "text", "options", "decision", "real"}`.
 
 - `id` is the scene's id, which is the uid of the day's event. `kind` is `supplier`, `expiry` or `humidity`.
-- `status` is `raising`, `raised`, `ready` or `failed`. `message` is the plain words that say why a scene `failed`, and `""` otherwise.
+- `status` is `raising`, `raised`, `ready`, `applied` or `failed`. `applied` means the choice made for the scene has been carried out. `message` is the plain words that say why a scene `failed`, and `""` otherwise.
 - `art`, `mood`, `text` and `options` come from the scene's composed view and are `null` until it is written. `text` is `{"situation", "stakes", "recommendation"}`. `options` is an array of `{"id", "letter", "label"}` in the order of the content, with the letters `A`, `B` and `C`. An option does not carry its outcome.
-- `decision` is `{"status", "productStatus", "outcome", "option"}`. Before a choice every member is `null`. After one, `option` is `{"id", "letter"}` of the chosen option, `status` is `pending`, `productStatus` is `awaiting` and `outcome` is `null`. In this version a decision stays `pending`: the server records and sends a choice but does not carry it out yet.
+- `decision` is `{"status", "productStatus", "outcome", "option"}`. Before a choice every member is `null`. After one, `option` is `{"id", "letter"}` of the chosen option, `status` is `pending`, `productStatus` is `awaiting` and `outcome` is `null`. Once the server has carried the choice out on the warehouse, `status` is `applied` and `outcome` is the chosen option's outcome in plain words; until then `outcome` is `null`. In this version `productStatus` stays `awaiting`.
 
 ### The `real` block of a scene
 

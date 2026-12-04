@@ -2,14 +2,29 @@
 title: 'Story 2.6b: The choice is carried out (effects under the lock, ledger rows, the action status, applied)'
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '7222e1f4e29ff5fe92ed8ad0cadab6487b2a67bb'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      No test drives SceneProcess.OnResponse over a refused or erroring Apply, so "no action status after a refusal or an apply error" is not pinned.
+    evidence: |-
+      A search of the tests finds no OnResponse call. Changing line 63 to report unconditionally leaves every test green, since the reset test checks only the answer, the elapsed time and the fingerprint. The harness needs a hand-built scene process with a fake completion, which 2.6c's repair work needs as well.
+    location: >-
+      src/OcuRush/Production/SceneProcess.cls:59-67
+    severity: medium
+  - summary: >-
+      Whether a reset still answers 200 when it starts just after a keep choice whose action status takes 10 s (not 5 s) is unmeasured.
+    evidence: |-
+      ClearSceneWork's deletion waits while the process runs and then finds it gone; this was measured only for options with effects (5 s). A keep choice sometimes returns after 10 s. What would settle it: POST /game 100 ms after a keep choice on a throwaway stack, several times, expecting 200 and a clean Unclean().
+    location: >-
+      src/OcuRush/Product/Analysis.cls:ClearSceneWork
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -187,6 +202,29 @@ Measured on the throwaway `ocr-2-6b-measure` with scratch copies of the planned 
 
 ## Review Triage Log
 
+### 2026-12-04 — Review pass
+- verdicts: 26 findings from four layers (rows below group findings with one root cause; ids name the layer's numbered findings) — high 0; patched 4 entries, deferred 2 (one maybe-false), the rest rejected
+- findings:
+  - `[medium]` `[reject]` (Blind 1, Edge 1) An error from `Apply` leaves the scene `ready` and the day blocked — Design Notes decision 9 and the Boundaries section make this the spec'd safe side; 2.6c's 15 s rule fails a decision still `pending` (Consumed-by). Spec-bound, closed `by-design`.
+  - `[medium]` `[reject]` (Blind 2, Edge 6) No retry when `ReportAction` fails after the commit — the repair that re-reports is 2.6c (Consumed-by); the intent excludes it. Spec-bound.
+  - `[medium]` `[patch]` (Blind 3, Gap 1) Rollback, lock release and conditional lot write of `Carry` untested — added `ChoiceApplied:TestAnErrorPartWayThroughTheEffectsRollsEverythingBack` with `Test.ChoiceStepDouble` and `Test.LedgerGatewayDouble`; mutation recorded and red.
+  - `[low]` `[reject]` (Blind 4, Gap 5) No test for non-`expiry` effects, no-cost part — the fixture has only the `expiry` scene; 3.2/3.3 add the kinds and extend `Facts` (Consumed-by). Not worth a fixture now.
+  - `[low]` `[patch]` (Blind 5, Edge 8, Edge 9) The docs said a new game waits "within about 5 seconds" and the repeat answers "the same" — measured: the action status sometimes returns after 10 s (keep option), and the repeat answers the decision as it then stands. Fixed `docs/api.md` (two sentences) and two doc comments in `Product/Analysis.cls`.
+  - `[low]` `[reject]` (Blind 6) Timing-dependent assertions — the 5.0 to 5.2 s completion of an effect option was measured 12 of 12; the asserted state (the process still waits right after `applied`) holds with a 5 s margin.
+  - `[low]` `[reject]` (Blind 7) The `real.issue` cached-copy rule is not in the docs — the doc already says `productStatus` stays `awaiting` and the class doc names the cache; the finding's other half (class doc wording) is accurate as written.
+  - `[low]` `[reject]` (Blind 8) `outcome` shows "" if the option is missing from the stored view — the stored view is what the choice was accepted against, so the miss is unreachable.
+  - `[low]` `[reject]` (Edge 2) A reset between `Seen` and `Facts` makes `Apply` error instead of refuse — the reset clears the work anyway and nothing is written or reported; an error text in a log is the only effect.
+  - `[low]` `[reject]` (Edge 3) A verb class that does not override `Lines` leaves units unset — `Lines` is abstract and `ClassOf` only names compiled verb classes; theoretical.
+  - `[low]` `[reject]` (Edge 4) Fractional lot quantity or a share outside 1-100 — the content loader checks shares and the product's quantities are whole; theoretical.
+  - `[low]` `[reject]` (Edge 5) More than 1,000 purchase order lines for a part — the one-page read follows `Composer.ExpiryFigures` and the spec says one page.
+  - `[maybe-false]` `[defer]` (Edge 7) A reset may fail if a scene process outlasts the deletion's wait (10 s keep case) — unverified; recorded in `deferred:` with what would settle it.
+  - `[medium]` `[patch]` (Gap 2) The locked `not-ready` refusals have no test — added two rows (scene `failed`, game on another day) to `TestEffectWork…`; mutation recorded and red.
+  - `[medium]` `[defer]` (Gap 3) `OnResponse`'s report-only-after-applied branches are unobserved — recorded in `deferred:`.
+  - `[low]` `[reject]` (Gap 4) The "row still there" half of the `ClearSceneWork` fix has no test — a deletion that fails with the row remaining cannot be staged deterministically.
+  - `[low]` `[patch]` (Gap 6) The `InsertLedger` refusals have no positive control — added an accepted baseline line to `World:TestTheWorldWritesRefuseWhatTheyShouldNot`; mutation recorded and red.
+  - `[low]` `[reject]` (Gap 7, Gap other 1, other 2, mutation lines for AC 7 and AC 4 remainder) Duplicate waits, wasted pre-lock reads, a defensive duplicate stale-run label, and partial mutation coverage inside AC 4 and AC 7 — the assertions are harmless or still caught by the cited tests.
+  - `[low]` `[reject]` (Intent auditor) Descriptive report: the diff exercises the surfaces the intent names; the test-file-per-row differences and the 10 s keep case are covered above.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -286,6 +324,14 @@ Conventions: Concurrency (no product call under the lock, re-read under the lock
 - `GameCase.InsertDecision` gains parameters.
 - `Test.ContentVocabulary.Pascal` stays a copy on purpose: it is the test's independent oracle for `EffectVerb.ClassOf`.
 
+**Implement-stage notes (small decisions, inside this story):**
+- `EffectVerb` also holds `PACKAGE`, `Payload` and `Line`, which both verbs share (the lot, part and share payload, and the line object), so neither verb repeats them (Rule 2). `ClassOf` throws a status for a verb with no compiled class, and `Choice.Effects` returns it.
+- `Choice` also holds the private `Seen` (the no-lock look), `Refusal` (the checks under the lock), `Holds` and `MarkApplied`. `Carry` marks the scene, then the decision, by one SQL `UPDATE` each that must change exactly one row, so no object this process may hold goes stale.
+- `Look` keeps the outcome of the decision's own option, so `same` answers the applied decision with its outcome.
+- An option with no effect calls `ReportAction` about a millisecond after `OnResponse` starts. Measured on the throwaway stack: in roughly half of the runs the product returned the action status 10 s after the choice, not 5 s, and the scene process ended then. The issue still closed, and the decision and scene were `applied` at once. An option with an effect never did this (12 of 12 runs ended at 5.0 to 5.2 s; its three reads add 25 to 40 ms before the call). `Test.Choice:TestTheSameOptionAgain…` chooses the keep option and so waits up to 14 s for the process to end. 2.6c's 20 s polling window holds both.
+- `Test.Choice:TestTheStateShowsThePendingDecision…` is renamed `TestTheStateShowsTheAppliedDecision…` (same test count); `ApiCase.ReadUntilApplied` is the shared wait for `applied`.
+- The declared `Test*` count is 327: 318, `EffectRule` 4, `ChoiceApplied` 4 (one added in review) and one `ChoiceRule` test.
+
 **Size.** One implement pass, about 2.6's size or less:
 - no new source class;
 - eleven changed source files, the shape file and the docs;
@@ -315,7 +361,7 @@ Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each ru
   - B6 `Choice`;
   - B7 `ChoiceApplied`.
 
-  Then `bash ci/stack.sh down ocr-2-6b-f1`. Expected: every batch passes, and the declared counts sum to 318 plus the new `Test*` methods (8): 326.
+  Then `bash ci/stack.sh down ocr-2-6b-f1`. Expected: every batch passes, and the declared counts sum to 318 plus the new `Test*` methods (9): 327.
 - (once) Hermeticity, on a second fresh stack `ocr-2-6b-f2`: run `Test.ChoiceApplied` and `Test.Choice` in reverse method order (a scratch copy with the methods renamed, loaded from the scratchpad; then the repo file loaded again). Expected: all pass, and after each class `SELECT COUNT(*) FROM OcuRush_Store.Decision` is 0 and `Analysis.WaitingProcessCount()` is 0.
 - (once) Mutations (Rule 19), one per AC at least, each loaded from a scratchpad copy on `ocr-2-6b-dev` (with the production restarted after a host or engine change), observed red, then the repo file loaded again. Afterwards `git status --short`, `git diff --stat` and the md5 of every changed file are as they were. The implement stage records each one here as `mutation: <change> → <test red>`, at least these:
   - AC 1: `SellLot.Lines` drops the `sales` line;
@@ -340,7 +386,7 @@ Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each ru
 - the `SC_Data.RushLedger` rows and the lot quantity in the fingerprint (`Test.GameCase.Unclean`, every `GameCase` test);
 - `GameCase.InsertDecision`'s callers (`Test.Choice`, `Test.ChoiceHosts`);
 - the scene's `real.calls`, which gain the three facts reads after an effectful choice;
-- the declared `Test*` count (326).
+- the declared `Test*` count (327).
 
 Every test added or changed passes on a fresh environment, in either order. A test that makes a real choice ends only once its scene process has ended (`WaitCompleted`), so no `OnResponse` outlives it.
 
@@ -348,18 +394,50 @@ Every test added or changed passes on a fresh environment, in either order. A te
 - `docs/api.md`: every phase, status and error matches the code. No sentence claims a confirmation, re-choice, board or score.
 - Before the stage ends, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-2-6b-*`.
 
+**Recorded (implement stage).** Each mutation was loaded from a scratchpad copy on `ocr-2-6b-dev` (production restarted after a host or engine change), observed red, then the repo file loaded again. Afterwards `git status --short`, `git diff --stat` and the md5 of every changed file were as before.
+- mutation: `SellLot.Lines` drops the `sales` line (AC 1) → `EffectRule:TestEachVerbWritesItsLedgerLines`, `EffectRule:TestTheEffectsOfAnOptionTakeInTurnFromWhatIsLeft`, `ChoiceApplied:TestAChoiceIsCarriedOutAndShownAppliedWithinTwoSeconds` and `…TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing`
+- mutation: `Carry` skips the lot write (AC 1) → `ChoiceApplied:TestAChoiceIsCarriedOutAndShownAppliedWithinTwoSeconds` ("the product holds the lot at 0"), `…TestTheNextDayReflectsTheChoice` and `…TestEffectWork…`
+- mutation: `OnResponse` skips `ReportAction` (AC 2) → `ChoiceApplied:TestAChoiceIsCarriedOutAndShownAppliedWithinTwoSeconds` ("the product's list says the issue is closed")
+- mutation: `Refusal` keeps `'= "failed"` only (AC 3) → `ChoiceApplied:TestTheNextDayReflectsTheChoice` (the advance answers `409 day-in-play`)
+- mutation: `Carry` drops its run check (AC 4) → `ChoiceApplied:TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing` ("it is refused stale-run"; the refusal becomes `no-decision`, since the decision check is keyed on the run too, so nothing is applied)
+- mutation: `ClearSceneWork` fails on a gone row, not only on a row still there (AC 5) → `Choice:TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint` (`POST /game` answers `500`, the game is left `resetting`)
+- mutation: `Verdict` keeps `sceneStatus '= "ready"` → `not-ready` (AC 6) → `ChoiceRule:TestTheVerdictOfEachSceneDecisionAndOption` and `Choice:TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused`
+- mutation: `applied` taken out of the shape enum (AC 7) → `StateRule:TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums` and `ChoiceApplied:TestAChoiceIsCarriedOutAndShownAppliedWithinTwoSeconds` (the state does not fit)
+- mutation: a `Dataset.GetRecord` call moved into `Carry` (AC 7) → `Reset:TestNoCallToTheProductRunsUnderTheWorldLock`
+- mutation: `DecisionView` shows `outcome` whatever the status (outcome rule) → `ChoiceRule:TestTheDecisionShowsItsOutcomeOnlyOnceApplied`
+- mutation: `EffectVerb.Units` without the `+ 50` (the half-up rule) → `EffectRule:TestEachVerbTakesItsShareRoundedHalfUpAndNoMoreThanIsLeft`
+- mutation: `Composer.PartCost` counts lines of quantity 0 → `EffectRule:TestThePartCostCountsOnlyLinesAboveZero`
+- mutation: `InsertLedger` drops its two-decimals check → `World:TestTheWorldWritesRefuseWhatTheyShouldNot`
+- mutation (review pass, on `ocr-2-6b-rv`): `Carry`'s `Catch` does not roll back (`If tStarted Quit`) → `ChoiceApplied:TestAnErrorPartWayThroughTheEffectsRollsEverythingBack` (the lot and first ledger line stay, and a transaction is left open)
+- mutation (review pass): `Refusal` without its two `not-ready` lines → `ChoiceApplied:TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing` (the not-ready rows)
+- mutation (review pass): `InsertLedger` refuses every line → `World:TestTheWorldWritesRefuseWhatTheyShouldNot` (the accepted baseline line). After each, the repo file was loaded again and the md5 of `Engine/Choice.cls` and `Product/World.cls` equalled the value before.
+
+**Results (implement stage).**
+- Unit gate on the fresh `ocr-2-6b-f1`: B1 77, B2 30, B3a 111, B3b 13, B4 50, B5 31, B6 11, B7 3 passed, none failed, each equal to its declared count; the sum is 326 (implement stage; the review pass then added one `ChoiceApplied` test, which passed on `ocr-2-6b-rv`, so the declared count is 327).
+- Hermeticity on the fresh `ocr-2-6b-f2`: `ChoiceApplied` and `Choice` in reverse method order passed, and after each class the decision table was empty and no scene process waited.
+- `tests/ci/{build,gate,repo,stack,unit-test,workflow}.test.sh` each exited 0 with no failing line; `OCR_STORY_KEY=2-6b bash ci/install-test.sh` exited 0.
+- DW-14 measurement (over HTTP on a fresh stack, a `GET /state` poll every 20 ms after the 202): click to the scene shown `applied` took 88, 88, 119, 117 and 144 ms warm and 378 ms for the first choice of the stack. The test bound is 2 s.
+- No `ocr-2-6b-*` container, volume, network or image is left.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-**Planned (stage: plan, halted after planning as directed).**
-- On the throwaway stack `ocr-2-6b-measure`, which this stage started and removed (the dev slot was not used), the plan was measured with scratch classes:
-  - click to `applied` shown in `GET /state`: 67-161 ms warm (5 runs) and 417 ms cold;
-  - `OnResponse` to commit: 24-26 ms warm;
-  - the action status: 5.0-5.5 s, after which the issue is `closed`;
-  - the next advance after `applied`: 198-385 ms.
-- **Found and planned:** a reset during a choice's `OnResponse` fails with `ERROR #5810` and leaves the game `resetting` (5 of 5), unless `Analysis.ClearSceneWork` counts a process that ended while its deletion waited as cleared (5 of 5 clean with the fix).
-- DW-14 needs no escalation (well inside the 0.5 s target). DW-72 is addressed by the day gate.
-- AD-1 is kept as written: (e) `InsertLedger`, (f) `ReportAction`, (g) the fix. No new grant.
-- **For the lead's ruling (veto window):** the `RushLedger` line format (`stock` and `sales` lines), the scene status `applied`, and the `docs/api.md` wording (Design Notes). There is also a recommended "Product defects" sentence for the spine, and a DW-68 occurrence.
+**Summary.** `Engine.Choice.Apply` carries a completed choice out under the world lock in one transaction (lot, `RushLedger` lines, scene, then decision `applied`), and `SceneProcess.OnResponse` then reports the action status outside the lock. The day gate, the verdict, the state's `outcome`, the shape file and `docs/api.md` follow. `Analysis.ClearSceneWork` counts a scene process that ended during its deletion as cleared.
+
+**Files changed.**
+- Product: `Product/World.cls` (`InsertLedger`), `Product/Analysis.cls` (`ReportAction`, the `ClearSceneWork` fix).
+- Engine: `Engine/Choice.cls` (`Apply`, `Seen`, `Facts`, `Effects`, `Carry`, `Refusal`, `Verdict`, `Look`), `Engine/EffectVerb.cls` and `Engine/Effect/SellLot.cls` and `WriteOffLot.cls` (the apply contract), `Engine/Composer.cls` (`PartCost`), `Engine/Advance.cls` (`Refusal`), `Engine/State.cls` (`outcome`), `Store/Scene.cls` (doc).
+- Host: `Production/SceneProcess.cls` (`OnResponse`).
+- Contract: `tests/contract/state-shape.json`, `docs/api.md`.
+- Tests: new `Test/EffectRule.cls`, `Test/ChoiceApplied.cls`, `Test/ChoiceStepDouble.cls`, `Test/LedgerGatewayDouble.cls`; changed `ApiCase`, `Boundary`, `Choice`, `ChoiceRule`, `GameCase`, `ProductMemberMap`, `StateRule`, `World`.
+
+**Review.** 26 findings from four layers: patches applied 4 entries (medium 2: the rollback test and the `not-ready` rows; low 2: the docs wording and the ledger positive control), deferred 2 (see `deferred:`), the rest rejected with reasons in the triage log. Follow-up review recommended: false (two medium patches, both test additions).
+
+**Verification.** Implement stage: all eight unit batches on fresh stacks (326), hermeticity in reverse order, the six `tests/ci` scripts and `ci/install-test.sh` exit 0, thirteen mutations red. Review pass on `ocr-2-6b-rv` (removed): `ChoiceApplied` (4 tests), `World`, `Boundary`, `ProductMemberMap`, `ResetRegistry`, `WebApps`, `Reset`, `Routes`, `ChoiceRule` pass; three more mutations red, then restored; `tests/ci/repo.test.sh` 46 passed. No `ocr-2-6b-*` stack is left.
+
+**Residual risks.**
+- A keep choice's action status sometimes takes 10 s; whether a reset in that window is clean is unmeasured (deferred).
+- After an apply error nothing marks the scene failed until 2.6c's 15 s rule; after a failed report nothing re-reports until 2.6c's repair.
+- The spine "Product defects" sentence (Rule 20) and the DW-68 occurrence are the lead's to write.

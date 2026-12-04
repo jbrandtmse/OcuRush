@@ -5,7 +5,7 @@
 /// {status, productStatus, outcome, option}, real: {issue, kpi, figures, calls, dayCalls}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
 /// <b>options</b> are <b>null</b> until the scene process wrote the view. <b>decision</b> comes from the scene's
 /// <class>OcuRush.Store.Decision</class> row (<method>DecisionView</method>): all four members are <b>null</b> while no choice exists,
-/// and <b>outcome</b> is <b>null</b> until a choice is applied. <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the
+/// and <b>outcome</b> is <b>null</b> until the choice is applied, then the chosen option's outcome text from the scene's stored view. <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the
 /// scene has no issue; <b>status</b> and <b>kpi</b> <b>null</b> when the product holds no such issue). While the scene's decision has a
 /// product status that is neither <b>confirmed</b> nor <b>repaired</b>, the issue is the copy in <class>OcuRush.Store.IssueCache</class>
 /// (<b>status</b> and <b>kpi</b> <b>null</b> when there is no row) and is not read from the product. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
@@ -56,19 +56,23 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
 }
 
 /// The decision of a scene as the state shows it: <b>{status, productStatus, outcome, option: {id, letter}}</b> for the decision row
-/// that <var>status</var>, <var>productStatus</var>, <var>optionId</var> and <var>letter</var> describe, with <b>outcome</b>
-/// <b>null</b>; for an empty <var>optionId</var> (no decision) the four members are <b>null</b>. Pure.
-ClassMethod DecisionView(status As %String, productStatus As %String, optionId As %String, letter As %String) As %DynamicObject
+/// that <var>status</var>, <var>productStatus</var>, <var>optionId</var> and <var>letter</var> describe; <b>outcome</b> is
+/// <var>outcome</var> (the chosen option's outcome text, a string) only while <var>status</var> is <b>applied</b>, and <b>null</b>
+/// otherwise; for an empty <var>optionId</var> (no decision) the four members are <b>null</b>. Pure.
+ClassMethod DecisionView(status As %String, productStatus As %String, optionId As %String, letter As %String, outcome As %String = "") As %DynamicObject
 {
     If optionId = "" Return {"status": null, "productStatus": null, "outcome": null, "option": null}
-    Return {"status": (status), "productStatus": (productStatus), "outcome": null, "option": {"id": (optionId), "letter": (letter)}}
+    Set tView = {"status": (status), "productStatus": (productStatus), "outcome": null, "option": {"id": (optionId), "letter": (letter)}}
+    If status = "applied" Do tView.%Set("outcome", outcome, "string")
+    Return tView
 }
 
 /// The phase of the game, one of <b>resetting</b>, <b>dayStart</b>, <b>scenes</b>, <b>outcome</b> or <b>seasonEnd</b>, from the game's
 /// status <var>gameStatus</var>, its day <var>day</var>, the season's number of days <var>dayCount</var> and the statuses of the day's scenes
 /// <var>sceneStatuses</var> (a <b>$List</b>). <b>resetting</b> is <b>resetting</b>; <b>ready</b> (day 0) and <b>raising</b> are
 /// <b>dayStart</b>; <b>open</b> is <b>dayStart</b> while a scene is <b>raising</b> or <b>raised</b>, else <b>scenes</b> while a scene is
-/// <b>ready</b>, else (every scene <b>failed</b>, or none) <b>seasonEnd</b> from the season's last day on and <b>outcome</b> before it.
+/// <b>ready</b>, else (every scene <b>failed</b> or <b>applied</b>, or none) <b>seasonEnd</b> from the season's last day on and
+/// <b>outcome</b> before it: an <b>applied</b> scene counts like a <b>failed</b> one.
 /// Throws a status that names <var>gameStatus</var> when it is none of these. Pure: it reads nothing.
 ClassMethod Phase(gameStatus As %String, day As %Integer, dayCount As %Integer, sceneStatuses As %List) As %String
 {
@@ -124,8 +128,8 @@ ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %Dyna
 ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As %DynamicObject [ Private ]
 {
     Set tId = $List(row, 1), tView = $List(row, 6)
-    Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": (..DecisionView($List(row, 9), $List(row, 10), $List(row, 7), $List(row, 8))), "real": {}}
-    Set tFigures = []
+    Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": null, "real": {}}
+    Set tFigures = [], tOutcome = ""
     If tView '= "" {
         Set tViewObject = {}.%FromJSON(tView)
         Do tScene.%Set("art", tViewObject.%Get("art"))
@@ -135,10 +139,12 @@ ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As
         Set tIter = tViewObject.options.%GetIterator()
         While tIter.%GetNext(, .tOption) {
             Do tOptions.%Push({"id": (tOption.%Get("id")), "letter": (tOption.%Get("letter")), "label": (tOption.%Get("label"))})
+            If tOption.%Get("id") = $List(row, 7) Set tOutcome = tOption.%Get("outcome")
         }
         Do tScene.%Set("options", tOptions)
         If $IsObject(tViewObject.%Get("figures")) Set tFigures = tViewObject.figures
     }
+    Do tScene.%Set("decision", ..DecisionView($List(row, 9), $List(row, 10), $List(row, 7), $List(row, 8), tOutcome))
     Set tContext = {"run": (run)}
     Set tUnconfirmed = ($List(row, 7) '= "") && ($List(row, 10) '= "confirmed") && ($List(row, 10) '= "repaired")
     Set tIssue = $Select(tUnconfirmed: ..CachedIssue($List(row, 5), run), 1: ..Issue($List(row, 5), tContext))

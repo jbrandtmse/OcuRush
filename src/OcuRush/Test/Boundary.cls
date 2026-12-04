@@ -642,10 +642,11 @@ Method ScanSceneClasses(classes As %List, pattern As %String, Output scanned As 
     Return tFound
 }
 
-/// AD-2: the scene process and the classes it calls to read, compose and write a scene never open the issue object: no method of
-/// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Product.Analysis</class> or
-/// <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>, <b>getImpactedObject</b> or
-/// <b>syncLatestAnalysisToIssue</b>. The detector is shown on code that does and code that does not, and the scan shows it read the process's
+/// AD-2: the scene process and the classes it calls to read, compose, carry out and write a scene never open the issue object: no method of
+/// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Engine.Choice</class>,
+/// <class>OcuRush.Engine.EffectVerb</class>, <class>OcuRush.Engine.Effect.SellLot</class>, <class>OcuRush.Engine.Effect.WriteOffLot</class>,
+/// <class>OcuRush.Product.Analysis</class> or <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>,
+/// <b>getImpactedObject</b> or <b>syncLatestAnalysisToIssue</b>. The detector is shown on code that does and code that does not, and the scan shows it read the process's
 /// own methods.
 Method TestTheSceneProcessNeverOpensTheIssueObject()
 {
@@ -653,9 +654,9 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
     While tIter.%GetNext(, .tFixture) {
         Do $$$AssertEquals(..OpensIssueObject(tFixture.source), tFixture.opens, tFixture.name)
     }
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the four classes: " _ tScanned)
+    Do $$$AssertTrue(tScanned > 30, "the scan read the methods of the eight classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens the issue object")
 }
 
@@ -667,7 +668,9 @@ Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 /// they call take no lock of the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
 /// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
 /// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class> or <class>OcuRush.Store.Decision</class>
-/// names the world lock, the turn lock or the lock's global. The detector is shown on code that takes a lock and code that does not.
+/// names the world lock, the turn lock or the lock's global. The scene process takes the world lock only through
+/// <method>OcuRush.Engine.Choice.Apply</method>, whose <b>Carry</b> holds it: no method of the process names it. The detector is shown on
+/// code that takes a lock and code that does not.
 Method TestTheSceneProcessTakesNoLock()
 {
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Do ##class(OcuRush.Engine.WorldLock).Take()").Locate(), "the world lock is found")
@@ -687,8 +690,9 @@ Parameter TRANSACTIONS = "(?i)\bTSTART\b|\bLock\s+\+?\^";
 /// The four hosts of the production (<class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Production.EntryService</class>,
 /// <class>OcuRush.Production.DecisionAdapter</class> and <class>OcuRush.Production.ChoiceOperation</class>) and the claim of
 /// <class>OcuRush.Store.Decision</class> (its <b>Unsent</b> and <b>Claim</b>) open no transaction and take no lock on a global: the polling
-/// job holds nothing a reset or a turn needs (AD-3, AD-5). The detector is shown on code that opens a transaction and on code that takes a lock,
-/// and not on code that does neither.
+/// job holds nothing a reset or a turn needs (AD-3, AD-5). The scene process's transaction for a carried-out choice is
+/// <method>OcuRush.Engine.Choice.Carry</method>'s, reached through <b>Apply</b>: no method of the process opens one. The detector is shown on
+/// code that opens a transaction and on code that takes a lock, and not on code that does neither.
 Method TestTheProductionHostsOpenNoTransaction()
 {
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "TStart").Locate(), "a transaction is found")

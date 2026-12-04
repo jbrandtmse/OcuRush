@@ -1,9 +1,11 @@
 /// The production item <b>OcuRush Scene</b> (AD-2): the analysis process the product runs for the issue of a game event, because the
 /// event's KPI names it as its <b>analysisService</b>. It looks its scene up by the issue's record uid, has the composer fill the
 /// scene from the product (<class>OcuRush.Engine.Composer</class>), keeps the view in the store, writes the scene into the issue's
-/// analysis and options (<class>OcuRush.Product.Analysis</class>) and waits on a task to <b>OcuRush Workflow</b>. It never chooses
-/// content, takes no lock, and never opens the issue object. A request for a scene of another run, for a scene that is gone, or while
-/// the game is being reset ends the process at once and writes nothing (AD-5). Plain ObjectScript.
+/// analysis and options (<class>OcuRush.Product.Analysis</class>) and waits on a task to <b>OcuRush Workflow</b>. When the product
+/// completes the task, it has <class>OcuRush.Engine.Choice</class> carry the choice out and reports the action status of the workflow
+/// (<method>OnResponse</method>). It never chooses content, takes the world lock only through <method>OcuRush.Engine.Choice.Apply</method>,
+/// and never opens the issue object. A request for a scene of another run, for a scene that is gone, or while the game is being reset ends
+/// the process at once and writes nothing (AD-5). Plain ObjectScript.
 Class OcuRush.Production.SceneProcess Extends Ens.BusinessProcess [ ClassType = persistent ]
 {
 
@@ -46,10 +48,23 @@ Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pRe
     Return tSC
 }
 
-/// The task's answer. It changes nothing yet; the decision is applied in a later story.
+/// The task's answer. For the completion key <b>decision</b> it has <method>OcuRush.Engine.Choice.Apply</method> carry out the choice of
+/// the scene <b>SceneId</b> of run <b>Run</b> with the letter <b>callresponse.%Action</b>, and when that applied the choice it reports the
+/// action status OK of the issue <b>IssueUid</b> (<method>OcuRush.Product.Analysis.ReportAction</method>), after the engine's commit and
+/// outside its lock; the report waits until the product's completion returns, about 5 seconds, and then the product closes the issue. An error from
+/// <b>Apply</b> is returned and nothing is reported, so the issue stays where it is. A refusal of <b>Apply</b> returns OK and reports
+/// nothing. Another completion key does nothing. The issue object is never opened.
 Method OnResponse(request As Ens.Request, ByRef response As Ens.Response, callrequest As Ens.Request, callresponse As Ens.Response, pCompletionKey As %String) As %Status
 {
-    Return $$$OK
+    If pCompletionKey '= "decision" Return $$$OK
+    Set tSC = $$$OK
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Engine.Choice).Apply(..SceneId, ..Run, callresponse.%Action, .tResult))
+        If tResult.applied Set tSC = ##class(OcuRush.Product.Analysis).ReportAction(..IssueUid, $$$OK)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Return tSC
 }
 
 Storage Default

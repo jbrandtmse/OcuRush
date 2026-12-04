@@ -10,8 +10,8 @@
 /// names an analysis service, and opens the day.</p>
 /// <p>An advance moves the game from day <i>d</i> to <i>d</i> + 1. Before its refusal check it finishes day <i>d</i> (phase 2 of
 /// a day still <b>raising</b>, and <method>Settle</method>), which may write; the refusal itself writes nothing. Its codes:
-/// <b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b> (a scene of the day that is not
-/// <b>failed</b> blocks the day) and <b>game-moved-on</b> (the game or the run changed after the plan was made). The summary of
+/// <b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b> (a scene of the day that is neither
+/// <b>failed</b> nor <b>applied</b> blocks the day) and <b>game-moved-on</b> (the game or the run changed after the plan was made). The summary of
 /// <method>Advance</method> is <b>{refusal, run, day, date, world, events}</b>: <b>refusal</b> is the code or "", <b>world</b> the
 /// plan of <class>OcuRush.Engine.World</class>, and <b>events</b> an array of <b>{uid, kind, scene, facts}</b>; <b>day</b>,
 /// <b>date</b>, <b>world</b> and <b>events</b> are set once phase 1 has committed the day, and are empty otherwise.</p>
@@ -314,7 +314,7 @@ ClassMethod Tick() As %Numeric [ Private ]
 /// The refusal of an advance of <var>game</var> (the game row, "" when there is none), "" when the advance may go on, else its plain
 /// message with the refusal's code in <var>code</var>. <var>plan</var> is the plan the advance was made from, or "" before it is
 /// made; with a plan, the game must still be at the plan's day minus 1 and in the plan's run. A day that is <b>raising</b>, or one
-/// with a scene that is not <b>failed</b>, is <b>day-in-play</b>. The same check runs before the plan and again under the lock, where
+/// with a scene that is neither <b>failed</b> nor <b>applied</b>, is <b>day-in-play</b>. The same check runs before the plan and again under the lock, where
 /// it is authoritative. Reads only the game row, the scenes of its day and the season.
 ClassMethod Refusal(game, plan, Output code As %String) As %String [ Private ]
 {
@@ -335,7 +335,8 @@ ClassMethod Refusal(game, plan, Output code As %String) As %String [ Private ]
     Set tInPlay = (game.Status = "raising")
     Set tIds = ##class(OcuRush.Store.Scene).ForDay(##class(OcuRush.Engine.Reset).Run(), game.Day).%GetIterator()
     While 'tInPlay && tIds.%GetNext(, .tId) {
-        Set tInPlay = (##class(OcuRush.Store.Scene).%OpenId(tId).Status '= "failed")
+        Set tStatus = ##class(OcuRush.Store.Scene).%OpenId(tId).Status
+        Set tInPlay = ((tStatus '= "failed") && (tStatus '= "applied"))
     }
     If tInPlay {
         Set code = "day-in-play"

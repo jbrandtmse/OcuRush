@@ -232,11 +232,12 @@ ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As
     Return +tRS.%GetData(1)
 }
 
-/// Inserts an unsent decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option <b>test</b> with the
-/// letter <var>letter</var> and the issue uid <var>issueId</var>. Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
-ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String) As %Integer
+/// Inserts a pending decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option
+/// <var>optionId</var> with the letter <var>letter</var> and the issue uid <var>issueId</var>, unsent when <var>sent</var> is 0 and
+/// marked sent when it is 1. Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
+ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String, optionId As %String = "test", sent As %Boolean = 0) As %Integer
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, 'test', ?, ?, 'pending', 'awaiting', 0, 0)", sceneId, run, letter, issueId)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', 0, ?)", sceneId, run, optionId, letter, issueId, +sent)
     Set id = $Select(tRS.%SQLCODE = 0: tRS.%ROWID, 1: "")
     Return tRS.%SQLCODE
 }

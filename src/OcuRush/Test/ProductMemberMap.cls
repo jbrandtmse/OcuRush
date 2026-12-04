@@ -1,10 +1,12 @@
 /// Pins the member map of Story 2.0's split of the product gateway, with the members Story 2.4 put in the map (the
 /// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class), the
-/// three world writes of <class>OcuRush.Product.World</class> with the two parameters of its lot writes, and the analysis start of
+/// four world writes of <class>OcuRush.Product.World</class> (the ledger line write of Story 2.6b among them) with the two parameters of its
+/// lot writes, and the analysis start of
 /// <class>OcuRush.Product.Issues</class>, and the members Story 2.5 put in the map (the <class>OcuRush.Product.Analysis</class> class, the option
 /// count of <class>OcuRush.Product.Issues</class> and the scene item's drift of <class>OcuRush.Product.Production</class>), and the members Story 2.5b
 /// put in the map (the KPI definition read and the KPI value read of <class>OcuRush.Product.Issues</class>), and the workflow completion Story 2.6 put in
-/// the map (<method>OcuRush.Product.Issues.CompleteWorkflow</method>): every member the split moved lives in the
+/// the map (<method>OcuRush.Product.Issues.CompleteWorkflow</method>), and the action status report Story 2.6b put in the map
+/// (<method>OcuRush.Product.Analysis.ReportAction</method>): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -26,11 +28,11 @@ ClassMethod Map() As %List
     Return $ListBuild(
         "Dataset|M|KitTableCounts,LoadKit",
         "Dataset|P|LOADER",
-        "World|M|InsertEvent,InsertLot,SetLotQuantity",
+        "World|M|InsertEvent,InsertLedger,InsertLot,SetLotQuantity",
         "World|P|LOTPREFIX,LOTUOM",
         "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
-        "Analysis|M|ClearSceneWork,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
+        "Analysis|M|ClearSceneWork,ReportAction,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
         "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,KpiDefinition,KpiValue,OptionCount,RaiseKpiIssues,StartAnalysis",
         "Issues|P|BIPATH,GAMEPREFIX",
@@ -57,9 +59,9 @@ ClassMethod OwnNames(class As %String, kind As %String) As %String
 }
 
 /// Every mapped member is defined by its mapped class. The two totals check this test's own map, not the
-/// classes: it lists the 44 methods and 12 parameters the split moved, the 8 methods and 4 parameters Story 2.4 put in the map, the 4 methods and 2 parameters of the world
+/// classes: it lists the 44 methods and 12 parameters the split moved, the 8 methods and 4 parameters Story 2.4 put in the map, the 5 methods and 2 parameters of the world
 /// writes and the analysis start, the 7 methods and 3 parameters of the analysis class, the option count and the scene item's drift, and the
-/// 2 methods of Story 2.5b (the KPI definition read and the KPI value read) and the workflow completion of Story 2.6, so a name dropped from the map fails here instead of leaving its member unchecked.
+/// 2 methods of Story 2.5b (the KPI definition read and the KPI value read), the workflow completion of Story 2.6 and the action status report of Story 2.6b, so a name dropped from the map fails here instead of leaving its member unchecked.
 Method TestEveryMovedMemberLivesInItsConcernClass()
 {
     Set tMap = ..Map()
@@ -80,7 +82,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 68, "this test's map lists the 68 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state and of the choice (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 70, "this test's map lists the 70 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state and of the choice (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

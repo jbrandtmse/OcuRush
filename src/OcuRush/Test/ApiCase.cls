@@ -4,7 +4,7 @@
 /// to a route of the game and time it. After each test it stops the holder job the test may have started, deletes the probe web
 /// application it may have made and puts the production's items back as the list gives them for the active season (a test may have
 /// disabled the scene item), then the base class's clean-up. It also holds what the tests of the state and of the choice share: the checked read
-/// of the state (<method>Read</method>, <method>ReadUntilScenes</method> and <method>ReadyScene</method>, with <method>AssertFits</method>) and
+/// of the state (<method>Read</method>, <method>ReadUntilScenes</method>, <method>ReadUntilApplied</method> and <method>ReadyScene</method>, with <method>AssertFits</method>) and
 /// the reads of the call log (<method>CallRows</method>, <method>LastCall</method> and <method>CallsAfter</method>). Abstract, with no test of
 /// its own, so the test manager does not run it.
 Class OcuRush.Test.ApiCase Extends OcuRush.Test.GameCase [ Abstract ]
@@ -166,6 +166,23 @@ Method ReadUntilScenes(Output body)
         If $IsObject(body) && $IsObject(body.%Get("game")) && (body.game.phase = "scenes") Quit
         Hang 0.25
     }
+}
+
+/// Reads the state (<method>Read</method>) every 0.02 second, at most 150 times, until its first scene is <b>applied</b>; <var>body</var>
+/// returns the last answer and <var>ms</var> the milliseconds those reads and waits took (a sum of the reads' own timings and of the rounds'
+/// 20 ms). Returns 1 when the scene was applied.
+Method ReadUntilApplied(Output body, Output ms As %Numeric) As %Boolean
+{
+    Set ms = 0, tApplied = 0
+    For i = 1:1:150 {
+        Do ..Read(.body, .tReadMs)
+        Set ms = ms + tReadMs
+        Set tApplied = $IsObject(body) && $IsObject(body.%Get("scenes")) && (body.scenes.%Size() > 0) && (body.scenes.%Get(0).status = "applied")
+        If tApplied Quit
+        Hang 0.02
+        Set ms = ms + 20
+    }
+    Return tApplied
 }
 
 /// A day advanced through the route and read until its scene is ready; returns the scene's id and, in <var>body</var>, the last state.

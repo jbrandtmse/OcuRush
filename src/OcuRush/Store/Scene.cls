@@ -2,8 +2,9 @@
 /// as its <b>SceneId</b> (the product's issue names the event as its impacted object, so the scene process finds its scene by
 /// that id). <class>OcuRush.Engine.Advance</class> writes it: <b>raising</b> from phase 1, <b>raised</b> with the product's
 /// issue once phase 2 found it, <b>ready</b> once the issue reached the workflow, and <b>failed</b> when the issue did not reach the
-/// workflow in time. The scene process (<class>OcuRush.Production.SceneProcess</class>) keeps the composed view in <b>View</b>. A reset
-/// clears the table.
+/// workflow in time. <class>OcuRush.Engine.Choice</class> sets <b>applied</b>, once the choice made for the scene has been carried out
+/// (the scene process calls it). The scene process (<class>OcuRush.Production.SceneProcess</class>) keeps the composed view in <b>View</b>.
+/// A reset clears the table.
 Class OcuRush.Store.Scene Extends %Persistent
 {
 
@@ -25,7 +26,7 @@ Property Day As %Integer;
 /// The uid of the product's issue for the event; "" until phase 2 found it.
 Property IssueId As %String(MAXLEN = 64);
 
-/// <b>raising</b>, <b>raised</b>, <b>ready</b> or <b>failed</b>.
+/// <b>raising</b>, <b>raised</b>, <b>ready</b>, <b>applied</b> or <b>failed</b>.
 Property Status As %String(MAXLEN = 16);
 
 /// The plain words that say why a scene failed.

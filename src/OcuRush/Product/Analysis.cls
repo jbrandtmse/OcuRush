@@ -1,5 +1,5 @@
 /// The gateway's issue analysis, its scene and the work a scene leaves behind (AD-1, AD-2, AD-5): the status stamp, the write of
-/// a scene into an analysis, the clearing and counting of waiting scene processes and workflow tasks, and the reads of the scene item's
+/// a scene into an analysis, the report of a carried-out choice's action status, the clearing and counting of waiting scene processes and workflow tasks, and the reads of the scene item's
 /// requests and of the tasks that check them. Every method that
 /// reaches into the product in-process names its exception letter in its doc comment.
 Class OcuRush.Product.Analysis Extends OcuRush.Product.Gateway
@@ -25,6 +25,25 @@ ClassMethod StampAnalyses() As %Status
     Set tCapture = ..CaptureStart()
     Try {
         Set tSC = $Method($ClassMethod(..#STAMPTASK, "%New"), "OnTask")
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
+/// Exception (f), the scene process's report of a carried-out choice: calls the product's
+/// <b>SC.Core.Util.IssueUtil.WorkflowActionStatus</b> with the issue <var>issueUid</var> and the run status <var>status</var> of the
+/// workflow action (<b>$$$OK</b> closes the issue; an error status puts it in <b>workflow action error</b>), without opening the
+/// issue object. Called after the choice's effects are committed and outside the world lock. The product answers only once its
+/// completion of the workflow has returned (about 5 seconds, sometimes 10), so the caller waits that long. Nothing is written to the current
+/// device: what the product prints is captured and discarded. An empty <var>issueUid</var> is an error and nothing is called.
+ClassMethod ReportAction(issueUid As %String, status As %Status) As %Status
+{
+    If issueUid = "" Return $$$ERROR($$$GeneralError, "The action status of a workflow needs the issue's uid, so nothing was reported.")
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tSC = ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(issueUid, status)
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
@@ -84,7 +103,9 @@ ClassMethod WriteScene(analysisId As %Integer, processName As %String, view As %
 /// <b>Ens.BusinessProcess</b> whose <b>%ConfigName</b> starts <parameter>ITEMPREFIX</parameter> and that is not completed); and deletes each
 /// workflow task of the role <parameter>ROLE</parameter>, its worklist rows first. <var>cleared</var> returns
 /// <b>{queues, processes, tasks}</b>, the number of each removed. A first error stops the clearing and is returned; a second
-/// call finishes what it left. The engine role needs <b>%Ens_Queues:W</b> for the queue abort and SQL <b>SELECT</b> on the
+/// call finishes what it left. The deletion of a process waits while the process is still running (a scene process in its
+/// <b>OnResponse</b>, up to the product's completion, which takes about 5 seconds and sometimes 10) and then fails because the process has ended and its row is gone: a
+/// deletion that fails and leaves no such row counts as removed, and one that fails with the row still there is the error. The engine role needs <b>%Ens_Queues:W</b> for the queue abort and SQL <b>SELECT</b> on the
 /// process, task and worklist tables.
 ClassMethod ClearSceneWork(Output cleared As %DynamicObject) As %Status
 {
@@ -101,7 +122,8 @@ ClassMethod ClearSceneWork(Output cleared As %DynamicObject) As %Status
         }
         Set tList = ..Ids("SELECT ID FROM Ens.BusinessProcess WHERE %ConfigName %STARTSWITH ? AND %IsCompleted = 0", ..#ITEMPREFIX), tPointer = 0
         While $ListNext(tList, tPointer, tId) {
-            $$$ThrowOnError(##class(Ens.BusinessProcess).%DeleteId(tId))
+            Set tDelete = ##class(Ens.BusinessProcess).%DeleteId(tId)
+            If $$$ISERR(tDelete) && ##class(Ens.BusinessProcess).%ExistsId(tId) $$$ThrowStatus(tDelete)
             Set cleared.processes = cleared.processes + 1
         }
         Set tTasks = ..Ids("SELECT ID FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ?", ..#ROLE), tTaskPointer = 0

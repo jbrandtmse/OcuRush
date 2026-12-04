@@ -50,6 +50,11 @@ Method TestThePhaseOfEachGameAndSceneState()
     Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 1, 3, ""), "outcome", "an open day with no scene is outcome before the last day")
     Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 3, 3, $ListBuild("failed")), "seasonEnd", "an open last day whose every scene failed is seasonEnd")
     Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 3, 3, ""), "seasonEnd", "an open last day with no scene is seasonEnd")
+    Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 1, 3, $ListBuild("applied")), "outcome", "an open day whose every scene is applied is outcome before the last day")
+    Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 1, 3, $ListBuild("applied", "failed")), "outcome", "applied and failed scenes together are outcome")
+    Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 3, 3, $ListBuild("applied")), "seasonEnd", "an open last day whose every scene is applied is seasonEnd")
+    Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 1, 3, $ListBuild("applied", "ready")), "scenes", "a ready scene beside an applied one is scenes")
+    Do $$$AssertEquals($ClassMethod(tClass, "Phase", "open", 1, 3, $ListBuild("applied", "raised")), "dayStart", "a raised scene beside an applied one is dayStart")
     Set tText = ""
     Try {
         Do $ClassMethod(tClass, "Phase", "closed", 1, 3, "")
@@ -77,7 +82,7 @@ Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
     Do $$$AssertEquals(tSchema.properties.game.properties.phase.enum.%ToJSON(), "[""queue"",""dayStart"",""scenes"",""outcome"",""seasonEnd"",""resetting""]", "the phases are AD-9's six")
     Set tScene = tSchema.properties.scenes.items
     Do $$$AssertEquals(tScene.properties.kind.enum.%ToJSON(), "[""supplier"",""expiry"",""humidity""]", "the kinds are supplier, expiry and humidity")
-    Do $$$AssertEquals(tScene.properties.status.enum.%ToJSON(), "[""raising"",""raised"",""ready"",""failed""]", "the scene statuses are the four of AD-16")
+    Do $$$AssertEquals(tScene.properties.status.enum.%ToJSON(), "[""raising"",""raised"",""ready"",""applied"",""failed""]", "the scene statuses are the four of AD-16 and applied (AD-3)")
     Do $$$AssertEquals(tScene.properties.options.items.properties.letter.enum.%ToJSON(), "[""A"",""B"",""C""]", "the letters are A to C")
     Set tDecision = tScene.properties.decision
     Do $$$AssertEquals(tDecision.properties.status.enum.%ToJSON(), "[""pending"",""applied"",""failed"",null]", "the decision's statuses are AD-3's, and null")
