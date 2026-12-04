@@ -11,6 +11,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
 - evidence: epics 2.2/2.3 vs 3.1/3.2
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
+- 2026-12-04T00:25:54Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=spec_gate note=residual:day-0_on-time_share_check_moved_to_3.1_with_AC_bullet;2.2_tests_inventory_figures_and_next-expiring_lot_through_the_data_API
 
 ### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint

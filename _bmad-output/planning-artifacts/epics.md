@@ -363,7 +363,7 @@ So that day 0 shows exactly the figures the supplied data gives.
 
 **Given** `OcuRush.Season.Generator` (Embedded Python, standard library only) and the fixture's design
 **When** `OcuRush.Install.Installer.ActivateSeason("fixture-3day")` runs
-**Then** it loads and checks the season's content, generates a dataset in the kit's file names and headers that keeps every kit row, loads it with the product's loader and checks counts, creates or updates the KPI definitions from the season's rules, syncs cubes and takes the starting snapshot
+**Then** it loads and checks the season's content, generates a dataset in the kit's file names and headers that keeps every kit row, loads it with the product's loader and checks counts, syncs cubes; the KPI-definition step arrives with 2.4 (expiry) and 3.1 (task 1), and the starting snapshot with 2.3 [AMENDED 2026-12-03, Story 2.2 plan, unattended ruling U-17]
 
 **Given** the same kit commit, design and seed
 **When** the generator runs twice
@@ -372,7 +372,7 @@ So that day 0 shows exactly the figures the supplied data gives.
 
 **Given** an activated season at day 0
 **When** the day-0 test reads the four tasks' figures through the product
-**Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; each supplier's on-time share; the next-expiring lot per item
+**Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; the next-expiring lot per item (each supplier's on-time share moved to 3.1, DW-2) [AMENDED 2026-12-03, Story 2.2 plan, unattended ruling U-17]
 **And** the generated files are written only inside the container and never committed
 
 - DW-2: the day-0 test and the 2.3 reset fingerprint read the task-1 KPI and the next-expiring lot, which exist only from 3.1 and 3.2: create them earlier or limit the tests to figures that exist and extend them in 3.1 and 3.2 (ledger; routed by readiness 2026-12-03)
@@ -399,6 +399,7 @@ So that no earlier game leaks into mine.
 **And** reset takes at most 1 s on a warm instance
 
 **And** a unit test fails if any OcuRush class reads the real clock outside the allowed uses (AD-19), and another checks every gateway world-write declaration against the reset registry (AD-1 (e))
+- `ActivateSeason` takes the starting snapshot of the reset registry's columns (moved from 2.2; unattended ruling U-17)
 
 ### Story 2.4: An advance raises the day's issue
 
@@ -423,6 +424,7 @@ So that every scene is the product's own issue.
 - DW-39: measure Gateway.Rest under the OcuRushPlayer role (its CallLog write may need write access the role lacks); widen the role only by a ruled privileges change, or move the log write behind the privileged routine (ledger; routed by harvest 2026-12-03)
 - DW-41: diagnose why the documented kpiissues call answers 500 for a KPI over a custom-object cube (service-user roles, product defect) before relying on it; an in-process raise needs an AD-1 letter (ledger; routed by harvest 2026-12-03)
 - DW-43: test Gateway.Rest from an OcuRushPlayer request (call-log write, output capture under %CSP.REST) and add a method-and-path allowlist to Gateway.Refusal for the product routes the game sends (ledger; routed by x0 2026-12-03)
+- `ActivateSeason` creates or updates the expiry KPI definition from the season's rules (moved from 2.2; unattended ruling U-17)
 
 ### Story 2.5: The scene appears
 
@@ -514,6 +516,7 @@ So that I learn which suppliers to trust.
 **And** the KPI's value moves as trucks land across the fixture's days (test)
 
 - DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
+- DW-2: at day 0 each supplier's on-time share read from the KPI equals the reference computed independently from the kit's files (moved from 2.2; unattended ruling U-17)
 
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 
@@ -731,6 +734,7 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 **Then** the dataset is byte-identical; `ActivateSeason` takes at most 30 s
 
 **And** `docs/season-dataset.md` says in plain words what the season adds to the supplied data and how to reproduce it; the README draws on it in Epic 8
+- `Installer.SEASONS` maps the `local` and `demo` profiles to `rush-week`; until this story every profile activates `fixture-3day` (from 2.2; unattended ruling U-17)
 
 ### Story 6.2: A first draft of Rush Week, Monday to Wednesday
 

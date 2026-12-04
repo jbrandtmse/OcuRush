@@ -211,7 +211,8 @@ sequenceDiagram
 | Dates | Game dates ISO `YYYY-MM-DD`; real times ISO 8601 UTC with `Z`; business dates written into product rows are game dates (AD-19) |
 | Money and units | JSON numbers; dollars to two decimals, units as integers; formatting is the page's job |
 | API JSON | camelCase keys; errors `{"error":{"code":"<kebab-code>","message":"<plain words>"}}` with a matching HTTP status |
-| Engine state | `OcuRush.Store.*`; globals only under `^OcuRush.*` (the run number, snapshot, caches, config, lock) |
+| Engine state | `OcuRush.Store.*`; globals only under `^OcuRush.*` (the run number, snapshot, caches, config, lock, the active season) |
+| Season load and kit check | Measured (Story 2.2): the product's loader only inserts — a row whose `uid` is already in its table is rejected and left as it is (about 30 ms per rejected row) — so `ActivateSeason` loads only the dataset's generated rows onto the installed kit, which gives the same tables as loading the full dataset into empty ones (AD-4 holds). The kit check counts kit rows only: a row whose `uid` starts `OCR-` (AD-5) or with the active season's prefix is not a kit row, so a repeat `Run` with a season or a game loaded still finds the kit loaded (AD-15 holds); the generator refuses a season prefix that a kit uid starts with (DW-7, DW-29) |
 | Concurrency | One lock, `^OcuRush.Lock("world")`, 10 s timeout, around every world mutation (advance phase 1, applying effects, reset, new game, seat change). No holder of it waits on the production or on a REST call |
 | Output | No engine, gateway or Api code writes to the current device; logging goes to `OcuRush.Engine.Log` |
 | Config | `OcuRush.Engine.Config`, set by the installer's profile (AD-18) |
@@ -245,7 +246,7 @@ sequenceDiagram
 OcuRush/
   src/OcuRush/
     Content/      # schema classes, Loader, Vocabulary
-    Season/       # Generator (Embedded Python)
+    Season/       # Generator (Embedded Python), Active (the active season's record and accepted copy)
     Engine/       # Clock, Day, Detectors, Triggers, Composer, EffectVerb, Effect/<Verb>, Score, Seat, Reset, ResetRegistry, PlayThrough, Config, Log
     Store/        # Game, Day, Scene, Decision, IssueCache, CallLog
     Product/      # Gateway (REST client, call log, credential read) and the concern classes that extend it: Dataset, Cubes, DataModel, Production, Security, ServiceUser
@@ -315,7 +316,7 @@ flowchart TB
   - A cold `up` to healthy takes 6 s with the image pulled.
   - Story 1.2 settled the contract: the pinned base image is the `FROM` line of the `Dockerfile`, and the compose service has no `image:` key (Compose would tag the built image with the upstream pin). The one `RUN` step compiles only `OcuRush.Install.Installer` and calls `Run`; `Run`'s first act is to load and compile every class under `root/src/OcuRush/` except `BI/Late/` and the installer class itself, which is the one definition of the package's normal compile (the IPM path in item 8 calls the same `Run`). The step fails the build, with the installer's plain message, when `Run` returns an error. The `ci/` scripts and the build bound are described in the story 1.2 spec.
 - **How persistent the `Ens.Config` changes are across a production restart (resolved):** answered by Story 1.4, 2026-12-03. Items and settings saved through `Ens.Config.Production` and `Ens.Config.Item` (`%Save`, then `Ens.Director.UpdateProduction` when the production runs) survive `StopProduction` and `StartProduction` and a container restart; the product's production class is not edited. A compile of that class reloads its configuration from the class (`Ens.Projection.Production.OnCreateProjection`) and drops them, as measured on a throwaway stack in Story 1.4's review; the installer never compiles it, and a second `Run` puts them back. AD-15's restart test is `OcuRush.Test.Production` (it restarts the production through the gateway and checks every listed item, the 1 s `Queue Issue Analysis` interval and the workflow role).
-- **The season's scenes and which kit rows the generator keeps:** season design with the owner; bound by AD-4.
+- **The season's scenes:** season design with the owner; bound by AD-4. Which kit rows the generator keeps is resolved by AD-4 [ADOPTED: planner]: every kit row as it stands on the snapshot date; the spike's 'about 120 lots' are the kit's own 120 lots, kept as they are (DW-12, Story 2.2).
 - **A second season:** build item 9; another season folder through the same generator.
 - **An allow-listed, read-only dashboard path on the demo's proxy:** decided when the contest's bonus definitions are published; AD-13 keeps it off.
 - **Starting values for game rules:** the spike's final report used a 95% humidity peak and a $100,000 contingency budget; the season's content sets them (AD-4).
