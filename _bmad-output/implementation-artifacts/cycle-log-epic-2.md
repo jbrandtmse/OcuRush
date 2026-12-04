@@ -90,3 +90,5 @@
 2026-12-04T04:13:44Z	Story 2.3	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_172_of_172_in_cr;reverse_ResetRegistry,Reset,Installer,Clock
 2026-12-04T04:13:46Z	Story 2.3	committed	sha=d705e8b submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.3_ACs,2.4,2.5,3.1,2.7_bullets(U-18)
 2026-12-04T04:13:46Z	Story 2.3	story_cycle	plan_to_commit_min=141 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-04T04:16:00Z	Epic 2	epic_context_compiled	sha=360e194 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T04:16:00Z	Story 2.4	stage_spawned	stage=plan spawn_at=2026-12-04T04:16:00Z model=opus effort=high agent_name=2-4-an-advance-raises-the-day-s-issue-plan-1 cycle_iteration=1
