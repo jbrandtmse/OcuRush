@@ -56,3 +56,6 @@
 2026-12-04T00:25:54Z	Epic 2	ledger_routed_planned	story=3-1-late-suppliers-and-the-on-time-kpi-task-1 entries=1 excess=0 by=spec_gate
 2026-12-04T00:25:54Z	Story 2.2	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-4,AD-15,AD-5,AD-1,AD-12 decision_dependency=none sections_created=none owned_ledger=DW-2,DW-7,DW-12,DW-29 addressed=4 declined=0 partial=DW-2_residual_to_3.1 mutates_shared_runtime=false model=claude-opus-5-5
 2026-12-04T00:25:55Z	Story 2.2	stage_spawned	stage=implement spawn_at=2026-12-04T00:25:55Z model=sonnet effort=high agent_name=2-2-season-activation-and-the-generator-s-kit-passthrough-implement-1 cycle_iteration=1 story_base=d2b7add
+2026-12-04T01:08:23Z	Story 2.2	dev_complete	spawn_at=2026-12-04T00:25:55Z model=sonnet effort=high build_sha=dd6de2b baseline_revision=1887dbb story_base=d2b7add review_loop_iteration=0 followup_review_recommended=true deferred=0 nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
+2026-12-04T01:08:23Z	Story 2.2	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_ContentReaders_in_unit_gate mutations=none model=claude-opus-5-5
+2026-12-04T01:08:23Z	Story 2.2	stage_spawned	stage=qa spawn_at=2026-12-04T01:08:23Z model=sonnet effort=high agent_name=2-2-season-activation-and-the-generator-s-kit-passthrough-qa-1 cycle_iteration=1
