@@ -195,3 +195,5 @@
 2026-12-04T16:08:05Z	Story 2.5	ledger_adjudicated	owned=4 resolved=4 reowned=0 terminal=0 note=DW-44,DW-73,DW-78,DW-79 model=claude-opus-5-5
 2026-12-04T16:17:53Z	Story 2.5	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_curl:POST_game_200;POST_advance_200_day1_OCR-2-D1-expiry-1;scene_process_composed_View_2282_chars_(raised;Settle_marks_ready_on_next_request_per_design);gate_install_pass_48s model=claude-opus-5-5
 2026-12-04T16:17:53Z	Story 2.5	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_279_of_279;reverse_Scene,Production,Advance,Boundary
+2026-12-04T16:17:55Z	Story 2.5	committed	sha=6907f2e submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine:conv_player_request_privileges,conv_product_defects;epics.md:2.5_split
+2026-12-04T16:17:55Z	Story 2.5	story_cycle	plan_to_commit_min=158 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
