@@ -256,3 +256,4 @@
 2026-12-04T22:32:57Z	Story 2.6b	ruling	question=ledger_row_format_applied_status_docs choice=accept_as_planned rejected=one_line_per_effect why=board_shows_stock_and_sales_apart category=veto reversal=ledger_writer_docs inbox=U-30 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-04T22:32:57Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.6b_measurements by=lead story=2-6b-the-choice-is-carried-out lint=ok
 2026-12-04T22:32:57Z	Story 2.6b	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-13,AD-16,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-14,DW-72 addressed=2 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-6b-* model=claude-opus-5-5
+2026-12-04T22:32:58Z	Story 2.6b	stage_spawned	stage=implement spawn_at=2026-12-04T22:32:58Z model=sonnet effort=high agent_name=2-6b-the-choice-is-carried-out-implement-1 cycle_iteration=1 story_base=fad0bb9
