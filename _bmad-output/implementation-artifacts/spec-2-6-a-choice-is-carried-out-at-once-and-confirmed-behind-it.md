@@ -2,14 +2,22 @@
 title: 'Story 2.6: A choice is accepted at once (the choice route, the decision, the polling entry and the issue cache)'
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'dc256037e824ac419c88de7f4da3dc825acc54dc'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The pinning test for the reset 100 ms after a choice does not assert that the completion was in flight when the reset ran, and one early run of it failed without a captured cause.
+    evidence: |-
+      TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint hangs 0.1 s and posts /game; the poll claims within about 0.1 s, so whether the reset runs before or after the claim is a race, and if the reset wins an unsent decision is deleted and Unclean() is "" without a completion in flight. The implement pass saw the test fail once (new game not answered 200, start not clean) in its first run on a fresh stack and then pass in about 30 later runs; this review's run passed. The assertion messages now carry the answer body and the Unclean text, so a recurrence shows its cause. Settling it needs the failing run's text, or a measured overlap assertion (the new game took 4.96-5.02 s when the claim came first).
+    location: >-
+      src/OcuRush/Test/Choice.cls:TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -238,6 +246,42 @@ Measured on `ocr-2-6-measure` and `ocr-2-6-poll` (Design Notes). All rows are se
 
 ## Review Triage Log
 
+### 2026-12-04 — Review pass
+- verdicts: 32 findings — high 0, medium 4, low 26, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind: a send or completion that fails leaves the decision `pending` forever — 2.6c's 15 s rule fails and re-offers it; the spec's Never list excludes it and the docs say a decision stays `pending`.
+  - `[medium]` `[patch]` Blind: the `not-ready` refusal for a scene whose issue the product no longer holds is untested — added `TestAChoiceForAnIssueTheProductNoLongerHoldsWritesNothing` with its mutation line.
+  - `[low]` `[reject]` Blind: the docs' new-game wait is neither implemented nor asserted — ruled public text U-26, measured 4.96-5.02 s (the product's own analysis lock); no code of ours is meant to produce it.
+  - `[low]` `[patch]` Blind: `CompleteWorkflow` has no direct test — added `Test.Issues:TestCompleteWorkflowRefusesABadUidAndAnEmptyOption` (uid with a slash, empty option) with its mutation line.
+  - `[low]` `[reject]` Blind: the `TRANSACTIONS` regex misses abbreviations — the spec names the detector; hosts are reviewed code, and nobody abbreviates `TSTART` here; the fix adds regex complexity.
+  - `[low]` `[reject]` Blind: `Look` reads the decision without the run while `State.Rows` joins with it — a scene id embeds its run and `SceneId` is unique, so a cross-run row cannot answer for today's scene.
+  - `[low]` `[reject]` Blind: wall-clock bounds are fragile on a loaded host — the bounds are the measured AC values; loosening them would weaken AC 1 and AC 7.
+  - `[low]` `[reject]` Blind: the poll runs ten times a second even when idle — ruled design (AD-1 comply path), cost measured at about 3 ms CPU a second.
+  - `[low]` `[reject]` Blind: the state does not show that the issue is a cached copy — shape and sentence ruled U-26; adding a key is a public-text change.
+  - `[false]` `[reject]` Blind: an oversized `option` is not bounded — an option that is none of the scene's ids never reaches the store (`$ListFind` fails first, `no-such-option`).
+  - `[low]` `[reject]` Edge: a claimed decision is never sent again after a failed send — ruled (Design Notes 13): no second completion of an issue; 2.6c fails and re-offers it.
+  - `[low]` `[reject]` Edge: a failed completion is only logged — same ruling; 2.6c owns it.
+  - `[low]` `[reject]` Edge: no re-check of the reset after the 5 s call — the completion has been sent; a late error is logged and the reset's cleanup handles the issue (measured: 3 of 3 clean).
+  - `[low]` `[reject]` Edge: an issue whose status is not `workflow` is not refused — a ready scene's issue is in workflow, and a second completion answers 400 harmlessly (measured); the fix adds a status rule the spec does not give.
+  - `[low]` `[reject]` Edge: a ready scene's `View` without options — the view is written by the engine with its options; no path produces one without.
+  - `[low]` `[reject]` Edge: the `TRANSACTIONS` regex weakness — same as the Blind row on the regex.
+  - `[low]` `[reject]` Edge: the no-transaction scan pins its regex, not the property — a source scan by design (spec); the claim statement is read as one statement.
+  - `[low]` `[reject]` Edge: the docs' new-game wait depends on the product's locking — same as the Blind row; the text states the measured fact.
+  - `[medium]` `[patch]` Verification gap: `Accept`'s own phase 2 and settle steps are pinned by no test — added `TestAChoiceRightAfterTheAdvanceFinishesTheDayItself` (no state read between the advance and the choice), mutation recorded.
+  - `[medium]` `[patch]` Verification gap: the issue-gone `not-ready` branch is untested — the same test as the Blind row.
+  - `[medium]` `[defer]` Verification gap: the reset-after-choice pin may run before the claim and so not overlap a completion — a timing assertion would flake the other way (reset before the claim takes 0.3 s); deferred with the unexplained single failure, severity medium (unverified).
+  - `[low]` `[patch]` Verification gap: a `confirmed` decision reading the issue live is unpinned — added a SQL-set `confirmed` read at the end of the state test, mutation recorded.
+  - `[low]` `[patch]` Verification gap: the choice route's "sets no cookie" is unpinned after `Test.Routes` was narrowed — added the cookie check to the same-option test, mutation recorded.
+  - `[low]` `[patch]` Verification gap: `CompleteWorkflow`'s guards are untested — the same test as the Blind row.
+  - `[false]` `[reject]` Verification gap: ACs without a `mutation:` line — every AC 1 to 8 has at least one recorded mutation; Rule 19 asks one per AC, not per assertion.
+  - `[low]` `[reject]` Verification gap: tests ignore `WaitCompleted`'s result and do not check the polling job is up — a late completion shows in the next test's `Unclean`; a down job turns the test red, never green.
+  - `[low]` `[reject]` Verification gap (other): the `TRANSACTIONS` regex — same as above.
+  - `[low]` `[reject]` Verification gap (other): `Record`'s under-lock `same`/refusal branch has no test — the turn lock serializes requests, so the branch is defensive and cannot be reached over HTTP.
+  - `[low]` `[reject]` Verification gap (other): nothing observes a failed completion in the event log — 2.6c owns the follow-up.
+  - `[low]` `[reject]` Intent: the cookie-free claim is unpinned — carried to the patched cookie check above.
+  - `[low]` `[reject]` Intent: `Claim` returning 0, the adapter stopping at the first error, `PollSeconds` and the `500` path have no test of their own — each is exercised or mutated through the poll tests; a direct test adds no AC.
+  - `[low]` `[reject]` Intent: the docs sentence on `POST /game` after a choice rests on a measurement and no assertion of the wait — ruled text U-26.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -399,25 +443,30 @@ Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each ru
   - B5 `ChoiceRule KpiRead State StateRule`;
   - B6 `Choice`.
 
-  Then `bash ci/stack.sh down ocr-2-6-f1`. Expected: every batch passes, and the declared counts sum to 300 plus the new `Test*` methods (12).
+  Then `bash ci/stack.sh down ocr-2-6-f1`. Expected: every batch passes, and the declared counts sum to 300 plus the new `Test*` methods (15).
 - (once) Hermeticity, on a second fresh stack `ocr-2-6-f2`. Run `Test.Choice`, `Test.State` and `Test.Routes` in reverse method order: load a scratch copy with the methods renamed from the scratchpad, then load the repo file again. Expected: all pass, and `SELECT COUNT(*) FROM OcuRush_Store.Decision` is 0 after each class.
-- (once) Planned mutations (Rule 19). Load each from a scratchpad copy (restart the production after a host change), observe red, load the repo file again, and confirm that `git status --short` and `git diff --stat` are unchanged. Record each as `mutation:`:
-  - AC 1: `Engine.Choice.Record` inserts the decision with `Sent` 1 → `TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow` red (no request, no completion).
-  - AC 1: the decision is written with `productStatus` `""` → the same test red (shape fault and value).
-  - AC 2: `CompleteWorkflow` sends the option id instead of the letter → the same test red (the product's answer, or the task's action).
-  - AC 3: `Verdict` answers `""` for another option → `TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused` and `Test.ChoiceRule` red.
-  - AC 3: `Claim` drops `AND Sent = 0` and the adapter claims every row each poll → `TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused` red (more than one request).
-  - AC 4: `Engine.State.Issue` ignores the cache → `TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting` red (a live read of the issue in the call log, and `workflow action triggered` instead of the cached `workflow` at 6 s).
-  - AC 5: `Accept` skips the `not-ready` check → `TestAChoiceThatCannotBeTakenWritesAndSendsNothing` red.
-  - AC 5: `Api.Game.Choose` sends a body without `option` to the engine → the same test red.
-  - AC 6: the `choose` branch runs before `TurnLock.Take` → `TestAChoiceWaitsItsTurnAndHoldsTheEngineRoleForThatCallOnly` red.
-  - AC 7: the adapter keeps the default wait (no `Hang`, `%WaitForNextCallInterval` left 1) → `TestEachDecisionIsSentWithinHalfASecond` red (a 1 s poll misses the 0.5 s bound for one of eight decisions with probability about 255/256).
-  - AC 7: `ChoiceOperation.Complete` drops the run check → `TestARequestOfAnEarlierRunSendsNothing` red.
-  - AC 7: the adapter drops its `Reset.InProgress()` check → `TestAResetClearsADecisionNotYetSent` red (a request is sent).
-  - AC 7: `Reset.ClearStore` skips `OcuRush.Store.Decision` → `TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint` and `TestAResetClearsADecisionNotYetSent` red (a store row is left).
-  - AC 8: `DecisionAdapter.OnTask` wraps the claim in `TSTART`/`TCOMMIT` → `Test.Boundary:TestTheProductionHostsOpenNoTransaction` red.
-  - AC 8: `EntryService.OnProcessInput` calls `##class(Ens.Director).CreateBusinessService` → `Test.Boundary:TestRealTreeHasNoFindings` red.
-  - AC 8: `decision.option` taken out of `required` → `Test.StateRule:TestEveryKeyOfAFullStateIsRequired` red.
+- (once) Mutations (Rule 19), each loaded from a scratchpad copy on `ocr-2-6-dev` (production restarted after a host change), observed red, then the repo file loaded again; `git status --short`, `git diff --stat` and the md5 of every changed and new file were the same afterwards. Recorded (2026-12-04):
+  - mutation: AC 1, `Engine.Choice.Record` inserts the decision with `Sent` 1 → `Test.Choice:TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow` red (no request, task still `Unassigned`, no completion in the calls).
+  - mutation: AC 1, the decision is written with `productStatus` `""` → the same test red (stored status and the shape fault `'' is not one of awaiting, ...`).
+  - mutation: AC 2, `ChoiceOperation.Complete` sends the option id instead of the letter → the same test red (task not `Completed/A`, no `200` completion in the scene's calls).
+  - mutation: AC 3, `Verdict` answers `""` for another option → `Test.ChoiceRule:TestTheVerdictOfEachSceneDecisionAndOption` and `Test.Choice:TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused` red.
+  - mutation: AC 3, `Claim` drops `AND Sent = 0` and `Unsent` lists every row, so the adapter claims every row each poll → `Test.Choice:TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused` red ("no second request was sent").
+  - mutation: AC 4, `Engine.State.Scene` ignores the cache (always reads the issue) → `Test.Choice:TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting` red (the cached copy and the live read in the call log).
+  - mutation: AC 5, `Verdict` skips the scene's `ready` check → `Test.Choice:TestAChoiceThatCannotBeTakenWritesAndSendsNothing` red (`not-ready` answered 202 and written).
+  - mutation: AC 5, `Api.Game.Choose` sends a body without `option` to the engine → the same test red (the `bad-request` words).
+  - mutation: AC 6, the `choose` action skips `TurnLock.Take` → `Test.Choice:TestAChoiceWaitsItsTurnAndHoldsTheEngineRoleForThatCallOnly` red (202 in 8 ms, a decision written).
+  - mutation: AC 7, the adapter keeps the default wait (no `Hang`, `%WaitForNextCallInterval` 1) → `Test.Choice:TestEachDecisionIsSentWithinHalfASecond` red (decisions 1 to 7 slow).
+  - mutation: AC 7, `ChoiceOperation.Complete` drops the run check → `Test.Choice:TestARequestOfAnEarlierRunSendsNothing` red (the task completes, the process ends).
+  - mutation: AC 7, the adapter drops its `Reset.InProgress()` check → `Test.Choice:TestAResetClearsADecisionNotYetSent` red (the decision is sent while `resetting`).
+  - mutation: AC 7, `Reset.ClearStore` skips `OcuRush.Store.Decision` → `Test.Choice:TestAResetClearsADecisionNotYetSent` red (a row is left) and, from a clean start, `Test.Choice:TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint` red (the start is not clean).
+  - mutation: AC 8, `DecisionAdapter.OnTask` opens a transaction (`TStart`) → `Test.Boundary:TestTheProductionHostsOpenNoTransaction` red.
+  - mutation: AC 8, `EntryService.OnProcessInput` calls `Ens.Director` → `Test.Boundary:TestRealTreeHasNoFindings` red (`reaches into the product outside OcuRush.Product.`).
+  - mutation: AC 8, `decision.option` taken out of `required` in the shape file → `Test.StateRule:TestEveryKeyOfAFullStateIsRequired` and `TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums` red.
+  - mutation: AC 1, `Engine.Choice.Accept` without its `Raise` and `Settle` calls → `Test.Choice:TestAChoiceRightAfterTheAdvanceFinishesTheDayItself` red (a choice with no state read stays `not-ready`).
+  - mutation: AC 5, the `Accept` issue-gone branch never taken (`tFound.%Size() = -1`) → `Test.Choice:TestAChoiceForAnIssueTheProductNoLongerHoldsWritesNothing` red.
+  - mutation: AC 4, `Engine.State.Scene` reads the cache whatever the decision's `productStatus` → `Test.Choice:TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting` red (the `confirmed` read).
+  - mutation: AC 5, `Api.Game` `UseSession` 1 → `Test.Choice:TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused` red (the route sets no cookie).
+  - mutation: AC 8, `Issues.CompleteWorkflow` with the empty-option check made `option = "x"` → `Test.Issues:TestCompleteWorkflowRefusesABadUidAndAnEmptyOption` red.
 
 **Shared surfaces:**
 - `Api.Game`'s routes, the 404/405 lists and the "no body read" claim (`Test.Routes`, `ci/install-test.sh`, `docs/api.md`);
@@ -441,7 +490,7 @@ The implement stage searches `src/OcuRush/Test`, `ci/` and `tests/` for each and
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
 **Re-planned (stage: plan, halted after planning as directed)** against the lead's rulings of 2026-12-04. This spec is Story 2.6 only (`2-6-a-choice-is-accepted-at-once`).
@@ -455,3 +504,13 @@ Blocking condition: none
   - a reset 100 ms after a choice left the starting fingerprint (3 of 3), and a reset cleared an unsent decision with nothing sent.
 - Three tests were added for the re-plan: poll latency, reset of an unsent decision, and a no-transaction scan.
 - **For the lead's ruling (veto window):** one public wording change forced by the poll, in the routes-table sentence of `docs/api.md` (Design Notes). Everything else is as ruled under U-26. No new grant, role or resource.
+
+**Implement and review pass (2026-12-04).**
+- **Summary.** The choice route, `Turn.Choose`, `Engine.Choice`, `Store.Decision` (with `Sent`, `Unsent`, `Claim`) and `Store.IssueCache`, the polling `OcuRush Entry` (`DecisionAdapter`, `EntryService`), `OcuRush Choice` (`ChoiceOperation`, `ChoiceRequest`) calling `Issues.CompleteWorkflow`, the state's `decision` and cached issue, the shape file and `docs/api.md`, and the reset tests. Nothing of 2.6b or 2.6c was built; AD-1 keeps its letters.
+- **Files.** 29 files besides this spec: 7 new source classes (`Engine/Choice`, `Store/Decision`, `Store/IssueCache`, four `Production/*`), changed `Api/Game`, `Engine/Turn`, `Engine/State`, `Product/Issues`, `Product/Gateway`, `Product/Analysis`, `Install/ProductionItems`, `ci/install-test.sh`, `docs/api.md`, `tests/contract/state-shape.json`, and the tests `Test/Choice`, `ChoiceRule` (new) and `ApiCase`, `Boundary`, `GameCase`, `Gateway`, `Issues`, `PlayerProbe`, `ProductMemberMap`, `Production`, `Routes`, `State`, `StateRule` (changed).
+- **Deviation recorded.** `Choice.Record` reads the counter with `$ClassMethod(..#COUNTER, "Now")`, as `Advance.Tick` does, because `Test.Clock` flags a direct `Now(` call outside its allowed members.
+- **Review.** 32 findings: 5 patched (4 added tests, one added assertion in each of two tests, with 5 mutation lines; 2 medium, 3 low by entry), 1 deferred (medium, unverified), 26 rejected with reasons in the triage log, 2 false.
+- **Verification (lead).** Fresh stack `ocr-2-6-v1`: B1 77, B2 30, B3a 110, B3b 13, B4 50, B5 23, B6 9 passed (312 declared, 300 + 12), then `tests/ci/{build,gate,repo,stack,unit-test,workflow}.test.sh` and `OCR_STORY_KEY=2-6 bash ci/install-test.sh` exit 0. After the review patches, fresh stack `ocr-2-6-v2`: `Test.Choice` 11 of 11 and `Test.Issues` 8 of 8 passed (15 new methods in all); five mutations each observed red and the repo files loaded again, with `git status` and `git diff --stat` unchanged. The implement pass also recorded 15 mutations and the reverse-order hermeticity run. All `ocr-2-6-*` stacks are removed.
+- **Follow-up review recommended: true.** Unverified risk: `TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint` failed once in the implement pass with no captured cause and may race the poll (deferred item).
+- **Residual risks.** The slot `c50-rush-a` was used by the implement pass to compile the new classes and was left with HEAD versions of `Engine.State`, `Engine.Turn` and `Api.Game` (it deleted and reloaded them). A failed or refused completion leaves the decision `pending` until 2.6c.
+

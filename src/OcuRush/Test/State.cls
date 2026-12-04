@@ -15,73 +15,6 @@ Class OcuRush.Test.State Extends OcuRush.Test.ApiCase
 /// The words of the refusal <b>busy</b> as the route answers it.
 Parameter BUSY = "{""error"":{""code"":""busy"",""message"":""Another change to the game is still running; try again in a moment.""}}";
 
-/// Checks that the answer <var>body</var> fits the shape file as the install copied it.
-Method AssertFits(body)
-{
-    $$$ThrowOnError(##class(OcuRush.Test.Shape).LoadState(.tSchema))
-    Set tFaults = ##class(OcuRush.Test.Shape).Check(body, tSchema, .tList)
-    Do $$$AssertEquals(tFaults, 0, "the state fits the shape file: " _ tList.%ToJSON())
-}
-
-/// <b>GET /state</b> as <method>Get</method> sends it, with the answer checked to be 200 and to fit the shape file; <var>body</var> returns
-/// the parsed answer. Returns the HTTP status.
-Method Read(Output body, Output ms As %Numeric) As %Integer
-{
-    Set tStatus = ..Get("/state", .body, .ms)
-    Do $$$AssertEquals(tStatus, 200, "GET /state is answered 200")
-    If tStatus = 200 Do ..AssertFits(body)
-    Return tStatus
-}
-
-/// Reads the state every 0.25 second until its phase is <b>scenes</b> (at most 40 times); <var>body</var> returns the last answer.
-Method ReadUntilScenes(Output body)
-{
-    For i = 1:1:40 {
-        Do ..Read(.body)
-        If $IsObject(body) && $IsObject(body.%Get("game")) && (body.game.phase = "scenes") Quit
-        Hang 0.25
-    }
-}
-
-/// A day advanced through the route and read until its scene is ready; returns the scene's id and, in <var>body</var>, the last state.
-Method ReadyScene(Output body) As %String
-{
-    Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
-    Do ..AdvanceDay(.tAdvance)
-    Do ..ReadUntilScenes(.body)
-    Do $$$AssertEquals(body.game.phase, "scenes", "the state reaches the phase scenes")
-    Return tUid
-}
-
-/// The call log rows of run <var>run</var> and day <var>day</var> whose event uid is <var>eventUid</var> ("" for none), as the JSON text of
-/// an array of <b>{method, path, status, ms}</b> in the order they were written.
-ClassMethod CallRows(run As %Integer, day As %Integer, eventUid As %String) As %String
-{
-    Set tRows = []
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path, Status, Ms, EventUid FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? ORDER BY ID", run, day)
-    While tRS.%Next() {
-        If tRS.%GetData(5) = eventUid Do tRows.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
-    }
-    Return tRows.%ToJSON()
-}
-
-/// The largest id of the call log.
-ClassMethod LastCall() As %Integer
-{
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
-    Do tRS.%Next()
-    Return +tRS.%GetData(1)
-}
-
-/// The number of call log rows after <var>id</var>, and how many of those carry the run <var>run</var>, no day and no event uid, as
-/// <b>total|those</b>.
-ClassMethod CallsAfter(id As %Integer, run As %Integer) As %String
-{
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*), SUM(CASE WHEN Run = ? AND Day IS NULL AND (EventUid IS NULL OR EventUid = '') THEN 1 ELSE 0 END) FROM OcuRush_Store.CallLog WHERE ID > ?", run, id)
-    Do tRS.%Next()
-    Return +tRS.%GetData(1) _ "|" _ +tRS.%GetData(2)
-}
-
 /// The text of the view and the issue uid of the scene <var>sceneId</var>, read by SQL, as <b>view|issue</b> with the view parsed into
 /// <var>view</var>.
 ClassMethod StoredView(sceneId As %String, Output view As %DynamicObject) As %String
@@ -120,7 +53,7 @@ Method TestTheStateOfAReadySceneMatchesTheContract()
     }
     Do $$$AssertEquals(tLetters, "ABC", "the options are A to C")
     Do $$$AssertEquals(tOutcomes, 0, "and none carries its outcome")
-    Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null}", "the decision's members are null")
+    Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null,""option"":null}", "the decision's members are null")
     Set tReal = tScene.real
     Do $$$AssertEquals(tReal.issue.%ToJSON(), "{""uid"":""" _ tIssue _ """,""status"":""workflow"",""kpi"":""OcuRushExpiry""}", "the issue is the scene's, at the workflow, raised by the expiry KPI")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, , {"uid": (tIssue)}), "the product is asked for the issue")
@@ -239,7 +172,7 @@ Method TestASceneNotYetComposedShowsItsStatusAndNoView()
     Do $$$AssertEquals(tScene.%GetTypeOf("art") _ "|" _ tScene.%GetTypeOf("mood") _ "|" _ tScene.%GetTypeOf("text") _ "|" _ tScene.%GetTypeOf("options"), "null|null|null|null", "its art, mood, text and options are null")
     Do $$$AssertEquals(tScene.real.issue.status, "open", "its issue is open in the product")
     Do $$$AssertEquals(tScene.real.figures.%ToJSON(), "[]", "and it has no figures")
-    Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null}", "the decision's members are null")
+    Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null,""option"":null}", "the decision's members are null")
 }
 
 /// A day whose one scene was set <b>failed</b> with the words of <parameter>OcuRush.Engine.Advance.FAILEDTEXT</parameter> is the phase

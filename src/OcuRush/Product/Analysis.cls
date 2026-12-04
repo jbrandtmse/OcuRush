@@ -144,15 +144,15 @@ ClassMethod SceneRequestCount(status As %Integer) As %Integer
 }
 
 /// Exception (g), the check of the workflow tasks reset deletes: the tasks of the role <parameter>ROLE</parameter> (rows of
-/// <b>EnsLib_Workflow.TaskResponse</b>) in the order they were made, each as <b>{role, actions, subject, message}</b>. Throws a status
+/// <b>EnsLib_Workflow.TaskResponse</b>) in the order they were made, each as <b>{role, actions, subject, message, status, action}</b> (<b>status</b> the task's <b>%Status</b>, <b>action</b> its <b>%Action</b>, the option letter once completed). Throws a status
 /// when the table cannot be read.
 ClassMethod Tasks() As %DynamicArray
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT %RoleName, %Actions, %Subject, %Message FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ? ORDER BY ID", ..#ROLE)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT %RoleName, %Actions, %Subject, %Message, %Status, %Action FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ? ORDER BY ID", ..#ROLE)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the workflow tasks failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Set tTasks = []
     While tRS.%Next() {
-        Do tTasks.%Push({"role": (tRS.%GetData(1)), "actions": (tRS.%GetData(2)), "subject": (tRS.%GetData(3)), "message": (tRS.%GetData(4))})
+        Do tTasks.%Push({"role": (tRS.%GetData(1)), "actions": (tRS.%GetData(2)), "subject": (tRS.%GetData(3)), "message": (tRS.%GetData(4)), "status": (tRS.%GetData(5)), "action": (tRS.%GetData(6))})
     }
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the workflow tasks failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Return tTasks

@@ -125,6 +125,25 @@ ClassMethod StartAnalysis(issueUid As %String, processName As %String, context A
     Return ..Rest("POST", ..#BIPATH _ "runissueanalysis/" _ issueUid, {"processName": (processName)}, , context, .httpStatus)
 }
 
+/// Completes the workflow of the issue <var>issueUid</var> with the option <var>option</var> (the option's letter, the product's
+/// <b>selectedOption</b>) through the documented REST call <b>POST /api/SC/scbi/v1/completeissueworkflow/&lt;issueUid&gt;</b> with the body
+/// <b>{"selectedOption": &lt;option&gt;}</b>; <var>context</var> goes to <method>Rest</method> unchanged. The product completes the
+/// issue's workflow task within milliseconds and answers after about 5 seconds. It refuses an empty <var>option</var> and an
+/// <var>issueUid</var> that is not letters, digits, dashes, underscores and dots, and sends nothing then. An answer that is not 2xx
+/// comes back as an error that names the call, the HTTP status and the product's text; <var>httpStatus</var> returns the HTTP
+/// status of the answer, 0 when nothing was sent or no answer came.
+ClassMethod CompleteWorkflow(issueUid As %String, option As %String, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
+{
+    Set httpStatus = 0
+    If (issueUid '? 1.(1AN,1"-",1"_",1".")) || (issueUid = ".") || (issueUid [ "..") {
+        Return $$$ERROR($$$GeneralError, "A workflow completes for an issue uid of letters, digits, dashes, underscores and dots; it was given '" _ issueUid _ "'. Nothing was sent.")
+    }
+    If option = "" {
+        Return $$$ERROR($$$GeneralError, "The workflow of the issue " _ issueUid _ " needs the selected option, so nothing was sent.")
+    }
+    Return ..Rest("POST", ..#BIPATH _ "completeissueworkflow/" _ issueUid, {"selectedOption": (option)}, , context, .httpStatus)
+}
+
 /// Exception (g), reset's deletion of the game's issues, analyses and options: deletes every issue analysis whose issue is
 /// a game issue (its <b>impactedObjectId</b> starts <parameter>GAMEPREFIX</parameter>) or no longer exists, and each option
 /// (<b>SC.Core.Data.Internal.ActionScenario</b>) the analysis lists, which deleting the analysis does not delete. An

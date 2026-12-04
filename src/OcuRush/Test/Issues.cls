@@ -265,6 +265,20 @@ Method TestTheIssuePrefixIsTheSnapshotPrefix()
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).#GAMEPREFIX, ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX, "the product's game prefix is the engine's")
 }
 
+/// <method>OcuRush.Product.Issues.CompleteWorkflow</method> refuses an issue uid with a slash and an empty option, and says that nothing was
+/// sent: the error is the method's own, not an answer of the product or the gateway.
+Method TestCompleteWorkflowRefusesABadUidAndAnEmptyOption()
+{
+    Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow("a/b", "A", , .tStatus)
+    Do $$$AssertStatusNotOK(tSC, "an issue uid with a slash is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "Nothing was sent", "and nothing was sent: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(tStatus, 0, "no HTTP status came back")
+    Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow("OCR-x-issue", "", , .tStatus)
+    Do $$$AssertStatusNotOK(tSC, "an empty option is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "needs the selected option", "with the method's own words: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(tStatus, 0, "and no HTTP status came back")
+}
+
 /// A season whose scenes use a kind that has no KPI definition (the list holds the expiry kind only) is an error that
 /// names the kind, and nothing is sent to the product for the kind that has one: the definition's call log rows since the
 /// mark are none. The season is written to a scratch folder and loaded, not activated.

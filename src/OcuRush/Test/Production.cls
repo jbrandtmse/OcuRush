@@ -116,8 +116,9 @@ Method TestDriftedSettingIsCorrected()
     Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs("Queue Issue Analysis"), tJobs, "no job was restarted")
 }
 
-/// The scene item's pool in the list is the larger of 3 and one more than the season's most scenes in a day: 3 for 0, 1 and 2 scenes,
-/// 4 for 3 and 6 for 5; the list's other item and its shipped settings do not change with it.
+/// The pool of each item of <parameter>OcuRush.Install.ProductionItems.SEASONPOOLED</parameter> (the scene item and <b>OcuRush Choice</b>)
+/// in the list is the larger of 3 and one more than the season's most scenes in a day: 3 for 0, 1 and 2 scenes, 4 for 3 and 6 for 5; the
+/// list's other items (the workflow item and <b>OcuRush Entry</b>, one job each) and its shipped settings do not change with it.
 Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
 {
     Set tName = ##class(OcuRush.Install.ProductionItems).#SCENEITEM
@@ -125,7 +126,9 @@ Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
         Set tMost = $Piece(tCase, ":", 1), tJobs = $Piece(tCase, ":", 2)
         Set tList = ##class(OcuRush.Install.ProductionItems).List(tMost)
         Do $$$AssertEquals(..FindListed(tList, tName).poolSize, tJobs, "a season with " _ tMost _ " scenes a day gives the scene item " _ tJobs _ " jobs")
+        Do $$$AssertEquals(..FindListed(tList, "OcuRush Choice").poolSize, tJobs, "and the choice item has the same " _ tJobs _ " jobs")
         Do $$$AssertEquals(..FindListed(tList, "OcuRush Workflow").poolSize, 1, "and the workflow item keeps its one job")
+        Do $$$AssertEquals(..FindListed(tList, "OcuRush Entry").poolSize, 1, "and so does the entry item, the one job that polls")
     }
     Do $$$AssertEquals(##class(OcuRush.Install.ProductionItems).List().items.%Size(), ##class(OcuRush.Install.ProductionItems).List(5).items.%Size(), "the pool changes no item of the list")
 }
@@ -256,6 +259,11 @@ Method TestRestartKeepsConfig()
         Hang 1
     }
     Do $$$AssertTrue(##class(OcuRush.Product.Production).WorkflowRoleExists(tName), "the workflow role " _ tName _ " exists")
+    For i = 1:1:30 {
+        If ##class(OcuRush.Product.Production).HostJobs("OcuRush Entry") '= "" Quit
+        Hang 1
+    }
+    Do $$$AssertEquals($Length(##class(OcuRush.Product.Production).HostJobs("OcuRush Entry"), ","), 1, "the entry item runs one job again, the one that polls")
 }
 
 /// 1 when the workflow role <var>name</var> exists, else 0, read through the gateway's test-support method.

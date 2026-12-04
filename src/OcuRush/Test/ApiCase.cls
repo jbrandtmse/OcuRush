@@ -3,7 +3,10 @@
 /// the instance's web server with no credentials, as a player's page does, and <method>Post</method> and <method>Get</method> send one
 /// to a route of the game and time it. After each test it stops the holder job the test may have started, deletes the probe web
 /// application it may have made and puts the production's items back as the list gives them for the active season (a test may have
-/// disabled the scene item), then the base class's clean-up. Abstract, with no test of its own, so the test manager does not run it.
+/// disabled the scene item), then the base class's clean-up. It also holds what the tests of the state and of the choice share: the checked read
+/// of the state (<method>Read</method>, <method>ReadUntilScenes</method> and <method>ReadyScene</method>, with <method>AssertFits</method>) and
+/// the reads of the call log (<method>CallRows</method>, <method>LastCall</method> and <method>CallsAfter</method>). Abstract, with no test of
+/// its own, so the test manager does not run it.
 Class OcuRush.Test.ApiCase Extends OcuRush.Test.GameCase [ Abstract ]
 {
 
@@ -49,13 +52,13 @@ Method Request(verb As %String, location As %String, Output body, entity As %Str
     Return tRequest.HttpResponse.StatusCode
 }
 
-/// Sends <var>verb</var> <var>path</var> under <b>/ocurush/api</b> with no body and no credentials; <var>body</var> returns the parsed
-/// answer and <var>ms</var> the milliseconds the request took (a call timing). Returns the HTTP status. The only clock read of the
-/// route tests.
-Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric) As %Integer
+/// Sends <var>verb</var> <var>path</var> under <b>/ocurush/api</b> with no credentials and with the text <var>entity</var> as its JSON body
+/// when that is not ""; <var>body</var> returns the parsed answer and <var>ms</var> the milliseconds the request took (a call timing).
+/// Returns the HTTP status. The only clock read of the route tests.
+Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric, entity As %String = "") As %Integer
 {
     Set tStart = $ZHorolog
-    Set tStatus = ..Request(verb, ..#API _ path, .body)
+    Set tStatus = ..Request(verb, ..#API _ path, .body, entity)
     Set ms = ($ZHorolog - tStart) * 1000
     Return tStatus
 }
@@ -67,10 +70,17 @@ ClassMethod TurnFree() As %Boolean
     Return $Get(^$LOCK(##class(OcuRush.Engine.TurnLock).#NAME, "OWNER")) = ""
 }
 
-/// <b>POST</b> <var>path</var> under <b>/ocurush/api</b>; see <method>Send</method>.
-Method Post(path As %String, Output body, Output ms As %Numeric) As %Integer
+/// <b>POST</b> <var>path</var> under <b>/ocurush/api</b>, with the JSON body <var>entity</var> when that is not ""; see <method>Send</method>.
+Method Post(path As %String, Output body, Output ms As %Numeric, entity As %String = "") As %Integer
 {
-    Return ..Send("POST", path, .body, .ms)
+    Return ..Send("POST", path, .body, .ms, entity)
+}
+
+/// <b>POST /scenes/&lt;sceneId&gt;/choice</b> with the body <b>{"option": <var>option</var>}</b>; <var>body</var> returns the parsed answer and
+/// <var>ms</var> the milliseconds the request took. Returns the HTTP status.
+Method Choose(sceneId As %String, option As %String, Output body, Output ms As %Numeric) As %Integer
+{
+    Return ..Post("/scenes/" _ sceneId _ "/choice", .body, .ms, {"option": (option)}.%ToJSON())
 }
 
 /// <b>GET</b> <var>path</var> under <b>/ocurush/api</b>; see <method>Send</method>.
@@ -128,6 +138,73 @@ ClassMethod GameIssues() As %String
         Set tText = "(unreadable: " _ ex.DisplayString() _ ")"
     }
     Return tText
+}
+
+/// Checks that the answer <var>body</var> fits the shape file as the install copied it.
+Method AssertFits(body)
+{
+    $$$ThrowOnError(##class(OcuRush.Test.Shape).LoadState(.tSchema))
+    Set tFaults = ##class(OcuRush.Test.Shape).Check(body, tSchema, .tList)
+    Do $$$AssertEquals(tFaults, 0, "the state fits the shape file: " _ tList.%ToJSON())
+}
+
+/// <b>GET /state</b> as <method>Get</method> sends it, with the answer checked to be 200 and to fit the shape file; <var>body</var> returns
+/// the parsed answer. Returns the HTTP status.
+Method Read(Output body, Output ms As %Numeric) As %Integer
+{
+    Set tStatus = ..Get("/state", .body, .ms)
+    Do $$$AssertEquals(tStatus, 200, "GET /state is answered 200")
+    If tStatus = 200 Do ..AssertFits(body)
+    Return tStatus
+}
+
+/// Reads the state every 0.25 second until its phase is <b>scenes</b> (at most 40 times); <var>body</var> returns the last answer.
+Method ReadUntilScenes(Output body)
+{
+    For i = 1:1:40 {
+        Do ..Read(.body)
+        If $IsObject(body) && $IsObject(body.%Get("game")) && (body.game.phase = "scenes") Quit
+        Hang 0.25
+    }
+}
+
+/// A day advanced through the route and read until its scene is ready; returns the scene's id and, in <var>body</var>, the last state.
+Method ReadyScene(Output body) As %String
+{
+    Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
+    Do ..AdvanceDay(.tAdvance)
+    Do ..ReadUntilScenes(.body)
+    Do $$$AssertEquals(body.game.phase, "scenes", "the state reaches the phase scenes")
+    Return tUid
+}
+
+/// The call log rows of run <var>run</var> and day <var>day</var> whose event uid is <var>eventUid</var> ("" for none), as the JSON text of
+/// an array of <b>{method, path, status, ms}</b> in the order they were written.
+ClassMethod CallRows(run As %Integer, day As %Integer, eventUid As %String) As %String
+{
+    Set tRows = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path, Status, Ms, EventUid FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? ORDER BY ID", run, day)
+    While tRS.%Next() {
+        If tRS.%GetData(5) = eventUid Do tRows.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
+    }
+    Return tRows.%ToJSON()
+}
+
+/// The largest id of the call log.
+ClassMethod LastCall() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
+}
+
+/// The number of call log rows after <var>id</var>, and how many of those carry the run <var>run</var>, no day and no event uid, as
+/// <b>total|those</b>.
+ClassMethod CallsAfter(id As %Integer, run As %Integer) As %String
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*), SUM(CASE WHEN Run = ? AND Day IS NULL AND (EventUid IS NULL OR EventUid = '') THEN 1 ELSE 0 END) FROM OcuRush_Store.CallLog WHERE ID > ?", run, id)
+    Do tRS.%Next()
+    Return +tRS.%GetData(1) _ "|" _ +tRS.%GetData(2)
 }
 
 /// The game's state as one string: the run, the game row and the number of scene rows.

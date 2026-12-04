@@ -4,8 +4,8 @@
 /// GET /credential answers <method>OcuRush.Product.Gateway.CredentialReadProbe</method>, and
 /// GET /credential/datamodel answers the same probe called through <class>OcuRush.Product.DataModel</class>, a
 /// concern class that extends the gateway, GET /rest/datamodel the roles around a <b>Rest</b> call made through it, and GET /engine/game
-/// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance, and GET /engine/state the
-/// roles around a read of the state through the same class.
+/// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance, GET /engine/state the
+/// roles around a read of the state through the same class and POST /engine/choice/:sceneId/:optionId the roles around a choice made through it.
 /// This class has no tests of its own.
 Class OcuRush.Test.PlayerProbe Extends %CSP.REST
 {
@@ -25,6 +25,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/rest/datamodel" Method="GET" Call="RestViaDataModel"/>
   <Route Url="/engine/game" Method="GET" Call="EngineGame"/>
   <Route Url="/engine/state" Method="GET" Call="EngineState"/>
+  <Route Url="/engine/choice/:sceneId/:optionId" Method="POST" Call="EngineChoice"/>
 </Routes>
 }
 
@@ -65,12 +66,24 @@ ClassMethod EngineState() As %Status
     Return $$$OK
 }
 
-/// Calls the method <var>method</var> of <class>OcuRush.Engine.Turn</class> and returns the JSON of <method>EngineGame</method>;
-/// <var>reply</var> returns the call's reply.
-ClassMethod EngineCall(method As %String, Output reply As %DynamicObject) As %DynamicObject [ Private ]
+/// POST /engine/choice/:sceneId/:optionId: chooses the option <var>optionId</var> of the scene <var>sceneId</var> through
+/// <method>OcuRush.Engine.Turn.Choose</method> as the JSON of <method>EngineGame</method> and <b>decision</b> (the reply's, "" for a
+/// refusal).
+ClassMethod EngineChoice(sceneId As %String, optionId As %String) As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Set tAnswer = ..EngineCall("Choose", .tReply, sceneId, optionId)
+    Do tAnswer.%Set("decision", $Select($IsObject(tReply.decision): tReply.decision, 1: ""))
+    Write tAnswer.%ToJSON()
+    Return $$$OK
+}
+
+/// Calls the method <var>method</var> of <class>OcuRush.Engine.Turn</class> with <var>args</var> (the method's arguments before its reply,
+/// each given as is) and returns the JSON of <method>EngineGame</method>; <var>reply</var> returns the call's reply.
+ClassMethod EngineCall(method As %String, Output reply As %DynamicObject, args... As %String) As %DynamicObject [ Private ]
 {
     Set tBefore = $ROLES
-    Set tSC = $ClassMethod("OcuRush.Engine.Turn", method, .reply)
+    Set tSC = $Select($Get(args, 0) = 2: $ClassMethod("OcuRush.Engine.Turn", method, args(1), args(2), .reply), 1: $ClassMethod("OcuRush.Engine.Turn", method, .reply))
     Return {"ok": ($$$ISOK(tSC)), "refusal": (reply.refusal), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canWriteAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE")), "credentialAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Gateway).#CREDENTIALRESOURCES, ":", 1), "READ"))}
 }
 

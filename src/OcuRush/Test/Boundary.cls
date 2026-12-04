@@ -663,19 +663,41 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
 /// global.
 Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 
-/// The scene process, the classes it calls to read, compose and write a scene, and the state's reader take no lock of the engine: no method
-/// of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Product.Analysis</class> or
-/// <class>OcuRush.Engine.State</class> names the world lock, the turn lock or the lock's global. The detector is shown on code that takes a lock and code that does not.
+/// The scene process, the classes it calls to read, compose and write a scene, the state's reader and the hosts of a choice take no lock of
+/// the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
+/// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
+/// <class>OcuRush.Production.EntryService</class> or <class>OcuRush.Production.DecisionAdapter</class> names the world lock, the turn lock or
+/// the lock's global. The detector is shown on code that takes a lock and code that does not.
 Method TestTheSceneProcessTakesNoLock()
 {
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Do ##class(OcuRush.Engine.WorldLock).Take()").Locate(), "the world lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State"), ..#LOCKS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter"), ..#LOCKS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the four classes: " _ tScanned)
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method takes or names a lock")
+}
+
+/// The patterns, as one regular expression, of code that opens a transaction or takes a lock of its own: <b>TSTART</b>, or <b>Lock</b> on a
+/// global.
+Parameter TRANSACTIONS = "(?i)\bTSTART\b|\bLock\s+\+?\^";
+
+/// The four hosts of the production (<class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Production.EntryService</class>,
+/// <class>OcuRush.Production.DecisionAdapter</class> and <class>OcuRush.Production.ChoiceOperation</class>) and the claim of
+/// <class>OcuRush.Store.Decision</class> (its <b>Unsent</b> and <b>Claim</b>) open no transaction and take no lock on a global: the polling
+/// job holds nothing a reset or a turn needs (AD-3, AD-5). The detector is shown on code that opens a transaction and on code that takes a lock,
+/// and not on code that does neither.
+Method TestTheProductionHostsOpenNoTransaction()
+{
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "TStart").Locate(), "a transaction is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Lock +^X(1)").Locate(), "a lock on a global is found")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Set x = 1").Locate(), "code that does neither is not")
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Production.ChoiceOperation", "OcuRush.Store.Decision"), ..#TRANSACTIONS, .tScanned, .tProcess)
+    Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
+    Do $$$AssertTrue(tScanned >= 7, "the scan read the methods of the hosts and the claim: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method opens a transaction or takes a lock on a global")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing

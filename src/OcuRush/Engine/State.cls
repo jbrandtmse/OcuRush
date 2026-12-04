@@ -2,10 +2,13 @@
 /// <b>{seat, game: {season, day, date, phase}, scenes, board, result}</b> from the store and, for each scene, its <b>real</b> block
 /// from the product through the gateway. <b>seat</b>, <b>board</b> and <b>result</b> are <b>null</b>. A scene is
 /// <b>{id, kind, status, message, art, mood, text: {situation, stakes, recommendation}, options: [{id, letter, label}], decision:
-/// {status, productStatus, outcome}, real: {issue, kpi, figures, calls, dayCalls}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
-/// <b>options</b> are <b>null</b> until the scene process wrote the view, and the three members of <b>decision</b> are <b>null</b>
-/// (no choice exists yet). <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the scene has no issue; <b>status</b> and
-/// <b>kpi</b> <b>null</b> when the product holds no such issue), <b>real.kpi</b> is <b>{name, value, watchingThreshold,
+/// {status, productStatus, outcome, option}, real: {issue, kpi, figures, calls, dayCalls}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
+/// <b>options</b> are <b>null</b> until the scene process wrote the view. <b>decision</b> comes from the scene's
+/// <class>OcuRush.Store.Decision</class> row (<method>DecisionView</method>): all four members are <b>null</b> while no choice exists,
+/// and <b>outcome</b> is <b>null</b> until a choice is applied. <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the
+/// scene has no issue; <b>status</b> and <b>kpi</b> <b>null</b> when the product holds no such issue). While the scene's decision has a
+/// product status that is neither <b>confirmed</b> nor <b>repaired</b>, the issue is the copy in <class>OcuRush.Store.IssueCache</class>
+/// (<b>status</b> and <b>kpi</b> <b>null</b> when there is no row) and is not read from the product. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
 /// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.calls</b> the call
 /// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
 /// ms}</b> in the order they were written. The class settles nothing, takes no lock, reads no clock and writes nothing of its own: the
@@ -52,6 +55,15 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
     Return $$$OK
 }
 
+/// The decision of a scene as the state shows it: <b>{status, productStatus, outcome, option: {id, letter}}</b> for the decision row
+/// that <var>status</var>, <var>productStatus</var>, <var>optionId</var> and <var>letter</var> describe, with <b>outcome</b>
+/// <b>null</b>; for an empty <var>optionId</var> (no decision) the four members are <b>null</b>. Pure.
+ClassMethod DecisionView(status As %String, productStatus As %String, optionId As %String, letter As %String) As %DynamicObject
+{
+    If optionId = "" Return {"status": null, "productStatus": null, "outcome": null, "option": null}
+    Return {"status": (status), "productStatus": (productStatus), "outcome": null, "option": {"id": (optionId), "letter": (letter)}}
+}
+
 /// The phase of the game, one of <b>resetting</b>, <b>dayStart</b>, <b>scenes</b>, <b>outcome</b> or <b>seasonEnd</b>, from the game's
 /// status <var>gameStatus</var>, its day <var>day</var>, the season's number of days <var>dayCount</var> and the statuses of the day's scenes
 /// <var>sceneStatuses</var> (a <b>$List</b>). <b>resetting</b> is <b>resetting</b>; <b>ready</b> (day 0) and <b>raising</b> are
@@ -76,18 +88,19 @@ ClassMethod Phase(gameStatus As %String, day As %Integer, dayCount As %Integer, 
 }
 
 /// The scene rows of day <var>day</var> of run <var>run</var> in <var>rows</var>, by number, each a <b>$List</b> of the scene id, the
-/// kind, the status, the message, the issue uid and the view text, in <b>SceneId</b> order, and their statuses in
+/// kind, the status, the message, the issue uid, the view text and the scene's decision (the option id, its letter, the decision's
+/// status and its product status, all "" when the scene has none), in <b>SceneId</b> order, and their statuses in
 /// <var>statuses</var> (a <b>$List</b>). Read by SQL.
 ClassMethod Rows(run As %Integer, day As %Integer, Output rows, Output statuses As %List) [ Private ]
 {
     Kill rows
     Set statuses = ""
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT SceneId, Kind, Status, Message, IssueId, ""View"" FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ? ORDER BY SceneId", run, day)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.SceneId, s.Kind, s.Status, s.Message, s.IssueId, s.""View"", d.OptionId, d.Letter, d.Status, d.ProductStatus FROM OcuRush_Store.Scene s LEFT JOIN OcuRush_Store.Decision d ON d.SceneId = s.SceneId AND d.Run = s.Run WHERE s.Run = ? AND s.Day = ? ORDER BY s.SceneId", run, day)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Set tN = 0
     While tRS.%Next() {
         Set tN = tN + 1
-        Set rows(tN) = $ListBuild(tRS.%GetData(1), tRS.%GetData(2), tRS.%GetData(3), tRS.%GetData(4), tRS.%GetData(5), tRS.%GetData(6))
+        Set rows(tN) = $ListBuild(tRS.%GetData(1), tRS.%GetData(2), tRS.%GetData(3), tRS.%GetData(4), tRS.%GetData(5), tRS.%GetData(6), tRS.%GetData(7), tRS.%GetData(8), tRS.%GetData(9), tRS.%GetData(10))
         Set statuses = statuses _ $ListBuild(tRS.%GetData(3))
     }
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
@@ -111,7 +124,7 @@ ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %Dyna
 ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As %DynamicObject [ Private ]
 {
     Set tId = $List(row, 1), tView = $List(row, 6)
-    Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": {"status": null, "productStatus": null, "outcome": null}, "real": {}}
+    Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": (..DecisionView($List(row, 9), $List(row, 10), $List(row, 7), $List(row, 8))), "real": {}}
     Set tFigures = []
     If tView '= "" {
         Set tViewObject = {}.%FromJSON(tView)
@@ -127,7 +140,8 @@ ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As
         If $IsObject(tViewObject.%Get("figures")) Set tFigures = tViewObject.figures
     }
     Set tContext = {"run": (run)}
-    Set tIssue = ..Issue($List(row, 5), tContext)
+    Set tUnconfirmed = ($List(row, 7) '= "") && ($List(row, 10) '= "confirmed") && ($List(row, 10) '= "repaired")
+    Set tIssue = $Select(tUnconfirmed: ..CachedIssue($List(row, 5), run), 1: ..Issue($List(row, 5), tContext))
     Set tScene.real = {"issue": null, "kpi": null, "figures": (tFigures), "calls": (..Calls(run, day, tId)), "dayCalls": (..Calls(run, day, ""))}
     If $IsObject(tIssue) {
         Do tScene.real.%Set("issue", tIssue)
@@ -146,6 +160,21 @@ ClassMethod Issue(uid As %String, context As %DynamicObject) As %DynamicObject [
     If tFound.%Size() > 0 {
         Do tIssue.%Set("status", tFound.%Get(0).%Get("status"))
         Do tIssue.%Set("kpi", tFound.%Get(0).%Get("triggerObjectId"))
+    }
+    Return tIssue
+}
+
+/// The issue <var>uid</var> as <b>{uid, status, kpi}</b> from the <class>OcuRush.Store.IssueCache</class> row of run <var>run</var>,
+/// read by SQL with no product call; "" for a <var>uid</var> of "". <b>status</b> and <b>kpi</b> are <b>null</b> when the cache holds no row.
+ClassMethod CachedIssue(uid As %String, run As %Integer) As %DynamicObject [ Private ]
+{
+    If uid = "" Return ""
+    Set tIssue = {"uid": (uid), "status": null, "kpi": null}
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Status, Kpi FROM OcuRush_Store.IssueCache WHERE IssueId = ? AND Run = ?", uid, run)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issue cache failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If tRS.%Next() {
+        Do tIssue.%Set("status", tRS.%GetData(1))
+        Do tIssue.%Set("kpi", tRS.%GetData(2))
     }
     Return tIssue
 }

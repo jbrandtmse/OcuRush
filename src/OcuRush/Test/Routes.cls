@@ -6,8 +6,9 @@
 /// log rows of its REST calls with run and day, within 2 seconds), the refusal of a day in play, the recovery of a stopped
 /// reset by a new game, the answer <b>busy</b> while another process holds the turn (with the roles of a request refused busy left as
 /// they were), the engine role that a request holds for
-/// its one call only, the plain server error for an unexpected failure, the plain 404 and 405 answers, the routes' reading of no body
-/// and setting of no cookie, and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game, and the request in a queue that a new game aborts. Each test starts from a reset game, stops the holder job
+/// its one call only, the plain server error for an unexpected failure, the plain 404 and 405 answers (the choice route's among them), the
+/// reading of no body and the setting of no cookie by the new-game and advance routes (the choice route is pinned by
+/// <class>OcuRush.Test.Choice</class>), and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game, and the request in a queue that a new game aborts. Each test starts from a reset game, stops the holder job
 /// it may have started and deletes the probe application it may have made. It resets and starts games, so it runs only on a throwaway
 /// stack.
 Class OcuRush.Test.Routes Extends OcuRush.Test.ApiCase
@@ -168,7 +169,7 @@ Method TestAnUnexpectedErrorIsAPlainServerError()
     Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
 }
 
-/// A <b>GET</b> to either route's path is 404 <b>not-found</b> (it must not start a game or advance a day), any other method on a route's
+/// A <b>GET</b> to a route's path (the choice route's included) is 404 <b>not-found</b> (it must not start a game, advance a day or make a choice), any other method on a route's
 /// path or on a path that is no route is 405 <b>method-not-allowed</b>, each with its exact plain words as <b>docs/api.md</b> says, and
 /// none of them changes the run or the game.
 Method TestOtherMethodsAndPathsAreRefusedPlainly()
@@ -176,7 +177,7 @@ Method TestOtherMethodsAndPathsAreRefusedPlainly()
     Set tState = ..State()
     Set tNotFound = "{""error"":{""code"":""not-found"",""message"":""There is no such route.""}}"
     Set tNotAllowed = "{""error"":{""code"":""method-not-allowed"",""message"":""This route does not take that method.""}}"
-    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "PUT /game|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405")
+    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "GET /scenes/x/choice|404", "PUT /game|405", "PUT /scenes/x/choice|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405")
     For i = 1:1:$ListLength(tPairs) {
         Set tPair = $List(tPairs, i), tRequest = $Piece(tPair, "|", 1), tWanted = $Piece(tPair, "|", 2)
         Set tStatus = ..Request($Piece(tRequest, " ", 1), ..#API _ $Piece(tRequest, " ", 2), .tBody)
@@ -186,8 +187,8 @@ Method TestOtherMethodsAndPathsAreRefusedPlainly()
     Do $$$AssertEquals(..State(), tState, "and no request changed the run, the game or the scenes")
 }
 
-/// Both routes read no body and set no cookie: a <b>POST</b> that carries a JSON body that does not parse is answered 200 as without one,
-/// and no answer carries a <b>Set-Cookie</b> header.
+/// <b>POST /game</b> and <b>POST /day/advance</b> read no body and set no cookie: a <b>POST</b> that carries a JSON body that does not parse
+/// is answered 200 as without one, and no answer carries a <b>Set-Cookie</b> header.
 Method TestTheRoutesReadNoBodyAndSetNoCookie()
 {
     Set tStatus = ..Request("POST", ..#API _ "/game", .tBody, "{not json", .tCookie)

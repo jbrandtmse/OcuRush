@@ -160,7 +160,8 @@
             "required": [
               "status",
               "productStatus",
-              "outcome"
+              "outcome",
+              "option"
             ],
             "properties": {
               "status": {
@@ -194,6 +195,29 @@
                   "object",
                   "null"
                 ]
+              },
+              "option": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "id",
+                  "letter"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "letter": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  }
+                }
               }
             }
           },

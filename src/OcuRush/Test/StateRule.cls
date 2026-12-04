@@ -27,7 +27,7 @@ ClassMethod ReadyScene() As %DynamicObject
     Do tState.scenes.%Push({"id": "OCR-1-D1-expiry-1", "kind": "expiry", "status": "ready", "message": "", "art": "short-dated-shelf", "mood": "urgent",
         "text": {"situation": "A lot expires soon.", "stakes": "It may be lost.", "recommendation": "Mark it down."},
         "options": [{"id": "whole-lot-markdown", "letter": "A", "label": "Mark it down"}, {"id": "whole-lot-donate", "letter": "B", "label": "Donate it"}],
-        "decision": {"status": null, "productStatus": null, "outcome": null},
+        "decision": {"status": null, "productStatus": null, "outcome": null, "option": null},
         "real": {"issue": {"uid": "u-1", "status": "workflow", "kpi": "OcuRushExpiry"}, "kpi": {"name": "OcuRushExpiry", "value": 1, "watchingThreshold": 0, "warningThreshold": 1},
             "figures": [{"slot": "units", "value": 1804, "text": "1,804", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/LOT-1", "field": "quantity"}}, {"slot": "date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}],
             "calls": [(tCall)], "dayCalls": []}})
@@ -82,7 +82,8 @@ Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
     Set tDecision = tScene.properties.decision
     Do $$$AssertEquals(tDecision.properties.status.enum.%ToJSON(), "[""pending"",""applied"",""failed"",null]", "the decision's statuses are AD-3's, and null")
     Do $$$AssertEquals(tDecision.properties.productStatus.enum.%ToJSON(), "[""awaiting"",""confirmed"",""actionError"",""repaired"",null]", "the product statuses are AD-3's, and null")
-    Do $$$AssertEquals(tDecision.required.%ToJSON(), "[""status"",""productStatus"",""outcome""]", "the decision requires its three members")
+    Do $$$AssertEquals(tDecision.required.%ToJSON(), "[""status"",""productStatus"",""outcome"",""option""]", "the decision requires its four members, the chosen option among them")
+    Do $$$AssertEquals(tDecision.properties.option.type.%ToJSON() _ tDecision.properties.option.required.%ToJSON() _ tDecision.properties.option.properties.letter.enum.%ToJSON(), "[""object"",""null""][""id"",""letter""][""A"",""B"",""C""]", "the option is an object or null with an id and a letter from A to C")
 }
 
 /// A literal state at day 0 and a literal state with a ready scene, as the engine answers them, have no fault against the file.
@@ -106,7 +107,7 @@ Method TestEveryKeyOfAFullStateIsRequired()
     Do tState.scenes.%Get(0).real.dayCalls.%Push({"method": "POST", "path": "/api/SC/scbi/v1/kpiissues", "status": 200, "ms": 9.5})
     Set tTried = 0
     Do ..EachKeyRequired(tState, tState, "$", tSchema, .tTried)
-    Do $$$AssertEquals(tTried, 59, "every key of the state was taken out once")
+    Do $$$AssertEquals(tTried, 60, "every key of the state was taken out once")
 }
 
 /// Takes each key of <var>node</var>, the object or array at <var>path</var> in <var>root</var>, out in turn, asserts that <var>root</var> then
