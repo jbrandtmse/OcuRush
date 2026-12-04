@@ -9,113 +9,14 @@
 /// fingerprint is the starting one, makes and removes its own game rows and lots, restores the snapshot and the season
 /// record it found, and leaves the game reset to day 0. It resets and starts games, so it runs only on a throwaway
 /// stack.
-Class OcuRush.Test.Reset Extends OcuRush.Test.ScratchCase
+Class OcuRush.Test.Reset Extends OcuRush.Test.GameCase
 {
 
-/// The id of the season every test expects to be active.
-Parameter SEASON = "fixture-3day";
-
-/// The product table of the kit lots and of the game's lot, and its data API name.
+/// The product table of the kit lots and of the game's lot.
 Parameter LOTTABLE = "SC_Data.ProductInventory";
-
-Parameter LOTAPI = "productinventories";
 
 /// The path the tests write their own call log rows with.
 Parameter MARKERPATH = "/api/SC/test/reset-marker";
-
-/// The starting snapshot as the running test found it; put back after the test.
-Property Snap As %String [ MultiDimensional ];
-
-/// The active season's record (<b>^OcuRush.Season</b>) as the running test found it; put back after the test.
-Property Season As %String [ MultiDimensional ];
-
-/// The JSON text of the kit lots the running test deleted, as a dynamic array; posted back after the test.
-Property DeletedLots As %String(MAXLEN = "");
-
-/// The uid of a lot the running test wrote that is neither a game row nor in the snapshot; deleted after the test.
-Property StrayUid As %String;
-
-Method %OnNew(initvalue As %String = "") As %Status
-{
-    Return ##super(initvalue)
-}
-
-/// The tests reset the game to the starting snapshot; an instance without the fixture or a matching snapshot stops
-/// here with a message that says what is missing.
-Method OnBeforeAllTests() As %Status
-{
-    If ##class(OcuRush.Season.Active).Id() '= ..#SEASON {
-        Return $$$ERROR($$$GeneralError, "OcuRush.Test.Reset needs an installed instance whose active season is " _ ..#SEASON _ "; the active season is '" _ ##class(OcuRush.Season.Active).Id() _ "'.")
-    }
-    If '##class(OcuRush.Engine.Snapshot).Matches(##class(OcuRush.Season.Active).Dataset()) {
-        Return $$$ERROR($$$GeneralError, "OcuRush.Test.Reset needs the starting snapshot of the active season; run the installer again.")
-    }
-    Return $$$OK
-}
-
-/// Starts the test from the starting snapshot whatever ran before it: resets the game and checks that the fingerprint is
-/// the starting one, and stops the test with the reason otherwise. Then marks the call log and keeps the starting
-/// snapshot and the season record as they are.
-Method OnBeforeOneTest(testname As %String) As %Status
-{
-    Set tSC = ##class(OcuRush.Engine.Reset).Reset()
-    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint)
-    If $$$ISERR(tSC) {
-        Return $$$ERROR($$$GeneralError, "OcuRush.Test.Reset starts " _ testname _ " from the starting snapshot, and the reset before it failed: " _ $System.Status.GetOneStatusText(tSC))
-    }
-    If tFingerprint.%ToJSON() '= ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON() {
-        Return $$$ERROR($$$GeneralError, "OcuRush.Test.Reset starts " _ testname _ " from the starting snapshot, and after a reset the fingerprint is " _ tFingerprint.%ToJSON() _ ", not the starting " _ ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON())
-    }
-    Do ..MarkCallLog()
-    Kill i%Snap
-    Merge i%Snap = ^OcuRush.Snapshot
-    Kill i%Season
-    Merge i%Season = ^OcuRush.Season
-    Set ..DeletedLots = "", ..StrayUid = ""
-    Return $$$OK
-}
-
-/// Best effort, also after a failed test: puts back the snapshot, posts back the lots the test deleted, deletes the stray
-/// lot it wrote and resets the game; then the base class removes the call log rows made after the mark.
-Method OnAfterOneTest(testname As %String) As %Status
-{
-    Try {
-        Kill ^OcuRush.Snapshot
-        Merge ^OcuRush.Snapshot = i%Snap
-        Kill i%Snap
-        Kill ^OcuRush.Season
-        Merge ^OcuRush.Season = i%Season
-        Kill i%Season
-        If ..DeletedLots '= "" {
-            Set tIter = {}.%FromJSON("{""lots"":" _ ..DeletedLots _ "}").lots.%GetIterator()
-            While tIter.%GetNext(, .tLot) {
-                Do ..PostBack(tLot)
-            }
-        }
-        If ..StrayUid '= "" Do ##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ ..#LOTAPI _ "/" _ ..StrayUid)
-        Do ##class(OcuRush.Engine.Reset).Reset()
-    } Catch ex {
-    }
-    Return ##super(testname)
-}
-
-/// The product's row <var>lot</var> (a GET record) written again: the same record without the two times the product
-/// sets itself.
-Method PostBack(lot As %DynamicObject) As %Status
-{
-    Set tBody = {}.%FromJSON(lot.%ToJSON())
-    Do tBody.%Remove("recordCreatedTime")
-    Do tBody.%Remove("lastUpdatedTime")
-    Return ##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody)
-}
-
-/// The seconds <method>OcuRush.Engine.Reset.Reset</method> takes; <var>status</var> returns its status.
-Method Timed(Output status As %Status) As %Numeric
-{
-    Set tStart = $ZHorolog
-    Set status = ##class(OcuRush.Engine.Reset).Reset()
-    Return $ZHorolog - tStart
-}
 
 /// The rows a game of run <var>run</var> writes into the four registry tables, as a dynamic array of objects with the
 /// data API name <b>api</b> and the <b>body</b> to post.
@@ -197,14 +98,6 @@ ClassMethod SnapshotText() As %String
 ClassMethod MarkerRows(withRun As %Boolean) As %Integer
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Path = ? AND Run IS " _ $Select(withRun: "NOT ", 1: "") _ "NULL", ..#MARKERPATH)
-    Do tRS.%Next()
-    Return +tRS.%GetData(1)
-}
-
-/// The number of call log rows that carry no run.
-ClassMethod RunlessRows() As %Integer
-{
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run IS NULL")
     Do tRS.%Next()
     Return +tRS.%GetData(1)
 }
@@ -554,8 +447,8 @@ ClassMethod WithCallees(code As %String, ByRef byName) As %String
     Return tText
 }
 
-/// The starting fingerprint is the kit: 120 lots with 122783 units, no game row anywhere, an empty ledger cube and no
-/// issue.
+/// The starting fingerprint is the kit: 120 lots with 122783 units, no game row anywhere, an empty ledger cube, no
+/// issue and no analysis.
 Method TestTheStartingFingerprintIsTheKit()
 {
     Set tFingerprint = ##class(OcuRush.Engine.Snapshot).Starting()
@@ -568,6 +461,7 @@ Method TestTheStartingFingerprintIsTheKit()
     Do $$$AssertEquals(tTables.%Get("SC_Data.RushLedger").rows _ "|" _ tTables.%Get("SC_Data.RushLedger").units _ "|" _ tTables.%Get("SC_Data.RushLedger").dollars, "0|0|0", "an empty ledger")
     Do $$$AssertEquals(tFingerprint.ledgerCubeFacts, 0, "no ledger cube fact")
     Do $$$AssertEquals(tFingerprint.issues, 0, "no issue")
+    Do $$$AssertEquals(tFingerprint.analyses, 0, "no analysis")
 }
 
 }

@@ -297,6 +297,7 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
 /// after the rows loaded is finished by the next one.</li>
 /// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
+/// <li>Create or update the KPI definition of each event kind the season's scenes use (<method>EnsureKpis</method>).</li>
 /// <li>Rebuild the product cubes (<method>BuildProductCubes</method>) when it loaded, when this season was not
 /// recorded before, or when the config says they are not built.</li>
 /// <li>Take the starting snapshot (<method>OcuRush.Engine.Snapshot.Take</method>) unless it matches this dataset
@@ -380,6 +381,8 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..CheckSeasonCounts(tPrefix, .tGenerated)
         If $$$ISERR(tSC) Return tSC
+        Set tSC = ..EnsureKpis(tSeason)
+        If $$$ISERR(tSC) Return tSC
         If tLoad || 'tRecorded || '##class(OcuRush.Engine.Config).ProductCubesBuilt() {
             Set tSC = ..BuildProductCubes()
             If $$$ISERR(tSC) Return tSC
@@ -401,6 +404,40 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
         }
     } Catch ex {
         Return $$$ERROR($$$GeneralError, "ActivateSeason stopped on a runtime error: " _ ex.DisplayString())
+    }
+    Return $$$OK
+}
+
+/// Makes the issue-raising KPI definition of each event kind that the scenes of <var>season</var> (an
+/// <class>OcuRush.Content.Season</class>, typed loosely because this class compiles before the content classes exist) use exist as
+/// <class>OcuRush.Install.KpiDefinitions</class> lists it (AD-2, AD-4). The kinds are the distinct
+/// <b>trigger.kind</b> of the scenes, in the declared order. First every kind's entry is resolved: a kind with no entry is
+/// an error that names it, and then nothing is sent. Then, for each kind, the service user is given its cube's listing
+/// access (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>) and the definition is made or updated
+/// (<method>OcuRush.Product.Issues.EnsureKpiDefinition</method>). Prints nothing.
+ClassMethod EnsureKpis(season As %RegisteredObject) As %Status
+{
+    Set tWork = [], tMissing = ""
+    For i = 1:1:season.sceneObjects.Count() {
+        Set tKind = season.sceneObjects.GetAt(i).trigger.kind
+        If $Data(tSeen(tKind)) Continue
+        Set tSeen(tKind) = ""
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind(tKind)
+        If tDefinition = "" {
+            Set tMissing = tMissing _ $Select(tMissing = "": "", 1: ", ") _ tKind
+            Continue
+        }
+        Do tWork.%Push(tDefinition)
+    }
+    If tMissing '= "" {
+        Return $$$ERROR($$$GeneralError, "The season " _ season.id _ " has scenes for the event kind " _ tMissing _ ", and OcuRush.Install.KpiDefinitions lists no KPI definition for it, so no KPI was made.")
+    }
+    Set tIter = tWork.%GetIterator()
+    While tIter.%GetNext(, .tDefinition) {
+        Set tSC = ##class(OcuRush.Product.Security).EnsureKpiListingAccess(tDefinition.deepseeKpiSpec.cube)
+        If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the listing access for " _ tDefinition.name, tSC)
+        Set tSC = ##class(OcuRush.Product.Issues).EnsureKpiDefinition(tDefinition, .tChange)
+        If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the KPI definition " _ tDefinition.name, tSC)
     }
     Return $$$OK
 }

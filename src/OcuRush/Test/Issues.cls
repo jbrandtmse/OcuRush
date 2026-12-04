@@ -1,0 +1,268 @@
+/// Pins the product raise of an event's issue and the reset that removes it (AD-2, AD-5) on an installed instance whose
+/// active season is <b>fixture-3day</b>: activation makes the KPI definition of each event kind its scenes use, repeats
+/// it without a write and puts a drifted one back; the documented <b>kpiissues</b> call as the service user raises one issue
+/// for an expiry event row and none for a supplier row; a reset deletes the game's issues, analyses and options and its
+/// fingerprint, which counts analyses, is the starting one within a second; an analysis whose issue was deleted earlier goes
+/// too; a kind with no KPI definition is an error that sends nothing. Each test writes its own event rows with its own
+/// uids (<b>OCR-&lt;run&gt;-D1-&lt;kind&gt;-&lt;n&gt;</b>, a new <b>n</b> every time), and the rows, issues and analyses it
+/// made are gone after it. It resets and raises issues, so it runs only on a throwaway stack.
+Class OcuRush.Test.Issues Extends OcuRush.Test.GameCase
+{
+
+/// The KPI of the expiry event kind.
+Parameter KPI = "OcuRushExpiry";
+
+/// The path of the KPI definition of <parameter>KPI</parameter>.
+Parameter KPIPATH = "/api/SC/scbi/v1/kpi/definitions/OcuRushExpiry";
+
+/// The name of the analysis process the tests ask for; the product has none by that name, and a request for it makes a
+/// failed analysis, which is all a test needs to count.
+Parameter NOPROCESS = "OcuRush No Such Process";
+
+/// The name of the art id list a scratch season's folder holds (a test of the content readers allows no class but the loader to
+/// name it in code).
+XData Names [ MimeType = application/json ]
+{
+    {"art": "art-ids.json"}
+}
+
+/// The number the next event uid of this class's tests holds; it only goes up.
+Property Seq As %Integer [ InitialExpression = 0 ];
+
+/// The uids of the event rows the running test wrote, as a dynamic array; deleted after the test.
+Property Events As %DynamicArray;
+
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Set ..Events = []
+    Return ##super(testname)
+}
+
+/// Puts the expiry KPI definition back as the list gives it (a test may leave it changed), deletes the event rows the test
+/// wrote, then the base class puts the game back at day 0 (which deletes any issue and analysis left) and removes the call
+/// log rows.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Try {
+        Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry"))
+        If $IsObject(..Events) {
+            Set tIter = ..Events.%GetIterator()
+            While tIter.%GetNext(, .tUid) {
+                Do ##class(OcuRush.Product.Dataset).DeleteRecord("rushevents", tUid)
+            }
+        }
+    } Catch ex {
+    }
+    Return ##super(testname)
+}
+
+/// Writes one event row of the kind <var>kind</var> for day 1 with the next uid, notes it for the clean-up and returns
+/// its uid.
+Method WriteEvent(kind As %String) As %String
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = "OCR-" _ tRun _ "-D1-" _ kind _ "-" _ $Increment(i%Seq)
+    Set tBody = {"uid": (tUid), "run": (tRun), "day": 1, "gameDate": "2026-12-14", "kind": (kind), "payload": "{}"}
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ "rushevents", tBody, , {"run": (tRun)}), "the " _ kind _ " event row " _ tUid _ " is written")
+    Do ..Events.%Push(tUid)
+    Return tUid
+}
+
+/// Rebuilds OcuRush's cubes, so that the event cube holds the rows written, and raises the issues of
+/// <parameter>KPI</parameter>; <var>result</var> returns the product's answer.
+Method Raise(Output result)
+{
+    Set tContext = {"run": (##class(OcuRush.Engine.Reset).Run())}
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes), "the cubes are built with the event rows")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).RaiseKpiIssues(..#KPI, .result, tContext), "the KPI's issues are raised")
+}
+
+/// The issues the product holds whose impacted object is <var>uid</var>, as a dynamic array.
+ClassMethod IssuesOf(uid As %String) As %DynamicArray
+{
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues))
+    Set tFound = []
+    Set tIter = tIssues.%GetIterator()
+    While tIter.%GetNext(, .tIssue) {
+        If tIssue.impactedObjectId = uid Do tFound.%Push(tIssue)
+    }
+    Return tFound
+}
+
+/// Starts an analysis of the issue <var>issueUid</var> with a process the product does not have, which makes one failed
+/// analysis through the documented call.
+Method Analyse(issueUid As %String)
+{
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("POST", "/api/SC/scbi/v1/runissueanalysis/" _ issueUid, {"processName": (..#NOPROCESS)}, , {"run": (##class(OcuRush.Engine.Reset).Run())})
+    Do $$$AssertStatusOK(tSC, "an analysis of the issue " _ issueUid _ " is made")
+}
+
+/// The fingerprint now, as a dynamic object.
+ClassMethod Fingerprint() As %DynamicObject
+{
+    $$$ThrowOnError(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint))
+    Return tFingerprint
+}
+
+/// The call log rows made since the mark as a text of one <b>METHOD path</b> per line.
+Method CallsSince() As %String
+{
+    Set tText = ""
+    Set tIter = ..CallLogRowsSince().%GetIterator()
+    While tIter.%GetNext(, .tId) {
+        Set tRow = ##class(OcuRush.Store.CallLog).%OpenId(tId)
+        Set tText = tText _ tRow.Method _ " " _ tRow.Path _ $Char(10)
+    }
+    Return tText
+}
+
+/// The number of lines of <var>text</var> that start with <var>prefix</var>.
+ClassMethod LinesWith(text As %String, prefix As %String) As %Integer
+{
+    Set tCount = 0
+    For i = 1:1:$Length(text, $Char(10)) {
+        If $Extract($Piece(text, $Char(10), i), 1, $Length(prefix)) = prefix Set tCount = tCount + 1
+    }
+    Return tCount
+}
+
+/// An activation leaves the KPI definition of the expiry kind as the list gives it: it is there with the issue flag and the
+/// cube; the same activation again asks for the definition and writes nothing; after a change of its label through the
+/// product's call, the next activation puts one PUT right and the label back. The <b>Season:</b> line is the one an
+/// activation of the active season prints.
+Method TestActivationDefinesTheKpiOfEachSceneKind()
+{
+    Set tWant = ##class(OcuRush.Install.KpiDefinitions).ForKind("expiry")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", ..#KPIPATH, , .tDefinition, , .tHttp), "the definition is read")
+    Do $$$AssertEquals(tHttp, 200, "the product holds the definition")
+    Do $$$AssertEquals(tDefinition.issueKpi, 1, "it raises issues")
+    Do $$$AssertEquals(tDefinition.deepseeKpiSpec.cube, "OcuRushEventCube", "over the event cube")
+    Do $$$AssertEquals(tDefinition.%Get("name"), ..#KPI, "under its name")
+    Do ..MarkCallLog()
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusOK(tSC, "the season is activated again: " _ tText)
+    Set tHash = $Extract(##class(OcuRush.Season.Active).Dataset(), 1, 12)
+    Do $$$AssertTrue(tText [ ("Season: " _ ..#SEASON _ " active; dataset " _ tHash _ " already loaded"), "the season line is the same: " _ tText)
+    Set tCalls = ..CallsSince()
+    Do $$$AssertEquals(..LinesWith(tCalls, "GET " _ ..#KPIPATH), 1, "the definition was asked for once: " _ tCalls)
+    Do $$$AssertEquals(..LinesWith(tCalls, "POST /api/SC/scbi/v1/kpi/definitions") + ..LinesWith(tCalls, "PUT /api/SC/scbi/v1/kpi/definitions"), 0, "nothing was written to the definitions: " _ tCalls)
+    Set tDrift = {}.%FromJSON(tWant.%ToJSON())
+    Set tDrift.label = "OcuRush drifted label"
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("PUT", ..#KPIPATH, tDrift), "the label is changed through the product's call")
+    Do ..MarkCallLog()
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusOK(tSC, "the season is activated after the change: " _ tText)
+    Set tCalls = ..CallsSince()
+    Do $$$AssertEquals(..LinesWith(tCalls, "PUT " _ ..#KPIPATH), 1, "one PUT put the definition right: " _ tCalls)
+    Do $$$AssertEquals(..LinesWith(tCalls, "POST /api/SC/scbi/v1/kpi/definitions"), 0, "no POST was needed: " _ tCalls)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", ..#KPIPATH, , .tAfter), "the definition is read again")
+    Do $$$AssertEquals(tAfter.label, tWant.label, "the label is back")
+}
+
+/// An expiry event row and a supplier event row, the event cube rebuilt and the documented call sent as the service user:
+/// the product holds exactly one issue, for the expiry row, raised by the expiry KPI over an object of the type RushEvent,
+/// and none for the supplier row. The product's own task may raise the same issue first, so the test reads the issues
+/// held and not what the call says is new.
+Method TestAnExpiryEventRaisesOneIssue()
+{
+    Set tExpiry = ..WriteEvent("expiry"), tSupplier = ..WriteEvent("supplier")
+    Do ..Raise(.tResult)
+    Do $$$AssertTrue($IsObject(tResult) && (tResult.%Get("totalImpactedRecords") >= 1), "the call counted the expiry row: " _ $Select($IsObject(tResult): tResult.%ToJSON(), 1: "no answer"))
+    Set tIssues = ..IssuesOf(tExpiry)
+    Do $$$AssertEquals(tIssues.%Size(), 1, "exactly one issue for the expiry row")
+    If tIssues.%Size() = 1 {
+        Do $$$AssertEquals(tIssues.%Get(0).triggerObjectId, ..#KPI, "it was raised by the expiry KPI")
+        Do $$$AssertEquals(tIssues.%Get(0).impactedObjectType, "RushEvent", "its impacted object is a RushEvent")
+    }
+    Do $$$AssertEquals(..IssuesOf(tSupplier).%Size(), 0, "no issue for the supplier row")
+    Do $$$AssertEquals(..Fingerprint().issues, 1, "the product holds that one issue and no other")
+}
+
+/// A game issue with an analysis: the fingerprint counts one issue and one analysis, and a reset takes at most a second,
+/// leaves no call log row without a run (its own calls carry the run) and returns the starting fingerprint.
+Method TestResetDeletesTheGameIssuesAndAnalyses()
+{
+    Set tUid = ..WriteEvent("expiry")
+    Do ..Raise()
+    Set tIssues = ..IssuesOf(tUid)
+    Do $$$AssertEquals(tIssues.%Size(), 1, "the game issue is raised")
+    If tIssues.%Size() '= 1 Return
+    Do ..Analyse(tIssues.%Get(0).uid)
+    Set tBefore = ..Fingerprint()
+    Do $$$AssertEquals(tBefore.issues _ "|" _ tBefore.analyses, "1|1", "before the reset: one issue and one analysis: " _ tBefore.%ToJSON())
+    Set tRunless = ..RunlessRows()
+    Set tSeconds = ..Timed(.tSC)
+    Do $$$AssertStatusOK(tSC, "the reset succeeds")
+    Do $$$AssertTrue(tSeconds <= 1, "the reset takes at most 1 s: " _ tSeconds)
+    Do $$$AssertEquals(..RunlessRows(), tRunless, "the reset's own calls carry the run, so it adds no call log row without one")
+    Set tAfter = ..Fingerprint()
+    Do $$$AssertEquals(tAfter.issues _ "|" _ tAfter.analyses, "0|0", "after the reset: no issue and no analysis: " _ tAfter.%ToJSON())
+    Do $$$AssertEquals(tAfter.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting fingerprint")
+    Do $$$AssertEquals(..IssuesOf(tUid).%Size(), 0, "the game issue is gone")
+}
+
+/// An analysis whose issue was deleted through the documented call stays behind (the product leaves it), and a reset removes
+/// it: the fingerprint counts it before and does not after.
+Method TestResetDeletesAnOrphanAnalysis()
+{
+    Set tUid = ..WriteEvent("expiry")
+    Do ..Raise()
+    Set tIssues = ..IssuesOf(tUid)
+    Do $$$AssertEquals(tIssues.%Size(), 1, "the game issue is raised")
+    If tIssues.%Size() '= 1 Return
+    Do ..Analyse(tIssues.%Get(0).uid)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssues.%Get(0).uid, {"run": (##class(OcuRush.Engine.Reset).Run())}), "the issue is deleted through the documented call")
+    Set tBefore = ..Fingerprint()
+    Do $$$AssertEquals(tBefore.issues _ "|" _ tBefore.analyses, "0|1", "before the reset: no issue, and its analysis is left: " _ tBefore.%ToJSON())
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset succeeds")
+    Set tAfter = ..Fingerprint()
+    Do $$$AssertEquals(tAfter.analyses, 0, "the orphan analysis is gone")
+    Do $$$AssertEquals(tAfter.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting fingerprint")
+}
+
+/// The reset's issue deletion (the engine's prefix) and its analysis deletion (the product's prefix) tell a game issue by
+/// one value.
+Method TestTheIssuePrefixIsTheSnapshotPrefix()
+{
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).#GAMEPREFIX, ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX, "the product's game prefix is the engine's")
+}
+
+/// A season whose scenes use a kind that has no KPI definition (the list holds the expiry kind only) is an error that
+/// names the kind, and nothing is sent to the product for the kind that has one: the definition's call log rows since the
+/// mark are none. The season is written to a scratch folder and loaded, not activated.
+Method TestTheSecondKindNeedsItsOwnDefinition()
+{
+    Set tDir = ..NewDir(), tId = "scratch-two-kinds"
+    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tActive), "the accepted copy is read")
+    Do $$$AssertStatusOK(tActive.%JSONExportToString(.tJSON), "the season is exported")
+    Set tSeason = {}.%FromJSON(tJSON)
+    Set tSeason.id = tId
+    Set tSeason.scenes = ["expiry-short-dated", "supplier-late-truck"]
+    Set tFiles = {}
+    Do tFiles.%Set(tId _ "/season.json", tSeason)
+    Do tFiles.%Set(tNames.art, ["short-dated-shelf"])
+    For i = 1:1:tActive.sceneObjects.Count() {
+        Set tScene = tActive.sceneObjects.GetAt(i)
+        If tScene.id '= "expiry-short-dated" Continue
+        Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "the expiry scene is exported")
+        Do tFiles.%Set(tId _ "/scenes/expiry-short-dated.json", {}.%FromJSON(tSceneJSON))
+    }
+    Set tSupplier = {"id": "supplier-late-truck", "on": {"kind": "supplier"}, "art": "short-dated-shelf", "mood": "tense", "situation": "The truck due on {date} has not come.", "stakes": "The shelf runs low without it.", "recommendation": "Ask when it will arrive.", "options": [{"id": "supplier-wait", "label": "Wait for the truck", "outcome": "The truck is expected later.", "effects": []}, {"id": "supplier-other", "label": "Look for another carrier", "outcome": "Another carrier is asked.", "effects": []}]}
+    Do tFiles.%Set(tId _ "/scenes/supplier-late-truck.json", tSupplier)
+    Do ..WriteFiles(tDir, tFiles)
+    Set tSC = ##class(OcuRush.Content.Loader).Load(tDir, tId, .tLoaded, .tFaults)
+    Do $$$AssertStatusOK(tSC, "the scratch season is accepted: " _ $Select($IsObject($Get(tFaults)): tFaults.%ToJSON(), 1: ""))
+    If $$$ISERR(tSC) Return
+    Do ..MarkCallLog()
+    Set tSC = ##class(OcuRush.Install.Installer).EnsureKpis(tLoaded)
+    Do $$$AssertStatusNotOK(tSC, "a kind with no definition is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "supplier", "the error names the kind: " _ tText)
+    Do $$$AssertTrue(tText '[ "expiry", "it does not name the kind that has a definition: " _ tText)
+    Set tCalls = ..CallsSince()
+    Do $$$AssertEquals(tCalls [ "kpi/definitions", 0, "nothing was sent to the definitions: " _ tCalls)
+    Do $$$AssertEquals(tCalls, "", "nothing was sent at all: " _ tCalls)
+}
+
+}

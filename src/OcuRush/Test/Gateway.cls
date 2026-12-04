@@ -42,10 +42,10 @@ Method NewUid() As %String
 
 /// Sends <var>method</var> <var>path</var> through <var>class</var> (the gateway or a subclass) while the
 /// current device is a file, and checks that the call wrote nothing to it. <var>reply</var> returns the parsed
-/// answer.
-Method Send(class As %String, method As %String, path As %String, body, context, Output reply) As %Status
+/// answer and <var>httpStatus</var> the HTTP status of the answer.
+Method Send(class As %String, method As %String, path As %String, body, context, Output reply, Output httpStatus) As %Status
 {
-    Set tSC = ..CallText(class, "Rest", .tText, method, path, body, .reply, context)
+    Set tSC = ..CallText(class, "Rest", .tText, method, path, body, .reply, context, .httpStatus)
     Do $$$AssertEquals(tText, "", method _ " " _ path _ " wrote nothing to the device")
     Return tSC
 }
@@ -68,8 +68,9 @@ ClassMethod Row(id As %Integer) As %DynamicObject
 Method TestRestHappyPath()
 {
     Set tUid = ..NewUid()
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"run": 7, "day": 2, "eventUid": (tUid)}, .tReply)
+    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"run": 7, "day": 2, "eventUid": (tUid)}, .tReply, .tHttp)
     Do $$$AssertStatusOK(tSC, "the call succeeds")
+    Do $$$AssertEquals(tHttp, 200, "the HTTP status comes back")
     Do $$$AssertTrue($IsObject(tReply) && (tReply.%IsA("%Library.DynamicArray")), "the answer is a dynamic array")
     Set tFound = 0
     Set tIter = tReply.%GetIterator()
@@ -107,8 +108,9 @@ Method TestRestProductErrorReply()
 {
     Set tUid = ..NewUid()
     Set tPath = "/api/SC/scdata/v1/issues/" _ tUid
-    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", tPath, "", {"eventUid": (tUid)}, .tReply)
+    Set tSC = ..Send("OcuRush.Product.Gateway", "GET", tPath, "", {"eventUid": (tUid)}, .tReply, .tHttp)
     Do $$$AssertStatusNotOK(tSC, "a missing issue is an error")
+    Do $$$AssertEquals(tHttp, 404, "the HTTP status of the error comes back")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tText [ "GET", "the text names the method: " _ tText)
     Do $$$AssertTrue(tText [ tPath, "the text names the path: " _ tText)
@@ -143,8 +145,9 @@ Method TestProductMessageRemovesTheErrorPrefix()
 Method TestRestTransportFailure()
 {
     Set tUid = ..NewUid()
-    Set tSC = ..Send("OcuRush.Test.GatewayDouble", "GET", ..#OBJECTS, "", {"eventUid": (tUid)}, .tReply)
+    Set tSC = ..Send("OcuRush.Test.GatewayDouble", "GET", ..#OBJECTS, "", {"eventUid": (tUid)}, .tReply, .tHttp)
     Do $$$AssertStatusNotOK(tSC, "nothing listens on port 1, so the call fails")
+    Do $$$AssertEquals(tHttp, 0, "no answer came, so the HTTP status is 0")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tText [ "127.0.0.1:1", "the text names the host and port: " _ tText)
     Do $$$AssertTrue(tText [ ..#OBJECTS, "the text names the path: " _ tText)
@@ -201,6 +204,24 @@ Method TestErrorTextHoldsAPrefixedMessageOnce()
     Do $$$AssertTrue((tText [ "GET") && (tText [ "404") && (tText [ "no message"), "an empty reply gives plain words: " _ tText)
     Set tText = ##class(OcuRush.Product.Gateway).ErrorText("GET", "/api/SC/x", 500, [1, 2])
     Do $$$AssertTrue((tText [ "500") && (tText [ "no message"), "a reply that is not an object gives plain words: " _ tText)
+}
+
+/// A product 500 whose reply holds only <b>errors</b> and a <b>summary</b> (no <b>Message</b>) is read from the summary: its
+/// text names the call and the status, holds the summary once with the error prefix removed and the three escapes
+/// decoded, and does not say "no message". A reply with a <b>Message</b> keeps using it.
+Method TestErrorTextReadsTheSummary()
+{
+    Set tReply = {"errors": [{"code": 5002, "text": "x"}], "summary": "ERROR #5002: ERROR #5001: &lt;INVALID OREF&gt; in A &amp; B &amp;lt;"}
+    Set tText = ##class(OcuRush.Product.Gateway).ErrorText("POST", "/api/SC/scbi/v1/kpiissues", 500, tReply)
+    Do $$$AssertTrue((tText [ "POST") && (tText [ "/api/SC/scbi/v1/kpiissues") && (tText [ "500"), "the text names the call and the status: " _ tText)
+    Do $$$AssertTrue(tText [ "<INVALID OREF> in A & B &lt;", "the summary is in the text, decoded once: " _ tText)
+    Do $$$AssertEquals($Length(tText, "INVALID OREF") - 1, 1, "the summary is in the text once: " _ tText)
+    Do $$$AssertEquals(tText [ "ERROR #", 0, "the text holds no error prefix: " _ tText)
+    Do $$$AssertEquals(tText [ "no message", 0, "the text does not say there is no message: " _ tText)
+    Set tText = ##class(OcuRush.Product.Gateway).ErrorText("POST", "/api/SC/x", 500, {"Message": "the message", "summary": "the summary"})
+    Do $$$AssertTrue((tText [ "the message") && (tText '[ "the summary"), "a Message is used before a summary: " _ tText)
+    Set tText = ##class(OcuRush.Product.Gateway).ErrorText("POST", "/api/SC/x", 500, {"errors": []})
+    Do $$$AssertTrue(tText [ "no message", "a reply with neither says there is no message: " _ tText)
 }
 
 /// A call the product answers but whose call log row cannot be written is an error, never a success, and passes

@@ -17,6 +17,11 @@ Parameter PLAYERROLE = "OcuRushPlayer";
 /// kept. Later stories extend it when the engine needs more (for example the SC database for writing).
 Parameter PLAYERRESOURCES = "%DB_SC:R";
 
+/// The role of the service user that reads the listing tables of OcuRush's cubes: no resource and no granted role.
+/// It holds SQL <b>SELECT</b> on those tables and nothing else (<method>EnsureKpiListingAccess</method>); the product
+/// answers a KPI raise with HTTP 500 for a user who lacks it.
+Parameter KPIROLE = "OcuRushKpiRead";
+
 /// Exception (i), security setup: turns IRIS BI on for the web application <parameter>BIAPP</parameter>
 /// (<b>DeepSeeEnabled</b> 1) and changes nothing else on it or on any other application.
 /// <var>changed</var> is 1 when it was off. Switches to %SYS and back.
@@ -118,6 +123,56 @@ ClassMethod EnsurePlayerRole(Output changed As %Boolean) As %Status
     }
     Set $NAMESPACE = tNs
     Return tSC
+}
+
+/// Exception (i), security setup: gives the role <parameter>KPIROLE</parameter> SQL <b>SELECT</b> on the listing table of
+/// the cube <var>cube</var> (for example <b>OcuRushEventCube</b>) and on nothing else, which the product's raise of an
+/// issue-raising KPI over that cube needs from its user. The table is the SQL table of the cube class's
+/// <b>Listing</b> class, read from the class dictionary. Grants again harmlessly when the role holds the privilege. The
+/// SQL status is checked. Runs in the caller's namespace.
+ClassMethod EnsureKpiListingAccess(cube As %String) As %Status
+{
+    Set tSC = $$$OK
+    Try {
+        Set tCubeClass = ##class(%DeepSee.Utils).%GetCubeClass(cube, .tSC)
+        $$$ThrowOnError(tSC)
+        If tCubeClass = "" $$$ThrowStatus($$$ERROR($$$GeneralError, "There is no cube " _ cube _ ", so its listing table cannot be granted."))
+        Set tListing = ##class(%Dictionary.CompiledClass).%OpenId(tCubeClass _ ".Listing")
+        If '$IsObject(tListing) $$$ThrowStatus($$$ERROR($$$GeneralError, "The cube " _ cube _ " has no listing class " _ tCubeClass _ ".Listing."))
+        Set tResult = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON " _ tListing.SqlQualifiedNameQ _ " TO " _ ..#KPIROLE)
+        If tResult.%SQLCODE < 0 {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "Granting SELECT on the listing table of " _ cube _ " to " _ ..#KPIROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message))
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Return tSC
+}
+
+/// Exception (i), a read of the security setup, <b>test support</b>: the role <parameter>KPIROLE</parameter> as a dynamic
+/// object with <b>exists</b>, <b>resources</b> and <b>grantedRoles</b> (as <class>Security.Roles</class> <b>Get</b> spells
+/// them) and the SQL privileges it holds in the namespace <b>SC</b>: <b>listingSelect</b> (1 or 0, <b>SELECT</b> on the listing
+/// table of <var>cube</var>), <b>listingWrite</b> (<b>INSERT</b> on it) and <b>productSelect</b> (<b>SELECT</b> on
+/// <b>SC_Data.ProductInventory</b>). Switches to %SYS and back.
+ClassMethod KpiRoleState(cube As %String = "OcuRushEventCube") As %DynamicObject
+{
+    Set tResult = {"exists": false, "resources": "", "grantedRoles": "", "listingSelect": 0, "listingWrite": 0, "productSelect": 0}, tNs = $NAMESPACE
+    New $NAMESPACE
+    Try {
+        Set tListing = ##class(%Dictionary.CompiledClass).%OpenId(##class(%DeepSee.Utils).%GetCubeClass(cube) _ ".Listing")
+        Set tTable = $Select($IsObject(tListing): tListing.SqlSchemaName _ "." _ tListing.SqlTableName, 1: "")
+        Set tSelect = $SYSTEM.SQL.Security.CheckPrivilege(..#KPIROLE, 1, tTable, "s", ..#APPNAMESPACE)
+        Set tWrite = $SYSTEM.SQL.Security.CheckPrivilege(..#KPIROLE, 1, tTable, "i", ..#APPNAMESPACE)
+        Set tProduct = $SYSTEM.SQL.Security.CheckPrivilege(..#KPIROLE, 1, "SC_Data.ProductInventory", "s", ..#APPNAMESPACE)
+        Set $NAMESPACE = "%SYS"
+        If ##class(Security.Roles).Exists(..#KPIROLE), $$$ISOK(##class(Security.Roles).Get(..#KPIROLE, .tProps)) {
+            Set tResult = {"exists": true, "resources": (tProps("Resources")), "grantedRoles": (tProps("GrantedRoles")), "listingSelect": (+tSelect), "listingWrite": (+tWrite), "productSelect": (+tProduct)}
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+    }
+    Set $NAMESPACE = tNs
+    Return tResult
 }
 
 /// Exception (i), security setup: makes the web application <var>name</var> exist with the class

@@ -26,24 +26,43 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Inte
 }
 
 /// Exception (a), on-demand cube synchronization: runs the product's synchronization task
-/// (<parameter>SYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once, which brings every
-/// product cube up to date with its fact table and writes one <b>synch</b> row per cube to the cube event log. It goes
-/// through <method>RetryOnLock</method>, so a cube lock held by another process costs a retry
-/// (5 attempts, 2 seconds apart). Nothing is written to the current device: what the task prints, a line per
-/// cube, is captured and discarded.
+/// (<parameter>SYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once through
+/// <method>SynchAllCubes</method>, which brings every product cube up to date with its fact table and checks the
+/// <b>synch</b> row each cube's synchronization writes to the cube event log. It goes through
+/// <method>RetryOnLock</method>, so a cube lock held by another process costs a retry (5 attempts, 2 seconds
+/// apart). Nothing is written to the current device: what the task prints, a line per cube, is captured and
+/// discarded.
 ClassMethod SynchProductCubes() As %Status
 {
     Set tCapture = ..CaptureStart()
-    Set tSC = ..RetryOnLock(..#SYNCHTASK, "OnTask", 5, 2)
+    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", 5, 2)
     Do ..CaptureStop(tCapture)
     Return tSC
+}
+
+/// Exception (a), on-demand cube synchronization: runs the product's synchronization task
+/// (<parameter>SYNCHTASK</parameter>, its OnTask method) once and then reads the cube event log, as
+/// <method>RebuildAllCubes</method> does for the cube task: <method>CheckEventRows</method> checks every <b>synch</b>
+/// row the task wrote. What the task prints is captured and discarded.
+Method SynchAllCubes() As %Status
+{
+    Set tLast = ..LastCubeEventId()
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tSC = $Method($ClassMethod(..#SYNCHTASK, "%New"), "OnTask")
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
+    If $$$ISERR(tSC) Return tSC
+    Return ..CheckEventRows(tLast, "synch")
 }
 
 /// Exception (c), the dataset load's cube rebuild: runs the product's cube task
 /// (<parameter>CUBETASK</parameter>, its OnTask method) once and then reads the cube event log. The task
 /// reports success when one cube's build lost its lock to another process, so every <b>build</b> row
-/// it wrote is checked. Returns the task's own error if it has one; an error saying the task built no
-/// cube when it wrote no build row; the failures of any build row whose error is not the lock error
+/// it wrote is checked (<method>CheckEventRows</method>). Returns the task's own error if it has one; an error saying the
+/// task built no cube when it wrote no build row; the failures of any build row whose error is not the lock error
 /// <parameter>LOCKERROR</parameter>, at once; otherwise the lock failures combined, so that
 /// <method>RetryOnLock</method> retries; otherwise OK. What the task prints is captured and discarded.
 Method RebuildAllCubes() As %Status
@@ -57,7 +76,17 @@ Method RebuildAllCubes() As %Status
     }
     Do ..CaptureStop(tCapture)
     If $$$ISERR(tSC) Return tSC
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND CubeEvent = 'build' ORDER BY ID", tLast)
+    Return ..CheckEventRows(tLast, "build")
+}
+
+/// Exception (c) and (a), a read of the cube event log: checks every row of the kind <var>event</var> (<b>build</b>
+/// or <b>synch</b>) written after the event ID <var>last</var>. No row is an error that says the task wrote none
+/// (for <b>build</b>, that it built no cube); a failed row whose error is not the lock error
+/// <parameter>LOCKERROR</parameter> is returned at once, with every such failure combined; otherwise the lock
+/// failures combined, so that <method>RetryOnLock</method> retries; otherwise OK.
+ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND CubeEvent = ? ORDER BY ID", last, event)
     If tRS.%SQLCODE < 0 {
         Return $$$ERROR($$$GeneralError, "Reading the cube event log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     }
@@ -74,7 +103,10 @@ Method RebuildAllCubes() As %Status
             Set tOther = $$$ADDSC(tOther, tStatus)
         }
     }
-    If tRows = 0 Return $$$ERROR($$$GeneralError, "The product's cube task built no cube: it wrote no build row to the cube event log.")
+    If tRows = 0 {
+        If event = "build" Return $$$ERROR($$$GeneralError, "The product's cube task built no cube: it wrote no build row to the cube event log.")
+        Return $$$ERROR($$$GeneralError, "The product's cube task wrote no " _ event _ " row to the cube event log.")
+    }
     If $$$ISERR(tOther) Return tOther
     Return tLocked
 }

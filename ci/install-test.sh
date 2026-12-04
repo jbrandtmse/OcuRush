@@ -15,7 +15,9 @@
 # Active.Report() must print "season fixture-3day FX <64 hex>" and "generated SC_Data.DemandPlan 1" only. It must also
 # hold, before that line, "Snapshot: taken for dataset <the same 12 hex> (SC_Data.ProductInventory 120 rows)" and, after
 # it, "Game: new game, run 1, day 0 (2026-12-11) in <n.n> s"; a session then reads Clock.Today() as 2026-12-11 and the run
-# as 1. The second run must print "Season: fixture-3day active; dataset <the same 12 hex> already loaded", "Snapshot:
+# as 1. A session then reads the KPI definition OcuRushExpiry through the product's documented call and prints
+# "kpi=<issueKpi>|<cube>", which must be "kpi=1|OcuRushEventCube" (the season's activation made it), again after the second
+# run. The second run must print "Season: fixture-3day active; dataset <the same 12 hex> already loaded", "Snapshot:
 # dataset <the same 12 hex> already taken" and "Game: new game, run 2, day 0 (2026-12-11) ...", and leave that report
 # and the row counts unchanged. A third run follows the DW-51 block, in one session: a cube lock is held
 # (SynchDouble), the season's row is deleted, ^OcuRush.Season and ^OcuRush.Snapshot are killed and ActivateSeason must
@@ -242,6 +244,19 @@ game=$(printf '%s\n' 'Write "today=",##class(OcuRush.Engine.Clock).Today(),!' 'W
 [ "$game" = "$(printf 'today=2026-12-11\nrun=1')" ] || fail "the game clock and run read '$(printf '%s' "$game" | tr '\n' ' ')'; expected today=2026-12-11 and run=1"
 echo "game: Clock.Today() 2026-12-11, run 1"
 
+# The KPI definition the season's activation made, read through the gateway as the service user: it raises issues
+# (issueKpi true) and is over the event cube.
+check_kpi() {
+  local kpi
+  kpi=$(printf '%s\n' \
+    'Set sc=##class(OcuRush.Product.Gateway).Rest("GET","/api/SC/scbi/v1/kpi/definitions/OcuRushExpiry",,.r)' \
+    'Write "kpi=",$Select(sc:r.%Get("issueKpi")_"|"_r.deepseeKpiSpec.cube,1:"error"),!' \
+    'Halt' | session 2>&1 | tr -d '\r' | grep '^kpi=')
+  [ "$kpi" = "kpi=1|OcuRushEventCube" ] || fail "the KPI definition OcuRushExpiry reads '$kpi' $1; expected kpi=1|OcuRushEventCube"
+  echo "$kpi ($1)"
+}
+check_kpi "after the install"
+
 # Each product cube built over a kit table was rebuilt by the install: its latest build in
 # IRIS BI's cube event log left it at one fact per row of that table. The cubes' fact counts
 # alone would not show the rebuild, since the product's minute task also syncs them.
@@ -389,6 +404,7 @@ printf '%s\n' "$second" | grep -q '^Cubes: compiled 3 classes; built OcuRushEven
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the second run"
 [ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the second run"
 echo "second run: ok, counts unchanged"
+check_kpi "after the second run"
 
 # DW-51: an activation that stops after its rows loaded keeps its record and takes no snapshot; the installer's next
 # run resumes it. One session: hold a cube's lock, delete the season's row, kill the record and the snapshot, activate

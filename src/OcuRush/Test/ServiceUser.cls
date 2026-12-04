@@ -1,5 +1,5 @@
 /// Tests of the service user on an installed instance: <method>OcuRush.Install.Installer.StepServiceUser</method>
-/// leaves <b>ocurushsvc</b> with the stated flags and exactly the three product API roles and its credential
+/// leaves <b>ocurushsvc</b> with the stated flags and exactly the three product API roles and the KPI listing role, and its credential
 /// holding the user name, a second run rotates the password and still signs in, no shipped account changes,
 /// the password appears nowhere (the step's output, the globals of OcuRush, the call log), and the credential
 /// read works for an unauthenticated request set up like OcuRush's own without that request's roles changing.
@@ -49,8 +49,8 @@ Method CheckServiceUser(state As %DynamicObject)
     Do $$$AssertNotTrue(state.changePassword, "the service user is not forced to change its password")
     Do $$$AssertTrue(state.passwordNeverExpires, "its password never expires")
     Do $$$AssertTrue(state.accountNeverExpires, "its account never expires")
-    Do $$$AssertEquals(state.roles, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "it holds exactly the three product API roles")
-    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).#SERVICEROLES, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "the role list is the gateway's one parameter")
+    Do $$$AssertEquals(state.roles, "OcuRushKpiRead,SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "it holds exactly the three product API roles and the KPI listing role")
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).#SERVICEROLES, "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin,OcuRushKpiRead", "the role list is the gateway's one parameter")
     Do $$$AssertTrue(state.credentialExists, "the credential exists")
     Do $$$AssertEquals(state.credentialUser, "ocurushsvc", "the credential holds the user name")
 }
@@ -66,7 +66,7 @@ Method TestStepRunsTwiceAndTheUserStillSignsIn()
     For tRun = 1, 2 {
         Set tSC = ..RunStep(.tText)
         Do $$$AssertStatusOK(tSC, "run " _ tRun _ " succeeds")
-        Do $$$AssertTrue(tText [ "Service user: ocurushsvc ready (roles SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin)", "run " _ tRun _ " says the user is ready: " _ tText)
+        Do $$$AssertTrue(tText [ "Service user: ocurushsvc ready (roles SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin,OcuRushKpiRead)", "run " _ tRun _ " says the user is ready: " _ tText)
         Do ..CheckServiceUser(##class(OcuRush.Product.ServiceUser).ServiceUserState())
         Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply)
         Do $$$AssertStatusOK(tSC, "after run " _ tRun _ " the gateway signs in")
@@ -74,6 +74,19 @@ Method TestStepRunsTwiceAndTheUserStillSignsIn()
         Do $$$AssertTrue((tNext '= "") && (tNext '= tDigest), "run " _ tRun _ " gave the credential a new password")
         Set tDigest = tNext
     }
+}
+
+/// The KPI listing role holds no resource and no granted role, and exactly one SQL privilege in the product's namespace: <b>SELECT</b>
+/// on the listing table of the event cube. It holds no write on that table and no <b>SELECT</b> on a product table.
+Method TestTheKpiRoleHoldsOnlyTheListingRead()
+{
+    Set tState = ##class(OcuRush.Product.Security).KpiRoleState()
+    Do $$$AssertTrue(tState.exists, "the role exists")
+    Do $$$AssertEquals(tState.resources, "", "it holds no resource")
+    Do $$$AssertEquals(tState.grantedRoles, "", "it holds no granted role")
+    Do $$$AssertEquals(tState.listingSelect, 1, "it can SELECT from the event cube's listing table")
+    Do $$$AssertEquals(tState.listingWrite, 0, "it cannot INSERT into it")
+    Do $$$AssertEquals(tState.productSelect, 0, "it cannot SELECT from SC_Data.ProductInventory")
 }
 
 Method TestStepRepairsADriftedServiceUser()

@@ -79,7 +79,8 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 /// Sends the request <var>method</var> <var>path</var> to the product's documented REST API on
 /// <parameter>HOST</parameter>:<parameter>PORT</parameter>, signed in as <parameter>OcuRush.Product.ServiceUser.SERVICEUSER</parameter> from its
 /// credential, and returns the parsed JSON answer in <var>reply</var> (<b>%DynamicAbstractObject</b>; "" when
-/// the answer has no body). <var>path</var> must start with <parameter>RESTPREFIX</parameter>, else nothing is
+/// the answer has no body). <var>httpStatus</var> returns the HTTP status of the answer, 0 when no answer came (the
+/// request was refused, the credential could not be read or the product did not answer). <var>path</var> must start with <parameter>RESTPREFIX</parameter>, else nothing is
 /// sent and no row is written. <var>body</var> (a dynamic object or array) is sent as JSON when given.
 /// <var>context</var> (a dynamic object) may hold <b>run</b>, <b>day</b> and <b>eventUid</b>, which go to
 /// the call log unchanged. Refuses, before it sends anything and without a row, arguments <method>Refusal</method>
@@ -87,9 +88,9 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 /// with HTTP status 0 when no answer came. A status other than 2xx, and a failure to reach the product, come
 /// back as an error status in plain words that names the method and path, and holds the product's own
 /// message once. Writes nothing to the current device.
-ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObject = "", Output reply, context As %DynamicObject = "") As %Status
+ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObject = "", Output reply, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
 {
-    Set reply = ""
+    Set reply = "", httpStatus = 0
     Set tMethod = $ZConvert(method, "U")
     Set tRefusal = ..Refusal(tMethod, path, body, context)
     If tRefusal '= "" Return $$$ERROR($$$GeneralError, tRefusal _ " Nothing was sent.")
@@ -137,6 +138,7 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
         Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ ..#PORT _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage(ex.DisplayString()))
     }
     Do ..CaptureStop(tCapture)
+    Set httpStatus = tStatus
     Set tLog = $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid)
     If $$$ISOK(tSC) {
         If $$$ISERR(tLog) Return $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
@@ -192,14 +194,20 @@ ClassMethod ReadReply(stream As %Stream.Object, Output reply) As %Status [ Priva
 }
 
 /// The plain words for an answer with HTTP status <var>status</var> to <var>method</var> <var>path</var>:
-/// they name all three and hold the product's <b>Message</b> (read from <var>reply</var>) once. Makes no
-/// product call.
+/// they name all three and hold the product's <b>Message</b> (read from <var>reply</var>) once. A reply with no
+/// <b>Message</b> may hold a <b>summary</b> instead (the product's 500 answers do); its text is used with the
+/// <b>ERROR #n: </b> prefix removed and <b>&amp;lt;</b>, <b>&amp;gt;</b> and <b>&amp;amp;</b> decoded. Makes no product call.
 ClassMethod ErrorText(method As %String, path As %String, status As %Integer, reply) As %String
 {
     Set tMessage = ""
     If $IsObject(reply), reply.%IsA("%Library.DynamicObject") {
         Set tMessage = reply.%Get("Message")
         If $IsObject(tMessage) Set tMessage = ""
+        If tMessage = "" {
+            Set tMessage = reply.%Get("summary")
+            If $IsObject(tMessage) Set tMessage = ""
+            Set tMessage = $Replace($Replace($Replace(..ProductMessage(tMessage), "&lt;", "<"), "&gt;", ">"), "&amp;", "&")
+        }
     }
     Set tMessage = ..ProductMessage(tMessage)
     Set tText = "The product answered " _ method _ " " _ path _ " with HTTP " _ status

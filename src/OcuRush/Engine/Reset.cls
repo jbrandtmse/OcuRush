@@ -13,6 +13,11 @@
 /// and a row that is neither a game row nor in the snapshot, stop the reset with an error naming the table and the
 /// uid.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
+/// <li>Outside the lock, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
+/// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
+/// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every issue whose
+/// <b>impactedObjectId</b> starts <b>OCR-</b> is deleted through the documented data API, with the run in the call
+/// context.</li>
 /// <li>Under the lock: every <b>OcuRush.Store.*</b> table is cleared except <class>OcuRush.Store.Game</class>
 /// (and, in the call log, the rows that carry no run), and the game row becomes day 0 of the active season, on the
 /// season's <b>dayZero</b> date, with the status <b>ready</b>.</li>
@@ -79,6 +84,8 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         Set tSC = ..RestoreTables({"run": (run)})
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..SyncCubes()
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..ClearIssues({"run": (run)})
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..Finish()
         If $$$ISERR(tSC) Return tSC
@@ -204,7 +211,25 @@ ClassMethod SyncCubes() As %Status [ Private ]
     Return $$$OK
 }
 
-/// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 5).
+/// Deletes the game's issue analyses and options and then the game's issues (step 5), with <var>context</var> on every
+/// REST call. The analyses go first, while their issues still say which are the game's;
+/// an analysis whose issue was deleted earlier goes too.
+ClassMethod ClearIssues(context As %DynamicObject) As %Status [ Private ]
+{
+    Set tSC = ##class(OcuRush.Product.Issues).DeleteGameAnalyses()
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, context)
+    If $$$ISERR(tSC) Return tSC
+    Set tIter = tIssues.%GetIterator()
+    While tIter.%GetNext(, .tIssue) {
+        If $Extract(tIssue.impactedObjectId, 1, $Length(##class(OcuRush.Engine.Snapshot).#GAMEPREFIX)) '= ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX Continue
+        Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue.uid, context)
+        If $$$ISERR(tSC) Return tSC
+    }
+    Return $$$OK
+}
+
+/// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 6).
 ClassMethod Finish() As %Status [ Private ]
 {
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)

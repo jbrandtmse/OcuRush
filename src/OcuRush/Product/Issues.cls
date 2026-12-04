@@ -1,0 +1,144 @@
+/// The gateway's issue-raising KPIs and issues (AD-1, AD-2): the KPI definitions, the raise of a KPI's issues through the
+/// documented REST call, and the in-process deletion and count of the issue analyses that a reset needs. The REST methods
+/// need no exception letter; the two that read or delete the analysis tables name theirs.
+Class OcuRush.Product.Issues Extends OcuRush.Product.Gateway
+{
+
+/// The path of the product's business intelligence API, which holds the KPI definitions and the raise of a KPI's issues.
+Parameter BIPATH = "/api/SC/scbi/v1/";
+
+/// The uid prefix of every row a game writes (AD-5), and so of every game issue's impacted object.
+Parameter GAMEPREFIX = "OCR-";
+
+/// Makes the KPI definition <var>definition</var> (a dynamic object in the shape of the definition API, see
+/// <class>OcuRush.Install.KpiDefinitions</class>) exist as it says, through the documented REST API: it asks for the
+/// definition by its <b>name</b>; when the product has none (HTTP 404) it posts the definition (<var>change</var>
+/// <b>created</b>); when the product has one that differs from the definition in any key, nested keys included, it puts the
+/// definition (<b>updated</b>; the product keeps the keys the put does not hold); otherwise it sends nothing more
+/// (<b>unchanged</b>). Any other answer is returned as an error.
+ClassMethod EnsureKpiDefinition(definition As %DynamicObject, Output change As %String) As %Status
+{
+    Set change = ""
+    Set tPath = ..#BIPATH _ "kpi/definitions"
+    Set tSC = ..Rest("GET", tPath _ "/" _ definition.name, , .tReply, , .tHttp)
+    If $$$ISOK(tSC) {
+        If '..Differs(definition, tReply) {
+            Set change = "unchanged"
+            Return $$$OK
+        }
+        Set tSC = ..Rest("PUT", tPath _ "/" _ definition.name, definition, .tReply)
+        Set tChange = "updated"
+    } ElseIf tHttp = 404 {
+        Set tSC = ..Rest("POST", tPath, definition, .tReply)
+        Set tChange = "created"
+    } Else {
+        Return tSC
+    }
+    If $$$ISERR(tSC) Return tSC
+    If $IsObject(tReply) && tReply.%IsA("%Library.DynamicObject") && (tReply.%Get("Status") = "Error") {
+        Return $$$ERROR($$$GeneralError, "The product did not accept the KPI definition " _ definition.name _ ": " _ ..ProductMessage(tReply.%Get("Message")))
+    }
+    Set change = tChange
+    Return $$$OK
+}
+
+/// 1 when a key of <var>wanted</var> (a dynamic object) is missing from <var>actual</var> or holds another value there; an
+/// object is compared key by key, any other value by its text. Makes no product call.
+ClassMethod Differs(wanted As %DynamicObject, actual) As %Boolean [ Private ]
+{
+    If '$IsObject(actual) || 'actual.%IsA("%Library.DynamicObject") Return 1
+    Set tIter = wanted.%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue, .tType) {
+        If 'actual.%IsDefined(tKey) Return 1
+        If tType = "object" {
+            If ..Differs(tValue, actual.%Get(tKey)) Return 1
+        } ElseIf tType = "array" {
+            If tValue.%ToJSON() '= $Select($IsObject(actual.%Get(tKey)): actual.%Get(tKey).%ToJSON(), 1: "") Return 1
+        } ElseIf (tType = "boolean") || (tType = "number") {
+            If +tValue '= +actual.%Get(tKey) Return 1
+        } ElseIf tValue '= actual.%Get(tKey) {
+            Return 1
+        }
+    }
+    Return 0
+}
+
+/// Raises the issues of the KPI <var>kpiName</var> through the documented REST call
+/// <b>POST /api/SC/scbi/v1/kpiissues</b> with the body <b>{"kpi": &lt;kpiName&gt;}</b>. <var>result</var> returns the
+/// product's answer (<b>totalImpactedRecords</b>, <b>newIssue</b>, <b>existIssue</b>, <b>closedIssue</b>); <var>context</var>
+/// goes to <method>Rest</method> unchanged. The product's own task raises the same issues every minute, so the answer's
+/// <b>newIssue</b> says nothing about what the product holds: a caller reads the issues. An answer that is not 2xx comes back
+/// as an error that names the call, the HTTP status and the product's text.
+ClassMethod RaiseKpiIssues(kpiName As %String, Output result, context As %DynamicObject = "") As %Status
+{
+    Set result = ""
+    Set tBody = {"kpi": (kpiName)}
+    Return ..Rest("POST", ..#BIPATH _ "kpiissues", tBody, .result, context)
+}
+
+/// Exception (g), reset's deletion of the game's issues, analyses and options: deletes every issue analysis whose issue is
+/// a game issue (its <b>impactedObjectId</b> starts <parameter>GAMEPREFIX</parameter>) or no longer exists, and each option
+/// (<b>SC.Core.Data.Internal.ActionScenario</b>) the analysis lists, which deleting the analysis does not delete.
+/// <var>count</var> returns the number of analyses deleted. The analyses are read before the issues, so an analysis whose
+/// issue the product raised after the first read is never taken for an orphan. The issues themselves are deleted through the documented REST
+/// API, which leaves their analyses behind.
+ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
+{
+    Set count = 0
+    Try {
+        Kill tAnalyses, tKnown, tGame, tDelete
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, issueId FROM SC_Core_Data_Internal.IssueAnalysis")
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issue analyses failed, so none was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        While tRS.%Next() {
+            Set tAnalyses(tRS.%GetData(1)) = tRS.%GetData(2)
+        }
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, impactedObjectId FROM SC_Data.Issue")
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issues failed, so no analysis was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        While tRS.%Next() {
+            Set tKnown(tRS.%GetData(1)) = ""
+            If $Extract(tRS.%GetData(2), 1, $Length(..#GAMEPREFIX)) = ..#GAMEPREFIX Set tGame(tRS.%GetData(1)) = ""
+        }
+        Set tId = ""
+        For {
+            Set tId = $Order(tAnalyses(tId), 1, tIssueId)
+            Quit:tId=""
+            If $Data(tGame(tIssueId)) || '$Data(tKnown(tIssueId)) Set tDelete(tId) = ""
+        }
+        Set tId = ""
+        For {
+            Set tId = $Order(tDelete(tId))
+            Quit:tId=""
+            Set tAnalysis = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(tId)
+            If '$IsObject(tAnalysis) Continue
+            Kill tOptions
+            For i = 1:1:tAnalysis.scenarios.Count() {
+                Set tOptions(i) = tAnalysis.scenarios.GetAt(i).%Id()
+            }
+            Set tAnalysis = ""
+            $$$ThrowOnError(##class(SC.Core.Data.Internal.IssueAnalysis).%DeleteId(tId))
+            Set tOption = ""
+            For {
+                Set tOption = $Order(tOptions(tOption), 1, tOptionId)
+                Quit:tOption=""
+                $$$ThrowOnError(##class(SC.Core.Data.Internal.ActionScenario).%DeleteId(tOptionId))
+            }
+            Set count = count + 1
+        }
+    } Catch ex {
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Exception (g), the check of reset's deletion: the number of issue analyses the product holds (SQL table
+/// <b>SC_Core_Data_Internal.IssueAnalysis</b>), every one of them, whatever issue it belongs to or whether that issue still
+/// exists. Throws a status when the table cannot be read.
+ClassMethod AnalysisCount() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis")
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the issue analyses failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
+}
+
+}

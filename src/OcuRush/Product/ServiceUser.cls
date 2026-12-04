@@ -7,14 +7,15 @@ Class OcuRush.Product.ServiceUser Extends OcuRush.Product.Security
 /// The service user: the one account that signs in to the product's REST API (AD-13).
 Parameter SERVICEUSER = "ocurushsvc";
 
-/// The product roles of the service user, one per API the gateway calls: <b>scbi</b>, <b>scdata</b> and
-/// <b>scmodel</b>. The user holds exactly these.
-Parameter SERVICEROLES = "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin";
+/// The roles of the service user: one product role per API the gateway calls (<b>scbi</b>, <b>scdata</b> and
+/// <b>scmodel</b>) and <parameter>KPIROLE</parameter>. The user holds exactly these.
+Parameter SERVICEROLES = "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin,OcuRushKpiRead";
 
 /// Exception (i), security setup and the service user's credential: makes the service user
 /// <parameter>SERVICEUSER</parameter> exist, enabled, with no forced password change, a password that
 /// never expires, exactly the roles <parameter>SERVICEROLES</parameter> and a new random password of 32
-/// letters and digits. Makes the role <parameter>CREDENTIALROLE</parameter> (exactly
+/// letters and digits. Makes the role <parameter>KPIROLE</parameter> (no resource, no granted role) first; its SQL
+/// privilege is granted when a season's KPI is made (<method>EnsureKpiListingAccess</method>). Makes the role <parameter>CREDENTIALROLE</parameter> (exactly
 /// <parameter>CREDENTIALRESOURCES</parameter>, no granted role) and the privileged routine application
 /// <parameter>CREDENTIALAPP</parameter> that lists <class>OcuRush.Product.Gateway</class>, the class that holds
 /// <method>ServiceCredential</method>, and gives that role. Stores the user name and the
@@ -77,6 +78,7 @@ ClassMethod EnsureUserInSys(password As %String) As %Status [ Private ]
     New $NAMESPACE
     Try {
         Set $NAMESPACE = "%SYS"
+        $$$ThrowOnError(..EnsureRoleInSys(..#KPIROLE, "Reads the listing tables of OcuRush's cubes for the KPI raise", ""))
         If '##class(Security.Users).Exists(..#SERVICEUSER) {
             Set tSC = ##class(Security.Users).Create(..#SERVICEUSER, ..#SERVICEROLES, password, "OcuRush service user", , , , 0, 1, "The OcuRush product gateway signs in as this user", , , , , 1, 1)
         } Else {

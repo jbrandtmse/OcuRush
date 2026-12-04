@@ -2,13 +2,28 @@
 title: "Story 2.4: The product raises an event's issue, and reset removes it (first child of the planned 2.4 split)"
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '9155999de5532334a9230daa3ca6440cd8f93a19'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized, multiple-goals]
-deferred: []
+deferred:
+  - summary: >-
+      No test makes ClearIssues fail, so nothing shows that an error there stops the reset with the game still resetting.
+    evidence: |-
+      Test.Reset pins the stop only for RestoreTables. Ignoring the ClearIssues status would let Finish mark the game ready with game issues left; no test reads red. A test needs a seam that makes one issue delete or the analysis delete fail (a gateway double or a refused call), which a real stack cannot give.
+    location: >-
+      src/OcuRush/Engine/Reset.cls (Execute, ClearIssues)
+    severity: medium
+  - summary: >-
+      The 1 s reset bound is shown with one game issue; ClearIssues sends one DELETE (about 19 ms) per game issue.
+    evidence: |-
+      Unverified. Settled by timing Reset on a game with a full five-day set of issues (Story 2.6's run check or 2.7's report); at about 19 ms a delete the bound holds to roughly 40 issues.
+    location: >-
+      src/OcuRush/Engine/Reset.cls (ClearIssues)
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -143,7 +158,47 @@ deferred: []
 
 ## Spec Change Log
 
+- Implement stage: `Installer.EnsureKpis` takes `season As %RegisteredObject`, not `OcuRush.Content.Season`: the install's first act compiles only the installer class, and a typed parameter made it fail on the missing content class (`gate.sh install` and every stack build). The behavior is as the Boundaries give it.
+
 ## Review Triage Log
+
+### 2026-12-04 — Review pass
+- verdicts: 42 findings — high 0, medium 1, low 22, false 18, maybe-false 1
+- findings:
+  - `[low]` `[patch]` Blind: the game prefix `OCR-` is defined in both `Issues` and `Snapshot` — two constants decide "game issue" for the two halves of the deletion; patched with `TestTheIssuePrefixIsTheSnapshotPrefix` (mutation line added). Same root as Edge: prefix, VG: prefix.
+  - `[low]` `[patch]` Blind, Edge: `DeleteGameAnalyses` read the issues before the analyses, so an analysis of an issue raised between the reads looked like an orphan — patched: the analyses are read first.
+  - `[low]` `[patch]` Blind, Edge, VG: `TestActivationDefinesTheKpiOfEachSceneKind` can leave the label drifted when it fails — patched: `Test.Issues.OnAfterOneTest` puts the definition back through `EnsureKpiDefinition`.
+  - `[low]` `[patch]` Blind: `ProductMemberMap` comment says Story 2.4 "added" `SYNCHTASK`, which existed — patched: the comment says "put in the map".
+  - `[false]` `[reject]` Blind, Edge, IA 9: an old snapshot has no `analyses` key — Boundaries/Decided 5: no installed instance holds one (the slots carry no OcuRush package, every stack is built fresh); the case does not occur.
+  - `[low]` `[reject]` Blind: no test that a reset leaves a non-game issue alone — a non-game `RushEvent` row would itself stop the reset (registry check), so the test cannot be built on a real stack; the prefix filter is shown by the prefix mutation.
+  - `[false]` `[reject]` Blind, Edge: `CheckEventRows` blames this call for a concurrent task's `synch` rows — the spec says "every `synch` row written after the noted ID"; a failed row is a failure whoever wrote it, and lock rows are retried.
+  - `[low]` `[reject]` Blind: `KpiRoleState` hides errors and the test probes three privileges — fails loudly (`exists` false), and the three probes are the spec's stated assertions; the fix is more than a direct correction.
+  - `[false]` `[reject]` Blind: a missing kind is found after the load — AD-4 puts the KPI step between the count check and the cube rebuild; the error is loud and the next run resumes.
+  - `[low]` `[reject]` Blind: the `<= 1 s` assertion can fail on a loaded host — AC 3 and AD-17 state the bound.
+  - `[low]` `[reject]` Edge: an analysis with an empty `issueId` would raise a null subscript — the product writes none; the error would be loud.
+  - `[low]` `[reject]` Edge: an analysis or option delete failing midway aborts the reset — it returns the error and the next reset finishes the work (Decided 2).
+  - `[false]` `[reject]` Edge: `ListRecords` fails at 1000 issues — the error is loud by the gateway's convention and 1000 issues is out of reach in a five-day game.
+  - `[low]` `[reject]` Edge: a game issue gone before its DELETE answers 404 — nothing else deletes issues; the error is loud and the next reset finishes.
+  - `[false]` `[reject]` Edge: `Differs` may always be 1 — the repeat assertion in `TestActivationDefinesTheKpiOfEachSceneKind` (no PUT, measured green) disproves it.
+  - `[low]` `[reject]` Edge: a scene with no `trigger.kind` gives a null subscript in `EnsureKpis` — theoretical; the content loader reads the trigger kind of every scene.
+  - `[maybe-false]` `[defer]` Edge: `ClearIssues` takes about 19 ms per game issue, so the 1 s bound may not hold for a full game — settled by timing a reset with a full game's issues (2.6, 2.7); in the frontmatter `deferred:` list.
+  - `[medium]` `[defer]` VG: nothing makes `ClearIssues` fail, so its stop-on-error is unpinned — needs a failure seam the real stack cannot give; in the `deferred:` list.
+  - `[low]` `[reject]` VG: the options loop of `DeleteGameAnalyses` never runs — Decided 7: options exist from 2.5, whose ACs carry the test (ruled).
+  - `[low]` `[reject]` VG: reset order (`ClearIssues` after `SyncCubes`) is pinned by nothing — the symptom is a race with a once-a-minute task; a source-order test would not discriminate; reopen_if a re-raised issue appears after a reset.
+  - `[low]` `[patch]` VG: planned behaviors with no `mutation:` line — one line per AC exists; added the two cheap ones (drift put back, prefix); the `<= 1 s`, run-context, letter and lock-only synch clauses sit under ACs that already have lines (Rule 19: one per AC).
+  - `[low]` `[reject]` VG: `Test.Issues` and `Test.ServiceUser` assume the install-made definition, role and grant — they fail loudly with the product's 404 or 500 text; a precondition adds code for a message only.
+  - `[false]` `[reject]` VG: `Analyse` acts before the analysis is ready — measured: `runissueanalysis` answers after the analysis is `failed` (93 ms); the 1 s and exact-one clauses are spec-stated.
+  - `[low]` `[reject]` VG: the role's full SQL privilege list is not checked — the spec states the three probes and the mutation extends the grant to INSERT; reopen_if a privilege list query is added to the test support.
+  - `[false]` `[reject]` VG: failure message wording of `GameCase` changed — all affected tests passed; no test matches the old text.
+  - `[false]` `[reject]` VG: `AnalysisCount` doc says it throws — `$$$ThrowStatus` throws; the doc is true.
+  - `[false]` `[reject]` IA 1: the `created` branch is reached only by the install script — `install-test.sh` and its mutation line cover it.
+  - `[false]` `[reject]` IA 2: raise-without-grant shown only by mutation — the matrix says so (shown by the AC 2 mutation, not a test).
+  - `[false]` `[reject]` IA 3: DW-55 through a double — the matrix row names the double; every reset also runs the check on the real task.
+  - `[false]` `[reject]` IA 4: `DeleteGameAnalyses` reads `SC_Data.Issue` in-process — it names letter (g); the Code Map says it works through `SC.Data.Issue`.
+  - `[false]` `[reject]` IA 5: Boundary widened, `KpiRoleState`, `GameCase` — all in the spec's Code Map and Tasks.
+  - `[false]` `[reject]` IA 6: the 1 s bound is not in the contract block — the spec's Tasks and AC 3 state it.
+  - `[false]` `[reject]` IA 7: `EnsureKpis` takes `%RegisteredObject` — the logged deviation (the install compiles the installer class first); behavior as the Boundaries give it.
+  - `[low]` `[reject]` IA 8: the throwaway-stack rule is not enforced in code — same as `Test.Reset` before this story; reopen_if a test run on a slot is reported.
 
 ## Design Notes
 
@@ -317,6 +372,26 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
   - The `summary` fallback removed → `TestErrorTextReadsTheSummary` red.
   - AC 6: an `OnBeforeAllTests` error in `Test.Issues` → `gate.sh unit` FAIL (declared count).
 
+**Mutations run (Rule 19, implement stage):** each applied to a scratchpad copy and loaded into `ocr-2-4-dev` (the install ones written into the repo file with a scratchpad backup), observed red, and reverted byte-identical (`shasum` of the repo file equal to the backup; `git status --short` unchanged apart from the story's own files).
+- mutation: AC 1, the KPI step skipped in `ActivateSeason` (the definition deleted first) -> `Test.Issues:TestActivationDefinesTheKpiOfEachSceneKind` red (`GET kpi/definitions/OcuRushExpiry` answers 404); `gate.sh install` with the step skipped -> FAIL, "the KPI definition OcuRushExpiry reads 'kpi=error' after the install".
+- mutation: AC 1, `EnsureKpiDefinition` always sending PUT (the `unchanged` branch removed) -> `TestActivationDefinesTheKpiOfEachSceneKind` red (the repeat assertion, a PUT was written).
+- mutation: AC 2, `EnsureKpiListingAccess` granting nothing (the existing grant revoked) -> `TestAnExpiryEventRaisesOneIssue` red: `POST /api/SC/scbi/v1/kpiissues` answered HTTP 500 with the summary text `<INVALID OREF>ExtractDrillThroughSelect+2^SC.Core.API.KPI.KpiApiImpl.1`; the reset tests that raise an issue red too.
+- mutation: AC 2, the condition changed to `[Kind].[H1].[Kind].&[supplier]` (the list loaded and the season activated, so the product held it) -> `TestAnExpiryEventRaisesOneIssue` red (no issue for the expiry row, one for the supplier row).
+- mutation: AC 3, `DeleteGameAnalyses` skipped -> `TestResetDeletesTheGameIssuesAndAnalyses` red (`analyses` 1 after the reset) and `TestResetDeletesAnOrphanAnalysis` red.
+- mutation: AC 3, the issue deletes in `ClearIssues` skipped -> `TestResetDeletesTheGameIssuesAndAnalyses` red (`issues` 1, the game issue still there).
+- mutation: AC 3, the orphan rule dropped (only analyses of game issues deleted) -> `TestResetDeletesAnOrphanAnalysis` red (`analyses` 1).
+- mutation: AC 4, `CheckEventRows` skipped in `SynchAllCubes` -> `TestASynchFailureIsReturned` and `TestASynchThatWritesNoRowFails` red.
+- mutation: AC 5, the Boundary SQL pattern set back to `SC_Data.` only -> the three new fixtures (embedded SQL, `%ExecDirect` text and Python on `SC_Core_Data_Internal.IssueAnalysis`) red in `TestDetectorFlagsEveryCallForm`; the `\b` removed from the pattern -> the new not-a-schema fixture red in `TestDetectorIgnoresWhatIsNotACall`.
+- mutation: AC 5, the grant extended to `SELECT, INSERT` (granted on the stack) -> `TestTheKpiRoleHoldsOnlyTheListingRead` red (`listingWrite` 1).
+- mutation: `SERVICEROLES` without `OcuRushKpiRead` -> `TestInstallLeftTheServiceUser` red (the role-list assertion).
+- mutation: the `summary` fallback removed from `ErrorText` -> `TestErrorTextReadsTheSummary` red ("and no message").
+- mutation: `Rest` not setting `httpStatus` -> `TestRestHappyPath` red (200 expected).
+- mutation: the kinds resolved after the sends instead of before (`EnsureKpis`) -> `TestTheSecondKindNeedsItsOwnDefinition` red (a call log row was sent).
+- mutation: `Snapshot.Fingerprint` without `analyses` -> `Test.Reset` red (every test stops at its setup: the fingerprint is not the starting one); `Issues.AnalysisCount` renamed -> `ProductMemberMap:TestEveryMovedMemberLivesInItsConcernClass` red.
+- mutation: AC 6, an `OnBeforeAllTests` error in `Test.Issues` -> `gate.sh unit` FAIL ("176 passed, 0 failed, 181 declared"; "only 176 of 181 declared Test* methods ran").
+- mutation: AC 1, a drifted definition never put back (`EnsureKpiDefinition` taking the `unchanged` branch always) -> `TestActivationDefinesTheKpiOfEachSceneKind` red (`the label is back`).
+- mutation: AC 3, `Issues.GAMEPREFIX` set to `OCX-` -> `TestTheIssuePrefixIsTheSnapshotPrefix` red (and `TestResetDeletesTheGameIssuesAndAnalyses` red: `analyses` 1). Both mutations ran on `ocr-2-4-dev` from scratchpad copies; the repo file's `shasum` equals its pre-mutation value.
+
 **Shared surfaces:**
 - `ServiceUser.SERVICEROLES` and the `Service user:` line (`Test.ServiceUser`, `install-test.sh`);
 - the fingerprint's keys (`Test.Reset`, and every test that compares with `Starting()`);
@@ -335,7 +410,25 @@ The implement stage searches the test trees and `ci/` for each of these and upda
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned the first child of a proposed four-way split of Story 2.4 (Design Notes, "Split", with exact `epics.md` blocks for 2.4, 2.4b, 2.4c and 2.4d). The split, two privileges changes (DW-41's `OcuRushKpiRead`, and DW-39's measured options for 2.4d), the AD-1 (g) reading, the KPI's public text and one moved test are marked for the lead's ruling. DW-41 was diagnosed on the throwaway `ocr-2-4-measure` as a missing SQL `SELECT` on the event cube's listing table, fixable within REST, so letter (j) is not used. The stack was removed, and the dev slot was not used.
+**Implemented (first child of the 2.4 split):**
+- The product raises an event's issue: `ActivateSeason` makes the issue-raising KPI definition of each scene kind (`Installer.EnsureKpis`, `Issues.EnsureKpiDefinition`, list in `Install.KpiDefinitions`), and `Issues.RaiseKpiIssues` sends the documented `kpiissues` call.
+- DW-41 fixed within REST: role `OcuRushKpiRead` (no resources) for `ocurushsvc`, with SQL `SELECT` on the event cube's listing table only (`Security.EnsureKpiListingAccess`). Letter (j) is not used; `OcuRushPlayer` is unchanged.
+- Reset deletes the game's issues (REST) and analyses and options (letter (g), `Issues.DeleteGameAnalyses`) after the event cube rebuild; the fingerprint counts `analyses`.
+- DW-55: `Cubes.SynchAllCubes` checks every `synch` row through the shared `CheckEventRows`.
+- `Gateway.Rest` returns `httpStatus`; `ErrorText` reads the reply's `summary`.
+
+**Files changed:**
+- Product: `Product/Issues.cls` (new), `Product/Gateway.cls`, `Product/Cubes.cls`, `Product/Security.cls`, `Product/ServiceUser.cls`.
+- Install: `Install/KpiDefinitions.cls` (new), `Install/Installer.cls`.
+- Engine: `Engine/Reset.cls`, `Engine/Snapshot.cls`.
+- Tests: `Test/GameCase.cls` and `Test/Issues.cls` (new); `Test/Reset.cls`, `Test/Gateway.cls`, `Test/GatewayDouble.cls`, `Test/CubeBuild.cls`, `Test/CubeTaskDouble.cls`, `Test/Boundary.cls`, `Test/Clock.cls`, `Test/ServiceUser.cls`, `Test/ProductMemberMap.cls`.
+- `ci/install-test.sh` (checks `kpi=1|OcuRushEventCube`), `docs/handoff/platform-facts.md` (the DW-41 diagnosis and the two possible product defects with minimal reproductions; nothing filed), this spec (all under `src/OcuRush/` as `src/OcuRush/<path>`).
+
+**Review:** 42 findings from four layers (high 0, medium 1, low 22, false 18, maybe-false 1). Patches applied (4, all low): one game-prefix value pinned by `TestTheIssuePrefixIsTheSnapshotPrefix`; `DeleteGameAnalyses` reads the analyses before the issues; `Test.Issues` puts the KPI definition back after each test; a `ProductMemberMap` comment corrected. Deferred (2, in the frontmatter): the `ClearIssues` stop-on-error has no test (needs a failure seam), and the 1 s reset bound is shown with one issue (unverified, settled in 2.6/2.7). Every rejected finding and its reason is in the Review Triage Log. Follow-up review recommended: false (no high or medium finding was patched).
+
+**Verification:** `gate.sh shell` PASS (33 passed); `gate.sh unit` PASS (182 passed, 0 failed, 182 declared); `gate.sh install` PASS; `Test:OcuRush.Test.Issues` passed on `ocr-2-4-dev` after the patches. Mutations are recorded in `## Verification`. All `ocr-2-4-*` stacks are removed; the dev slot was not used.
+
+**Residual risks:** `Installer.EnsureKpis` takes a loosely typed season (Spec Change Log). A stack built before this change keeps a starting snapshot without `analyses` (no migration, as decided). Options in `DeleteGameAnalyses` are first exercised in 2.5.

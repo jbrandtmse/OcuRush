@@ -3,9 +3,11 @@
 /// scan reads every OcuRush class's own methods (generated classes included, except the fact, listing and star
 /// classes of a cube of ours), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
 /// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), a class
-/// query of one run by name, SQL on SC_Data in embedded SQL or in the text of a %ExecDirect, %ExecDirectNoPriv,
-/// Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an extended
-/// one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on SC_Data.
+/// query of one run by name, SQL on a table of any schema named <b>SC_</b> and a word (SC_Data, but also
+/// SC_Core_Data_Internal, whose tables hold the issue analyses) in embedded SQL or in the text of a %ExecDirect,
+/// %ExecDirectNoPriv, Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an
+/// extended one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on such a
+/// table.
 /// A method with no language of its own takes its class's. A flagged method in OcuRush.Product needs a letter; a
 /// flagged method anywhere else, test classes included, is a finding. A Product method marked
 /// <b>test support</b> carries only (h) or (i), and no class outside OcuRush.Test calls one. Only the gateway's
@@ -59,6 +61,9 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "$SYSTEM.SQL.Execute on SC_Data", "source": "Set rs = $SYSTEM.SQL.Execute(\"SELECT ID FROM SC_Data.X\")"},
         {"name": "an extended reference to an Ens global", "source": "Set x = $Get(^|\"SC\"|Ens.Configuration(\"csp\"))"},
         {"name": "python SQL on SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM SC_Data.X\")"},
+        {"name": "embedded SQL on an SC_ schema outside SC_Data", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Core_Data_Internal.IssueAnalysis)"},
+        {"name": "%ExecDirect on an SC_ schema outside SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis\")"},
+        {"name": "python SQL on an SC_ schema outside SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis\")"},
         {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"}
       ],
       "notCalls": [
@@ -76,7 +81,9 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "python without a product class", "language": "python", "source": "return iris.cls(\"OcuRush.Foo\").Bar()"},
         {"name": "a user global", "source": "Set ^OcuRush.Config(\"a\") = 1"},
         {"name": "a class query of the system run by name", "source": "Set rs = ##class(%ResultSet).%New(\"%File:FileSet\")"},
-        {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"}
+        {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"},
+        {"name": "a statement text that holds SC_ but names no schema of it", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Store.CallLog WHERE Path = 'SC_x'\")"},
+        {"name": "a table whose schema only ends in SC_ and a word", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_SC_Data.X\")"}
       ],
       "rules": [
         {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
@@ -201,7 +208,7 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
         }
         Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\biris\.sql\.\w+\(", source)
         While tMatcher.Locate() {
-            If $Match(..Balanced(source, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL on SC_Data from Python")
+            If $Match(..Balanced(source, tMatcher.End), "(?is).*\bSC_[A-Za-z]\w*\..*") Do tFlags.%Push("SQL on an SC_ schema from Python")
         }
         Return tFlags
     }
@@ -218,11 +225,11 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)&sql\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("embedded SQL on SC_Data")
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_[A-Za-z]\w*\..*") Do tFlags.%Push("embedded SQL on an SC_ schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%ExecDirect(?:NoPriv)?|%?Prepare|\$SYSTEM\.SQL\.Execute)\s*\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL text on SC_Data")
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_[A-Za-z]\w*\..*") Do tFlags.%Push("SQL text on an SC_ schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%(?:Library\.)?ResultSet\)\.%New|%PrepareClassQuery)\s*\(", tCode)
     While tMatcher.Locate() {

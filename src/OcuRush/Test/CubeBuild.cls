@@ -134,6 +134,39 @@ Method TestATaskThatBuildsNothingFails()
     Do $$$AssertEquals(tOut, "", "nothing reached the current device: " _ tOut)
 }
 
+/// A synchronization task whose <b>synch</b> rows hold a failure that is not the lock error, written next to one that lost its
+/// lock, is returned at once, with the product's text once, through the retry and through the gateway's own
+/// synchronization call; the task's output does not reach the current device.
+Method TestASynchFailureIsReturned()
+{
+    Set tMessage = ##class(OcuRush.Test.CubeTaskDouble).#MESSAGE
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("mixed", "synch")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).%New().SynchAllCubes()
+    Do $$$AssertStatusNotOK(tSC, "the failed synch is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertEquals($Length(tText, tMessage), 2, "the product's text is kept once: " _ tText)
+    Do $$$AssertTrue(tText '[ "ERROR #", "no error prefix is repeated: " _ tText)
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "SynchAllCubes", 5, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "the failure is returned")
+    Do $$$AssertEquals(tAttempts, 1, "a failure that is not the lock error is not retried")
+    Set tSC = ..CallText("OcuRush.Test.GatewayDouble", "SynchProductCubes", .tOut)
+    Do $$$AssertStatusNotOK(tSC, "the gateway's synchronization call returns the failure")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ tMessage, "with the product's text: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(tOut, "", "nothing reached the current device: " _ tOut)
+}
+
+/// A synchronization task that writes no <b>synch</b> row is an error that says so, and is not retried: its OK status is
+/// not trusted.
+Method TestASynchThatWritesNoRowFails()
+{
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("none", "synch")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "SynchAllCubes", 5, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "a synchronization that wrote no row is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "wrote no synch row", "the message says no synch row was written: " _ tText)
+    Do $$$AssertEquals(tAttempts, 1, "it is not retried")
+}
+
 /// A task that returns its own error is answered with that error at once, even when the build rows
 /// it wrote are OK.
 Method TestATaskErrorIsReturnedAtOnce()

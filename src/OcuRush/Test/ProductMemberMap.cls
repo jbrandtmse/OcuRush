@@ -1,4 +1,5 @@
-/// Pins the member map of Story 2.0's split of the product gateway: every member the split moved lives in the
+/// Pins the member map of Story 2.0's split of the product gateway, with the members Story 2.4 put in the map (the
+/// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -20,14 +21,16 @@ ClassMethod Map() As %List
     Return $ListBuild(
         "Dataset|M|KitTableCounts,LoadKit",
         "Dataset|P|LOADER",
-        "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock",
-        "Cubes|P|CUBETASK,LOCKERROR",
+        "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
+        "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
+        "Issues|M|AnalysisCount,DeleteGameAnalyses,EnsureKpiDefinition,RaiseKpiIssues",
+        "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
         "Production|M|DriftQueueAnalysisInterval,EnsureProductionItems,FindItem,HostJobs,ProductionItems,ProductionStartedAt,RestartProduction,SetItemSetting,WorkflowRoleExists",
         "Production|P|PRODUCTION",
-        "Security|M|AccountFingerprint,DeleteTestApplication,DriftPlayerRole,DriftProductBI,DriftWebApplication,EnableProductBI,EnsureApplicationInSys,EnsurePlayerRole,EnsureRoleInSys,EnsureWebApplication,ModifyInSys,PlayerRoleDiffers,RoleDiffers,RoleResources,WebApplication",
-        "Security|P|APPNAMESPACE,BIAPP,PLAYERRESOURCES,PLAYERROLE",
+        "Security|M|AccountFingerprint,DeleteTestApplication,DriftPlayerRole,DriftProductBI,DriftWebApplication,EnableProductBI,EnsureApplicationInSys,EnsureKpiListingAccess,EnsurePlayerRole,EnsureRoleInSys,EnsureWebApplication,KpiRoleState,ModifyInSys,PlayerRoleDiffers,RoleDiffers,RoleResources,WebApplication",
+        "Security|P|APPNAMESPACE,BIAPP,KPIROLE,PLAYERRESOURCES,PLAYERROLE",
         "ServiceUser|M|CredentialAccessState,CredentialRoutine,DriftCredentialAccess,DriftServiceUser,EnsureCredentialAccess,EnsureServiceUser,EnsureUserInSys,ServiceUserState",
         "ServiceUser|P|SERVICEROLES,SERVICEUSER")
 }
@@ -46,7 +49,8 @@ ClassMethod OwnNames(class As %String, kind As %String) As %String
 
 /// Every mapped member is defined by its mapped class. The two totals check this test's own map, not the
 /// classes: it lists the 45 methods and 12 parameters the split moved (with the gateway's 13 and 9, the 58 and
-/// 21 of the spec), so a name dropped from the map fails here instead of leaving its member unchecked.
+/// 21 of that spec) and the 8 methods and 4 parameters Story 2.4 put in the map, so a name dropped from the map fails here
+/// instead of leaving its member unchecked.
 Method TestEveryMovedMemberLivesInItsConcernClass()
 {
     Set tMap = ..Map()
@@ -67,8 +71,8 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 45, "this test's map lists the 45 methods the split moved (a check of the map itself)")
-    Do $$$AssertEquals(tParams, 12, "this test's map lists the 12 parameters the split moved (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 53, "this test's map lists the 53 methods of the split and of Story 2.4 (a check of the map itself)")
+    Do $$$AssertEquals(tParams, 16, "this test's map lists the 16 parameters of the split and of Story 2.4 (a check of the map itself)")
 }
 
 /// The declared superclass of a class, "" when the class does not exist.
@@ -82,7 +86,7 @@ ClassMethod SuperOf(class As %String) As %String
 /// The concern classes extend the gateway, and the service user class extends the security class.
 Method TestTheConcernClassesExtendTheClassesTheCodeMapNames()
 {
-    For tClass = "Dataset", "Cubes", "DataModel", "Production", "Security" {
+    For tClass = "Dataset", "Cubes", "DataModel", "Issues", "Production", "Security" {
         Do $$$AssertEquals(..SuperOf("OcuRush.Product." _ tClass), "OcuRush.Product.Gateway", tClass _ " extends OcuRush.Product.Gateway")
     }
     Do $$$AssertEquals(..SuperOf("OcuRush.Product.ServiceUser"), "OcuRush.Product.Security", "ServiceUser extends OcuRush.Product.Security")
