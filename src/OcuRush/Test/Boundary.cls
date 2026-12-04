@@ -663,18 +663,18 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
 /// global.
 Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 
-/// The scene process, the classes it calls to read, compose and write a scene, the state's reader and the hosts of a choice take no lock of
-/// the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
+/// The scene process, the classes it calls to read, compose and write a scene, the state's reader and the hosts of a choice with the claim
+/// they call take no lock of the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
 /// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
-/// <class>OcuRush.Production.EntryService</class> or <class>OcuRush.Production.DecisionAdapter</class> names the world lock, the turn lock or
-/// the lock's global. The detector is shown on code that takes a lock and code that does not.
+/// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class> or <class>OcuRush.Store.Decision</class>
+/// names the world lock, the turn lock or the lock's global. The detector is shown on code that takes a lock and code that does not.
 Method TestTheSceneProcessTakesNoLock()
 {
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Do ##class(OcuRush.Engine.WorldLock).Take()").Locate(), "the world lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter"), ..#LOCKS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision"), ..#LOCKS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
     Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method takes or names a lock")

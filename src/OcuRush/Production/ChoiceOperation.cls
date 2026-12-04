@@ -7,14 +7,21 @@ Class OcuRush.Production.ChoiceOperation Extends Ens.BusinessOperation
 
 Parameter INVOCATION = "Queue";
 
-/// In order: ends with OK, sending nothing, while a reset is in progress or when <b>pRequest.Run</b> is not the current run; otherwise
-/// completes the workflow of the issue <b>pRequest.IssueId</b> with the option <b>pRequest.Letter</b>, the call logged with the request's
-/// run, day and scene. Returns the status of the completion.
+/// 1 when the operation refuses a request of the run <var>run</var> (AD-5): while a reset is in progress, or when <var>run</var> is not
+/// the current run; else 0. Reads the game row and the run number, with no lock.
+ClassMethod Refuses(run As %Integer) As %Boolean
+{
+    Return ##class(OcuRush.Engine.Reset).InProgress() || (run '= ##class(OcuRush.Engine.Reset).Run())
+}
+
+/// In order: ends with OK, sending nothing, when <method>Refuses</method> refuses the run <b>pRequest.Run</b>; otherwise completes the
+/// workflow of the issue <b>pRequest.IssueId</b> with the option <b>pRequest.Letter</b>, the call logged with the request's run, day and
+/// scene. Returns the status of the completion.
 Method Complete(pRequest As OcuRush.Production.ChoiceRequest, Output pResponse As Ens.Response) As %Status
 {
     Set tSC = $$$OK
     Try {
-        If ##class(OcuRush.Engine.Reset).InProgress() || (pRequest.Run '= ##class(OcuRush.Engine.Reset).Run()) Return $$$OK
+        If ..Refuses(pRequest.Run) Return $$$OK
         Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(pRequest.IssueId, pRequest.Letter, {"run": (pRequest.Run), "day": (pRequest.Day), "eventUid": (pRequest.SceneId)})
     } Catch ex {
         Set tSC = ex.AsStatus()

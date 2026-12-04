@@ -505,3 +505,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 2.6 implement; assertion messages now carry the answer body and Unclean text
 - 2026-12-04T20:22:06Z status=open owner=2-6-a-choice-is-accepted-at-once by=harvest note=QA: make the test wait for the claim (Sent=1) before resetting, run it several times on fresh stacks
+- 2026-12-04T21:54:53Z status=resolved-by:2-6-a-choice-is-accepted-at-once by=adjudication note=test_waits_for_claim_and_completion_start;3_fresh_first_runs_pass;new_game_~4.9s_overlaps_completion

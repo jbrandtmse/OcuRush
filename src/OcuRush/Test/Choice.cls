@@ -23,14 +23,6 @@ ClassMethod Text(body) As %String
     Return $Select($IsObject(body): body.%ToJSON(), 1: body)
 }
 
-/// The number of rows the SQL <var>sql</var> counts (a <b>SELECT COUNT(*)</b>), with the arguments <var>arg1</var> and <var>arg2</var> when given.
-ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As %Integer
-{
-    Set tRS = $Select(arg2 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1, arg2), arg1 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1), 1: ##class(%SQL.Statement).%ExecDirect(, sql))
-    Do tRS.%Next()
-    Return +tRS.%GetData(1)
-}
-
 /// The requests sent so far, as rows of <b>OcuRush_Production.ChoiceRequest</b>.
 ClassMethod Requests() As %Integer
 {
@@ -96,20 +88,6 @@ ClassMethod FirstTask() As %String
     Return tTasks.%Get(0).status _ "/" _ tTasks.%Get(0).action
 }
 
-/// Inserts an unsent decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option <b>test</b> with the
-/// letter <var>letter</var> and the issue uid <var>issueId</var>. Returns the SQLCODE.
-ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A") As %Integer
-{
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, 'test', ?, ?, 'pending', 'awaiting', 0, 0)", sceneId, run, letter, issueId)
-    Return tRS.%SQLCODE
-}
-
-/// Deletes the decisions whose scene id starts <var>prefix</var> by SQL.
-ClassMethod DeleteDecisions(prefix As %String)
-{
-    Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Decision WHERE SceneId %STARTSWITH ?", prefix)
-}
-
 /// The option ids of the first scene of the state <var>state</var>, as a $List.
 ClassMethod OptionIds(state As %DynamicObject) As %List
 {
@@ -134,43 +112,47 @@ Method AssertDecisionFits(decision)
     Do $$$AssertEquals(tFaults, 0, "the decision fits the shape file's decision: " _ tList.%ToJSON())
 }
 
-/// A ready scene's first option chosen through the route: the answer is 202 within 500 ms with <b>{run, scene, decision}</b>, the decision
-/// pending and awaiting with the option and its letter and fitting the shape file; one decision (run-stamped) and
-/// one issue cache row (the product's status <b>workflow</b> and the raising KPI) are in the store; within 0.5 second the decision is marked
-/// sent and one request went to <b>OcuRush Choice</b>; within 1 second the product's task is completed with the option's letter and the scene
-/// process has ended; and within 7 seconds the scene's own calls in the state hold the completion with 200.
+/// A ready scene's second option chosen through the route: the answer is 202 within 500 ms with <b>{run, scene, decision}</b>, the decision
+/// pending and awaiting with the option and its letter <b>B</b> and fitting the shape file; within 0.5 second of the 202 the decision is marked
+/// sent and one request went to <b>OcuRush Choice</b>, and within 1 second of it the product's task is completed with the letter <b>B</b> and the
+/// scene process has ended (one loop of rounds of 0.02 second from the 202 notes the round of each); one decision (run-stamped) and one issue
+/// cache row (the product's status <b>workflow</b> and the raising KPI) are in the store; and within 7 seconds the scene's own calls in the
+/// state hold the completion with 200.
 Method TestAChoiceIsAcceptedAtOnceAndTheProductCompletesTheWorkflow()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = ..ReadyScene(.tState)
-    Set tOption = $List(..OptionIds(tState), 1), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Set tOption = $List(..OptionIds(tState), 2), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Set tRequests = ..Requests()
     Set tStatus = ..Choose(tUid, tOption, .tBody, .tMs)
+    Set tSent = 0, tRequested = 0, tDone = 0
+    For i = 1:1:50 {
+        If 'tSent, ..SentFlag(tUid) Set tSent = i
+        If 'tRequested, ..Requests() > tRequests Set tRequested = i
+        If 'tDone, (..FirstTask() = "Completed/B") && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Set tDone = i
+        If tSent && tRequested && tDone Quit
+        Hang 0.02
+    }
     Do $$$AssertEquals(tStatus, 202, "the choice is accepted: " _ ..Text(tBody))
     Do $$$AssertTrue(tMs < 500, "within 500 ms: " _ tMs)
+    Do $$$AssertTrue(tSent && (tSent <= 25), "within 0.5 second of the 202 the poll marked the decision sent (round " _ tSent _ " of 25)")
+    Do $$$AssertTrue(tRequested && (tRequested <= 25), "and a request went to OcuRush Choice (round " _ tRequested _ " of 25)")
+    Do $$$AssertEquals(..Requests(), tRequests + 1, "one request")
+    Do $$$AssertTrue(tDone, "within 1 second of the 202 the product's task is completed with the letter B and the scene process has ended: " _ ..FirstTask())
     If '$IsObject(tBody) Return
     Do $$$AssertEquals(tBody.run _ "|" _ tBody.scene, tRun _ "|" _ tUid, "the answer names the run and the scene")
-    Do $$$AssertEquals(tBody.decision.%ToJSON(), ..PendingDecision(tOption, "A"), "the decision is pending and awaiting, with the option and its letter")
+    Do $$$AssertEquals(tBody.decision.%ToJSON(), ..PendingDecision(tOption, "B"), "the decision is pending and awaiting, with the second option and its letter B")
     Do ..AssertDecisionFits(tBody.decision)
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 1, "one decision is stored")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, OptionId, Letter, IssueId, Status, ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid)
     Do tRS.%Next()
     Set tStored = tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3) _ "|" _ tRS.%GetData(4) _ "|" _ tRS.%GetData(5) _ "|" _ tRS.%GetData(6) _ "|" _ tRS.%GetData(7)
-    Do $$$AssertEquals(tStored, tRun _ "|1|" _ tOption _ "|A|" _ tIssue _ "|pending|awaiting", "it holds the run, the day, the option, the issue and both statuses")
+    Do $$$AssertEquals(tStored, tRun _ "|1|" _ tOption _ "|B|" _ tIssue _ "|pending|awaiting", "it holds the run, the day, the option, the letter B, the issue and both statuses")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache"), 1, "one issue cache row is stored")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Status, Kpi FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue)
     Do tRS.%Next()
     Set tCached = tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3)
     Do $$$AssertEquals(tCached, tRun _ "|workflow|OcuRushExpiry", "it is the scene's issue, with the run, the product's status and the raising KPI")
-    Do $$$AssertTrue(..WaitSent(tUid), "within 0.5 second the poll marked the decision sent")
-    Do $$$AssertEquals(..WaitRequests(tRequests + 1), tRequests + 1, "and one request went to OcuRush Choice")
-    Set tDone = 0
-    For i = 1:1:50 {
-        Set tDone = (..FirstTask() = "Completed/A") && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0)
-        If tDone Quit
-        Hang 0.02
-    }
-    Do $$$AssertTrue(tDone, "within 1 second the product's task is completed with the letter A and the scene process has ended: " _ ..FirstTask())
     Set tFound = 0
     For i = 1:1:35 {
         Do ..Read(.tAgain)
@@ -221,8 +203,10 @@ Method AssertCached(state As %DynamicObject, chosen As %DynamicObject, issue As 
 }
 
 /// While the product completes the workflow (5 seconds), <b>GET /state</b> 0.2 second and 6 seconds after the choice answers 200 within 1 second
-/// and fits the shape file; its decision is the 202's, and the scene's issue is the cached <b>workflow</b> in both reads though the product's own
-/// list says <b>workflow action triggered</b> at 6 seconds. After the choice the call log holds no row for that issue but the completion.
+/// and fits the shape file; its decision is the 202's, and the scene's issue is the cached <b>workflow</b> in both reads. Once the completion has
+/// answered, the call log since the choice holds no row for that issue but the completion, and the product's own list says <b>workflow action
+/// triggered</b>. With the decision's product status then set by SQL, the issue is read from the product for <b>confirmed</b> and <b>repaired</b>
+/// and is still the cached copy for <b>actionError</b>.
 Method TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting()
 {
     Set tUid = ..ReadyScene(.tState)
@@ -237,6 +221,7 @@ Method TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting()
     Do $$$AssertTrue(tLateMs < 1000, "within 1 second: " _ tLateMs)
     Do ..AssertCached(tEarly, tChosen, tIssue)
     Do ..AssertCached(tLate, tChosen, tIssue)
+    Do $$$AssertTrue(..WaitCompleted(tUid), "the product's completion has answered")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path FROM OcuRush_Store.CallLog WHERE ID > ? AND Path [ ? ORDER BY ID", tLast, tIssue)
     Set tRows = ""
     While tRS.%Next() {
@@ -245,10 +230,12 @@ Method TestTheStateShowsThePendingDecisionAndTheCachedIssueWithoutWaiting()
     Do $$$AssertEquals(tRows, "POST " _ ..#COMPLETION _ tIssue, "the only call about the issue since the choice is the completion: " _ tRows)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, , {"uid": (tIssue)}), "the product is asked for the issue")
     Do $$$AssertEquals(tFound.%Get(0).status, "workflow action triggered", "and its own list says workflow action triggered by then")
-    Do ..WaitCompleted(tUid)
-    Do ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = 'confirmed' WHERE SceneId = ?", tUid)
-    Do ..Read(.tConfirmed)
-    Do $$$AssertEquals(tConfirmed.scenes.%Get(0).real.issue.status, "workflow action triggered", "once the product's status is confirmed the issue is read from the product, not the cache")
+    For tProduct = "confirmed", "repaired", "actionError" {
+        Do ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = ? WHERE SceneId = ?", tProduct, tUid)
+        Do ..Read(.tAfter)
+        Set tWanted = $Select(tProduct = "actionError": "workflow", 1: "workflow action triggered")
+        Do $$$AssertEquals(tAfter.scenes.%Get(0).real.issue.status, tWanted, "with the product's status " _ tProduct _ " the issue is " _ $Select(tProduct = "actionError": "still the cached copy", 1: "read from the product, not the cache"))
+    }
 }
 
 /// A choice that cannot be taken writes nothing and sends nothing: a body that is missing, is not JSON, is not an object or has no string
@@ -367,12 +354,18 @@ Method TestARequestOfAnEarlierRunSendsNothing()
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 0, "the row is deleted")
 }
 
-/// With the game marked <b>resetting</b> and an unsent decision of the current run in the store, nothing is claimed or sent (it is still unsent
-/// a second later); a new game then leaves no decision row, sends nothing and leaves a clean start.
+/// The poll runs: a decision of the run before the current one, inserted while no reset is in progress, is marked sent (and refused by its run).
+/// Then, with the game marked <b>resetting</b> and an unsent decision of the current run in the store, nothing is claimed or sent (it is still
+/// unsent a second later); a new game then leaves no decision row, sends nothing and leaves a clean start.
 Method TestAResetClearsADecisionNotYetSent()
 {
-    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tId = "OCR-" _ tRun _ "-D1-test-1"
-    Set tRequests = ..Requests()
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tId = "OCR-" _ tRun _ "-D1-test-1", tProbe = "OCR-" _ (tRun - 1) _ "-D1-test-0"
+    Set tBefore = ..Requests()
+    Do $$$AssertEquals(..InsertDecision(tProbe, tRun - 1, "OCR-test-issue-0"), 0, "a decision of the earlier run is inserted while no reset is in progress")
+    Do $$$AssertTrue(..WaitSent(tProbe), "the poll is running: it marks that decision sent")
+    Set tRequests = ..WaitRequests(tBefore + 1)
+    Do $$$AssertEquals(tRequests, tBefore + 1, "and sends it to OcuRush Choice, which refuses it by its run")
+    Do ..DeleteDecisions(tProbe)
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'resetting'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is marked resetting")
     Do $$$AssertEquals(..InsertDecision(tId, tRun, "OCR-test-issue-1"), 0, "an unsent decision of the current run is inserted")
@@ -386,21 +379,36 @@ Method TestAResetClearsADecisionNotYetSent()
     Do $$$AssertEquals(..Unclean(), "", "and the start is clean")
 }
 
-/// A new game 100 ms after a choice waits for the product to finish completing it; 15 seconds later the start is clean: the starting
-/// fingerprint, with no issue, analysis, task or waiting process, and no row in the store.
+/// A new game started about 100 ms after a choice, as soon as the product's completion of it is under way, waits for the product to finish
+/// completing it; 15 seconds later the start is clean: the starting fingerprint, with no issue, analysis, task or waiting process, and no row in
+/// the store. Before the new game the test waits for the claim (the decision marked sent and the request at <b>OcuRush Choice</b>) and for the
+/// product's task to be completed with the option's letter, which the product does as soon as the completion call reaches it, so that
+/// <b>OcuRush Choice</b> has passed its reset check; it checks that the product's 5 second completion has not been logged yet, so that the new
+/// game really overlaps it, and that the new game waited for it (at least 3 seconds, which is the sentence of <b>docs/api.md</b> on
+/// <b>POST /game</b>). A reset sent before the claim would run beside the poll instead of beside the completion.
 Method TestAResetAHundredMillisecondsAfterAChoiceLeavesTheStartingFingerprint()
 {
     Set tUid = ..ReadyScene(.tState)
-    Set tOption = $List(..OptionIds(tState), 1)
+    Set tOption = $List(..OptionIds(tState), 1), tRequests = ..Requests()
     Do $$$AssertEquals(..Choose(tUid, tOption, .tBody), 202, "the choice is accepted")
-    Hang 0.1
+    Do $$$AssertTrue(..WaitSent(tUid), "the poll claimed the decision before the reset")
+    Do $$$AssertEquals(..WaitRequests(tRequests + 1), tRequests + 1, "and the request reached OcuRush Choice")
+    Set tUnderWay = 0
+    For i = 1:1:50 {
+        Set tUnderWay = (..FirstTask() = "Completed/A")
+        If tUnderWay Quit
+        Hang 0.02
+    }
+    Do $$$AssertTrue(tUnderWay, "OcuRush Choice took the request and the product's completion is under way (the task is completed with A): " _ ..FirstTask())
+    Do $$$AssertEquals(..Completions(tUid), 0, "the product's completion has not answered yet when the new game starts")
     Set tStatus = ..Post("/game", .tNew, .tMs)
-    Do $$$AssertEquals(tStatus, 200, "a new game 100 ms later is answered 200: " _ ..Text(tNew) _ " after " _ tMs _ " ms")
+    Do $$$AssertEquals(tStatus, 200, "a new game while the completion is under way is answered 200: " _ ..Text(tNew) _ " after " _ tMs _ " ms")
+    Do $$$AssertTrue(tMs >= 3000, "and it waited for the product's completion: " _ tMs _ " ms")
     For i = 1:1:15 {
         Hang 1
     }
     Set tUnclean = ..Unclean()
-    Do $$$AssertEquals(tUnclean, "", "15 seconds later the start is clean: " _ tUnclean)
+    Do $$$AssertEquals(tUnclean, "", "15 seconds later the start is clean: " _ tUnclean _ " (decisions " _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision") _ ", waiting processes " _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ ", first task '" _ ..FirstTask() _ "', game " _ ..State() _ ")")
 }
 
 /// A scene whose issue the product no longer holds is not open for a choice: 409 <b>not-ready</b> with its words, and no decision, issue cache
@@ -423,12 +431,15 @@ Method TestAChoiceRightAfterTheAdvanceFinishesTheDayItself()
 {
     Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
     Do ..AdvanceDay(.tAdvance)
-    Set tStatus = 0
+    Set tStatus = 0, tOthers = ""
     For i = 1:1:40 {
         Set tStatus = ..Choose(tUid, "whole-lot-markdown", .tBody)
         If tStatus '= 409 Quit
+        Set tCode = $Select($IsObject(tBody) && $IsObject(tBody.%Get("error")): tBody.error.code, 1: "?")
+        If tCode '= "not-ready" Set tOthers = tOthers _ " " _ tCode
         Hang 0.25
     }
+    Do $$$AssertEquals(tOthers, "", "every refusal before it was not-ready (others:" _ tOthers _ ")")
     Do $$$AssertEquals(tStatus, 202, "the choice is accepted with no state read before it: " _ ..Text(tBody))
     If '$IsObject(tBody) Return
     Do $$$AssertEquals(tBody.decision.%ToJSON(), ..PendingDecision("whole-lot-markdown", "A"), "with the pending decision")

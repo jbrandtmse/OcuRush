@@ -259,11 +259,7 @@ Method TestRestartKeepsConfig()
         Hang 1
     }
     Do $$$AssertTrue(##class(OcuRush.Product.Production).WorkflowRoleExists(tName), "the workflow role " _ tName _ " exists")
-    For i = 1:1:30 {
-        If ##class(OcuRush.Product.Production).HostJobs("OcuRush Entry") '= "" Quit
-        Hang 1
-    }
-    Do $$$AssertEquals($Length(##class(OcuRush.Product.Production).HostJobs("OcuRush Entry"), ","), 1, "the entry item runs one job again, the one that polls")
+    Do $$$AssertEquals(..AliveJobs("OcuRush Entry", 1), 1, "the entry item runs one job again, the one that polls")
 }
 
 /// 1 when the workflow role <var>name</var> exists, else 0, read through the gateway's test-support method.

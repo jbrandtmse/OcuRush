@@ -224,4 +224,27 @@ ClassMethod RunlessRows() As %Integer
     Return +tRS.%GetData(1)
 }
 
+/// The number of rows the SQL <var>sql</var> counts (a <b>SELECT COUNT(*)</b>), with the arguments <var>arg1</var> and <var>arg2</var> when given.
+ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As %Integer
+{
+    Set tRS = $Select(arg2 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1, arg2), arg1 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1), 1: ##class(%SQL.Statement).%ExecDirect(, sql))
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
+}
+
+/// Inserts an unsent decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option <b>test</b> with the
+/// letter <var>letter</var> and the issue uid <var>issueId</var>. Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
+ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, 'test', ?, ?, 'pending', 'awaiting', 0, 0)", sceneId, run, letter, issueId)
+    Set id = $Select(tRS.%SQLCODE = 0: tRS.%ROWID, 1: "")
+    Return tRS.%SQLCODE
+}
+
+/// Deletes the decisions whose scene id starts <var>prefix</var> by SQL.
+ClassMethod DeleteDecisions(prefix As %String)
+{
+    Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Decision WHERE SceneId %STARTSWITH ?", prefix)
+}
+
 }
