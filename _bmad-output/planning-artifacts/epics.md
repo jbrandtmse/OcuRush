@@ -400,6 +400,7 @@ So that no earlier game leaks into mine.
 
 **And** a unit test fails if any OcuRush class reads the real clock outside the allowed uses (AD-19), and another checks every gateway world-write declaration against the reset registry (AD-1 (e))
 - `ActivateSeason` takes the starting snapshot of the reset registry's columns (moved from 2.2; unattended ruling U-17)
+- DW-51: an activation stopped between loading its rows and keeping its record does not resume through Installer.Run (the kit step reads partial first); keep the record before the cube rebuild so a repeat Run resumes, and test it through Run (ledger; routed by lead 2026-12-04)
 
 ### Story 2.4: An advance raises the day's issue
 

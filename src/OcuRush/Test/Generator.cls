@@ -13,7 +13,7 @@ Parameter GENERATOR = "OcuRush.Season.Generator";
 
 XData Clock [ MimeType = application/json ]
 {
-    ["datetime", "time.", "random", "$horolog", "$zhorolog", "$ztimestamp", "now(", "getdate("]
+    ["datetime", "time.", "import time", "from time", "random", "secrets", "uuid", "$h", "$zh", "$zts", "nowutc", "timestamp(", "now(", "getdate("]
 }
 
 Method %OnNew(initvalue As %String = "") As %Status
@@ -163,6 +163,80 @@ Method TestAChangedDesignFieldChangesTheFiles()
             Do $$$AssertEquals(..Hash(tQuantity, "dataset", tName), tBaseHash, tName _ ": the quantity leaves it as it was")
             Do $$$AssertEquals(..Hash(tPrefix, "dataset", tName), tBaseHash, tName _ ": the prefix leaves it as it was")
         }
+    }
+}
+
+/// Two forecasts give two designed rows, numbered from 1 in the design's order, in the dataset's demand plan and in
+/// the additions file.
+Method TestNumbersForecastsInDesignOrder()
+{
+    Set tDesign = ..Design()
+    Do tDesign.forecasts.%Push({"product": "PROD002", "location": "LOC-WARE-001", "start": "2027-02-08", "days": 14, "quantity": 25})
+    Set tSC = ..Generate(tDesign, .tOut, .tSummary)
+    Do $$$AssertStatusOK(tSC, "two forecasts are generated")
+    If $$$ISERR(tSC) Return
+    Set tKit = ..Bytes(##class(OcuRush.Install.Kit).LoadDir() _ "demandPlan.csv")
+    Set tRows = ..FixtureRow() _ "FX-DP-002,PROD002,LOC-WARE-001,2027-02-08 09:00:00,14,25,Each" _ $Char(13, 10)
+    Do $$$AssertEquals($Extract(..Bytes(tOut _ "dataset/demandPlan.csv"), $Length(tKit) + 1, *), tRows, "the demand plan ends with the two designed rows, in the design's order")
+    Do $$$AssertEquals(..Bytes(tOut _ "additions/demandPlan.csv"), $Piece(tKit, $Char(10), 1) _ $Char(10) _ tRows, "the additions file holds the header and the two rows")
+    Do $$$AssertEquals(tSummary.files.%Get(tSummary.files.%Size() - 1).generatedRows, 2, "the summary counts two generated demand plan rows")
+}
+
+/// The dataset hash is the SHA-256 over each file's name, a line feed, the file's SHA-256 and a line feed, in the
+/// manifest's order.
+Method TestDatasetHashCoversEachFileNameAndHashInOrder()
+{
+    Set tSC = ..Generate(..Design(), .tOut, .tSummary)
+    Do $$$AssertStatusOK(tSC, "the fixture's design is generated")
+    If $$$ISERR(tSC) Return
+    Set tText = ""
+    Set tIter = tSummary.files.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tText = tText _ tEntry.file _ $Char(10) _ tEntry.sha256 _ $Char(10)
+    }
+    Set tWant = $ZConvert(##class(%xsd.hexBinary).LogicalToXSD($System.Encryption.SHAHash(256, tText)), "L")
+    Do $$$AssertEquals(tSummary.dataset, tWant, "the dataset hash is the SHA-256 of the names and file hashes")
+}
+
+/// Writes <var>bytes</var> to the file <var>path</var> as they are.
+Method WriteBytes(path As %String, bytes As %String)
+{
+    Set tStream = ##class(%Stream.FileBinary).%New()
+    Do $$$AssertStatusOK(tStream.LinkToFile(path), "linked " _ path)
+    Do tStream.Write(bytes)
+    Do $$$AssertStatusOK(tStream.%Save(), "wrote " _ path)
+}
+
+/// A kit file that lacks its final line break gets one before the designed rows, and a kit file with no designed
+/// rows gets one too; the kit's rows are kept, the additions file holds the header and the designed row, and the
+/// summary still counts the kit's rows.
+Method TestAddsALineBreakAKitFileLacks()
+{
+    Set tKitDir = ..NewDir(), tOut = ..NewDir()
+    Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
+    Set tIter = ..Names().%GetIterator()
+    While tIter.%GetNext(, .tName) {
+        If (tName '= "demandPlan.csv") && (tName '= "products.csv") {
+            Do $$$AssertTrue(##class(%File).CopyFile(tLoadDir _ tName, tKitDir _ tName), "copied " _ tName)
+        }
+    }
+    Set tPlan = ..Bytes(tLoadDir _ "demandPlan.csv"), tProducts = ..Bytes(tLoadDir _ "products.csv")
+    Set tCRLF = $Char(13, 10)
+    Do $$$AssertEquals($Extract(tPlan, *-1, *), tCRLF, "the kit's demand plan ends with a line break")
+    Do $$$AssertEquals($Extract(tProducts, *-1, *), tCRLF, "the kit's products file ends with a line break")
+    Set tPlan = $Extract(tPlan, 1, *-2), tProducts = $Extract(tProducts, 1, *-2)
+    Do ..WriteBytes(tKitDir _ "demandPlan.csv", tPlan)
+    Do ..WriteBytes(tKitDir _ "products.csv", tProducts)
+    Set tSC = ##class(OcuRush.Season.Generator).Generate(..Design().%ToJSON(), tKitDir, tOut, .tSummary)
+    Do $$$AssertStatusOK(tSC, "the files without a final line break are generated")
+    If $$$ISERR(tSC) Return
+    Do $$$AssertEquals(..Bytes(tOut _ "dataset/demandPlan.csv"), tPlan _ tCRLF _ ..FixtureRow(), "the designed row starts on its own line")
+    Do $$$AssertEquals(..Bytes(tOut _ "dataset/products.csv"), tProducts _ tCRLF, "a file with no designed rows gets the line break only")
+    Do $$$AssertEquals(..Bytes(tOut _ "additions/demandPlan.csv"), $Piece(tPlan, $Char(10), 1) _ $Char(10) _ ..FixtureRow(), "the additions file holds the header and the designed row")
+    Set tIter = tSummary.files.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If tEntry.file = "demandPlan.csv" Do $$$AssertEquals(tEntry.kitRows, 38, "the summary counts the 38 kit demand plan rows")
+        If tEntry.file = "products.csv" Do $$$AssertEquals(tEntry.kitRows, 24, "the summary counts the 24 kit product rows")
     }
 }
 

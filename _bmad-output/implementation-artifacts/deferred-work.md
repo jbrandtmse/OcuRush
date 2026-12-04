@@ -42,6 +42,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-4/AD-15; epics 1.2, 2.2
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=measure DataLoader on a second load (throwaway stack) and record the rule in the spine
+- 2026-12-04T01:49:03Z status=resolved-by:2-2-season-activation-and-the-generator-s-kit-passthrough by=adjudication note=measured_and_implemented;spine_Conventions_Season_load_and_kit_check;tests_in_SeasonActivation
 
 ### DW-8: Late trucks have two sources: AD-14/story 3.1 slip shipments of suppliers under a KPI threshold, AD-4/story 6.1 has the season design fix two to four late trucks a day; nothing says which wins
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -68,6 +69,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: spine Deferred vs AD-4; spike-findings
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=mark the Deferred item resolved by AD-4 (Rule 20) and note the spike sizing counts only post-snapshot additions
+- 2026-12-04T01:49:03Z status=resolved-by:2-2-season-activation-and-the-generator-s-kit-passthrough by=adjudication note=measured_and_implemented;spine_Conventions_Season_load_and_kit_check;tests_in_SeasonActivation
 
 ### DW-13: platform-facts says the kit CSV headers do not match the product's column names and need mapping, while the handoff and spine say the loader loads the kit format unchanged
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -171,6 +173,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Kit.Classify treats any count other than the manifest's as out of line; rows added after install (a season) would stop a repeat Run
 - 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=matrix row Partly loaded; 2.2 decides how a re-run treats a loaded season against Kit.State()
 - 2026-12-03T20:53:06Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=retro_A7:Kit.Classify_reads_partial_once_ActivateSeason_adds_kit-table_rows;2.2_must_keep_AD-15_repeat_install_working
+- 2026-12-04T01:49:03Z status=resolved-by:2-2-season-activation-and-the-generator-s-kit-passthrough by=adjudication note=measured_and_implemented;spine_Conventions_Season_load_and_kit_check;tests_in_SeasonActivation
 
 ### DW-30: The correction branches of EnsurePlayerRole, EnsureWebApplication and EnableProductBI (repairing drift on a second install) have no test
 - source: _bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: low | footprint: in-story
@@ -293,3 +296,10 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: expiry-short-dated is the expiry catch-all, so any lot can reach it; changing the string is public text beyond ruling U-16 (veto window); the other fixture strings claim only what each effect does
 - 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=a fixture-3day scene view (2.5) or play-through report (2.7) shows daysLeft 1
+
+### DW-51: An install re-run cannot resume an ActivateSeason that stopped after its rows loaded and before Keep: StepLoadKit reads the unrecorded season rows as kit rows (partial) and stops
+- source: spec-2-2-season-activation-and-the-generator-s-kit-passthrough.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: Measured on ocr-2-2-cr: with ^OcuRush.Season removed and FX-DP-001 loaded, Installer.StepLoadKit stops 'partly loaded'; only a direct ActivateSeason call resumes. Docker installs run Run in the image build (a failure leaves no instance); a manual Run or the IPM path (8.1) meets it.
+- 2026-12-04T01:33:53Z status=escalated owner=burndown by=cr note=fix moves Keep before the cube rebuild (ProductCubesBuilt=0 before the load) or adds a pending prefix node; 2.3/2.4 add steps here
+- 2026-12-04T01:34:05Z status=escalated owner=burndown by=cr note=residual of DW-29 (kit-rows-only rule covers recorded seasons and OCR- rows; not unrecorded season rows)
+- 2026-12-04T01:49:02Z status=routed owner=2-3-new-game-run-number-and-reset by=lead note=decide:keep_the_ruled_^OcuRush.Season_layout;fix_by_ordering_Keep_before_the_cube_rebuild_so_a_stopped_activation_leaves_a_record_and_Run_resumes;2.3_adds_steps_to_the_same_sequence

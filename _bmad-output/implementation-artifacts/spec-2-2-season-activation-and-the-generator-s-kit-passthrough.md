@@ -148,6 +148,42 @@ deferred: []
 - AC 5 (DW-7): Given a loaded kit row, when the product's loader loads it again, then it is rejected: its created and updated times and the table's count are unchanged (`TestTheLoaderLeavesALoadedRowAsItIs`).
 - AC 6: Given the tree, when the gate suites `shell`, `unit` and `install` run, then each prints `PASS`. The unit total equals the declared count, and `Boundary` and `ContentReaders` report no finding.
 
+### Review Findings
+
+Code review 2026-12-03 (full mode; layers: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor). Fields: severity; fix-risk; footprint; spec-status.
+
+- [x] [Review][Defer] An install re-run cannot resume an activation that stopped after its rows loaded and before `Keep` [src/OcuRush/Install/Installer.cls:446] — deferred: escalated DW-51 (med; fix-risk high: the fix moves `Keep` before the cube rebuild, against step order 7-8, or adds a pending-prefix node to the ruled `^OcuRush.Season` layout; in-story; spec-bound). Measured on `ocr-2-2-cr`: with no record, `StepLoadKit` reads `partial` and stops before `StepActivateSeason`. Only a direct `ActivateSeason` call resumes. The Docker install runs `Run` in the image build, so a failure there leaves no instance; a manual `Run` or the IPM path (8.1) meets it.
+- [x] [Review][Patch] Changing the active season's `idPrefix` skips the design-changed refusal, loads the new rows, then fails the count check and leaves the kit `partial` [src/OcuRush/Install/Installer.cls:329] (med; low; in-story; clear). Measured: `FY-DP-001` loaded, then `StepLoadKit` stopped. Fix: count the recorded prefix's rows whenever the id or the prefix differs; `TestRefusalsChangeNothing` gains the `FY` case.
+- [x] [Review][Patch] `TestRefusalsChangeNothing` leaves `<mgr>/ocurush/season/other-season/` behind and the fixture's work folder holding a changed design [src/OcuRush/Test/SeasonActivation.cls:428] (med, Rule 19; low; in-story; clear)
+- [x] [Review][Patch] `TestListRecordsRefusesAFullPageAndABadName` marks the call log again, so its two GET rows stay behind [src/OcuRush/Test/SeasonActivation.cls:365] (med, Rule 19; low; in-story; clear)
+- [x] [Review][Patch] The activation line prints `00.4 s` below one second and `01.0 s` from 0.95 s: `$FNumber(.4,"",1)` is already `0.4` (measured), and `$ZHorolog` is read twice [src/OcuRush/Install/Installer.cls:371] (low; low; in-story; clear)
+- [x] [Review][Patch] A season prefix that a kit uid starts with (`LOC`) is reported through `ActivateSeason` as a partial kit, not as the generator's prefix refusal [src/OcuRush/Install/Installer.cls:294] (low; low; in-story; clear). Fix: check the kit without the prefix first, and with it only when that reads `partial` (the resume).
+- [x] [Review][Patch] The reload branch (record kept, the season's rows gone, `|| tLoad`) is untested: `If 'tRecorded {` survives every test [src/OcuRush/Install/Installer.cls:354] (low; low; in-story; clear)
+- [x] [Review][Patch] `CheckSeasonCounts` never fails in any test: `Return $$$OK` survives [src/OcuRush/Install/Installer.cls:407] (low; low; in-story; clear)
+- [x] [Review][Patch] `TestReadsNoClock` misses `$H`, `$ZH`, `$ZTS`, `NowUTC`, `TimeStamp(`, `import time`, `secrets`, `uuid` [src/OcuRush/Test/Generator.cls:16] (low; low; in-story; clear)
+- [x] [Review][Patch] `^OcuRush.Season("generated")` is written by `Keep` and pinned by no test [src/OcuRush/Test/SeasonActivation.cls:160] (low; low; in-story; clear)
+- [x] [Review][Patch] AC 4's pinning test `ci/install-test.sh` has no demonstrated mutation (the recorded line infers it) [spec ## Verification] (low, Rule 19 in-pass; low; in-story; clear)
+- [x] [Review][Patch] AC 6 has no `mutation:` line [spec ## Verification] (low, Rule 19 in-pass; low; in-story; clear)
+- [x] [Review][Patch] The `STEPS` doc comment omits the season step's place [src/OcuRush/Install/Installer.cls:11] (low; low; in-story; clear)
+- [x] [Review][Patch] `TestAddsALineBreakAKitFileLacks` cuts two bytes from `products.csv` without checking they are CRLF [src/OcuRush/Test/Generator.cls:226] (low; low; in-story; clear)
+
+**Rejected:**
+- `low` No-forecast season prints "already loaded" on its first activation (blind, edge, verification) — `wontfix-theoretical`: no shipped season lacks designed rows, and the line is true (the dataset is the loaded kit); real if such a season ships, and a new line is unspecified public text.
+- `low` "Design changed" message when the kit or load preparation changed the hash (blind) — `by-design`: the Matrix row prescribes the wording, and the kit is pinned by the SHA-256 manifest.
+- `low` After an interrupted first activation, a same-prefix design edit is matched by count only and recorded over stale rows (edge, auditor) — `wontfix-theoretical`: the spec's rule "G = A: load nothing"; needs an interrupted activation (none on the Docker path) plus a design edit.
+- `low` `EnsureLoadDir` does not re-hash the load folder (edge) — `wontfix-theoretical`: only `PrepareLoad` writes it, from the verified kit; real if anything else writes there.
+- `low` Two `ActivateSeason` calls can overlap (edge) — `wontfix-theoretical`: it runs only inside the install today and the world lock does not exist yet; real when `ReloadSeason` (5.1) runs it on a live instance.
+- `low` AC 5's mutation flips the test's expectation (verification) — `by-design`: the code under test is the product's loader, which cannot be mutated; AC 5 names exactly these observables (triaged before).
+- `low` The new tests rely on the installed fixture and load folder (verification) — `by-design`: the spec's Verification makes the active fixture the environment's starting state.
+- `false` Auto Run Result shows 142 tests (blind) — it reports the implement pass; QA's section records 147 (Rule 14).
+- `false` `StepActivateSeason` ignores `root` (blind) — AD-15: root is stored in config and no class builds a path another way; `StepConfig` runs first.
+- `false` `demandPlan.csv` header could differ (edge) — `Kit.Verify` checks every kit file against the committed SHA-256 manifest.
+- `false` `Generate` accepts `OCR` (edge) — its only caller passes the loader's accepted copy, which refuses `OCR` (AD-4).
+- `false` Prefix case mismatch between the generator and `%STARTSWITH` (edge, auditor) — measured: `%STARTSWITH` ignores case, but the kit's letter stems are `BOM`, `LOC` and `SUP`, all uppercase, which the generator's check catches.
+- `false` Double encoding in `TestTheLoaderLeavesALoadedRowAsItIs` (edge) — measured: the header and first row of `productInventory.csv` are ASCII.
+- `false` `Figures` throws on an empty expiry date (edge) — an error fails the test; no false green.
+- `false` The kit check with `extraPrefix` hides a partial kit (lead's question; auditor) — the prefix only adds `NOT (uid %STARTSWITH ?)`, so counts can only fall; `CheckSeasonCounts` checks the manifest again before `Keep`.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -313,11 +349,40 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each cal
 - mutation: the design-changed branch of `ActivateSeason` replaced by `If 0 {` → `TestRefusalsChangeNothing` red (the record and the copy change). The stack was removed with `down`.
 - mutation: `ActivateSeason` rebuilds the product cubes always (`If 1 {`) → `TestActivatingAgainLoadsNothing` red ("the product cubes were not rebuilt") (AC 1, AC 4)
 - mutation: `ActivateSeason` rebuilds only when it loaded (`If tLoad {`) → `TestResumesAnActivationThatStoppedBeforeKeep` red ("the product cubes were rebuilt") (AC 1)
-- mutation: `ActivateSeason` checks the kit without the activating season's prefix (`State(.tDetail)`) → `TestResumesAnActivationThatStoppedBeforeKeep` red (the kit reads `partial`, the activation stops)
+- mutation: `ActivateSeason` without the second kit check that leaves out the activating season's prefix when the first reads partial (code review) → `TestResumesAnActivationThatStoppedBeforeKeep` red (the kit reads `partial`, the activation stops)
 - mutation: the partly-loaded refusal replaced by `If 0 {` → `TestRefusesAPartlyLoadedSeason` red (the message no longer reads "holds 1 rows in SC_Data.ProductInventory and its dataset has 0")
 - mutation: the stale-additions removal deleted from `Generator.Write` → `TestRemovesAStaleAdditionsFile` red
 - mutation: `demo:fixture-3day,` removed from `SEASONS` → `OcuRush.Test.Installer:TestEveryProfileNamesOneSeason` red
 - mutation: `os.makedirs(<outDir>/dataset)` placed before the validations in `Generator.Write` → `TestRefusesAPrefixAKitIdStartsWith` and `TestRefusesAnIdNotInTheKit` red ("nothing was written"), so the emptiness assertions can fail
+
+**QA stage additions** (Rule 19; each mutation loaded into the throwaway `ocr-2-2-qa` from a copy outside the repository, then the repository file loaded back; the stack was rebuilt before the final runs and removed; `gate.sh unit` PASS, 147 passed, 147 declared):
+- `src/OcuRush/Test/Generator.cls` (QA, extended: `TestNumbersForecastsInDesignOrder`, `TestDatasetHashCoversEachFileNameAndHashInOrder`, `TestAddsALineBreakAKitFileLacks`) and `src/OcuRush/Test/SeasonActivation.cls` (QA, extended: `TestFiguresAgreeWithTheReferenceAtTheEdgesOfTheRules`, `TestTheReportsCountKitRowsAndSeasonRowsApart`, the fault assertion of `TestRefusalsChangeNothing`; `TestDayZeroEqualsTheKit` now shares `Figures` and `AssertFiguresEqualTheReference` with the edges test). No new test file.
+- Day 0 equivalents: on the kit's data no lot expires on day 0, no zero-stock lot is a next-expiring candidate, and no two lots tie on expiry time, so the expired bound, the lower bound of the 21-day window and the stock rule cannot fail at day 0. The edges test reads 2026-12-15 (five lots expire that day) and 2028-08-01 (PART001's zero-stock lot is earlier than its next lot with stock) against the same Python reference. The uid tie-break stays unpinned (no tie in the kit; equivalent mutant).
+- mutation: the forecast number fixed at `1` (`format(1, "03d")`) in `Generator.Write` → `TestNumbersForecastsInDesignOrder` red
+- mutation: the dataset hash without the file name (`overall.update(digest + "\n")`) → `TestDatasetHashCoversEachFileNameAndHashInOrder` red
+- mutation: the added final CRLF replaced by `pass` in `Generator.Write` → `TestAddsALineBreakAKitFileLacks` red
+- mutation: `FaultsStatus` without the fault's path → `TestRefusalsChangeNothing` red (the message names the file and path)
+- mutation: the other-season branch of `ActivateSeason` replaced by `If 0 {` → `TestRefusalsChangeNothing` red (the other season's row loads; the stack was removed with `down`)
+- mutation: `Kit.Report` without `KitPrefixes()` → `TestTheReportsCountKitRowsAndSeasonRowsApart` red (AC 1)
+- mutation: `Active.Report` counting all rows (no `only` prefix) → `TestTheReportsCountKitRowsAndSeasonRowsApart` red
+- mutation: the stock condition `tQuantity > 0` removed from `Figures` → `TestFiguresAgreeWithTheReferenceAtTheEdgesOfTheRules` red, `TestDayZeroEqualsTheKit` green (AC 3)
+- mutation: the expired bound `<` instead of `<=` in `Figures` → the edges test red (AC 3)
+- mutation: the window's lower bound `>=` instead of `>` in `Figures` → the edges test red (AC 3)
+- mutation: the next-lot bound `>` instead of `>=` in `Figures` → `TestDayZeroEqualsTheKit` and the edges test red (AC 3)
+- mutation: the next-lot timestamp cut to the date in `Figures` → `TestDayZeroEqualsTheKit` and the edges test red (AC 3)
+
+**Code review additions** (Rule 19; each mutation loaded into the throwaway `ocr-2-2-cr` from a copy in the session scratchpad, then the repository file loaded back; the AC 4 mutation was written into `src/OcuRush/Install/Kit.cls` for the image build and restored from a scratchpad copy, `git status --short` and `git diff --stat` unchanged; the stack was removed):
+- mutation: the recorded-prefix check in `ActivateSeason` limited to another season id (`If (tActive '= "") && (tActive '= id) {`) → `TestRefusalsChangeNothing` red (the `FY` design loads `FY-DP-001`; the test's own clean-up deletes it)
+- mutation: the kit check made with the season's prefix only (`State(.tDetail, tPrefix)`) → `TestRefusalsChangeNothing` red (the `LOC` prefix reads as "partial (SC_Data.Location holds 6 rows; the kit has 17)" instead of the generator's refusal)
+- mutation: `If 'tRecorded {` without `|| tLoad` → `TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone` red ("the product cubes were rebuilt")
+- mutation: `Return $$$OK` at the top of `CheckSeasonCounts` → `TestTheSeasonCountCheckNamesTheTableOutOfLine` red
+- mutation: `Active.Keep` without its `generated` loop → `TestTheFixtureIsActive` red ("the record holds one generated row, in the demand plan only")
+- mutation: `Set tStart = $ZH` in `Generator.Generate` → `TestReadsNoClock` red ("Generate holds $zh"; the token list before review let it pass) (AC 2)
+- mutation: `Set tName = "season.json"` in `ActivateSeason` → `OcuRush.Test.ContentReaders:TestOnlyTheLoaderReadsContentFiles` red (AC 6)
+- mutation: `Kit.State` without `exclude`, built into the image → `ci/install-test.sh` red ("the second run did not succeed: ... partly loaded (SC_Data.DemandPlan holds 39 rows; the kit has 38)") (AC 4)
+- Not mutation-tested: the activation line's seconds now print `$FNumber(<s>, "", 1)` alone (measured: `$FNumber(.4,"",1)` = `0.4`, so the earlier `0` prefix printed `00.4`); a loaded activation rebuilds the cubes and takes about 5 s, so a sub-second line is not reached on a stack.
+- Hermeticity: `TestRefusalsChangeNothing` removes `<mgr>/ocurush/season/other-season/` and writes the fixture's work folder again from the kept design (its dataset hash equals the record's); after the run the season folder holds only `fixture-3day`. `TestListRecordsRefusesAFullPageAndABadName` no longer marks the call log twice, so the teardown removes its rows.
+- Gates after the patches (fresh `ocr-2-2-*` stacks, each removed): `gate.sh shell` PASS (33 passed); `gate.sh unit` PASS, 149 passed, 0 failed, 149 declared; `gate.sh install` PASS, elapsed 45 s, `Season: fixture-3day active; loaded 1 generated row (SC_Data.DemandPlan 1) in 5.4 s; dataset 710d59ffcbef`, second run ok with counts and `Active.Report()` unchanged.
 
 **Shared surfaces:**
 - `Kit.State`, `CheckCounts` and `Report` now count kit rows only. `OcuRush.Test.Kit` and `install-test.sh` `report()` read them.
