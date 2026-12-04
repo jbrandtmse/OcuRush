@@ -6,6 +6,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-1(e)/AD-2 and epics 2.4 silent; spike world rules were throwaway
 - 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=record the world-step rule (spine row or AD-2 extension, Rule 20) before implementing; also feeds 2.3 reset registry, 3.1, 3.4
+- 2026-12-04T04:38:27Z owner=2-4b-the-day-s-world-step by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-2: Forward dependency: the 2.2 day-0 test reads each supplier's on-time share and the next-expiring lot, and the 2.3 reset fingerprint includes the task-1 KPI, but the KPI is created in 3.1 and the full lot rule arrives in 3.2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
@@ -53,6 +54,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-4
 - 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=state whether an advance plays every calendar date between game days or only the listed days, and give the fixture's dates
+- 2026-12-04T04:38:27Z owner=2-4b-the-day-s-world-step by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-10: AD-3's rule that a decision still pending 15 s after the click becomes failed and the page offers to choose again is in no story; it clashes with a different option answering 409, and re-choice after a completed workflow is undefined
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -238,6 +240,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T18:38:14Z occurrence=1-3-the-product-gateway-and-the-service-user note=also unmeasured: Rest's CaptureStart/CaptureStop device switch inside a %CSP.REST request (redirected output)
 - 2026-12-03T21:48:43Z occurrence=2-0-epic-1-deferred-cleanup
 - 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=measured: Rest under the player probe signs in, then its CallLog row fails with <PROTECT> (no longer unmeasured)
+- 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
@@ -250,6 +253,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: measured planning 1.6 on ocr-1-6-probe: KPI defs 200, kpi values 3, kpiissues 500 with and without uid listing; not diagnosed (roles, custom-object KPI defect, other)
 - 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
 - 2026-12-03T23:59:48Z note=owner_U-12:2.4_diagnoses_first;fix_within_REST_if_possible(e.g._service-user_role);else_AD-1_letter_(j)_in-process_KpiIssueUtil.updateIssuesForKpi_one_lettered_method;OcuRushPlayer_gains_nothing;product_defect=minimal_reproduction_for_the_Contest_Planner
+- 2026-12-04T04:38:27Z owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-42: Gateway.BuildOwnCube trusts the cube event row; %BuildCube can skip source rows with fact errors (its pBuildStatistics errors count) and still write an OK build row
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story
@@ -261,6 +265,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: retro epic 1 action item 5 (with DW-39)
 - 2026-12-03T20:53:27Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=x0 note=from epic-1-retro-item-5
 - 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=part measured: Rest's output capture under %CSP.REST left the JSON reply intact; the call-log write fails (DW-39)
+- 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-44: EnsureProductionItems should reconcile an existing item's ClassName, PoolSize and Enabled and call UpdateProduction whenever the running production is out of date, even when the saved configuration matches
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -326,6 +331,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: BuildProductCubes checks the cube event log for the same reason; sync task behavior not measured (unverified)
 - 2026-12-04T03:17:22Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4's KPI issues read the synced cubes; check synch rows as BuildProductCubes does
 - 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
+- 2026-12-04T04:38:27Z owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-56: Snapshot.Take with no snapshot records whatever the product holds, so a game's changed quantities could become the baseline; Take refuses only OCR- rows
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-story
@@ -341,6 +347,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: epics.md 2.4 says mutating routes answer 409 while InProgress(); Reset/NewGame mark resetting before the REST phase and only Finish clears it (Engine.Reset Mark/Finish)
 - 2026-12-04T03:51:14Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=cr note=2.4: exempt POST /game from the reset-in-progress 409 (it runs the recovering NewGame); answer 409 on every other mutating route
+- 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
 
 ### DW-59: The world lock's name and 10 s timeout are literals in Engine.Reset Mark and Finish, with no shared accessor for the other lock takers AD's Concurrency row lists (advance, effects, seat)
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story

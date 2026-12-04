@@ -402,7 +402,52 @@ So that no earlier game leaks into mine.
 - `ActivateSeason` takes the starting snapshot of the reset registry's columns (moved from 2.2; unattended ruling U-17)
 - DW-51: an activation stopped between loading its rows and keeping its record does not resume through Installer.Run (the kit step reads partial first); keep the record before the cube rebuild so a repeat Run resumes, and test it through Run (ledger; routed by lead 2026-12-04)
 
-### Story 2.4: An advance raises the day's issue
+### Story 2.4: The product raises an event's issue, and reset removes it
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
+
+As a player,
+I want each event row to become the product's own issue, raised by its kind's KPI through the documented call, and every issue gone after a reset,
+So that every scene stands on a real product issue and no issue reaches the next game.
+
+**Acceptance Criteria:**
+
+**Given** an installed instance
+**When** `ActivateSeason` runs
+**Then** it creates or updates the issue-raising KPI definition of each event kind its scenes use through the documented call (expiry: `OcuRushExpiry` over `OcuRushEventCube`) (moved from 2.2; U-17)
+
+**Given** an expiry `RushEvent` row and the event cube rebuilt
+**When** the gateway sends `POST /api/SC/scbi/v1/kpiissues` as `ocurushsvc`
+**Then** the product holds one issue for the row, raised by that KPI (DW-41: a missing SQL `SELECT` on the cube's listing table, fixed within REST; letter (j) not used)
+
+**Given** a game with issues and analyses
+**When** reset runs
+**Then** it deletes the game's issues, analyses and options (AD-1 (g)), and the fingerprint counts zero analyses (moved from 2.3; U-18)
+
+- DW-41: diagnosed: a missing SQL SELECT on the event cube's listing table for the service user; fixed within REST, letter (j) not used (ledger; owner U-12)
+- DW-55: the product cube sync checks its synch rows as BuildProductCubes checks its build rows (ledger; routed by harvest 2026-12-04)
+
+### Story 2.4b: The day's world step
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
+
+As a player,
+I want each game day to move the warehouse's stock by a written rule,
+So that every day starts from what the last one left.
+
+**Acceptance Criteria:**
+
+**Given** the recorded world-step rule (DW-1: the tables and columns written, a delivery becoming stock, packing need as daily demand times BOM quantity, packing from the oldest good stock first, order fulfilment, a late sales order) and the calendar rule (DW-9: what an advance does with the dates between day 0, Friday December 11, and day 1, Monday December 14, and the fixture's dates recorded)
+**When** the engine's world step runs for a game day under the world lock
+**Then** arrivals land and packing uses the oldest good stock first as the rule says, each write goes through one AD-1 (e) gateway method whose declaration is in the reset registry, and a reset afterwards returns the starting fingerprint
+**And** the same season, seed and day give the same writes (test)
+
+- DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
+- DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
+
+### Story 2.4c: An advance raises the day's issue
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
 
 As a player,
 I want "advance" to move the warehouse one day and have the product raise the day's issue,
@@ -411,25 +456,36 @@ So that every scene is the product's own issue.
 **Acceptance Criteria:**
 
 **Given** a new game on the fixture at day 0
-**When** `POST /ocurush/api/day/advance` runs
-**Then** phase 1 (under the world lock, in one transaction) applies the day's world writes (arrivals land, packing uses the oldest good stock first), writes the day's `RushEvent` rows with `OCR-<run>-D<day>-<kind>-<seq>` uids, chooses each event's scene by trigger (AD-16) and writes `Store.Scene` rows with `sceneId` = the event uid, and commits with the day `raising`
+**When** the engine's advance runs
+**Then** phase 1 (under the world lock, in one transaction) applies the day's world writes (2.4b), writes the day's `RushEvent` rows with `OCR-<run>-D<day>-<kind>-<seq>` uids, chooses each event's scene by trigger (AD-16) and writes `Store.Scene` rows with `sceneId` = the event uid, and commits with the day `raising`
 **And** phase 2 syncs cubes, raises the KPI issues through the documented `kpiissues` call and starts analysis, then marks the day `open`; rerunning phase 2 changes nothing
-
-**Given** one event kind wired end to end in this story (expiry, using a first version of the next-good-lot rule)
+**Given** one event kind wired end to end (expiry, using a first version of the next-good-lot rule)
 **When** the advance completes
 **Then** the product holds one issue per event, raised by the event kind's issue-raising KPI
 **And** an event whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day
 
-- DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
-- DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
-- DW-39: measure Gateway.Rest under the OcuRushPlayer role (its CallLog write may need write access the role lacks); widen the role only by a ruled privileges change, or move the log write behind the privileged routine (ledger; routed by harvest 2026-12-03)
-- DW-41: diagnose why the documented kpiissues call answers 500 for a KPI over a custom-object cube (service-user roles, product defect) before relying on it; an in-process raise needs an AD-1 letter (ledger; routed by harvest 2026-12-03)
-- DW-43: test Gateway.Rest from an OcuRushPlayer request (call-log write, output capture under %CSP.REST) and add a method-and-path allowlist to Gateway.Refusal for the product routes the game sends (ledger; routed by x0 2026-12-03)
-- `ActivateSeason` creates or updates the expiry KPI definition from the season's rules (moved from 2.2; unattended ruling U-17)
-- Reset deletes the game's issues, analyses and options (AD-1 (g)), and the fingerprint counts zero analyses (moved from 2.3; unattended ruling U-18)
-- `POST /ocurush/api/game` starts a new game through `Engine.Reset.NewGame`, and mutating routes answer `409 reset-in-progress` while `Engine.Reset.InProgress()`; a player request must be able to write the run, the game row and the call log (see DW-39) (moved from 2.3; unattended ruling U-18)
-- DW-55: after a reset or an advance, check the product cube sync's synch rows as BuildProductCubes checks its build rows, so a cube that lost its lock is not read stale (ledger; routed by harvest 2026-12-04)
-- DW-58: `POST /game` is never refused with 409 reset-in-progress: after a stopped reset a new game is the only way back, so blocking it would leave the seat stuck (ledger; routed by cr 2026-12-04)
+### Story 2.4d: The game's routes
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
+
+As a player,
+I want to start a new game and advance a day through the API,
+So that the page and the play-through drive the real engine.
+
+**Acceptance Criteria:**
+
+**Given** an installed instance
+**When** `POST /ocurush/api/game` is sent
+**Then** it starts a new game through `Engine.Reset.NewGame`, also while `Engine.Reset.InProgress()`, because a new game is the only recovery from a stopped reset (DW-58); `POST /ocurush/api/day/advance` runs the advance (2.4c), and every other mutating route answers `409 reset-in-progress` while `InProgress()` (moved from 2.3; U-18)
+
+**Given** a request to `/ocurush/api` (`OcuRushPlayer`, `%DB_SC:R`)
+**When** it writes the run, the game row, the store and the call log
+**Then** it succeeds through the access the lead rules for DW-39, `OcuRushPlayer` never gains credential-store access, and a test runs `Gateway.Rest` from such a request (call-log row written, output captured, reply intact) (DW-39, DW-43)
+**And** `Gateway.Refusal` sends only the methods and paths on an allowlist of the product routes the game uses (DW-43)
+
+- DW-39: a player request writes the run, the game row, the store and the call log through the access the lead rules (ledger; routed by harvest 2026-12-03)
+- DW-43: test Gateway.Rest from an OcuRushPlayer request and add a method-and-path allowlist to Gateway.Refusal (ledger; routed by x0 2026-12-03)
+- DW-58: POST /game is never refused with 409 reset-in-progress (ledger; routed by cr 2026-12-04)
 
 ### Story 2.5: The scene appears
 
@@ -451,6 +507,7 @@ So that I can decide.
 **And** advance to every scene ready takes at most 2 s on a warm instance
 - DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
 - Reset purges the queue of every OcuRush production item that exists, aborts waiting scene processes and deletes their workflow tasks, and the fingerprint counts zero tasks and processes (moved from 2.3; unattended ruling U-18)
+- A reset after a scene leaves none of its options (moved from 2.4; unattended ruling U-19)
 
 ### Story 2.6: A choice is carried out at once and confirmed behind it
 
