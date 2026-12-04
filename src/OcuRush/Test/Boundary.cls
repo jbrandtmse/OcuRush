@@ -4,7 +4,8 @@
 /// classes of a cube of ours), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
 /// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), a class
 /// query of one run by name, SQL on a table of any schema named <b>SC_</b> and a word (SC_Data, but also
-/// SC_Core_Data_Internal, whose tables hold the issue analyses) in embedded SQL or in the text of a %ExecDirect,
+/// SC_Core_Data_Internal, whose tables hold the issue analyses) or of an interoperability schema (<b>Ens</b>, or <b>Ens_</b> or
+/// <b>EnsLib_</b> and a word, such as Ens.MessageHeader and EnsLib_Workflow.TaskResponse) in embedded SQL or in the text of a %ExecDirect,
 /// %ExecDirectNoPriv, Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an
 /// extended one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on such a
 /// table.
@@ -18,6 +19,10 @@ Class OcuRush.Test.Boundary Extends %UnitTest.TestCase
 
 /// The class names the product owns, as a regular expression.
 Parameter PRODUCT = "(?:SC\.|Ens|Security\.)";
+
+/// The table names the product owns in SQL text, as a regular expression: a schema named SC_ and a word, or an interoperability
+/// schema (Ens, or Ens_ or EnsLib_ and a word), then the dot before the table.
+Parameter SQLSCHEMA = "\b(?:SC_[A-Za-z]\w*|Ens(?:Lib)?(?:_[A-Za-z]\w*)?)\.";
 
 /// The package whose methods may call the product.
 Parameter PRODUCTPACKAGE = "OcuRush.Product.";
@@ -64,7 +69,10 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "embedded SQL on an SC_ schema outside SC_Data", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Core_Data_Internal.IssueAnalysis)"},
         {"name": "%ExecDirect on an SC_ schema outside SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis\")"},
         {"name": "python SQL on an SC_ schema outside SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis\")"},
-        {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"}
+        {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"},
+        {"name": "%ExecDirect on an Ens table", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM Ens.MessageHeader WHERE Status = 2\")"},
+        {"name": "embedded SQL on an EnsLib_ schema", "source": "&sql(SELECT COUNT(*) INTO :n FROM EnsLib_Workflow.TaskResponse)"},
+        {"name": "python SQL on an Ens_ schema", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM Ens_Config.Item\")"}
       ],
       "notCalls": [
         {"name": "a subscript that names a table", "source": "Set counts(\"SC_Data.Carrier\") = 3"},
@@ -83,7 +91,8 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "a class query of the system run by name", "source": "Set rs = ##class(%ResultSet).%New(\"%File:FileSet\")"},
         {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"},
         {"name": "a statement text that holds SC_ but names no schema of it", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Store.CallLog WHERE Path = 'SC_x'\")"},
-        {"name": "a table whose schema only ends in SC_ and a word", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_SC_Data.X\")"}
+        {"name": "a table whose schema only ends in SC_ and a word", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_SC_Data.X\")"},
+        {"name": "a table whose schema only ends in Ens", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Ens.X\")"}
       ],
       "rules": [
         {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
@@ -94,6 +103,7 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "another class with a call, even with a letter in its description", "class": "OcuRush.Install.Kit", "method": "Stray", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "a test class with a call", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Carrier)", "findings": 1},
         {"name": "a test class with an SQL text on SC_Data", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"DELETE FROM SC_Data.Carrier\")", "findings": 1},
+        {"name": "a test class with an SQL text on an interoperability table", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT %Actions FROM EnsLib_Workflow.TaskResponse\")", "findings": 1},
         {"name": "test support with (h)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (h), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 0},
         {"name": "test support with (i)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (i), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 0},
         {"name": "test support with (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
@@ -216,7 +226,7 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
         }
         Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\biris\.sql\.\w+\(", source)
         While tMatcher.Locate() {
-            If $Match(..Balanced(source, tMatcher.End), "(?is).*\bSC_[A-Za-z]\w*\..*") Do tFlags.%Push("SQL on an SC_ schema from Python")
+            If $Match(..Balanced(source, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("SQL on a product schema from Python")
         }
         Return tFlags
     }
@@ -233,11 +243,11 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)&sql\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_[A-Za-z]\w*\..*") Do tFlags.%Push("embedded SQL on an SC_ schema")
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("embedded SQL on a product schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%ExecDirect(?:NoPriv)?|%?Prepare|\$SYSTEM\.SQL\.Execute)\s*\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_[A-Za-z]\w*\..*") Do tFlags.%Push("SQL text on an SC_ schema")
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("SQL text on a product schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%(?:Library\.)?ResultSet\)\.%New|%PrepareClassQuery)\s*\(", tCode)
     While tMatcher.Locate() {
@@ -610,6 +620,28 @@ ClassMethod OpensIssueObject(source As %String) As %Boolean
     Return ##class(%Regex.Matcher).%New(..#ISSUEOBJECT, ..StripComments(source)).Locate()
 }
 
+/// The methods of the classes <var>classes</var> (a $List of class names) whose code, comments removed, matches the regular expression
+/// <var>pattern</var>, as one text of <i>class</i>:<i>method</i> entries, each after a space ("" when none). <var>scanned</var> returns the
+/// number of methods read and <var>process</var> 1 when the scan read the scene process's <b>OnRequest</b>. A class that is not on the
+/// instance is a failed assertion.
+Method ScanSceneClasses(classes As %List, pattern As %String, Output scanned As %Integer, Output process As %Boolean) As %String
+{
+    Set scanned = 0, process = 0, tFound = ""
+    For c = 1:1:$ListLength(classes) {
+        Set tClass = $List(classes, c)
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        Do $$$AssertTrue($IsObject(tDef), tClass _ " is on the instance")
+        If '$IsObject(tDef) Continue
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            Set scanned = scanned + 1
+            If (tClass = "OcuRush.Production.SceneProcess") && (tMethod.Name = "OnRequest") && ($Length(..Text(tMethod.Implementation)) > 200) Set process = 1
+            If ##class(%Regex.Matcher).%New(pattern, ..StripComments(..Text(tMethod.Implementation))).Locate() Set tFound = tFound _ " " _ tClass _ ":" _ tMethod.Name
+        }
+    }
+    Return tFound
+}
+
 /// AD-2: the scene process and the classes it calls to read, compose and write a scene never open the issue object: no method of
 /// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Product.Analysis</class> or
 /// <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>, <b>getImpactedObject</b> or
@@ -621,21 +653,29 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
     While tIter.%GetNext(, .tFixture) {
         Do $$$AssertEquals(..OpensIssueObject(tFixture.source), tFixture.opens, tFixture.name)
     }
-    Set tScanned = 0, tFound = "", tProcess = 0
-    For tClass = "OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset" {
-        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
-        Do $$$AssertTrue($IsObject(tDef), tClass _ " is on the instance")
-        If '$IsObject(tDef) Continue
-        For i = 1:1:tDef.Methods.Count() {
-            Set tMethod = tDef.Methods.GetAt(i)
-            Set tScanned = tScanned + 1
-            If (tClass = "OcuRush.Production.SceneProcess") && (tMethod.Name = "OnRequest") && ($Length(..Text(tMethod.Implementation)) > 200) Set tProcess = 1
-            If ..OpensIssueObject(..Text(tMethod.Implementation)) Set tFound = tFound _ " " _ tClass _ ":" _ tMethod.Name
-        }
-    }
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
     Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the four classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens the issue object")
+}
+
+/// The patterns, as one regular expression, of code that takes or names a lock of the engine: the world lock, the turn lock or the lock's
+/// global.
+Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
+
+/// The scene process and the classes it calls to read, compose and write a scene take no lock of the engine: no method of
+/// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class> or <class>OcuRush.Product.Analysis</class> names
+/// the world lock, the turn lock or the lock's global. The detector is shown on code that takes a lock and code that does not.
+Method TestTheSceneProcessTakesNoLock()
+{
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Do ##class(OcuRush.Engine.WorldLock).Take()").Locate(), "the world lock is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis"), ..#LOCKS, .tScanned, .tProcess)
+    Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the three classes: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method takes or names a lock")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing

@@ -62,20 +62,20 @@ ClassMethod Compose(scene As OcuRush.Store.Scene, Output view As %DynamicObject)
 
 /// The figures of <var>scene</var>, of the event kind <var>kind</var>, in <var>figures</var>: a dynamic array of
 /// <b>{slot, value, text, source}</b>, one for each slot of <method>OcuRush.Content.Vocabulary.Slots</method> of the kind, in that order,
-/// with <b>date</b> among them. <var>context</var> goes to every gateway call. An error when the kind has no resolution here, or
-/// a slot of the vocabulary has no figure.
+/// with <b>date</b> among them. <var>context</var> goes to every gateway call. An error when there is no game date (checked before any
+/// figure is read), the kind has no resolution here, or a slot of the vocabulary has no figure.
 ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %DynamicObject, Output figures As %DynamicArray) As %Status
 {
     Set figures = ""
     Try {
         Kill tBy
+        Set tToday = ##class(OcuRush.Engine.Clock).Today()
+        If tToday = "" $$$ThrowStatus($$$ERROR($$$GeneralError, "there is no game date"))
         If kind = "expiry" {
             $$$ThrowOnError(..ExpiryFigures(scene, context, .tBy))
         } Else {
             $$$ThrowStatus($$$ERROR($$$GeneralError, "the composer resolves no slots for the event kind " _ kind))
         }
-        Set tToday = ##class(OcuRush.Engine.Clock).Today()
-        If tToday = "" $$$ThrowStatus($$$ERROR($$$GeneralError, "there is no game date"))
         Set tBy("date") = ..Figure("date", tToday, ..FormatDate(tToday), {"rule": "the game date", "from": []})
         Set tList = []
         Set tSlots = ##class(OcuRush.Content.Vocabulary).Slots(kind).%GetIterator()

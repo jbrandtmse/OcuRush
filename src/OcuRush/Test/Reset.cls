@@ -462,7 +462,7 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
             }
         }
     }
-    Do $$$AssertTrue(tRegions >= 5, "the scan found the locked steps of the reset (Mark, Finish) and of the advance (Commit, MarkOpen, MarkFailed): " _ tRegions)
+    Do $$$AssertTrue(tRegions >= 5, "the scan found the locked steps of the reset (Mark, Finish) and of the advance (Commit, MarkOpen, MarkScene): " _ tRegions)
     Do $$$AssertEquals(tTurnTakers, 1, "the scan found the one place that takes the turn, OcuRush.Engine.Turn")
 }
 

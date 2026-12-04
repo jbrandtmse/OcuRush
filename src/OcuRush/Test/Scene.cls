@@ -5,7 +5,10 @@
 /// settling makes it <b>ready</b> within 2 seconds of the advance; the view holds a figure with its source for each slot and the call
 /// log holds the scene's calls; a reset clears the process, the task and the options, and a reset right after an advance leaves no analysis
 /// behind, so that a later game's analysis reaches the workflow; and a request for a scene whose row is gone, of another run or of a
-/// game that is being reset writes nothing. It writes issues, analyses, tasks and processes and resets, so it runs only on a
+/// game that is being reset writes nothing; a reset aborts the request that waits in the queue of a scene item that has no job, and
+/// clears the work the scenes left right after it marks the game and again after it deletes the issues; the process composes the content
+/// scene its row names; the store keeps a view only for its scene and run; and a scene whose content or part is missing is an error that
+/// names it. It writes issues, analyses, tasks and processes and resets, so it runs only on a
 /// throwaway stack. After each test the production is put back as the list gives it, then the base class resets the game.
 Class OcuRush.Test.Scene Extends OcuRush.Test.GameCase
 {
@@ -15,6 +18,12 @@ Parameter STEP = "OcuRush.Engine.Advance";
 
 /// The status number of a message header that was processed to its end (the product's <b>Completed</b>).
 Parameter COMPLETED = 9;
+
+/// The status number of a message header that waits in a queue (the product's <b>Queued</b>).
+Parameter QUEUED = 2;
+
+/// The status number of a message header whose queue was aborted (the product's <b>Aborted</b>).
+Parameter ABORTED = 7;
 
 /// The seconds, from the elapsed-time counter, for the waits of this class (call timing).
 ClassMethod Seconds() As %Numeric
@@ -42,6 +51,24 @@ ClassMethod Number(sql As %String, args...) As %Integer
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, sql, args...)
     If (tRS.%SQLCODE < 0) || 'tRS.%Next() Return -1
     Return +tRS.%GetData(1)
+}
+
+/// The number of requests to the scene item whose message header has the status <var>status</var>, read through the gateway.
+ClassMethod Requests(status As %Integer) As %Integer
+{
+    Return ##class(OcuRush.Product.Analysis).SceneRequestCount(status)
+}
+
+/// Waits until <var>count</var> or more requests to the scene item have a header with the status <var>status</var>, at most
+/// <var>limit</var> seconds; returns the number there at the end.
+Method WaitForRequests(status As %Integer, count As %Integer, limit As %Numeric = 12) As %Integer
+{
+    Set tStart = ..Seconds()
+    For {
+        If (..Requests(status) >= count) || (..Seconds() - tStart > limit) Quit
+        Hang 0.1
+    }
+    Return ..Requests(status)
 }
 
 /// Settles the game every 0.1 second until every scene of day <var>day</var> of the current run is <b>ready</b> or <var>limit</var>
@@ -172,10 +199,10 @@ Method TestTheSceneProcessWritesTheSceneAndWaits()
         Do $$$AssertEquals(tOption.optionNumber _ "|" _ tOption.optionName _ "|" _ tOption.description _ "|" _ tOption.feasibility _ "|" _ tOption.recommended, $Char(64 + i) _ "|" _ tWanted.label _ "|" _ tWanted.outcome _ "|1|0", "option " _ $Char(64 + i) _ " holds the content's label and outcome, feasible and not recommended")
     }
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).OptionCount(), 3, "the product holds the three options")
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT %RoleName, %Actions, %Subject, %Message FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = 'OcuRush Workflow'")
-    Do $$$AssertTrue(tRS.%Next(), "the product holds a workflow task")
-    Do $$$AssertEquals(tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3) _ "|" _ tRS.%GetData(4), "OcuRush Workflow|A,B,C|" _ tUid _ "|" _ tSituation, "it is for the role OcuRush Workflow, offers A,B,C and names the scene")
-    Do $$$AssertNotTrue(tRS.%Next(), "and it holds only one")
+    Set tTasks = ##class(OcuRush.Product.Analysis).Tasks()
+    Do $$$AssertEquals(tTasks.%Size(), 1, "the product holds one workflow task")
+    Set tTask = $Select(tTasks.%Size() > 0: tTasks.%Get(0), 1: {})
+    Do $$$AssertEquals(tTask.role _ "|" _ tTask.actions _ "|" _ tTask.subject _ "|" _ tTask.message, "OcuRush Workflow|A,B,C|" _ tUid _ "|" _ tSituation, "it is for the role OcuRush Workflow, offers A,B,C and names the scene")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT %ConfigName, IssueUid, SceneId, Run FROM OcuRush_Production.SceneProcess WHERE %IsCompleted = 0")
     Do $$$AssertTrue(tRS.%Next(), "one process waits")
     Do $$$AssertEquals(tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3) _ "|" _ tRS.%GetData(4), "OcuRush Scene|" _ tScene.IssueId _ "|" _ tUid _ "|" _ tRun, "it is OcuRush Scene and keeps the issue, the scene and the run")
@@ -311,7 +338,7 @@ Method RunStale(mode As %String)
     Do $$$AssertStatusOK($ClassMethod(..#STEP, "Advance"), mode _ ": day 1 advances")
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 1, mode _ ": the analysis waits")
     Do ..AssertHeld(tUid, mode)
-    Set tBefore = ..Number("SELECT COUNT(*) FROM Ens.MessageHeader WHERE TargetConfigName = 'OcuRush Scene' AND Status = " _ ..#COMPLETED)
+    Set tBefore = ..Requests(..#COMPLETED)
     If mode = "gone" {
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid)
         Do $$$AssertTrue(tRS.%SQLCODE >= 0, mode _ ": the scene row is deleted")
@@ -324,13 +351,7 @@ Method RunStale(mode As %String)
         Do $$$AssertStatusOK(tGame.%Save(), mode _ ": the game is being reset")
     }
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges), mode _ ": the production is put back")
-    Set tStart = ..Seconds()
-    For {
-        If ..Number("SELECT COUNT(*) FROM Ens.MessageHeader WHERE TargetConfigName = 'OcuRush Scene' AND Status = " _ ..#COMPLETED) > tBefore Quit
-        If ..Seconds() - tStart > 12 Quit
-        Hang 0.1
-    }
-    Do $$$AssertTrue(..Number("SELECT COUNT(*) FROM Ens.MessageHeader WHERE TargetConfigName = 'OcuRush Scene' AND Status = " _ ..#COMPLETED) > tBefore, mode _ ": the product ran the scene process on the analysis and it ended")
+    Do $$$AssertTrue(..WaitForRequests(..#COMPLETED, tBefore + 1) > tBefore, mode _ ": the product ran the scene process on the analysis and it ended")
 }
 
 /// A request for a scene whose row is gone, of another run, or of a game that is being reset ends at once: the store keeps no view, the
@@ -345,6 +366,107 @@ Method TestAStaleOrResettingRequestWritesNothing()
         Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 1, tMode _ ": the analysis is still the one the advance started")
         If tMode = "resetting" Do $$$AssertTrue(##class(OcuRush.Engine.Reset).InProgress(), tMode _ ": the request did not touch the game")
     }
+}
+
+/// The scene item has no job (it is disabled in the running production), so the request the product sends it when the advance's analysis
+/// runs waits in its queue; a new game then aborts that request: none waits afterwards and one more is aborted, the game is clean, and no
+/// process or task was ever made for it.
+Method TestAResetPurgesTheQueueOfAnItemThatHoldsAMessage()
+{
+    Set tQueued = ..Requests(..#QUEUED), tAborted = ..Requests(..#ABORTED)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem("", "", 0, 1), "the scene item is disabled in the running production")
+    Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs(##class(OcuRush.Install.ProductionItems).#SCENEITEM), "", "the disabled item has no job")
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Advance"), "day 1 advances")
+    Do $$$AssertEquals(..WaitForRequests(..#QUEUED, tQueued + 1, 6), tQueued + 1, "the product's request waits in the queue of the scene item")
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount(), "0|0", "no process ran on it, so there is no task and no waiting process")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(), "a new game starts")
+    Do $$$AssertEquals(..Requests(..#QUEUED), tQueued, "no request waits in the queue after the new game")
+    Do $$$AssertEquals(..Requests(..#ABORTED), tAborted + 1, "the request the queue held was aborted")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// A reset clears the work the scenes left twice: once right after the game is marked <b>resetting</b>, while the scene's analysis is
+/// still in the product, and again after the issues and analyses are deleted, as the double notes them in order.
+Method TestAResetClearsTheWorkAfterTheMarkAndAgainAfterTheIssues()
+{
+    Do ##class(OcuRush.Test.ResetWorkDouble).Clear()
+    Do ..ReadyDayOne()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.ResetWorkDouble).Reset(), "the reset runs")
+    Do $$$AssertEquals(##class(OcuRush.Test.ResetWorkDouble).Steps(), "work resetting 1 analyses|issues|work resetting 0 analyses", "the work is cleared while the game is resetting and the analysis is there, the issues are cleared, and the work is cleared again")
+    Do ##class(OcuRush.Test.ResetWorkDouble).Clear()
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// The scene process composes the content scene its scene row names, whichever the day step chose: with the analysis held, the row of day
+/// 1 is changed to the other expiry scene, and the view, the options and the task the process makes are that scene's.
+Method TestTheSceneProcessComposesTheContentSceneTheRowNames()
+{
+    Do ..HoldAnalysisQueue()
+    Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Advance"), "day 1 advances")
+    Do ..AssertHeld(tUid, "the content scene")
+    Set tBefore = ..Requests(..#COMPLETED)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET ContentId = 'expiry-short-dated' WHERE SceneId = ?", tUid)
+    Do $$$AssertTrue(tRS.%SQLCODE >= 0, "the scene row names the other scene")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges), "the production is put back")
+    Do $$$AssertTrue(..WaitForRequests(..#COMPLETED, tBefore + 1) > tBefore, "the product ran the scene process on the analysis and it ended")
+    Set tContent = ..Content("expiry-short-dated")
+    Set tView = {}.%FromJSON(..SceneOf(tUid).View)
+    Do $$$AssertEquals(tView.contentId _ "|" _ tView.options.%Size(), "expiry-short-dated|" _ tContent.options.Count(), "the view is the scene the row names, with its options")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).OptionCount(), tContent.options.Count(), "the analysis holds that scene's options")
+    Set tTasks = ##class(OcuRush.Product.Analysis).Tasks()
+    Do $$$AssertEquals(tTasks.%Size(), 1, "the process sent a task")
+    Do $$$AssertEquals($Select(tTasks.%Size() > 0: tTasks.%Get(0).actions, 1: ""), "A,B", "it offers that scene's options")
+}
+
+/// <b>KeepView</b> keeps the view only for the scene of the run it is given: it returns 1 and stores the view's JSON text for the
+/// current run, and returns 0 and stores nothing for another run or a scene that is not there; a view over the 32,000 characters the
+/// store holds is an error.
+Method TestKeepingAViewUpdatesOnlyTheSceneOfItsRun()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = "OCR-" _ tRun _ "-D1-expiry-9"
+    Set tScene = ##class(OcuRush.Store.Scene).%New()
+    Set tScene.SceneId = tUid, tScene.ContentId = "expiry-whole-lot", tScene.Kind = "expiry", tScene.Run = tRun, tScene.Day = 1, tScene.Status = "raised"
+    Do $$$AssertStatusOK(tScene.%Save(), "a scene row is written")
+    Set tScene = ""
+    Set tView = {"sceneId": (tUid), "situation": "one"}
+    Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView(tUid, tRun + 1, tView), 0, "no row of another run is updated")
+    Do $$$AssertEquals(..SceneOf(tUid).View, "", "and the row keeps no view")
+    Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView("OCR-" _ tRun _ "-D1-expiry-8", tRun, tView), 0, "no row of a scene that is not there is updated")
+    Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView(tUid, tRun, tView), 1, "the row of the scene and the run is updated")
+    Do $$$AssertEquals(..SceneOf(tUid).View, tView.%ToJSON(), "and keeps the view as JSON text")
+    Set tFailed = 0
+    Try {
+        Do ##class(OcuRush.Store.Scene).KeepView(tUid, tRun, {"text": ($Justify("", 32001))})
+    } Catch ex {
+        Set tFailed = 1
+    }
+    Do $$$AssertTrue(tFailed, "a view over 32,000 characters is an error")
+}
+
+/// A scene that cannot be composed is an error that names the scene, with no view: a content scene the active season does not hold, and
+/// an event whose part has no purchase order line (its unit cost is not known).
+Method TestASceneThatCannotBeComposedIsAnErrorThatNamesIt()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = "OCR-" _ tRun _ "-D1-expiry-9"
+    Set tScene = ##class(OcuRush.Store.Scene).%New()
+    Set tScene.SceneId = tUid, tScene.ContentId = "no-such-scene", tScene.Kind = "expiry", tScene.Run = tRun, tScene.Day = 1, tScene.Status = "raising"
+    Set tSC = ##class(OcuRush.Engine.Composer).Compose(tScene, .tView)
+    Do $$$AssertStatusNotOK(tSC, "a content scene the season does not hold is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tUid) && (tText [ "no-such-scene"), "it names the scene and the content scene: " _ tText)
+    Do $$$AssertEquals(tView, "", "and there is no view")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tLots, 1000, , {"productId": "PART010"}), "a lot is read")
+    Set tScene.ContentId = "expiry-whole-lot"
+    Set tPayload = {"item": "PROD001", "lot": (tLots.%Get(0).uid), "units": 1, "expiresOn": "2027-01-03", "daysLeft": 20, "lots": []}
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertEvent(tUid, tRun, 1, "2026-12-14", "expiry", tPayload.%ToJSON()), "an event for a part with no purchase order line is written")
+    Set tSC = ##class(OcuRush.Engine.Composer).Compose(tScene, .tView)
+    Do $$$AssertStatusNotOK(tSC, "a part with no purchase order line is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tUid) && (tText [ "PROD001") && (tText [ "purchase order line"), "it names the scene, the part and the missing lines: " _ tText)
+    Do $$$AssertEquals(tView, "", "and there is no view")
 }
 
 }

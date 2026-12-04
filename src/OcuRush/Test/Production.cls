@@ -1,8 +1,9 @@
 /// Tests of OcuRush's production configuration on an installed instance: the items and settings of
 /// <class>OcuRush.Install.ProductionItems</class> with the pool sizes of the active season, the correction of a drifted
 /// setting, of a drifted scene item (class, pool size and enabled flag) and of a running production that differs from the saved
-/// one, a second run and a production restart. A drift is made in the saved configuration, so no running host
-/// is restarted, except the one test that makes the running production differ on purpose. Every product call goes through
+/// one, the season's activation, a second run and a production restart. A drift is made in the saved configuration only, so no
+/// running host is restarted, except in the tests of the scene item, which drift the running production on purpose (the drifted item,
+/// the out-of-date running production and the season's activation restart the scene item's jobs). Every product call goes through
 /// <class>OcuRush.Product.Production</class>. After each test the listed configuration is put back and applied to the running
 /// production.
 Class OcuRush.Test.Production Extends OcuRush.Test.ScratchCase
@@ -120,9 +121,10 @@ Method TestDriftedSettingIsCorrected()
 Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
 {
     Set tName = ##class(OcuRush.Install.ProductionItems).#SCENEITEM
-    For tMost = 0, 1, 2, 3, 5 {
+    For tCase = "0:3", "1:3", "2:3", "3:4", "5:6" {
+        Set tMost = $Piece(tCase, ":", 1), tJobs = $Piece(tCase, ":", 2)
         Set tList = ##class(OcuRush.Install.ProductionItems).List(tMost)
-        Do $$$AssertEquals(..FindListed(tList, tName).poolSize, $Select(tMost + 1 > 3: tMost + 1, 1: 3), "a season with " _ tMost _ " scenes a day gives the scene item " _ $Select(tMost + 1 > 3: tMost + 1, 1: 3) _ " jobs")
+        Do $$$AssertEquals(..FindListed(tList, tName).poolSize, tJobs, "a season with " _ tMost _ " scenes a day gives the scene item " _ tJobs _ " jobs")
         Do $$$AssertEquals(..FindListed(tList, "OcuRush Workflow").poolSize, 1, "and the workflow item keeps its one job")
     }
     Do $$$AssertEquals(##class(OcuRush.Install.ProductionItems).List().items.%Size(), ##class(OcuRush.Install.ProductionItems).List(5).items.%Size(), "the pool changes no item of the list")
@@ -153,6 +155,21 @@ Method TestADriftedItemIsReconciled()
     Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing")
 }
 
+/// Activating the season puts the scene item's pool back as the season's rule gives it: with the pool at 1, saved and in the running
+/// production (one alive job), the activation of the active season leaves the saved pool and the running item's alive jobs at the
+/// season's number.
+Method TestActivatingTheSeasonPutsThePoolOfTheSceneItemBack()
+{
+    Set tWanted = ..FindListed(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), ##class(OcuRush.Install.ProductionItems).#SCENEITEM)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem(1, , , 1), "the pool of the scene item is 1, saved and running")
+    Do $$$AssertEquals(..FindEntry(##class(OcuRush.Product.Production).ProductionItems(), tWanted.name).poolSize, 1, "the saved item drifted")
+    Do $$$AssertEquals(..AliveJobs(tWanted.name, 1), 1, "the running item has one alive job")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ##class(OcuRush.Season.Active).Id())
+    Do $$$AssertStatusOK(tSC, "the active season is activated again")
+    Do $$$AssertEquals(..FindEntry(##class(OcuRush.Product.Production).ProductionItems(), tWanted.name).poolSize, tWanted.poolSize, "the saved pool is the season's rule again")
+    Do $$$AssertEquals(..AliveJobs(tWanted.name, tWanted.poolSize), tWanted.poolSize, "and the running item has that many alive jobs")
+}
+
 /// The number of alive jobs of the item <var>name</var>, read again every 0.2 second for at most 10 seconds until it is
 /// <var>wanted</var>.
 Method AliveJobs(name As %String, wanted As %Integer) As %Integer
@@ -174,12 +191,12 @@ Method TestAnOutOfDateRunningProductionIsUpdated()
     Set tList = ##class(OcuRush.Install.ProductionItems).ForActiveSeason()
     Set tWanted = ..FindListed(tList, ##class(OcuRush.Install.ProductionItems).#SCENEITEM)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem(1, , , 1), "the scene item is cut to one job in the running production")
-    Do $$$AssertEquals($Length(##class(OcuRush.Product.Production).HostJobs(tWanted.name), ","), 1, "the running item has one alive job")
+    Do $$$AssertEquals(..AliveJobs(tWanted.name, 1), 1, "the running item has one alive job")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem(tWanted.poolSize), "the saved configuration is the list again")
     Do $$$AssertEquals(..FindEntry(##class(OcuRush.Product.Production).ProductionItems(), tWanted.name).poolSize, tWanted.poolSize, "the saved pool is the listed one")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tChanges), "the list is applied")
     Do $$$AssertEquals(tChanges.%ToJSON(), "[""running production updated""]", "the only change is the update of the running production")
-    Do $$$AssertEquals($Length(##class(OcuRush.Product.Production).HostJobs(tWanted.name), ","), tWanted.poolSize, "the running item has the listed number of alive jobs")
+    Do $$$AssertEquals(..AliveJobs(tWanted.name, tWanted.poolSize), tWanted.poolSize, "the running item has the listed number of alive jobs")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tAgain), "the list is applied again")
     Do $$$AssertEquals(tAgain.%Size(), 0, "nothing is left to update")
 }

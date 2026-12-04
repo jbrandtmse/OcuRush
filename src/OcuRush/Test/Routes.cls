@@ -7,7 +7,7 @@
 /// reset by a new game, the answer <b>busy</b> while another process holds the turn (with the roles of a request refused busy left as
 /// they were), the engine role that a request holds for
 /// its one call only, the plain server error for an unexpected failure, the plain 404 and 405 answers, the routes' reading of no body
-/// and setting of no cookie, and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game. Each test starts from a reset game, stops the holder job
+/// and setting of no cookie, and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game, and the request in a queue that a new game aborts. Each test starts from a reset game, stops the holder job
 /// it may have started and deletes the probe application it may have made. It resets and starts games, so it runs only on a throwaway
 /// stack.
 Class OcuRush.Test.Routes Extends OcuRush.Test.GameCase
@@ -25,11 +25,13 @@ Parameter DAYINPLAY = "{""error"":{""code"":""day-in-play"",""message"":""Today'
 /// The answer to an unexpected failure.
 Parameter SERVERERROR = "{""error"":{""code"":""server-error"",""message"":""The server could not answer.""}}";
 
-/// Stops the holder job a test may have started and deletes the probe application, then the base class's clean-up.
+/// Stops the holder job a test may have started, deletes the probe application and puts the production's items back as the list gives
+/// them for the active season (a test may have disabled the scene item), then the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     Set tSC = ##class(OcuRush.Product.Security).DeleteTestApplication(..#PROBEAPP)
+    Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges))
     Return $$$ADDSC(tSC, ##super(testname))
 }
 
@@ -311,6 +313,26 @@ Method TestNewGameRouteClearsTheScenesWork()
     Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ "|" _ ##class(OcuRush.Product.Issues).OptionCount() _ "|" _ ##class(OcuRush.Product.Issues).AnalysisCount(), "0|0|0|0", "no task, process, option or analysis is left")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint), "the fingerprint is read")
     Do $$$AssertEquals(tFingerprint.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "and it is the starting one")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// <b>POST /game</b> while a request waits in the queue of the scene item (the item has no job, so the advance's analysis leaves its
+/// request there): 200, and the request is aborted, which the engine's role does for that call (AD-13: the queue's write resource).
+Method TestNewGameRoutePurgesAQueueThatHoldsAMessage()
+{
+    Set tQueued = ##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#QUEUED), tAborted = ##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#ABORTED)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem("", "", 0, 1), "the scene item is disabled in the running production")
+    Do $$$AssertEquals(..Post("/day/advance", .tBody), 200, "the advance is answered 200")
+    For i = 1:1:60 {
+        If ##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#QUEUED) > tQueued Quit
+        Hang 0.1
+    }
+    Do $$$AssertEquals(##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#QUEUED), tQueued + 1, "the product's request waits in the queue of the scene item")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertEquals(..Post("/game", .tBody), 200, "a new game is answered 200")
+    Do $$$AssertEquals(tBody.run, tRun + 1, "with the next run")
+    Do $$$AssertEquals(##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#QUEUED), tQueued, "no request waits in the queue after it")
+    Do $$$AssertEquals(##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#ABORTED), tAborted + 1, "the request was aborted")
     Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
 

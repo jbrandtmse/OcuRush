@@ -1,5 +1,6 @@
 /// The gateway's issue analysis, its scene and the work a scene leaves behind (AD-1, AD-2, AD-5): the status stamp, the write of
-/// a scene into an analysis, and the clearing and counting of waiting scene processes and workflow tasks. Every method that
+/// a scene into an analysis, the clearing and counting of waiting scene processes and workflow tasks, and the reads of the scene item's
+/// requests and of the tasks that check them. Every method that
 /// reaches into the product in-process names its exception letter in its doc comment.
 Class OcuRush.Product.Analysis Extends OcuRush.Product.Gateway
 {
@@ -134,8 +135,32 @@ ClassMethod TaskCount() As %Integer
     Return ..Count("SELECT COUNT(*) FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ?", ..#ROLE)
 }
 
+/// Exception (g), the check of reset's purge: the number of requests to the item <b>OcuRush Scene</b> whose message header
+/// (<b>Ens.MessageHeader</b>) has the status <var>status</var> (the product's numbers: 2 queued, 7 aborted, 9 completed). Throws a status
+/// when the table cannot be read.
+ClassMethod SceneRequestCount(status As %Integer) As %Integer
+{
+    Return ..Count("SELECT COUNT(*) FROM Ens.MessageHeader WHERE TargetConfigName = '" _ ##class(OcuRush.Install.ProductionItems).#SCENEITEM _ "' AND Status = ?", status)
+}
+
+/// Exception (g), the check of the workflow tasks reset deletes: the tasks of the role <parameter>ROLE</parameter> (rows of
+/// <b>EnsLib_Workflow.TaskResponse</b>) in the order they were made, each as <b>{role, actions, subject, message}</b>. Throws a status
+/// when the table cannot be read.
+ClassMethod Tasks() As %DynamicArray
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT %RoleName, %Actions, %Subject, %Message FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ? ORDER BY ID", ..#ROLE)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the workflow tasks failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Set tTasks = []
+    While tRS.%Next() {
+        Do tTasks.%Push({"role": (tRS.%GetData(1)), "actions": (tRS.%GetData(2)), "subject": (tRS.%GetData(3)), "message": (tRS.%GetData(4))})
+    }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the workflow tasks failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Return tTasks
+}
+
 /// Exception (g): the values of the first column of the rows <var>sql</var> selects with the one argument <var>argument</var>, as a
-/// $List, so that a deletion does not run under the cursor. Throws a status when the statement fails. Reads only.
+/// $List, so that a deletion does not run under the cursor. Throws a status when the statement fails, also while its rows are read.
+/// Reads only.
 ClassMethod Ids(sql As %String, argument As %String) As %List [ Private ]
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, sql, argument)
@@ -144,6 +169,7 @@ ClassMethod Ids(sql As %String, argument As %String) As %List [ Private ]
     While tRS.%Next() {
         Set tList = tList _ $ListBuild(tRS.%GetData(1))
     }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the work a scene leaves failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Return tList
 }
 

@@ -278,6 +278,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: retro epic 1 action item 6
 - 2026-12-03T20:53:27Z status=routed owner=2-5-the-scene-appears by=x0 note=from epic-1-retro-item-6
+- 2026-12-04T16:08:05Z status=resolved-by:2-5-the-scene-appears by=adjudication note=EnsureProductionItems_reconciles_and_updates_running_production;Test.Production
 
 ### DW-45: Installer should check it runs in namespace SC, stop when UnknownUser holds %All, read the web port instead of fixed 52773, and report OcuRush classes no longer under src/
 - source: epic-1-retro-2026-12-03.md | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -412,6 +413,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: AD-5 Rule: under the engine lock, work whose run is not the current run is refused, logged and changes nothing. Apply, the first such refusal, returns an error naming both runs and writes nothing; no OcuRush.Engine.Log class exists and no story before Epic 8 creates one.
 - 2026-12-04T08:14:42Z status=escalated owner=burndown by=cr note=decide which story builds Engine.Log (a stored-data format) before refusals ship, or where 'logged' goes until then
+- 2026-12-04T16:05:17Z occurrence=2-5-the-scene-appears by=cr note=SceneProcess.OnRequest ends a stale, gone or resetting request with a bare OK and no trace (AD-5 refused, logged)
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -444,6 +446,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T10:51:39Z occurrence=2-4c-an-advance-raises-the-day-s-issue by=cr note=AdvanceDouble tests reset under 1 s after a real analysis start; two full runs on ocr-2-4c-cr left 0
 - 2026-12-04T10:51:39Z by=cr note=Reset.ClearIssues already deletes analyses (DeleteGameAnalyses) before issues; play starts none before 2.5
 - 2026-12-04T10:53:00Z note=correction:Reset.ClearIssues_already_deletes_analyses_before_issues_(2.4_review);2.5_still_owns_the_test:reset_right_after_an_advance_with_an_analysis_created_then_a_later_analysis_completes
+- 2026-12-04T16:08:05Z status=resolved-by:2-5-the-scene-appears by=adjudication note=reset_after_advance_with_analysis_created_leaves_none;later_analysis_completes;Test.Scene
 
 ### DW-74: flake: full unit suite on a fresh stack failed once in Advance, Issues, Reset and World (TestNoIssueForOneSceneIsAnError, TestOpeningTheDayDoesNothingWhenTheGameMovedOn, TestPhaseOneRefusesAPlanOfAnotherRun, TestPhaseOneRunsUnderTheLockAndCallsNoProductApi, TestRerunningPhaseTwoChangesNothing, TestTheAdvanceRefusesWhenThereIsNoGame, ...), then passed on two unchanged reruns
 - source: lead fresh check after 2.4c review (ci/unit-test.sh, key 2-4c-fwd) | severity: med | fix-risk: med | footprint: in-epic
@@ -470,8 +473,10 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-5-the-scene-appears.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: measured in 2.5 implement: GET issues/<uid> 500 during a custom analysis; Settle and the scene process already read through the issues list
 - 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=patch Raise to read through the issues list, as Settle does
+- 2026-12-04T16:05:17Z status=resolved-by:2-5-the-scene-appears by=cr note=Raise keeps the single read; on HTTP 500 it sends the start and takes the product's 400 still-running refusal as started; pinned (Advance)
 
 ### DW-79: No test holds a message in an OcuRush production queue, so reset's queue purge and the two ClearWork passes have no pin of their own
 - source: spec-2-5-the-scene-appears.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 2.5 implement
 - 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=QA closes with a held-queue test
+- 2026-12-04T16:05:17Z status=resolved-by:2-5-the-scene-appears by=cr note=QA tests hold a request in the OcuRush Scene queue and pin both ClearWork passes and the engine-role purge (Scene, Routes; mutations shown)

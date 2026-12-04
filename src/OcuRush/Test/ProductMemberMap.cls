@@ -28,7 +28,7 @@ ClassMethod Map() As %List
         "World|P|LOTPREFIX,LOTUOM",
         "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
-        "Analysis|M|ClearSceneWork,StampAnalyses,TaskCount,WaitingProcessCount,WriteScene",
+        "Analysis|M|ClearSceneWork,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
         "Issues|M|AnalysisCount,DeleteGameAnalyses,EnsureKpiDefinition,OptionCount,RaiseKpiIssues,StartAnalysis",
         "Issues|P|BIPATH,GAMEPREFIX",
@@ -78,7 +78,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 63, "this test's map lists the 63 methods of the split, of Story 2.4, of the world writes, of the analysis start and of the scene (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 65, "this test's map lists the 65 methods of the split, of Story 2.4, of the world writes, of the analysis start and of the scene (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

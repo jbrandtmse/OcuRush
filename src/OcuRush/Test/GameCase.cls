@@ -126,7 +126,9 @@ ClassMethod ClearSwitches()
 
 /// What is not clean about the start of a test, as one plain sentence that names every fault it finds, or "" when the start is
 /// clean: a world lock or a turn lock that another process owns (with the owner's job number); a game row that is missing, or is not
-/// at day 0, <b>ready</b>, of the active season and on its <b>dayZero</b> date; any <class>OcuRush.Store.Scene</class> row; and a
+/// at day 0, <b>ready</b>, of the active season and on its <b>dayZero</b> date; any <class>OcuRush.Store.Scene</class> row; any option
+/// the product holds (<method>OcuRush.Product.Issues.OptionCount</method>, which the fingerprint does not count, though the tests count
+/// options from 0); and a
 /// fingerprint other than the starting one (with the keys that differ and, for each issue the product holds, its uid, trigger
 /// object, impacted object and status). Reads only; it changes nothing.
 ClassMethod Unclean() As %String
@@ -151,6 +153,12 @@ ClassMethod Unclean() As %String
     }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.Scene")
     If tRS.%Next(), tRS.%GetData(1) > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the store holds " _ tRS.%GetData(1) _ " scene row(s)"
+    Try {
+        Set tOptions = ##class(OcuRush.Product.Issues).OptionCount()
+        If tOptions > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the product holds " _ tOptions _ " option(s) (action scenarios) that no reset removed"
+    } Catch ex {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the options could not be counted: " _ $System.Status.GetOneStatusText(ex.AsStatus())
+    }
     Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint)
     If $$$ISERR(tSC) {
         Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint could not be read: " _ $System.Status.GetOneStatusText(tSC)

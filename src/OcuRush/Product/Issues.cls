@@ -81,16 +81,19 @@ ClassMethod RaiseKpiIssues(kpiName As %String, Output result, context As %Dynami
 /// <b>{"processName": &lt;processName&gt;}</b>; <var>context</var> goes to <method>Rest</method> unchanged. The product answers 400
 /// when it is given no process and the issue's KPI names none, so this method refuses an empty <var>processName</var> and
 /// sends nothing. It also refuses an <var>issueUid</var> that is not letters, digits, dashes, underscores and dots. An answer
-/// that is not 2xx comes back as an error that names the call, the HTTP status and the product's text.
-ClassMethod StartAnalysis(issueUid As %String, processName As %String, context As %DynamicObject = "") As %Status
+/// that is not 2xx comes back as an error that names the call, the HTTP status and the product's text; <var>httpStatus</var> returns
+/// the HTTP status of the answer, 0 when nothing was sent or no answer came. The product answers 400 when the issue's last analysis is
+/// still running (also while it is <b>created</b>), and starts a further analysis when the last one has ended.
+ClassMethod StartAnalysis(issueUid As %String, processName As %String, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
 {
+    Set httpStatus = 0
     If (issueUid '? 1.(1AN,1"-",1"_",1".")) || (issueUid = ".") || (issueUid [ "..") {
         Return $$$ERROR($$$GeneralError, "An issue analysis starts for an issue uid of letters, digits, dashes, underscores and dots; it was given '" _ issueUid _ "'. Nothing was sent.")
     }
     If processName = "" {
         Return $$$ERROR($$$GeneralError, "The analysis of the issue " _ issueUid _ " needs a business process name, so nothing was sent.")
     }
-    Return ..Rest("POST", ..#BIPATH _ "runissueanalysis/" _ issueUid, {"processName": (processName)}, , context)
+    Return ..Rest("POST", ..#BIPATH _ "runissueanalysis/" _ issueUid, {"processName": (processName)}, , context, .httpStatus)
 }
 
 /// Exception (g), reset's deletion of the game's issues, analyses and options: deletes every issue analysis whose issue is
