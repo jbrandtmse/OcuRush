@@ -76,10 +76,12 @@ Method TestStepRunsTwiceAndTheUserStillSignsIn()
     }
 }
 
-/// The KPI listing role holds no resource and no granted role, and exactly one SQL privilege in the product's namespace: <b>SELECT</b>
-/// on the listing table of the event cube. It holds no write on that table and no <b>SELECT</b> on a product table.
+/// After the listing access is granted, the KPI listing role holds no resource and no granted role, and exactly one SQL
+/// privilege in the product's namespace: <b>SELECT</b> on the listing table of the event cube. It holds no write on that
+/// table and no <b>SELECT</b> on a product table.
 Method TestTheKpiRoleHoldsOnlyTheListingRead()
 {
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureKpiListingAccess("OcuRushEventCube"), "the event cube's listing access is granted")
     Set tState = ##class(OcuRush.Product.Security).KpiRoleState()
     Do $$$AssertTrue(tState.exists, "the role exists")
     Do $$$AssertEquals(tState.resources, "", "it holds no resource")
@@ -87,6 +89,7 @@ Method TestTheKpiRoleHoldsOnlyTheListingRead()
     Do $$$AssertEquals(tState.listingSelect, 1, "it can SELECT from the event cube's listing table")
     Do $$$AssertEquals(tState.listingWrite, 0, "it cannot INSERT into it")
     Do $$$AssertEquals(tState.productSelect, 0, "it cannot SELECT from SC_Data.ProductInventory")
+    Do $$$AssertEquals(tState.privileges, "TABLE OcuRush_BI_Late_EventCube.Listing SELECT", "its one SQL privilege is SELECT on that listing table: " _ tState.privileges)
 }
 
 Method TestStepRepairsADriftedServiceUser()

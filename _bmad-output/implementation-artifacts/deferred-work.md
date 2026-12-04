@@ -241,6 +241,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T21:48:43Z occurrence=2-0-epic-1-deferred-cleanup
 - 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=measured: Rest under the player probe signs in, then its CallLog row fails with <PROTECT> (no longer unmeasured)
 - 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T06:18:11Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=engine role needs SELECT on SC_Core_Data_Internal.IssueAnalysis and SC_Data.Issue too (DeleteGameAnalyses, AnalysisCount)
 
 ### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
@@ -254,6 +255,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
 - 2026-12-03T23:59:48Z note=owner_U-12:2.4_diagnoses_first;fix_within_REST_if_possible(e.g._service-user_role);else_AD-1_letter_(j)_in-process_KpiIssueUtil.updateIssuesForKpi_one_lettered_method;OcuRushPlayer_gains_nothing;product_defect=minimal_reproduction_for_the_Contest_Planner
 - 2026-12-04T04:38:27Z owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T06:20:34Z status=resolved-by:2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=adjudication note=role_OcuRushKpiRead_SELECT_on_listing;kpiissues_raises_issue;letter_(j)_unused;Test.Issues
 
 ### DW-42: Gateway.BuildOwnCube trusts the cube event row; %BuildCube can skip source rows with fact errors (its pBuildStatistics errors count) and still write an OK build row
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story
@@ -333,6 +335,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T03:17:22Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4's KPI issues read the synced cubes; check synch rows as BuildProductCubes does
 - 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
 - 2026-12-04T04:38:27Z owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T06:20:34Z status=resolved-by:2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=adjudication note=SynchProductCubes_checks_synch_rows;unfinished_rows_retried;Test.CubeBuild
 
 ### DW-56: Snapshot.Take with no snapshot records whatever the product holds, so a game's changed quantities could become the baseline; Take refuses only OCR- rows
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-story
@@ -369,3 +372,24 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: Test.Reset pins the stop only for RestoreTables; ignoring ClearIssues' status would mark the game ready with issues left
 - 2026-12-04T05:34:48Z status=open owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=harvest note=needs a gateway double or a refused call as the failure seam
+- 2026-12-04T06:18:11Z status=resolved-by:2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=Test.Reset:TestAResetThatCannotClearTheIssuesStaysResetting (Test.ResetDouble) pins it; QA mutation red; rerun green
+
+### DW-63: Nothing makes a call inside the real Reset.ClearIssues fail, so its own error checks after DeleteGameAnalyses, ListRecords and DeleteRecord are unpinned (only Execute's check is, through Test.ResetDouble)
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: VG review: removing an If $$$ISERR(tSC) Return tSC inside ClearIssues leaves every test green; a seam needs a class parameter for the Issues and Dataset classes
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a reset returns OK while a game issue or an analysis remains (fingerprint after reset not the starting one)
+
+### DW-64: Issues.EnsureKpiDefinition's check of a 200 answer holding Status Error has no test, so a refused KPI update could report updated unnoticed
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Blind review: deleting the Status=Error check leaves every test green; the measured trigger is a PUT body the product refuses with HTTP 200
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=an activation succeeds while GET kpi/definitions/<name> differs from OcuRush.Install.KpiDefinitions
+
+### DW-65: The game uid prefix OCR- is defined twice, Issues.GAMEPREFIX and Snapshot.GAMEPREFIX, pinned equal only by Test.Issues:TestTheIssuePrefixIsTheSnapshotPrefix
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Blind review: ClearIssues filters issues with Snapshot's and DeleteGameAnalyses analyses with Issues'; one definition needs a changed DeleteGameAnalyses signature and member map
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a third class defines the OCR- prefix, or TestTheIssuePrefixIsTheSnapshotPrefix goes red
+
+### DW-66: Test.Issues:TestTheSecondKindNeedsItsOwnDefinition writes a scratch copy of the active season with code like Test.SeasonActivation.WriteContent instead of a shared helper
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Review Rule 2 check: about 8 of its 20 lines repeat WriteContent's export-and-write steps; its scene set differs (one scene kept, one added)
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a third test class writes a scratch copy of the active season

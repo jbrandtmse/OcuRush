@@ -19,8 +19,9 @@ Parameter MESSAGE = "The double's cube failed for a reason that is not its lock.
 Parameter TASKERROR = "The double's cube task failed on its own.";
 
 /// Sets the mode: "mixed" writes two failed build rows, one for a lost lock and one that is not;
-/// "error" writes one OK row and returns <parameter>TASKERROR</parameter>; "none" writes no row. <var>event</var> is
-/// the event kind of the rows: <b>build</b> or <b>synch</b>.
+/// "error" writes one OK row and returns <parameter>TASKERROR</parameter>; "unfinished" writes one OK row and one row
+/// with no finish time and an "in progress" error, as another process's row that is still being written; "none" writes no
+/// row. <var>event</var> is the event kind of the rows: <b>build</b> or <b>synch</b>.
 ClassMethod Arm(mode As %String, event As %String = "build")
 {
     Set ^||OcuRush.Test.CubeTask = mode
@@ -36,19 +37,24 @@ Method OnTask() As %Status
         Set tSC = ..WriteBuild($$$OK, tKind)
         Return $$$ADDSC(tSC, $$$ERROR($$$GeneralError, ..#TASKERROR))
     }
+    If $Get(^||OcuRush.Test.CubeTask) = "unfinished" {
+        Set tSC = ..WriteBuild($$$OK, tKind)
+        Return $$$ADDSC(tSC, ..WriteBuild($$$ERROR($$$GeneralError, "Synchronize In Progress"), tKind, 1))
+    }
     If $Get(^||OcuRush.Test.CubeTask) '= "mixed" Return $$$OK
     Set tSC = ..WriteBuild($System.Status.Error(20005, ..#CUBEKEY, "OcuRush.Test.CubeTaskDouble"), tKind)
     Return $$$ADDSC(tSC, ..WriteBuild($$$ERROR($$$GeneralError, ..#MESSAGE), tKind))
 }
 
-/// Writes one row of the event kind <var>event</var> with <var>status</var> and notes its ID for <method>Reset</method>.
-ClassMethod WriteBuild(status As %Status, event As %String = "build") As %Status
+/// Writes one row of the event kind <var>event</var> with <var>status</var>, with no finish time when <var>unfinished</var>
+/// is 1, and notes its ID for <method>Reset</method>.
+ClassMethod WriteBuild(status As %Status, event As %String = "build", unfinished As %Boolean = 0) As %Status
 {
     Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%New()
     Set tEvent.CubeKey = ..#CUBEKEY
     Set tEvent.CubeEvent = event
     Set tEvent.StartTime = $ZDateTime($Horolog, 3)
-    Set tEvent.FinishTime = tEvent.StartTime
+    If 'unfinished Set tEvent.FinishTime = tEvent.StartTime
     Set tEvent.EventStatus = status
     Set tSC = tEvent.%Save()
     If $$$ISOK(tSC) Set ^||OcuRush.Test.CubeTaskRows($Increment(^||OcuRush.Test.CubeTaskRows)) = tEvent.%Id()

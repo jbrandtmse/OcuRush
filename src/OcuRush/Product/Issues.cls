@@ -78,10 +78,12 @@ ClassMethod RaiseKpiIssues(kpiName As %String, Output result, context As %Dynami
 
 /// Exception (g), reset's deletion of the game's issues, analyses and options: deletes every issue analysis whose issue is
 /// a game issue (its <b>impactedObjectId</b> starts <parameter>GAMEPREFIX</parameter>) or no longer exists, and each option
-/// (<b>SC.Core.Data.Internal.ActionScenario</b>) the analysis lists, which deleting the analysis does not delete.
-/// <var>count</var> returns the number of analyses deleted. The analyses are read before the issues, so an analysis whose
-/// issue the product raised after the first read is never taken for an orphan. The issues themselves are deleted through the documented REST
-/// API, which leaves their analyses behind.
+/// (<b>SC.Core.Data.Internal.ActionScenario</b>) the analysis lists, which deleting the analysis does not delete. An
+/// analysis's options are deleted before the analysis, and an option that no longer exists is passed over, so a deletion
+/// that stopped part-way is finished by the next call. <var>count</var> returns the number of analyses deleted. The
+/// analyses are read before the issues, so an analysis whose issue the product raised after the first read is never taken
+/// for an orphan; a failed read of either table deletes nothing. The issues themselves are deleted through the documented
+/// REST API, which leaves their analyses behind.
 ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
 {
     Set count = 0
@@ -92,12 +94,14 @@ ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
         While tRS.%Next() {
             Set tAnalyses(tRS.%GetData(1)) = tRS.%GetData(2)
         }
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issue analyses failed, so none was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, impactedObjectId FROM SC_Data.Issue")
         If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issues failed, so no analysis was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
         While tRS.%Next() {
             Set tKnown(tRS.%GetData(1)) = ""
             If $Extract(tRS.%GetData(2), 1, $Length(..#GAMEPREFIX)) = ..#GAMEPREFIX Set tGame(tRS.%GetData(1)) = ""
         }
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issues failed, so no analysis was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
         Set tId = ""
         For {
             Set tId = $Order(tAnalyses(tId), 1, tIssueId)
@@ -112,16 +116,17 @@ ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
             If '$IsObject(tAnalysis) Continue
             Kill tOptions
             For i = 1:1:tAnalysis.scenarios.Count() {
-                Set tOptions(i) = tAnalysis.scenarios.GetAt(i).%Id()
+                Set tOptions(i) = tAnalysis.scenarios.GetObjectIdAt(i)
             }
             Set tAnalysis = ""
-            $$$ThrowOnError(##class(SC.Core.Data.Internal.IssueAnalysis).%DeleteId(tId))
             Set tOption = ""
             For {
                 Set tOption = $Order(tOptions(tOption), 1, tOptionId)
                 Quit:tOption=""
+                If (tOptionId = "") || '##class(SC.Core.Data.Internal.ActionScenario).%ExistsId(tOptionId) Continue
                 $$$ThrowOnError(##class(SC.Core.Data.Internal.ActionScenario).%DeleteId(tOptionId))
             }
+            $$$ThrowOnError(##class(SC.Core.Data.Internal.IssueAnalysis).%DeleteId(tId))
             Set count = count + 1
         }
     } Catch ex {
@@ -136,8 +141,7 @@ ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
 ClassMethod AnalysisCount() As %Integer
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis")
-    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the issue analyses failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
-    Do tRS.%Next()
+    If (tRS.%SQLCODE < 0) || 'tRS.%Next() $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the issue analyses failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Return +tRS.%GetData(1)
 }
 

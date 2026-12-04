@@ -1,9 +1,9 @@
 /// Pins the product raise of an event's issue and the reset that removes it (AD-2, AD-5) on an installed instance whose
 /// active season is <b>fixture-3day</b>: activation makes the KPI definition of each event kind its scenes use, repeats
 /// it without a write and puts a drifted one back; the documented <b>kpiissues</b> call as the service user raises one issue
-/// for an expiry event row and none for a supplier row; a reset deletes the game's issues, analyses and options and its
-/// fingerprint, which counts analyses, is the starting one within a second; an analysis whose issue was deleted earlier goes
-/// too; a kind with no KPI definition is an error that sends nothing. Each test writes its own event rows with its own
+/// for an expiry event row and none for a supplier row; a reset deletes the game's issues and analyses (no test here makes an
+/// option) and its fingerprint, which counts analyses, is the starting one within a second; an analysis whose issue was deleted earlier goes
+/// too, and an issue that is not the game's stays with its analysis; a kind with no KPI definition is an error that sends nothing. Each test writes its own event rows with its own
 /// uids (<b>OCR-&lt;run&gt;-D1-&lt;kind&gt;-&lt;n&gt;</b>, a new <b>n</b> every time), and the rows, issues and analyses it
 /// made are gone after it. It resets and raises issues, so it runs only on a throwaway stack.
 Class OcuRush.Test.Issues Extends OcuRush.Test.GameCase
@@ -32,19 +32,24 @@ Property Seq As %Integer [ InitialExpression = 0 ];
 /// The uids of the event rows the running test wrote, as a dynamic array; deleted after the test.
 Property Events As %DynamicArray;
 
+/// The uid of the issue that is not the game's, if the running test made one; deleted after the test.
+Property OtherIssue As %String;
+
 Method OnBeforeOneTest(testname As %String) As %Status
 {
-    Set ..Events = []
+    Set ..Events = [], ..OtherIssue = ""
     Return ##super(testname)
 }
 
-/// Puts the expiry KPI definition back as the list gives it (a test may leave it changed), deletes the event rows the test
-/// wrote, then the base class puts the game back at day 0 (which deletes any issue and analysis left) and removes the call
-/// log rows.
+/// Puts the expiry KPI definition back as the list gives it (a test may leave it changed), deletes the issue that is not the
+/// game's (which leaves its analysis without an issue) and the event rows the test wrote, then the base class puts the game
+/// back at day 0 (which deletes the game's issues and every analysis of a game issue or of no issue) and removes the call log
+/// rows.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Try {
         Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry"))
+        If ..OtherIssue '= "" Do ##class(OcuRush.Product.Dataset).DeleteRecord("issues", ..OtherIssue)
         If $IsObject(..Events) {
             Set tIter = ..Events.%GetIterator()
             While tIter.%GetNext(, .tUid) {
@@ -91,7 +96,7 @@ ClassMethod IssuesOf(uid As %String) As %DynamicArray
 
 /// Starts an analysis of the issue <var>issueUid</var> with a process the product does not have, which makes one failed
 /// analysis through the documented call.
-Method Analyse(issueUid As %String)
+Method Analyze(issueUid As %String)
 {
     Set tSC = ##class(OcuRush.Product.Gateway).Rest("POST", "/api/SC/scbi/v1/runissueanalysis/" _ issueUid, {"processName": (..#NOPROCESS)}, , {"run": (##class(OcuRush.Engine.Reset).Run())})
     Do $$$AssertStatusOK(tSC, "an analysis of the issue " _ issueUid _ " is made")
@@ -126,13 +131,15 @@ ClassMethod LinesWith(text As %String, prefix As %String) As %Integer
     Return tCount
 }
 
-/// An activation leaves the KPI definition of the expiry kind as the list gives it: it is there with the issue flag and the
-/// cube; the same activation again asks for the definition and writes nothing; after a change of its label through the
-/// product's call, the next activation puts one PUT right and the label back. The <b>Season:</b> line is the one an
-/// activation of the active season prints.
+/// An activation leaves the KPI definition of the expiry kind as the list gives it: after the test's own activation it is
+/// there with the issue flag and the cube; the same activation again asks for the definition and writes nothing; after a
+/// change of its label through the product's call, the next activation puts one PUT right and the label back. The
+/// <b>Season:</b> line is the one an activation of the active season prints.
 Method TestActivationDefinesTheKpiOfEachSceneKind()
 {
     Set tWant = ##class(OcuRush.Install.KpiDefinitions).ForKind("expiry")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusOK(tSC, "the season is activated: " _ tText)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", ..#KPIPATH, , .tDefinition, , .tHttp), "the definition is read")
     Do $$$AssertEquals(tHttp, 200, "the product holds the definition")
     Do $$$AssertEquals(tDefinition.issueKpi, 1, "it raises issues")
@@ -187,7 +194,7 @@ Method TestResetDeletesTheGameIssuesAndAnalyses()
     Set tIssues = ..IssuesOf(tUid)
     Do $$$AssertEquals(tIssues.%Size(), 1, "the game issue is raised")
     If tIssues.%Size() '= 1 Return
-    Do ..Analyse(tIssues.%Get(0).uid)
+    Do ..Analyze(tIssues.%Get(0).uid)
     Set tBefore = ..Fingerprint()
     Do $$$AssertEquals(tBefore.issues _ "|" _ tBefore.analyses, "1|1", "before the reset: one issue and one analysis: " _ tBefore.%ToJSON())
     Set tRunless = ..RunlessRows()
@@ -210,7 +217,7 @@ Method TestResetDeletesAnOrphanAnalysis()
     Set tIssues = ..IssuesOf(tUid)
     Do $$$AssertEquals(tIssues.%Size(), 1, "the game issue is raised")
     If tIssues.%Size() '= 1 Return
-    Do ..Analyse(tIssues.%Get(0).uid)
+    Do ..Analyze(tIssues.%Get(0).uid)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssues.%Get(0).uid, {"run": (##class(OcuRush.Engine.Reset).Run())}), "the issue is deleted through the documented call")
     Set tBefore = ..Fingerprint()
     Do $$$AssertEquals(tBefore.issues _ "|" _ tBefore.analyses, "0|1", "before the reset: no issue, and its analysis is left: " _ tBefore.%ToJSON())
@@ -218,6 +225,36 @@ Method TestResetDeletesAnOrphanAnalysis()
     Set tAfter = ..Fingerprint()
     Do $$$AssertEquals(tAfter.analyses, 0, "the orphan analysis is gone")
     Do $$$AssertEquals(tAfter.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting fingerprint")
+}
+
+/// Makes an issue whose impacted object is a kit lot, which is not a game row, through the documented data API; notes it
+/// for the clean-up and returns its uid.
+Method WriteOtherIssue() As %String
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords(..#LOTAPI, .tLots), "the kit lots are listed")
+    Set tUid = $System.Util.CreateGUID()
+    Set tBody = {"uid": (tUid), "triggerType": "KPI", "triggerObjectId": "OcuRushOther", "impactedObjectType": "ProductInventory", "impactedObjectId": (tLots.%Get(0).uid), "status": "open", "severity": 2}
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("POST", ..#DATAPATH _ "issues", tBody), "an issue for a kit lot is written")
+    Set ..OtherIssue = tUid
+    Return tUid
+}
+
+/// A reset deletes the game's issues and analyses only: next to a game issue, an issue of a kit lot with an analysis of
+/// its own is still there after the reset, with its analysis, and the game issue is gone.
+Method TestResetLeavesAnIssueThatIsNotTheGames()
+{
+    Set tEvent = ..WriteEvent("expiry")
+    Do ..Raise()
+    Set tGame = ..IssuesOf(tEvent)
+    Do $$$AssertEquals(tGame.%Size(), 1, "the game issue is raised")
+    Set tOther = ..WriteOtherIssue()
+    Do ..Analyze(tOther)
+    Set tBefore = ..Fingerprint()
+    Do $$$AssertEquals(tBefore.issues _ "|" _ tBefore.analyses, "2|1", "before the reset: two issues and the other issue's analysis: " _ tBefore.%ToJSON())
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset succeeds")
+    Do $$$AssertEquals(..IssuesOf(tEvent).%Size(), 0, "the game issue is gone")
+    Set tAfter = ..Fingerprint()
+    Do $$$AssertEquals(tAfter.issues _ "|" _ tAfter.analyses, "1|1", "after the reset: the other issue and its analysis are left: " _ tAfter.%ToJSON())
 }
 
 /// The reset's issue deletion (the engine's prefix) and its analysis deletion (the product's prefix) tell a game issue by

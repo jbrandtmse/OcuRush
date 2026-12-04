@@ -29,9 +29,9 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Inte
 /// (<parameter>SYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once through
 /// <method>SynchAllCubes</method>, which brings every product cube up to date with its fact table and checks the
 /// <b>synch</b> row each cube's synchronization writes to the cube event log. It goes through
-/// <method>RetryOnLock</method>, so a cube lock held by another process costs a retry (5 attempts, 2 seconds
-/// apart). Nothing is written to the current device: what the task prints, a line per cube, is captured and
-/// discarded.
+/// <method>RetryOnLock</method>, so a cube lock held by another process, or a <b>synch</b> row another process has not
+/// finished, costs a retry (5 attempts, 2 seconds apart). Nothing is written to the current device: what the task
+/// prints, a line per cube, is captured and discarded.
 ClassMethod SynchProductCubes() As %Status
 {
     Set tCapture = ..CaptureStart()
@@ -83,7 +83,9 @@ Method RebuildAllCubes() As %Status
 /// or <b>synch</b>) written after the event ID <var>last</var>. No row is an error that says the task wrote none
 /// (for <b>build</b>, that it built no cube); a failed row whose error is not the lock error
 /// <parameter>LOCKERROR</parameter> is returned at once, with every such failure combined; otherwise the lock
-/// failures combined, so that <method>RetryOnLock</method> retries; otherwise OK.
+/// failures combined, so that <method>RetryOnLock</method> retries; otherwise OK. A row with no finish time is one
+/// that another process is still writing (the product saves each row with an "in progress" error first and finishes it
+/// later), so it counts as a lock failure and not as a failure.
 ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Private ]
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND CubeEvent = ? ORDER BY ID", last, event)
@@ -97,7 +99,10 @@ ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Priv
         If '$IsObject(tEvent) Continue
         Set tStatus = tEvent.EventStatus
         If $$$ISOK(tStatus) Continue
-        If ("," _ $System.Status.GetErrorCodes(tStatus) _ ",") [ ("," _ ..#LOCKERROR _ ",") {
+        If tEvent.FinishTime = "" {
+            Set tUnfinished = $$$ERROR($$$GeneralError, "The " _ event _ " row " _ tEvent.%Id() _ " of the cube " _ tEvent.CubeKey _ " was unfinished: another process was still writing it.")
+            Set tLocked = $$$ADDSC(tLocked, $$$ADDSC(tUnfinished, $System.Status.Error(..#LOCKERROR, tEvent.CubeKey, $CLASSNAME())))
+        } ElseIf ("," _ $System.Status.GetErrorCodes(tStatus) _ ",") [ ("," _ ..#LOCKERROR _ ",") {
             Set tLocked = $$$ADDSC(tLocked, tStatus)
         } Else {
             Set tOther = $$$ADDSC(tOther, tStatus)
@@ -105,7 +110,7 @@ ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Priv
     }
     If tRows = 0 {
         If event = "build" Return $$$ERROR($$$GeneralError, "The product's cube task built no cube: it wrote no build row to the cube event log.")
-        Return $$$ERROR($$$GeneralError, "The product's cube task wrote no " _ event _ " row to the cube event log.")
+        Return $$$ERROR($$$GeneralError, "The product's synchronization task wrote no " _ event _ " row to the cube event log.")
     }
     If $$$ISERR(tOther) Return tOther
     Return tLocked
@@ -163,7 +168,7 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
         If attempts < maxAttempts Hang pauseSeconds
     }
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Return $$$ERROR($$$GeneralError, "The cube build " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart; the last attempt said: " _ tText _ $Select($Extract(tText, *) = ".": "", 1: "."))
+    Return $$$ERROR($$$GeneralError, "The cube work " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart; the last attempt said: " _ tText _ $Select($Extract(tText, *) = ".": "", 1: "."))
 }
 
 /// Exception (d), building OcuRush's own cubes: builds each cube named in <var>cubes</var> (a dynamic

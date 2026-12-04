@@ -167,6 +167,18 @@ Method TestASynchThatWritesNoRowFails()
     Do $$$AssertEquals(tAttempts, 1, "it is not retried")
 }
 
+/// A <b>synch</b> row with no finish time, which another process is still writing, is retried as a lock failure and is
+/// not returned at once as a failure.
+Method TestAnUnfinishedSynchRowIsRetried()
+{
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished", "synch")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "SynchAllCubes", 2, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "a row that stays unfinished on every attempt is an error")
+    Do $$$AssertEquals(tAttempts, 2, "it is retried")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ "locked on all 2 attempts") && (tText [ "was unfinished"), "the message says the row was unfinished on every attempt: " _ tText)
+}
+
 /// A task that returns its own error is answered with that error at once, even when the build rows
 /// it wrote are OK.
 Method TestATaskErrorIsReturnedAtOnce()

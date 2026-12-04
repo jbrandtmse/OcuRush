@@ -1,7 +1,7 @@
 /// Pins reset and new game (AD-5) on an installed instance whose active season is <b>fixture-3day</b> and whose
 /// starting snapshot matches it: a new game starts at day 0 and one run higher; a reset after a game writes
 /// returns the starting fingerprint within a second; a reset that cannot restore a row stays <b>resetting</b>;
-/// a reset stops on a row it does not know; a missing, stale or foreign-dataset snapshot is refused before anything
+/// a reset stops on a row it does not know; a reset whose issue clearing fails stays <b>resetting</b>; a missing, stale or foreign-dataset snapshot is refused before anything
 /// changes; an activation keeps the snapshot it finds, and retakes it only after a reset when the registry changed; a
 /// take refuses a game row; a record call refuses a uid or API name that is not a plain record path; the fingerprint
 /// sums the columns the registry names; with no game row the clock reads nothing and a reset makes the row; with no
@@ -293,6 +293,22 @@ Method TestAResetStopsOnARowItDoesNotKnow()
     If $$$ISOK(tSC) Set ..StrayUid = ""
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the next reset succeeds")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
+}
+
+/// A reset whose step that deletes the game's issues and analyses fails (the step is
+/// <class>OcuRush.Test.ResetDouble</class>'s) stops there with that error, and the game stays <b>resetting</b> and is not
+/// finished; once the real step runs again, the next reset succeeds.
+Method TestAResetThatCannotClearTheIssuesStaysResetting()
+{
+    Do ##class(OcuRush.Test.ResetDouble).Clear()
+    Set tSC = ##class(OcuRush.Test.ResetDouble).Reset()
+    Do $$$AssertStatusNotOK(tSC, "the reset cannot clear the issues")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ ##class(OcuRush.Test.ResetDouble).#FAILURE, "the error is the step's own: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(##class(OcuRush.Test.ResetDouble).Ran(), 1, "the failing step was reached once")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game stays resetting")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the next reset, with the real step, succeeds")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
+    Do ##class(OcuRush.Test.ResetDouble).Clear()
 }
 
 /// A snapshot taken for another dataset is refused by a new game and a reset, and by an old-registry reset too, with

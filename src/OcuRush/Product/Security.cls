@@ -153,10 +153,12 @@ ClassMethod EnsureKpiListingAccess(cube As %String) As %Status
 /// object with <b>exists</b>, <b>resources</b> and <b>grantedRoles</b> (as <class>Security.Roles</class> <b>Get</b> spells
 /// them) and the SQL privileges it holds in the namespace <b>SC</b>: <b>listingSelect</b> (1 or 0, <b>SELECT</b> on the listing
 /// table of <var>cube</var>), <b>listingWrite</b> (<b>INSERT</b> on it) and <b>productSelect</b> (<b>SELECT</b> on
-/// <b>SC_Data.ProductInventory</b>). Switches to %SYS and back.
+/// <b>SC_Data.ProductInventory</b>), each the check's own answer (an error status when the check failed, never read as 0),
+/// and <b>privileges</b>, every SQL privilege the role holds there as <b>TYPE NAME PRIVILEGE</b>, comma separated. Switches
+/// to %SYS and back.
 ClassMethod KpiRoleState(cube As %String = "OcuRushEventCube") As %DynamicObject
 {
-    Set tResult = {"exists": false, "resources": "", "grantedRoles": "", "listingSelect": 0, "listingWrite": 0, "productSelect": 0}, tNs = $NAMESPACE
+    Set tResult = {"exists": false, "resources": "", "grantedRoles": "", "listingSelect": 0, "listingWrite": 0, "productSelect": 0, "privileges": ""}, tNs = $NAMESPACE
     New $NAMESPACE
     Try {
         Set tListing = ##class(%Dictionary.CompiledClass).%OpenId(##class(%DeepSee.Utils).%GetCubeClass(cube) _ ".Listing")
@@ -164,9 +166,15 @@ ClassMethod KpiRoleState(cube As %String = "OcuRushEventCube") As %DynamicObject
         Set tSelect = $SYSTEM.SQL.Security.CheckPrivilege(..#KPIROLE, 1, tTable, "s", ..#APPNAMESPACE)
         Set tWrite = $SYSTEM.SQL.Security.CheckPrivilege(..#KPIROLE, 1, tTable, "i", ..#APPNAMESPACE)
         Set tProduct = $SYSTEM.SQL.Security.CheckPrivilege(..#KPIROLE, 1, "SC_Data.ProductInventory", "s", ..#APPNAMESPACE)
+        Set tPrivileges = "", tRS = ##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges")
+        If $$$ISOK(tRS.Execute(..#KPIROLE)) {
+            While tRS.Next() {
+                Set tPrivileges = tPrivileges _ $Select(tPrivileges = "": "", 1: ",") _ tRS.GetData(1) _ " " _ tRS.GetData(2) _ " " _ tRS.GetData(3)
+            }
+        }
         Set $NAMESPACE = "%SYS"
         If ##class(Security.Roles).Exists(..#KPIROLE), $$$ISOK(##class(Security.Roles).Get(..#KPIROLE, .tProps)) {
-            Set tResult = {"exists": true, "resources": (tProps("Resources")), "grantedRoles": (tProps("GrantedRoles")), "listingSelect": (+tSelect), "listingWrite": (+tWrite), "productSelect": (+tProduct)}
+            Set tResult = {"exists": true, "resources": (tProps("Resources")), "grantedRoles": (tProps("GrantedRoles")), "listingSelect": (tSelect), "listingWrite": (tWrite), "productSelect": (tProduct), "privileges": (tPrivileges)}
         }
     } Catch ex {
         Set $NAMESPACE = tNs
