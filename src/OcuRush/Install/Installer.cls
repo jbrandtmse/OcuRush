@@ -212,10 +212,11 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
 }
 
 /// Puts the items of <class>OcuRush.Install.ProductionItems</class> and their settings into the
-/// product's production; prints what changed, or <b>unchanged</b>.
+/// product's production, with the pool sizes of the active season (<method>OcuRush.Install.ProductionItems.ForActiveSeason</method>);
+/// prints what changed, or <b>unchanged</b>.
 ClassMethod StepProduction(root As %String, profile As %String) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges)
+    Set tSC = ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges)
     If $$$ISERR(tSC) Return ..StepError("StepProduction", "the production", tSC)
     Set tText = ""
     Set tIter = tChanges.%GetIterator()
@@ -301,7 +302,10 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
 /// after the rows loaded is finished by the next one.</li>
 /// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
-/// <li>Create or update the KPI definition of each event kind the season's scenes use (<method>EnsureKpis</method>).</li>
+/// <li>Create or update the KPI definition of each event kind the season's scenes use (<method>EnsureKpis</method>), and make
+/// the production's items hold the season's pool sizes
+/// (<method>OcuRush.Product.Production.EnsureProductionItems</method> with <method>OcuRush.Install.ProductionItems.List</method> of the
+/// season's <b>rules.maxScenesPerDay</b>); it prints nothing for the items.</li>
 /// <li>Rebuild the product cubes (<method>BuildProductCubes</method>) when it loaded, when this season was not
 /// recorded before, or when the config says they are not built.</li>
 /// <li>Take the starting snapshot (<method>OcuRush.Engine.Snapshot.Take</method>) unless it matches this dataset
@@ -387,6 +391,8 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..EnsureKpis(tSeason)
         If $$$ISERR(tSC) Return tSC
+        Set tSC = ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(tSeason.rules.maxScenesPerDay))
+        If $$$ISERR(tSC) Return ..StepError("ActivateSeason", "the production items", tSC)
         If tLoad || 'tRecorded || '##class(OcuRush.Engine.Config).ProductCubesBuilt() {
             Set tSC = ..BuildProductCubes()
             If $$$ISERR(tSC) Return tSC

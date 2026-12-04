@@ -162,4 +162,14 @@ ClassMethod AnalysisCount() As %Integer
     Return +tRS.%GetData(1)
 }
 
+/// Exception (g), the check of reset's deletion of options: the number of options the product holds (SQL table
+/// <b>SC_Core_Data_Internal.ActionScenario</b>), every one of them, whatever analysis lists it. Throws a status when the table cannot
+/// be read.
+ClassMethod OptionCount() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM SC_Core_Data_Internal.ActionScenario")
+    If (tRS.%SQLCODE < 0) || 'tRS.%Next() $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the options failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Return +tRS.%GetData(1)
+}
+
 }

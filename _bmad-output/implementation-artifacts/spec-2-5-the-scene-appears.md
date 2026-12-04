@@ -2,14 +2,29 @@
 title: 'Story 2.5: The scene appears (first child of the planned 2.5 split: the scene process writes the scene)'
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '5b0bb2e56b7e498c0a36112ed9f48106994d1161'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Phase 2 (Raise) reads one issue with GetRecord, which answers HTTP 500 while the issue's analysis runs a custom process, so a rerun of phase 2 after the analysis started fails until the product's minute task stamps the analysis.
+    evidence: |-
+      platform-facts.md "The scene process" records the 500; Raise (Engine/Advance.cls) calls GetRecord before checking latestAnalysis, and the issue list carries no latestAnalysis. Reachable only when MarkOpen failed after StartAnalysis.
+    location: >-
+      src/OcuRush/Engine/Advance.cls (Raise)
+    severity: medium
+  - summary: >-
+      No test holds a message in an OcuRush queue under the engine role, so the queue purge of ClearSceneWork and each of the two ClearWork passes in Reset.Execute has no pinning test of its own.
+    evidence: |-
+      The contract records that no request can hold a message in a queue on demand; every reset test finds the queue empty, so removing the AbortQueue loop or either ClearWork call alone leaves the suite green. A test would disable the scene item (DriftSceneItem) and send it a request.
+    location: >-
+      src/OcuRush/Product/Analysis.cls (ClearSceneWork), src/OcuRush/Engine/Reset.cls (Execute)
+    severity: medium
 ---
 
 <intent-contract>
@@ -190,6 +205,16 @@ Measured on `ocr-2-5-measure` with a scratch process built like the one above (D
 - `src/OcuRush/Test/Advance.cls`, `Issues.cls`, `WebApps.cls`, `Boundary.cls`, `ProductMemberMap.cls`, `Clock.cls`, `GameCase.cls` -- as in the Code Map.
 - `docs/handoff/platform-facts.md` -- the measured facts.
 
+**Review patches (fresh patch pass; each test change carries its `mutation:` line in `## Verification`):**
+- Patch A, `src/OcuRush/Test/Advance.cls`:
+  - add `TestAReadySceneIsNotFailedPastTenSeconds`: advance with the real `Advance`, wait until the issue is at `workflow` (stamp through `Settle`, before it marks ready is not needed), shift `RaisedAt` back 11 s, `Settle`, and the scene is `ready` (restore the old test's coverage);
+  - `TestAnAdvanceRaisesTheDaysIssue`: the last `Settle` assertion becomes "the scene is not failed" (`raised` or `ready`), since the product may already have taken the issue.
+- Patch B, `src/OcuRush/Test/Scene.cls`: `TestAResetRightAfterAnAdvanceLeavesNoOrphan` and `RunStale` assert that the held analysis is `created` (poll the product's issue analysis status through an existing helper, else a (g) helper in `Test.Issues`) before the reset or the stale change, after waiting for the interval change to take effect.
+- Patch C, `src/OcuRush/Test/Production.cls`: a pure test of `ProductionItems.List` (0, 1 and 2 give 3; 5 gives 6); `TestADriftedItemIsReconciled` drifts live (`DriftSceneItem(..., 1)`) so its alive-job assertion can fail.
+- Patch D, `src/OcuRush/Test/ComposerRule.cls`: the `DayOneFigures` comment says the set is shaped like day 1's figures, with its own fixture numbers.
+- Patch E, `src/OcuRush/Test/Scene.cls`: the `TaskResponse` reads filter on `%RoleName`.
+- Patch F: `mutation:` lines for the changed or added tests of A and C, and for `TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene` (the elapsed-time condition removed).
+
 **Acceptance Criteria:**
 - AC 1 (AD-2, AD-1 (b)): Given a new game, when day 1 is advanced and the product runs `OcuRush Scene`, then the issue's analysis holds the `expiry-whole-lot` situation, stakes and recommendation, filled from the product, and options A, B and C with the content's labels and outcomes. The process waits on one task of role `OcuRush Workflow` with `%Actions` `A,B,C`. No issue object is opened, and the content scene is the row's `ContentId` (`TestTheSceneProcessWritesTheSceneAndWaits`, `Test.Boundary:TestTheSceneProcessNeverOpensTheIssueObject`).
 - AC 2 (AD-8): Given the composed scene, when its view is read from `Store.Scene`, then every slot that appears in its texts has one figure with its value, text and source: a documented REST path and field, or a labeled game rule. The call log holds those calls with the run, day and event uid (`TestTheViewHoldsEveryFigureWithItsSource`, `Test.ComposerRule`).
@@ -204,7 +229,60 @@ Measured on `ocr-2-5-measure` with a scratch process built like the one above (D
 
 ## Spec Change Log
 
+- 2026-12-04, implement stage (measured on throwaway stacks; the contract block is unchanged):
+  - Reading an issue: as the service user, `GET issues/<uid>` answers 500 while the issue's latest analysis is `running custom bp` (see `docs/handoff/platform-facts.md`, "The scene process"), so `SceneProcess` step 2 reads the issue through `Dataset.ListRecords("issues", …, {"uid": <issueId>})`, and `Settle` reads each scene's issue the same way (an empty list is "gone"). The list carries `status` and no `latestAnalysis`, so `Settle` runs `StampAnalyses()` once per call whenever a scene of the open day is `raised`, instead of only when the analysis is `running custom bp`. No grant is added for the service user.
+  - `Advance.Settle`: any issue status but `workflow` fails the scene after 10 s, as the contract says; `Raise` is unchanged.
+  - Shared surfaces updated: `ci/install-test.sh` (the `Production:` line now also says `added OcuRush Scene`), `Test.Advance` (`AdvancedDayOne` takes the advancing class; the three failure tests and the 10 s test advance through `Test.AdvanceNoSceneDouble`), `Test.GameCase.FingerprintDifferences` (`tasks`, `processes`).
+  - `ProductionItems` also has `ForActiveSeason()` (`List` with the active season's `maxScenesPerDay`), which `StepProduction` and the production tests use.
+  - `EnsureProductionItems` reports `running production updated` only when `ProductionNeedsUpdate` says the running production was behind the saved one, so a saved-only correction (`TestDriftedSettingIsCorrected`) still reports one change.
+
 ## Review Triage Log
+
+### 2026-12-04 - Review pass
+- verdicts: 42 findings - high 0, medium 10, low 30, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` BH1 Settle aborts when `StampAnalyses` returns an error - it fails loudly (the advance is refused with the error) and the stamp's failure cannot be shown to be reachable; the silent-`failed` case needs the grant, which the role holds (Routes mutation).
+  - `[medium]` `[patch]` BH2 the "ready past 10 s is not failed" test was replaced and the order of the `workflow` check against the timer is unpinned - patch A.
+  - `[false]` `[reject]` BH3 the unreadable-issue test may no longer exercise its path - the uid `not a uid` is refused by the gateway before sending, so `Settle` returns an error and the test passed on the stack.
+  - `[low]` `[reject]` BH4 the whole running production is updated when `ProductionNeedsUpdate` is 1 - the contract says exactly this (Boundaries, DW-44).
+  - `[medium]` `[patch]` BH5 the pool rule has one tested input and the drift assertion cannot fail - patch C.
+  - `[low]` `[patch]` BH6 the `DayOneFigures` comment claims what `Compose` makes - comment reworded (patch D); the one-page limit (177-184 lines per part) and the unfiltered PO status are rejected, `reopen_if` a part holds 1,000 lines.
+  - `[low]` `[reject]` BH7 the composer's reason is not carried to the scene - the contract has the scene fail after 10 s with the generic text; the reason is in the production log.
+  - `[low]` `[reject]` BH8 a process past the reset check can still write - AD-5's second `ClearWork` pass takes it; `reopen_if` 2.7's play-through finds a task or process after a reset.
+  - `[low]` `[reject]` BH9 a starting snapshot from before this story lacks `tasks` and `processes` - fresh installs take the snapshot with the new keys; `reopen_if` an instance is upgraded in place.
+  - `[low]` `[reject]` BH10 names repeated as literals - the process and the item lists name the same two strings; no divergence exists now, and the fix is a rename pass.
+  - `[medium]` `[defer]` EC1 `Raise` reads one issue with `GetRecord` and so answers 500 on a phase 2 rerun after the analysis started - real (platform-facts), narrow (only after `MarkOpen` failed), recoverable within the product's minute task; the fix needs another way to tell the issue has an analysis. Deferred.
+  - `[low]` `[reject]` EC2 `StampAnalyses` error aborts `Settle` - same as BH1.
+  - `[low]` `[reject]` EC3 the list filter may not be exact - `Raise` relies on the same filter (`impactedObjectId`, exactly one expected); `reopen_if` a list answers another issue.
+  - `[low]` `[reject]` EC4 in-flight process and reset - same as BH8.
+  - `[low]` `[reject]` EC5 a process writing for a `failed` or earlier-day scene - needs a process slower than 10 s; the next reset removes its task and process.
+  - `[low]` `[reject]` EC6 `Clock.Today()` against the scene's day - `Compose` runs within a second of the advance and the day gate holds the day.
+  - `[low]` `[reject]` EC7 a delivered-twice request would write a second set of options - the product sends one request per analysis; no repeat was seen.
+  - `[low]` `[reject]` EC8 `supportingData` over its field - art and mood are short content ids; `TestTheFixtureScenesFitTheProductFields` covers the fixture.
+  - `[low]` `[reject]` EC9 an event payload with no item or lot - the detector writes both, and `GetRecord` answers an error naming the path.
+  - `[low]` `[reject]` EC10 one page of purchase order lines - same as BH6.
+  - `[low]` `[reject]` EC11 expired lot, fractional units or a bad date - the detector picks lots 19 to 21 days out with whole units.
+  - `[low]` `[reject]` EC12 `ClearSceneWork` deletes a process that is running - same as BH8, the second pass.
+  - `[low]` `[reject]` EC13 `MarkFailed` could overwrite a kept view - `MarkFailed` runs at 10 s, the view is kept within 1 s; failed scenes need no view.
+  - `[low]` `[reject]` EC14 an old starting snapshot - same as BH9.
+  - `[low]` `[reject]` EC15 a huge `maxScenes` - the season validates `maxScenesPerDay`; not reachable from a player request.
+  - `[medium]` `[patch]` EC16 `TestAnAdvanceRaisesTheDaysIssue` can see `ready` at its immediate `Settle` - patch A.
+  - `[medium]` `[patch]` EC17 the removed ready-past-10-s test - same as BH2, patch A.
+  - `[low]` `[reject]` EC18 "running production updated" appears after a change of our own - the contract says it appears whenever `ProductionNeedsUpdate` says so.
+  - `[low]` `[reject]` EC19 the doc claim "a process that starts while the game is resetting" - it states only the start, which the code and `TestAStaleOrResettingRequestWritesNothing` pin.
+  - `[false]` `[reject]` EC20 the spec lists `Install/ListData.cls` - the Code Map reads "or an override in `ProductionItems`", which is what the diff does.
+  - `[medium]` `[patch]` VG1 no test combines more than 10 s with an issue at `workflow` - same as BH2, patch A.
+  - `[medium]` `[defer]` VG2 no test holds a message in an `OcuRush` queue, and neither `ClearWork` pass has its own pin - the contract records that no request can hold a message on demand; a test needs a disabled item that receives a request. Deferred.
+  - `[medium]` `[patch]` VG3 the DW-73 test (and `RunStale`) never assert the held analysis is `created`, so they can pass for the wrong reason - patch B.
+  - `[medium]` `[patch]` VG4 the pool rule is checked at one input, and the alive-job assertion in the drift test cannot fail without `live` - patch C.
+  - `[low]` `[reject]` VG5 no test makes `Compose` fail through the process - the pure rules pin the errors (`Fill`); the process returns the status by one `$$$ThrowOnError`; `reopen_if` a composer error leaves a half scene.
+  - `[low]` `[reject]` VG6 `ReadIssue` takes the first row - same as EC3.
+  - `[low]` `[reject]` VG7 the AD-2 scan covers four classes - the contract names a static check; `reopen_if` a callee of the process opens the issue.
+  - `[medium]` `[patch]` VG8 `TestAnAdvanceRaisesTheDaysIssue` timing - same as EC16, patch A.
+  - `[low]` `[patch]` VG9 unfiltered counts of `TaskResponse` in `Test.Scene` - patch E (filter by role).
+  - `[low]` `[patch]` VG10 pinning tests without a `mutation:` line - lines for the changed and new tests of patches A and C (patch F); AC 8's other guards and the grants are rejected: each AC has its demonstrated mutation (Rule 19 asks one per AC).
+  - `[low]` `[reject]` VG11 a weak negated conjunction in `TestEnsureEngineAccessRepairsDrift` - the shape is older than this story; its other assertions (the revoked INSERT) pin the drift.
+  - `[low]` `[reject]` IA the audit is descriptive: the player-visible surface is 2.5b by the split, and the in-process and store surface is where 2.5 puts its ACs. The two deviations from the contract (list read of the issue, stamping on every `Settle` with a raised scene) are in the Spec Change Log; both keep the contract's observable results.
 
 ## Design Notes
 
@@ -395,6 +473,25 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in 
   - AC 8: the run check removed from the process → `TestAStaleOrResettingRequestWritesNothing` red;
   - AC 10: a `$ZHorolog` read in `Composer` → `Test.Clock` red.
 
+  Recorded on `ocr-2-5-dev` (each mutated copy loaded from the scratchpad, then the repo file loaded again; the repo files were never edited for a mutation):
+  - mutation: `WriteScene` adds no option (the `addScenario` call replaced) → `Test.Scene:TestTheSceneProcessWritesTheSceneAndWaits` red ("the analysis holds one option for each option of the content", "the product holds the three options").
+  - mutation: `Set tProbe = ##class(SC.Data.Issue).uidIndexOpen(pRequest.issueId)` added to `SceneProcess:OnRequest` → `Test.Boundary:TestTheSceneProcessNeverOpensTheIssueObject` red (and `TestRealTreeHasNoFindings`).
+  - mutation: `Fill` leaves the `value` figure out of `view.figures` → `Test.Scene:TestTheViewHoldsEveryFigureWithItsSource` red ("the slot value has one figure") and `Test.ComposerRule:TestFillFillsEverySlotWithItsText` red.
+  - mutation: the `StampAnalyses` call removed from `Settle` → `Test.Scene:TestEverySceneIsReadyWithinTwoSeconds` red (not ready after 6 s).
+  - mutation: both `ClearWork` calls removed from `Reset.Execute` → `Test.Scene:TestAResetClearsTheScenesWorkAndOptions` red ("no task, process, analysis or option is left").
+  - mutation: `DeleteGameAnalyses` skips the options (the `ActionScenario` `%DeleteId` removed) → `Test.Scene:TestAResetClearsTheScenesWorkAndOptions` red on the option count (the orphan options had to be deleted from the stack by hand afterwards).
+  - mutation: `ClearIssues` without `DeleteGameAnalyses` → `Test.Scene:TestAResetRightAfterAnAdvanceLeavesNoOrphan` red ("no analysis is left", and the later game's scene not ready in 3 s).
+  - mutation: the `Reconcile` call removed from `EnsureProductionItems` → `Test.Production:TestADriftedItemIsReconciled` red; `ProductionNeedsUpdate` replaced by 0 → `Test.Production:TestAnOutOfDateRunningProductionIsUpdated` red.
+  - mutation: `SELECT ON Ens.MessageHeader` left out of `ENGINEGRANTS` and revoked from the role, `StepWebApps` run → `Test.Routes:TestAdvanceRouteBringsTheSceneToTheWorkflow` red (the analysis is `failed` with `ERROR #5001: Error getting status of Custom BP run`, the scene stays `raised`).
+  - mutation: `%Ens_Queues:W` left out of `ENGINERESOURCES` → `Test.WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red.
+  - mutation: the run comparison removed from `SceneProcess:OnRequest` (`tScene.Run '= tRun`) → `Test.Scene:TestAStaleOrResettingRequestWritesNothing` red (mode `run`: a task, a process and a view are written).
+  - mutation: `Set tNow = $ZHorolog` added to `Composer:Compose` → `Test.Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
+  - mutation: `Settle` checks the 10 s limit before the `workflow` check (a ready scene past 10 s is failed) → `Test.Advance:TestAReadySceneIsNotFailedPastTenSeconds` red ("the scene is ready, not failed, with no message").
+  - mutation: the elapsed-time condition removed from `Settle` (`If (tElapsed >= 0) && (tElapsed < ..#SCENESECONDS) Continue`) → `Test.Advance:TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene` red (an advance at once is not refused) and `TestAnAdvanceRaisesTheDaysIssue` red ("a scene younger than 10 s is not failed: failed").
+  - mutation: `DriftQueueAnalysisInterval` no longer updates the running production when `live` (the queue keeps polling every second) → `Test.Scene:TestAResetRightAfterAnAdvanceLeavesNoOrphan` and `TestAStaleOrResettingRequestWritesNothing` red (the queue's host runs no new job, and the analysis is no longer `created` after 2.5 s).
+  - mutation: `ProductionItems.List` gives the scene item the fixed minimum pool (the `maxScenes + 1` branch removed) → `Test.Production:TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay` red (3 scenes a day, 5 scenes a day) and `TestADriftedItemIsReconciled` red (the season's rule).
+  - mutation: the `UpdateProduction` call removed from `EnsureProductionItems` → `Test.Production:TestADriftedItemIsReconciled` red on "the running item has the listed number of alive jobs again" (the live drift left no job); `TestAnOutOfDateRunningProductionIsUpdated` red too.
+
 **Shared surfaces:**
 - the starting fingerprint's keys (`GameCase.Unclean`, `Test.Reset`, every game test);
 - `Store.Scene.Status` values (`Test.Advance`'s settle tests);
@@ -417,12 +514,21 @@ The implement stage searches `src/OcuRush/Test`, `ci/` and `tests/` for each and
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-**Planned (halt after planning).** The spec covers the first child of a proposed 2.5 split: 2.5 (the scene process, readiness, reset of processes, tasks and options, DW-44, DW-73) and 2.5b (`GET /state` and the state contract). The suggested `epics.md` blocks are under Design Notes, "Split". For the lead's ruling (veto window), each planned in full:
-- the engine role's new resource `%Ens_Queues:W` and four `SELECT` grants (measured);
-- `Store.Scene.View` and the status `ready`;
-- the slot text forms.
+**Summary.** The scene server side of Story 2.5 is implemented. The production host `OcuRush Scene` (`OcuRush.Production.SceneProcess`) composes each scene through `OcuRush.Engine.Composer`, writes it into the issue's analysis and options through `OcuRush.Product.Analysis`, keeps the view in `Store.Scene.View`, and waits on a task to `OcuRush Workflow`. `Settle` stamps and marks scenes `ready`. `Reset.ClearWork` clears queues, waiting processes, tasks and options; the fingerprint counts `tasks` and `processes`. `EnsureProductionItems` reconciles class, pool and enabled flag (DW-44), the engine role gained `%Ens_Queues:W` and four `SELECT` grants, and a test pins that no analysis outlives a reset (DW-73). `GET /state` and its contract are left to 2.5b.
 
-The ledger inbox is addressed: DW-44 is AC 6 and DW-73 is AC 5. Measured on the throwaway `ocr-2-5-measure`, which was removed; the dev slot was not used.
+**Files changed.**
+- New: `src/OcuRush/Production/SceneProcess.cls` (the process), `src/OcuRush/Engine/Composer.cls` (slots and figures with sources), `src/OcuRush/Product/Analysis.cls` (stamp, write scene, clear and count work), `src/OcuRush/Test/Scene.cls`, `Test/ComposerRule.cls`, `Test/AdvanceNoSceneDouble.cls`.
+- Changed: `Engine/Advance.cls` (`Settle`, `MarkReady`), `Engine/Reset.cls` (`ClearWork`), `Engine/Snapshot.cls` (fingerprint), `Install/Installer.cls`, `Install/KpiDefinitions.cls`, `Install/ProductionItems.cls`, `Product/Issues.cls` (`OptionCount`), `Product/Production.cls` (reconcile, drift helpers), `Product/Security.cls` (engine access), `Store/Scene.cls` (`View`, `KeepView`, `ready`), the tests `Advance`, `Boundary`, `Clock`, `GameCase`, `Issues`, `ProductMemberMap`, `Production`, `Routes`, `WebApps`, `ci/install-test.sh`, and `docs/handoff/platform-facts.md` (section "The scene process", with the reproduction of the silent `failed` stamp, facts only).
+
+**Deviations from the contract (Spec Change Log; the contract block is unchanged):** the issue is read through the list of issues (the single-issue read answers 500 while a custom analysis runs), so `Settle` stamps once per call whenever a scene of the open day is `raised`. The contract's observable results hold. The lead may amend the contract's step 2 and Readiness text.
+
+**Review.** Four layers, 42 findings: high 0, medium 10, low 30, false 2. Patched (one fresh patch pass, tests and one comment only): A the ready-past-10-s test and the timing of `TestAnAdvanceRaisesTheDaysIssue` (medium), B the DW-73 and stale-request tests assert the held analysis is `created` (medium), C the scene pool rule tested at several inputs and the drift test run live (medium), D one comment, E task reads filtered by role, F six `mutation:` lines. Deferred (frontmatter `deferred:`): `Raise` reads one issue with `GetRecord` (500 on a phase 2 rerun after the analysis started), and no test holds a message in an OcuRush queue. Rejected with reasons: see the Review Triage Log.
+
+**Follow-up review recommended: true.** Three medium entries were patched. The unverified risk is the new timing waits in patches B and C (`HoldAnalysisQueue`, the live drift and its job-count waits): they passed on one fresh stack each and were not run in reverse order or twice.
+
+**Verification performed.** On throwaway stacks, all removed (`ci/stack.sh names` is empty): the purchase-order check (PART010 177 lines, PART012 177, PART011 184, all with quantity above 0); the unit suite on a fresh stack after the patches, B1 70, B2 30, B3 121, B4 45 passed, 266 declared (248 plus 18 new); `ci/gate.sh shell` `PASS`; `ci/gate.sh install` `PASS`; `Test.Scene` and `Test.Routes` in reverse method order on a second stack (before the patches); 17 mutation lines, each shown red and reverted (`## Verification`). The dev slot was only checked with `iris_server_info`.
+
+**Residual risks.** A starting snapshot taken before this story lacks the `tasks` and `processes` keys (fresh installs are fine). A process already past its reset check can still write; the second `ClearWork` pass takes it. Item reconcile can restart the item's jobs. One stray issue with an empty `impactedObjectId` blocked a B4 run once during the implement pass and did not recur; not shown to come from the new analysis service (inference: an existing race of event-row tests with the product's minute task).

@@ -4,6 +4,7 @@
 /// (<b>POST /api/SC/scbi/v1/kpi/definitions</b>). A definition's <b>deepseeKpiSpec.cube</b> is the cube whose listing table
 /// the service user must read (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>).
 /// <method>OcuRush.Install.Installer.EnsureKpis</method> applies the definitions of the kinds a season's scenes use.
+/// <b>analysisService</b> names the production item that analyzes the KPI's issues (<b>OcuRush Scene</b>); the product starts no analysis for a KPI that names none.
 /// A boolean is a JSON boolean: the product refuses the number 1 for <b>issueKpi</b>. A description holds no
 /// characters the product refuses (a plain sentence is safe).
 Class OcuRush.Install.KpiDefinitions Extends OcuRush.Install.ListData
@@ -26,6 +27,7 @@ XData Items [ MimeType = application/json ]
         "warningThreshold": 1,
         "issueKpi": true,
         "defaultIssueSeverity": 2,
+        "analysisService": "OcuRush Scene",
         "deepseeKpiSpec": {
           "namespace": "SC",
           "cube": "OcuRushEventCube",

@@ -135,7 +135,7 @@ for line in \
   'BI: IRIS BI enabled for /csp/sc' \
   'Objects: created RushEvent, RushLedger, HumidityReading' \
   'Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts' \
-  'Production: added OcuRush Workflow; Queue Issue Analysis Adapter CallInterval 30 -> 1' \
+  'Production: added OcuRush Workflow; added OcuRush Scene; Queue Issue Analysis Adapter CallInterval 30 -> 1' \
   'Web: /ocurush and /ocurush/api ready (role OcuRushPlayer)'; do
   if ! grep -qF "$line" "$LOG"; then
     tail -30 "$LOG" >&2

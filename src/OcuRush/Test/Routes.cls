@@ -7,7 +7,7 @@
 /// reset by a new game, the answer <b>busy</b> while another process holds the turn (with the roles of a request refused busy left as
 /// they were), the engine role that a request holds for
 /// its one call only, the plain server error for an unexpected failure, the plain 404 and 405 answers, the routes' reading of no body
-/// and setting of no cookie, and the words of the other refusals of an advance. Each test starts from a reset game, stops the holder job
+/// and setting of no cookie, and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game. Each test starts from a reset game, stops the holder job
 /// it may have started and deletes the probe application it may have made. It resets and starts games, so it runs only on a throwaway
 /// stack.
 Class OcuRush.Test.Routes Extends OcuRush.Test.GameCase
@@ -260,6 +260,58 @@ Method TestTheRoutesReadNoBodyAndSetNoCookie()
     Set tStatus = ..Request("POST", ..#API _ "/day/advance", .tBody, "", .tCookie)
     Do $$$AssertEquals(tStatus, 409, "a refusal is answered 409")
     Do $$$AssertEquals(tCookie, "", "and sets no cookie either")
+}
+
+/// <b>POST /day/advance</b> from a new game, then again every 0.3 second for at most 3 seconds: the first is 200 and each later one is
+/// 409 <b>day-in-play</b>, and each of those settles the day under the engine role, which runs the product's status task. The
+/// scene is <b>ready</b> within the 3 seconds, and the product holds its issue at the workflow with the options A to C (AD-13: the engine's
+/// role and its grants are what lets a player's request do this).
+Method TestAdvanceRouteBringsTheSceneToTheWorkflow()
+{
+    Set tUid = ..ReadyThroughRoutes()
+    Set tScene = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("issues", tScene.IssueId, .tIssue), "the issue is read through the product")
+    Do $$$AssertEquals(tIssue.status _ "|" _ tIssue.impactedObjectId, "workflow|" _ tUid, "the issue of the scene is at the workflow")
+    Set tLetters = ""
+    Set tIter = tIssue.latestAnalysis.scenarios.%GetIterator()
+    While tIter.%GetNext(, .tOption) {
+        Set tLetters = tLetters _ tOption.optionNumber
+    }
+    Do $$$AssertEquals(tLetters, "ABC", "its analysis holds the options A, B and C")
+    Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
+}
+
+/// A day advanced through the routes and settled until its scene is <b>ready</b> (see <method>TestAdvanceRouteBringsTheSceneToTheWorkflow</method>);
+/// returns the scene's id.
+Method ReadyThroughRoutes() As %String
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = "OCR-" _ tRun _ "-D1-expiry-1"
+    Do $$$AssertEquals(..Post("/day/advance", .tBody), 200, "the advance is answered 200")
+    For i = 1:1:10 {
+        If ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).Status = "ready" Quit
+        Hang 0.3
+        Do $$$AssertEquals(..Post("/day/advance", .tBody), 409, "an advance while the day is in play is answered 409")
+        Do $$$AssertEquals($Select($IsObject(tBody): tBody.error.code, 1: ""), "day-in-play", "with day-in-play")
+    }
+    Do $$$AssertEquals(##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).Status, "ready", "the scene is ready within 3 seconds of the requests")
+    Return tUid
+}
+
+/// <b>POST /game</b> after a scene is <b>ready</b>: 200; no workflow task, waiting process, option or analysis is left and the
+/// fingerprint is the starting one, with the new run.
+Method TestNewGameRouteClearsTheScenesWork()
+{
+    Do ..ReadyThroughRoutes()
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ "|" _ ##class(OcuRush.Product.Issues).OptionCount(), "1|1|3", "the scene left a task, a process and three options")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tStatus = ..Post("/game", .tBody)
+    Do $$$AssertEquals(tStatus, 200, "a new game is answered 200")
+    Do $$$AssertEquals(tBody.run, tRun + 1, "with the next run")
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ "|" _ ##class(OcuRush.Product.Issues).OptionCount() _ "|" _ ##class(OcuRush.Product.Issues).AnalysisCount(), "0|0|0|0", "no task, process, option or analysis is left")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint), "the fingerprint is read")
+    Do $$$AssertEquals(tFingerprint.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "and it is the starting one")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
 
 /// The refusals of <b>POST /day/advance</b> that <b>docs/api.md</b> lists besides <b>day-in-play</b> and <b>reset-in-progress</b> keep their

@@ -110,6 +110,14 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "a comment that names it", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "// ..HostJobs(\"a\")\nSet x = 1", "names": ["HostJobs"], "findings": 0},
         {"name": "a call without parentheses", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Do ..RestartProduction\nSet x = 1", "names": ["RestartProduction"], "findings": 1},
         {"name": "a longer name that starts the same", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = tItem.HostJobsCount", "names": ["HostJobs"], "findings": 0}
+      ],
+      "issueObject": [
+        {"name": "the open of the issue by its uid is found", "source": "Set tIssue = ##class(SC.Data.Issue).uidIndexOpen(tUid)", "opens": 1},
+        {"name": "the sync of the latest analysis is found", "source": "Do tIssue.syncLatestAnalysisToIssue()", "opens": 1},
+        {"name": "the read of the impacted object is found", "source": "Set tObject = tIssue.getImpactedObject()", "opens": 1},
+        {"name": "the open of the issue by name is found", "source": "Set tIssue = $ClassMethod(\"SC.Data.Issue\", \"%OpenId\", 1)", "opens": 1},
+        {"name": "the open of an analysis is not the issue", "source": "Set tAnalysis = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(1)", "opens": 0},
+        {"name": "a comment is not code", "source": "Set x = 1 // ##class(SC.Data.Issue).uidIndexOpen(tUid)", "opens": 0}
       ]
     }
 }
@@ -590,6 +598,44 @@ Method TestEverySourceClassIsScanned()
     }
     Do $$$AssertTrue(tFiles > 10, "the source tree was read: " _ tFiles _ " class files under " _ tRoot)
     Do $$$AssertEquals(tMissing, "", "every source class is scanned")
+}
+
+/// The patterns, as one regular expression, of code that opens the product's issue object (<b>SC.Data.Issue</b>) or calls the
+/// methods that open it for its impacted object or its latest analysis.
+Parameter ISSUEOBJECT = "(?i)SC\.Data\.Issue\b|\buidIndexOpen\b|\bgetImpactedObject\b|\bsyncLatestAnalysisToIssue\b";
+
+/// 1 when <var>source</var> (the code of a method) opens the issue object or calls what does, comments removed.
+ClassMethod OpensIssueObject(source As %String) As %Boolean
+{
+    Return ##class(%Regex.Matcher).%New(..#ISSUEOBJECT, ..StripComments(source)).Locate()
+}
+
+/// AD-2: the scene process and the classes it calls to read, compose and write a scene never open the issue object: no method of
+/// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Product.Analysis</class> or
+/// <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>, <b>getImpactedObject</b> or
+/// <b>syncLatestAnalysisToIssue</b>. The detector is shown on code that does and code that does not, and the scan shows it read the process's
+/// own methods.
+Method TestTheSceneProcessNeverOpensTheIssueObject()
+{
+    Set tIter = ..Fixtures("issueObject").%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Do $$$AssertEquals(..OpensIssueObject(tFixture.source), tFixture.opens, tFixture.name)
+    }
+    Set tScanned = 0, tFound = "", tProcess = 0
+    For tClass = "OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset" {
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        Do $$$AssertTrue($IsObject(tDef), tClass _ " is on the instance")
+        If '$IsObject(tDef) Continue
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            Set tScanned = tScanned + 1
+            If (tClass = "OcuRush.Production.SceneProcess") && (tMethod.Name = "OnRequest") && ($Length(..Text(tMethod.Implementation)) > 200) Set tProcess = 1
+            If ..OpensIssueObject(..Text(tMethod.Implementation)) Set tFound = tFound _ " " _ tClass _ ":" _ tMethod.Name
+        }
+    }
+    Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the four classes: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method opens the issue object")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing

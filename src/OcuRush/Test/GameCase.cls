@@ -161,7 +161,8 @@ ClassMethod Unclean() As %String
     Return tFaults _ "."
 }
 
-/// The keys in which the fingerprint <var>now</var> differs from <var>starting</var>, comma separated, each table as its name; when the issue
+/// The keys in which the fingerprint <var>now</var> differs from <var>starting</var>, comma separated, each table as its name and each
+/// count (ledger cube facts, issues, analyses, workflow tasks, waiting processes) with its value; when the issue
 /// count differs, each issue the product holds follows as <b>uid (trigger object, impacted object, status)</b>.
 ClassMethod FingerprintDifferences(now As %DynamicObject, starting As %DynamicObject) As %String
 {
@@ -170,7 +171,7 @@ ClassMethod FingerprintDifferences(now As %DynamicObject, starting As %DynamicOb
     While tIter.%GetNext(.tTable, .tFigures) {
         If tFigures.%ToJSON() '= now.tables.%Get(tTable).%ToJSON() Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tTable
     }
-    For tKey = "ledgerCubeFacts", "issues", "analyses" {
+    For tKey = "ledgerCubeFacts", "issues", "analyses", "tasks", "processes" {
         If now.%Get(tKey) '= starting.%Get(tKey) Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tKey _ " " _ now.%Get(tKey) _ " (not " _ starting.%Get(tKey) _ ")"
     }
     If now.issues '= starting.issues {

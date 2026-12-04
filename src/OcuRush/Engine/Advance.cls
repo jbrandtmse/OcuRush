@@ -1,5 +1,5 @@
 /// The advance of the game from one day to the next (AD-2, AD-16), in two phases. <method>Advance</method> first reruns phase 2
-/// of a day still <b>raising</b>, settles the scenes that the product did not take up (<method>Settle</method>), checks that the
+/// of a day still <b>raising</b>, settles the day's scenes (<method>Settle</method>: <b>ready</b> once the product took up the issue, <b>failed</b> when it did not), checks that the
 /// game may advance and plans the next day's world step with no lock held. It then detects the day's events
 /// (<class>OcuRush.Engine.Expiry</class>), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2).
@@ -217,39 +217,60 @@ ClassMethod Raise() As %Status
     Return $$$OK
 }
 
-/// Marks <b>failed</b>, with the plain message <parameter>FAILEDTEXT</parameter>, each <b>raised</b> scene of the open day whose
-/// issue the product did not take up in time. Does nothing unless the game's day is <b>open</b>. A scene is looked at when
-/// <parameter>SCENESECONDS</parameter> have passed since phase 2 found its issue, or when the elapsed-time counter is below the
-/// time stored (it was restarted). The issue is read outside the lock; when its <b>status</b> is still <b>open</b>, or the issue is
-/// gone, <method>MarkFailed</method> marks the scene under the lock. A failed scene does not block the day.
+/// Settles each <b>raised</b> scene of the open day by what the product holds for its issue; does nothing unless the game's day is
+/// <b>open</b> and a scene of it is <b>raised</b>. First the product's status task runs once for the whole call
+/// (<method>OcuRush.Product.Analysis.StampAnalyses</method>): it moves an issue whose analysis waits on its workflow task, which the
+/// scene process sends, to <b>workflow</b>, which the product otherwise does once a minute. Then each scene's issue is read
+/// outside the lock through the data API's list of issues (<method>ReadIssue</method>; an empty list means it is gone). An issue at
+/// <b>workflow</b> makes the scene <b>ready</b> (<method>MarkReady</method>). Otherwise, once <parameter>SCENESECONDS</parameter> have
+/// passed since phase 2 found the issue, or when the elapsed-time counter is below the time stored (it was restarted), a scene whose
+/// issue is gone or is at any other status is marked <b>failed</b> (<method>MarkFailed</method>) with the plain message
+/// <parameter>FAILEDTEXT</parameter>. A failed scene does not block the day.
 ClassMethod Settle() As %Status
 {
     Try {
         Set tGame = ##class(OcuRush.Store.Game).Current()
         If '$IsObject(tGame) || (tGame.Status '= "open") Return $$$OK
         Set tRun = ##class(OcuRush.Engine.Reset).Run(), tDay = tGame.Day
+        Kill tRaised
         Set tIds = ##class(OcuRush.Store.Scene).ForDay(tRun, tDay).%GetIterator()
         While tIds.%GetNext(, .tId) {
             Set tScene = ##class(OcuRush.Store.Scene).%OpenId(tId)
-            If tScene.Status '= "raised" Continue
-            Set tElapsed = ..Tick() - tScene.RaisedAt
+            If tScene.Status = "raised" Set tRaised(tScene.SceneId) = $ListBuild(tScene.IssueId, tScene.RaisedAt)
+        }
+        If '$Data(tRaised) Return $$$OK
+        $$$ThrowOnError(##class(OcuRush.Product.Analysis).StampAnalyses())
+        Set tSceneId = ""
+        For {
+            Set tSceneId = $Order(tRaised(tSceneId), 1, tData)
+            Quit:tSceneId=""
+            Set tContext = {"run": (tRun), "day": (tDay), "eventUid": (tSceneId)}
+            Set tGone = ..ReadIssue($List(tData, 1), tContext, .tRecord)
+            If 'tGone && ($ZConvert(tRecord.%Get("status"), "L") = "workflow") {
+                $$$ThrowOnError(..MarkReady(tSceneId, tRun))
+                Continue
+            }
+            Set tElapsed = ..Tick() - $List(tData, 2)
             If (tElapsed >= 0) && (tElapsed < ..#SCENESECONDS) Continue
-            Set tSceneId = tScene.SceneId, tIssue = tScene.IssueId
-            Set tSC = ##class(OcuRush.Product.Dataset).GetRecord("issues", tIssue, .tRecord, {"run": (tRun), "day": (tDay), "eventUid": (tSceneId)}, .tHttp)
-            If $$$ISERR(tSC) {
-                If tHttp '= 404 $$$ThrowStatus(tSC)
-                Set tGone = 1
-            } Else {
-                Set tGone = 0
-            }
-            If tGone || ($ZConvert(tRecord.%Get("status"), "L") = "open") {
-                $$$ThrowOnError(..MarkFailed(tSceneId))
-            }
+            $$$ThrowOnError(..MarkFailed(tSceneId))
         }
     } Catch ex {
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// Reads the issue <var>issue</var> through the data API's list of issues (a search on its uid) with <var>context</var> into
+/// <var>record</var>. Returns 1 when the product holds no such issue, else 0. The product answers a read of a single issue
+/// with HTTP 500 while the issue's analysis runs a custom process, so the list is the read that works in every state. Any failure
+/// to read it is thrown as a status.
+ClassMethod ReadIssue(issue As %String, context As %DynamicObject, Output record) As %Boolean [ Private ]
+{
+    Set record = ""
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, context, {"uid": (issue)}))
+    If tFound.%Size() = 0 Return 1
+    Set record = tFound.%Get(0)
+    Return 0
 }
 
 /// The name of the business process that analyzes the issue of an event of kind <var>kind</var>: the <b>analysisService</b> of
@@ -341,6 +362,28 @@ ClassMethod MarkOpen(run As %Integer, day As %Integer, issues As %DynamicObject)
         TCommit
     } Else {
         TRollback 1
+    }
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Return tSC
+}
+
+/// Under the world lock: marks the scene <var>sceneId</var> <b>ready</b> when it is still <b>raised</b> and in run <var>run</var>. Makes
+/// no product call.
+ClassMethod MarkReady(sceneId As %String, run As %Integer) As %Status [ Private ]
+{
+    Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
+    If $$$ISERR(tSC) Return tSC
+    Try {
+        Set tId = ##class(OcuRush.Store.Scene).SceneIdIdxExists(sceneId, .tOid)
+        If tId {
+            Set tScene = ##class(OcuRush.Store.Scene).%OpenId(tOid)
+            If (tScene.Status = "raised") && (tScene.Run = run) {
+                Set tScene.Status = "ready"
+                $$$ThrowOnError(tScene.%Save())
+            }
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
     }
     Do ##class(OcuRush.Engine.WorldLock).Release()
     Return tSC

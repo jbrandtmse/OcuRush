@@ -1,11 +1,13 @@
 /// Pins the advance (<class>OcuRush.Engine.Advance</class>, AD-2, AD-16) on an installed instance whose active season is
 /// <b>fixture-3day</b> and whose starting snapshot matches it: day 1 writes the world step, the grouped expiry event, its scene and
-/// the product's issue within 2 seconds, and opens the day; phase 2 stopped before it opened the day is finished by a rerun that
+/// the product's issue within 2 seconds, starts the scene process's analysis, and opens the day; phase 2 stopped before it opened the day is finished by a rerun that
 /// changes nothing; a world step that fails, and a reset in progress, leave no row, and a refusal under the lock reaches the summary;
 /// phase 1 calls no product API; a day whose issue
-/// the product did not take up in 10 seconds fails its scene and does not block the next advance; the season ends after its last day;
-/// two games give the same day-1 event; a day left raising is finished by the next advance; the settle step keeps a scene whose issue
-/// reached the workflow or cannot be read and fails one whose issue is gone or whose time is ahead of the counter; an advance with no
+/// the product did not take up in 10 seconds (a double names a process the product does not have) fails its scene and does not
+/// block the next advance; the season ends after its last day;
+/// two games give the same day-1 event; a day left raising is finished by the next advance; the settle step makes a scene whose issue
+/// reached the workflow ready (also when more than 10 seconds have passed), keeps one whose issue cannot be read and fails one whose issue is gone or whose time is ahead of the
+/// counter; an advance with no
 /// game, and phase 1
 /// with a plan of another run, are refused; phase 2 refuses a scene with two issues or none, and opening the day does nothing once the
 /// game moved on; and a reset after an advance returns the starting fingerprint within a second. Each test
@@ -20,6 +22,9 @@ Parameter STEP = "OcuRush.Engine.Advance";
 /// The double whose settle step is immediate, whose analysis process is the one the product does not have, and whose last step of
 /// phase 2 can be made to fail.
 Parameter DOUBLE = "OcuRush.Test.AdvanceDouble";
+
+/// The double whose analysis process is the one the product does not have and whose settle step waits the engine's 10 seconds.
+Parameter NOSCENE = "OcuRush.Test.AdvanceNoSceneDouble";
 
 /// The KPI of the expiry kind, which raises the day's issue.
 Parameter KPI = "OcuRushExpiry";
@@ -86,8 +91,9 @@ Method CallsTo(prefix As %String) As %Integer
 
 /// Day 1 from a new game: the world step lands 16 lots; one grouped expiry event, <b>OCR-&lt;run&gt;-D1-expiry-1</b>, leads with the lot of
 /// PART010 (1,804 units, 20 days left) and lists the three lots that cross the 21-day line; its scene is <b>expiry-whole-lot</b> and
-/// the product holds one issue for it, raised by the expiry KPI, <b>open</b>, with no analysis; the game is at day 1, December 14,
-/// <b>open</b>. The advance takes at most 2 seconds, and settling at once leaves the scene <b>raised</b>.
+/// the product holds one issue for it, raised by the expiry KPI, <b>open</b>, with one analysis, which the KPI's analysis service
+/// started; the game is at day 1, December 14, <b>open</b>. The advance takes at most 2 seconds, and settling at once does not fail the
+/// scene: it is <b>raised</b>, or <b>ready</b> when the product already took the issue into its workflow.
 Method TestAnAdvanceRaisesTheDaysIssue()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -125,10 +131,11 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     Do $$$AssertEquals(tIssues.%Get(0).triggerObjectId _ "|" _ tIssues.%Get(0).status, ..#KPI _ "|open", "it was raised by the expiry KPI and is open")
     Do $$$AssertEquals(tScene.IssueId, tIssues.%Get(0).uid, "the scene holds the product's issue")
     Set tFingerprint = ##class(OcuRush.Test.Issues).Fingerprint()
-    Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "1|0", "one issue and no analysis")
-    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 0, "no analysis was started: the kind names no process")
+    Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "1|1", "one issue and its analysis")
+    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 1, "one analysis was started: the kind names the scene process")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
-    Do $$$AssertEquals(..SceneOf(tUid).Status, "raised", "a scene younger than 10 s stays raised")
+    Set tStatus = ..SceneOf(tUid).Status
+    Do $$$AssertTrue((tStatus = "raised") || (tStatus = "ready"), "a scene younger than 10 s is not failed: " _ tStatus)
     Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "the world lock is not held")
 }
 
@@ -269,18 +276,18 @@ Method TestPhaseOneRunsUnderTheLockAndCallsNoProductApi()
 }
 
 /// An advance at once after day 1 is refused as <b>day-in-play</b>. After 10 seconds the product still holds the issue <b>open</b>
-/// (it never reached the workflow), so the next advance settles the scene as <b>failed</b>, with the plain message, and moves to
-/// day 2 and its scene.
+/// (the double's analysis process does not exist, so the issue never reached the workflow), so the next advance settles the scene as
+/// <b>failed</b>, with the plain message, and moves to day 2 and its scene. The seconds are the engine's own.
 Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "day 1 advances")
-    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tToosoon)
+    Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceNoSceneDouble).Advance(.tSummary), "day 1 advances")
+    Set tSC = ##class(OcuRush.Test.AdvanceNoSceneDouble).Advance(.tToosoon)
     Do $$$AssertStatusNotOK(tSC, "an advance at once is refused")
     Do $$$AssertEquals(tToosoon.refusal, "day-in-play", "with the code day-in-play")
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 1, "the game is still at day 1")
     Hang 11
-    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tNext)
+    Set tSC = ##class(OcuRush.Test.AdvanceNoSceneDouble).Advance(.tNext)
     Do $$$AssertStatusOK(tSC, "after 10 seconds the advance goes on")
     Set tScene = ..SceneOf("OCR-" _ tRun _ "-D1-expiry-1")
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the first scene failed with the plain message")
@@ -310,11 +317,12 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tUid).%Size(), 1, "the product holds one issue for day 1's event")
 }
 
-/// Day 1 advanced by the real class, with its scene <b>raised</b> and holding the product's issue; returns the scene's id.
-Method AdvancedDayOne() As %String
+/// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's
+/// issue; returns the scene's id.
+Method AdvancedDayOne(class As %String = {..#STEP}) As %String
 {
     Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(), "day 1 advances")
+    Do $$$AssertStatusOK($ClassMethod(class, "Advance"), "day 1 advances")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals($Select($IsObject(tScene): tScene.Status _ "|" _ (tScene.IssueId '= ""), 1: "none"), "raised|1", "day 1's scene is raised and holds an issue")
     Return tUid
@@ -329,26 +337,56 @@ Method ShiftRaisedAt(uid As %String, seconds As %Numeric)
     Do $$$AssertStatusOK(tScene.%Save(), "the scene's time is stored")
 }
 
-/// A <b>raised</b> scene whose time is more than 10 seconds back and whose issue the product took into its workflow stays <b>raised</b>
-/// when the scene is settled.
-Method TestASceneWhoseIssueReachedTheWorkflowStaysRaised()
+/// A <b>raised</b> scene whose issue the product took into its workflow, which the scene process makes it do by sending its task, is
+/// <b>ready</b> once it is settled, with no message and well within 10 seconds: day 1 is advanced by the engine's own class, whose
+/// analysis service is the scene process, and settling every 0.1 second makes the scene ready within 3 seconds, with the issue at
+/// <b>workflow</b>.
+Method TestASceneWhoseIssueReachedTheWorkflowIsReady()
 {
     Set tUid = ..AdvancedDayOne()
     Set tIssue = ..SceneOf(tUid).IssueId
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).PatchRecord("issues", tIssue, {"status": "workflow"}), "the issue is taken into the workflow")
+    For i = 1:1:30 {
+        Hang 0.1
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds")
+        If ..SceneOf(tUid).Status '= "raised" Quit
+    }
+    Set tScene = ..SceneOf(tUid)
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "ready|", "the scene is ready, with no message")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("issues", tIssue, .tRecord), "the issue is read")
     Do $$$AssertEquals(tRecord.status, "workflow", "the product holds the issue at the workflow")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling a ready scene succeeds")
+    Do $$$AssertEquals(..SceneOf(tUid).Status, "ready", "a ready scene stays ready")
+}
+
+/// A <b>raised</b> scene whose issue the product took into its workflow is <b>ready</b> when it is settled, though more than 10 seconds
+/// have passed since phase 2 found the issue: the workflow check comes before the time limit. Day 1 is advanced by the engine's own
+/// class; the product's status task is run (not <method>Settle</method>) until the issue is at <b>workflow</b>, with the scene still
+/// <b>raised</b>; then the scene's time is moved 11 seconds back.
+Method TestAReadySceneIsNotFailedPastTenSeconds()
+{
+    Set tUid = ..AdvancedDayOne()
+    Set tIssue = ..SceneOf(tUid).IssueId
+    Set tStatus = ""
+    For i = 1:1:60 {
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).StampAnalyses(), "the product's status task runs")
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, , {"uid": (tIssue)}), "the issue is listed")
+        Set tStatus = $Select(tFound.%Size() = 1: tFound.%Get(0).status, 1: "")
+        If tStatus = "workflow" Quit
+        Hang 0.1
+    }
+    Do $$$AssertEquals(tStatus, "workflow", "the product holds the issue at the workflow")
+    Do $$$AssertEquals(..SceneOf(tUid).Status, "raised", "the scene is still raised, since nothing settled it")
     Do ..ShiftRaisedAt(tUid, -11)
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling after 10 s succeeds")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds")
     Set tScene = ..SceneOf(tUid)
-    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "raised|", "the scene stays raised, with no message")
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "ready|", "the scene is ready, not failed, with no message")
 }
 
 /// A <b>raised</b> scene whose time is more than 10 seconds back and whose issue is gone from the product is <b>failed</b> with the
 /// plain message when it is settled.
 Method TestASceneWhoseIssueIsGoneFails()
 {
-    Set tUid = ..AdvancedDayOne()
+    Set tUid = ..AdvancedDayOne(..#NOSCENE)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", ..SceneOf(tUid).IssueId), "the issue is deleted")
     Do ..ShiftRaisedAt(tUid, -11)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds though the issue is gone")
@@ -360,7 +398,7 @@ Method TestASceneWhoseIssueIsGoneFails()
 /// <b>open</b> is <b>failed</b> when it is settled; the same scene with a time just taken stays <b>raised</b>.
 Method TestACounterThatWasRestartedFailsAnOpenScene()
 {
-    Set tUid = ..AdvancedDayOne()
+    Set tUid = ..AdvancedDayOne(..#NOSCENE)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
     Do $$$AssertEquals(..SceneOf(tUid).Status, "raised", "a scene younger than 10 s stays raised")
     Do ..ShiftRaisedAt(tUid, 100000)
@@ -373,7 +411,7 @@ Method TestACounterThatWasRestartedFailsAnOpenScene()
 /// here a uid the gateway refuses to send) is not failed: settling returns the read's error and the scene stays <b>raised</b>.
 Method TestASceneWhoseIssueCannotBeReadStaysRaised()
 {
-    Set tUid = ..AdvancedDayOne()
+    Set tUid = ..AdvancedDayOne(..#NOSCENE)
     Set tScene = ..SceneOf(tUid)
     Set tScene.IssueId = "not a uid"
     Do $$$AssertStatusOK(tScene.%Save(), "the scene's issue is made unreadable")
@@ -438,7 +476,7 @@ Method TestTheSeasonEndsAfterItsLastDay()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
     Do $$$AssertStatusNotOK(tSC, "the advance after the last day is refused")
     Do $$$AssertEquals(tSummary.refusal, "season-over", "with the code season-over")
-    Do $$$AssertEquals(..CallLogRowsSince().%Size() _ "|" _ ..CallsTo("/api/SC/scdata/v1/issues/"), "1|1", "the only call is the settle's read of the issue")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size() _ "|" _ ..CallsTo("/api/SC/scdata/v1/issues?"), "1|1", "the only call is the settle's read of the issue")
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 3, "the game stays at day 3")
 }
 

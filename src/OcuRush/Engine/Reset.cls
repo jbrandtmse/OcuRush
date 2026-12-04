@@ -7,6 +7,9 @@
 /// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>).</li>
 /// <li>Under the world lock, <class>OcuRush.Engine.WorldLock</class> (10 seconds): the game row's status becomes <b>resetting</b> (the row
 /// is made when there is none), and <method>NewGame</method> adds one to the run.</li>
+/// <li>Outside the lock, the work the scenes left is cleared (<method>ClearWork</method>) right after the game is marked: the
+/// queues of the production items that hold a message, the waiting processes and the workflow tasks. A process that starts while
+/// the game is <b>resetting</b> writes nothing.</li>
 /// <li>Outside the lock, through the documented data API with the run in the call context: each registry table's
 /// rows are listed, each row whose uid starts <b>OCR-</b> is deleted, and in a table the snapshot holds rows for each
 /// row whose listed columns differ from the snapshot's is patched back. A snapshot row the table no longer holds,
@@ -18,6 +21,8 @@
 /// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every issue whose
 /// <b>impactedObjectId</b> starts <b>OCR-</b> is deleted through the documented data API, with the run in the call
 /// context.</li>
+/// <li>Outside the lock, <method>ClearWork</method> runs a second time, so that work a process started while the reset ran
+/// is taken too.</li>
 /// <li>Under the lock: every <b>OcuRush.Store.*</b> table is cleared except <class>OcuRush.Store.Game</class>
 /// (and, in the call log, the rows that carry no run), and the game row becomes day 0 of the active season, on the
 /// season's <b>dayZero</b> date, with the status <b>ready</b>.</li>
@@ -78,11 +83,15 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..Mark(newRun, .run)
         If $$$ISERR(tSC) Return tSC
+        Set tSC = ..ClearWork()
+        If $$$ISERR(tSC) Return tSC
         Set tSC = ..RestoreTables({"run": (run)})
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..SyncCubes()
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..ClearIssues({"run": (run)})
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..ClearWork()
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..Finish()
         If $$$ISERR(tSC) Return tSC
@@ -207,6 +216,14 @@ ClassMethod SyncCubes() As %Status
     Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 2, .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The cube " _ tFailed _ " could not be rebuilt: " _ $System.Status.GetOneStatusText(tSC))
     Return $$$OK
+}
+
+/// Clears the work the scenes left (the steps named in the class description): the queues of OcuRush's production items that hold a message, the waiting OcuRush
+/// processes and the workflow tasks of the role <b>OcuRush Workflow</b>
+/// (<method>OcuRush.Product.Analysis.ClearSceneWork</method>). It takes no lock and is safe to run twice.
+ClassMethod ClearWork() As %Status
+{
+    Return ##class(OcuRush.Product.Analysis).ClearSceneWork()
 }
 
 /// Deletes the game's issue analyses and options and then the game's issues (step 5), with <var>context</var> on every

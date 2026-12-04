@@ -1,0 +1,254 @@
+/// The composer (AD-6, AD-8): makes the view of one scene. <method>Compose</method> reads the scene's content from the active season,
+/// resolves every slot of its event kind through the gateway (<class>OcuRush.Product.Dataset</class>), each call with the context
+/// <b>{run, day, eventUid}</b> so that the call log holds the scene's calls, and fills the texts with
+/// <method>Fill</method>, which is pure. The view is a dynamic object
+/// <b>{sceneId, run, contentId, kind, art, mood, situation, stakes, recommendation, options, figures}</b>: <b>options</b> is
+/// an array of <b>{id, letter, label, outcome}</b> in the content's order, with the letters A, B and C; <b>figures</b> is an array of
+/// <b>{slot, value, text, source}</b>, one for each slot of the kind and <b>date</b>. A source is <b>{method, path, field}</b> for a
+/// value read from a record of the product, or <b>{rule, from}</b> for a value a game rule makes (<b>from</b> lists the paths the rule
+/// reads). A slot's text is its value in one of three forms: whole numbers with commas (<b>1,804</b>), dollars (<b>$7,667.24</b>)
+/// and dates (<b>January 3, 2027</b>). A scene that cannot be composed is an error that names it and writes nothing: a slot that is unknown
+/// or has no figure, a text longer than the product's field for it, a part with no purchase order line.
+Class OcuRush.Engine.Composer Extends %RegisteredObject
+{
+
+/// The most characters of a scene's situation, as the product's analysis field <b>rootCauseAnalysis</b> keeps them.
+Parameter SITUATIONMAX = 512;
+
+/// The most characters of a scene's stakes (<b>impactAnalysis</b>).
+Parameter STAKESMAX = 512;
+
+/// The most characters of a scene's recommendation.
+Parameter RECOMMENDATIONMAX = 128;
+
+/// The most characters of an option's label (<b>optionName</b>).
+Parameter LABELMAX = 64;
+
+/// The most characters of an option's outcome (<b>description</b>).
+Parameter OUTCOMEMAX = 512;
+
+/// The names of the months, for the text of a date.
+Parameter MONTHS = "January,February,March,April,May,June,July,August,September,October,November,December";
+
+/// The view of <var>scene</var> (an <class>OcuRush.Store.Scene</class>) in <var>view</var>, a dynamic object described in the class
+/// description. The content scene is the scene row's <b>ContentId</b>; the composer never chooses one. Returns an error that
+/// names the scene, with <var>view</var> "", when it cannot be composed. Makes product calls through
+/// <class>OcuRush.Product.Dataset</class> and takes no lock.
+ClassMethod Compose(scene As OcuRush.Store.Scene, Output view As %DynamicObject) As %Status
+{
+    Set view = ""
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+        Set tContent = ""
+        For i = 1:1:tSeason.sceneObjects.Count() {
+            If tSeason.sceneObjects.GetAt(i).id = scene.ContentId {
+                Set tContent = tSeason.sceneObjects.GetAt(i)
+                Quit
+            }
+        }
+        If '$IsObject(tContent) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "the active season holds no content scene " _ scene.ContentId))
+        }
+        Set tContext = {"run": (scene.Run), "day": (scene.Day), "eventUid": (scene.SceneId)}
+        $$$ThrowOnError(..Figures(scene, tContent.trigger.kind, tContext, .tFigures))
+        $$$ThrowOnError(..Fill(tContent, tFigures, .tView, {"sceneId": (scene.SceneId), "run": (scene.Run)}))
+        Set view = tView
+    } Catch ex {
+        Set view = ""
+        Return $$$ERROR($$$GeneralError, "The scene " _ scene.SceneId _ " was not composed: " _ $System.Status.GetOneStatusText(ex.AsStatus()))
+    }
+    Return $$$OK
+}
+
+/// The figures of <var>scene</var>, of the event kind <var>kind</var>, in <var>figures</var>: a dynamic array of
+/// <b>{slot, value, text, source}</b>, one for each slot of <method>OcuRush.Content.Vocabulary.Slots</method> of the kind, in that order,
+/// with <b>date</b> among them. <var>context</var> goes to every gateway call. An error when the kind has no resolution here, or
+/// a slot of the vocabulary has no figure.
+ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %DynamicObject, Output figures As %DynamicArray) As %Status
+{
+    Set figures = ""
+    Try {
+        Kill tBy
+        If kind = "expiry" {
+            $$$ThrowOnError(..ExpiryFigures(scene, context, .tBy))
+        } Else {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "the composer resolves no slots for the event kind " _ kind))
+        }
+        Set tToday = ##class(OcuRush.Engine.Clock).Today()
+        If tToday = "" $$$ThrowStatus($$$ERROR($$$GeneralError, "there is no game date"))
+        Set tBy("date") = ..Figure("date", tToday, ..FormatDate(tToday), {"rule": "the game date", "from": []})
+        Set tList = []
+        Set tSlots = ##class(OcuRush.Content.Vocabulary).Slots(kind).%GetIterator()
+        While tSlots.%GetNext(, .tSlot) {
+            If '$Data(tBy(tSlot)) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "the slot {" _ tSlot _ "} of the event kind " _ kind _ " has no figure"))
+            }
+            Do tList.%Push(tBy(tSlot))
+        }
+        Set figures = tList
+    } Catch ex {
+        Set figures = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The figures of an expiry scene by slot name in <var>by</var>, except <b>date</b>: reads the event row of the scene
+/// (<b>rushevents/&lt;sceneId&gt;</b>) for its lead lot and part, the part (<b>products/&lt;item&gt;</b>), the lot
+/// (<b>productinventories/&lt;lot&gt;</b>) and the part's purchase order lines (<b>purchaseorderlines</b>, one page of the lines of the part). The
+/// unit cost is the sum of the lines' <b>value</b> over the sum of their <b>quantity</b>, for the lines whose quantity is above 0; the lot's
+/// value is its units times that cost, rounded to cents.
+ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObject, Output by) As %Status [ Private ]
+{
+    Kill by
+    Set tApi = ##class(OcuRush.Product.Dataset).#DATAPATH
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("rushevents", scene.SceneId, .tEvent, context))
+    Set tPayload = {}.%FromJSON(tEvent.payload)
+    Set tItem = tPayload.item, tLot = tPayload.lot
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("products", tItem, .tProduct, context))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tLot, .tInventory, context))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, context, {"productId": (tItem)}))
+    Set tProductPath = tApi _ "products/" _ tItem
+    Set tLotPath = tApi _ "productinventories/" _ tLot
+    Set tLinesPath = tApi _ "purchaseorderlines?pageSize=1000&productId=" _ tItem
+    Set tUnits = +tInventory.quantity
+    Set tExpires = $Extract(tInventory.expirationDate, 1, 10)
+    Set tQuantity = 0, tValue = 0
+    Set tIter = tLines.%GetIterator()
+    While tIter.%GetNext(, .tLine) {
+        If +tLine.quantity > 0 {
+            Set tQuantity = tQuantity + tLine.quantity, tValue = tValue + tLine.value
+        }
+    }
+    If tQuantity = 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "the part " _ tItem _ " has no purchase order line with a quantity above 0, so its unit cost is not known"))
+    }
+    Set tToday = ##class(OcuRush.Engine.Clock).Today()
+    Set by("item") = ..Figure("item", tProduct.name, tProduct.name, ..Record(tProductPath, "name"))
+    Set by("lot") = ..Figure("lot", tInventory.uid, tInventory.uid, ..Record(tLotPath, "uid"))
+    Set by("units") = ..Figure("units", tUnits, ..FormatUnits(tUnits), ..Record(tLotPath, "quantity"), "number")
+    Set by("expiresOn") = ..Figure("expiresOn", tExpires, ..FormatDate(tExpires), ..Record(tLotPath, "expirationDate"))
+    Set tDays = ..DaysBetween(tToday, tExpires)
+    Set by("daysLeft") = ..Figure("daysLeft", tDays, ..FormatUnits(tDays), {"rule": "the whole days from the game date to the day the lot expires", "from": [(tLotPath)]}, "number")
+    Set tDollars = $Number(tUnits * tValue / tQuantity, 2)
+    Set by("value") = ..Figure("value", tDollars, ..FormatDollars(tDollars), {"rule": "the lot's units times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, rounded to cents", "from": [(tLotPath), (tLinesPath)]}, "number")
+    Return $$$OK
+}
+
+/// A figure <b>{slot, value, text, source}</b>: <var>value</var> is a JSON value of the JSON type <var>type</var>, <b>string</b> or <b>number</b>.
+ClassMethod Figure(slot As %String, value, text As %String, source As %DynamicObject, type As %String = "string") As %DynamicObject [ Private ]
+{
+    Set tFigure = {"slot": (slot)}
+    Do tFigure.%Set("value", value, type)
+    Set tFigure.text = text
+    Set tFigure.source = source
+    Return tFigure
+}
+
+/// The source of a value read from the field <var>field</var> of the record at <var>path</var>:
+/// <b>{method: "GET", path, field}</b>.
+ClassMethod Record(path As %String, field As %String) As %DynamicObject [ Private ]
+{
+    Return {"method": "GET", "path": (path), "field": (field)}
+}
+
+/// The view of <var>contentScene</var> (an <class>OcuRush.Content.Scene</class>) with each <b>{slot}</b> of its texts replaced by the text of
+/// the figure of that slot, in <var>view</var>: the members of <var>head</var> (a dynamic object; none when "") and then
+/// <b>{contentId, kind, art, mood, situation, stakes, recommendation, options, figures}</b>,
+/// where <b>figures</b> is <var>figures</var> as given (a dynamic array of <b>{slot, value, text, source}</b>). Pure: it reads only its
+/// arguments and the closed vocabulary. An error names the content scene and the text, with <var>view</var> "", when a text holds a slot that
+/// the vocabulary does not list for the scene's kind, or one with no figure or a figure whose text is empty, and when a filled text is longer
+/// than the product's field for it (<parameter>SITUATIONMAX</parameter> and its siblings); a text is never cut short.
+ClassMethod Fill(contentScene As OcuRush.Content.Scene, figures As %DynamicArray, Output view As %DynamicObject, head As %DynamicObject = "") As %Status
+{
+    Set view = ""
+    Try {
+        Kill tText, tKnown
+        Set tIter = figures.%GetIterator()
+        While tIter.%GetNext(, .tFigure) {
+            Set tText(tFigure.slot) = tFigure.text
+        }
+        Set tSlots = ##class(OcuRush.Content.Vocabulary).Slots(contentScene.trigger.kind).%GetIterator()
+        While tSlots.%GetNext(, .tSlot) {
+            Set tKnown(tSlot) = ""
+        }
+        Set tName = contentScene.id
+        Set tNew = $Select($IsObject(head): head, 1: {})
+        Set tNew.contentId = tName, tNew.kind = contentScene.trigger.kind, tNew.art = contentScene.art, tNew.mood = contentScene.mood
+        Set tNew.situation = ..Filled(tName, "situation", contentScene.situation, .tText, .tKnown, ..#SITUATIONMAX)
+        Set tNew.stakes = ..Filled(tName, "stakes", contentScene.stakes, .tText, .tKnown, ..#STAKESMAX)
+        Set tNew.recommendation = ..Filled(tName, "recommendation", contentScene.recommendation, .tText, .tKnown, ..#RECOMMENDATIONMAX)
+        Set tOptions = []
+        For i = 1:1:contentScene.options.Count() {
+            Set tOption = contentScene.options.GetAt(i)
+            Set tField = "option " _ tOption.id
+            Do tOptions.%Push({"id": (tOption.id), "letter": ($Char(64 + i)), "label": (..Filled(tName, tField _ " label", tOption.label, .tText, .tKnown, ..#LABELMAX)), "outcome": (..Filled(tName, tField _ " outcome", tOption.outcome, .tText, .tKnown, ..#OUTCOMEMAX))})
+        }
+        Set tNew.options = tOptions
+        Set tNew.figures = figures
+        Set view = tNew
+    } Catch ex {
+        Set view = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The text <var>text</var> of the field <var>field</var> of the content scene <var>scene</var> with each <b>{slot}</b> replaced by
+/// <var>by</var>(slot) (the text of that slot's figure). Throws a status that names the scene and the field when a slot is not in
+/// <var>known</var> (the slots of the scene's kind), when it has no text in <var>by</var>, or when the result is longer than <var>max</var>
+/// characters. Pure.
+ClassMethod Filled(scene As %String, field As %String, text As %String, ByRef by, ByRef known, max As %Integer) As %String [ Private ]
+{
+    Set tOut = "", tPos = 1
+    Set tMatcher = ##class(%Regex.Matcher).%New("\{([A-Za-z][A-Za-z0-9]*)\}", text)
+    While tMatcher.Locate() {
+        Set tSlot = tMatcher.Group(1)
+        If '$Data(known(tSlot)) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "the scene " _ scene _ " uses the slot {" _ tSlot _ "} in its " _ field _ ", and the vocabulary does not list that slot for its event kind"))
+        }
+        If $Get(by(tSlot)) = "" {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "the scene " _ scene _ " uses the slot {" _ tSlot _ "} in its " _ field _ ", and no figure fills it"))
+        }
+        Set tOut = tOut _ $Extract(text, tPos, tMatcher.Start - 1) _ by(tSlot)
+        Set tPos = tMatcher.End
+    }
+    Set tOut = tOut _ $Extract(text, tPos, *)
+    If $Length(tOut) > max {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "the " _ field _ " of the scene " _ scene _ " is " _ $Length(tOut) _ " characters when filled, and the product's field for it keeps " _ max))
+    }
+    Return tOut
+}
+
+/// The whole number <var>number</var> in text, with commas between the thousands: 1804 is <b>1,804</b>.
+ClassMethod FormatUnits(number As %Integer) As %String
+{
+    Return $FNumber(number, ",", 0)
+}
+
+/// The dollar amount <var>amount</var> in text, with commas and two decimals: 7667.24 is <b>$7,667.24</b>.
+ClassMethod FormatDollars(amount As %Numeric) As %String
+{
+    Return "$" _ $FNumber(amount, ",", 2)
+}
+
+/// The ISO date <var>date</var> (<b>YYYY-MM-DD</b>) in text: 2027-01-03 is <b>January 3, 2027</b>. Throws a status for any other text.
+ClassMethod FormatDate(date As %String) As %String
+{
+    If date '? 4N1"-"2N1"-"2N {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "A date is written YYYY-MM-DD; '" _ date _ "' is not."))
+    }
+    Set tMonth = +$Piece(date, "-", 2)
+    If (tMonth < 1) || (tMonth > 12) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "A date's month is 01 to 12; '" _ date _ "' is not."))
+    }
+    Return $Piece(..#MONTHS, ",", tMonth) _ " " _ +$Piece(date, "-", 3) _ ", " _ $Piece(date, "-", 1)
+}
+
+/// The whole days from the ISO date <var>from</var> to the ISO date <var>to</var> (negative when <var>to</var> is earlier).
+ClassMethod DaysBetween(from As %String, to As %String) As %Integer
+{
+    Return $ZDateH(to, 3) - $ZDateH(from, 3)
+}
+
+}

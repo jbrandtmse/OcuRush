@@ -8,14 +8,17 @@ Parameter PRODUCTION = "SC.Core.BP.SCDefaultProduction";
 
 /// Exception (h), production configuration: makes the production hold what <var>list</var> says
 /// (the dynamic object <method>OcuRush.Install.ProductionItems.List</method> returns). Adds each
-/// item of <b>items</b> that is missing, with its pool size and settings, and sets each of its
-/// settings on an item that is there; sets each <b>shipped</b> setting on the product's item of
+/// item of <b>items</b> that is missing, with its pool size and settings; on an item that is there, sets its
+/// class, pool size and enabled flag to the list's and each of its settings; sets each <b>shipped</b> setting on the product's item of
 /// that name (a status naming the item when it is not there). The change goes through
 /// <class>Ens.Config.Production</class> and <class>Ens.Config.Item</class> only; the production class
 /// is not edited. <var>changes</var> returns a dynamic array of plain-words entries, one per item
-/// added ("added OcuRush Workflow") or setting changed ("Queue Issue Analysis Adapter CallInterval
-/// 30 -> 1"), empty when nothing changed. Saves, and updates the production when it is running,
-/// only when something changed. Output of the product's calls is captured and discarded. A compile of
+/// added ("added OcuRush Workflow"), property of an item changed ("OcuRush Scene PoolSize 1 -> 4") or setting changed
+/// ("Queue Issue Analysis Adapter CallInterval 30 -> 1"), empty when nothing changed; a last entry,
+/// "running production updated", says the running production differed from the saved one and was updated. Saves only when something
+/// changed. While the production runs it updates the production (30 seconds) when something changed or when
+/// <method>Ens.Director.ProductionNeedsUpdate</method> says the running production differs from the saved one. Output of
+/// the product's calls is captured and discarded. A compile of
 /// the production class reloads its configuration from the class and drops these changes; calling
 /// this again puts them back.
 ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %DynamicArray) As %Status
@@ -40,6 +43,8 @@ ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %Dyn
                 Set tItem.Enabled = 1
                 $$$ThrowOnError(tProd.Items.Insert(tItem))
                 Do changes.%Push("added " _ tSpec.name)
+            } Else {
+                Do ..Reconcile(tItem, tSpec, changes)
             }
             Set tSettingList = $Select(tSpec.%IsDefined("settings"): tSpec.settings, 1: [])
             Set tSettings = tSettingList.%GetIterator()
@@ -59,17 +64,43 @@ ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %Dyn
                 Do changes.%Push(tSpec.item _ " " _ tSpec.target _ " " _ tSpec.name _ " " _ tOld _ " -> " _ tSpec.value)
             }
         }
-        If changes.%Size() {
+        Set tChanged = changes.%Size()
+        If tChanged {
             $$$ThrowOnError(tProd.%Save())
-            If ##class(Ens.Director).IsProductionRunning() {
+        }
+        If ##class(Ens.Director).IsProductionRunning() {
+            Set tBehind = ##class(Ens.Director).ProductionNeedsUpdate()
+            If tChanged || tBehind {
                 $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
             }
+            If tBehind Do changes.%Push("running production updated")
         }
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
     Do ..CaptureStop(tCapture)
     Return tSC
+}
+
+/// Exception (h), production configuration: sets the class, pool size and enabled flag of <var>item</var> (an
+/// <class>Ens.Config.Item</class> that is in the production) to those of <var>spec</var> (its entry in the list: <b>className</b>
+/// and <b>poolSize</b>, 1 when left out; enabled is always 1), and pushes one "<b>name Property old -> new</b>" entry onto
+/// <var>changes</var> for each that differed.
+ClassMethod Reconcile(item As Ens.Config.Item, spec As %DynamicObject, changes As %DynamicArray) [ Private ]
+{
+    Set tPool = spec.%Get("poolSize", 1)
+    If item.ClassName '= spec.className {
+        Do changes.%Push(spec.name _ " ClassName " _ item.ClassName _ " -> " _ spec.className)
+        Set item.ClassName = spec.className
+    }
+    If +item.PoolSize '= tPool {
+        Do changes.%Push(spec.name _ " PoolSize " _ +item.PoolSize _ " -> " _ tPool)
+        Set item.PoolSize = tPool
+    }
+    If 'item.Enabled {
+        Do changes.%Push(spec.name _ " Enabled 0 -> 1")
+        Set item.Enabled = 1
+    }
 }
 
 /// Exception (h), a read of the production configuration, <b>test support</b>: the items of the production as a dynamic
@@ -167,9 +198,10 @@ ClassMethod SetItemSetting(item As Ens.Config.Item, target As %String, name As %
 
 /// Exception (h), production configuration, <b>test support</b>: sets the shipped value 30 on the
 /// <b>CallInterval</b> setting of the Adapter of the item <b>Queue Issue Analysis</b> in the saved
-/// configuration and saves it, without updating the production, so a running host keeps its job and a
-/// test can show <method>EnsureProductionItems</method> repairs the drift. Never part of an install.
-ClassMethod DriftQueueAnalysisInterval() As %Status
+/// configuration and saves it. Without <var>live</var> it leaves the production as it is, so a running host keeps its job and a
+/// test can show <method>EnsureProductionItems</method> repairs the drift; with <var>live</var> it also updates the running
+/// production (30 seconds), so the host polls every 30 seconds. Never part of an install.
+ClassMethod DriftQueueAnalysisInterval(live As %Boolean = 0) As %Status
 {
     Set tSC = $$$OK
     Set tCapture = ..CaptureStart()
@@ -181,6 +213,38 @@ ClassMethod DriftQueueAnalysisInterval() As %Status
         If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named 'Queue Issue Analysis'."))
         Do ..SetItemSetting(tItem, "Adapter", "CallInterval", 30)
         $$$ThrowOnError(tProd.%Save())
+        If live && ##class(Ens.Director).IsProductionRunning() {
+            $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
+/// Exception (h), production configuration, <b>test support</b>: sets the class (when <var>className</var> is not ""), pool size
+/// (when <var>poolSize</var> is not "") and enabled flag (when <var>enabled</var> is not "") of the item <b>OcuRush Scene</b> in the
+/// saved configuration and saves it. Without <var>live</var> the running production keeps its jobs; with <var>live</var> it is
+/// updated (30 seconds) to the saved configuration. A test shows <method>EnsureProductionItems</method> repairs the drift with
+/// it. Never part of an install.
+ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", enabled As %String = "", live As %Boolean = 0) As %Status
+{
+    Set tSC = $$$OK
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tProd = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION, , .tSC)
+        $$$ThrowOnError(tSC)
+        If '$IsObject(tProd) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " was not found."))
+        Set tItem = ..FindItem(tProd, "OcuRush Scene")
+        If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named 'OcuRush Scene'."))
+        If poolSize '= "" Set tItem.PoolSize = poolSize
+        If className '= "" Set tItem.ClassName = className
+        If enabled '= "" Set tItem.Enabled = enabled
+        $$$ThrowOnError(tProd.%Save())
+        If live && ##class(Ens.Director).IsProductionRunning() {
+            $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
+        }
     } Catch ex {
         Set tSC = ex.AsStatus()
     }

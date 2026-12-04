@@ -141,8 +141,11 @@ ClassMethod Starting() As %DynamicObject
 /// documented data API and the cube event log: <b>tables</b>, an object keyed by table name in registry order with
 /// <b>rows</b> and, where the registry names the columns, <b>units</b> and <b>dollars</b> as sums of those columns;
 /// <b>ledgerCubeFacts</b>, the fact count of the latest build of the ledger cube; <b>issues</b>, the number of
-/// issues; and <b>analyses</b>, the number of issue analyses, those of issues that no longer exist included
-/// (<method>OcuRush.Product.Issues.AnalysisCount</method>). Two fingerprints are equal when their <b>%ToJSON()</b> texts are.
+/// issues; <b>analyses</b>, the number of issue analyses, those of issues that no longer exist included
+/// (<method>OcuRush.Product.Issues.AnalysisCount</method>); <b>tasks</b>, the number of workflow tasks of the role
+/// <b>OcuRush Workflow</b> (<method>OcuRush.Product.Analysis.TaskCount</method>); and <b>processes</b>, the number of waiting
+/// OcuRush processes (<method>OcuRush.Product.Analysis.WaitingProcessCount</method>). It does not count options. Two fingerprints
+/// are equal when their <b>%ToJSON()</b> texts are.
 ClassMethod Fingerprint(Output fingerprint As %DynamicObject) As %Status
 {
     Set fingerprint = ""
@@ -157,7 +160,7 @@ ClassMethod Fingerprint(Output fingerprint As %DynamicObject) As %Status
             Do tTables.%Set(tEntry.table, tFigures)
         }
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues))
-        Set fingerprint = {"tables": (tTables), "ledgerCubeFacts": (+##class(OcuRush.Product.Cubes).LatestCubeBuild("OcuRushLedgerCube").size), "issues": (tIssues.%Size()), "analyses": (##class(OcuRush.Product.Issues).AnalysisCount())}
+        Set fingerprint = {"tables": (tTables), "ledgerCubeFacts": (+##class(OcuRush.Product.Cubes).LatestCubeBuild("OcuRushLedgerCube").size), "issues": (tIssues.%Size()), "analyses": (##class(OcuRush.Product.Issues).AnalysisCount()), "tasks": (##class(OcuRush.Product.Analysis).TaskCount()), "processes": (##class(OcuRush.Product.Analysis).WaitingProcessCount())}
     } Catch ex {
         Return ex.AsStatus()
     }
