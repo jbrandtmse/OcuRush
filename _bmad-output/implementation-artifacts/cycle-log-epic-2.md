@@ -177,3 +177,5 @@
 2026-12-04T13:37:42Z	Story 2.4d	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_suite_248_of_248_in_4_batches_in_cr_and_3_fresh_runs_in_implement;reverse_WebApps,Routes,Reset,Gateway
 2026-12-04T13:37:44Z	Story 2.4d	committed	sha=b771918 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine:conv_player_request_privileges,conv_concurrency,conv_engine_state
 2026-12-04T13:37:44Z	Story 2.4d	story_cycle	plan_to_commit_min=145 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-04T13:39:33Z	Epic 2	epic_context_compiled	sha=7bcc88a reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T13:39:33Z	Story 2.5	stage_spawned	stage=plan spawn_at=2026-12-04T13:39:33Z model=opus effort=high agent_name=2-5-the-scene-appears-plan-1 cycle_iteration=1
