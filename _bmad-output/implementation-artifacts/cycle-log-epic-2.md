@@ -201,3 +201,5 @@
 2026-12-04T16:18:37Z	Epic 2	ledger_routed_planned	story=3-1-late-suppliers-and-the-on-time-kpi-task-1 entries=1 excess=0 by=lead
 2026-12-04T16:18:37Z	Epic 2	spine_updated	ad=conv_product_defects reason=tracker_issues_15_16_and_issue_read_500 by=lead story=none lint=ok
 2026-12-04T16:18:37Z	Epic 2	deps_hash_rerecorded	reason=owner_drop note=owner_U-24_added_Epic_10;run_order_1-8_then_10_then_9
+2026-12-04T16:22:36Z	Epic 2	epic_context_compiled	sha=afe2d24 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T16:22:36Z	Story 2.5b	stage_spawned	stage=plan spawn_at=2026-12-04T16:22:36Z model=opus effort=high agent_name=2-5b-the-state-shows-the-scene-plan-1 cycle_iteration=1
