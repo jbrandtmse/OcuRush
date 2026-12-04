@@ -326,6 +326,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T02:09:31Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures reset after the play-through; if over, an AD-1 change for SQL under (g) is a re-architecture for the owner
 - 2026-12-04T05:34:48Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=ClearIssues_one_DELETE_per_issue_about_19ms;bound_holds_to_about_40_issues
 - 2026-12-04T18:50:17Z occurrence=2-6-a-choice-is-accepted-at-once note=measured:a_new_game_within_5s_of_a_choice_waits_4.0-4.9s_on_the_product's_issue_lock(completeissueworkflow_answers_after_5s);2.7_measures_reset_after_the_last_completion
+- 2026-12-04T23:30:01Z occurrence=2-6b-the-choice-is-carried-out note=unmeasured:reset_right_after_a_keep_choice;the_product's_completion_for_a_keep_option_sometimes_takes_10_s_not_5_s
 
 ### DW-53: Reset, Snapshot.Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows; a game writing 1000 rows to one table makes every reset fail and leaves the game resetting
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
@@ -507,3 +508,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 2.6 implement; assertion messages now carry the answer body and Unclean text
 - 2026-12-04T20:22:06Z status=open owner=2-6-a-choice-is-accepted-at-once by=harvest note=QA: make the test wait for the claim (Sent=1) before resetting, run it several times on fresh stacks
 - 2026-12-04T21:54:53Z status=resolved-by:2-6-a-choice-is-accepted-at-once by=adjudication note=test_waits_for_claim_and_completion_start;3_fresh_first_runs_pass;new_game_~4.9s_overlaps_completion
+
+### DW-84: No test drives SceneProcess.OnResponse over a refused or erroring Engine.Choice.Apply (the scene must stay ready, no report sent, no partial write)
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.6b implement
+- 2026-12-04T23:30:01Z status=open owner=2-6b-the-choice-is-carried-out by=harvest note=QA closes with a double that makes Apply refuse and error

@@ -4,27 +4,14 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: '7222e1f4e29ff5fe92ed8ad0cadab6487b2a67bb'
+baseline_commit: '7222e1f4e29ff5fe92ed8ad0cadab6487b2a67bb'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      No test drives SceneProcess.OnResponse over a refused or erroring Apply, so "no action status after a refusal or an apply error" is not pinned.
-    evidence: |-
-      A search of the tests finds no OnResponse call. Changing line 63 to report unconditionally leaves every test green, since the reset test checks only the answer, the elapsed time and the fingerprint. The harness needs a hand-built scene process with a fake completion, which 2.6c's repair work needs as well.
-    location: >-
-      src/OcuRush/Production/SceneProcess.cls:59-67
-    severity: medium
-  - summary: >-
-      Whether a reset still answers 200 when it starts just after a keep choice whose action status takes 10 s (not 5 s) is unmeasured.
-    evidence: |-
-      ClearSceneWork's deletion waits while the process runs and then finds it gone; this was measured only for options with effects (5 s). A keep choice sometimes returns after 10 s. What would settle it: POST /game 100 ms after a keep choice on a throwaway stack, several times, expecting 200 and a clean Unclean().
-    location: >-
-      src/OcuRush/Product/Analysis.cls:ClearSceneWork
-    severity: medium (unverified)
+deferred: []
 ---
 
 <intent-contract>
