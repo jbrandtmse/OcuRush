@@ -4,33 +4,13 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: '7c5d8983b69d901aba5e302d085100b328f9e227'
+baseline_commit: '7c5d8983b69d901aba5e302d085100b328f9e227'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      Phase 2 (Raise) is not serialized against a second Advance or a reset that starts during it.
-    evidence: |-
-      Two overlapping advances both run phase 2; MarkOpen re-checks status under the lock, so today the second is harmless, but with 2.5's analysisService a second runissueanalysis while the first runs answers 400, and a reset beginning during Raise can leave old-run issues. Settle by running two jobs against a build with a named analysis process, and a reset job during Raise.
-    location: >-
-      src/OcuRush/Engine/Advance.cls (Raise)
-    severity: medium (unverified)
-  - summary: >-
-      The one-issue-per-scene error in Raise has no test.
-    evidence: |-
-      Removing the size check leaves every test green, because only the one-issue case is ever reached; a second issue for a scene cannot be made through the gateway.
-    location: >-
-      src/OcuRush/Engine/Advance.cls (Raise)
-    severity: medium
-  - summary: >-
-      MarkOpen's moved-on guard (status, day, run) is not pinned.
-    evidence: |-
-      Needs a reset between Commit and MarkOpen in another process; with the guard removed every test is green.
-    location: >-
-      src/OcuRush/Engine/Advance.cls (MarkOpen)
-    severity: medium
+deferred: []
 ---
 
 <intent-contract>

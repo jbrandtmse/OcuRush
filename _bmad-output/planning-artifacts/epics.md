@@ -488,6 +488,7 @@ So that the page and the play-through drive the real engine.
 - DW-39: a player request writes the run, the game row, the store and the call log through the access the lead rules (ledger; routed by harvest 2026-12-03)
 - DW-43: test Gateway.Rest from an OcuRushPlayer request and add a method-and-path allowlist to Gateway.Refusal (ledger; routed by x0 2026-12-03)
 - DW-58: POST /game is never refused with 409 reset-in-progress (ledger; routed by cr 2026-12-04)
+- DW-69: the routes run advance, new game and reset one at a time, so an advance's phase 2 never overlaps a second advance or a reset (ledger; routed by harvest 2026-12-04)
 
 ### Story 2.5: The scene appears
 
@@ -510,6 +511,7 @@ So that I can decide.
 - DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
 - Reset purges the queue of every OcuRush production item that exists, aborts waiting scene processes and deletes their workflow tasks, and the fingerprint counts zero tasks and processes (moved from 2.3; unattended ruling U-18)
 - A reset after a scene leaves none of its options (moved from 2.4; unattended ruling U-19)
+- DW-73: reset deletes the game's analyses (any status, above all `created`) before or together with their issues, never leaving an analysis whose issue is gone; a test resets right after an advance with an analysis still `created` and then shows a later analysis completes (product tracker issue 13) (ledger; routed by lead 2026-12-04)
 
 ### Story 2.6: A choice is carried out at once and confirmed behind it
 
@@ -536,6 +538,7 @@ So that I never wait five seconds and tomorrow reflects what I did.
 
 - DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
 - DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
+- DW-72: once a choice is applied, a scene whose issue has left `open` no longer blocks the next advance (ledger; routed by harvest 2026-12-04)
 
 ### Story 2.7: The play-through and the content gate
 

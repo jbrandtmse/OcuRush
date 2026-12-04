@@ -406,3 +406,28 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: AD-5 Rule: under the engine lock, work whose run is not the current run is refused, logged and changes nothing. Apply, the first such refusal, returns an error naming both runs and writes nothing; no OcuRush.Engine.Log class exists and no story before Epic 8 creates one.
 - 2026-12-04T08:14:42Z status=escalated owner=burndown by=cr note=decide which story builds Engine.Log (a stored-data format) before refusals ship, or where 'logged' goes until then
+
+### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 2.4c implement; phase 2 runs outside the world lock by design (no REST under the lock)
+- 2026-12-04T10:08:46Z status=routed owner=2-4d-the-game-s-routes by=harvest note=the routes serialize advance, new game and reset (one at a time, single seat)
+
+### DW-70: No test pins 'exactly one issue per scene' in Advance.Raise's issue lookup
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.4c implement
+- 2026-12-04T10:08:46Z status=open owner=2-4c-an-advance-raises-the-day-s-issue by=harvest note=close at QA or review
+
+### DW-71: No test pins MarkOpen's moved-on guard (a day already advanced past is not reopened)
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.4c implement
+- 2026-12-04T10:08:46Z status=open owner=2-4c-an-advance-raises-the-day-s-issue by=harvest note=close at QA or review
+
+### DW-72: A scene whose issue has left 'open' stays raised and blocks the next advance until 2.6 adds the applied state
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: noted by 2.4c implement
+- 2026-12-04T10:08:46Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=harvest note=2.6's applied state must release the day
+
+### DW-73: Reset deletes the game's issues before their analyses; an issue deleted while its analysis is still 'created' leaves an orphan that the product's Queue Issue Analysis retries every 30 s and that blocks every later analysis on the instance (product tracker issue 13)
+- source: contest-50/sco-bugs/repro/bug-5-kpiissues-invalid-oref/bug6-queue.log (Contest Planner, measured) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: measured by the Contest Planner: orphan stays created, Run Issue Analysis fails Object to Load not found; deleting the orphan unblocks; reset 100 ms after an advance is the risky case
+- 2026-12-04T10:08:46Z status=routed owner=2-5-the-scene-appears by=lead note=first in-game analysis starts in 2.5
