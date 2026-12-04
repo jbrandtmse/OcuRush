@@ -216,3 +216,5 @@
 2026-12-04T18:06:44Z	Story 2.5b	ledger_adjudicated	owned=1 resolved=0 reowned=0 terminal=1 note=DW-81_wontfix-theoretical_by_cr model=claude-opus-5-5
 2026-12-04T18:16:59Z	Story 2.5b	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_curl:POST_game_200;POST_advance_200;GET_state_dayStart/raised_then_scenes/ready_on_3rd_poll(~1s);scene_3_options;real_issue_workflow_kpi_7_figures_10_calls;noted_DW-82_raw_lot_uid_in_fixture_text;gate_install_pass_47s model=claude-opus-5-5
 2026-12-04T18:16:59Z	Story 2.5b	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_300_of_300;reverse_StateRule,State,KpiRead,Routes
+2026-12-04T18:17:02Z	Story 2.5b	committed	sha=9f9c996 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.6_issue-cache_bullet
+2026-12-04T18:17:02Z	Story 2.5b	story_cycle	plan_to_commit_min=114 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
