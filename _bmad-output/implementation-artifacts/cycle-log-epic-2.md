@@ -250,3 +250,5 @@
 2026-12-04T22:06:49Z	Story 2.6	fresh_check	env=throwaway-stack-per-order tests=4 result=pass order=forward,reverse note=forward_full_unit_318_of_318;reverse_Production,ChoiceHosts,Choice,Boundary
 2026-12-04T22:06:52Z	Story 2.6	committed	sha=30bc306 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:2.6_split;spine:conv_product_defects
 2026-12-04T22:06:52Z	Story 2.6	story_cycle	plan_to_commit_min=227 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=2 note=includes_hold_~1.5h models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-04T22:11:02Z	Epic 2	epic_context_compiled	sha=00a4ec8 reason=planning_artifact_newer model=claude-opus-5-5
+2026-12-04T22:11:02Z	Story 2.6b	stage_spawned	stage=plan spawn_at=2026-12-04T22:11:02Z model=opus effort=high agent_name=2-6b-the-choice-is-carried-out-plan-1 cycle_iteration=1
