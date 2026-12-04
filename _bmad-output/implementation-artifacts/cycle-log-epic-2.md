@@ -113,3 +113,7 @@
 2026-12-04T06:24:55Z	Story 2.4	story_cycle	plan_to_commit_min=128 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-04T06:27:29Z	Epic 2	epic_context_compiled	sha=decb752 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-04T06:27:29Z	Story 2.4b	stage_spawned	stage=plan spawn_at=2026-12-04T06:27:29Z model=opus effort=high agent_name=2-4b-the-day-s-world-step-plan-1 cycle_iteration=1
+2026-12-04T06:45:56Z	Story 2.4b	story_created	spawn_at=2026-12-04T06:27:29Z model=opus path=_bmad-output/implementation-artifacts/spec-2-4b-the-day-s-world-step.md build_status=ready-for-dev epic_context=reused
+2026-12-04T06:45:56Z	Story 2.4b	ruling	question=AD-1_(e)_covers_in-process_reads choice=no;comply:REST_reads_before_lock;read-modify-write_only_inside_(e)_methods rejected=Reads_declaration_form why=U7_comply;AD-1_cited_by_done_stories;documented_call_exists category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T06:45:56Z	Story 2.4b	ruling	question=world-step_and_calendar_rules_DW-1_DW-9 choice=accept_as_planned rejected=none why=simplest_rules_from_kit_data category=veto reversal=re-plan_rules inbox=U-20 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-04T06:45:56Z	Story 2.4b	plan_clarification_requested	condition=spec_gate_replan round=1 reason=AD-1_comply spec=_bmad-output/implementation-artifacts/spec-2-4b-the-day-s-world-step.md
