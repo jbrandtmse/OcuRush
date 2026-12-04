@@ -75,14 +75,15 @@ ClassMethod KitTableCounts(tables As %DynamicArray, Output counts, exclude As %L
 /// Reads the records of the documented data API <var>apiName</var> (for example "productinventories"): sends
 /// <b>GET /api/SC/scdata/v1/&lt;apiName&gt;?pageSize=&lt;pageSize&gt;</b> through <method>Rest</method> and returns
 /// the answer's array in <var>rows</var>. Returns an error when the answer holds <var>pageSize</var> rows, because
-/// the API may hold more. Documented REST, so it needs no exception letter.
-ClassMethod ListRecords(apiName As %String, Output rows As %DynamicArray, pageSize As %Integer = 1000) As %Status
+/// the API may hold more. <var>context</var> goes to <method>Rest</method> unchanged. Documented REST, so it needs
+/// no exception letter.
+ClassMethod ListRecords(apiName As %String, Output rows As %DynamicArray, pageSize As %Integer = 1000, context As %DynamicObject = "") As %Status
 {
     Set rows = ""
     If (apiName '? 1.L) || (pageSize '? 1.N) || (pageSize < 1) {
         Return $$$ERROR($$$GeneralError, "ListRecords needs a data API name of letters and a page size of at least 1; it was given '" _ apiName _ "' and '" _ pageSize _ "'.")
     }
-    Set tSC = ..Rest("GET", ..#DATAPATH _ apiName _ "?pageSize=" _ pageSize, , .tReply)
+    Set tSC = ..Rest("GET", ..#DATAPATH _ apiName _ "?pageSize=" _ pageSize, , .tReply, context)
     If $$$ISERR(tSC) Return tSC
     If '$IsObject(tReply) || 'tReply.%IsA("%Library.DynamicArray") {
         Return $$$ERROR($$$GeneralError, "The product's answer to GET " _ ..#DATAPATH _ apiName _ " is not a JSON array.")
@@ -91,6 +92,44 @@ ClassMethod ListRecords(apiName As %String, Output rows As %DynamicArray, pageSi
         Return $$$ERROR($$$GeneralError, "GET " _ ..#DATAPATH _ apiName _ " returned " _ tReply.%Size() _ " rows, a full page of " _ pageSize _ "; there may be more. Ask for a larger page.")
     }
     Set rows = tReply
+    Return $$$OK
+}
+
+/// Deletes the record <var>uid</var> of the documented data API <var>apiName</var>: sends
+/// <b>DELETE /api/SC/scdata/v1/&lt;apiName&gt;/&lt;uid&gt;</b> through <method>Rest</method> with <var>context</var>.
+/// Sends nothing and returns an error when <var>apiName</var> is not letters only or <var>uid</var> is not letters,
+/// digits, <b>-</b>, <b>_</b> and <b>.</b>, or is <b>.</b> alone or holds <b>..</b>. Documented REST, so it needs no
+/// exception letter.
+ClassMethod DeleteRecord(apiName As %String, uid As %String, context As %DynamicObject = "") As %Status
+{
+    Set tSC = ..RecordPath(apiName, uid, .tPath)
+    If $$$ISERR(tSC) Return tSC
+    Return ..Rest("DELETE", tPath, , , context)
+}
+
+/// Changes the record <var>uid</var> of the documented data API <var>apiName</var>: sends
+/// <b>PATCH /api/SC/scdata/v1/&lt;apiName&gt;/&lt;uid&gt;</b> with <var>body</var> (a dynamic object holding the
+/// columns to change) through <method>Rest</method> with <var>context</var>. Refuses what <method>DeleteRecord</method>
+/// refuses. Documented REST, so it needs no exception letter.
+ClassMethod PatchRecord(apiName As %String, uid As %String, body As %DynamicObject, context As %DynamicObject = "") As %Status
+{
+    Set tSC = ..RecordPath(apiName, uid, .tPath)
+    If $$$ISERR(tSC) Return tSC
+    If '$IsObject(body) || 'body.%IsA("%Library.DynamicObject") {
+        Return $$$ERROR($$$GeneralError, "PatchRecord needs the columns to change as a dynamic object.")
+    }
+    Return ..Rest("PATCH", tPath, body, , context)
+}
+
+/// The path of the record <var>uid</var> of the data API <var>apiName</var> in <var>path</var>, or an error when
+/// either is not what <method>DeleteRecord</method> accepts. Makes no product call.
+ClassMethod RecordPath(apiName As %String, uid As %String, Output path As %String) As %Status [ Private ]
+{
+    Set path = ""
+    If (apiName '? 1.L) || (uid '? 1.(1AN,1"-",1"_",1".")) || (uid = ".") || (uid [ "..") {
+        Return $$$ERROR($$$GeneralError, "A data API record needs an API name of letters and a uid of letters, digits, dashes, underscores and dots; it was given '" _ apiName _ "' and '" _ uid _ "'.")
+    }
+    Set path = ..#DATAPATH _ apiName _ "/" _ uid
     Return $$$OK
 }
 

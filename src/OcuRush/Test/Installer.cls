@@ -64,7 +64,8 @@ Method TestLateClassFilesListsOnlyLate()
 }
 
 /// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
-/// the objects, the production after the cubes, and the season's activation right after the web applications.
+/// the objects, the production after the cubes, the season's activation right after the web applications, and the
+/// new game right after the activation, as the last step.
 Method TestStepOrder()
 {
     Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
@@ -77,6 +78,10 @@ Method TestStepOrder()
     Set tWeb = $ListFind(tSteps, "StepWebApps"), tSeason = $ListFind(tSteps, "StepActivateSeason")
     Do $$$AssertTrue(tWeb > 0, "the web applications are a step")
     Do $$$AssertEquals(tSeason, tWeb + 1, "the season's activation comes right after the web applications")
+    Set tGame = $ListFind(tSteps, "StepNewGame")
+    Do $$$AssertTrue(tGame > 0, "the new game is a step")
+    Do $$$AssertEquals(tGame, tSeason + 1, "the new game comes right after the season's activation")
+    Do $$$AssertEquals(tGame, $ListLength(tSteps), "the new game is the last step")
 }
 
 /// Each install profile names exactly one season, and a profile that names none stops the step with a message that

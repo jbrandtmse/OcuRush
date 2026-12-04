@@ -1,10 +1,13 @@
-/// The gateway's cube builds (AD-1 exceptions (c) and (d)): the product's cube rebuild, OcuRush's own cubes and
-/// the retry on a cube lock that both use.
+/// The gateway's cube builds (AD-1 exceptions (a), (c) and (d)): the product's cube rebuild and synchronization,
+/// OcuRush's own cubes and the retry on a cube lock that they use.
 Class OcuRush.Product.Cubes Extends OcuRush.Product.Gateway
 {
 
 /// The product's cube rebuild task.
 Parameter CUBETASK = "SC.Core.Tasks.BuildCubes";
+
+/// The product's on-demand cube synchronization task.
+Parameter SYNCHTASK = "SC.Core.Tasks.SynchCube";
 
 /// The product's error number for a cube lock that is held by another process.
 Parameter LOCKERROR = 20005;
@@ -18,6 +21,20 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Inte
 {
     Set tCapture = ..CaptureStart()
     Set tSC = ..RetryOnLock($CLASSNAME(), "RebuildAllCubes", maxAttempts, pauseSeconds, .attempts)
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
+/// Exception (a), on-demand cube synchronization: runs the product's synchronization task
+/// (<parameter>SYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once, which brings every
+/// product cube up to date with its fact table and writes one <b>synch</b> row per cube to the cube event log. It goes
+/// through <method>RetryOnLock</method>, so a cube lock held by another process costs a retry
+/// (5 attempts, 2 seconds apart). Nothing is written to the current device: what the task prints, a line per
+/// cube, is captured and discarded.
+ClassMethod SynchProductCubes() As %Status
+{
+    Set tCapture = ..CaptureStart()
+    Set tSC = ..RetryOnLock(..#SYNCHTASK, "OnTask", 5, 2)
     Do ..CaptureStop(tCapture)
     Return tSC
 }
@@ -70,22 +87,22 @@ ClassMethod LastCubeEventId() As %Integer [ Private ]
     Return +tRS.%GetData(1)
 }
 
-/// Exception (c), a read of the cube event log: the latest <b>build</b> row of the cube <var>cube</var>
-/// (the name in any case) as a dynamic object with <b>found</b> (false when there is none, and then
-/// nothing else), <b>id</b>, <b>size</b> (the cube's fact count, "" when the build did not finish),
-/// <b>ok</b> (true when the row's status is OK), <b>codes</b> (the row's error numbers, comma
-/// separated, "" when OK) and <b>message</b> (the row's status text without the error prefix, "" when OK).
-/// A build that is under way reads as not OK.
-ClassMethod LatestCubeBuild(cube As %String) As %DynamicObject
+/// Exception (c), a read of the cube event log: the latest row of the event kind <var>event</var> (<b>build</b> or
+/// <b>synch</b>) of the cube <var>cube</var> (the name in any case) as a dynamic object with <b>found</b> (false when
+/// there is none, and then nothing else), <b>id</b>, <b>size</b> (the cube's fact count, "" when the build did not
+/// finish), <b>facts</b> (the facts the event updated, "" when it recorded none), <b>ok</b> (true when the row's status
+/// is OK), <b>codes</b> (the row's error numbers, comma separated, "" when OK) and <b>message</b> (the row's status
+/// text without the error prefix, "" when OK). A build that is under way reads as not OK.
+ClassMethod LatestCubeBuild(cube As %String, event As %String = "build") As %DynamicObject
 {
     Set tResult = {"found": false}
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM %DeepSee_CubeManager.CubeEvent WHERE CubeKey = ? AND CubeEvent = 'build' ORDER BY ID DESC", $ZConvert(cube, "U"))
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM %DeepSee_CubeManager.CubeEvent WHERE CubeKey = ? AND CubeEvent = ? ORDER BY ID DESC", $ZConvert(cube, "U"), event)
     If (tRS.%SQLCODE < 0) || 'tRS.%Next() Return tResult
     Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%OpenId(tRS.%GetData(1))
     If '$IsObject(tEvent) Return tResult
     Set tStatus = tEvent.EventStatus
     Set tOK = $$$ISOK(tStatus)
-    Set tResult = {"found": true, "id": (+tEvent.%Id()), "size": (tEvent.CubeSize), "ok": (tOK), "codes": ($Select(tOK: "", 1: $System.Status.GetErrorCodes(tStatus))), "message": ($Select(tOK: "", 1: $System.Status.GetOneStatusText(tStatus)))}
+    Set tResult = {"found": true, "id": (+tEvent.%Id()), "size": (tEvent.CubeSize), "facts": (tEvent.FactsUpdated), "ok": (tOK), "codes": ($Select(tOK: "", 1: $System.Status.GetErrorCodes(tStatus))), "message": ($Select(tOK: "", 1: $System.Status.GetOneStatusText(tStatus)))}
     Return tResult
 }
 
@@ -95,7 +112,8 @@ ClassMethod LatestCubeBuild(cube As %String) As %DynamicObject
 /// once. <var>attempts</var> returns how many calls were made. When every attempt hit the lock the
 /// status says so in plain words and ends with the last attempt's own text, closed with a period so
 /// that a caller can add a sentence. The product call this makes falls under its caller's exception:
-/// (c) when <method>BuildProductCubes</method> calls it, (d) when <method>BuildOwnCubes</method> does.
+/// (c) when <method>BuildProductCubes</method> calls it, (a) when <method>SynchProductCubes</method> does and (d) when
+/// <method>BuildOwnCubes</method> does.
 ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Integer, Output attempts As %Integer, args...) As %Status
 {
     Set attempts = 0

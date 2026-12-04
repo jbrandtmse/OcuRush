@@ -2,13 +2,61 @@
 title: 'Story 2.3: New game, run number and reset'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '8a0583f0daaa4734ecd7628ffe8cf9accbeca67b'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Reset, Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows, so a game
+      that writes 1000 rows to one registry table makes every reset fail and leaves the game resetting.
+    evidence: |-
+      ListRecords refuses an answer that holds pageSize rows; Reset.RestoreTables, Snapshot.Take and
+      Snapshot.Fingerprint call it with 1000. Whether a full five-day game reaches 1000 rows in rushledgers or
+      rushevents is not measured (unverified).
+    location: >-
+      src/OcuRush/Engine/Reset.cls RestoreTables; src/OcuRush/Product/Dataset.cls ListRecords
+    severity: medium (unverified)
+  - summary: >-
+      Activating a season whose dataset differs from the snapshot's, while OCR- game rows are in the product, ends in
+      a circle: Take refuses on the game row, and a reset refuses because the snapshot is for the other dataset.
+    evidence: |-
+      EnsureSnapshot calls Reset(1) only when the datasets are equal; Take names "Reset the game first". The path
+      needs a dataset change over a played game, which ReloadSeason (5.1) introduces; today ActivateSeason stops
+      earlier with its own refusal when season rows are already loaded (unverified).
+    location: >-
+      src/OcuRush/Install/Installer.cls EnsureSnapshot; src/OcuRush/Engine/Reset.cls Precondition
+    severity: medium (unverified)
+  - summary: >-
+      SynchProductCubes returns the status of the product's synchronization task without reading the new synch rows,
+      so a cube that lost its lock silently would leave a stale cube after Reset.
+    evidence: |-
+      BuildProductCubes checks the cube event log because the build task reports success when a cube lost its lock.
+      Whether the synch task does the same is not measured (unverified).
+    location: >-
+      src/OcuRush/Product/Cubes.cls SynchProductCubes
+    severity: medium (unverified)
+  - summary: >-
+      A take with no snapshot (killed or never made) records whatever the product tables hold, so quantities changed
+      by a game become the starting baseline; Take refuses only OCR- rows.
+    evidence: |-
+      Snapshot.Take refuses OCR- rows (ruled), and the fingerprint is not compared with the kit at take time.
+      Reachable only by killing the snapshot mid-game and running the installer (unverified).
+    location: >-
+      src/OcuRush/Engine/Snapshot.cls Take
+    severity: medium (unverified)
+  - summary: >-
+      ActivateSeason's rebuild clause on an unset ProductCubesBuilt flag, and Keep before the count check, are pinned
+      only through Installer.Run, where StepLoadKit rebuilds first.
+    evidence: |-
+      No test calls ActivateSeason directly with a recorded season, no load and the flag at 0; a direct caller
+      arrives with ReloadSeason (5.1).
+    location: >-
+      src/OcuRush/Install/Installer.cls ActivateSeason
+    severity: low
 ---
 
 <intent-contract>
@@ -199,6 +247,48 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-03 — Review pass
+- verdicts: 38 findings — high 0, medium 4, low 26, false 2, maybe-false 6
+- findings (Blind Hunter B, Edge Case Hunter E, Verification Gap V; the Intent Alignment auditor's report was descriptive and raised no finding beyond the ones below):
+  - `[maybe-false]` `[defer]` B1 a dataset change over a played game ends in a circle (Take refuses, Reset refuses) — needs a dataset change over game rows, which ReloadSeason (5.1) brings; ledgered in `deferred:`.
+  - `[maybe-false]` `[defer]` B2 `SynchProductCubes` trusts the task's status — whether the synch task hides a lost lock is not measured; ledgered.
+  - `[low]` `[reject]` B3 a failed `NewGame` has already added one to the run, and concurrent resets can interleave — the increment in the marking phase is the ruled decision 4 of the spec; one seat, so no concurrent resets.
+  - `[low]` `[patch]` B4 the clock scan misses `CURRENT_DATE`, `SYSDATE`, `utcnow`, `datetime.today`, `time_ns` and kin — patched: patterns and samples added to `Test.Clock`.
+  - `[maybe-false]` `[defer]` B5 `ListRecords` fails at 1000 rows, so a large game blocks reset — rows per game not measured; ledgered (ties to DW-52).
+  - `[false]` `[reject]` B6 the CI regexes need `$FNumber` to print a leading zero — the install log shows `in 0.1 s`.
+  - `[low]` `[reject]` B7 a 1 s wall-clock assertion and a silent teardown — the 1 s is the AC; the teardown is best effort by the spec.
+  - `[low]` `[reject]` B8 coverage gaps (no game row `Today()`, lock timeouts, `Differs` types) — theoretical on today's paths; the `RecordPath` gap is patched under V1.
+  - `[low]` `[patch]` B9 `GAMEPREFIX` defined twice, and the `Test.Reset` header claims a new game at day 0 — patched: `Reset` reads `Snapshot`'s constant; the header says "reset to day 0".
+  - `[low]` `[reject]` B10 every `Installer.Run` starts a new game — ruled (decision 6 and the three install lines).
+  - `[maybe-false]` `[defer]` E1 same root cause as B5.
+  - `[low]` `[reject]` E2 concurrent resets — as B3.
+  - `[low]` `[reject]` E3 a failed `NewGame` burns a run number — as B3.
+  - `[low]` `[reject]` E4 a foreign row in a table with no snapshot rows survives — the spec's step 3 says "for those tables" only.
+  - `[low]` `[reject]` E5 a column absent from a snapshot row — `quantity` is always present; theoretical.
+  - `[low]` `[reject]` E6 `Take` while a reset reads the snapshot — one seat; theoretical.
+  - `[false]` `[reject]` E7 an invalid `dayZero` — the accepted season copy is validated at activation.
+  - `[low]` `[reject]` E8 `Game.Current` on an SQL error — theoretical.
+  - `[low]` `[reject]` E9 `ClearStore` on a class not projected to SQL — none exists.
+  - `[maybe-false]` `[defer]` E10 a take after the snapshot is lost mid-game records the game's values — `Take` refuses only `OCR-` rows, as ruled; ledgered.
+  - `[maybe-false]` `[defer]` E11 same root cause as B1.
+  - `[low]` `[patch]` E12 a uid of "." passes `RecordPath` — patched: refused, with `TestARecordCallRefusesABadUidOrApiName`.
+  - `[low]` `[reject]` E13 a product uid outside the allowed characters stops the reset — the error names the uid; product uids are plain.
+  - `[low]` `[patch]` E14 same root cause as B4.
+  - `[low]` `[reject]` E15 `OnAfterOneTest` swallows errors — best effort by the spec.
+  - `[low]` `[reject]` E16 `Keep` before the count check — the DW-51 ruling.
+  - `[low]` `[reject]` E17 `Reset` does not compare fingerprints — decision 7.
+  - `[medium]` `[patch]` V1 the `RecordPath` guard has no test — patched: `TestARecordCallRefusesABadUidOrApiName`, with a mutation line.
+  - `[medium]` `[patch]` V2 the reset's own calls carrying the run is not pinned — patched: `TestResetReturnsTheStartingFingerprint` counts run-less call-log rows around the reset; mutation line.
+  - `[medium]` `[patch]` V3 a snapshot of another dataset is not tested — patched: `TestASnapshotOfAnotherDatasetIsRefused`; mutation line.
+  - `[medium]` `[patch]` V4 the stop on a row that is neither a game row nor in the snapshot is not tested — patched: `TestAResetStopsOnARowItDoesNotKnow`; mutation line.
+  - `[low]` `[defer]` V5 the rebuild clause on an unset flag is pinned only through `Installer.Run` — a direct caller arrives with 5.1; ledgered.
+  - `[low]` `[reject]` V6 `SynchProductCubes` writing to the device is not tested — cosmetic until a route captures the device.
+  - `[low]` `[patch]` V7 `TestEveryWorldWriteIsInTheRegistry` compares 0 with 0 today — spec-ruled shape (a tripwire); a mutation line now shows it going red with an (e) method and no declaration.
+  - `[low]` `[patch]` V8 tests without a `mutation:` line — patched: lines added for each (see `## Verification`).
+  - `[low]` `[reject]` V9 `facts >= 1` could race the product's minute task and the 1 s bound is environment-sensitive — the window is a fraction of a second of a 60 s cycle, and the 1 s is the AC.
+  - `[low]` `[reject]` V10 `MarkerRows(0) = 1` assumes no leftover row — only after a killed run; theoretical.
+  - `[low]` `[reject]` V11 the teardown hides a failed reset — as E15.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -252,6 +342,17 @@ deferred: []
    - A count-check failure now leaves a record. The next run's load decision then refuses, naming the table.
 9. The snapshot carries the registry signature. A stale one is refused, and `ActivateSeason` resets with it before retaking, so a game's changes never become the target.
 10. The fingerprint has no `analyses`, `tasks` or `processes` counts until 2.4 and 2.5 add those deletions. It has no task-1 KPI until 3.1.
+
+**Decided in implement (small ambiguities, none changes the intent):**
+1. `ResetRegistry.Signature()` is the `%ToJSON` of the whole `tables` array, so a change to `api`, `units` or `dollars` is a registry change too, not only a change of `columns`.
+2. `Snapshot.Problem(dataset)` names the refusal's cause (no snapshot, another dataset, another registry); `Matches(dataset)` is `Problem(dataset) = ""`. `Snapshot.Uids(table)` lists a table's snapshot rows. "A table the snapshot holds rows for" means a table with at least one snapshot row, so an old-registry reset (`Reset(1)`) leaves a table that the old snapshot has no rows for alone, except for deleting its `OCR-` rows.
+3. `DeleteRecord` and `PatchRecord` accept a uid of letters, digits, `-`, `_` and `.` (no `..`), and an API name of letters; anything else sends nothing.
+4. `Reset` clears the store with `DELETE FROM <SqlQualifiedNameQ>` for each persistent, concrete `OcuRush.Store.*` class found in `%Dictionary.CompiledClass`, except `Store.Game`; for `Store.CallLog` the statement ends `WHERE Run IS NOT NULL`.
+5. `NewGame` adds one to the run only when the mark's save succeeded. A reset that stops before the mark changes neither the run nor the game row.
+6. `Test.Clock.Code(class)` returns each member as `{member, name, code}` (the methods, then queries, triggers and compute code), comments removed; `Test.Generator.TestReadsNoClock` reads its methods from it. The `Allowed` list names members as `<class>:<member>` in full. Its seeded entries held: `Installer:ActivateSeason` and `StepNewGame`, `Gateway:Rest`, `Production:RestartProduction`, `CallLog:Record`, `CubeTaskDouble:WriteBuild`, `Test.Reset:Timed` and `Test.SynchDouble:Start`, `Hold` and `Stop`; the scan found no other member.
+7. `Snapshot:` line: each table is `<table> <n> row|rows`, joined by `, `.
+8. `Test.Reset` keeps a copy of `^OcuRush.Snapshot` before each test and puts it back after it, so a test that damages the snapshot (or a mutation run) cannot leave the next test a wrong target.
+9. In `ci/install-test.sh` the build log's lines carry the Docker build prefix, so the build-log checks for `Snapshot:`, `Season:` and `Game:` match without a line start; the session outputs match with one.
 
 **Lead rulings (2026-12-04, unattended, veto window — inbox U-18):** accepted as planned: the stored formats (`^OcuRush.Run`, `^OcuRush.Snapshot`, `Store.Game`, the registry XData, the (e) declaration grammar), the AC moves (issue/analysis/option deletion and the `POST /game` route with `409` to 2.4; queue purge, process abort and task deletion to 2.5; the task-1 KPI fingerprint to 3.1), and the three install lines. `epics.md` is amended. The 1 s reset risk is ledgered as DW-52, routed to 2.7 to measure.
 
@@ -327,6 +428,36 @@ All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each cal
     - `SetProductCubesBuilt(0)` removed → `install-test.sh` red (the "not built yet" line is missing).
   - AC 7: `StepNewGame` removed from `STEPS` → `install-test.sh` red (no `Game:` line) and `TestStepOrder` red.
 
+**Mutations run (Rule 19; the unit-level ones loaded into `ocr-2-3-dev` from a scratchpad copy and the repo file loaded back; the AC 6 and AC 7 ones written into the repo file with a scratchpad backup and copied back, `git status --short` and `git diff --stat` unchanged after each):**
+- mutation: AC 1, `Reset.Mark` without `$Increment(^OcuRush.Run)` (the run kept as it was) → `TestNewGameStartsAtDayZero` red ("the new game returns the run, one higher").
+- mutation: AC 2, the PATCH loop skipped (`If 0 && ..Differs(...)`) → `TestResetReturnsTheStartingFingerprint` red (the fingerprint, and both lots not back).
+- mutation: AC 2, the `OCR-` DELETE replaced by `Set tSC = $$$OK` → `TestResetReturnsTheStartingFingerprint` red (the fingerprint, its rows).
+- mutation: AC 2, `BuildOwnCubes` replaced by `Set tSC = $$$OK` → `TestResetReturnsTheStartingFingerprint` red (the fingerprint, `ledgerCubeFacts` 1).
+- mutation: AC 2, `SynchProductCubes` replaced by `Set tSC = $$$OK` → `TestResetReturnsTheStartingFingerprint` red (no new `synch` row, `FactsUpdated` 0).
+- mutation: AC 2, `ClearStore` skipped → `TestResetReturnsTheStartingFingerprint` red ("the run's call log row is gone").
+- mutation: AC 2, `Reset` calling the worker with the new-run flag → `TestResetReturnsTheStartingFingerprint` red ("the reset leaves the run as it is").
+- mutation: AC 3, `Hang 1.1` before the cube sync → `TestResetReturnsTheStartingFingerprint` red ("the reset takes at most 1 s: 1.258392").
+- mutation: the mark, `Status` set to `ready` before the REST phase → `TestAResetThatCannotRestoreARowStaysResetting` red ("the game stays resetting").
+- mutation: AC 4, `Set tNow = $H` in `Clock.Today` → `TestNoClassReadsTheClockOutsideTheAllowedUses` red (names `OcuRush.Engine.Clock:Today`).
+- mutation: AC 4, the `$ZTS` entry removed from `Test.Clock`'s XData `Reads` → `TestTheScanFindsEveryForm` red (`$ZTS` and `$ZTimeStamp` samples unflagged), and `TestNoClassReadsTheClockOutsideTheAllowedUses` red (`CallLog:Record` no longer reads).
+- mutation: AC 4, `CheckDeclarations` ignoring columns (`If 0 && '..HasColumn(...)`) → `TestAnUnregisteredWriteIsAFault` red (two faults, not three).
+- mutation: AC 5, `EnsureSnapshot` taking the snapshot every time (both its `Matches` and its same-dataset branch off) → `TestARepeatActivationKeepsTheSnapshot` red (no "already taken" line, the snapshot holds the changed quantity), and `TestAChangedRegistryRetakesAfterAReset` red.
+- mutation: AC 5, `Snapshot.Problem` ignoring the signature (`If 0 {`) → `TestAChangedRegistryRetakesAfterAReset` red ("the snapshot is stale"), and `TestNoSnapshotOrAStaleOneIsRefused` red.
+- mutation: AC 6, `Keep` moved back to after the rebuild (repo file) → `ci/install-test.sh` red at "the stopped activation did not leave the record kept and no snapshot".
+- mutation: AC 6, `SetProductCubesBuilt(0)` removed (repo file) → `ci/install-test.sh` red ("did not say 'Kit: already loaded; the product cubes are not built yet'").
+- mutation: AC 7, `StepNewGame` removed from `STEPS` → `TestStepOrder` red (loaded into `ocr-2-3-dev`), and, written into the repo file, `ci/install-test.sh` red ("no line 'Game: new game, run 1, day 0 (2026-12-11) in <n.n> s'").
+- mutation: AC 1, `Finish` setting `Date` to "" → `TestNewGameStartsAtDayZero` red (date and clock assertions).
+- mutation: AC 2, `RestoreTables({})` (the reset's own calls without the run) → `TestResetReturnsTheStartingFingerprint` red ("leaves no call log row without one").
+- mutation: AC 4, `Test.Clock` `Reads` without the `CURRENT_DATE` pattern → `TestTheScanFindsEveryForm` red.
+- mutation: AC 4, the `Exception (e)` words added to the `RecordPath` doc comment (no declaration) → `TestEveryWorldWriteIsInTheRegistry` red (one fault, named).
+- mutation: AC 4, registry `api` `rushevents` changed to `rushevent` → `TestEachEntryIsAReadableTable` red (HTTP 404).
+- mutation: AC 5, `Snapshot.Take` without its `OCR-` refusal → `TestTakeRefusesAGameRow` red.
+- mutation: AC 5, `Snapshot.Problem` without its dataset check → `TestASnapshotOfAnotherDatasetIsRefused` red.
+- mutation: AC 5, the starting fingerprint's `ledgerCubeFacts` edited to 1 in `^OcuRush.Snapshot` (data, restored afterwards) → `TestTheStartingFingerprintIsTheKit` red; no code mutation of `Fingerprint` can reach it, since the test reads what the snapshot holds.
+- mutation: AC 2, `RestoreTable` without its stop on an unknown row → `TestAResetStopsOnARowItDoesNotKnow` red (a runtime error instead of the named table and uid).
+- mutation: `RecordPath` without its `uid = "."` refusal → `TestARecordCallRefusesABadUidOrApiName` red ("nothing was sent").
+- mutation: AC 7, `EnsureSnapshot` called after the `Season:` line (repo file, restored from a scratchpad copy) → `ci/install-test.sh` red ("does not hold the Snapshot, Season and Game lines in that order").
+
 **Shared surfaces:**
 - the installer's `STEPS` (`TestStepOrder`) and its output (the `install-test.sh` step-prefix grep and second-run checks);
 - `ActivateSeason`'s order and lines (`Test.SeasonActivation` asserts its lines and the record);
@@ -346,5 +477,24 @@ The implement stage searches the test trees and `ci/` for each of these and upda
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary:** the run number (`^OcuRush.Run`), the game row (`Store.Game`), the game clock (`Engine.Clock`), the reset registry, the starting snapshot with its fingerprint, and reset and new game (`Engine.Reset`) are in. `ActivateSeason` keeps its record right after its rows load (DW-51), rebuilds the product cubes when the flag says they are not built, and takes the snapshot last. The installer ends with `StepNewGame`, which prints the `Game:` line.
+
+**Files changed:**
+- `src/OcuRush/Store/Game.cls`, `Engine/Clock.cls`, `Engine/ResetRegistry.cls`, `Engine/Snapshot.cls`, `Engine/Reset.cls`: new (`Store/.gitkeep` removed).
+- `src/OcuRush/Product/Dataset.cls`: `DeleteRecord`, `PatchRecord`, `ListRecords` `context`, and a path guard.
+- `src/OcuRush/Product/Cubes.cls`: `SynchProductCubes` (letter (a)) and the event kind of `LatestCubeBuild`.
+- `src/OcuRush/Install/Installer.cls`: the `ActivateSeason` order, `EnsureSnapshot`, `StepNewGame`, `STEPS`.
+- `src/OcuRush/Engine/Config.cls`: the `ProductCubesBuilt` doc.
+- `src/OcuRush/Test/Reset.cls`, `ResetRegistry.cls`, `Clock.cls`, `WorldWriteDouble.cls`: new; `Test/Generator.cls` and `Test/Installer.cls` changed.
+- `ci/install-test.sh`: the `Snapshot:`, `Season:`, `Game:` order, the clock and run read-back, the second-run lines and the DW-51 block.
+
+**Review findings:** 38 from four layers (see the Triage Log). Patched: the `.` uid refusal, the clock scan's extra forms, one `GAMEPREFIX`, the `Test.Reset` header, and four new or extended tests (`TestARecordCallRefusesABadUidOrApiName`, `TestAResetStopsOnARowItDoesNotKnow`, `TestASnapshotOfAnotherDatasetIsRefused`, the run-less call-log count in `TestResetReturnsTheStartingFingerprint`), each with a `mutation:` line; patched by medium count: 4, high: 0. Deferred (frontmatter `deferred:`): the 1000-row read cap, the dataset-change circle, `SynchProductCubes` status trust, a take after a lost snapshot, the rebuild clause pinned only through `Installer.Run`. Rejected with reasons: the rest (spec-bound decisions, theoretical paths, two refuted claims).
+
+**Follow-up review recommended:** true. Four medium findings were patched in this pass, all by adding tests and a guard, each demonstrated red against a mutation and green in the final gates; no specific unverified risk remains beyond the five ledgered items.
+
+**Verification:** `ci/gate.sh shell` PASS (33 passed), `unit` PASS (165 passed, 165 declared), `install` PASS (DW-51 resume to run 3), all after the patches. The reset after a test game took about 0.17 s. Every planned and added mutation went red and was reverted byte-identical. No `ocr-2-3-*` container, volume, network or image remains. The dev slot was not used.
+
+**Residual risks:** a full five-day game over REST may pass the 1 s reset target (DW-52, to 2.7); the five deferred items above.

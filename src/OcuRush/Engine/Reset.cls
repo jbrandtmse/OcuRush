@@ -1,0 +1,248 @@
+/// Reset and new game (AD-5). <method>Reset</method> puts the product's tables back to the active season's starting
+/// snapshot (<class>OcuRush.Engine.Snapshot</class>) and the store back to a game at day 0; <method>NewGame</method>
+/// does the same and starts the next run. The run number, <b>^OcuRush.Run</b>, is changed by <method>NewGame</method>
+/// only, by one. The steps, in order:
+/// <ol>
+/// <li>The precondition, which changes nothing when it fails: a season is active, and the snapshot is the one to
+/// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>).</li>
+/// <li>Under <b>^OcuRush.Lock("world")</b> (10 seconds): the game row's status becomes <b>resetting</b> (the row
+/// is made when there is none), and <method>NewGame</method> adds one to the run.</li>
+/// <li>Outside the lock, through the documented data API with the run in the call context: each registry table's
+/// rows are listed, each row whose uid starts <b>OCR-</b> is deleted, and in a table the snapshot holds rows for each
+/// row whose listed columns differ from the snapshot's is patched back. A snapshot row the table no longer holds,
+/// and a row that is neither a game row nor in the snapshot, stop the reset with an error naming the table and the
+/// uid.</li>
+/// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
+/// <li>Under the lock: every <b>OcuRush.Store.*</b> table is cleared except <class>OcuRush.Store.Game</class>
+/// (and, in the call log, the rows that carry no run), and the game row becomes day 0 of the active season, on the
+/// season's <b>dayZero</b> date, with the status <b>ready</b>.</li>
+/// </ol>
+/// An error at any step is returned, and the status stays <b>resetting</b>, so the next call runs in full. No lock
+/// is held while a call to the product or a cube build runs (Conventions, Concurrency). Nothing is written to the
+/// current device.
+Class OcuRush.Engine.Reset Extends %RegisteredObject
+{
+
+/// The seconds a call waits for the world lock.
+Parameter LOCKSECONDS = 10;
+
+/// The prefix of the class names of the engine's store.
+Parameter STORE = "OcuRush.Store.";
+
+/// The store class that is never cleared.
+Parameter GAME = "OcuRush.Store.Game";
+
+/// The store class whose rows that carry no run are kept: the calls of the installer and of tests.
+Parameter CALLLOG = "OcuRush.Store.CallLog";
+
+/// The run number, 0 before the first new game.
+ClassMethod Run() As %Integer
+{
+    Return +$Get(^OcuRush.Run)
+}
+
+/// 1 while the game is marked <b>resetting</b>: a reset or a new game began and has not finished. The mutating
+/// routes answer <b>409 reset-in-progress</b> while it is 1.
+ClassMethod InProgress() As %Boolean
+{
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Return $IsObject(tGame) && (tGame.Status = "resetting")
+}
+
+/// Starts a new game: <method>Reset</method>, and in its marking step one is added to the run. <var>run</var>
+/// returns the run number, the new one when the marking step happened.
+ClassMethod NewGame(Output run As %Integer) As %Status
+{
+    Return ..Execute(1, 0, .run)
+}
+
+/// Resets the game to day 0 of the active season and leaves the run number as it is. <var>oldRegistry</var> is 1
+/// only for <method>OcuRush.Install.Installer.ActivateSeason</method>, which restores what a snapshot taken for an
+/// older registry holds before it takes a new one: the snapshot's dataset must match, its registry signature need
+/// not.
+ClassMethod Reset(oldRegistry As %Boolean = 0) As %Status
+{
+    Return ..Execute(0, oldRegistry, .tRun)
+}
+
+/// The steps of <method>Reset</method> and <method>NewGame</method>; <var>newRun</var> is 1 for a new game.
+ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %Integer) As %Status [ Private ]
+{
+    Set run = ..Run()
+    Try {
+        Set tSC = ..Precondition(oldRegistry)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..Mark(newRun, .run)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..RestoreTables({"run": (run)})
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..SyncCubes()
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..Finish()
+        If $$$ISERR(tSC) Return tSC
+    } Catch ex {
+        Return $$$ERROR($$$GeneralError, "The reset stopped on a runtime error: " _ ex.DisplayString())
+    }
+    Return $$$OK
+}
+
+/// An error, changing nothing, unless a season is active and the snapshot is the one to reset to.
+ClassMethod Precondition(oldRegistry As %Boolean) As %Status [ Private ]
+{
+    If ##class(OcuRush.Season.Active).Id() = "" {
+        Return $$$ERROR($$$GeneralError, "No season is active, so there is no game to reset; run the installer again.")
+    }
+    Set tDataset = ##class(OcuRush.Season.Active).Dataset()
+    If oldRegistry {
+        If (##class(OcuRush.Engine.Snapshot).Dataset() = "") || (##class(OcuRush.Engine.Snapshot).Dataset() '= tDataset) {
+            Return $$$ERROR($$$GeneralError, "The starting snapshot is not for the active season's dataset, so the game was not reset; run the installer again.")
+        }
+        Return $$$OK
+    }
+    Set tProblem = ##class(OcuRush.Engine.Snapshot).Problem(tDataset)
+    If tProblem '= "" Return $$$ERROR($$$GeneralError, tProblem _ ", so the game was not reset; run the installer again.")
+    Return $$$OK
+}
+
+/// Under the world lock: marks the game <b>resetting</b>, and adds one to the run for a new game; <var>run</var>
+/// returns the run number.
+ClassMethod Mark(newRun As %Boolean, Output run As %Integer) As %Status [ Private ]
+{
+    Set tWait = ..#LOCKSECONDS
+    Lock +^OcuRush.Lock("world"):tWait
+    If '$Test Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ tWait _ " seconds, so nothing was changed.")
+    Set tSC = $$$OK
+    Try {
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        If '$IsObject(tGame) Set tGame = ##class(OcuRush.Store.Game).%New()
+        Set tGame.Status = "resetting"
+        Set tSC = tGame.%Save()
+        If $$$ISOK(tSC) && newRun Set run = $Increment(^OcuRush.Run)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Lock -^OcuRush.Lock("world")
+    Return tSC
+}
+
+/// Puts every registry table back as the snapshot holds it (step 3 of the class description), with <var>context</var>
+/// on every call.
+ClassMethod RestoreTables(context As %DynamicObject) As %Status [ Private ]
+{
+    Set tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tSC = ##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tRows, 1000, context)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..RestoreTable(tEntry, tRows, context)
+        If $$$ISERR(tSC) Return tSC
+    }
+    Return $$$OK
+}
+
+/// Puts the table of the registry entry <var>entry</var> back: <var>rows</var> is what the table holds now.
+ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context As %DynamicObject) As %Status [ Private ]
+{
+    Set tHeld = ''##class(OcuRush.Engine.Snapshot).Uids(entry.table).%Size()
+    Kill tSeen
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tSeen(tRow.uid) = ""
+    }
+    If tHeld {
+        Set tIter = ##class(OcuRush.Engine.Snapshot).Uids(entry.table).%GetIterator()
+        While tIter.%GetNext(, .tUid) {
+            If '$Data(tSeen(tUid)) {
+                Return $$$ERROR($$$GeneralError, "The reset could not restore " _ entry.table _ ": the row " _ tUid _ " of the starting snapshot is not in the table.")
+            }
+        }
+    }
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tUid = tRow.uid
+        If $Extract(tUid, 1, $Length(##class(OcuRush.Engine.Snapshot).#GAMEPREFIX)) = ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX {
+            Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord(entry.api, tUid, context)
+            If $$$ISERR(tSC) Return tSC
+            Continue
+        }
+        If 'tHeld Continue
+        Set tSnap = ##class(OcuRush.Engine.Snapshot).Row(entry.table, tUid)
+        If '$IsObject(tSnap) {
+            Return $$$ERROR($$$GeneralError, "The reset could not restore " _ entry.table _ ": the row " _ tUid _ " is neither a game row nor in the starting snapshot.")
+        }
+        If ..Differs(tSnap, tRow) {
+            Set tSC = ##class(OcuRush.Product.Dataset).PatchRecord(entry.api, tUid, tSnap, context)
+            If $$$ISERR(tSC) Return tSC
+        }
+    }
+    Return $$$OK
+}
+
+/// 1 when a column that the snapshot row <var>snap</var> holds has another type or value in <var>row</var>.
+ClassMethod Differs(snap As %DynamicObject, row As %DynamicObject) As %Boolean [ Private ]
+{
+    Set tIter = snap.%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue, .tType) {
+        If row.%GetTypeOf(tKey) '= tType Return 1
+        If tType = "number" {
+            If +tValue '= +row.%Get(tKey) Return 1
+        } ElseIf tValue '= row.%Get(tKey) {
+            Return 1
+        }
+    }
+    Return 0
+}
+
+/// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4).
+ClassMethod SyncCubes() As %Status [ Private ]
+{
+    Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
+    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The reset could not synchronize the product's cubes: " _ $System.Status.GetOneStatusText(tSC))
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The reset could not rebuild the cube " _ tFailed _ ": " _ $System.Status.GetOneStatusText(tSC))
+    Return $$$OK
+}
+
+/// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 5).
+ClassMethod Finish() As %Status [ Private ]
+{
+    Set tWait = ..#LOCKSECONDS
+    Lock +^OcuRush.Lock("world"):tWait
+    If '$Test Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ tWait _ " seconds, so the reset is not finished.")
+    Set tSC = $$$OK
+    Try {
+        $$$ThrowOnError(..ClearStore())
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        If '$IsObject(tGame) Set tGame = ##class(OcuRush.Store.Game).%New()
+        Set tGame.Season = ##class(OcuRush.Season.Active).Id()
+        Set tGame.Day = 0
+        Set tGame.Date = tSeason.dayZero
+        Set tGame.Status = "ready"
+        $$$ThrowOnError(tGame.%Save())
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Lock -^OcuRush.Lock("world")
+    Return tSC
+}
+
+/// Deletes every row of every persistent, concrete <b>OcuRush.Store.*</b> class except <parameter>GAME</parameter>;
+/// of <parameter>CALLLOG</parameter> only the rows that carry a run.
+ClassMethod ClearStore() As %Status [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH ? ORDER BY Name", ..#STORE)
+    While tRS.%Next() {
+        Set tName = tRS.%GetData(1)
+        If tName = ..#GAME Continue
+        Set tClass = ##class(%Dictionary.CompiledClass).%OpenId(tName)
+        If '$IsObject(tClass) || tClass.Abstract || (tClass.ClassType '= "persistent") Continue
+        Set tSQL = "DELETE FROM " _ tClass.SqlQualifiedNameQ _ $Select(tName = ..#CALLLOG: " WHERE Run IS NOT NULL", 1: "")
+        Set tResult = ##class(%SQL.Statement).%ExecDirect(, tSQL)
+        If tResult.%SQLCODE < 0 {
+            Return $$$ERROR($$$GeneralError, "Clearing " _ tName _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message)
+        }
+    }
+    Return $$$OK
+}
+
+}

@@ -12,9 +12,17 @@
 # answers of /ocurush and /ocurush/api read from the host with no credentials, UnknownUser as the image
 # shipped it and the workflow role. The build log must hold the season line, "Season: fixture-3day active; loaded 1
 # generated row (SC_Data.DemandPlan 1) in <n.n> s; dataset <12 hex>", with n at most 30 (AD-17), and
-# Active.Report() must print "season fixture-3day FX <64 hex>" and "generated SC_Data.DemandPlan 1" only; the second
-# run must print "Season: fixture-3day active; dataset <the same 12 hex> already loaded" and leave that report
-# unchanged. Then runs the README's removal command and checks
+# Active.Report() must print "season fixture-3day FX <64 hex>" and "generated SC_Data.DemandPlan 1" only. It must also
+# hold, before that line, "Snapshot: taken for dataset <the same 12 hex> (SC_Data.ProductInventory 120 rows)" and, after
+# it, "Game: new game, run 1, day 0 (2026-12-11) in <n.n> s"; a session then reads Clock.Today() as 2026-12-11 and the run
+# as 1. The second run must print "Season: fixture-3day active; dataset <the same 12 hex> already loaded", "Snapshot:
+# dataset <the same 12 hex> already taken" and "Game: new game, run 2, day 0 (2026-12-11) ...", and leave that report
+# and the row counts unchanged. A third run follows the DW-51 block, in one session: a cube lock is held
+# (SynchDouble), the season's row is deleted, ^OcuRush.Season and ^OcuRush.Snapshot are killed and ActivateSeason must
+# fail after its row loaded, with the record kept and no snapshot; the installer's next Run must then succeed, resume
+# ("Kit: already loaded; the product cubes are not built yet", "Kit: product cubes built", the Season "already
+# loaded" line), take the snapshot again ("Snapshot: taken for dataset ...") and start "Game: new game, run 3", and
+# the row counts and Active.Report() must equal the first install's. Then runs the README's removal command and checks
 # that the built image is gone. Fails on any miss, on a missing README marker, or when the
 # install takes longer than its limit: the install is stopped when it passes the limit.
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
@@ -151,6 +159,27 @@ if ! awk -v n="$season_secs" 'BEGIN { exit !(n <= 30) }'; then
 fi
 echo "season: activation $season_secs s, dataset $HASH12"
 
+# The snapshot line comes before the season line and the game line after it.
+tr -d '\r' <"$LOG" | grep -qE "Snapshot: taken for dataset $HASH12 \(SC_Data\.ProductInventory 120 rows\)$" || {
+  tail -30 "$LOG" >&2
+  rm -f "$LOG"
+  fail "the build log has no line 'Snapshot: taken for dataset $HASH12 (SC_Data.ProductInventory 120 rows)'"
+}
+game_line=$(tr -d '\r' <"$LOG" | grep -E 'Game: new game, run 1, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' | head -1)
+[ -n "$game_line" ] || {
+  tail -30 "$LOG" >&2
+  rm -f "$LOG"
+  fail "the build log has no line 'Game: new game, run 1, day 0 (2026-12-11) in <n.n> s'"
+}
+snapshot_at=$(tr -d '\r' <"$LOG" | grep -n 'Snapshot: taken for dataset ' | head -1 | cut -d: -f1)
+season_at=$(tr -d '\r' <"$LOG" | grep -n 'Season: fixture-3day active; loaded ' | head -1 | cut -d: -f1)
+game_at=$(tr -d '\r' <"$LOG" | grep -n 'Game: new game, run 1, ' | head -1 | cut -d: -f1)
+if ! [ "$snapshot_at" -lt "$season_at" ] || ! [ "$season_at" -lt "$game_at" ]; then
+  rm -f "$LOG"
+  fail "the build log does not hold the Snapshot, Season and Game lines in that order (lines $snapshot_at, $season_at, $game_at)"
+fi
+echo "game: $game_line"
+
 session() {
   docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U SC
 }
@@ -207,6 +236,11 @@ printf '%s\n' "$active"
 printf '%s\n' "$active" | sed -n 1p | grep -qE "^season fixture-3day FX $HASH12[0-9a-f]{52}$" || fail "Active.Report() did not print 'season fixture-3day FX <64 hex>' for the dataset $HASH12"
 [ "$(printf '%s\n' "$active" | sed -n 2p)" = "generated SC_Data.DemandPlan 1" ] || fail "Active.Report() did not print 'generated SC_Data.DemandPlan 1' only"
 echo "season: fixture-3day FX, one generated SC_Data.DemandPlan row"
+
+# The game clock and the run after the build: the day-zero date and run 1.
+game=$(printf '%s\n' 'Write "today=",##class(OcuRush.Engine.Clock).Today(),!' 'Write "run=",##class(OcuRush.Engine.Reset).Run(),!' 'Halt' | session 2>&1 | tr -d '\r' | grep -E '^(today|run)=')
+[ "$game" = "$(printf 'today=2026-12-11\nrun=1')" ] || fail "the game clock and run read '$(printf '%s' "$game" | tr '\n' ' ')'; expected today=2026-12-11 and run=1"
+echo "game: Clock.Today() 2026-12-11, run 1"
 
 # Each product cube built over a kit table was rebuilt by the install: its latest build in
 # IRIS BI's cube event log left it at one fact per row of that table. The cubes' fact counts
@@ -335,10 +369,12 @@ second=$(printf '%s\n' \
   'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
   'Write "second-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
   'Halt' | session 2>&1)
-printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web|Season):'
+printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web|Season|Snapshot|Game):'
 printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did not succeed: $(printf '%s\n' "$second" | grep '^second-run=')"
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | tr -d '\r' | grep -qx "Season: fixture-3day active; dataset $HASH12 already loaded" || fail "the second run did not report 'Season: fixture-3day active; dataset $HASH12 already loaded'"
+printf '%s\n' "$second" | tr -d '\r' | grep -qx "Snapshot: dataset $HASH12 already taken" || fail "the second run did not report 'Snapshot: dataset $HASH12 already taken'"
+printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Game: new game, run 2, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the second run did not report 'Game: new game, run 2, day 0 (2026-12-11) in <n.n> s'"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
 printf '%s\n' "$second" | grep -q '^Service user: ocurushsvc ready' || fail "the second run did not report 'Service user: ocurushsvc ready'"
 holds=$(holds_password /tmp/ocurush-second.log "$second") || fail "cannot check the second run's output for the service user's password"
@@ -353,6 +389,38 @@ printf '%s\n' "$second" | grep -q '^Cubes: compiled 3 classes; built OcuRushEven
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the second run"
 [ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the second run"
 echo "second run: ok, counts unchanged"
+
+# DW-51: an activation that stops after its rows loaded keeps its record and takes no snapshot; the installer's next
+# run resumes it. One session: hold a cube's lock, delete the season's row, kill the record and the snapshot, activate
+# (it must fail on the lock), let go.
+stopped=$(printf '%s\n' \
+  'Set sc=##class(OcuRush.Test.SynchDouble).Start("SalesShipmentCube",0,120)' \
+  'Write "hold=",$Select(sc:"ok",1:"no"),!' \
+  'Set sc=##class(OcuRush.Product.Gateway).Rest("DELETE","/api/SC/scdata/v1/demandplans/FX-DP-001")' \
+  'Write "delete=",$Select(sc:"ok",1:"no"),!' \
+  'Kill ^OcuRush.Season,^OcuRush.Snapshot' \
+  'Set sc=##class(OcuRush.Install.Installer).ActivateSeason("fixture-3day")' \
+  'Write "activate=",$Select(sc:"ok",1:"failed"),!' \
+  'Set sc=##class(OcuRush.Test.SynchDouble).Stop("SalesShipmentCube")' \
+  'Write "stop=",$Select(sc:"ok",1:"no"),!' \
+  'Write "record=",##class(OcuRush.Season.Active).Id(),"|snapshot=[",##class(OcuRush.Engine.Snapshot).Dataset(),"]",!' \
+  'Halt' | session 2>&1 | tr -d '\r' | grep -E '^(hold|delete|activate|stop|record)=')
+printf '%s\n' "$stopped"
+[ "$stopped" = "$(printf 'hold=ok\ndelete=ok\nactivate=failed\nstop=ok\nrecord=fixture-3day|snapshot=[]')" ] || fail "the stopped activation did not leave the record kept and no snapshot"
+third=$(printf '%s\n' \
+  'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
+  'Write "third-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
+  'Halt' | session 2>&1 | tr -d '\r')
+printf '%s\n' "$third" | grep -E '^(Kit|Install|Season|Snapshot|Game):'
+printf '%s\n' "$third" | grep -qx 'third-run=ok' || fail "the run after the stopped activation did not succeed: $(printf '%s\n' "$third" | grep '^third-run=')"
+printf '%s\n' "$third" | grep -qx 'Kit: already loaded; the product cubes are not built yet' || fail "the run after the stopped activation did not say 'Kit: already loaded; the product cubes are not built yet'"
+printf '%s\n' "$third" | grep -qx 'Kit: product cubes built' || fail "the run after the stopped activation did not build the product cubes"
+printf '%s\n' "$third" | grep -qx "Season: fixture-3day active; dataset $HASH12 already loaded" || fail "the run after the stopped activation did not report the season as already loaded"
+printf '%s\n' "$third" | grep -qE "^Snapshot: taken for dataset $HASH12 \(SC_Data\.ProductInventory 120 rows\)$" || fail "the run after the stopped activation did not take the snapshot"
+printf '%s\n' "$third" | grep -qE '^Game: new game, run 3, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the run after the stopped activation did not start 'Game: new game, run 3'"
+[ "$(report)" = "$counts" ] || fail "the row counts changed after the stopped activation and its resume"
+[ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the stopped activation and its resume"
+echo "stopped activation: resumed, run 3, counts and Active.Report() unchanged"
 
 # The README's removal command takes the built image away (checked before the cleanup's own removal).
 REMOVE='docker compose down --rmi local'

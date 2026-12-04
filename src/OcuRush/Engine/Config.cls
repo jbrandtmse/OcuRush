@@ -48,7 +48,8 @@ ClassMethod Store(root As %String, profile As %String)
     Do ..Put("profile", profile)
 }
 
-/// 1 when an install has rebuilt the product's cubes over the loaded kit; 0 before that.
+/// 1 when an install has rebuilt the product's cubes over the loaded kit and over the rows of the active season
+/// loaded on it; 0 before that, and from the moment a season load begins until its cubes are rebuilt.
 ClassMethod ProductCubesBuilt() As %Boolean
 {
     Return +..Get("productCubesBuilt", 0)

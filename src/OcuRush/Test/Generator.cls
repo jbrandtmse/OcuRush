@@ -289,26 +289,21 @@ Method TestRefusesAnIdNotInTheKit()
 }
 
 /// No method of the generator, with its comments removed, holds a clock or random token; the scan did read the
-/// Python method that writes the files.
+/// Python method that writes the files. The methods and their stripped code come from
+/// <method>OcuRush.Test.Clock.Code</method>.
 Method TestReadsNoClock()
 {
     Set tTokens = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Clock").Data)
-    Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(..#GENERATOR)
-    Do $$$AssertTrue($IsObject(tDef), "the generator class is defined")
+    Set tMembers = ##class(OcuRush.Test.Clock).Code(..#GENERATOR)
+    Do $$$AssertTrue(tMembers.%Size() > 0, "the generator class is read")
     Set tFound = [], tRead = ""
-    For i = 1:1:tDef.Methods.Count() {
-        Set tMethod = tDef.Methods.GetAt(i)
-        Set tSource = ##class(OcuRush.Test.Boundary).Text(tMethod.Implementation)
-        If ##class(OcuRush.Test.Boundary).MethodLanguage(tDef, tMethod) = "python" {
-            Set tCode = ##class(OcuRush.Test.ContentReaders).StripPython(tSource)
-        } Else {
-            Set tCode = ##class(OcuRush.Test.Boundary).StripComments(tSource)
-        }
-        Set tCode = $ZConvert(tCode, "L")
-        If (tMethod.Name = "Write") && (tCode [ "hashlib") Set tRead = tRead _ tMethod.Name
+    Set tMemberIter = tMembers.%GetIterator()
+    While tMemberIter.%GetNext(, .tMember) {
+        Set tCode = $ZConvert(tMember.code, "L")
+        If (tMember.name = "Write") && (tCode [ "hashlib") Set tRead = tRead _ tMember.name
         Set tIter = tTokens.%GetIterator()
         While tIter.%GetNext(, .tToken) {
-            If tCode [ tToken Do tFound.%Push(tMethod.Name _ " holds " _ tToken)
+            If tCode [ tToken Do tFound.%Push(tMember.name _ " holds " _ tToken)
         }
     }
     Do $$$AssertEquals(tRead, "Write", "the scan read the Python method that writes the files")

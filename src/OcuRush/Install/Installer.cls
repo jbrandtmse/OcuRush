@@ -10,9 +10,9 @@ Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
 /// cube classes over them after the objects, the production after the cubes, and the season's activation
-/// right after the web applications. Each is a class method
+/// right after the web applications, and the new game, AD-15's "reset to day 0", last. Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps,StepActivateSeason";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps,StepActivateSeason,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
@@ -262,6 +262,18 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
     Return $$$OK
 }
 
+/// Starts a new game (<method>OcuRush.Engine.Reset.NewGame</method>), AD-15's "reset to day 0": the game is at day 0
+/// of the active season and the run number is one higher. Prints <b>Game: new game, run &lt;n&gt;, day 0 (&lt;date&gt;) in
+/// &lt;s.s&gt; s</b>; the seconds are a call timing (AD-19).
+ClassMethod StepNewGame(root As %String, profile As %String) As %Status
+{
+    Set tStart = $ZHorolog
+    Set tSC = ##class(OcuRush.Engine.Reset).NewGame(.tRun)
+    If $$$ISERR(tSC) Return ..StepError("StepNewGame", "the new game", tSC)
+    Write "Game: new game, run ", tRun, ", day 0 (", ##class(OcuRush.Engine.Clock).Today(), ") in ", $FNumber($ZHorolog - tStart, "", 1), " s", !
+    Return $$$OK
+}
+
 /// Makes the season <var>id</var> the active season, the one way to do it (AD-4). <var>contentDir</var> is the
 /// folder of the content (empty: <b>content/</b> under the installed root). Prints plain <b>Season:</b> lines.
 /// The steps, in order:
@@ -278,14 +290,21 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 /// not done here); with none of the
 /// season's rows present, load; with the rows as generated, load nothing; otherwise stop, naming the first table
 /// out of line. A refusal changes nothing.</li>
-/// <li>Load the <b>additions/</b> folder with only the loaders of the files that hold generated rows
+/// <li>When it loads: record that the product cubes are not built (<method>OcuRush.Engine.Config.SetProductCubesBuilt</method>),
+/// then load the <b>additions/</b> folder with only the loaders of the files that hold generated rows
 /// (<method>OcuRush.Product.Dataset.LoadKit</method>); the product's loader inserts and rejects a row that is
 /// already there, so the kit is never loaded twice.</li>
+/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
+/// after the rows loaded is finished by the next one.</li>
 /// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
-/// <li>Rebuild the product cubes (<method>BuildProductCubes</method>), unless this dataset was already recorded as
-/// active and nothing was loaded.</li>
-/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>).</li>
-/// <li>Print one <b>Season:</b> line.</li>
+/// <li>Rebuild the product cubes (<method>BuildProductCubes</method>) when it loaded, when this season was not
+/// recorded before, or when the config says they are not built.</li>
+/// <li>Take the starting snapshot (<method>OcuRush.Engine.Snapshot.Take</method>) unless it matches this dataset
+/// and the registry: then print <b>Snapshot: dataset &lt;12 hex&gt; already taken</b>. When only the registry changed
+/// (the snapshot is for this dataset), the game is reset to the old snapshot first
+/// (<method>OcuRush.Engine.Reset.Reset</method> with 1), so a game's changes are never the target. Prints
+/// <b>Snapshot: taken for dataset &lt;12 hex&gt; (&lt;table&gt; &lt;n&gt; rows, ...)</b>.</li>
+/// <li>Print one <b>Season:</b> line, its time covering the whole activation.</li>
 /// </ol>
 ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
 {
@@ -353,16 +372,19 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
             Return $$$ERROR($$$GeneralError, "The season " _ id _ " holds " _ +$Get(tHeld(tFirstOff)) _ " rows in " _ tFirstOff _ " and its dataset has " _ +$Get(tGenerated(tFirstOff)) _ "; the installer deletes no product data, so it stops here.")
         }
         If tLoad {
+            Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
             Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tOut _ "additions", tLoaders)
             If $$$ISERR(tSC) Return tSC
         }
+        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        If $$$ISERR(tSC) Return tSC
         Set tSC = ..CheckSeasonCounts(tPrefix, .tGenerated)
         If $$$ISERR(tSC) Return tSC
-        If 'tRecorded || tLoad {
+        If tLoad || 'tRecorded || '##class(OcuRush.Engine.Config).ProductCubesBuilt() {
             Set tSC = ..BuildProductCubes()
             If $$$ISERR(tSC) Return tSC
         }
-        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        Set tSC = ..EnsureSnapshot(tDataset)
         If $$$ISERR(tSC) Return tSC
         Set tHash = $Extract(tDataset, 1, 12)
         If 'tLoad {
@@ -380,6 +402,34 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
     } Catch ex {
         Return $$$ERROR($$$GeneralError, "ActivateSeason stopped on a runtime error: " _ ex.DisplayString())
     }
+    Return $$$OK
+}
+
+/// Makes the starting snapshot (<class>OcuRush.Engine.Snapshot</class>) the one for <var>dataset</var> and the current
+/// registry and prints its <b>Snapshot:</b> line: one that matches is kept; one for this dataset and an older
+/// registry is first used to reset the game (<method>OcuRush.Engine.Reset.Reset</method> with 1) and then replaced;
+/// any other is replaced.
+ClassMethod EnsureSnapshot(dataset As %String) As %Status [ Private ]
+{
+    Set tHash = $Extract(dataset, 1, 12)
+    If ##class(OcuRush.Engine.Snapshot).Matches(dataset) {
+        Write "Snapshot: dataset ", tHash, " already taken", !
+        Return $$$OK
+    }
+    If ##class(OcuRush.Engine.Snapshot).Dataset() = dataset {
+        Set tSC = ##class(OcuRush.Engine.Reset).Reset(1)
+        If $$$ISERR(tSC) Return tSC
+    }
+    Set tSC = ##class(OcuRush.Engine.Snapshot).Take(dataset)
+    If $$$ISERR(tSC) Return tSC
+    Do ##class(OcuRush.Engine.Snapshot).RowCounts(.tCounts)
+    Set tText = "", tTable = ""
+    For {
+        Set tTable = $Order(tCounts(tTable))
+        Quit:tTable=""
+        Set tText = tText _ $Select(tText = "": "", 1: ", ") _ tTable _ " " _ tCounts(tTable) _ $Select(tCounts(tTable) = 1: " row", 1: " rows")
+    }
+    Write "Snapshot: taken for dataset ", tHash, $Select(tText '= "": " (" _ tText _ ")", 1: ""), !
     Return $$$OK
 }
 
