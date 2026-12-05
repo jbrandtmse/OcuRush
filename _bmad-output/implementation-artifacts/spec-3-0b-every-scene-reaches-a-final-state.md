@@ -2,15 +2,23 @@
 title: 'Story 3.0b: Every scene reaches a final state'
 type: 'bugfix'
 created: '2026-12-05'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'a72a730c6c8985187f54e7d66ed4df1940b03ac5'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-3-0-epic-2-deferred-cleanup.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      A late completion of an earlier choice with the same letter as the current decision counts against the new decision's ApplyErrors, so one error of the new decision can fail the scene.
+    evidence: |-
+      CountError matches the decision by its letter and pending status, not by its identity, and the completion carries no choice time. Story 3.0c's R2 (ChosenAt on ChoiceRequest, the letter mismatch as a refusal) is the story that makes a completion name its decision. Reachable only when a stale completion arrives after a re-choice of the same letter.
+    location: >-
+      src/OcuRush/Engine/Choice.cls:CountError
+    severity: medium
 ---
 
 <intent-contract>
@@ -114,6 +122,46 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-05 — Review pass
+- verdicts: 36 findings — high 0, medium 8, low 26, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` BH: a transient phase 2 error fails a scene unless the player posts an advance (Settle makes no product call) — spec-bound: the ruled design has Settle fail an overdue scene with no product call, and each advance reruns phase 2.
+  - `[medium]` `[patch]` BH: the second-choice wait in SceneFinal is 10 s against a workflow that takes 5 s and sometimes 10 — wait raised to 15 s.
+  - `[low]` `[patch]` BH: assertions inside the poll loop make the assertion count vary — one flag asserted after the loop.
+  - `[low]` `[patch]` BH: nothing shows that GET /state leaves a gone-issue ready scene alone — SceneFinal reads the state before the advance and asserts `ready`.
+  - `[low]` `[reject]` BH: untested paths (mixed day, clock restart for a raising scene, CountError rollback, KPI-raise skip) — the restart is now pinned by the Overdue test; the others repeat the log-and-continue shape of the tested branches; reopen_if a mixed-day defect is seen.
+  - `[low]` `[reject]` BH: "10 seconds" is hard-coded in the failure texts — the texts are ruled (U-44) and FAILEDTEXT already did so.
+  - `[low]` `[reject]` BH: InFlight reads the counter through Advance, Choice through its COUNTER parameter — every COUNTER defaults to Advance and no test overrides it; no caller diverges.
+  - `[low]` `[reject]` BH: a failed scene leaves its product issue open — spec-bound ("No report of an action status for a failed scene", reset clears it).
+  - `[low]` `[reject]` BH: docs/api.md gives no list of the three messages — the rows are the ruled text; adding more is a veto-window item.
+  - `[low]` `[reject]` BH: the new log codes are not listed in Log.cls — each is documented where it is written; no reader is harmed.
+  - `[low]` `[reject]` EC: ReadIssue throws on a product read error for a ready scene in an advance — the advance returns the error and the next advance retries; the raised branch behaves the same.
+  - `[low]` `[reject]` EC: one ReadIssue error skips the later ready scenes — the same transient error, retried by the next advance.
+  - `[low]` `[reject]` EC: an exception (not a status) inside Find propagates — only a defect throws; Raise then returns it as before.
+  - `[low]` `[reject]` EC: Raise's lock or store error stops the advance before Settle(1) — spec-bound ("Errors of the lock and the store are still returned"); GET /state still settles.
+  - `[false]` `[reject]` EC: a raising scene with empty RaisedAt is overdue at once — Commit stamps RaisedAt on every scene it writes and reset clears the table, so no such row exists.
+  - `[low]` `[reject]` EC: a choice recorded between the in-flight read and MarkScene is dropped — the issue is already gone, so the choice could not be carried out either way, and its decision expires.
+  - `[medium]` `[defer]` EC: a late completion with the same letter counts against a new decision — pre-existing stale-completion gap, 3.0c R2; recorded in `deferred:`.
+  - `[low]` `[reject]` EC: two passing errors fail a scene for good — decided in Design Notes (decided in-stage 6); APPLYATTEMPTS is a parameter.
+  - `[low]` `[reject]` EC: a MarkApplied mismatch rolls the count back — the error is returned and logged and the next completion retries.
+  - `[low]` `[patch]` EC: SceneFinal's poll can read an empty scenes array — guarded in the loop.
+  - `[low]` `[reject]` EC claim: "Phase 2 never throws" — the doc says what it returns; an exception is a defect, not a handled case.
+  - `[low]` `[reject]` EC claim: ApplyErrors is one counter per scene — as ruled (U-44).
+  - `[medium]` `[patch]` VG: no test reaches CountError's reset and stale-run guard (Apply refuses before an error) — new double `ChoiceWorkDouble` makes Apply error during a reset and for run - 1; the test asserts nothing is counted.
+  - `[medium]` `[patch]` VG: the in-flight test changes both clauses at once and never covers an aged `awaiting` decision — split: `actionError` alone in one test, an aged decision alone in `TestAnAdvanceFailsAReadySceneWhoseChoiceHasExpiredAndWhoseIssueIsGone`.
+  - `[medium]` `[patch]` VG: the log-and-continue branches of Find for the analysis, list, cube and KPI errors are untested — `AdvanceRaiseDouble` and `TestAnAnalysisThatCannotBeStartedIsLoggedAndTheSceneStaysRaising` cover the analysis branch; the other three repeat its shape and are closed `wontfix-accepted`, reopen_if one of them throws.
+  - `[low]` `[patch]` VG: the lower bound of the scene time is not pinned — `TestTheSceneTimeIsOverAfterTenSecondsOrWhenTheCounterRestarted` pins 9.9 s, 10 s, 0 s and a restart.
+  - `[low]` `[reject]` VG: the first EnsureKpiDefinition expects `updated`, which relies on the earlier restore — the product holds the default definition on every stack and OnAfterOneTest restores it.
+  - `[low]` `[reject]` VG: the 3 s wait for `ready` is timing-sensitive — the same loop the class's existing ready tests use.
+  - `[low]` `[reject]` VG: MarkScene's `from` guard has no test of a row changed since the read — the guard is the unlocked-read pattern of the existing `raised` guard; reopen_if a scene is failed from the wrong status.
+  - `[medium]` `[patch]` IA: the reset and old-run row is not exercised through CountError — same as the VG reset finding.
+  - `[low]` `[reject]` IA: the no-KPI test does not follow the scene to `failed` — the same settle path is pinned by the no-issue and two-issue tests.
+  - `[medium]` `[patch]` IA: the other phase-2 causes have no test — same as the VG branch finding.
+  - `[medium]` `[patch]` IA: the aged-but-awaiting reading is untested — same as the VG in-flight finding.
+  - `[low]` `[reject]` IA: no assertion that a never-raised day writes no extra raise-error row, and reruns add rows — the matrix pins the `scene-not-raised` row; a rerun row per advance is the spec's "each product or definition error writes one row".
+  - `[low]` `[reject]` IA: no mixed-day test — same as the BH untested-path row.
+  - `[false]` `[reject]` IA: docs do not say a never-raised scene fails with its own message — the `GET /state` row of docs/api.md says it.
+
 ## Design Notes
 
 **Governing ADs (Rule 6):**
@@ -153,6 +201,7 @@ No AC contradicts an AD. No NFR is unmeasurable (Rule 5).
 7. The decision is failed with the scene, by the scene process.
 8. No action status is reported for a failed scene.
 9. Every move to `failed`, including the existing 10 s rule, writes one `failure` row. The codes are `scene-not-raised`, `scene-not-taken-up`, `scene-issue-gone`, `scene-not-carried-out` and `raise-error`.
+11. A choice is in flight (AD-3) while its decision is `pending`, its `ProductStatus` is `awaiting` and `Choice.DecisionStatus` still reads it `pending`. A decision that has aged to `failed` is no choice in flight, so the advance reads the issue of its scene; otherwise a scene whose choice was never carried out and whose issue is gone would block the day for good (decided in the implement stage).
 10. The tree held the lead's own uncommitted writes when planning began (`cycle-log-epic-3.md`, `deferred-work.md`, `epics.md`, made after this spawn); this stage left them untouched.
 
 **Integration (Rules 1-2):** no service or module is introduced. **Consumes:** `OcuRush.Engine.Log` (3.0: `Failure`, `Flush`, `GameCase.LogRows`), `Test.ApiCase`. **Consumed-by:**
@@ -197,6 +246,21 @@ Run these from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
   - Any: `MarkScene` writes no row → the `LogRows` assertions red.
 - (once) `bash tests/ci/repo.test.sh` -- expected: exit 0 (docs changed).
 
+**Mutations (Rule 19), each applied from a scratchpad copy on `ocr-3-0b-dev`, red observed, the repo file loaded again, `git status --short` and `git diff --stat` unchanged:**
+- mutation: `Find` throws on a count other than 1 -> `SceneFinal:TestADayWhoseIssueTheProductNeverRaisesGoesOn` red
+- mutation: `Settle`'s `raising` branch skipped (`If 0`) -> `SceneFinal:TestADayWhoseIssueTheProductNeverRaisesGoesOn` red
+- mutation: `MarkOpen` opens with a scene still `raising` -> `Advance:TestASceneWithNoIssue...`, `:TestTwoIssues...`, `:TestAProductErrorInPhaseTwo...` red
+- mutation: `Advance` calls `Settle()` without `readyToo` -> `SceneFinal:TestAnAdvanceFailsAReadySceneWhoseIssueIsGone` red
+- mutation: the in-flight skip removed -> `Advance:TestAnAdvanceReadsNoIssueOfAChoiceInFlight...` red
+- mutation: `InFlight` without its `awaiting` clause -> `Advance:TestAnAdvanceReadsNoIssueOfAChoiceInFlight...` red
+- mutation: `InFlight` without its age clause -> `Advance:TestAnAdvanceFailsAReadySceneWhoseChoiceHasExpired...` red
+- mutation: `SCENESECONDS` 3 -> `Advance:TestTheSceneTimeIsOverAfterTenSecondsOrWhenTheCounterRestarted` red
+- mutation: `MarkScene` writes no row -> `Advance` (5 tests with `LogRows` assertions) red
+- mutation: the analysis-start error thrown in `Find` -> `Advance:TestAnAnalysisThatCannotBeStartedIsLoggedAndTheSceneStaysRaising` red
+- mutation: `APPLYATTEMPTS` 99 -> `SceneFinal:TestASceneWhoseChoiceCannotBeCarriedOutTwiceGoesOn` and `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
+- mutation: the decision's letter dropped from `CountError`'s query -> `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
+- mutation: `Stale` dropped from `CountError` -> `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
+
 **Manual checks:**
 - `docs/api.md` uses US spelling and claims only what the code does.
 - `git diff` touches no spine, `epics.md`, `Product/*`, `Reset.cls`, `ci/` or shape file.
@@ -208,7 +272,7 @@ Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
 **Summary.** I planned Story 3.0b against AD-16, AD-3, AD-2, AD-5, AD-1, AD-17 and AD-19, and the Conventions on concurrency and output.
@@ -222,3 +286,14 @@ Blocking condition: none
 **Veto items for the lead:** (1) the column `OcuRush_Store.Scene.ApplyErrors`; (2) the three scene messages and the `docs/api.md` changes.
 
 **Notes.** The working tree held the lead's own uncommitted bookkeeping (`cycle-log-epic-3.md`, `deferred-work.md`, `epics.md`), written after this spawn. Planning does not commit, so I did not halt on the dirty tree and left those files untouched. No `ocr-3-0b-*` resource remains.
+
+**Implementation and review (2026-12-05).** Every scene now reaches a final state, as the spec says.
+- Phase 2 (`Raise`, with the private `Find`, `Analyze` and `LogRaise`) logs each product or definition error as one `raise-error` row and leaves an unfound scene `raising`. `MarkOpen` opens the day only when no scene is left `raising`.
+- `Settle(readyToo)` fails an overdue `raising` scene (`scene-not-raised`) and opens the day with no product call. With `readyToo` = 1 (the advance) it fails a `ready` scene whose issue is gone (`scene-issue-gone`) when no choice of it is in flight. `Overdue` is the one time rule. `MarkScene` writes one row only when it changed the scene.
+- `Choice.Apply` counts an error through the private `CountError` under the world lock; the second error on the scene's own decision fails the scene and the decision (`scene-not-carried-out`). `Scene.ApplyErrors` is new. `docs/api.md` carries the five edits.
+- Files: `src/OcuRush/Engine/Advance.cls`, `src/OcuRush/Engine/Choice.cls`, `src/OcuRush/Store/Scene.cls` (code); `src/OcuRush/Engine/Log.cls`, `src/OcuRush/Engine/Turn.cls`, `src/OcuRush/Production/SceneProcess.cls` (docs only); `docs/api.md`; tests `src/OcuRush/Test/Advance.cls`, `ChoiceApplied.cls`, `SceneFinal.cls` (new), `AdvanceDouble.cls` (doc), and the new doubles `AdvanceRaiseDouble.cls` and `ChoiceWorkDouble.cls`.
+- Review: 36 findings (high 0, medium 8, low 26, false 2). Patches: the second-choice wait raised to 15 s, the poll loop's assertions made deterministic, a state read before the gone-issue advance, a `ChoiceWorkDouble` test for `CountError`'s reset and stale-run guard, the in-flight test split into an `actionError` case and an aged-decision case, an `AdvanceRaiseDouble` test for the analysis branch, and an `Overdue` unit test. Deferred: one (a late same-letter completion counts against a new decision; 3.0c R2). Rejected: 21 lows and 2 false, with the reasons in the triage log above.
+- Follow-up review recommended: true. Four medium entries were patched after the layers read the diff (the new doubles and the split tests). Each patch was then run and mutated red once, but no layer has read them.
+- Verification on fresh `ocr-3-0b-*` stacks of the final tree: per-class loop green; unit gate on `ocr-3-0b-f1`, 12 batches, 402 passed, 0 failed, 402 declared (393 + 9: the spec's 6 plus `TestAnAdvanceFailsAReadySceneWhoseChoiceHasExpired...`, `TestAnAnalysisThatCannotBeStartedIsLogged...`, `TestTheSceneTimeIsOverAfterTen...`); `Boundary` and `Clock` green; `SceneFinal`, `Advance` and `ChoiceApplied` also green in reverse method order; content gate on `ocr-3-0b-cg` exit 0, `PASS fixture-3day`, `bash ci/gate.sh content` `PASS content`, `playthrough.json` timing maxima only, restored byte for byte (sha1 `1c4247266153b5d00f99577a95705ca7cb775cef`); `bash tests/ci/repo.test.sh` 46 passed. No `ocr-3-0b-*` container, volume, network or image remains.
+- Residual risks: the unfound-scene wait of `GET /state` makes no product call, so a transient phase 2 error is retried only by the next advance; a late issue after a scene failed is 3.0c's R7; the same-letter stale completion above.
+- Deviation recorded: `InFlight` treats an aged decision as no choice in flight (Design Notes 11).

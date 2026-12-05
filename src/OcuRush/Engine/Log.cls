@@ -1,6 +1,7 @@
 /// The engine log (AD-5, AD-18, Conventions Output): one row for each refusal the engine decides on stale or reset work and for each failure
 /// that a route turns into a 500, so that a refusal or a failure the player only sees as a plain answer can still be found. A row is a
-/// <b>refusal</b> (work that was refused and changed nothing) or a <b>failure</b> (an error), has a short kebab-case <b>Code</b>, the
+/// <b>refusal</b> (work that was refused and changed nothing) or a <b>failure</b> (an error of a route or of a choice, an error of the product in phase 2 of a day, or a scene
+/// that moved to <b>failed</b>), has a short kebab-case <b>Code</b>, the
 /// <b>Source</b> that decided it (<b>&lt;class&gt;:&lt;method&gt;</b>), the run, the game day and the <b>Subject</b> it concerns (a scene id, event
 /// uid, issue id or route) when they are known, and its words in <b>Text</b>. The log is not part of <class>OcuRush.Store</class>, so a
 /// reset and a new game keep it; nothing purges it yet. A row holds no player data, no seat token, no password, no credential and no

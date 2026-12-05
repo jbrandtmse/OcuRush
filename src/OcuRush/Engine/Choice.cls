@@ -8,9 +8,11 @@
 /// the scene process calls <method>Apply</method>, which reads the option's facts from the product with no lock, works out the option's
 /// effects (<method>Effects</method>, over the verbs of <class>OcuRush.Engine.EffectVerb</class>) and, under the world lock and in one
 /// transaction (<method>Carry</method>), writes the lot, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
-/// decision, writes only the decision <b>failed</b>. The class makes no
-/// <b>Ens</b> call and takes the world lock only for the one transaction of <method>Record</method> and the one of <method>Carry</method>,
-/// in which no product call is made.
+/// decision, writes only the decision <b>failed</b>. An <method>Apply</method> that returns an error counts it for the scene (<method>CountError</method>); the
+/// <parameter>APPLYATTEMPTS</parameter>th error of the scene's own decision marks the scene and the decision <b>failed</b>, so that a
+/// choice that cannot be carried out does not block the day. The class makes no
+/// <b>Ens</b> call and takes the world lock only for the one transaction of <method>Record</method>, the one of <method>Carry</method> and the one of
+/// <method>CountError</method>, in which no product call is made.
 Class OcuRush.Engine.Choice Extends %RegisteredObject
 {
 
@@ -22,6 +24,13 @@ Parameter LOGSOURCE = "OcuRush.Engine.Choice:Apply";
 
 /// The seconds after which a decision still <b>pending</b> reads as <b>failed</b> (AD-3).
 Parameter EXPIRESECONDS = 15;
+
+/// The errors of <method>Apply</method> on the completions of a scene's own decision after which the scene and the decision are marked
+/// <b>failed</b>: the first may be passing, and a new choice (AD-3) offers the second attempt.
+Parameter APPLYATTEMPTS = 2;
+
+/// The words of the scene that failed because its choice could not be carried out, in plain words.
+Parameter NOTCARRIEDTEXT = "This scene's choice could not be carried out, so the day goes on without it.";
 
 /// The class whose methods write the lot and the ledger lines of a carried-out choice; a test double may name another.
 Parameter GATEWAY = "OcuRush.Product.World";
@@ -225,12 +234,15 @@ ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObj
 /// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, else writes the lot, the
 /// ledger lines, the scene and the decision.</li></ol>
 /// Each refusal is recorded in <class>OcuRush.Engine.Log</class> as a <b>refusal</b> with its code, and each error as a <b>failure</b> with the code
-/// <b>error</b> and the status text; the log's held entries are flushed before the method returns.
+/// <b>error</b> and the status text; each error is also counted for the scene (<method>CountError</method>), and the error is returned all the
+/// same. The log's held entries are flushed before the method returns.
 ClassMethod Apply(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject) As %Status
 {
     Set tSC = ..Work(sceneId, run, letter, .result, .tDay)
     If $$$ISERR(tSC) {
         Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "error", ##class(OcuRush.Engine.Log).StatusText(tSC), run, tDay, sceneId)
+        Set tCount = ..CountError(sceneId, run, letter)
+        If $$$ISERR(tCount) Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "error", "The error of the choice of the scene " _ sceneId _ " could not be counted: " _ ##class(OcuRush.Engine.Log).StatusText(tCount), run, tDay, sceneId)
     } ElseIf result.refusal '= "" {
         Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, result.refusal, ..RefusalText(result.refusal, sceneId, run), run, tDay, sceneId)
     }
@@ -425,8 +437,8 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
 /// <method>DecisionStatus</method>); "" when none holds. Reads by SQL and writes nothing.
 ClassMethod Refusal(sceneId As %String, run As %Integer, day As %Integer) As %String [ Private ]
 {
-    If ##class(OcuRush.Engine.Reset).InProgress() Return "resetting"
-    If ##class(OcuRush.Engine.Reset).Run() '= run Return "stale-run"
+    Set tStale = ..Stale(run)
+    If tStale '= "" Return tStale
     If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending'", sceneId, run) Return "no-decision"
     If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ? AND Status = 'ready'", sceneId, run) Return "not-ready"
     If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Game WHERE Status = 'open' AND Day = ?", day) Return "not-ready"
@@ -434,22 +446,76 @@ ClassMethod Refusal(sceneId As %String, run As %Integer, day As %Integer) As %St
     Return ""
 }
 
-/// 1 when the count that the SQL <var>sql</var> (a <b>SELECT COUNT(*)</b> with the two arguments <var>arg1</var> and <var>arg2</var>, the
-/// second optional) gives is above 0. Throws a status when the statement fails.
-ClassMethod Holds(sql As %String, arg1 As %String, arg2 As %String = "") As %Boolean [ Private ]
+/// Counts the error that <method>Apply</method> returned for the completion of the scene <var>sceneId</var> of run <var>run</var> with the
+/// letter <var>letter</var>, under the world lock and in one transaction, only when no reset is under way (<method>Stale</method>), the run is the
+/// current one, the scene of that run is <b>ready</b> and its decision of that run is <b>pending</b> with the letter <var>letter</var>: it adds 1 to
+/// the scene's <b>ApplyErrors</b>, and at <parameter>APPLYATTEMPTS</parameter> it also marks the scene <b>failed</b> with
+/// <parameter>NOTCARRIEDTEXT</parameter> and the decision <b>failed</b> (<method>MarkApplied</method>). The second case is one <b>failure</b> row of the
+/// engine log, code <b>scene-not-carried-out</b>, source <parameter>LOGSOURCE</parameter>, written after the commit. A completion that does not meet
+/// every condition, such as one with another letter than the decision's, counts for nothing. The lock is released on every path, and an error
+/// rolls the transaction back and is returned. Makes no product call.
+ClassMethod CountError(sceneId As %String, run As %Integer, letter As %String) As %Status [ Private ]
 {
-    Set tRS = $Select(arg2 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1, arg2), 1: ##class(%SQL.Statement).%ExecDirect(, sql, arg1))
+    Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
+    If $$$ISERR(tSC) Return tSC
+    Set tStarted = 0, tFailed = 0
+    Try {
+        TStart
+        Set tStarted = 1
+        If (..Stale(run) = "") && ..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending' AND Letter = ?", sceneId, run, letter) {
+            Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ApplyErrors, Day FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ? AND Status = 'ready'", sceneId, run)
+            If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+            If tRS.%Next() {
+                Set tErrors = +tRS.%GetData(1) + 1, tDay = tRS.%GetData(2)
+                Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET ApplyErrors = ? WHERE SceneId = ? AND Run = ?", tErrors, sceneId, run)
+                If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the error of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+                If tErrors >= ..#APPLYATTEMPTS {
+                    $$$ThrowOnError(..MarkApplied("Scene", sceneId, run, "ready", "failed", ..#NOTCARRIEDTEXT))
+                    $$$ThrowOnError(..MarkApplied("Decision", sceneId, run, "pending", "failed"))
+                    Set tFailed = 1
+                }
+            }
+        }
+        TCommit
+        Set tStarted = 0
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+        Set tFailed = 0
+        If tStarted TRollback 1
+    }
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    If tFailed Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "scene-not-carried-out", ..#NOTCARRIEDTEXT, run, tDay, sceneId)
+    Return tSC
+}
+
+/// <b>resetting</b> while a reset or new game is under way, <b>stale-run</b> when the current run is not <var>run</var>, else "". Reads only.
+ClassMethod Stale(run As %Integer) As %String [ Private ]
+{
+    If ##class(OcuRush.Engine.Reset).InProgress() Return "resetting"
+    If ##class(OcuRush.Engine.Reset).Run() '= run Return "stale-run"
+    Return ""
+}
+
+/// 1 when the count that the SQL <var>sql</var> (a <b>SELECT COUNT(*)</b> with the arguments <var>args</var>) gives is above 0. Throws a
+/// status when the statement fails.
+ClassMethod Holds(sql As %String, args...) As %Boolean [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, sql, args...)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the store failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Do tRS.%Next()
     Return (+tRS.%GetData(1) > 0)
 }
 
 /// Sets the status of the row of the store class <var>table</var> (<b>Scene</b> or <b>Decision</b>) for the scene <var>sceneId</var> of
-/// run <var>run</var> from <var>from</var> to <var>to</var> (<b>applied</b> by default), in one SQL <b>UPDATE</b>. An error unless exactly one
-/// row changed.
-ClassMethod MarkApplied(table As %String, sceneId As %String, run As %Integer, from As %String, to As %String = "applied") As %Status [ Private ]
+/// run <var>run</var> from <var>from</var> to <var>to</var> (<b>applied</b> by default), in one SQL <b>UPDATE</b>; with a <var>message</var> (only
+/// for <b>Scene</b>) it also sets the row's plain message. An error unless exactly one row changed.
+ClassMethod MarkApplied(table As %String, sceneId As %String, run As %Integer, from As %String, to As %String = "applied", message As %String = "") As %Status [ Private ]
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store." _ table _ " SET Status = ? WHERE SceneId = ? AND Run = ? AND Status = ?", to, sceneId, run, from)
+    If message '= "" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store." _ table _ " SET Status = ?, Message = ? WHERE SceneId = ? AND Run = ? AND Status = ?", to, message, sceneId, run, from)
+    } Else {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store." _ table _ " SET Status = ? WHERE SceneId = ? AND Run = ? AND Status = ?", to, sceneId, run, from)
+    }
     If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The " _ $ZConvert(table, "L") _ " of " _ sceneId _ " was not marked " _ to _ ": SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     If tRS.%ROWCOUNT '= 1 Return $$$ERROR($$$GeneralError, "The " _ $ZConvert(table, "L") _ " of " _ sceneId _ " was not marked " _ to _ ": the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
     Return $$$OK

@@ -1,9 +1,10 @@
 /// One scene of a game day (AD-16): the row the advance writes in phase 1 for each event of the day, with the event's uid
 /// as its <b>SceneId</b> (the product's issue names the event as its impacted object, so the scene process finds its scene by
 /// that id). <class>OcuRush.Engine.Advance</class> writes it: <b>raising</b> from phase 1, <b>raised</b> with the product's
-/// issue once phase 2 found it, <b>ready</b> once the issue reached the workflow, and <b>failed</b> when the issue did not reach the
-/// workflow in time. <class>OcuRush.Engine.Choice</class> sets <b>applied</b>, once the choice made for the scene has been carried out
-/// (the scene process calls it). The scene process (<class>OcuRush.Production.SceneProcess</class>) keeps the composed view in <b>View</b>.
+/// issue once phase 2 found it, <b>ready</b> once the issue reached the workflow, and <b>failed</b> when the product did not raise the
+/// issue or did not take it into the workflow in time, or no longer holds it. <class>OcuRush.Engine.Choice</class> sets <b>applied</b>, once the
+/// choice made for the scene has been carried out, and <b>failed</b> when carrying it out has failed <b>ApplyErrors</b> times (the scene process
+/// calls it). The scene process (<class>OcuRush.Production.SceneProcess</class>) keeps the composed view in <b>View</b>.
 /// A reset clears the table.
 Class OcuRush.Store.Scene Extends %Persistent
 {
@@ -32,8 +33,11 @@ Property Status As %String(MAXLEN = 16);
 /// The plain words that say why a scene failed.
 Property Message As %String(MAXLEN = 500);
 
-/// The elapsed-time counter (<method>OcuRush.Engine.Advance.Now</method>) when phase 2 found the issue.
+/// The elapsed-time counter (<method>OcuRush.Engine.Advance.Now</method>) when phase 1 wrote the scene, then when phase 2 found the issue.
 Property RaisedAt As %Numeric(SCALE = 6);
+
+/// The number of times carrying out the choice made for the scene returned an error, counted by <class>OcuRush.Engine.Choice</class>.
+Property ApplyErrors As %Integer [ InitialExpression = 0 ];
 
 /// The composed view of the scene (<method>OcuRush.Engine.Composer.Compose</method>) as JSON text; "" until the scene process wrote it.
 Property View As %String(MAXLEN = 32000);
@@ -105,6 +109,9 @@ Storage Default
 </Value>
 <Value name="11">
 <Value>View</Value>
+</Value>
+<Value name="12">
+<Value>ApplyErrors</Value>
 </Value>
 </Data>
 <DataLocation>^OcuRush.Store.SceneD</DataLocation>

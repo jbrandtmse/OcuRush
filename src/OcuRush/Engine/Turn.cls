@@ -43,7 +43,7 @@ ClassMethod Advance(Output reply As %DynamicObject) As %Status
 }
 
 /// Reads the state of the game (<method>OcuRush.Engine.State.Read</method>) after settling the day's scenes
-/// (<method>OcuRush.Engine.Advance.Settle</method>), also while a reset is in progress. Returns what <method>Serve</method> returns;
+/// (<method>OcuRush.Engine.Advance.Settle</method>: it also fails a scene the product did not raise within the scene time, which needs no product call, and then opens the day), also while a reset is in progress. Returns what <method>Serve</method> returns;
 /// <var>reply</var> is described in the class description.
 ClassMethod State(Output reply As %DynamicObject) As %Status
 {
@@ -71,8 +71,8 @@ ClassMethod Failed(route As %String, status As %Status, Output reply As %Dynamic
 /// <b>choose</b> and <b>{route, text}</b> for <b>failed</b>), in order: adds the engine role when the process cannot write the
 /// product's database; takes the turn (<class>OcuRush.Engine.TurnLock</class>), and answers <b>busy</b> without running anything when it
 /// is not taken in time; for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
-/// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which does
-/// nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
+/// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which fails a
+/// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
 /// gives the turn back on every path after it was taken. The added role ends when this method returns. For <b>failed</b> it takes no
 /// turn and runs no engine call: it only records the failure, also when reading the run or the game row failed. Every failure with no refusal (an error status of an engine call, or an
 /// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held.
