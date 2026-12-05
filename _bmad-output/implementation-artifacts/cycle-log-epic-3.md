@@ -110,3 +110,6 @@
 2026-12-05T22:09:49Z	Story 3.1b	spec_validated	service_introducing=false integration_ac=n/a adr_constrained_acs=AD-1,AD-4,AD-5,AD-6,AD-7,AD-13,AD-14,AD-17,AD-19 decision_dependency=none sections_created=Lead_rulings owned_ledger=DW-8 addressed=1 declined=0 mutates_shared_runtime=true env=throwaway
 2026-12-05T22:09:49Z	Story 3.1b	planner_question	6.1_bullet_design.lateTrucks sent=2026-12-05T22:09:49Z blocks=none
 2026-12-05T22:09:49Z	Story 3.1b	stage_spawned	stage=implement spawn_at=2026-12-05T22:09:49Z model=sonnet effort=high agent_name=3-1b-trucks-from-late-suppliers-slip-implement-1 cycle_iteration=1 story_base=04ab8fe
+2026-12-05T22:10:11Z	Story 3.1b	owner_decision	id=U-48 at=2026-12-05T22:09:48Z#148 by=Contest_Planner_relay answer=keep conditions=6.1_bullet_design.lateTrucks:written;6.1_content_gate_2-4_slips_per_day:written
+2026-12-05T22:10:11Z	Story 3.1	owner_decision	id=U-47 at=2026-12-05T22:09:48Z#147 by=Contest_Planner_relay answer=keep conditions=reset<=1s:met(0.642s);demo_host_reset_measured_by_Planner_at_first_deploy:DW-121_note;grants_exact_test:met(WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess;mutation_in_3.1b)
+2026-12-05T22:10:11Z	Story 3.1b	ledger_routed_planned	story=6-1-the-generator-designs-the-week entries=2(U-48_bullets) excess=0 by=planner_relay

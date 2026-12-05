@@ -739,3 +739,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: 3.1 code review; content gate reset.max 0.642 s on this Mac
 - 2026-12-05T21:47:20Z status=wontfix-accepted owner=3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=reopen_if=the amd64 CI or demo-host play-through report shows reset.max above 1 s
+- 2026-12-05T22:10:11Z note=Planner_measures_reset_after_a_full_game_on_the_2vCPU_demo_host_at_first_deployment_beside_the_amd64_check(U-47)

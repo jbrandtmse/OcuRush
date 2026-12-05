@@ -1001,6 +1001,8 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 
 **And** `docs/season-dataset.md` says in plain words what the season adds to the supplied data and how to reproduce it; the README draws on it in Epic 8
 - `Installer.SEASONS` maps the `local` and `demo` profiles to `rush-week`; until this story every profile activates `fixture-3day` (from 2.2; unattended ruling U-17)
+- 6.1's design names its two to four late trucks a day in `design.lateTrucks`, choosing trucks of suppliers expected to stay under `rules.slip.threshold`, and the generator's in-transit check accepts the shipments it designs (DW-8; Story 3.1b, U-48)
+- The content gate checks that each Rush Week day really produces two to four slips (U-48)
 
 ### Story 6.2: A first draft of Rush Week, Monday to Wednesday
 
