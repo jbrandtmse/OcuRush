@@ -668,3 +668,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: Epic 3 readiness 2026-12-05
 - 2026-12-05T08:47:01Z status=routed owner=3-4-choices-come-back-on-later-days by=readiness note=decide in 3.4's plan; stored-data format is a veto item
+
+### DW-110: Nothing at write time keeps the service password out of an engine-log row's Text: Log.Record writes whatever error text it is given (U-41 condition: no logged Text ever holds the password)
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.0 implement; the password search only finds it after the fact
+- 2026-12-05T10:13:56Z status=open owner=3-0-epic-2-deferred-cleanup by=harvest note=code review patches a write-time guard (redact via Gateway.SecretIn before the row is saved) with a test
+
+### DW-111: The content gate's withheld branches are pinned by the shape of the generated lines, not by a run whose SecretIn answers 1 or -1
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.0 implement
+- 2026-12-05T10:13:56Z status=open owner=3-0-epic-2-deferred-cleanup by=harvest note=QA pins with a shimmed SecretIn answering 1 and -1

@@ -4,27 +4,14 @@ type: 'chore'
 created: '2026-12-05'
 status: 'done'
 baseline_revision: 'd9b7e288802784ffff2d295cbfc1b14e588b1be8'
+baseline_commit: 'd9b7e288802784ffff2d295cbfc1b14e588b1be8'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      Nothing at write time keeps the service password out of an engine log row's Text: Record stores whatever status text it is given, and only the password tests and the content gate's capture check search after the fact.
-    evidence: |-
-      Record never calls the product (spec), so it cannot read the credential; a product error text that echoed the password would be stored. No such text exists today and TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay searches the engine log (U-41). Unverified: it needs a product path that echoes the credential. Settle with the lead: a guard through Gateway.SecretIn contradicts the spec's "no call to the product" and needs the credential role in Record.
-    location: >-
-      src/OcuRush/Engine/Log.cls:Record
-    severity: medium (unverified)
-  - summary: >-
-      The content gate's withheld branches (SecretIn answering 1 or -1) are pinned by the shape of the generated session lines and by the real-stack 0 path, not by a run that answers 1 or -1.
-    evidence: |-
-      tests/ci/content-gate.test.sh checks, with awk, that every Write follows an `If ok=` line of the three allowed shapes and that a shim answering withheld is printed as is; mutation of the write-before-check order goes red. A change that keeps the line shapes but breaks how ok is set would not.
-    location: >-
-      ci/content-gate.sh:capture_session
-    severity: low
+deferred: []
 ---
 
 <intent-contract>
