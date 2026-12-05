@@ -35,10 +35,10 @@ Parameter SCENESECONDS = 10;
 Parameter FAILEDTEXT = "The product did not take up this scene's issue within 10 seconds, so the day goes on without it.";
 
 /// The text of a scene that failed because the product did not raise its issue, in plain words.
-Parameter NOISSUETEXT = "The product did not raise this scene's issue within 10 seconds, so the day goes on without it.";
+Parameter NOISSUETEXT = "The product did not raise this scene's issue within 10 seconds, so the day goes on without it. Play the day's other scenes, then go on to the next day.";
 
 /// The text of a scene that failed because the product no longer holds its issue, in plain words.
-Parameter GONETEXT = "The product no longer holds this scene's issue, so the day goes on without it.";
+Parameter GONETEXT = "The product no longer holds this scene's issue, so the day goes on without it. Play the day's other scenes, then go on to the next day.";
 
 /// The <b>Source</b> of the engine log's rows of <method>Raise</method>.
 Parameter RAISESOURCE = "OcuRush.Engine.Advance:Raise";

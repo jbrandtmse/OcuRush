@@ -30,7 +30,7 @@ Parameter EXPIRESECONDS = 15;
 Parameter APPLYATTEMPTS = 2;
 
 /// The words of the scene that failed because its choice could not be carried out, in plain words.
-Parameter NOTCARRIEDTEXT = "This scene's choice could not be carried out, so the day goes on without it.";
+Parameter NOTCARRIEDTEXT = "This scene's choice could not be carried out, so the day goes on without it. Play the day's other scenes, then go on to the next day.";
 
 /// The class whose methods write the lot and the ledger lines of a carried-out choice; a test double may name another.
 Parameter GATEWAY = "OcuRush.Product.World";
