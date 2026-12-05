@@ -64,7 +64,7 @@ development_status:
   epic-2-retrospective: done
 
   epic-3: backlog
-  3-0-epic-2-deferred-cleanup: ready-for-dev
+  3-0-epic-2-deferred-cleanup: in-progress
   3-0b-every-scene-reaches-a-final-state: backlog
   3-0c-stale-completions-and-the-repair-hardened-and-pinned: backlog
   3-1-the-supplier-on-time-kpi-task-1: backlog
