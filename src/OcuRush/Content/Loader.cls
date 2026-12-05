@@ -1,0 +1,864 @@
+/// The one reader of content files (AD-6). <method>Load</method> walks the art id list and a season folder
+/// itself, checks every file against the schema classes of <b>OcuRush.Content</b> and the closed vocabularies
+/// of <class>OcuRush.Content.Vocabulary</class>, and collects every fault with its file and JSON path, because
+/// <b>%JSONImport</b> stops at the first error and gives no path. It returns the loaded copy only when there is
+/// no fault. It reads no clock, writes no persistent global and nothing to the current device, and <method>Load</method> changes no
+/// file. Content depends on nothing of ours, so this class reads no engine setting: the caller names the folder.
+/// <method>Hash</method> gives a season folder's SHA-256 (AD-7) and <method>WriteReport</method> writes the play-through report into
+/// the season folder, so the loader stays the one class that touches content files. Every method but <method>Load</method>,
+/// <method>Hash</method> and <method>WriteReport</method> is private, so no other class reads a content file through it.
+/// <p>The checks, each fault reported once, in a fixed order:</p>
+/// <ol>
+/// <li>Files: the season folder and its season file; each listed scene has its file; every file of the scene
+/// folder is listed and is a JSON file; nothing else is in the season folder except the play-through report and
+/// names that start with a dot; each file holds a JSON object (the art id list, an array of unique kebab-case
+/// strings).</li>
+/// <li>Shape, read from the compiled schema classes: unknown field, missing required field, wrong JSON type,
+/// null, empty required string, string over its maximum length, integer outside its range.</li>
+/// <li>Ids: lowercase kebab-case; the season id equals its folder name and a scene id its file name; scene and
+/// option ids are unique in the season.</li>
+/// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
+/// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
+/// later than the date of day 0.</li>
+/// <li>Each scene has two or three options.</li>
+/// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
+/// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
+/// <li>Text: a <b>{slot}</b> is a slot of the kind (or of every kind) where the class allows slots, and a brace
+/// is a fault where it does not; braces balance; no ASCII digit outside a slot unless the object is marked
+/// <b>literal</b>.</li>
+/// <li>No day can produce more scenes than <b>maxScenesPerDay</b>, counting one scene per event kind.</li>
+/// <li>On each day, each kind that has a scene has one whose only conditions are day conditions, so no event
+/// can match no scene.</li>
+/// </ol>
+Class OcuRush.Content.Loader Extends %RegisteredObject
+{
+
+/// The name of a season's main file.
+Parameter SEASONFILE = "season.json";
+
+/// The name of the art id list, in the content folder.
+Parameter ARTFILE = "art-ids.json";
+
+/// The name of the play-through report a season folder may hold.
+Parameter REPORTFILE = "playthrough.json";
+
+/// The folder of a season's scene files.
+Parameter SCENEDIR = "scenes";
+
+/// The package of the schema classes.
+Parameter SCHEMA = "OcuRush.Content.";
+
+/// The content folder, with its trailing separator.
+Property Dir As %String;
+
+/// The id of the season being loaded.
+Property SeasonId As %String;
+
+/// The faults found so far, as a dynamic array of objects with <b>file</b>, <b>path</b> and <b>message</b>.
+Property Faults As %DynamicArray;
+
+/// The vocabulary.
+Property Vocab As %DynamicObject;
+
+/// The art ids as a dynamic array, or "" when the list could not be read.
+Property ArtIds As %DynamicArray;
+
+/// The parsed season file, or "" when it could not be read.
+Property SeasonObj As %DynamicObject;
+
+/// The relative name of the season file.
+Property SeasonRel As %String;
+
+/// The scenes that parsed, in the season's declared order: objects with <b>id</b>, <b>file</b> and <b>obj</b>.
+Property Parsed As %DynamicArray;
+
+/// The faults seen, by file, path and message, so that none is reported twice.
+Property Seen As %String [ MultiDimensional ];
+
+/// The schema of each class that was walked: the number of its properties, and each as a $List of JSON name,
+/// type, collection, required, maximum length, minimum and maximum value.
+Property Schema As %String [ MultiDimensional ];
+
+/// The property number of each JSON field name of each walked class.
+Property SchemaIdx As %String [ MultiDimensional ];
+
+/// The option ids met so far.
+Property OptionIds As %String [ MultiDimensional ];
+
+/// Loads the season <var>seasonId</var> from the content folder <var>contentDir</var> (the folder that holds
+/// <b>art-ids.json</b> and the season folders). With no fault it returns <b>$$$OK</b>, <var>season</var> is the
+/// loaded <class>OcuRush.Content.Season</class> with its scenes in <b>sceneObjects</b>, and <var>faults</var> is an
+/// empty array. With any fault it returns an error status, <var>season</var> is empty and <var>faults</var> lists
+/// every fault as an object with <b>file</b> (relative to <var>contentDir</var>, with <b>/</b> separators),
+/// <b>path</b> (a JSON path from <b>$</b> with 0-based indexes) and <b>message</b> (plain words).
+ClassMethod Load(contentDir As %String, seasonId As %String, Output season, Output faults As %DynamicArray) As %Status
+{
+    Set season = "", tSeason = ""
+    Set tLoader = ..%New()
+    Set tLoader.Dir = ##class(%File).NormalizeDirectory(contentDir)
+    Set tLoader.SeasonId = seasonId
+    Try {
+        Do tLoader.Run()
+        If 'tLoader.Faults.%Size() Do tLoader.Import(.tSeason)
+    } Catch tEx {
+        Set tSeason = ""
+        Do tLoader.Fault(seasonId _ "/" _ ..#SEASONFILE, "$", ..StatusText(tEx.AsStatus()))
+    }
+    Set faults = tLoader.Faults
+    If faults.%Size() {
+        Return $$$ERROR($$$GeneralError, "The season " _ seasonId _ " was not accepted: " _ faults.%Size() _ $Select(faults.%Size() = 1: " fault", 1: " faults") _ ".")
+    }
+    Set season = tSeason
+    Return $$$OK
+}
+
+/// The SHA-256 of the season folder <var>seasonId</var> of the content folder <var>contentDir</var> (AD-7), as 64 lowercase hex
+/// digits in <var>hash</var>: the hash of the text made of one line <b>&lt;sha256 of the file's bytes&gt;  &lt;path&gt;</b> and a line feed for every
+/// regular file under the season folder, except the report <b>playthrough.json</b> of the folder's top level and every path that has a
+/// segment starting with a dot. A path is relative to the season folder, written with <b>/</b>, and the lines are in byte order of the
+/// path (the format of <b>sha256sum</b>, so <b>ci/season-hash.sh</b> gives the same value on the host). An error status, and <var>hash</var> "",
+/// when the season folder is missing or a file cannot be read.
+ClassMethod Hash(contentDir As %String, seasonId As %String, Output hash As %String) As %Status
+{
+    Set hash = ""
+    Set tLoader = ..%New()
+    Set tLoader.Dir = ##class(%File).NormalizeDirectory(contentDir)
+    Set tLoader.SeasonId = seasonId
+    If '..IsKebab(seasonId) || '##class(%File).DirectoryExists(tLoader.Dir _ seasonId) {
+        Return $$$ERROR($$$GeneralError, "There is no season folder " _ seasonId _ " to hash.")
+    }
+    Try {
+        Kill tFiles
+        Do tLoader.Files(seasonId, "", .tFiles)
+        Set tManifest = "", tKey = ""
+        For {
+            Set tKey = $Order(tFiles(tKey), 1, tHex)
+            Quit:tKey=""
+            Set tManifest = tManifest _ tHex _ "  " _ $Extract(tKey, 2, *) _ $Char(10)
+        }
+        Set hash = ..Hex($System.Encryption.SHAHash(256, $ZConvert(tManifest, "O", "UTF8")))
+    } Catch tEx {
+        Set hash = ""
+        Return tEx.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Writes <var>report</var> (a dynamic object) as indented UTF-8 JSON with line feeds to <b>playthrough.json</b> in the season folder
+/// <var>seasonId</var> of <var>contentDir</var>, replacing the file that is there. An error status when the season folder is missing or
+/// the file cannot be written.
+ClassMethod WriteReport(contentDir As %String, seasonId As %String, report As %DynamicObject) As %Status
+{
+    Set tDir = ##class(%File).NormalizeDirectory(contentDir)
+    If '..IsKebab(seasonId) || '##class(%File).DirectoryExists(tDir _ seasonId) {
+        Return $$$ERROR($$$GeneralError, "There is no season folder " _ seasonId _ " to write the report to.")
+    }
+    Set tName = ##class(%File).NormalizeFilename(seasonId _ "/" _ ..#REPORTFILE, tDir)
+    Try {
+        Set tFormatter = ##class(%JSON.Formatter).%New()
+        Set tFormatter.LineTerminator = $Char(10)
+        $$$ThrowOnError(tFormatter.FormatToString(report.%ToJSON(), .tText))
+        If ##class(%File).Exists(tName) $$$ThrowOnError($Select(##class(%File).Delete(tName): $$$OK, 1: $$$ERROR($$$GeneralError, "The old report " _ tName _ " could not be removed.")))
+        Set tStream = ##class(%Stream.FileCharacter).%New()
+        Set tStream.TranslateTable = "UTF8"
+        $$$ThrowOnError(tStream.LinkToFile(tName))
+        $$$ThrowOnError(tStream.Write(tText _ $Char(10)))
+        $$$ThrowOnError(tStream.%Save())
+    } Catch tEx {
+        Return tEx.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Collects the files of the folder <var>rel</var> (relative to the content folder) and below it into <var>files</var>, subscripted by <b>p</b>
+/// and the file's path relative to the season folder (<var>prefix</var> is that path of <var>rel</var>, "" or ending in <b>/</b>), each holding the
+/// hex SHA-256 of the file's bytes. Names that start with a dot and the report of the season folder's top level are left out.
+Method Files(rel As %String, prefix As %String, ByRef files) [ Private ]
+{
+    Do ..List(rel, .tEntries)
+    For i = 1:1:tEntries {
+        Set tName = $List(tEntries(i), 1), tType = $List(tEntries(i), 2)
+        If $Extract(tName) = "." Continue
+        If tType = "D" {
+            Do ..Files(rel _ "/" _ tName, prefix _ tName _ "/", .files)
+            Continue
+        }
+        If (prefix = "") && (tName = ..#REPORTFILE) Continue
+        Set tStream = ##class(%Stream.FileBinary).%New()
+        $$$ThrowOnError(tStream.LinkToFile(..FullName(rel _ "/" _ tName)))
+        Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
+        $$$ThrowOnError(tSC)
+        Set files("p" _ prefix _ tName) = ..Hex(tRaw)
+    }
+}
+
+/// The lowercase hex text of the bytes of <var>raw</var>.
+ClassMethod Hex(raw As %String) As %String [ Private ]
+{
+    Set tHex = ""
+    For i = 1:1:$Length(raw) {
+        Set tHex = tHex _ $ZConvert($Extract("0" _ $ZHex($Ascii(raw, i)), *-1, *), "L")
+    }
+    Return tHex
+}
+
+Method %OnNew() As %Status
+{
+    Set ..Faults = [], ..Parsed = [], ..ArtIds = "", ..SeasonObj = "", ..Vocab = ##class(OcuRush.Content.Vocabulary).Get()
+    Return $$$OK
+}
+
+/// Reads and checks everything, collecting the faults.
+Method Run() [ Private ]
+{
+    Set tSeasonId = ..SeasonId
+    Set ..SeasonRel = tSeasonId _ "/" _ ..#SEASONFILE
+    If '..IsKebab(tSeasonId) || '##class(%File).DirectoryExists(..Dir _ tSeasonId) || '##class(%File).Exists(..FullName(..SeasonRel)) {
+        Do ..Fault(..SeasonRel, "$", "There is no season folder with a season file for this id.")
+        Return
+    }
+    Do ..ReadArtIds()
+    Set tSeason = ..ReadObject(..SeasonRel)
+    If tSeason = "" Return
+    Set ..SeasonObj = tSeason
+    Do ..WalkObject(tSeason, ..#SCHEMA _ "Season", ..SeasonRel, "$")
+    Do ..CheckSeason(tSeason)
+    Kill tListed
+    Set tScenes = tSeason.%Get("scenes")
+    If tSeason.%GetTypeOf("scenes") = "array" {
+        Set tIter = tScenes.%GetIterator()
+        While tIter.%GetNext(.tIndex, .tId, .tType) {
+            If (tType '= "string") || (tId = "") || $Data(tListed(tId)) Continue
+            Set tListed(tId) = ""
+            If '..IsKebab(tId) Continue
+            Set tRel = ..SceneRel(tId)
+            If '##class(%File).Exists(..FullName(tRel)) {
+                Do ..Fault(..SeasonRel, "$.scenes[" _ tIndex _ "]", "The scene " _ tId _ " has no file " _ ..#SCENEDIR _ "/" _ tId _ ".json.")
+                Continue
+            }
+            Set tScene = ..ReadObject(tRel)
+            If tScene = "" Continue
+            Do ..WalkObject(tScene, ..#SCHEMA _ "Scene", tRel, "$")
+            Do ..CheckScene(tScene, tRel, tId)
+            Do ..Parsed.%Push({"id": (tId), "file": (tRel), "obj": (tScene)})
+        }
+    }
+    Do ..CheckFolder(.tListed)
+    Do ..CheckDays(tSeason)
+}
+
+/// Imports the accepted files into the schema classes; an import error is a fault at <b>$</b> of its file.
+/// <var>season</var> returns the season, or "" when a fault was found.
+Method Import(Output season) [ Private ]
+{
+    Set season = ""
+    Set tSeason = ##class(OcuRush.Content.Season).%New()
+    Set tSC = tSeason.%JSONImport(..SeasonObj)
+    If $$$ISERR(tSC) Do ..Fault(..SeasonRel, "$", ..StatusText(tSC))
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tScene = ##class(OcuRush.Content.Scene).%New()
+        Set tSC = tScene.%JSONImport(tEntry.obj)
+        If $$$ISERR(tSC) {
+            Do ..Fault(tEntry.file, "$", ..StatusText(tSC))
+            Continue
+        }
+        Do tSeason.sceneObjects.Insert(tScene)
+    }
+    If '..Faults.%Size() Set season = tSeason
+}
+
+/// Records a fault unless the same one is already recorded.
+Method Fault(file As %String, path As %String, message As %String) [ Private ]
+{
+    If $Data(i%Seen(file, path, message)) Return
+    Set i%Seen(file, path, message) = ""
+    Do ..Faults.%Push({"file": (file), "path": (path), "message": (message)})
+}
+
+/// The path of the file <var>rel</var> (relative to the content folder).
+Method FullName(rel As %String) As %String [ Private ]
+{
+    Return ##class(%File).NormalizeFilename(rel, ..Dir)
+}
+
+/// The relative name of the scene file of the scene <var>id</var>.
+Method SceneRel(id As %String) As %String [ Private ]
+{
+    Return ..SeasonId _ "/" _ ..#SCENEDIR _ "/" _ id _ ".json"
+}
+
+/// 1 when <var>text</var> is a lowercase kebab-case id, else 0.
+ClassMethod IsKebab(text As %String) As %Boolean [ Private ]
+{
+    Return $Match(text, "[a-z][a-z0-9]*(-[a-z0-9]+)*")
+}
+
+/// The error text of <var>status</var> without its <b>ERROR #n:</b> prefix.
+ClassMethod StatusText(status As %Status) As %String [ Private ]
+{
+    Set tText = $System.Status.GetErrorText(status)
+    If $Match(tText, "(?s)ERROR #\d+: .*") Set tText = $Piece(tText, ": ", 2, *)
+    Return tText
+}
+
+/// The string at <var>key</var> of the dynamic object <var>obj</var>, or "" when there is none or it is not a string.
+ClassMethod Str(obj, key As %String) As %String [ Private ]
+{
+    If $IsObject(obj) && (obj.%GetTypeOf(key) = "string") Return obj.%Get(key)
+    Return ""
+}
+
+/// The object at <var>key</var> of <var>obj</var>, or "" when there is none or it is not an object.
+ClassMethod Obj(obj, key As %String) As %DynamicObject [ Private ]
+{
+    If $IsObject(obj) && (obj.%GetTypeOf(key) = "object") Return obj.%Get(key)
+    Return ""
+}
+
+/// The array at <var>key</var> of <var>obj</var>, or an empty array when there is none or it is not an array.
+ClassMethod Arr(obj, key As %String) As %DynamicArray [ Private ]
+{
+    If $IsObject(obj) && (obj.%GetTypeOf(key) = "array") Return obj.%Get(key)
+    Return []
+}
+
+/// 1 when the dynamic array <var>list</var> holds the string <var>value</var>, else 0.
+ClassMethod InList(list As %DynamicArray, value As %String) As %Boolean [ Private ]
+{
+    Set tIter = list.%GetIterator()
+    While tIter.%GetNext(, .tItem) {
+        If tItem = value Return 1
+    }
+    Return 0
+}
+
+/// 1 when <var>value</var> is a number with no fractional part, else 0.
+ClassMethod IsInteger(value) As %Boolean [ Private ]
+{
+    Return $IsValidNum(value) && (value = (value \ 1))
+}
+
+/// The horolog date of the ISO date <var>text</var>, or -1 when it is not a real date written YYYY-MM-DD.
+ClassMethod DateH(text As %String) As %Integer [ Private ]
+{
+    If '$Match(text, "\d{4}-\d{2}-\d{2}") Return -1
+    Return $ZDateH(text, 3, , , , , , , -1)
+}
+
+/// Reads the JSON file <var>rel</var> (relative to the content folder, UTF-8). <var>ok</var> is 1 with the value
+/// when it parsed; otherwise a fault is recorded and the value is "".
+Method ReadJSON(rel As %String, Output ok As %Boolean) As %DynamicAbstractObject [ Private ]
+{
+    Set ok = 0, tValue = ""
+    Set tName = ..FullName(rel)
+    If '##class(%File).Exists(tName) {
+        Do ..Fault(rel, "$", "The file does not exist.")
+        Return ""
+    }
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Set tStream.TranslateTable = "UTF8"
+    Set tSC = tStream.LinkToFile(tName)
+    If $$$ISOK(tSC) {
+        Try {
+            Set tValue = {}.%FromJSON(tStream), ok = 1
+        } Catch tEx {
+            Set tSC = tEx.AsStatus()
+        }
+    }
+    If 'ok {
+        Do ..Fault(rel, "$", "The file cannot be read as JSON: " _ ..StatusText(tSC))
+        Return ""
+    }
+    Return tValue
+}
+
+/// Reads the JSON file <var>rel</var> that must hold an object; "" with a fault recorded when it does not.
+Method ReadObject(rel As %String) As %DynamicObject [ Private ]
+{
+    Set tValue = ..ReadJSON(rel, .tOk)
+    If 'tOk Return ""
+    If '$IsObject(tValue) || 'tValue.%IsA("%Library.DynamicObject") {
+        Do ..Fault(rel, "$", "The file must hold a JSON object.")
+        Return ""
+    }
+    Return tValue
+}
+
+/// Reads the art id list: <b>ArtIds</b> holds its valid ids, or "" when the file cannot be used.
+Method ReadArtIds() [ Private ]
+{
+    Set tValue = ..ReadJSON(..#ARTFILE, .tOk)
+    If 'tOk Return
+    If '$IsObject(tValue) || 'tValue.%IsA("%Library.DynamicArray") {
+        Do ..Fault(..#ARTFILE, "$", "The file must hold a JSON array of art ids.")
+        Return
+    }
+    Set ..ArtIds = []
+    Set tIter = tValue.%GetIterator()
+    While tIter.%GetNext(.tIndex, .tId, .tType) {
+        If (tType '= "string") || '..IsKebab(tId) {
+            Do ..Fault(..#ARTFILE, "$[" _ tIndex _ "]", "An art id must be a lowercase kebab-case string.")
+        } ElseIf ..InList(..ArtIds, tId) {
+            Do ..Fault(..#ARTFILE, "$[" _ tIndex _ "]", "The art id " _ tId _ " is listed twice.")
+        } Else {
+            Do ..ArtIds.%Push(tId)
+        }
+    }
+}
+
+/// The schema of <var>class</var>, read once from the compiled class: its properties that the JSON adaptor reads.
+Method LoadSchema(class As %String) [ Private ]
+{
+    If $Data(i%Schema(class)) Return
+    Set tDef = ##class(%Dictionary.CompiledClass).%OpenId(class)
+    Set tN = 0
+    For i = 1:1:tDef.Properties.Count() {
+        Set tProp = tDef.Properties.GetAt(i)
+        If $Extract(tProp.Name) = "%" Continue
+        Set tInclude = $ZConvert(tProp.Parameters.GetAt("%JSONINCLUDE"), "U")
+        If (tInclude = "NONE") || (tInclude = "OUTPUTONLY") Continue
+        Set tName = tProp.Parameters.GetAt("%JSONFIELDNAME")
+        If tName = "" Set tName = tProp.Name
+        Set tN = tN + 1
+        Set i%Schema(class, tN) = $ListBuild(tName, tProp.Type, tProp.Collection, +tProp.Required, tProp.Parameters.GetAt("MAXLEN"), tProp.Parameters.GetAt("MINVAL"), tProp.Parameters.GetAt("MAXVAL"))
+        Set i%SchemaIdx(class, tName) = tN
+    }
+    Set i%Schema(class) = tN
+}
+
+/// 1 when the class <var>class</var> has a JSON field <var>name</var>.
+Method HasField(class As %String, name As %String) As %Boolean [ Private ]
+{
+    Do ..LoadSchema(class)
+    Return (name '= "") && $Data(i%SchemaIdx(class, name))
+}
+
+/// Checks the dynamic object <var>obj</var> at <var>path</var> of <var>file</var> against the schema class
+/// <var>class</var>: unknown fields, then each field present, then missing required fields.
+Method WalkObject(obj As %DynamicObject, class As %String, file As %String, path As %String) [ Private ]
+{
+    Do ..LoadSchema(class)
+    Set tIter = obj.%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue, .tType) {
+        If '..HasField(class, tKey) {
+            Do ..Fault(file, path _ "." _ tKey, "The field " _ tKey _ " is not part of the schema.")
+            Continue
+        }
+        Do ..WalkField(i%Schema(class, i%SchemaIdx(class, tKey)), tValue, tType, file, path _ "." _ tKey)
+    }
+    For i = 1:1:i%Schema(class) {
+        Set tInfo = i%Schema(class, i)
+        If $List(tInfo, 4) && 'obj.%IsDefined($List(tInfo, 1)) {
+            Do ..Fault(file, path _ "." _ $List(tInfo, 1), "The required field " _ $List(tInfo, 1) _ " is missing.")
+        }
+    }
+}
+
+/// Checks one field of the schema (<var>info</var>, as <method>LoadSchema</method> stores it) holding
+/// <var>value</var> of the JSON type <var>type</var>: a list as an array of its elements.
+Method WalkField(info As %List, value, type As %String, file As %String, path As %String) [ Private ]
+{
+    If type = "null" {
+        Do ..Fault(file, path, "The value must not be null.")
+        Return
+    }
+    If $List(info, 3) = "list" {
+        If type '= "array" {
+            Do ..Fault(file, path, "The value must be a JSON array.")
+            Return
+        }
+        Set tIter = value.%GetIterator()
+        While tIter.%GetNext(.tIndex, .tElement, .tElementType) {
+            Do ..WalkValue(info, tElement, tElementType, file, path _ "[" _ tIndex _ "]", 0)
+        }
+        Return
+    }
+    Do ..WalkValue(info, value, type, file, path, 1)
+}
+
+/// Checks one value against the type of <var>info</var>. <var>single</var> is 1 for a field that is not a list
+/// element, where an empty required string is a fault.
+Method WalkValue(info As %List, value, type As %String, file As %String, path As %String, single As %Boolean) [ Private ]
+{
+    Set tType = $List(info, 2)
+    If type = "null" {
+        Do ..Fault(file, path, "The value must not be null.")
+        Return
+    }
+    If $Extract(tType, 1, $Length(..#SCHEMA)) = ..#SCHEMA {
+        If type '= "object" {
+            Do ..Fault(file, path, "The value must be a JSON object.")
+            Return
+        }
+        Do ..WalkObject(value, tType, file, path)
+    } ElseIf tType = "%Library.Integer" {
+        If (type '= "number") || '..IsInteger(value) {
+            Do ..Fault(file, path, "The value must be an integer.")
+            Return
+        }
+        If ($List(info, 6) '= "") && (value < $List(info, 6)) Do ..Fault(file, path, "The value must be at least " _ $List(info, 6) _ ".")
+        If ($List(info, 7) '= "") && (value > $List(info, 7)) Do ..Fault(file, path, "The value must be at most " _ $List(info, 7) _ ".")
+    } ElseIf tType = "%Library.Boolean" {
+        If type '= "boolean" Do ..Fault(file, path, "The value must be true or false.")
+    } Else {
+        If type '= "string" {
+            Do ..Fault(file, path, "The value must be a string.")
+            Return
+        }
+        If single && $List(info, 4) && (value = "") {
+            Do ..Fault(file, path, "The value must not be empty.")
+        } ElseIf ($List(info, 5) '= "") && ($Length(value) > $List(info, 5)) {
+            Do ..Fault(file, path, "The text is longer than " _ $List(info, 5) _ " characters.")
+        }
+    }
+}
+
+/// The checks of the season file that read its values: ids, dates, the id prefix and the text of the season and
+/// its days.
+Method CheckSeason(season As %DynamicObject) [ Private ]
+{
+    Set tFile = ..SeasonRel
+    Set tId = ..Str(season, "id")
+    If tId '= "" {
+        If '..IsKebab(tId) {
+            Do ..Fault(tFile, "$.id", "The id must be lowercase kebab-case.")
+        } ElseIf tId '= ..SeasonId {
+            Do ..Fault(tFile, "$.id", "The id must equal the folder name " _ ..SeasonId _ ".")
+        }
+    }
+    Set tIter = ..Arr(season, "scenes").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tScene, .tType) {
+        If tType '= "string" Continue
+        If tScene = "" {
+            Do ..Fault(tFile, "$.scenes[" _ tIndex _ "]", "A scene id must not be empty.")
+            Continue
+        }
+        If '..IsKebab(tScene) {
+            Do ..Fault(tFile, "$.scenes[" _ tIndex _ "]", "A scene id must be lowercase kebab-case.")
+        } ElseIf $Data(tSeen(tScene)) {
+            Do ..Fault(tFile, "$.scenes[" _ tIndex _ "]", "The scene " _ tScene _ " is listed twice.")
+        }
+        Set tSeen(tScene) = ""
+    }
+    Set tPrevious = ""
+    Set tZero = ..Str(season, "dayZero")
+    If tZero '= "" {
+        Set tPrevious = ..DateH(tZero)
+        If tPrevious < 0 {
+            Do ..Fault(tFile, "$.dayZero", "The date must be a real date written YYYY-MM-DD.")
+            Set tPrevious = ""
+        }
+    }
+    If (season.%GetTypeOf("days") = "array") && ('season.days.%Size()) {
+        Do ..Fault(tFile, "$.days", "The season needs at least one day.")
+    }
+    Set tIter = ..Arr(season, "days").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tDay, .tType) {
+        If tType '= "object" Continue
+        Set tDate = ..Str(tDay, "date")
+        If tDate '= "" {
+            Set tH = ..DateH(tDate)
+            If tH < 0 {
+                Do ..Fault(tFile, "$.days[" _ tIndex _ "].date", "The date must be a real date written YYYY-MM-DD.")
+            } ElseIf (tPrevious '= "") && (tH <= tPrevious) {
+                Do ..Fault(tFile, "$.days[" _ tIndex _ "].date", "The date must be later than the date before it.")
+            } Else {
+                Set tPrevious = tH
+            }
+        }
+        Do ..CheckText(tDay, ..#SCHEMA _ "Day", tFile, "$.days[" _ tIndex _ "]", "")
+    }
+    Set tPrefix = ..Str(..Obj(season, "design"), "idPrefix")
+    If tPrefix '= "" {
+        If '$Match(tPrefix, "[A-Z]{2,4}") {
+            Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must be two to four uppercase letters.")
+        } ElseIf tPrefix = "OCR" {
+            Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must not be OCR: game rows own that prefix.")
+        }
+    }
+    Set tZeroH = $Select(tZero '= "": ..DateH(tZero), 1: -1)
+    Set tIter = ..Arr(..Obj(season, "design"), "forecasts").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tForecast, .tType) {
+        If tType '= "object" Continue
+        Set tStart = ..Str(tForecast, "start")
+        If tStart = "" Continue
+        Set tH = ..DateH(tStart)
+        If tH < 0 {
+            Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be a real date written YYYY-MM-DD.")
+        } ElseIf (tZeroH >= 0) && (tH <= tZeroH) {
+            Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be later than day 0, " _ tZero _ ".")
+        }
+    }
+    Do ..CheckText(season, ..#SCHEMA _ "Season", tFile, "$", "")
+}
+
+/// The checks of one scene file that read its values: ids, the vocabulary, the options and the text.
+/// <var>expectedId</var> is the id the scene is listed under, which is its file name.
+Method CheckScene(scene As %DynamicObject, file As %String, expectedId As %String) [ Private ]
+{
+    Set tId = ..Str(scene, "id")
+    If tId '= "" {
+        If '..IsKebab(tId) {
+            Do ..Fault(file, "$.id", "The id must be lowercase kebab-case.")
+        } ElseIf tId '= expectedId {
+            Do ..Fault(file, "$.id", "The id must equal the file name " _ expectedId _ ".")
+        }
+    }
+    Set tOn = ..Obj(scene, "on"), tKind = ..Str(tOn, "kind")
+    If (tKind '= "") && '..InList(..Vocab.kinds, tKind) {
+        Do ..Fault(file, "$.on.kind", "The event kind " _ tKind _ " is not in the vocabulary.")
+        Set tKind = ""
+    }
+    Set tMood = ..Str(scene, "mood")
+    If (tMood '= "") && '..InList(..Vocab.moods, tMood) Do ..Fault(file, "$.mood", "The mood " _ tMood _ " is not in the vocabulary.")
+    Set tArt = ..Str(scene, "art")
+    If (tArt '= "") && $IsObject(..ArtIds) && '..InList(..ArtIds, tArt) Do ..Fault(file, "$.art", "The art id " _ tArt _ " is not in the art id list.")
+    Set tIter = ..Arr(tOn, "when").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tCondition, .tType) {
+        If tType '= "object" Continue
+        Set tName = ..Str(tCondition, "condition")
+        If tName = "" Continue
+        If '..Vocab.conditions.%IsDefined(tName) {
+            Do ..Fault(file, "$.on.when[" _ tIndex _ "].condition", "The condition " _ tName _ " is not in the vocabulary.")
+        } ElseIf (tKind '= "") && '##class(OcuRush.Content.Vocabulary).Conditions(tKind).%IsDefined(tName) {
+            Do ..Fault(file, "$.on.when[" _ tIndex _ "].condition", "The condition " _ tName _ " is not allowed for the kind " _ tKind _ ".")
+        }
+    }
+    If scene.%GetTypeOf("options") = "array" {
+        Set tCount = scene.options.%Size()
+        If (tCount < 2) || (tCount > 3) Do ..Fault(file, "$.options", "A scene needs two or three options, not " _ tCount _ ".")
+    }
+    Set tIter = ..Arr(scene, "options").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tOption, .tType) {
+        If tType '= "object" Continue
+        Do ..CheckOption(tOption, tKind, file, "$.options[" _ tIndex _ "]")
+    }
+    Do ..CheckText(scene, ..#SCHEMA _ "Scene", file, "$", tKind)
+}
+
+/// The checks of one option: its id, its effects and its text.
+Method CheckOption(option As %DynamicObject, kind As %String, file As %String, path As %String) [ Private ]
+{
+    Set tId = ..Str(option, "id")
+    If tId '= "" {
+        If '..IsKebab(tId) {
+            Do ..Fault(file, path _ ".id", "The id must be lowercase kebab-case.")
+        } ElseIf $Data(i%OptionIds(tId)) {
+            Do ..Fault(file, path _ ".id", "The option id " _ tId _ " is used twice in the season.")
+        }
+        Set i%OptionIds(tId) = ""
+    }
+    Set tIter = ..Arr(option, "effects").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tEffect, .tType) {
+        If tType '= "object" Continue
+        Do ..CheckEffect(tEffect, kind, file, path _ ".effects[" _ tIndex _ "]")
+    }
+    Do ..CheckText(option, ..#SCHEMA _ "Option", file, path, kind)
+}
+
+/// The checks of one effect: its verb, the verb's kinds, its parameters and their values.
+Method CheckEffect(effect As %DynamicObject, kind As %String, file As %String, path As %String) [ Private ]
+{
+    Set tVerb = ..Str(effect, "verb")
+    If tVerb = "" Return
+    If ..Vocab.verbs.%GetTypeOf(tVerb) '= "object" {
+        Do ..Fault(file, path _ ".verb", "The verb " _ tVerb _ " is not in the vocabulary.")
+        Return
+    }
+    Set tDef = ..Vocab.verbs.%Get(tVerb)
+    If (kind '= "") && '..InList(tDef.kinds, kind) {
+        Do ..Fault(file, path _ ".verb", "The verb " _ tVerb _ " is not allowed for the kind " _ kind _ ".")
+    }
+    Set tIter = tDef.params.%GetIterator()
+    While tIter.%GetNext(.tParam, .tParamType) {
+        If 'effect.%IsDefined(tParam) {
+            Do ..Fault(file, path _ "." _ tParam, "The verb " _ tVerb _ " needs the parameter " _ tParam _ ".")
+            Continue
+        }
+        If (effect.%GetTypeOf(tParam) '= "number") || '..IsInteger(effect.%Get(tParam)) Continue
+        Set tLimits = ..Vocab.paramTypes.%Get(tParamType)
+        If '$IsObject(tLimits) Continue
+        Set tValue = effect.%Get(tParam)
+        If (tValue < tLimits.min) || (tValue > tLimits.max) {
+            Do ..Fault(file, path _ "." _ tParam, "The value must be between " _ tLimits.min _ " and " _ tLimits.max _ ".")
+        }
+    }
+    Set tIter = effect.%GetIterator()
+    While tIter.%GetNext(.tKey) {
+        If (tKey = "verb") || '..HasField(..#SCHEMA _ "Effect", tKey) || tDef.params.%IsDefined(tKey) Continue
+        Do ..Fault(file, path _ "." _ tKey, "The verb " _ tVerb _ " does not take the parameter " _ tKey _ ".")
+    }
+}
+
+/// The text checks of the narrative properties that the class <var>class</var> lists in its NARRATIVE
+/// parameter, read from <var>obj</var> at <var>path</var>. <var>kind</var> is the scene's event kind, or "" when
+/// it is not known; the slots of a text are not checked without it.
+Method CheckText(obj As %DynamicObject, class As %String, file As %String, path As %String, kind As %String) [ Private ]
+{
+    Set tNames = $Parameter(class, "NARRATIVE"), tSlotted = +$Parameter(class, "SLOTTED")
+    Set tLiteral = (obj.%GetTypeOf("literal") = "boolean") && obj.%Get("literal")
+    If tSlotted && (kind '= "") {
+        Set tSlots = ##class(OcuRush.Content.Vocabulary).Slots(kind)
+    } Else {
+        Set tSlots = ""
+    }
+    For i = 1:1:$Length(tNames, ",") {
+        Set tName = $Piece(tNames, ",", i)
+        Set tText = ..Str(obj, tName)
+        If (tName = "") || (tText = "") Continue
+        Do ..CheckOneText(tText, tSlotted, tSlots, tLiteral, file, path _ "." _ tName)
+    }
+}
+
+/// The checks of one text: its slots (against <var>slots</var>, a dynamic array, when it is not ""), its braces
+/// and its digits, unless <var>literal</var>. <var>slotted</var> is 1 where slots are allowed.
+Method CheckOneText(text As %String, slotted As %Boolean, slots, literal As %Boolean, file As %String, path As %String) [ Private ]
+{
+    Set tInSlot = 0, tName = "", tRest = "", tUnbalanced = 0, tBraces = 0
+    For i = 1:1:$Length(text) {
+        Set tChar = $Extract(text, i)
+        If tInSlot {
+            If tChar = "}" {
+                Set tInSlot = 0
+                If slotted {
+                    If $IsObject(slots) && '..InList(slots, tName) Do ..Fault(file, path, "The slot " _ tName _ " is not a slot of this kind.")
+                } Else {
+                    Set tBraces = 1
+                }
+            } ElseIf tChar = "{" {
+                Set tUnbalanced = 1, tName = ""
+            } Else {
+                Set tName = tName _ tChar
+            }
+        } ElseIf tChar = "{" {
+            Set tInSlot = 1, tName = ""
+        } ElseIf tChar = "}" {
+            Set tUnbalanced = 1
+        } Else {
+            Set tRest = tRest _ tChar
+        }
+    }
+    If tInSlot Set tUnbalanced = 1
+    If tUnbalanced Do ..Fault(file, path, "The braces do not balance.")
+    If tBraces Do ..Fault(file, path, "Braces are not allowed in this text.")
+    If 'literal && $Match(tRest, "(?s).*[0-9].*") {
+        Do ..Fault(file, path, "The text holds a digit: write a figure as a slot, or mark the object literal.")
+    }
+}
+
+/// The checks of the season folder: every entry of it and of the scene folder is expected. <var>listed</var>
+/// holds the scene ids the season lists, as subscripts.
+Method CheckFolder(ByRef listed) [ Private ]
+{
+    Do ..List(..SeasonId, .tEntries)
+    For i = 1:1:tEntries {
+        Set tName = $List(tEntries(i), 1), tType = $List(tEntries(i), 2)
+        If (tName = ..#SEASONFILE) || (tName = ..#REPORTFILE) || ($Extract(tName) = ".") || ((tName = ..#SCENEDIR) && (tType = "D")) Continue
+        Do ..Fault(..SeasonId _ "/" _ tName, "$", "This does not belong in a season folder.")
+    }
+    Do ..List(..SeasonId _ "/" _ ..#SCENEDIR, .tScenes)
+    For i = 1:1:tScenes {
+        Set tName = $List(tScenes(i), 1), tType = $List(tScenes(i), 2)
+        Set tRel = ..SeasonId _ "/" _ ..#SCENEDIR _ "/" _ tName
+        Set tSceneId = $Piece(tName, ".", 1, *-1)
+        If tType = "D" {
+            Do ..Fault(tRel, "$", "A folder does not belong in the scene folder.")
+        } ElseIf ($Length(tName, ".") < 2) || ($Piece(tName, ".", *) '= "json") {
+            Do ..Fault(tRel, "$", "Only JSON files belong in the scene folder.")
+        } ElseIf tSceneId = "" {
+            Do ..Fault(tRel, "$", "A scene file needs an id before .json.")
+        } ElseIf '$Data(listed(tSceneId)) {
+            Do ..Fault(tRel, "$", "The season file does not list this scene.")
+        }
+    }
+}
+
+/// The entries of the folder <var>rel</var> (relative to the content folder), sorted by name, as
+/// <var>entries</var>: the count, and each as a $List of name and type (<b>D</b> or <b>F</b>).
+Method List(rel As %String, Output entries) [ Private ]
+{
+    Kill entries
+    Set entries = 0
+    Set tRS = ##class(%ResultSet).%New("%File:FileSet")
+    Do tRS.Execute(##class(%File).NormalizeDirectory(rel, ..Dir), "*", "Name", 1)
+    While tRS.Next() {
+        Set entries = entries + 1
+        Set entries(entries) = $ListBuild(tRS.Get("ItemName"), tRS.Get("Type"))
+    }
+}
+
+/// The checks across scenes (AD-16), for each game day from 1 to the number of days: no more scenes than the
+/// rule allows, and a catch-all scene for each kind that has a scene. A game day is allowed for a scene when
+/// each of its day conditions allows it.
+Method CheckDays(season As %DynamicObject) [ Private ]
+{
+    Set tDays = $Select(season.%GetTypeOf("days") = "array": season.days.%Size(), 1: 0)
+    Set tRules = ..Obj(season, "rules")
+    Set tMax = $Select((tRules '= "") && (tRules.%GetTypeOf("maxScenesPerDay") = "number") && ..IsInteger(tRules.%Get("maxScenesPerDay")):tRules.%Get("maxScenesPerDay"), 1: "")
+    Set tOver = 0
+    For tDay = 1:1:tDays {
+        Set tCount = 0
+        Set tKindIter = ..Vocab.kinds.%GetIterator()
+        While tKindIter.%GetNext(, .tKind) {
+            Set tHas = 0, tCatchAll = 0
+            Set tIter = ..Parsed.%GetIterator()
+            While tIter.%GetNext(, .tEntry) {
+                If ..Str(..Obj(tEntry.obj, "on"), "kind") '= tKind Continue
+                Set tWhen = ..Arr(..Obj(tEntry.obj, "on"), "when")
+                If '..DayAllowed(tWhen, tDay) Continue
+                Set tHas = 1
+                If ..OnlyDayConditions(tWhen) Set tCatchAll = 1
+            }
+            If tHas Set tCount = tCount + 1
+            If tHas && 'tCatchAll && '$Data(tNoCatchAll(tKind)) Set tNoCatchAll(tKind) = tDay
+        }
+        If (tMax '= "") && (tMax >= 1) && (tCount > tMax) && 'tOver {
+            Set tOver = 1
+            Do ..Fault(..SeasonRel, "$.rules.maxScenesPerDay", "Day " _ tDay _ " can produce " _ tCount _ " scenes, one for each of " _ tCount _ " event kinds, and the limit is " _ tMax _ ".")
+        }
+    }
+    Set tKindIter = ..Vocab.kinds.%GetIterator()
+    While tKindIter.%GetNext(, .tKind) {
+        If $Data(tNoCatchAll(tKind)) {
+            Do ..Fault(..SeasonRel, "$.scenes", "On day " _ tNoCatchAll(tKind) _ " every scene of the kind " _ tKind _ " has a condition besides the day, so an event of that kind could match no scene.")
+        }
+    }
+}
+
+/// 1 when each day condition of <var>when</var> allows the game day <var>day</var>.
+Method DayAllowed(when As %DynamicArray, day As %Integer) As %Boolean [ Private ]
+{
+    Set tIter = when.%GetIterator()
+    While tIter.%GetNext(, .tCondition, .tType) {
+        Set tBound = ..DayBound(tCondition)
+        If (tBound = "") || (tCondition.%GetTypeOf("value") '= "number") Continue
+        Set tValue = tCondition.%Get("value")
+        If (tBound = "from") && (day < tValue) Return 0
+        If (tBound = "to") && (day > tValue) Return 0
+    }
+    Return 1
+}
+
+/// 1 when no condition of <var>when</var> is other than a day condition. A name the vocabulary does not know
+/// is not a day condition.
+Method OnlyDayConditions(when As %DynamicArray) As %Boolean [ Private ]
+{
+    Set tIter = when.%GetIterator()
+    While tIter.%GetNext(, .tCondition, .tType) {
+        If ..DayBound(tCondition) = "" Return 0
+    }
+    Return 1
+}
+
+/// <b>from</b> or <b>to</b> when the condition object <var>condition</var> names a day condition of the
+/// vocabulary, else "".
+Method DayBound(condition) As %String [ Private ]
+{
+    If '$IsObject(condition) || 'condition.%IsA("%Library.DynamicObject") || (condition.%GetTypeOf("condition") '= "string") Return ""
+    Set tName = condition.%Get("condition")
+    If ..Vocab.conditions.%GetTypeOf(tName) '= "object" Return ""
+    Return ..Vocab.conditions.%Get(tName).%Get("day")
+}
+
+}

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-03-2026 12:47
+last_updated: 12-05-2026 00:38
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -45,15 +45,23 @@ development_status:
   1-7-epic-1-gap-fill: done
   epic-1-retrospective: done
 
-  epic-2: backlog
-  2-1-the-content-schema-the-loader-and-the-fixture: backlog
-  2-2-season-activation-and-the-generator-s-kit-passthrough: backlog
-  2-3-new-game-run-number-and-reset: backlog
-  2-4-an-advance-raises-the-day-s-issue: backlog
-  2-5-the-scene-appears: backlog
-  2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it: backlog
-  2-7-the-play-through-and-the-content-gate: backlog
-  epic-2-retrospective: optional
+  epic-2: done
+  2-0-epic-1-deferred-cleanup: done
+  2-1-the-content-schema-the-loader-and-the-fixture: done
+  2-2-season-activation-and-the-generator-s-kit-passthrough: done
+  2-3-new-game-run-number-and-reset: done
+  2-4-the-product-raises-an-event-s-issue-and-reset-removes-it: done
+  2-4b-the-day-s-world-step: done
+  2-4c-an-advance-raises-the-day-s-issue: done
+  2-4d-the-game-s-routes: done
+  2-5-the-scene-appears: done
+  2-5b-the-state-shows-the-scene: done
+  2-6-a-choice-is-accepted-at-once: done
+  2-6b-the-choice-is-carried-out: done
+  2-6c-the-product-confirms-the-choice: done
+  2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again: done
+  2-7-the-play-through-and-the-content-gate: done
+  epic-2-retrospective: done
 
   epic-3: backlog
   3-1-late-suppliers-and-the-on-time-kpi-task-1: backlog
@@ -95,6 +103,10 @@ development_status:
   epic-9: backlog
   9-1-a-second-season: backlog
   epic-9-retrospective: optional
+
+  epic-10: backlog
+  10-1-a-superset-report-that-helps-sam-decide: backlog
+  epic-10-retrospective: optional
 action_items:
   - id: "epic-1-retro-item-1-split-ocurush-product-gateway-1-359-line"
     epic: 1
@@ -186,3 +198,91 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
+  - id: "epic-2-retro-item-12-add-story-3-0-epic-2-deferred-cleanup-to"
+    epic: 2
+    action: "Add Story 3.0 (Epic 2 deferred cleanup) to epics.md and sprint-status.yaml
+      before Epic 3 sprint planning, scoped to OcuRush.Engine.Log (U-37) and the Test.Boundary
+      string-SQL gap (DW-96), and re-own DW-68 and DW-96 from 3-1 to it"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-13-in-story-3-0-make-every-scene-reach-a-fi"
+    epic: 2
+    action: "In Story 3.0, make every scene reach a final state: a raising scene with
+      no product issue after the scene time is marked failed instead of Raise throwing,
+      and a ready scene whose issue is gone or whose Apply errors is marked failed,
+      so the day can advance (AD-16, Story 2.4c AC)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-14-in-story-3-0-carry-the-decision-s-chosen"
+    epic: 2
+    action: "In Story 3.0, carry the decision's ChosenAt on ChoiceRequest and refuse
+      a stale request before CompleteWorkflow, treat a letter mismatch in Choice.Seen
+      as a refusal, read the issue before Repair reports and cap its attempts, have
+      SceneProcess skip settled scenes, fail closed in Store.Game.Current, and add
+      tests for Choice.Record's rollback, reset's cubes-before-issues order, the advance
+      retry on a zero-scene day and the content gate's time limit"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-15-make-the-qa-stage-run-test-boundary-and"
+    epic: 2
+    action: "Make the QA stage run Test.Boundary and Test.Clock on its new tests before
+      handing off, and state in the QA prompt that tests get no AD-1 package exemption
+      and read no clock (AD-19)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-16-add-a-commit-time-check-that-fails-when"
+    epic: 2
+    action: "Add a commit-time check that fails when a spec's Review Findings patched
+      a high or two mediums and its Auto Run Result or followup_review_recommended
+      still carries the implement stage's counts, and log a reason whenever a recommended
+      follow-up review is skipped"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-17-move-the-measured-story-2-6-to-2-7-passa"
+    epic: 2
+    action: "Move the Measured (Story 2.6 to 2.7) passages of the spine's Product
+      defects row into docs/handoff/platform-facts.md, keep one rule per defect in
+      the spine, and fix the missing sentence breaks in the Product defects, Player-request
+      privileges and Concurrency rows"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-18-when-a-ledger-entry-escalated-to-burndow"
+    epic: 2
+    action: "When a ledger entry escalated to burndown records its second occurrence,
+      put it to the owner through the inbox then instead of holding it for the epic-close
+      decision sheet"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-19-route-to-stories-reset-under-the-turn-lo"
+    epic: 2
+    action: "Route to stories: reset under the turn lock for the installer's NewGame
+      and EnsureSnapshot to 5.1; the turn's 5 s wait against new game during a completion
+      and a quiet-only reset timing to 4.2; paging or filtering ClearIssues' issue
+      list and measuring the product's issue count on a long-running instance to 8.2;
+      syncing the issue cube in reset to 3.4"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-20-in-each-story-smoke-run-ci-content-gate"
+    epic: 2
+    action: "In each story smoke, run ci/content-gate.sh when the story changed src/OcuRush/Engine,
+      Content or Production, and on any non-2xx answer capture the server's error
+      record and production log before removing the stack"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-2-retro-item-21-at-epic-3-sprint-planning-split-every-wr"
+    epic: 2
+    action: "At Epic 3 sprint planning, split every written story with more than one
+      independent goal before its first plan stage, and give split specs file names
+      that match their story keys"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"

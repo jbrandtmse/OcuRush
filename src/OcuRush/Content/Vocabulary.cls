@@ -1,0 +1,80 @@
+/// The closed vocabularies of a season's content: event kinds, moods, trigger conditions, text slots, effect
+/// verbs and effect parameter types. The vocabularies are engine-owned. A new entry is an engine story, never
+/// a content change (AD-6): the loader refuses every name that is not listed here, and the verbs are checked
+/// against the classes of <b>OcuRush.Engine.Effect</b> by a unit test. Content depends on nothing of ours, so
+/// this class reads only its own XData.
+Class OcuRush.Content.Vocabulary Extends %RegisteredObject
+{
+
+/// The vocabulary as a dynamic object: <b>kinds</b>, <b>moods</b>, <b>conditions</b> (name to
+/// <b>kinds</b> and, for a day condition, <b>day</b> as <b>from</b> or <b>to</b>: the condition holds on the game
+/// days from its value on, or up to its value, both included, where game day 1 is the first day after day 0),
+/// <b>slots</b> (kind to slot
+/// names, <b>*</b> for every kind), <b>verbs</b> (name to <b>kinds</b> and <b>params</b>, parameter name to
+/// type) and <b>paramTypes</b> (type to <b>min</b> and <b>max</b>).
+ClassMethod Get() As %DynamicObject
+{
+    Set tXData = ##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Vocabulary")
+    If '$IsObject(tXData) $$$ThrowStatus($$$ERROR($$$GeneralError, "The vocabulary XData is missing from " _ $CLASSNAME() _ "."))
+    Return {}.%FromJSON(tXData.Data)
+}
+
+/// The conditions allowed for an event of kind <var>kind</var> as a dynamic object (condition name to its
+/// definition): those whose kinds list names <b>*</b> or <var>kind</var>.
+ClassMethod Conditions(kind As %String) As %DynamicObject
+{
+    Set tConditions = ..Get().conditions, tResult = {}
+    Set tIter = tConditions.%GetIterator()
+    While tIter.%GetNext(.tName, .tDef) {
+        Set tKinds = tDef.kinds, tAllowed = 0
+        For i = 0:1:tKinds.%Size() - 1 {
+            If (tKinds.%Get(i) = "*") || (tKinds.%Get(i) = kind) Set tAllowed = 1
+        }
+        If tAllowed Do tResult.%Set(tName, tDef)
+    }
+    Return tResult
+}
+
+/// The slot names a text of an event of kind <var>kind</var> may use, as a dynamic array: the entries
+/// for <b>*</b> first, then the kind's.
+ClassMethod Slots(kind As %String) As %DynamicArray
+{
+    Set tSlots = ..Get().slots, tResult = []
+    For tKey = "*", kind {
+        If (tKey = kind) && (kind = "*") Continue
+        If tSlots.%GetTypeOf(tKey) '= "array" Continue
+        For i = 0:1:tSlots.%Get(tKey).%Size() - 1 {
+            Do tResult.%Push(tSlots.%Get(tKey).%Get(i))
+        }
+    }
+    Return tResult
+}
+
+XData Vocabulary [ MimeType = application/json ]
+{
+{
+  "kinds": ["supplier", "expiry", "humidity"],
+  "moods": ["calm", "tense", "urgent"],
+  "conditions": {
+    "day-at-least": {"kinds": ["*"], "day": "from"},
+    "day-at-most": {"kinds": ["*"], "day": "to"},
+    "units-at-least": {"kinds": ["expiry"]},
+    "days-left-at-most": {"kinds": ["expiry"]}
+  },
+  "slots": {
+    "*": ["date"],
+    "expiry": ["item", "lot", "units", "expiresOn", "daysLeft", "value"],
+    "supplier": [],
+    "humidity": []
+  },
+  "verbs": {
+    "sell-lot": {"kinds": ["expiry"], "params": {"share": "percent", "price": "percent"}},
+    "write-off-lot": {"kinds": ["expiry"], "params": {"share": "percent"}}
+  },
+  "paramTypes": {
+    "percent": {"min": 1, "max": 100}
+  }
+}
+}
+
+}

@@ -1,21 +1,28 @@
-/// The letter test (AD-1): only <class>OcuRush.Product.Gateway</class> and its package may reach into the
+/// The letter test (AD-1): only the classes of the <b>OcuRush.Product</b> package (the gateway) may reach into the
 /// product in-process, and each such method names its exception letter (a) to (i) in its description. The
 /// scan reads every OcuRush class's own methods (generated classes included, except the fact, listing and star
 /// classes of a cube of ours), class queries, triggers and SQL compute code (comments removed first) and flags a call of a class in SC.*,
 /// Ens* or Security.*, a $ClassMethod or $Method that names one (by a literal or a class parameter), a class
-/// query of one run by name, SQL on SC_Data in embedded SQL or in the text of a %ExecDirect, %ExecDirectNoPriv,
-/// Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an extended
-/// one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on SC_Data.
+/// query of one run by name, SQL on a table of any schema named <b>SC_</b> and a word (SC_Data, but also
+/// SC_Core_Data_Internal, whose tables hold the issue analyses) or of an interoperability schema (<b>Ens</b>, or <b>Ens_</b> or
+/// <b>EnsLib_</b> and a word, such as Ens.MessageHeader and EnsLib_Workflow.TaskResponse) in embedded SQL or in the text of a %ExecDirect,
+/// %ExecDirectNoPriv, Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an
+/// extended one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on such a
+/// table.
 /// A method with no language of its own takes its class's. A flagged method in OcuRush.Product needs a letter; a
 /// flagged method anywhere else, test classes included, is a finding. A Product method marked
 /// <b>test support</b> carries only (h) or (i), and no class outside OcuRush.Test calls one. Only the gateway's
-/// credential read adds a role (AD-13). The fixtures that pin the detector and the rules are in the XData block
+/// credential read and the engine's turn add a role (AD-13). The fixtures that pin the detector and the rules are in the XData block
 /// <b>Fixtures</b>, which the scan does not read.
 Class OcuRush.Test.Boundary Extends %UnitTest.TestCase
 {
 
 /// The class names the product owns, as a regular expression.
 Parameter PRODUCT = "(?:SC\.|Ens|Security\.)";
+
+/// The table names the product owns in SQL text, as a regular expression: a schema named SC_ and a word, or an interoperability
+/// schema (Ens, or Ens_ or EnsLib_ and a word), then the dot before the table.
+Parameter SQLSCHEMA = "\b(?:SC_[A-Za-z]\w*|Ens(?:Lib)?(?:_[A-Za-z]\w*)?)\.";
 
 /// The package whose methods may call the product.
 Parameter PRODUCTPACKAGE = "OcuRush.Product.";
@@ -59,7 +66,13 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "$SYSTEM.SQL.Execute on SC_Data", "source": "Set rs = $SYSTEM.SQL.Execute(\"SELECT ID FROM SC_Data.X\")"},
         {"name": "an extended reference to an Ens global", "source": "Set x = $Get(^|\"SC\"|Ens.Configuration(\"csp\"))"},
         {"name": "python SQL on SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM SC_Data.X\")"},
-        {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"}
+        {"name": "embedded SQL on an SC_ schema outside SC_Data", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Core_Data_Internal.IssueAnalysis)"},
+        {"name": "%ExecDirect on an SC_ schema outside SC_Data", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis\")"},
+        {"name": "python SQL on an SC_ schema outside SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis\")"},
+        {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"},
+        {"name": "%ExecDirect on an Ens table", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM Ens.MessageHeader WHERE Status = 2\")"},
+        {"name": "embedded SQL on an EnsLib_ schema", "source": "&sql(SELECT COUNT(*) INTO :n FROM EnsLib_Workflow.TaskResponse)"},
+        {"name": "python SQL on an Ens_ schema", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM Ens_Config.Item\")"}
       ],
       "notCalls": [
         {"name": "a subscript that names a table", "source": "Set counts(\"SC_Data.Carrier\") = 3"},
@@ -76,29 +89,45 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "python without a product class", "language": "python", "source": "return iris.cls(\"OcuRush.Foo\").Bar()"},
         {"name": "a user global", "source": "Set ^OcuRush.Config(\"a\") = 1"},
         {"name": "a class query of the system run by name", "source": "Set rs = ##class(%ResultSet).%New(\"%File:FileSet\")"},
-        {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"}
+        {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"},
+        {"name": "a statement text that holds SC_ but names no schema of it", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Store.CallLog WHERE Path = 'SC_x'\")"},
+        {"name": "a table whose schema only ends in SC_ and a word", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_SC_Data.X\")"},
+        {"name": "a table whose schema only ends in Ens", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Ens.X\")"}
       ],
       "rules": [
         {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "a Product method with its letter", "class": "OcuRush.Product.Gateway", "method": "Lettered", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 0},
         {"name": "a Product method that calls nothing needs no letter", "class": "OcuRush.Product.Gateway", "method": "Quiet", "description": "Reads a thing.", "source": "Set x = 1", "findings": 0},
+        {"name": "a method of another Product class with no letter", "class": "OcuRush.Product.Production", "method": "Plain", "description": "Reads a thing.", "source": "Do ##class(Ens.Director).Z()", "findings": 1},
+        {"name": "a method of another Product class with its letter", "class": "OcuRush.Product.Production", "method": "Lettered", "description": "Exception (h), the items.", "source": "Do ##class(Ens.Director).Z()", "findings": 0},
         {"name": "another class with a call, even with a letter in its description", "class": "OcuRush.Install.Kit", "method": "Stray", "description": "Exception (c), the load.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "a test class with a call", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Carrier)", "findings": 1},
         {"name": "a test class with an SQL text on SC_Data", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"DELETE FROM SC_Data.Carrier\")", "findings": 1},
+        {"name": "a test class with an SQL text on an interoperability table", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT %Actions FROM EnsLib_Workflow.TaskResponse\")", "findings": 1},
         {"name": "test support with (h)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (h), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 0},
         {"name": "test support with (i)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (i), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 0},
         {"name": "test support with (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "test support with (h) and (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exceptions (h) and (c), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 1},
+        {"name": "test support of another Product class with (c)", "class": "OcuRush.Product.Security", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 1},
         {"name": "test support with no letter", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "<b>test support</b>: reads.", "source": "Set x = 1", "findings": 1}
       ],
       "callers": [
-        {"name": "a non-test class calls a test-support method", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Product.Gateway).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a non-test class calls a test-support method", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Product.Production).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a class calls it from inside its own class", "class": "OcuRush.Product.Gateway", "method": "Other", "source": "Set x = ..HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
+        {"name": "a Product class calls it from another Product class", "class": "OcuRush.Product.Security", "method": "Other", "source": "Set x = ##class(OcuRush.Product.Production).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a call by a name in a string", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = $ClassMethod(class, \"HostJobs\", \"a\")", "names": ["HostJobs"], "findings": 1},
         {"name": "a method with another name", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Install.ProductionItems).List()", "names": ["ProductionItems"], "findings": 0},
         {"name": "a comment that names it", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "// ..HostJobs(\"a\")\nSet x = 1", "names": ["HostJobs"], "findings": 0},
         {"name": "a call without parentheses", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Do ..RestartProduction\nSet x = 1", "names": ["RestartProduction"], "findings": 1},
         {"name": "a longer name that starts the same", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = tItem.HostJobsCount", "names": ["HostJobs"], "findings": 0}
+      ],
+      "issueObject": [
+        {"name": "the open of the issue by its uid is found", "source": "Set tIssue = ##class(SC.Data.Issue).uidIndexOpen(tUid)", "opens": 1},
+        {"name": "the sync of the latest analysis is found", "source": "Do tIssue.syncLatestAnalysisToIssue()", "opens": 1},
+        {"name": "the read of the impacted object is found", "source": "Set tObject = tIssue.getImpactedObject()", "opens": 1},
+        {"name": "the open of the issue by name is found", "source": "Set tIssue = $ClassMethod(\"SC.Data.Issue\", \"%OpenId\", 1)", "opens": 1},
+        {"name": "the open of an analysis is not the issue", "source": "Set tAnalysis = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(1)", "opens": 0},
+        {"name": "a comment is not code", "source": "Set x = 1 // ##class(SC.Data.Issue).uidIndexOpen(tUid)", "opens": 0}
       ]
     }
 }
@@ -197,7 +226,7 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
         }
         Set tMatcher = ##class(%Regex.Matcher).%New("(?i)\biris\.sql\.\w+\(", source)
         While tMatcher.Locate() {
-            If $Match(..Balanced(source, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL on SC_Data from Python")
+            If $Match(..Balanced(source, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("SQL on a product schema from Python")
         }
         Return tFlags
     }
@@ -214,11 +243,11 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)&sql\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("embedded SQL on SC_Data")
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("embedded SQL on a product schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%ExecDirect(?:NoPriv)?|%?Prepare|\$SYSTEM\.SQL\.Execute)\s*\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*\bSC_Data\..*") Do tFlags.%Push("SQL text on SC_Data")
+        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("SQL text on a product schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%(?:Library\.)?ResultSet\)\.%New|%PrepareClassQuery)\s*\(", tCode)
     While tMatcher.Locate() {
@@ -518,11 +547,11 @@ Method TestAMethodTakesItsClassLanguage()
     Do $$$AssertEquals(..MethodLanguage(tDef, tMethod), "objectscript", "with neither, ObjectScript")
 }
 
-/// AD-13: only the gateway's credential read adds a role, so the role of the privileged routine application is
-/// held for that one read and nowhere else.
-Method TestOnlyTheCredentialReadAddsARole()
+/// AD-13: only the gateway's credential read and the engine's turn add a role, so the role of a privileged routine
+/// application is held for that one read or that one turn and nowhere else.
+Method TestOnlyTheCredentialReadAndTheEngineTurnAddARole()
 {
-    Do $$$AssertEquals(..RoleAdders().%ToJSON(), "[""OcuRush.Product.Gateway:ServiceCredential""]", "the OcuRush methods that add a role")
+    Do $$$AssertEquals(..RoleAdders().%ToJSON(), "[""OcuRush.Engine.Turn:Serve"",""OcuRush.Product.Gateway:ServiceCredential""]", "the OcuRush methods that add a role")
 }
 
 /// The scan lists a cube class of ours and leaves out the classes the compiler generates from it.
@@ -579,6 +608,114 @@ Method TestEverySourceClassIsScanned()
     }
     Do $$$AssertTrue(tFiles > 10, "the source tree was read: " _ tFiles _ " class files under " _ tRoot)
     Do $$$AssertEquals(tMissing, "", "every source class is scanned")
+}
+
+/// The patterns, as one regular expression, of code that opens the product's issue object (<b>SC.Data.Issue</b>) or calls the
+/// methods that open it for its impacted object or its latest analysis.
+Parameter ISSUEOBJECT = "(?i)SC\.Data\.Issue\b|\buidIndexOpen\b|\bgetImpactedObject\b|\bsyncLatestAnalysisToIssue\b";
+
+/// 1 when <var>source</var> (the code of a method) opens the issue object or calls what does, comments removed.
+ClassMethod OpensIssueObject(source As %String) As %Boolean
+{
+    Return ##class(%Regex.Matcher).%New(..#ISSUEOBJECT, ..StripComments(source)).Locate()
+}
+
+/// The methods of the classes <var>classes</var> (a $List of class names) whose code, comments removed, matches the regular expression
+/// <var>pattern</var>, as one text of <i>class</i>:<i>method</i> entries, each after a space ("" when none). <var>scanned</var> returns the
+/// number of methods read and <var>process</var> 1 when the scan read the scene process's <b>OnRequest</b>. A class that is not on the
+/// instance is a failed assertion.
+Method ScanSceneClasses(classes As %List, pattern As %String, Output scanned As %Integer, Output process As %Boolean) As %String
+{
+    Set scanned = 0, process = 0, tFound = ""
+    For c = 1:1:$ListLength(classes) {
+        Set tClass = $List(classes, c)
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        Do $$$AssertTrue($IsObject(tDef), tClass _ " is on the instance")
+        If '$IsObject(tDef) Continue
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            Set scanned = scanned + 1
+            If (tClass = "OcuRush.Production.SceneProcess") && (tMethod.Name = "OnRequest") && ($Length(..Text(tMethod.Implementation)) > 200) Set process = 1
+            If ##class(%Regex.Matcher).%New(pattern, ..StripComments(..Text(tMethod.Implementation))).Locate() Set tFound = tFound _ " " _ tClass _ ":" _ tMethod.Name
+        }
+    }
+    Return tFound
+}
+
+/// AD-2: the scene process and the classes it calls to read, compose, carry out and write a scene never open the issue object: no method of
+/// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Engine.Choice</class>,
+/// <class>OcuRush.Engine.EffectVerb</class>, <class>OcuRush.Engine.Effect.SellLot</class>, <class>OcuRush.Engine.Effect.WriteOffLot</class>,
+/// <class>OcuRush.Product.Analysis</class> or <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>,
+/// <b>getImpactedObject</b> or <b>syncLatestAnalysisToIssue</b>. The detector is shown on code that does and code that does not, and the scan shows it read the process's
+/// own methods.
+Method TestTheSceneProcessNeverOpensTheIssueObject()
+{
+    Set tIter = ..Fixtures("issueObject").%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Do $$$AssertEquals(..OpensIssueObject(tFixture.source), tFixture.opens, tFixture.name)
+    }
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
+    Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
+    Do $$$AssertTrue(tScanned > 50, "the scan read the methods of the eight classes, more than the four classes before Story 2.6b hold alone: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method opens the issue object")
+}
+
+/// The patterns, as one regular expression, of code that takes or names a lock of the engine: the world lock, the turn lock or the lock's
+/// global.
+Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
+
+/// The scene process, the classes it calls to read, compose and write a scene, the state's reader and the hosts of a choice with the claim
+/// they call take no lock of the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
+/// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
+/// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Store.Decision</class> or
+/// <class>OcuRush.Store.IssueCache</class>
+/// names the world lock, the turn lock or the lock's global. The scene process takes the world lock only through
+/// <method>OcuRush.Engine.Choice.Apply</method>, whose <b>Carry</b> holds it: no method of the process names it. The detector is shown on
+/// code that takes a lock and code that does not.
+Method TestTheSceneProcessTakesNoLock()
+{
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Do ##class(OcuRush.Engine.WorldLock).Take()").Locate(), "the world lock is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache"), ..#LOCKS, .tScanned, .tProcess)
+    Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the classes: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method takes or names a lock")
+}
+
+/// The patterns, as one regular expression, of code that opens a transaction or takes a lock of its own: <b>TSTART</b>, or <b>Lock</b> on a
+/// global.
+Parameter TRANSACTIONS = "(?i)\bTSTART\b|\bLock\s+\+?\^";
+
+/// The four hosts of the production (<class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Production.EntryService</class>,
+/// <class>OcuRush.Production.DecisionAdapter</class> and <class>OcuRush.Production.ChoiceOperation</class>), the claim and the product
+/// status writes of <class>OcuRush.Store.Decision</class> (its <b>Unsent</b>, <b>Claim</b> and <b>MarkProduct</b>) and the status write of
+/// <class>OcuRush.Store.IssueCache</class> (<b>Note</b>) open no transaction and take no lock on a global: the polling
+/// job holds nothing a reset or a turn needs (AD-3, AD-5). The scene process's transaction for a carried-out choice is
+/// <method>OcuRush.Engine.Choice.Carry</method>'s, reached through <b>Apply</b>: no method of the process opens one. The detector is shown on
+/// code that opens a transaction and on code that takes a lock, and not on code that does neither.
+Method TestTheProductionHostsOpenNoTransaction()
+{
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "TStart").Locate(), "a transaction is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Lock +^X(1)").Locate(), "a lock on a global is found")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Set x = 1").Locate(), "code that does neither is not")
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Production.ChoiceOperation", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache"), ..#TRANSACTIONS, .tScanned, .tProcess)
+    Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
+    Do $$$AssertTrue(tScanned >= 7, "the scan read the methods of the hosts and the claim: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method opens a transaction or takes a lock on a global")
+}
+
+/// AD-7 and the Concurrency convention: the play-through (<class>OcuRush.Engine.PlayThrough</class>) takes no lock and opens no
+/// transaction of its own; each turn it plays is <class>OcuRush.Engine.Turn</class>'s. No method of it names the world lock, the turn lock or
+/// the lock's global (<parameter>LOCKS</parameter>), opens a transaction or takes a lock on a global (<parameter>TRANSACTIONS</parameter>).
+Method TestThePlayThroughTakesNoLockAndOpensNoTransaction()
+{
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Engine.PlayThrough"), ..#LOCKS, .tScanned, .tProcess)
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the play-through: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method of the play-through takes or names a lock")
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Engine.PlayThrough"), ..#TRANSACTIONS, .tScanned, .tProcess)
+    Do $$$AssertEquals(tFound, "", "no method of the play-through opens a transaction or takes a lock on a global")
 }
 
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing

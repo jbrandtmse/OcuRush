@@ -1,6 +1,7 @@
 # Proves the README's one-command install on amd64 Linux: a clean checkout of the pushed
-# commit, the README's install block verbatim, then the health check. It runs only on pushes
-# to main and ci-check/**, uses no secrets, and gates no story (the local gate does).
+# commit, the README's install block verbatim, then the health check and the content gate (the
+# play-through of the fixture season on the installed stack). It runs only on pushes to main
+# and ci-check/**, uses no secrets, and gates no story (the local gate does).
 name: amd64 install
 
 on:
@@ -34,6 +35,9 @@ jobs:
 
       - name: Check the health route
         run: bash ci/health-check.sh
+
+      - name: Play the fixture season through the engine
+        run: bash ci/content-gate.sh . fixture-3day
 
       - name: Show the stack on failure
         if: failure()

@@ -9,9 +9,13 @@ Class OcuRush.Install.Installer Extends %RegisteredObject
 Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
-/// cube classes over them after the objects, and the production after the cubes. Each is a class method
+/// cube classes over them after the objects, the production after the cubes, and the season's activation
+/// right after the web applications, and the new game, AD-15's "reset to day 0", last. Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps,StepActivateSeason,StepNewGame";
+
+/// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
+Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
 
 /// The source folder, under <b>root</b>/src/OcuRush/, that the package compile leaves out: the cube
 /// classes over the custom objects, which compile only once the objects exist (<method>StepLateCubes</method>).
@@ -128,34 +132,34 @@ ClassMethod StepConfig(root As %String, profile As %String) As %Status
 }
 
 /// Makes the service user the gateway signs in as, with a new password stored only as its credential
-/// (<method>OcuRush.Product.Gateway.EnsureServiceUser</method>); prints its name and roles, never the
+/// (<method>OcuRush.Product.ServiceUser.EnsureServiceUser</method>); prints its name and roles, never the
 /// password. Each run rotates the password.
 ClassMethod StepServiceUser(root As %String, profile As %String) As %Status
 {
-    Set tUser = ##class(OcuRush.Product.Gateway).#SERVICEUSER
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureServiceUser()
+    Set tUser = ##class(OcuRush.Product.ServiceUser).#SERVICEUSER
+    Set tSC = ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
     If $$$ISERR(tSC) Return ..StepError("StepServiceUser", "the service user " _ tUser, tSC)
-    Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.Gateway).#SERVICEROLES, ")", !
+    Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.ServiceUser).#SERVICEROLES, ")", !
     Return $$$OK
 }
 
 /// Turns on IRIS BI for the product's /csp/sc web application; prints <b>unchanged</b> when it was on.
 ClassMethod StepEnableBI(root As %String, profile As %String) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).EnableProductBI(.tChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnableProductBI(.tChanged)
     If $$$ISERR(tSC) Return ..StepError("StepEnableBI", "the web application /csp/sc", tSC)
     Write "BI: ", $Select(tChanged: "IRIS BI enabled for /csp/sc", 1: "unchanged (IRIS BI is on for /csp/sc)"), !
     Return $$$OK
 }
 
 /// Makes the product hold the custom objects of <class>OcuRush.Install.CustomObjects</class>
-/// (<method>OcuRush.Product.Gateway.EnsureCustomObjects</method>) and prints what changed
+/// (<method>OcuRush.Product.DataModel.EnsureCustomObjects</method>) and prints what changed
 /// (<method>ObjectsLine</method>). Stops, having sent nothing, when an object differs from the list in a way
 /// no call can fix.
 ClassMethod StepCustomObjects(root As %String, profile As %String) As %Status
 {
     Set tObjects = ##class(OcuRush.Install.CustomObjects).List().objects
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureCustomObjects(tObjects, .tChanges, .tStoppedOn)
+    Set tSC = ##class(OcuRush.Product.DataModel).EnsureCustomObjects(tObjects, .tChanges, .tStoppedOn)
     If $$$ISERR(tSC) Return ..StepError("StepCustomObjects", $Select(tStoppedOn '= "": tStoppedOn, 1: "the custom objects"), tSC)
     Write ..ObjectsLine(tObjects, tChanges), !
     Return $$$OK
@@ -163,7 +167,7 @@ ClassMethod StepCustomObjects(root As %String, profile As %String) As %Status
 
 /// The line <method>StepCustomObjects</method> prints for <var>changes</var> (the dynamic array of
 /// <b>created &lt;Object&gt;</b> and <b>added &lt;Object&gt;.&lt;attribute&gt;</b> entries that
-/// <method>OcuRush.Product.Gateway.EnsureCustomObjects</method> returns) and <var>objects</var> (the listed
+/// <method>OcuRush.Product.DataModel.EnsureCustomObjects</method> returns) and <var>objects</var> (the listed
 /// objects): <b>Objects: created A, B</b>, <b>Objects: added A.x, A.y</b>, both joined by a semicolon, or
 /// <b>Objects: unchanged (A, B)</b> when nothing changed.
 ClassMethod ObjectsLine(objects As %DynamicArray, changes As %DynamicArray) As %String
@@ -189,7 +193,7 @@ ClassMethod ObjectsLine(objects As %DynamicArray, changes As %DynamicArray) As %
 
 /// Loads and compiles the cube classes under src/OcuRush/BI/Late/ (the cubes over the custom objects, which
 /// compile only once the objects exist, so only after <method>StepCustomObjects</method>) and builds every cube
-/// of <class>OcuRush.Install.CustomObjects</class> (<method>OcuRush.Product.Gateway.BuildOwnCubes</method>,
+/// of <class>OcuRush.Install.CustomObjects</class> (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>,
 /// which retries a build that loses its lock); prints the class count and each cube's fact count. Stops at the
 /// first cube that is not built, so the install never reports success over an unbuilt cube.
 ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
@@ -197,7 +201,7 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
     Set tCubes = ##class(OcuRush.Install.CustomObjects).List().cubes
     Set tSC = ..LoadClasses(root, 1, .tCount)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", "the cube classes", tSC)
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", $Select(tFailed '= "": "the cube " _ tFailed, 1: "the cubes"), tSC)
     Set tText = "", tIter = tCubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {
@@ -208,10 +212,11 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
 }
 
 /// Puts the items of <class>OcuRush.Install.ProductionItems</class> and their settings into the
-/// product's production; prints what changed, or <b>unchanged</b>.
+/// product's production, with the pool sizes of the active season (<method>OcuRush.Install.ProductionItems.ForActiveSeason</method>);
+/// prints what changed, or <b>unchanged</b>.
 ClassMethod StepProduction(root As %String, profile As %String) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(), .tChanges)
+    Set tSC = ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges)
     If $$$ISERR(tSC) Return ..StepError("StepProduction", "the production", tSC)
     Set tText = ""
     Set tIter = tChanges.%GetIterator()
@@ -223,20 +228,302 @@ ClassMethod StepProduction(root As %String, profile As %String) As %Status
 }
 
 /// Makes the role OcuRushPlayer and the web applications /ocurush (the page server) and
-/// /ocurush/api (the game's routes); prints <b>unchanged</b> when they were all as wanted.
+/// /ocurush/api (the game's routes), then the engine's access for one request (the role OcuRushEngine, its privileged
+/// routine application and its SQL privileges, <method>OcuRush.Product.Security.EnsureEngineAccess</method>); prints
+/// <b>unchanged</b> when they were all as wanted.
 ClassMethod StepWebApps(root As %String, profile As %String) As %Status
 {
-    Set tRole = ##class(OcuRush.Product.Gateway).#PLAYERROLE
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsurePlayerRole(.tRoleChanged)
+    Set tRole = ##class(OcuRush.Product.Security).#PLAYERROLE
+    Set tSC = ##class(OcuRush.Product.Security).EnsurePlayerRole(.tRoleChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the role " _ tRole, tSC)
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication("/ocurush", "OcuRush.Api.Page", .tPageChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush", "OcuRush.Api.Page", .tPageChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush", tSC)
-    Set tSC = ##class(OcuRush.Product.Gateway).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game", .tApiChanged)
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication("/ocurush/api", "OcuRush.Api.Game", .tApiChanged)
     If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the web application /ocurush/api", tSC)
-    If tRoleChanged || tPageChanged || tApiChanged {
+    Set tSC = ##class(OcuRush.Product.Security).EnsureEngineAccess(.tEngineChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepWebApps", "the engine's access", tSC)
+    If tRoleChanged || tPageChanged || tApiChanged || tEngineChanged {
         Write "Web: /ocurush and /ocurush/api ready (role ", tRole, ")", !
     } Else {
         Write "Web: unchanged (/ocurush and /ocurush/api, role ", tRole, ")", !
+    }
+    Return $$$OK
+}
+
+/// Makes the season of the profile (<parameter>SEASONS</parameter>) active
+/// (<method>ActivateSeason</method>) from <b>root</b>/content/ and prints its <b>Season:</b> lines.
+ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
+{
+    Set tSeason = ""
+    For i = 1:1:$Length(..#SEASONS, ",") {
+        Set tPair = $Piece(..#SEASONS, ",", i)
+        If $Piece(tPair, ":", 1) = profile Set tSeason = $Piece(tPair, ":", 2)
+    }
+    If tSeason = "" {
+        Return ..StepError("StepActivateSeason", "the profile " _ profile, $$$ERROR($$$GeneralError, "No season is named for this profile in " _ $CLASSNAME() _ ".SEASONS."))
+    }
+    Set tSC = ..ActivateSeason(tSeason)
+    If $$$ISERR(tSC) Return ..StepError("StepActivateSeason", "the season " _ tSeason, tSC)
+    Return $$$OK
+}
+
+/// Starts a new game (<method>OcuRush.Engine.Reset.NewGame</method>), AD-15's "reset to day 0": the game is at day 0
+/// of the active season and the run number is one higher. Prints <b>Game: new game, run &lt;n&gt;, day 0 (&lt;date&gt;) in
+/// &lt;s.s&gt; s</b>; the seconds are a call timing (AD-19).
+ClassMethod StepNewGame(root As %String, profile As %String) As %Status
+{
+    Set tStart = $ZHorolog
+    Set tSC = ##class(OcuRush.Engine.Reset).NewGame(.tRun)
+    If $$$ISERR(tSC) Return ..StepError("StepNewGame", "the new game", tSC)
+    Write "Game: new game, run ", tRun, ", day 0 (", ##class(OcuRush.Engine.Clock).Today(), ") in ", $FNumber($ZHorolog - tStart, "", 1), " s", !
+    Return $$$OK
+}
+
+/// Makes the season <var>id</var> the active season, the one way to do it (AD-4). <var>contentDir</var> is the
+/// folder of the content (empty: <b>content/</b> under the installed root). Prints plain <b>Season:</b> lines.
+/// The steps, in order:
+/// <ol>
+/// <li>Load the content (<method>OcuRush.Content.Loader.Load</method>); on a fault, stop and name each fault's
+/// file, path and message.</li>
+/// <li>Stop unless the kit is loaded. The kit rows are counted as <method>OcuRush.Install.Kit.State</method> counts
+/// them and, only when that reads partial, again with the rows of the season's own prefix left out, so that an
+/// activation that stopped after its rows loaded finishes.</li>
+/// <li>Generate the season's dataset under <method>OcuRush.Install.Kit.WorkDir</method>/season/<var>id</var>/
+/// (<method>OcuRush.Season.Generator.Generate</method>).</li>
+/// <li>Decide the load: with another season active and its rows present, stop; with this season active but its
+/// dataset changed and any of its rows present, under its recorded prefix or the new one, stop (replacing rows is
+/// not done here); with none of the
+/// season's rows present, load; with the rows as generated, load nothing; otherwise stop, naming the first table
+/// out of line. A refusal changes nothing.</li>
+/// <li>When it loads: record that the product cubes are not built (<method>OcuRush.Engine.Config.SetProductCubesBuilt</method>),
+/// then load the <b>additions/</b> folder with only the loaders of the files that hold generated rows
+/// (<method>OcuRush.Product.Dataset.LoadKit</method>); the product's loader inserts and rejects a row that is
+/// already there, so the kit is never loaded twice.</li>
+/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
+/// after the rows loaded is finished by the next one.</li>
+/// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
+/// <li>Create or update the KPI definition of each event kind the season's scenes use (<method>EnsureKpis</method>), and make
+/// the production's items hold the season's pool sizes
+/// (<method>OcuRush.Product.Production.EnsureProductionItems</method> with <method>OcuRush.Install.ProductionItems.List</method> of the
+/// season's <b>rules.maxScenesPerDay</b>); it prints nothing for the items.</li>
+/// <li>Rebuild the product cubes (<method>BuildProductCubes</method>) when it loaded, when this season was not
+/// recorded before, or when the config says they are not built.</li>
+/// <li>Take the starting snapshot (<method>OcuRush.Engine.Snapshot.Take</method>) unless it matches this dataset
+/// and the registry: then print <b>Snapshot: dataset &lt;12 hex&gt; already taken</b>. When only the registry changed
+/// (the snapshot is for this dataset), the game is reset to the old snapshot first
+/// (<method>OcuRush.Engine.Reset.Reset</method> with 1), so a game's changes are never the target. Prints
+/// <b>Snapshot: taken for dataset &lt;12 hex&gt; (&lt;table&gt; &lt;n&gt; rows, ...)</b>.</li>
+/// <li>Print one <b>Season:</b> line, its time covering the whole activation.</li>
+/// </ol>
+ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
+{
+    Try {
+        Set tStart = $ZHorolog
+        If contentDir = "" Set contentDir = ##class(OcuRush.Engine.Config).Root() _ "content/"
+        Set tSC = ##class(OcuRush.Content.Loader).Load(contentDir, id, .tSeason, .tFaults)
+        If $$$ISERR(tSC) Return $Select($IsObject($Get(tFaults)): ..FaultsStatus(id, tFaults), 1: tSC)
+        Set tPrefix = tSeason.design.idPrefix
+        Set tState = ##class(OcuRush.Install.Kit).State(.tDetail)
+        If tState = "partial" Set tState = ##class(OcuRush.Install.Kit).State(.tDetail, tPrefix)
+        If tState '= "loaded" {
+            Return $$$ERROR($$$GeneralError, "The season " _ id _ " needs the kit loaded, and the kit tables are " _ tState _ $Select(tDetail '= "": " (" _ tDetail _ ")", 1: "") _ ".")
+        }
+        Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
+        Set tSC = ..EnsureLoadDir(tLoadDir)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = tSeason.design.%JSONExportToString(.tDesign)
+        If $$$ISERR(tSC) Return tSC
+        Set tOut = ##class(%File).NormalizeDirectory(##class(OcuRush.Install.Kit).WorkDir() _ "season/" _ id)
+        Set tSC = ##class(OcuRush.Season.Generator).Generate(tDesign, tLoadDir, tOut, .tSummary)
+        If $$$ISERR(tSC) Return tSC
+        Set tDataset = tSummary.dataset
+        Kill tByName, tGenerated, tLoaders
+        Set tLoaders = []
+        Set tIter = ##class(OcuRush.Install.KitManifest).Get().files.%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            Set tByName($Select(tEntry.%IsDefined("loadAs"): tEntry.loadAs, 1: tEntry.file)) = tEntry
+        }
+        Set tIter = tSummary.files.%GetIterator()
+        While tIter.%GetNext(, .tFile) {
+            If 'tFile.generatedRows Continue
+            Set tEntry = tByName(tFile.file)
+            Set tGenerated(tEntry.table) = tFile.generatedRows
+            Do tLoaders.%Push(tEntry.loader)
+        }
+        Set tTables = ##class(OcuRush.Install.Kit).Tables()
+        Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tHeld, "", tPrefix _ "-")
+        If $$$ISERR(tSC) Return tSC
+        Set tAny = 0, tFirstOff = ""
+        Set tIter = tTables.%GetIterator()
+        While tIter.%GetNext(, .tTable) {
+            If tHeld(tTable) > 0 Set tAny = 1
+            If (tHeld(tTable) '= +$Get(tGenerated(tTable))) && (tFirstOff = "") Set tFirstOff = tTable
+        }
+        Set tActive = ##class(OcuRush.Season.Active).Id(), tActivePrefix = ##class(OcuRush.Season.Active).Prefix()
+        Set tOld = 0
+        If (tActive '= "") && ((tActive '= id) || (tActivePrefix '= tPrefix)) {
+            Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tOther, "", tActivePrefix _ "-")
+            If $$$ISERR(tSC) Return tSC
+            Set tIter = tTables.%GetIterator()
+            While tIter.%GetNext(, .tTable) {
+                If tOther(tTable) > 0 Set tOld = 1
+            }
+        }
+        If tOld && (tActive '= id) {
+            Return $$$ERROR($$$GeneralError, "The season " _ tActive _ " is active and its rows are loaded, so the season " _ id _ " is not activated. Replacing a season's rows needs ReloadSeason or a fresh instance.")
+        }
+        Set tRecorded = (tActive = id) && (##class(OcuRush.Season.Active).Dataset() = tDataset)
+        If (tActive = id) && 'tRecorded && (tAny || tOld) {
+            Return $$$ERROR($$$GeneralError, "The design of the season " _ id _ " changed and its rows are already loaded, so replacing them needs ReloadSeason or a fresh instance.")
+        }
+        Set tLoad = 'tAny && (tLoaders.%Size() > 0)
+        If tAny && (tFirstOff '= "") {
+            Return $$$ERROR($$$GeneralError, "The season " _ id _ " holds " _ +$Get(tHeld(tFirstOff)) _ " rows in " _ tFirstOff _ " and its dataset has " _ +$Get(tGenerated(tFirstOff)) _ "; the installer deletes no product data, so it stops here.")
+        }
+        If tLoad {
+            Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
+            Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tOut _ "additions", tLoaders)
+            If $$$ISERR(tSC) Return tSC
+        }
+        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..CheckSeasonCounts(tPrefix, .tGenerated)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..EnsureKpis(tSeason)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).List(tSeason.rules.maxScenesPerDay))
+        If $$$ISERR(tSC) Return ..StepError("ActivateSeason", "the production items", tSC)
+        If tLoad || 'tRecorded || '##class(OcuRush.Engine.Config).ProductCubesBuilt() {
+            Set tSC = ..BuildProductCubes()
+            If $$$ISERR(tSC) Return tSC
+        }
+        Set tSC = ..EnsureSnapshot(tDataset)
+        If $$$ISERR(tSC) Return tSC
+        Set tHash = $Extract(tDataset, 1, 12)
+        If 'tLoad {
+            Write "Season: ", id, " active; dataset ", tHash, " already loaded", !
+        } Else {
+            Set tRows = 0, tText = "", tTable = ""
+            For {
+                Set tTable = $Order(tGenerated(tTable))
+                Quit:tTable=""
+                Set tRows = tRows + tGenerated(tTable)
+                Set tText = tText _ $Select(tText = "": "", 1: ", ") _ tTable _ " " _ tGenerated(tTable)
+            }
+            Write "Season: ", id, " active; loaded ", tRows, " generated ", $Select(tRows = 1: "row", 1: "rows"), $Select(tText '= "": " (" _ tText _ ")", 1: ""), " in ", $FNumber($ZHorolog - tStart, "", 1), " s; dataset ", tHash, !
+        }
+    } Catch ex {
+        Return $$$ERROR($$$GeneralError, "ActivateSeason stopped on a runtime error: " _ ex.DisplayString())
+    }
+    Return $$$OK
+}
+
+/// Makes the issue-raising KPI definition of each event kind that the scenes of <var>season</var> (an
+/// <class>OcuRush.Content.Season</class>, typed loosely because this class compiles before the content classes exist) use exist as
+/// <class>OcuRush.Install.KpiDefinitions</class> lists it (AD-2, AD-4). The kinds are the distinct
+/// <b>trigger.kind</b> of the scenes, in the declared order. First every kind's entry is resolved: a kind with no entry is
+/// an error that names it, and then nothing is sent. Then, for each kind, the service user is given its cube's listing
+/// access (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>) and the definition is made or updated
+/// (<method>OcuRush.Product.Issues.EnsureKpiDefinition</method>). Prints nothing.
+ClassMethod EnsureKpis(season As %RegisteredObject) As %Status
+{
+    Set tWork = [], tMissing = ""
+    For i = 1:1:season.sceneObjects.Count() {
+        Set tKind = season.sceneObjects.GetAt(i).trigger.kind
+        If $Data(tSeen(tKind)) Continue
+        Set tSeen(tKind) = ""
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind(tKind)
+        If tDefinition = "" {
+            Set tMissing = tMissing _ $Select(tMissing = "": "", 1: ", ") _ tKind
+            Continue
+        }
+        Do tWork.%Push(tDefinition)
+    }
+    If tMissing '= "" {
+        Return $$$ERROR($$$GeneralError, "The season " _ season.id _ " has scenes for the event kind " _ tMissing _ ", and OcuRush.Install.KpiDefinitions lists no KPI definition for it, so no KPI was made.")
+    }
+    Set tIter = tWork.%GetIterator()
+    While tIter.%GetNext(, .tDefinition) {
+        Set tSC = ##class(OcuRush.Product.Security).EnsureKpiListingAccess(tDefinition.deepseeKpiSpec.cube)
+        If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the listing access for " _ tDefinition.name, tSC)
+        Set tSC = ##class(OcuRush.Product.Issues).EnsureKpiDefinition(tDefinition, .tChange)
+        If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the KPI definition " _ tDefinition.name, tSC)
+    }
+    Return $$$OK
+}
+
+/// Makes the starting snapshot (<class>OcuRush.Engine.Snapshot</class>) the one for <var>dataset</var> and the current
+/// registry and prints its <b>Snapshot:</b> line: one that matches is kept; one for this dataset and an older
+/// registry is first used to reset the game (<method>OcuRush.Engine.Reset.Reset</method> with 1) and then replaced;
+/// any other is replaced.
+ClassMethod EnsureSnapshot(dataset As %String) As %Status [ Private ]
+{
+    Set tHash = $Extract(dataset, 1, 12)
+    If ##class(OcuRush.Engine.Snapshot).Matches(dataset) {
+        Write "Snapshot: dataset ", tHash, " already taken", !
+        Return $$$OK
+    }
+    If ##class(OcuRush.Engine.Snapshot).Dataset() = dataset {
+        Set tSC = ##class(OcuRush.Engine.Reset).Reset(1)
+        If $$$ISERR(tSC) Return tSC
+    }
+    Set tSC = ##class(OcuRush.Engine.Snapshot).Take(dataset)
+    If $$$ISERR(tSC) Return tSC
+    Do ##class(OcuRush.Engine.Snapshot).RowCounts(.tCounts)
+    Set tText = "", tTable = ""
+    For {
+        Set tTable = $Order(tCounts(tTable))
+        Quit:tTable=""
+        Set tText = tText _ $Select(tText = "": "", 1: ", ") _ tTable _ " " _ tCounts(tTable) _ $Select(tCounts(tTable) = 1: " row", 1: " rows")
+    }
+    Write "Snapshot: taken for dataset ", tHash, $Select(tText '= "": " (" _ tText _ ")", 1: ""), !
+    Return $$$OK
+}
+
+/// The error status for the faults of a season that was not accepted: plain words naming each fault's file, path
+/// and message.
+ClassMethod FaultsStatus(id As %String, faults As %DynamicArray) As %Status [ Private ]
+{
+    Set tText = ""
+    Set tIter = faults.%GetIterator()
+    While tIter.%GetNext(, .tFault) {
+        Set tText = tText _ " " _ tFault.file _ " " _ tFault.path _ ": " _ tFault.message
+    }
+    Return $$$ERROR($$$GeneralError, "The season " _ id _ " was not accepted and nothing was changed:" _ tText)
+}
+
+/// Makes sure <var>dir</var> holds the files the product's loader reads: when any manifest file is missing there,
+/// the load folder is prepared again from the fetched kit.
+ClassMethod EnsureLoadDir(dir As %String) As %Status [ Private ]
+{
+    Set tIter = ##class(OcuRush.Install.KitManifest).Get().files.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If '##class(%File).Exists(##class(%File).NormalizeFilename($Select(tEntry.%IsDefined("loadAs"): tEntry.loadAs, 1: tEntry.file), dir)) {
+            Return ##class(OcuRush.Install.Kit).PrepareLoad(##class(OcuRush.Install.Kit).KitDir(), dir)
+        }
+    }
+    Return $$$OK
+}
+
+/// Checks the tables after a season load: the kit rows (every row that is not <b>OCR-</b> or <var>prefix</var>
+/// <b>-</b>) equal the manifest, and the rows of <var>prefix</var> equal <var>generated</var> (the generated row
+/// count by table), table by table. The first table out of line is named.
+ClassMethod CheckSeasonCounts(prefix As %String, ByRef generated) As %Status
+{
+    Set tTables = ##class(OcuRush.Install.Kit).Tables()
+    Do ##class(OcuRush.Install.Kit).ExpectedCounts(.tExpected)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tKit, $ListBuild("OCR-", prefix _ "-"))
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tSeason, "", prefix _ "-")
+    If $$$ISERR(tSC) Return tSC
+    Set tIter = tTables.%GetIterator()
+    While tIter.%GetNext(, .tTable) {
+        If tKit(tTable) '= tExpected(tTable) {
+            Return $$$ERROR($$$GeneralError, tTable _ " holds " _ tKit(tTable) _ " kit rows; the kit has " _ tExpected(tTable))
+        }
+        If tSeason(tTable) '= +$Get(generated(tTable)) {
+            Return $$$ERROR($$$GeneralError, tTable _ " holds " _ tSeason(tTable) _ " rows of the season; the generator wrote " _ +$Get(generated(tTable)))
+        }
     }
     Return $$$OK
 }
@@ -289,7 +576,7 @@ ClassMethod LoadKitFrom(state As %String, detail As %String) As %Status
     Set tLoadDir = ##class(OcuRush.Install.Kit).LoadDir()
     Set tSC = ##class(OcuRush.Install.Kit).PrepareLoad(##class(OcuRush.Install.Kit).KitDir(), tLoadDir)
     If $$$ISERR(tSC) Return tSC
-    Set tSC = ##class(OcuRush.Product.Gateway).LoadKit(tLoadDir, ##class(OcuRush.Install.Kit).Loaders())
+    Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tLoadDir, ##class(OcuRush.Install.Kit).Loaders())
     If $$$ISERR(tSC) Return tSC
     Set tSC = ##class(OcuRush.Install.Kit).CheckCounts()
     If $$$ISERR(tSC) Return tSC
@@ -301,7 +588,7 @@ ClassMethod LoadKitFrom(state As %String, detail As %String) As %Status
 /// built, so a later run that finds the kit loaded knows whether the cubes still need building.
 ClassMethod BuildProductCubes() As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).BuildProductCubes()
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildProductCubes()
     If $$$ISERR(tSC) {
         Return $$$ERROR($$$GeneralError, $System.Status.GetOneStatusText(tSC) _ " The kit is loaded but the product cubes are not built; running the install again builds them.")
     }

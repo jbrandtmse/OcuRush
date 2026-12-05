@@ -1,19 +1,16 @@
-# Test Automation Summary: Story 1.3
+# Test Automation Summary: Story 2.6b
 
 ## Generated Tests
 
-### Unit tests (%UnitTest, `OcuRush.Test.ServiceUser`)
-- [x] `TestAnUnreadableCredentialIsNotAnAnswerOfNotFound` - `Gateway.SecretIn` says -1 (not 0) when the credential cannot be read; `LogHoldsPassword` passes the -1 on
-- [x] `TestAWordAcrossABlockBoundaryIsFound` - the block carry in `LogHoldsPassword` finds a word split by a block boundary
-
-### Test doubles (no tests of their own)
-- [x] `src/OcuRush/Test/GatewayNoCredential.cls`
-- [x] `src/OcuRush/Test/NeedleSearch.cls`
+### Unit tests (%UnitTest, `OcuRush.Test.SceneResponse`, real HTTP plus the real production)
+- [x] `TestARefusedApplyLeavesTheSceneReadyAndReportsNothing` - the game is `resetting`, so `Apply` refuses; the scene stays `ready`, the decision `pending`, the lot and ledger unchanged, the issue not `closed`, no error response
+- [x] `TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing` - a letter that is not the decision's; same state, no report, and the error is returned (an error response is counted)
+- [x] `TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing` - the second ledger line collides with a staged uid after the lot and first line were written; all rolled back, no report, error returned
 
 ## Coverage
-- Every matrix row and AC of Story 1.3 has a pinning test with a recorded mutation; the two gaps the implement stage named are closed.
-- Real-runtime evidence already present: `Test.Gateway` (real HTTP to the product API), `Test.ServiceUser` (unauthenticated probe request), `ci/install-test.sh` (Docker build and second run).
-- Open: `Rest` under the player role writing `CallLog` (deferred, unverified).
+- DW-84 closed: `SceneProcess.OnResponse` over a refused and over an erroring `Apply`. The tests run the real host in the production's job and complete the task with `Product.Issues.CompleteWorkflow`; no host object is made in the test process.
+- Mutations (4, each red then reverted): report whatever `Apply` applied; ignore `Apply`'s error and report; swallow the error; `Carry` commits instead of rolling back.
+- AC 1 to AC 7 and every matrix row were already pinned (`ChoiceApplied`, `Choice`, `ChoiceRule`, `StateRule`, `EffectRule`, static classes); the next-day AC is pinned over the product's data API (lot 902 on day 2, day-1 ledger line). Nothing else added.
 
 ## Run
-- `OcuRush.Test.ServiceUser` 11 of 11 and `OcuRush.Test.Boundary` 6 of 6 on `ocr-1-3-qa`; `ci/gate.sh unit` PASS.
+- `OcuRush.Test.SceneResponse` 3 of 3 on `ocr-2-6b-qa` (removed afterwards), also in reverse method order; `Boundary` 14, `ChoiceApplied` 4, `tests/ci/repo.test.sh` and `tests/ci/unit-test.test.sh` pass.

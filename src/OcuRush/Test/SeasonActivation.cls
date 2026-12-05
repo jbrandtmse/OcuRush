@@ -1,0 +1,540 @@
+/// Pins the season activation (AD-4) on an installed instance whose active season is <b>fixture-3day</b>: the
+/// record and the accepted copy, the day-0 inventory figures read through the product's data API against a
+/// reference computed from the kit's file, an activation that finds its rows loaded and loads nothing, one that
+/// loads a season row that is gone, the count check after a load, the product's loader leaving a loaded row as it
+/// is, a game row that is not a kit row, the refusals that change nothing, and the repeat kit step. The active fixture is the installed environment's starting state, like the
+/// loaded kit: no test leaves it changed. The content file names the refusal tests write are in the XData block
+/// <b>Names</b>.
+Class OcuRush.Test.SeasonActivation Extends OcuRush.Test.ScratchCase
+{
+
+/// The id of the season every test expects to be active.
+Parameter SEASON = "fixture-3day";
+
+/// The uid of the game row the test <method>TestGameRowsAreNotKitRows</method> writes.
+Parameter GAMEUID = "OCR-0-T-1";
+
+XData Names [ MimeType = application/json ]
+{
+    {"art": "art-ids.json", "season": "season.json"}
+}
+
+/// The uid of the row the running test may have written to the inventory table, or "".
+Property Wrote As %String;
+
+/// The active season's record as the running test found it, restored after the test when it holds anything.
+Property Saved As %String [ MultiDimensional ];
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+/// The tests need the installed instance with the fixture active; any other instance stops here with a message
+/// that says what is missing.
+Method OnBeforeAllTests() As %Status
+{
+    If ##class(OcuRush.Season.Active).Id() '= ..#SEASON {
+        Return $$$ERROR($$$GeneralError, "OcuRush.Test.SeasonActivation needs an installed instance whose active season is " _ ..#SEASON _ "; the active season is '" _ ##class(OcuRush.Season.Active).Id() _ "'.")
+    }
+    Return $$$OK
+}
+
+/// Marks the call log, so that the rows the test's product calls make are removed after it.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Do ..MarkCallLog()
+    Set ..Wrote = ""
+    Kill i%Saved
+    Return $$$OK
+}
+
+/// Deletes the inventory row the test may have written and puts back the season's record when the test took it
+/// away, with the base class's clean-up.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    If ..Wrote '= "" Do ..DeleteRows(..RowsFor(..Wrote))
+    Set ..Wrote = ""
+    If $Data(i%Saved) {
+        Kill ^OcuRush.Season
+        Merge ^OcuRush.Season = i%Saved
+        Kill i%Saved
+    }
+    Return ##super(testname)
+}
+
+/// The data API path and the body of an inventory row with <var>uid</var>, as the product's GET shape of a kit row
+/// holds them.
+ClassMethod RowsFor(uid As %String) As %DynamicArray
+{
+    Return [{"path": "productinventories", "body": {"uid": (uid), "siteLocationId": "LOC-WARE-001", "productId": "PART001", "quantity": 1, "quantityUom": "Each", "expirationDate": "2028-01-14T14:42:00Z"}}]
+}
+
+/// The game row of <method>TestGameRowsAreNotKitRows</method>.
+ClassMethod GameRows() As %DynamicArray
+{
+    Return ..RowsFor(..#GAMEUID)
+}
+
+/// The id of the latest build of the product cube over the inventory table, or 0.
+ClassMethod CubeBuildId() As %Integer
+{
+    Return +##class(OcuRush.Product.Cubes).LatestCubeBuild("ProductInventoryCube").%Get("id", 0)
+}
+
+/// The row count of every kit table, all rows, as a string.
+ClassMethod Counts() As %String
+{
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).KitTableCounts(##class(OcuRush.Install.Kit).Tables(), .tCounts))
+    Set tText = "", tTable = ""
+    For {
+        Set tTable = $Order(tCounts(tTable))
+        Quit:tTable=""
+        Set tText = tText _ tTable _ "=" _ tCounts(tTable) _ ";"
+    }
+    Return tText
+}
+
+/// The active season's record and accepted copy as one string: id, prefix, dataset hash, the season's JSON and
+/// each scene's JSON.
+ClassMethod Snapshot() As %String
+{
+    Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
+    Return ##class(OcuRush.Season.Active).Id() _ "|" _ ##class(OcuRush.Season.Active).Prefix() _ "|" _ ##class(OcuRush.Season.Active).Dataset() _ "|" _ ..CopyText(tSC, tSeason)
+}
+
+/// The JSON of <var>season</var> and of each of its scenes, joined, or the error text of <var>status</var>.
+ClassMethod CopyText(status As %Status, season As %RegisteredObject) As %String
+{
+    If $$$ISERR(status) Return $System.Status.GetOneStatusText(status)
+    $$$ThrowOnError(season.%JSONExportToString(.tText))
+    For i = 1:1:season.sceneObjects.Count() {
+        $$$ThrowOnError(season.sceneObjects.GetAt(i).%JSONExportToString(.tScene))
+        Set tText = tText _ "|" _ tScene
+    }
+    Return tText
+}
+
+/// The kit's inventory figures at <var>dayZero</var> (an ISO date), computed in Python from the kit's file
+/// <var>path</var>: the units and lots, the lots and units already expired, the lots and units that expire from
+/// day 0 to day 21 inclusive, the number of items, and for each item the uid of its next-expiring lot (a lot with
+/// stock that expires after day 21: the earliest expiry time, then the lowest uid). Returns them as JSON text.
+ClassMethod Reference(path As %String, dayZero As %String) As %String [ Language = python ]
+{
+    import csv, datetime, json
+    zero = datetime.date.fromisoformat(dayZero)
+    end = zero + datetime.timedelta(days=21)
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = {"units": 0, "lots": 0, "expiredLots": 0, "expiredUnits": 0, "soonLots": 0, "soonUnits": 0}
+    best = {}
+    items = set()
+    for row in rows:
+        quantity = float(row["Quantity"])
+        stamp = row["ExpirationDate"]
+        day = datetime.date.fromisoformat(stamp[:10])
+        item = row["ProductId"]
+        items.add(item)
+        out["units"] += quantity
+        out["lots"] += 1
+        if day < zero:
+            out["expiredLots"] += 1
+            out["expiredUnits"] += quantity
+        if zero <= day <= end:
+            out["soonLots"] += 1
+            out["soonUnits"] += quantity
+        if quantity > 0 and day > end:
+            key = (stamp[:19], row["id"])
+            if item not in best or key < best[item]:
+                best[item] = key
+    for key in ("units", "expiredUnits", "soonUnits"):
+        if out[key] == int(out[key]):
+            out[key] = int(out[key])
+    out["items"] = len(items)
+    out["next"] = {item: key[1] for item, key in best.items()}
+    return json.dumps(out)
+}
+
+/// The record names the fixture and its prefix, the copy equals a fresh load of the content, the season's rows
+/// are the one demand plan row, and the kit counts as loaded.
+Method TestTheFixtureIsActive()
+{
+    Do $$$AssertEquals(##class(OcuRush.Season.Active).Id(), ..#SEASON, "the record holds the season id")
+    Do $$$AssertEquals(##class(OcuRush.Season.Active).Prefix(), "FX", "the record holds the id prefix")
+    Do $$$AssertEquals($Length(##class(OcuRush.Season.Active).Dataset()), 64, "the record holds a dataset SHA-256")
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", ..#SEASON, .tFresh, .tFaults)
+    Do $$$AssertStatusOK(tSC, "the content loads")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tCopy), "the kept copy is read")
+    Do $$$AssertTrue($IsObject(tCopy) && $IsObject(tFresh), "both copies are objects")
+    Do $$$AssertEquals(tCopy.sceneObjects.Count(), 2, "the copy holds the two scenes")
+    Do $$$AssertEquals(..CopyText($$$OK, tCopy), ..CopyText($$$OK, tFresh), "the kept copy equals a fresh load, scenes included")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).KitTableCounts(##class(OcuRush.Install.Kit).Tables(), .tOwn, "", "FX-"), "the season's rows are counted")
+    Set tTable = "", tOthers = 0
+    For {
+        Set tTable = $Order(tOwn(tTable))
+        Quit:tTable=""
+        If tTable '= "SC_Data.DemandPlan" Set tOthers = tOthers + tOwn(tTable)
+    }
+    Do $$$AssertEquals($Get(tOwn("SC_Data.DemandPlan")), 1, "the demand plan holds one season row")
+    Do $$$AssertEquals(tOthers, 0, "no other table holds a season row")
+    Do $$$AssertEquals($Order(^OcuRush.Season("generated", "")) _ "|" _ $Get(^OcuRush.Season("generated", "SC_Data.DemandPlan")) _ "|" _ $Order(^OcuRush.Season("generated", "SC_Data.DemandPlan")), "SC_Data.DemandPlan|1|", "the record holds one generated row, in the demand plan only")
+    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(.tDetail), "loaded", "the kit counts as loaded: " _ tDetail)
+}
+
+/// The inventory figures at <var>zero</var> (an ISO date), computed in ObjectScript from <var>rows</var> (the
+/// product's inventory records as the data API returns them): the units and lots, the lots and units already
+/// expired (an expiry date before day 0), the lots and units that expire from day 0 to day 21 inclusive, the
+/// number of items, and for each item the uid of its next-expiring lot (a lot with stock that expires after day 21:
+/// the earliest expiry time, then the lowest uid). The names are those of <method>Reference</method>.
+ClassMethod Figures(rows As %DynamicArray, zero As %String) As %DynamicObject
+{
+    Set tZeroH = $ZDateH(zero, 3), tEndH = tZeroH + 21
+    Set tUnits = 0, tLots = 0, tExpiredLots = 0, tExpiredUnits = 0, tSoonLots = 0, tSoonUnits = 0
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tQuantity = tRow.quantity
+        Set tDay = $ZDateH($Extract(tRow.expirationDate, 1, 10), 3)
+        Set tStamp = $Translate($Extract(tRow.expirationDate, 1, 19), "T", " ")
+        Set tUnits = tUnits + tQuantity, tLots = tLots + 1
+        Set tItems(tRow.productId) = ""
+        If tDay < tZeroH Set tExpiredLots = tExpiredLots + 1, tExpiredUnits = tExpiredUnits + tQuantity
+        If (tDay >= tZeroH) && (tDay <= tEndH) Set tSoonLots = tSoonLots + 1, tSoonUnits = tSoonUnits + tQuantity
+        If (tQuantity > 0) && (tDay > tEndH) {
+            Set tBest = $Get(tNext(tRow.productId))
+            If (tBest = "") || ($List(tBest, 2) ] tStamp) || (($List(tBest, 2) = tStamp) && ($List(tBest, 1) ] tRow.uid)) {
+                Set tNext(tRow.productId) = $ListBuild(tRow.uid, tStamp)
+            }
+        }
+    }
+    Set tCount = 0, tItem = ""
+    For {
+        Set tItem = $Order(tItems(tItem))
+        Quit:tItem=""
+        Set tCount = tCount + 1
+    }
+    Set tFigures = {"units": (tUnits), "lots": (tLots), "expiredLots": (tExpiredLots), "expiredUnits": (tExpiredUnits), "soonLots": (tSoonLots), "soonUnits": (tSoonUnits), "items": (tCount), "next": {}}
+    Set tItem = ""
+    For {
+        Set tItem = $Order(tNext(tItem))
+        Quit:tItem=""
+        Do tFigures.next.%Set(tItem, $List(tNext(tItem), 1))
+    }
+    Return tFigures
+}
+
+/// Asserts that the figures of <method>Figures</method> over <var>rows</var> at <var>zero</var> equal the
+/// reference that <method>Reference</method> computes from the kit's file, and returns the reference.
+Method AssertFiguresEqualTheReference(rows As %DynamicArray, zero As %String, label As %String) As %DynamicObject
+{
+    Set tHave = ..Figures(rows, zero)
+    Set tReference = {}.%FromJSON(..Reference(##class(OcuRush.Install.Kit).KitDir() _ "productInventory.csv", zero))
+    Do $$$AssertEquals(tHave.units _ " units in " _ tHave.lots _ " lots", tReference.units _ " units in " _ tReference.lots _ " lots", label _ ": the units and lots equal the reference")
+    Do $$$AssertEquals(tHave.expiredLots _ " expired lots with " _ tHave.expiredUnits, tReference.expiredLots _ " expired lots with " _ tReference.expiredUnits, label _ ": the expired lots equal the reference")
+    Do $$$AssertEquals(tHave.soonLots _ " lots with " _ tHave.soonUnits, tReference.soonLots _ " lots with " _ tReference.soonUnits, label _ ": the lots expiring within 21 days equal the reference")
+    Do $$$AssertEquals(tHave.items, tReference.items, label _ ": the item count equals the reference")
+    Set tWant = 0, tIter = tReference.next.%GetIterator()
+    While tIter.%GetNext(.tItem, .tUid) {
+        Set tWant = tWant + 1
+        Do $$$AssertEquals(tHave.next.%Get(tItem), tUid, label _ ": the next-expiring lot of " _ tItem)
+    }
+    Set tHas = 0, tIter = tHave.next.%GetIterator()
+    While tIter.%GetNext() {
+        Set tHas = tHas + 1
+    }
+    Do $$$AssertEquals(tHas, tWant, label _ ": no item has a next-expiring lot that the reference lacks")
+    Return tReference
+}
+
+/// AC 3: the inventory figures read through the product's data API at day 0 equal the reference computed from the
+/// kit's file, and the reference is the published figures.
+Method TestDayZeroEqualsTheKit()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows)
+    Do $$$AssertStatusOK(tSC, "the inventory is read through the data API")
+    If $$$ISERR(tSC) Return
+    Set tReference = ..AssertFiguresEqualTheReference(tRows, tSeason.dayZero, "day 0")
+    Do $$$AssertEquals(tReference.units _ "|" _ tReference.lots _ "|" _ tReference.expiredLots _ "|" _ tReference.expiredUnits _ "|" _ tReference.soonLots _ "|" _ tReference.soonUnits _ "|" _ tReference.items, "122783|120|8|5091|54|64569|16", "the reference is the published figures")
+    Set tWant = 0, tIter = tReference.next.%GetIterator()
+    While tIter.%GetNext() {
+        Set tWant = tWant + 1
+    }
+    Do $$$AssertEquals(tWant, 16, "all 16 items have a next-expiring lot")
+}
+
+/// AC 3, the rules at their edges: the kit's lots do not sit on day 0's own bounds, so two other days are read the
+/// same way. On 2026-12-15 five lots expire on day 0 itself (they are not expired, and they are within 21 days). On
+/// 2028-08-01 the zero-stock lot of PART001 would be its next-expiring lot if stock were not required; the lot
+/// after it is.
+Method TestFiguresAgreeWithTheReferenceAtTheEdgesOfTheRules()
+{
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows)
+    Do $$$AssertStatusOK(tSC, "the inventory is read through the data API")
+    If $$$ISERR(tSC) Return
+    Set tOnDayZero = ..AssertFiguresEqualTheReference(tRows, "2026-12-15", "2026-12-15")
+    Do $$$AssertEquals(tOnDayZero.expiredLots _ " " _ tOnDayZero.soonLots, "14 52", "on 2026-12-15 the five lots that expire that day are within 21 days and are not expired")
+    Set tNoStock = ..AssertFiguresEqualTheReference(tRows, "2028-08-01", "2028-08-01")
+    Do $$$AssertEquals(tNoStock.next.PART001, "2eaa29e3-3bac-496d-8618-6c12fa142a63", "on 2028-08-01 PART001's next-expiring lot is the one with stock, after the zero-stock lot")
+}
+
+/// The same season again loads nothing: it says so, and the counts and the record are as they were.
+Method TestActivatingAgainLoadsNothing()
+{
+    Set tCounts = ..Counts(), tSnapshot = ..Snapshot(), tBuild = ..CubeBuildId()
+    Do $$$AssertTrue(tBuild > 0, "the inventory cube has a build")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusOK(tSC, "the season activates again")
+    Set tHash = $Extract(##class(OcuRush.Season.Active).Dataset(), 1, 12)
+    Do $$$AssertTrue($Match(tText, "(?s).*Season: " _ ..#SEASON _ " active; dataset " _ tHash _ " already loaded.*"), "the line says the dataset is already loaded: " _ tText)
+    Do $$$AssertNotTrue(tText [ "loaded 1 generated", "nothing is loaded: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "the record and the copy are as they were")
+    Do $$$AssertEquals(..CubeBuildId(), tBuild, "the product cubes were not rebuilt")
+}
+
+/// An activation that stopped after its rows were loaded and before its record was kept finishes on a re-run: it
+/// loads nothing, rebuilds the product cubes and keeps the same record again.
+Method TestResumesAnActivationThatStoppedBeforeKeep()
+{
+    Set tCounts = ..Counts(), tSnapshot = ..Snapshot(), tBuild = ..CubeBuildId()
+    Merge i%Saved = ^OcuRush.Season
+    Kill ^OcuRush.Season
+    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "partial", "without the record, the season's rows read as extra kit rows")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusOK(tSC, "the season activates again: " _ tText)
+    Do $$$AssertTrue(tText [ " already loaded", "the line says the dataset is already loaded: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "the same record is kept again")
+    Do $$$AssertTrue(..CubeBuildId() > tBuild, "the product cubes were rebuilt")
+    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "the kit counts as loaded again")
+}
+
+/// With the record kept and the season's row gone, an activation loads the row again and rebuilds the product
+/// cubes; the counts and the record are then as they were.
+Method TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone()
+{
+    Set tCounts = ..Counts(), tSnapshot = ..Snapshot(), tBuild = ..CubeBuildId()
+    Do ..DeleteRows([{"path": "demandplans", "body": {"uid": "FX-DP-001"}}])
+    Do $$$AssertNotEquals(..Counts(), tCounts, "the season's row is gone")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusOK(tSC, "the season activates: " _ tText)
+    Do $$$AssertTrue(tText [ ("Season: " _ ..#SEASON _ " active; loaded 1 generated row (SC_Data.DemandPlan 1) in "), "the line says the row was loaded: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "every row count is back")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "the same record is kept again")
+    Do $$$AssertTrue(..CubeBuildId() > tBuild, "the product cubes were rebuilt")
+}
+
+/// The count check after a season load names the first table out of line: a season row count that differs from
+/// what the generator wrote, and, under another prefix, the season's row read as an extra kit row.
+Method TestTheSeasonCountCheckNamesTheTableOutOfLine()
+{
+    Set tGenerated("SC_Data.DemandPlan") = 1
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).CheckSeasonCounts("FX", .tGenerated), "the fixture's rows check")
+    Set tGenerated("SC_Data.DemandPlan") = 2
+    Set tSC = ##class(OcuRush.Install.Installer).CheckSeasonCounts("FX", .tGenerated)
+    Do $$$AssertStatusNotOK(tSC, "a season row count that differs is an error")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "SC_Data.DemandPlan holds 1 rows of the season; the generator wrote 2", "the message names the table and both counts: " _ $System.Status.GetOneStatusText(tSC))
+    Kill tGenerated
+    Set tSC = ##class(OcuRush.Install.Installer).CheckSeasonCounts("FY", .tGenerated)
+    Do $$$AssertStatusNotOK(tSC, "under another prefix the season's row is an extra kit row")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "SC_Data.DemandPlan holds 39 kit rows; the kit has 38", "the message names the table and both counts: " _ $System.Status.GetOneStatusText(tSC))
+}
+
+/// A season whose rows are loaded in some tables but not as generated is refused with the table named, and
+/// nothing changes.
+Method TestRefusesAPartlyLoadedSeason()
+{
+    Set tUid = "FX-T-1"
+    Set ..Wrote = tUid
+    Do ..DeleteRows(..RowsFor(tUid))
+    Set tRow = ..RowsFor(tUid).%Get(0)
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tRow.path, tRow.body), "the stray season row is written")
+    Set tCounts = ..Counts(), tSnapshot = ..Snapshot()
+    Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason(..#SEASON)
+    Do $$$AssertStatusNotOK(tSC, "the season is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "holds 1 rows in SC_Data.ProductInventory and its dataset has 0", "the message names the table and both counts: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "the record and the copy are unchanged")
+}
+
+/// AC 5 (DW-7): the product's loader rejects a row that is loaded: its created and updated times and the table's
+/// count are the same after the load, and the loader reports success.
+Method TestTheLoaderLeavesALoadedRowAsItIs()
+{
+    Set tKit = ..Bytes(##class(OcuRush.Install.Kit).LoadDir() _ "productInventory.csv")
+    Set tLine1 = $Piece(tKit, $Char(10), 1), tLine2 = $Piece(tKit, $Char(10), 2)
+    Set tUid = $Piece(tLine2, ",", 1)
+    Set tDir = ..NewDir()
+    Do ..WriteFiles(tDir, {"productInventory.csv": (tLine1 _ $Char(10) _ tLine2 _ $Char(10))})
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tBefore), "the inventory is read before")
+    Set tOld = ..Find(tBefore, tUid)
+    Do $$$AssertTrue($IsObject(tOld), "the row is loaded: " _ tUid)
+    If '$IsObject(tOld) Return
+    Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tDir, ["LoadProductInventory"])
+    Do $$$AssertStatusOK(tSC, "the loader reports success")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tAfter), "the inventory is read after")
+    Set tNew = ..Find(tAfter, tUid)
+    Do $$$AssertTrue($IsObject(tNew), "the row is still there")
+    If '$IsObject(tNew) Return
+    Do $$$AssertEquals(tAfter.%Size(), tBefore.%Size(), "the table holds the same number of rows")
+    Do $$$AssertEquals(tBefore.%Size(), 120, "the table holds 120 rows")
+    Do $$$AssertEquals(tNew.recordCreatedTime, tOld.recordCreatedTime, "the created time is the same")
+    Do $$$AssertEquals(tNew.lastUpdatedTime, tOld.lastUpdatedTime, "the updated time is the same")
+}
+
+/// The product's data API answers a page of at most the page size, so a read that fills the page is an error
+/// (there may be more), a page one larger holds all 120 rows, and a name that is not letters is refused with
+/// nothing sent.
+Method TestListRecordsRefusesAFullPageAndABadName()
+{
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows, 120)
+    Do $$$AssertStatusNotOK(tSC, "a read that fills the page is an error")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "a full page of 120", "the message says the page is full: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(tRows, "", "no rows are returned for a full page")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows, 121), "a page one larger is read")
+    Do $$$AssertEquals(tRows.%Size(), 120, "the page holds all 120 rows")
+    Set tSent = ..CallLogRowsSince().%Size()
+    Do $$$AssertTrue(tSent > 0, "the two reads were logged")
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("product-inventories", .tRows)
+    Do $$$AssertStatusNotOK(tSC, "a name that is not letters is refused")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), tSent, "nothing was sent")
+}
+
+/// The record of <var>rows</var> (a dynamic array of data API records) whose <b>uid</b> is <var>uid</var>, or "".
+ClassMethod Find(rows As %DynamicArray, uid As %String) As %DynamicObject
+{
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If tRow.uid = uid Return tRow
+    }
+    Return ""
+}
+
+/// A row whose uid starts OCR- is a game row: with one written to a kit table, the kit is still loaded and its
+/// counts still check.
+Method TestGameRowsAreNotKitRows()
+{
+    Set ..Wrote = ..#GAMEUID
+    Do ..DeleteRows(..GameRows())
+    Set tRow = ..GameRows().%Get(0)
+    Set tSC = ##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tRow.path, tRow.body)
+    Do $$$AssertStatusOK(tSC, "the game row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows), "the inventory is read")
+    Do $$$AssertEquals(tRows.%Size(), 121, "the table holds the kit rows and the game row")
+    Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(.tDetail), "loaded", "the kit is loaded: " _ tDetail)
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Kit).CheckCounts(), "the kit's counts check")
+    Do ..DeleteRows(..GameRows())
+    Set ..Wrote = ""
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tAfter), "the inventory is read after the delete")
+    Do $$$AssertEquals(tAfter.%Size(), 120, "the game row is gone")
+}
+
+/// The content folder of a scratch copy of the active season written to <var>dir</var>: its art id list, its
+/// season file with <var>id</var> and the design change <var>quantity</var> (when not "") and <var>prefix</var>
+/// (when not ""), and its scenes. The file names come from the XData block <b>Names</b>.
+Method WriteContent(dir As %String, id As %String, quantity As %Integer = "", prefix As %String = "")
+{
+    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Do $$$AssertStatusOK(tSeason.%JSONExportToString(.tJSON), "the season is exported")
+    Set tObject = {}.%FromJSON(tJSON)
+    Do tObject.%Set("id", id)
+    If quantity '= "" Do tObject.design.forecasts.%Get(0).%Set("quantity", quantity)
+    If prefix '= "" Do tObject.design.%Set("idPrefix", prefix)
+    Set tFiles = {}, tArt = []
+    Do tFiles.%Set(id _ "/" _ tNames.season, tObject)
+    For i = 1:1:tSeason.sceneObjects.Count() {
+        Set tScene = tSeason.sceneObjects.GetAt(i)
+        Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "scene " _ tScene.id _ " is exported")
+        Do tFiles.%Set(id _ "/scenes/" _ tScene.id _ ".json", {}.%FromJSON(tSceneJSON))
+        If '$Data(tSeen(tScene.art)) Do tArt.%Push(tScene.art)
+        Set tSeen(tScene.art) = ""
+    }
+    Do tFiles.%Set(tNames.art, tArt)
+    Do ..WriteFiles(dir, tFiles)
+}
+
+/// A refused activation changes nothing: after each refusal the row counts, the record and the copy are as they
+/// were. A changed design (a quantity, or the id prefix) is refused because its rows are loaded, a prefix that a
+/// kit uid starts with by the generator, another season because the active one's rows are loaded, and content that
+/// is not there with the fault named. The work folders the refusals wrote are put back.
+Method TestRefusalsChangeNothing()
+{
+    Set tCounts = ..Counts(), tSnapshot = ..Snapshot()
+    Set tDir = ..NewDir()
+    Do ..WriteContent(tDir, ..#SEASON, 61)
+    Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason(..#SEASON, tDir)
+    Do $$$AssertStatusNotOK(tSC, "a changed design is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ "changed") && (tText [ "ReloadSeason"), "the message says the design changed and what replaces rows: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "a changed design: every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "a changed design: the record and the copy are unchanged")
+    Set tDir = ..NewDir()
+    Do ..WriteContent(tDir, ..#SEASON, "", "FY")
+    Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason(..#SEASON, tDir)
+    Do $$$AssertStatusNotOK(tSC, "a changed prefix is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ "changed") && (tText [ "ReloadSeason"), "the message says the design changed and what replaces rows: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "a changed prefix: every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "a changed prefix: the record and the copy are unchanged")
+    Do ..DeleteRows([{"path": "demandplans", "body": {"uid": "FY-DP-001"}}])
+    Set tDir = ..NewDir()
+    Do ..WriteContent(tDir, ..#SEASON, "", "LOC")
+    Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason(..#SEASON, tDir)
+    Do $$$AssertStatusNotOK(tSC, "a prefix that a kit uid starts with is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "a season prefix must start no kit uid", "the generator's refusal is the message: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "a kit prefix: every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "a kit prefix: the record and the copy are unchanged")
+    Set tDir = ..NewDir()
+    Do ..WriteContent(tDir, "other-season", "", "OT")
+    Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason("other-season", tDir)
+    Do $$$AssertStatusNotOK(tSC, "another season is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ ..#SEASON _ " is active", "the message names the active season: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "another season: every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "another season: the record and the copy are unchanged")
+    Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason("no-such-season", tDir)
+    Do $$$AssertStatusNotOK(tSC, "content that is not there is refused")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
+    Do $$$AssertTrue(tText [ ("no-such-season/" _ tNames.season _ " $: There is no season folder"), "the message names the fault's file, path and message: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "faulty content: every row count is unchanged")
+    Do $$$AssertEquals(..Snapshot(), tSnapshot, "faulty content: the record and the copy are unchanged")
+    Set tWork = ##class(OcuRush.Install.Kit).WorkDir() _ "season/"
+    Do ##class(%File).RemoveDirectoryTree(tWork _ "other-season/")
+    Do $$$AssertNotTrue(##class(%File).DirectoryExists(tWork _ "other-season/"), "the other season's work folder is removed")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Do $$$AssertStatusOK(tSeason.design.%JSONExportToString(.tDesign), "the design is exported")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Generator).Generate(tDesign, ##class(OcuRush.Install.Kit).LoadDir(), tWork _ ..#SEASON, .tSummary), "the season's work folder is written again from the kept design")
+    Do $$$AssertEquals(tSummary.dataset, ##class(OcuRush.Season.Active).Dataset(), "the work folder holds the recorded dataset again")
+}
+
+/// The kit report lists each manifest file with its table and the kit rows only (the season's row is not in it),
+/// and the season report names the active season, its prefix and dataset, and the one table that holds season rows.
+Method TestTheReportsCountKitRowsAndSeasonRowsApart()
+{
+    Set tWant = ""
+    Set tIter = ##class(OcuRush.Install.KitManifest).Get().files.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tWant = tWant _ tEntry.file _ " " _ tEntry.table _ " " _ tEntry.rows _ $Char(10)
+    }
+    Do $$$AssertStatusOK(..CallText("OcuRush.Install.Kit", "Report", .tText), "the kit report is printed")
+    Do $$$AssertEquals($Translate(tText, $Char(13)), tWant, "the kit report lists the 17 manifest counts")
+    Do $$$AssertStatusOK(..CallText("OcuRush.Season.Active", "Report", .tSeasonText), "the season report is printed")
+    Do $$$AssertEquals($Translate(tSeasonText, $Char(13)), "season " _ ..#SEASON _ " FX " _ ##class(OcuRush.Season.Active).Dataset() _ $Char(10) _ "generated SC_Data.DemandPlan 1" _ $Char(10), "the season report names the season and its one generated row")
+}
+
+/// The kit step on an instance whose kit is loaded and has a season on top of it says the kit is loaded and
+/// loads nothing.
+Method TestRepeatLoadStepSaysLoaded()
+{
+    Set tCounts = ..Counts()
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepLoadKit", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
+    Do $$$AssertStatusOK(tSC, "the kit step succeeds")
+    Do $$$AssertTrue(tText [ "already loaded; nothing to do", "the step says the kit is loaded: " _ tText)
+    Do $$$AssertEquals(..Counts(), tCounts, "every row count is unchanged")
+}
+
+}

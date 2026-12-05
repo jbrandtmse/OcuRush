@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# The content gate (AD-7, AD-12): plays a season of the content folder through the real product
+# pipeline on a running stack and keeps the passing report in the repository.
+#
+#   ci/content-gate.sh <stack> <season>
+#
+# <stack> is a running compose project of this repository named ocr-<story-key>-<purpose>, which
+# the script neither starts nor removes, or "." for the compose project of the current folder (the
+# amd64 workflow's, which runs the script from the repository root); "." is accepted only on a
+# GitHub Actions runner (GITHUB_ACTIONS=true), whose stack is itself throwaway, so that a local run
+# never plays on the stack a README install made. Any other name is refused with exit 2 before
+# anything runs, the dev slots included. <season> is a folder of content/ with a season.json.
+#
+# In order, one line each:
+#   1. the hash of content/<season> on the host (ci/season-hash.sh);
+#   2. POST /ocurush/api/game and POST /ocurush/api/day/advance over HTTP, each of which must
+#      answer 200; on anything else the script prints the application errors of the day, the last
+#      40 rows of the production's event log and the last 40 rows of the call log, read in an
+#      iris session, and fails before the play-through (the first advance once answered a 500
+#      that was not reproduced);
+#   3. OcuRush.Engine.PlayThrough.Run in an iris session in namespace SC, whose report is printed:
+#      each fault, then the report as JSON;
+#   4. the report's hash must equal the host hash, else the stack was built from other content
+#      (checked before the result, so a stale stack says so whether or not its play passed);
+#   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
+#      content/<season>/playthrough.json.
+# The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 300). Exit 0 only on a pass;
+# 1 for any failure; 2 for a refused argument.
+# Needs: docker with the compose plugin, curl, jq, and ci/season-hash.sh's tools.
+
+set -uo pipefail
+
+REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=ci/bounded.sh
+. "$REPO/ci/bounded.sh"
+NAME_RE='^ocr-[a-z0-9][a-z0-9-]*-[a-z0-9][a-z0-9-]*$'
+SEASON_RE='^[a-z][a-z0-9-]*$'
+TIMEOUT=${OCR_CONTENT_GATE_TIMEOUT:-300}
+REMOTE=/opt/ocurush/content
+
+usage() {
+  echo "usage: ci/content-gate.sh <stack> <season>" >&2
+  echo "  <stack> is a running ocr-<story-key>-<purpose> compose project, or . for the project of the current folder on a GitHub Actions runner" >&2
+}
+
+if [ $# -ne 2 ]; then
+  usage
+  exit 2
+fi
+STACK=$1
+SEASON=$2
+if [ "$STACK" != . ] && ! [[ $STACK =~ $NAME_RE ]]; then
+  echo "content-gate: refusing '$STACK': only an ocr-<story-key>-<purpose> project, or . for the project of the current folder, is a target" >&2
+  usage
+  exit 2
+fi
+if [ "$STACK" = . ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
+  echo "content-gate: refusing '.': the project of the current folder is a target only on a GitHub Actions runner; name an ocr-<story-key>-<purpose> stack" >&2
+  usage
+  exit 2
+fi
+if ! [[ $SEASON =~ $SEASON_RE ]] || [ ! -f "$REPO/content/$SEASON/season.json" ]; then
+  echo "content-gate: there is no season '$SEASON': content/$SEASON/season.json is missing" >&2
+  usage
+  exit 2
+fi
+if ! [[ $TIMEOUT =~ ^[1-9][0-9]*$ ]]; then
+  echo "content-gate: OCR_CONTENT_GATE_TIMEOUT must be a positive number of seconds" >&2
+  exit 2
+fi
+
+# dc <compose args...>: docker compose against the named project, or the current folder's.
+dc() {
+  if [ "$STACK" = . ]; then
+    docker compose "$@"
+  else
+    docker compose -f "$REPO/docker-compose.yml" -p "$STACK" "$@"
+  fi
+}
+
+# session: runs the commands on stdin in an iris session in SC; prints its output.
+session() { dc exec -T iris iris session IRIS -U SC 2>&1; }
+
+say() { echo "content-gate: $*"; }
+
+# capture: what the server says about a request that did not answer 200.
+capture() {
+  say "the application errors of the day:"
+  printf '%s\n' \
+    'Set d=+$Horolog,n=$Order(^ERRORS(d,""),-1),c=0' \
+    'If n="" Write "none",!' \
+    'For  Quit:(n="")!(c>=20)  Write "error ",d,",",n," at ",$Get(^ERRORS(d,n,"*STACK",0,"V","$H"))," ",$Get(^ERRORS(d,n,"*STACK",0,"V","$ZE")),! Set n=$Order(^ERRORS(d,n),-1),c=c+1' \
+    'Halt' | session | sed 's/^/  | /'
+  say "the last 40 rows of the production's event log:"
+  printf '%s\n' \
+    'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 TimeLogged, Type, ConfigName, Text FROM Ens_Util.Log ORDER BY ID DESC")' \
+    'If rs.%SQLCODE<0 Write "SQLCODE ",rs.%SQLCODE," ",rs.%Message,!' \
+    'While rs.%Next() { Write rs.%GetData(1)," type ",rs.%GetData(2)," ",rs.%GetData(3)," ",rs.%GetData(4),! }' \
+    'Halt' | session | sed 's/^/  | /'
+  say "the last 40 rows of the call log:"
+  printf '%s\n' \
+    'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 ID, Method, Path, Status, Ms, Run, Day, EventUid FROM OcuRush_Store.CallLog ORDER BY ID DESC")' \
+    'If rs.%SQLCODE<0 Write "SQLCODE ",rs.%SQLCODE," ",rs.%Message,!' \
+    'While rs.%Next() { Write rs.%GetData(1)," ",rs.%GetData(2)," ",rs.%GetData(3)," status ",rs.%GetData(4)," ",rs.%GetData(5)," ms run ",rs.%GetData(6)," day ",rs.%GetData(7)," ",rs.%GetData(8),! }' \
+    'Halt' | session | sed 's/^/  | /'
+}
+
+# post <path>: POST to the stack's web port; CODE is the HTTP status (000 when no answer came).
+post() {
+  : >"$BODYFILE"
+  : >"$ERRFILE"
+  CODE=$(curl -sS --noproxy '*' --max-time 120 -X POST -d '' -o "$BODYFILE" -w '%{http_code}' "$BASE$1" 2>"$ERRFILE") || CODE=000
+}
+
+# must_answer_200 <path>: fails the gate, after the captures, unless the POST answers 200.
+must_answer_200() {
+  post "$1"
+  if [ "$CODE" = 200 ]; then
+    say "POST $1 answered 200"
+    return 0
+  fi
+  say "POST $1 answered $CODE, not 200: $(head -c 300 "$BODYFILE") $(head -1 "$ERRFILE")"
+  capture
+  return 1
+}
+
+main() {
+  local hosthash addr port report result hash faults
+  command -v docker >/dev/null || { echo "content-gate: docker is required" >&2; return 1; }
+  command -v curl >/dev/null || { echo "content-gate: curl is required" >&2; return 1; }
+  command -v jq >/dev/null || { echo "content-gate: jq is required" >&2; return 1; }
+  BODYFILE=$(mktemp) || return 1
+  ERRFILE=$(mktemp) || return 1
+  OUTFILE=$(mktemp) || return 1
+  trap 'rm -f "$BODYFILE" "$ERRFILE" "$OUTFILE"' RETURN
+
+  hosthash=$(bash "$REPO/ci/season-hash.sh" "$REPO/content/$SEASON") || { echo "content-gate: the host hash of content/$SEASON failed" >&2; return 1; }
+  say "1. the hash of content/$SEASON is $hosthash"
+
+  if ! dc exec -T iris true >/dev/null 2>&1; then
+    echo "content-gate: the stack $STACK is not running (no running service iris)" >&2
+    return 1
+  fi
+  addr=$(dc port iris 52773 2>"$ERRFILE" | head -1)
+  port=${addr##*:}
+  if ! [[ $port =~ ^[0-9]+$ ]]; then
+    echo "content-gate: cannot read the web port of the service iris in $STACK (docker compose port gave '$addr'; $(head -1 "$ERRFILE"))" >&2
+    return 1
+  fi
+  BASE=http://127.0.0.1:$port
+  must_answer_200 /ocurush/api/game || return 1
+  must_answer_200 /ocurush/api/day/advance || return 1
+  say "2. the first game and the first advance answered 200"
+
+  say "3. playing $SEASON through the engine"
+  printf '%s\n' \
+    "Set sc=##class(OcuRush.Engine.PlayThrough).Run(\"$SEASON\",.r)" \
+    'Write "REPORT=",r.%ToJSON(),!' \
+    'Halt' | session >"$OUTFILE"
+  report=$(grep '^REPORT=' "$OUTFILE" | tail -1 | cut -c8-)
+  if [ -z "$report" ] || ! printf '%s' "$report" | jq -e . >/dev/null 2>&1; then
+    echo "content-gate: the play-through gave no report; the session said:" >&2
+    sed 's/^/  | /' "$OUTFILE" >&2
+    return 1
+  fi
+  result=$(printf '%s' "$report" | jq -r '.result')
+  faults=$(printf '%s' "$report" | jq -r '.faults[]?')
+  say "   result $result, games $(printf '%s' "$report" | jq -r '.games // 0'), fingerprint $(printf '%s' "$report" | jq -r '.fingerprint // "n/a"')"
+  [ -z "$faults" ] || printf '%s\n' "$faults" | sed 's/^/content-gate: fault: /'
+  printf '%s' "$report" | jq . | sed 's/^/  | /'
+  hash=$(printf '%s' "$report" | jq -r '.hash // ""')
+  if { [ -n "$hash" ] || [ "$result" = pass ]; } && [ "$hash" != "$hosthash" ]; then
+    say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"
+    return 1
+  fi
+  if [ "$result" != pass ]; then
+    say "the play-through did not pass ($result); nothing was copied"
+    return 1
+  fi
+  say "4. the report's hash is the host's"
+
+  if ! dc cp "iris:$REMOTE/$SEASON/playthrough.json" "$REPO/content/$SEASON/playthrough.json" >/dev/null 2>"$ERRFILE"; then
+    echo "content-gate: the report could not be copied from the stack: $(head -1 "$ERRFILE")" >&2
+    return 1
+  fi
+  say "5. content/$SEASON/playthrough.json written (result pass, hash $hash)"
+  return 0
+}
+
+run_bounded "$TIMEOUT" main
+rc=$?
+if [ "$RUN_BOUNDED_EXPIRED" -eq 1 ]; then
+  echo "content-gate: the gate passed its time limit of $TIMEOUT seconds" >&2
+  exit 1
+fi
+if [ "$rc" -eq 0 ]; then
+  echo "content-gate: PASS $SEASON"
+  exit 0
+fi
+echo "content-gate: FAIL $SEASON" >&2
+exit 1

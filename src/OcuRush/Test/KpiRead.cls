@@ -1,0 +1,82 @@
+/// Pins the two KPI reads of Story 2.5b, <method>OcuRush.Product.Issues.KpiValue</method> and
+/// <method>OcuRush.Product.Issues.KpiDefinition</method>, over the answers the real product does not give a test (QA): the value is the
+/// entry of <b>values</b> labeled <b>kpi</b> whatever its place, is "" when the answer has no such entry or no <b>values</b> or no body, and
+/// a status that is not 2xx is an error with "" for the value; the definition and its HTTP status come back as the product gave them. Each
+/// call asks for the documented path with the method <b>GET</b> and hands its context on unchanged. The reads run on
+/// <class>OcuRush.Test.KpiRestDouble</class>, which answers from the test and sends nothing, so the test needs no game and no product call.
+Class OcuRush.Test.KpiRead Extends %UnitTest.TestCase
+{
+
+/// The path of the value read of the expiry KPI.
+Parameter VALUEPATH = "GET /api/SC/scbi/v1/kpi/values/OcuRushExpiry";
+
+/// The path of the definition read of the expiry KPI.
+Parameter DEFINITIONPATH = "GET /api/SC/scbi/v1/kpi/definitions/OcuRushExpiry";
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+/// Forgets the double's answer, also after a failed test.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Do ##class(OcuRush.Test.KpiRestDouble).Clear()
+    Return ##super(testname)
+}
+
+/// The value is the one of the entry labeled <b>kpi</b>, with the other entries before and after it ignored; the call is the documented
+/// <b>GET</b> and the context goes to it unchanged.
+Method TestTheValueIsTheEntryLabeledKpi()
+{
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""kpiName"":""OcuRushExpiry"",""values"":[{""label"":""other"",""value"":5},{""label"":""kpi"",""value"":7},{""label"":""kpi2"",""value"":9}]}")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KpiRestDouble).KpiValue("OcuRushExpiry", .tValue, {"run": 3}), "the read succeeds")
+    Do $$$AssertEquals(tValue, 7, "the value is the one of the entry labeled kpi")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).Sent(), ..#VALUEPATH, "and the call is the documented GET")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).SentContext(), "{""run"":3}", "with the context given")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).Count(), 1, "in one request")
+}
+
+/// An answer with no entry labeled <b>kpi</b>, with no <b>values</b>, with <b>values</b> that is not an array or with no body gives "" and
+/// no error: the state then shows a <b>null</b> value.
+Method TestAnAnswerWithNoKpiEntryGivesAnEmptyValue()
+{
+    Set tAnswers = $ListBuild("{""kpiName"":""OcuRushExpiry"",""values"":[{""label"":""other"",""value"":5}]}", "{""kpiName"":""OcuRushExpiry"",""values"":[]}", "{""kpiName"":""OcuRushExpiry""}", "{""values"":""none""}", "{""values"":[5,""kpi""]}", "")
+    For i = 1:1:$ListLength(tAnswers) {
+        Set tText = $List(tAnswers, i)
+        Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, tText)
+        Set tValue = "unset"
+        Do $$$AssertStatusOK(##class(OcuRush.Test.KpiRestDouble).KpiValue("OcuRushExpiry", .tValue), "the answer " _ i _ " is read without an error")
+        Do $$$AssertEquals(tValue, "", "and gives the empty value: '" _ tText _ "'")
+    }
+}
+
+/// An answer that is not 2xx is an error that names the call and the status, and the value is "" (an answer's own entry is not used).
+Method TestAnAnswerThatIsNotSuccessIsAnError()
+{
+    For tHttp = 404, 500, 400 {
+        Do ##class(OcuRush.Test.KpiRestDouble).Answer(tHttp, "{""values"":[{""label"":""kpi"",""value"":7}]}")
+        Set tValue = "unset"
+        Set tSC = ##class(OcuRush.Test.KpiRestDouble).KpiValue("OcuRushExpiry", .tValue)
+        Do $$$AssertStatusNotOK(tSC, "HTTP " _ tHttp _ " is an error")
+        Do $$$AssertTrue($System.Status.GetErrorText(tSC) [ ("HTTP " _ tHttp), "that names the status: " _ $System.Status.GetErrorText(tSC))
+        Do $$$AssertEquals(tValue, "", "and the value is empty")
+    }
+}
+
+/// The definition comes back as the product gave it with its HTTP status, from the documented path, with the context handed on; an answer
+/// that is not 2xx is an error that keeps the status.
+Method TestTheDefinitionComesBackWithItsHttpStatus()
+{
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""name"":""OcuRushExpiry"",""watchingThreshold"":0,""warningThreshold"":1}")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KpiRestDouble).KpiDefinition("OcuRushExpiry", .tDefinition, {"run": 3, "day": 1}, .tHttp), "the read succeeds")
+    Do $$$AssertEquals(tDefinition.warningThreshold _ "|" _ tDefinition.watchingThreshold, "1|0", "the definition is the product's")
+    Do $$$AssertEquals(tHttp, 200, "with its HTTP status")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).Sent(), ..#DEFINITIONPATH, "and the call is the documented GET")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).SentContext(), "{""run"":3,""day"":1}", "with the context given")
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(404, "")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.KpiRestDouble).KpiDefinition("OcuRushExpiry", .tDefinition, , .tHttp), "a missing definition is an error")
+    Do $$$AssertEquals(tHttp _ "|" _ tDefinition, "404|", "that keeps the status and gives no definition")
+}
+
+}

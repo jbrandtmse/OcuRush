@@ -6,11 +6,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-1(e)/AD-2 and epics 2.4 silent; spike world rules were throwaway
 - 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=record the world-step rule (spine row or AD-2 extension, Rule 20) before implementing; also feeds 2.3 reset registry, 3.1, 3.4
+- 2026-12-04T04:38:27Z owner=2-4b-the-day-s-world-step by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T08:26:03Z status=resolved-by:2-4b-the-day-s-world-step by=adjudication note=World_step_Conventions_row_in_spine;Engine.World_Plan/Apply;Test.World_figures
 
 ### DW-2: Forward dependency: the 2.2 day-0 test reads each supplier's on-time share and the next-expiring lot, and the 2.3 reset fingerprint includes the task-1 KPI, but the KPI is created in 3.1 and the full lot rule arrives in 3.2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
 - evidence: epics 2.2/2.3 vs 3.1/3.2
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
+- 2026-12-04T00:25:54Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=spec_gate note=residual:day-0_on-time_share_check_moved_to_3.1_with_AC_bullet;2.2_tests_inventory_figures_and_next-expiring_lot_through_the_data_API
 
 ### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
@@ -41,6 +44,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-4/AD-15; epics 1.2, 2.2
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=measure DataLoader on a second load (throwaway stack) and record the rule in the spine
+- 2026-12-04T01:49:03Z status=resolved-by:2-2-season-activation-and-the-generator-s-kit-passthrough by=adjudication note=measured_and_implemented;spine_Conventions_Season_load_and_kit_check;tests_in_SeasonActivation
 
 ### DW-8: Late trucks have two sources: AD-14/story 3.1 slip shipments of suppliers under a KPI threshold, AD-4/story 6.1 has the season design fix two to four late trucks a day; nothing says which wins
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -51,11 +55,16 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-4
 - 2026-12-03T08:46:00Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=readiness note=state whether an advance plays every calendar date between game days or only the listed days, and give the fixture's dates
+- 2026-12-04T04:38:27Z owner=2-4b-the-day-s-world-step by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T08:26:03Z status=resolved-by:2-4b-the-day-s-world-step by=adjudication note=World_step_Conventions_row_in_spine;Engine.World_Plan/Apply;Test.World_figures
 
 ### DW-10: AD-3's rule that a decision still pending 15 s after the click becomes failed and the page offers to choose again is in no story; it clashes with a different option answering 409, and re-choice after a completed workflow is undefined
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-3 vs epics 2.6
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=add to 2.6 ACs and state the re-choice semantics
+- 2026-12-04T18:50:17Z owner=2-6c-the-product-confirms-the-choice by=spec_gate note=Story_2.6_split_(decide)
+- 2026-12-05T00:46:08Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=lead note=split_U-32;semantics_drafted_in_spec-2-6c_Design_Notes
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=pinned_in_2.6d_tests
 
 ### DW-11: No story owns AD-15 step 2 enable IRIS BI for /csp/sc; 7.1 assumes it is done and Epic 1 claims FR23 prepared
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -67,6 +76,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: spine Deferred vs AD-4; spike-findings
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=mark the Deferred item resolved by AD-4 (Rule 20) and note the spike sizing counts only post-snapshot additions
+- 2026-12-04T01:49:03Z status=resolved-by:2-2-season-activation-and-the-generator-s-kit-passthrough by=adjudication note=measured_and_implemented;spine_Conventions_Season_load_and_kit_check;tests_in_SeasonActivation
 
 ### DW-13: platform-facts says the kit CSV headers do not match the product's column names and need mapping, while the handoff and spine say the loader loads the kit format unchanged
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -78,6 +88,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: epics 2.6 vs AD-17, 3.4
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=align 2.6 with AD-17: 0.5 s target for outcome shown, 2 s test bound for applied
+- 2026-12-04T18:50:17Z owner=2-6b-the-choice-is-carried-out by=spec_gate note=Story_2.6_split_(decide)
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=click_to_applied_67-161ms_warm,417ms_first_after_restart;within_0.5s;pool_risk_DW-85
 
 ### DW-15: UX-DR7 tablet use is tested by no story
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -169,6 +181,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-2-the-installer-loads-the-supplied-data.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Kit.Classify treats any count other than the manifest's as out of line; rows added after install (a season) would stop a repeat Run
 - 2026-12-03T11:22:58Z status=by-design owner=1-2-the-installer-loads-the-supplied-data by=cr note=matrix row Partly loaded; 2.2 decides how a re-run treats a loaded season against Kit.State()
+- 2026-12-03T20:53:06Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=retro_A7:Kit.Classify_reads_partial_once_ActivateSeason_adds_kit-table_rows;2.2_must_keep_AD-15_repeat_install_working
+- 2026-12-04T01:49:03Z status=resolved-by:2-2-season-activation-and-the-generator-s-kit-passthrough by=adjudication note=measured_and_implemented;spine_Conventions_Season_load_and_kit_check;tests_in_SeasonActivation
 
 ### DW-30: The correction branches of EnsurePlayerRole, EnsureWebApplication and EnableProductBI (repairing drift on a second install) have no test
 - source: _bmad-output/implementation-artifacts/spec-1-4-ocurush-s-product-objects-and-a-health-page.md | severity: med | fix-risk: low | footprint: in-story
@@ -193,6 +207,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: 1.5 plan observation; spec Consumed-by names 2.7
 - 2026-12-03T13:29:53Z status=routed owner=2-7-the-play-through-and-the-content-gate by=readiness note=veto ruling: add the step in 2.7
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=amd64_workflow_runs_ci/content-gate.sh_after_health_check;workflow_test_updated
 
 ### DW-34: flake: ci/install-test.sh cube check read SalesShipmentCube empty once on a fresh install, then passed on rerun
 - source: _bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
@@ -231,19 +246,389 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: no test runs Rest under the player role; settle with a probe app like /ocurush/api; widening PLAYERRESOURCES is a privileges call (veto window, AD-13), or move the log write behind the privileged routine
 - 2026-12-03T17:48:25Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=first player-path Rest call is 2.4's
 - 2026-12-03T18:38:14Z occurrence=1-3-the-product-gateway-and-the-service-user note=also unmeasured: Rest's CaptureStart/CaptureStop device switch inside a %CSP.REST request (redirected output)
+- 2026-12-03T21:48:43Z occurrence=2-0-epic-1-deferred-cleanup
+- 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=measured: Rest under the player probe signs in, then its CallLog row fails with <PROTECT> (no longer unmeasured)
+- 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T06:18:11Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=engine role needs SELECT on SC_Core_Data_Internal.IssueAnalysis and SC_Data.Issue too (DeleteGameAnalyses, AnalysisCount)
+- 2026-12-04T13:35:16Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
 
 ### DW-40: The built image holds the service password: StepServiceUser runs in docker build, so the credential database (scsecondary) is in the image layer
 - source: spec-1-3-the-product-gateway-and-the-service-user.md | severity: med | fix-risk: high | footprint: in-story
 - evidence: Install runs at image build (AD-15, Dockerfile RUN); Ens.Config.Credentials keeps the password in ^Ens.SecondaryData.Password in scsecondary, a file in the layer; the intent's Never list says no password in the image layers' files
 - 2026-12-03T18:38:12Z status=escalated owner=burndown by=cr note=owner: read 'files' as authored files (as AD-13's 'never written to a file') or rotate the password at container start
 - 2026-12-03T20:48:12Z status=wontfix-accepted by=unattended note=reopen_if=an_OcuRush_image_is_pushed_to_a_registry_or_copied_off_the_building_machine;veto_U-11
+- 2026-12-04T11:09:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-11:keep_for_images_built_on_a_player's_own_machine;reopen_condition_met_by_the_approved_release_plan_gate_4;fix_in_8.2_before_any_image_leaves_the_machine_that_built_it
 
 ### DW-41: POST /api/SC/scbi/v1/kpiissues via Gateway.Rest as ocurushsvc answers HTTP 500 (no body) for an issue-raising KPI over a custom-object cube; in-process KpiIssueUtil.updateIssuesForKpi raises them
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: measured planning 1.6 on ocr-1-6-probe: KPI defs 200, kpi values 3, kpiissues 500 with and without uid listing; not diagnosed (roles, custom-object KPI defect, other)
 - 2026-12-03T19:03:04Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4 raises the first real issue; an in-process raise needs an AD-1 letter (amendment, veto/U7)
+- 2026-12-03T23:59:48Z note=owner_U-12:2.4_diagnoses_first;fix_within_REST_if_possible(e.g._service-user_role);else_AD-1_letter_(j)_in-process_KpiIssueUtil.updateIssuesForKpi_one_lettered_method;OcuRushPlayer_gains_nothing;product_defect=minimal_reproduction_for_the_Contest_Planner
+- 2026-12-04T04:38:27Z owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T06:20:34Z status=resolved-by:2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=adjudication note=role_OcuRushKpiRead_SELECT_on_listing;kpiissues_raises_issue;letter_(j)_unused;Test.Issues
 
 ### DW-42: Gateway.BuildOwnCube trusts the cube event row; %BuildCube can skip source rows with fact errors (its pBuildStatistics errors count) and still write an OK build row
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: %BuildCube(cube,0,0) is called without pBuildStatistics, so a row that fails to load into the fact table is not seen; the 1.6 cubes read only typed sourceProperty values the product validates, so no such row was shown reachable
 - 2026-12-03T20:18:13Z status=wontfix-theoretical owner=1-6-the-game-s-custom-objects-and-their-cubes by=cr note=real when a cube level or measure gets a sourceExpression or untyped source; then pass .stats to %BuildCube and fail on stats(errors)>0
+
+### DW-43: Gateway.Rest under an OcuRushPlayer request needs a test (call-log write and output capture under %CSP.REST) and Gateway.Refusal a method-and-path allowlist for the product routes the game sends
+- source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 5 (with DW-39)
+- 2026-12-03T20:53:27Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=x0 note=from epic-1-retro-item-5
+- 2026-12-03T22:10:52Z occurrence=2-0-epic-1-deferred-cleanup by=cr note=part measured: Rest's output capture under %CSP.REST left the JSON reply intact; the call-log write fails (DW-39)
+- 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T13:35:16Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
+
+### DW-44: EnsureProductionItems should reconcile an existing item's ClassName, PoolSize and Enabled and call UpdateProduction whenever the running production is out of date, even when the saved configuration matches
+- source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 6
+- 2026-12-03T20:53:27Z status=routed owner=2-5-the-scene-appears by=x0 note=from epic-1-retro-item-6
+- 2026-12-04T16:08:05Z status=resolved-by:2-5-the-scene-appears by=adjudication note=EnsureProductionItems_reconciles_and_updates_running_production;Test.Production
+
+### DW-45: Installer should check it runs in namespace SC, stop when UnknownUser holds %All, read the web port instead of fixed 52773, and report OcuRush classes no longer under src/
+- source: epic-1-retro-2026-12-03.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 7
+- 2026-12-03T20:53:27Z status=routed owner=8-1-the-ipm-package by=x0 note=from epic-1-retro-item-7
+
+### DW-46: Leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile RUN step before iris session
+- source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: retro epic 1 action item 8
+- 2026-12-03T20:53:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=from epic-1-retro-item-8
+
+### DW-47: Loader.Load can still throw: %New parses the vocabulary before the Try, and a season id or content string past the 32 KB subscript limit makes Fault throw again inside the Catch
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Fault keys i%Seen by file, path and message, and tSeen/tListed/OptionIds use ids as subscripts; P3's Catch calls Fault again. A long content string aborts the walk as one fault at the season file
+- 2026-12-03T23:53:46Z status=wontfix-theoretical owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=real when a caller passes a season id, or a content file holds a key or value, over 32 KB, or the vocabulary XData fails to parse
+
+### DW-48: No test checks that the vocabulary XData is consistent with itself (condition and verb kinds, day from/to, verb params, slot keys, param type min and max)
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: ContentVocabulary pins verbs against classes, params against Effect and the kind list only; a day value typo makes OnlyDayConditions and DayAllowed disagree silently; a verb with no params gives INVALID OREF
+- 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=an Epic 3 vocabulary edit adds a condition, verb or slot key whose kinds, day or params entry a loader check misreads
+
+### DW-49: The loader's shape walk knows only %Integer, %Boolean, %String, schema-class properties and list collections; another type (e.g. %Numeric for a rate) is checked as a string
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: WalkValue's Else branch treats every other datatype as a string and WalkField walks an array collection as one value; today's nine schema classes use none, so a valid file of a new type is refused loudly, never accepted wrongly
+- 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=a schema property of another type or an array collection is added and the fixture test shows 'The value must be a string.'
+
+### DW-50: Fixture text '{daysLeft} days left' in expiry-short-dated reads '1 days left' when the slot is 1
+- source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: expiry-short-dated is the expiry catch-all, so any lot can reach it; changing the string is public text beyond ruling U-16 (veto window); the other fixture strings claim only what each effect does
+- 2026-12-03T23:53:46Z status=wontfix-accepted owner=2-1-the-content-schema-the-loader-and-the-fixture by=cr note=reopen_if=a fixture-3day scene view (2.5) or play-through report (2.7) shows daysLeft 1
+
+### DW-51: An install re-run cannot resume an ActivateSeason that stopped after its rows loaded and before Keep: StepLoadKit reads the unrecorded season rows as kit rows (partial) and stops
+- source: spec-2-2-season-activation-and-the-generator-s-kit-passthrough.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: Measured on ocr-2-2-cr: with ^OcuRush.Season removed and FX-DP-001 loaded, Installer.StepLoadKit stops 'partly loaded'; only a direct ActivateSeason call resumes. Docker installs run Run in the image build (a failure leaves no instance); a manual Run or the IPM path (8.1) meets it.
+- 2026-12-04T01:33:53Z status=escalated owner=burndown by=cr note=fix moves Keep before the cube rebuild (ProductCubesBuilt=0 before the load) or adds a pending prefix node; 2.3/2.4 add steps here
+- 2026-12-04T01:34:05Z status=escalated owner=burndown by=cr note=residual of DW-29 (kit-rows-only rule covers recorded seasons and OCR- rows; not unrecorded season rows)
+- 2026-12-04T01:49:02Z status=routed owner=2-3-new-game-run-number-and-reset by=lead note=decide:keep_the_ruled_^OcuRush.Season_layout;fix_by_ordering_Keep_before_the_cube_rebuild_so_a_stopped_activation_leaves_a_record_and_Run_resumes;2.3_adds_steps_to_the_same_sequence
+- 2026-12-04T04:11:37Z status=resolved-by:2-3-new-game-run-number-and-reset by=adjudication note=Keep_before_cube_rebuild;install-test_resume_through_Installer.Run_to_run_3
+
+### DW-52: Reset over documented REST may exceed AD-17's 1 s on a warm instance after a full five-day game (about 100 calls at about 10 ms each, inference)
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: planner estimate from measured 8-13 ms warm REST calls; the fixture game is 3 days
+- 2026-12-04T02:09:31Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures reset after the play-through; if over, an AD-1 change for SQL under (g) is a re-architecture for the owner
+- 2026-12-04T05:34:48Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=ClearIssues_one_DELETE_per_issue_about_19ms;bound_holds_to_about_40_issues
+- 2026-12-04T18:50:17Z occurrence=2-6-a-choice-is-accepted-at-once note=measured:a_new_game_within_5s_of_a_choice_waits_4.0-4.9s_on_the_product's_issue_lock(completeissueworkflow_answers_after_5s);2.7_measures_reset_after_the_last_completion
+- 2026-12-04T23:30:01Z occurrence=2-6b-the-choice-is-carried-out note=unmeasured:reset_right_after_a_keep_choice;the_product's_completion_for_a_keep_option_sometimes_takes_10_s_not_5_s
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=reset_0.085-0.52s_after_completions_settle;play-through_waits_for_quiet_before_reset_and_fails_past_2x
+
+### DW-53: Reset, Snapshot.Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows; a game writing 1000 rows to one table makes every reset fail and leaves the game resetting
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: ListRecords refuses a full page; called with 1000; full-game row counts not measured (unverified)
+- 2026-12-04T03:17:22Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures a full play-through's row counts; page through if near the cap
+- 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=largest_registry_table_154_rows_after_full_game;report_records_counts_every_run
+
+### DW-54: Activating a season whose dataset differs from the snapshot's while OCR- game rows exist ends in a refuse-refuse circle (Take refuses on game rows; Reset refuses on the other dataset)
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: EnsureSnapshot calls Reset(1) only for equal datasets; path needs ReloadSeason (5.1) (unverified)
+- 2026-12-04T03:17:22Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=harvest note=ReloadSeason must reset before taking the new snapshot
+
+### DW-55: Cubes.SynchProductCubes trusts the product sync task's status without reading new synch rows, so a cube that silently lost its lock stays stale after Reset
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: BuildProductCubes checks the cube event log for the same reason; sync task behavior not measured (unverified)
+- 2026-12-04T03:17:22Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=harvest note=2.4's KPI issues read the synced cubes; check synch rows as BuildProductCubes does
+- 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
+- 2026-12-04T04:38:27Z owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T06:20:34Z status=resolved-by:2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=adjudication note=SynchProductCubes_checks_synch_rows;unfinished_rows_retried;Test.CubeBuild
+
+### DW-56: Snapshot.Take with no snapshot records whatever the product holds, so a game's changed quantities could become the baseline; Take refuses only OCR- rows
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: reachable only by killing the snapshot mid-game and re-running the installer (unverified)
+- 2026-12-04T03:17:22Z status=wontfix-theoretical owner=2-3-new-game-run-number-and-reset by=harvest note=real if anything deletes ^OcuRush.Snapshot while a game is played; then compare the take with the kit fingerprint
+
+### DW-57: ActivateSeason's rebuild clause on an unset ProductCubesBuilt flag and Keep-before-count are pinned only through Installer.Run
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: no test calls ActivateSeason directly with a recorded season, no load and the flag at 0
+- 2026-12-04T03:17:22Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=harvest note=reopen_if=a direct ActivateSeason caller is added (ReloadSeason, 5.1)
+
+### DW-58: POST /game must stay open while Engine.Reset.InProgress(): a reset or new game that stops (error or process death) leaves the game resetting, and the next NewGame is its only recovery, so a 409 on POST /game would strand the seat
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: epics.md 2.4 says mutating routes answer 409 while InProgress(); Reset/NewGame mark resetting before the REST phase and only Finish clears it (Engine.Reset Mark/Finish)
+- 2026-12-04T03:51:14Z status=routed owner=2-4-an-advance-raises-the-day-s-issue by=cr note=2.4: exempt POST /game from the reset-in-progress 409 (it runs the recovering NewGame); answer 409 on every other mutating route
+- 2026-12-04T04:38:28Z owner=2-4d-the-game-s-routes by=spec_gate note=Story_2.4_split_(U-19)
+- 2026-12-04T13:35:17Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
+
+### DW-59: The world lock's name and 10 s timeout are literals in Engine.Reset Mark and Finish, with no shared accessor for the other lock takers AD's Concurrency row lists (advance, effects, seat)
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Engine.Reset Mark and Finish each write Lock +^OcuRush.Lock("world"):..#LOCKSECONDS; Reset.#CALLLOG repeats Gateway.#CALLLOG
+- 2026-12-04T03:51:14Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a second class takes ^OcuRush.Lock("world") with its own literal or timeout
+- 2026-12-04T09:08:32Z note=reopen_condition_met_by_2.4c_(second_lock_holder);settled_by_Engine.WorldLock;adjudicate_at_2.4c
+- 2026-12-04T10:53:00Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=adjudication note=Engine.WorldLock_single_accessor;Test.WorldLock;Test.Reset_lock_scan
+
+### DW-60: ResetRegistry.CheckDeclarations ignores a malformed Writes/Inserts line (no colon, HTML-wrapped) when the same method also holds a valid one, so that second write goes unchecked
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: CheckMethod counts a method as declared on any one matching line; non-matching lines are skipped silently
+- 2026-12-04T03:51:14Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=an (e) method's doc comment holds a Writes or Inserts line that does not match the grammar
+
+### DW-61: ci/unit-test.sh fails only when fewer Test methods ran than are declared, so a Test method declared in a base class (run once per subclass) can make up for a class that never started
+- source: spec-2-3-new-game-run-number-and-reset.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: Review mutation: Method TestNeverRuns() in the abstract ScratchCase gave 'unit: 186 passed, 0 failed, 173 declared' and PASS; the check is passed+failed -lt declared
+- 2026-12-04T04:07:45Z status=wontfix-accepted owner=2-3-new-game-run-number-and-reset by=cr note=reopen_if=a base test class declares a Test method, or a unit run prints more passed than declared
+
+### DW-62: No test makes Reset.ClearIssues fail, so nothing pins that an error there stops the reset with the game still resetting
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Test.Reset pins the stop only for RestoreTables; ignoring ClearIssues' status would mark the game ready with issues left
+- 2026-12-04T05:34:48Z status=open owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=harvest note=needs a gateway double or a refused call as the failure seam
+- 2026-12-04T06:18:11Z status=resolved-by:2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=Test.Reset:TestAResetThatCannotClearTheIssuesStaysResetting (Test.ResetDouble) pins it; QA mutation red; rerun green
+
+### DW-63: Nothing makes a call inside the real Reset.ClearIssues fail, so its own error checks after DeleteGameAnalyses, ListRecords and DeleteRecord are unpinned (only Execute's check is, through Test.ResetDouble)
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: VG review: removing an If $$$ISERR(tSC) Return tSC inside ClearIssues leaves every test green; a seam needs a class parameter for the Issues and Dataset classes
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a reset returns OK while a game issue or an analysis remains (fingerprint after reset not the starting one)
+
+### DW-64: Issues.EnsureKpiDefinition's check of a 200 answer holding Status Error has no test, so a refused KPI update could report updated unnoticed
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Blind review: deleting the Status=Error check leaves every test green; the measured trigger is a PUT body the product refuses with HTTP 200
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=an activation succeeds while GET kpi/definitions/<name> differs from OcuRush.Install.KpiDefinitions
+
+### DW-65: The game uid prefix OCR- is defined twice, Issues.GAMEPREFIX and Snapshot.GAMEPREFIX, pinned equal only by Test.Issues:TestTheIssuePrefixIsTheSnapshotPrefix
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Blind review: ClearIssues filters issues with Snapshot's and DeleteGameAnalyses analyses with Issues'; one definition needs a changed DeleteGameAnalyses signature and member map
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a third class defines the OCR- prefix, or TestTheIssuePrefixIsTheSnapshotPrefix goes red
+
+### DW-66: Test.Issues:TestTheSecondKindNeedsItsOwnDefinition writes a scratch copy of the active season with code like Test.SeasonActivation.WriteContent instead of a shared helper
+- source: spec-2-4-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Review Rule 2 check: about 8 of its 20 lines repeat WriteContent's export-and-write steps; its scene set differs (one scene kept, one added)
+- 2026-12-04T06:18:24Z status=wontfix-accepted owner=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it by=cr note=reopen_if=a third test class writes a scratch copy of the active season
+
+### DW-67: Engine.World.Apply writes while a reset is in progress: Engine.Reset restores the tables outside the world lock, so an Apply in that window inserts lots the reset missed
+- source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Engine.Reset marks the game resetting under the lock, then lists and restores the registry tables outside it (class doc steps 2-3). Apply checks only the lock owner and the run. AD-5 (1): mutating calls answer 409 reset-in-progress. Reachable once 2.4c's advance calls Apply.
+- 2026-12-04T08:14:39Z status=routed owner=2-4c-an-advance-raises-the-day-s-issue by=cr note=2.4c's advance refuses under the world lock while Engine.Reset.InProgress(), before World.Apply; pin it with a test
+- 2026-12-04T10:52:59Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=adjudication note=Commit_refuses_reset-in-progress_under_the_lock;Test.Advance
+
+### DW-68: AD-5 'refused, logged' has no log to write to: OcuRush.Engine.Log (Conventions Output, AD-18) is built by no Epic 2 story, so Engine.World.Apply's stale-run refusal is only returned
+- source: spec-2-4b-the-day-s-world-step.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: AD-5 Rule: under the engine lock, work whose run is not the current run is refused, logged and changes nothing. Apply, the first such refusal, returns an error naming both runs and writes nothing; no OcuRush.Engine.Log class exists and no story before Epic 8 creates one.
+- 2026-12-04T08:14:42Z status=escalated owner=burndown by=cr note=decide which story builds Engine.Log (a stored-data format) before refusals ship, or where 'logged' goes until then
+- 2026-12-04T16:05:17Z occurrence=2-5-the-scene-appears by=cr note=SceneProcess.OnRequest ends a stale, gone or resetting request with a bare OK and no trace (AD-5 refused, logged)
+- 2026-12-04T22:32:57Z occurrence=2-6b-the-choice-is-carried-out note=Choice.Apply_refusals_are_silent_like_the_scene_process_and_OcuRush_Choice_exits
+- 2026-12-05T00:46:08Z occurrence=2-6c-the-product-confirms-the-choice note=OcuRush_Choice_confirmation_stops_silently_on_reset_or_other_run
+- 2026-12-05T05:14:17Z occurrence=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again note=an_intermittent_advance_500_(DW-97)_could_not_be_diagnosed_without_an_engine_log
+- 2026-12-05T08:23:50Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=unattended note=decision_sheet_veto_U-37;build_Engine.Log_in_Story_3.0(X.0)_re-own_there_at_Epic_3_start
+
+### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 2.4c implement; phase 2 runs outside the world lock by design (no REST under the lock)
+- 2026-12-04T10:08:46Z status=routed owner=2-4d-the-game-s-routes by=harvest note=the routes serialize advance, new game and reset (one at a time, single seat)
+- 2026-12-04T10:51:39Z occurrence=2-4c-an-advance-raises-the-day-s-issue by=cr note=a reset during phase 2 makes MarkOpen a no-op yet Advance returns OK; MarkFailed checks no run
+- 2026-12-04T13:35:17Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
+
+### DW-70: No test pins 'exactly one issue per scene' in Advance.Raise's issue lookup
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.4c implement
+- 2026-12-04T10:08:46Z status=open owner=2-4c-an-advance-raises-the-day-s-issue by=harvest note=close at QA or review
+- 2026-12-04T10:51:39Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=cr note=TestTwoIssuesForOneSceneAreAnError and TestNoIssueForOneSceneIsAnError (QA) pin it; mutations red
+
+### DW-71: No test pins MarkOpen's moved-on guard (a day already advanced past is not reopened)
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.4c implement
+- 2026-12-04T10:08:46Z status=open owner=2-4c-an-advance-raises-the-day-s-issue by=harvest note=close at QA or review
+- 2026-12-04T10:51:39Z status=resolved-by:2-4c-an-advance-raises-the-day-s-issue by=cr note=TestOpeningTheDayDoesNothingWhenTheGameMovedOn (QA) pins the run, day and status guard; mutations red
+
+### DW-72: A scene whose issue has left 'open' stays raised and blocks the next advance until 2.6 adds the applied state
+- source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: noted by 2.4c implement
+- 2026-12-04T10:08:46Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=harvest note=2.6's applied state must release the day
+- 2026-12-04T18:50:17Z owner=2-6b-the-choice-is-carried-out by=spec_gate note=Story_2.6_split_(decide)
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=day_gate_passes_applied_or_failed_scenes;next_advance_198-385ms_after_applied
+
+### DW-73: Reset deletes the game's issues before their analyses; an issue deleted while its analysis is still 'created' leaves an orphan that the product's Queue Issue Analysis retries every 30 s and that blocks every later analysis on the instance (product tracker issue 13)
+- source: contest-50/sco-bugs/repro/bug-5-kpiissues-invalid-oref/bug6-queue.log (Contest Planner, measured) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: measured by the Contest Planner: orphan stays created, Run Issue Analysis fails Object to Load not found; deleting the orphan unblocks; reset 100 ms after an advance is the risky case
+- 2026-12-04T10:08:46Z status=routed owner=2-5-the-scene-appears by=lead note=first in-game analysis starts in 2.5
+- 2026-12-04T10:51:39Z occurrence=2-4c-an-advance-raises-the-day-s-issue by=cr note=AdvanceDouble tests reset under 1 s after a real analysis start; two full runs on ocr-2-4c-cr left 0
+- 2026-12-04T10:51:39Z by=cr note=Reset.ClearIssues already deletes analyses (DeleteGameAnalyses) before issues; play starts none before 2.5
+- 2026-12-04T10:53:00Z note=correction:Reset.ClearIssues_already_deletes_analyses_before_issues_(2.4_review);2.5_still_owns_the_test:reset_right_after_an_advance_with_an_analysis_created_then_a_later_analysis_completes
+- 2026-12-04T16:08:05Z status=resolved-by:2-5-the-scene-appears by=adjudication note=reset_after_advance_with_analysis_created_leaves_none;later_analysis_completes;Test.Scene
+
+### DW-74: flake: full unit suite on a fresh stack failed once in Advance, Issues, Reset and World (TestNoIssueForOneSceneIsAnError, TestOpeningTheDayDoesNothingWhenTheGameMovedOn, TestPhaseOneRefusesAPlanOfAnotherRun, TestPhaseOneRunsUnderTheLockAndCallsNoProductApi, TestRerunningPhaseTwoChangesNothing, TestTheAdvanceRefusesWhenThereIsNoGame, ...), then passed on two unchanged reruns
+- source: lead fresh check after 2.4c review (ci/unit-test.sh, key 2-4c-fwd) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: 1 of 3 fresh full runs red; failures cascaded across four classes in one run, suggesting one test left shared state (a game left resetting or raising, an orphan analysis, or a held lock) that later classes inherit; per-class runs pass; failure text not captured
+- 2026-12-04T11:06:32Z status=routed owner=2-4d-the-game-s-routes by=lead note=priority: make Advance/Reset tests start from a reset and assert a clean start (as Test.Reset does); capture failure text; rerun the full suite 3 times
+- 2026-12-04T13:35:17Z status=resolved-by:2-4d-the-game-s-routes by=adjudication note=routes_via_Engine.Turn_per-call_OcuRushEngine;allowlist;POST_game_during_reset;turn_lock_serializes;clean-start_tests_full_suite_passes_on_fresh_stacks
+
+### DW-75: EnsureEngineAccess's privilege-only repair is reported as a change by no test: DriftEngineAccess drifts the role, the application and a privilege together
+- source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Test.WebApps:TestEnsureEngineAccessRepairsDrift asserts changed=1, but EnsureRoutineApplication already sets it for the role and application drift; deleting the privilege comparison in Security.EnsureEngineAccess keeps every test green (verification-gap layer, 2.4d review).
+- 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a second install after only an engine SQL privilege was revoked prints 'Web: unchanged'
+
+### DW-76: ci/unit-test.sh's failure-text queries (print_failures) run against IRIS in no automated test; only a stub check and the recorded probes cover them
+- source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: tests/ci/unit-test.test.sh's stub docker answers canned FAIL lines whatever SQL it is sent; the queries were shown against IRIS only by the implement pass's dw74 and DIVIDE probes. A red run with an empty listing now says so on stderr.
+- 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a red ci/unit-test.sh run prints 'the second session gave no failure text'
+
+### DW-77: tests/ci/unit-test.test.sh never runs ci/unit-test.sh's default path (its own stack.sh up and down); every check but one names OCR_UNIT_STACK
+- source: spec-2-4d-the-game-s-routes.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: unit() always sets OCR_UNIT_STACK; the 2.4d review's check clears it only for a refusal before the start. The up and down path is run by every real gate.sh unit run, which would fail or leave a project behind.
+- 2026-12-04T13:32:35Z status=wontfix-accepted owner=2-4d-the-game-s-routes by=cr note=reopen_if=a gate.sh unit run leaves an ocr-<key>-unit project behind or fails before starting one
+
+### DW-78: Advance.Raise reads one issue with Dataset.GetRecord, which answers 500 as the service user while a custom analysis runs, so a phase-2 rerun after the analysis started fails
+- source: spec-2-5-the-scene-appears.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: measured in 2.5 implement: GET issues/<uid> 500 during a custom analysis; Settle and the scene process already read through the issues list
+- 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=patch Raise to read through the issues list, as Settle does
+- 2026-12-04T16:05:17Z status=resolved-by:2-5-the-scene-appears by=cr note=Raise keeps the single read; on HTTP 500 it sends the start and takes the product's 400 still-running refusal as started; pinned (Advance)
+
+### DW-79: No test holds a message in an OcuRush production queue, so reset's queue purge and the two ClearWork passes have no pin of their own
+- source: spec-2-5-the-scene-appears.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.5 implement
+- 2026-12-04T15:12:54Z status=open owner=2-5-the-scene-appears by=harvest note=QA closes with a held-queue test
+- 2026-12-04T16:05:17Z status=resolved-by:2-5-the-scene-appears by=cr note=QA tests hold a request in the OcuRush Scene queue and pin both ClearWork passes and the engine-role purge (Scene, Routes; mutations shown)
+
+### DW-80: Every issue-raising KPI description written by EnsureKpiDefinition must be 128 characters or fewer: a longer one is accepted but kpiissues then raises no issue and reports no error (product tracker issue 15; SC.Data.Issue.description MAXLEN 128)
+- source: Contest Planner relay of tracker issue 15 (2026-12-04) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: today's only KPI (OcuRushExpiry) has a 54-character description; no test enforces the bound
+- 2026-12-04T16:18:37Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=lead note=add a test over every KpiDefinitions entry when 3.1 adds the task-1 KPI
+
+### DW-81: flake: on a fresh stack's first Test.State run, TestASceneNotYetComposedShowsItsStatusAndNoView got a non-200 advance; three later runs green; the implement stage also saw one stray issue after a reset (possibly the product's once-a-minute task racing a reset)
+- source: spec-2-5b-the-state-shows-the-scene.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: unverified; failure text not captured
+- 2026-12-04T17:17:46Z status=open owner=2-5b-the-state-shows-the-scene by=harvest note=QA: run Test.State several times on fresh stacks, capture the failure text, find the cause; tie to the product's minute tasks if confirmed
+- 2026-12-04T18:06:01Z status=wontfix-theoretical owner=2-5b-the-state-shows-the-scene by=cr note=unreproduced: 5 fresh first runs, 15 reruns, 50 cycles; real if AdvanceDay fails again (its report now names the cause)
+- 2026-12-05T00:46:08Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=reproduced_2.6c_plan:stray_OcuRushExpiry_issue_empty_impactedObjectId_during_POST_game;Unclean_failed_~1min
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=mechanism_measured;reset_deletes_no-impacted-object_issues_of_own_KPIs_only;Issues_tests_pin_both_sides;reported_to_Planner_not_filed
+
+### DW-82: The fixture's expiry scene text shows the raw lot uid (a UUID such as 6742eed0-...) to the player in its situation sentence
+- source: lead smoke of 2.5b over HTTP | severity: low | fix-risk: low | footprint: in-epic
+- evidence: fixture-3day scene text fills a lot slot with the product's lot uid
+- 2026-12-04T18:15:32Z status=wontfix-accepted owner=2-5b-the-state-shows-the-scene by=lead note=reopen_if=Rush Week (Epic 6) scene text or the page (Epic 4) shows a raw lot uid to the player
+
+### DW-83: Test of a reset 100 ms after a choice can run before the poll claims the decision, so it may not overlap a completion; the implement pass saw it fail once with no captured cause, then pass about 30 times
+- source: spec-2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.6 implement; assertion messages now carry the answer body and Unclean text
+- 2026-12-04T20:22:06Z status=open owner=2-6-a-choice-is-accepted-at-once by=harvest note=QA: make the test wait for the claim (Sent=1) before resetting, run it several times on fresh stacks
+- 2026-12-04T21:54:53Z status=resolved-by:2-6-a-choice-is-accepted-at-once by=adjudication note=test_waits_for_claim_and_completion_start;3_fresh_first_runs_pass;new_game_~4.9s_overlaps_completion
+
+### DW-84: No test drives SceneProcess.OnResponse over a refused or erroring Engine.Choice.Apply (the scene must stay ready, no report sent, no partial write)
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 2.6b implement
+- 2026-12-04T23:30:01Z status=open owner=2-6b-the-choice-is-carried-out by=harvest note=QA closes with a double that makes Apply refuse and error
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=Test.SceneResponse_refusal,error,part-way;4_mutations_red
+
+### DW-85: OcuRush Scene's pool (max(3, maxScenesPerDay + 1), 4 on the fixture) may be too small now that OnResponse holds a job 5-10 s in ReportAction: quick choices on consecutive days could delay a decision's applied past AD-17's 0.5 s (inference)
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: unverified: each applied choice blocks its pool job in WorkflowActionStatus 5-10 s (measured 2.6b); the fixture has one scene a day, so no test fills the pool; settle by choosing every scene of the busiest day, advancing at once and choosing again, timing each applied
+- 2026-12-05T00:09:36Z status=routed owner=2-7-the-play-through-and-the-content-gate by=cr note=maybe-false; 2.7's AD-17 timing test (each decision applied within 2 s) measures it; fix would be the pool size in Install.ProductionItems
+- 2026-12-05T08:19:37Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=adjudication note=fixture_has_one_scene_a_day_so_the_pool_never_fills;play-through_fails_any_choice_past_1s;Rush_Week_content_measures_it
+
+### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: replacing the ReportAction assignment in OnResponse with a call that drops its status leaves every test green; failing WorkflowActionStatus needs an issue in workflow action error, a fixture 2.6c builds
+- 2026-12-05T00:09:36Z status=wontfix-accepted owner=2-6b-the-choice-is-carried-out by=cr note=reopen_if=2.6c stages an issue in workflow action error, or any code reads SceneRequestCount(8) after a failed report
+- 2026-12-05T02:05:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=lead note=reopen_if_met:2.6c_QA_stages_workflow_action_error(ChoiceConfirmed.StageActionError);2.6d_reworks_OnResponse
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=pinned_in_2.6d_tests
+
+### DW-87: docs/api.md text beyond U-30's ruled wording: the not-ready row still says 'the scene is not ready' (an applied scene with a decision answers 202 same or 409 choice-made), and the implement review reworded two sentences (POST /game 'sometimes 10'; repeat choice 'as it then stands')
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: AC 7 manual check (every error matches the code) fails on docs/api.md l.40; the two reworded sentences are measured-true (keep choice then new game: 6 of 6 answered 200, one after 10.28 s) but were not in the ruled texts
+- 2026-12-05T00:09:36Z status=decision-pending owner=burndown by=cr note=veto_window public text; recommend l.40 'the scene is neither ready nor applied' and keep both reworded sentences
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=lead_ruled_veto_U-31;not-ready_row_reworded;two_sentences_kept
+
+### DW-88: An issue in 'workflow action error' is not repaired by the advance: AD-3's repair is a re-report, which blocks 25 s and fails on that status; only a new analysis or PATCH status=closed closes it
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: measured 2.6/2.6c: re-report on workflow action error blocks 25 s and fails; runissueanalysis 201 and PATCH {status:closed} 200 close it; no OcuRush code reports an error status
+- 2026-12-05T00:46:08Z status=wontfix-theoretical owner=2-6c-the-product-confirms-the-choice by=lead note=reopen_if a run shows the product putting an issue in workflow action error on its own
+
+### DW-89: The scene process's closed note in OnResponse is pinned by no test: only a report that closes the issue after the confirmation gave up would show it
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: removing the note leaves every test green (Confirm writes the same row); a report later than 20 s needs a held completion on a real instance
+- 2026-12-05T01:53:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=harvest note=2.6d builds the re-choice path through OcuRush Choice and the scene process again; pin the note there with a staged late report
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=pinned_in_2.6d_tests
+
+### DW-90: docs/api.md said actionError follows only the 20 s wait; the confirmation also sets it at once on workflow action error
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: ProductStatusOf maps workflow action error to actionError
+- 2026-12-05T01:53:16Z status=resolved-by:2-6c-the-product-confirms-the-choice owner=2-6c-the-product-confirms-the-choice by=lead note=lead reworded under ruling U-33
+
+### DW-91: docs/api.md overclaims the repair: the advance row promises a new request for every carried-out actionError, and repaired is said to mean the product closed the issue
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: l.11 says each carried-out actionError is asked again, but RepairOf reports only at a cached workflow action triggered: nothing for workflow action error, which l.82 (U-33) names as an actionError cause. The mark branch asks nothing, and l.82's actionError also follows a failed completion.
+- 2026-12-05T02:42:26Z status=decision-pending owner=burndown by=cr note=veto=public text beyond rulings U-32/U-33; proposed wording in the 2.6c spec's Review Findings
+- 2026-12-05T02:45:03Z status=resolved-by:2-6c-the-product-confirms-the-choice by=adjudication note=lead_ruled_U-34;docs_l11_l82_reworded_to_match_code
+
+### DW-92: A workflow action triggered cache row on an issue the product already closed makes every later advance re-report it, block 25 s and fail
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Repair reports at a cached workflow action triggered and leaves actionError when the report fails. Confirm's Note can overwrite the scene process's closed note when the list lags an OK report. QA's failed-report test measured 25.2 s per advance, with the turn held.
+- 2026-12-05T02:42:26Z status=wontfix-theoretical owner=2-6c-the-product-confirms-the-choice by=cr note=real if a list lags an OK report by 20 s or a play-through advance takes over 20 s; guard: Note never overwrites closed
+
+### DW-93: Confirm's not-final round for a failed or empty issue list read is pinned by no test
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Dropping the size guard in Confirm makes an empty read throw INVALID OREF and leaves the decision awaiting for good, with every test green; staging it needs a failed or empty list read.
+- 2026-12-05T02:42:26Z status=wontfix-accepted owner=2-6c-the-product-confirms-the-choice by=cr note=reopen_if=a story stages a failed or empty issue list read for OcuRush Choice (2.6d re-choice); pin it there
+
+### DW-94: The actionError waits of ChoiceConfirmed (AC 2) and ChoiceRepaired.StageActionError leave about 2 s over a 5 s completion; a 10 s completion runs out
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: actionError comes 20 s after the completion returns. AC 2's 28 s and the 110-round wait assume the measured 5.0 s completion (13 of 13); docs/api.md says it sometimes takes 10 s.
+- 2026-12-05T02:42:26Z status=wontfix-accepted owner=2-6c-the-product-confirms-the-choice by=cr note=reopen_if=an actionError wait fails in ChoiceConfirmed or ChoiceRepaired with a completion of 8 s or more logged
+
+### DW-95: On a re-choice's new analysis the scene process lists the unconfirmed issue (its AD-2 lookup) while AD-3 says no other code reads that issue until productStatus is final
+- source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: SceneProcess.OnRequest lists the issue by uid (a day call: no eventUid) each time Reanalyze's runissueanalysis runs it, while the re-chosen decision is pending/awaiting. A list read never waits on the product (spine Product defects, 2.6); the spec's Design Notes plan the re-run (AD-2 line).
+- 2026-12-05T04:42:30Z status=decision-pending owner=burndown by=cr note=recommend by-design plus an AD-3 clause for the scene process's own list lookup on an analysis OcuRush Choice starts again
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=lead_ruled_by-design_U-35;AD-3_exception_clause_added
+
+### DW-96: Test.Boundary does not see SQL on Ens or SC tables passed as a string to a test helper (GameCase.Count, ChoiceApplied.Text), so a test can read them outside a lettered gateway method unseen
+- source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: QA's ChoiceAgain.ChoiceRequests read Ens.MessageHeader through GameCase.Count and Test.Boundary stayed green; Boundary scans only SQL written inside &sql(, %ExecDirect(, Prepare( and $SYSTEM.SQL.Execute( (its own fixture flags the same query written directly).
+- 2026-12-05T04:42:33Z status=routed owner=burndown by=cr note=the 2.6d instance was patched in review (the test now reads only the store); the scanner gap remains
+- 2026-12-05T08:23:49Z owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=burndown note=overflow:Epic_3_X.0_takes_it_at_epic_start;Boundary_scanner_gap_SQL_strings_passed_to_test_helpers
+
+### DW-97: POST /day/advance answered 500 server-error once: the first advance after the first POST /game on a fresh dev stack (2.6d smoke); not reproduced in 4 more fresh stacks and 7 warm game+advance rounds
+- source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: lead smoke 2026-12-05 ~05:15Z on ocr-2-6d-smoke-dev: game 200, advance 500 server-error, stack removed before inspection; no engine log (DW-68) to name the cause; candidates (inference): the stray product issue of DW-81, or the production not yet fully started
+- 2026-12-05T05:14:17Z status=routed owner=2-7-the-play-through-and-the-content-gate by=lead note=2.7's play-through runs many fresh-stack advances: capture ^ERRORS and the production log on any 500
+- 2026-12-05T05:47:19Z status=wontfix-theoretical by=lead note=reopen_if_the_content_gate_capture_shows_a_first-advance_non-200;16_fresh_stacks_green_in_2.7_plan;capture_built_in_2.7
+
+### DW-98: The fault paths inside PlayThrough.Game (a Turn error, a failed scene or decision, an actionError confirmation, the quiet timeout) have no negative test
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: removing the handling of a failed or actionError decision leaves every test green; needs a double of PlayScene or Confirmations
+- 2026-12-05T07:08:12Z status=open owner=2-7-the-play-through-and-the-content-gate by=harvest note=QA closes with a double returning each fault: Game errors and Run ends fail
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=Test.PlayThroughFault_8_faults_plus_fail-fast_pin
+
+### DW-99: ci/content-gate.sh's DW-97 capture reads Ens_Util.Log by SQL in an iris session, outside OcuRush.Product.*; AD-1's Rule does not say whether ci/ diagnostics are bound
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: content-gate.sh capture(): SELECT TOP 40 ... FROM Ens_Util.Log, as the spec's AC 8 requires; read-only, printed to the CI log; no other ci/ script reads an Ens table. A fix needs a new AD-1 letter or dropping AC 8's event-log capture.
+- 2026-12-05T08:17:26Z status=escalated owner=burndown by=cr note=owner call: confirm AD-1 binds OcuRush classes only (ci/ diagnostics exempt) or drop the event-log capture; measured: no secret in the capture
+- 2026-12-05T08:23:50Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=unattended note=decision_sheet_veto_U-36;AD-1_clause_ci_diagnostics
+
+### DW-100: When OCR_CONTENT_GATE_TIMEOUT expires, killing the docker client leaves PlayThrough.Run playing inside IRIS; a rerun on the same stack overlaps it
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: run_bounded kills the host process tree only; the iris session in the container finishes Run before it reads EOF. Stacks are throwaway and a rerun fails loudly (busy or fingerprint faults).
+- 2026-12-05T08:17:30Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=a content-gate rerun after a timeout fails with busy or fingerprint faults on the same stack
+
+### DW-101: ci/gate.sh content checks the working-tree playthrough.json, not the committed one, so a commit that leaves out a fresh report passes the local gate
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: suite_content reads content/<season>/playthrough.json from disk; content-gate.sh writes the same file. Requiring the committed blob would break running the gate before a commit; a clean clone's gate fails on the stale report.
+- 2026-12-05T08:17:34Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=a pushed commit's ci/gate.sh content fails on a clean clone while it passed in the working tree
+
+### DW-102: The content gate's capture prints at most 20 entries of the day's ^ERRORS (newest first)
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: capture(): For ... Quit:(n="")!(c>=20); the spec says the day's ^ERRORS. The cap keeps a CI log readable; the newest errors are the ones a failed first call made.
+- 2026-12-05T08:17:37Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=a DW-97 capture lists 20 ^ERRORS entries and the failing call's error is not among them
+
+### DW-103: PlayThrough.Run hashes the season folder on disk but plays the activated copy; content changed in a running instance without reactivation would get a report for content it never played
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Run: Loader.Hash(contentDir) after the games, which play Season.Active.Copy. Today the stack is built from the hashed files and activated from them, so the two cannot differ; AD-6's ReloadSeason (Story 5.1) changes content in a running instance.
+- 2026-12-05T08:17:39Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=Story 5.1's reload lets a season folder change in a running instance without ActivateSeason before PlayThrough.Run

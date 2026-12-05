@@ -1,0 +1,432 @@
+/// A player's choice of an option of a scene (AD-3), in two parts. <method>Accept</method> runs under the turn that
+/// <class>OcuRush.Engine.Turn</class> holds: it checks the choice, reads the scene's issue once (not for a new choice of a scene whose decision
+/// reads <b>failed</b>) and records the decision, and sends nothing.
+/// The decision reaches the product through <b>OcuRush Entry</b>'s poll of <class>OcuRush.Store.Decision</class>
+/// (<class>OcuRush.Production.DecisionAdapter</class>), so the answer does not wait for the product. A decision still <b>pending</b>
+/// <parameter>EXPIRESECONDS</parameter> after it was recorded reads as <b>failed</b> (<method>DecisionStatus</method>): it stands for nothing,
+/// any option of its scene may be chosen, and the new decision replaces it in place. When the product completes the task,
+/// the scene process calls <method>Apply</method>, which reads the option's facts from the product with no lock, works out the option's
+/// effects (<method>Effects</method>, over the verbs of <class>OcuRush.Engine.EffectVerb</class>) and, under the world lock and in one
+/// transaction (<method>Carry</method>), writes the lot, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
+/// decision, writes only the decision <b>failed</b>. The class makes no
+/// <b>Ens</b> call and takes the world lock only for the one transaction of <method>Record</method> and the one of <method>Carry</method>,
+/// in which no product call is made.
+Class OcuRush.Engine.Choice Extends %RegisteredObject
+{
+
+/// The class whose <b>Now</b> is the elapsed-time counter (AD-19): the one reading of time that a decision keeps.
+Parameter COUNTER = "OcuRush.Engine.Advance";
+
+/// The seconds after which a decision still <b>pending</b> reads as <b>failed</b> (AD-3).
+Parameter EXPIRESECONDS = 15;
+
+/// The class whose methods write the lot and the ledger lines of a carried-out choice; a test double may name another.
+Parameter GATEWAY = "OcuRush.Product.World";
+
+/// The words of the refusal <b>not-found</b>: the scene is not one of today's.
+Parameter NOTFOUNDTEXT = "There is no such scene today.";
+
+/// The words of the refusal <b>not-ready</b>: the game or the scene is not open for a choice.
+Parameter NOTREADYTEXT = "This scene is not open for a choice.";
+
+/// The words of the refusal <b>no-such-option</b>: the scene has no option of that id.
+Parameter NOOPTIONTEXT = "This scene has no such option.";
+
+/// The words of the refusal <b>choice-made</b>: the scene already has a decision for another option.
+Parameter CHOICEMADETEXT = "Another option was already chosen for this scene.";
+
+/// Accepts the choice of the option <var>optionId</var> of the scene <var>sceneId</var>. <var>result</var> is <b>{refusal, message,
+/// decision}</b>: <b>refusal</b> is "" or a code of <method>Verdict</method> with its plain words in <b>message</b>, and <b>decision</b>
+/// is the decision as the state shows it (<method>OcuRush.Engine.State.DecisionView</method>) once the choice is recorded or was
+/// recorded before, else "". In order: phase 2 of a day still <b>raising</b> (<method>OcuRush.Engine.Advance.Raise</method>) and
+/// <method>OcuRush.Engine.Advance.Settle</method>, an error in either returned; the check with no lock (<method>Look</method>, then
+/// <method>Verdict</method>), where <b>same</b> answers with the stored decision and records nothing; one read of the scene's issue
+/// through the gateway, outside the lock, after which a scene whose issue the product no longer holds is <b>not-ready</b> (no read is made
+/// when the look found a decision, which is then a <b>failed</b> one: the product's issue is not read while its decision is unconfirmed);
+/// and <method>Record</method>, whose own check under the world lock is the authoritative one. A refusal is returned with the status OK.
+ClassMethod Accept(sceneId As %String, optionId As %String, Output result As %DynamicObject) As %Status
+{
+    Set result = {"refusal": "", "message": "", "decision": ""}
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Engine.Advance).Raise())
+        $$$ThrowOnError(##class(OcuRush.Engine.Advance).Settle())
+        Set tLook = ..Look(sceneId, optionId)
+        If ..Answer(tLook, result) Return $$$OK
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Set tIssue = ""
+        If '$IsObject(tLook.stored) {
+            $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, {"run": (tRun), "day": (tLook.day), "eventUid": (sceneId)}, {"uid": (tLook.issueId)}))
+            If tFound.%Size() = 0 {
+                Do ..Refuse(result, "not-ready")
+                Return $$$OK
+            }
+            Set tIssue = tFound.%Get(0)
+        }
+        $$$ThrowOnError(..Record(sceneId, optionId, tIssue, .result))
+    } Catch ex {
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The verdict on a choice, "" to record it, <b>same</b> when the scene's decision is for the same option, else the code of a refusal.
+/// <var>gameStatus</var> is the game row's status ("" when there is no row), <var>sceneStatus</var> the status of the scene of the
+/// current run and the game's day ("" when there is none), <var>decision</var> the option id of the scene's decision ("" when there is
+/// none), <var>optionId</var> the option chosen and <var>options</var> the ids of the scene's options as a <b>$List</b>. The first that
+/// holds, in order: <b>no-game</b>; <b>not-found</b>; <b>not-ready</b> (a game that is not <b>open</b> or a scene that is neither
+/// <b>ready</b> nor <b>applied</b>); <b>no-such-option</b>; <b>not-ready</b> again for an <b>applied</b> scene with no decision;
+/// <b>same</b>; <b>choice-made</b>. An <b>applied</b> scene answers like a <b>ready</b> one that has a decision. <var>decisionStatus</var>
+/// is the status the decision reads as (<method>DecisionStatus</method>, "" by default): a <b>failed</b> decision counts as no decision, so
+/// any option of the scene, the same one included, gets the verdict of a scene with none. Pure.
+ClassMethod Verdict(gameStatus As %String, sceneStatus As %String, decision As %String, optionId As %String, options As %List, decisionStatus As %String = "") As %String
+{
+    If gameStatus = "" Return "no-game"
+    If sceneStatus = "" Return "not-found"
+    If (gameStatus '= "open") || ((sceneStatus '= "ready") && (sceneStatus '= "applied")) Return "not-ready"
+    If '$ListFind(options, optionId) Return "no-such-option"
+    If (decision = "") || (decisionStatus = "failed") Return $Select(sceneStatus = "applied": "not-ready", 1: "")
+    Return $Select(decision = optionId: "same", 1: "choice-made")
+}
+
+/// The status a decision reads as: <b>failed</b> for a <var>status</var> of <b>pending</b> recorded at the elapsed-time counter
+/// <var>chosenAt</var> when <var>now</var> is <parameter>EXPIRESECONDS</parameter> or more after it, or before it (the counter was
+/// restarted); otherwise <var>status</var> unchanged. <var>now</var> is the counter's reading
+/// (<method>OcuRush.Engine.Advance.Now</method>, through <parameter>COUNTER</parameter>). Pure.
+ClassMethod DecisionStatus(status As %String, chosenAt As %Numeric, now As %Numeric) As %String
+{
+    If status '= "pending" Return status
+    Return $Select((now - chosenAt >= ..#EXPIRESECONDS) || (now < chosenAt): "failed", 1: status)
+}
+
+/// The plain words of the refusal <var>code</var>, "" for a code that is none.
+ClassMethod Words(code As %String) As %String
+{
+    Return $Case(code, "not-found": ..#NOTFOUNDTEXT, "not-ready": ..#NOTREADYTEXT, "no-such-option": ..#NOOPTIONTEXT, "choice-made": ..#CHOICEMADETEXT, "no-game": ##class(OcuRush.Engine.State).#NOGAMETEXT, : "")
+}
+
+/// Sets the refusal <var>code</var> and its words in <var>result</var>.
+ClassMethod Refuse(result As %DynamicObject, code As %String) [ Private ]
+{
+    Set result.refusal = code, result.message = ..Words(code)
+}
+
+/// Turns the look <var>look</var> (<method>Look</method>) into the answer in <var>result</var> when it is final: a refusal, or
+/// <b>same</b> with the stored decision. Returns 1 then, and 0 when the choice is to be recorded.
+ClassMethod Answer(look As %DynamicObject, result As %DynamicObject) As %Boolean [ Private ]
+{
+    If look.verdict = "" Return 0
+    If look.verdict = "same" {
+        Set result.decision = ##class(OcuRush.Engine.State).DecisionView(look.stored.%Get("status"), look.stored.%Get("productStatus"), look.stored.%Get("optionId"), look.stored.%Get("letter"), look.stored.%Get("outcome"))
+    } Else {
+        Do ..Refuse(result, look.verdict)
+    }
+    Return 1
+}
+
+/// What the store holds for a choice of <var>optionId</var> on the scene <var>sceneId</var>, read by SQL with no lock, as <b>{verdict,
+/// day, issueId, letter, stored}</b>: the <method>Verdict</method>; the game's day; the scene's issue uid; the letter of the option
+/// chosen ("" when the scene has no such option); and the scene's decision as <b>{optionId, letter, status, productStatus, outcome}</b>, or "";
+/// <b>status</b> is the status the decision reads as (<method>DecisionStatus</method>, read with the counter once) and <b>outcome</b> is the
+/// outcome text of the decision's option in the scene's stored view ("" when there is none).
+ClassMethod Look(sceneId As %String, optionId As %String) As %DynamicObject [ Private ]
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tGameStatus = "", tDay = "", tSceneStatus = "", tIssueId = "", tOptions = "", tLetter = "", tStored = "", tDecision = "", tDecisionStatus = ""
+    Kill tOutcomes
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 Day, Status FROM OcuRush_Store.Game ORDER BY ID")
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the game row failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If tRS.%Next() Set tDay = +tRS.%GetData(1), tGameStatus = tRS.%GetData(2)
+    If tGameStatus '= "" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Status, IssueId, ""View"" FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ? AND Day = ?", sceneId, tRun, tDay)
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        If tRS.%Next() {
+            Set tSceneStatus = tRS.%GetData(1), tIssueId = tRS.%GetData(2)
+            If tRS.%GetData(3) '= "" {
+                Set tIter = {}.%FromJSON(tRS.%GetData(3)).options.%GetIterator()
+                While tIter.%GetNext(, .tOption) {
+                    Set tOptions = tOptions _ $ListBuild(tOption.%Get("id"))
+                    Set tOutcomes(tOption.%Get("id")) = tOption.%Get("outcome")
+                    If tOption.%Get("id") = optionId Set tLetter = tOption.%Get("letter")
+                }
+            }
+        }
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT OptionId, Letter, Status, ProductStatus, ChosenAt FROM OcuRush_Store.Decision WHERE SceneId = ?", sceneId)
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the decision of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        If tRS.%Next() {
+            Set tDecisionStatus = ..DecisionStatus(tRS.%GetData(3), tRS.%GetData(5), $ClassMethod(..#COUNTER, "Now"))
+            Set tStored = {"optionId": (tRS.%GetData(1)), "letter": (tRS.%GetData(2)), "status": (tDecisionStatus), "productStatus": (tRS.%GetData(4)), "outcome": ($Get(tOutcomes(tRS.%GetData(1))))}
+            Set tDecision = tRS.%GetData(1)
+        }
+    }
+    Return {"verdict": (..Verdict(tGameStatus, tSceneStatus, tDecision, optionId, tOptions, tDecisionStatus)), "day": (tDay), "issueId": (tIssueId), "letter": (tLetter), "stored": (tStored)}
+}
+
+/// Records the choice under the world lock, in one transaction: it looks again (<method>Look</method>), and that verdict is the
+/// authoritative one. On "" it writes the <class>OcuRush.Store.IssueCache</class> row of the issue (<var>issue</var>, the record the
+/// product's list gave: its status and raising KPI, and the run; with "" for <var>issue</var>, a re-choice, the row is left as it is),
+/// then the <class>OcuRush.Store.Decision</class> as the transaction's last write (<b>pending</b>, <b>awaiting</b>, not sent, with the run,
+/// the day, the option's id and letter, the issue uid and the elapsed-time counter <method>OcuRush.Engine.Advance.Now</method>). When the
+/// scene already has a decision, a <b>failed</b> one, that row is read again (<b>%Reload</b>) and replaced in place, with the same id. The
+/// decision is sent by the poll, not here. <var>result</var>
+/// gets the refusal or the decision as <method>Accept</method> describes. The lock is released on every path, and an error rolls the
+/// transaction back.
+ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObject, result As %DynamicObject) As %Status [ Private ]
+{
+    Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
+    If $$$ISERR(tSC) Return tSC
+    Set tStarted = 0
+    Try {
+        TStart
+        Set tStarted = 1
+        Set tLook = ..Look(sceneId, optionId)
+        If '..Answer(tLook, result) {
+            Set tRun = ##class(OcuRush.Engine.Reset).Run()
+            If $IsObject(issue) {
+                Set tCache = ##class(OcuRush.Store.IssueCache).IssueIdIdxOpen(tLook.issueId)
+                If '$IsObject(tCache) Set tCache = ##class(OcuRush.Store.IssueCache).%New(), tCache.IssueId = tLook.issueId
+                Set tCache.Run = tRun, tCache.Status = issue.%Get("status"), tCache.Kpi = issue.%Get("triggerObjectId")
+                $$$ThrowOnError(tCache.%Save())
+            }
+            Set tDecision = $Select($IsObject(tLook.stored): ##class(OcuRush.Store.Decision).SceneIdIdxOpen(sceneId), 1: "")
+            If $IsObject(tDecision) {
+                $$$ThrowOnError(tDecision.%Reload())
+            } Else {
+                Set tDecision = ##class(OcuRush.Store.Decision).%New()
+            }
+            Set tDecision.SceneId = sceneId, tDecision.Run = tRun, tDecision.Day = tLook.day, tDecision.OptionId = optionId, tDecision.Letter = tLook.letter
+            Set tDecision.IssueId = tLook.issueId, tDecision.Status = "pending", tDecision.ProductStatus = "awaiting", tDecision.Sent = 0
+            Set tDecision.ChosenAt = $ClassMethod(..#COUNTER, "Now")
+            $$$ThrowOnError(tDecision.%Save())
+            Set result.decision = ##class(OcuRush.Engine.State).DecisionView("pending", "awaiting", optionId, tLook.letter)
+        }
+        TCommit
+        Set tStarted = 0
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+        If tStarted TRollback 1
+    }
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Return tSC
+}
+
+/// Carries out the choice of the scene <var>sceneId</var> that the product has completed: <var>run</var> is the run the work belongs
+/// to and <var>letter</var> the letter of the option the product completed with. <var>result</var> is <b>{applied, refusal}</b>:
+/// <b>applied</b> is 1 when the effects were written and the scene and decision marked <b>applied</b>, and <b>refusal</b> the code of
+/// the refusal otherwise, "" when there is none; a refusal changes nothing, except <b>expired</b>, which stores the decision <b>failed</b>
+/// (<method>Carry</method>), and returns the status OK. In order:
+/// <ol>
+/// <li>With no lock, it reads the scene's decision, the scene and the option's effects from the active season. A scene with no
+/// decision is <b>no-decision</b>, a decision with another letter is an error that names both letters, and nothing is written.</li>
+/// <li>With no lock and only when the option has effects, it reads the facts they need from the product (<method>Facts</method>).</li>
+/// <li>It works out the effects (<method>Effects</method>), which is pure.</li>
+/// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, else writes the lot, the
+/// ledger lines, the scene and the decision.</li></ol>
+ClassMethod Apply(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject) As %Status
+{
+    Set result = {"applied": 0, "refusal": ""}
+    Try {
+        Set tSeen = ..Seen(sceneId, letter)
+        If tSeen.refusal '= "" {
+            Set result.refusal = tSeen.refusal
+            Return $$$OK
+        }
+        If tSeen.effects.%Size() > 0 {
+            $$$ThrowOnError(..Facts(sceneId, run, tSeen, .tFacts))
+        }
+        $$$ThrowOnError(..Effects(tSeen.effects, $Get(tFacts), .tTake, .tLines))
+        $$$ThrowOnError(..Carry(sceneId, run, tSeen, tTake, tLines, .tRefusal))
+        If tRefusal '= "" {
+            Set result.refusal = tRefusal
+        } Else {
+            Set result.applied = 1
+        }
+    } Catch ex {
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The effects of an option, in content order, worked out from the facts <var>facts</var> (<b>{lot, item, quantity, value,
+/// linesQuantity}</b>, see <method>Facts</method>; ignored when there are no effects). <var>effects</var> is a dynamic array of
+/// <b>{verb, share, price}</b>, the parameters the content gave. Each effect's verb class (<method>OcuRush.Engine.EffectVerb.ClassOf</method>)
+/// gives its units and lines, and each effect takes from what the effects before it left of the lot. <var>take</var> is <b>{uid, before,
+/// after}</b>, the lot and its quantity before and after all the effects, or "" when nothing is taken; <var>lines</var> is a dynamic array of the
+/// effects' ledger lines <b>{verb, account, amount, units, payload}</b>, in order. A verb with no class is an error that names it. Pure.
+ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output take, Output lines As %DynamicArray) As %Status
+{
+    Set take = "", lines = []
+    Try {
+        If '$IsObject(effects) || (effects.%Size() = 0) Return $$$OK
+        Set tLeft = +facts.quantity
+        Set tIter = effects.%GetIterator()
+        While tIter.%GetNext(, .tEffect) {
+            $$$ThrowOnError($ClassMethod(##class(OcuRush.Engine.EffectVerb).ClassOf(tEffect.verb), "Lines", tEffect, facts, tLeft, .tUnits, .tLines))
+            Set tLeft = tLeft - tUnits
+            Set tLineIter = tLines.%GetIterator()
+            While tLineIter.%GetNext(, .tLine) {
+                Do lines.%Push(tLine)
+            }
+        }
+        If tLeft < +facts.quantity Set take = {"uid": (facts.lot), "before": (+facts.quantity), "after": (tLeft)}
+    } Catch ex {
+        Set take = "", lines = []
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// What <method>Apply</method> reads of the store and the season with no lock, as <b>{refusal, optionId, kind, day, effects}</b>:
+/// <b>refusal</b> is <b>no-decision</b> when the scene has no decision, <b>not-ready</b> when it has no scene, else ""; <b>optionId</b>
+/// is the decision's option; <b>kind</b> and <b>day</b> are the scene's; <b>effects</b> is the dynamic array of the option's effects
+/// from the active season, each <b>{verb[, share][, price]}</b>. A decision whose letter is not <var>letter</var> is an error that names
+/// both letters, and so is an option the season's scene does not have.
+ClassMethod Seen(sceneId As %String, letter As %String) As %DynamicObject [ Private ]
+{
+    Set tSeen = {"refusal": "", "optionId": "", "kind": "", "day": "", "effects": []}
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT OptionId, Letter FROM OcuRush_Store.Decision WHERE SceneId = ?", sceneId)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the decision of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() {
+        Set tSeen.refusal = "no-decision"
+        Return tSeen
+    }
+    Set tSeen.optionId = tRS.%GetData(1)
+    If tRS.%GetData(2) '= letter {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " has a decision with the letter " _ tRS.%GetData(2) _ ", but the product completed it with the letter " _ letter _ ", so nothing was carried out."))
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ContentId, Kind, Day FROM OcuRush_Store.Scene WHERE SceneId = ?", sceneId)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() {
+        Set tSeen.refusal = "not-ready"
+        Return tSeen
+    }
+    Set tContentId = tRS.%GetData(1), tSeen.kind = tRS.%GetData(2), tSeen.day = +tRS.%GetData(3)
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    Set tOption = ""
+    For i = 1:1:tSeason.sceneObjects.Count() {
+        Set tContent = tSeason.sceneObjects.GetAt(i)
+        If tContent.id '= tContentId Continue
+        For j = 1:1:tContent.options.Count() {
+            If tContent.options.GetAt(j).id = tSeen.optionId Set tOption = tContent.options.GetAt(j)
+        }
+    }
+    If '$IsObject(tOption) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " has a decision for the option " _ tSeen.optionId _ ", which the season's scene " _ tContentId _ " does not have, so nothing was carried out."))
+    }
+    For k = 1:1:tOption.effects.Count() {
+        Set tEffect = tOption.effects.GetAt(k)
+        Set tObject = {"verb": (tEffect.verb)}
+        If tEffect.share '= "" Do tObject.%Set("share", tEffect.share, "number")
+        If tEffect.price '= "" Do tObject.%Set("price", tEffect.price, "number")
+        Do tSeen.effects.%Push(tObject)
+    }
+    Return tSeen
+}
+
+/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var> as <b>{lot, item,
+/// quantity, value, linesQuantity}</b>: the lot and part of the scene's event (<b>rushevents/&lt;sceneId&gt;</b>), the lot's quantity now
+/// (<b>productinventories/&lt;lot&gt;</b>) and the part's cost from its purchase order lines (<b>purchaseorderlines</b>, one page) as
+/// <method>OcuRush.Engine.Composer.PartCost</method> gives it, <b>value</b> over <b>linesQuantity</b>. Each call carries the context <b>{run,
+/// day, eventUid}</b>. Only the kind <b>expiry</b> has facts: another kind is an error that names it. A part with no cost is an error.
+ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
+{
+    Set facts = ""
+    Try {
+        If seen.kind '= "expiry" {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " is of the kind " _ seen.kind _ ", whose effects cannot be carried out yet; only the kind expiry has them, so nothing was carried out."))
+        }
+        Set tContext = {"run": (run), "day": (seen.day), "eventUid": (sceneId)}
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("rushevents", sceneId, .tEvent, tContext))
+        Set tPayload = {}.%FromJSON(tEvent.payload)
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tPayload.lot, .tInventory, tContext))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, tContext, {"productId": (tPayload.item)}))
+        If '##class(OcuRush.Engine.Composer).PartCost(tLines, .tQuantity, .tValue) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The part " _ tPayload.item _ " has no purchase order line with a quantity above 0, so the effects of the scene " _ sceneId _ " cannot be priced and nothing was carried out."))
+        }
+        Set facts = {"lot": (tPayload.lot), "item": (tPayload.item), "quantity": (+tInventory.quantity), "value": (tValue), "linesQuantity": (tQuantity)}
+    } Catch ex {
+        Set facts = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Under the world lock and in one transaction, carries out the choice of the scene <var>sceneId</var> of run <var>run</var>: first the
+/// refusal (<method>Refusal</method>, authoritative, which writes nothing), else, in order, the lot (<var>take</var> as <method>Effects</method>
+/// gives it, through <b>SetLotQuantity</b>, which fails when the lot changed since it was read), each of <var>lines</var> as a ledger line
+/// (<b>InsertLedger</b>, uid <b>&lt;sceneId&gt;-L&lt;n&gt;</b>, the run, the day <b>seen.day</b>, the game date, the scene and the option),
+/// the scene <b>applied</b> and, as the last write, the decision <b>applied</b>. On the refusal <b>expired</b> the only write is the decision
+/// from <b>pending</b> to <b>failed</b>, committed. <var>refusal</var> returns the refusal code or "". The
+/// writes go through the class named by <parameter>GATEWAY</parameter>. No product, REST, cube or production call is made. An error rolls
+/// everything back, and the lock is released on every path.
+ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, Output refusal As %String) As %Status [ Private ]
+{
+    Set refusal = ""
+    Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
+    If $$$ISERR(tSC) Return tSC
+    Set tStarted = 0
+    Try {
+        TStart
+        Set tStarted = 1
+        Set refusal = ..Refusal(sceneId, run, seen.day)
+        If refusal = "" {
+            If take '= "" $$$ThrowOnError($ClassMethod(..#GATEWAY, "SetLotQuantity", take.uid, take.before, take.after))
+            Set tToday = ##class(OcuRush.Engine.Clock).Today(), tN = 0
+            Set tIter = lines.%GetIterator()
+            While tIter.%GetNext(, .tLine) {
+                Set tN = tN + 1
+                $$$ThrowOnError($ClassMethod(..#GATEWAY, "InsertLedger", sceneId _ "-L" _ tN, run, seen.day, tToday, sceneId, seen.optionId, tLine.%Get("verb"), tLine.%Get("account"), tLine.%Get("amount"), tLine.%Get("units"), tLine.payload.%ToJSON()))
+            }
+            $$$ThrowOnError(..MarkApplied("Scene", sceneId, run, "ready"))
+            $$$ThrowOnError(..MarkApplied("Decision", sceneId, run, "pending"))
+        } ElseIf refusal = "expired" {
+            $$$ThrowOnError(..MarkApplied("Decision", sceneId, run, "pending", "failed"))
+        }
+        TCommit
+        Set tStarted = 0
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+        Set refusal = ""
+        If tStarted TRollback 1
+    }
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Return tSC
+}
+
+/// The refusal of the work of run <var>run</var> on the scene <var>sceneId</var> of day <var>day</var>, read under the world lock: the first
+/// that holds of <b>resetting</b> (a reset or new game is under way), <b>stale-run</b> (the current run is not <var>run</var>),
+/// <b>no-decision</b> (the scene has no decision of that run that is still <b>pending</b>), <b>not-ready</b> (the scene of that run is
+/// not <b>ready</b>, or the game is not <b>open</b> at <var>day</var>) and <b>expired</b> (that pending decision reads as <b>failed</b>,
+/// <method>DecisionStatus</method>); "" when none holds. Reads by SQL and writes nothing.
+ClassMethod Refusal(sceneId As %String, run As %Integer, day As %Integer) As %String [ Private ]
+{
+    If ##class(OcuRush.Engine.Reset).InProgress() Return "resetting"
+    If ##class(OcuRush.Engine.Reset).Run() '= run Return "stale-run"
+    If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending'", sceneId, run) Return "no-decision"
+    If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ? AND Status = 'ready'", sceneId, run) Return "not-ready"
+    If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Game WHERE Status = 'open' AND Day = ?", day) Return "not-ready"
+    If ..DecisionStatus("pending", ##class(OcuRush.Store.Decision).ChosenAtOf(sceneId, run), $ClassMethod(..#COUNTER, "Now")) = "failed" Return "expired"
+    Return ""
+}
+
+/// 1 when the count that the SQL <var>sql</var> (a <b>SELECT COUNT(*)</b> with the two arguments <var>arg1</var> and <var>arg2</var>, the
+/// second optional) gives is above 0. Throws a status when the statement fails.
+ClassMethod Holds(sql As %String, arg1 As %String, arg2 As %String = "") As %Boolean [ Private ]
+{
+    Set tRS = $Select(arg2 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1, arg2), 1: ##class(%SQL.Statement).%ExecDirect(, sql, arg1))
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the store failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Do tRS.%Next()
+    Return (+tRS.%GetData(1) > 0)
+}
+
+/// Sets the status of the row of the store class <var>table</var> (<b>Scene</b> or <b>Decision</b>) for the scene <var>sceneId</var> of
+/// run <var>run</var> from <var>from</var> to <var>to</var> (<b>applied</b> by default), in one SQL <b>UPDATE</b>. An error unless exactly one
+/// row changed.
+ClassMethod MarkApplied(table As %String, sceneId As %String, run As %Integer, from As %String, to As %String = "applied") As %Status [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store." _ table _ " SET Status = ? WHERE SceneId = ? AND Run = ? AND Status = ?", to, sceneId, run, from)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The " _ $ZConvert(table, "L") _ " of " _ sceneId _ " was not marked " _ to _ ": SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    If tRS.%ROWCOUNT '= 1 Return $$$ERROR($$$GeneralError, "The " _ $ZConvert(table, "L") _ " of " _ sceneId _ " was not marked " _ to _ ": the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    Return $$$OK
+}
+
+}

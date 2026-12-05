@@ -1,0 +1,267 @@
+/// The base of the test classes that run on an installed instance whose active season is <b>fixture-3day</b> and whose
+/// starting snapshot matches it and that make game rows, issues and analyses: before each test it lets go of the locks of its
+/// process, turns off the switches of the doubles, resets the game and checks, through <method>Unclean</method>, that the
+/// start is clean, and stops the test with the sentence that names every fault otherwise; after each test, also a failed one, it lets go of the locks and
+/// turns the switches off again, puts back the snapshot and
+/// the season record it found and the kit lots the test deleted, deletes the stray lot the test wrote and resets the game
+/// again, so that a test leaves a game at day 0 with the starting fingerprint. A subclass makes and removes its own rows. It
+/// resets, so it runs only on a throwaway stack. Abstract, with no test of its own, so the test manager does not run it.
+Class OcuRush.Test.GameCase Extends OcuRush.Test.ScratchCase [ Abstract ]
+{
+
+/// The id of the season every test expects to be active.
+Parameter SEASON = "fixture-3day";
+
+/// The data API name of the kit lots and of the game's lot.
+Parameter LOTAPI = "productinventories";
+
+/// The starting snapshot as the running test found it; put back after the test.
+Property Snap As %String [ MultiDimensional ];
+
+/// The active season's record (<b>^OcuRush.Season</b>) as the running test found it; put back after the test.
+Property Season As %String [ MultiDimensional ];
+
+/// The JSON text of the kit lots the running test deleted, as a dynamic array; posted back after the test.
+Property DeletedLots As %String(MAXLEN = "");
+
+/// The uid of a lot the running test wrote that is neither a game row nor in the snapshot; deleted after the test.
+Property StrayUid As %String;
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+/// The tests reset the game to the starting snapshot; an instance without the fixture or a matching snapshot stops
+/// here with a message that says what is missing.
+Method OnBeforeAllTests() As %Status
+{
+    If ##class(OcuRush.Season.Active).Id() '= ..#SEASON {
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " needs an installed instance whose active season is " _ ..#SEASON _ "; the active season is '" _ ##class(OcuRush.Season.Active).Id() _ "'.")
+    }
+    If '##class(OcuRush.Engine.Snapshot).Matches(##class(OcuRush.Season.Active).Dataset()) {
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " needs the starting snapshot of the active season; run the installer again.")
+    }
+    Return $$$OK
+}
+
+/// Starts the test from the starting snapshot whatever ran before it, in order: lets go of the world lock and the turn lock that
+/// this process holds and turns the switches of the doubles off; stops the test, after rolling back, when a transaction is open;
+/// resets the game; and stops the test with the sentence of <method>Unclean</method> when the start is not clean, also after a
+/// reset that failed (a world lock held by another process fails the reset, and the sentence names its owner). Then marks the
+/// call log and keeps the starting snapshot and the season record as they are.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Do ..ReleaseLocks()
+    Do ..ClearSwitches()
+    If $TLevel > 0 {
+        Set tLevel = $TLevel
+        TRollback
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " with a transaction open at level " _ tLevel _ ", which an earlier test left; it was rolled back.")
+    }
+    Set tSC = ##class(OcuRush.Engine.Reset).Reset()
+    If $$$ISERR(tSC) {
+        Set tUnclean = ..Unclean()
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and the reset before it failed: " _ $System.Status.GetOneStatusText(tSC) _ $Select(tUnclean = "": "", 1: " The start is not clean: " _ tUnclean))
+    }
+    Set tUnclean = ..Unclean()
+    If tUnclean '= "" {
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and after a reset the start is not clean: " _ tUnclean)
+    }
+    Do ..MarkCallLog()
+    Kill i%Snap
+    Merge i%Snap = ^OcuRush.Snapshot
+    Kill i%Season
+    Merge i%Season = ^OcuRush.Season
+    Set ..DeletedLots = "", ..StrayUid = ""
+    Return $$$OK
+}
+
+/// Best effort, also after a failed test: lets go of the locks and turns the switches of the doubles off, puts back the
+/// snapshot, posts back the lots the test deleted, deletes the stray
+/// lot it wrote and resets the game; then the base class removes the call log rows made after the mark.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Do ..ReleaseLocks()
+    Do ..ClearSwitches()
+    Try {
+        Kill ^OcuRush.Snapshot
+        Merge ^OcuRush.Snapshot = i%Snap
+        Kill i%Snap
+        Kill ^OcuRush.Season
+        Merge ^OcuRush.Season = i%Season
+        Kill i%Season
+        If ..DeletedLots '= "" {
+            Set tIter = {}.%FromJSON("{""lots"":" _ ..DeletedLots _ "}").lots.%GetIterator()
+            While tIter.%GetNext(, .tLot) {
+                Do ..PostBack(tLot)
+            }
+        }
+        If ..StrayUid '= "" Do ##class(OcuRush.Product.Gateway).Rest("DELETE", ..#DATAPATH _ ..#LOTAPI _ "/" _ ..StrayUid)
+        Do ##class(OcuRush.Engine.Reset).Reset()
+    } Catch ex {
+    }
+    Return ##super(testname)
+}
+
+/// Gives back every hold of the world lock and of the turn lock that this process has.
+ClassMethod ReleaseLocks()
+{
+    For tClass = "OcuRush.Engine.WorldLock", "OcuRush.Engine.TurnLock" {
+        For i = 1:1:10 {
+            If '$ClassMethod(tClass, "Held") Quit
+            Do $ClassMethod(tClass, "Release")
+        }
+    }
+}
+
+/// Turns off the switches of this process that the doubles of the game tests have: the failure of the day opening and the skip of
+/// the early refusal check of <class>OcuRush.Test.AdvanceDouble</class>, and the count of <class>OcuRush.Test.ResetDouble</class>.
+ClassMethod ClearSwitches()
+{
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
+    Do ##class(OcuRush.Test.AdvanceDouble).SkipEarlyCheck(0)
+    Do ##class(OcuRush.Test.ResetDouble).Clear()
+}
+
+/// What is not clean about the start of a test, as one plain sentence that names every fault it finds, or "" when the start is
+/// clean: a world lock or a turn lock that another process owns (with the owner's job number); a game row that is missing, or is not
+/// at day 0, <b>ready</b>, of the active season and on its <b>dayZero</b> date; any row of <class>OcuRush.Store.Scene</class>,
+/// <class>OcuRush.Store.Decision</class> or <class>OcuRush.Store.IssueCache</class>; any option
+/// the product holds (<method>OcuRush.Product.Issues.OptionCount</method>, which the fingerprint does not count, though the tests count
+/// options from 0); and a
+/// fingerprint other than the starting one (with the keys that differ and, for each issue the product holds, its uid, trigger
+/// object, impacted object and status). Reads only; it changes nothing.
+ClassMethod Unclean() As %String
+{
+    Set tFaults = ""
+    For tClass = "OcuRush.Engine.WorldLock", "OcuRush.Engine.TurnLock" {
+        Set tName = $Parameter(tClass, "NAME")
+        Set tOwner = $Get(^$LOCK(tName, "OWNER"))
+        If (tOwner '= "") && (tOwner '= $Job) Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the " _ $Parameter(tClass, "LABEL") _ " " _ tName _ " is held by job " _ tOwner
+    }
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    If '$IsObject(tGame) {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the game row is missing"
+    } Else {
+        Set tDayZero = $Select(##class(OcuRush.Season.Active).Copy(.tSeason): tSeason.dayZero, 1: "")
+        Set tWrong = ""
+        If tGame.Season '= ##class(OcuRush.Season.Active).Id() Set tWrong = tWrong _ ", season " _ tGame.Season _ " (the active season is " _ ##class(OcuRush.Season.Active).Id() _ ")"
+        If tGame.Day '= 0 Set tWrong = tWrong _ ", day " _ tGame.Day _ " (not 0)"
+        If tGame.Date '= tDayZero Set tWrong = tWrong _ ", date " _ tGame.Date _ " (not " _ tDayZero _ ")"
+        If tGame.Status '= "ready" Set tWrong = tWrong _ ", status " _ tGame.Status _ " (not ready)"
+        If tWrong '= "" Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the game row is wrong:" _ $Extract(tWrong, 2, *)
+    }
+    For tTable = "Scene", "Decision", "IssueCache" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store." _ tTable)
+        If tRS.%Next(), tRS.%GetData(1) > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the store holds " _ tRS.%GetData(1) _ " " _ $ZConvert(tTable, "L") _ " row(s)"
+    }
+    Try {
+        Set tOptions = ##class(OcuRush.Product.Issues).OptionCount()
+        If tOptions > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the product holds " _ tOptions _ " option(s) (action scenarios) that no reset removed"
+    } Catch ex {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the options could not be counted: " _ $System.Status.GetOneStatusText(ex.AsStatus())
+    }
+    Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint)
+    If $$$ISERR(tSC) {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint could not be read: " _ $System.Status.GetOneStatusText(tSC)
+    } ElseIf tFingerprint.%ToJSON() '= ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON() {
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint is not the starting one (differs in " _ ##class(OcuRush.Engine.Snapshot).Differences(tFingerprint, ##class(OcuRush.Engine.Snapshot).Starting()) _ ")"
+    }
+    If tFaults = "" Return ""
+    Return tFaults _ "."
+}
+
+/// A scratch content folder (removed after the test, with its trailing separator) that holds the active season's files as the installed
+/// <b>content/</b> folder has them: the art id list, the season file and each scene file the season lists, and no report. A test runs the
+/// play-through on it, so that a report is written to the copy and never to the installed folder.
+Method ContentCopy() As %String
+{
+    Set tDir = ..NewDir()
+    Set tRoot = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
+    Set tId = ##class(OcuRush.Season.Active).Id()
+    Set tFiles = {}
+    Set tArt = ##class(OcuRush.Content.Loader).#ARTFILE
+    Set tSeasonFile = tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE
+    Do tFiles.%Set(tArt, ..Bytes(tRoot _ tArt))
+    Do tFiles.%Set(tSeasonFile, ..Bytes(tRoot _ tSeasonFile))
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
+    For i = 1:1:tSeason.scenes.Count() {
+        Set tScene = tId _ "/" _ ##class(OcuRush.Content.Loader).#SCENEDIR _ "/" _ tSeason.scenes.GetAt(i) _ ".json"
+        Do tFiles.%Set(tScene, ..Bytes(tRoot _ tScene))
+    }
+    Do ..WriteFiles(tDir, tFiles)
+    Return tDir
+}
+
+/// The product's row <var>lot</var> (a GET record) written again: the same record without the two times the product
+/// sets itself.
+Method PostBack(lot As %DynamicObject) As %Status
+{
+    Set tBody = {}.%FromJSON(lot.%ToJSON())
+    Do tBody.%Remove("recordCreatedTime")
+    Do tBody.%Remove("lastUpdatedTime")
+    Return ##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ ..#LOTAPI, tBody)
+}
+
+/// The seconds <method>OcuRush.Engine.Reset.Reset</method> takes; <var>status</var> returns its status.
+Method Timed(Output status As %Status) As %Numeric
+{
+    Set tStart = $ZHorolog
+    Set status = ##class(OcuRush.Engine.Reset).Reset()
+    Return $ZHorolog - tStart
+}
+
+/// The number of call log rows that carry no run.
+ClassMethod RunlessRows() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run IS NULL")
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
+}
+
+/// The number of rows the SQL <var>sql</var> counts (a <b>SELECT COUNT(*)</b>), with the arguments <var>arg1</var> and <var>arg2</var> when given.
+ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As %Integer
+{
+    Set tRS = $Select(arg2 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1, arg2), arg1 '= "": ##class(%SQL.Statement).%ExecDirect(, sql, arg1), 1: ##class(%SQL.Statement).%ExecDirect(, sql))
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
+}
+
+/// Inserts a pending decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option
+/// <var>optionId</var> with the letter <var>letter</var> and the issue uid <var>issueId</var>, unsent when <var>sent</var> is 0 and
+/// marked sent when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as
+/// fresh as its scene and no clock is read (<method>AgeDecision</method> makes it older), and 0 when the store holds no such scene.
+/// Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
+ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String, optionId As %String = "test", sent As %Boolean = 0) As %Integer
+{
+    Set tScene = ##class(%SQL.Statement).%ExecDirect(, "SELECT RaisedAt FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ?", sceneId, run)
+    Set tChosenAt = $Select(tScene.%Next(): +tScene.%GetData(1), 1: 0)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', ?, ?)", sceneId, run, optionId, letter, issueId, tChosenAt, +sent)
+    Set id = $Select(tRS.%SQLCODE = 0: tRS.%ROWID, 1: "")
+    Return tRS.%SQLCODE
+}
+
+/// Makes the decision of the scene <var>sceneId</var> older by <var>seconds</var> (15 by default, the age at which a decision that is still
+/// pending reads as failed) by SQL: <b>ChosenAt</b> goes back that far. Returns the number of rows changed.
+ClassMethod AgeDecision(sceneId As %String, seconds As %Numeric = 15) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ChosenAt = ChosenAt - ? WHERE SceneId = ?", seconds, sceneId)
+    Return +tRS.%ROWCOUNT
+}
+
+/// Inserts a row of the issue cache by SQL for the issue <var>issueId</var> of the run <var>run</var> with the status <var>status</var> and the
+/// raising KPI <b>OcuRushExpiry</b>, as <method>OcuRush.Engine.Choice.Accept</method> would have written it. Returns the SQLCODE.
+ClassMethod InsertCache(issueId As %String, run As %Integer, status As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.IssueCache (IssueId, Run, Status, Kpi) VALUES (?, ?, ?, 'OcuRushExpiry')", issueId, run, status)
+    Return tRS.%SQLCODE
+}
+
+/// Deletes the decisions whose scene id starts <var>prefix</var> by SQL.
+ClassMethod DeleteDecisions(prefix As %String)
+{
+    Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Decision WHERE SceneId %STARTSWITH ?", prefix)
+}
+
+}

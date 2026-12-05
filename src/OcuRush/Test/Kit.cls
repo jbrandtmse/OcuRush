@@ -188,7 +188,7 @@ Method TestLoadKitWritesNothingToTheCurrentDevice()
     Set tDir = ..NewDir()
     Set tLevel = $TLevel
     TSTART
-    Set tSC = ..CallCaptured("OcuRush.Product.Gateway", "LoadKit", .tSize, tDir, ["LoadLocation"])
+    Set tSC = ..CallCaptured("OcuRush.Product.Dataset", "LoadKit", .tSize, tDir, ["LoadLocation"])
     While $TLevel > tLevel {
         TROLLBACK 1
     }
@@ -201,7 +201,7 @@ Method TestLoadKitWritesNothingToTheCurrentDevice()
 /// cubes leaves the current device untouched.
 Method TestBuildProductCubesWritesNothingToTheCurrentDevice()
 {
-    Set tSC = ..CallCaptured("OcuRush.Product.Gateway", "BuildProductCubes", .tSize)
+    Set tSC = ..CallCaptured("OcuRush.Product.Cubes", "BuildProductCubes", .tSize)
     Do $$$AssertStatusOK(tSC, "the product cubes are rebuilt")
     Do $$$AssertEquals(tSize, 0, "the gateway wrote nothing to the current device")
 }
@@ -310,13 +310,13 @@ Method TestPartialStateStopsTheLoadStep()
         Quit:tTable=""
         Do tTables.%Push(tTable)
     }
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).KitTableCounts(tTables, .tBefore), "the tables are counted before")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tBefore), "the tables are counted before")
     Set tSC = ##class(OcuRush.Install.Installer).LoadKitFrom("partial", "SC_Data.Carrier holds 2 rows; the kit has 3")
     Do $$$AssertStatusNotOK(tSC, "the load step stops on a partly loaded kit")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "SC_Data.Carrier", "the stop names the table: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "partly loaded", "the stop says the kit is partly loaded: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertEquals($System.Status.GetOneStatusText(tSC) [ "Cannot read", 0, "and not that it could not be read")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).KitTableCounts(tTables, .tAfter), "the tables are counted after")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tAfter), "the tables are counted after")
     Set tTable = ""
     For {
         Set tTable = $Order(tBefore(tTable))
@@ -350,14 +350,14 @@ Method AlwaysLocked() As %Status
 
 Method TestRetryOnLockSucceedsAfterOneLock()
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).RetryOnLock($CLASSNAME(), "LockOnce", 5, 0, .tAttempts)
+    Set tSC = ##class(OcuRush.Product.Cubes).RetryOnLock($CLASSNAME(), "LockOnce", 5, 0, .tAttempts)
     Do $$$AssertStatusOK(tSC, "success after a retry is success")
     Do $$$AssertEquals(tAttempts, 2, "two calls were made")
 }
 
 Method TestRetryOnLockReturnsAnotherErrorAtOnce()
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).RetryOnLock($CLASSNAME(), "OtherError", 5, 0, .tAttempts)
+    Set tSC = ##class(OcuRush.Product.Cubes).RetryOnLock($CLASSNAME(), "OtherError", 5, 0, .tAttempts)
     Do $$$AssertStatusNotOK(tSC, "another error is returned")
     Do $$$AssertEquals(tAttempts, 1, "no retry")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "another reason", "the error text is kept")
@@ -365,7 +365,7 @@ Method TestRetryOnLockReturnsAnotherErrorAtOnce()
 
 Method TestRetryOnLockGivesUpWithAPlainMessage()
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).RetryOnLock($CLASSNAME(), "AlwaysLocked", 3, 0, .tAttempts)
+    Set tSC = ##class(OcuRush.Product.Cubes).RetryOnLock($CLASSNAME(), "AlwaysLocked", 3, 0, .tAttempts)
     Do $$$AssertStatusNotOK(tSC, "a lock that never clears fails")
     Do $$$AssertEquals(tAttempts, 3, "every attempt was made")
     Set tText = $System.Status.GetOneStatusText(tSC)
@@ -375,14 +375,14 @@ Method TestRetryOnLockGivesUpWithAPlainMessage()
 
 Method TestLoadKitRefusesLoadData()
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).LoadKit(..NewDir(), ["LoadData"])
+    Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(..NewDir(), ["LoadData"])
     Do $$$AssertStatusNotOK(tSC, "LoadData is refused")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "LoadData", "the message names it")
 }
 
 Method TestKitTableCountsRefusesOtherTables()
 {
-    Set tSC = ##class(OcuRush.Product.Gateway).KitTableCounts(["%Dictionary.ClassDefinition"], .tCounts)
+    Set tSC = ##class(OcuRush.Product.Dataset).KitTableCounts(["%Dictionary.ClassDefinition"], .tCounts)
     Do $$$AssertStatusNotOK(tSC, "a table outside SC_Data is refused")
 }
 

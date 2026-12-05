@@ -1,0 +1,136 @@
+# OcuRush API
+
+The page calls only `/ocurush/api`. The routes are unauthenticated, hold no session and set no cookie, and only `POST /scenes/<sceneId>/choice` reads a request body. Every answer is JSON with camelCase keys. This file lists the routes that exist today; the others the page will need are added with the stories that build them.
+
+## Routes
+
+| Method and path | What it does | Answer |
+| --- | --- | --- |
+| `GET /health` | Says the server is up. | `200` `{"status": "ok", "version": "<release version>"}` |
+| `POST /game` | Starts a new game: the world goes back to the season's starting state, the run number goes up by one and the game is at day 0. It is also accepted while a reset is in progress, because a new game is the way out of a reset that stopped. Started while the product is still completing a choice's workflow, which takes about 5 seconds and sometimes 10, a new game waits until it has finished. | `200` `{"run", "game"}` |
+| `POST /day/advance` | Moves the game to the next day and raises the day's events. First it repairs each earlier choice that was carried out but whose `productStatus` is `actionError`: if the product has closed the choice's issue since, the choice reads `repaired`; if the issue still waits for its workflow action, the server asks the product again to close it, and the choice reads `repaired` once the product does. An issue the product marked as a workflow action error is left as it is. It does not wait for a choice whose confirmation is still `awaiting`. | `200` `{"run", "game", "events"}` |
+| `POST /scenes/<sceneId>/choice` | Chooses an option of a scene of today that is ready. The body is `{"option": "<option id>"}`. The choice is recorded at once and sent to the product within a fraction of a second; the answer does not wait for the product. Posting the same option again is accepted and answers with the decision as it then stands; another option is refused. A moment later the server carries the choice out on the warehouse, and the scene and its decision then read `applied` in the state. If the server has not carried a choice out 15 seconds after it was made, its decision reads `failed`, and the scene can be chosen again with any of its options; the new choice replaces the failed one. | `202` `{"run", "scene", "decision"}` |
+| `GET /state` | Reads the game and today's scenes. It first settles the day's scenes: a scene whose issue the product has taken into its workflow becomes `ready`, and one whose issue did not get there within 10 seconds becomes `failed`. | `200` the state (see "The state") |
+
+A `GET` to any path other than `/health` and `/state` answers `404` `not-found`, also `GET /game`, `GET /day/advance` and `GET /scenes/<sceneId>/choice`. `POST`, `PUT`, `PATCH` or `DELETE` to a path and method that are not listed above answers `405` `method-not-allowed`, for example `PUT /game`, `PUT /scenes/<sceneId>/choice` or `POST /health`. An `OPTIONS` or `HEAD` request is answered by the web framework itself, with no JSON body.
+
+## Answers
+
+- `run` is the run number: a whole number that goes up by one with every new game.
+- `game` is `{"season": "<season id>", "day": <whole number>, "date": "<YYYY-MM-DD>"}`: the season being played, the game day (0 before the first advance) and the game date.
+- `events` is an array of `{"id": "<event uid>", "kind": "<event kind>"}`, one for each event of the day the advance made.
+- `scene` is the id of the scene the choice names, and `decision` is the scene's decision as the state shows it (see "A scene"): `{"status": "pending", "productStatus": "awaiting", "outcome": null, "option": {"id", "letter"}}` for a choice just made.
+
+For example, in `fixture-3day` a new game started when the run number was 2 answers `{"run": 3, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11"}}`. The first advance after it answers day 1, its date and the day's events. New keys may be added to an answer; a key is not renamed or removed without changing this file.
+
+## Errors
+
+An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}}` with the status below.
+
+| Status | Code | When | Message |
+| --- | --- | --- | --- |
+| `409` | `reset-in-progress` | A reset is running or stopped, and the route is `POST /day/advance` or `POST /scenes/<sceneId>/choice`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
+| `409` | `busy` | Another request is still using the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
+| `409` | `day-in-play` | `POST /day/advance` while a scene of the day has neither been carried out (`applied`) nor `failed`. | Today's scenes are not settled yet, so the day cannot advance. |
+| `409` | `no-game` | `POST /day/advance` when there is no game. | There is no game yet, so there is no day to advance. |
+| `409` | `no-game` | `GET /state` or `POST /scenes/<sceneId>/choice` when there is no game. | There is no game yet. |
+| `400` | `bad-request` | The body of `POST /scenes/<sceneId>/choice` is not `{"option": "<option id>"}`: it is missing, is not JSON, is not an object, or has no `option` that is a non-empty string. | The request could not be understood. |
+| `400` | `no-such-option` | The scene has no option with the id that `POST /scenes/<sceneId>/choice` names. | This scene has no such option. |
+| `404` | `not-found` | `POST /scenes/<sceneId>/choice` names no scene of today. | There is no such scene today. |
+| `409` | `not-ready` | The scene of `POST /scenes/<sceneId>/choice` is not open for a choice: the day is not open, the scene is neither `ready` nor `applied`, or the product no longer holds the scene's issue. | This scene is not open for a choice. |
+| `409` | `choice-made` | `POST /scenes/<sceneId>/choice` names another option than the one already chosen for the scene, while that choice is `pending` or `applied`. The decision does not change. | Another option was already chosen for this scene. |
+| `409` | `season-over` | `POST /day/advance` after the season's last day. | The season is over: its last day has been played. |
+| `409` | `game-moved-on` | The game changed while the day was being prepared. | The game moved on while the day was being prepared, so the day was not advanced. |
+| `404` | `not-found` | A `GET` to any path other than `/health` and `/state`. | There is no such route. |
+| `405` | `method-not-allowed` | A `POST`, `PUT`, `PATCH` or `DELETE` that is not one of the routes. | This route does not take that method. |
+| `500` | `server-error` | Any other failure. No detail of it is sent. | The server could not answer. |
+
+A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. `GET /state` is also served while a reset is in progress: its phase is then `resetting`. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues, settling its scenes and the repair of an earlier choice's `productStatus`. Requests that change or read the game are served one at a time; `GET /state` waits its turn and may answer `busy`.
+
+A `500` may follow a change that was already made: an advance can fail after the game has moved to the new day, and a new game can stop part way and leave a reset in progress (another `POST /game` ends it). So a `500` does not mean that nothing changed.
+
+## The state
+
+`GET /state` answers `{"seat", "game", "scenes", "board", "result"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
+
+- `seat` is `null` in this version.
+- `game` is `{"season", "day", "date", "phase"}`: the season being played, the game day (0 before the first advance), the game date (`YYYY-MM-DD`) and the phase.
+- `scenes` is an array with one entry for each scene of the game's day, in the order of their ids; `[]` at day 0, while a reset is in progress and when the day has no scene.
+- `board` and `result` are `null` in this version.
+
+### The phase
+
+`phase` is one of these, by the first rule that fits:
+
+| Phase | When |
+| --- | --- |
+| `resetting` | A reset stopped part way and `POST /game` has not ended it yet. The state then has no scenes and the server asks the product nothing. |
+| `dayStart` | The game is at day 0, or the day's issues are still being raised, or a scene of the day is still `raising` or `raised`. |
+| `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready` (waiting for a choice). |
+| `outcome` | The day is open, every scene of it `applied` or `failed`, or it has none, and it is not the season's last day. |
+| `seasonEnd` | The same, on the season's last day. |
+
+The phase `queue` is not answered yet.
+
+### A scene
+
+A scene is `{"id", "kind", "status", "message", "art", "mood", "text", "options", "decision", "real"}`.
+
+- `id` is the scene's id, which is the uid of the day's event. `kind` is `supplier`, `expiry` or `humidity`.
+- `status` is `raising`, `raised`, `ready`, `applied` or `failed`. `applied` means the choice made for the scene has been carried out. `message` is the plain words that say why a scene `failed`, and `""` otherwise.
+- `art`, `mood`, `text` and `options` come from the scene's composed view and are `null` until it is written. `text` is `{"situation", "stakes", "recommendation"}`. `options` is an array of `{"id", "letter", "label"}` in the order of the content, with the letters `A`, `B` and `C`. An option does not carry its outcome.
+- `decision` is `{"status", "productStatus", "outcome", "option"}`. Before a choice every member is `null`. After one, `option` is `{"id", "letter"}` of the chosen option, `status` is `pending`, `productStatus` is `awaiting` and `outcome` is `null`. Once the server has carried the choice out on the warehouse, `status` is `applied` and `outcome` is the chosen option's outcome in plain words; until then `outcome` is `null`. `status` is `failed` when the choice was not carried out within 15 seconds; the scene then stays `ready`, and the day cannot advance until a new choice of it is `applied`. `productStatus` is the product's confirmation of the choice: `awaiting` while the server waits for it; `confirmed` once the product has closed the scene's issue, usually about 5 seconds after the choice and sometimes 10; `actionError` when the product marks the issue's workflow action as an error, or still has not closed it 20 seconds after it completed the choice's workflow; and `repaired` once a later `POST /day/advance` has found the issue closed or has had the product close it.
+
+### The `real` block of a scene
+
+`real` shows what the product holds for the scene. It is `{"issue", "kpi", "figures", "calls", "dayCalls"}`.
+
+- `issue` is `null` while the scene has no issue. Otherwise it is `{"uid", "status", "kpi"}`: the issue's uid, its status in the product (`open`, `workflow` and so on) and the name of the KPI that raised it. When the product holds no such issue, `status` and `kpi` are `null`.
+- `kpi` is `null` when there is no issue or the product names no KPI for it. Otherwise it is `{"name", "value", "watchingThreshold", "warningThreshold"}`: the KPI's current value as the product answers it (`null` when it answers none) and the two thresholds of its definition.
+- `figures` is an array of `{"slot", "value", "text", "source"}`, the figures the server composed for the scene, one for each slot of its kind, the game date among them (`[]` before the view is written). `value` is a string or a number. `source` says where the figure comes from: a product record read (`{"method", "path", "field"}`) or a rule of the game (`{"rule", "from"}`, the rule in words and the product paths it reads).
+- `calls` is the scene's own calls to the product, in the order they were made: `{"method", "path", "status", "ms"}`, with the HTTP status and the milliseconds the call took.
+- `dayCalls` is the same list for the calls of the day that name no scene, such as the reads of the world step and the raise of the day's KPI issues.
+
+The state's own reads of the product (the issue, the KPI value and the KPI definition) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raised` that can add the scene's own settling reads to its `calls`. The KPI, and the issue's status except as said next, are read from the product on every request. While a choice's `productStatus` is `awaiting` or `actionError`, `issue` is not read from the product: it is the server's own copy, taken when the choice was made and kept up to date as the server checks for the product's confirmation (for example `workflow`, then `workflow action triggered`, then `closed`). Once `productStatus` is `confirmed` or `repaired`, the issue is read from the product again.
+
+### Example
+
+The state of day 1 of `fixture-3day` once its scene is ready, trimmed: the texts are cut, the figures and the calls are shortened, the uids are shortened and the day's calls are left empty.
+
+```json
+{
+  "seat": null,
+  "game": {"season": "fixture-3day", "day": 1, "date": "2026-12-14", "phase": "scenes"},
+  "scenes": [
+    {
+      "id": "OCR-3-D1-expiry-1",
+      "kind": "expiry",
+      "status": "ready",
+      "message": "",
+      "art": "short-dated-shelf",
+      "mood": "urgent",
+      "text": {"situation": "...", "stakes": "...", "recommendation": "..."},
+      "options": [
+        {"id": "whole-lot-markdown", "letter": "A", "label": "..."},
+        {"id": "whole-lot-donate", "letter": "B", "label": "..."},
+        {"id": "whole-lot-keep", "letter": "C", "label": "..."}
+      ],
+      "decision": {"status": null, "productStatus": null, "outcome": null, "option": null},
+      "real": {
+        "issue": {"uid": "...", "status": "workflow", "kpi": "OcuRushExpiry"},
+        "kpi": {"name": "OcuRushExpiry", "value": 1, "watchingThreshold": 0, "warningThreshold": 1},
+        "figures": [
+          {"slot": "units", "value": 1804, "text": "1,804", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/...", "field": "quantity"}},
+          {"slot": "date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}
+        ],
+        "calls": [
+          {"method": "GET", "path": "/api/SC/scdata/v1/products/PART010", "status": 200, "ms": 6.2}
+        ],
+        "dayCalls": []
+      }
+    }
+  ],
+  "board": null,
+  "result": null
+}
+```

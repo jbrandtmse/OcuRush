@@ -9,6 +9,9 @@
 #   shell    every tests/ci/*.test.sh, in name order, each in its own process
 #   unit     ci/unit-test.sh: the OcuRush.Test.* classes on a throwaway stack
 #   install  ci/install-test.sh: the README's install command on a throwaway stack
+#   content  every content/<season>/ folder that has a season.json has a playthrough.json
+#            whose result is pass and whose hash is the folder's current hash (ci/season-hash.sh);
+#            no stack; ci/content-gate.sh makes the report
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
 # Needs: bash, git, jq, curl and docker with the compose plugin.
@@ -16,7 +19,7 @@
 set -uo pipefail
 
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-SUITES="shell unit install"
+SUITES="shell unit install content"
 
 suite_shell() {
   local rc=0 f found=0
@@ -36,6 +39,37 @@ suite_shell() {
 suite_unit() { bash "$REPO/ci/unit-test.sh"; }
 
 suite_install() { bash "$REPO/ci/install-test.sh"; }
+
+# content: a line for each season whose report is missing, failed or stale; the suite fails on any.
+suite_content() {
+  local dir season report want have result rc=0
+  for dir in "$REPO"/content/*/; do
+    [ -f "${dir}season.json" ] || continue
+    season=$(basename "$dir")
+    report="${dir}playthrough.json"
+    if [ ! -f "$report" ]; then
+      echo "content: $season: no playthrough.json; run ci/content-gate.sh <stack> $season"
+      rc=1
+      continue
+    fi
+    result=$(jq -r '.result // "none"' "$report" 2>/dev/null) || result=unreadable
+    if [ "$result" != pass ]; then
+      echo "content: $season: the report's result is $result, not pass"
+      rc=1
+      continue
+    fi
+    want=$(jq -r '.hash // ""' "$report")
+    have=$(bash "$REPO/ci/season-hash.sh" "${dir%/}") || have=
+    if [ -z "$have" ]; then
+      echo "content: $season: the folder could not be hashed (ci/season-hash.sh failed)"
+      rc=1
+    elif [ "$have" != "$want" ]; then
+      echo "content: $season: hash $have differs from its report's $want"
+      rc=1
+    fi
+  done
+  return "$rc"
+}
 
 list_suites() { echo "suites: $SUITES" >&2; }
 

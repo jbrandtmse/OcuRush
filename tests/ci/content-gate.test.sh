@@ -1,0 +1,354 @@
+#!/usr/bin/env bash
+# ci/season-hash.sh, the content suite of ci/gate.sh and ci/content-gate.sh, no container.
+# season-hash.sh: the hash of a season folder is the same for the same files created in another
+# order and on a second run, equals the hash OcuRush.Content.Loader.Hash gives for the same bytes
+# (pinned in OcuRush.Test.ContentLoader), leaves out the top-level playthrough.json and every
+# dot entry, counts a playthrough.json in a subfolder, changes when a byte or a file changes, and
+# fails with a season-hash: line for a folder that does not exist.
+# gate.sh content, on copies of gate.sh in scratch trees: a season whose report passes with its
+# current hash passes; a scene file edited after the report, a missing report, a report whose result
+# is fail and an unreadable report each fail with a line that names the season; a folder with no
+# season.json is skipped.
+# content-gate.sh, on copies of the scripts in a scratch tree, a docker shim that logs each call
+# and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
+# folder exit 2 and call docker never; a stub that answers 500 to POST /game ends with exit 1 after
+# the three captures (application errors, event log, call log) and runs no play-through; with both
+# POSTs answering 200 and a report that passes with the host's hash the report is copied and the
+# exit is 0; a report with another hash (a stack built from other content, whether its play passed
+# or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
+# running; the compose project of the current folder (.) is refused with exit 2 outside a GitHub
+# Actions runner and, on one, addressed without -f or -p.
+# Needs: bash, python3, jq, curl.
+
+set -uo pipefail
+# shellcheck source=tests/ci/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+for tool in python3 jq curl; do
+  command -v "$tool" >/dev/null || {
+    echo "content-gate.test: $tool is required" >&2
+    exit 1
+  }
+done
+
+WORK=$(mktemp -d) || exit 1
+SERVER_PID=
+cleanup() {
+  [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+HASH="$REPO/ci/season-hash.sh"
+
+# --- season-hash.sh ---------------------------------------------------------------------
+# put <folder> <relative path> <content>: a file with exactly that content (no newline added).
+put() {
+  mkdir -p "$(dirname "$1/$2")"
+  printf '%s' "$3" >"$1/$2"
+}
+# fill <folder>: the eight files OcuRush.Test.ContentLoader's hash test writes, in the order given by $2 (fwd or rev).
+fill() {
+  local order=$2 i
+  local -a rels=(season.json scenes/b.json scenes/a.json zeta.txt B.txt 10.json 9.json a.b)
+  local -a texts=('{"id":"x"}' '{"b":1}' '{"a":1}' z upper ten nine dot)
+  if [ "$order" = fwd ]; then
+    for i in 0 1 2 3 4 5 6 7; do put "$1" "${rels[$i]}" "${texts[$i]}"; done
+  else
+    for i in 7 6 5 4 3 2 1 0; do put "$1" "${rels[$i]}" "${texts[$i]}"; done
+  fi
+}
+fill "$WORK/h1" fwd
+fill "$WORK/h2" rev
+H1=$(bash "$HASH" "$WORK/h1")
+
+hash_matches_the_loader() { [ "$H1" = d81f1cd05e4ed2c6f34f47094bb6decb5d00adf1f5f75cfca1e982c8251b2adc ]; }
+check "season-hash.sh gives the hash that OcuRush.Content.Loader.Hash gives for the same eight files" hash_matches_the_loader
+same_for_any_order() { [ "$(bash "$HASH" "$WORK/h2")" = "$H1" ] && [ "$(bash "$HASH" "$WORK/h1")" = "$H1" ]; }
+check "the hash is the same for files created in another order and on a second run" same_for_any_order
+leaves_out_report_and_dot_entries() {
+  put "$WORK/h1" playthrough.json "a report"
+  put "$WORK/h1" .DS_Store finder
+  put "$WORK/h1" .hidden/f hidden
+  put "$WORK/h1" scenes/.swap swap
+  [ "$(bash "$HASH" "$WORK/h1")" = "$H1" ]
+}
+check "the top-level playthrough.json and every dot entry are left out" leaves_out_report_and_dot_entries
+counts_a_nested_report() {
+  put "$WORK/h1" scenes/playthrough.json nested
+  local nested
+  nested=$(bash "$HASH" "$WORK/h1")
+  [ -n "$nested" ] && [ "$nested" != "$H1" ]
+}
+check "a playthrough.json in a subfolder is a season file" counts_a_nested_report
+changes_on_a_byte() {
+  put "$WORK/h2" scenes/a.json '{"a":2}'
+  [ "$(bash "$HASH" "$WORK/h2")" != "$H1" ]
+}
+check "a changed byte changes the hash" changes_on_a_byte
+changes_on_a_new_file() {
+  put "$WORK/h2" scenes/a.json '{"a":1}'
+  put "$WORK/h2" scenes/c.json c
+  [ "$(bash "$HASH" "$WORK/h2")" != "$H1" ]
+}
+check "an added file changes the hash" changes_on_a_new_file
+missing_folder_fails() {
+  local out rc
+  out=$(bash "$HASH" "$WORK/nope" 2>&1 >/dev/null)
+  rc=$?
+  [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q '^season-hash: ' && [ -z "$(bash "$HASH" "$WORK/nope" 2>/dev/null)" ]
+}
+check "a folder that does not exist fails with a season-hash: line and prints no hash" missing_folder_fails
+
+# --- gate.sh content --------------------------------------------------------------------
+# make_gate_tree <tree>: a scratch tree with copies of gate.sh and season-hash.sh and a season fx.
+make_gate_tree() {
+  mkdir -p "$WORK/$1/ci" "$WORK/$1/tests/ci"
+  cp "$REPO/ci/gate.sh" "$REPO/ci/season-hash.sh" "$WORK/$1/ci/"
+  put "$WORK/$1/content/fx" season.json '{"id":"fx"}'
+  put "$WORK/$1/content/fx" scenes/a.json '{"a":1}'
+}
+# report <tree> <result> [hash]: the season's report; the hash defaults to the folder's current one.
+report() {
+  local h=${3:-$(bash "$WORK/$1/ci/season-hash.sh" "$WORK/$1/content/fx")}
+  printf '{"season":"fx","hash":"%s","result":"%s"}\n' "$h" "$2" >"$WORK/$1/content/fx/playthrough.json"
+}
+run_content() {
+  OUT=$(cd "$WORK" && bash "$WORK/$1/ci/gate.sh" content 2>&1)
+  RC=$?
+}
+make_gate_tree gpass
+report gpass pass
+content_suite_passes() { run_content gpass; [ "$RC" -eq 0 ] && out_has '^PASS content$'; }
+check "gate.sh content passes a season whose report passes with the folder's hash" content_suite_passes
+
+make_gate_tree gedit
+report gedit pass
+OLD=$(jq -r .hash "$WORK/gedit/content/fx/playthrough.json")
+put "$WORK/gedit/content/fx" scenes/a.json '{"a":2}'
+content_suite_hash_differs() {
+  run_content gedit
+  [ "$RC" -ne 0 ] && out_has "^content: fx: hash [0-9a-f]{64} differs from its report's $OLD\$" && out_has '^FAIL content$'
+}
+check "gate.sh content fails a season file edited after the report, naming the season and both hashes" content_suite_hash_differs
+
+make_gate_tree gnone
+content_suite_no_report() { run_content gnone; [ "$RC" -ne 0 ] && out_has '^content: fx: no playthrough\.json' && out_has '^FAIL content$'; }
+check "gate.sh content fails a season with no report, naming the season" content_suite_no_report
+
+make_gate_tree gfail
+report gfail fail
+content_suite_failed_report() { run_content gfail; [ "$RC" -ne 0 ] && out_has '^content: fx: the report.s result is fail, not pass$'; }
+check "gate.sh content fails a report whose result is fail, naming the season" content_suite_failed_report
+
+make_gate_tree gbad
+printf 'not json' >"$WORK/gbad/content/fx/playthrough.json"
+content_suite_bad_report() { run_content gbad; [ "$RC" -ne 0 ] && out_has '^content: fx: the report.s result is unreadable'; }
+check "gate.sh content fails an unreadable report, naming the season" content_suite_bad_report
+
+make_gate_tree gskip
+report gskip pass
+mkdir -p "$WORK/gskip/content/weather"
+printf '[]' >"$WORK/gskip/content/weather/sample.json"
+content_suite_skips_other_folders() { run_content gskip; [ "$RC" -eq 0 ] && out_has '^PASS content$'; }
+check "gate.sh content skips a content folder that holds no season.json" content_suite_skips_other_folders
+
+# --- content-gate.sh --------------------------------------------------------------------
+TREE="$WORK/cg"
+mkdir -p "$TREE/ci"
+cp "$REPO/ci/content-gate.sh" "$REPO/ci/bounded.sh" "$REPO/ci/season-hash.sh" "$TREE/ci/"
+put "$TREE/content/fx" season.json '{"id":"fx"}'
+put "$TREE/content/fx" scenes/a.json '{"a":1}'
+HOSTHASH=$(bash "$HASH" "$TREE/content/fx")
+
+# The docker shim answers the compose calls the script makes and logs every call.
+SHIM="$WORK/shim"
+mkdir -p "$SHIM"
+cat >"$SHIM/docker" <<'SHIMEOF'
+#!/usr/bin/env bash
+echo "$*" >>"$SHIM_LOG"
+[ "${1:-}" = compose ] || exit 2
+shift
+if [ "${1:-}" = -f ]; then shift 2; fi
+if [ "${1:-}" = -p ]; then shift 2; fi
+case "$*" in
+  "exec -T iris true")
+    [ -n "${SHIM_DOWN:-}" ] && exit 1
+    exit 0
+    ;;
+  "port iris 52773") echo "0.0.0.0:$SHIM_PORT" ;;
+  "exec -T iris iris session IRIS -U SC")
+    input=$(cat)
+    printf '%s\n----\n' "$input" >>"$SHIM_STDIN"
+    if printf '%s' "$input" | grep -q PlayThrough; then
+      [ -f "$SHIM_REPORT" ] && { printf 'SC>\nREPORT='; cat "$SHIM_REPORT"; echo; }
+    else
+      echo "a capture"
+    fi
+    ;;
+  cp\ iris:*)
+    set -- $*
+    cp "$SHIM_COPYSRC" "$3"
+    ;;
+  *)
+    echo "docker shim: unexpected call: $*" >&2
+    exit 2
+    ;;
+esac
+SHIMEOF
+chmod +x "$SHIM/docker"
+
+# The stub web server: the status of each POST is the number in <dir>/game.status and <dir>/advance.status.
+SERVE="$WORK/serve"
+mkdir -p "$SERVE"
+printf '200' >"$SERVE/game.status"
+printf '200' >"$SERVE/advance.status"
+PORTFILE="$WORK/port"
+python3 -I -c '
+import http.server, os, sys
+root = sys.argv[1]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        name = "advance" if self.path.endswith("/day/advance") else "game" if self.path.endswith("/game") else None
+        code = int(open(os.path.join(root, name + ".status")).read()) if name else 404
+        with open(os.path.join(root, "requests.log"), "a") as log:
+            log.write("POST " + self.path + "\n")
+        body = b"{\"stub\":true}"
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[2], "w").write(str(server.server_address[1]))
+server.serve_forever()
+' "$SERVE" "$PORTFILE" >/dev/null 2>&1 &
+SERVER_PID=$!
+disown "$SERVER_PID"
+for _ in $(seq 1 50); do
+  [ -s "$PORTFILE" ] && break
+  sleep 0.1
+done
+PORT=$(cat "$PORTFILE" 2>/dev/null)
+[[ $PORT =~ ^[0-9]+$ ]] || {
+  echo "content-gate.test: the stub server did not start" >&2
+  exit 1
+}
+export SHIM_LOG="$WORK/shim.log" SHIM_STDIN="$WORK/shim.stdin" SHIM_PORT=$PORT SHIM_REPORT="$WORK/report.json" SHIM_COPYSRC="$WORK/copy-source.json"
+
+# gate <args...>: runs the scratch copy of content-gate.sh with the shim first on PATH.
+gate() {
+  : >"$SHIM_LOG"
+  : >"$SHIM_STDIN"
+  : >"$SERVE/requests.log"
+  OUT=$(cd "$WORK" && PATH="$SHIM:$PATH" bash "$TREE/ci/content-gate.sh" "$@" 2>&1)
+  RC=$?
+}
+logged_calls() { grep -c . "$SHIM_LOG"; }
+
+refuses() {
+  gate "$@"
+  [ "$RC" -eq 2 ] && [ "$(logged_calls)" -eq 0 ] && [ ! -s "$SERVE/requests.log" ]
+}
+check "content-gate.sh refuses no argument with exit 2 and calls nothing" refuses
+check "content-gate.sh refuses a name that is not ocr-* (a dev slot's) with exit 2 and calls nothing" refuses c50-rush-a fx
+check "content-gate.sh refuses a name that has only one ocr- part with exit 2 and calls nothing" refuses ocr-only fx
+check "content-gate.sh refuses a season with no folder with exit 2 and calls nothing" refuses ocr-9-x nosuch
+check "content-gate.sh refuses a season name with a slash with exit 2 and calls nothing" refuses ocr-9-x ../fx
+check "content-gate.sh refuses three arguments with exit 2 and calls nothing" refuses ocr-9-x fx extra
+refuses_dot_off_ci() { GITHUB_ACTIONS= refuses . fx && out_has "refusing '\.'"; }
+check "content-gate.sh refuses . outside a GitHub Actions runner with exit 2 and calls nothing" refuses_dot_off_ci
+
+# A report that passes with the host's hash.
+printf '{"season":"fx","hash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" >"$WORK/pass.json"
+cp "$WORK/pass.json" "$SHIM_COPYSRC"
+cp "$WORK/pass.json" "$SHIM_REPORT"
+
+stops_after_the_captures() {
+  printf '500' >"$SERVE/game.status"
+  gate ocr-9-x fx
+  printf '200' >"$SERVE/game.status"
+  [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/game answered 500' \
+    && out_has '^content-gate: the application errors of the day:$' && out_has "^content-gate: the last 40 rows of the production's event log:\$" \
+    && out_has '^content-gate: the last 40 rows of the call log:$' && [ "$(printf '%s\n' "$OUT" | grep -c '^  | a capture$')" -eq 3 ] \
+    && grep -q 'ERRORS' "$SHIM_STDIN" && grep -q 'Ens_Util.Log' "$SHIM_STDIN" && grep -q 'OcuRush_Store.CallLog' "$SHIM_STDIN" \
+    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 3 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a first POST /game that answers 500 ends with exit 1 after the three captures and runs no play-through" stops_after_the_captures
+
+stops_on_a_bad_advance() {
+  printf '503' >"$SERVE/advance.status"
+  gate ocr-9-x fx
+  printf '200' >"$SERVE/advance.status"
+  [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/day/advance answered 503' \
+    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 3 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ]
+}
+check "a first POST /day/advance that answers 503 ends with exit 1 after the three captures and runs no play-through" stops_on_a_bad_advance
+
+passes_and_copies() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  gate ocr-9-x fx
+  [ "$RC" -eq 0 ] && out_has '^content-gate: PASS fx$' && grep -q 'Run("fx"' "$SHIM_STDIN" \
+    && [ "$(jq -r .result "$TREE/content/fx/playthrough.json")" = pass ] \
+    && [ "$(jq -r .hash "$TREE/content/fx/playthrough.json")" = "$HOSTHASH" ] \
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ] \
+    && grep -q -F -- "-p ocr-9-x" "$SHIM_LOG" && grep -q -F -- "cp iris:/opt/ocurush/content/fx/playthrough.json" "$SHIM_LOG"
+}
+check "two 200 answers and a passing report with the host's hash end with exit 0 and the report copied" passes_and_copies
+
+prints_each_fault() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%s","result":"fail","games":1,"faults":["the option a was never taken","the scene b is unreachable"],"fingerprint":"starting"}' "$HOSTHASH" >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  rm -f "$SHIM_REPORT"
+  [ "$RC" -eq 1 ] && out_has '^content-gate: fault: the option a was never taken$' && out_has '^content-gate: fault: the scene b is unreachable$' \
+    && out_has '^content-gate: FAIL fx$' && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a failed report prints each fault, exits 1 and copies nothing" prints_each_fault
+
+stale_stack_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%064d","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' 7 >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'the stack was built from other content; rebuild it' && [ ! -e "$TREE/content/fx/playthrough.json" ] \
+    && ! grep -q 'cp iris:' "$SHIM_LOG"
+}
+check "a report with another hash fails with 'the stack was built from other content; rebuild it' and copies nothing" stale_stack_fails
+
+stale_failed_report_says_rebuild() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%064d","result":"fail","games":1,"faults":["a fault"],"fingerprint":"starting"}' 7 >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'the stack was built from other content; rebuild it' && ! out_has 'did not pass' \
+    && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a failed report with another hash also says the stack was built from other content" stale_failed_report_says_rebuild
+
+no_report_fails() {
+  rm -f "$SHIM_REPORT" "$TREE/content/fx/playthrough.json"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'the play-through gave no report' && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a session that prints no report fails and copies nothing" no_report_fails
+
+down_stack_fails() {
+  SHIM_DOWN=1 gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'is not running' && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 0 ]
+}
+check "a stack that is not running fails before any request" down_stack_fails
+
+current_folder_project() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  GITHUB_ACTIONS=true gate . fx
+  [ "$RC" -eq 0 ] && ! grep -q -E -- '-f |-p ' "$SHIM_LOG" && grep -q -F -- "compose port iris 52773" "$SHIM_LOG" && [ -s "$TREE/content/fx/playthrough.json" ]
+}
+check "on a GitHub Actions runner the stack . addresses the compose project of the current folder, with no -f or -p" current_folder_project
+
+finish

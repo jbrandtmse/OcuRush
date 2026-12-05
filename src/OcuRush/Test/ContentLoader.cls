@@ -1,0 +1,644 @@
+/// Pins the content loader (AD-6): the fixture season is accepted with its shape, a season with one of each fault
+/// is refused with exactly those faults, each with its file and JSON path, and a season that does not exist is one
+/// fault. The faulty season is the XData block <b>Faulty</b>: <b>files</b> maps a path relative to the content
+/// folder to the file's content (a string is written as it is, so a file can be invalid JSON; <b>null</b> writes no
+/// file; any other value is written as JSON), and <b>faults</b> lists the <b>file</b> and <b>path</b> of every
+/// planted fault. The season also holds near misses that must not fault: an object marked literal with a digit in
+/// its text, digits in JSON numbers and valid slots. The XData block <b>Shape</b> lists cases (<b>season</b>,
+/// <b>files</b>, <b>faults</b>) for the shape, id, date, vocabulary, art list and folder checks, with the files a
+/// season folder may also hold (the play-through report, a name that starts with a dot) as near misses, and <b>Windows</b> lists seasons whose scenes carry day
+/// conditions, and <b>Entries</b> is a season whose <b>when</b> list holds entries that are not objects. Tests build
+/// their scratch folders with <method>NewDir</method>, which removes them afterwards.
+Class OcuRush.Test.ContentLoader Extends OcuRush.Test.ScratchCase
+{
+
+XData Faulty [ MimeType = application/json ]
+{
+    {
+      "files": {
+        "art-ids.json": ["late-truck-bay", "short-dated-shelf"],
+        "bad/season.json": {
+          "id": "bad",
+          "title": "A season { with faults",
+          "dayZero": "2026-12-11",
+          "days": [
+            {"date": "2026-12-14", "label": "Monday 14"},
+            {"date": "2026-12-16", "label": "Wednesday {date}"},
+            {"date": "2026-12-15", "label": "Tuesday"}
+          ],
+          "design": {"seed": 1, "idPrefix": "BD"},
+          "rules": {"maxScenesPerDay": 1},
+          "scenes": ["supplier-late", "expiry-first", "broken", "expiry-second", "expiry-missing", ""]
+        },
+        "bad/scenes/supplier-late.json": {
+          "id": "supplier-late",
+          "on": {"kind": "supplier"},
+          "art": "late-truck-bay",
+          "mood": "calm",
+          "situation": "A truck due on {date} is late.",
+          "stakes": "The shelves {may run short.",
+          "recommendation": "Plan around the delay.",
+          "options": [
+            {"id": "supplier-wait", "label": "Wait for the truck", "outcome": "The truck is expected later.",
+             "effects": [{"verb": "sell-lot", "share": 50, "price": 50}]},
+            {"id": "supplier-reroute", "label": "Look for another carrier", "outcome": "A new carrier at {depot} is asked.", "literal": true}
+          ]
+        },
+        "bad/scenes/expiry-first.json": {
+          "id": "expiry-first",
+          "on": {"kind": "expiry", "when": [{"condition": "stock-is-odd", "value": 1}]},
+          "art": "short-dated-shelf",
+          "mood": "urgent",
+          "situation": "{units} units are stored in {warehouse}.",
+          "stakes": "That is {value} at cost.",
+          "recommendation": "Sell it within 3 days.",
+          "options": [
+            {"id": "first-a", "label": "Sell it", "outcome": "It is sold.", "shade": "blue",
+             "effects": [{"verb": "give-away", "share": 10}]},
+            {"id": "first-b", "label": "Write it off", "outcome": "It is removed from stock in 1 step.",
+             "effects": [{"verb": "write-off-lot"}]},
+            {"id": "first-b", "label": "Keep it", "outcome": "It stays."}
+          ]
+        },
+        "bad/scenes/expiry-second.json": {
+          "id": "expiry-second",
+          "on": {"kind": "expiry", "when": [{"condition": "units-at-least", "value": 100}]},
+          "art": "no-such-art",
+          "mood": "tense",
+          "situation": "Stock is aging in {item}.",
+          "stakes": "It costs {value}.",
+          "recommendation": "Act soon}.",
+          "options": [
+            {"id": "second-a", "label": "Pay 100 now", "outcome": "The bill of 100 is paid.", "literal": true}
+          ]
+        },
+        "bad/scenes/broken.json": "{ this is not json",
+        "bad/scenes/stray.json": {"id": "stray"},
+        "bad/scenes/.json": {"id": "nameless"}
+      },
+      "faults": [
+        {"file": "bad/season.json", "path": "$.title"},
+        {"file": "bad/season.json", "path": "$.days[0].label"},
+        {"file": "bad/season.json", "path": "$.days[1].label"},
+        {"file": "bad/season.json", "path": "$.days[2].date"},
+        {"file": "bad/season.json", "path": "$.rules.maxScenesPerDay"},
+        {"file": "bad/season.json", "path": "$.scenes[4]"},
+        {"file": "bad/season.json", "path": "$.scenes[5]"},
+        {"file": "bad/season.json", "path": "$.scenes"},
+        {"file": "bad/scenes/stray.json", "path": "$"},
+        {"file": "bad/scenes/.json", "path": "$"},
+        {"file": "bad/scenes/broken.json", "path": "$"},
+        {"file": "bad/scenes/supplier-late.json", "path": "$.stakes"},
+        {"file": "bad/scenes/supplier-late.json", "path": "$.options[0].effects[0].verb"},
+        {"file": "bad/scenes/supplier-late.json", "path": "$.options[1].outcome"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.on.when[0].condition"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.situation"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.recommendation"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.options[0].shade"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.options[0].effects[0].verb"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.options[1].outcome"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.options[1].effects[0].share"},
+        {"file": "bad/scenes/expiry-first.json", "path": "$.options[2].id"},
+        {"file": "bad/scenes/expiry-second.json", "path": "$.art"},
+        {"file": "bad/scenes/expiry-second.json", "path": "$.recommendation"},
+        {"file": "bad/scenes/expiry-second.json", "path": "$.options"}
+      ]
+    }
+}
+
+XData Shape [ MimeType = application/json ]
+{
+    {
+      "cases": [
+        {
+          "season": "shape",
+          "files": {
+            "shape/season.json": {
+              "id": "other",
+              "title": "A season with shape faults",
+              "dayZero": "2026-02-30",
+              "days": [{"date": "2026-12-14", "label": "Monday"}],
+              "design": {"seed": -1, "idPrefix": "SH"},
+              "rules": {"maxScenesPerDay": 3},
+              "scenes": ["sc-one", "sc-two", "sc-three", "sc-four", "sc-one", "Sc_Upper"]
+            },
+            "shape/notes.txt": "A stray file.",
+            "shape/playthrough.json": {},
+            "shape/.keep": "",
+            "shape/scenes/notes.txt": "A stray note.",
+            "shape/scenes/old/sc-old.json": {},
+            "shape/scenes/Sc_Upper.json": {"id": "Sc_Upper"},
+            "shape/scenes/sc-four.JSON": {"id": "sc-four"},
+            "shape/scenes/sc-one.json": {
+              "id": "sc-one",
+              "on": {"kind": "expiry"},
+              "art": "short-dated-shelf",
+              "mood": "grumpy",
+              "situation": "Stock ages in {item}.",
+              "stakes": 5,
+              "options": [
+                {"id": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde", "label": "Write it off", "outcome": "It is removed.",
+                 "effects": [{"verb": "write-off-lot", "share": 50.5, "price": 50}]},
+                {"id": "sc-one-b", "label": "Sell it", "outcome": null,
+                 "effects": [{"verb": "sell-lot", "share": 101, "price": 0}]}
+              ]
+            },
+            "shape/scenes/sc-two.json": {
+              "id": "sc-wrong",
+              "on": {"kind": "weather"},
+              "art": "short-dated-shelf",
+              "mood": "calm",
+              "situation": "Something happened on {date}.",
+              "stakes": "It matters.",
+              "recommendation": "Decide.",
+              "options": [
+                {"id": "sc-two-a", "label": "One", "outcome": "Done."},
+                {"id": "sc-two-b", "label": "Two", "outcome": "Done."},
+                {"id": "sc-two-c", "label": "Three", "outcome": "Done."},
+                {"id": "Sc_Two_D", "label": "Four", "outcome": "Done."}
+              ]
+            },
+            "shape/scenes/sc-three.json": {
+              "id": "sc-three",
+              "on": {"kind": "supplier", "when": [{"condition": "units-at-least", "value": 5}]},
+              "art": "late-truck-bay",
+              "mood": "calm",
+              "situation": "A truck is late on {date}.",
+              "stakes": "It matters.",
+              "recommendation": "Decide.",
+              "options": [
+                {"id": "sc-three-a", "label": "Wait", "outcome": "Done."},
+                {"id": "sc-three-b", "label": "Reroute", "outcome": "Done."}
+              ]
+            },
+            "shape/scenes/sc-four.json": {
+              "id": "sc-four",
+              "on": {"kind": "supplier"},
+              "art": "late-truck-bay",
+              "mood": "calm",
+              "situation": "A truck is late on {date}.",
+              "stakes": "",
+              "recommendation": "Decide.",
+              "options": [
+                {"id": "sc-three-a", "label": "Wait", "outcome": "Done."},
+                {"id": "sc-four-b", "label": "Reroute", "outcome": "Done."}
+              ]
+            }
+          },
+          "faults": [
+            {"file": "shape/season.json", "path": "$.id"},
+            {"file": "shape/season.json", "path": "$.dayZero"},
+            {"file": "shape/season.json", "path": "$.design.seed"},
+            {"file": "shape/season.json", "path": "$.scenes[4]"},
+            {"file": "shape/season.json", "path": "$.scenes[5]"},
+            {"file": "shape/notes.txt", "path": "$"},
+            {"file": "shape/scenes/notes.txt", "path": "$"},
+            {"file": "shape/scenes/old", "path": "$"},
+            {"file": "shape/scenes/sc-four.JSON", "path": "$"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.recommendation"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.stakes"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.mood"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[0].id"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[0].effects[0].share"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[0].effects[0].price"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[1].outcome"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[1].effects[0].share"},
+            {"file": "shape/scenes/sc-one.json", "path": "$.options[1].effects[0].price"},
+            {"file": "shape/scenes/sc-two.json", "path": "$.id"},
+            {"file": "shape/scenes/sc-two.json", "path": "$.on.kind"},
+            {"file": "shape/scenes/sc-two.json", "path": "$.options"},
+            {"file": "shape/scenes/sc-two.json", "path": "$.options[3].id"},
+            {"file": "shape/scenes/sc-three.json", "path": "$.on.when[0].condition"},
+            {"file": "shape/scenes/sc-four.json", "path": "$.stakes"},
+            {"file": "shape/scenes/sc-four.json", "path": "$.options[0].id"}
+          ]
+        },
+        {
+          "season": "forecasts",
+          "files": {
+            "forecasts/season.json": {"id": "forecasts", "title": "A forecast test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "FC", "forecasts": [
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2026-12-11", "days": 7, "quantity": 60},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2027-02-30", "days": 7, "quantity": 60},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2027-02-01", "days": 0, "quantity": 60},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2026-12-12", "days": 1, "quantity": 1},
+              {"product": "PROD001", "location": "LOC-WARE-001", "start": "2026-12-10", "days": 1, "quantity": 1}
+            ]}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[0].start"},
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[1].start"},
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[2].days"},
+            {"file": "forecasts/season.json", "path": "$.design.forecasts[4].start"}
+          ]
+        },
+        {
+          "season": "prefix-ocr",
+          "files": {
+            "prefix-ocr/season.json": {"id": "prefix-ocr", "title": "A prefix test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "OCR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "prefix-ocr/season.json", "path": "$.design.idPrefix"}]
+        },
+        {
+          "season": "prefix-low",
+          "files": {
+            "prefix-low/season.json": {"id": "prefix-low", "title": "A prefix test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "fx"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "prefix-low/season.json", "path": "$.design.idPrefix"}]
+        },
+        {
+          "season": "no-days",
+          "files": {
+            "no-days/season.json": {"id": "no-days", "title": "A season without days", "dayZero": "2026-12-11", "days": [], "design": {"seed": 1, "idPrefix": "ND"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "no-days/season.json", "path": "$.days"}]
+        },
+        {
+          "season": "dates",
+          "files": {
+            "dates/season.json": {"id": "dates", "title": "A date test", "dayZero": "2026-12-14", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-13-01", "label": "Tuesday"}], "design": {"seed": 1, "idPrefix": "DT"}, "rules": {"maxScenesPerDay": 1}, "scenes": ["as-list"]},
+            "dates/scenes/as-list.json": ["as-list"]
+          },
+          "faults": [{"file": "dates/season.json", "path": "$.days[0].date"}, {"file": "dates/season.json", "path": "$.days[1].date"}, {"file": "dates/scenes/as-list.json", "path": "$"}]
+        },
+        {
+          "season": "art",
+          "files": {
+            "art-ids.json": ["late-truck-bay", "late-truck-bay", "Not Kebab"],
+            "art/season.json": {"id": "art", "title": "An art list test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "AR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "art-ids.json", "path": "$[1]"}, {"file": "art-ids.json", "path": "$[2]"}]
+        },
+        {
+          "season": "art-object",
+          "files": {
+            "art-ids.json": {"ids": ["late-truck-bay"]},
+            "art-object/season.json": {"id": "art-object", "title": "An art list test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "AR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "art-ids.json", "path": "$"}]
+        },
+        {
+          "season": "art-missing",
+          "files": {
+            "art-ids.json": null,
+            "art-missing/season.json": {"id": "art-missing", "title": "An art list test", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "AR"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}
+          },
+          "faults": [{"file": "art-ids.json", "path": "$"}]
+        }
+      ]
+    }
+}
+
+XData Windows [ MimeType = application/json ]
+{
+    {
+      "cases": [
+        {
+          "name": "windows keep every day within the limit",
+          "max": 1,
+          "scenes": [
+            {"id": "sup-early", "kind": "supplier", "when": [{"condition": "day-at-most", "value": 2}]},
+            {"id": "exp-late", "kind": "expiry", "when": [{"condition": "day-at-least", "value": 3}]}
+          ],
+          "faults": []
+        },
+        {
+          "name": "the limit is exceeded on one day only",
+          "max": 1,
+          "scenes": [
+            {"id": "sup-all", "kind": "supplier"},
+            {"id": "exp-late", "kind": "expiry", "when": [{"condition": "day-at-least", "value": 3}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.rules.maxScenesPerDay", "text": "Day 3 "}]
+        },
+        {
+          "name": "a kind has no catch-all on one day only",
+          "max": 2,
+          "scenes": [
+            {"id": "sup-all", "kind": "supplier"},
+            {"id": "exp-early", "kind": "expiry", "when": [{"condition": "day-at-most", "value": 2}]},
+            {"id": "exp-late", "kind": "expiry", "when": [{"condition": "day-at-least", "value": 3}, {"condition": "units-at-least", "value": 5}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "On day 3 "}]
+        }
+      ]
+    }
+}
+
+XData Entries [ MimeType = application/json ]
+{
+    {
+      "season": "entries",
+      "files": {
+        "entries/season.json": {
+          "id": "entries",
+          "title": "A season with odd condition entries",
+          "dayZero": "2026-12-11",
+          "days": [{"date": "2026-12-14", "label": "Monday"}],
+          "design": {"seed": 1, "idPrefix": "EN"},
+          "rules": {"maxScenesPerDay": 1},
+          "scenes": ["sup-odd", "sup-all"]
+        },
+        "entries/scenes/sup-odd.json": {
+          "id": "sup-odd",
+          "on": {"kind": "supplier", "when": ["units-at-least", ["units-at-least"], 7, null]},
+          "art": "late-truck-bay",
+          "mood": "calm",
+          "situation": "A truck is late on {date}.",
+          "stakes": "It matters.",
+          "recommendation": "Decide.",
+          "options": [
+            {"id": "sup-odd-a", "label": "Wait", "outcome": "Done."},
+            {"id": "sup-odd-b", "label": "Reroute", "outcome": "Done."}
+          ]
+        },
+        "entries/scenes/sup-all.json": {
+          "id": "sup-all",
+          "on": {"kind": "supplier"},
+          "art": "late-truck-bay",
+          "mood": "calm",
+          "situation": "A truck is late on {date}.",
+          "stakes": "It matters.",
+          "recommendation": "Decide.",
+          "options": [
+            {"id": "sup-all-a", "label": "Wait", "outcome": "Done."},
+            {"id": "sup-all-b", "label": "Reroute", "outcome": "Done."}
+          ]
+        }
+      },
+      "faults": [
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[0]"},
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[1]"},
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[2]"},
+        {"file": "entries/scenes/sup-odd.json", "path": "$.on.when[3]"}
+      ]
+    }
+}
+
+/// The XData block <var>name</var> as a dynamic object.
+ClassMethod Block(name As %String) As %DynamicObject
+{
+    Set tXData = ##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||" _ name)
+    Return {}.%FromJSON(tXData.Data)
+}
+
+/// The XData block <b>Faulty</b> as a dynamic object.
+ClassMethod Faulty() As %DynamicObject
+{
+    Return ..Block("Faulty")
+}
+
+/// The files of a season <b>win</b> from a case of the XData block <b>Windows</b>: its scenes, each with two
+/// options and a valid text, and a season of three days with the limit <b>max</b>.
+ClassMethod WindowFiles(case As %DynamicObject) As %DynamicObject
+{
+    Set tFiles = {}, tIds = []
+    Set tIter = case.scenes.%GetIterator()
+    While tIter.%GetNext(, .tScene) {
+        Set tWhen = $Select(tScene.%IsDefined("when"): tScene.when, 1: [])
+        Do tIds.%Push(tScene.id)
+        Do tFiles.%Set("win/scenes/" _ tScene.id _ ".json", {"id": (tScene.id), "on": {"kind": (tScene.kind), "when": (tWhen)}, "art": "late-truck-bay", "mood": "calm", "situation": "Something happened on {date}.", "stakes": "It matters.", "recommendation": "Decide.", "options": [{"id": (tScene.id _ "-a"), "label": "Act", "outcome": "It is done."}, {"id": (tScene.id _ "-b"), "label": "Wait", "outcome": "It is not."}]})
+    }
+    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": {"seed": 1, "idPrefix": "WN"}, "rules": {"maxScenesPerDay": (case.max)}, "scenes": (tIds)})
+    Return tFiles
+}
+
+/// Writes <var>files</var> under a new scratch folder (with a valid <b>art-ids.json</b> when it does not name one) and
+/// loads the season <var>seasonId</var> from it.
+Method LoadFiles(files As %DynamicObject, seasonId As %String, Output season, Output faults As %DynamicArray) As %Status
+{
+    Set tArtFile = ##class(OcuRush.Content.Loader).#ARTFILE
+    If files.%GetTypeOf(tArtFile) = "unassigned" Do files.%Set(tArtFile, ["late-truck-bay", "short-dated-shelf"])
+    Set tDir = ..NewDir()
+    Do ..WriteFiles(tDir, files)
+    Return ##class(OcuRush.Content.Loader).Load(tDir, seasonId, .season, .faults)
+}
+
+/// Asserts that <var>faults</var> (the loader's) hold exactly the <b>file</b> and <b>path</b> pairs of <var>want</var>,
+/// each once, and that each says what is wrong. <var>label</var> names the case in the messages.
+Method AssertFaults(faults As %DynamicArray, want As %DynamicArray, label As %String)
+{
+    Set tIter = faults.%GetIterator()
+    While tIter.%GetNext(, .tFault) {
+        Set tGot(tFault.file _ " " _ tFault.path) = tFault.message
+        Do $$$AssertTrue(tFault.message '= "", label _ "the fault at " _ tFault.file _ " " _ tFault.path _ " says what is wrong")
+    }
+    Set tIter = want.%GetIterator()
+    While tIter.%GetNext(, .tFault) {
+        Set tWant(tFault.file _ " " _ tFault.path) = ""
+    }
+    Set tMissing = "", tExtra = "", tKey = ""
+    For {
+        Set tKey = $Order(tWant(tKey))
+        If tKey = "" Quit
+        If '$Data(tGot(tKey)) Set tMissing = tMissing _ " [" _ tKey _ "]"
+    }
+    For {
+        Set tKey = $Order(tGot(tKey))
+        If tKey = "" Quit
+        If '$Data(tWant(tKey)) Set tExtra = tExtra _ " [" _ tKey _ ": " _ tGot(tKey) _ "]"
+    }
+    Do $$$AssertEquals(tMissing, "", label _ "every planted fault is reported")
+    Do $$$AssertEquals(tExtra, "", label _ "nothing else is reported")
+    Do $$$AssertEquals(faults.%Size(), want.%Size(), label _ "each fault is reported once")
+}
+
+/// The Fixture row: the fixture season loads with no fault, with its days, design, rules and scenes in the
+/// declared order, which is not alphabetical.
+Method TestFixtureIsAccepted()
+{
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is accepted: " _ $Select($IsObject(tFaults): tFaults.%ToJSON(), 1: ""))
+    Do $$$AssertEquals(tFaults.%Size(), 0, "no fault")
+    Do $$$AssertTrue($IsObject(tSeason), "the loaded copy is an object")
+    If '$IsObject(tSeason) Return
+    Do $$$AssertEquals(tSeason.id, "fixture-3day", "the season id")
+    Do $$$AssertEquals(tSeason.dayZero, "2026-12-11", "day zero")
+    Do $$$AssertEquals(tSeason.days.Count(), 3, "three days")
+    Do $$$AssertEquals(tSeason.days.GetAt(1).date _ " " _ tSeason.days.GetAt(2).date _ " " _ tSeason.days.GetAt(3).date, "2026-12-14 2026-12-15 2026-12-16", "the dates")
+    Do $$$AssertEquals(tSeason.rules.maxScenesPerDay, 3, "the scene limit")
+    Do $$$AssertEquals(tSeason.design.seed, 1214, "the seed")
+    Do $$$AssertEquals(tSeason.design.idPrefix, "FX", "the id prefix")
+    Do $$$AssertEquals(tSeason.design.forecasts.Count(), 1, "one designed forecast")
+    Set tForecast = tSeason.design.forecasts.GetAt(1)
+    Do $$$AssertEquals(tForecast.product _ " " _ tForecast.location _ " " _ tForecast.start _ " " _ tForecast.days _ " " _ tForecast.quantity, "PROD001 LOC-WARE-001 2027-02-01 7 60", "the forecast")
+    Do $$$AssertEquals(tSeason.sceneObjects.Count(), 2, "two scenes")
+    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id, "expiry-whole-lot expiry-short-dated", "the scenes in the declared order")
+    For i = 1:1:tSeason.sceneObjects.Count() {
+        Set tCount = tSeason.sceneObjects.GetAt(i).options.Count()
+        Do $$$AssertTrue((tCount >= 2) && (tCount <= 3), "scene " _ i _ " has two or three options: " _ tCount)
+    }
+    Set tScene = tSeason.sceneObjects.GetAt(1)
+    Do $$$AssertEquals(tScene.trigger.kind, "expiry", "scene 1 trigger kind")
+    Do $$$AssertEquals(tScene.trigger.when.Count(), 1, "scene 1 has one condition")
+    Do $$$AssertEquals(tScene.trigger.when.GetAt(1).condition _ " " _ tScene.trigger.when.GetAt(1).value, "units-at-least 1000", "scene 1 condition")
+    Do $$$AssertEquals(tScene.art _ " " _ tScene.mood, "short-dated-shelf urgent", "scene 1 art and mood")
+    Do $$$AssertEquals(tScene.options.GetAt(1).id _ " " _ tScene.options.GetAt(2).id _ " " _ tScene.options.GetAt(3).id, "whole-lot-markdown whole-lot-donate whole-lot-keep", "scene 1 option ids")
+    Set tSell = tScene.options.GetAt(1).effects.GetAt(1)
+    Do $$$AssertEquals(tSell.verb _ " " _ tSell.share _ " " _ tSell.price, "sell-lot 100 60", "the markdown effect")
+    Set tWriteOff = tScene.options.GetAt(2).effects.GetAt(1)
+    Do $$$AssertEquals(tWriteOff.verb _ " " _ tWriteOff.share _ "|" _ tWriteOff.price, "write-off-lot 50|", "the write-off effect")
+    Do $$$AssertEquals(tScene.options.GetAt(3).effects.Count(), 0, "the keep option has no effect")
+    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(2).trigger.when.Count(), 0, "scene 2 is the catch-all, with no condition")
+}
+
+/// AC 2: the faulty season is refused with exactly the planted faults, each once, with its file and path, and
+/// the near misses add none.
+Method TestEveryFaultIsReportedWithFileAndPath()
+{
+    Set tFaulty = ..Faulty()
+    Set tSC = ..LoadFiles(tFaulty.files, "bad", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "the faulty season is refused")
+    Do $$$AssertNotTrue($IsObject(tSeason), "nothing is accepted")
+    Do ..AssertFaults(tFaults, tFaulty.faults, "")
+}
+
+/// Shape, id, date, vocabulary and folder faults, each planted once: the loader reports exactly the planted
+/// file and path pairs of each case of the XData block <b>Shape</b>, and accepts nothing.
+Method TestShapeIdAndVocabularyFaultsAreReported()
+{
+    Set tIter = ..Block("Shape").cases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(tCase.files, tCase.season, .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.season _ ": refused")
+        Do $$$AssertNotTrue($IsObject(tSeason), tCase.season _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, tCase.faults, tCase.season _ ": ")
+    }
+}
+
+/// The day conditions of the scenes decide the limit and the catch-all check, one day at a time: a season whose
+/// kinds exceed the limit only if the windows are ignored is accepted, and a limit exceeded, or a kind with no
+/// catch-all, on one day only is refused with the file, the path and the day number.
+Method TestDayWindowsDecideTheLimits()
+{
+    Set tIter = ..Block("Windows").cases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..WindowFiles(tCase), "win", .tSeason, .tFaults)
+        If tCase.faults.%Size() = 0 {
+            Do $$$AssertStatusOK(tSC, tCase.name _ ": accepted: " _ tFaults.%ToJSON())
+            Do $$$AssertEquals(tFaults.%Size(), 0, tCase.name _ ": no fault")
+            Continue
+        }
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do ..AssertFaults(tFaults, tCase.faults, tCase.name _ ": ")
+        Set tWant = tCase.faults.%Get(0)
+        Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ tWant.text), tCase.name _ ": the message names the day: " _ tFaults.%ToJSON())
+    }
+}
+
+/// A <b>when</b> entry that is not an object (a string, an array whose first element names a condition, a number,
+/// null) is one shape fault at its index, and the semantic checks skip it: the condition, day-window and catch-all
+/// checks must not throw on it, and add no fault of their own. The scene <b>sup-all</b> is the catch-all, so the
+/// season has no other fault.
+Method TestNonObjectConditionsAreSkippedByTheSemanticChecks()
+{
+    Set tCase = ..Block("Entries")
+    Set tSC = ..LoadFiles(tCase.files, tCase.season, .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "the season is refused")
+    Do $$$AssertNotTrue($IsObject(tSeason), "nothing is accepted")
+    Do ..AssertFaults(tFaults, tCase.faults, "")
+    Do $$$AssertNotTrue(tFaults.%ToJSON() [ "ObjectScript error", "no unexpected error was caught: " _ tFaults.%ToJSON())
+}
+
+/// An unexpected error inside the walk never leaves <method>Load</method> as a thrown error and never as a partial
+/// season: it is one fault at the season file, path <b>$</b>, with the error text without its <b>ERROR #n:</b>
+/// prefix, and the status is an error with no season. The error is planted: <class>OcuRush.Test.FailingLoader</class>
+/// is a loader whose day checks fail with a division by zero, and the season is otherwise valid.
+Method TestAnUnexpectedErrorBecomesAFaultNeverAThrow()
+{
+    Set tDir = ..NewDir(), tThrown = ""
+    Set tFiles = {"boom/season.json": {"id": "boom", "title": "A season that breaks the loader", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}], "design": {"seed": 1, "idPrefix": "BM"}, "rules": {"maxScenesPerDay": 1}, "scenes": []}}
+    Do tFiles.%Set(##class(OcuRush.Content.Loader).#ARTFILE, ["late-truck-bay"])
+    Do ..WriteFiles(tDir, tFiles)
+    Try {
+        Set tSC = ##class(OcuRush.Test.FailingLoader).Load(tDir, "boom", .tSeason, .tFaults)
+    } Catch tEx {
+        Set tThrown = tEx.DisplayString()
+    }
+    Do $$$AssertEquals(tThrown, "", "Load threw nothing")
+    If tThrown '= "" Return
+    Do $$$AssertStatusNotOK(tSC, "the season is refused")
+    Do $$$AssertNotTrue($IsObject(tSeason), "no partial season is returned")
+    Do $$$AssertEquals(tFaults.%Size(), 1, "one fault: " _ tFaults.%ToJSON())
+    If 'tFaults.%Size() Return
+    Set tFault = tFaults.%Get(0)
+    Do $$$AssertEquals(tFault.file _ " " _ tFault.path, "boom/season.json $", "at the season file, path $")
+    Do $$$AssertTrue(tFault.message [ "<DIVIDE>", "the fault carries the error: " _ tFault.message)
+    Do $$$AssertNotTrue(tFault.message [ "ERROR #", "the error prefix is stripped: " _ tFault.message)
+}
+
+/// The Missing season row: an id with no folder, a folder with no season file, and an id that is not kebab-case
+/// are one fault at the season file. The folder <b>../bad</b> exists beside the content folder and holds a season
+/// file, which the loader must not read.
+Method TestAMissingSeasonIsOneFault()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Do ##class(%File).CreateDirectoryChain(tContent _ "empty")
+    Do ..WriteFiles(tDir, {"bad/season.json": {}})
+    For tId = "nope", "empty", "../bad" {
+        Set tSC = ##class(OcuRush.Content.Loader).Load(tContent, tId, .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tId _ " is refused")
+        Do $$$AssertNotTrue($IsObject(tSeason), tId _ ": nothing is accepted")
+        Do $$$AssertEquals(tFaults.%Size(), 1, tId _ ": one fault: " _ tFaults.%ToJSON())
+        Do $$$AssertEquals(tFaults.%Get(0).file _ " " _ tFaults.%Get(0).path, tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE _ " $", tId _ ": at its season file, path $")
+    }
+}
+
+/// The season hash (AD-7): <method>OcuRush.Content.Loader.Hash</method> of a scratch season of known bytes is the hash that
+/// <b>ci/season-hash.sh</b> prints for the same files (the 64 hex digits written in this test, computed on the host with the script); the
+/// top-level play-through report, a <b>.DS_Store</b> file and a folder that starts with a dot leave it as it is; a report in a
+/// subfolder, a changed byte and an added scene file each change it; and a season that has no folder is an error with no hash.
+Method TestTheSeasonHashCoversEveryFileButTheReport()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Set tQ = """", tIdText = "{" _ tQ _ "id" _ tQ _ ":" _ tQ _ "x" _ tQ _ "}"
+    Set tOne = "{" _ tQ _ "a" _ tQ _ ":1}", tTwo = "{" _ tQ _ "a" _ tQ _ ":2}"
+    Set tFiles = {"content/x/zeta.txt": "z", "content/x/B.txt": "upper", "content/x/10.json": "ten", "content/x/9.json": "nine", "content/x/a.b": "dot"}
+    Do tFiles.%Set("content/x/season.json", tIdText)
+    Do tFiles.%Set("content/x/scenes/b.json", "{" _ tQ _ "b" _ tQ _ ":1}")
+    Do tFiles.%Set("content/x/scenes/a.json", tOne)
+    Do ..WriteFiles(tDir, tFiles)
+    Set tSC = ##class(OcuRush.Content.Loader).Hash(tContent, "x", .tHash)
+    Do $$$AssertStatusOK(tSC, "the scratch season is hashed")
+    Do $$$AssertEquals(tHash, "d81f1cd05e4ed2c6f34f47094bb6decb5d00adf1f5f75cfca1e982c8251b2adc", "the hash is the one ci/season-hash.sh prints for the same files")
+    Set tReport = ##class(OcuRush.Content.Loader).#REPORTFILE
+    Set tExtra = {"content/x/.DS_Store": "finder", "content/x/.hidden/f": "hidden", "content/x/scenes/.swap": "swap"}
+    Do tExtra.%Set("content/x/" _ tReport, "a report")
+    Do ..WriteFiles(tDir, tExtra)
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tSame), "the season is hashed with a report and dot entries")
+    Do $$$AssertEquals(tSame, tHash, "the top-level report and the dot entries are left out")
+    Set tNestedFiles = {}
+    Do tNestedFiles.%Set("content/x/scenes/" _ tReport, "a report in a subfolder")
+    Do ..WriteFiles(tDir, tNestedFiles)
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tNested), "the season is hashed with a report in a subfolder")
+    Do $$$AssertNotEquals(tNested, tHash, "a file with the report's name in a subfolder is a season file")
+    Do ##class(%File).Delete(tContent _ "x/scenes/" _ tReport)
+    Do ..WriteFiles(tDir, {"content/x/scenes/a.json": (tTwo)})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tChanged), "the season is hashed after a byte changed")
+    Do $$$AssertNotEquals(tChanged, tHash, "a changed byte of a scene file changes the hash")
+    Do ..WriteFiles(tDir, {"content/x/scenes/a.json": (tOne), "content/x/scenes/c.json": "c"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tAdded), "the season is hashed after a scene file was added")
+    Do $$$AssertNotEquals(tAdded, tHash, "an added scene file changes the hash")
+    Do $$$AssertNotEquals(tAdded, tChanged, "and differs from the changed byte's")
+    Set tSC = ##class(OcuRush.Content.Loader).Hash(tContent, "nope", .tNone)
+    Do $$$AssertStatusNotOK(tSC, "a season with no folder is an error")
+    Do $$$AssertEquals(tNone, "", "and has no hash")
+}
+
+/// <method>OcuRush.Content.Loader.WriteReport</method> writes the report as UTF-8 JSON into the season folder, replaces a report that is already
+/// there (the second write leaves only the second report), and is an error, writing nothing, for a season that has no folder.
+Method TestTheReportIsWrittenAndReplaced()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Do ..WriteFiles(tDir, {"content/x/season.json": "{}"})
+    Set tName = tContent _ "x/" _ ##class(OcuRush.Content.Loader).#REPORTFILE
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "x", {"result": "pass", "text": "a long first report text"}), "the first report is written")
+    Do $$$AssertEquals({}.%FromJSON(..Bytes(tName)).result, "pass", "the first report is JSON that says pass")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "x", {"result": "fail"}), "the second report is written")
+    Set tSecond = {}.%FromJSON(..Bytes(tName))
+    Do $$$AssertEquals(tSecond.result, "fail", "the file holds the second report")
+    Do $$$AssertEquals(tSecond.%IsDefined("text"), 0, "and nothing of the first")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "nope", {"result": "pass"}), "a season with no folder is an error")
+    Do $$$AssertNotTrue(##class(%File).DirectoryExists(tContent _ "nope"), "and no folder was made")
+}
+
+}

@@ -111,7 +111,7 @@ FR24: Epic 9 - a second season
 
 ### Epic 1: Install from a clean clone
 A judge clones the repository, runs one command, and has the contest image running with the kit loaded and checked, OcuRush's product objects in place and a health page answering, on arm64 macOS and amd64 Linux.
-**FRs covered:** FR1, FR23 (prepared), NFR2, NFR3
+**FRs covered:** FR1, NFR2, NFR3 [AMENDED 2026-12-03, Epic 1 retro: FR23's viewer account is made in Story 7.1; no Epic 1 story prepared it]
 **Depends on:** none. **Opens after:** nothing; it is first.
 
 ### Epic 2: One game day, end to end
@@ -149,10 +149,15 @@ OcuRush installs through IPM, the demo profile runs unattended, and the README g
 **FRs covered:** FR21, FR22, NFR9
 **Depends on:** Epic 4, Epic 6, Epic 7. **Opens after:** Epic 7.
 
+### Epic 10: External BI report (Superset)
+A judge opens a prebuilt Apache Superset dashboard over the game's SC data and, with a native filter, picks what Sam must act on and decides. Added by the owner on 2026-12-04 (inbox U-24) for the external-BI bonus; not a release gate.
+**FRs covered:** the contest's external-BI bonus (owner decision U-24)
+**Depends on:** Epic 8. **Opens after:** Epic 8; runs before Epic 9.
+
 ### Epic 9: A second season (if time allows)
 A second, shorter season from the same generator, chosen at install or by reload.
 **FRs covered:** FR24
-**Depends on:** Epic 6. **Opens after:** Epic 8.
+**Depends on:** Epic 6. **Opens after:** Epic 10 (owner decision U-24: Epic 10 runs after Epic 8 and before Epic 9).
 
 ## Epic 1: Install from a clean clone
 
@@ -317,6 +322,23 @@ So that a red gate or a red amd64 run always means a real defect.
 
 A player, through the API and the scripted play-through, starts a new game on the fixture, advances a day, sees the day's issue raised by the product as a scene, chooses, and finds the next day changed. Governing decisions: AD-2 to AD-9, AD-16, AD-17, AD-19. Milestone: one game day plays end to end in the real code by Tuesday, December 8.
 
+### Story 2.0: Epic 1 Deferred Cleanup
+
+[ADDED 2026-12-03, unattended: Story X.0 from Epic 1's retrospective (epic-1-retro-2026-12-03.md).]
+
+As a builder of OcuRush,
+I want the product gateway split by concern before Epic 2 adds more lettered calls,
+So that each AD-1 letter lives in a small class and the letter test stays readable.
+
+**Acceptance Criteria:**
+
+**Given** `OcuRush.Product.Gateway` (about 1,360 lines, 58 methods, every product call of Epic 1)
+**When** this story is done
+**Then** its methods are split into per-concern classes under `OcuRush.Product.*` (for example kit and cubes, production, security and the service user, REST and the call log), each lettered method keeps its AD-1 letter, and every caller (installer, tests, `ci/install-test.sh`) uses the new homes
+**And** the package-wide letter test (`OcuRush.Test.Boundary`) still passes and still fails on an unlettered call, the unit, shell and install gates pass, and no behavior changes (the install output and the call log are the same)
+
+- Source: epic-1-retro-item-1 (split the gateway before Story 2.4 adds AD-1 letters (a), (e), (f) and (g)) (retro; x0 2026-12-03)
+
 ### Story 2.1: The content schema, the loader and the fixture
 
 As the season's author,
@@ -346,7 +368,7 @@ So that day 0 shows exactly the figures the supplied data gives.
 
 **Given** `OcuRush.Season.Generator` (Embedded Python, standard library only) and the fixture's design
 **When** `OcuRush.Install.Installer.ActivateSeason("fixture-3day")` runs
-**Then** it loads and checks the season's content, generates a dataset in the kit's file names and headers that keeps every kit row, loads it with the product's loader and checks counts, creates or updates the KPI definitions from the season's rules, syncs cubes and takes the starting snapshot
+**Then** it loads and checks the season's content, generates a dataset in the kit's file names and headers that keeps every kit row, loads it with the product's loader and checks counts, syncs cubes; the KPI-definition step arrives with 2.4 (expiry) and 3.1 (task 1), and the starting snapshot with 2.3 [AMENDED 2026-12-03, Story 2.2 plan, unattended ruling U-17]
 
 **Given** the same kit commit, design and seed
 **When** the generator runs twice
@@ -355,12 +377,13 @@ So that day 0 shows exactly the figures the supplied data gives.
 
 **Given** an activated season at day 0
 **When** the day-0 test reads the four tasks' figures through the product
-**Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; each supplier's on-time share; the next-expiring lot per item
+**Then** they equal reference figures computed independently from the kit's files: 122,783 units in 120 lots; 8 expired lots with 5,091 units; 54 lots with 64,569 units expiring within 21 days; the next-expiring lot per item (each supplier's on-time share moved to 3.1, DW-2) [AMENDED 2026-12-03, Story 2.2 plan, unattended ruling U-17]
 **And** the generated files are written only inside the container and never committed
 
 - DW-2: the day-0 test and the 2.3 reset fingerprint read the task-1 KPI and the next-expiring lot, which exist only from 3.1 and 3.2: create them earlier or limit the tests to figures that exist and extend them in 3.1 and 3.2 (ledger; routed by readiness 2026-12-03)
 - DW-7: measure what the product's loader does on a second load of every kit row (replace, append or upsert) and record the rule (ledger; routed by readiness 2026-12-03)
 - DW-12: mark the spine's Deferred item on which kit rows the generator keeps as resolved by AD-4 (ledger; routed by readiness 2026-12-03)
+- DW-29: once ActivateSeason adds rows to the kit tables, Kit.State reads partial and a repeat Installer.Run stops; define how the installer recognizes a loaded season so AD-15's repeat install keeps working (ledger; routed by readiness 2026-12-03)
 
 ### Story 2.3: New game, run number and reset
 
@@ -376,13 +399,60 @@ So that no earlier game leaks into mine.
 
 **Given** a game whose day writes changed registry tables (inserted `OCR-<run>-` rows, changed columns)
 **When** reset runs
-**Then** it marks the game `resetting`, purges the queue of every OcuRush production item that exists, aborts waiting scene processes, deletes the game's issues, analyses, options, workflow tasks and `OCR-` rows, restores the registry's columns from the snapshot, clears store, ledger and score, syncs the cubes, and leaves `^OcuRush.Run` untouched
-**And** the starting fingerprint (counts and unit and dollar totals per registry table, task-1 KPI per supplier, ledger cube fact count, zero issues, analyses, tasks, processes, ledger rows) matches exactly
+**Then** it marks the game `resetting`, deletes the game's `OCR-` rows, restores the registry's columns from the snapshot, clears store, ledger and score, syncs the cubes, and leaves `^OcuRush.Run` untouched; the deletion of issues, analyses and options arrives with 2.4, and the queue purge, the abort of waiting scene processes and the deletion of workflow tasks with 2.5 [AMENDED 2026-12-04, Story 2.3 plan, unattended ruling U-18]
+**And** the starting fingerprint (counts and unit and dollar totals per registry table, ledger cube fact count, zero issues and ledger rows) matches exactly; the task-1 KPI per supplier joins it in 3.1, zero analyses in 2.4, zero tasks and processes in 2.5 [AMENDED 2026-12-04, Story 2.3 plan, unattended ruling U-18]
 **And** reset takes at most 1 s on a warm instance
 
 **And** a unit test fails if any OcuRush class reads the real clock outside the allowed uses (AD-19), and another checks every gateway world-write declaration against the reset registry (AD-1 (e))
+- `ActivateSeason` takes the starting snapshot of the reset registry's columns (moved from 2.2; unattended ruling U-17)
+- DW-51: an activation stopped between loading its rows and keeping its record does not resume through Installer.Run (the kit step reads partial first); keep the record before the cube rebuild so a repeat Run resumes, and test it through Run (ledger; routed by lead 2026-12-04)
 
-### Story 2.4: An advance raises the day's issue
+### Story 2.4: The product raises an event's issue, and reset removes it
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
+
+As a player,
+I want each event row to become the product's own issue, raised by its kind's KPI through the documented call, and every issue gone after a reset,
+So that every scene stands on a real product issue and no issue reaches the next game.
+
+**Acceptance Criteria:**
+
+**Given** an installed instance
+**When** `ActivateSeason` runs
+**Then** it creates or updates the issue-raising KPI definition of each event kind its scenes use through the documented call (expiry: `OcuRushExpiry` over `OcuRushEventCube`) (moved from 2.2; U-17)
+
+**Given** an expiry `RushEvent` row and the event cube rebuilt
+**When** the gateway sends `POST /api/SC/scbi/v1/kpiissues` as `ocurushsvc`
+**Then** the product holds one issue for the row, raised by that KPI (DW-41: a missing SQL `SELECT` on the cube's listing table, fixed within REST; letter (j) not used)
+
+**Given** a game with issues and analyses
+**When** reset runs
+**Then** it deletes the game's issues, analyses and options (AD-1 (g)), and the fingerprint counts zero analyses (moved from 2.3; U-18)
+
+- DW-41: diagnosed: a missing SQL SELECT on the event cube's listing table for the service user; fixed within REST, letter (j) not used (ledger; owner U-12)
+- DW-55: the product cube sync checks its synch rows as BuildProductCubes checks its build rows (ledger; routed by harvest 2026-12-04)
+
+### Story 2.4b: The day's world step
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
+
+As a player,
+I want each game day to move the warehouse's stock by a written rule,
+So that every day starts from what the last one left.
+
+**Acceptance Criteria:**
+
+**Given** the recorded world-step rule (DW-1: the tables and columns written, a delivery becoming stock, packing need as daily demand times BOM quantity, packing from the oldest good stock first, order fulfilment, a late sales order) and the calendar rule (DW-9: what an advance does with the dates between day 0, Friday December 11, and day 1, Monday December 14, and the fixture's dates recorded)
+**When** the engine's world step runs for a game day under the world lock
+**Then** arrivals land and packing uses the oldest good stock first as the rule says, each write goes through one AD-1 (e) gateway method whose declaration is in the reset registry, and a reset afterwards returns the starting fingerprint
+**And** the same season, seed and day give the same writes (test)
+
+- DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
+- DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
+
+### Story 2.4c: An advance raises the day's issue
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
 
 As a player,
 I want "advance" to move the warehouse one day and have the product raise the day's issue,
@@ -391,21 +461,44 @@ So that every scene is the product's own issue.
 **Acceptance Criteria:**
 
 **Given** a new game on the fixture at day 0
-**When** `POST /ocurush/api/day/advance` runs
-**Then** phase 1 (under the world lock, in one transaction) applies the day's world writes (arrivals land, packing uses the oldest good stock first), writes the day's `RushEvent` rows with `OCR-<run>-D<day>-<kind>-<seq>` uids, chooses each event's scene by trigger (AD-16) and writes `Store.Scene` rows with `sceneId` = the event uid, and commits with the day `raising`
+**When** the engine's advance runs
+**Then** phase 1 (under the world lock, in one transaction) applies the day's world writes (2.4b), writes the day's `RushEvent` rows with `OCR-<run>-D<day>-<kind>-<seq>` uids, chooses each event's scene by trigger (AD-16) and writes `Store.Scene` rows with `sceneId` = the event uid, and commits with the day `raising`
 **And** phase 2 syncs cubes, raises the KPI issues through the documented `kpiissues` call and starts analysis, then marks the day `open`; rerunning phase 2 changes nothing
-
-**Given** one event kind wired end to end in this story (expiry, using a first version of the next-good-lot rule)
+**Given** one event kind wired end to end (expiry, using a first version of the next-good-lot rule)
 **When** the advance completes
 **Then** the product holds one issue per event, raised by the event kind's issue-raising KPI
 **And** an event whose issue has not reached `workflow` 10 s after phase 2 is marked `failed` with a plain message and does not block the day
+- The advance plans the world step (`Engine.World.Plan`) before taking the world lock and, under it, rolls its whole transaction back whenever `Engine.World.Apply` returns an error (from 2.4b)
+- DW-67: the advance refuses while a reset is in progress, because `Engine.Reset` restores the tables outside the world lock and an `Apply` in that window would insert lots the reset misses (ledger; routed by cr 2026-12-04)
 
-- DW-1: record the world-step rule: tables written, delivery to stock, packing need, order fulfilment, a late sales order (ledger; routed by readiness 2026-12-03)
-- DW-9: state what the first advance does with the weekend between day 0 (Fri Dec 11) and day 1 (Mon Dec 14), and record the fixture's dates (ledger; routed by readiness 2026-12-03)
-- DW-39: measure Gateway.Rest under the OcuRushPlayer role (its CallLog write may need write access the role lacks); widen the role only by a ruled privileges change, or move the log write behind the privileged routine (ledger; routed by harvest 2026-12-03)
-- DW-41: diagnose why the documented kpiissues call answers 500 for a KPI over a custom-object cube (service-user roles, product defect) before relying on it; an in-process raise needs an AD-1 letter (ledger; routed by harvest 2026-12-03)
+### Story 2.4d: The game's routes
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.4 into 2.4, 2.4b, 2.4c, 2.4d; every AC kept]
+
+As a player,
+I want to start a new game and advance a day through the API,
+So that the page and the play-through drive the real engine.
+
+**Acceptance Criteria:**
+
+**Given** an installed instance
+**When** `POST /ocurush/api/game` is sent
+**Then** it starts a new game through `Engine.Reset.NewGame`, also while `Engine.Reset.InProgress()`, because a new game is the only recovery from a stopped reset (DW-58); `POST /ocurush/api/day/advance` runs the advance (2.4c), and every other mutating route answers `409 reset-in-progress` while `InProgress()` (moved from 2.3; U-18)
+
+**Given** a request to `/ocurush/api` (`OcuRushPlayer`, `%DB_SC:R`)
+**When** it writes the run, the game row, the store and the call log
+**Then** it succeeds through the access the lead rules for DW-39, `OcuRushPlayer` never gains credential-store access, and a test runs `Gateway.Rest` from such a request (call-log row written, output captured, reply intact) (DW-39, DW-43)
+**And** `Gateway.Refusal` sends only the methods and paths on an allowlist of the product routes the game uses (DW-43)
+
+- DW-39: a player request writes the run, the game row, the store and the call log through the access the lead rules (ledger; routed by harvest 2026-12-03)
+- DW-43: test Gateway.Rest from an OcuRushPlayer request and add a method-and-path allowlist to Gateway.Refusal (ledger; routed by x0 2026-12-03)
+- DW-58: POST /game is never refused with 409 reset-in-progress (ledger; routed by cr 2026-12-04)
+- DW-69: the routes run advance, new game and reset one at a time, so an advance's phase 2 never overlaps a second advance or a reset (ledger; routed by harvest 2026-12-04)
+- DW-74: the full unit suite passes on a fresh stack three runs in a row; the advance and reset tests start from a reset and assert a clean start, so no test inherits a game, an analysis or a lock another left behind (ledger; routed by lead 2026-12-04, priority)
 
 ### Story 2.5: The scene appears
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.5 into 2.5 and 2.5b; every AC kept]
 
 As a player,
 I want the day's issue to arrive as a scene with its situation, stakes and options,
@@ -417,38 +510,103 @@ So that I can decide.
 **When** `OcuRush Scene` runs its analysis
 **Then** it looks the scene up by the issue's record uid (the story adds `OcuRush Scene`, pool at least 3, to the installer's item list), composes it from the content scene with every slot filled through the gateway, writes situation, stakes, recommendation and two or three options into the issue's analysis and action scenarios, and waits on a task to `OcuRush Workflow`
 **And** it never chooses content and never opens the issue object before reporting an action status
+**And** advance to every scene ready takes at most 2 s on a warm instance
+
+- DW-44: EnsureProductionItems reconciles an existing item's ClassName, PoolSize and Enabled and updates the running production whenever it is out of date (ledger; routed by x0 2026-12-03)
+- Reset purges the queue of every OcuRush production item that exists, aborts waiting scene processes and deletes their workflow tasks, and the fingerprint counts zero tasks and processes (moved from 2.3; U-18)
+- A reset after a scene leaves none of its options (moved from 2.4; U-19)
+- DW-73: reset deletes the game's analyses (any status, above all `created`) before or together with their issues, never leaving an analysis whose issue is gone; a test resets right after an advance with an analysis still `created` and then shows a later analysis completes (product tracker issue 13) (ledger; routed by lead 2026-12-04)
+
+### Story 2.5b: The state shows the scene
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.5 into 2.5 and 2.5b; every AC kept]
+
+As a player,
+I want to read the game and today's scenes from one route,
+So that the page and the play-through see what the product holds.
+
+**Acceptance Criteria:**
 
 **Given** the scene is ready
 **When** `GET /ocurush/api/state` is read
 **Then** the reply matches `tests/contract/state-shape.json`: the game (season, day, date, phase) and the scene (id, kind, art, mood, text, options, decision, `real` block with the issue, the raising KPI, every figure with its source, and the calls made)
 **And** `docs/api.md` describes the routes and the state shape
-**And** advance to every scene ready takes at most 2 s on a warm instance
+**And** advance to every scene ready, read through `GET /state`, takes at most 2 s on a warm instance
 
-### Story 2.6: A choice is carried out at once and confirmed behind it
+### Story 2.6: A choice is accepted at once
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
 
 As a player,
-I want my choice accepted the moment I make it and carried out on the warehouse,
-So that I never wait five seconds and tomorrow reflects what I did.
+I want my choice accepted the moment I make it,
+So that I never wait five seconds for the product.
 
 **Acceptance Criteria:**
 
 **Given** a ready scene
 **When** `POST /ocurush/api/scenes/<sceneId>/choice` is sent with an option
-**Then** it answers `202`, records a `Decision` (`status` `pending`, `productStatus` `awaiting`, run-stamped), and sends a request through `OcuRush Entry` to `OcuRush Choice` (both added to the installer's item list, `OcuRush Choice` with pool at least 3), which calls `completeissueworkflow` through the gateway
-**And** the scene process resumes, the engine applies the option's effects (at least two effect verbs on the fixture) and writes ledger rows, and `status` becomes `applied` within 0.5 s of the click
+**Then** it answers `202`, records a `Decision` (`status` `pending`, `productStatus` `awaiting`, run-stamped) and sends a request through `OcuRush Entry` to `OcuRush Choice` (both added to the installer's item list, `OcuRush Choice` with pool at least 3), which calls `completeissueworkflow` through the gateway
 **And** the same option posted again answers `202`; a different option answers `409`
+**And** work stamped with an earlier run is refused, and a reset 100 ms after a choice leaves the starting fingerprint 15 s later (AD-5)
+
+- While a choice is unconfirmed, `GET /state` reads the issue from the issue cache, not live from the product (AD-3) (from 2.5b)
+
+### Story 2.6b: The choice is carried out
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
+
+As a player,
+I want my choice carried out on the warehouse,
+So that tomorrow reflects what I did.
+
+**Acceptance Criteria:**
+
+**Given** a choice was accepted
+**When** the product completes the workflow
+**Then** the scene process resumes, the engine applies the option's effects under the lock (at least two effect verbs on the fixture), writes ledger rows, reports the action status, and `status` becomes `applied`
+**And** effect work stamped with an earlier run is refused under the lock (the 2.6 reset test, with effects)
+**And** the new day's world reflects the earlier choice (test)
+
+- DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
+- DW-72: once a choice is applied, a scene whose issue has left `open` no longer blocks the next advance (ledger; routed by harvest 2026-12-04)
+
+### Story 2.6c: The product confirms the choice
+
+[ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
+
+As a player,
+I want to see that the product confirmed my choice,
+So that a choice never hangs.
+
+**Acceptance Criteria:**
 
 **Given** `completeissueworkflow` has returned
 **When** `OcuRush Choice` reads the issue every 0.5 s for at most 20 s
 **Then** `productStatus` becomes `confirmed` when the issue is closed, or `actionError` otherwise; until then every read of that issue comes from the issue cache
+**And** the next advance first repairs any `actionError` of earlier days and does not wait on `awaiting`
 
-**Given** a day whose scenes are all `applied`
-**When** the next advance runs
-**Then** it first repairs any `actionError` of earlier days, does not wait on `awaiting`, and the new day's world reflects the earlier choice (test)
-**And** effect work stamped with an earlier run is refused under the lock (test: reset 100 ms after a choice, then the fingerprint 15 s later)
+### Story 2.6d: A choice that was not carried out can be chosen again
 
-- DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
-- DW-14: align the timing bound with AD-17: 0.5 s target for the outcome shown, 2 s test bound for applied (ledger; routed by readiness 2026-12-03)
+[ADDED 2026-12-05, unattended ruling U-32: split of Story 2.6c; takes DW-10 and the "choose again" half of 2.6c's user story; no AC of the written Story 2.6 dropped]
+
+As a player,
+I want to choose again when my choice could not be carried out,
+So that a choice never hangs.
+
+**Acceptance Criteria:**
+
+**Given** a decision still `pending` 15 s after the click
+**When** the state is read
+**Then** it shows `failed` and the scene stays `ready`
+**And** a choice of any option of that scene answers `202` and records a new decision that is then carried out
+
+**Given** a re-choice of a scene whose workflow task was already completed
+**When** it is sent
+**Then** `OcuRush Choice` has the product analyze the issue again, and the new choice is carried out and confirmed
+
+- DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03; moved from 2.6c by U-32)
+- DW-89: a staged report that closes the issue after the confirmation gave up leaves the cache at `closed`, so the next advance marks the decision `repaired` without a product call (ledger; routed by 2.6c harvest 2026-12-05)
+- DW-86: a test shows `SceneProcess.OnResponse` returning `ReportAction`'s error after an applied choice whose report fails (ledger; reopened 2026-12-05, 2.6c QA built the `workflow action error` fixture)
 
 ### Story 2.7: The play-through and the content gate
 
@@ -470,6 +628,11 @@ So that a content change that has never been played cannot be saved.
 **And** two full games in a row raise the same issues, and the second starts from the starting fingerprint (test)
 
 - DW-33: the amd64 workflow (`.github/workflows/amd64-install.yml`) runs the scripted play-through after its health check, and the workflow test's expected step list is updated (AD-12) (ledger; routed by unattended veto ruling 2026-12-03)
+- DW-52: measure reset's time on a warm instance after the play-through against AD-17's 1 s (ledger; routed by harvest 2026-12-04)
+- DW-53: measure a full play-through's row count per registry table and keep reset under ListRecords' 1000-row page (page through if needed) (ledger; routed by harvest 2026-12-04)
+- DW-85: with every scene of the busiest day chosen, an advance at once and every next scene chosen too, each decision still shows `applied` within the 0.5 s target, or the `OcuRush Scene` pool is sized so it does (ledger; routed by 2.6b review 2026-12-04)
+- DW-81: a reset stays clean when the product raises a stray issue during `POST /game` (an issue with an empty `impactedObjectId`, seen in 2.6c's plan; `Unclean()` failed until the product closed it a minute later) (ledger; reopened by 2.6c plan 2026-12-05)
+- DW-97: the play-through's first advance on each fresh stack answers 200; any 500 is captured with the server's error record and the production log and its cause is fixed (ledger; routed by the 2.6d smoke 2026-12-05)
 
 ## Epic 3: The three problems bite
 
@@ -494,6 +657,11 @@ So that I learn which suppliers to trust.
 **And** the KPI's value moves as trucks land across the fixture's days (test)
 
 - DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
+- DW-2: at day 0 each supplier's on-time share read from the KPI equals the reference computed independently from the kit's files (moved from 2.2; unattended ruling U-17)
+- The reset fingerprint includes the task-1 KPI per supplier (DW-2; moved from 2.3; unattended ruling U-18)
+- DW-80: a test checks that every issue-raising KPI description in `OcuRush.Install.KpiDefinitions` is 128 characters or fewer (product tracker issue 15) (ledger; routed by lead 2026-12-04)
+- DW-68: `OcuRush.Engine.Log` exists and every AD-5 refusal (scene process, `Choice.Apply`, `OcuRush Choice`, the confirmation, `World.Apply`) and any unexpected route error is logged there (ledger; decision sheet 2026-12-05; moves to Story 3.0 when Epic 3 starts)
+- DW-96: `Test.Boundary` also flags SQL on `Ens`/`SC` tables passed as a string to a test helper (ledger; Epic 2 burn-down overflow 2026-12-05; moves to Story 3.0 when Epic 3 starts)
 
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 
@@ -671,6 +839,7 @@ So that I can try a change in seconds, without a reinstall.
 **Given** `docs/content-guide.md`
 **When** the owner reads it
 **Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
+- DW-54: a season reload over a played game resets before taking the new snapshot, so Take and Reset do not refuse each other (ledger; routed by harvest 2026-12-04)
 
 ### Story 5.2: Full coverage and a hard gate
 
@@ -711,6 +880,7 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 **Then** the dataset is byte-identical; `ActivateSeason` takes at most 30 s
 
 **And** `docs/season-dataset.md` says in plain words what the season adds to the supplied data and how to reproduce it; the README draws on it in Epic 8
+- `Installer.SEASONS` maps the `local` and `demo` profiles to `rush-week`; until this story every profile activates `fixture-3day` (from 2.2; unattended ruling U-17)
 
 ### Story 6.2: A first draft of Rush Week, Monday to Wednesday
 
@@ -724,6 +894,7 @@ So that my content sessions rewrite a working season instead of starting from no
 **When** the story closes
 **Then** `content/rush-week/` holds scenes for days 1 to 3 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
 **And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
+- DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 
@@ -790,6 +961,7 @@ So that I can add it to my own instance.
 **When** the README's IPM command runs on a fresh throwaway stack with IPM installed
 **Then** it calls the same `OcuRush.Install.Installer.Run` outside IPM's install transaction, the cube classes in `BI/Late/` are compiled by the installer, and the game plays (health check and the fixture's play-through)
 **And** running the command twice leaves the instance unchanged
+- DW-45: the installer checks it runs in namespace SC, stops when UnknownUser holds %All, reads the web port instead of a fixed 52773, and reports OcuRush classes no longer under src/ (ledger; routed by x0 2026-12-03)
 
 ### Story 8.2: The demo profile runs unattended
 
@@ -808,6 +980,8 @@ So that judges always find a working game.
 **When** the demo-profile suite runs on a throwaway stack
 **Then** restart, fallback, seat and health behave as above, and `/csp/sc` and the portal are not reachable through the proxy configuration
 **And** the amd64 check is run at the first demo deployment, no later than December 15 (an action item for the planner if the deployment is theirs)
+- DW-46: leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile before iris session (ledger; routed by x0 2026-12-03)
+- DW-40: no image holding `ocurushsvc`'s password goes to a demo host or the InterSystems platform; the demo image gets the service password at container start (or otherwise never carries it), and `EnsureServiceUser` keeps the user and its credential from ending with different passwords (owner decision U-11, 2026-12-04; ledger)
 
 ### Story 8.3: The README
 
@@ -825,6 +999,7 @@ So that I can judge the entry, not its setup.
 **Given** the clean-clone install test
 **When** it runs
 **Then** it runs the README's commands verbatim and passes
+- The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. The external-BI row of the bonus table is added by Epic 10, not here.
 
 ## Epic 9: A second season (if time allows)
 
@@ -842,3 +1017,32 @@ So that I can play again and see other choices hold up.
 **When** `ActivateSeason` or `ReloadSeason` selects it
 **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
 **And** the installer's profile or the README names how to choose it
+
+## Epic 10: External BI report (Superset)
+
+[ADDED 2026-12-04, owner decision U-24: runs after Epic 8 and before Epic 9; release does not wait for it.]
+
+An external BI tool, Apache Superset, connected to the game's SC data, with an interactive report that helps Sam decide. Planning input: the Contest Planner's spike, `contest-50/research/superset-spike-2026-12-04.md` (outside this repository).
+
+### Story 10.1: A Superset report that helps Sam decide
+
+As a judge,
+I want to open a prebuilt Superset dashboard over the game's SC data and use its filter to choose what Sam must act on,
+So that I see an external BI tool helping Sam make a decision.
+
+**Acceptance Criteria:**
+
+**Given** the Docker install (and the online demo)
+**When** it starts
+**Then** Apache Superset 6.1 runs alongside IRIS, connected to the SC data through a read-only IRIS SQL user with `SELECT` on only the tables the report reads, and a fresh install opens with the dashboard imported (no manual setup)
+**And** the dashboard has a native filter that lets Sam choose something and decide (for example a supplier, its late shipments, and whom to call), with "late" computed from the date fields the game's KPIs already use
+
+**Given** the spike's measured fixes
+**When** Superset is built
+**Then** `sqlalchemy-iris` is pinned to `0.18.1`, the entry ships its own small IRIS engine spec (the community `superset-iris` package does not load on 6.1), `superset_config.py` maps `iris` to sqlglot's Teradata dialect, and no report query combines a grouped query with both `ORDER BY` and `LIMIT n` (IRIS fails it); a ranked chart is checked to sort before its row limit
+
+**Given** reviewers
+**When** they read the README
+**Then** it gives Superset's URL and the demo login (a documented read-only role, never an admin secret), and the README's bonus table gains the external-BI row
+**And** `SUPERSET_SECRET_KEY` is generated at install and never committed, and the demo host's memory headroom for Superset is checked
+

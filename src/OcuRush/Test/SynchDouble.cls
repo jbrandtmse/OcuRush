@@ -3,7 +3,7 @@
 /// (<b>^DeepSee.Build(</b>cube key<b>,"SYNC")</b>) and holds it, so a cube build in another process cannot
 /// get its lock. <b>^OcuRush.Test.SynchDouble(</b>cube<b>)</b> reads "held" while the lock is taken and
 /// "released" after it is let go; <b>^OcuRush.Test.SynchDouble(</b>cube<b>,"stop")</b> asks the holder to
-/// let go. It reads the cube event log only through <method>OcuRush.Product.Gateway.LatestCubeBuild</method>.
+/// let go. It reads the cube event log only through <method>OcuRush.Product.Cubes.LatestCubeBuild</method>.
 /// This class has no tests of its own.
 Class OcuRush.Test.SynchDouble Extends %RegisteredObject
 {
@@ -33,7 +33,7 @@ ClassMethod Start(cube As %String, releaseAfterOneFailure As %Boolean = 0, secon
 ClassMethod Hold(cube As %String, releaseAfterOneFailure As %Boolean, seconds As %Integer)
 {
     Set tKey = $ZConvert(cube, "U")
-    Set tNoted = ##class(OcuRush.Product.Gateway).LatestCubeBuild(cube).%Get("id", 0)
+    Set tNoted = ##class(OcuRush.Product.Cubes).LatestCubeBuild(cube).%Get("id", 0)
     Lock +^DeepSee.Build(tKey, "SYNC"):8
     If '$Test {
         Set ^OcuRush.Test.SynchDouble(cube) = "failed"
@@ -44,7 +44,7 @@ ClassMethod Hold(cube As %String, releaseAfterOneFailure As %Boolean, seconds As
     While $ZHorolog < tEnd {
         If $Get(^OcuRush.Test.SynchDouble(cube, "stop")) Quit
         If releaseAfterOneFailure {
-            Set tLatest = ##class(OcuRush.Product.Gateway).LatestCubeBuild(cube)
+            Set tLatest = ##class(OcuRush.Product.Cubes).LatestCubeBuild(cube)
             If tLatest.%Get("id", 0) > tNoted, ("," _ tLatest.codes _ ",") [ ",20005," Quit
         }
         Hang 0.1

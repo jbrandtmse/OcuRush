@@ -1,7 +1,7 @@
 /// The cube <b>OcuRushLedgerCube</b> over the custom object RushLedger: one fact per ledger line, with the
 /// signed dollars and units as sums. It compiles only after the object exists, so the install compiles it in
 /// its late step (<method>OcuRush.Install.Installer.StepLateCubes</method>), never with the package. The
-/// object has no DSTIME, so the cube is rebuilt (<method>OcuRush.Product.Gateway.BuildOwnCubes</method>),
+/// object has no DSTIME, so the cube is rebuilt (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>),
 /// not synchronized. The default listing <b>Records</b> lists the record uid.
 Class OcuRush.BI.Late.LedgerCube Extends %DeepSee.CubeDefinition [ DependsOn = SC.Data.RushLedger, ProcedureBlock ]
 {

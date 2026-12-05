@@ -64,7 +64,8 @@ Method TestLateClassFilesListsOnlyLate()
 }
 
 /// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
-/// the objects, and the production after the cubes.
+/// the objects, the production after the cubes, the season's activation right after the web applications, and the
+/// new game right after the activation, as the last step.
 Method TestStepOrder()
 {
     Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
@@ -74,6 +75,37 @@ Method TestStepOrder()
     Do $$$AssertEquals(tObjects, tLoad + 1, "the custom objects come right after the kit load")
     Do $$$AssertEquals(tCubes, tObjects + 1, "the cube classes come right after the objects")
     Do $$$AssertEquals(tProduction, tCubes + 1, "the production comes right after the cubes")
+    Set tWeb = $ListFind(tSteps, "StepWebApps"), tSeason = $ListFind(tSteps, "StepActivateSeason")
+    Do $$$AssertTrue(tWeb > 0, "the web applications are a step")
+    Do $$$AssertEquals(tSeason, tWeb + 1, "the season's activation comes right after the web applications")
+    Set tGame = $ListFind(tSteps, "StepNewGame")
+    Do $$$AssertTrue(tGame > 0, "the new game is a step")
+    Do $$$AssertEquals(tGame, tSeason + 1, "the new game comes right after the season's activation")
+    Do $$$AssertEquals(tGame, $ListLength(tSteps), "the new game is the last step")
+}
+
+/// Each install profile names exactly one season, and a profile that names none stops the step with a message that
+/// names the step.
+Method TestEveryProfileNamesOneSeason()
+{
+    Set tProfiles = $ListFromString(##class(OcuRush.Install.Installer).#PROFILES, ",")
+    Set tPairs = $ListFromString(##class(OcuRush.Install.Installer).#SEASONS, ",")
+    Do $$$AssertTrue($ListLength(tProfiles) > 0, "there are profiles")
+    Do $$$AssertEquals($ListLength(tPairs), $ListLength(tProfiles), "one pair for each profile")
+    Set tPointer = 0
+    While $ListNext(tProfiles, tPointer, tProfile) {
+        Set tCount = 0, tPair = 0
+        While $ListNext(tPairs, tPair, tText) {
+            If $Piece(tText, ":", 1) = tProfile {
+                Set tCount = tCount + 1
+                Do $$$AssertTrue($Piece(tText, ":", 2) '= "", tProfile _ " names a season")
+            }
+        }
+        Do $$$AssertEquals(tCount, 1, tProfile _ " is named once")
+    }
+    Set tSC = ##class(OcuRush.Install.Installer).StepActivateSeason("/nowhere/", "no-such-profile")
+    Do $$$AssertStatusNotOK(tSC, "a profile with no season stops the step")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "StepActivateSeason", "the message names the step")
 }
 
 Method TestClassFilesFindsNestedFilesInOrder()
