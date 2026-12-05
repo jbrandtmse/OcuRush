@@ -593,3 +593,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: lead smoke 2026-12-05 ~05:15Z on ocr-2-6d-smoke-dev: game 200, advance 500 server-error, stack removed before inspection; no engine log (DW-68) to name the cause; candidates (inference): the stray product issue of DW-81, or the production not yet fully started
 - 2026-12-05T05:14:17Z status=routed owner=2-7-the-play-through-and-the-content-gate by=lead note=2.7's play-through runs many fresh-stack advances: capture ^ERRORS and the production log on any 500
 - 2026-12-05T05:47:19Z status=wontfix-theoretical by=lead note=reopen_if_the_content_gate_capture_shows_a_first-advance_non-200;16_fresh_stacks_green_in_2.7_plan;capture_built_in_2.7
+
+### DW-98: The fault paths inside PlayThrough.Game (a Turn error, a failed scene or decision, an actionError confirmation, the quiet timeout) have no negative test
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: removing the handling of a failed or actionError decision leaves every test green; needs a double of PlayScene or Confirmations
+- 2026-12-05T07:08:12Z status=open owner=2-7-the-play-through-and-the-content-gate by=harvest note=QA closes with a double returning each fault: Game errors and Run ends fail

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-05-2026 05:47
+last_updated: 12-05-2026 07:08
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -60,7 +60,7 @@ development_status:
   2-6b-the-choice-is-carried-out: done
   2-6c-the-product-confirms-the-choice: done
   2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again: done
-  2-7-the-play-through-and-the-content-gate: in-progress
+  2-7-the-play-through-and-the-content-gate: review
   epic-2-retrospective: optional
 
   epic-3: backlog

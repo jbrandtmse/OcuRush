@@ -4,20 +4,14 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: '3023ad367a0123de2954dd27b1acc087f6b8c984'
+baseline_commit: '3023ad367a0123de2954dd27b1acc087f6b8c984'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      The fault paths inside PlayThrough.Game (a Turn error, a failed scene or decision, an actionError confirmation, the quiet timeout) have no negative test.
-    evidence: |-
-      Every test plays a healthy stack, so removing the handling of a failed or actionError decision leaves every test green. A test needs a double of PlayScene or Confirmations that returns the fault, then asserts Game errors and Run ends with result fail.
-    location: >-
-      src/OcuRush/Engine/PlayThrough.cls (PlayScene, Confirmations, Quiet, Game)
-    severity: medium
+deferred: []
 ---
 
 <intent-contract>
