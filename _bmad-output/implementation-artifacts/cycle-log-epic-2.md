@@ -344,3 +344,30 @@
 2026-12-05T08:39:31Z	Epic 2	ci_green_verified	runs=47498968939 head=719214b result=success via=ci-check/epic2-amd64 local_green=unit_373_of_373,shell_201,content_gate_pass
 2026-12-05T08:39:31Z	Epic 2	merge_gate_blocked	reason=veto_open_max open_veto=24 limit=20 inbox=U-39 head=719214b
 2026-12-05T08:39:53Z	Epic 2	unattended_report	run=20261203T0847Z-1-9 reason=held_merge_veto_open_max done=epic1_merged,epic2_15_of_15 merged=epic1 held=epic2(U-39) veto_open=24 inbox=U-40 ledger_total=103 terminal=91 routed=12 ci=amd64_green_719214b pace_h_per_story=2.6
+2026-12-05T08:41:21Z	Epic 2	unattended_resumed	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 lock_token=1796460081-18102 invocation=planner_relay_U-39_merge_now(owner_delegation)
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-8 at=2026-12-05T08:41:01Z#74 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-9 at=2026-12-05T08:41:01Z#75 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-10 at=2026-12-05T08:41:01Z#76 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-13 at=2026-12-05T08:41:01Z#77 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-14 at=2026-12-05T08:41:01Z#78 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-15 at=2026-12-05T08:41:01Z#79 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-16 at=2026-12-05T08:41:01Z#80 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-17 at=2026-12-05T08:41:01Z#81 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-18 at=2026-12-05T08:41:01Z#82 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-20 at=2026-12-05T08:41:01Z#83 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-21 at=2026-12-05T08:41:01Z#84 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-22 at=2026-12-05T08:41:01Z#85 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-23 at=2026-12-05T08:41:01Z#86 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-25 at=2026-12-05T08:41:01Z#87 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-26 at=2026-12-05T08:41:01Z#88 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-27 at=2026-12-05T08:41:01Z#89 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-30 at=2026-12-05T08:41:01Z#90 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-31 at=2026-12-05T08:41:01Z#91 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-32 at=2026-12-05T08:41:01Z#92 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-33 at=2026-12-05T08:41:01Z#93 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-34 at=2026-12-05T08:41:01Z#94 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-35 at=2026-12-05T08:41:01Z#95 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-36 at=2026-12-05T08:41:01Z#96 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-37 at=2026-12-05T08:41:01Z#97 by=Contest_Planner_relay answer=keep
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-38 at=2026-12-05T08:41:01Z#98 by=Contest_Planner_relay answer=keep_all_10_action_items
+2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-39 at=2026-12-05T08:41:01Z#99 by=Contest_Planner_relay answer=merge_now
