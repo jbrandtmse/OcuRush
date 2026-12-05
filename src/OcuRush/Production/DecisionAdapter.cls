@@ -24,7 +24,7 @@ Method OnTask() As %Status
             While $ListNext(tIds, tPointer, tId) {
                 If '##class(OcuRush.Store.Decision).Claim(tId, .tRow) Continue
                 Set tRequest = ##class(OcuRush.Production.ChoiceRequest).%New()
-                Set tRequest.Run = tRow.run, tRequest.Day = tRow.day, tRequest.SceneId = tRow.sceneId, tRequest.IssueId = tRow.issueId, tRequest.Letter = tRow.letter
+                Set tRequest.Run = tRow.run, tRequest.Day = tRow.day, tRequest.SceneId = tRow.sceneId, tRequest.IssueId = tRow.issueId, tRequest.Letter = tRow.letter, tRequest.ChosenAt = tRow.chosenAt
                 Set tSC = ..BusinessHost.ProcessInput(tRequest)
                 If $$$ISERR(tSC) Quit
             }

@@ -526,4 +526,28 @@ Method TestAChoiceRightAfterTheAdvanceFinishesTheDayItself()
     Do $$$AssertTrue(..WaitConfirmed(tUid), "and the product's confirmation has ended")
 }
 
+/// A choice whose record cannot be saved rolls back and lets the world lock go (R14): the scene's stored view is changed by SQL so that the letter of the
+/// first option, ABCDEFGHIJ, is longer than the decision holds, and <method>OcuRush.Engine.Choice.Accept</method> of that option, called in this process,
+/// returns an error. Afterwards no transaction is open (<b>$TLevel</b> is 0), this process holds no world lock, the store holds no decision, and no issue
+/// cache row of the scene's issue (the row <b>Record</b> saves before the decision, inside the transaction that rolled back).
+Method TestAChoiceWhoseRecordFailsRollsBackAndReleasesTheLock()
+{
+    Set tUid = ..ReadyScene(.tState)
+    Set tOption = $List(..OptionIds(tState), 1), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Set tView = {}.%FromJSON(##class(OcuRush.Test.ChoiceApplied).Text("SELECT ""View"" FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid))
+    Set tIter = tView.options.%GetIterator()
+    While tIter.%GetNext(, .tChanged) {
+        If tChanged.id = tOption Do tChanged.%Set("letter", "ABCDEFGHIJ")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET ""View"" = ? WHERE SceneId = ?", tView.%ToJSON(), tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the stored view gives the option a letter longer than the decision holds")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision") _ "|" _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "0|0", "the store holds no decision and no cache row of the issue before")
+    Set tLevel = $TLevel
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Accept(tUid, tOption, .tResult), "the choice returns an error")
+    Do $$$AssertEquals($TLevel, tLevel, "no transaction is left open")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "this process holds no world lock")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 0, "the store holds no decision")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), 0, "and no cache row of the issue: it was saved inside the transaction that rolled back")
+}
+
 }

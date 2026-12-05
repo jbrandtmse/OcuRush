@@ -46,15 +46,15 @@ Property View As %String(MAXLEN = 32000);
 Index SceneIdIdx On SceneId [ Unique ];
 
 /// Keeps <var>view</var> (the dynamic object the composer made) as the view of the scene <var>sceneId</var> of run <var>run</var>,
-/// in one SQL <b>UPDATE</b> that holds both. Returns the number of rows updated: 0 when the scene is gone or belongs to another
-/// run. Throws a status when the statement fails or the view is longer than the property holds.
+/// in one SQL <b>UPDATE</b> that holds both and holds only while the scene's status is neither <b>applied</b> nor <b>failed</b>. Returns the number
+/// of rows updated: 0 when the scene is gone, belongs to another run or is settled. Throws a status when the statement fails or the view is longer than the property holds.
 ClassMethod KeepView(sceneId As %String, run As %Integer, view As %DynamicObject) As %Integer
 {
     Set tText = view.%ToJSON()
     If $Length(tText) > 32000 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "The view of the scene " _ sceneId _ " is " _ $Length(tText) _ " characters, over the 32,000 the store keeps."))
     }
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET ""View"" = ? WHERE SceneId = ? AND Run = ?", tText, sceneId, run)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET ""View"" = ? WHERE SceneId = ? AND Run = ? AND Status NOT IN ('applied', 'failed')", tText, sceneId, run)
     If tRS.%SQLCODE < 0 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "Keeping the view of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     }

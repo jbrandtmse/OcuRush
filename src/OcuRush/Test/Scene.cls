@@ -5,7 +5,7 @@
 /// settling makes it <b>ready</b> within 2 seconds of the advance; the view holds a figure with its source for each slot and the call
 /// log holds the scene's calls; a reset clears the process, the task and the options, and a reset right after an advance leaves no analysis
 /// behind, so that a later game's analysis reaches the workflow; and a request for a scene whose row is gone, of another run or of a
-/// game that is being reset writes nothing; a reset aborts the request that waits in the queue of a scene item that has no job, and
+/// game that is being reset writes nothing, and so does one for a scene that is already settled or holds another issue; a reset aborts the request that waits in the queue of a scene item that has no job, and
 /// clears the work the scenes left right after it marks the game and again after it deletes the issues; the process composes the content
 /// scene its row names; the store keeps a view only for its scene and run; and a scene whose content or part is missing is an error that
 /// names it. It writes issues, analyses, tasks and processes and resets, so it runs only on a
@@ -330,7 +330,8 @@ Method TestAResetRightAfterAnAdvanceLeavesNoOrphan()
 
 /// The advance's analysis held back (the analysis queue polls every 30 seconds), the scene is made stale, and the production is put back so that
 /// the product runs <b>OcuRush Scene</b> on it. <var>mode</var> is <b>gone</b> (the scene row is deleted), <b>run</b> (the row belongs to
-/// another run) or <b>resetting</b> (the game is being reset). Returns when the request completed, at most 12 seconds.
+/// another run), <b>resetting</b> (the game is being reset), <b>failed</b> or <b>applied</b> (the row's status is that) or <b>issue</b> (the row
+/// holds another issue than the one the request is for). Returns when the request completed, at most 12 seconds.
 Method RunStale(mode As %String)
 {
     Do ..HoldAnalysisQueue()
@@ -345,6 +346,12 @@ Method RunStale(mode As %String)
     } ElseIf mode = "run" {
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Run = Run + 1 WHERE SceneId = ?", tUid)
         Do $$$AssertTrue(tRS.%SQLCODE >= 0, mode _ ": the scene row is of another run")
+    } ElseIf (mode = "failed") || (mode = "applied") {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = ? WHERE SceneId = ?", mode, tUid)
+        Do $$$AssertEquals(tRS.%ROWCOUNT, 1, mode _ ": the scene row is " _ mode)
+    } ElseIf mode = "issue" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET IssueId = 'OCR-test-other-issue' WHERE SceneId = ?", tUid)
+        Do $$$AssertEquals(tRS.%ROWCOUNT, 1, mode _ ": the scene row holds another issue")
     } Else {
         Set tGame = ##class(OcuRush.Store.Game).Current()
         Set tGame.Status = "resetting"
@@ -379,6 +386,27 @@ Method TestAStaleOrResettingRequestWritesNothing()
     }
 }
 
+/// A request for a scene that is <b>failed</b> or <b>applied</b>, or whose row holds another issue than the request's, ends at once: the
+/// store keeps no view, the analysis holds no option, no task is sent and no process waits; the engine log holds one refusal row of the scene
+/// process for each case: <b>scene-settled</b> for the first two and <b>not-its-issue</b> for the third.
+Method TestARequestForASettledSceneOrAnotherIssueWritesNothing()
+{
+    Set tN = 0
+    For tMode = "failed", "applied", "issue" {
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), tMode _ ": the game starts from the snapshot")
+        Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
+        Do ..RunStale(tMode)
+        Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ "|" _ ##class(OcuRush.Product.Issues).OptionCount(), "0|0|0", tMode _ ": no task was sent, no process waits and no option was written")
+        Do $$$AssertEquals(..Number("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE ""View"" IS NOT NULL AND ""View"" <> ''"), 0, tMode _ ": the store keeps no view")
+        Set tRows = ..LogRows("OcuRush.Production.SceneProcess:OnRequest"), tN = tN + 1
+        Do $$$AssertEquals(tRows.%Size(), tN, tMode _ ": the engine log holds one more row from the scene process: " _ tRows.%ToJSON())
+        Set tRow = tRows.%Get(tRows.%Size() - 1)
+        Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.subject, "refusal|" _ $Select(tMode = "issue": "not-its-issue", 1: "scene-settled") _ "|" _ tUid, tMode _ ": it is a refusal with the code of the case that names the scene")
+        Do $$$AssertEquals(tRow.run _ "|" _ tRow.day, ##class(OcuRush.Engine.Reset).Run() _ "|1", tMode _ ": and the run and the game's day")
+        Do ..AssertLogHoldsNoPassword(tMode _ ": ")
+    }
+}
+
 /// The scene item has no job (it is disabled in the running production), so the request the product sends it when the advance's analysis
 /// runs waits in its queue; a new game then aborts that request: none waits afterwards and one more is aborted, the game is clean, and no
 /// process or task was ever made for it.
@@ -397,13 +425,14 @@ Method TestAResetPurgesTheQueueOfAnItemThatHoldsAMessage()
 }
 
 /// A reset clears the work the scenes left twice: once right after the game is marked <b>resetting</b>, while the scene's analysis is
-/// still in the product, and again after the issues and analyses are deleted, as the double notes them in order.
+/// still in the product, and again after the issues and analyses are deleted, with the cubes synchronized between the first clearing and the
+/// deletion of the issues, as the double notes them in order.
 Method TestAResetClearsTheWorkAfterTheMarkAndAgainAfterTheIssues()
 {
     Do ##class(OcuRush.Test.ResetWorkDouble).Clear()
     Do ..ReadyDayOne()
     Do $$$AssertStatusOK(##class(OcuRush.Test.ResetWorkDouble).Reset(), "the reset runs")
-    Do $$$AssertEquals(##class(OcuRush.Test.ResetWorkDouble).Steps(), "work resetting 1 analyses|issues|work resetting 0 analyses", "the work is cleared while the game is resetting and the analysis is there, the issues are cleared, and the work is cleared again")
+    Do $$$AssertEquals(##class(OcuRush.Test.ResetWorkDouble).Steps(), "work resetting 1 analyses|cubes|issues|work resetting 0 analyses", "the work is cleared while the game is resetting and the analysis is there, the cubes are synchronized before the issues are cleared, and the work is cleared again")
     Do ##class(OcuRush.Test.ResetWorkDouble).Clear()
     Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
@@ -431,7 +460,7 @@ Method TestTheSceneProcessComposesTheContentSceneTheRowNames()
 }
 
 /// <b>KeepView</b> keeps the view only for the scene of the run it is given: it returns 1 and stores the view's JSON text for the
-/// current run, and returns 0 and stores nothing for another run or a scene that is not there; a view over the 32,000 characters the
+/// current run, and returns 0 and stores nothing for another run, a scene that is not there or a scene that is <b>failed</b> or <b>applied</b>; a view over the 32,000 characters the
 /// store holds is an error.
 Method TestKeepingAViewUpdatesOnlyTheSceneOfItsRun()
 {
@@ -447,6 +476,16 @@ Method TestKeepingAViewUpdatesOnlyTheSceneOfItsRun()
     Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView("OCR-" _ tRun _ "-D1-expiry-8", tRun, tView), 0, "no row of a scene that is not there is updated")
     Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView(tUid, tRun, tView), 1, "the row of the scene and the run is updated")
     Do $$$AssertEquals(..SceneOf(tUid).View, tView.%ToJSON(), "and keeps the view as JSON text")
+    For tStatus = "failed", "applied" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = ?, ""View"" = '' WHERE SceneId = ?", tStatus, tUid)
+        Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the scene is " _ tStatus)
+        Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView(tUid, tRun, tView), 0, "a scene that is " _ tStatus _ " is not updated")
+        Do $$$AssertEquals(..Number("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE SceneId = ? AND ""View"" IS NOT NULL AND ""View"" <> ''", tUid), 0, "and keeps no view")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'raised' WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the scene is raised again")
+    Do $$$AssertEquals(##class(OcuRush.Store.Scene).KeepView(tUid, tRun, tView), 1, "and is updated again")
+    Do $$$AssertEquals(..Number("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE SceneId = ? AND ""View"" = ?", tUid, tView.%ToJSON()), 1, "with the view kept")
     Set tFailed = 0
     Try {
         Do ##class(OcuRush.Store.Scene).KeepView(tUid, tRun, {"text": ($Justify("", 32001))})

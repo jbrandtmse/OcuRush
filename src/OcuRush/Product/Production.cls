@@ -224,11 +224,11 @@ ClassMethod DriftQueueAnalysisInterval(live As %Boolean = 0) As %Status
 }
 
 /// Exception (h), production configuration, <b>test support</b>: sets the class (when <var>className</var> is not ""), pool size
-/// (when <var>poolSize</var> is not "") and enabled flag (when <var>enabled</var> is not "") of the item <b>OcuRush Scene</b> in the
-/// saved configuration and saves it. Without <var>live</var> the running production keeps its jobs; with <var>live</var> it is
+/// (when <var>poolSize</var> is not "") and enabled flag (when <var>enabled</var> is not "") of the item <var>item</var> (<b>OcuRush Scene</b> by
+/// default) in the saved configuration and saves it. Without <var>live</var> the running production keeps its jobs; with <var>live</var> it is
 /// updated (30 seconds) to the saved configuration. A test shows <method>EnsureProductionItems</method> repairs the drift with
 /// it. Never part of an install.
-ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", enabled As %String = "", live As %Boolean = 0) As %Status
+ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", enabled As %String = "", live As %Boolean = 0, item As %String = "OcuRush Scene") As %Status
 {
     Set tSC = $$$OK
     Set tCapture = ..CaptureStart()
@@ -236,8 +236,8 @@ ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", 
         Set tProd = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION, , .tSC)
         $$$ThrowOnError(tSC)
         If '$IsObject(tProd) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " was not found."))
-        Set tItem = ..FindItem(tProd, "OcuRush Scene")
-        If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named 'OcuRush Scene'."))
+        Set tItem = ..FindItem(tProd, item)
+        If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named '" _ item _ "'."))
         If poolSize '= "" Set tItem.PoolSize = poolSize
         If className '= "" Set tItem.ClassName = className
         If enabled '= "" Set tItem.Enabled = enabled

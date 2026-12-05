@@ -5,7 +5,9 @@
 /// missing KPI definition in phase 2 of a day, or a scene that moved to <b>failed</b>), has a short kebab-case <b>Code</b>, the
 /// <b>Source</b> that decided it (<b>&lt;class&gt;:&lt;method&gt;</b>), the run, the game day and the <b>Subject</b> it concerns (a scene id, event
 /// uid, event kind, issue id or route) when there is one, and its words in <b>Text</b>. The log is not part of <class>OcuRush.Store</class>, so a
-/// reset and a new game keep it; nothing purges it yet. A row holds no player data, no seat token, no password, no credential and no
+/// reset and a new game keep it; nothing purges it yet, so <method>Save</method>, the one place a row is written, keeps the log bounded: it writes
+/// no row once the log holds <parameter>ROWMAX</parameter> rows, apart from one marker row (code <b>log-full</b>), and writes nothing past it until older rows
+/// are removed. A row holds no player data, no seat token, no password, no credential and no
 /// request body. <method>Record</method> cuts every field at its property bound, so a long route or scene id never loses the row.
 /// <p>Before it saves or holds a row, <method>Record</method> redacts <b>Text</b> and <b>Subject</b> by their shape alone
 /// (<method>Redact</method>): the writer looks up no credential and calls no class of the product, because a public request reaches it through
@@ -16,6 +18,13 @@
 /// device, takes a lock, opens a transaction or calls the product.</p>
 Class OcuRush.Engine.Log Extends %Persistent
 {
+
+/// The most rows the log keeps: at <parameter>ROWMAX</parameter> rows <method>Save</method> writes one marker row in place of the entry, and past it
+/// nothing, until rows are removed.
+Parameter ROWMAX = 10000;
+
+/// The <b>Source</b> of the marker row of the cap.
+Parameter CAPSOURCE = "OcuRush.Engine.Log:Save";
 
 /// The most characters of <b>Text</b> a row keeps.
 Parameter TEXTMAX = 4000;
@@ -176,13 +185,38 @@ ClassMethod Redact(text As %String, max As %Integer = 0) As %String
     Return $Select(max > 0: $Extract(tText, 1, max), 1: tText)
 }
 
-/// Saves one held entry (<method>Record</method>'s list) as a row. Returns the status of the save.
+/// Saves one held entry (<method>Record</method>'s list) as a row: the one place a row is written, for <method>Record</method> and
+/// <method>Flush</method> alike and for every writer. The log's rows are counted first (<method>Rows</method>, which reads the ids and not the table). Below <parameter>ROWMAX</parameter> the
+/// entry is saved. At <parameter>ROWMAX</parameter> one marker row is saved in its place: a <b>failure</b> with the code <b>log-full</b>, the source
+/// <parameter>CAPSOURCE</parameter>, the entry's run and day, no subject, and text that names <parameter>ROWMAX</parameter>, the code and source of the
+/// entry that was kept out, and that no more rows are written until older ones are removed. Past <parameter>ROWMAX</parameter> nothing is written.
+/// A dropped entry returns OK. An error reading the count is returned and nothing is written. Deletes no row. Returns the status of the save.
 ClassMethod Save(entry As %List) As %Status [ Private ]
 {
+    Try {
+        Set tRows = ..Rows()
+    } Catch ex {
+        Return ex.AsStatus()
+    }
+    If tRows > ..#ROWMAX Return $$$OK
+    If tRows = ..#ROWMAX {
+        Set entry = $ListBuild($List(entry, 1), ..#FAILURE, "log-full", ..#CAPSOURCE, $List(entry, 5), $List(entry, 6), "", "The log holds " _ ..#ROWMAX _ " rows, so no more rows are written until older ones are removed. The first entry kept out has the code " _ $List(entry, 3) _ " and the source " _ $List(entry, 4) _ ".")
+    }
     Set tRow = ..%New()
     Set tRow.LoggedAt = $List(entry, 1), tRow.Kind = $List(entry, 2), tRow.Code = $List(entry, 3), tRow.Source = $List(entry, 4)
     Set tRow.Run = $List(entry, 5), tRow.Day = $List(entry, 6), tRow.Subject = $List(entry, 7), tRow.Text = $List(entry, 8)
     Return tRow.%Save()
+}
+
+/// The number of rows the log holds, counted as the span of the ids: the greatest id minus the least plus 1, 0 when the log is empty, read with
+/// two <b>$Order</b> steps over the ids of the class's data global (<b>^OcuRush.Engine.LogD</b>, the <b>IdLocation</b> of its storage) in constant time.
+/// It reads the global and not the table by SQL, because a public request writes the log under the engine role, which holds no SQL privilege on
+/// <b>OcuRush_Engine.Log</b>. It is an upper bound of the count when rows were deleted in the middle, so the cap is reached sooner, never later.
+ClassMethod Rows() As %Integer [ Private ]
+{
+    Set tFirst = $Order(^OcuRush.Engine.LogD(""))
+    If tFirst = "" Return 0
+    Return $Order(^OcuRush.Engine.LogD(""), -1) - tFirst + 1
 }
 
 Storage Default

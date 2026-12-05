@@ -147,11 +147,16 @@ Method AssertLogHoldsNoPassword(label As %String = "")
     Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tText), 0, label _ "no engine log row of the test holds the service password")
 }
 
-/// Deletes the engine log rows made after <method>MarkEngineLog</method> and forgets the mark.
+/// Deletes the engine log rows made after <method>MarkEngineLog</method> and forgets the mark. The log does not reuse the id of a deleted row, and
+/// it counts its rows as the span of its ids (<method>OcuRush.Engine.Log.Save</method>), so it also gives the ids of the rows it deleted back: the
+/// log's id counter goes back to the greatest id the log still holds.
 Method RemoveEngineLogRows()
 {
     If ..EngineLogMark = "" Return
     Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Engine.Log WHERE ID > ?", ..EngineLogMark)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
+    Set tMax = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+    If +$Get(^OcuRush.Engine.LogD) > tMax Set ^OcuRush.Engine.LogD = tMax
     Set ..EngineLogMark = ""
 }
 
@@ -281,14 +286,14 @@ ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As
 
 /// Inserts a pending decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option
 /// <var>optionId</var> with the letter <var>letter</var> and the issue uid <var>issueId</var>, unsent when <var>sent</var> is 0 and
-/// marked sent when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as
+/// marked sent, and as completing (<b>Completing</b> = <var>sent</var>), when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as
 /// fresh as its scene and no clock is read (<method>AgeDecision</method> makes it older), and 0 when the store holds no such scene.
 /// Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
 ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String, optionId As %String = "test", sent As %Boolean = 0) As %Integer
 {
     Set tScene = ##class(%SQL.Statement).%ExecDirect(, "SELECT RaisedAt FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ?", sceneId, run)
     Set tChosenAt = $Select(tScene.%Next(): +tScene.%GetData(1), 1: 0)
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', ?, ?)", sceneId, run, optionId, letter, issueId, tChosenAt, +sent)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent, Completing) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', ?, ?, ?)", sceneId, run, optionId, letter, issueId, tChosenAt, +sent, +sent)
     Set id = $Select(tRS.%SQLCODE = 0: tRS.%ROWID, 1: "")
     Return tRS.%SQLCODE
 }

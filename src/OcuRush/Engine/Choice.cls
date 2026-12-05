@@ -8,7 +8,9 @@
 /// the scene process calls <method>Apply</method>, which reads the option's facts from the product with no lock, works out the option's
 /// effects (<method>Effects</method>, over the verbs of <class>OcuRush.Engine.EffectVerb</class>) and, under the world lock and in one
 /// transaction (<method>Carry</method>), writes the lot, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
-/// decision, writes only the decision <b>failed</b>. An <method>Apply</method> that returns an error counts it for the scene (<method>CountError</method>); the
+/// decision, writes only the decision <b>failed</b>. Only the decision's own completion is carried out: a completion counts as its own while the
+/// decision has the completion's letter and <b>Completing</b> is 1 (<method>OcuRush.Store.Decision.MarkCompleting</method>, set by <b>OcuRush Choice</b>);
+/// any other is the refusal <b>stale-completion</b>, decided before it could error or be counted. An <method>Apply</method> that returns an error counts it for the scene (<method>CountError</method>); the
 /// <parameter>APPLYATTEMPTS</parameter>th error of the scene's own decision marks the scene and the decision <b>failed</b>, so that a
 /// choice that cannot be carried out does not block the day. The class makes no
 /// <b>Ens</b> call and takes the world lock only for the one transaction of <method>Record</method>, the one of <method>Carry</method> and the one of
@@ -176,7 +178,7 @@ ClassMethod Look(sceneId As %String, optionId As %String) As %DynamicObject [ Pr
 /// Records the choice under the world lock, in one transaction: it looks again (<method>Look</method>), and that verdict is the
 /// authoritative one. On "" it writes the <class>OcuRush.Store.IssueCache</class> row of the issue (<var>issue</var>, the record the
 /// product's list gave: its status and raising KPI, and the run; with "" for <var>issue</var>, a re-choice, the row is left as it is),
-/// then the <class>OcuRush.Store.Decision</class> as the transaction's last write (<b>pending</b>, <b>awaiting</b>, not sent, with the run,
+/// then the <class>OcuRush.Store.Decision</class> as the transaction's last write (<b>pending</b>, <b>awaiting</b>, not sent, not completing, no repairs, with the run,
 /// the day, the option's id and letter, the issue uid and the elapsed-time counter <method>OcuRush.Engine.Advance.Now</method>). When the
 /// scene already has a decision, a <b>failed</b> one, that row is read again (<b>%Reload</b>) and replaced in place, with the same id. The
 /// decision is sent by the poll, not here. <var>result</var>
@@ -206,7 +208,7 @@ ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObj
                 Set tDecision = ##class(OcuRush.Store.Decision).%New()
             }
             Set tDecision.SceneId = sceneId, tDecision.Run = tRun, tDecision.Day = tLook.day, tDecision.OptionId = optionId, tDecision.Letter = tLook.letter
-            Set tDecision.IssueId = tLook.issueId, tDecision.Status = "pending", tDecision.ProductStatus = "awaiting", tDecision.Sent = 0
+            Set tDecision.IssueId = tLook.issueId, tDecision.Status = "pending", tDecision.ProductStatus = "awaiting", tDecision.Sent = 0, tDecision.Completing = 0, tDecision.Repairs = 0
             Set tDecision.ChosenAt = $ClassMethod(..#COUNTER, "Now")
             $$$ThrowOnError(tDecision.%Save())
             Set result.decision = ##class(OcuRush.Engine.State).DecisionView("pending", "awaiting", optionId, tLook.letter)
@@ -228,20 +230,22 @@ ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObj
 /// (<method>Carry</method>), and returns the status OK. In order:
 /// <ol>
 /// <li>With no lock, it reads the scene's decision, the scene and the option's effects from the active season. A scene with no
-/// decision is <b>no-decision</b>, a decision with another letter is an error that names both letters, and nothing is written.</li>
+/// decision is <b>no-decision</b>, and a completion that is not the decision's own (another letter, or <b>Completing</b> 0) is
+/// <b>stale-completion</b>; nothing is written.</li>
 /// <li>With no lock and only when the option has effects, it reads the facts they need from the product (<method>Facts</method>).</li>
 /// <li>It works out the effects (<method>Effects</method>), which is pure.</li>
-/// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, else writes the lot, the
+/// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, or a completion that is no longer the decision's
+/// own, else writes the lot, the
 /// ledger lines, the scene and the decision.</li></ol>
 /// Each refusal is recorded in <class>OcuRush.Engine.Log</class> as a <b>refusal</b> with its code, and each error as a <b>failure</b> with the code
-/// <b>error</b> and the status text; each error is also counted for the scene (<method>CountError</method>), and the error is returned all the
+/// <b>error</b> and the status text; each error of a completion that is the decision's own is also counted for the scene (<method>CountError</method>), and the error is returned all the
 /// same. The log's held entries are flushed before the method returns.
 ClassMethod Apply(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject) As %Status
 {
-    Set tSC = ..Work(sceneId, run, letter, .result, .tDay)
+    Set tSC = ..Work(sceneId, run, letter, .result, .tDay, .tChosenAt)
     If $$$ISERR(tSC) {
         Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "error", ##class(OcuRush.Engine.Log).StatusText(tSC), run, tDay, sceneId)
-        Set tCount = ..CountError(sceneId, run, letter)
+        Set tCount = ..CountError(sceneId, run, letter, tChosenAt)
         If $$$ISERR(tCount) Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "error", "The error of the choice of the scene " _ sceneId _ " could not be counted: " _ ##class(OcuRush.Engine.Log).StatusText(tCount), run, tDay, sceneId)
     } ElseIf result.refusal '= "" {
         Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, result.refusal, ..RefusalText(result.refusal, sceneId, run), run, tDay, sceneId)
@@ -250,12 +254,13 @@ ClassMethod Apply(sceneId As %String, run As %Integer, letter As %String, Output
     Return tSC
 }
 
-/// The work of <method>Apply</method>, with no log: <var>day</var> returns the scene's day once the store gave it, else "".
-ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject, Output day As %String) As %Status [ Private ]
+/// The work of <method>Apply</method>, with no log: <var>day</var> returns the scene's day once the store gave it, else "", and
+/// <var>chosenAt</var> the <b>ChosenAt</b> of the decision the completion was read against, "" when it was not read.
+ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject, Output day As %String, Output chosenAt As %String) As %Status [ Private ]
 {
-    Set result = {"applied": 0, "refusal": ""}, day = ""
+    Set result = {"applied": 0, "refusal": ""}, day = "", chosenAt = ""
     Try {
-        Set tSeen = ..Seen(sceneId, letter)
+        Set tSeen = ..Seen(sceneId, letter, .chosenAt)
         Set day = tSeen.day
         If tSeen.refusal '= "" {
             Set result.refusal = tSeen.refusal
@@ -281,7 +286,7 @@ ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output 
 /// the engine log. Pure.
 ClassMethod RefusalText(code As %String, sceneId As %String, run As %Integer) As %String [ Private ]
 {
-    Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending " _ ..#EXPIRESECONDS _ " seconds after it was recorded, so it was marked failed.", : "it was refused with the code " _ code _ ".")
+    Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending " _ ..#EXPIRESECONDS _ " seconds after it was recorded, so it was marked failed.", "stale-completion": "the completion is not its decision's own: the decision was replaced, or has another letter, or its completion was not under way.", : "it was refused with the code " _ code _ ".")
 }
 
 /// The effects of an option, in content order, worked out from the facts <var>facts</var> (<b>{lot, item, quantity, value,
@@ -313,23 +318,26 @@ ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output ta
     Return $$$OK
 }
 
-/// What <method>Apply</method> reads of the store and the season with no lock, as <b>{refusal, optionId, kind, day, effects}</b>:
-/// <b>refusal</b> is <b>no-decision</b> when the scene has no decision, <b>not-ready</b> when it has no scene, else ""; <b>optionId</b>
-/// is the decision's option; <b>kind</b> and <b>day</b> are the scene's; <b>effects</b> is the dynamic array of the option's effects
-/// from the active season, each <b>{verb[, share][, price]}</b>. A decision whose letter is not <var>letter</var> is an error that names
-/// both letters, and so is an option the season's scene does not have.
-ClassMethod Seen(sceneId As %String, letter As %String) As %DynamicObject [ Private ]
+/// What <method>Apply</method> reads of the store and the season with no lock, as <b>{refusal, optionId, chosenAt, kind, day, effects}</b>:
+/// <b>refusal</b> is <b>no-decision</b> when the scene has no decision, <b>stale-completion</b> when the decision's letter is not <var>letter</var> or
+/// its <b>Completing</b> is not 1 (the completion is not the decision's own), <b>not-ready</b> when it has no scene, else ""; <b>optionId</b>
+/// is the decision's option and <b>chosenAt</b> its <b>ChosenAt</b> as a number; <b>kind</b> and <b>day</b> are the scene's; <b>effects</b> is the dynamic array of the option's effects
+/// from the active season, each <b>{verb[, share][, price]}</b>. An option the season's scene does not have is an error. The output <var>chosenAt</var> is set
+/// as soon as the decision is read, "" before, so that it is known when a later read throws.
+ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %String) As %DynamicObject [ Private ]
 {
-    Set tSeen = {"refusal": "", "optionId": "", "kind": "", "day": "", "effects": []}
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT OptionId, Letter FROM OcuRush_Store.Decision WHERE SceneId = ?", sceneId)
+    Set chosenAt = ""
+    Set tSeen = {"refusal": "", "optionId": "", "chosenAt": "", "kind": "", "day": "", "effects": []}
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT OptionId, Letter, ChosenAt, Completing, Day FROM OcuRush_Store.Decision WHERE SceneId = ?", sceneId)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the decision of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     If 'tRS.%Next() {
         Set tSeen.refusal = "no-decision"
         Return tSeen
     }
-    Set tSeen.optionId = tRS.%GetData(1)
-    If tRS.%GetData(2) '= letter {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " has a decision with the letter " _ tRS.%GetData(2) _ ", but the product completed it with the letter " _ letter _ ", so nothing was carried out."))
+    Set tSeen.optionId = tRS.%GetData(1), tSeen.chosenAt = +tRS.%GetData(3), tSeen.day = +tRS.%GetData(5), chosenAt = tSeen.chosenAt
+    If (tRS.%GetData(2) '= letter) || (+tRS.%GetData(4) '= 1) {
+        Set tSeen.refusal = "stale-completion"
+        Return tSeen
     }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ContentId, Kind, Day FROM OcuRush_Store.Scene WHERE SceneId = ?", sceneId)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
@@ -405,7 +413,7 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
     Try {
         TStart
         Set tStarted = 1
-        Set refusal = ..Refusal(sceneId, run, seen.day)
+        Set refusal = ..Refusal(sceneId, run, seen.day, seen.chosenAt)
         If refusal = "" {
             If take '= "" $$$ThrowOnError($ClassMethod(..#GATEWAY, "SetLotQuantity", take.uid, take.before, take.after))
             Set tToday = ##class(OcuRush.Engine.Clock).Today(), tN = 0
@@ -432,29 +440,33 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
 
 /// The refusal of the work of run <var>run</var> on the scene <var>sceneId</var> of day <var>day</var>, read under the world lock: the first
 /// that holds of <b>resetting</b> (a reset or new game is under way), <b>stale-run</b> (the current run is not <var>run</var>),
-/// <b>no-decision</b> (the scene has no decision of that run that is still <b>pending</b>), <b>not-ready</b> (the scene of that run is
+/// <b>no-decision</b> (the scene has no decision of that run that is still <b>pending</b>), <b>stale-completion</b> (that pending decision no
+/// longer has the <b>ChosenAt</b> <var>chosenAt</var> the completion was read against, or its <b>Completing</b> is not 1), <b>not-ready</b> (the scene of that run is
 /// not <b>ready</b>, or the game is not <b>open</b> at <var>day</var>) and <b>expired</b> (that pending decision reads as <b>failed</b>,
 /// <method>DecisionStatus</method>); "" when none holds. Reads by SQL and writes nothing.
-ClassMethod Refusal(sceneId As %String, run As %Integer, day As %Integer) As %String [ Private ]
+ClassMethod Refusal(sceneId As %String, run As %Integer, day As %Integer, chosenAt As %String) As %String [ Private ]
 {
     Set tStale = ..Stale(run)
     If tStale '= "" Return tStale
     If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending'", sceneId, run) Return "no-decision"
+    If '..Own(sceneId, run, chosenAt) Return "stale-completion"
     If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ? AND Status = 'ready'", sceneId, run) Return "not-ready"
     If '..Holds("SELECT COUNT(*) FROM OcuRush_Store.Game WHERE Status = 'open' AND Day = ?", day) Return "not-ready"
-    If ..DecisionStatus("pending", ##class(OcuRush.Store.Decision).ChosenAtOf(sceneId, run), $ClassMethod(..#COUNTER, "Now")) = "failed" Return "expired"
+    If ..DecisionStatus("pending", chosenAt, $ClassMethod(..#COUNTER, "Now")) = "failed" Return "expired"
     Return ""
 }
 
 /// Counts the error that <method>Apply</method> returned for the completion of the scene <var>sceneId</var> of run <var>run</var> with the
 /// letter <var>letter</var>, under the world lock and in one transaction, only when no reset is under way (<method>Stale</method>), the run is the
-/// current one, the scene of that run is <b>ready</b> and its decision of that run is <b>pending</b> with the letter <var>letter</var>: it adds 1 to
+/// current one, the scene of that run is <b>ready</b> and its decision of that run is the decision's own completion
+/// (<method>Own</method>: <b>pending</b>, with the letter <var>letter</var>, the <b>ChosenAt</b> <var>chosenAt</var> and <b>Completing</b> 1; with no
+/// <var>chosenAt</var>, an error before the decision was read, nothing is counted): it adds 1 to
 /// the scene's <b>ApplyErrors</b>, and at <parameter>APPLYATTEMPTS</parameter> it also marks the scene <b>failed</b> with
 /// <parameter>NOTCARRIEDTEXT</parameter> and the decision <b>failed</b> (<method>MarkApplied</method>). The second case is one <b>failure</b> row of the
 /// engine log, code <b>scene-not-carried-out</b>, source <parameter>LOGSOURCE</parameter>, written after the commit. A completion that does not meet
-/// every condition, such as one with another letter than the decision's, counts for nothing. The lock is released on every path, and an error
+/// every condition, such as one with another letter than the decision's or one for a decision that was replaced, counts for nothing. The lock is released on every path, and an error
 /// rolls the transaction back and is returned. Makes no product call.
-ClassMethod CountError(sceneId As %String, run As %Integer, letter As %String) As %Status [ Private ]
+ClassMethod CountError(sceneId As %String, run As %Integer, letter As %String, chosenAt As %String) As %Status [ Private ]
 {
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
     If $$$ISERR(tSC) Return tSC
@@ -462,7 +474,7 @@ ClassMethod CountError(sceneId As %String, run As %Integer, letter As %String) A
     Try {
         TStart
         Set tStarted = 1
-        If (..Stale(run) = "") && ..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending' AND Letter = ?", sceneId, run, letter) {
+        If (chosenAt '= "") && (..Stale(run) = "") && ..Own(sceneId, run, chosenAt, letter) {
             Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ApplyErrors, Day FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ? AND Status = 'ready'", sceneId, run)
             If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
             If tRS.%Next() {
@@ -486,6 +498,16 @@ ClassMethod CountError(sceneId As %String, run As %Integer, letter As %String) A
     Do ##class(OcuRush.Engine.WorldLock).Release()
     If tFailed Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "scene-not-carried-out", ..#NOTCARRIEDTEXT, run, tDay, sceneId)
     Return tSC
+}
+
+/// 1 when the scene <var>sceneId</var> has a decision of run <var>run</var> that is the owner of a completion: it is <b>pending</b>, its <b>ChosenAt</b> is
+/// <var>chosenAt</var> and <b>Completing</b> is 1, and, when <var>letter</var> is not "", its letter is <var>letter</var>. Reads by SQL, with no lock of
+/// its own, and throws a status when the statement fails.
+ClassMethod Own(sceneId As %String, run As %Integer, chosenAt As %String, letter As %String = "") As %Boolean [ Private ]
+{
+    If chosenAt = "" Return 0
+    If letter = "" Return ..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending' AND ChosenAt = ? AND Completing = 1", sceneId, run, +chosenAt)
+    Return ..Holds("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND Status = 'pending' AND ChosenAt = ? AND Completing = 1 AND Letter = ?", sceneId, run, +chosenAt, letter)
 }
 
 /// <b>resetting</b> while a reset or new game is under way, <b>stale-run</b> when the current run is not <var>run</var>, else "". Reads only.

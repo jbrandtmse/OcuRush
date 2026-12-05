@@ -149,10 +149,10 @@ Method TestTheNextDayReflectsTheChoice()
 /// A pending decision of the first option that nothing completes (it is stored marked sent), for the ready scene: <method>OcuRush.Engine.Choice.Apply</method>
 /// of an earlier run is refused <b>stale-run</b>, one while the game is <b>resetting</b> is refused <b>resetting</b>, and each leaves the lot, the
 /// ledger, the decision and the scene as they were, and so does work for a scene that is not <b>ready</b> or for a game on another day
-/// (<b>not-ready</b>), each also with the decision aged 15 seconds, since the refusal <b>expired</b> comes after them; a letter that is not the decision's is an error that names both letters and writes
-/// nothing; and the same call with the current run then applies (the lot at 0, two ledger lines, the scene and the decision applied). After
-/// each call this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>). Each refused call is one row of the engine log with
-/// its code and the mismatch is one row of the kind <b>failure</b>.
+/// (<b>not-ready</b>), each also with the decision aged 15 seconds, since the refusal <b>expired</b> comes after them; a letter that is not the decision's is the
+/// refusal <b>stale-completion</b>, not an error, and writes nothing; and the same call with the current run then applies (the lot at 0, two ledger
+/// lines, the scene and the decision applied). After each call this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>).
+/// Each refused call is one row of the engine log with its code.
 Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -173,10 +173,8 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is open again")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
-    Set tSC = ##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "C", .tWrong)
-    Do $$$AssertStatusNotOK(tSC, "a letter that is not the decision's is an error")
-    Set tText = $System.Status.GetErrorText(tSC)
-    Do $$$AssertTrue((tText [ "letter A") && (tText [ "letter C"), "it names both letters: " _ tText)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "C", .tWrong), "a letter that is not the decision's is returned OK")
+    Do $$$AssertEquals(tWrong.%ToJSON(), "{""applied"":0,""refusal"":""stale-completion""}", "it is refused stale-completion")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed' WHERE SceneId = ?", tUid)
@@ -211,12 +209,12 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
         Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
         Set tRuns = tRuns _ $Select(tRuns = "": "", 1: ",") _ tRow.run
         Do $$$AssertEquals(tRow.subject, tUid, "the row " _ tRow.code _ " names the scene")
-        If (tRow.code '= "no-decision") && (tRow.code '= "error") Do $$$AssertEquals(tRow.day, 1, "the row " _ tRow.code _ " names the scene's day, 1")
+        If tRow.code '= "no-decision" Do $$$AssertEquals(tRow.day, 1, "the row " _ tRow.code _ " names the scene's day, 1")
     }
     Do ..AssertLogHoldsNoPassword("every refusal and the failure: ")
     Do $$$AssertEquals(tRuns, (tRun - 1) _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun, "and the run the work belonged to: the first call was of the run before")
-    Do $$$AssertEquals(tCodes, "refusal:stale-run,refusal:resetting,failure:error,refusal:not-ready,refusal:not-ready,refusal:no-decision", "the engine log holds one row for each call that was refused, the mismatch as a failure, in order")
-    Do $$$AssertTrue((tRows.%Get(2).text [ "letter A") && (tRows.%Get(2).text [ "letter C") && ($Extract(tRows.%Get(2).text, 1, 7) '= "ERROR #"), "the failure names both letters with no prefix: " _ tRows.%Get(2).text)
+    Do $$$AssertEquals(tCodes, "refusal:stale-run,refusal:resetting,refusal:stale-completion,refusal:not-ready,refusal:not-ready,refusal:no-decision", "the engine log holds one row for each call that was refused, in order")
+    Do $$$AssertTrue((tRows.%Get(2).text [ "not its decision's own") && ($Extract(tRows.%Get(2).text, 1, 7) '= "ERROR #"), "the stale completion's row says why, with no prefix: " _ tRows.%Get(2).text)
 }
 
 /// A pending decision of the first option that nothing completes, for the ready scene, applied through
@@ -240,10 +238,9 @@ Method TestAnErrorPartWayThroughTheEffectsRollsEverythingBack()
     Do $$$AssertEquals(..Frozen(tUid, tLot), "0|2|applied|applied", "and the lot is at 0 with two ledger lines")
 }
 
-
 /// A pending decision of the letter <b>A</b> that nothing completes, for the ready scene, and a ledger line the test wrote under the uid the first line of
-/// the choice takes, so that every <method>OcuRush.Engine.Choice.Apply</method> of it errors. Two completions with the letter <b>C</b> error and count nothing
-/// (<b>ApplyErrors</b> stays 0); neither does one of the run before or one while the game is <b>resetting</b>, whether the call is refused or, through
+/// the choice takes, so that every <method>OcuRush.Engine.Choice.Apply</method> of the decision's own completion errors. Two completions with the letter <b>C</b> are
+/// refused as stale and count nothing (<b>ApplyErrors</b> stays 0); neither does one of the run before or one while the game is <b>resetting</b>, whether the call is refused or, through
 /// <class>OcuRush.Test.ChoiceWorkDouble</class>, returns an error. The first
 /// error with the letter <b>A</b> counts 1: the scene stays <b>ready</b>, the decision <b>pending</b> and no <b>scene-not-carried-out</b> row is written. The second
 /// fails the scene with <parameter>OcuRush.Engine.Choice.NOTCARRIEDTEXT</parameter> and the decision, writes one <b>scene-not-carried-out</b> row, leaves the lot
@@ -258,7 +255,8 @@ Method TestAnApplyThatErrorsOnEveryAttemptFailsTheScene()
     Do $$$AssertEquals(tBefore, "1804|1|pending|ready", "the lot, the ledger (that line), the decision and the scene before")
     Set tErrors = "SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?"
     For i = 1:1:2 {
-        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "C", .tWrong), "a completion with the letter C errors")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "C", .tWrong), "a completion with the letter C is refused")
+        Do $$$AssertEquals(tWrong.refusal, "stale-completion", "as a stale completion")
         Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "it counts nothing")
     }
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun - 1, "A", .tStale), "work of the run before is refused")
@@ -292,6 +290,49 @@ Method TestAnApplyThatErrorsOnEveryAttemptFailsTheScene()
     Set tRow = tRows.%Get(tRows.%Size() - 1)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day _ "|" _ tRow.subject, "failure|scene-not-carried-out|" _ tRun _ "|1|" _ tUid, "it is the last row, a failure with the run, the day and the scene")
     Do ..AssertLogHoldsNoPassword()
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
+}
+
+/// A pending decision of the letter <b>A</b> for the ready scene whose <b>Completing</b> is 0 (the decision's own completion is not under way: a completion
+/// of an expired decision of the same option, which the decision replaced), and a ledger line under the uid the first line of the choice takes, so
+/// that the decision's own completion errors. <method>OcuRush.Engine.Choice.Apply</method> with the letter <b>A</b> is returned OK as the refusal
+/// <b>stale-completion</b> before anything could error: <b>ApplyErrors</b> stays 0, the lot, the ledger, the decision and the scene are as they were and
+/// one refusal row is written. With <b>Completing</b> 1 again the same call errors and counts 1.
+Method TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tLot = ..LotOf(tUid), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertLedger(tUid _ "-L1", tRun, 1, tState.game.date, tUid, ..#MARKDOWN, "sell-lot", "stock", -1, "", "{}"), "a ledger line under the uid of the choice's first line is written")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Completing = 0 WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the decision is not completing")
+    Set tBefore = ..Frozen(tUid, tLot), tErrors = "SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?"
+    Do $$$AssertEquals(tBefore, "1804|1|pending|ready", "the lot, the ledger (that line), the decision and the scene before")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tLate), "a completion with the decision's letter, while the decision is not completing, is returned OK")
+    Do $$$AssertEquals(tLate.%ToJSON(), "{""applied"":0,""refusal"":""stale-completion""}", "it is refused stale-completion")
+    Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "nothing is counted")
+    Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing is written")
+    Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code, "1|refusal|stale-completion", "one refusal row is written")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Completing = 1 WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the decision is completing again")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tOwn), "the decision's own completion errors")
+    Do $$$AssertEquals(+..Text(tErrors, tUid), 1, "and counts 1")
+    Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "the scene stays ready and the decision pending")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
+}
+
+/// A pending, completing decision of the letter <b>A</b> whose option the season's scene does not have: <method>OcuRush.Engine.Choice.Apply</method> errors
+/// after it read the decision, and the error of the decision's own completion is counted all the same (<b>ApplyErrors</b> 1), the scene staying <b>ready</b>.
+Method TestAnErrorAfterTheDecisionWasReadIsStillCounted()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tLot = ..LotOf(tUid), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, "OCR-no-such-option", 1), 0, "a decision of an option the scene does not have is stored, marked sent")
+    Set tBefore = ..Frozen(tUid, tLot), tErrors = "SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?"
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tResult), "the completion errors once it has read the decision")
+    Do $$$AssertEquals(+..Text(tErrors, tUid), 1, "and the error is counted")
+    Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "nothing else changed")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
 }
 

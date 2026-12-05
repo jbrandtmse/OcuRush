@@ -2,9 +2,9 @@
 /// <class>OcuRush.Engine.Choice</class> from the one read it makes before it records a decision, kept up to date by
 /// <b>OcuRush Choice</b> (<class>OcuRush.Production.ChoiceOperation</class>, with each status it reads while it waits for the product to close
 /// the issue) and by the scene process (<class>OcuRush.Production.SceneProcess</class>, which notes <b>closed</b> once its own report closed
-/// the issue), read by <class>OcuRush.Engine.State</class> while the decision's product status is not final, and read by the advance's
-/// repair (<class>OcuRush.Engine.Advance</class>) to tell which issues may still be reported, which notes <b>closed</b> once its own report
-/// closed the issue. One row per issue. A reset clears the table.
+/// the issue), read by <class>OcuRush.Engine.State</class> while the decision's product status is not final, and kept up to date by the advance's
+/// repair (<class>OcuRush.Engine.Advance</class>), which notes the status it read from the product and <b>closed</b> once its own report
+/// closed the issue; the repair no longer decides by this copy. One row per issue. A reset clears the table.
 Class OcuRush.Store.IssueCache Extends %Persistent
 {
 

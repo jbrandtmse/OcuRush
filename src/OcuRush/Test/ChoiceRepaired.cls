@@ -5,10 +5,10 @@
 /// product close the issue. Each test stages a carried-out choice whose issue the product never closes (the choice's first try fails, the
 /// test then applies it itself, and nothing reports the action status) and waits for the confirmation to record <b>actionError</b>
 /// (<method>StageActionError</method>). Then: an advance repairs it, and a day-2 choice still awaiting the product does not hold up the
-/// advance to day 3; a cache row that says <b>closed</b> is only marked <b>repaired</b>, with no product call, by an advance that is then
-/// refused <b>season-over</b>; and a report the product refuses (the test closed the issue behind the game's back) leaves the
-/// <b>actionError</b> and does not stop the advance. The product is read only through <method>OcuRush.Product.Dataset.ListRecords</method>, and
-/// the test reports the action status itself in the last test. A wait is a loop of <b>Hang</b>; the route's timings come from
+/// advance to day 3; an issue the product has closed behind the game's back (the test reports the action status itself), which the cache still
+/// shows as triggered, is read from the product and only marked <b>repaired</b>, with no report (no wait of about 25 seconds); and a repair that
+/// cannot finish (the test deletes the issue) is tried on two advances, each with one <b>repair-error</b> row, and then left alone. The
+/// repair reads the issue from the product and never decides by the cache. The product is read only through <method>OcuRush.Product.Dataset.ListRecords</method>. A wait is a loop of <b>Hang</b>; the route's timings come from
 /// <method>OcuRush.Test.ApiCase.Send</method>. It resets and starts games, so it runs only on a throwaway stack.
 Class OcuRush.Test.ChoiceRepaired Extends OcuRush.Test.ApiCase
 {
@@ -69,48 +69,61 @@ Method TestTheNextAdvanceRepairsAnActionErrorAndDoesNotWaitOnAnAwaitingChoice()
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tSecond), "confirmed", "it reads confirmed")
 }
 
-/// A staged carried-out day-1 choice in <b>actionError</b> (<method>StageActionError</method>) whose cache row is then set to <b>closed</b>, as a
-/// late report of the scene process leaves it, while the product's list still says <b>workflow action triggered</b>, so that a report, which
-/// would close the issue, shows there. The game is then put at the fixture's last day (3), as <class>OcuRush.Test.Routes</class> does.
-/// <b>POST /day/advance</b> answers 409 <b>season-over</b> within 2 seconds, and the repair has run before that refusal: the decision reads
-/// <b>repaired</b>, the cache row stays <b>closed</b>, the product's list still says <b>workflow action triggered</b> and the scene's calls did
-/// not grow, so the repair marked the decision with no call to the product.
-Method TestTheRepairMarksADecisionWhoseCacheRowIsClosedWithoutCallingTheProduct()
-{
-    Do ..StageActionError(.tRun, .tUid, .tIssue)
-    Do $$$AssertEquals(##class(OcuRush.Store.IssueCache).Note(tIssue, tRun, ##class(OcuRush.Store.IssueCache).#CLOSED), 1, "the cache row is set to closed")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tUid), "actionError", "the decision is still an action error")
-    Set tGame = ##class(OcuRush.Store.Game).Current()
-    Set tGame.Day = 3
-    Do $$$AssertStatusOK(tGame.%Save(), "the game is put at the season's last day")
-    Set tCalls = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
-    Do $$$AssertEquals(..Post("/day/advance", .tAdvance, .tMs), 409, "the advance is answered 409")
-    Do $$$AssertEquals($Select($IsObject(tAdvance) && $IsObject(tAdvance.%Get("error")): tAdvance.error.code, 1: ""), "season-over", "season-over: the season's last day has been played")
-    Do $$$AssertTrue(tMs < 2000, "within 2 seconds: " _ tMs _ " ms")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tUid), "repaired", "the repair ran before the refusal: the decision reads repaired")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).CachedStatus(tIssue), "closed", "the cache row still reads closed")
-    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), "workflow action triggered", "the product's list still says workflow action triggered: nothing was reported")
-    Do $$$AssertEquals({}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size(), tCalls, "and the scene's calls did not grow: nothing was read for it")
-}
-
 /// A staged carried-out day-1 choice in <b>actionError</b> (<method>StageActionError</method>) whose issue the product then closes behind the
-/// game's back (the test reports the action status OK itself), so that the cache row still says <b>workflow action triggered</b>: the repair
-/// reports the action status, which the product refuses after about 25 seconds for a closed issue. <b>POST /day/advance</b>, sent with a wait of
-/// 60 seconds for its answer, still answers 200 for day 2 after more than 20 seconds (a failed report does not stop the advance, and the time
-/// shows the report was made), and the decision stays <b>actionError</b> and the cache row <b>workflow action triggered</b>: nothing is marked
-/// after a failed report.
-Method TestAFailedReportOfTheRepairLeavesTheActionErrorAndDoesNotStopTheAdvance()
+/// game's back (the test reports the action status OK itself), so that the cache row still says <b>workflow action triggered</b>. <b>POST /day/advance</b>
+/// answers 200 for day 2 within 2 seconds, so no report was made (a report of a closed issue blocks about 25 seconds): the repair read the issue
+/// from the product's list once (one read of it among the scene's calls), found it <b>closed</b> and only marked the decision. The decision reads
+/// <b>repaired</b>, the cache row reads <b>closed</b> (the status the repair read), the product's list still says <b>closed</b> and the engine log holds no
+/// row of the repair.
+Method TestTheRepairReadsAClosedIssueAndMarksItWithoutAReport()
 {
     Do ..StageActionError(.tRun, .tUid, .tIssue)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).ReportAction(tIssue, $$$OK), "the test has the product close the issue")
     Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), "closed", "the product's list says the issue is closed")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).CachedStatus(tIssue), "workflow action triggered", "while the cache row still says workflow action triggered")
-    Do $$$AssertEquals(..AdvanceDay(.tAdvance, .tMs, 60), 200, "the advance is answered 200 although the report failed")
+    Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
+    Do $$$AssertEquals(..AdvanceDay(.tAdvance, .tMs), 200, "the advance is answered 200")
     Do $$$AssertEquals(tAdvance.game.day, 2, "for day 2")
-    Do $$$AssertTrue(tMs > 20000, "after the product's refusal of the report, which takes about 25 seconds: " _ tMs _ " ms")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tUid), "actionError", "the decision stays an action error")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).CachedStatus(tIssue), "workflow action triggered", "and the cache row stays workflow action triggered")
-    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), "closed", "the issue stays closed")
+    Do $$$AssertTrue(tMs < 2000, "within 2 seconds, so it reported nothing: " _ tMs _ " ms")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceConfirmed).Letters(##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip), "L"), 1, "the repair read the issue from the product's list once")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tUid), "repaired", "the decision reads repaired")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).CachedStatus(tIssue), "closed", "the cache row reads closed: the status the repair read")
+    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), "closed", "and the issue is still closed")
+    Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Advance).#REPAIRSOURCE).%Size(), 0, "the engine log holds no row of the repair")
+}
+
+/// A staged carried-out day-1 choice in <b>actionError</b> (<method>StageActionError</method>) whose issue the test then deletes from the product, with
+/// the game put at the fixture's last day (3), so that each <b>POST /day/advance</b> repairs, and is then refused 409 <b>season-over</b>. The first
+/// and the second advance each read the issue once (the scene's calls hold one more read each: it is gone) and write one <b>repair-error</b> row, "attempt
+/// 1 of 2" and "attempt 2 of 2", with the run, the decision's day and the scene; the decision's <b>Repairs</b> is 2 after them. The third advance reads
+/// nothing and writes nothing. The decision stays <b>applied</b> and <b>actionError</b>, no answer is an error of the repair, and the log holds no password.
+Method TestARepairThatCannotFinishIsTriedTwiceAndThenLeftAlone()
+{
+    Do ..StageActionError(.tRun, .tUid, .tIssue)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue, {"run": (tRun)}), "the test deletes the issue from the product")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Set tGame.Day = 3
+    Do $$$AssertStatusOK(tGame.%Save(), "the game is put at the season's last day")
+    Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size(), tReads = ""
+    For i = 1:1:3 {
+        Do $$$AssertEquals(..Post("/day/advance", .tAdvance, .tMs), 409, "advance " _ i _ " is answered 409")
+        Do $$$AssertEquals($Select($IsObject(tAdvance) && $IsObject(tAdvance.%Get("error")): tAdvance.error.code, 1: ""), "season-over", "season-over: the repair's errors are not returned")
+        Do $$$AssertTrue(tMs < 2000, "within 2 seconds: " _ tMs _ " ms")
+        Set tReads = tReads _ $Select(tReads = "": "", 1: ",") _ ##class(OcuRush.Test.ChoiceConfirmed).Letters(##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip), "L")
+    }
+    Do $$$AssertEquals(tReads, "1,2,2", "the issue was read after the first and the second advance and not after the third")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Repairs FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), 2, "the decision counts two repairs")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status || '|' || ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied|actionError", "and stays applied and an action error")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#REPAIRSOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 2, "the engine log holds two rows of the repair: " _ tRows.%ToJSON())
+    If tRows.%Size() = 2 {
+        For i = 0:1:1 {
+            Set tRow = tRows.%Get(i)
+            Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day _ "|" _ tRow.subject, "failure|repair-error|" _ tRun _ "|1|" _ tUid, "row " _ (i + 1) _ " is a repair-error with the run, the decision's day and the scene")
+            Do $$$AssertTrue(tRow.text [ ("attempt " _ (i + 1) _ " of 2"), "row " _ (i + 1) _ " says attempt " _ (i + 1) _ " of 2: " _ tRow.text)
+        }
+    }
+    Do ..AssertLogHoldsNoPassword()
 }
 
 }

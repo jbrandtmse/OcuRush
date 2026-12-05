@@ -4,9 +4,12 @@
 /// decision is recorded, then changed only by <b>OcuRush Choice</b> and the advance's repair, through <method>MarkProduct</method>. <b>Sent</b>
 /// is 0 until the polling job of <b>OcuRush Entry</b> (<class>OcuRush.Production.DecisionAdapter</class>) claims the row with
 /// <method>Claim</method> to send it to <b>OcuRush Choice</b>. There is one decision per scene: a new choice of a scene whose decision reads
-/// <b>failed</b> replaces that row in place, with every value recorded anew (<b>awaiting</b>, <b>Sent</b> 0 and a new <b>ChosenAt</b> among
-/// them), and <b>ChosenAt</b> tells <b>OcuRush Choice</b> which decision a request works for (<method>ChosenAtOf</method>,
-/// <method>StatusOf</method>). A reset clears the table.
+/// <b>failed</b> replaces that row in place, with every value recorded anew (<b>awaiting</b>, <b>Sent</b> 0, <b>Completing</b> 0 and a new
+/// <b>ChosenAt</b> among them). <b>ChosenAt</b> tells <b>OcuRush Choice</b> which decision a request works for: the request carries it
+/// (<method>Claim</method>), and <method>StatusOf</method> and <method>MarkCompleting</method> hold only for the decision of that
+/// <b>ChosenAt</b>. <b>Completing</b> is 1 from the moment <b>OcuRush Choice</b> is about to complete the workflow for the decision until the
+/// decision is replaced: only then is a completion of the decision's letter the decision's own (<class>OcuRush.Engine.Choice</class>).
+/// <b>Repairs</b> counts the advance's tries to repair the decision (<method>CountRepair</method>). A reset clears the table.
 Class OcuRush.Store.Decision Extends %Persistent
 {
 
@@ -42,6 +45,13 @@ Property ChosenAt As %Numeric(SCALE = 6);
 /// 1 once the decision was claimed for sending, else 0.
 Property Sent As %Boolean [ InitialExpression = 0 ];
 
+/// 1 while the decision's own completion may be under way: set by <b>OcuRush Choice</b> (<method>MarkCompleting</method>) before it completes
+/// the workflow, 0 when the decision is recorded or replaced. A completion that arrives while it is 0 is not the decision's own.
+Property Completing As %Boolean [ InitialExpression = 0 ];
+
+/// The number of the advance's tries to repair the decision that did not end <b>repaired</b> (<method>CountRepair</method>).
+Property Repairs As %Integer [ InitialExpression = 0 ];
+
 Index SceneIdIdx On SceneId [ Unique ];
 
 /// The ids of the rows whose <b>Sent</b> is 0, in id order, as a <b>$List</b>, read by one SQL <b>SELECT</b> that takes no lock. Throws a
@@ -60,7 +70,7 @@ ClassMethod Unsent() As %List
 
 /// Claims the row <var>id</var> for sending, in one SQL <b>UPDATE</b> that sets <b>Sent</b> to 1 where it is 0, with no transaction
 /// around it. Returns 0 when no row was updated (the row is gone, or was claimed already); otherwise returns 1 and <var>row</var>
-/// holds <b>{run, day, sceneId, issueId, letter}</b>. The statement waits for a decision whose transaction has not committed and finds
+/// holds <b>{run, day, sceneId, issueId, letter, chosenAt}</b>, <b>chosenAt</b> a number. The statement waits for a decision whose transaction has not committed and finds
 /// no row after a rollback. Throws a status when the statement fails.
 ClassMethod Claim(id As %Integer, Output row As %DynamicObject) As %Boolean
 {
@@ -70,12 +80,12 @@ ClassMethod Claim(id As %Integer, Output row As %DynamicObject) As %Boolean
         $$$ThrowStatus($$$ERROR($$$GeneralError, "Claiming the decision " _ id _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     }
     If +tRS.%ROWCOUNT = 0 Return 0
-    Set tRead = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, SceneId, IssueId, Letter FROM OcuRush_Store.Decision WHERE ID = ?", id)
+    Set tRead = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, SceneId, IssueId, Letter, ChosenAt FROM OcuRush_Store.Decision WHERE ID = ?", id)
     If tRead.%SQLCODE < 0 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the decision " _ id _ " failed: SQLCODE " _ tRead.%SQLCODE _ " " _ tRead.%Message))
     }
     If 'tRead.%Next() Return 0
-    Set row = {"run": (+tRead.%GetData(1)), "day": (+tRead.%GetData(2)), "sceneId": (tRead.%GetData(3)), "issueId": (tRead.%GetData(4)), "letter": (tRead.%GetData(5))}
+    Set row = {"run": (+tRead.%GetData(1)), "day": (+tRead.%GetData(2)), "sceneId": (tRead.%GetData(3)), "issueId": (tRead.%GetData(4)), "letter": (tRead.%GetData(5)), "chosenAt": (+tRead.%GetData(6))}
     Return 1
 }
 
@@ -118,6 +128,31 @@ ClassMethod MarkProduct(sceneId As %String, run As %Integer, from As %String, to
     Return +tRS.%ROWCOUNT
 }
 
+/// Sets <b>Completing</b> of the decision of the scene <var>sceneId</var> in run <var>run</var> whose <b>ChosenAt</b> is <var>chosenAt</var> to
+/// <var>to</var> (1 by default), in one SQL <b>UPDATE</b> with no lock and no transaction around it. Returns the number of rows changed: 0 when
+/// the decision was replaced, is gone or belongs to another run, and for a <var>chosenAt</var> of "". Throws a status when the statement fails.
+ClassMethod MarkCompleting(sceneId As %String, run As %Integer, chosenAt As %String, to As %Boolean = 1) As %Integer
+{
+    If chosenAt = "" Return 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Completing = ? WHERE SceneId = ? AND Run = ? AND ChosenAt = ?", +to, sceneId, run, +chosenAt)
+    If tRS.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Marking the completion of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    }
+    Return +tRS.%ROWCOUNT
+}
+
+/// Adds 1 to <b>Repairs</b> of the decision of the scene <var>sceneId</var> in run <var>run</var>, in one SQL <b>UPDATE</b> with no
+/// transaction around it. Returns the number of rows changed (0 when the row is gone or belongs to another run). Throws a status when the
+/// statement fails.
+ClassMethod CountRepair(sceneId As %String, run As %Integer) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Repairs = COALESCE(Repairs, 0) + 1 WHERE SceneId = ? AND Run = ?", sceneId, run)
+    If tRS.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the repair of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    }
+    Return +tRS.%ROWCOUNT
+}
+
 Storage Default
 {
 <Data name="DecisionDefaultData">
@@ -153,6 +188,12 @@ Storage Default
 </Value>
 <Value name="11">
 <Value>Sent</Value>
+</Value>
+<Value name="12">
+<Value>Completing</Value>
+</Value>
+<Value name="13">
+<Value>Repairs</Value>
 </Value>
 </Data>
 <DataLocation>^OcuRush.Store.DecisionD</DataLocation>

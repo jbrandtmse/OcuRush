@@ -11,11 +11,11 @@
 /// changed after this process read it is not overwritten; an advance with no
 /// game, and phase 1
 /// with a plan of another run, are refused; phase 2 leaves a scene whose issue it cannot find or start (two issues, none, a kind with no KPI) <b>raising</b>,
-/// logs the error and returns OK, and the settle step fails the scene after the scene time and opens the day, also when the advance alone settles it;
+/// logs the error and returns OK, and the settle step fails the scene after the scene time and opens the day, also when the advance alone settles it, which then answers that day and plans no other;
 /// on a day of two scenes phase 2 gives the one it found its issue and the day opens only once the other has failed; an advance reads no issue of a
 /// <b>ready</b> scene whose choice is in flight (its product status still <b>awaiting</b>, also once the decision reads <b>failed</b>) and fails one whose
 /// issue is gone; opening the day does nothing once the
-/// game moved on; and a reset after an advance returns the starting fingerprint within a second. Each test
+/// game moved on; the game row is read with an error, not an empty row, when its SQL fails; and a reset after an advance returns the starting fingerprint within a second. Each test
 /// starts from a reset game, takes the world lock only through the engine, which releases it on every path, and leaves a game at day
 /// 0. It writes lots, events and issues and resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.Advance Extends OcuRush.Test.GameCase
@@ -333,9 +333,9 @@ Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "2|2026-12-15|open", "the game is at day 2, open")
 }
 
-/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: one call to <method>Advance</method> finishes day 1 first (its
-/// scene holds the product's issue and is no longer <b>raising</b>, and the game is no longer <b>raising</b>), then goes on as the
-/// next call would; the product still holds one issue for day 1's event.
+/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: one call to <method>Advance</method> finishes day 1 and stops there (its
+/// scene holds the product's issue and is no longer <b>raising</b>, the game is no longer <b>raising</b> and stays on day 1, and the answer is day 1);
+/// the next call goes on to day 2; the product still holds one issue for day 1's event.
 Method TestAnAdvanceFinishesADayLeftRaising()
 {
     Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
@@ -346,12 +346,15 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
     Do $$$AssertStatusOK(tSC, "the next advance succeeds")
     Do $$$AssertEquals(tSummary.refusal, "", "with no refusal")
-    Do $$$AssertEquals(tSummary.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "2|2", "then it goes on to day 2, as the next call would")
+    Do $$$AssertEquals(tSummary.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "1|1", "it finishes day 1 and stops there: the answer and the game are on day 1")
+    Do $$$AssertEquals(tSummary.events.%Size() _ "|" _ tSummary.events.%Get(0).uid _ "|" _ tSummary.events.%Get(0).kind _ "|" _ tSummary.events.%Get(0).facts, "1|" _ tUid _ "|expiry|", "the answer holds the day's one event, with no facts")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertTrue((tScene.Status = "raised") || (tScene.Status = "failed"), "day 1's scene is raised or failed, not raising: " _ tScene.Status)
     Do $$$AssertNotEquals(tScene.IssueId, "", "day 1's scene holds the product's issue, so its phase 2 ran first")
     Do $$$AssertNotEquals(##class(OcuRush.Store.Game).Current().Status, "raising", "the game is not left raising")
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tUid).%Size(), 1, "the product holds one issue for day 1's event")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tNext), "the advance after it succeeds")
+    Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|2|2", "and goes on to day 2")
 }
 
 /// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's
@@ -678,8 +681,9 @@ Method AssertSettleRow(uid As %String, run As %Integer, code As %String)
 /// What follows a scene that phase 2 could not get going and that stayed <b>raising</b> with the game <b>raising</b>: settling at once changes
 /// nothing; with its time moved 11 seconds back, the scene is <b>failed</b> with <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter> and one
 /// <b>scene-not-raised</b> row names the run, day 1 and the scene, and <method>OcuRush.Engine.Advance.Advance</method> reaches day 2. With
-/// <var>byAdvance</var> 0 a call of <method>OcuRush.Engine.Advance.Settle</method> fails the scene and opens the game before the advance; with 1 the
-/// advance's own settle step does, with nothing settled before it.
+/// <var>byAdvance</var> 0 a call of <method>OcuRush.Engine.Advance.Settle</method> fails the scene and opens the game before the advance, which reaches day 2; with 1 the
+/// advance's own settle step does, with nothing settled before it, and, as it found the day <b>raising</b>, it stops at day 1 (answers it with no
+/// refusal and plans nothing), so a second advance reaches day 2.
 Method AssertFailsAfterTheSceneTime(uid As %String, byAdvance As %Boolean = 0)
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -692,6 +696,10 @@ Method AssertFailsAfterTheSceneTime(uid As %String, byAdvance As %Boolean = 0)
         Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling after the scene time succeeds")
         Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "open", "the game is open")
         Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "the world lock is released")
+    }
+    If byAdvance {
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tFinished), "the advance fails the scene and finishes day 1")
+        Do $$$AssertEquals(tFinished.refusal _ "|" _ tFinished.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|1|1", "it answers day 1 with no refusal, and the game stays on day 1")
     }
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "the advance goes on")
     Do $$$AssertEquals(tSummary.refusal _ "|" _ tSummary.day, "|2", "to day 2")
@@ -935,6 +943,24 @@ Method TestAResetAfterAnAdvanceGivesTheStartingFingerprint()
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "0|2026-12-11|ready", "the game is at day 0, ready")
     Do $$$AssertEquals(..GameRows(), "0/0/0", "no game lot, event row or scene remains")
+}
+
+/// The game row is read with <method>OcuRush.Store.Game.Row</method>, which fails closed: a statement that cannot run (a table that does not exist)
+/// throws a status whose words name the <b>SQLCODE</b>, in place of an empty row; a statement that names no row gives "", and
+/// <method>OcuRush.Store.Game.Current</method> is the game row.
+Method TestTheGameRowReadFailsClosedOnAnSqlError()
+{
+    Set tGame = "OcuRush.Store.Game", tFailed = 0, tText = ""
+    Try {
+        Do $ClassMethod(tGame, "Row", "SELECT ID FROM OcuRush_Store.NoSuchTable")
+    } Catch ex {
+        Set tFailed = 1, tText = $System.Status.GetErrorText(ex.AsStatus())
+    }
+    Do $$$AssertTrue(tFailed, "a statement that cannot run throws")
+    Do $$$AssertTrue(tText [ "SQLCODE", "the status names the SQLCODE: " _ tText)
+    Do $$$AssertEquals($ClassMethod(tGame, "Row", "SELECT ID FROM OcuRush_Store.Game WHERE 1 = 0"), "", "a statement that names no row gives an empty row")
+    Set tRow = $ClassMethod(tGame, "Current")
+    Do $$$AssertTrue($IsObject(tRow) && (tRow.Day = 0) && (tRow.Status = "ready"), "Current is the game row, at day 0 and ready")
 }
 
 }

@@ -558,4 +558,77 @@ Method TestTheOtherRefusalsOfAnAdvanceKeepTheirWords()
     Do $$$AssertEquals(..TurnLogRows().%Size(), 0, "no refusal the player was answered is logged")
 }
 
+/// A day whose phase 1 committed with no scene and whose phase 2 never ran (the game is <b>raising</b>), as a retried advance finds it: the first
+/// <b>POST /day/advance</b> finishes that day and stops there, answering 200 for day 1 with no event, and the game stays on day 1 and opens; the second
+/// plays the next day and answers 200 for day 2. The refusal check passes for the first because no live scene is left.
+Method TestARetriedAdvanceFinishesTheRaisingDayAndPlaysNoOther()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.World).Plan(1, .tPlan, .tStock), "day 1 is planned")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Commit(tPlan, [], .tRefusal), "phase 1 commits day 1 with no event")
+    Do $$$AssertEquals(..GameNow(), "1|raising", "the game is on day 1 and raising")
+    Do $$$AssertEquals(..Post("/day/advance", .tFirst), 200, "the first advance is answered 200")
+    If $IsObject(tFirst) Do $$$AssertEquals(tFirst.game.day _ "|" _ tFirst.game.date _ "|" _ tFirst.events.%ToJSON(), "1|2026-12-14|[]", "for day 1, with no event")
+    Do $$$AssertEquals(..GameNow(), "1|open", "the game stays on day 1 and is open")
+    Do $$$AssertEquals(..Post("/day/advance", .tSecond), 200, "the second advance is answered 200")
+    If $IsObject(tSecond) Do $$$AssertEquals(tSecond.game.day _ "|" _ tSecond.game.date, "2|2026-12-15", "for day 2")
+    Do $$$AssertEquals(..GameNow(), "2|open", "and the game is on day 2")
+}
+
+/// The engine log's row cap (<parameter>OcuRush.Engine.Log.ROWMAX</parameter>) under a burst of failing public requests, over real HTTP under an
+/// application set up like <b>/ocurush/api</b>. The test fills the log by SQL with rows of the source <b>OcuRush.Test.Routes:filler</b> up to 3 rows
+/// short of the cap (and fails at once when the log holds that many already), then sends 20 requests to the probe route that records a failure: each
+/// is answered 200. The log gains 3 rows from <b>OcuRush.Engine.Turn:failed</b> and one <b>log-full</b> marker row whose text names the cap, the code
+/// and the source of the first entry kept out, and nothing more. A direct <method>OcuRush.Engine.Log.Refusal</method> then writes no row and returns OK,
+/// and the log's rows, counted as the engine counts them, are the cap and one. The base class removes the rows after the mark and gives the
+/// log's ids back.
+Method TestABurstOfFailingRequestsStopsAtTheLogsRowCap()
+{
+    Set tMax = ##class(OcuRush.Engine.Log).#ROWMAX, tSource = "OcuRush.Test.Routes:filler"
+    Set tSpan = ..LogSpan()
+    Do $$$AssertTrue(tSpan < (tMax - 3), "the log holds fewer than " _ (tMax - 3) _ " rows to begin with: " _ tSpan)
+    If tSpan >= (tMax - 3) Return
+    Set tInsert = ##class(%SQL.Statement).%New()
+    Do $$$AssertStatusOK(tInsert.%Prepare("INSERT INTO OcuRush_Engine.Log (LoggedAt, Kind, Code, Source, Run, Day, Subject, Text) VALUES ('2000-01-01T00:00:00.000Z', 'refusal', 'filler', ?, 0, 0, '', 'a row that fills the log')"), "the filler row is prepared")
+    For i = 1:1:(tMax - 3 - tSpan) {
+        Set tRS = tInsert.%Execute(tSource)
+        If tRS.%SQLCODE '= 0 Quit
+    }
+    Do $$$AssertEquals(..LogSpan(), tMax - 3, "the log holds the cap less 3 rows")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
+    Set tAnswered = 0
+    For i = 1:1:20 {
+        Set tStatus = ..Request("GET", ..#PROBEAPP _ "/engine/failed", .tAnswer)
+        If (tStatus = 200) && $IsObject(tAnswer) && tAnswer.ok Set tAnswered = tAnswered + 1
+    }
+    Do $$$AssertEquals(tAnswered, 20, "each of the 20 failing requests is answered 200 and recorded as before")
+    Do $$$AssertEquals(..TurnLogRows().%Size(), 3, "the log gained 3 rows from the engine's routes")
+    Set tFull = ..LogRows(##class(OcuRush.Engine.Log).#CAPSOURCE, "log-full")
+    Do $$$AssertEquals(tFull.%Size(), 1, "and one log-full marker row")
+    If tFull.%Size() = 1 {
+        Set tRow = tFull.%Get(0)
+        Do $$$AssertEquals(tRow.kind _ "|" _ tRow.subject, "failure|", "it is a failure with no subject")
+        Do $$$AssertTrue((tRow.text [ tMax) && (tRow.text [ "server-error") && (tRow.text [ "OcuRush.Engine.Turn:failed") && (tRow.text [ "until older ones are removed"), "its text names the cap, the code and the source of the entry kept out, and says no more rows are written")
+    }
+    Do $$$AssertEquals(..LogSpan(), tMax + 1, "the log holds the cap and the marker row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Refusal("OcuRush.Test.Routes:direct", "after-the-cap", "A refusal after the cap."), "a later writer is returned OK")
+    Do $$$AssertEquals(..LogRows("OcuRush.Test.Routes:direct").%Size(), 0, "and writes no row")
+    Do $$$AssertEquals(..LogSpan(), tMax + 1, "so the log still holds the cap and the marker row")
+}
+
+/// The game row's day and status as <b>day|status</b>, read by SQL, since an object this process holds does not see what a request over HTTP wrote.
+ClassMethod GameNow() As %String
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Day, Status FROM OcuRush_Store.Game")
+    Do tRS.%Next()
+    Return tRS.%GetData(1) _ "|" _ tRS.%GetData(2)
+}
+
+/// The log's rows counted as <method>OcuRush.Engine.Log.Save</method> counts them: the greatest id minus the least plus 1, 0 for an empty log.
+ClassMethod LogSpan() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MIN(ID), MAX(ID) FROM OcuRush_Engine.Log")
+    Do tRS.%Next()
+    Return $Select(tRS.%GetData(1) = "": 0, 1: tRS.%GetData(2) - tRS.%GetData(1) + 1)
+}
+
 }

@@ -104,9 +104,10 @@ Method TestARefusedApplyLeavesTheSceneReadyAndReportsNothing()
 }
 
 /// A ready scene with a pending decision of the letter <b>A</b>, marked sent: the product's completion with the letter <b>C</b> reaches
-/// <b>OnResponse</b>, whose <b>Apply</b> returns an error (a letter that is not the decision's). The scene is still <b>ready</b>, the decision
-/// <b>pending</b>, the lot and the ledger are as they were, and no action status was reported: the issue is as it was and not closed.
-Method TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing()
+/// <b>OnResponse</b>, whose <b>Apply</b> refuses it as a <b>stale-completion</b> (a letter that is not the decision's), which is no error. The scene
+/// is still <b>ready</b>, the decision <b>pending</b>, the lot and the ledger are as they were, nothing is counted (<b>ApplyErrors</b> 0), one refusal row
+/// is written, and no action status was reported: the issue is as it was and not closed.
+Method TestACompletionWithAnotherLetterIsRefusedAndReportsNothing()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = ..ReadyScene(.tState), tLot = ##class(OcuRush.Test.ChoiceApplied).LotOf(tUid), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
@@ -118,7 +119,12 @@ Method TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing()
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Frozen(tUid, tLot), tBefore, "the scene is still ready, the decision pending, and the lot and the ledger are as they were")
     Do $$$AssertEquals(tIssueBefore, "workflow", "the product's issue is at workflow before the completion")
     Do $$$AssertEquals(..IssueStatus(tIssue), ..#TRIGGERED, "no action status was reported: the issue stays at the status the completion gave it")
-    Do $$$AssertTrue(..Errors() > tErrors, "and the error was returned: the response to the scene process is marked an error")
+    Do $$$AssertEquals(..Errors(), tErrors, "a refusal is no error: the response to the scene process is not marked an error")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), 0, "nothing is counted for the scene")
+    Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run, "refusal|stale-completion|" _ tUid _ "|" _ tRun, "a refusal stale-completion that names the scene and the run")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 /// A ready scene with a pending decision of the first option, marked sent, and a ledger line the test wrote under the uid the second line
@@ -148,7 +154,8 @@ Method TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing()
 /// its issue at <b>workflow</b>: the product's completion with the letter <b>A</b> reaches <b>OnResponse</b>, which applies the choice, reports
 /// the action status OK and notes the issue <b>closed</b> in the cache (only the scene process writes that note here). With the product status
 /// then set to <b>actionError</b>, <b>POST /day/advance</b> is answered 200 within 2 seconds, the decision reads <b>repaired</b> and the issue is
-/// still <b>closed</b>: the advance marked the decision from the cache row and reported nothing (a report of a closed issue blocks 25 seconds).
+/// still <b>closed</b>: the advance read the issue from the product's list, found it closed, marked the decision and reported nothing (a report of a
+/// closed issue blocks 25 seconds).
 Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()

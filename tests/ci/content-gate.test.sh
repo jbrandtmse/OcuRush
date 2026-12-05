@@ -23,7 +23,11 @@
 # exit is 0; a report with another hash (a stack built from other content, whether its play passed
 # or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
 # running; the compose project of the current folder (.) is refused with exit 2 outside a GitHub
-# Actions runner (also with GITHUB_ACTIONS=1, which is not "true") and, on one, addressed without -f or -p.
+# Actions runner (also with GITHUB_ACTIONS=1, which is not "true") and, on one, addressed without -f or -p;
+# a play-through session that runs past OCR_CONTENT_GATE_TIMEOUT (a shim whose session sleeps 30 seconds,
+# SHIM_HANG, with a limit of 2) ends with exit 1, the line "passed its time limit of 2 seconds", nothing
+# copied and a return within 15 seconds; a limit that is not a positive number (abc) exits 2 with its
+# line and calls docker and the stub server never.
 # Needs: bash, python3, jq, curl.
 
 set -uo pipefail
@@ -189,6 +193,7 @@ case "$*" in
     input=$(cat)
     printf '%s\n----\n' "$input" >>"$SHIM_STDIN"
     if printf '%s' "$input" | grep -q PlayThrough; then
+      [ -n "${SHIM_HANG:-}" ] && sleep 30
       [ -f "$SHIM_REPORT" ] && { printf 'SC>\nREPORT='; cat "$SHIM_REPORT"; echo; }
     elif [ -n "${SHIM_WITHHELD:-}" ]; then
       echo "withheld: the capture held the service password"
@@ -453,5 +458,22 @@ current_folder_project() {
   [ "$RC" -eq 0 ] && ! grep -q -E -- '-f |-p ' "$SHIM_LOG" && grep -q -F -- "compose port iris 52773" "$SHIM_LOG" && [ -s "$TREE/content/fx/playthrough.json" ]
 }
 check "on a GitHub Actions runner the stack . addresses the compose project of the current folder, with no -f or -p" current_folder_project
+
+hung_play_through_hits_the_time_limit() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  local started=$SECONDS
+  SHIM_HANG=1 OCR_CONTENT_GATE_TIMEOUT=2 gate ocr-9-x fx
+  local took=$((SECONDS - started))
+  [ "$RC" -eq 1 ] && out_has 'passed its time limit of 2 seconds' && ! out_has 'PASS fx' && [ ! -e "$TREE/content/fx/playthrough.json" ] \
+    && grep -q PlayThrough "$SHIM_STDIN" && [ "$took" -lt 15 ]
+}
+check "a play-through that runs past OCR_CONTENT_GATE_TIMEOUT ends with exit 1 and the time-limit line, copies nothing and returns within 15 seconds" hung_play_through_hits_the_time_limit
+
+bad_time_limit_is_refused() {
+  OCR_CONTENT_GATE_TIMEOUT=abc gate ocr-9-x fx
+  [ "$RC" -eq 2 ] && out_has 'OCR_CONTENT_GATE_TIMEOUT must be a positive number of seconds' && [ "$(logged_calls)" -eq 0 ] && [ ! -s "$SERVE/requests.log" ]
+}
+check "an OCR_CONTENT_GATE_TIMEOUT that is not a positive number exits 2 with its line and calls docker never" bad_time_limit_is_refused
 
 finish

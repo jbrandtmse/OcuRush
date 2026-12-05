@@ -2,7 +2,8 @@
 title: 'Story 3.0c: Stale completions and the repair, hardened and pinned'
 type: 'bugfix'
 created: '2026-12-05'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '80bf6d46f0f15884691692202d3d9df67b6f3b7d'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -10,7 +11,14 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-3-0b-every-scene-reaches-a-final-state.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The branches of RepairOne that stage a failing report or a product status the repair leaves have no test.
+    evidence: |-
+      The removed test of a failing report depended on the cache-based 25 s block. The remaining tests reach only the mark path and the gone issue. A mutation that marks `repaired` after a failed report would pass every ChoiceRepaired test. A test needs a double of ReportAction or an issue at status workflow action error.
+    location: >-
+      src/OcuRush/Engine/Advance.cls RepairOne
+    severity: medium
 ---
 
 <intent-contract>
@@ -183,6 +191,42 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-05 — Review pass
+- verdicts: 32 findings — high 0, medium 3, low 19, false 10, maybe-false 0
+- findings:
+  - `[low]` `reject` Blind: the log cap blinds the log after 10,000 rows and nothing purges — ruled by U-46 (earliest rows kept, later entries dropped until Story 8.2's oldest-first purge); Design Notes 2.
+  - `[low]` `reject` Blind: the cap check is not atomic, so concurrent writers can add a second marker or a few rows over — the doc calls the span an upper bound; a duplicate marker or a few extra rows do no harm and the fix (a lock around every log write) adds a lock to a path that must take none.
+  - `[low]` `reject` Blind: `Completing` is a flag, not an owner, so a same-letter late completion after `Reanalyze` re-marks is taken as own — that response belongs to the same decision (same `ChosenAt` and letter); the spec's Residual records the one narrow case and its reopen probe.
+  - `[false]` `reject` Blind: rows written before the upgrade read NULL `Completing` — no deployed store holds rows; a reset clears the store and every run starts clean (Design Notes 1).
+  - `[false]` `reject` Blind: `Game.Current` callers have no `Try` — each caller checked (`Choice` Carry/Refusal, `ChoiceOperation`, `DecisionAdapter.OnTask`, `SceneProcess.OnRequest`, `Advance`, `Turn`, `Composer.Figures`) runs inside a `Try` or a host's error handling; `Installer` stops visibly. Spec decision 7.
+  - `[low]` `reject` Blind: a refused advance spends a repair attempt — AD-3 asks every advance to repair; the matrix row "Repair that cannot finish" pins three refused advances, two tries.
+  - `[false]` `reject` Blind: a retried advance's answer is neither stated nor tested — `docs/api.md` states it; the events assertion was added to `Advance:TestAnAdvanceFinishesADayLeftRaising` (see the patch row below).
+  - `[low]` `reject` Blind: `RepairOne` ignores `MarkProduct`'s row count and `CountRepair` ignores `ChosenAt` — a decision gone in between needs no repair, and the repair is per scene and run as the spec says; fixing adds a branch for no reachable harm.
+  - `[low]` `reject` Blind: stale "cached" names in `AdvanceRule` and `RepairOf` constants — `RepairOf` is pure on a status and the spec lists those cases as unchanged; a rename is cosmetic.
+  - `[false]` `reject` Blind: unrelated changes bundled (reset step, gate checks, R14, `item`) — each is in the spec's Tasks (R14 to R16, test support (h)).
+  - `[low]` `reject` Blind: `RemoveEngineLogRows` rewrites `^OcuRush.Engine.LogD` and could race a writer — test support on a throwaway stack with no running writer for the test's rows; the cap needs the counter to match.
+  - `[medium]` `patch` Edge: `Work` loses `chosenAt` when `Seen` throws after it read the decision (option missing, scene read error), so that error is never counted and the scene never fails — real: 3.0b counted it; `Seen` now returns `chosenAt` in an output set as soon as the decision is read, with `ChoiceApplied:TestAnErrorAfterTheDecisionWasReadIsStillCounted`.
+  - `[low]` `reject` Edge: same-letter late completion in the `Completing` = 1 window — same as the Blind row above.
+  - `[low]` `reject` Edge: the cap can be passed by concurrent writers or leave no marker — same as the Blind row above.
+  - `[low]` `reject` Edge: id gaps count as rows, so the cap is reached early — Design Notes 6 (upper bound, safe side).
+  - `[false]` `reject` Edge: rows and queued requests from before an upgrade have NULL or empty values — same as the Blind row on NULL `Completing`.
+  - `[false]` `reject` Edge: `InProgress` and `Today` called outside a `Try` — same as the Blind row on `Current` callers.
+  - `[low]` `reject` Edge: `IssueCache.Note` runs with an empty product status — the product's issues always carry a status; `RepairOf` leaves "" as it is.
+  - `[low]` `reject` Edge: a persistent wrong letter is refused, never counted — it is the refusal the spec asks for (R2 b); the decision expires after 15 s.
+  - `[low]` `reject` Edge: claim "Apply refuses any completion not the decision's own" holds only by letter, `ChosenAt` and `Completing` — the spec's definition of own; see the Residual.
+  - `[low]` `reject` Edge: the answer to a retried advance holds only scene rows, `world` "" — the spec's R11 shape; `docs/api.md` says "with its events".
+  - `[medium]` `patch` Verification gap: the events of a finished raising day with a scene are never asserted — real: the route test uses a day with none; `Advance:TestAnAdvanceFinishesADayLeftRaising` now asserts the one event's uid, kind and empty facts.
+  - `[medium]` `defer` Verification gap: the branches of `RepairOne` that stage a report error or a status the repair leaves have no test (the old failing-report test was removed with the cache's 25 s block) — see `deferred:`.
+  - `[low]` `reject` Verification gap: no test pins the `ChosenAt` term of `Own` — the AC's pinning tests exist and the term needs a seam that changes `ChosenAt` between `Seen` and the locked check; the guarded window is milliseconds.
+  - `[low]` `reject` Verification gap: no `mutation:` line for `not-its-issue`, the unmark before `Reanalyze`, the re-mark, `Record`'s reset — Rule 19 asks one per AC and every AC has one.
+  - `[low]` `reject` Verification gap: the claim test of `ChoiceHosts` expects `chosenAt` 0 — `ChoiceStale` pins `ChosenAt` end to end (the request's row carries the decision's nonzero value).
+  - `[low]` `reject` Verification gap: three callers of `Current()` have no `Try` of their own — same as the Blind row on `Current` callers.
+  - `[false]` `reject` Verification gap: hermeticity of the added tests — the reviewer read them and found none to report.
+  - `[false]` `reject` Verification gap: the burst test's exact spans could meet a background writer — the throwaway stack has none during the test.
+  - `[false]` `reject` Intent: `Current` itself is never made to throw in a test — spec decision 7 pins the store's `Row`, where the SQL can be made to fail.
+  - `[false]` `reject` Intent: the cap counts an id span, not rows — spec decision 6 and the departure recorded in Design Notes 10 to 13.
+  - `[low]` `reject` Intent: ownership is a state window (`Completing` plus `ChosenAt`), not an identity carried by the completion — the spec's reading (reading A2); the Residual records the case.
+
 ## Design Notes
 
 **Governing ADs (Rule 6):**
@@ -225,12 +269,19 @@ No AC contradicts an AD. R6's cap leaves a decision `actionError` after two trie
 7. R12 is pinned at the store (`Row`), where the SQL can be made to fail without harming the instance. Each caller's `Try` is read, not tested.
 8. `KeepView` also refuses a settled scene, which closes the window between R7's check and the write.
 9. The tree was clean at planning (HEAD `0edcc1818a5856d4eba0234a773e825f8da1a821`). No stack was started.
+10. *Implement stage, `Log.Rows` reads the ids by `$Order`, not by SQL.* A public request writes the log under the engine role, which holds no SQL privilege on `OcuRush_Engine.Log` (`ENGINEGRANTS` covers the schema `OcuRush_Store` and listed product tables), so the two `SELECT TOP 1 ID` statements failed there and no row of a route's failure was written. `Rows` takes the least and the greatest id with two `$Order` steps over the class's id global (`^OcuRush.Engine.LogD`, its `IdLocation`), which the role can read: the same constant-time span, with `ENGINEGRANTS` unchanged as the contract says.
+11. *The span needs the ids back.* The log never reuses the id of a deleted row, so a test's removal of its rows leaves the id counter high and the span grows (the burst test would leave the log "full" for every later test). `GameCase.RemoveEngineLogRows` sets the id counter back to the greatest id the log still holds. Production never deletes rows before 8.2's purge, which removes the oldest first and leaves the counter where it is: 8.2 must keep the span below the cap by removing the oldest rows (the span counts from the least id).
+12. *`Seen` also reads the decision's day,* so the `stale-completion` refusal row carries the scene's day, like every other refusal of `Apply` except `no-decision`.
+13. *`ChoiceWorkDouble.Work`* gains the `chosenAt` output of `Work` and gives the stored `ChosenAt` of the scene's decision, so that only the run and reset checks of `CountError` keep its error from being counted.
 
-**Not measured in this stage (inference; the implement stage checks it on `ocr-3-0c-dev` before writing `ChoiceStale`):**
-- With an item disabled live through `DriftSceneItem(…, 0, 1, item)`, the requests and responses sent to it wait in its queue and are handled once it is enabled again. `Scene:TestAResetPurgesTheQueue…` shows this for requests only.
-- Enabling the item takes well under the 10 s of `Reanalyze`.
+**Measured in the implement stage (U-46 condition)** on the throwaway stack `ocr-3-0c-dev` (IRIS 2026.1 Build 234U ARM64, 2026-12-05), with a probe test class that was never committed; only counts and times were printed:
+- A request queued for a disabled item waits and is handled once the item is enabled. With `OcuRush Choice` disabled through `DriftSceneItem("", "", 0, 1, "OcuRush Choice")` (the call returned in 0.01 s and the item then had no live job), a choice made 4 s earlier was claimed and sent: one new row in `OcuRush_Production.ChoiceRequest`, the decision still `Sent` 1 and `Completing` 0, and no completion in the call log. After `DriftSceneItem("", "", 1, 1, "OcuRush Choice")` (0.01 s, and the item then had jobs) the decision read `Completing` 1 within 0.06 s of the start of the enable call, and the choice ended `applied` and `confirmed` with one completion.
+- A response queued for a disabled scene item waits and is handled once it is enabled. With `OcuRush Scene` disabled after the scene was ready, the product completed the task (one completion in the call log), the scene process stayed waiting (one waiting process) and the scene stayed `ready` for 31 s, past the 15 s the decision reads `failed`. The decision's product status read `actionError` after 20 s, since nobody reported the action status. After the enable (0.01 s) the waiting process was gone within 0.06 s, with one `expired` refusal row from `Choice.Apply` and the decision `failed`. So a late response is not lost: it reaches `Apply` after the decision has been replaced or has expired, which is the case `ChoiceStale:TestALateCompletion...` stages.
+- The re-enable time of an item is under 0.1 s in both cases, far under the 10 s (`ANALYSISSECONDS`) of `Reanalyze`.
+- A running host picks up a recompiled class only when its job starts: after loading a changed host or adapter class on a stack, restart the production (`Product.Production.RestartProduction`) before a test that depends on it. A claim row read by an older `OcuRush Entry` job carries no `ChosenAt`, which `Complete` then refuses as `replaced`.
+- Still inference: the ordering of the late response and the new analysis request in the scene item's queue after the enable (first in, first out; the late response was queued first), and the same with a pool of several jobs.
 
-If a waiting scene process's response is lost while its item is disabled, `ChoiceStale:TestALateCompletion…` is dropped. `ChoiceApplied:TestALateCompletion…` is then AC 2's pin, and the item goes into `deferred:`.
+The response was not lost, so `ChoiceStale:TestALateCompletionWithTheSameLetter…` is kept, as written, and `deferred:` stays empty. On the stack it passed at the first run.
 
 **Residual (recorded, not fixed):** a late response is accepted as the decision's own in one case. The response must arrive after the new request has marked the decision and before the product answers that request's completion `400`. The `400` comes at once when the earlier completion's call has returned, and otherwise when that call returns, at most about 5 s after it began (Product defects: a second completion waits for the first). The response would have to be held in the scene item's queue past the re-choice and the claim, which needs every scene job busy (inference: rare with a pool of `maxScenesPerDay` + 1). The response then carries the option the player chose. Reopen if a `stale-completion` row is missing in a run where the scene's calls show a completion answered `400` before an error of `Apply`.
 
@@ -286,6 +337,32 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
   - AC 8: `Save` without the cap → `Routes:TestABurstOfFailingRequests…` red.
   - AC 9: a `$Horolog` read added to `Log.Rows` → `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
 
+**Mutations (Rule 19), each applied from a scratchpad copy on `ocr-3-0c-dev`, red observed, the repo file loaded again, `git status --short` and `git diff --stat` unchanged (a host class was loaded with a production restart):**
+- mutation: `Complete` skips the mark and reads `ChosenAtOf` as before -> `ChoiceStale:TestARequestOfAReplacedChoiceCompletesNothing` red (two completions, no `replaced` row)
+- mutation: `Seen` throws on a letter mismatch again -> `SceneResponse:TestACompletionWithAnotherLetterIsRefusedAndReportsNothing` red
+- mutation: the `Completing` checks removed from `Seen` and from `Own` (which `Refusal` and `CountError` use) -> `ChoiceApplied:TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts` and `ChoiceStale:TestALateCompletionWithTheSameLetterIsRefusedAndNotCounted` red
+- mutation: `RepairOne` takes the status from the issue cache row, with no read of the product -> `ChoiceRepaired:TestTheRepairReadsAClosedIssueAndMarksItWithoutAReport` red (the advance took 25.2 s)
+- mutation: `REPAIRATTEMPTS` 99 -> `ChoiceRepaired:TestARepairThatCannotFinishIsTriedTwiceAndThenLeftAlone` red
+- mutation: the `scene-settled` check of `SceneProcess` disabled (`If 0`) -> `Scene:TestARequestForASettledSceneOrAnotherIssueWritesNothing` red (the `failed` and `applied` cases; `KeepView`'s guard alone ends the request as `scene-gone`)
+- mutation: the R11 stop of `Advance` disabled (`If 0`) -> `Routes:TestARetriedAdvanceFinishesTheRaisingDayAndPlaysNoOther` red
+- mutation: `Game.Row` returns "" on an SQL error -> `Advance:TestTheGameRowReadFailsClosedOnAnSqlError` red
+- mutation: `Choice.Record` without `TRollback 1` -> `Choice:TestAChoiceWhoseRecordFailsRollsBackAndReleasesTheLock` red (a transaction and the world lock left, the cache row left)
+- mutation: `Reset.Execute` with `SyncCubes` after `ClearIssues` -> `Scene:TestAResetClearsTheWorkAfterTheMarkAndAgainAfterTheIssues` red
+- mutation: `content-gate.sh` calls `main` directly, with no `run_bounded`, in a scratchpad copy of the tree -> the time-limit check of `tests/ci/content-gate.test.sh` red alone (38 passed, 1 failed)
+- mutation: `Decision.MarkCompleting` with no hold on `ChosenAt` -> `ChoiceHosts:TestTheCompletionMarkHoldsOnlyForItsChosenAt` red
+- mutation: `Decision.Claim` gives no `chosenAt` -> `ChoiceHosts:TestTheUnsentDecisionsAreListedInOrderAndEachIsClaimedOnce` red
+- mutation: `Scene.KeepView` without its status guard -> `Scene:TestKeepingAViewUpdatesOnlyTheSceneOfItsRun` red
+- mutation: `Log.Save` without the cap -> `Routes:TestABurstOfFailingRequestsStopsAtTheLogsRowCap` red
+- mutation: a `$Horolog` read added to `Log.Rows` -> `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red (it names `OcuRush.Engine.Log:Rows` alone)
+- mutation: `Choice.Work` sets `chosenAt` from `tSeen.chosenAt` after `Seen` returns and does not use `Seen`'s output -> `ChoiceApplied:TestAnErrorAfterTheDecisionWasReadIsStillCounted` red (the only red method of the class)
+- mutation: the `%Push` of each event dropped from the raising-day branch of `Advance.Advance` -> `Advance:TestAnAdvanceFinishesADayLeftRaising` red (the only red method of the class)
+
+**Implement stage record (2026-12-05, throwaway stacks `ocr-3-0c-dev`, `ocr-3-0c-f1` and `ocr-3-0c-cg`, all removed):**
+- Unit gate on `ocr-3-0c-f1`, one call per batch, in 17 batches (3.0b's 16 and `ChoiceStale` alone): 418 passed, 0 failed, 418 declared (409 + 9). Each batch's output was searched for the service password inside the stack (`Test.ServiceUser.LogHoldsPassword`): 0. `Boundary` and `Clock` are in the first batch and green.
+- Hermeticity on `ocr-3-0c-f1`: `ChoiceStale`, `ChoiceRepaired`, `Routes`, `Scene` and `ChoiceApplied` in reverse method order from a renamed scratchpad copy, all passed, then the repo file was loaded again; `Unclean()` was "".
+- Content gate on `ocr-3-0c-cg`: `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-0c-cg fixture-3day` exited 0 with `PASS fixture-3day` in 34 s (3 games, no fault). `playthrough.json` changed in three timing maxima only and was restored with `git checkout --` (sha1 `1c4247266153b5d00f99577a95705ca7cb775cef`); `bash ci/gate.sh content` gave `PASS content`.
+- Shell suites: `content-gate.test.sh` 39 passed, `repo.test.sh` 46, `gate.test.sh` 8, `unit-test.test.sh` 13, `workflow.test.sh` 33, `build.test.sh` 19 and `stack.test.sh` 53 (with no `ocr-*` project up).
+
 **Manual checks:**
 - `docs/api.md` uses US spelling and claims only what the code does.
 - `git diff` touches no spine, `epics.md`, `Product/Security.cls`, shape file or `ci/` script.
@@ -308,5 +385,23 @@ Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Implementation (2026-12-05).** The story is built as the spec says, with the deviations of Design Notes 10 to 13.
+- R12: `Game.Row` and `CURRENTSQL`; `Current` throws on an SQL error. Every caller outside `Test` runs inside a `Try` (checked for `Game).Current()`, `Reset).InProgress()` and `Clock).Today()`).
+- R2, DW-117: `ChoiceRequest.ChosenAt`, `Decision.Completing` and `Decision.Repairs`, `Claim`, `MarkCompleting`, `CountRepair`; `ChoiceOperation.Complete` and `Reanalyze` mark and unmark and stop as `replaced`; `Choice.Seen`, `Refusal` and `CountError` (through the new private `Own`) refuse `stale-completion`. Storage blocks were exported from the compiler.
+- R6: `Advance.Repair` reads the issue and acts through `RepairOne`; `REPAIRATTEMPTS` and `REPAIRSOURCE`. R11: the advance that finds the day `raising` answers it and plans no other.
+- R7: `SceneProcess` refuses `scene-settled` and `not-its-issue`; `KeepView` is guarded. DW-116: `Log.Save` holds the cap, `Log.Rows` counts the id span. `Production.DriftSceneItem` takes the item.
+- Tests: new `ChoiceStale` (2) and 7 new methods, 2 rewritten in `ChoiceRepaired`, and the shared surfaces updated; `tests/ci/content-gate.test.sh` gained 2 checks (39). `docs/api.md` carries the two row edits.
+- Measured first, as the lead's condition says: see Design Notes. The late-completion test of `ChoiceStale` works as planned.
+- Verification: see the record under Verification; every mutation of the list was observed red and reverted. No `ocr-3-0c-*` container, volume, network or image remains.
+- Residual risks: the cap's id-span count assumes 8.2 purges the oldest rows first (Design Notes 11); a running production host needs a production restart to pick up a changed class on a long-lived stack (Design Notes, measured).
+
+**Review (2026-12-05).** Four layers ran on the diff (blind hunter, edge-case hunter, verification gap, intent alignment): 32 findings, none high.
+- Patches applied (2, both medium): `Choice.Seen` returns `chosenAt` in an output as soon as the decision is read, so an error thrown later inside `Seen` is still counted (new test `ChoiceApplied:TestAnErrorAfterTheDecisionWasReadIsStillCounted`); `Advance:TestAnAdvanceFinishesADayLeftRaising` asserts the events of the finished day.
+- Deferred (1, medium): the report-error and other-status branches of `RepairOne` have no test (frontmatter `deferred:`).
+- Rejected: 29, each with its reason in the Review Triage Log (by-design, ruled by U-46, theoretical, or cosmetic).
+- Follow-up review recommended: false (no high patched, one medium patch to code and one to a test).
+- Verification after the patches: unit gate on a fresh stack, 17 batches, 419 passed of 419 declared (`Boundary` and `Clock` green); shell suites `content-gate` 39, `repo` 46, `gate` 8, `unit-test` 13, `workflow` 33, `build` 19, `stack` 53; `PASS fixture-3day` and `PASS content` (`playthrough.json` restored byte for byte); the two new mutations went red. No `ocr-3-0c-*` stack remains.
+- Residual risks: as above, and the log cap's span count needs Story 8.2's purge to remove the oldest rows first.

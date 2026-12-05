@@ -3,8 +3,8 @@
 /// lead; the one trigger evaluator (<method>OcuRush.Engine.Scenes.Choose</method>) takes the first scene in declared order whose kind
 /// and conditions match, and knows every condition of the vocabulary; the day's events
 /// (<method>OcuRush.Engine.Advance.Events</method>) are capped, numbered and each given a scene; and the stock after a plan holds the
-/// new lots and the takes (<method>OcuRush.Engine.World.After</method>), and the repair of an earlier choice acts by the status the issue
-/// cache holds (<method>OcuRush.Engine.Advance.RepairOf</method>). It reads only the values it builds, so it runs anywhere the
+/// new lots and the takes (<method>OcuRush.Engine.World.After</method>), and the repair of an earlier choice acts by the status the product
+/// holds for its issue (<method>OcuRush.Engine.Advance.RepairOf</method>). It reads only the values it builds, so it runs anywhere the
 /// classes are compiled.
 Class OcuRush.Test.AdvanceRule Extends %UnitTest.TestCase
 {
@@ -210,7 +210,7 @@ Method TestTheStockAfterThePlanHoldsTheNewLotsAndTheTakes()
     Do $$$AssertEquals(tStock.%Get(0).quantity _ "|" _ tStock.%Get(2).quantity, "5|9", "the stock that was read keeps its quantities")
 }
 
-/// What the repair does for a decision in <b>actionError</b>, by the status its issue has in the cache: <b>report</b> for <b>workflow action
+/// What the repair does for a decision in <b>actionError</b>, by the status the product holds for its issue: <b>report</b> for <b>workflow action
 /// triggered</b> (in any letter case), <b>mark</b> for <b>closed</b> (the product is not called: a report on a closed issue blocks for 25 seconds
 /// and fails), and nothing ("") for <b>workflow action error</b>, <b>workflow</b>, <b>open</b> and no status at all.
 Method TestTheRepairOfEachCachedIssueStatus()

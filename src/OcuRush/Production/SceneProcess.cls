@@ -4,8 +4,9 @@
 /// analysis and options (<class>OcuRush.Product.Analysis</class>) and waits on a task to <b>OcuRush Workflow</b>. When the product
 /// completes the task, it has <class>OcuRush.Engine.Choice</class> carry the choice out, reports the action status of the workflow and
 /// notes the closed issue in the issue cache (<method>OnResponse</method>). It never chooses content, takes the world lock only through <method>OcuRush.Engine.Choice.Apply</method>,
-/// and never opens the issue object. A request for a scene of another run, for a scene that is gone, or while the game is being reset ends
-/// the process at once and writes nothing (AD-5). Plain ObjectScript.
+/// and never opens the issue object. A request for a scene of another run, for a scene that is gone, for a scene that is already settled
+/// (<b>applied</b> or <b>failed</b>), for another issue than the scene's, or while the game is being reset ends the process at once and writes
+/// nothing (AD-5). Plain ObjectScript.
 Class OcuRush.Production.SceneProcess Extends Ens.BusinessProcess [ ClassType = persistent ]
 {
 
@@ -29,7 +30,9 @@ Property Run As %Integer;
 /// analysis <b>pRequest.issueAnalysisId</b> and its options; and sends the task of the scene to <b>OcuRush Workflow</b>, completion key
 /// <b>decision</b>. Each of the endings with OK above writes one refusal row of <class>OcuRush.Engine.Log</class>, with the code
 /// <b>resetting</b>, <b>issue-gone</b> (the list does not hold exactly one issue), <b>stale-run</b> (no scene row of the impacted object, or
-/// the scene of another run) or <b>scene-gone</b> (no row was left to keep the view). An error is returned as the status, so the product marks the analysis failed.
+/// the scene of another run), <b>scene-settled</b> (the scene is <b>applied</b> or <b>failed</b>), <b>not-its-issue</b> (the scene holds an issue,
+/// and it is not <b>pRequest.issueId</b>) or <b>scene-gone</b> (no row was left to keep the view). The two checks that follow the run check
+/// compose, keep and send nothing. An error is returned as the status, so the product marks the analysis failed.
 Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pResponse As Ens.Response) As %Status
 {
     Set tSC = $$$OK
@@ -53,10 +56,18 @@ Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pRe
             Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "stale-run", "The scene request was ended: the store holds no scene " _ tSceneId _ " of run " _ tRun _ " for the issue " _ pRequest.issueId _ ".", tRun, tDay, tSceneId)
             Return $$$OK
         }
+        If (tScene.Status = "applied") || (tScene.Status = "failed") {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "scene-settled", "The scene request was ended: the scene " _ tSceneId _ " is already " _ tScene.Status _ ".", tRun, tDay, tSceneId)
+            Return $$$OK
+        }
+        If (tScene.IssueId '= "") && (tScene.IssueId '= pRequest.issueId) {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "not-its-issue", "The scene request was ended: the issue " _ pRequest.issueId _ " is not the issue of the scene " _ tSceneId _ ".", tRun, tDay, tSceneId)
+            Return $$$OK
+        }
         Set ..IssueUid = pRequest.issueId, ..SceneId = tScene.SceneId, ..Run = tScene.Run
         $$$ThrowOnError(##class(OcuRush.Engine.Composer).Compose(tScene, .tView))
         If '##class(OcuRush.Store.Scene).KeepView(..SceneId, ..Run, tView) {
-            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "scene-gone", "The scene request was ended: no row of the scene " _ ..SceneId _ " of run " _ ..Run _ " was left to keep its view.", ..Run, tDay, ..SceneId)
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "scene-gone", "The scene request was ended: no row of the scene " _ ..SceneId _ " of run " _ ..Run _ " was left to keep its view, or it is settled.", ..Run, tDay, ..SceneId)
             Return $$$OK
         }
         $$$ThrowOnError(##class(OcuRush.Product.Analysis).WriteScene(pRequest.issueAnalysisId, pRequest.targetProcess, tView, .tTask))
