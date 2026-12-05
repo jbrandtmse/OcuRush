@@ -592,3 +592,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: lead smoke 2026-12-05 ~05:15Z on ocr-2-6d-smoke-dev: game 200, advance 500 server-error, stack removed before inspection; no engine log (DW-68) to name the cause; candidates (inference): the stray product issue of DW-81, or the production not yet fully started
 - 2026-12-05T05:14:17Z status=routed owner=2-7-the-play-through-and-the-content-gate by=lead note=2.7's play-through runs many fresh-stack advances: capture ^ERRORS and the production log on any 500
+- 2026-12-05T05:47:19Z status=wontfix-theoretical by=lead note=reopen_if_the_content_gate_capture_shows_a_first-advance_non-200;16_fresh_stacks_green_in_2.7_plan;capture_built_in_2.7

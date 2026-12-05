@@ -313,3 +313,6 @@
 2026-12-05T05:14:19Z	Story 2.6d	story_cycle	plan_to_commit_min=141 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-05T05:18:14Z	Epic 2	epic_context_compiled	sha=7d65594 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-05T05:18:14Z	Story 2.7	stage_spawned	stage=plan spawn_at=2026-12-05T05:18:14Z model=opus effort=high agent_name=2-7-the-play-through-and-the-content-gate-plan-1 cycle_iteration=1
+2026-12-05T05:47:19Z	Story 2.7	story_created	spawn_at=2026-12-05T05:18:14Z model=opus path=_bmad-output/implementation-artifacts/spec-2-7-the-play-through-and-the-content-gate.md build_status=ready-for-dev epic_context=reused
+2026-12-05T05:47:19Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.7_stray_issue_mechanism by=lead story=2-7-the-play-through-and-the-content-gate lint=ok
+2026-12-05T05:47:19Z	Story 2.7	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-6,AD-7,AD-12,AD-13,AD-16,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-33,DW-52,DW-53,DW-81,DW-85,DW-97 addressed=6 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-7-* veto_items=0 note=DW-97_wontfix-theoretical_with_capture model=claude-opus-5-5
