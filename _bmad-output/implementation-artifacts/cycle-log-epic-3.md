@@ -57,3 +57,5 @@
 2026-12-05T15:38:45Z	Story 3.0b	smoke_complete	method=content-gate result=pass iterations=1 defects_caught=0 evidence=cr_fresh_stack_ocr-3-0b-cg:PASS_content;SceneFinal_real-HTTP_tests_cover_each_failed_scene_and_the_next_advance model=claude-opus-5-5
 2026-12-05T15:38:45Z	Story 3.0b	fresh_check	env=throwaway-stack-per-order tests=5 result=pass order=forward,reverse note=forward_full_unit_409_by_cr;reverse_SceneFinal,ChoiceApplied,Advance,Clock,Boundary
 2026-12-05T15:38:45Z	Story 3.0b	secret_scan	result=pass scope=diff_since_origin(untracked_incl) findings=none content_unchanged
+2026-12-05T15:38:48Z	Story 3.0b	committed	sha=27d0cc6 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/api.md:U-44,U-45
+2026-12-05T15:38:48Z	Story 3.0b	story_cycle	plan_to_commit_min=155 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
