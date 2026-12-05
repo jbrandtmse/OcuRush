@@ -4,7 +4,7 @@
 /// a reset stops on a row it does not know; a reset whose issue clearing fails stays <b>resetting</b>; a missing, stale or foreign-dataset snapshot is refused before anything
 /// changes; an activation keeps the snapshot it finds, and retakes it only after a reset when the registry changed; a
 /// take refuses a game row; a record call refuses a uid or API name that is not a plain record path; the fingerprint
-/// sums the columns the registry names and holds each supplier's on-time share, and a reset after the days' trucks landed puts them back in transit, skips the shipments of a snapshot that holds none, and stays <b>resetting</b> when it cannot patch a landed truck back; with no game row the clock reads nothing and a reset makes the row; with no
+/// sums the columns the registry names and holds each supplier's on-time share, and a reset after the days' trucks landed puts them back in transit, patches only the trucks that landed, skips the shipments of a snapshot that holds none, and stays <b>resetting</b> when it cannot patch a landed truck back; with no game row the clock reads nothing and a reset makes the row; with no
 /// active season a reset is refused; no product call runs under the world lock and only the engine's turn takes the turn lock; a
 /// start that is not clean is named in one sentence. Each test starts from a reset whose
 /// fingerprint is the starting one, makes and removes its own game rows and lots, restores the snapshot and the season
@@ -556,8 +556,8 @@ Method TestTheFingerprintHoldsTheOnTimeOfEachSupplier()
 }
 
 /// After the world step of days 1 to 3 landed 103 trucks and the cubes were synchronized, the fingerprint differs from the starting one in
-/// the shipments and in the suppliers' shares, and a reset puts every truck back in transit within a second and the fingerprint, the
-/// KPI included, back to the start.
+/// the shipments and in the suppliers' shares, and a reset puts every truck back in transit within 2 s, the timing gate's limit (twice
+/// AD-17's 1 s target, which the play-through report records), and the fingerprint, the KPI included, back to the start.
 Method TestAResetPutsTheLandedTrucksBack()
 {
     Set tStarting = ##class(OcuRush.Engine.Snapshot).Starting()
@@ -574,11 +574,32 @@ Method TestAResetPutsTheLandedTrucksBack()
     Do $$$AssertTrue(tDiff [ "supplierOnTime", "the shares differ")
     Set tSeconds = ..Timed(.tSC)
     Do $$$AssertStatusOK(tSC, "the reset succeeds")
-    Do $$$AssertTrue(tSeconds <= 1, "the reset after the landed trucks takes at most 1 s: " _ tSeconds)
+    Do $$$AssertTrue(tSeconds <= 2, "the reset after the landed trucks takes at most 2 s: " _ tSeconds)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
     Do $$$AssertEquals(tShipped.%Size(), 110, "every truck is in transit again")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tAfter), "the fingerprint is read after the reset")
     Do $$$AssertEquals(tAfter.%ToJSON(), tStarting.%ToJSON(), "the fingerprint is the starting one")
+}
+
+/// A reset sends a data API <b>PATCH</b> only for a row the game changed. At day 0 it patches no truck and no lot: a <b>Shipped</b>
+/// record has no arrival time, which equals the snapshot's null. After day 1 it patches the 89 trucks that landed and none of the 21
+/// still in transit. Each reset runs through <class>OcuRush.Test.ResetDouble</class>, which stops it after the tables are restored, so
+/// the call log rows of its calls are still there to count; the next reset finishes it.
+Method TestAResetPatchesOnlyTheTrucksTheGameLanded()
+{
+    Set tTrucks = ..#DATAPATH _ "supplyshipments/", tLots = ..#DATAPATH _ ..#LOTAPI _ "/"
+    Set tSQL = "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Method = 'PATCH' AND Path %STARTSWITH ?"
+    Set tMark = ..Count("SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "the double's reset stops after the tables are restored")
+    Do $$$AssertEquals(..Count(tSQL, tMark, tTrucks) _ "|" _ ..Count(tSQL, tMark, tLots), "0|0", "a reset at day 0 patches no truck and no lot")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset finishes")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.World).Step(1, .tPlan), "day 1 is planned and applied")
+    Do $$$AssertEquals($Select($IsObject($Get(tPlan)): tPlan.arrivals.%Size(), 1: -1), 89, "day 1 landed 89 trucks")
+    Set tMark = ..Count("SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "the double's reset stops after the tables are restored")
+    Do $$$AssertEquals(..Count(tSQL, tMark, tTrucks), 89, "the reset patched back the 89 landed trucks and no other truck")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset finishes")
+    Do ##class(OcuRush.Test.ResetDouble).Clear()
 }
 
 /// A snapshot that holds no rows for the shipments table (one taken for an older registry) does not stop a reset: the table's rows

@@ -14,8 +14,9 @@
 /// rows are listed (only the rows in the scope for a table whose registry entry has a <b>scope</b>), each row whose uid starts <b>OCR-</b> is deleted,
 /// and in a table the snapshot holds rows for each
 /// row whose listed columns differ from the snapshot's is patched back. A snapshot row the table no longer holds
-/// stops the reset with an error naming the table and the uid, except in a scoped table, where a snapshot row that is no longer in
-/// the scope is patched back to its snapshot columns; a row that is neither a game row nor in the snapshot also
+/// stops the reset with an error naming the table and the uid, except in a scoped table, where the snapshot rows that are no longer in
+/// the scope are patched back to their snapshot columns, in parallel worker jobs (<method>PatchBack</method>), and any patch that fails
+/// stops the reset; a row that is neither a game row nor in the snapshot also
 /// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
@@ -44,6 +45,9 @@ Parameter GAME = "OcuRush.Store.Game";
 
 /// The store class whose rows that carry no run are kept: the calls of the installer and of tests.
 Parameter CALLLOG = "OcuRush.Store.CallLog";
+
+/// The most worker jobs that patch a scoped table's rows back at once (<method>PatchBack</method>).
+Parameter WORKERS = 4;
 
 /// The run number, 0 before the first new game.
 ClassMethod Run() As %Integer
@@ -159,7 +163,7 @@ ClassMethod RestoreTables(context As %DynamicObject) As %Status [ Private ]
 
 /// Puts the table of the registry entry <var>entry</var> back: <var>rows</var> is what the table holds now (for an entry with a
 /// <b>scope</b>, the rows in the scope). In a scoped table a snapshot row that <var>rows</var> lacks is a row the game moved out of the
-/// scope, and it is patched back with its snapshot row.
+/// scope, and those rows are patched back with their snapshot rows in parallel (<method>PatchBack</method>).
 ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context As %DynamicObject) As %Status [ Private ]
 {
     Set tHeld = ''##class(OcuRush.Engine.Snapshot).Uids(entry.table).%Size()
@@ -170,16 +174,18 @@ ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context
         Set tSeen(tRow.uid) = ""
     }
     If tHeld {
+        Set tBack = []
         Set tIter = ##class(OcuRush.Engine.Snapshot).Uids(entry.table).%GetIterator()
         While tIter.%GetNext(, .tUid) {
             If '$Data(tSeen(tUid)) {
                 If 'tScoped {
                     Return $$$ERROR($$$GeneralError, "The reset could not restore " _ entry.table _ ": the row " _ tUid _ " of the starting snapshot is not in the table.")
                 }
-                Set tSC = ##class(OcuRush.Product.Dataset).PatchRecord(entry.api, tUid, ##class(OcuRush.Engine.Snapshot).Row(entry.table, tUid), context)
-                If $$$ISERR(tSC) Return tSC
+                Do tBack.%Push(tUid)
             }
         }
+        Set tSC = ..PatchBack(entry, tBack, context)
+        If $$$ISERR(tSC) Return tSC
     }
     Set tIter = rows.%GetIterator()
     While tIter.%GetNext(, .tRow) {
@@ -200,6 +206,46 @@ ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context
         }
     }
     Return $$$OK
+}
+
+/// Patches each row of <var>uids</var> (a dynamic array of uids of the registry entry <var>entry</var>'s table) back to its snapshot row,
+/// with <var>context</var> on every call. The patches run in parallel, in at most <parameter>WORKERS</parameter> worker jobs of
+/// <class>%SYSTEM.WorkMgr</class>, each through <method>RestoreRow</method>; a worker runs in this namespace with this process's
+/// security context, and nothing a worker does is written to the current device. Returns when every patch has finished: OK when
+/// each succeeded, otherwise an error that names the table and holds the first failure. Makes no call when <var>uids</var> is empty.
+ClassMethod PatchBack(entry As %DynamicObject, uids As %DynamicArray, context As %DynamicObject) As %Status [ Private ]
+{
+    If uids.%Size() = 0 Return $$$OK
+    Set tContext = $Select($IsObject(context): context.%ToJSON(), 1: "")
+    Set tQueue = $System.WorkMgr.%New("-d", ..#WORKERS)
+    If '$IsObject(tQueue) {
+        Return $$$ERROR($$$GeneralError, "The reset could not start the workers that restore " _ entry.table _ ": " _ $System.Status.GetOneStatusText($Get(%objlasterror, $$$ERROR($$$GeneralError, "no work queue"))))
+    }
+    Set tSC = $$$OK
+    Set tIter = uids.%GetIterator()
+    While tIter.%GetNext(, .tUid) {
+        Set tSC = tQueue.Queue("##class(OcuRush.Engine.Reset).RestoreRow", entry.api, entry.table, tUid, tContext)
+        If $$$ISERR(tSC) Quit
+    }
+    Set tWait = tQueue.Sync("-d")
+    If $$$ISOK(tSC) Set tSC = tWait
+    If $$$ISERR(tSC) {
+        Return $$$ERROR($$$GeneralError, "The reset could not patch every row of " _ entry.table _ " back: " _ $System.Status.GetOneStatusText(tSC))
+    }
+    Return $$$OK
+}
+
+/// The work unit of <method>PatchBack</method>, run in a worker job: patches the record <var>uid</var> of the data API <var>api</var>
+/// back to the row the starting snapshot holds for it in <var>table</var>, through <method>OcuRush.Product.Dataset.PatchRecord</method>,
+/// with the call context <var>context</var> (its JSON text; "" for none). Writes nothing to the current device.
+ClassMethod RestoreRow(api As %String, table As %String, uid As %String, context As %String = "") As %Status
+{
+    Try {
+        Set tContext = $Select(context = "": "", 1: {}.%FromJSON(context))
+        Return ##class(OcuRush.Product.Dataset).PatchRecord(api, uid, ##class(OcuRush.Engine.Snapshot).Row(table, uid), tContext)
+    } Catch ex {
+        Return ex.AsStatus()
+    }
 }
 
 /// 1 when a column that the snapshot row <var>snap</var> holds has another type or value in <var>row</var>. A column that the

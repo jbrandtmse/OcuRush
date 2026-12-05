@@ -3,7 +3,8 @@
 /// <method>OcuRush.Install.Installer.EnsureKpis</method> changes nothing; the KPI answers every supplier with a non-zero denominator at
 /// day 0; as the fixture's days advance in-process each supplier's counts equal day 0 plus the trucks it landed, a truck counted on time
 /// when it arrived no more than 8 hours after the time requested; and an advance by the player over real HTTP lands the trucks through
-/// the engine role's grants and leaves the request's roles as they were. Each test starts from a reset game and leaves one.
+/// the engine role's grants and leaves the request's roles as they were. Each test starts from a reset game and leaves one, with the KPI's
+/// stored definition as the list gives it.
 Class OcuRush.Test.SupplierOnTime Extends OcuRush.Test.ApiCase
 {
 
@@ -31,11 +32,22 @@ ClassMethod SupplierNames() As %DynamicObject
     Return tNames
 }
 
-/// The trucks in transit as the data API lists them (the <b>Shipped</b> filter), a dynamic array.
+/// The trucks in transit as the data API lists them (the <b>Shipped</b> filter), a dynamic array (<method>OcuRush.Test.World.InTransit</method>).
 ClassMethod InTransit() As %DynamicArray
 {
-    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tRows, 1000, , {"status": "Shipped"}))
-    Return tRows
+    Return ##class(OcuRush.Test.World).InTransit()
+}
+
+/// Puts the definition the product stores for the KPI back as <class>OcuRush.Install.KpiDefinitions</class> lists it.
+ClassMethod PutTheKpiBack() As %Status
+{
+    Return ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForTask(##class(OcuRush.Engine.Suppliers).#TASK), .tChange)
+}
+
+/// Puts the stored KPI definition back (<method>PutTheKpiBack</method>), also after a failed test, then the base class's clean-up.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Return $$$ADDSC(..PutTheKpiBack(), ##super(testname))
 }
 
 /// The sum of the delivered counts of <var>shares</var> (<method>OcuRush.Engine.Suppliers.OnTime</method>'s answer).
@@ -54,6 +66,7 @@ ClassMethod Delivered(shares As %DynamicObject) As %Integer
 /// six suppliers of the kit, each with a non-zero delivered count, and the read with no dimension answers the one entry labeled <b>kpi</b>.
 Method TestTheKpiIsDefinedAndAnswersEverySupplier()
 {
+    Do ..MarkCallLog()
     Set tWant = ##class(OcuRush.Install.KpiDefinitions).ForTask("supplier-on-time")
     Do $$$AssertTrue($IsObject(tWant), "the list holds the task's KPI")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).EnsureKpiDefinition(tWant, .tChange), "the definition is made sure")
@@ -66,11 +79,12 @@ Method TestTheKpiIsDefinedAndAnswersEverySupplier()
     Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).EnsureKpis(tSeason), "the KPIs are made sure by the installer step")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).EnsureKpiDefinition(tWant, .tChange), "the definition is read again")
     Do $$$AssertEquals(tChange, "unchanged", "the installer step put the KPI back as the list gives it")
-    Do ..MarkCallLog()
+    Set tEarlier = ..CallLogRowsSince().%Size()
     Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).EnsureKpis(tSeason), "the KPIs are made sure a second time")
     Set tWrites = 0
     Set tIter = ..CallLogRowsSince().%GetIterator()
-    While tIter.%GetNext(, .tId) {
+    While tIter.%GetNext(.tIndex, .tId) {
+        If tIndex < tEarlier Continue
         Set tCall = ##class(OcuRush.Store.CallLog).%OpenId(tId)
         If ((tCall.Method = "POST") || (tCall.Method = "PUT")) && (tCall.Path [ "kpi/definitions") Set tWrites = tWrites + 1
     }

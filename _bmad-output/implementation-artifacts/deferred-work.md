@@ -15,6 +15,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
 - 2026-12-04T00:25:54Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=spec_gate note=residual:day-0_on-time_share_check_moved_to_3.1_with_AC_bullet;2.2_tests_inventory_figures_and_next-expiring_lot_through_the_data_API
 - 2026-12-05T08:47:01Z owner=3-1-the-supplier-on-time-kpi-task-1 by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-05T21:49:17Z status=resolved-by:3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=on-time_part:SeasonActivation:TestDayZeroOnTimeSharesEqualTheKit;fingerprint_part:Reset:TestTheFingerprintHoldsTheOnTimeOfEachSupplier+content_gate;lot-rule_part_already_with_3.2_per_U-17
 
 ### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
@@ -728,3 +729,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0c-stale-completions-and-the-repair-hardened-and-pinned.md | severity: low | fix-risk: med | footprint: in-epic
 - evidence: 3.0c code review unit gate, fresh stack; both green on rerun; not caused by 3.0c (inference)
 - 2026-12-05T19:20:42Z status=wontfix-accepted owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=reopen_if=either test fails again in any gate or the amd64 proof; then route to the epic-3 burn-down with a capture
+
+### DW-120: An in-place code upgrade that changes the reset registry, activating a season after a game on the new code landed trucks, makes Reset(1) skip the shipment table, so the new snapshot keeps those trucks Delivered
+- source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: med | fix-risk: med | footprint: out-of-epic
+- evidence: 3.1 code review (Rejected list): every install is fresh today, so unreachable until a season is reloaded into a running instance
+- 2026-12-05T21:47:20Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=adjudication note=5.1 resets with the current registry before retaking the snapshot, or refuses a reload over a game that landed trucks; test it
+
+### DW-121: NFR1's 1 s reset has not been measured on the demo host or the amd64 runner; a 2-CPU-limited container stands in (0.672-0.711 s with 4 restore workers)
+- source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: 3.1 code review; content gate reset.max 0.642 s on this Mac
+- 2026-12-05T21:47:20Z status=wontfix-accepted owner=3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=reopen_if=the amd64 CI or demo-host play-through report shows reset.max above 1 s

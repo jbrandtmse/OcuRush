@@ -3,7 +3,7 @@
 /// documented REST call that <method>OcuRush.Product.Issues.KpiValues</method> makes. The KPI counts the delivered supply
 /// shipments of a supplier (its delivered count) and those among them that arrived no more than 8 hours after the requested
 /// time (its on-time count); the share is their ratio in whole percent. The reset fingerprint
-/// (<method>OcuRush.Engine.Snapshot.Fingerprint</method>) and the scenes that quote a supplier read it here.
+/// (<method>OcuRush.Engine.Snapshot.Fingerprint</method>) reads it here.
 Class OcuRush.Engine.Suppliers Extends %RegisteredObject
 {
 
@@ -14,8 +14,9 @@ Parameter TASK = "supplier-on-time";
 /// value <b>{value, onTime, delivered}</b> (the share in whole percent, the on-time count, the delivered count). The KPI's name
 /// and dimension come from <class>OcuRush.Install.KpiDefinitions</class>; <var>context</var> goes to the REST call unchanged. Returns an
 /// error, and "" in <var>shares</var>, when the product answers with an error, when its answer holds no entry, when an entry is the
-/// unexpanded <b>kpi</b> or lacks <b>details</b>, <b>rawValue</b> or <b>baseValue</b>. The product answers an error for a supplier with
-/// no delivered shipment, so the definition's base counts delivered shipments only. Reads the product, writes nothing.
+/// unexpanded <b>kpi</b> or lacks <b>details</b>, <b>rawValue</b> or <b>baseValue</b>. The definition's base counts delivered shipments
+/// only, because the product computes the arrival category of a shipment still in transit from the real clock (AD-19); a base that counts
+/// no shipment is a zero denominator, which the product answers with an error. Reads the product, writes nothing.
 ClassMethod OnTime(Output shares As %DynamicObject, context As %DynamicObject = "") As %Status
 {
     Set shares = ""

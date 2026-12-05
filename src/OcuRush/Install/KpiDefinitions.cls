@@ -1,7 +1,7 @@
-/// The one list of the issue-raising KPI definitions, one per event kind (AD-2): <method>List</method> returns a
-/// dynamic object whose <b>kpis</b> is an array of <b>{"kind", "definition"}</b>, <b>kind</b> being the event kind a
+/// The one list of OcuRush's KPI definitions: <method>List</method> returns a dynamic object whose <b>kpis</b> holds the
+/// issue-raising ones, one per event kind (AD-2), as an array of <b>{"kind", "definition"}</b>, <b>kind</b> being the event kind a
 /// scene's trigger names and <b>definition</b> the body of the product's KPI definition API
-/// (<b>POST /api/SC/scbi/v1/kpi/definitions</b>). A definition's <b>deepseeKpiSpec.cube</b> is the cube whose listing table
+/// (<b>POST /api/SC/scbi/v1/kpi/definitions</b>). The <b>deepseeKpiSpec.cube</b> of a <b>kpis</b> definition is the cube whose listing table
 /// the service user must read (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>).
 /// <method>OcuRush.Install.Installer.EnsureKpis</method> applies the definitions of the kinds a season's scenes use.
 /// <b>business</b> is an array of <b>{"task", "definition"}</b>: the KPIs that raise no issue (<b>issueKpi</b> false), made for every season,

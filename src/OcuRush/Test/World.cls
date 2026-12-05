@@ -336,7 +336,8 @@ Method TestTheSameDaysGiveTheSameWrites()
     Do $$$AssertEquals(tSecondPlans, tFirstPlans, "the plans are the same")
 }
 
-/// After three days (34 lots inserted and 30 kit lots lowered), a reset restores the starting fingerprint within a second.
+/// After three days (34 lots inserted, 30 kit lots lowered and 103 trucks landed), a reset restores the starting fingerprint within
+/// 2 s, the timing gate's limit (twice AD-17's 1 s target, which the play-through report records).
 Method TestAResetAfterThreeDaysGivesTheStartingFingerprint()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -352,14 +353,14 @@ Method TestAResetAfterThreeDaysGivesTheStartingFingerprint()
     Do $$$AssertEquals(tChanged, 30, "the three days lowered 30 kit lots")
     Set tSeconds = ..Timed(.tSC)
     Do $$$AssertStatusOK(tSC, "the reset worked")
-    Do $$$AssertTrue(tSeconds <= 1, "the reset took " _ tSeconds _ " seconds, at most 1")
+    Do $$$AssertTrue(tSeconds <= 2, "the reset took " _ tSeconds _ " seconds, at most 2")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint), "the fingerprint is read")
     Do $$$AssertEquals(tFingerprint.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
 }
 
 /// After day 1 is applied, a landed truck reads <b>Delivered</b> through the data API with its arrival time as the plan gave it, the
-/// truck that was overdue at day 0 at the first covered date and the others at their estimates, and a truck of a later date is
-/// still <b>Shipped</b>.
+/// 56 trucks that were overdue at day 0 (an estimate dated on or before 2026-12-11) at the first covered date, 2026-12-12, at the time of day of
+/// their estimate, and the others at their estimates, and a truck of a later date is still <b>Shipped</b>.
 Method TestALandedTruckIsWrittenDeliveredOnItsArrival()
 {
     Set tBefore = ..InTransit()
@@ -370,16 +371,20 @@ Method TestALandedTruckIsWrittenDeliveredOnItsArrival()
     While tIter.%GetNext(, .tShipment) {
         Do tEtas.%Set(tShipment.uid, tShipment.estimatedTimeOfArrival)
     }
-    Set tOverdue = 0, tWrong = 0, tNotDelivered = 0
+    Set tOverdue = 0, tOffDate = 0, tWrong = 0, tNotDelivered = 0
     Set tIter = tPlan.arrivals.%GetIterator()
     While tIter.%GetNext(, .tArrival) {
         Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tArrival.uid, .tRecord), "the truck " _ tArrival.uid _ " is read")
         If $ZConvert(tRecord.status, "L") '= "delivered" Set tNotDelivered = tNotDelivered + 1
         If tRecord.actualTimeOfArrival '= tArrival.arrivedAt Set tWrong = tWrong + 1
-        If tArrival.arrivedAt '= tEtas.%Get(tArrival.uid) Set tOverdue = tOverdue + 1
+        Set tEta = tEtas.%Get(tArrival.uid)
+        If tArrival.arrivedAt '= tEta {
+            Set tOverdue = tOverdue + 1
+            If ($Extract(tEta, 1, 10) ] "2026-12-11") || (tArrival.arrivedAt '= ("2026-12-12T" _ $Extract(tEta, 12, *))) Set tOffDate = tOffDate + 1
+        }
     }
     Do $$$AssertEquals(tNotDelivered _ "|" _ tWrong, "0|0", "every landed truck reads Delivered at its arrival time")
-    Do $$$AssertEquals(tOverdue, 56, "56 trucks were overdue at day 0 and arrive on the first covered date")
+    Do $$$AssertEquals(tOverdue _ "|" _ tOffDate, "56|0", "56 trucks were overdue at day 0 and arrive on 2026-12-12 at their estimate's time of day")
     Set tIter = ..InTransit().%GetIterator()
     Set tLate = 0
     While tIter.%GetNext(, .tShipment) {

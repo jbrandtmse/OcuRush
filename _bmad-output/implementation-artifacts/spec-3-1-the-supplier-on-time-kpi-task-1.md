@@ -146,6 +146,40 @@ deferred: []
 - AC 6 (AD-1 (e), AD-5): Given a truck that is not in transit, when `LandShipment` runs, then it writes nothing and errors; a failed Apply leaves every truck in transit; `CheckDeclarations` passes. (`World` ×2, `ResetRegistry`)
 - AC 7 (AD-7, AD-17, AD-19, AD-1): Given the story's tree on fresh `ocr-3-1-*` stacks, when the unit gate (with `Boundary` and `Clock`), the shell suites and `ci/content-gate.sh <stack> fixture-3day` run, then all pass. Every timing stays inside its gate, and the play-through's reset maximum is recorded under Verification.
 
+### Review Findings
+
+Code review, 2026-12-05. Layers: Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor (full mode). 27 entries: high 0, medium 5, low 17, false 5. 12 patched (every medium and 7 lows), 15 closed with a reason. No ledger entry written. Each entry gives its severity, its fix risk, its footprint and its spec status.
+
+- [x] [Review][Patch] The reset after the fixture game ran 0.88 to 0.97 s against NFR1's 1 s, with the 103 truck `PATCH`es in sequence (med; fix-risk med: a new parallel path; in-story; spec-clear, the ruled fallback of U-47). `RestoreTable` now collects the scoped rows to put back, and `PatchBack` runs them through `RestoreRow` (`Dataset.PatchRecord`, run in the call context) in at most 4 `%SYSTEM.WorkMgr` workers. `Sync("-d")` returns every worker's error, so a failed patch stops the reset `resetting`. Lead, blind, edge, gap. [src/OcuRush/Engine/Reset.cls:216]
+- [x] [Review][Patch] The reset tests' 1 s wall-clock bound fails on a host slower than the dev machine, whatever the restore does (med; fix-risk low; in-story; spec-clear, the lead's instruction for this stage). `Reset:TestAResetPutsTheLandedTrucksBack` and `World:TestAResetAfterThreeDaysGivesTheStartingFingerprint` now assert AD-17's gate limit of 2 s, and the 1 s target stays in the play-through report. The `World` test was there before this story; this story's 103 trucks raised its workload to the same figure. Gap, blind, edge. [src/OcuRush/Test/Reset.cls:577, src/OcuRush/Test/World.cls:356]
+- [x] [Review][Patch] Nothing pinned the new null branch of `Reset.Differs`. Without it every in-transit truck differs from its snapshot row, and each reset patches all 110 again, unseen by every correctness assertion (med; fix-risk low; in-story; spec-clear). New `Reset:TestAResetPatchesOnlyTheTrucksTheGameLanded` counts the restore's `PATCH` calls through `Test.ResetDouble`: none at day 0, and the 89 landed trucks after day 1. Gap. [src/OcuRush/Test/Reset.cls:588]
+- [x] [Review][Patch] `SupplierOnTime` changes the KPI definition that every season shares, and nothing put it back when the test stopped early. A runtime error in `EnsureKpis` left "drifted" stored, and the next run failed (demonstrated) (med; fix-risk low; in-story; spec-clear). `OnAfterOneTest` now calls the new `PutTheKpiBack`, which `SupplierOnTimeGame` now uses as well. Blind, gap. [src/OcuRush/Test/SupplierOnTime.cls:42]
+- [x] [Review][Patch] The spine's World step row still said "the two (e) methods" and "(3) orders: no sales order or shipment is written" after U-47 (med: a later review could read `LandShipment` as an AD mismatch; fix-risk low; the ruled text of this story; spec-clear). Corrected to "three (e) methods" and "sales shipment". `lint_spine` reports `ok`. The lead may revert this and write the change in its own commit instead (Rule 20). Auditor. [_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md:216]
+- [x] [Review][Patch] The `KpiDefinitions` class doc still called the list issue-raising only, and said every definition's cube needs the listing grant (low; fix-risk low; in-story). Auditor. [src/OcuRush/Install/KpiDefinitions.cls:1]
+- [x] [Review][Patch] The `Suppliers.OnTime` doc gave the wrong reason for the delivered-only base and named a consumer that does not exist yet (low; fix-risk low; in-story). Auditor, blind. [src/OcuRush/Engine/Suppliers.cls:6]
+- [x] [Review][Patch] `platform-facts.md` said the reset lists "21 trucks still in transit". It lists 7. The bullet now also gives the reset's figures before and after this pass (low; fix-risk low; in-story). Blind. [docs/handoff/platform-facts.md:187]
+- [x] [Review][Patch] Two copies of the same helper: `SupplierOnTime.InTransit` was the same as `World.InTransit`, and `ONTIMESECONDS` was declared in two classes (low, Rule 2; fix-risk low; in-story). `InTransit` now calls `World.InTransit`, and `SupplierOnTimeGame` reads `SupplierOnTime`'s parameter. Auditor, blind. [src/OcuRush/Test/SupplierOnTime.cls:36]
+- [x] [Review][Patch] `SupplierOnTimeGame.PlayDay` went on after a wrong day, a scene that was not ready, or no scene at all. With no scene it polled 400 times and then returned 1 (low; fix-risk low; in-story). Each of those failed checks now ends the day with 0. Blind, edge. [src/OcuRush/Test/SupplierOnTimeGame.cls:60]
+- [x] [Review][Patch] `World:TestALandedTruckIsWrittenDeliveredOnItsArrival` counted the overdue trucks but did not check their date or time (low; fix-risk low; in-story). It now checks that each of the 56 arrives on 2026-12-12 at its estimate's time of day. Blind. [src/OcuRush/Test/World.cls:387]
+- [x] [Review][Patch] `SupplierOnTime:TestTheKpiIsDefined...` marked the call log only after its first calls, so the rows of those calls were never removed (low; fix-risk low; in-story). It now marks the call log at the start, and counts only the second run's rows. Gap. [src/OcuRush/Test/SupplierOnTime.cls:69]
+
+**Rejected (closed at review):**
+- `low` `wontfix-theoretical` Edge: an ETA that is not exactly `YYYY-MM-DDTHH:MM:SSZ` passes `InWindow`, then `LandShipment` refuses it. The implement triage rejected this already, and no new evidence came. It becomes real if the data API ever answers an ETA in another form.
+- `low` `wontfix-theoretical` Edge, blind: if trucks land while the stored snapshot predates the shipment registry entry, `Reset(1)` skips the table and `Take` keeps the landed trucks. Every install is fresh and runs `ActivateSeason` before the first game (AD-15). It becomes real if an in-place code upgrade that changes the registry activates a season after a game on the new code landed trucks.
+- `false` Edge (×5): test guards for data the fixed kit and the content schema never hold: an unknown supplier, a missing `requestedTimeOfArrival`, a ready scene with no option, an entry without `details`, an empty unexpanded answer. A test that met one would fail, loudly and correctly.
+- `low` `wontfix-accepted` Blind, edge: `SupplierOnTimeGame.Settle` gives up silently after 40 s, and a failed COUNT reads as nothing awaiting. reopen_if=a `SupplierOnTimeGame` run whose clean-up reset fails or leaves `Unclean` after `Settle` returned.
+- `low` `wontfix-theoretical` Auditor: the zero-denominator guard is a data invariant. Every kit supplier has delivered shipments at day 0 (AD-4), a game only adds deliveries, and a failure would stop activation loudly at the fingerprint. It becomes real if a season's dataset holds a supplier with no delivered shipment.
+- `low` `wontfix-theoretical` Auditor: an `OCR-` shipment outside the `Shipped` scope would never be deleted by a reset. The engine inserts no shipment. It becomes real if a story inserts `OCR-` supply shipments.
+- `false` Gap: two assertions the gap layer found unable to differ (`TestAnOlderSnapshot...`'s 110, and `TestTheFingerprintHolds...`'s values) are not the tests' pinning assertions. Each pinning assertion has a recorded mutation that turned it red, and `SeasonActivation`'s day-0 test pins the values.
+- `false` Gap: AC pinning tests with no `mutation:` line. Rule 19 asks for one demonstrated mutation per AC, and AC 1 to 7 each have one. This pass adds lines for the tests it added or changed.
+- `low` `by-design` Gap: `SeasonActivation:TestDayZeroOnTimeSharesEqualTheKit` resets from a `ScratchCase` class. A reset returns the installed starting state that the class keeps, and the unit gate runs only on throwaway stacks.
+- `low` `wontfix-theoretical` Gap: `SupplierOnTime:TestAnAdvanceByThePlayerLandsTheTrucks` resets without `Settle`. No choice is made, so no completion is in flight, and the reset clears waiting scene processes (AD-5). The test passed in every run, alone and in reverse order. It becomes real if a reset right after an advance with no choice is measured to wait or fail.
+- `low` `wontfix-accepted` Gap: when `World:TestLandingATruckNotInTransitWritesNothing` is already red, it has rewritten a `Delivered` kit row that no reset restores. reopen_if=a mutation run of `LandShipment`'s status check leaves a later class `Unclean` on the same stack.
+- `low` `wontfix-accepted` Gap: NFR1 was measured on the dev machine only. AD-17 puts the target in the play-through report, which the amd64 CI content gate records, and this pass measured a container limited to 2 CPUs at 0.67 to 0.71 s. reopen_if=a play-through report from the amd64 CI or the demo host shows `reset.max` above 1 s.
+- `false` Gap: two statements of the earlier triage and residual-risk notes are inaccurate. The fix would edit this spec's history; patches 2 and 3 above correct the record.
+- `false` Blind: `CountsOf`/`ValuesOf` against `Figures`, and `late <= 8` in the Python reference. The three helpers give different texts, and the reference is independent of the code by design (AD-4).
+- `low` `wontfix-accepted` Blind: `PlayThrough`'s doc and the Story 2.7 "Registry rows" fact do not mention the scope. The scoped meaning is defined where the rows come from (`Snapshot.Fingerprint`, `ResetRegistry`), and the 2.7 section is a dated measurement. reopen_if=a reader takes the report's `rows.SC_Data.SupplyShipment` for the table's size.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -335,6 +369,50 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
   - mutation: a `$Horolog` read in `World.Build` -> `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
   - mutation: `RestoreTable` without its `If 'tHeld Continue` -> `Reset:TestAnOlderSnapshotWithoutTheShipmentRowsIsSkipped` red (applied by the review patch pass).
 - At the end no `ocr-3-1-*` container, volume, network or image remains.
+
+### QA pass (2026-12-05)
+
+- (QA) `src/OcuRush/Test/SupplierOnTimeGame.cls` (new, 3 `Test*` methods, declared total 439), extends `Test.ApiCase`:
+  - `TestAGameOverHttpMovesEachSuppliersFiguresAndANewGameBringsDayZeroBack`: real HTTP `POST /day/advance`, `POST /scenes/<id>/choice` and `GET /state` for days 1 to 3, then `POST /game`. After each day 89, 8 and 6 trucks have left transit, each reads `Delivered` with an arrival time (from the product's record), each supplier's counts equal the day before plus its landed trucks (on time when the stored arrival is at most 8 hours after the requested time), the delivered total goes 1667, 1756, 1764, 1770 and the figures change daily. The new game gives every supplier's day-0 figures and 110 trucks in transit.
+  - `TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures`: two HTTP games with a new game between; every day lands the same trucks at the same times with the same figures, and the figures after the new game are the first game's start.
+  - `TestAnAnswerNotBySupplierOrRefusedByTheProductIsAnErrorWithNoShares`: the seam for the `Suppliers.OnTime` guards, with no production change, is the stored definition. A definition with no dimension makes the answer unexpanded (guard "is not expanded"); a base matching no shipment makes the product answer HTTP 500 (zero denominator). Each is an error with "" shares; the definition is put back after every test. The guards "answer holds no entries" and "entry lacks details" have no reachable product state and stay untested.
+- No existing test or production file was changed. Gaps found in the matrix: none. Not testable without SQL (Boundary): a `Shipped` row in another case.
+- Runs on a fresh `ocr-3-1-dev` (removed after): `SupplierOnTimeGame` 3 of 3 (also each method alone, in reverse order, and through `ci/unit-test.sh` on the stack: 3 passed, 3 declared); `Boundary` and `Clock` passed with the new class loaded. The whole class takes about 30 s.
+- mutation: `Apply` skips the `LandShipment` loop -> `SupplierOnTimeGame` games test and two-games test red.
+- mutation: `RestoreTable` skips the scoped `PatchRecord` -> `SupplierOnTimeGame:TestAGameOverHttp...` red at the new game's figures and in-transit count.
+- mutation: `Apply` shifts the arrival hour on even runs only -> `SupplierOnTimeGame:TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures` red alone (the single-game test stays green).
+- mutation: `Suppliers.OnTime` without its `kpi` label guard -> `SupplierOnTimeGame:TestAnAnswerNotBySupplier...` red.
+- mutation: `Suppliers.OnTime` ignores the status of `KpiValues` -> `SupplierOnTimeGame:TestAnAnswerNotBySupplier...` red.
+- Each mutation was a scratchpad copy loaded on `ocr-3-1-dev`, the repo file loaded again after, `git status --short` and `git diff --stat` unchanged.
+
+### Code review pass (2026-12-05)
+
+- **Reset after the fixture game (NFR1, binding condition of U-47).** This is a reset after days 1 to 3 landed 103 trucks. It deletes 34 lots, patches 30 kit lots and patches back the 103 trucks. Measured on a throwaway `ocr-3-1-dev` with four rounds each:
+
+  | Truck `PATCH`es | 16 CPUs | Container limited to 2 CPUs (`docker update --cpus 2`) |
+  | --- | --- | --- |
+  | In sequence (before) | 0.883 to 0.972 s | 0.908 to 0.945 s |
+  | Four `%SYSTEM.WorkMgr` workers (after) | 0.544 to 0.563 s | 0.672 to 0.711 s |
+
+  A reset with no game takes 0.17 to 0.23 s.
+  - The content gate's play-through `reset` maximum: 0.956 s before (the committed report), 0.642 s after (3 samples, fresh `ocr-3-1-cg`, target 1 s, limit 2 s).
+  - In single-class runs on `ocr-3-1-dev` and `ocr-3-1-f1`, `Reset:TestAResetPutsTheLandedTrucksBack` took 0.565 to 0.598 s, and `World:TestAResetAfterThreeDaysGivesTheStartingFingerprint` 0.588 to 0.601 s.
+- **The parallel restore.** The workers run in the caller's namespace with the security context it queued them under (the `%SYSTEM.WorkMgr` class documentation). The reset of `POST /game` as the unprivileged web user patches the trucks back: `SupplierOnTimeGame` passed 3 of 3. With `-d`, nothing reached the device: two markers written around a failing reset came out adjacent. A refused patch fails the reset with an error that names the table, the game stays `resetting`, and `SecretIn` of the text is 0. The next reset succeeds. The world lock, the turn lock and the steps' order are as before; `Boundary`, `Clock` and `Reset:TestNoCallToTheProductRunsUnderTheWorldLock` pass.
+- **Why the unit bound is 2 s.** The reset's serial work, its fixed cost and the lots, is about 0.45 s on this machine, and it scales with a host's per-core speed. A 1 s bound on a slower CI runner or the 2 vCPU demo host tests the host, not the code. AD-17 puts the 1 s target in the play-through report, and its gate fails past twice the target, as DW-14 did for the click. So the target stays in the report, and the unit tests assert the gate's 2 s.
+- **Unit gate** on a fresh `ocr-3-1-f1`, built from the final tree. Every batch passed, 440 run of 440 declared (439 + `Reset:TestAResetPatchesOnlyTheTrucksTheGameLanded`). `Reset` ran in a batch of its own and `Production ResetRegistry SeasonActivation ServiceUser` in another, so that each call stays under 150 s. `ChoiceConfirmed`, `ChoiceRepaired`, `ChoiceStale` and `SupplierOnTimeGame` each ran alone. `Boundary` and `Clock` passed.
+- **Content gate** on a fresh `ocr-3-1-cg`: `PASS fixture-3day`, then `PASS content`. The report's `rows.SC_Data.SupplyShipment` is 7, as committed. Only the timing maxima changed (advance 1.408, click 0.496, reset 0.642), so `playthrough.json` was restored byte for byte. **Shell suites:** `PASS shell`, with no `ocr-*` project up.
+- **Hermeticity.** On `ocr-3-1-f1`, after the gate, each of these ran alone, in reverse order: `SupplierOnTime:TestTheKpiIsDefined...`, `World:TestALandedTruck...`, `World:TestAResetAfterThreeDays...`, `Reset:TestAResetPutsTheLandedTrucksBack` and `Reset:TestAResetPatchesOnlyTheTrucksTheGameLanded`. All passed, and `Unclean()` was "".
+- **DW-2.** The final tree resolves its on-time part and its fingerprint part; the lot-rule part stays with 3.2.
+  - On time: `SeasonActivation:TestDayZeroOnTimeSharesEqualTheKit` (mutation above: the condition holds `OnTime` only, which turns it red).
+  - Fingerprint: `Reset:TestTheFingerprintHoldsTheOnTimeOfEachSupplier` (mutation above: `Fingerprint` without `supplierOnTime`), `Reset:TestAResetPutsTheLandedTrucksBack` (the whole fingerprint, the KPI included), and the content gate's fingerprint after every reset.
+- Mutations (scratchpad copies loaded on `ocr-3-1-dev`, the repo file loaded again after each, `git status --short`, `git diff --stat` and the untracked file's hash unchanged):
+  - mutation: `PatchBack` returns OK without queueing a patch -> `Reset:TestAResetPatchesOnlyTheTrucksTheGameLanded` red.
+  - mutation: `Differs` without its null branch -> `Reset:TestAResetPatchesOnlyTheTrucksTheGameLanded` red.
+  - mutation: `PatchBack` ignores the status `Sync` returns -> `Reset:TestAScopedRestoreThatCannotPatchARowStaysResetting` red.
+  - mutation: `Arrivals` puts an overdue truck on the window's last date -> `World:TestALandedTruckIsWrittenDeliveredOnItsArrival` red.
+  - hermeticity: `EnsureKpis` raises an `<INVALID OREF>` in its business loop:
+    - With `SupplierOnTime`'s `OnAfterOneTest` taken out, `TestTheKpiIsDefined...` is red, and so is the next run on the repo code (the drift was left).
+    - With the `OnAfterOneTest`, the next run passes.
 
 ## Auto Run Result
 
