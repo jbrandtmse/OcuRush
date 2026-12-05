@@ -188,6 +188,75 @@ Method TestAnUnexpectedErrorIsAPlainServerError()
     Do $$$AssertEquals(tRows.%Size() _ "|" _ (tRows.%Get(1).text = tRow.text), "2|1", "and is logged with the same text")
 }
 
+/// Each error path that carries gateway or REST text leaves the engine log with no trace of the service password (AD-13, U-9, the lead's ruling
+/// U-42), over the real product and the test probe application: a failed sign-in (the service user with a wrong password, answered 401 by the
+/// product, which echoes nothing: a smoke case, as the product's 404 is), a 401 and a 403 whose bodies echo the request (a URL with its login,
+/// its <b>Authorization</b> header, a <b>Cookie</b> line, a JSON <b>password</b> and a form <b>key</b>, all holding the real password), a 401
+/// that echoes a wrong password the request signed in with (a stand-in, so the test may name it), the product's own 404, a transport failure,
+/// and a 200 with <b>Status</b> <b>Error</b> whose message echoes the request, as the product refuses a KPI definition. Each error is
+/// recorded through <method>OcuRush.Engine.Turn.Failed</method>, as a route does. The gateway's errors, and the message of the 200, hold neither
+/// the password the request signed in with nor the header value nor the login (and the echo is shown to carry them when the gateway does not
+/// scrub: an unscrubbed 401, 403 and 200 hold the password, the control), and the log writer, given those unscrubbed texts as <b>Text</b>
+/// and as <b>Subject</b>, keeps them out of the rows. The password is read only through
+/// <method>OcuRush.Product.Gateway.SecretIn</method>, in this process, and no assertion holds a text. The one failed sign-in is the only
+/// one: the product counts them, and a good call after it clears the count; a wrong password sent to the unauthenticated probe application
+/// is not a sign-in.
+Method TestNoErrorPathPutsThePasswordInTheEngineLog()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
+    Set tEcho = ..#PROBEAPP _ "/echo/", tDoubles = "OcuRush.Test.GatewayProbe"
+    Set tGateway = "OcuRush.Product.Gateway"
+    Set tMissing = "/api/SC/scdata/v1/issues/OCR-3-0-NOSUCHISSUE", tWrong = ##class(OcuRush.Test.GatewayProbeDouble).#WRONGPASSWORD
+    Set tCases = $ListBuild($ListBuild(tDoubles _ "WrongDouble", "/api/SC/scmodel/v1/objects", 401, 1, "a failed sign-in"), $ListBuild(tDoubles _ "Double", tEcho _ "401", 401, 1, "a 401 that echoes the request"), $ListBuild(tDoubles _ "Double", tEcho _ "403", 403, 1, "a 403 that echoes the request"), $ListBuild(tDoubles _ "WrongDouble", tEcho _ "401", 401, 1, "a 401 that echoes a wrong password"), $ListBuild(tGateway, tMissing, 404, 1, "the product's 404"), $ListBuild(tDoubles _ "RawDouble", tEcho _ "401", 401, 0, "an unscrubbed 401"), $ListBuild(tDoubles _ "RawDouble", tEcho _ "403", 403, 0, "an unscrubbed 403"))
+    Set tRecorded = 0
+    For i = 1:1:$ListLength(tCases) {
+        Set tCase = $List(tCases, i), tClass = $List(tCase, 1), tPath = $List(tCase, 2), tWhat = $List(tCase, 5)
+        Set tSC = $ClassMethod(tClass, "Rest", "GET", tPath, "", .tReply, "", .tHttp)
+        Do $$$AssertStatusNotOK(tSC, tWhat _ " is an error")
+        Do $$$AssertEquals(tHttp, $List(tCase, 3), tWhat _ " is answered with its HTTP status")
+        Set tText = ##class(OcuRush.Engine.Log).StatusText(tSC)
+        Set tFound = $ClassMethod(tGateway, "SecretIn", tText)
+        If $List(tCase, 4) {
+            Do $$$AssertEquals(tFound, 0, tWhat _ ": the error the gateway returns holds no password")
+            Do $$$AssertEquals(tText [ "Authorization: Basic", 0, tWhat _ ": and no Authorization header value")
+            Do $$$AssertEquals(tText [ tWrong, 0, tWhat _ ": and not the wrong password a request signed in with")
+        } Else {
+            Do $$$AssertEquals(tFound, 1, tWhat _ ": the echo carries the password into the text the gateway did not scrub (the control)")
+        }
+        If tPath [ "/echo/" {
+            If $List(tCase, 4) {
+                Do $$$AssertTrue((tText [ "Authorization: (withheld)") && (tText [ "http://127.0.0.1/x") && (tText [ "(the service password, withheld)"), tWhat _ ": the gateway replaced the header value, the login and the password")
+            } Else {
+                Do $$$AssertTrue((tText [ "Authorization: Basic") && (tText [ "@127.0.0.1/x"), tWhat _ ": the unscrubbed text holds the header value and the login")
+            }
+        }
+        Set tRoute = $Select($List(tCase, 4): "GET " _ $Piece(tPath, "?", 1), 1: tText)
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).Failed(tRoute, tSC), tWhat _ " is recorded as a failed route")
+        Set tRecorded = tRecorded + 1
+    }
+    Set tSC = ##class(OcuRush.Test.GatewaySecretDouble).Rest("GET", "/api/SC/scdata/v1/issues/" _ ##class(OcuRush.Test.GatewaySecretDouble).#PASSWORD, "", .tReply, "", .tHttp)
+    Do $$$AssertEquals(tHttp, 0, "a transport failure has no HTTP status")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).StatusText(tSC) [ ##class(OcuRush.Test.GatewaySecretDouble).#PASSWORD, 0, "and its error holds the password it signed in with no more")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).Failed("GET /api/SC/scdata/v1/issues", tSC), "a transport failure is recorded as a failed route")
+    Set tRecorded = tRecorded + 1
+    For tClass = tDoubles _ "RawDouble", tDoubles _ "Double" {
+        Set tSC = $ClassMethod(tClass, "Rest", "GET", tEcho _ "200", "", .tReply, "", .tHttp)
+        Do $$$AssertTrue($$$ISOK(tSC) && (tHttp = 200), "a 200 that refuses is not an error of the gateway: " _ tClass)
+        Set tMessage = $Select($IsObject(tReply): tReply.%Get("Message"), 1: "")
+        Do $$$AssertEquals($ClassMethod(tGateway, "SecretIn", tMessage) _ "|" _ (tMessage [ "Authorization: Basic"), $Select(tClass [ "Raw": "1|1", 1: "0|0"), "the message of the 200 holds the password and the header value only when the gateway does not scrub (the control): " _ tClass)
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).Failed("GET /api/SC/scbi/v1/kpi/definitions", $$$ERROR($$$GeneralError, "The product did not accept the KPI definition OcuRushProbe: " _ tMessage)), "a refusal built from the scrubbed message of the 200 is recorded as a failed route")
+    Set tRecorded = tRecorded + 1
+    Set tRows = ..LogRows("OcuRush.Engine.Turn:failed")
+    Do $$$AssertEquals(tRows.%Size(), tRecorded, "the engine log gained one row for each of the " _ tRecorded _ " errors")
+    Do ..AssertLogHoldsNoPassword("every error path: ")
+    Set tIter = tRows.%GetIterator(), tClean = 1
+    While tIter.%GetNext(, .tRow) {
+        If (tRow.text [ "Authorization: Basic") || (tRow.subject [ "Authorization: Basic") || (tRow.text [ "@127.0.0.1") || (tRow.subject [ "@127.0.0.1") || (tRow.text [ tWrong) || (tRow.subject [ tWrong) Set tClean = 0
+    }
+    Do $$$AssertTrue(tClean, "no row holds an Authorization header value, a URL login or the wrong password, in its text or its subject")
+}
+
 /// A failure that a route reports outside the engine's own calls is recorded through <method>OcuRush.Engine.Turn.Failed</method>, over real
 /// HTTP under an application set up like <b>/ocurush/api</b>: one <b>failure</b> row from <b>OcuRush.Engine.Turn:failed</b> with the route
 /// as its subject and the status text without a prefix; the request's roles after the call are the roles before, and it cannot write the

@@ -1081,6 +1081,7 @@ So that I can add it to my own instance.
 **Then** it calls the same `OcuRush.Install.Installer.Run` outside IPM's install transaction, the cube classes in `BI/Late/` are compiled by the installer, and the game plays (health check and the fixture's play-through)
 **And** running the command twice leaves the instance unchanged
 - DW-45: the installer checks it runs in namespace SC, stops when UnknownUser holds %All, reads the web port instead of a fixed 52773, and reports OcuRush classes no longer under src/ (ledger; routed by x0 2026-12-03)
+- DW-115: the IPM package and the demo install leave out `OcuRush.Test` (or no shipped path can create the test probe web application, whose echo route returns the caller's credentials) (ledger; routed by Story 3.0's re-review 2026-12-05)
 
 ### Story 8.2: The demo profile runs unattended
 

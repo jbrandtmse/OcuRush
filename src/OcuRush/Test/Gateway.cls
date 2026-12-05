@@ -160,6 +160,8 @@ Method TestRestTransportFailure()
     Do $$$AssertEquals(tRow.eventUid, tUid, "the row holds the event uid")
 }
 
+/// Paths, methods, bodies and contexts the gateway does not send are refused before anything is sent and with no row, and a refusal that
+/// names a path holding the login of a URL names it without the login.
 Method TestRestRefusesPathsOutsideTheProductApi()
 {
     Set tPaths = $ListBuild("/csp/sys/x", "/api/SC", "/api/SCx/y", "api/SC/scmodel/v1/objects", "/api/SC/a b", "", "/api/SC/../../csp/sys/x", "/api/SC/a/..", "/api/SC/a/%2E%2e/b", "/api/SC/..?x", "/api/SC/..%2fcsp/sys/x", "/api/SC/a#b", "/api/SC/a" _ $Char(9) _ "b", "/api/SC/a" _ $Char(13, 10) _ "b", "/api/SC/a\b", "/api/SC/" _ $Translate($Justify("", 1993), " ", "a"))
@@ -173,6 +175,8 @@ Method TestRestRefusesPathsOutsideTheProductApi()
     Do ..AssertRefused("GET", ..#OBJECTS, "", {"run": "seven"}, "a run that is not a whole number")
     Do ..AssertRefused("GET", ..#OBJECTS, "", {"day": 2.5}, "a day that is not a whole number")
     Do ..AssertRefused("GET", ..#OBJECTS, "", {"eventUid": ($Translate($Justify("", 201), " ", "u"))}, "an event uid longer than the call log keeps")
+    Set tText = $System.Status.GetOneStatusText(..Send("OcuRush.Product.Gateway", "GET", "/api/SC/nosuch/x?u=http://ocruser:ocrStandIn@h/x", "", "", .tReply))
+    Do $$$AssertTrue((tText [ "Nothing was sent") && (tText [ "http://h/x") && (tText '[ "ocrStandIn"), "a refusal names the path without the login of a URL in it")
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no request was sent, so no row was written")
 }
 
@@ -298,6 +302,44 @@ Method TestRestWritesNothingToTheDevice()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 3, "three requests were sent, so three rows were written")
 }
 
+/// <method>OcuRush.Product.Gateway.Scrub</method> (AD-13, the lead's ruling U-42), shown with stand-in values that are no credential: the
+/// password it is given is replaced by the words of the withheld password, wherever it occurs; the value of an <b>Authorization</b> header
+/// of any scheme (Basic, Bearer, Digest, one the gateway does not know), in any case, after a colon or an equals sign, on its own line or
+/// in a JSON member, is replaced and the next line is kept; the <b>user:password@</b> of a URL is removed, also when the password holds
+/// an <b>@</b>; and the Basic token of the user and password is withheld wherever it stands. The assertions describe the cases and never
+/// hold a text.
+Method TestScrubWithholdsThePasswordAnAuthorizationHeaderAndAUrlLogin()
+{
+    Set tPw = "ocrStandInSecret7f3a9", tWords = "(the service password, withheld)"
+    Set tClass = "OcuRush.Product.Gateway"
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "a " _ tPw _ " b " _ tPw, tPw), "a " _ tWords _ " b " _ tWords, "every occurrence of the password is replaced")
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "a " _ tPw _ " b", ""), "a " _ tPw _ " b", "with no password to withhold the text keeps the words it has")
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "", tPw), "", "an empty text stays empty")
+    For tScheme = "Basic b2NydXNlcjpwdw==", "Bearer abc.def.ghi", "Digest username=""u"", realm=""r""", "NTLM TlRMTVNTUAAB", "Negotiate YIIB" {
+        Set tScrubbed = $ClassMethod(tClass, "Scrub", "Rejected." _ $Char(10) _ "Authorization: " _ tScheme _ $Char(10) _ "Next line.", "")
+        Do $$$AssertEquals(tScrubbed, "Rejected." _ $Char(10) _ "Authorization: (withheld)" _ $Char(10) _ "Next line.", "the " _ $Piece(tScheme, " ", 1) _ " scheme's value is withheld and the next line is kept")
+    }
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "sent authorization=Bearer abc.def", ""), "sent authorization=(withheld)", "the lower-case equals-sign form is withheld")
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "AUTHORIZATION :Basic abc", ""), "AUTHORIZATION :(withheld)", "the upper-case form with a space before the colon is withheld")
+    Set tJson = $ClassMethod(tClass, "Scrub", "{""Authorization"":""Bearer abc.def""}", "")
+    Do $$$AssertEquals(tJson [ "abc.def", 0, "a JSON member named Authorization is withheld")
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "GET http://ocruser:p%40ss@127.0.0.1:52773/api/SC/x failed", ""), "GET http://127.0.0.1:52773/api/SC/x failed", "the login of a URL is removed")
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "see https://u:pa@ss@host/x and ftp://a:b@h", ""), "see https://host/x and ftp://h", "also with an @ in the password, and in each URL of the text")
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "http://:pw@host/x", ""), "http://host/x", "also with no user name")
+    Set tToken = $System.Encryption.Base64Encode("ocrstandinuser:" _ tPw, 1)
+    Do $$$AssertEquals($ClassMethod(tClass, "Scrub", "The header 'Basic " _ tToken _ "' is invalid; token " _ tToken, tPw, "ocrstandinuser"), "The header 'Basic (withheld)' is invalid; token (withheld)", "the Basic token of the user and password is withheld wherever it stands")
+}
+
+/// <method>OcuRush.Product.Gateway.Scrub</method> leaves a text with none of the three alone: words that merely mention authorization, a URL with
+/// no login or only a user name, a port number, an <b>@</b> in a path, and a path that holds a colon.
+Method TestScrubLeavesAPlainTextAlone()
+{
+    Set tClass = "OcuRush.Product.Gateway"
+    For tText = "The product answered GET /api/SC/scdata/v1/issues/x with HTTP 401 and no message.", "Authorization failed for the request.", "The authorization header was missing.", "GET http://127.0.0.1:52773/api/SC/x did not answer", "ftp://user@host/x", "http://host:8080/a@b", "http://host:80/x:y@z", "key=value and token: none" {
+        Do $$$AssertEquals($ClassMethod(tClass, "Scrub", tText, ""), tText, "a text with no secret shape is kept: " _ $Extract(tText, 1, 40))
+    }
+}
+
 /// The gateway class defines only the REST client and its list of routes, the call log, the credential read and the output capture:
 /// no other class of the <b>OcuRush.Product</b> package defines a method or a parameter of the same name, and
 /// every class of the package extends the gateway.
@@ -305,7 +347,7 @@ Method TestTheGatewayKeepsOnlyItsOwnMembers()
 {
     Set tGateway = "OcuRush.Product.Gateway"
     Set tKinds = $ListBuild("MethodDefinition", "ParameterDefinition")
-    Set tExpected = $ListBuild("CaptureStart,CaptureStop,Contains,CredentialReadProbe,CredentialResource,ErrorText,OnRoute,ProductMessage,QueryFits,ReadReply,Refusal,Rest,Routes,SearchControl,SecretIn,SegmentsFit,ServiceCredential", "CALLLOG,CREDENTIAL,CREDENTIALAPP,CREDENTIALRESOURCES,CREDENTIALROLE,HOST,PORT,RESTPREFIX,ROUTES,TIMEOUT")
+    Set tExpected = $ListBuild("CaptureStart,CaptureStop,Contains,CredentialReadProbe,CredentialResource,ErrorText,OnRoute,ProductMessage,QueryFits,ReadReply,Refusal,Rest,Routes,Scrub,SearchControl,SecretIn,SegmentsFit,ServiceCredential", "CALLLOG,CREDENTIAL,CREDENTIALAPP,CREDENTIALRESOURCES,CREDENTIALROLE,HOST,PORT,RESTPREFIX,ROUTES,TIMEOUT")
     For k = 1:1:2 {
         Kill tOwn, tHome
         Set tTwice = "", tOwnList = ""

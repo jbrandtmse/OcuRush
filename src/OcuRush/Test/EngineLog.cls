@@ -94,6 +94,113 @@ Method TestAGatewayErrorAndItsLogRowHoldNoPassword()
     Do ..AssertLogHoldsNoPassword("the gateway error: ")
 }
 
+/// The writer drops a header line of <b>Authorization</b>, <b>Proxy-Authorization</b>, <b>Cookie</b> or <b>Set-Cookie</b> (any case, any
+/// indent, a space before the colon), keeps the lines around it, keeps a line that only mentions the words, withholds the value of an
+/// <b>Authorization</b> header anywhere else (mid-line, a JSON member, an <b>authorization=</b> field), and does the same to
+/// <b>Text</b> and <b>Subject</b> of a row (the lead's ruling U-42). Pure rule, shown with stand-in values; no assertion holds a text.
+Method TestTheWriterDropsAuthorizationAndCookieHeaderLines()
+{
+    Set tCRLF = $Char(13, 10), tLog = "OcuRush.Engine.Log"
+    Set tText = "Rejected." _ tCRLF _ "Authorization: Basic b2NydXNlcjpwdw==" _ tCRLF _ "Cookie: sid=1; t=2" _ tCRLF _ "Set-Cookie: x=1" _ tCRLF _ "Proxy-Authorization: Bearer z" _ tCRLF _ "Done."
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", tText), "Rejected." _ tCRLF _ "Done.", "the four header lines are dropped and the lines around them kept")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "a" _ $Char(10) _ "  AUTHORIZATION : Digest q" _ $Char(10) _ "cookie:z" _ $Char(10) _ "b"), "a" _ $Char(10) _ "b", "in any case, with an indent, a space before the colon or none, and a bare line feed")
+    Set tLast = $ClassMethod(tLog, "Redact", "Rejected." _ $Char(10) _ "Cookie: a=b")
+    Do $$$AssertTrue(($Extract(tLast, 1, 9) = "Rejected.") && (tLast '[ "a=b"), "a header on the last line, with no line end, is dropped")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "Authorization: Bearer q"), "", "a text that is only a header becomes empty")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "Rejected. Authorization: Basic b2NyOnB3"), "Rejected. Authorization: (withheld)", "a header value mid-line is withheld")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "{""Authorization"":""Basic b2NyOnB3""}"), "{""Authorization"":(withheld)", "a JSON member named Authorization is withheld")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "sent authorization=Bearer q"), "sent authorization=(withheld)", "an authorization= field is withheld")
+    For tKeep = "The Authorization header was missing.", "Cookie jar is empty", "no cookie: here is kept mid-line is not a header line", "Authorized by the engine" {
+        Do $$$AssertEquals($ClassMethod(tLog, "Redact", tKeep), tKeep, "a line that only mentions the words is kept: " _ $Extract(tKeep, 1, 30))
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("failure", ..#SOURCE, "error", tText, "", "", "Cookie: s=1" _ tCRLF _ "GET /x"), "a record with header lines in its text and subject is saved")
+    Set tRows = ..LogRows(..#SOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 1, "as one row")
+    Do $$$AssertEquals(tRows.%Get(0).text, "Rejected." _ tCRLF _ "Done.", "its text has no header line")
+    Do $$$AssertEquals(tRows.%Get(0).subject, "GET /x", "and its subject has none")
+}
+
+/// The writer removes the <b>user:password@</b> of a URL from <b>Text</b> and <b>Subject</b>, with an <b>@</b> in the password, with no user
+/// name, in every URL of the text and for any scheme; and keeps a URL with no login, with only a user name or with a port.
+Method TestTheWriterStripsALoginFromAnyUrl()
+{
+    Set tLog = "OcuRush.Engine.Log"
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "GET http://ocruser:p%40ss@127.0.0.1:52773/api/SC/x failed"), "GET http://127.0.0.1:52773/api/SC/x failed", "the login is removed and the host, port and path kept")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "see https://u:pa@ss@host/x and ftp://a:b@h and amqp://:pw@q"), "see https://host/x and ftp://h and amqp://q", "an @ in the password, a second URL, another scheme and no user name")
+    For tKeep = "http://127.0.0.1:52773/api/SC/x", "ftp://user@host/x", "http://host:8080/a@b", "mail me at a:b@c without a scheme" {
+        Do $$$AssertEquals($ClassMethod(tLog, "Redact", tKeep), tKeep, "a URL with no login is kept: " _ $Extract(tKeep, 1, 30))
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("failure", ..#SOURCE, "error", "Failed at http://ocruser:ocrStandIn@h/x.", "", "", "GET http://ocruser:ocrStandIn@h/y"), "a record with a login in its text and subject is saved")
+    Set tRows = ..LogRows(..#SOURCE)
+    Do $$$AssertEquals(tRows.%Get(0).text _ "|" _ tRows.%Get(0).subject, "Failed at http://h/x.|GET http://h/y", "its text and subject have no login")
+}
+
+/// The writer empties the value of a JSON field or a form field named <b>password</b>, <b>secret</b>, <b>token</b> or <b>key</b>, or whose
+/// name ends in one of them after a non-letter, in any case, whatever the value (a string with an escaped quote, a number, a literal, a quoted
+/// form value), and keeps every other field and every other name that only holds one of the four (the lead's ruling U-42).
+Method TestTheWriterBlanksTheValuesOfSecretFields()
+{
+    Set tLog = "OcuRush.Engine.Log", tQ = $Char(34)
+    Set tJson = "{""user"":""bob"",""Password"":""a\""b c"",""SECRET"":12345,""token"" : ""t"",""key"":true,""other"":""kept""}"
+    Set tExpect = "{""user"":""bob"",""Password"":"""",""SECRET"":"""",""token"" : """",""key"":"""",""other"":""kept""}"
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", tJson), tExpect, "each of the four JSON fields is emptied, in any case, whatever its value, and the others kept")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "grant=password&Password=hunter2&client_secret=abc&TOKEN = t&x=1&key=k"), "grant=password&Password=&client_secret=&TOKEN = &x=1&key=", "each of the four form fields is emptied, also after an underscore, and the others kept")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "GET /x?pageSize=5&key=abc def"), "GET /x?pageSize=5&key= def", "a query field is emptied up to the next space")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "{""access_token"":""a"",""Client-Secret"":""b"",""api_key"":""c"",""apiKey"":""kept""}"), "{""access_token"":"""",""Client-Secret"":"""",""api_key"":"""",""apiKey"":""kept""}", "a JSON name that ends in one of the four after a non-letter is emptied, as a form name is")
+    Do $$$AssertEquals($ClassMethod(tLog, "Redact", "password=""a b""&token='c d'&x=1"), "password=&token=&x=1", "a quoted form value is emptied whole")
+    For tKeep = "{""keyword"":""x"",""passwords"":""y"",""monkey"":""z""}", "monkey=1 and keyword=2 and mykey=3", "the key is kept; password is not a field here", "{""user"":""bob""}" {
+        Do $$$AssertEquals($ClassMethod(tLog, "Redact", tKeep), tKeep, "a name that only holds one of the four, or a mention with no value, is kept: " _ $Extract(tKeep, 1, 30))
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("failure", ..#SOURCE, "error", "Body {""password"":""ocrStandIn""} and token=ocrStandIn2", "", "", "POST /x?key=ocrStandIn3"), "a record with secret fields in its text and subject is saved")
+    Set tRows = ..LogRows(..#SOURCE)
+    Do $$$AssertEquals(tRows.%Get(0).text _ "|" _ tRows.%Get(0).subject, "Body {""password"":""""} and token=|POST /x?key=", "its text and subject have no value of a secret field")
+}
+
+/// <b>Text</b> and <b>Subject</b> are redacted before they are cut, and a row made inside a transaction is redacted when it is held, so the
+/// copy the process keeps and the row that is written later are the same: a text whose URL login straddles the cut at 4,000 characters keeps
+/// no part of the password (a cut before the redaction would leave its first characters), and a secret in a held entry is gone from the
+/// row <b>Flush</b> writes.
+Method TestTheWriterCapsTheLengthAfterRedactionAndRedactsAHeldEntry()
+{
+    Set tLog = "OcuRush.Engine.Log"
+    Set tFill = $Translate($Justify("", 3980), " ", "x"), tLogin = " http://u:ocrStandInSecretValue@h/x"
+    Do $$$AssertEquals($Length($ClassMethod(tLog, "Redact", tFill _ tLogin, 50)), 50, "Redact cuts at the length it is given")
+    Do $$$AssertEquals($Length($ClassMethod(tLog, "Redact", tFill _ tLogin)), 3980 + 11, "and with no length it does not cut, after the login was removed")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("failure", ..#SOURCE, "error", tFill _ tLogin), "a long text whose URL login straddles the cut is saved")
+    Set tRows = ..LogRows(..#SOURCE)
+    Do $$$AssertEquals(tRows.%Get(0).text, tFill _ " http://h/x", "the row holds the text with the login removed before the cut")
+    Do $$$AssertEquals(tRows.%Get(0).text [ "ocrStand", 0, "and no first characters of the password")
+    TStart
+    Do ##class(OcuRush.Engine.Log).Record("failure", ..#SOURCE, "held", "Held with Cookie" _ $Char(10) _ "Cookie: sid=ocrStandIn" _ $Char(10) _ "and token=ocrStandIn done", "", "", "http://u:ocrStandIn@h/x")
+    TRollback 1
+    Do $$$AssertEquals($Data(^||OcuRush.Engine.Log) > 0, 1, "the held entry is in the process's global")
+    Do $$$AssertEquals($Get(^||OcuRush.Engine.Log(1)) [ "ocrStandIn", 0, "and holds none of the stand-in secret")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Flush(), "it is flushed")
+    Set tRows = ..LogRows(..#SOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 2, "as the second row")
+    Do $$$AssertEquals(tRows.%Get(1).text _ "|" _ tRows.%Get(1).subject, "Held with Cookie" _ $Char(10) _ "and token= done|http://h/x", "which holds the redacted text and subject")
+}
+
+/// The writer reads no credential and calls no class of the product (the lead's ruling U-42, U-8, U-9): no method of
+/// <class>OcuRush.Engine.Log</class> names the gateway, a credential, a secret search, a role or the security classes, in any case, and the
+/// scan reads the code of the methods it is meant to (<b>Record</b> names <b>Redact</b>).
+Method TestTheWriterReadsNoCredential()
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.MethodDefinition WHERE parent = ?", "OcuRush.Engine.Log")
+    Set tMethods = 0, tFound = "", tRecord = ""
+    While tRS.%Next() {
+        Set tName = tRS.%Get("Name"), tMethods = tMethods + 1
+        Set tCode = ##class(%Dictionary.MethodDefinition).%OpenId("OcuRush.Engine.Log||" _ tName).Implementation.Read(1000000)
+        If tName = "Record" Set tRecord = tCode
+        For tWord = "OcuRush.Product", "Credential", "SecretIn", "AddRoles", "$ROLES", "Security.", "Ens." {
+            If $ZConvert(tCode, "U") [ $ZConvert(tWord, "U") Set tFound = tFound _$Select(tFound = "": "", 1: ",") _ tName _ ":" _ tWord
+        }
+    }
+    Do $$$AssertTrue(tMethods '< 8, "the scan covered the methods of the class: " _ tMethods)
+    Do $$$AssertTrue(tRecord [ "Redact", "and it reads the code of Record, which redacts")
+    Do $$$AssertEquals(tFound, "", "no method of the writer names a gateway, a credential, a secret search, a role or a security class: " _ tFound)
+}
+
 /// Rows in the log are still there after a new game, and the start is clean.
 Method TestANewGameKeepsTheLog()
 {

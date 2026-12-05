@@ -1,6 +1,6 @@
 /// The dispatch class of the test web application that is set up exactly like OcuRush's own
 /// (unauthenticated, MatchRoles the player role), so a test can run the gateway's credential read as an
-/// unauthenticated request does. Its routes answer as JSON, which never holds the password:
+/// unauthenticated request does. Its routes answer as JSON, which never holds the password (but for the echo route, which holds the one that the request signed in with):
 /// GET /credential answers <method>OcuRush.Product.Gateway.CredentialReadProbe</method>, and
 /// GET /credential/datamodel answers the same probe called through <class>OcuRush.Product.DataModel</class>, a
 /// concern class that extends the gateway, GET /rest/datamodel the roles around a <b>Rest</b> call made through it, and GET /engine/game
@@ -8,8 +8,9 @@
 /// roles around a read of the state through the same class, POST /engine/choice/:sceneId/:optionId the roles around a choice made through it,
 /// GET /engine/advance the roles around an advance and GET /engine/failed the roles around a failure recorded through
 /// <method>OcuRush.Engine.Turn.Failed</method>, and GET /credential/unprivileged
-/// <method>OcuRush.Product.Security.UnprivilegedCredentialRead</method>, a read of the credential with no privileged routine.
-/// This class has no tests of its own.
+/// <method>OcuRush.Product.Security.UnprivilegedCredentialRead</method>, a read of the credential with no privileged routine, and GET /echo/401,
+/// GET /echo/403 and GET /echo/200 an answer with that status whose message echoes the request's credentials (see <method>Echo</method>); only a
+/// test of what the gateway does with such a message uses it. This class has no tests of its own.
 Class OcuRush.Test.PlayerProbe Extends %CSP.REST
 {
 
@@ -32,7 +33,27 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/engine/failed" Method="GET" Call="EngineFailed"/>
   <Route Url="/engine/state" Method="GET" Call="EngineState"/>
   <Route Url="/engine/choice/:sceneId/:optionId" Method="POST" Call="EngineChoice"/>
+  <Route Url="/echo/:code" Method="GET" Call="Echo"/>
 </Routes>
+}
+
+/// GET /echo/:code: answers 403 for the code 403, 200 for the code 200 (with <b>Status</b> <b>Error</b>, as the product refuses a KPI
+/// definition) and 401 for any other, with a JSON <b>Message</b> that echoes the request the way a product that reported a failed sign-in
+/// badly might: a URL with the login the request signed in with, its <b>Authorization</b> header and a <b>Cookie</b> line, each on its own
+/// line, a JSON field <b>password</b> and a form field <b>key</b>, each holding the password. It makes a test show that nothing of the sort
+/// reaches an error, a reply's message or the engine log (U-42). The answer goes only to the test that asked; nothing here writes or prints it.
+ClassMethod Echo(code As %String) As %Status
+{
+    Set tAuth = %request.GetCgiEnv("HTTP_AUTHORIZATION"), tUser = "", tPassword = ""
+    If $ZConvert($Piece(tAuth, " ", 1), "L") = "basic" {
+        Set tPair = $System.Encryption.Base64Decode($Piece(tAuth, " ", 2))
+        Set tUser = $Piece(tPair, ":", 1), tPassword = $Piece(tPair, ":", 2, *)
+    }
+    Set %response.Status = $Select(code = 403: ..#HTTP403FORBIDDEN, code = 200: ..#HTTP200OK, 1: ..#HTTP401UNAUTHORIZED)
+    Set tLF = $Char(10)
+    Set tMessage = "Refused. Retry at http://" _ tUser _ ":" _ tPassword _ "@127.0.0.1/x" _ tLF _ "Authorization: " _ tAuth _ tLF _ "Cookie: sid=" _ tPassword _ tLF _ "Body {""password"":""" _ tPassword _ """} and key=" _ tPassword _ " end."
+    Write {"Status": "Error", "Message": (tMessage)}.%ToJSON()
+    Return $$$OK
 }
 
 /// GET /credential: the gateway's credential-read probe as JSON.

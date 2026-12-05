@@ -5,6 +5,9 @@
 /// uid, issue id or route) when they are known, and its words in <b>Text</b>. The log is not part of <class>OcuRush.Store</class>, so a
 /// reset and a new game keep it; nothing purges it yet. A row holds no player data, no seat token, no password, no credential and no
 /// request body. <method>Record</method> cuts every field at its property bound, so a long route or scene id never loses the row.
+/// <p>Before it saves or holds a row, <method>Record</method> redacts <b>Text</b> and <b>Subject</b> by their shape alone
+/// (<method>Redact</method>): the writer looks up no credential and calls no class of the product, because a public request reaches it through
+/// <method>OcuRush.Engine.Turn.Failed</method> (U-8, U-9, the lead's ruling U-42).</p>
 /// <p><method>Record</method> saves a row at once, or, while a transaction is open (<b>$TLevel</b> above 0), holds it in the process-private
 /// global <b>^||OcuRush.Engine.Log</b>, which a rollback does not undo, so that a refusal decided inside a transaction that rolls back is
 /// still written; <method>Flush</method> writes what is held once the transaction has ended. Neither method throws, writes to the current
@@ -62,7 +65,8 @@ Index LoggedAtIdx On LoggedAt;
 
 /// Writes the entry, or holds it while a transaction is open (see the class description). <var>kind</var> is <b>refusal</b> or
 /// <b>failure</b>, <var>source</var> the <b>&lt;class&gt;:&lt;method&gt;</b> that decided it, <var>code</var> its kebab-case code and
-/// <var>text</var> its words (cut at <parameter>TEXTMAX</parameter> characters, every <b>ERROR #n:</b> that starts a line removed). <var>kind</var>,
+/// <var>text</var> its words (every <b>ERROR #n:</b> that starts a line removed, <method>Redact</method>ed, then cut at
+/// <parameter>TEXTMAX</parameter> characters; <var>subject</var> is <method>Redact</method>ed and cut the same way). <var>kind</var>,
 /// <var>code</var>, <var>source</var> and <var>subject</var> are cut at their property bounds (16, 64, 200 and 200 characters), as
 /// <var>text</var> is, so that a long route or scene id never makes the save fail. <var>run</var>,
 /// <var>day</var> and <var>subject</var> may be "". The time is stamped now. At <b>$TLevel</b> 0 the entries held are written first
@@ -71,7 +75,7 @@ ClassMethod Record(kind As %String, source As %String, code As %String, text As 
 {
     Set tSC = $$$OK
     Try {
-        Set tEntry = $ListBuild(##class(OcuRush.Store.CallLog).Stamp(), $Extract(kind, 1, ..#KINDMAX), $Extract(code, 1, ..#CODEMAX), $Extract(source, 1, ..#SOURCEMAX), run, day, $Extract(subject, 1, ..#SUBJECTMAX), $Extract(..Plain(text), 1, ..#TEXTMAX))
+        Set tEntry = $ListBuild(##class(OcuRush.Store.CallLog).Stamp(), $Extract(kind, 1, ..#KINDMAX), $Extract(code, 1, ..#CODEMAX), $Extract(source, 1, ..#SOURCEMAX), run, day, ..Redact(subject, ..#SUBJECTMAX), ..Redact(..Plain(text), ..#TEXTMAX))
         If $TLevel > 0 {
             Set tN = $Increment(^||OcuRush.Engine.Log)
             Set ^||OcuRush.Engine.Log(tN) = tEntry
@@ -140,6 +144,34 @@ ClassMethod Plain(text As %String) As %String
         Set tOut = tOut _ $Select(i = 1: "", 1: $Char(13, 10)) _ tLine
     }
     Return tOut
+}
+
+/// <var>text</var> with what looks like a secret taken out, by its shape alone, then cut at <var>max</var> characters (all of it when
+/// <var>max</var> is 0 or not given). It reads no credential and calls no class of the product, so a row written for an unauthenticated request
+/// holds no more than the caller gave it. In order: a line that starts with an <b>Authorization</b>, <b>Proxy-Authorization</b>, <b>Cookie</b> or
+/// <b>Set-Cookie</b> header name and a colon is dropped; the value of an <b>Authorization</b> header anywhere else (mid-line, a JSON member, an
+/// <b>authorization=</b> field: the text from the colon or equals sign to the end of its line) becomes <b>(withheld)</b>; the
+/// <b>user:password@</b> of a URL (<b>scheme://user:password@host</b>) is removed; the value of a JSON field whose name is <b>password</b>,
+/// <b>secret</b>, <b>token</b> or <b>key</b>, or ends in one of them after a non-letter (<b>"password":"x"</b>, <b>"access_token":"x"</b>), is
+/// emptied; and the value of a form field of one of those names (<b>password=x</b> or <b>password="x y"</b>, after a non-letter such as
+/// <b>?</b>, <b>&amp;</b> or <b>_</b>) is emptied. Names are matched whatever their case. The scheme of a URL is matched from the start of
+/// its run of scheme characters only, so a long text is read in linear time. A text that cannot be checked is replaced by
+/// <b>(withheld, the text could not be checked)</b>. Pure.
+ClassMethod Redact(text As %String, max As %Integer = 0) As %String
+{
+    Set tText = $Get(text)
+    Try {
+        If tText '= "" {
+            Set tText = ##class(%Regex.Matcher).%New("(?im)^[ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[^\r\n]*(?:\r\n|\r|\n|$)", tText).ReplaceAll("")
+            Set tText = ##class(%Regex.Matcher).%New("(?i)(authorization[""']?[ \t]*[:=][ \t]*)[^\r\n]*", tText).ReplaceAll("$1(withheld)")
+            Set tText = ##class(%Regex.Matcher).%New("(?i)(?<![a-z0-9+.\-])([a-z0-9+.\-]++://)[^\s/@:]*:[^\s/]*@", tText).ReplaceAll("$1")
+            Set tText = ##class(%Regex.Matcher).%New("(?i)(""(?:[^""\\]*[^a-z""\\])?(?:password|secret|token|key)""[ \t]*:[ \t]*)(?:""(?:[^""\\]|\\.)*""|[^,}\]\s]+)", tText).ReplaceAll("$1" _ $Char(34, 34))
+            Set tText = ##class(%Regex.Matcher).%New("(?i)(?<![a-z])((?:password|secret|token|key)[ \t]*=[ \t]*)(?:""(?:[^""\\]|\\.)*""|'[^']*'|[^&\s""']*)", tText).ReplaceAll("$1")
+        }
+    } Catch ex {
+        Set tText = "(withheld, the text could not be checked)"
+    }
+    Return $Select(max > 0: $Extract(tText, 1, max), 1: tText)
 }
 
 /// Saves one held entry (<method>Record</method>'s list) as a row. Returns the status of the save.

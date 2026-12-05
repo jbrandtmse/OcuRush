@@ -432,6 +432,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T05:14:17Z occurrence=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again note=an_intermittent_advance_500_(DW-97)_could_not_be_diagnosed_without_an_engine_log
 - 2026-12-05T08:23:50Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=unattended note=decision_sheet_veto_U-37;build_Engine.Log_in_Story_3.0(X.0)_re-own_there_at_Epic_3_start
 - 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-05T12:44:51Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=OcuRush.Engine.Log_built;every_AD-5_refusal_and_route_500_logged;Test.EngineLog_and_refusal_tests_pin_rows
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -600,6 +601,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T04:42:33Z status=routed owner=burndown by=cr note=the 2.6d instance was patched in review (the test now reads only the store); the scanner gap remains
 - 2026-12-05T08:23:49Z owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=burndown note=overflow:Epic_3_X.0_takes_it_at_epic_start;Boundary_scanner_gap_SQL_strings_passed_to_test_helpers
 - 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-05T12:44:51Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=Test.Boundary_flags_Ens/SC_SQL_in_any_string_literal
 
 ### DW-97: POST /day/advance answered 500 server-error once: the first advance after the first POST /game on a fresh dev stack (2.6d smoke); not reproduced in 4 more fresh stacks and 7 warm game+advance rounds
 - source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
@@ -695,3 +697,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: out-of-footprint
 - evidence: tests/ci/content-gate.test.sh runs only the guard lines; the 3.0 review ran them once on ocr-3-0-cg: four captures, the failure row, no withheld, no SQLCODE
 - 2026-12-05T11:20:52Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a content-gate failure prints an SQLCODE or a terminal error in place of a capture
+
+### DW-115: The IPM package would install OcuRush.Test (the probe dispatch class with its echo and credential routes, the unscrubbed gateway double) on a judge's instance: Installer.Run loads every class under src/OcuRush
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: Installer.ClassFiles leaves out only BI/Late and itself; Story 8.1's module.xml calls the same Run; the images are DW-46 (8.2). Seen in the 3.0 rework re-review (probe echo route)
+- 2026-12-05T12:38:43Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 leaves src/OcuRush/Test out of the package, or the installer loads it only for the test profile

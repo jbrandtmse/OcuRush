@@ -64,6 +64,21 @@ Method TestAnAnswerThatIsNotSuccessIsAnError()
     }
 }
 
+/// A product that refuses a KPI definition with an answer of 200 and <b>Status</b> <b>Error</b> may echo the request in its message
+/// (U-42): the error <method>OcuRush.Product.Issues.EnsureKpiDefinition</method> builds from that message holds neither the value of an
+/// <b>Authorization</b> header nor the login of a URL, and still holds the rest of the message.
+Method TestAKpiRefusalHoldsNoHeaderValueAndNoUrlLogin()
+{
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""Status"":""Error"",""Message"":""Rejected at http://ocruser:ocrStandIn@127.0.0.1/x\nAuthorization: Basic b2NydXNlcjpwdw==\nbecause of the name.""}")
+    Set tSC = ##class(OcuRush.Test.KpiRestDouble).EnsureKpiDefinition({"name": "OcuRushExpiry"}, .tChange)
+    Do $$$AssertStatusNotOK(tSC, "a refused definition is an error")
+    Set tText = $System.Status.GetErrorText(tSC)
+    Do $$$AssertTrue(tText [ "did not accept the KPI definition OcuRushExpiry", "the error names the definition")
+    Do $$$AssertTrue(tText [ "because of the name.", "it keeps the rest of the product's message")
+    Do $$$AssertEquals(tText [ "b2NydXNlcjpwdw==", 0, "it holds no value of the Authorization header")
+    Do $$$AssertEquals(tText [ "ocrStandIn", 0, "it holds no login of the URL")
+}
+
 /// The definition comes back as the product gave it with its HTTP status, from the documented path, with the context handed on; an answer
 /// that is not 2xx is an error that keeps the status.
 Method TestTheDefinitionComesBackWithItsHttpStatus()

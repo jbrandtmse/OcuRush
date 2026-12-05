@@ -36,7 +36,7 @@ ClassMethod EnsureKpiDefinition(definition As %DynamicObject, Output change As %
     }
     If $$$ISERR(tSC) Return tSC
     If $IsObject(tReply) && tReply.%IsA("%Library.DynamicObject") && (tReply.%Get("Status") = "Error") {
-        Return $$$ERROR($$$GeneralError, "The product did not accept the KPI definition " _ definition.name _ ": " _ ..ProductMessage(tReply.%Get("Message")))
+        Return $$$ERROR($$$GeneralError, "The product did not accept the KPI definition " _ definition.name _ ": " _ ..Scrub(..ProductMessage(tReply.%Get("Message"))))
     }
     Set change = tChange
     Return $$$OK

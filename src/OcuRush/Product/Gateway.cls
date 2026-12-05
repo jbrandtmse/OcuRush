@@ -94,15 +94,16 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 /// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends,
 /// with HTTP status 0 when no answer came. A status other than 2xx, and a failure to reach the product, come
 /// back as an error status in plain words that names the method and path, and holds the product's own
-/// message once. An error status it returns never holds the password it signed in with: where the text would hold it (a product
-/// message or a transport error that echoes it), each occurrence is replaced by the words <b>(the service password, withheld)</b>, so
-/// no caller can pass the password on to a log (AD-13). Writes nothing to the current device.
+/// message once. An error status it returns never holds the password it signed in with, an <b>Authorization</b> header or the login of a URL: where the
+/// text would hold one (a product message or a transport error that echoes the request), <method>Scrub</method> replaces it, so no caller can
+/// pass it on to a log (AD-13). The top-level <b>Message</b> and <b>summary</b> of a 2xx JSON answer are scrubbed the same way, so a concern
+/// class that builds an error from such an answer (a refused KPI definition) gets them clean. Writes nothing to the current device.
 ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObject = "", Output reply, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
 {
     Set reply = "", httpStatus = 0
     Set tMethod = $ZConvert(method, "U")
     Set tRefusal = ..Refusal(tMethod, path, body, context)
-    If tRefusal '= "" Return $$$ERROR($$$GeneralError, tRefusal _ " Nothing was sent.")
+    If tRefusal '= "" Return $$$ERROR($$$GeneralError, ..Scrub(tRefusal _ " Nothing was sent."))
     Set tSC = ..ServiceCredential(.tUser, .tPassword)
     If $$$ISERR(tSC) Return tSC
     Set tRun = "", tDay = "", tUid = ""
@@ -153,15 +154,44 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
         If $$$ISERR(tLog) {
             Set tSC = $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
         } Else {
+            If $IsObject(tReply) && tReply.%IsA("%Library.DynamicObject") {
+                For tKey = "Message", "summary" {
+                    Set tValue = tReply.%Get(tKey)
+                    If $IsObject(tValue) || (tValue = "") Continue
+                    Set tClean = ..Scrub(tValue, tPassword, tUser)
+                    If tClean '= tValue Do tReply.%Set(tKey, tClean)
+                }
+            }
             Set reply = tReply
         }
     } ElseIf $$$ISERR(tLog) {
         Set tSC = $$$ERROR($$$GeneralError, ..ProductMessage($System.Status.GetOneStatusText(tSC)) _ " Its call log row was not written either: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
     }
-    If $$$ISERR(tSC) && (tPassword '= "") && ..Contains($System.Status.GetErrorText(tSC), tPassword) {
-        Set tSC = $$$ERROR($$$GeneralError, $Replace(..ProductMessage($System.Status.GetErrorText(tSC)), tPassword, "(the service password, withheld)"))
+    If $$$ISERR(tSC) {
+        Set tText = $System.Status.GetErrorText(tSC), tClean = ..Scrub(tText, tPassword, tUser)
+        If tClean '= tText Set tSC = $$$ERROR($$$GeneralError, ..ProductMessage(tClean))
     }
     Return tSC
+}
+
+/// <var>text</var> as it may leave the gateway in an error (AD-13, the lead's ruling U-42): the value of an <b>Authorization</b> header, of
+/// any scheme (the text from the colon or equals sign to the end of its line), is replaced by <b>(withheld)</b>; the <b>user:password@</b> of a
+/// URL (<b>scheme://user:password@host</b>) is removed; then, when <var>user</var> and <var>password</var> are not "", every occurrence of
+/// their Basic token (the Base64 of <b>user:password</b>, which decodes to the password) is replaced by <b>(withheld)</b>; and then every
+/// occurrence of <var>password</var>, when it is not "", is replaced by <b>(the service password, withheld)</b>. <method>Rest</method> scrubs
+/// every error status it returns, and the message of a 2xx answer, with the user and password it signed in with, so a product message or a
+/// transport error that echoes the request, its header or its URL never reaches a caller or a log; its refusal (nothing sent, no credential
+/// read) gets the structural rules. A concern class that builds an error from a reply passes "" and gets the structural rules. The scheme of
+/// a URL is matched from the start of its run of scheme characters only, so a long text is read in linear time. Pure: reads no credential
+/// and makes no product call.
+ClassMethod Scrub(text As %String, password As %String = "", user As %String = "") As %String
+{
+    Set tText = $Get(text)
+    Set tText = ##class(%Regex.Matcher).%New("(?i)(authorization[""']?[ \t]*[:=][ \t]*)[^\r\n]*", tText).ReplaceAll("$1(withheld)")
+    Set tText = ##class(%Regex.Matcher).%New("(?i)(?<![a-z0-9+.\-])([a-z0-9+.\-]++://)[^\s/@:]*:[^\s/]*@", tText).ReplaceAll("$1")
+    If (password '= "") && (user '= "") && (tText '= "") Set tText = $Replace(tText, $System.Encryption.Base64Encode(user _ ":" _ password, 1), "(withheld)")
+    If (password '= "") && (tText '= "") Set tText = $Replace(tText, password, "(the service password, withheld)")
+    Return tText
 }
 
 /// The reason <method>Rest</method> sends nothing for these arguments, or "" when it sends them: a method other
