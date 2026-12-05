@@ -17,7 +17,7 @@ ClassMethod Facts() As %DynamicObject
     Return {"lot": "LOT-1", "item": "PART010", "quantity": 1804, "value": 9922, "linesQuantity": 1804}
 }
 
-/// The base class of the verbs, the package of the verb classes.
+/// The base class of the verb classes, which holds the shared rules (<b>Units</b>, <b>Dollars</b>, <b>ClassOf</b>).
 Parameter BASE = "OcuRush.Engine.EffectVerb";
 
 /// <method>OcuRush.Engine.EffectVerb.Units</method> is the share of the quantity rounded half up exactly and never more than is left;

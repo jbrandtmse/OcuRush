@@ -440,7 +440,7 @@ Method TestAFailedWriteLeavesNothing()
 /// apply left them; the two lot writes refuse a uid the game does not own, a quantity below 1 or not whole, a date that is not an
 /// ISO date and a lot that does not exist, and the event write refuses a uid the game does not own, no kind, a day below 1, a date that
 /// is not an ISO date or does not exist and a payload of more than 32,000 characters; and the ledger write refuses a uid the game does not own,
-/// a missing scene, option, verb or account, a day below 1, a date that is not an ISO date or does not exist, an amount that is not a number
+/// a missing scene, option, verb or account, a run that is not whole, a day below 1, a date that is not an ISO date or does not exist, an amount that is not a number
 /// or has more than two decimals, units that are not whole and a payload of more than 32,000 characters; none of them writes anything, and the
 /// line that each of the ledger refusals varies is accepted and writes one row.
 Method TestTheWorldWritesRefuseWhatTheyShouldNot()
@@ -482,6 +482,7 @@ Method TestTheWorldWritesRefuseWhatTheyShouldNot()
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", 1.005, -1, "{}"), "an amount of three decimals is refused")
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", "many", -1, "{}"), "an amount that is not a number is refused")
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, 1.5, "{}"), "units that are not whole are refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9.5, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "a run that is not whole is refused")
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, $Justify("", 32001)), "a ledger payload of more than 32,000 characters is refused")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushledgers", .tLedgerRows), "the ledger rows are read")
     Do $$$AssertEquals(tLedgerRows.%Size(), 0, "the refused ledger writes wrote no row")

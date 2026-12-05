@@ -51,7 +51,7 @@ Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pRe
 /// The task's answer. For the completion key <b>decision</b> it has <method>OcuRush.Engine.Choice.Apply</method> carry out the choice of
 /// the scene <b>SceneId</b> of run <b>Run</b> with the letter <b>callresponse.%Action</b>, and when that applied the choice it reports the
 /// action status OK of the issue <b>IssueUid</b> (<method>OcuRush.Product.Analysis.ReportAction</method>), after the engine's commit and
-/// outside its lock; the report waits until the product's completion returns, about 5 seconds, and then the product closes the issue. An error from
+/// outside its lock; the report waits until the product's completion returns, about 5 seconds and sometimes 10, and then the product closes the issue. An error from
 /// <b>Apply</b> is returned and nothing is reported, so the issue stays where it is. A refusal of <b>Apply</b> returns OK and reports
 /// nothing. Another completion key does nothing. The issue object is never opened.
 Method OnResponse(request As Ens.Request, ByRef response As Ens.Response, callrequest As Ens.Request, callresponse As Ens.Response, pCompletionKey As %String) As %Status

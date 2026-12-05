@@ -87,6 +87,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: epics 2.6 vs AD-17, 3.4
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=align 2.6 with AD-17: 0.5 s target for outcome shown, 2 s test bound for applied
 - 2026-12-04T18:50:17Z owner=2-6b-the-choice-is-carried-out by=spec_gate note=Story_2.6_split_(decide)
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=click_to_applied_67-161ms_warm,417ms_first_after_restart;within_0.5s;pool_risk_DW-85
 
 ### DW-15: UX-DR7 tablet use is tested by no story
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -444,6 +445,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: noted by 2.4c implement
 - 2026-12-04T10:08:46Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=harvest note=2.6's applied state must release the day
 - 2026-12-04T18:50:17Z owner=2-6b-the-choice-is-carried-out by=spec_gate note=Story_2.6_split_(decide)
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=day_gate_passes_applied_or_failed_scenes;next_advance_198-385ms_after_applied
 
 ### DW-73: Reset deletes the game's issues before their analyses; an issue deleted while its analysis is still 'created' leaves an orphan that the product's Queue Issue Analysis retries every 30 s and that blocks every later analysis on the instance (product tracker issue 13)
 - source: contest-50/sco-bugs/repro/bug-5-kpiissues-invalid-oref/bug6-queue.log (Contest Planner, measured) | severity: med | fix-risk: low | footprint: in-epic
@@ -513,3 +515,20 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 2.6b implement
 - 2026-12-04T23:30:01Z status=open owner=2-6b-the-choice-is-carried-out by=harvest note=QA closes with a double that makes Apply refuse and error
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=Test.SceneResponse_refusal,error,part-way;4_mutations_red
+
+### DW-85: OcuRush Scene's pool (max(3, maxScenesPerDay + 1), 4 on the fixture) may be too small now that OnResponse holds a job 5-10 s in ReportAction: quick choices on consecutive days could delay a decision's applied past AD-17's 0.5 s (inference)
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: unverified: each applied choice blocks its pool job in WorkflowActionStatus 5-10 s (measured 2.6b); the fixture has one scene a day, so no test fills the pool; settle by choosing every scene of the busiest day, advancing at once and choosing again, timing each applied
+- 2026-12-05T00:09:36Z status=routed owner=2-7-the-play-through-and-the-content-gate by=cr note=maybe-false; 2.7's AD-17 timing test (each decision applied within 2 s) measures it; fix would be the pool size in Install.ProductionItems
+
+### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: replacing the ReportAction assignment in OnResponse with a call that drops its status leaves every test green; failing WorkflowActionStatus needs an issue in workflow action error, a fixture 2.6c builds
+- 2026-12-05T00:09:36Z status=wontfix-accepted owner=2-6b-the-choice-is-carried-out by=cr note=reopen_if=2.6c stages an issue in workflow action error, or any code reads SceneRequestCount(8) after a failed report
+
+### DW-87: docs/api.md text beyond U-30's ruled wording: the not-ready row still says 'the scene is not ready' (an applied scene with a decision answers 202 same or 409 choice-made), and the implement review reworded two sentences (POST /game 'sometimes 10'; repeat choice 'as it then stands')
+- source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: AC 7 manual check (every error matches the code) fails on docs/api.md l.40; the two reworded sentences are measured-true (keep choice then new game: 6 of 6 answered 200, one after 10.28 s) but were not in the ruled texts
+- 2026-12-05T00:09:36Z status=decision-pending owner=burndown by=cr note=veto_window public text; recommend l.40 'the scene is neither ready nor applied' and keep both reworded sentences
+- 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=lead_ruled_veto_U-31;not-ready_row_reworded;two_sentences_kept

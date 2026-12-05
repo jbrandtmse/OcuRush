@@ -168,9 +168,10 @@ Method ReadUntilScenes(Output body)
     }
 }
 
-/// Reads the state (<method>Read</method>) every 0.02 second, at most 150 times, until its first scene is <b>applied</b>; <var>body</var>
-/// returns the last answer and <var>ms</var> the milliseconds those reads and waits took (a sum of the reads' own timings and of the rounds'
-/// 20 ms). Returns 1 when the scene was applied.
+/// Reads the state (<method>Read</method>) every 0.02 second, at most 150 times, until its first scene and that scene's decision are both
+/// <b>applied</b> (the decision is the last write of the transaction that carries the choice out, and a read may see that transaction's
+/// earlier writes before it commits); <var>body</var> returns the last answer and <var>ms</var> the milliseconds those reads and waits took
+/// (a sum of the reads' own timings and of the rounds' 20 ms). Returns 1 when both were applied.
 Method ReadUntilApplied(Output body, Output ms As %Numeric) As %Boolean
 {
     Set ms = 0, tApplied = 0
@@ -178,6 +179,7 @@ Method ReadUntilApplied(Output body, Output ms As %Numeric) As %Boolean
         Do ..Read(.body, .tReadMs)
         Set ms = ms + tReadMs
         Set tApplied = $IsObject(body) && $IsObject(body.%Get("scenes")) && (body.scenes.%Size() > 0) && (body.scenes.%Get(0).status = "applied")
+        Set tApplied = tApplied && $IsObject(body.scenes.%Get(0).%Get("decision")) && (body.scenes.%Get(0).decision.%Get("status") = "applied")
         If tApplied Quit
         Hang 0.02
         Set ms = ms + 20

@@ -656,7 +656,7 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
     }
     Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned > 30, "the scan read the methods of the eight classes: " _ tScanned)
+    Do $$$AssertTrue(tScanned > 50, "the scan read the methods of the eight classes, more than the four classes before Story 2.6b hold alone: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens the issue object")
 }
 

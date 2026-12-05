@@ -37,7 +37,7 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 | `400` | `bad-request` | The body of `POST /scenes/<sceneId>/choice` is not `{"option": "<option id>"}`: it is missing, is not JSON, is not an object, or has no `option` that is a non-empty string. | The request could not be understood. |
 | `400` | `no-such-option` | The scene has no option with the id that `POST /scenes/<sceneId>/choice` names. | This scene has no such option. |
 | `404` | `not-found` | `POST /scenes/<sceneId>/choice` names no scene of today. | There is no such scene today. |
-| `409` | `not-ready` | The scene of `POST /scenes/<sceneId>/choice` is not open for a choice: the day is not open, the scene is not `ready`, or the product no longer holds the scene's issue. | This scene is not open for a choice. |
+| `409` | `not-ready` | The scene of `POST /scenes/<sceneId>/choice` is not open for a choice: the day is not open, the scene is neither `ready` nor `applied`, or the product no longer holds the scene's issue. | This scene is not open for a choice. |
 | `409` | `choice-made` | `POST /scenes/<sceneId>/choice` names another option than the one already chosen for the scene. The decision does not change. | Another option was already chosen for this scene. |
 | `409` | `season-over` | `POST /day/advance` after the season's last day. | The season is over: its last day has been played. |
 | `409` | `game-moved-on` | The game changed while the day was being prepared. | The game moved on while the day was being prepared, so the day was not advanced. |

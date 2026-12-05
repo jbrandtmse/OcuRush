@@ -1,15 +1,16 @@
-# Test Automation Summary: Story 2.1
+# Test Automation Summary: Story 2.6b
 
 ## Generated Tests
 
-### Unit tests (%UnitTest, `OcuRush.Test.ContentLoader`)
-- [x] `TestAnUnexpectedErrorBecomesAFaultNeverAThrow` - a scene id of 40000 characters makes the walk throw `<SUBSCRIPT>`; `Load` returns an error status, no season object, and one fault at the season file, path `$`, without the `ERROR #n:` prefix (review patch P3)
-- [x] `TestNonObjectConditionsAreSkippedByTheSemanticChecks` - `on.when` entries that are a string, an array, a number and null are one shape fault each and add nothing from the day-window and catch-all checks (review patch P4)
+### Unit tests (%UnitTest, `OcuRush.Test.SceneResponse`, real HTTP plus the real production)
+- [x] `TestARefusedApplyLeavesTheSceneReadyAndReportsNothing` - the game is `resetting`, so `Apply` refuses; the scene stays `ready`, the decision `pending`, the lot and ledger unchanged, the issue not `closed`, no error response
+- [x] `TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing` - a letter that is not the decision's; same state, no report, and the error is returned (an error response is counted)
+- [x] `TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing` - the second ledger line collides with a staged uid after the lot and first line were written; all rolled back, no report, error returned
 
 ## Coverage
-- AC 1, AC 2, AC 3, AC 4 and the five matrix rows were already pinned (`ContentLoader`, `ContentVocabulary`, `ContentReaders`) with mutation lines in the spec's `## Verification`.
-- P3 and P4 had no pinning test; both now have one. Mutations: two, each red then reverted (`Try`/`Catch` removed; `DayBound` object guards removed). One equivalent mutant is recorded in the spec.
-- Not added: the `playthrough.json` and dot-name exemptions, a non-JSON file in `scenes/`, a missing or non-array `art-ids.json`, and season-wide option id uniqueness across scenes have no planted case. They are not matrix rows or ACs.
+- DW-84 closed: `SceneProcess.OnResponse` over a refused and over an erroring `Apply`. The tests run the real host in the production's job and complete the task with `Product.Issues.CompleteWorkflow`; no host object is made in the test process.
+- Mutations (4, each red then reverted): report whatever `Apply` applied; ignore `Apply`'s error and report; swallow the error; `Carry` commits instead of rolling back.
+- AC 1 to AC 7 and every matrix row were already pinned (`ChoiceApplied`, `Choice`, `ChoiceRule`, `StateRule`, `EffectRule`, static classes); the next-day AC is pinned over the product's data API (lot 902 on day 2, day-1 ledger line). Nothing else added.
 
 ## Run
-- `OcuRush.Test.ContentLoader` 7 of 7 on `ocr-2-1-qa` (removed afterwards); the gate `unit` run follows.
+- `OcuRush.Test.SceneResponse` 3 of 3 on `ocr-2-6b-qa` (removed afterwards), also in reverse method order; `Boundary` 14, `ChoiceApplied` 4, `tests/ci/repo.test.sh` and `tests/ci/unit-test.test.sh` pass.

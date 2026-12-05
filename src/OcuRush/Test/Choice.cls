@@ -69,13 +69,14 @@ ClassMethod Completions(eventUid As %String = "") As %Integer
     Return ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Path %STARTSWITH ?", ..#COMPLETION)
 }
 
-/// Waits at most 8 seconds (40 rounds of 0.2 second) for the product's completion for the scene <var>sceneId</var> to be in the call log, which it
-/// is once the product has answered (about 5 seconds after it started), and for no scene process to be waiting any more (the scene process
-/// reports the action status of its issue while the completion is under way, and ends after it); returns 1 when both hold. A test that makes a
-/// real choice ends with it, so that neither the call nor the scene process outlives the test.
-ClassMethod WaitCompleted(sceneId As %String) As %Boolean
+/// Waits at most <var>rounds</var> rounds of 0.2 second (8 seconds by default) for the product's completion for the scene <var>sceneId</var> to be
+/// in the call log, which it is once the product has answered (about 5 seconds after it started), and for no scene process to be waiting any
+/// more (the scene process reports the action status of its issue while the completion is under way, and ends after it); returns 1 when both
+/// hold. A test that makes a real choice ends with it, so that neither the call nor the scene process outlives the test; a choice of an option
+/// with no effect waits up to 14 seconds (70 rounds), since the product then sometimes returns the action status after 10 seconds.
+ClassMethod WaitCompleted(sceneId As %String, rounds As %Integer = 40) As %Boolean
 {
-    For i = 1:1:40 {
+    For i = 1:1:rounds {
         If ..Completions(sceneId) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Return 1
         Hang 0.2
     }
@@ -205,12 +206,8 @@ Method TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused()
     Do $$$AssertEquals(..Requests(), tRequests + 1, "no second request was sent")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND OptionId = ?", tUid, tOption), 1, "and the decision is the first one, unchanged")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 1, "the only one")
-    For i = 1:1:70 {
-        If ..Completions(tUid) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Quit
-        Hang 0.2
-    }
-    Do $$$AssertEquals(..Completions(tUid), 1, "the product's completion has answered")
-    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "and the scene process has ended within 14 seconds")
+    Do $$$AssertTrue(..WaitCompleted(tUid, 70), "the product's completion has answered and the scene process has ended within 14 seconds")
+    Do $$$AssertEquals(..Completions(tUid), 1, "the product's completion was logged once")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, , {"uid": (##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId)}), "the product is asked for the issue")
     Do $$$AssertEquals(tIssues.%Get(0).status, "closed", "and its list says the issue is closed")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), tQuantity, "the lot is as it was")
@@ -342,7 +339,7 @@ Method TestAChoiceWaitsItsTurnAndHoldsTheEngineRoleForThatCallOnly()
     Do $$$AssertEquals(tAnswer.credentialAfter, 0, "it cannot read the credential database after the call")
     Do $$$AssertTrue(..WaitSent(tUid), "the decision it recorded is sent by the poll")
     Do $$$AssertEquals(..WaitRequests(tRequests + 1), tRequests + 1, "as one request")
-    Do ..WaitCompleted(tUid)
+    Do $$$AssertTrue(..WaitCompleted(tUid), "the product's completion has answered and the scene process has ended")
 }
 
 /// Eight unsent decisions of the run before the current one, inserted at staggered times, are each marked sent within 0.5 second of their insert
@@ -476,7 +473,7 @@ Method TestAChoiceRightAfterTheAdvanceFinishesTheDayItself()
     If '$IsObject(tBody) Return
     Do $$$AssertEquals(tBody.decision.%ToJSON(), ..PendingDecision("whole-lot-markdown", "A"), "with the pending decision")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), 1, "and one decision is stored")
-    Do ..WaitCompleted(tUid)
+    Do $$$AssertTrue(..WaitCompleted(tUid), "the product's completion has answered and the scene process has ended")
 }
 
 }

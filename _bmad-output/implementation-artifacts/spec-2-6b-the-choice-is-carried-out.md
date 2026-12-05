@@ -185,6 +185,38 @@ Measured on the throwaway `ocr-2-6b-measure` with scratch copies of the planned 
 
   `docs/api.md` claims only what the server does (manual check).
 
+### Review Findings
+
+Code review, 2026-12-04. Four layers ran at full-opus: blind 9 findings, edge 3, verification gap 4 plus 3 other, acceptance 8. Result: 0 decision-needed, 7 patch (all applied), 4 defer and 14 rejected. No high.
+
+- [x] [Review][Patch] (medium) The lock-release assertion could not fail. `WorldLock.Take` is a re-entrant `Lock +` in the same process, and test teardown releases any leak. `ChoiceApplied` now asserts `'WorldLock.Held()` after every direct `Apply`: each refusal, the error, the apply and the repeat. [src/OcuRush/Test/ChoiceApplied.cls:163,222] (verification-gap)
+- [x] [Review][Patch] (medium) `ReadUntilApplied` stopped on the scene's `applied`, which is the transaction's first status write, and the test then read the decision from the same answer. It now also waits for the decision `applied`, the last write, because IRIS SQL reads uncommitted rows. [src/OcuRush/Test/ApiCase.cls:175] (blind-hunter+acceptance-auditor)
+- [x] [Review][Patch] (low) The AD-2 scan's count `> 30` still held with the four new classes left out, since the old four hold 32 methods. It is now `> 50` (55 are scanned). [src/OcuRush/Test/Boundary.cls:659] (verification-gap)
+- [x] [Review][Patch] (low) `SceneResponse`'s refused and part-way tests passed against an `OnResponse` that never reaches `Apply`. Both now assert that the scene's call log gained the three facts reads. [src/OcuRush/Test/SceneResponse.cls] (verification-gap)
+- [x] [Review][Patch] (low) `Test.Choice.WaitCompleted` takes a `rounds` parameter. `TestTheSameOptionAgain…` calls it with 70 rounds in place of a copied loop (Rule 2), and its two unasserted callers now assert it. [src/OcuRush/Test/Choice.cls:77,209,342,476] (edge-case-hunter+blind-hunter)
+- [x] [Review][Patch] (low) `InsertLedger`'s whole-run check had no refusal row. One was added to `World:TestTheWorldWritesRefuseWhatTheyShouldNot`. [src/OcuRush/Test/World.cls:485] (blind-hunter)
+- [x] [Review][Patch] (low) Three doc comments were stale. `OnResponse` now says "about 5 seconds and sometimes 10", and the docs of `EffectRule.BASE` and of `ChoiceApplied.MARKDOWN` and `DONATE` were corrected. [src/OcuRush/Production/SceneProcess.cls:54, src/OcuRush/Test/EffectRule.cls:20, src/OcuRush/Test/ChoiceApplied.cls:14-18] (blind-hunter)
+- [x] [Review][Defer] (medium, unverified) The `OcuRush Scene` pool is max(3, maxScenesPerDay + 1), 4 on the fixture. `OnResponse` now holds a pool job for 5-10 s in `ReportAction`, so quick choices on consecutive days could delay `applied` (inference). [src/OcuRush/Production/SceneProcess.cls:63] — deferred: DW-85, routed to 2-7. 2.7's AD-17 timing test (every decision `applied` within 2 s of its click) settles it.
+- [x] [Review][Defer] (low) `docs/api.md` has text beyond U-30's ruled wording. The `not-ready` row (l.40) still says "the scene is not `ready`", although an `applied` scene with a decision answers `202` or `409 choice-made`. The implement review also reworded two sentences (the `POST /game` wait and the repeated choice), both measured true. [docs/api.md:10,12,40] — deferred: DW-87, decision-pending as a veto-window public-text item. The recommended l.40 wording is "the scene is neither `ready` nor `applied`".
+- [x] [Review][Defer] (low) No test shows `OnResponse` returning `ReportAction`'s error. [src/OcuRush/Production/SceneProcess.cls:63] — deferred: DW-86, closed wontfix-accepted, with reopen_if = 2.6c stages an issue in `workflow action error`. (verification-gap+blind-hunter)
+- [x] [Review][Defer] (medium) AD-5 says "refused, logged", but `Apply`'s refusals are silent. [src/OcuRush/Engine/Choice.cls:188] — deferred: DW-68 is escalated to the owner and already holds the 2.6b occurrence. (acceptance-auditor)
+
+Rejected:
+- (edge 1, false) `ClassOf` maps a malformed verb to a real class. `Content.Loader` rejects any verb outside the closed vocabulary (`Loader.cls:573`), and `Apply` reads effects only from the loader's accepted copy.
+- (edge 2, false) A lot reads 0 before the lock but holds units at commit. A game's lots only lose units (packing and choices). Arrivals insert new lots, and a reset that restores lots is refused under the lock.
+- (blind 3, by-design) The docs do not say what happens when a choice is not carried out. 2.6c owns that surface (the 15 s rule and the repair), and U-30 ruled the route's wording.
+- (blind 4 and acceptance 2, false) "A reset in the 10 s keep window is unmeasured." It was measured in review on `ocr-2-6b-cr`: a keep choice, then `POST /game` once the task read `Completed/C`. In 6 of 6 runs the answer was `200`: five in 5.04-5.39 s and one in 10.28 s. `Unclean()` read `""` 15 s later each time.
+- (blind 5b, false) `InsertLedger`'s doc opens "Exception (e), the day's world writes", which is AD-1's own name for letter (e).
+- (blind 5c, low) `SetLotQuantity`'s error says "the plan took it from" when `Carry` calls it. `World:TestALotChangedSincePlanningFailsTheStep` (2.4b) pins that text. A rewording failed that test in review and was reverted.
+- (blind 6) The spec's counts read 327, not 330. The fix would edit the spec. The full gate was re-run in review instead (see Verification): 330 declared and 330 passed.
+- (blind 8a, low) `WaitCompleted` counts every waiting scene process. The fixture has one scene a day, and `TestTheNextDayReflectsTheChoice` does not call it. A per-scene count would add a query for no current caller.
+- (acceptance 1, product side, wontfix-theoretical) `/state` can show the scene `applied` microseconds before the decision commits. A rollback after the scene's update needs the decision's update to fail on a decision checked `pending` under the same lock. It becomes real if 4.1's page keys on the scene status and such a rollback is observed.
+- (acceptance 5, false) `Refusal` checks the scene's `Day`, not the decision's. `Accept` records a decision only for a scene of the game's day, so the two are equal.
+- (acceptance 6) `Seen` also refuses a missing scene and errors on a missing option before the lock. Neither writes anything, and the authoritative checks stay under the lock.
+- (acceptance 7, low) AC 2's 8 s window starts after the `applied` read, about a second after the click at most. The completion was measured at 5.0-5.2 s, so the bound holds with margin.
+- (acceptance 8 and verification other, false) `deferred: []` and DW-84 still `open`. The lead harvested both deferrals (DW-84 and a DW-52 occurrence), and DW-84 is adjudicated after code review.
+- (verification other, test count) Same as blind 6.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -405,6 +437,23 @@ Every test added or changed passes on a fresh environment, in either order. A te
 - `tests/ci/{build,gate,repo,stack,unit-test,workflow}.test.sh` each exited 0 with no failing line; `OCR_STORY_KEY=2-6b bash ci/install-test.sh` exited 0.
 - DW-14 measurement (over HTTP on a fresh stack, a `GET /state` poll every 20 ms after the 202): click to the scene shown `applied` took 88, 88, 119, 117 and 144 ms warm and 378 ms for the first choice of the stack. The test bound is 2 s.
 - No `ocr-2-6b-*` container, volume, network or image is left.
+
+**QA stage (DW-84).**
+- (QA) `src/OcuRush/Test/SceneResponse.cls` (new, three tests; `Test.ApiCase` subclass; discoverable by the default suite, `ci/unit-test.sh` counts 3 declared and 3 passed, so the declared `Test*` count is 330). It drives the real `SceneProcess.OnResponse` in the production's own job over a refused or erroring `Engine.Choice.Apply`, and makes no host object in the test process (AD-1): it stages a ready scene with a decision row marked sent, then completes the scene's workflow task itself through `Product.Issues.CompleteWorkflow` (the call `OcuRush Choice` makes). A refusal is staged with the game marked `resetting`; an error with a letter that is not the decision's, and with a ledger line written under the uid `<sceneId>-L2` so that the second line of the markdown fails after the lot and the first line were written. Each test asserts the scene `ready`, the decision `pending`, the lot and the ledger as they were, the product's issue at `workflow action triggered` (not `closed`: no action status reported), and the count of error responses to the scene process (`Analysis.SceneRequestCount(8)`) unchanged for a refusal and raised for an error. Measured on `ocr-2-6b-qa`: the completion answers after about 5 s, the scene process ends within it, each test takes 5.5-6.5 s.
+- mutation (QA): `OnResponse` reports the action status whatever `Apply` applied (`If tResult.applied` removed) → `SceneResponse:TestARefusedApplyLeavesTheSceneReadyAndReportsNothing` (the issue is `closed`)
+- mutation (QA): `OnResponse` ignores `Apply`'s error and reports (`Do Apply(...)` then `ReportAction`) → all three `SceneResponse` tests (the issue is `closed` and no error response is counted)
+- mutation (QA): `OnResponse`'s `Catch` returns OK instead of the error → `SceneResponse:TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing` and `…TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing` ("the error was returned")
+- mutation (QA): `Choice.Carry`'s `Catch` commits instead of rolling back (`TRollback 1` to `TCommit`) → `SceneResponse:TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing` (the lot and the first line stay)
+- After each mutation the repo file was loaded again, the production restarted, and the md5 of `Production/SceneProcess.cls` and `Engine/Choice.cls` equalled the value before. Hermeticity: the class passed with its three methods in reverse order, and afterwards `OcuRush_Store.Decision` held 0 rows and `WaitingProcessCount()` was 0. `Test.Boundary` (14), `Test.ChoiceApplied` (4) passed with the new class loaded; `tests/ci/repo.test.sh` 46 and `tests/ci/unit-test.test.sh` 13 passed. The stack `ocr-2-6b-qa` was removed.
+- (QA) Checked and already pinned, nothing added: AC 1 to AC 3 and matrix rows Markdown, Write off half and Next day (`ChoiceApplied`: the lot reads 902 on day 2 and the day-1 ledger line is listed; a skipped lot write and the `Refusal` mutation are red), Keep and Same/other (`Test.Choice:TestTheSameOptionAgain…`: no ledger row, no lot change, no facts reads), Stale run, Resetting, Wrong letter and the `not-ready` rows (`ChoiceApplied:TestEffectWork…`), Reset 100 ms after a choice (`Test.Choice`), AC 7 (static classes).
+
+**Code review stage (2026-12-04).** Each mutation was loaded from a scratchpad copy on the throwaway `ocr-2-6b-cr` and observed red. The repo file was then loaded again and the production restarted. Afterwards the md5 of `Engine/Choice.cls`, `Test/Boundary.cls`, `Production/SceneProcess.cls` and `Product/World.cls` equalled the value before.
+- mutation (code review): `Carry` gives back the world lock only after `TCommit`, so the error path keeps it → `ChoiceApplied:TestAnErrorPartWayThroughTheEffectsRollsEverythingBack` ("the world lock was released: this process holds none")
+- mutation (code review): `OcuRush.Engine.Choice` dropped from the AD-2 scan list (AC 7, "the scene process and the classes it calls open no issue object") → `Boundary:TestTheSceneProcessNeverOpensTheIssueObject` (40 methods scanned, not more than 50)
+- mutation (code review): `OnResponse` returns OK for every completion key, so it never reaches `Apply` → `SceneResponse:TestARefusedApplyLeavesTheSceneReadyAndReportsNothing` and `…TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing` ("Apply ran"), and `…TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing` (no error counted)
+- mutation (code review): `InsertLedger` without its whole-run check → `World:TestTheWorldWritesRefuseWhatTheyShouldNot` ("a run that is not whole is refused")
+- Measured (code review): a keep choice, then `POST /game` once the task read `Completed/C` (scratch probe, not committed), 6 runs. Every run answered `200`: five in 5.04-5.39 s and one in 10.28 s. `Unclean()` read `""` 15 s later each time.
+- Full unit gate on the fresh `ocr-2-6b-f1`, built from the reviewed tree, one batch per call: B1 77, B2 30, B3a 50 + 61, B3b 13, B4 50, B5 31, B6 11, and B7 with `SceneResponse` 7. That is 38 classes, 330 declared and 330 passed, none failed. Both stacks were removed, and nothing named `ocr-2-6b-*` is left.
 
 ## Auto Run Result
 

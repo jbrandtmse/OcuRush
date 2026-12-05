@@ -609,6 +609,7 @@ So that a content change that has never been played cannot be saved.
 - DW-33: the amd64 workflow (`.github/workflows/amd64-install.yml`) runs the scripted play-through after its health check, and the workflow test's expected step list is updated (AD-12) (ledger; routed by unattended veto ruling 2026-12-03)
 - DW-52: measure reset's time on a warm instance after the play-through against AD-17's 1 s (ledger; routed by harvest 2026-12-04)
 - DW-53: measure a full play-through's row count per registry table and keep reset under ListRecords' 1000-row page (page through if needed) (ledger; routed by harvest 2026-12-04)
+- DW-85: with every scene of the busiest day chosen, an advance at once and every next scene chosen too, each decision still shows `applied` within the 0.5 s target, or the `OcuRush Scene` pool is sized so it does (ledger; routed by 2.6b review 2026-12-04)
 
 ## Epic 3: The three problems bite
 

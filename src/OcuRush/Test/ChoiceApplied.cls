@@ -11,9 +11,10 @@
 Class OcuRush.Test.ChoiceApplied Extends OcuRush.Test.ApiCase
 {
 
-/// The option ids of the fixture's scene <b>expiry-whole-lot</b>, in content order (letters A to C).
+/// The first option of the fixture's scene <b>expiry-whole-lot</b> (letter A): <b>sell-lot</b> of the whole lot.
 Parameter MARKDOWN = "whole-lot-markdown";
 
+/// The second option of the fixture's scene <b>expiry-whole-lot</b> (letter B): <b>write-off-lot</b> of half the lot.
 Parameter DONATE = "whole-lot-donate";
 
 /// The uid of the lot of the scene <var>sceneId</var>, from the payload of its event row in the product.
@@ -147,7 +148,8 @@ Method TestTheNextDayReflectsTheChoice()
 /// of an earlier run is refused <b>stale-run</b>, one while the game is <b>resetting</b> is refused <b>resetting</b>, and each leaves the lot, the
 /// ledger, the decision and the scene as they were, and so does work for a scene that is not <b>ready</b> or for a game on another day
 /// (<b>not-ready</b>); a letter that is not the decision's is an error that names both letters and writes
-/// nothing; and the same call with the current run then applies (the lot at 0, two ledger lines, the scene and the decision applied).
+/// nothing; and the same call with the current run then applies (the lot at 0, two ledger lines, the scene and the decision applied). After
+/// each call this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>).
 Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -158,6 +160,7 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun - 1, "A", .tStale), "work of an earlier run is returned OK")
     Do $$$AssertEquals(tStale.%ToJSON(), "{""applied"":0,""refusal"":""stale-run""}", "it is refused stale-run")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'resetting'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is marked resetting")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tResetting), "work during a reset is returned OK")
@@ -165,11 +168,13 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'open'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is open again")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
     Set tSC = ##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "C", .tWrong)
     Do $$$AssertStatusNotOK(tSC, "a letter that is not the decision's is an error")
     Set tText = $System.Status.GetErrorText(tSC)
     Do $$$AssertTrue((tText [ "letter A") && (tText [ "letter C"), "it names both letters: " _ tText)
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed' WHERE SceneId = ?", tUid)
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the scene is marked failed")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tFailed), "work for a scene that is not ready is returned OK")
@@ -177,6 +182,7 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'ready' WHERE SceneId = ?", tUid)
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the scene is ready again")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Day FROM OcuRush_Store.Game")
     Do tRS.%Next()
     Set tDay = tRS.%GetData(1)
@@ -187,18 +193,20 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Day = ?", tDay)
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is back on its day")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tApplied), "the same call with the current run is returned OK")
     Do $$$AssertEquals(tApplied.%ToJSON(), "{""applied"":1,""refusal"":""""}", "it applies")
     Do $$$AssertEquals(..Frozen(tUid, tLot), "0|2|applied|applied", "the lot is at 0, two ledger lines are written and the decision and the scene are applied")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tAgain), "the work again is returned OK")
     Do $$$AssertEquals(tAgain.%ToJSON(), "{""applied"":0,""refusal"":""no-decision""}", "it is refused no-decision: the decision is no longer pending")
     Do $$$AssertEquals(..Frozen(tUid, tLot), "0|2|applied|applied", "and nothing changed")
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock after applying or refusing")
 }
 
 /// A pending decision of the first option that nothing completes, for the ready scene, applied through
 /// <class>OcuRush.Test.ChoiceStepDouble</class> whose second ledger line fails: <method>OcuRush.Engine.Choice.Apply</method> returns the
 /// error, and the lot, the ledger, the decision and the scene are as they were (the lot and the first ledger line are rolled back), no
-/// transaction is left open and the world lock can be taken again.
+/// transaction is left open and this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>).
 Method TestAnErrorPartWayThroughTheEffectsRollsEverythingBack()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -211,8 +219,7 @@ Method TestAnErrorPartWayThroughTheEffectsRollsEverythingBack()
     Do $$$AssertTrue($System.Status.GetErrorText(tSC) [ ##class(OcuRush.Test.LedgerGatewayDouble).#FAILURE, "the error is the double's: " _ $System.Status.GetErrorText(tSC))
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "the lot, the ledger, the decision and the scene are as they were")
     Do $$$AssertEquals($TLevel, tLevel, "no transaction is left open")
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.WorldLock).Take(), "the world lock was released")
-    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "the world lock was released: this process holds none")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tApplied), "the real class applies the same work")
     Do $$$AssertEquals(..Frozen(tUid, tLot), "0|2|applied|applied", "and the lot is at 0 with two ledger lines")
 }
