@@ -131,7 +131,11 @@ XData Privileges [ MimeType = application/json ]
         "TABLE SC_Data.ProductInventory.quantity SELECT",
         "TABLE SC_Data.ProductInventory.quantity UPDATE",
         "TABLE SC_Data.ProductInventory.uid SELECT",
-        "TABLE SC_Data.RushEvent INSERT"
+        "TABLE SC_Data.RushEvent INSERT",
+        "TABLE SC_Data.SupplyShipment.actualTimeOfArrival UPDATE",
+        "TABLE SC_Data.SupplyShipment.status SELECT",
+        "TABLE SC_Data.SupplyShipment.status UPDATE",
+        "TABLE SC_Data.SupplyShipment.uid SELECT"
       ],
       "revoked": "TABLE SC_Data.RushEvent INSERT"
     }

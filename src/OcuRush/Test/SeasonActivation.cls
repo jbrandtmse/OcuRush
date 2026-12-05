@@ -155,6 +155,31 @@ ClassMethod Reference(path As %String, dayZero As %String) As %String [ Language
     return json.dumps(out)
 }
 
+/// Each supplier's delivered and on-time shipments, computed in Python from the kit's files <var>shipmentsPath</var>
+/// (<b>supplyShipments.csv</b>) and <var>suppliersPath</var> (<b>suppliers.csv</b>): a row with a <b>DeliveryDate</b> is delivered, and is
+/// on time when it has a <b>RequestedDeliveryDate</b> and arrived no more than 8 hours after it. Returns JSON text, an object keyed by
+/// the supplier's <b>Name</b>, each value <b>{"onTime", "delivered"}</b>.
+ClassMethod OnTimeReference(shipmentsPath As %String, suppliersPath As %String) As %String [ Language = python ]
+{
+    import csv, datetime, json
+    def stamp(text):
+        return datetime.datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
+    with open(suppliersPath, newline="", encoding="utf-8") as f:
+        names = {row["ID"]: row["Name"] for row in csv.DictReader(f)}
+    out = {}
+    with open(shipmentsPath, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if not row["DeliveryDate"]:
+                continue
+            entry = out.setdefault(names[row["SupplierId"]], {"onTime": 0, "delivered": 0})
+            entry["delivered"] += 1
+            if row["RequestedDeliveryDate"]:
+                late = (stamp(row["DeliveryDate"]) - stamp(row["RequestedDeliveryDate"])).total_seconds() / 3600
+                if late <= 8:
+                    entry["onTime"] += 1
+    return json.dumps(out)
+}
+
 /// The record names the fixture and its prefix, the copy equals a fresh load of the content, the season's rows
 /// are the one demand plan row, and the kit counts as loaded.
 Method TestTheFixtureIsActive()
@@ -260,6 +285,35 @@ Method TestDayZeroEqualsTheKit()
         Set tWant = tWant + 1
     }
     Do $$$AssertEquals(tWant, 16, "all 16 items have a next-expiring lot")
+}
+
+/// AC 2 (DW-2): each supplier's on-time and delivered counts read through the KPI at day 0 equal the reference computed from the kit's
+/// files, its value is that share in whole percent, and the six pairs are the published ones. The test first resets the game and
+/// stops unless the start is clean, so that the KPI is read at day 0 whatever ran before it.
+Method TestDayZeroOnTimeSharesEqualTheKit()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset to day 0")
+    Set tUnclean = ##class(OcuRush.Test.GameCase).Unclean()
+    If '$$$AssertEquals(tUnclean, "", "the start is clean: " _ tUnclean) Return
+    Set tDir = ##class(OcuRush.Install.Kit).KitDir()
+    Set tReference = {}.%FromJSON(..OnTimeReference(tDir _ "supplyShipments.csv", tDir _ "suppliers.csv"))
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tShares), "the shares are read through the KPI")
+    If '$IsObject($Get(tShares)) Return
+    Do $$$AssertEquals(tShares.%Size(), tReference.%Size(), "the KPI answers every supplier of the kit, and no other")
+    Set tPin = "", tIter = tReference.%GetIterator()
+    While tIter.%GetNext(.tName, .tWant) {
+        Set tHave = tShares.%Get(tName)
+        Do $$$AssertTrue($IsObject(tHave), "the KPI answers the supplier " _ tName)
+        If '$IsObject(tHave) Continue
+        Do $$$AssertEquals(tHave.onTime _ "/" _ tHave.delivered, tWant.onTime _ "/" _ tWant.delivered, "the counts of " _ tName _ " equal the reference")
+        Set tShare = 100 * tWant.onTime / tWant.delivered
+        Do $$$AssertTrue(($Number(tHave.value - tShare, 6) < 1) && ($Number(tShare - tHave.value, 6) < 1), "the value of " _ tName _ " is its share in whole percent: " _ tHave.value _ " for " _ $Number(tShare, 2))
+    }
+    Set tIter = tShares.%GetIterator()
+    While tIter.%GetNext(.tName, .tHave) {
+        Set tPin = tPin _ $Select(tPin = "": "", 1: "|") _ tName _ " " _ tHave.onTime _ "/" _ tHave.delivered
+    }
+    Do $$$AssertEquals(tPin, "Cocoa Ridge Chocolatiers 247/276|Golden Oven Bakery 186/292|Harvest Hollow Nut Co. 240/259|North Pole Confections 287/304|Prairie Crunch Snacks 159/267|Ribbon & Box Packaging 262/269", "the six suppliers hold the published counts")
 }
 
 /// AC 3, the rules at their edges: the kit's lots do not sit on day 0's own bounds, so two other days are read the

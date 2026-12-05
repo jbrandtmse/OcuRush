@@ -8,7 +8,8 @@
 /// the map (<method>OcuRush.Product.Issues.CompleteWorkflow</method>), and the action status report Story 2.6b put in the map
 /// (<method>OcuRush.Product.Analysis.ReportAction</method>), and the game issue rule Story 2.7 put in the map
 /// (<method>OcuRush.Product.Issues.IsGameIssue</method>), and the two test-support reads Story 3.0 put in the map
-/// (<method>OcuRush.Product.Security.UnprivilegedCredentialRead</method> and <method>OcuRush.Product.Production.EventLogText</method>): every member the split moved lives in the
+/// (<method>OcuRush.Product.Security.UnprivilegedCredentialRead</method> and <method>OcuRush.Product.Production.EventLogText</method>), and the two members Story 3.1 put in the map
+/// (the shipment write <method>OcuRush.Product.World.LandShipment</method> and the KPI read by dimension <method>OcuRush.Product.Issues.KpiValues</method>): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -30,13 +31,13 @@ ClassMethod Map() As %List
     Return $ListBuild(
         "Dataset|M|KitTableCounts,LoadKit",
         "Dataset|P|LOADER",
-        "World|M|InsertEvent,InsertLedger,InsertLot,SetLotQuantity",
+        "World|M|InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity",
         "World|P|LOTPREFIX,LOTUOM",
         "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
         "Analysis|M|ClearSceneWork,ReportAction,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
-        "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,IsGameIssue,KpiDefinition,KpiValue,OptionCount,RaiseKpiIssues,StartAnalysis",
+        "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,IsGameIssue,KpiDefinition,KpiValue,KpiValues,OptionCount,RaiseKpiIssues,StartAnalysis",
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
@@ -84,7 +85,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 73, "this test's map lists the 73 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule and of Story 3.0's test support (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 75, "this test's map lists the 75 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support and of Story 3.1 (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

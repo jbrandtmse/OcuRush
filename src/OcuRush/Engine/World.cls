@@ -1,23 +1,26 @@
 /// The day's world step (DW-1, DW-9), in two calls. <method>Plan</method> runs before the world lock is taken: it reads
 /// the shipments still on the road, the demand plan, the bill of materials and the stock through the documented data
-/// API, takes its dates from the active season's accepted copy, and works out the day's new lots and the lots it takes
-/// from. <method>Apply</method> runs under the world lock, inside the caller's transaction, and writes the plan through
-/// the two world writes of <class>OcuRush.Product.World</class>. Neither takes or releases the lock, and the step writes
-/// only <b>SC_Data.ProductInventory</b>, which the reset registry lists. It reads no clock and draws no random number.
+/// API, takes its dates from the active season's accepted copy, and works out the day's new lots, the lots it takes
+/// from and the trucks that land. <method>Apply</method> runs under the world lock, inside the caller's transaction, and writes the
+/// plan through the three world writes of <class>OcuRush.Product.World</class>. Neither takes or releases the lock, and the step writes
+/// only <b>SC_Data.ProductInventory</b> and, for each landed truck, the <b>status</b> and <b>actualTimeOfArrival</b> of
+/// <b>SC_Data.SupplyShipment</b>, which the reset registry lists. It reads no clock and draws no random number.
 /// <p>Game day <i>d</i> covers every calendar date after day <i>d-1</i>'s date, up to and including day <i>d</i>'s date; for
 /// day 1 the earlier date is the season's <b>dayZero</b>. In that window, in order:</p>
 /// <ol>
 /// <li>Arrivals: a shipment whose <b>status</b> is <b>Shipped</b> (any case) lands on the day whose window holds the date of
 /// its <b>estimatedTimeOfArrival</b>; on day 1 also every shipment whose date is earlier. The lines landed at a location
 /// for one part become one new lot, <b>OCR-&lt;run&gt;-D&lt;day&gt;-lot-&lt;n&gt;</b>, numbered from 1 in part and location order,
-/// stored on the game date and expiring after the part's shelf life (<method>ShelfLife</method>).</li>
+/// stored on the game date and expiring after the part's shelf life (<method>ShelfLife</method>). Each landed shipment is also
+/// written <b>Delivered</b> with its arrival time (<method>Arrivals</method>).</li>
 /// <li>Packing: the need of a part at a location (<method>Need</method>) is taken from its good lots,
 /// <class>OcuRush.Engine.Lots</class>.<method>Good</method>, the new lots included, earliest expiry first
 /// (<method>Draw</method>). What good stock cannot cover is the shortfall, reported in the plan and written nowhere.</li>
 /// </ol>
 /// The plan is a dynamic object that is also the step's summary: <b>run</b>, <b>day</b>, <b>date</b>, <b>covers</b> (the
 /// covered ISO dates), <b>landed</b> (one <b>{uid, productId, siteLocationId, quantity, expirationDate}</b> per new lot, the
-/// expiration an ISO date) and <b>packing</b> (one <b>{productId, siteLocationId, need, packed, shortfall, takes}</b> per part
+/// expiration an ISO date), <b>arrivals</b> (one <b>{uid, supplierId, arrivedAt}</b> per landed shipment, in uid order, the arrival time
+/// ISO 8601 UTC) and <b>packing</b> (one <b>{productId, siteLocationId, need, packed, shortfall, takes}</b> per part
 /// and location with a need above 0, each take <b>{uid, before, after}</b>).
 Class OcuRush.Engine.World Extends %RegisteredObject
 {
@@ -92,7 +95,9 @@ ClassMethod After(stock As %DynamicArray, plan As %DynamicObject) As %DynamicArr
 /// status that names a part that lands with no shelf life.
 ClassMethod Build(run As %Integer, day As %Integer, date As %String, after As %String, dayZero As %String, shipments As %DynamicArray, demand As %DynamicArray, bom As %DynamicArray, stock As %DynamicArray) As %DynamicObject
 {
-    Set tLanded = ..Landings(shipments, $Select(day = 1: "", 1: after), date)
+    Set tBound = $Select(day = 1: "", 1: after)
+    Set tLanded = ..Landings(shipments, tBound, date)
+    Set tArrivals = ..Arrivals(shipments, tBound, after, date)
     Set tLife = ..ShelfLife(stock, dayZero)
     Set tToday = $ZDateH(date, 3)
     Set tPlanLanded = [], tN = 0
@@ -119,11 +124,11 @@ ClassMethod Build(run As %Integer, day As %Integer, date As %String, after As %S
         Set tShort = ..Draw(stock, tPart, tLocation, tWanted, date, .tTakes)
         Do tPacking.%Push({"productId": (tPart), "siteLocationId": (tLocation), "need": (tWanted), "packed": (tWanted - tShort), "shortfall": (tShort), "takes": (tTakes)})
     }
-    Return {"run": (run), "day": (day), "date": (date), "covers": (..Covers(after, date)), "landed": (tPlanLanded), "packing": (tPacking)}
+    Return {"run": (run), "day": (day), "date": (date), "covers": (..Covers(after, date)), "landed": (tPlanLanded), "arrivals": (tArrivals), "packing": (tPacking)}
 }
 
-/// Writes <var>plan</var> (<method>Plan</method>'s) through the two world writes: each <b>landed</b> lot is inserted, then
-/// each take's quantity is set from <b>before</b> to <b>after</b>, in plan order, inside this method's own transaction,
+/// Writes <var>plan</var> (<method>Plan</method>'s) through the three world writes: each <b>landed</b> lot is inserted, then
+/// each <b>arrivals</b> shipment is marked delivered (<method>OcuRush.Product.World.LandShipment</method>), then each take's quantity is set from <b>before</b> to <b>after</b>, in plan order, inside this method's own transaction,
 /// nested in the caller's. Returns an error, and writes nothing, unless this process holds the world lock and
 /// <b>plan.run</b> is the current run. On a failed write it rolls back its own transaction level (<b>TROLLBACK 1</b>),
 /// which undoes every write it made, and returns the write's error. A caller's open transaction is left open at its own
@@ -150,6 +155,10 @@ ClassMethod Apply(plan As %DynamicObject) As %Status
         Set tIter = plan.landed.%GetIterator()
         While tIter.%GetNext(, .tLot) {
             $$$ThrowOnError($ClassMethod(..#GATEWAY, "InsertLot", tLot.uid, tLot.productId, tLot.siteLocationId, tLot.quantity, tLot.expirationDate, plan.date))
+        }
+        Set tIter = plan.arrivals.%GetIterator()
+        While tIter.%GetNext(, .tArrival) {
+            $$$ThrowOnError($ClassMethod(..#GATEWAY, "LandShipment", tArrival.uid, tArrival.arrivedAt))
         }
         Set tIter = plan.packing.%GetIterator()
         While tIter.%GetNext(, .tPack) {
@@ -190,10 +199,7 @@ ClassMethod Landings(shipments As %DynamicArray, after As %String, through As %S
     Set tLanded = {}
     Set tIter = shipments.%GetIterator()
     While tIter.%GetNext(, .tShipment) {
-        If $ZConvert(tShipment.status, "L") '= "shipped" Continue
-        Set tDate = $Extract(tShipment.estimatedTimeOfArrival, 1, 10)
-        If (tDate = "") || (tDate ] through) Continue
-        If (after '= "") && '(tDate ] after) Continue
+        If '..InWindow(tShipment, after, through) Continue
         If '$IsObject(tShipment.lineItems) Continue
         Set tLocation = tShipment.destinationLocationId
         Set tLines = tShipment.lineItems.%GetIterator()
@@ -208,6 +214,48 @@ ClassMethod Landings(shipments As %DynamicArray, after As %String, through As %S
         }
     }
     Return tLanded
+}
+
+/// 1 when <var>shipment</var> (a data API record) lands in a window: its <b>status</b> is <b>Shipped</b> in any case and the date
+/// of its <b>estimatedTimeOfArrival</b> (the first ten characters) is on or before the ISO date <var>through</var> and after
+/// <var>after</var> (no lower bound when <var>after</var> is ""). Reads nothing.
+ClassMethod InWindow(shipment As %DynamicObject, after As %String, through As %String) As %Boolean [ Private ]
+{
+    If $ZConvert(shipment.status, "L") '= "shipped" Return 0
+    Set tDate = $Extract(shipment.estimatedTimeOfArrival, 1, 10)
+    If (tDate = "") || (tDate ] through) Return 0
+    If (after '= "") && '(tDate ] after) Return 0
+    Return 1
+}
+
+/// The trucks that land in a window, as a dynamic array of <b>{uid, supplierId, arrivedAt}</b> in uid order: every shipment of
+/// <var>shipments</var> that <method>InWindow</method> says lands, with the lower bound <var>bound</var> ("" on day 1, as for
+/// <method>Landings</method>) and the upper bound <var>through</var>. <b>arrivedAt</b> is the shipment's <b>estimatedTimeOfArrival</b> when its
+/// date is after the ISO date <var>after</var>, the date before the window; a truck already overdue at <var>after</var>
+/// arrives on the first date of the window, at the time of day of its estimate. Reads no clock.
+ClassMethod Arrivals(shipments As %DynamicArray, bound As %String, after As %String, through As %String) As %DynamicArray
+{
+    Kill tSorted
+    Set tFirst = $ZDate($ZDateH(after, 3) + 1, 3), tN = 0
+    Set tIter = shipments.%GetIterator()
+    While tIter.%GetNext(, .tShipment) {
+        If '..InWindow(tShipment, bound, through) Continue
+        Set tEta = tShipment.estimatedTimeOfArrival
+        Set tAt = $Select($Extract(tEta, 1, 10) ] after: tEta, 1: tFirst _ $Extract(tEta, 11, *))
+        Set tSorted("u" _ tShipment.uid, $Increment(tN)) = {"uid": (tShipment.uid), "supplierId": (tShipment.supplierId), "arrivedAt": (tAt)}
+    }
+    Set tArrivals = [], tKey = ""
+    For {
+        Set tKey = $Order(tSorted(tKey))
+        Quit:tKey=""
+        Set tSeq = ""
+        For {
+            Set tSeq = $Order(tSorted(tKey, tSeq), 1, tArrival)
+            Quit:tSeq=""
+            Do tArrivals.%Push(tArrival)
+        }
+    }
+    Return tArrivals
 }
 
 /// The shelf life of each part in days, as a dynamic object keyed by part: the whole days from the ISO date

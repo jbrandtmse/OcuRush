@@ -4,6 +4,11 @@
 /// (<b>POST /api/SC/scbi/v1/kpi/definitions</b>). A definition's <b>deepseeKpiSpec.cube</b> is the cube whose listing table
 /// the service user must read (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>).
 /// <method>OcuRush.Install.Installer.EnsureKpis</method> applies the definitions of the kinds a season's scenes use.
+/// <b>business</b> is an array of <b>{"task", "definition"}</b>: the KPIs that raise no issue (<b>issueKpi</b> false), made for every season,
+/// <b>task</b> being the name <method>ForTask</method> finds them by. The one entry, <b>supplier-on-time</b>, is task 1's KPI: the share of each
+/// supplier's delivered supply shipments that arrived no more than 8 hours after the requested time, over the product's
+/// <b>SupplyShipmentCube</b>, expanded by the <b>supplier</b> dimension. Its base counts delivered shipments only, since the product computes the arrival
+/// category of a shipment still in transit from the real clock. Its condition holds no <b>%NOT</b>, which the product answers with 500.
 /// <b>analysisService</b> names the production item that analyzes the KPI's issues (<b>OcuRush Scene</b>); the product starts no analysis for a KPI that names none.
 /// A boolean is a JSON boolean: the product refuses the number 1 for <b>issueKpi</b>. A description holds no
 /// characters the product refuses (a plain sentence is safe).
@@ -37,6 +42,31 @@ XData Items [ MimeType = application/json ]
         }
       }
     }
+  ],
+  "business": [
+    {
+      "task": "supplier-on-time",
+      "definition": {
+        "name": "OcuRushSupplierOnTime",
+        "label": "OcuRush supplier on-time delivery",
+        "description": "Share of each supplier's delivered supply shipments that arrived no more than 8 hours after the requested time.",
+        "type": "DeepSee",
+        "baseObject": "SupplyShipment",
+        "status": "Active",
+        "issueKpi": false,
+        "deepseeKpiSpec": {
+          "namespace": "SC",
+          "cube": "SupplyShipmentCube",
+          "kpiMeasure": "%COUNT",
+          "valueType": "percentage",
+          "kpiConditions": ["{[actualVsRequestedDelivery].[H1].[status].&[Early],[actualVsRequestedDelivery].[H1].[status].&[OnTime]}"],
+          "baseConditions": ["[actualTimeOfArrival].[H1].[value].&[Delivered]"],
+          "kpiDimensions": [
+            {"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"}
+          ]
+        }
+      }
+    }
   ]
 }
 }
@@ -47,6 +77,16 @@ ClassMethod ForKind(kind As %String) As %DynamicObject
     Set tIter = ..List().kpis.%GetIterator()
     While tIter.%GetNext(, .tEntry) {
         If tEntry.kind = kind Return tEntry.definition
+    }
+    Return ""
+}
+
+/// The definition of the business KPI <var>task</var> as a dynamic object, or "" when the list has none.
+ClassMethod ForTask(task As %String) As %DynamicObject
+{
+    Set tIter = ..List().business.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If tEntry.task = task Return tEntry.definition
     }
     Return ""
 }

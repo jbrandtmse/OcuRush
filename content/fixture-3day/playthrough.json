@@ -49,19 +49,19 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":1.225,
+      "max":1.524,
       "samples":9
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.554,
+      "max":0.495,
       "samples":9
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.522,
+      "max":0.956,
       "samples":3
     },
     "elsewhere":{
@@ -73,7 +73,8 @@
     "SC_Data.ProductInventory":154,
     "SC_Data.RushEvent":3,
     "SC_Data.RushLedger":3,
-    "SC_Data.HumidityReading":0
+    "SC_Data.HumidityReading":0,
+    "SC_Data.SupplyShipment":7
   },
   "fingerprint":"starting"
 }

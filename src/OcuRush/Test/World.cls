@@ -4,7 +4,7 @@
 /// 21 days of the game date changes; the same days give the same writes in two games; a reset after three days restores the
 /// starting fingerprint within a second; the plan is made before the world lock and applied under it; a lot that changed since
 /// the plan, a plan of another run and a write that fails part-way each fail the step and leave the lots as they were; the in-transit
-/// shipments are read in one page; and from the class dictionary, the gateway's world writes are the two lot writes of the step and the event write of the advance, and nothing the step runs under
+/// shipments are read in one page; and from the class dictionary, the gateway's world writes are the two lot writes of the step, the landing of a truck and the event write of the advance, and nothing the step runs under
 /// the lock calls the product. Each test starts from a reset game, takes the world lock only inside one helper call that
 /// releases it on every path, and leaves a game at day 0. It writes lots and resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.World Extends OcuRush.Test.GameCase
@@ -25,7 +25,7 @@ Method OnAfterOneTest(testname As %String) As %Status
 
 /// Applies <var>plan</var> through the class <var>class</var> while this process holds the world lock, and releases the lock
 /// on every path. Returns the status of <b>Apply</b>.
-Method ApplyUnderLock(plan As %DynamicObject, class As %String = {..#STEP}) As %Status
+ClassMethod ApplyUnderLock(plan As %DynamicObject, class As %String = {..#STEP}) As %Status
 {
     Lock +^OcuRush.Lock("world"):10
     If '$Test Return $$$ERROR($$$GeneralError, "The test could not take the world lock.")
@@ -56,7 +56,7 @@ Method PlanUnderLock(day As %Integer, Output plan As %DynamicObject) As %Status
 }
 
 /// Plans <var>day</var> with no lock held, then applies the plan under the lock. Returns the first error status, else OK.
-Method Step(day As %Integer, Output plan As %DynamicObject) As %Status
+ClassMethod Step(day As %Integer, Output plan As %DynamicObject) As %Status
 {
     Set tSC = $ClassMethod(..#STEP, "Plan", day, .plan)
     If $$$ISERR(tSC) Return tSC
@@ -126,6 +126,13 @@ Method ThreeDays() As %DynamicArray
     Return tPlans
 }
 
+/// The shipments in transit as the data API lists them (the <b>Shipped</b> filter), a dynamic array.
+ClassMethod InTransit() As %DynamicArray
+{
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tRows, 1000, , {"status": "Shipped"}))
+    Return tRows
+}
+
 /// The lots of the product as text, one line per lot sorted by uid, with <b>OCR-&lt;run&gt;-</b> taken out of every uid.
 ClassMethod LotText(run As %Integer) As %String
 {
@@ -189,6 +196,8 @@ Method TestDayOneLandsEveryTruckDueByMonday()
     Do ..MarkCallLog()
     Do $$$AssertStatusOK(..ApplyUnderLock(tPlan), "day 1 is applied")
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "applying sent nothing to the product")
+    Do $$$AssertEquals(tPlan.arrivals.%Size(), 89, "the plan lands 89 trucks")
+    Do $$$AssertEquals(..InTransit().%Size(), 21, "21 trucks are still in transit after the apply")
     Set tRows = ..Stock()
     Set tNew = ..WithPrefix(tRows, "OCR-" _ tRun _ "-D1-lot-")
     Kill tPacked
@@ -348,6 +357,60 @@ Method TestAResetAfterThreeDaysGivesTheStartingFingerprint()
     Do $$$AssertEquals(tFingerprint.%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
 }
 
+/// After day 1 is applied, a landed truck reads <b>Delivered</b> through the data API with its arrival time as the plan gave it, the
+/// truck that was overdue at day 0 at the first covered date and the others at their estimates, and a truck of a later date is
+/// still <b>Shipped</b>.
+Method TestALandedTruckIsWrittenDeliveredOnItsArrival()
+{
+    Set tBefore = ..InTransit()
+    Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
+    Do $$$AssertStatusOK(..ApplyUnderLock(tPlan), "day 1 is applied")
+    Set tEtas = {}
+    Set tIter = tBefore.%GetIterator()
+    While tIter.%GetNext(, .tShipment) {
+        Do tEtas.%Set(tShipment.uid, tShipment.estimatedTimeOfArrival)
+    }
+    Set tOverdue = 0, tWrong = 0, tNotDelivered = 0
+    Set tIter = tPlan.arrivals.%GetIterator()
+    While tIter.%GetNext(, .tArrival) {
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tArrival.uid, .tRecord), "the truck " _ tArrival.uid _ " is read")
+        If $ZConvert(tRecord.status, "L") '= "delivered" Set tNotDelivered = tNotDelivered + 1
+        If tRecord.actualTimeOfArrival '= tArrival.arrivedAt Set tWrong = tWrong + 1
+        If tArrival.arrivedAt '= tEtas.%Get(tArrival.uid) Set tOverdue = tOverdue + 1
+    }
+    Do $$$AssertEquals(tNotDelivered _ "|" _ tWrong, "0|0", "every landed truck reads Delivered at its arrival time")
+    Do $$$AssertEquals(tOverdue, 56, "56 trucks were overdue at day 0 and arrive on the first covered date")
+    Set tIter = ..InTransit().%GetIterator()
+    Set tLate = 0
+    While tIter.%GetNext(, .tShipment) {
+        If $Extract(tShipment.estimatedTimeOfArrival, 1, 10) ] "2026-12-14" Set tLate = tLate + 1
+    }
+    Do $$$AssertEquals(tLate, 21, "the 21 trucks still in transit are all dated after Monday")
+}
+
+/// A truck that is not in transit is not written: <b>LandShipment</b> refuses a kit row that is already <b>Delivered</b>, a uid the product
+/// does not hold and an arrival that is not an ISO time, each with an error and no change, and the truck of a bad arrival stays
+/// <b>Shipped</b>.
+Method TestLandingATruckNotInTransitWritesNothing()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tDelivered, 2000, , {"status": "Delivered"}), "the delivered kit trucks are read")
+    Set tKit = tDelivered.%Get(0)
+    Set tStatus = tKit.status, tAt = tKit.actualTimeOfArrival
+    Set tSC = ##class(OcuRush.Product.World).LandShipment(tKit.uid, "2026-12-14T09:00:00Z")
+    Do $$$AssertStatusNotOK(tSC, "a delivered truck is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ tKit.uid, "the error names the truck")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tKit.uid, .tAfter), "the truck is read again")
+    Do $$$AssertEquals(tAfter.status _ "|" _ tAfter.actualTimeOfArrival, tStatus _ "|" _ tAt, "the delivered truck is unchanged")
+    Set tSC = ##class(OcuRush.Product.World).LandShipment("NOT-A-SHIPMENT", "2026-12-14T09:00:00Z")
+    Do $$$AssertStatusNotOK(tSC, "a truck the product does not hold is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "NOT-A-SHIPMENT", "the error names the missing truck")
+    Set tTruck = ..InTransit().%Get(0)
+    For tBad = "2026-12-14 09:00:00", "2026-12-14T09:00:00", "2026-13-14T09:00:00Z", "2026-12-14T25:00:00Z", "" {
+        Do $$$AssertStatusNotOK(##class(OcuRush.Product.World).LandShipment(tTruck.uid, tBad), "the arrival '" _ tBad _ "' is refused")
+    }
+    Do $$$AssertEquals(..InTransit().%Size(), 110, "every truck is still in transit")
+}
+
 /// A plan made while this process holds the world lock is refused and sends nothing (no call log row); a plan applied with no
 /// lock, and under the lock a plan that is not an object, are refused and write nothing; a day outside the season, 0 or 4, or
 /// one that is not a plain whole number, "01", is refused and sends nothing.
@@ -442,6 +505,7 @@ Method TestAFailedWriteLeavesNothing()
     Do $$$AssertEquals($TLevel, tLevel, "the transaction level is unchanged")
     Set tRows = ..Stock()
     Do $$$AssertEquals(tRows.%Size() _ "|" _ ..Sum(tRows, "quantity"), "120|122783", "the lots are as before")
+    Do $$$AssertEquals(..InTransit().%Size(), 110, "every truck is still in transit")
 }
 
 /// Applying the plan of day 1 a second time fails on the lots it already inserted (the uid index) and leaves the lots as the first
@@ -567,16 +631,16 @@ Method TestTheShipmentsInTransitAreReadInOnePage()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
 }
 
-/// From the class dictionary: the gateway's world class has exactly the four world writes, each naming the exception letter (e) with its
+/// From the class dictionary: the gateway's world class has exactly the five world writes, each naming the exception letter (e) with its
 /// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
 /// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
 Method TestNoProductReadRunsUnderTheLock()
 {
     Set tClass = "OcuRush.Product.World"
-    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertEvent,InsertLedger,InsertLot,SetLotQuantity", "the world class has exactly the four world writes")
-    Set tDeclared = $ListBuild("InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity", "the world class has exactly the five world writes")
+    Set tDeclared = $ListBuild("InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity")
     Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
-    For i = 1:2:7 {
+    For i = 1:2:$ListLength(tDeclared) - 1 {
         Set tName = $List(tDeclared, i)
         Set tText = ##class(OcuRush.Test.Boundary).Text(##class(%Dictionary.MethodDefinition).%OpenId(tClass _ "||" _ tName).Description)
         Do $$$AssertEquals(##class(OcuRush.Test.Boundary).Letters(tText), "e", tName _ " names the exception letter (e) and no other")

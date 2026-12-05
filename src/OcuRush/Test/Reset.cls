@@ -4,7 +4,7 @@
 /// a reset stops on a row it does not know; a reset whose issue clearing fails stays <b>resetting</b>; a missing, stale or foreign-dataset snapshot is refused before anything
 /// changes; an activation keeps the snapshot it finds, and retakes it only after a reset when the registry changed; a
 /// take refuses a game row; a record call refuses a uid or API name that is not a plain record path; the fingerprint
-/// sums the columns the registry names; with no game row the clock reads nothing and a reset makes the row; with no
+/// sums the columns the registry names and holds each supplier's on-time share, and a reset after the days' trucks landed puts them back in transit, skips the shipments of a snapshot that holds none, and stays <b>resetting</b> when it cannot patch a landed truck back; with no game row the clock reads nothing and a reset makes the row; with no
 /// active season a reset is refused; no product call runs under the world lock and only the engine's turn takes the turn lock; a
 /// start that is not clean is named in one sentence. Each test starts from a reset whose
 /// fingerprint is the starting one, makes and removes its own game rows and lots, restores the snapshot and the season
@@ -541,6 +541,93 @@ Method TestAnUncleanStartIsNamed()
     Do $$$AssertStatusNotOK(tStart, "a start whose reset cannot take the world lock fails the test")
     Do $$$AssertTrue((tText [ "the reset before it failed") && (tText [ ("the world lock ^OcuRush.Lock(""world"") is held by job " _ tOwner)), "with the reset's failure and the sentence that names the world lock's owner: " _ tText)
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
+}
+
+/// The fingerprint holds the on-time counts of each supplier as the KPI answers them, and the trucks in transit, the 110 of the
+/// kit, as its shipment rows.
+Method TestTheFingerprintHoldsTheOnTimeOfEachSupplier()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tShares), "the shares are read")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tFingerprint), "the fingerprint is read")
+    Do $$$AssertEquals(tFingerprint.supplierOnTime.%ToJSON(), tShares.%ToJSON(), "the fingerprint holds the shares")
+    Do $$$AssertEquals(tFingerprint.supplierOnTime.%Size(), 6, "one entry per supplier")
+    Do $$$AssertEquals(tFingerprint.tables."SC_Data.SupplyShipment".rows, 110, "the shipment rows are the trucks in transit")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Starting().supplierOnTime.%ToJSON(), tShares.%ToJSON(), "the starting fingerprint holds them too")
+}
+
+/// After the world step of days 1 to 3 landed 103 trucks and the cubes were synchronized, the fingerprint differs from the starting one in
+/// the shipments and in the suppliers' shares, and a reset puts every truck back in transit within a second and the fingerprint, the
+/// KPI included, back to the start.
+Method TestAResetPutsTheLandedTrucksBack()
+{
+    Set tStarting = ##class(OcuRush.Engine.Snapshot).Starting()
+    Set tLanded = 0
+    For tDay = 1:1:3 {
+        Do $$$AssertStatusOK(##class(OcuRush.Test.World).Step(tDay, .tPlan), "day " _ tDay _ " is planned and applied")
+        If $IsObject($Get(tPlan)) Set tLanded = tLanded + tPlan.arrivals.%Size()
+    }
+    Do $$$AssertEquals(tLanded, 103, "the three days landed 103 trucks")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow), "the fingerprint is read")
+    Set tDiff = ##class(OcuRush.Engine.Snapshot).Differences(tNow, tStarting)
+    Do $$$AssertTrue(tDiff [ "SC_Data.SupplyShipment", "the shipments differ")
+    Do $$$AssertTrue(tDiff [ "supplierOnTime", "the shares differ")
+    Set tSeconds = ..Timed(.tSC)
+    Do $$$AssertStatusOK(tSC, "the reset succeeds")
+    Do $$$AssertTrue(tSeconds <= 1, "the reset after the landed trucks takes at most 1 s: " _ tSeconds)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
+    Do $$$AssertEquals(tShipped.%Size(), 110, "every truck is in transit again")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tAfter), "the fingerprint is read after the reset")
+    Do $$$AssertEquals(tAfter.%ToJSON(), tStarting.%ToJSON(), "the fingerprint is the starting one")
+}
+
+/// A snapshot that holds no rows for the shipments table (one taken for an older registry) does not stop a reset: the table's rows
+/// that are not game rows are skipped. The 110 trucks in transit are still in transit after the reset.
+Method TestAnOlderSnapshotWithoutTheShipmentRowsIsSkipped()
+{
+    Set tTable = "SC_Data.SupplyShipment"
+    Kill tSaved
+    Merge tSaved = ^OcuRush.Snapshot("rows", tTable)
+    Do $$$AssertTrue($Data(tSaved) > 1, "the snapshot holds the shipment rows")
+    Kill ^OcuRush.Snapshot("rows", tTable)
+    Set tSC = ##class(OcuRush.Engine.Reset).Reset()
+    Kill ^OcuRush.Snapshot("rows", tTable)
+    Merge ^OcuRush.Snapshot("rows", tTable) = tSaved
+    Do $$$AssertStatusOK(tSC, "the reset succeeds with no shipment rows in the snapshot")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
+    Do $$$AssertEquals($Select($IsObject($Get(tShipped)): tShipped.%Size(), 1: -1), 110, "every truck is still in transit")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean with the snapshot put back")
+}
+
+/// A truck the world step landed is out of the shipments table's scope, so the reset patches it back with its snapshot row; when
+/// the product refuses that patch the reset stops with an error that names the shipment or the table and the game stays
+/// <b>resetting</b>. Once the snapshot row is right again the next reset succeeds and the 110 trucks are in transit.
+Method TestAScopedRestoreThatCannotPatchARowStaysResetting()
+{
+    Set tTable = "SC_Data.SupplyShipment"
+    Do $$$AssertStatusOK(##class(OcuRush.Test.World).Step(1, .tPlan), "day 1 is planned and applied")
+    If '$IsObject($Get(tPlan)) || (tPlan.arrivals.%Size() < 1) {
+        Do $$$AssertFailure("day 1 landed no truck")
+        Return
+    }
+    Set tUid = tPlan.arrivals.%Get(0).uid
+    Set tRow = $Get(^OcuRush.Snapshot("rows", tTable, tUid))
+    Do $$$AssertTrue(tRow '= "", "the snapshot holds the landed truck's row")
+    If tRow = "" Return
+    Set tBad = {}.%FromJSON(tRow)
+    Set tBad.noSuchColumn = 1
+    Set ^OcuRush.Snapshot("rows", tTable, tUid) = tBad.%ToJSON()
+    Set tSC = ##class(OcuRush.Engine.Reset).Reset()
+    Set ^OcuRush.Snapshot("rows", tTable, tUid) = tRow
+    Do $$$AssertStatusNotOK(tSC, "the reset cannot patch the truck back")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tTable) || (tText [ tUid), "the error names the table or the shipment")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game stays resetting")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the next reset succeeds")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
+    Do $$$AssertEquals($Select($IsObject($Get(tShipped)): tShipped.%Size(), 1: -1), 110, "every truck is in transit again")
 }
 
 /// The starting fingerprint is the kit: 120 lots with 122783 units, no game row anywhere, an empty ledger cube, no

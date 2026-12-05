@@ -2,7 +2,7 @@
 /// (<class>OcuRush.Engine.Lots</class>), the shortfall of a take (<method>OcuRush.Engine.World.Draw</method>), the need of a part over a
 /// window of dates (<method>OcuRush.Engine.World.Need</method>), the trucks that land in a window
 /// (<method>OcuRush.Engine.World.Landings</method>), the shelf life of a part (<method>OcuRush.Engine.World.ShelfLife</method>) and the
-/// lots a day's plan lands (<method>OcuRush.Engine.World.Build</method>). It reads only the values it builds, so it runs anywhere the classes are
+/// lots and the trucks a day's plan lands (<method>OcuRush.Engine.World.Build</method>). It reads only the values it builds, so it runs anywhere the classes are
 /// compiled.
 Class OcuRush.Test.WorldRule Extends %UnitTest.TestCase
 {
@@ -182,4 +182,26 @@ Method TestThePlanLandsOneLotPerPartAndLocation()
     Do $$$AssertTrue($Get(tText) [ "PARTN", "the error names the part: " _ $Get(tText))
 }
 
+
+/// A plan's arrivals are the trucks that land in the window, in uid order, each with its supplier. A truck whose estimate falls in the
+/// window arrives at that time; on day 1 a truck whose estimate was on or before day 0 arrives on the first covered date at the estimate's
+/// time of day; a truck of another status, one past the window and, after day 1, one before the window do not arrive.
+Method TestATruckArrivesOnItsEtaOrOnTheFirstDayItCanLand()
+{
+    Set tShipments = [
+        {"uid": "SH-3", "supplierId": "SUP-B", "status": "Shipped", "estimatedTimeOfArrival": "2026-12-14T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 1}]},
+        {"uid": "SH-1", "supplierId": "SUP-A", "status": "Shipped", "estimatedTimeOfArrival": "2026-12-11T17:45:30Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 1}]},
+        {"uid": "SH-2", "supplierId": "SUP-A", "status": "shipped", "estimatedTimeOfArrival": "2026-12-13T21:30:00Z", "destinationLocationId": "LOC-A"},
+        {"uid": "SH-4", "supplierId": "SUP-A", "status": "Shipped", "estimatedTimeOfArrival": "2026-12-15T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 1}]},
+        {"uid": "SH-5", "supplierId": "SUP-A", "status": "Delivered", "estimatedTimeOfArrival": "2026-12-13T09:00:00Z", "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 1}]}
+    ]
+    Set tKit = [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))]
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 1, "2026-12-14", "2026-12-11", "2026-12-11", tShipments, [], [], tKit)
+    Do $$$AssertEquals(tPlan.arrivals.%ToJSON(), "[{""uid"":""SH-1"",""supplierId"":""SUP-A"",""arrivedAt"":""2026-12-12T17:45:30Z""},{""uid"":""SH-2"",""supplierId"":""SUP-A"",""arrivedAt"":""2026-12-13T21:30:00Z""},{""uid"":""SH-3"",""supplierId"":""SUP-B"",""arrivedAt"":""2026-12-14T09:00:00Z""}]", "day 1: the overdue truck arrives on the first covered date at its time of day, the others at their estimates, in uid order")
+    Set tKit = [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))]
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", tShipments, [], [], tKit)
+    Do $$$AssertEquals(tPlan.arrivals.%ToJSON(), "[{""uid"":""SH-4"",""supplierId"":""SUP-A"",""arrivedAt"":""2026-12-15T09:00:00Z""}]", "day 2: only the truck of the window arrives, at its estimate")
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 3, "2026-12-16", "2026-12-15", "2026-12-11", tShipments, [], [], [])
+    Do $$$AssertEquals(tPlan.arrivals.%Size(), 0, "day 3: no truck arrives")
+}
 }

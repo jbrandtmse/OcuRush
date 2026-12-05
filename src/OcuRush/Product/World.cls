@@ -1,5 +1,5 @@
 /// The gateway's world writes (AD-1 exception (e)): the two writes the day's world step makes to
-/// <b>SC_Data.ProductInventory</b>, the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
+/// <b>SC_Data.ProductInventory</b>, the write that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
 /// a carried-out choice to <b>SC_Data.RushLedger</b>, each one typed method that declares its table and columns. They are the only
 /// SQL the advance and the choice run; their reads go through the documented data API
 /// (<method>OcuRush.Product.Dataset.ListRecords</method>). Each checks <b>SQLCODE</b> and the affected row count and returns an
@@ -168,6 +168,47 @@ ClassMethod SetLotQuantity(uid As %String, before As %Integer, after As %Integer
     }
     If tRS.%ROWCOUNT '= 1 {
         Return $$$ERROR($$$GeneralError, "The lot " _ uid _ " was not written: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    }
+    Return $$$OK
+}
+
+/// Exception (e), the day's world writes: marks the supply shipment <var>uid</var> delivered. <var>arrivedAt</var> is its arrival
+/// time, ISO 8601 UTC <b>YYYY-MM-DDTHH:MM:SSZ</b>, a date and time that exist. In the same method it reads the status of the row it
+/// writes: a shipment that is missing, or whose <b>status</b> is not <b>Shipped</b> (any case), fails the write with an error that names
+/// the shipment, and nothing is written. Otherwise it sets <b>status</b> to <b>Delivered</b> and <b>actualTimeOfArrival</b> to
+/// <var>arrivedAt</var> only while the row still holds the status it read, and an update that does not change exactly one row fails the write.
+/// Writes SC_Data.SupplyShipment: status, actualTimeOfArrival
+ClassMethod LandShipment(uid As %String, arrivedAt As %String) As %Status
+{
+    If uid = "" {
+        Return $$$ERROR($$$GeneralError, "A shipment is landed by its uid; it was given none, so nothing was written.")
+    }
+    If arrivedAt '? 4N1"-"2N1"-"2N1"T"2N1":"2N1":"2N1"Z" {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " lands at an ISO time (YYYY-MM-DDTHH:MM:SSZ); it was given '" _ arrivedAt _ "', so nothing was written.")
+    }
+    Try {
+        Set tDate = $ZDateH($Extract(arrivedAt, 1, 10), 3)
+        Set tTime = $ZTimeH($Extract(arrivedAt, 12, 19), 1)
+    } Catch ex {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " lands at a date and time that exist; '" _ arrivedAt _ "' is not one, so nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT status FROM SC_Data.SupplyShipment WHERE uid = ?", uid)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " could not be read: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If 'tRS.%Next() {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is not in the product, though the plan lands it; nothing was written.")
+    }
+    Set tFound = tRS.%GetData(1)
+    If $ZConvert(tFound, "L") '= "shipped" {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is " _ tFound _ ", not in transit, though the plan lands it; nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET status = 'Delivered', actualTimeOfArrival = ? WHERE uid = ? AND status = ?", $Extract(arrivedAt, 1, 10) _ " " _ $Extract(arrivedAt, 12, 19), uid, tFound)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If tRS.%ROWCOUNT '= 1 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
     }
     Return $$$OK
 }

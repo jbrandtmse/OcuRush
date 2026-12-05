@@ -1,0 +1,53 @@
+/// The suppliers' on-time share (task 1, AD-14): what the business KPI <b>OcuRushSupplierOnTime</b>
+/// (<class>OcuRush.Install.KpiDefinitions</class>, task <b>supplier-on-time</b>) answers for each supplier, read through the
+/// documented REST call that <method>OcuRush.Product.Issues.KpiValues</method> makes. The KPI counts the delivered supply
+/// shipments of a supplier (its delivered count) and those among them that arrived no more than 8 hours after the requested
+/// time (its on-time count); the share is their ratio in whole percent. The reset fingerprint
+/// (<method>OcuRush.Engine.Snapshot.Fingerprint</method>) and the scenes that quote a supplier read it here.
+Class OcuRush.Engine.Suppliers Extends %RegisteredObject
+{
+
+/// The task name of the KPI in <class>OcuRush.Install.KpiDefinitions</class>.
+Parameter TASK = "supplier-on-time";
+
+/// Reads the KPI by supplier: <var>shares</var> returns a dynamic object keyed by supplier name, in the product's order, each
+/// value <b>{value, onTime, delivered}</b> (the share in whole percent, the on-time count, the delivered count). The KPI's name
+/// and dimension come from <class>OcuRush.Install.KpiDefinitions</class>; <var>context</var> goes to the REST call unchanged. Returns an
+/// error, and "" in <var>shares</var>, when the product answers with an error, when its answer holds no entry, when an entry is the
+/// unexpanded <b>kpi</b> or lacks <b>details</b>, <b>rawValue</b> or <b>baseValue</b>. The product answers an error for a supplier with
+/// no delivered shipment, so the definition's base counts delivered shipments only. Reads the product, writes nothing.
+ClassMethod OnTime(Output shares As %DynamicObject, context As %DynamicObject = "") As %Status
+{
+    Set shares = ""
+    Try {
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
+        If '$IsObject(tDefinition) {
+            Return $$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ ", so nothing was read.")
+        }
+        Set tDimension = tDefinition.deepseeKpiSpec.kpiDimensions.%Get(0).name
+        $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiValues(tDefinition.name, tDimension, .tValues, context))
+        If '$IsObject(tValues) || 'tValues.%Size() {
+            Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " expanded by " _ tDimension _ " holds no entries.")
+        }
+        Set tShares = {}
+        Set tIter = tValues.%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            Set tLabel = $Select($IsObject(tEntry): tEntry.%Get("label"), 1: "")
+            If (tLabel = "") || (tLabel = "kpi") {
+                Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " is not expanded by " _ tDimension _ ": an entry is labeled '" _ tLabel _ "'.")
+            }
+            Set tDetails = tEntry.%Get("details")
+            If '$IsObject(tDetails) || 'tDetails.%IsDefined("rawValue") || 'tDetails.%IsDefined("baseValue") || 'tEntry.%IsDefined("value") {
+                Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " has no counts for the entry '" _ tLabel _ "'.")
+            }
+            Do tShares.%Set(tLabel, {"value": (tEntry.value), "onTime": (tDetails.rawValue), "delivered": (tDetails.baseValue)})
+        }
+        Set shares = tShares
+    } Catch ex {
+        Set shares = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+}

@@ -2,9 +2,10 @@
 title: 'Story 3.1: The supplier on-time KPI (task 1)'
 type: 'feature'
 created: '2026-12-05'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'd2273ff88027d9dee4a692a72fc63feb086a6e9d'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
@@ -149,6 +150,41 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-05 - Review pass
+- verdicts: 30 findings - high 0, medium 5, low 23, false 2, maybe-false 0; 5 patched (4 findings in 3 tests, plus 2 new tests), 25 rejected with reasons
+- findings:
+  - `[low]` `reject` Blind: the reset's 1 s assertion has a thin margin - the same shape as the existing "reset within a second" test, and the binding NFR1 condition names a measured 1 s; the content gate's maximum is recorded under Verification.
+  - `[low]` `reject` Blind/Edge: the fingerprint fails when the KPI read fails - by design: the starting fingerprint must hold the KPI (U-18), and the reset fails closed.
+  - `[low]` `reject` Blind/Edge: a date-only or malformed ETA makes `LandShipment` refuse and the day fail - the kit's ETAs are full ISO times and a refused write fails closed (AD-1 (e)); no reachable input.
+  - `[low]` `reject` Blind/Edge: a shipment with no `lineItems` is written Delivered but makes no lot - pinned deliberately by the SH-2 case of `WorldRule`; the truck did arrive.
+  - `[false]` `reject` Blind: the scope filter is case-exact while `InWindow` accepts any case - the kit holds 110 `Shipped` and the 110/21/13/7 counts are measured through the same filter.
+  - `[low]` `reject` Blind: restore branches, `Differs` null cases and `Kept` for other tables have no tests of their own - covered end to end by `Reset:TestAResetPutsTheLandedTrucksBack`; the two missing matrix paths are patched (rows below).
+  - `[low]` `reject` Blind: the value check is within 1 of the share - the spec's own decision (rounding is an inference, not a measured rule).
+  - `[low]` `reject` Blind: no negative route tests for other query keys - `QueryFits` is unchanged and already tested; `KpiValues` limits the dimension.
+  - `[low]` `reject` Blind: `Differences` names `supplierOnTime` without the supplier - the spec says it names the key.
+  - `[low]` `reject` Blind: the Python reference assumes clean data - kit files are fixed.
+  - `[low]` `reject` Edge: duplicate supplier labels or non-numeric counts in `OnTime` - the product's answer is keyed by supplier name and guards add complexity for no reachable input.
+  - `[low]` `reject` Edge: a snapshot truck deleted by the product gives a PATCH 404 instead of the named error - the reset still stops with an error naming the call.
+  - `[low]` `reject` Edge: a game or stray shipment outside the scope survives a reset - the engine writes no shipment rows other than the in-transit ones; scoping is the spec's decision 4.
+  - `[medium]` `patch` Edge: `TestTheKpiIsDefined...` iterates a read that may be "" and aborts with an INVALID OREF - guarded.
+  - `[false]` `reject` Edge: the spec says `Engine.Advance.Advance` but the test calls `AdvanceDouble.Advance` - the double extends `Advance` and settles the scene at once; every in-process advance test uses it.
+  - `[medium]` `patch` Gap: `TestTheSharesMove...` passes with 2 assertions when the day is refused - the refusal is asserted "" and a missing `world` fails.
+  - `[low]` `reject` Gap: the `Suppliers.OnTime` error guards have no test - a test needs a seam for a one-class read; the guards are defensive and AC 1 to 5 pin the happy path.
+  - `[medium]` `patch` Gap: the older-snapshot matrix row has no test - new `Reset:TestAnOlderSnapshotWithoutTheShipmentRowsIsSkipped`.
+  - `[medium]` `patch` Gap: a scoped PATCH error stopping the reset is unpinned - new `Reset:TestAScopedRestoreThatCannotPatchARowStaysResetting`.
+  - `[low]` `reject` Gap: no test for a `Shipped` row with a stray arrival time - not reachable by the engine's own writes.
+  - `[medium]` `patch` Gap: `TestDayZeroOnTimeSharesEqualTheKit` depends on earlier tests leaving day 0 - the test establishes its own day 0.
+  - `[low]` `reject` Gap: the 1 s assertion margin - as above.
+  - `[low]` `reject` Gap: `playthrough.json` not yet rewritten - the content gate writes it in the once phase.
+  - `[low]` `reject` Gap: no positive control that the second `EnsureKpis` made calls - `TestTheKpiIsDefined...` also reads the definition back equal.
+  - `[low]` `reject` Gap: `kpiDimensions[0]` assumed to be the supplier - the one definition has one dimension.
+  - `[low]` `reject` Intent: readings enumerated; the diff implements the engine and gateway method reading with one real-HTTP test; no divergence to act on beyond the rows above.
+  - `[low]` `reject` Intent: no test drives `ActivateSeason` from a state without the KPI - `Installer` and `SeasonActivation` runs on fresh stacks do (first activation).
+  - `[low]` `reject` Intent: the scoped restore patches every missing snapshot row unconditionally - the spec's design (a row the game moved out of scope).
+  - `[low]` `reject` Intent: fixture-specific literals in tests - the tests are fixture-bound by the spec.
+  - `[low]` `reject` Intent: `LandShipment` guarded update untested for a mid-flight status change - one process under the world lock.
+
+
 ## Design Notes
 
 **Measured in the plan stage** (throwaway `ocr-3-1-plan`, IRIS 2026.1 Build 234U, 2026-12-05, removed; probe class never committed; only counts, codes and KPI values printed):
@@ -279,7 +315,45 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
 - `git diff` touches no spine, `epics.md` or `ci/` script. The KPI text is US English and claims only what the KPI computes.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-1-*`.
 
+### Results (implement and review passes, 2026-12-05)
+
+- **Reset time (binding condition, NFR1):** the content gate's play-through `reset` maximum is 0.956 s (3 samples, committed in `content/fixture-3day/playthrough.json`, target 1, limit 2); the unit test after landing 103 trucks measured 0.905 to 0.924 s on four runs. Both are at most 1 s, so no parallel `PATCH` was added. The margin is about 45 ms on the gate figure.
+- **Unit gate** on a fresh `ocr-3-1-f1`, every batch green, 436 declared and run (424 + 10 + 2 review tests): the second batch of `Scene WebApps World WorldLock WorldPlan WorldRule` first failed `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` (the test's `Privileges` list lacked the four new column privileges of the shipment table); the list was updated and `WebApps` passed. `Boundary` and `Clock` passed.
+- **Content gate** on a fresh `ocr-3-1-cg`: `PASS fixture-3day`, `PASS content`. `playthrough.json` changed for a real reason (`rows.SupplyShipment` is 7, the in-transit trucks at the game's end) and also carries new timing maxima; both are kept. **Shell suites:** `PASS shell`, with no `ocr-*` project up.
+- **Hermeticity:** `SupplierOnTime`, the new `Reset` methods and the new `World` methods ran one method per call in reverse order on `ocr-3-1-f1`: all passed, `Unclean()` "".
+- **Shared surfaces updated:** the `ResetRegistry` count, `ProductMemberMap`, `Gateway` route sample, `World` own names and counts, and the `WebApps` privilege list.
+- Mutations (each applied to a copy loaded on `ocr-3-1-f1`, the repo file loaded again after, the working tree untouched by construction):
+  - mutation: `EnsureKpis` skips `business` -> `SupplierOnTime:TestTheKpiIsDefinedAndAnswersEverySupplier` red (the test drifts the stored definition first, so the installer step is what puts it back).
+  - mutation: the KPI condition holds `OnTime` only -> `SeasonActivation:TestDayZeroOnTimeSharesEqualTheKit` red.
+  - mutation: `Apply` skips the `LandShipment` loop -> `SupplierOnTime:TestTheSharesMoveAsTrucksLandOverTheFixture` red.
+  - mutation: `arrivedAt` is the game date for every truck -> `WorldRule:TestATruckArrivesOnItsEtaOrOnTheFirstDayItCanLand` red.
+  - mutation: the `UPDATE (status, actualTimeOfArrival)` privilege revoked -> `SupplierOnTime:TestAnAdvanceByThePlayerLandsTheTrucks` red.
+  - mutation: `RestoreTable` errors on a scoped snapshot uid again -> `Reset:TestAResetPutsTheLandedTrucksBack` red.
+  - mutation: `Kept` without the null (snapshot retaken) -> `Reset:TestAResetPutsTheLandedTrucksBack` red.
+  - mutation: `Fingerprint` without `supplierOnTime` -> `Reset:TestTheFingerprintHoldsTheOnTimeOfEachSupplier` red.
+  - mutation: `LandShipment` without its status check -> `World:TestLandingATruckNotInTransitWritesNothing` red.
+  - mutation: a `$Horolog` read in `World.Build` -> `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
+  - mutation: `RestoreTable` without its `If 'tHeld Continue` -> `Reset:TestAnOlderSnapshotWithoutTheShipmentRowsIsSkipped` red (applied by the review patch pass).
+- At the end no `ocr-3-1-*` container, volume, network or image remains.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary:** Task 1's supplier on-time KPI. `ActivateSeason` makes `OcuRushSupplierOnTime` (a percentage over `SupplyShipmentCube`, by supplier, delivered shipments only, on time = at most 8 hours after the requested time). The world step marks each landed truck `Delivered` with its arrival time through the (e) method `Product.World.LandShipment`. The reset registry scopes the shipment table to the 110 trucks in transit at day 0, and the scoped restore patches landed trucks back through the data API. The fingerprint gains `supplierOnTime`. Day-0 shares equal the kit exactly (247/276, 186/292, 240/259, 287/304, 159/267, 262/269).
+
+**Files changed:**
+- `src/OcuRush/Product/Gateway.cls`, `Product/Issues.cls`: `kpi/values` query route and `KpiValues`.
+- `src/OcuRush/Install/KpiDefinitions.cls`, `Install/Installer.cls`: the `business` list, `ForTask`, `EnsureKpis`.
+- `src/OcuRush/Engine/Suppliers.cls` (new): `OnTime`.
+- `src/OcuRush/Product/World.cls`, `Engine/World.cls`, `Product/Security.cls`: `LandShipment`, `arrivals`, `Apply`, engine-role column grants.
+- `src/OcuRush/Engine/ResetRegistry.cls`, `Snapshot.cls`, `Reset.cls`: scope, null column, fingerprint key, scoped restore.
+- Tests: new `SupplierOnTime`; changed `SeasonActivation`, `Reset`, `World`, `WorldRule`, `KpiRead`, `ResetRegistry`, `ProductMemberMap`, `Gateway`, `WebApps`.
+- `docs/handoff/platform-facts.md`, `content/fixture-3day/playthrough.json`.
+
+**Review:** 30 findings (high 0, medium 5, low 23, false 2). Patched: the shares test now fails on a refused day, `TestTheKpiIsDefined...` guards a failed read and pins that the installer step restores a drifted definition, the day-0 test starts from a reset, and two new `Reset` tests cover the older-snapshot and the scoped-PATCH-error matrix rows. Nothing deferred. Every rejected finding and its reason is in the Review Triage Log.
+
+**Follow-up review recommended:** true (five medium entries patched on this first pass, all in tests). The unverified risk is the reset's 1 s margin: the gate figure is 0.956 s against the 1 s target, and `Reset:TestAResetPutsTheLandedTrucksBack` asserts at most 1 s, so a slower host could turn it red; the `%SYSTEM.WorkMgr` parallel `PATCH` fallback of the lead's ruling is the remedy and was not needed here.
+
+**Residual risks:** the reset margin above; the declared test count is 436, not the 434 the Tasks list states (the two review tests); `Suppliers.OnTime`'s error guards have no seam test.

@@ -11,10 +11,12 @@
 /// queues of the production items that hold a message, the waiting processes and the workflow tasks. A process that starts while
 /// the game is <b>resetting</b> writes nothing.</li>
 /// <li>Outside the lock, through the documented data API with the run in the call context: each registry table's
-/// rows are listed, each row whose uid starts <b>OCR-</b> is deleted, and in a table the snapshot holds rows for each
-/// row whose listed columns differ from the snapshot's is patched back. A snapshot row the table no longer holds,
-/// and a row that is neither a game row nor in the snapshot, stop the reset with an error naming the table and the
-/// uid.</li>
+/// rows are listed (only the rows in the scope for a table whose registry entry has a <b>scope</b>), each row whose uid starts <b>OCR-</b> is deleted,
+/// and in a table the snapshot holds rows for each
+/// row whose listed columns differ from the snapshot's is patched back. A snapshot row the table no longer holds
+/// stops the reset with an error naming the table and the uid, except in a scoped table, where a snapshot row that is no longer in
+/// the scope is patched back to its snapshot columns; a row that is neither a game row nor in the snapshot also
+/// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
 /// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
@@ -147,7 +149,7 @@ ClassMethod RestoreTables(context As %DynamicObject) As %Status [ Private ]
 {
     Set tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
     While tIter.%GetNext(, .tEntry) {
-        Set tSC = ##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tRows, 1000, context)
+        Set tSC = ##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tRows, 1000, context, tEntry.%Get("scope"))
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..RestoreTable(tEntry, tRows, context)
         If $$$ISERR(tSC) Return tSC
@@ -155,10 +157,13 @@ ClassMethod RestoreTables(context As %DynamicObject) As %Status [ Private ]
     Return $$$OK
 }
 
-/// Puts the table of the registry entry <var>entry</var> back: <var>rows</var> is what the table holds now.
+/// Puts the table of the registry entry <var>entry</var> back: <var>rows</var> is what the table holds now (for an entry with a
+/// <b>scope</b>, the rows in the scope). In a scoped table a snapshot row that <var>rows</var> lacks is a row the game moved out of the
+/// scope, and it is patched back with its snapshot row.
 ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context As %DynamicObject) As %Status [ Private ]
 {
     Set tHeld = ''##class(OcuRush.Engine.Snapshot).Uids(entry.table).%Size()
+    Set tScoped = $IsObject(entry.%Get("scope"))
     Kill tSeen
     Set tIter = rows.%GetIterator()
     While tIter.%GetNext(, .tRow) {
@@ -168,7 +173,11 @@ ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context
         Set tIter = ##class(OcuRush.Engine.Snapshot).Uids(entry.table).%GetIterator()
         While tIter.%GetNext(, .tUid) {
             If '$Data(tSeen(tUid)) {
-                Return $$$ERROR($$$GeneralError, "The reset could not restore " _ entry.table _ ": the row " _ tUid _ " of the starting snapshot is not in the table.")
+                If 'tScoped {
+                    Return $$$ERROR($$$GeneralError, "The reset could not restore " _ entry.table _ ": the row " _ tUid _ " of the starting snapshot is not in the table.")
+                }
+                Set tSC = ##class(OcuRush.Product.Dataset).PatchRecord(entry.api, tUid, ##class(OcuRush.Engine.Snapshot).Row(entry.table, tUid), context)
+                If $$$ISERR(tSC) Return tSC
             }
         }
     }
@@ -193,11 +202,16 @@ ClassMethod RestoreTable(entry As %DynamicObject, rows As %DynamicArray, context
     Return $$$OK
 }
 
-/// 1 when a column that the snapshot row <var>snap</var> holds has another type or value in <var>row</var>.
+/// 1 when a column that the snapshot row <var>snap</var> holds has another type or value in <var>row</var>. A column that the
+/// snapshot holds as JSON null equals a column the record lacks.
 ClassMethod Differs(snap As %DynamicObject, row As %DynamicObject) As %Boolean [ Private ]
 {
     Set tIter = snap.%GetIterator()
     While tIter.%GetNext(.tKey, .tValue, .tType) {
+        If tType = "null" {
+            If (row.%GetTypeOf(tKey) '= "null") && (row.%GetTypeOf(tKey) '= "unassigned") Return 1
+            Continue
+        }
         If row.%GetTypeOf(tKey) '= tType Return 1
         If tType = "number" {
             If +tValue '= +row.%Get(tKey) Return 1
