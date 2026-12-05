@@ -88,7 +88,7 @@ Method TestTheKpiRoleHoldsOnlyTheListingRead()
     Do $$$AssertEquals(tState.grantedRoles, "", "it holds no granted role")
     Do $$$AssertEquals(tState.listingSelect, 1, "it can SELECT from the event cube's listing table")
     Do $$$AssertEquals(tState.listingWrite, 0, "it cannot INSERT into it")
-    Do $$$AssertEquals(tState.productSelect, 0, "it cannot SELECT from SC_Data.ProductInventory")
+    Do $$$AssertEquals(tState.productSelect, 0, "it cannot read SC_Data.ProductInventory by SQL")
     Do $$$AssertEquals(tState.privileges, "TABLE OcuRush_BI_Late_EventCube.Listing SELECT", "its one SQL privilege is SELECT on that listing table: " _ tState.privileges)
 }
 
@@ -160,15 +160,16 @@ Method TestNoShippedAccountChanges()
     Do $$$AssertTrue($Length(tBefore("_SYSTEM"), ";") > 10, "the fingerprint of a shipped account holds its properties")
 }
 
-/// The text of every node of every global of OcuRush (name, subscripts and value), checked in blocks by the
-/// <b>SecretIn</b> of <var>searcher</var> (the gateway; tests pass a double): 1, 0 or -1 as it answers.
-Method GlobalsHoldPassword(searcher As %String = "OcuRush.Product.Gateway") As %Integer
+/// The text of every node of every global whose name starts with <var>prefix</var> (<b>^OcuRush.</b> by default, the engine log's globals
+/// among them; <b>^ERRORS</b> is the system's error log), name, subscripts and value, checked in blocks by the <b>SecretIn</b> of
+/// <var>searcher</var> (the gateway; tests pass a double): 1, 0 or -1 as it answers.
+ClassMethod GlobalsHoldPassword(searcher As %String = "OcuRush.Product.Gateway", prefix As %String = "^OcuRush.") As %Integer
 {
     Set tFound = 0, tBuffer = ""
-    Set tName = "^OcuRush"
+    Set tName = $Extract(prefix, 1, *-1)
     For {
         Set tName = $Order(^$GLOBAL(tName))
-        If $Extract(tName, 1, 9) '= "^OcuRush." Quit
+        If $Extract(tName, 1, $Length(prefix)) '= prefix Quit
         Set tRef = tName
         If $Data(@tRef) # 2 {
             Set tValue = @tRef
@@ -302,6 +303,24 @@ Method TestUnauthenticatedRequestReadsTheCredentialForOneRead()
     Do $$$AssertNotTrue((","_tAnswer.rolesBefore_",") [ (","_##class(OcuRush.Product.Gateway).#CREDENTIALROLE_","), "and not the elevation role: " _ tAnswer.rolesBefore)
     Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the read are the roles before")
     Do $$$AssertEquals(tAnswer.canReadAfter, 0, "it cannot read the credential database after the read")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).RoleResources(##class(OcuRush.Product.Security).#PLAYERROLE), ##class(OcuRush.Product.Security).#PLAYERRESOURCES, "the player role still holds exactly its listed resources")
+}
+
+/// AD-13 (U-9): a request to a web application set up exactly like /ocurush/api, which reaches the credential without the privileged
+/// routine (<method>OcuRush.Product.Security.UnprivilegedCredentialRead</method>), reads no password, and its roles are the same after as before.
+Method TestAPlayerRequestCannotReadTheCredentialWithoutThePrivilegedRoutine()
+{
+    Set tSC = ##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged)
+    Do $$$AssertStatusOK(tSC, "the probe application is made like /ocurush/api")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).WebApplication(..#PROBEAPP).autheEnabled, 64, "it is unauthenticated")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).WebApplication(..#PROBEAPP).matchRoles, ":" _ ##class(OcuRush.Product.Security).#PLAYERROLE, "it matches exactly the player role")
+    Set tControl = ##class(OcuRush.Product.Security).UnprivilegedCredentialRead()
+    Do $$$AssertEquals(tControl.read, 1, "control: a process that may read the credential database reads the password this way, so a 0 below means something: " _ tControl.error)
+    Set tAnswer = ..ProbeAnswer("/credential/unprivileged")
+    Do $$$AssertEquals(tAnswer.read, 0, "the player request read no password: " _ tAnswer.error)
+    Do $$$AssertTrue((","_tAnswer.rolesBefore_",") [ ",OcuRushPlayer,", "it held the player role: " _ tAnswer.rolesBefore)
+    Do $$$AssertNotTrue((","_tAnswer.rolesBefore_",") [ (","_##class(OcuRush.Product.Gateway).#CREDENTIALROLE_","), "and not the elevation role: " _ tAnswer.rolesBefore)
+    Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the read are the roles before")
     Do $$$AssertEquals(##class(OcuRush.Product.Security).RoleResources(##class(OcuRush.Product.Security).#PLAYERROLE), ##class(OcuRush.Product.Security).#PLAYERRESOURCES, "the player role still holds exactly its listed resources")
 }
 

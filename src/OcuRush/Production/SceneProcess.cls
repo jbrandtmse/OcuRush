@@ -9,6 +9,9 @@
 Class OcuRush.Production.SceneProcess Extends Ens.BusinessProcess [ ClassType = persistent ]
 {
 
+/// The <b>Source</b> of the engine log's rows of <method>OnRequest</method>.
+Parameter LOGSOURCE = "OcuRush.Production.SceneProcess:OnRequest";
+
 /// The uid of the product's issue the process analyzes.
 Property IssueUid As %String(MAXLEN = 256);
 
@@ -24,22 +27,38 @@ Property Run As %Integer;
 /// scene of that id or the scene's run is not the current run; keeps the issue, scene and run in the process's properties; composes the
 /// scene; keeps the view in the store (ending as above when no row of the scene and run is left); writes the scene into the
 /// analysis <b>pRequest.issueAnalysisId</b> and its options; and sends the task of the scene to <b>OcuRush Workflow</b>, completion key
-/// <b>decision</b>. An error is returned as the status, so the product marks the analysis failed.
+/// <b>decision</b>. Each of the endings with OK above writes one refusal row of <class>OcuRush.Engine.Log</class>, with the code
+/// <b>resetting</b>, <b>issue-gone</b> (the list does not hold exactly one issue), <b>stale-run</b> (no scene row of the impacted object, or
+/// the scene of another run) or <b>scene-gone</b> (no row was left to keep the view). An error is returned as the status, so the product marks the analysis failed.
 Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pResponse As Ens.Response) As %Status
 {
     Set tSC = $$$OK
     Try {
-        If ##class(OcuRush.Engine.Reset).InProgress() Return $$$OK
         Set tRun = ##class(OcuRush.Engine.Reset).Run()
         Set tGame = ##class(OcuRush.Store.Game).Current()
-        Set tContext = {"run": (tRun), "day": ($Select($IsObject(tGame): tGame.Day, 1: 0))}
+        Set tDay = $Select($IsObject(tGame): tGame.Day, 1: "")
+        If ##class(OcuRush.Engine.Reset).InProgress() {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "resetting", "The scene request for the issue " _ pRequest.issueId _ " was ended: a reset is in progress.", tRun, tDay, pRequest.issueId)
+            Return $$$OK
+        }
+        Set tContext = {"run": (tRun), "day": ($Select(tDay = "": 0, 1: tDay))}
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, tContext, {"uid": (pRequest.issueId)}))
-        If tFound.%Size() '= 1 Return $$$OK
-        Set tScene = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tFound.%Get(0).impactedObjectId)
-        If '$IsObject(tScene) || (tScene.Run '= tRun) Return $$$OK
+        If tFound.%Size() '= 1 {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "issue-gone", "The scene request was ended: the product's list holds " _ tFound.%Size() _ " issues with the uid " _ pRequest.issueId _ ", not 1.", tRun, tDay, pRequest.issueId)
+            Return $$$OK
+        }
+        Set tSceneId = tFound.%Get(0).impactedObjectId
+        Set tScene = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tSceneId)
+        If '$IsObject(tScene) || (tScene.Run '= tRun) {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "stale-run", "The scene request was ended: the store holds no scene " _ tSceneId _ " of run " _ tRun _ " for the issue " _ pRequest.issueId _ ".", tRun, tDay, tSceneId)
+            Return $$$OK
+        }
         Set ..IssueUid = pRequest.issueId, ..SceneId = tScene.SceneId, ..Run = tScene.Run
         $$$ThrowOnError(##class(OcuRush.Engine.Composer).Compose(tScene, .tView))
-        If '##class(OcuRush.Store.Scene).KeepView(..SceneId, ..Run, tView) Return $$$OK
+        If '##class(OcuRush.Store.Scene).KeepView(..SceneId, ..Run, tView) {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, "scene-gone", "The scene request was ended: no row of the scene " _ ..SceneId _ " of run " _ ..Run _ " was left to keep its view.", ..Run, tDay, ..SceneId)
+            Return $$$OK
+        }
         $$$ThrowOnError(##class(OcuRush.Product.Analysis).WriteScene(pRequest.issueAnalysisId, pRequest.targetProcess, tView, .tTask))
         $$$ThrowOnError(..SendRequestAsync("OcuRush Workflow", tTask, 1, "decision"))
     } Catch ex {

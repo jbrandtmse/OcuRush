@@ -5,7 +5,10 @@
 /// GET /credential/datamodel answers the same probe called through <class>OcuRush.Product.DataModel</class>, a
 /// concern class that extends the gateway, GET /rest/datamodel the roles around a <b>Rest</b> call made through it, and GET /engine/game
 /// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance, GET /engine/state the
-/// roles around a read of the state through the same class and POST /engine/choice/:sceneId/:optionId the roles around a choice made through it.
+/// roles around a read of the state through the same class, POST /engine/choice/:sceneId/:optionId the roles around a choice made through it,
+/// GET /engine/advance the roles around an advance and GET /engine/failed the roles around a failure recorded through
+/// <method>OcuRush.Engine.Turn.Failed</method>, and GET /credential/unprivileged
+/// <method>OcuRush.Product.Security.UnprivilegedCredentialRead</method>, a read of the credential with no privileged routine.
 /// This class has no tests of its own.
 Class OcuRush.Test.PlayerProbe Extends %CSP.REST
 {
@@ -23,7 +26,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/credential" Method="GET" Call="Credential"/>
   <Route Url="/credential/datamodel" Method="GET" Call="CredentialViaDataModel"/>
   <Route Url="/rest/datamodel" Method="GET" Call="RestViaDataModel"/>
+  <Route Url="/credential/unprivileged" Method="GET" Call="CredentialUnprivileged"/>
   <Route Url="/engine/game" Method="GET" Call="EngineGame"/>
+  <Route Url="/engine/advance" Method="GET" Call="EngineAdvance"/>
+  <Route Url="/engine/failed" Method="GET" Call="EngineFailed"/>
   <Route Url="/engine/state" Method="GET" Call="EngineState"/>
   <Route Url="/engine/choice/:sceneId/:optionId" Method="POST" Call="EngineChoice"/>
 </Routes>
@@ -45,6 +51,19 @@ ClassMethod CredentialViaDataModel() As %Status
     Return $$$OK
 }
 
+/// GET /credential/unprivileged: a read of the credential with no role added, as JSON with <b>read</b>, <b>error</b>, <b>rolesBefore</b>
+/// and <b>rolesAfter</b> (the request's roles around the read). Never holds the password.
+ClassMethod CredentialUnprivileged() As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Set tBefore = $ROLES
+    Set tAnswer = ##class(OcuRush.Product.Security).UnprivilegedCredentialRead()
+    Do tAnswer.%Set("rolesBefore", tBefore)
+    Do tAnswer.%Set("rolesAfter", $ROLES)
+    Write tAnswer.%ToJSON()
+    Return $$$OK
+}
+
 /// GET /engine/game: starts a new game through <method>OcuRush.Engine.Turn.NewGame</method> as JSON with <b>ok</b>, <b>refusal</b>
 /// (the reply's), <b>rolesBefore</b> and <b>rolesAfter</b> (the request's roles around the call), <b>canWriteAfter</b> (1 when the request can
 /// write the product's database after the call) and <b>credentialAfter</b> (1 when it can read the credential database after the call).
@@ -52,6 +71,26 @@ ClassMethod EngineGame() As %Status
 {
     Set %response.Status = ..#HTTP200OK
     Write ..EngineCall("NewGame").%ToJSON()
+    Return $$$OK
+}
+
+/// GET /engine/advance: moves the game to the next day through <method>OcuRush.Engine.Turn.Advance</method> as the JSON of
+/// <method>EngineGame</method> and <b>day</b>, the game's day after the call ("" when there is no game row).
+ClassMethod EngineAdvance() As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Set tAnswer = ..EngineCall("Advance", .tReply)
+    Do tAnswer.%Set("day", $Select($IsObject(tReply.game): tReply.game.day, 1: ""))
+    Write tAnswer.%ToJSON()
+    Return $$$OK
+}
+
+/// GET /engine/failed: records a failure of the route <b>GET /engine/failed</b> through <method>OcuRush.Engine.Turn.Failed</method> as the
+/// JSON of <method>EngineGame</method>.
+ClassMethod EngineFailed() As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Write ..EngineCall("Failed", .tReply, "GET /engine/failed", $$$ERROR($$$GeneralError, "The probe failed on purpose.")).%ToJSON()
     Return $$$OK
 }
 

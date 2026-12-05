@@ -64,6 +64,30 @@ Method TestAChoiceRequestIsRefusedDuringAResetAndForAnotherRun()
     Do $$$AssertEquals($ClassMethod(tClass, "Refuses", tRun + 1), 1, "and one of a later run")
 }
 
+/// A decision of the run before the current one, claimed by the poll of <b>OcuRush Entry</b>, is sent to <b>OcuRush Choice</b>, which refuses it
+/// (AD-5): within 2 seconds of the claim the engine log holds one refusal row, <b>stale-run</b>, from <b>Complete</b>, with the old run and the
+/// scene it names. The decision row is deleted after.
+Method TestAChoiceRequestOfAnotherRunIsRefusedAndLogged()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run() - 1, tScene = "OCR-" _ tRun _ "-D1-test-1"
+    Do $$$AssertEquals(..InsertDecision(tScene, tRun, "OCR-test-issue-1", "A", .tId), 0, "a decision of the run before the current one is inserted, unsent")
+    For i = 1:1:100 {
+        If ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Sent = 1", tScene) Quit
+        Hang 0.1
+    }
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Sent = 1", tScene), 1, "the poll claimed it")
+    For i = 1:1:20 {
+        If ..LogRows("OcuRush.Production.ChoiceOperation:Complete").%Size() Quit
+        Hang 0.1
+    }
+    Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Complete")
+    Do $$$AssertEquals(tRows.%Size(), 1, "within 2 seconds of the claim the engine log holds one row from Complete: " _ tRows.%ToJSON())
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.subject, "refusal|stale-run|" _ tRun _ "|" _ tScene, "it is a refusal stale-run that names the old run and the scene")
+    Do ..DeleteDecisions(tScene)
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ?", tScene), 0, "the decision row is deleted")
+}
+
 /// <b>OcuRush Entry</b> takes only a choice request: not a text, and not an object of another class.
 Method TestTheEntryServiceTakesOnlyAChoiceRequest()
 {

@@ -1,6 +1,8 @@
 /// OcuRush's JSON routes, served at /ocurush/api: unauthenticated, no session, no cookie, and no body read except by the choice route.
 /// Every answer is JSON with camelCase keys; an error is
-/// {"error":{"code":"<kebab-code>","message":"<plain words>"}} with the matching status.
+/// {"error":{"code":"<kebab-code>","message":"<plain words>"}} with the matching status. A failure that answers 500 is recorded in
+/// <class>OcuRush.Engine.Log</class> (<method>OcuRush.Engine.Turn.Failed</method>) when the engine call itself did not record it; the
+/// answer never holds the logged text.
 /// <ul>
 /// <li>GET /health: the release version.</li>
 /// <li>POST /game: a new game (<method>OcuRush.Engine.Turn.NewGame</method>), 200 {"run", "game": {"season", "day", "date"}}.</li>
@@ -55,6 +57,7 @@ ClassMethod NewGame() As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game)})
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /game", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -67,6 +70,7 @@ ClassMethod AdvanceDay() As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game), "events": (tReply.events)})
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /day/advance", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -79,6 +83,7 @@ ClassMethod State() As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
         Return ..Answer(tSC, tReply, tReply.state)
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("GET /state", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -101,6 +106,7 @@ ClassMethod Choose(sceneId As %String) As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).Choose(sceneId, tOption, .tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "scene": (tReply.scene), "decision": (tReply.decision)}, ..#HTTP202ACCEPTED)
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /scenes/:sceneId/choice", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -144,6 +150,10 @@ ClassMethod Fail(status As %String, code As %String, message As %String) As %Sta
 ClassMethod ReportHttpStatusCode(pHttpStatus, pSC As %Status = {$$$OK}) As %Status
 {
     Set tCode = $Case(+pHttpStatus, 400: "bad-request", 401: "unauthorized", 403: "forbidden", 404: "not-found", 405: "method-not-allowed", 406: "not-acceptable", 415: "unsupported-media-type", : $Select(+pHttpStatus < 500: "bad-request", 1: "server-error"))
+    If +pHttpStatus >= 500 {
+        Set tRoute = $Select($IsObject($Get(%request)): %request.Method _ " " _ $Piece(%request.URL, "?", 1), 1: "")
+        Do ##class(OcuRush.Engine.Turn).Failed(tRoute, $Select($$$ISERR(pSC): pSC, 1: $$$ERROR($$$GeneralError, "The framework reported the HTTP status " _ +pHttpStatus _ ".")))
+    }
     Set tMessage = $Case(tCode, "bad-request": "The request could not be understood.", "unauthorized": "This route needs a sign-in.", "forbidden": "This is not allowed.", "not-found": "There is no such route.", "method-not-allowed": "This route does not take that method.", "not-acceptable": "This route cannot answer in that format.", "unsupported-media-type": "This route does not take that kind of content.", : ..#SERVERTEXT)
     Return ..Fail(pHttpStatus, tCode, tMessage)
 }

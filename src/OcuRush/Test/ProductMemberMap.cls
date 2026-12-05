@@ -7,7 +7,8 @@
 /// put in the map (the KPI definition read and the KPI value read of <class>OcuRush.Product.Issues</class>), and the workflow completion Story 2.6 put in
 /// the map (<method>OcuRush.Product.Issues.CompleteWorkflow</method>), and the action status report Story 2.6b put in the map
 /// (<method>OcuRush.Product.Analysis.ReportAction</method>), and the game issue rule Story 2.7 put in the map
-/// (<method>OcuRush.Product.Issues.IsGameIssue</method>): every member the split moved lives in the
+/// (<method>OcuRush.Product.Issues.IsGameIssue</method>), and the two test-support reads Story 3.0 put in the map
+/// (<method>OcuRush.Product.Security.UnprivilegedCredentialRead</method> and <method>OcuRush.Product.Production.EventLogText</method>): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -39,9 +40,9 @@ ClassMethod Map() As %List
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
-        "Production|M|DriftQueueAnalysisInterval,DriftSceneItem,EnsureProductionItems,FindItem,HostJobs,ProductionItems,ProductionStartedAt,RestartProduction,SetItemSetting,WorkflowRoleExists",
+        "Production|M|DriftQueueAnalysisInterval,DriftSceneItem,EnsureProductionItems,EventLogText,FindItem,HostJobs,ProductionItems,ProductionStartedAt,RestartProduction,SetItemSetting,WorkflowRoleExists",
         "Production|P|PRODUCTION",
-        "Security|M|AccountFingerprint,DeleteTestApplication,DriftPlayerRole,DriftProductBI,DriftWebApplication,EnableProductBI,EnsureApplicationInSys,EnsureKpiListingAccess,EnsurePlayerRole,EnsureRoleInSys,EnsureWebApplication,KpiRoleState,ModifyInSys,PlayerRoleDiffers,RoleDiffers,RoleResources,WebApplication",
+        "Security|M|AccountFingerprint,DeleteTestApplication,DriftPlayerRole,DriftProductBI,DriftWebApplication,EnableProductBI,EnsureApplicationInSys,EnsureKpiListingAccess,EnsurePlayerRole,EnsureRoleInSys,EnsureWebApplication,KpiRoleState,ModifyInSys,PlayerRoleDiffers,RoleDiffers,RoleResources,UnprivilegedCredentialRead,WebApplication",
         "Security|P|APPNAMESPACE,BIAPP,KPIROLE,PLAYERRESOURCES,PLAYERROLE",
         "ServiceUser|M|CredentialAccessState,DriftCredentialAccess,DriftServiceUser,EnsureCredentialAccess,EnsureServiceUser,EnsureUserInSys,ServiceUserState",
         "ServiceUser|P|SERVICEROLES,SERVICEUSER")
@@ -83,7 +84,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 71, "this test's map lists the 71 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice and of the game issue rule (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 73, "this test's map lists the 73 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule and of Story 3.0's test support (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

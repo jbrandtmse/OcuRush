@@ -408,7 +408,8 @@ Method TestALotChangedSincePlanningFailsTheStep()
     Do $$$AssertEquals(tRows.%ToJSON(), tBefore.%ToJSON(), "the lots are as before")
 }
 
-/// A plan made in one game and applied after a new game is refused with an error that names both runs, and writes nothing.
+/// A plan made in one game and applied after a new game is refused with an error that names both runs, and writes nothing; the engine log
+/// holds one refusal row, <b>stale-run</b>, from <b>Apply</b>, with the same words.
 Method TestAPlanOfAnotherRunIsRefused()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -420,6 +421,12 @@ Method TestAPlanOfAnotherRunIsRefused()
     Do $$$AssertTrue((tText [ ("run " _ tRun)) && (tText [ ("current run is " _ tNew)), "the error names both runs: " _ tText)
     Set tRows = ..Stock()
     Do $$$AssertEquals(tRows.%Size() _ "|" _ ..WithPrefix(tRows, "OCR-").%Size(), "120|0", "nothing was written")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Flush(), "the log's held entries are flushed")
+    Set tLog = ..LogRows("OcuRush.Engine.World:Apply")
+    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from the refusal: " _ tLog.%ToJSON())
+    Set tRow = tLog.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|stale-run|" _ tNew _ "|1", "it is a refusal stale-run of the current run and the plan's day")
+    Do $$$AssertTrue((tRow.text [ ("run " _ tRun)) && (tRow.text [ ("current run is " _ tNew)), "its words name both runs: " _ tRow.text)
 }
 
 /// A write that fails after the lots were inserted (the gateway double fails the first lot quantity) returns the error and leaves the lots as before,

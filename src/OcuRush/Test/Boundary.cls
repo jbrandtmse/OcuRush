@@ -6,7 +6,9 @@
 /// query of one run by name, SQL on a table of any schema named <b>SC_</b> and a word (SC_Data, but also
 /// SC_Core_Data_Internal, whose tables hold the issue analyses) or of an interoperability schema (<b>Ens</b>, or <b>Ens_</b> or
 /// <b>EnsLib_</b> and a word, such as Ens.MessageHeader and EnsLib_Workflow.TaskResponse) in embedded SQL or in the text of a %ExecDirect,
-/// %ExecDirectNoPriv, Prepare, %Prepare or $SYSTEM.SQL.Execute call, a reference to an ^Ens or ^SC. global (also an
+/// %ExecDirectNoPriv, Prepare, %Prepare or $SYSTEM.SQL.Execute call, or in any other double-quoted string literal of ObjectScript that holds
+/// SELECT, INSERT, UPDATE or DELETE as a word (a helper's argument, a variable's value; a literal inside a call already flagged is not counted
+/// twice), a reference to an ^Ens or ^SC. global (also an
 /// extended one), and in Python iris.cls calls of such a class, iris.gref of such a global and iris.sql calls on such a
 /// table.
 /// A method with no language of its own takes its class's. A flagged method in OcuRush.Product needs a letter; a
@@ -72,7 +74,12 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "python global of Ens", "language": "python", "source": "g = iris.gref(\"^Ens.Configuration\")"},
         {"name": "%ExecDirect on an Ens table", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT COUNT(*) FROM Ens.MessageHeader WHERE Status = 2\")"},
         {"name": "embedded SQL on an EnsLib_ schema", "source": "&sql(SELECT COUNT(*) INTO :n FROM EnsLib_Workflow.TaskResponse)"},
-        {"name": "python SQL on an Ens_ schema", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM Ens_Config.Item\")"}
+        {"name": "python SQL on an Ens_ schema", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM Ens_Config.Item\")"},
+        {"name": "SQL on an Ens table passed to a helper", "source": "Do ..Count(\"SELECT COUNT(*) FROM Ens.MessageHeader WHERE Status = 9\")"},
+        {"name": "SQL on an SC_ table held in a variable", "source": "Set tSQL = \"select ID from SC_Data.Issue\""},
+        {"name": "SQL with a percent column on an EnsLib_ table passed to a method call", "source": "Set t = ..Text(\"SELECT %Status FROM EnsLib_Workflow.TaskResponse\", x)"},
+        {"name": "an escaped quote inside the literal does not end it", "source": "Set tSQL = \"DELETE FROM SC_Data.Issue WHERE Name = \"\"x\"\"\""},
+        {"name": "the keyword and the table lie on opposite sides of an escaped quote", "source": "Set t = \"SELECT \"\"a\"\" FROM SC_Data.Issue\""}
       ],
       "notCalls": [
         {"name": "a subscript that names a table", "source": "Set counts(\"SC_Data.Carrier\") = 3"},
@@ -92,7 +99,11 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "python SQL without SC_Data", "language": "python", "source": "rs = iris.sql.exec(\"SELECT ID FROM OcuRush_Store.CallLog\")"},
         {"name": "a statement text that holds SC_ but names no schema of it", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Store.CallLog WHERE Path = 'SC_x'\")"},
         {"name": "a table whose schema only ends in SC_ and a word", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_SC_Data.X\")"},
-        {"name": "a table whose schema only ends in Ens", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Ens.X\")"}
+        {"name": "a table whose schema only ends in Ens", "source": "Set rs = ##class(%SQL.Statement).%ExecDirect(, \"SELECT ID FROM OcuRush_Ens.X\")"},
+        {"name": "a count on a table of OcuRush passed to a helper", "source": "Do ..Count(\"SELECT COUNT(*) FROM OcuRush_Store.Decision\")"},
+        {"name": "words that name a product class and no statement", "source": "Set t = \"Ens.Config.Production is the class\""},
+        {"name": "words that name a product table and no statement", "source": "Set t = \"the SC_Data.Issue table\""},
+        {"name": "a statement word that is part of another word", "source": "Set t = \"selects from SC_Data.Issue\""}
       ],
       "rules": [
         {"name": "a Product method with no letter", "class": "OcuRush.Product.Gateway", "method": "Plain", "description": "Reads a thing.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
@@ -109,7 +120,11 @@ XData Fixtures [ MimeType = application/json ]
         {"name": "test support with (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(SC.Core.X).Y()", "findings": 1},
         {"name": "test support with (h) and (c)", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "Exceptions (h) and (c), <b>test support</b>: reads.", "source": "Set x = ##class(Ens.Director).Y()", "findings": 1},
         {"name": "test support of another Product class with (c)", "class": "OcuRush.Product.Security", "method": "Support", "description": "Exception (c), <b>test support</b>: reads.", "source": "Set x = ##class(Security.Users).Y()", "findings": 1},
-        {"name": "test support with no letter", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "<b>test support</b>: reads.", "source": "Set x = 1", "findings": 1}
+        {"name": "test support with no letter", "class": "OcuRush.Product.Gateway", "method": "Support", "description": "<b>test support</b>: reads.", "source": "Set x = 1", "findings": 1},
+        {"name": "a test method passing SQL on an Ens table to a helper", "class": "OcuRush.Test.Kit", "method": "TestStray", "description": "", "source": "Set n = ..Count(\"SELECT COUNT(*) FROM Ens.MessageHeader WHERE Status = 9\")", "findings": 1}
+      ],
+      "queries": [
+        {"name": "a class query over an SC_ table", "sql": "SELECT ID FROM SC_Data.Carrier"}
       ],
       "callers": [
         {"name": "a non-test class calls a test-support method", "class": "OcuRush.Install.Installer", "method": "StepX", "source": "Set x = ##class(OcuRush.Product.Production).HostJobs(\"a\")", "names": ["HostJobs"], "findings": 1},
@@ -188,6 +203,33 @@ ClassMethod StripComments(text As %String) As %String
     Return tOut
 }
 
+/// The double-quoted string literals of <var>text</var> (ObjectScript, comments already removed; <b>""</b> inside a literal is a quote),
+/// as a dynamic array of <b>{start, text}</b>: <b>start</b> is the position of the literal's opening quote and <b>text</b> what
+/// lies between its quotes, each <b>""</b> read as one quote.
+ClassMethod Literals(text As %String) As %DynamicArray
+{
+    Set tList = [], tLen = $Length(text), i = 1
+    While i <= tLen {
+        If $Extract(text, i) '= """" {
+            Set i = i + 1
+            Continue
+        }
+        Set tStart = i, tValue = "", i = i + 1
+        While i <= tLen {
+            Set c = $Extract(text, i)
+            If c = """" {
+                If $Extract(text, i + 1) '= """" Quit
+                Set tValue = tValue _ """", i = i + 2
+                Continue
+            }
+            Set tValue = tValue _ c, i = i + 1
+        }
+        Do tList.%Push({"start": (tStart), "text": (tValue)})
+        Set i = i + 1
+    }
+    Return tList
+}
+
 /// The text between the parenthesis that opens at position <var>start</var> - 1 of <var>text</var> and its
 /// closing parenthesis (double-quoted strings skipped); the rest of the text when it never closes.
 ClassMethod Balanced(text As %String, start As %Integer) As %String
@@ -243,11 +285,29 @@ ClassMethod Flags(source As %String, language As %String = "objectscript", ByRef
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)&sql\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("embedded SQL on a product schema")
+        Set tArgs = ..Balanced(tCode, tMatcher.End)
+        If $Match(tArgs, "(?is).*" _ ..#SQLSCHEMA _ ".*") {
+            Do tFlags.%Push("embedded SQL on a product schema")
+            Set tCovered($Increment(tCovered)) = $ListBuild(tMatcher.End, tMatcher.End + $Length(tArgs))
+        }
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%ExecDirect(?:NoPriv)?|%?Prepare|\$SYSTEM\.SQL\.Execute)\s*\(", tCode)
     While tMatcher.Locate() {
-        If $Match(..Balanced(tCode, tMatcher.End), "(?is).*" _ ..#SQLSCHEMA _ ".*") Do tFlags.%Push("SQL text on a product schema")
+        Set tArgs = ..Balanced(tCode, tMatcher.End)
+        If $Match(tArgs, "(?is).*" _ ..#SQLSCHEMA _ ".*") {
+            Do tFlags.%Push("SQL text on a product schema")
+            Set tCovered($Increment(tCovered)) = $ListBuild(tMatcher.End, tMatcher.End + $Length(tArgs))
+        }
+    }
+    Set tLiterals = ..Literals(tCode)
+    Set tIter = tLiterals.%GetIterator()
+    While tIter.%GetNext(, .tLiteral) {
+        If '$Match(tLiteral.text, "(?is).*\b(?:select|insert|update|delete)\b.*") || '$Match(tLiteral.text, "(?is).*" _ ..#SQLSCHEMA _ ".*") Continue
+        Set tInside = 0
+        For tN = 1:1:+$Get(tCovered) {
+            If (tLiteral.start >= $List(tCovered(tN), 1)) && (tLiteral.start <= $List(tCovered(tN), 2)) Set tInside = 1
+        }
+        If 'tInside Do tFlags.%Push("a string literal that holds SQL on a product schema")
     }
     Set tMatcher = ##class(%Regex.Matcher).%New("(?i)(?:%(?:Library\.)?ResultSet\)\.%New|%PrepareClassQuery)\s*\(", tCode)
     While tMatcher.Locate() {
@@ -510,7 +570,7 @@ Method TestQueriesTriggersAndComputeCodeAreScanned()
     Set tDef = ##class(%Dictionary.ClassDefinition).%New()
     Set tDef.Name = "OcuRush.Install.Fixture"
     Set tQuery = ##class(%Dictionary.QueryDefinition).%New()
-    Set tQuery.Name = "ByCarrier", tQuery.SqlQuery = "SELECT ID FROM SC_Data.Carrier"
+    Set tQuery.Name = "ByCarrier", tQuery.SqlQuery = ..Fixtures("queries").%Get(0).sql
     Do tDef.Queries.Insert(tQuery)
     Set tTrigger = ##class(%Dictionary.TriggerDefinition).%New()
     Set tTrigger.Name = "AfterSave", tTrigger.Code = " Do ##class(" _ "Ens.Director).Z()"

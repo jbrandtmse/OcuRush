@@ -164,9 +164,179 @@ Method TestAnUnexpectedErrorIsAPlainServerError()
     Set tStatus = ..Post("/game", .tBody)
     Do $$$AssertEquals(tStatus, 500, "the answer is 500")
     Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), ..#SERVERERROR, "with the code server-error and the plain words only")
+    Set tRows = ..LogRows("OcuRush.Engine.Turn:newgame")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log gained one row from the new game's action: " _ ..LogRows().%ToJSON())
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "failure|server-error", "it is a failure with the code server-error")
+    Do $$$AssertTrue((tRow.text '= "") && ($Extract(tRow.text, 1, 7) '= "ERROR #"), "it holds the engine's error text without a prefix: " _ tRow.text)
+    Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), "and the run")
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Turn).NewGame(.tReply), "the same failure through the engine's entry")
     Do $$$AssertEquals(tReply.refusal, "", "is no refusal")
     Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
+    Set tRows = ..LogRows("OcuRush.Engine.Turn:newgame")
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ (tRows.%Get(1).text = tRow.text), "2|1", "and is logged with the same text")
+}
+
+/// A failure that a route reports outside the engine's own calls is recorded through <method>OcuRush.Engine.Turn.Failed</method>, over real
+/// HTTP under an application set up like <b>/ocurush/api</b>: one <b>failure</b> row from <b>OcuRush.Engine.Turn:failed</b> with the route
+/// as its subject and the status text without a prefix; the request's roles after the call are the roles before, and it cannot write the
+/// product's database after it (AD-13). The call takes no turn and changes no game.
+Method TestAFailedRouteIsLoggedForThatCallOnly()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
+    Set tState = ..State()
+    Set tStatus = ..Request("GET", ..#PROBEAPP _ "/engine/failed", .tAnswer)
+    Do $$$AssertEquals(tStatus, 200, "the probe is answered 200")
+    Do $$$AssertTrue($IsObject(tAnswer) && tAnswer.ok && (tAnswer.refusal = ""), "the failure was recorded under the request: " _ $Select($IsObject(tAnswer): tAnswer.%ToJSON(), 1: ""))
+    Set tRows = ..TurnLogRows()
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log gained one row from the engine's routes: " _ tRows.%ToJSON())
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.source _ "|" _ tRow.subject, "failure|server-error|OcuRush.Engine.Turn:failed|GET /engine/failed", "it is a failure from Turn:failed with the route as its subject")
+    Do $$$AssertEquals(tRow.text, "The probe failed on purpose.", "with the status text and no prefix")
+    Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), "and the run")
+    Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "the request's roles after the call are the roles before: " _ tAnswer.rolesAfter)
+    Do $$$AssertEquals(tAnswer.canWriteAfter, 0, "it cannot write the product's database after the call")
+    Do $$$AssertEquals(tAnswer.credentialAfter, 0, "it cannot read the credential database after the call")
+    Do $$$AssertEquals(..State(), tState, "and the game is unchanged")
+    Do $$$AssertEquals(..TurnFree(), 1, "and no turn is held")
+}
+
+/// The engine log rows after the mark whose source is a method of <class>OcuRush.Engine.Turn</class>, so that a host that stops late
+/// and logs a refusal of its own is not counted. Same shape as <method>OcuRush.Test.GameCase.LogRows</method>.
+Method TurnLogRows() As %DynamicArray
+{
+    Set tRows = []
+    Set tIter = ..LogRows().%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If $Extract(tRow.source, 1, $Length("OcuRush.Engine.Turn")) = "OcuRush.Engine.Turn" Do tRows.%Push(tRow)
+    }
+    Return tRows
+}
+
+/// The <b>Catch</b> block of each of <class>OcuRush.Api.Game</class>'s four engine routes records its failure, over real HTTP under an
+/// application set up like <b>/ocurush/api</b> whose dispatch class (<class>OcuRush.Test.FailingGame</class>) runs the real routes but
+/// throws when it answers: each answer is the plain <b>server-error</b> body, and the engine log gains one <b>failure</b> row from
+/// <b>OcuRush.Engine.Turn:failed</b> whose subject is the route (method and path pattern), naming the run. Only the rows of that source
+/// are counted.
+Method TestAThrowingRouteIsLoggedWithItsRoute()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.FailingGame", .tChanged), "the application is made like /ocurush/api, with the failing dispatch class")
+    Set tRoutes = $ListBuild("GET /state", "POST /scenes/:sceneId/choice", "POST /game", "POST /day/advance")
+    Set tLocations = $ListBuild("/state", "/scenes/none/choice", "/game", "/day/advance")
+    Set tVerbs = $ListBuild("GET", "POST", "POST", "POST")
+    For i = 1:1:$ListLength(tRoutes) {
+        Set tRoute = $List(tRoutes, i)
+        Set tEntity = $Select(tRoute [ "choice": "{""option"":""x""}", 1: "")
+        Set tStatus = ..Request($List(tVerbs, i), ..#PROBEAPP _ $List(tLocations, i), .tBody, tEntity, , 60)
+        Do $$$AssertEquals(tStatus, 500, tRoute _ " is answered 500")
+        Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), ..#SERVERERROR, tRoute _ " answers the plain server-error body")
+        Set tRows = ..LogRows("OcuRush.Engine.Turn:failed")
+        Do $$$AssertEquals(tRows.%Size(), i, "the log holds " _ i _ " failed row(s) after " _ tRoute _ ": " _ tRows.%ToJSON())
+        Set tRow = tRows.%Get(i - 1)
+        Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.subject, "failure|server-error|" _ tRoute, tRoute _ " logged a failure with its route as the subject")
+        Do $$$AssertTrue(tRow.text [ "failed on purpose", "with the status text: " _ tRow.text)
+    }
+}
+
+/// A status of 500 the framework reports (<b>GET /boom</b> of <class>OcuRush.Test.FailingGame</class> returns an error status) is recorded
+/// through <class>OcuRush.Api.Game</class>'s <method>ReportHttpStatusCode</method>: the answer is the plain <b>server-error</b> body, and
+/// the engine log gains one <b>failure</b> row from <b>OcuRush.Engine.Turn:failed</b> whose subject is the method and the path.
+Method TestAFrameworkReported500IsLoggedWithItsRoute()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.FailingGame", .tChanged), "the application is made like /ocurush/api, with the failing dispatch class")
+    Set tStatus = ..Request("GET", ..#PROBEAPP _ "/boom", .tBody)
+    Do $$$AssertEquals(tStatus, 500, "GET /boom is answered 500")
+    Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), ..#SERVERERROR, "with the plain server-error body")
+    Set tRows = ..LogRows("OcuRush.Engine.Turn:failed")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the log holds one failed row: " _ tRows.%ToJSON())
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "failure|server-error", "it is a failure with the code server-error")
+    Do $$$AssertTrue((tRow.subject [ "GET ") && (tRow.subject [ "/boom"), "its subject is the method and the path: " _ tRow.subject)
+    Do $$$AssertTrue(tRow.text [ "failed on purpose", "with the status text: " _ tRow.text)
+}
+
+/// A request under an application set up like <b>/ocurush/api</b> advances a day through <class>OcuRush.Engine.Turn</class>: the advance
+/// is done (day 1), the request held the player role and not the engine role before, its roles are the same after, it can neither write the
+/// product's database nor read the credential database after, and the player role still holds exactly <b>%DB_SC:R</b> (AD-13).
+Method TestAnAdvanceHoldsTheEngineRoleForThatCallOnly()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
+    Set tStatus = ..Request("GET", ..#PROBEAPP _ "/engine/advance", .tAnswer, , , 60)
+    Do $$$AssertEquals(tStatus, 200, "the probe is answered 200")
+    Do $$$AssertTrue($IsObject(tAnswer) && tAnswer.ok && (tAnswer.refusal = ""), "the day was advanced under the request: " _ $Select($IsObject(tAnswer): tAnswer.%ToJSON(), 1: ""))
+    Do $$$AssertEquals(tAnswer.day, 1, "the game is at day 1")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 1, "as the game row says")
+    Do $$$AssertTrue((","_tAnswer.rolesBefore_",") [ ",OcuRushPlayer,", "the request held the player role: " _ tAnswer.rolesBefore)
+    Do $$$AssertNotTrue((","_tAnswer.rolesBefore_",") [ (","_##class(OcuRush.Product.Security).#ENGINEROLE_","), "and not the engine role: " _ tAnswer.rolesBefore)
+    Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "its roles after the call are the roles before")
+    Do $$$AssertEquals(tAnswer.canWriteAfter, 0, "it cannot write the product's database after the call")
+    Do $$$AssertEquals(tAnswer.credentialAfter, 0, "it cannot read the credential database after the call")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).RoleResources(##class(OcuRush.Product.Security).#PLAYERROLE), "%DB_SC:R", "the player role still holds exactly %DB_SC:R")
+}
+
+/// The service password is in no reply, log or trace of a played day and of a logged route failure (AD-13, U-8, U-9, the lead's ruling U-41),
+/// over real unauthenticated HTTP: a health check, a new game, an advance, a read of the state until its scenes are there, a choice and a
+/// read until it is applied, then a new game that fails (the active season removed and put back) so that the engine log holds a failure.
+/// The search (<method>OcuRush.Product.Gateway.SecretIn</method>) finds nothing, and does not answer -1, in every reply, in
+/// <b>messages.log</b>, in the event log rows made since the start, in <b>^ERRORS</b>, in every global of OcuRush (the engine log
+/// among them) and in its rows, in the workflow tasks (subjects and messages) and in the game's messages (the choice requests), each read before the failing new game and each not empty, so that a
+/// search of nothing cannot pass (<b>^ERRORS</b> is empty on a fresh stack by design and has no such check). A control comes first:
+/// a text with nothing in it is not found, and the search finds the password in a text that holds it.
+Method TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay()
+{
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn("a text that holds no password"), 0, "control: a text with nothing in it is not found")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SearchControl(), 1, "control: the search finds the password where it is, so the credential is readable")
+    If (##class(OcuRush.Product.Gateway).SecretIn("a text that holds no password") '= 0) || '##class(OcuRush.Product.Gateway).SearchControl() Return
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EventLogText("", , .tMark), "the event log is marked")
+    Set tReplies = ""
+    Do $$$AssertEquals(..Get("/health", .tBody), 200, "GET /health is answered 200")
+    Set tReplies = tReplies _ tBody.%ToJSON() _ $Char(10)
+    Do $$$AssertEquals(..Post("/game", .tBody), 200, "POST /game is answered 200")
+    Set tReplies = tReplies _ tBody.%ToJSON() _ $Char(10)
+    Do $$$AssertEquals(..AdvanceDay(.tBody), 200, "POST /day/advance is answered 200")
+    Set tReplies = tReplies _ tBody.%ToJSON() _ $Char(10)
+    Do ..ReadUntilScenes(.tState)
+    Set tReplies = tReplies _ tState.%ToJSON() _ $Char(10)
+    Do $$$AssertEquals(tState.game.phase, "scenes", "the state reaches the phase scenes")
+    Set tScene = tState.scenes.%Get(0).id
+    Do $$$AssertEquals(..Choose(tScene, tState.scenes.%Get(0).options.%Get(0).id, .tBody), 202, "the choice is accepted")
+    Set tReplies = tReplies _ tBody.%ToJSON() _ $Char(10)
+    Do $$$AssertTrue(..ReadUntilApplied(.tState), "the decision is applied")
+    Set tReplies = tReplies _ tState.%ToJSON() _ $Char(10)
+    Set tTasks = "", tMessages = ""
+    Set tIter = ##class(OcuRush.Product.Analysis).Tasks().%GetIterator()
+    While tIter.%GetNext(, .tTask) {
+        Set tTasks = tTasks _ tTask.subject _ $Char(10) _ tTask.message _ $Char(10)
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, SceneId, IssueId, Letter FROM OcuRush_Production.ChoiceRequest")
+    While tRS.%Next() {
+        Set tMessages = tMessages _ tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3) _ "|" _ tRS.%GetData(4) _ "|" _ tRS.%GetData(5) _ $Char(10)
+    }
+    Merge tSeason = ^OcuRush.Season
+    Kill ^OcuRush.Season
+    Set tStatus = ..Post("/game", .tBody)
+    Kill ^OcuRush.Season
+    Merge ^OcuRush.Season = tSeason
+    Do $$$AssertEquals(tStatus, 500, "a new game with no active season fails with 500")
+    Set tReplies = tReplies _ tBody.%ToJSON() _ $Char(10)
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Turn:newgame").%Size(), 1, "so that the engine log holds the failure")
+    Set tLog = ""
+    Set tIter = ..LogRows().%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tLog = tLog _ tRow.%ToJSON() _ $Char(10)
+    }
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tReplies), 0, "the password is in no reply of the day")
+    Do $$$AssertEquals(##class(OcuRush.Test.ServiceUser).LogHoldsPassword(##class(%File).ManagerDirectory() _ "messages.log"), 0, "the password is not in messages.log")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EventLogText(tMark, .tEvents), "the event log rows since the start are read")
+    Do $$$AssertTrue($Length(tEvents) > 0, "the event log rows of the day are not empty, so the search reads something")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tEvents), 0, "the password is in no event log row of the day")
+    Do $$$AssertEquals(##class(OcuRush.Test.ServiceUser).GlobalsHoldPassword(, "^ERRORS"), 0, "the password is not in ^ERRORS")
+    Do $$$AssertEquals(##class(OcuRush.Test.ServiceUser).GlobalsHoldPassword(), 0, "the password is in no global of OcuRush, the engine log's among them")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tLog), 0, "the password is in no row the engine log made")
+    Do $$$AssertTrue($Length(tTasks) > 2, "the workflow tasks of the game are not empty, so the search reads something")
+    Do $$$AssertTrue($Length(tMessages) > 0, "the game's messages are not empty, so the search reads something")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tTasks), 0, "the password is in no workflow task of the game")
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tMessages), 0, "the password is in no message of the game")
 }
 
 /// A <b>GET</b> to a route's path (the choice route's included) is 404 <b>not-found</b> (it must not start a game, advance a day or make a choice), any other method on a route's
@@ -185,6 +355,9 @@ Method TestOtherMethodsAndPathsAreRefusedPlainly()
         Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), $Select(tWanted = 404: tNotFound, 1: tNotAllowed), tRequest _ " has the plain error body")
     }
     Do $$$AssertEquals(..State(), tState, "and no request changed the run, the game or the scenes")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "and no request wrote a call log row")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Scene") + ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision") + ..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache"), 0, "or a scene, decision or issue cache row")
+    Do $$$AssertEquals(..TurnLogRows().%Size(), 0, "or an engine log row of the engine's routes")
 }
 
 /// <b>POST /game</b> and <b>POST /day/advance</b> read no body and set no cookie: a <b>POST</b> that carries a JSON body that does not parse

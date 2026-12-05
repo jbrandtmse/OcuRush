@@ -75,7 +75,8 @@ ClassMethod Complete(sceneId As %String, letter As %String) As %Boolean
 /// product's completion with the letter <b>A</b> reaches <b>OnResponse</b>, whose <b>Apply</b> reads the option's facts (the scene's call log
 /// gains the three reads) and then refuses the work under the lock (<b>resetting</b>, silently). The
 /// scene is still <b>ready</b> and the decision still <b>pending</b>, the lot and the ledger are as they were, and the product's issue is not
-/// closed, since no action status was reported (the issue is still at the status it had when the task was sent).
+/// closed, since no action status was reported (the issue is still at the status it had when the task was sent). The engine log holds one
+/// refusal row, <b>resetting</b>, from <b>Apply</b>.
 Method TestARefusedApplyLeavesTheSceneReadyAndReportsNothing()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -95,6 +96,9 @@ Method TestARefusedApplyLeavesTheSceneReadyAndReportsNothing()
     Do $$$AssertEquals(tIssueBefore, "workflow", "the product's issue is at workflow before the completion")
     Do $$$AssertEquals(..IssueStatus(tIssue), ..#TRIGGERED, "no action status was reported: the issue stays at the status the completion gave it")
     Do $$$AssertEquals(..Errors(), tErrors, "a refusal is no error: the response to the scene process is not marked an error")
+    Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run, "refusal|resetting|" _ tUid _ "|" _ tRun, "a refusal resetting that names the scene and the run")
 }
 
 /// A ready scene with a pending decision of the letter <b>A</b>, marked sent: the product's completion with the letter <b>C</b> reaches

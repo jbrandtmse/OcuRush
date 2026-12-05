@@ -15,9 +15,12 @@
 #   1. the hash of content/<season> on the host (ci/season-hash.sh);
 #   2. POST /ocurush/api/game and POST /ocurush/api/day/advance over HTTP, each of which must
 #      answer 200; on anything else the script prints the application errors of the day, the last
-#      40 rows of the production's event log and the last 40 rows of the call log, read in an
-#      iris session, and fails before the play-through (the first advance once answered a 500
-#      that was not reproduced);
+#      40 rows of the production's event log, the last 40 rows of the call log and the last 40
+#      rows of the engine log (OcuRush.Engine.Log: refusals and route failures), read in an iris
+#      session, and fails before the play-through (the first advance once answered a 500 that was
+#      not reproduced). Each of the four captures is built in a session variable and written only
+#      when OcuRush.Product.Gateway.SecretIn finds the service password in none of it; otherwise
+#      one line says it was withheld, and why (U-36);
 #   3. OcuRush.Engine.PlayThrough.Run in an iris session in namespace SC, whose report is printed:
 #      each fault, then the report as JSON;
 #   4. the report's hash must equal the host hash, else the stack was built from other content
@@ -83,26 +86,40 @@ session() { dc exec -T iris iris session IRIS -U SC 2>&1; }
 
 say() { echo "content-gate: $*"; }
 
+# capture_session <line>...: runs the lines in an iris session; they build the text of one capture in the variable t. The text is
+# written only when OcuRush.Product.Gateway.SecretIn finds the service password in none of it (0); on 1 and on -1 (the credential could
+# not be read, so nothing was searched) one line says it was withheld and why (U-36).
+capture_session() {
+  printf '%s\n' "$@" \
+    'Set ok=##class(OcuRush.Product.Gateway).SecretIn(t)' \
+    'If ok=0 Write t' \
+    'If ok=1 Write "withheld: the capture held the service password",!' \
+    'If ok=-1 Write "withheld: the service credential could not be read, so the capture was not checked",!' \
+    'Halt' | session | sed 's/^/  | /'
+}
+
 # capture: what the server says about a request that did not answer 200.
 capture() {
   say "the application errors of the day:"
-  printf '%s\n' \
-    'Set d=+$Horolog,n=$Order(^ERRORS(d,""),-1),c=0' \
-    'If n="" Write "none",!' \
-    'For  Quit:(n="")!(c>=20)  Write "error ",d,",",n," at ",$Get(^ERRORS(d,n,"*STACK",0,"V","$H"))," ",$Get(^ERRORS(d,n,"*STACK",0,"V","$ZE")),! Set n=$Order(^ERRORS(d,n),-1),c=c+1' \
-    'Halt' | session | sed 's/^/  | /'
+  capture_session \
+    'Set d=+$Horolog,n=$Order(^ERRORS(d,""),-1),c=0,t=""' \
+    'If n="" Set t="none"_$Char(10)' \
+    'For  Quit:(n="")!(c>=20)  Set t=t_"error "_d_","_n_" at "_$Get(^ERRORS(d,n,"*STACK",0,"V","$H"))_" "_$Get(^ERRORS(d,n,"*STACK",0,"V","$ZE"))_$Char(10),n=$Order(^ERRORS(d,n),-1),c=c+1'
   say "the last 40 rows of the production's event log:"
-  printf '%s\n' \
-    'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 TimeLogged, Type, ConfigName, Text FROM Ens_Util.Log ORDER BY ID DESC")' \
-    'If rs.%SQLCODE<0 Write "SQLCODE ",rs.%SQLCODE," ",rs.%Message,!' \
-    'While rs.%Next() { Write rs.%GetData(1)," type ",rs.%GetData(2)," ",rs.%GetData(3)," ",rs.%GetData(4),! }' \
-    'Halt' | session | sed 's/^/  | /'
+  capture_session \
+    'Set t="",rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 TimeLogged, Type, ConfigName, Text FROM Ens_Util.Log ORDER BY ID DESC")' \
+    'If rs.%SQLCODE<0 Set t="SQLCODE "_rs.%SQLCODE_" "_rs.%Message_$Char(10)' \
+    'While rs.%Next() { Set t=t_rs.%GetData(1)_" type "_rs.%GetData(2)_" "_rs.%GetData(3)_" "_rs.%GetData(4)_$Char(10) }'
   say "the last 40 rows of the call log:"
-  printf '%s\n' \
-    'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 ID, Method, Path, Status, Ms, Run, Day, EventUid FROM OcuRush_Store.CallLog ORDER BY ID DESC")' \
-    'If rs.%SQLCODE<0 Write "SQLCODE ",rs.%SQLCODE," ",rs.%Message,!' \
-    'While rs.%Next() { Write rs.%GetData(1)," ",rs.%GetData(2)," ",rs.%GetData(3)," status ",rs.%GetData(4)," ",rs.%GetData(5)," ms run ",rs.%GetData(6)," day ",rs.%GetData(7)," ",rs.%GetData(8),! }' \
-    'Halt' | session | sed 's/^/  | /'
+  capture_session \
+    'Set t="",rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 ID, Method, Path, Status, Ms, Run, Day, EventUid FROM OcuRush_Store.CallLog ORDER BY ID DESC")' \
+    'If rs.%SQLCODE<0 Set t="SQLCODE "_rs.%SQLCODE_" "_rs.%Message_$Char(10)' \
+    'While rs.%Next() { Set t=t_rs.%GetData(1)_" "_rs.%GetData(2)_" "_rs.%GetData(3)_" status "_rs.%GetData(4)_" "_rs.%GetData(5)_" ms run "_rs.%GetData(6)_" day "_rs.%GetData(7)_" "_rs.%GetData(8)_$Char(10) }'
+  say "the last 40 rows of the engine log:"
+  capture_session \
+    'Set t="",rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 40 ID, LoggedAt, Kind, Code, Source, Run, Day, Subject, Text FROM OcuRush_Engine.Log ORDER BY ID DESC")' \
+    'If rs.%SQLCODE<0 Set t="SQLCODE "_rs.%SQLCODE_" "_rs.%Message_$Char(10)' \
+    'While rs.%Next() { Set t=t_rs.%GetData(1)_" "_rs.%GetData(2)_" "_rs.%GetData(3)_" "_rs.%GetData(4)_" "_rs.%GetData(5)_" run "_rs.%GetData(6)_" day "_rs.%GetData(7)_" "_rs.%GetData(8)_" "_rs.%GetData(9)_$Char(10) }'
 }
 
 # post <path>: POST to the stack's web port; CODE is the HTTP status (000 when no answer came).

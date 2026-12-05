@@ -12,12 +12,17 @@
 /// of the day the advance made. <b>state</b> is "" unless the action was <b>state</b>, and then the dynamic object that
 /// <method>OcuRush.Engine.State.Read</method> built. <b>scene</b> and <b>decision</b> are "" unless the action was <b>choose</b>, and then
 /// the scene's id and the decision as <method>OcuRush.Engine.Choice.Accept</method> returns it ("" for a refusal). A status that is an error and a <b>refusal</b> that is "" mean a failure that has no public
-/// words. The class writes nothing to the current device and reads no clock.</p>
+/// words; <method>Serve</method> records it in <class>OcuRush.Engine.Log</class> as a <b>failure</b> with the code <b>server-error</b>, the status text,
+/// the run and the game row's day, while the engine role is held. A failure of a route outside <method>Serve</method> is recorded the same way
+/// through <method>Failed</method> (the action <b>failed</b>). The class writes nothing to the current device and reads no clock.</p>
 Class OcuRush.Engine.Turn Extends %RegisteredObject
 {
 
 /// The words of the refusal <b>busy</b>: another turn holds the turn lock.
 Parameter BUSYTEXT = "Another change to the game is still running; try again in a moment.";
+
+/// The <b>Source</b> of the engine log row <method>Failed</method> writes.
+Parameter FAILEDSOURCE = "OcuRush.Engine.Turn:failed";
 
 /// The words of the refusal <b>reset-in-progress</b>.
 Parameter RESETTEXT = "The game is being reset; try again when the reset has finished.";
@@ -52,14 +57,26 @@ ClassMethod Choose(sceneId As %String, optionId As %String, Output reply As %Dyn
     Return ..Serve("choose", .reply, {"sceneId": (sceneId), "optionId": (optionId)})
 }
 
-/// Serves <var>action</var> (<b>newgame</b>, <b>advance</b>, <b>state</b> or <b>choose</b>; <var>args</var> holds <b>{sceneId, optionId}</b> for
-/// <b>choose</b>), in order: adds the engine role when the process cannot write the
+/// Records that the route <var>route</var> (for example <b>POST /ocurush/api/game</b>) failed with the status <var>status</var> outside
+/// <method>Serve</method>'s own engine calls, as the action <b>failed</b>: one <b>failure</b> row of <class>OcuRush.Engine.Log</class>, code
+/// <b>server-error</b>, source <b>OcuRush.Engine.Turn:failed</b>, with the status text, the run, the game row's day and the route as the
+/// subject, written and flushed with the engine role held for that call only, like every action. It takes neither the turn lock nor the
+/// reset check and changes nothing else. Returns the status of the log write; <var>reply</var> is described in the class description.
+ClassMethod Failed(route As %String, status As %Status, Output reply As %DynamicObject) As %Status
+{
+    Return ..Serve("failed", .reply, {"route": (route), "text": (##class(OcuRush.Engine.Log).StatusText(status))})
+}
+
+/// Serves <var>action</var> (<b>newgame</b>, <b>advance</b>, <b>state</b>, <b>choose</b> or <b>failed</b>; <var>args</var> holds <b>{sceneId, optionId}</b> for
+/// <b>choose</b> and <b>{route, text}</b> for <b>failed</b>), in order: adds the engine role when the process cannot write the
 /// product's database; takes the turn (<class>OcuRush.Engine.TurnLock</class>), and answers <b>busy</b> without running anything when it
 /// is not taken in time; for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
 /// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which does
 /// nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
-/// gives the turn back on every path after it was taken. The added role ends when this method returns. Returns an error
-/// for a refusal and for a failure.
+/// gives the turn back on every path after it was taken. The added role ends when this method returns. For <b>failed</b> it takes no
+/// turn and runs no engine call: it only records the failure. Every failure with no refusal (an error status of an engine call, or an
+/// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held.
+/// Returns an error for a refusal and for a failure; for <b>failed</b> the status of the log write.
 ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %DynamicObject = "") As %Status [ Private ]
 {
     Set reply = {"refusal": "", "message": "", "run": "", "game": "", "events": [], "state": "", "scene": "", "decision": ""}
@@ -69,12 +86,14 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
         If '$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE") {
             $$$ThrowOnError($SYSTEM.Security.AddRoles(##class(OcuRush.Product.Security).#ENGINEAPP))
         }
-        Set tSC = ##class(OcuRush.Engine.TurnLock).Take()
+        Set tSC = $Select(action = "failed": $$$OK, 1: ##class(OcuRush.Engine.TurnLock).Take())
         If $$$ISERR(tSC) {
             Set reply.refusal = "busy", reply.message = ..#BUSYTEXT
         } Else {
-            Set tTaken = 1
-            If (action '= "newgame") && (action '= "state") && ##class(OcuRush.Engine.Reset).InProgress() {
+            Set tTaken = (action '= "failed")
+            If action = "failed" {
+                Set tSC = $$$OK
+            } ElseIf (action '= "newgame") && (action '= "state") && ##class(OcuRush.Engine.Reset).InProgress() {
                 Set reply.refusal = "reset-in-progress", reply.message = ..#RESETTEXT
                 Set tSC = $$$ERROR($$$GeneralError, ..#RESETTEXT)
             } ElseIf action = "newgame" {
@@ -113,10 +132,15 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
             Set reply.run = ##class(OcuRush.Engine.Reset).Run()
             Set tGame = ##class(OcuRush.Store.Game).Current()
             If $IsObject(tGame) Set reply.game = {"season": (tGame.Season), "day": (tGame.Day), "date": (tGame.Date)}
+            If action = "failed" Set tSC = ##class(OcuRush.Engine.Log).Failure(..#FAILEDSOURCE, "server-error", args.text, reply.run, $Select($IsObject(tGame): tGame.Day, 1: ""), args.route)
         }
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
+    If $$$ISERR(tSC) && (reply.refusal = "") && (action '= "failed") {
+        Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Turn:" _ action, "server-error", ##class(OcuRush.Engine.Log).StatusText(tSC), reply.run, $Select($IsObject(reply.game): reply.game.day, 1: ""), $Select(action = "choose": args.sceneId, 1: ""))
+    }
+    Do ##class(OcuRush.Engine.Log).Flush()
     If tTaken Do ##class(OcuRush.Engine.TurnLock).Release()
     Return tSC
 }

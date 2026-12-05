@@ -8,7 +8,9 @@
 /// task with the new letter (<method>Reanalyze</method>). A decision is known by when it was chosen (<b>ChosenAt</b>, read when the request
 /// starts): once it was replaced, its confirmation stops and writes nothing. It takes no lock and opens no transaction. A request for another
 /// run than the current one, or one that arrives while a reset is in progress, is refused: it ends with OK and sends nothing, and the
-/// confirmation stops without writing anything more (AD-5). Plain ObjectScript.
+/// confirmation stops without writing anything more (AD-5). Each such refusal, and each stop of the new analysis or the confirmation
+/// because the run changed, a reset began or the decision was replaced or is gone (code <b>replaced</b>), is recorded as one refusal row of
+/// <class>OcuRush.Engine.Log</class>; the confirmation's time-out is not a refusal and is not logged. Plain ObjectScript.
 Class OcuRush.Production.ChoiceOperation Extends Ens.BusinessOperation
 {
 
@@ -16,6 +18,15 @@ Parameter INVOCATION = "Queue";
 
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19) that times the confirmation.
 Parameter COUNTER = "OcuRush.Engine.Advance";
+
+/// The <b>Source</b> of the engine log's rows of <method>Complete</method>.
+Parameter COMPLETESOURCE = "OcuRush.Production.ChoiceOperation:Complete";
+
+/// The <b>Source</b> of the engine log's rows of <method>Reanalyze</method>.
+Parameter REANALYZESOURCE = "OcuRush.Production.ChoiceOperation:Reanalyze";
+
+/// The <b>Source</b> of the engine log's rows of <method>Confirm</method>.
+Parameter CONFIRMSOURCE = "OcuRush.Production.ChoiceOperation:Confirm";
 
 /// The seconds between two reads of the issue while the confirmation waits.
 Parameter POLLSECONDS = 0.5;
@@ -37,6 +48,21 @@ Parameter STAMPSECONDS = 0.1;
 ClassMethod Refuses(run As %Integer) As %Boolean
 {
     Return ##class(OcuRush.Engine.Reset).InProgress() || (run '= ##class(OcuRush.Engine.Reset).Run())
+}
+
+/// The code of the refusal of the run <var>run</var> (<method>Refuses</method>): <b>resetting</b> while a reset is in progress, else
+/// <b>stale-run</b>.
+ClassMethod RefusalCode(run As %Integer) As %String [ Private ]
+{
+    Return $Select(##class(OcuRush.Engine.Reset).InProgress(): "resetting", 1: "stale-run")
+}
+
+/// Records in <class>OcuRush.Engine.Log</class> that the work of <var>pRequest</var> was stopped at <var>source</var>, with the code
+/// <var>code</var> (<b>resetting</b>, <b>stale-run</b> or <b>replaced</b>) and the words <var>what</var> for the work. The subject is the
+/// request's scene.
+ClassMethod Stopped(source As %String, code As %String, pRequest As OcuRush.Production.ChoiceRequest, what As %String) As %Status [ Private ]
+{
+    Return ##class(OcuRush.Engine.Log).Refusal(source, code, what _ " of the scene " _ pRequest.SceneId _ " of run " _ pRequest.Run _ " was stopped: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ pRequest.Run _ ".", : "its decision was replaced or is gone."), pRequest.Run, pRequest.Day, pRequest.SceneId)
 }
 
 /// The product status of the issue status <var>status</var>: <b>confirmed</b> for <b>closed</b>, <b>actionError</b> for <b>workflow action
@@ -63,7 +89,10 @@ Method Complete(pRequest As OcuRush.Production.ChoiceRequest, Output pResponse A
 {
     Set tSC = $$$OK
     Try {
-        If ..Refuses(pRequest.Run) Return $$$OK
+        If ..Refuses(pRequest.Run) {
+            Do ..Stopped(..#COMPLETESOURCE, ..RefusalCode(pRequest.Run), pRequest, "The completion of the issue " _ pRequest.IssueId)
+            Return $$$OK
+        }
         Set tChosenAt = ##class(OcuRush.Store.Decision).ChosenAtOf(pRequest.SceneId, pRequest.Run)
         Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(pRequest.IssueId, pRequest.Letter, ..ContextOf(pRequest), .tHttp)
         If $$$ISERR(tSC) && ..CompletedBefore(tHttp, $System.Status.GetErrorText(tSC)) && (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, tChosenAt) = "pending") {
@@ -104,7 +133,14 @@ Method Reanalyze(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %Stri
         If $$$ISERR(tStarted) && '((tHttp = 400) && ($System.Status.GetErrorText(tStarted) [ ##class(OcuRush.Engine.Advance).#STILLRUNNING)) $$$ThrowStatus(tStarted)
         Set tBegan = $ClassMethod(..#COUNTER, "Now"), tReady = 0
         While 'tReady {
-            If ..Refuses(pRequest.Run) || (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) '= "pending") Return $$$OK
+            If ..Refuses(pRequest.Run) {
+                Do ..Stopped(..#REANALYZESOURCE, ..RefusalCode(pRequest.Run), pRequest, "The new analysis")
+                Return $$$OK
+            }
+            If ##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) '= "pending" {
+                Do ..Stopped(..#REANALYZESOURCE, "replaced", pRequest, "The new analysis")
+                Return $$$OK
+            }
             $$$ThrowOnError(##class(OcuRush.Product.Analysis).StampAnalyses())
             Set tReady = ($ZConvert(..ReadIssue(pRequest), "L") = "workflow")
             If tReady Quit
@@ -146,7 +182,14 @@ Method Confirm(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %String
         Set tBegan = $ClassMethod(..#COUNTER, "Now")
         Set tFinal = ""
         While tFinal = "" {
-            If ..Refuses(pRequest.Run) || (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) = "") Return $$$OK
+            If ..Refuses(pRequest.Run) {
+                Do ..Stopped(..#CONFIRMSOURCE, ..RefusalCode(pRequest.Run), pRequest, "The confirmation")
+                Return $$$OK
+            }
+            If ##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) = "" {
+                Do ..Stopped(..#CONFIRMSOURCE, "replaced", pRequest, "The confirmation")
+                Return $$$OK
+            }
             Set tFinal = ..ProductStatusOf(..ReadIssue(pRequest))
             If tFinal '= "" Quit
             If $ClassMethod(..#COUNTER, "Now") - tBegan >= ..#CONFIRMSECONDS Set tFinal = "actionError" Quit

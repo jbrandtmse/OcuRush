@@ -298,6 +298,22 @@ ClassMethod EnsureKpiListingAccess(cube As %String) As %Status
     Return tSC
 }
 
+/// Exception (i), the service user's credential, <b>test support</b>: opens the credential <parameter>CREDENTIAL</parameter>
+/// (<b>Ens.Config.Credentials</b>) and reads its password in this process with no role added, as a player request that does not use the
+/// privileged routine does. Returns a dynamic object with <b>read</b> (1 when a non-empty password was read, else 0) and <b>error</b> (the
+/// error text when the open or the read failed, else ""). Never returns the password.
+ClassMethod UnprivilegedCredentialRead() As %DynamicObject
+{
+    Set tResult = {"read": 0, "error": ""}
+    Try {
+        Set tCredential = ##class(Ens.Config.Credentials).%OpenId(..#CREDENTIAL)
+        If $IsObject(tCredential) && (tCredential.Password '= "") Set tResult.read = 1
+    } Catch ex {
+        Set tResult.error = $System.Status.GetOneStatusText(ex.AsStatus())
+    }
+    Return tResult
+}
+
 /// Exception (i), a read of the security setup, <b>test support</b>: the role <parameter>KPIROLE</parameter> as a dynamic
 /// object with <b>exists</b>, <b>resources</b> and <b>grantedRoles</b> (as <class>Security.Roles</class> <b>Get</b> spells
 /// them) and the SQL privileges it holds in the namespace <b>SC</b>: <b>listingSelect</b> (1 or 0, <b>SELECT</b> on the listing

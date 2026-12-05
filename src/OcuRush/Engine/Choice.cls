@@ -17,6 +17,9 @@ Class OcuRush.Engine.Choice Extends %RegisteredObject
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19): the one reading of time that a decision keeps.
 Parameter COUNTER = "OcuRush.Engine.Advance";
 
+/// The <b>Source</b> of the engine log's rows of <method>Apply</method>.
+Parameter LOGSOURCE = "OcuRush.Engine.Choice:Apply";
+
 /// The seconds after which a decision still <b>pending</b> reads as <b>failed</b> (AD-3).
 Parameter EXPIRESECONDS = 15;
 
@@ -221,11 +224,27 @@ ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObj
 /// <li>It works out the effects (<method>Effects</method>), which is pure.</li>
 /// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, else writes the lot, the
 /// ledger lines, the scene and the decision.</li></ol>
+/// Each refusal is recorded in <class>OcuRush.Engine.Log</class> as a <b>refusal</b> with its code, and each error as a <b>failure</b> with the code
+/// <b>error</b> and the status text; the log's held entries are flushed before the method returns.
 ClassMethod Apply(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject) As %Status
 {
-    Set result = {"applied": 0, "refusal": ""}
+    Set tSC = ..Work(sceneId, run, letter, .result, .tDay)
+    If $$$ISERR(tSC) {
+        Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "error", ##class(OcuRush.Engine.Log).StatusText(tSC), run, tDay, sceneId)
+    } ElseIf result.refusal '= "" {
+        Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, result.refusal, ..RefusalText(result.refusal, sceneId, run), run, tDay, sceneId)
+    }
+    Do ##class(OcuRush.Engine.Log).Flush()
+    Return tSC
+}
+
+/// The work of <method>Apply</method>, with no log: <var>day</var> returns the scene's day once the store gave it, else "".
+ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output result As %DynamicObject, Output day As %String) As %Status [ Private ]
+{
+    Set result = {"applied": 0, "refusal": ""}, day = ""
     Try {
         Set tSeen = ..Seen(sceneId, letter)
+        Set day = tSeen.day
         If tSeen.refusal '= "" {
             Set result.refusal = tSeen.refusal
             Return $$$OK
@@ -244,6 +263,13 @@ ClassMethod Apply(sceneId As %String, run As %Integer, letter As %String, Output
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// The plain words of the refusal <var>code</var> of <method>Apply</method> for the scene <var>sceneId</var> of run <var>run</var>, for
+/// the engine log. Pure.
+ClassMethod RefusalText(code As %String, sceneId As %String, run As %Integer) As %String [ Private ]
+{
+    Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending 15 seconds after it was recorded, so it was marked failed.", : "it was refused with the code " _ code _ ".")
 }
 
 /// The effects of an option, in content order, worked out from the facts <var>facts</var> (<b>{lot, item, quantity, value,

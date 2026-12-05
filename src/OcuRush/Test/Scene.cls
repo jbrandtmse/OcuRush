@@ -355,16 +355,25 @@ Method RunStale(mode As %String)
 }
 
 /// A request for a scene whose row is gone, of another run, or of a game that is being reset ends at once: the store keeps no view, the
-/// analysis holds no option, no task is sent and no process waits.
+/// analysis holds no option, no task is sent and no process waits; the engine log holds one refusal row of the scene process for each case:
+/// <b>stale-run</b> for the first two and <b>resetting</b> for the third.
 Method TestAStaleOrResettingRequestWritesNothing()
 {
+    Set tN = 0
     For tMode = "gone", "run", "resetting" {
         Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), tMode _ ": the game starts from the snapshot")
+        Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
         Do ..RunStale(tMode)
         Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ "|" _ ##class(OcuRush.Product.Issues).OptionCount(), "0|0|0", tMode _ ": no task was sent, no process waits and no option was written")
         Do $$$AssertEquals(..Number("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE ""View"" IS NOT NULL AND ""View"" <> ''"), 0, tMode _ ": the store keeps no view")
         Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 1, tMode _ ": the analysis is still the one the advance started")
         If tMode = "resetting" Do $$$AssertTrue(##class(OcuRush.Engine.Reset).InProgress(), tMode _ ": the request did not touch the game")
+        Set tRows = ..LogRows("OcuRush.Production.SceneProcess:OnRequest"), tN = tN + 1
+        Do $$$AssertEquals(tRows.%Size(), tN, tMode _ ": the engine log holds one more row from the scene process: " _ tRows.%ToJSON())
+        Set tRow = tRows.%Get(tRows.%Size() - 1)
+        Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "refusal|" _ $Select(tMode = "resetting": "resetting", 1: "stale-run"), tMode _ ": it is a refusal with the code of the case")
+        Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), tMode _ ": it names the run")
+        Do $$$AssertEquals(tRow.subject, $Select(tMode = "resetting": ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId, 1: tUid), tMode _ ": and the scene's issue or the scene it concerns")
     }
 }
 

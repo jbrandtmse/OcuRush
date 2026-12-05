@@ -272,4 +272,23 @@ ClassMethod HostJobs(name As %String) As %String
     Return tText
 }
 
+/// Exception (h), a read of the production's event log, <b>test support</b>: <var>text</var> returns the <b>Text</b> of the rows of
+/// <b>Ens_Util.Log</b> whose <b>ID</b> is above <var>fromId</var>, in order, joined with line feeds, and <var>lastId</var> the highest
+/// <b>ID</b> of the table (0 when it is empty). With <var>fromId</var> "" only <var>lastId</var> is returned, as a mark for a later
+/// call, and <var>text</var> is "". Reads only.
+ClassMethod EventLogText(fromId As %Integer, Output text As %String, Output lastId As %Integer) As %Status
+{
+    Set text = "", lastId = 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM Ens_Util.Log")
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the event log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    If tRS.%Next() Set lastId = +tRS.%GetData(1)
+    If fromId = "" Return $$$OK
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Text FROM Ens_Util.Log WHERE ID > ? ORDER BY ID", fromId)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the event log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    While tRS.%Next() {
+        Set text = text _ tRS.%GetData(1) _ $Char(10)
+    }
+    Return $$$OK
+}
+
 }

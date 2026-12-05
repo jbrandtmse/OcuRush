@@ -2,15 +2,29 @@
 title: 'Story 3.0: Epic 2 Deferred Cleanup (engine log, boundary-scan gap, owner security conditions, platform facts)'
 type: 'chore'
 created: '2026-12-05'
-status: 'ready-for-dev'
-baseline_revision: 'ad526c303ea127d464815113f160ff33ceff5066'
+status: 'done'
+baseline_revision: 'd9b7e288802784ffff2d295cbfc1b14e588b1be8'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Nothing at write time keeps the service password out of an engine log row's Text: Record stores whatever status text it is given, and only the password tests and the content gate's capture check search after the fact.
+    evidence: |-
+      Record never calls the product (spec), so it cannot read the credential; a product error text that echoed the password would be stored. No such text exists today and TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay searches the engine log (U-41). Unverified: it needs a product path that echoes the credential. Settle with the lead: a guard through Gateway.SecretIn contradicts the spec's "no call to the product" and needs the credential role in Record.
+    location: >-
+      src/OcuRush/Engine/Log.cls:Record
+    severity: medium (unverified)
+  - summary: >-
+      The content gate's withheld branches (SecretIn answering 1 or -1) are pinned by the shape of the generated session lines and by the real-stack 0 path, not by a run that answers 1 or -1.
+    evidence: |-
+      tests/ci/content-gate.test.sh checks, with awk, that every Write follows an `If ok=` line of the three allowed shapes and that a shim answering withheld is printed as is; mutation of the write-before-check order goes red. A change that keeps the line shapes but breaks how ok is set would not.
+    location: >-
+      ci/content-gate.sh:capture_session
+    severity: low
 ---
 
 <intent-contract>
@@ -93,7 +107,7 @@ deferred: []
 - `ci/content-gate.sh` -- guarded captures, the engine log capture, header -- U-36, DW-97.
 - `docs/handoff/platform-facts.md` -- the measured facts (Design Notes lists them) -- retro item 6.
 - Shared surfaces (Verification): search `src/OcuRush/Test`, `ci/` and `tests/` for `CallLog:Record`, the capture count, `GlobalsHoldPassword(`, the gateway method count and the probe's route list, and update each.
-- Tests (each new method below; the declared count becomes 373 + 8 = 381):
+- Tests (each new method below; the declared count becomes 373 + 8 = 381, and 383 with the two tests of the review patches):
   - **New** `src/OcuRush/Test/EngineLog.cls` (extends `Test.GameCase`): `TestARecordHoldsItsFieldsAndAProvenanceTime` (every field; `LoggedAt` matches `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`; a 5,000-character text is kept as its first 4,000); `TestARecordInsideATransactionIsWrittenOnceAfterTheRollback` (matrix row); `TestANewGameKeepsTheLog` (matrix row "New game").
   - `Test.Routes`: `TestAnUnexpectedErrorIsAPlainServerError` (l.161) also asserts the matrix "Route failure" log row; new `TestAFailedRouteIsLoggedForThatCallOnly` (probe `/engine/failed`: one `failure` row from `OcuRush.Engine.Turn:failed` with the route as subject; roles after = before; `canWriteAfter` 0); new `TestAnAdvanceHoldsTheEngineRoleForThatCallOnly` (probe `/engine/advance`: ok, day 1, Player not Engine before, after = before, `canWriteAfter` 0, `credentialAfter` 0, player role `%DB_SC:R`); `TestOtherMethodsAndPathsAreRefusedPlainly` (l.175) also asserts no call log row, no `Scene`/`Decision`/`IssueCache` row and no log row since the mark; new `TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay` (below).
   - `Test.ServiceUser`: new `TestAPlayerRequestCannotReadTheCredentialWithoutThePrivilegedRoutine` (probe `/credential/unprivileged`: `read` 0; roles after = before; the probe app is the unauthenticated player app).
@@ -101,6 +115,14 @@ deferred: []
   - `Test.Boundary`: fixtures only (`flagged`: `Do ..Count("SELECT COUNT(*) FROM Ens.MessageHeader WHERE Status = 9")`, `Set tSQL = "select ID from SC_Data.Issue"`, `Set t = ..Text("SELECT %Status FROM EnsLib_Workflow.TaskResponse", x)`; `notCalls`: a count on `OcuRush_Store.Decision`, the words `"Ens.Config.Production is the class"`, `"the SC_Data.Issue table"`; `rules`: a `OcuRush.Test.*` method passing `Ens.MessageHeader` SQL to `..Count`, findings 1).
   - `tests/ci/content-gate.test.sh`: the four captures; every capture session's stdin calls `OcuRush.Product.Gateway).SecretIn(` and writes the rows only on 0; the shim answering `withheld` is printed as is; `c50-rush-a` and an `ocr-` look-alike (`OCR-3-0-x`) with `GITHUB_ACTIONS=true` exit 2 with no docker call; `.` with `GITHUB_ACTIONS=1` exits 2.
 - `TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay` (`Test.Routes`, real unauthenticated HTTP through `ApiCase`): mark the event log (`EventLogText("", , .mark)`); `GET /health` (200), `POST /game`, `POST /day/advance`, `GET /state` until scenes, a choice, read until `applied`; then `^OcuRush.Season` killed and `POST /game` (500, so the log holds a failure row); the season put back. `Gateway.SecretIn` is 0 on: every reply body; `messages.log` (`ServiceUser.LogHoldsPassword` on `##class(%File).ManagerDirectory()_"messages.log"`); the event log rows since the mark; `^ERRORS` (`GlobalsHoldPassword(, "^ERRORS")`); `^OcuRush.*` (the engine log included); the workflow tasks (`Analysis.Tasks()` subjects and messages) and the `OcuRush_Production.ChoiceRequest` rows (the trace of the game's messages). A control first: `SecretIn` on a text holding nothing is 0 and the credential is readable (`SearchControl` 1), else the test fails rather than passing on -1.
+
+**Review patches (pass 1; a fresh subagent applies them, one test class per call, on `ocr-3-0-dev`):**
+- `src/OcuRush/Engine/Log.cls` -- `Record` also cuts `Code` at 64, `Source` and `Subject` at 200 and `Kind` at 16 characters (the property bounds), as it cuts `Text`, so a long route or scene id never makes `%Save` fail; the class and method comments say so. `Test/EngineLog.cls` `TestARecordHoldsItsFieldsAndAProvenanceTime` also records a 300-character subject, a 100-character code and a 300-character source and asserts the status is OK and the row holds their first 200/64/200 characters.
+- `src/OcuRush/Test/Routes.cls`, new test(s) beside `TestAFailedRouteIsLoggedForThatCallOnly`: over real HTTP, `Api.Game`'s `Catch` blocks and the `ReportHttpStatusCode` branch for a status of 500 or more each write one `failure` `server-error` row from `OcuRush.Engine.Turn:failed` with the route (method and path) as `subject`, and the answer is the plain `server-error` body. Use a test-only subclass of `OcuRush.Api.Game` served by a probe application made like `/ocurush/api` (for example one whose `Answer` throws, so the inherited route's `Catch` runs, and one route that returns an error status so the framework reports a 500), the smallest way that runs the real `Api.Game` code. A new test class is allowed only if it keeps `Test.Boundary`, `Test.Clock` and the declared `Test*` count honest (the spec's 381 becomes 381 plus the added methods).
+- `src/OcuRush/Test/Routes.cls` `TestAFailedRouteIsLoggedForThatCallOnly` and `TestOtherMethodsAndPathsAreRefusedPlainly`: count only rows whose `source` starts `OcuRush.Engine.Turn` instead of every row after the mark, so a host that stops late and logs a refusal cannot fail them.
+- `src/OcuRush/Test/Routes.cls` `TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay`: assert that the event log text since the mark and the workflow task and `ChoiceRequest` trace text are not empty (a search of nothing must not pass), reading the trace before the failing new game if that game's reset empties it; if a surface is legitimately empty, say so in the test comment and drop its non-empty assertion. `^ERRORS` is empty on a fresh stack by design, so it gets no such assertion.
+- `src/OcuRush/Test/Boundary.cls` fixtures: a `flagged` fixture whose keyword and table sit on opposite sides of an escaped quote (`Set t = "SELECT ""a"" FROM SC_Data.Issue"`, written as the JSON string needs it), so a literal reader that ends a literal at the first quote fails it.
+- `## Verification` `**Mutations (Rule 19):**`: add a `mutation:` line for each of the new pinning tests above (remove the truncation; remove one `Turn.Failed` call of `Api.Game`; make `Boundary.Literals` end a literal at the first quote), each applied from a scratchpad copy, observed red, restored with `cp`, `git status --short` and `git diff --stat` unchanged but for the intended patch.
 
 **Acceptance Criteria:**
 - AC 1 (DW-68, AD-5, AD-13; Integration per Rule 1): Given a route whose engine call fails, when it is requested over real HTTP as the unprivileged web user, then it answers `500` `server-error` with the plain words only, the engine log gains one `failure` row naming the action and holding the engine's error text, and the request's roles after equal its roles before (`Routes:TestAnUnexpectedErrorIsAPlainServerError`, `Routes:TestAFailedRouteIsLoggedForThatCallOnly`).
@@ -116,6 +138,50 @@ deferred: []
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-05 - Review pass 1
+- verdicts: 35 findings - high 0, medium 9, low 19, false 4, maybe-false 3
+- findings:
+  - Blind Hunter
+    - `[medium]` `[patch]` `Log.Record` cuts only `Text`; a `Subject`/`Source`/`Code` over its MAXLEN makes `%Save` fail and the row is lost (long URL as subject) - Review patch 1 (truncate to the property bounds, test).
+    - `[low]` `[reject]` Subject strings differ between the `Catch` blocks (route pattern) and `ReportHttpStatusCode` (concrete path) - both name the route; unifying needs the framework's route table; no one is harmed.
+    - `[medium]` `[patch]` Unfiltered `LogRows()` counts in `Routes` can see a late host's row; `%Get(0)` on an empty array - Review patch 3 for the counts; the empty-array error still leaves the test red (rejected as low).
+    - `[false]` `[reject]` The confirmation time-out and `busy` are not logged - the spec decides it (Decided in-stage 4; Never list: no logging of player-facing answers).
+    - `[false]` `[reject]` Hosts never `Flush`, so rows could be lost at `$TLevel` > 0 - the hosts run at level 0: `Scene:TestAStaleOrResettingRequestWritesNothing` and `ChoiceHosts:TestAChoiceRequestOfAnotherRunIsRefusedAndLogged` read rows written by the real hosts.
+    - `[low]` `[reject]` The log is unbounded and `LoggedAtIdx` is unused - retention is Story 8.2 and the index is in the ruled format (U-41).
+    - `[maybe-false]` `[defer]` No write-time redaction of `Text`; newlines in `Text` - needs a product path that echoes the credential; deferred, unverified (item 1 of `deferred:`); newlines cannot come from a request path, rejected.
+    - `[low]` `[reject]` Boundary literal rule skips Python, concatenation and XData - the spec scopes the rule to ObjectScript string literals (Decided in-stage 8).
+    - `[low]` `[defer]` The content gate test checks the session's shape, not a run with `SecretIn` answering 1 or -1 - item 2 of `deferred:`.
+    - `[low]` `[reject]` `World.Apply` logs the current run, `Commit` the plan's; unused `run` argument of `RefusalCode`; `Plain` strips one prefix - the text and the test of `World.Apply` are spec-bound ("naming both runs"); the rest is cosmetic.
+  - Edge Case Hunter
+    - `[medium]` `[patch]` `Subject`/`Source`/`Code` are not cut - same root as Blind 1 (Review patch 1).
+    - `[maybe-false]` `[defer]` No password guard in `Record` - same root as Blind 7 (item 1 of `deferred:`).
+    - `[low]` `[reject]` `Flush` is a no-op inside an outer transaction - specified (Flush is a no-op at `$TLevel` > 0) and every caller runs at level 0.
+    - `[low]` `[reject]` `RefusalCode` rereads `InProgress` after `Refuses` - a row's code can be mislabeled only when a reset starts between two reads; harmless.
+    - `[false]` `[reject]` `SceneProcess.OnRequest` reads the run and game before the reset check - `Reset.Run` reads a global and `Game.Current` returns "" on any failure, neither throws.
+    - `[low]` `[reject]` The literal rule knows four verbs - the spec names SELECT, INSERT, UPDATE and DELETE.
+    - `[false]` `[reject]` `^ERRORS` search may visit nothing - measured on `ocr-3-0-dev`: `^$GLOBAL` lists the namespace's globals; `^ERRORS` is empty on a fresh stack, so there is nothing to find.
+    - `[low]` `[reject]` `capture_session` prints nothing when `SecretIn` answers neither 0, 1 nor -1 - its contract is those three.
+    - `[low]` `[reject]` `%Get(n)` on an empty array raises - the size assertion before it is already red.
+    - `[medium]` `[patch]` Unfiltered row counts and cleanup depend on quiet hosts - same root as Blind 3 (Review patch 3).
+    - `[low]` `[reject]` Run attribution differs between sources - same as Blind 10.
+  - Verification Gap Reviewer
+    - `[medium]` `[patch]` `Api.Game`'s four `Catch` calls and the `ReportHttpStatusCode` 500 branch have no test - Review patch 2.
+    - `[low]` `[patch]` The escaped-quote fixture is also flagged by a reader that ignores `""`; the double-count guard has no observable effect (one finding per method) - Review patch 5 (a discriminating fixture); the guard needs none.
+    - `[low]` `[reject]` `issue-gone`, `scene-gone`, `replaced` and `Complete`'s `resetting` have no row assertion - not an AC row or a matrix row; close `wontfix-accepted`, `reopen_if` Story 3.0c edits those sites without a test.
+    - `[medium]` `[patch]` The password test's event-log, workflow-task and `ChoiceRequest` searches could read nothing - Review patch 4 (non-empty controls); its `^ERRORS` part is false (see Edge 7).
+    - `[low]` `[defer]` The `withheld` branches are pinned by wording - item 2 of `deferred:`.
+    - `[low]` `[reject]` `day` is not asserted on every new row - AC 2 names code, source, run and subject.
+    - `[medium]` `[patch]` Unfiltered `LogRows()` assertions - same root as Blind 3 (Review patch 3).
+    - `[medium]` `[patch]` Other: `Subject`/`Source`/`Code` are not cut - same root as Blind 1.
+    - `[maybe-false]` `[defer]` Other: no scrub of `Text` - same root as Blind 7.
+    - `[low]` `[reject]` Other: an XData block can hold a string the rule does not read - out of the DW-96 scope (string literals of ObjectScript).
+  - Intent Alignment Auditor
+    - `[medium]` `[patch]` Route-failure expectations live at `Api.Game`, tests reach `Turn.Failed` through the probe - same root as the `Api.Game` gap (Review patch 2).
+    - `[low]` `[reject]` Refusal codes implemented but not asserted - same as the codes gap above.
+    - `[low]` `[defer]` Content gate behavior pinned by wording - item 2 of `deferred:`.
+    - `[low]` `[reject]` The "Not a throwaway target" row changes no script line - the guard already existed and the three added cases pin it, as the matrix asks.
+
 
 ## Design Notes
 
@@ -151,13 +217,30 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each command in the f
 - (loop) On `ocr-3-0-dev` after a class change: `docker compose -f docker-compose.yml -p ocr-3-0-dev cp <file> iris:/opt/ocurush/<same path>`, then `Do $SYSTEM.OBJ.Load("<path>","ck")` in `iris session IRIS -U SC` -- expected: compiled, no error.
 - (loop) One class per call under `OcuRush.Test.`: `EngineLog`, `Boundary`, `Clock`, `ProductMemberMap`, `Routes`, `ServiceUser`, `Scene`, `SceneResponse`, `ChoiceApplied`, `ChoiceHosts`, `ChoiceConfirmed`, `ChoiceAgain`, `World`, `Advance`, `WebApps`: `printf '%s\n' 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"' 'Do ##class(%UnitTest.Manager).RunTest("Test:OcuRush.Test.<class>","/noload/nodelete/run")' 'Halt' | docker compose -f docker-compose.yml -p ocr-3-0-dev exec -T iris iris session IRIS -U SC 2>&1 | grep -E '^ {4,6}(OcuRush|Test)'` -- expected: each method `passed`.
 - (loop) `bash tests/ci/content-gate.test.sh` -- expected: no `FAIL`, exit 0.
-- (once) Unit gate on fresh `ocr-3-0-f1`, one call per batch: `OCR_UNIT_STACK=ocr-3-0-f1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh` with 2.7's batches B1-B12 (`spec-2-7-…` Verification), `EngineLog` added to B5; a batch past 150 s is split in two. Then `bash ci/stack.sh down ocr-3-0-f1` -- expected: every batch passes; declared total 381.
+- (once) Unit gate on fresh `ocr-3-0-f1`, one call per batch: `OCR_UNIT_STACK=ocr-3-0-f1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh` with 2.7's batches B1-B12 (`spec-2-7-…` Verification), `EngineLog` added to B5; a batch past 150 s is split in two. Then `bash ci/stack.sh down ocr-3-0-f1` -- expected: every batch passes; declared total 383.
 - (once) Content gate on fresh `ocr-3-0-cg` from the final source: `bash ci/content-gate.sh ocr-3-0-cg fixture-3day` -- expected: exit 0, `PASS fixture-3day`, `content/fixture-3day/playthrough.json` rewritten with the same hash (commit it); `bash ci/gate.sh content` prints `PASS content`. Then, on the same stack, `printf '%s\n' 'Kill ^OcuRush.Season' 'Halt' | docker compose -f docker-compose.yml -p ocr-3-0-cg exec -T iris iris session IRIS -U SC` and `bash ci/content-gate.sh ocr-3-0-cg fixture-3day > "$SCRATCH/capture.txt" 2>&1` (`SCRATCH` is the session scratchpad) -- expected: exit 1; the four captures printed, the engine log capture showing a `failure server-error OcuRush.Engine.Turn:newgame` row, no `withheld` line; copy `capture.txt` into the container and `Write ##class(OcuRush.Test.ServiceUser).LogHoldsPassword("<path>")` prints 0. Then `bash ci/stack.sh down ocr-3-0-cg`.
 - (once) Shell suite, one file per call: `bash tests/ci/<name>.test.sh` for `build`, `content-gate`, `gate`, `repo`, `stack`, `unit-test`, `workflow` -- expected: exit 0.
 - (once) Hermeticity on `ocr-3-0-f1` before it is removed: `EngineLog` and `Routes` in reverse method order (a scratchpad copy with renamed methods, then the repo file loaded again) -- expected: all pass; `Unclean()` "".
 - (once) Mutations (Rule 19), each from a scratchpad copy, observed red, the repo file loaded again, `git status --short` and `git diff --stat` unchanged; recorded as `mutation: <change> → <test red>`, at least: AC 1 `Serve` without its `Record` → `Routes:TestAnUnexpectedError…`; AC 2 `Record` saving at once inside a transaction → `EngineLog:TestARecordInsideATransaction…`, and `Commit` without `Flush` → `Advance:TestPhaseOneRefuses…`; AC 3 the log class moved under `OcuRush.Store` (or `ClearStore` widened) → `EngineLog:TestANewGameKeepsTheLog`; AC 4 the literal rule disabled → `Boundary:TestDetectorFlagsEveryCallForm`; AC 5 `OcuRushPlayer` given `%DB_SCSECONDARY:R` on the dev stack (then `Product.Security.EnsurePlayerRole` puts it back and `WebApps:TestPlayerRoleHoldsOnlyTheListedResources` is green again) → `ServiceUser:TestAPlayerRequestCannotRead…`, and a scratch copy of `Gateway.Rest` whose call-log `Path` carries the password → `Routes:TestThePasswordIsInNoReply…` red (the `^OcuRush.*` search); AC 6 `Serve` without `New $ROLES` → `Routes:TestAnAdvanceHolds…`; AC 7 the capture writing its text before the check (scratch copy of the script) → `content-gate.test.sh` guard case red, and the `.` guard accepting any non-empty `GITHUB_ACTIONS` → the `GITHUB_ACTIONS=1` case red.
 
-**Shared surfaces:** the engine log (append-only, kept by reset: every test reads only rows after its own mark); `Test.Clock`'s `Allowed` list; `Test.ProductMemberMap` (73 methods, 21 parameters); `Test.PlayerProbe`'s route list; `Test.Boundary`'s fixture groups and real-tree scan; `ServiceUser.GlobalsHoldPassword`'s signature; the content gate's capture count (`tests/ci/content-gate.test.sh`); `content/fixture-3day/playthrough.json`; the declared `Test*` count (381).
+**Mutations (Rule 19):** each applied to a copy of the file on `ocr-3-0-dev` (the repo file backed up in the scratchpad, restored with `cp`, loaded again; `git status --short` and `git diff --stat` identical before and after), observed red, 2026-12-05:
+
+- mutation: AC 1, the failure record at the end of `Engine.Turn:Serve` disabled (`If 0 &&` before the `Log.Failure` call) -> `Routes:TestAnUnexpectedErrorIsAPlainServerError` red (the engine log gained no row from the new game's action); `Routes:TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay` also red (the log holds no failure row)
+- mutation: AC 2, `Engine.Log:Record` saves at once also inside a transaction (the `$TLevel > 0` branch never taken) -> `EngineLog:TestARecordInsideATransactionIsWrittenOnceAfterTheRollback` red (no row exists after the rollback)
+- mutation: AC 2, `Engine.Advance:Commit` without its `Flush` after `TCommit`/`TRollback` -> `Advance:TestPhaseOneRefusesAPlanOfAnotherRun` red (no row from phase 1 once it has returned)
+- mutation: AC 3, `Engine.Reset:ClearStore` widened to also delete every row of `OcuRush_Engine.Log` -> `EngineLog:TestANewGameKeepsTheLog` red (the two rows are gone after the new game)
+- mutation: AC 4, the literal rule of `Test.Boundary:Flags` disabled (`Set tLiterals = []`) -> `Boundary:TestDetectorFlagsEveryCallForm` red (the variable fixture and the escaped-quote fixture are not flagged); `Boundary:TestLetterRules` also red
+- mutation: AC 5, `OcuRushPlayer` given `%DB_SCSECONDARY:R` besides `%DB_SC:R` on the dev stack (put back with `Product.Security.EnsurePlayerRole`, then `WebApps` passes) -> `ServiceUser:TestAPlayerRequestCannotReadTheCredentialWithoutThePrivilegedRoutine` red (the player request read the password); the other three credential-read tests of `ServiceUser` also red
+- mutation: AC 5, `Product.Gateway:Rest` writes the password into the call log's `Path` (`path _ "?x=" _ tPassword` passed to `CallLog.Record`; those rows deleted from the stack afterwards) -> `Routes:TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay` red (the `^OcuRush.*` search and the reply search)
+- mutation: AC 6, `Engine.Turn:Serve` without `New $ROLES` -> `Routes:TestAnAdvanceHoldsTheEngineRoleForThatCallOnly` red (roles after are not the roles before); `Routes:TestAFailedRouteIsLoggedForThatCallOnly`, `:TestARouteWritesThroughTheEngineForThatCallOnly` and `:TestRoutesWaitTheirTurn` also red
+- mutation: AC 7, the capture session of `ci/content-gate.sh` writes its text before the `SecretIn` check (scratch copy of the script and of `tests/ci/`) -> `content-gate.test.sh` "each of the four capture sessions calls SecretIn on its text and writes it only when that answers 0" red
+- mutation: AC 7, the `.` guard of `ci/content-gate.sh` accepts any non-empty `GITHUB_ACTIONS` (`[ -z "${GITHUB_ACTIONS:-}" ]`, scratch copy) -> `content-gate.test.sh` "content-gate.sh refuses . when GITHUB_ACTIONS is 1, not true, with exit 2 and calls nothing" red
+- mutation: review patch 1, `Engine.Log:Record` without the cuts of `Kind`, `Code`, `Source` and `Subject` (only `Text` cut, as before the patch) -> `EngineLog:TestARecordHoldsItsFieldsAndAProvenanceTime` red (datatype validation failed on `Code`, `Source` and `Subject`; the wide record is not a row)
+- mutation: review patch 2, the `Turn.Failed` call of `Api.Game:State`'s `Catch` removed -> `Routes:TestAThrowingRouteIsLoggedWithItsRoute` red (no `failed` row after `GET /state`)
+- mutation: review patch 2, the `ReportHttpStatusCode` branch for a status of 500 or more (the `Turn.Failed` call) removed -> `Routes:TestAFrameworkReported500IsLoggedWithItsRoute` red (no `failed` row after `GET /boom`)
+- mutation: review patch 5, `Test.Boundary:Literals` ends a literal at its first quote (the `""` rule removed) -> `Boundary:TestDetectorFlagsEveryCallForm` red (the fixture "the keyword and the table lie on opposite sides of an escaped quote" is not flagged; the older escaped-quote fixture still passes)
+
+**Shared surfaces:** the engine log (append-only, kept by reset: every test reads only rows after its own mark); `Test.Clock`'s `Allowed` list; `Test.ProductMemberMap` (73 methods, 21 parameters); `Test.PlayerProbe`'s route list; `Test.Boundary`'s fixture groups and real-tree scan; `ServiceUser.GlobalsHoldPassword`'s signature; the content gate's capture count (`tests/ci/content-gate.test.sh`); `content/fixture-3day/playthrough.json`; the declared `Test*` count (383).
 
 Every test added or changed passes on a fresh environment, in either order.
 
@@ -168,7 +251,24 @@ Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Plan stage only (halt after planning). Two veto-window items for the lead are under Design Notes, "For the lead's ruling": the engine log's stored format (table `OcuRush_Engine.Log`, its fields, kept by reset, no retention until 8.2) and `Turn.Failed`'s one-call role for a failure log write. Dev slot used read-only (two probes); no throwaway stack was started.
+**Summary.** `OcuRush.Engine.Log` (persistent, kept by reset, held entries in a process-private global and flushed once a transaction ends) now records every listed refusal of the scene process, `Choice.Apply`, `OcuRush Choice` (completion, new analysis, confirmation), `World.Apply` and `Advance.Commit`, and every route failure through `Turn.Serve` and the new `Turn.Failed` (called by `Api.Game`'s `Catch` blocks and `ReportHttpStatusCode` for 500 and above); the route's answer is unchanged. `Test.Boundary` also flags SQL on an `Ens`/`SC` table in any ObjectScript string literal. Test support for U-8/U-9/U-22 (`Security.UnprivilegedCredentialRead`, `Production.EventLogText`, three probe routes, `GameCase` log marks) and eight new tests plus two review-patch tests (383 `Test*` methods). The content gate checks each of its four captures with `Gateway.SecretIn`, prints the engine log, and its shell test pins the guards. `docs/handoff/platform-facts.md` holds the measured facts of Stories 2.6 to 2.7.
+
+**Files changed.**
+- `src/OcuRush/Engine/Log.cls` (new): the log; `Record`/`Flush`, field bounds, `Plain` and `StatusText`.
+- `src/OcuRush/Store/CallLog.cls`, `src/OcuRush/Test/Clock.cls`: `Stamp`, the one provenance clock read, and its allowed entry.
+- `src/OcuRush/Production/SceneProcess.cls`, `ChoiceOperation.cls`; `src/OcuRush/Engine/Choice.cls`, `World.cls`, `Advance.cls`, `Turn.cls`; `src/OcuRush/Api/Game.cls`: the log calls, flushes and `Turn.Failed`.
+- `src/OcuRush/Product/Security.cls`, `Product/Production.cls`, `Test/ProductMemberMap.cls`: two lettered test-support methods (73 methods).
+- `src/OcuRush/Test/Boundary.cls`, `ServiceUser.cls`, `WebApps.cls`: literal rule, fixtures, moved literals and the privilege XData.
+- `src/OcuRush/Test/EngineLog.cls` (new), `FailingGame.cls` (new, test-only subclass of `Api.Game`), `GameCase.cls`, `PlayerProbe.cls`, `Routes.cls`, `Scene.cls`, `SceneResponse.cls`, `ChoiceApplied.cls`, `ChoiceAgain.cls`, `ChoiceConfirmed.cls`, `ChoiceHosts.cls`, `World.cls`, `Advance.cls`: tests.
+- `ci/content-gate.sh`, `tests/ci/content-gate.test.sh`, `docs/handoff/platform-facts.md`.
+
+**Review.** Four layers, 35 findings: high 0, medium 9, low 19, false 4, maybe-false 3. Patched (4 medium entries and one low): field truncation in `Log.Record`; real-HTTP tests of `Api.Game`'s `Catch` blocks and the framework-reported 500 branch (`Test.FailingGame`); `Routes` counts filtered to `OcuRush.Engine.Turn` rows; non-empty controls in the password test; a discriminating escaped-quote fixture in `Test.Boundary`. Deferred (spec frontmatter `deferred:`): no write-time guard for the password in `Text` (medium, unverified); the `withheld` branches pinned by wording (low). Rejected with reasons in the Review Triage Log: 16 lows, 4 false.
+
+**Follow-up review recommended: true.** Patched entries were four medium (first pass, two or more). Unverified risk: the review patches themselves (`Test.FailingGame`, the `Routes` tests, the truncation) were not reviewed by a second layer; they pass their tests and each has a recorded mutation.
+
+**Verification.** On throwaway stacks of the final source: loop classes green after each change; the unit gate on fresh `ocr-3-0-f1`, every class (375 in the 2.7 batches plus `PlayThroughFault` 8 = 383 passed, 383 declared); `EngineLog` and `Routes` in reverse method order green, `Unclean()` empty; content gate on fresh `ocr-3-0-cg` exit 0 `PASS fixture-3day` (`playthrough.json` timing-only change restored byte for byte, `bash ci/gate.sh content` prints `PASS content`); with `^OcuRush.Season` killed it exits 1 with the four captures, a `failure server-error OcuRush.Engine.Turn:newgame` row, no `withheld` line, and `LogHoldsPassword` of the capture is 0; shell suites `build` 19, `content-gate` 34, `gate` 8, `repo` 46, `stack` 53, `unit-test` 13, `workflow` 33, all green. Fourteen `mutation:` lines recorded, each red. No `ocr-3-0-*` container, volume, network or image remains.
+
+**Residual risks.** The log keeps the text of a status as given (deferred item 1). The log grows until Story 8.2. `GameCase` deletes the engine log rows a test made after its mark, so a failed test's rows are gone afterwards. The lead's own bookkeeping change to `cycle-log-epic-3.md` (a planner directive line) arrived during the run; it is not part of this commit and the tree is not clean because of it.

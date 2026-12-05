@@ -11,13 +11,16 @@
 # season.json is skipped.
 # content-gate.sh, on copies of the scripts in a scratch tree, a docker shim that logs each call
 # and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
-# folder exit 2 and call docker never; a stub that answers 500 to POST /game ends with exit 1 after
-# the three captures (application errors, event log, call log) and runs no play-through; with both
+# folder exit 2 and call docker never, and so do the dev slot's name and an upper-case ocr- look-alike
+# with GITHUB_ACTIONS=true; a stub that answers 500 to POST /game ends with exit 1 after the four
+# captures (application errors, event log, call log, engine log) and runs no play-through, each
+# capture session calling OcuRush.Product.Gateway.SecretIn and writing its text only on 0, and a
+# session that answers "withheld" is printed as it is; with both
 # POSTs answering 200 and a report that passes with the host's hash the report is copied and the
 # exit is 0; a report with another hash (a stack built from other content, whether its play passed
 # or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
 # running; the compose project of the current folder (.) is refused with exit 2 outside a GitHub
-# Actions runner and, on one, addressed without -f or -p.
+# Actions runner (also with GITHUB_ACTIONS=1, which is not "true") and, on one, addressed without -f or -p.
 # Needs: bash, python3, jq, curl.
 
 set -uo pipefail
@@ -184,6 +187,8 @@ case "$*" in
     printf '%s\n----\n' "$input" >>"$SHIM_STDIN"
     if printf '%s' "$input" | grep -q PlayThrough; then
       [ -f "$SHIM_REPORT" ] && { printf 'SC>\nREPORT='; cat "$SHIM_REPORT"; echo; }
+    elif [ -n "${SHIM_WITHHELD:-}" ]; then
+      echo "withheld: the capture held the service password"
     else
       echo "a capture"
     fi
@@ -261,6 +266,12 @@ check "content-gate.sh refuses a season name with a slash with exit 2 and calls 
 check "content-gate.sh refuses three arguments with exit 2 and calls nothing" refuses ocr-9-x fx extra
 refuses_dot_off_ci() { GITHUB_ACTIONS= refuses . fx && out_has "refusing '\.'"; }
 check "content-gate.sh refuses . outside a GitHub Actions runner with exit 2 and calls nothing" refuses_dot_off_ci
+refuses_a_slot_on_ci() { GITHUB_ACTIONS=true refuses c50-rush-a fx && out_has "refusing 'c50-rush-a'"; }
+check "content-gate.sh refuses a dev slot's name on a GitHub Actions runner with exit 2 and calls nothing" refuses_a_slot_on_ci
+refuses_a_lookalike_on_ci() { GITHUB_ACTIONS=true refuses OCR-3-0-x fx && out_has "refusing 'OCR-3-0-x'"; }
+check "content-gate.sh refuses an upper-case ocr- look-alike on a GitHub Actions runner with exit 2 and calls nothing" refuses_a_lookalike_on_ci
+refuses_dot_for_any_other_value() { GITHUB_ACTIONS=1 refuses . fx && out_has "refusing '\.'"; }
+check "content-gate.sh refuses . when GITHUB_ACTIONS is 1, not true, with exit 2 and calls nothing" refuses_dot_for_any_other_value
 
 # A report that passes with the host's hash.
 printf '{"season":"fx","hash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" >"$WORK/pass.json"
@@ -273,22 +284,47 @@ stops_after_the_captures() {
   printf '200' >"$SERVE/game.status"
   [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/game answered 500' \
     && out_has '^content-gate: the application errors of the day:$' && out_has "^content-gate: the last 40 rows of the production's event log:\$" \
-    && out_has '^content-gate: the last 40 rows of the call log:$' && [ "$(printf '%s\n' "$OUT" | grep -c '^  | a capture$')" -eq 3 ] \
-    && grep -q 'ERRORS' "$SHIM_STDIN" && grep -q 'Ens_Util.Log' "$SHIM_STDIN" && grep -q 'OcuRush_Store.CallLog' "$SHIM_STDIN" \
-    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 3 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
+    && out_has '^content-gate: the last 40 rows of the call log:$' && out_has '^content-gate: the last 40 rows of the engine log:$' \
+    && [ "$(printf '%s\n' "$OUT" | grep -c '^  | a capture$')" -eq 4 ] \
+    && grep -q 'ERRORS' "$SHIM_STDIN" && grep -q 'Ens_Util.Log' "$SHIM_STDIN" && grep -q 'OcuRush_Store.CallLog' "$SHIM_STDIN" && grep -q 'OcuRush_Engine.Log' "$SHIM_STDIN" \
+    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 4 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
     && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && [ ! -e "$TREE/content/fx/playthrough.json" ]
 }
-check "a first POST /game that answers 500 ends with exit 1 after the three captures and runs no play-through" stops_after_the_captures
+check "a first POST /game that answers 500 ends with exit 1 after the four captures and runs no play-through" stops_after_the_captures
+
+# Every capture session builds its text, asks SecretIn about it and writes it only on 0.
+every_capture_is_guarded() {
+  awk '
+    /^----$/ { if (!guard) bad++; guard = 0; blocks++; next }
+    /SecretIn\(/ { if ($0 ~ /OcuRush\.Product\.Gateway\)\.SecretIn\(t\)/) guard = 1 }
+    /Write/ { if (!guard || $0 !~ /^If ok=(0 Write t|1 Write "withheld: the capture held the service password",!|-1 Write "withheld: the service credential could not be read, so the capture was not checked",!)$/) bad++ }
+    END { exit (bad > 0 || blocks != 4) }' "$SHIM_STDIN"
+}
+guarded_captures() {
+  printf '500' >"$SERVE/game.status"
+  gate ocr-9-x fx
+  printf '200' >"$SERVE/game.status"
+  [ "$RC" -eq 1 ] && every_capture_is_guarded
+}
+check "each of the four capture sessions calls SecretIn on its text and writes it only when that answers 0" guarded_captures
+
+withheld_is_printed_as_is() {
+  printf '500' >"$SERVE/game.status"
+  SHIM_WITHHELD=1 gate ocr-9-x fx
+  printf '200' >"$SERVE/game.status"
+  [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^  | withheld: the capture held the service password$')" -eq 4 ] && ! out_has 'a capture'
+}
+check "a capture session that answers withheld is printed as it is, four times, and the gate still exits 1" withheld_is_printed_as_is
 
 stops_on_a_bad_advance() {
   printf '503' >"$SERVE/advance.status"
   gate ocr-9-x fx
   printf '200' >"$SERVE/advance.status"
   [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/day/advance answered 503' \
-    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 3 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
+    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 4 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
     && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ]
 }
-check "a first POST /day/advance that answers 503 ends with exit 1 after the three captures and runs no play-through" stops_on_a_bad_advance
+check "a first POST /day/advance that answers 503 ends with exit 1 after the four captures and runs no play-through" stops_on_a_bad_advance
 
 passes_and_copies() {
   cp "$WORK/pass.json" "$SHIM_REPORT"

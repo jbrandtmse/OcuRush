@@ -504,7 +504,8 @@ Method TestTheAdvanceRefusesWhenThereIsNoGame()
 }
 
 /// Phase 1 with a plan of another run whose day is the game's day plus 1 is refused as <b>game-moved-on</b> under the lock: it
-/// writes no lot, event row or scene, leaves the game at day 0, <b>ready</b>, the world lock free and the transaction level as it was.
+/// writes no lot, event row or scene, leaves the game at day 0, <b>ready</b>, the world lock free and the transaction level as it was; the
+/// engine log holds one refusal row, <b>game-moved-on</b>, from <b>Commit</b>, though the refusal was decided inside the rolled-back transaction.
 Method TestPhaseOneRefusesAPlanOfAnotherRun()
 {
     Do ..PlanAndEvents(.tPlan, .tEvents)
@@ -518,6 +519,11 @@ Method TestPhaseOneRefusesAPlanOfAnotherRun()
     Do $$$AssertEquals(..GameRows(), "0/0/0", "no lot, event row or scene was written")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is still at day 0, ready")
+    Set tLog = ..LogRows("OcuRush.Engine.Advance:Commit")
+    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from phase 1 once it has returned: " _ tLog.%ToJSON())
+    Set tRow = tLog.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|game-moved-on|" _ tPlan.run _ "|" _ tPlan.day, "it is the refusal game-moved-on, with the plan's run and day")
+    Do $$$AssertTrue(tRow.text [ "moved on", "with the refusal's words: " _ tRow.text)
 }
 
 /// Phase 1 reads the game row again under the lock: with the game held by this process as it read it, at day 0, and its row moved to

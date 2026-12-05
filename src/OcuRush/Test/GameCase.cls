@@ -4,7 +4,9 @@
 /// start is clean, and stops the test with the sentence that names every fault otherwise; after each test, also a failed one, it lets go of the locks and
 /// turns the switches off again, puts back the snapshot and
 /// the season record it found and the kit lots the test deleted, deletes the stray lot the test wrote and resets the game
-/// again, so that a test leaves a game at day 0 with the starting fingerprint. A subclass makes and removes its own rows. It
+/// again, so that a test leaves a game at day 0 with the starting fingerprint. A test reads the engine log only through
+/// <method>LogRows</method>, which returns the rows after the mark that <method>MarkEngineLog</method> sets before each test; the rows
+/// after the mark are deleted after the test. A subclass makes and removes its own rows. It
 /// resets, so it runs only on a throwaway stack. Abstract, with no test of its own, so the test manager does not run it.
 Class OcuRush.Test.GameCase Extends OcuRush.Test.ScratchCase [ Abstract ]
 {
@@ -26,6 +28,9 @@ Property DeletedLots As %String(MAXLEN = "");
 
 /// The uid of a lot the running test wrote that is neither a game row nor in the snapshot; deleted after the test.
 Property StrayUid As %String;
+
+/// The highest engine log row id when <method>MarkEngineLog</method> ran; "" when it did not.
+Property EngineLogMark As %Integer;
 
 Method %OnNew(initvalue As %String = "") As %Status
 {
@@ -69,6 +74,8 @@ Method OnBeforeOneTest(testname As %String) As %Status
         Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and after a reset the start is not clean: " _ tUnclean)
     }
     Do ..MarkCallLog()
+    Kill ^||OcuRush.Engine.Log
+    Do ..MarkEngineLog()
     Kill i%Snap
     Merge i%Snap = ^OcuRush.Snapshot
     Kill i%Season
@@ -101,7 +108,38 @@ Method OnAfterOneTest(testname As %String) As %Status
         Do ##class(OcuRush.Engine.Reset).Reset()
     } Catch ex {
     }
+    Do ..RemoveEngineLogRows()
     Return ##super(testname)
+}
+
+/// Notes the highest engine log row id (0 when there is none); <method>LogRows</method> and the end of the test use it, so that a test
+/// reads only the rows its own work made.
+Method MarkEngineLog()
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
+    Set ..EngineLogMark = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The engine log rows made after <method>MarkEngineLog</method>, in order, as a dynamic array of <b>{kind, code, source, run, day,
+/// subject, text}</b>; only those whose source is <var>source</var> when it is not "". Entries <class>OcuRush.Engine.Log</class> holds in
+/// this process are not rows yet.
+Method LogRows(source As %String = "") As %DynamicArray
+{
+    Set tRows = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Code, Source, Run, Day, Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? ORDER BY ID", +..EngineLogMark)
+    While tRS.%Next() {
+        If (source '= "") && (tRS.%Get("Source") '= source) Continue
+        Do tRows.%Push({"kind": (tRS.%Get("Kind")), "code": (tRS.%Get("Code")), "source": (tRS.%Get("Source")), "run": (tRS.%Get("Run")), "day": (tRS.%Get("Day")), "subject": (tRS.%Get("Subject")), "text": (tRS.%Get("Text"))})
+    }
+    Return tRows
+}
+
+/// Deletes the engine log rows made after <method>MarkEngineLog</method> and forgets the mark.
+Method RemoveEngineLogRows()
+{
+    If ..EngineLogMark = "" Return
+    Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Engine.Log WHERE ID > ?", ..EngineLogMark)
+    Set ..EngineLogMark = ""
 }
 
 /// Gives back every hold of the world lock and of the turn lock that this process has.

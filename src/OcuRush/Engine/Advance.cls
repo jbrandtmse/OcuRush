@@ -126,7 +126,9 @@ ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray
 /// <parameter>GATEWAY</parameter> with its facts as JSON text, its <class>OcuRush.Store.Scene</class> row (<b>raising</b>), and the
 /// game row at the plan's day and date, <b>raising</b>; then the commit. Any error or refusal rolls back this method's own
 /// transaction level, which undoes every write, and the lock is released on every path. <var>refusal</var> returns the refusal's
-/// code, "" when there was none. Makes no REST, cube or production call.
+/// code, "" when there was none; a refusal is recorded in <class>OcuRush.Engine.Log</class> (a <b>refusal</b> with its code, source
+/// <b>OcuRush.Engine.Advance:Commit</b>), held while the transaction is open and flushed after its commit or rollback. Makes no REST, cube
+/// or production call.
 ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refusal As %String) As %Status
 {
     Set refusal = ""
@@ -139,6 +141,7 @@ ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refus
         Set tMessage = ..Refusal(tGame, plan, .tCode)
         If tMessage '= "" {
             Set refusal = tCode
+            Do ##class(OcuRush.Engine.Log).Refusal("OcuRush.Engine.Advance:Commit", tCode, tMessage, plan.run, plan.day, "")
             $$$ThrowStatus($$$ERROR($$$GeneralError, tMessage))
         }
         $$$ThrowOnError($ClassMethod(..#WORLD, "Apply", plan))
@@ -161,6 +164,7 @@ ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refus
         TRollback 1
     }
     Do ##class(OcuRush.Engine.WorldLock).Release()
+    Do ##class(OcuRush.Engine.Log).Flush()
     Return tSC
 }
 

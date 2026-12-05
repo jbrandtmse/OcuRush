@@ -172,6 +172,8 @@ Method TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAga
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Frozen(tUid, tLot), "1804|0|failed|ready", "the lot, the ledger and the scene are as they were and the decision is stored failed")
     Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), ##class(OcuRush.Test.SceneResponse).#TRIGGERED, "nothing was reported: the issue stays at workflow action triggered")
     Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).Errors(), tErrors, "and the refusal is no error: the response to the scene process is not marked an error")
+    Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject, "1|refusal|expired|" _ tUid, "the engine log holds one refusal row, expired, naming the scene: " _ tRows.%ToJSON())
     Do ..Read(.tFailed)
     If '$IsObject(tFailed) Return
     Do $$$AssertEquals(tFailed.scenes.%Get(0).status _ "|" _ tFailed.scenes.%Get(0).decision.status, "ready|failed", "the state shows the scene ready and the decision failed")
@@ -234,7 +236,7 @@ Method TestAnotherOptionIsRefusedWhileTheChoiceIsStillPending()
 /// started and <b>OcuRush Choice</b> reads the issue through the list round after round. Once the game is marked <b>resetting</b>, the first step
 /// of a new game, those reads stop while the decision is still stored (AD-5). The new game is then answered 200, the call log holds no row of
 /// the old run 4 seconds later, and 10 seconds after that the start is clean: the starting fingerprint, with no issue, analysis, task or
-/// waiting process, and no row in the store.
+/// waiting process, and no row in the store. The engine log holds one refusal row from the new analysis, <b>resetting</b> or <b>stale-run</b>.
 Method TestANewGameWhileTheIssueIsAnalyzedAgainLeavesTheStartingFingerprint()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -268,6 +270,9 @@ Method TestANewGameWhileTheIssueIsAnalyzedAgainLeavesTheStartingFingerprint()
     }
     Set tUnclean = ..Unclean()
     Do $$$AssertEquals(tUnclean, "", "10 seconds later the start is clean: " _ tUnclean _ " (decisions " _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision") _ ", waiting processes " _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ ", first task '" _ ##class(OcuRush.Test.Choice).FirstTask() _ "')")
+    Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Reanalyze")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from the new analysis: " _ tRows.%ToJSON())
+    Do $$$AssertTrue((tRows.%Get(0).kind = "refusal") && ((tRows.%Get(0).code = "resetting") || (tRows.%Get(0).code = "stale-run")) && (tRows.%Get(0).subject = tUid) && (tRows.%Get(0).run = tRun), "it is a refusal, resetting or stale-run, that names the scene and the run: " _ tRows.%ToJSON())
 }
 
 }

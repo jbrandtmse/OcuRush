@@ -150,7 +150,8 @@ Method TestTheNextDayReflectsTheChoice()
 /// ledger, the decision and the scene as they were, and so does work for a scene that is not <b>ready</b> or for a game on another day
 /// (<b>not-ready</b>), each also with the decision aged 15 seconds, since the refusal <b>expired</b> comes after them; a letter that is not the decision's is an error that names both letters and writes
 /// nothing; and the same call with the current run then applies (the lot at 0, two ledger lines, the scene and the decision applied). After
-/// each call this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>).
+/// each call this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>). Each refused call is one row of the engine log with
+/// its code and the mismatch is one row of the kind <b>failure</b>.
 Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -204,6 +205,15 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Do $$$AssertEquals(tAgain.%ToJSON(), "{""applied"":0,""refusal"":""no-decision""}", "it is refused no-decision: the decision is no longer pending")
     Do $$$AssertEquals(..Frozen(tUid, tLot), "0|2|applied|applied", "and nothing changed")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock after applying or refusing")
+    Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply"), tCodes = "", tRuns = "", tIter = tRows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
+        Set tRuns = tRuns _ $Select(tRuns = "": "", 1: ",") _ tRow.run
+        Do $$$AssertEquals(tRow.subject, tUid, "the row " _ tRow.code _ " names the scene")
+    }
+    Do $$$AssertEquals(tRuns, (tRun - 1) _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun, "and the run the work belonged to: the first call was of the run before")
+    Do $$$AssertEquals(tCodes, "refusal:stale-run,refusal:resetting,failure:error,refusal:not-ready,refusal:not-ready,refusal:no-decision", "the engine log holds one row for each call that was refused, the mismatch as a failure, in order")
+    Do $$$AssertTrue((tRows.%Get(2).text [ "letter A") && (tRows.%Get(2).text [ "letter C") && ($Extract(tRows.%Get(2).text, 1, 7) '= "ERROR #"), "the failure names both letters with no prefix: " _ tRows.%Get(2).text)
 }
 
 /// A pending decision of the first option that nothing completes, for the ready scene, applied through
