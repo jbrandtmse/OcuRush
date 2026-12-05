@@ -278,3 +278,7 @@
 2026-12-05T00:46:09Z	Epic 2	deps_hash_rerecorded	reason=split
 2026-12-05T00:46:09Z	Story 2.6c	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-10 addressed=1 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-6c-* model=claude-opus-5-5
 2026-12-05T00:46:10Z	Story 2.6c	stage_spawned	stage=implement spawn_at=2026-12-05T00:46:10Z model=sonnet effort=high agent_name=2-6c-the-product-confirms-the-choice-implement-1 cycle_iteration=1 story_base=d61d8e3
+2026-12-05T01:53:08Z	Story 2.6c	dev_complete	spawn_at=2026-12-05T00:46:10Z model=sonnet effort=high build_sha=643dd2a baseline_revision=e88a713 story_base=d61d8e3 review_loop_iteration=0 followup_review_recommended=false deferred=2 harvested=DW-89, nfr_tripwires=0 adr_violations_surfaced=0 cycle_iteration=1
+2026-12-05T01:53:08Z	Story 2.6c	ruling	question=docs_productStatus_actionError_sentence choice=reword_to_match_code rejected=leave_ruled_text why=text_claims_only_what_product_does category=veto reversal=docs/api.md inbox=U-33 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-05T01:53:08Z	Story 2.6c	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test_and_lock_scan_in_unit_gate mutations=none model=claude-opus-5-5
+2026-12-05T01:53:08Z	Story 2.6c	stage_spawned	stage=qa spawn_at=2026-12-05T01:53:08Z model=sonnet effort=high agent_name=2-6c-the-product-confirms-the-choice-qa-1 cycle_iteration=1

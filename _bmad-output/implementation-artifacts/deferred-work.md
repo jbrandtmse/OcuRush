@@ -540,3 +540,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: med | footprint: in-epic
 - evidence: measured 2.6/2.6c: re-report on workflow action error blocks 25 s and fails; runissueanalysis 201 and PATCH {status:closed} 200 close it; no OcuRush code reports an error status
 - 2026-12-05T00:46:08Z status=wontfix-theoretical owner=2-6c-the-product-confirms-the-choice by=lead note=reopen_if a run shows the product putting an issue in workflow action error on its own
+
+### DW-89: The scene process's closed note in OnResponse is pinned by no test: only a report that closes the issue after the confirmation gave up would show it
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: removing the note leaves every test green (Confirm writes the same row); a report later than 20 s needs a held completion on a real instance
+- 2026-12-05T01:53:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=harvest note=2.6d builds the re-choice path through OcuRush Choice and the scene process again; pin the note there with a staged late report

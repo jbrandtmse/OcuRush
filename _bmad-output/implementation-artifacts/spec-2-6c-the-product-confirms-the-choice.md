@@ -4,27 +4,14 @@ type: 'feature'
 created: '2026-12-04'
 status: 'done'
 baseline_revision: 'e88a7131dd6316c11d60613fb3fb7dc27c5c4eb5'
+baseline_commit: 'e88a7131dd6316c11d60613fb3fb7dc27c5c4eb5'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      The scene process's closed note in OnResponse is pinned by no test: only a report that closes the issue after the confirmation gave up would show it.
-    evidence: |-
-      With the note removed every test stays green, because Confirm's own note leaves the same cache row; a late report would then leave the cache at workflow action triggered and the next advance would report a closed issue (25 s block). Staging a report later than 20 s needs a held completion on a real instance; the spec records the gap under Verification.
-    location: >-
-      src/OcuRush/Production/SceneProcess.cls (OnResponse)
-    severity: medium
-  - summary: >-
-      docs/api.md says actionError is set when the issue was not closed 20 seconds after the completion, but the confirmation also records it at once when the issue reads workflow action error.
-    evidence: |-
-      ProductStatusOf maps workflow action error to actionError, and Confirm writes it in that round. No OcuRush code puts an issue in that status (measured), so it needs the product to do it on its own. The sentence is the ruled text of U-32, and a change to public text is a veto item.
-    location: >-
-      docs/api.md (productStatus)
-    severity: low
+deferred: []
 ---
 
 <intent-contract>
