@@ -92,3 +92,5 @@
 2026-12-05T20:44:01Z	Story 3.1	dev_complete	spawn_at=2026-12-05T19:46:08Z model=sonnet effort=high build_sha=438ee93 baseline_revision=d2273ff story_base=d2273ff review_loop_iteration=0 followup_review_recommended=true deferred=0 harvested=none unit=436/436 content_gate=pass reset_max=0.956s(target_1s;margin_45ms) parallel_restore=not_built
 2026-12-05T20:44:01Z	Story 3.1	adr_verifications_complete	tool=none acs=none result=none_required evidence=AD-1_letter_test,Boundary,Clock_in_unit_gate mutations=11 model=claude-opus-5-5
 2026-12-05T20:44:01Z	Story 3.1	stage_spawned	stage=qa spawn_at=2026-12-05T20:44:01Z model=sonnet effort=high agent_name=3-1-the-supplier-on-time-kpi-task-1-qa-1 cycle_iteration=1
+2026-12-05T20:54:24Z	Story 3.1	qa_complete	spawn_at=2026-12-05T20:44:01Z model=sonnet effort=high tests=src/OcuRush/Test/SupplierOnTimeGame.cls tests_added=3 mutations_demonstrated=5 first_run_failures=0 clarifications=0 closing_sections_present=true declared=439
+2026-12-05T20:54:24Z	Story 3.1	stage_spawned	stage=code-review spawn_at=2026-12-05T20:54:24Z model=opus effort=xhigh agent_name=3-1-the-supplier-on-time-kpi-task-1-code-review-1 cycle_iteration=1
