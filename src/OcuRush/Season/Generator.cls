@@ -6,7 +6,9 @@
 /// randomness, so the same files, design and file list give byte-identical output.
 /// <p>The design elements it writes are <b>forecasts</b>: one <b>demandPlan.csv</b> row each,
 /// <b>&lt;idPrefix&gt;-DP-&lt;nnn&gt;</b> numbered from 1 in the design's order, with the start time 09:00:00 and the
-/// unit Each. The design's <b>seed</b> changes nothing yet, because the forecasts are fully designed.</p>
+/// unit Each. The design's <b>seed</b> changes nothing yet, because the forecasts are fully designed. The design's
+/// <b>lateTrucks</b> are only checked: each must be the uid of a kit supply shipment still in transit, and the
+/// generator writes no row for them, so the dataset is the same with or without them.</p>
 Class OcuRush.Season.Generator Extends %RegisteredObject
 {
 
@@ -46,6 +48,7 @@ ClassMethod Write(design As %String, kitDir As %String, outDir As %String, files
 
     kit_tables = {"products": "products.csv", "locations": "locations.csv"}
     plan_file = "demandPlan.csv"
+    shipment_file = "supplyShipments.csv"
 
     def fail(message):
         return json.dumps({"error": message})
@@ -113,6 +116,24 @@ ClassMethod Write(design As %String, kitDir As %String, outDir As %String, files
             str(forecast["quantity"]),
             "Each",
         ])
+
+    late_trucks = design.get("lateTrucks", [])
+    if not isinstance(late_trucks, list):
+        return fail("design.lateTrucks must be an array.")
+    if late_trucks and shipment_file not in names:
+        return fail("The file list does not name " + shipment_file + ", which the late trucks need.")
+    if late_trucks:
+        header = parsed[shipment_file][0]
+        status_column = header.index("Status") if "Status" in header else -1
+    for n, truck in enumerate(late_trucks):
+        where = "design.lateTrucks[" + str(n) + "].shipment"
+        uid = truck.get("shipment") if isinstance(truck, dict) else None
+        in_transit = status_column >= 0 and any(
+            row[0] == uid and len(row) > status_column and row[status_column] == "Shipped"
+            for row in parsed[shipment_file][1:]
+        )
+        if not isinstance(uid, str) or not in_transit:
+            return fail(where + " " + json.dumps(uid) + " is not a supply shipment in transit in the kit.")
 
     def encode(rows):
         out = io.StringIO(newline="")

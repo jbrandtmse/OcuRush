@@ -461,6 +461,12 @@ Method TestFixtureIsAccepted()
     Do $$$AssertEquals(tSeason.design.forecasts.Count(), 1, "one designed forecast")
     Set tForecast = tSeason.design.forecasts.GetAt(1)
     Do $$$AssertEquals(tForecast.product _ " " _ tForecast.location _ " " _ tForecast.start _ " " _ tForecast.days _ " " _ tForecast.quantity, "PROD001 LOC-WARE-001 2027-02-01 7 60", "the forecast")
+    Do $$$AssertEquals(tSeason.rules.slip.threshold _ "|" _ tSeason.rules.slip.days, "89|1", "the slip rule")
+    Set tTrucks = ""
+    For i = 1:1:tSeason.design.lateTrucks.Count() {
+        Set tTrucks = tTrucks _ $Select(tTrucks = "": "", 1: ",") _ tSeason.design.lateTrucks.GetAt(i).shipment
+    }
+    Do $$$AssertEquals(tTrucks, "f4d42743-8302-4e8e-b8ee-ae50ae402518,822ba292-11dc-4e01-a12c-ea9845c23082,70a70c59-a128-498b-b322-008e583038dc,deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde", "the four late trucks, in the declared order")
     Do $$$AssertEquals(tSeason.sceneObjects.Count(), 2, "two scenes")
     Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id, "expiry-whole-lot expiry-short-dated", "the scenes in the declared order")
     For i = 1:1:tSeason.sceneObjects.Count() {
@@ -522,6 +528,44 @@ Method TestDayWindowsDecideTheLimits()
         Do ..AssertFaults(tFaults, tCase.faults, tCase.name _ ": ")
         Set tWant = tCase.faults.%Get(0)
         Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ tWant.text), tCase.name _ ": the message names the day: " _ tFaults.%ToJSON())
+    }
+}
+
+/// The files of a one-scene season whose rules are <var>rules</var> and whose design adds <var>late</var> (a dynamic array of late trucks, or "" for none).
+ClassMethod SlipFiles(rules As %DynamicObject, late As %DynamicArray = "") As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tSeason = tFiles.%Get("win/season.json")
+    Set tSeason.rules = rules
+    If $IsObject(late) Set tSeason.design.lateTrucks = late
+    Return tFiles
+}
+
+/// The slip rule and the late trucks of a season are checked: a rule and two different late trucks are accepted; a threshold of 0 or of 101, a
+/// number of days of 0, an empty shipment, a shipment listed twice and late trucks with no slip rule are each refused with exactly
+/// one fault, at the season file and the path of the field.
+Method TestTheSlipRuleAndTheLateTrucksAreChecked()
+{
+    Set tRule = {"maxScenesPerDay": 1, "slip": {"threshold": 89, "days": 1}}
+    Set tTwo = [{"shipment": "SH-1"}, {"shipment": "SH-2"}]
+    Set tSC = ..LoadFiles(..SlipFiles(tRule, tTwo), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a rule with two different late trucks is accepted: " _ tFaults.%ToJSON())
+    Set tSC = ..LoadFiles(..SlipFiles({"maxScenesPerDay": 1}), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season with no slip rule and no late trucks is accepted: " _ tFaults.%ToJSON())
+    Set tCases = [
+        {"name": "threshold 0", "rule": {"maxScenesPerDay": 1, "slip": {"threshold": 0, "days": 1}}, "late": (tTwo), "path": "$.rules.slip.threshold"},
+        {"name": "threshold 101", "rule": {"maxScenesPerDay": 1, "slip": {"threshold": 101, "days": 1}}, "late": (tTwo), "path": "$.rules.slip.threshold"},
+        {"name": "days 0", "rule": {"maxScenesPerDay": 1, "slip": {"threshold": 89, "days": 0}}, "late": (tTwo), "path": "$.rules.slip.days"},
+        {"name": "empty shipment", "rule": (tRule), "late": [{"shipment": ""}], "path": "$.design.lateTrucks[0].shipment"},
+        {"name": "duplicate shipment", "rule": (tRule), "late": [{"shipment": "SH-1"}, {"shipment": "SH-1"}], "path": "$.design.lateTrucks[1].shipment"},
+        {"name": "no slip rule", "rule": {"maxScenesPerDay": 1}, "late": (tTwo), "path": "$.design.lateTrucks"}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..SlipFiles(tCase.rule, tCase.late), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
     }
 }
 

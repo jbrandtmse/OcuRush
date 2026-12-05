@@ -17,7 +17,7 @@ Class OcuRush.Test.SupplierOnTimeGame Extends OcuRush.Test.ApiCase
 Parameter DAYS = 3;
 
 /// The number of trucks that leave transit on each day of the fixture.
-Parameter LANDED = "89,8,6";
+Parameter LANDED = "89,7,6";
 
 /// Waits for the product's confirmations and puts the stored KPI definition back as the list gives it, also after a failed test, before the
 /// base class's clean-up resets the game.
@@ -38,14 +38,15 @@ ClassMethod Settle()
     }
 }
 
-/// The trucks in transit as a dynamic object of truck uid to <b>{supplier, requestedAt}</b>, the supplier by name.
+/// The trucks in transit as a dynamic object of truck uid to <b>{supplier, requestedAt, updatedEta}</b>, the supplier by name and
+/// <b>updatedEta</b> "" for a truck that has none.
 ClassMethod ShippedMap() As %DynamicObject
 {
     Set tNames = ##class(OcuRush.Test.SupplierOnTime).SupplierNames()
     Set tMap = {}
     Set tIter = ##class(OcuRush.Test.SupplierOnTime).InTransit().%GetIterator()
     While tIter.%GetNext(, .tTruck) {
-        Do tMap.%Set(tTruck.uid, {"supplier": (tNames.%Get(tTruck.supplierId)), "requestedAt": (tTruck.requestedTimeOfArrival)})
+        Do tMap.%Set(tTruck.uid, {"supplier": (tNames.%Get(tTruck.supplierId)), "requestedAt": (tTruck.requestedTimeOfArrival), "updatedEta": (tTruck.%Get("updatedEta"))})
     }
     Return tMap
 }
@@ -87,7 +88,8 @@ Method PlayDay(day As %Integer) As %Boolean
 }
 
 /// Plays the fixture's three days through <method>PlayDay</method> and records each in <var>days</var>, a dynamic array of
-/// <b>{day, inTransit, landed, figures}</b>: the number of trucks in transit after the day, the trucks that left transit that day, in uid order, each
+/// <b>{day, inTransit, slipped, landed, figures}</b>: the number of trucks in transit after the day, the uid and <b>updatedEta</b> of each truck in transit that has
+/// one, the trucks that left transit that day, in uid order, each
 /// <b>{uid, supplier, requestedAt, arrivedAt, status}</b> from the product's record of it, and the figures of
 /// <method>OcuRush.Engine.Suppliers.OnTime</method> after it. <var>start</var> returns the figures at the start as JSON text. Returns 1 when all days were played.
 Method PlayGame(Output days As %DynamicArray, Output start As %String) As %Boolean
@@ -104,6 +106,11 @@ Method PlayGame(Output days As %DynamicArray, Output start As %String) As %Boole
         While tIter.%GetNext(.tUid, .tInfo) {
             If 'tAfter.%IsDefined(tUid) Set tLeft(tUid) = tInfo
         }
+        Set tSlipped = {}
+        Set tIter = tAfter.%GetIterator()
+        While tIter.%GetNext(.tUid, .tInfo) {
+            If tInfo.updatedEta '= "" Do tSlipped.%Set(tUid, tInfo.updatedEta)
+        }
         Set tLanded = [], tUnread = 0
         Set tUid = ""
         For {
@@ -116,7 +123,7 @@ Method PlayGame(Output days As %DynamicArray, Output start As %String) As %Boole
         }
         If '$$$AssertEquals(tUnread, 0, "every truck landed on day " _ tDay _ " is read") Return 0
         If '$$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tNow), "the figures after day " _ tDay _ " are read") Return 0
-        Do days.%Push({"day": (tDay), "inTransit": (tAfter.%Size()), "landed": (tLanded), "figures": (tNow)})
+        Do days.%Push({"day": (tDay), "inTransit": (tAfter.%Size()), "slipped": (tSlipped), "landed": (tLanded), "figures": (tNow)})
         Set tBefore = tAfter
     }
     Return 1
@@ -132,10 +139,14 @@ ClassMethod Figures(shares As %DynamicObject) As %String
     Return tText
 }
 
-/// A player plays the three days through the routes: after each, 89, 8 and 6 trucks have left transit, every landed truck reads <b>Delivered</b> with an
+/// A player plays the three days through the routes: after each, 89, 7 and 6 trucks have left transit, every landed truck reads <b>Delivered</b> with an
 /// arrival time, and each supplier's on-time and delivered counts equal the counts of the day before plus its landed trucks (a truck on time when its
-/// arrival is at most 8 hours after the time requested); the figures change every day, and the delivered total goes 1667, 1756, 1764, 1770.
-/// Then <b>POST /game</b> is answered 200, every supplier's figures are the day-0 figures again and the 110 trucks are in transit.
+/// arrival is at most 8 hours after the time requested); the figures change every day, and the delivered total goes 1667, 1756, 1763, 1769.
+/// The season's slip rule holds two named trucks back: the product's record of <b>822ba292</b> carries its <b>updatedEta</b> after day 2 and it
+/// is delivered on day 3 at that time, and the record of <b>deb80f67</b> still reads <b>Shipped</b> with its <b>updatedEta</b> after day 3.
+/// Then <b>POST /game</b> is answered 200, every supplier's figures are the day-0 figures again and the 110 trucks are in transit with no <b>updatedEta</b>; an
+/// advance by a request under an application set up like <b>/ocurush/api</b> leaves that request's roles as they were, and the engine role's access
+/// is the same after the game as before it.
 Method TestAGameOverHttpMovesEachSuppliersFiguresAndANewGameBringsDayZeroBack()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tZero), "day 0 is read")
@@ -145,7 +156,20 @@ Method TestAGameOverHttpMovesEachSuppliersFiguresAndANewGameBringsDayZeroBack()
     While tIter.%GetNext(.tName, .tShare) {
         Set tOn(tName) = tShare.onTime, tDelivered(tName) = tShare.delivered
     }
+    Set tAccess = ##class(OcuRush.Product.Security).EngineAccessState().%ToJSON()
     If '..PlayGame(.tDays) Return
+    Set tSlipOne = "822ba292-11dc-4e01-a12c-ea9845c23082", tSlipTwo = "deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde"
+    Do $$$AssertEquals(tDays.%Get(0).slipped.%Size(), 0, "no truck is slipped after day 1")
+    Do $$$AssertEquals(tDays.%Get(1).slipped.%Get(tSlipOne), "2026-12-16T09:00:00Z", "the product's record of the first named truck holds its updated arrival after day 2")
+    Do $$$AssertEquals(tDays.%Get(1).slipped.%Size(), 1, "and no other truck has one")
+    Do $$$AssertEquals(tDays.%Get(2).slipped.%Size(), 1, "one truck in transit holds an updated arrival after day 3")
+    Do $$$AssertEquals(tDays.%Get(2).slipped.%Get(tSlipTwo), "2026-12-17T09:00:00Z", "the product's record of the second named truck holds its updated arrival after the season")
+    Set tLandedOne = ""
+    Set tIter = tDays.%Get(2).landed.%GetIterator()
+    While tIter.%GetNext(, .tTruck) {
+        If tTruck.uid = tSlipOne Set tLandedOne = tTruck.arrivedAt _ "|" _ tTruck.status
+    }
+    Do $$$AssertEquals(tLandedOne, "2026-12-16T09:00:00Z|Delivered", "the first named truck is delivered on day 3 at its updated arrival")
     Set tWanted = $ListFromString(..#LANDED), tTotal = 1667, tPrevious = ..Figures(tZero)
     For tDay = 1:1:..#DAYS {
         Set tRecord = tDays.%Get(tDay - 1)
@@ -180,11 +204,23 @@ Method TestAGameOverHttpMovesEachSuppliersFiguresAndANewGameBringsDayZeroBack()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tAgain), "the figures after the new game are read")
     Do $$$AssertTrue($IsObject($Get(tAgain)) && (tAgain.%ToJSON() = tZero.%ToJSON()), "every supplier's figures are the day-0 figures again")
     Do $$$AssertEquals(##class(OcuRush.Test.SupplierOnTime).InTransit().%Size(), 110, "every truck is in transit again")
+    Set tLeft = 0
+    Set tIter = ##class(OcuRush.Test.SupplierOnTime).InTransit().%GetIterator()
+    While tIter.%GetNext(, .tTruck) {
+        If tTruck.%Get("updatedEta") '= "" Set tLeft = tLeft + 1
+    }
+    Do $$$AssertEquals(tLeft, 0, "and none holds an updated arrival")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
+    Set tStatus = ..Request("GET", ..#PROBEAPP _ "/engine/advance", .tAnswer, , , 60)
+    Do $$$AssertEquals(tStatus, 200, "the probe's advance is answered 200")
+    Do $$$AssertTrue($IsObject(tAnswer) && tAnswer.ok && (tAnswer.refusal = ""), "the day was advanced under the request")
+    If $IsObject(tAnswer) Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "the request's roles after the advance are the roles before")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).EngineAccessState().%ToJSON(), tAccess, "the engine role's access is the same after the game as before it")
 }
 
 /// Two games in a row, a new game between them: each day of the second game lands the same trucks, with the same arrival times, and gives the same
-/// figures as that day of the first, and the figures after the new game are those at the start of the first. The first game's days land 89, 8 and 6 trucks, so
-/// that the equality is not between two empty games.
+/// figures as that day of the first, and the figures after the new game are those at the start of the first. The first game's days land 89, 7 and 6 trucks and
+/// two trucks hold an updated arrival, so that the equality is not between two empty games; each day's map of updated arrivals is part of what is compared.
 Method TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures()
 {
     If '..PlayGame(.tFirst, .tStart) Return
@@ -200,7 +236,8 @@ Method TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures()
         If tOne.landed.%Size() '= $List(tWanted, tDay) Set tEmpty = tEmpty + 1
         If (tOne.%ToJSON() '= tTwo.%ToJSON()) Set tDiffer = tDiffer + 1
     }
-    Do $$$AssertEquals(tEmpty, 0, "the first game landed 89, 8 and 6 trucks")
+    Do $$$AssertEquals(tEmpty, 0, "the first game landed 89, 7 and 6 trucks")
+    Do $$$AssertEquals(tFirst.%Get(1).slipped.%Size() + tFirst.%Get(2).slipped.%Size(), 2, "and two trucks held an updated arrival after days 2 and 3")
     Do $$$AssertEquals(tDiffer, 0, "no day of the second game differs from that day of the first in its trucks, arrival times or figures")
 }
 

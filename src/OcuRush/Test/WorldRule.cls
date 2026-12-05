@@ -204,4 +204,98 @@ Method TestATruckArrivesOnItsEtaOrOnTheFirstDayItCanLand()
     Set tPlan = ##class(OcuRush.Engine.World).Build(7, 3, "2026-12-16", "2026-12-15", "2026-12-11", tShipments, [], [], [])
     Do $$$AssertEquals(tPlan.arrivals.%Size(), 0, "day 3: no truck arrives")
 }
+
+/// A share as <method>OcuRush.Engine.Suppliers.OnTimeById</method> answers it: <var>name</var>, <var>value</var>, the on-time and the delivered count.
+ClassMethod Share(name As %String, value As %Integer, onTime As %Integer, delivered As %Integer) As %DynamicObject
+{
+    Return {"name": (name), "value": (value), "onTime": (onTime), "delivered": (delivered)}
+}
+
+/// A shipment in transit as the data API lists it, with one line of PARTX.
+ClassMethod Truck(uid As %String, supplier As %String, eta As %String, updatedEta As %String = "") As %DynamicObject
+{
+    Set tTruck = {"uid": (uid), "supplierId": (supplier), "status": "Shipped", "estimatedTimeOfArrival": (eta), "destinationLocationId": "LOC-A", "lineItems": [{"productId": "PARTX", "quantityShipped": 1}]}
+    If updatedEta '= "" Set tTruck.updatedEta = updatedEta
+    Return tTruck
+}
+
+/// The slip rule <b>Build</b> takes: the threshold, the days, the named trucks (by uid, comma separated) and the shares by supplier.
+ClassMethod Rule(threshold As %Integer, days As %Integer, named As %String, shares As %DynamicObject) As %DynamicObject
+{
+    Set tTrucks = {}
+    For i = 1:1:$Length(named, ",") {
+        Do tTrucks.%Set($Piece(named, ",", i), 1)
+    }
+    Return {"threshold": (threshold), "days": (days), "trucks": (tTrucks), "shares": (shares)}
+}
+
+/// A named truck slips when its supplier's value is strictly under the threshold, and only then:
+/// <ul><li>under: it is in the plan's slips, in uid order, with the supplier's name, value and counts, its estimate and its new time (the day's date plus
+/// the days, at the estimate's time of day), and it is in neither the arrivals nor the lots;</li>
+/// <li>at the threshold, above it, not named, a supplier with no share or a share with no value, and a truck that is not <b>Shipped</b> do not slip, and land when they are due;</li>
+/// <li>an overdue truck on day 1 slips to the date of day 1 plus the days, not to its estimate plus the days;</li>
+/// <li>a rule of 2 days moves the date by 2;</li>
+/// <li>a truck that already has an <b>updatedEta</b> does not slip again;</li>
+/// <li>no rule, or a named truck that is not due, gives no slip, and <b>Due</b> lists only the named, shipped trucks with no <b>updatedEta</b> in the window.</li></ul>
+Method TestANamedTruckSlipsOnlyWhenItsSupplierIsUnderTheThreshold()
+{
+    Set tShares = {"SUP-A": (..Share("Alpha", 60, 3, 5)), "SUP-B": (..Share("Beta", 89, 8, 9)), "SUP-C": (..Share("Gamma", 100, 5, 5))}
+    Set tShipments = [
+        (..Truck("T-1-UNDER", "SUP-A", "2026-12-15T09:00:00Z")),
+        (..Truck("T-2-AT", "SUP-B", "2026-12-15T10:00:00Z")),
+        (..Truck("T-3-ABOVE", "SUP-C", "2026-12-15T11:00:00Z")),
+        (..Truck("T-4-UNNAMED", "SUP-A", "2026-12-15T12:00:00Z")),
+        (..Truck("T-5-NOSHARE", "SUP-D", "2026-12-15T13:00:00Z")),
+        (..Truck("T-6-SLIPPED", "SUP-A", "2026-12-14T13:00:00Z", "2026-12-15T14:00:00Z")),
+        (..Truck("T-7-UNDER", "SUP-A", "2026-12-15T07:30:00Z")),
+        (..Truck("T-8-LATER", "SUP-A", "2026-12-16T09:00:00Z"))
+    ]
+    Set tNamed = "T-1-UNDER,T-2-AT,T-3-ABOVE,T-5-NOSHARE,T-6-SLIPPED,T-7-UNDER,T-8-LATER"
+    Set tDelivered = ..Truck("T-9-DELIVERED", "SUP-A", "2026-12-15T15:00:00Z")
+    Set tDelivered.status = "Delivered"
+    Do tShipments.%Push(tDelivered)
+    Set tNamed = tNamed _ ",T-9-DELIVERED"
+    Set tKit = [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))]
+    Set tRule = ..Rule(89, 1, tNamed, tShares)
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", tShipments, [], [], tKit, tRule)
+    Do $$$AssertEquals(tPlan.slips.%ToJSON(), "[{""uid"":""T-1-UNDER"",""supplierId"":""SUP-A"",""supplier"":""Alpha"",""eta"":""2026-12-15T09:00:00Z"",""updatedEta"":""2026-12-16T09:00:00Z"",""value"":60,""onTime"":3,""delivered"":5},{""uid"":""T-7-UNDER"",""supplierId"":""SUP-A"",""supplier"":""Alpha"",""eta"":""2026-12-15T07:30:00Z"",""updatedEta"":""2026-12-16T07:30:00Z"",""value"":60,""onTime"":3,""delivered"":5}]", "the two named trucks of the supplier under the threshold slip a day, at their estimate's time of day, in uid order")
+    Do $$$AssertEquals(..Uids(tPlan.arrivals), "T-2-AT,T-3-ABOVE,T-4-UNNAMED,T-5-NOSHARE,T-6-SLIPPED", "at the threshold, above it, not named, with no share and already slipped (to a time of this day) all land")
+    Do $$$AssertEquals(tPlan.landed.%Get(0).quantity, 5, "and only they make the lot: one unit for each of the five")
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", tShipments, [], [], tKit, ..Rule(89, 2, tNamed, tShares))
+    Do $$$AssertEquals(tPlan.slips.%Get(0).updatedEta _ "|" _ tPlan.slips.%Get(1).updatedEta, "2026-12-17T09:00:00Z|2026-12-17T07:30:00Z", "a rule of 2 days moves the date by 2")
+    Do $$$AssertEquals(##class(OcuRush.Engine.World).Slips(tShipments, "2026-12-14", "2026-12-15", ..Rule(90, 1, tNamed, tShares)).%Size(), 3, "a threshold of 90 puts the supplier at 89 under it")
+    Do $$$AssertEquals(##class(OcuRush.Engine.World).Slips(tShipments, "2026-12-14", "2026-12-15", ..Rule(89, 1, tNamed, tShares)).%Size(), 2, "and 89 puts it at the threshold, not under it")
+    Set tDue = ##class(OcuRush.Engine.World).Due(tShipments, "2026-12-14", "2026-12-15", ..Rule(89, 1, tNamed, tShares).trucks)
+    Do $$$AssertEquals(..Uids(tDue), "T-1-UNDER,T-2-AT,T-3-ABOVE,T-5-NOSHARE,T-7-UNDER", "only the named, shipped trucks with no updated time that are due in the window are due")
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", tShipments, [], [], tKit)
+    Do $$$AssertEquals(tPlan.slips.%ToJSON() _ "|" _ tPlan.arrivals.%Size(), "[]|7", "with no rule, no truck slips and every truck of the window lands")
+    Set tNone = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", tShipments, [], [], tKit, ..Rule(89, 1, "T-NOT-HERE", tShares))
+    Do $$$AssertEquals(tNone.slips.%Size(), 0, "a rule that names no truck of the window slips none")
+    Set tOverdue = [(..Truck("T-OLD", "SUP-A", "2026-12-10T08:00:00Z")), (..Truck("T-SAT", "SUP-A", "2026-12-12T16:00:00Z"))]
+    Set tKit = [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))]
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 1, "2026-12-14", "2026-12-11", "2026-12-11", tOverdue, [], [], tKit, ..Rule(89, 1, "T-OLD,T-SAT", tShares))
+    Do $$$AssertEquals(tPlan.slips.%Get(0).updatedEta _ "|" _ tPlan.slips.%Get(1).updatedEta, "2026-12-15T08:00:00Z|2026-12-15T16:00:00Z", "on day 1 an overdue truck and a weekend truck slip to day 1's date plus the days, not to their estimate plus the days")
+    Do $$$AssertEquals(tPlan.arrivals.%Size() _ "|" _ tPlan.landed.%Size(), "0|0", "and nothing lands that day")
+    Set tBlank = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", [(..Truck("T-B", "SUP-E", "2026-12-15T09:00:00Z"))], [], [], [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))], ..Rule(89, 1, "T-B", {"SUP-E": (..Share("Epsilon", "", 0, 0))}))
+    Do $$$AssertEquals(tBlank.slips.%Size() _ "|" _ tBlank.arrivals.%Size(), "0|1", "a supplier whose share has no value does not slip its truck, and the truck lands")
+}
+
+/// A truck with an <b>updatedEta</b> lands on the game day whose window holds the date of that time, at that time and not at its estimate, and it does not
+/// land before; with a rule that would slip its supplier it does not slip again; a truck whose time is after the last day's date stays in transit.
+Method TestASlippedTruckLandsOnItsUpdatedEta()
+{
+    Set tShares = {"SUP-A": (..Share("Alpha", 60, 3, 5))}
+    Set tShipments = [(..Truck("T-1", "SUP-A", "2026-12-15T09:00:00Z", "2026-12-16T09:30:00Z")), (..Truck("T-2", "SUP-A", "2026-12-15T11:00:00Z", "2026-12-17T11:00:00Z"))]
+    Set tRule = ..Rule(89, 1, "T-1,T-2", tShares)
+    Set tKit = [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))]
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", tShipments, [], [], tKit, tRule)
+    Do $$$AssertEquals(tPlan.arrivals.%Size() _ "|" _ tPlan.slips.%Size() _ "|" _ tPlan.landed.%Size(), "0|0|0", "day 2: neither truck lands at its estimate, and neither slips again")
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 3, "2026-12-16", "2026-12-15", "2026-12-11", tShipments, [], [], tKit, tRule)
+    Do $$$AssertEquals(tPlan.arrivals.%ToJSON(), "[{""uid"":""T-1"",""supplierId"":""SUP-A"",""arrivedAt"":""2026-12-16T09:30:00Z""}]", "day 3: the first truck lands at its updated time")
+    Do $$$AssertEquals(tPlan.slips.%Size(), 0, "and slips no more")
+    Do $$$AssertEquals(tPlan.landed.%Size(), 1, "with its lot")
+    Set tPlan = ##class(OcuRush.Engine.World).Build(7, 3, "2026-12-16", "2026-12-15", "2026-12-11", tShipments, [], [], tKit)
+    Do $$$AssertEquals(tPlan.arrivals.%Size(), 1, "with no rule the first truck lands the same, and the second, dated after the season, stays in transit")
+}
+
 }

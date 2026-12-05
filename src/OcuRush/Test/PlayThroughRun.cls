@@ -7,7 +7,7 @@ Class OcuRush.Test.PlayThroughRun Extends OcuRush.Test.GameCase
 
 /// A run on a scratch copy returns OK; every option of both scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the timings have 9 advances, 9 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (154 lots, 3 event rows, at most 6 ledger rows, no humidity reading); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
+/// registry tables held at a game's end are recorded (152 lots, 3 event rows, at most 6 ledger rows, no humidity reading, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -34,7 +34,8 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
         Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Over(tTiming), 0, tName _ " is within its limit: max " _ tTiming.max _ " of " _ tTiming.limit)
     }
     Do $$$AssertTrue(tReport.rows.%Get("SC_Data.ProductInventory") > 120, "the registry rows are recorded: " _ tReport.rows.%ToJSON())
-    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "154|3|0", "the most rows at a game's end are 154 lots, 3 event rows and no humidity reading: " _ tReport.rows.%ToJSON())
+    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "152|3|0", "the most rows at a game's end are 152 lots, 3 event rows and no humidity reading: " _ tReport.rows.%ToJSON())
+    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.SupplyShipment"), 8, "eight trucks are still in transit at a game's end: " _ tReport.rows.%ToJSON())
     Do $$$AssertTrue(tReport.rows.%Get("SC_Data.RushLedger") '> 6, "the ledger holds at most 6 rows: " _ tReport.rows.%ToJSON())
     Set tFile = tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE
     Do $$$AssertTrue(##class(%File).Exists(tFile), "the report file is written")

@@ -1,6 +1,6 @@
 {
   "season":"fixture-3day",
-  "hash":"e192a589319d4dc34d13e5155cf7390b9a60ba81e5f99172ae8a3766c559bbcd",
+  "hash":"6fffb1350f7d19c1aefb6199dc8958a990f66ef3f68f1e4ac7d81932a1342663",
   "result":"pass",
   "games":3,
   "scenes":[
@@ -49,19 +49,19 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":1.524,
+      "max":1.543,
       "samples":9
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.495,
+      "max":0.575,
       "samples":9
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.956,
+      "max":0.777,
       "samples":3
     },
     "elsewhere":{
@@ -70,11 +70,11 @@
     }
   },
   "rows":{
-    "SC_Data.ProductInventory":154,
+    "SC_Data.ProductInventory":152,
     "SC_Data.RushEvent":3,
     "SC_Data.RushLedger":3,
     "SC_Data.HumidityReading":0,
-    "SC_Data.SupplyShipment":7
+    "SC_Data.SupplyShipment":8
   },
   "fingerprint":"starting"
 }

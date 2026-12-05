@@ -25,7 +25,7 @@ XData Items [ MimeType = application/json ]
     {"table": "SC_Data.RushEvent", "api": "rushevents", "columns": []},
     {"table": "SC_Data.RushLedger", "api": "rushledgers", "columns": [], "units": "units", "dollars": "amount"},
     {"table": "SC_Data.HumidityReading", "api": "humidityreadings", "columns": []},
-    {"table": "SC_Data.SupplyShipment", "api": "supplyshipments", "columns": ["status", "actualTimeOfArrival"], "scope": {"status": "Shipped"}}
+    {"table": "SC_Data.SupplyShipment", "api": "supplyshipments", "columns": ["status", "actualTimeOfArrival", "updatedEta"], "scope": {"status": "Shipped"}}
   ]
 }
 }

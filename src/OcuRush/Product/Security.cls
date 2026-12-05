@@ -36,10 +36,11 @@ Parameter ENGINECLASS = "OcuRush.Engine.Turn";
 /// The SQL privileges of <parameter>ENGINEROLE</parameter> in the namespace <parameter>APPNAMESPACE</parameter>, the only
 /// place the list is kept: clauses separated by semicolons, each sent as <b>GRANT &lt;clause&gt; TO</b> the role. The engine reads the
 /// event cube's rows, the class dictionary and the issues and analyses, writes its own store, inserts and updates the lots,
-/// marks the trucks it lands delivered (reads the status of the shipment it writes and sets its status and arrival time),
+/// marks the trucks it lands delivered (reads the status of the shipment it writes and sets its status and arrival time), gives a
+/// slipped truck its <b>updatedEta</b> (reads it and the status, then sets <b>updatedEta</b>),
 /// inserts the day's event rows, and reads the waiting processes, workflow tasks and worklist rows that reset clears and counts
 /// and the message headers that the product's analysis-status task reads.
-Parameter ENGINEGRANTS = "SELECT ON %DeepSee_CubeManager.CubeEvent;SELECT ON %Dictionary.CompiledClass;SELECT, INSERT, UPDATE, DELETE ON SCHEMA OcuRush_Store;SELECT ON SC_Core_Data_Internal.IssueAnalysis;SELECT ON SC_Data.Issue;INSERT ON SC_Data.ProductInventory;SELECT (uid, quantity) ON SC_Data.ProductInventory;UPDATE (quantity) ON SC_Data.ProductInventory;INSERT ON SC_Data.RushEvent;SELECT ON Ens.BusinessProcess;SELECT ON EnsLib_Workflow.TaskResponse;SELECT ON EnsLib_Workflow.Worklist;SELECT ON Ens.MessageHeader;SELECT (uid, status) ON SC_Data.SupplyShipment;UPDATE (status, actualTimeOfArrival) ON SC_Data.SupplyShipment";
+Parameter ENGINEGRANTS = "SELECT ON %DeepSee_CubeManager.CubeEvent;SELECT ON %Dictionary.CompiledClass;SELECT, INSERT, UPDATE, DELETE ON SCHEMA OcuRush_Store;SELECT ON SC_Core_Data_Internal.IssueAnalysis;SELECT ON SC_Data.Issue;INSERT ON SC_Data.ProductInventory;SELECT (uid, quantity) ON SC_Data.ProductInventory;UPDATE (quantity) ON SC_Data.ProductInventory;INSERT ON SC_Data.RushEvent;SELECT ON Ens.BusinessProcess;SELECT ON EnsLib_Workflow.TaskResponse;SELECT ON EnsLib_Workflow.Worklist;SELECT ON Ens.MessageHeader;SELECT (uid, status, updatedEta) ON SC_Data.SupplyShipment;UPDATE (status, actualTimeOfArrival, updatedEta) ON SC_Data.SupplyShipment";
 
 /// The role of the service user that reads the listing tables of OcuRush's cubes: no resource and no granted role.
 /// It holds SQL <b>SELECT</b> on those tables and nothing else (<method>EnsureKpiListingAccess</method>); the product

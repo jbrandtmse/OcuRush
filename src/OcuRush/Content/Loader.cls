@@ -19,7 +19,7 @@
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
-/// later than the date of day 0.</li>
+/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule.</li>
 /// <li>Each scene has two or three options.</li>
 /// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
 /// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
@@ -589,6 +589,20 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
         } ElseIf (tZeroH >= 0) && (tH <= tZeroH) {
             Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be later than day 0, " _ tZero _ ".")
         }
+    }
+    Set tLate = ..Arr(..Obj(season, "design"), "lateTrucks")
+    If (tLate.%Size() > 0) && ('$IsObject(..Obj(..Obj(season, "rules"), "slip"))) {
+        Do ..Fault(tFile, "$.design.lateTrucks", "Late trucks need a slip rule in $.rules.slip.")
+    }
+    Set tIter = tLate.%GetIterator()
+    While tIter.%GetNext(.tIndex, .tTruck, .tType) {
+        If tType '= "object" Continue
+        Set tShipment = ..Str(tTruck, "shipment")
+        If tShipment = "" Continue
+        If $Data(tSeenTruck(tShipment)) {
+            Do ..Fault(tFile, "$.design.lateTrucks[" _ tIndex _ "].shipment", "The shipment " _ tShipment _ " is listed twice.")
+        }
+        Set tSeenTruck(tShipment) = ""
     }
     Do ..CheckText(season, ..#SCHEMA _ "Season", tFile, "$", "")
 }

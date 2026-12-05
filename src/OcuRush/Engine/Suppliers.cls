@@ -3,7 +3,8 @@
 /// documented REST call that <method>OcuRush.Product.Issues.KpiValues</method> makes. The KPI counts the delivered supply
 /// shipments of a supplier (its delivered count) and those among them that arrived no more than 8 hours after the requested
 /// time (its on-time count); the share is their ratio in whole percent. The reset fingerprint
-/// (<method>OcuRush.Engine.Snapshot.Fingerprint</method>) reads it here.
+/// (<method>OcuRush.Engine.Snapshot.Fingerprint</method>) reads it here. <method>OnTimeById</method> keys the same answer by the supplier's uid,
+/// which is what a shipment's <b>supplierId</b> holds.
 Class OcuRush.Engine.Suppliers Extends %RegisteredObject
 {
 
@@ -44,6 +45,60 @@ ClassMethod OnTime(Output shares As %DynamicObject, context As %DynamicObject = 
             Do tShares.%Set(tLabel, {"value": (tEntry.value), "onTime": (tDetails.rawValue), "delivered": (tDetails.baseValue)})
         }
         Set shares = tShares
+    } Catch ex {
+        Set shares = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The same answer as <method>OnTime</method>, keyed by supplier uid: <var>shares</var> returns a dynamic object in uid order, each value
+/// <b>{name, value, onTime, delivered}</b>. It reads <method>OnTime</method>, then the product's supplier records with
+/// <method>OcuRush.Product.Dataset.ListRecords</method> (<b>suppliers</b>, <b>uid</b> and <b>name</b>), both with <var>context</var>, and keys them with
+/// <method>KeyByUid</method>. Returns an error, and "" in <var>shares</var>, when either read fails or the keying fails. Reads the product, writes nothing.
+ClassMethod OnTimeById(Output shares As %DynamicObject, context As %DynamicObject = "") As %Status
+{
+    Set shares = ""
+    Try {
+        $$$ThrowOnError(..OnTime(.tByName, context))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("suppliers", .tSuppliers, 1000, context))
+        $$$ThrowOnError(..KeyByUid(tByName, tSuppliers, .shares))
+    } Catch ex {
+        Set shares = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Keys <var>byName</var> (the answer of <method>OnTime</method>) by supplier uid, with <var>suppliers</var> (a dynamic array of the product's supplier
+/// records, each with <b>uid</b> and <b>name</b>): <var>shares</var> returns a dynamic object in uid order, each value <b>{name, value, onTime, delivered}</b>.
+/// A supplier with no KPI entry has no key. Returns an error, and "" in <var>shares</var>, when a KPI label matches the name of no supplier or of two. Reads nothing.
+ClassMethod KeyByUid(byName As %DynamicObject, suppliers As %DynamicArray, Output shares As %DynamicObject) As %Status
+{
+    Set shares = ""
+    Try {
+        Kill tNames, tUids, tById, tIds
+        Set tIter = suppliers.%GetIterator()
+        While tIter.%GetNext(, .tSupplier) {
+            Set tNames("n" _ tSupplier.name) = $Get(tNames("n" _ tSupplier.name)) + 1
+            Set tUids("n" _ tSupplier.name) = tSupplier.uid
+        }
+        Set tIter = byName.%GetIterator()
+        While tIter.%GetNext(.tLabel, .tShare) {
+            Set tCount = $Get(tNames("n" _ tLabel))
+            If tCount '= 1 {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The KPI's entry '" _ tLabel _ "' matches " _ +tCount _ " supplier records by name, so its share cannot be keyed by supplier uid."))
+            }
+            Set tById("u" _ tUids("n" _ tLabel)) = {"name": (tLabel), "value": (tShare.value), "onTime": (tShare.onTime), "delivered": (tShare.delivered)}
+            Set tIds("u" _ tUids("n" _ tLabel)) = tUids("n" _ tLabel)
+        }
+        Set tResult = {}, tKey = ""
+        For {
+            Set tKey = $Order(tById(tKey), 1, tEntry)
+            Quit:tKey=""
+            Do tResult.%Set(tIds(tKey), tEntry)
+        }
+        Set shares = tResult
     } Catch ex {
         Set shares = ""
         Return ex.AsStatus()

@@ -20,4 +20,8 @@ Property idPrefix As %String(MAXLEN = 4) [ Required ];
 /// The designed demand-plan rows, in the order the generator numbers them.
 Property forecasts As list Of OcuRush.Content.Forecast;
 
+/// The in-transit trucks of the kit that may run late, each decided by the slip rule. The generator writes no row
+/// for them.
+Property lateTrucks As list Of OcuRush.Content.LateTruck;
+
 }

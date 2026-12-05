@@ -1,6 +1,6 @@
 /// Pins the member map of Story 2.0's split of the product gateway, with the members Story 2.4 put in the map (the
 /// <class>OcuRush.Product.Issues</class> class, the synchronization check of the cubes, the KPI role of the security class), the
-/// four world writes of <class>OcuRush.Product.World</class> (the ledger line write of Story 2.6b among them) with the two parameters of its
+/// world writes of <class>OcuRush.Product.World</class> (the ledger line write of Story 2.6b among them) with the two parameters of its
 /// lot writes, and the analysis start of
 /// <class>OcuRush.Product.Issues</class>, and the members Story 2.5 put in the map (the <class>OcuRush.Product.Analysis</class> class, the option
 /// count of <class>OcuRush.Product.Issues</class> and the scene item's drift of <class>OcuRush.Product.Production</class>), and the members Story 2.5b
@@ -9,7 +9,8 @@
 /// (<method>OcuRush.Product.Analysis.ReportAction</method>), and the game issue rule Story 2.7 put in the map
 /// (<method>OcuRush.Product.Issues.IsGameIssue</method>), and the two test-support reads Story 3.0 put in the map
 /// (<method>OcuRush.Product.Security.UnprivilegedCredentialRead</method> and <method>OcuRush.Product.Production.EventLogText</method>), and the two members Story 3.1 put in the map
-/// (the shipment write <method>OcuRush.Product.World.LandShipment</method> and the KPI read by dimension <method>OcuRush.Product.Issues.KpiValues</method>): every member the split moved lives in the
+/// (the shipment write <method>OcuRush.Product.World.LandShipment</method> and the KPI read by dimension <method>OcuRush.Product.Issues.KpiValues</method>), and the member Story 3.1b put in the map
+/// (the slip write <method>OcuRush.Product.World.SlipShipment</method>): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -31,7 +32,7 @@ ClassMethod Map() As %List
     Return $ListBuild(
         "Dataset|M|KitTableCounts,LoadKit",
         "Dataset|P|LOADER",
-        "World|M|InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity",
+        "World|M|InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity,SlipShipment",
         "World|P|LOTPREFIX,LOTUOM",
         "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
@@ -85,7 +86,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 75, "this test's map lists the 75 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support and of Story 3.1 (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 76, "this test's map lists the 76 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1 and of Story 3.1b (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

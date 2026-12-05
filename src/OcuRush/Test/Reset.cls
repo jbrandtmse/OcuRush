@@ -555,7 +555,7 @@ Method TestTheFingerprintHoldsTheOnTimeOfEachSupplier()
     Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Starting().supplierOnTime.%ToJSON(), tShares.%ToJSON(), "the starting fingerprint holds them too")
 }
 
-/// After the world step of days 1 to 3 landed 103 trucks and the cubes were synchronized, the fingerprint differs from the starting one in
+/// After the world step of days 1 to 3 landed 102 trucks and the cubes were synchronized, the fingerprint differs from the starting one in
 /// the shipments and in the suppliers' shares, and a reset puts every truck back in transit within 2 s, the timing gate's limit (twice
 /// AD-17's 1 s target, which the play-through report records), and the fingerprint, the KPI included, back to the start.
 Method TestAResetPutsTheLandedTrucksBack()
@@ -566,7 +566,7 @@ Method TestAResetPutsTheLandedTrucksBack()
         Do $$$AssertStatusOK(##class(OcuRush.Test.World).Step(tDay, .tPlan), "day " _ tDay _ " is planned and applied")
         If $IsObject($Get(tPlan)) Set tLanded = tLanded + tPlan.arrivals.%Size()
     }
-    Do $$$AssertEquals(tLanded, 103, "the three days landed 103 trucks")
+    Do $$$AssertEquals(tLanded, 102, "the three days landed 102 trucks")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow), "the fingerprint is read")
     Set tDiff = ##class(OcuRush.Engine.Snapshot).Differences(tNow, tStarting)

@@ -1,5 +1,6 @@
 /// The gateway's world writes (AD-1 exception (e)): the two writes the day's world step makes to
-/// <b>SC_Data.ProductInventory</b>, the write that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
+/// <b>SC_Data.ProductInventory</b>, the write that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write
+/// that gives a slipped truck its <b>updatedEta</b> there, the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
 /// a carried-out choice to <b>SC_Data.RushLedger</b>, each one typed method that declares its table and columns. They are the only
 /// SQL the advance and the choice run; their reads go through the documented data API
 /// (<method>OcuRush.Product.Dataset.ListRecords</method>). Each checks <b>SQLCODE</b> and the affected row count and returns an
@@ -204,6 +205,51 @@ ClassMethod LandShipment(uid As %String, arrivedAt As %String) As %Status
         Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is " _ tFound _ ", not in transit, though the plan lands it; nothing was written.")
     }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET status = 'Delivered', actualTimeOfArrival = ? WHERE uid = ? AND status = ?", $Extract(arrivedAt, 1, 10) _ " " _ $Extract(arrivedAt, 12, 19), uid, tFound)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If tRS.%ROWCOUNT '= 1 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    }
+    Return $$$OK
+}
+
+/// Exception (e), the day's world writes: gives the supply shipment <var>uid</var> a later estimated arrival, its <b>updatedEta</b> (the
+/// season's slip, AD-14). <var>updatedEta</var> is an ISO 8601 UTC time, <b>YYYY-MM-DDTHH:MM:SSZ</b>, a date and time that exist. In the same
+/// method it reads the <b>status</b> and <b>updatedEta</b> of the row it writes: a shipment that is missing, whose <b>status</b> is not
+/// <b>Shipped</b> (any case) or that already has an <b>updatedEta</b> fails the write with an error that names the shipment, and nothing is
+/// written. Otherwise it sets <b>updatedEta</b> only while the row still holds the status it read and no <b>updatedEta</b>, and an update that
+/// does not change exactly one row fails the write. The shipment's <b>estimatedTimeOfArrival</b> is never written.
+/// Writes SC_Data.SupplyShipment: updatedEta
+ClassMethod SlipShipment(uid As %String, updatedEta As %String) As %Status
+{
+    If uid = "" {
+        Return $$$ERROR($$$GeneralError, "A shipment is slipped by its uid; it was given none, so nothing was written.")
+    }
+    If updatedEta '? 4N1"-"2N1"-"2N1"T"2N1":"2N1":"2N1"Z" {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " slips to an ISO time (YYYY-MM-DDTHH:MM:SSZ); it was given '" _ updatedEta _ "', so nothing was written.")
+    }
+    Try {
+        Set tDate = $ZDateH($Extract(updatedEta, 1, 10), 3)
+        Set tTime = $ZTimeH($Extract(updatedEta, 12, 19), 1)
+    } Catch ex {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " slips to a date and time that exist; '" _ updatedEta _ "' is not one, so nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, updatedEta FROM SC_Data.SupplyShipment WHERE uid = ?", uid)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " could not be read: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If 'tRS.%Next() {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is not in the product, though the plan slips it; nothing was written.")
+    }
+    Set tFound = tRS.%GetData(1)
+    If $ZConvert(tFound, "L") '= "shipped" {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is " _ tFound _ ", not in transit, though the plan slips it; nothing was written.")
+    }
+    If tRS.%GetData(2) '= "" {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " already has an updated arrival time, so it slips once only; nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET updatedEta = ? WHERE uid = ? AND status = ? AND updatedEta IS NULL", $Extract(updatedEta, 1, 10) _ " " _ $Extract(updatedEta, 12, 19), uid, tFound)
     If tRS.%SQLCODE < 0 {
         Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     }

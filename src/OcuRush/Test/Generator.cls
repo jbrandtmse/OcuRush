@@ -288,6 +288,41 @@ Method TestRefusesAnIdNotInTheKit()
     Do $$$AssertEquals(..Entries(tOut), "", "nothing was written for the location")
 }
 
+/// A late truck that is a kit shipment already <b>Delivered</b>, and one the kit does not hold, are each refused; the message names the field and the
+/// uid, and the scratch folder stays empty.
+Method TestRefusesALateTruckNotInTransit()
+{
+    Set tKit = ..Bytes(##class(OcuRush.Install.Kit).LoadDir() _ "supplyShipments.csv"), tDelivered = ""
+    For i = 2:1:$Length(tKit, $Char(10)) {
+        Set tLine = $Piece(tKit, $Char(10), i)
+        If $Piece(tLine, ",", 3) = "Delivered" Set tDelivered = $Piece(tLine, ",", 1) Quit
+    }
+    Do $$$AssertTrue(tDelivered '= "", "the kit file holds a delivered truck")
+    Set tUids = $ListBuild(tDelivered, "NO-SUCH-SHIPMENT")
+    For i = 1:1:2 {
+        Set tDesign = ..Design()
+        Do tDesign.lateTrucks.%Set(0, {"shipment": ($List(tUids, i))})
+        Set tSC = ..Generate(tDesign, .tOut, .tSummary)
+        Do $$$AssertStatusNotOK(tSC, "late truck " _ i _ " is refused")
+        Set tText = $System.Status.GetOneStatusText(tSC)
+        Do $$$AssertTrue((tText [ "design.lateTrucks[0].shipment") && (tText [ $List(tUids, i)), "the message names the field and the uid for late truck " _ i)
+        Do $$$AssertEquals(..Entries(tOut), "", "nothing was written for late truck " _ i)
+    }
+}
+
+/// The fixture's design with its late trucks and without them gives the same dataset hash and the same file hashes: the late trucks add no row.
+Method TestLateTrucksChangeNoFile()
+{
+    Set tDesign = ..Design()
+    Do $$$AssertTrue(tDesign.lateTrucks.%Size() > 0, "the fixture's design names late trucks")
+    Do $$$AssertStatusOK(..Generate(tDesign, .tWith, .tSummaryWith), "the design with late trucks is generated")
+    Do tDesign.%Remove("lateTrucks")
+    Do $$$AssertStatusOK(..Generate(tDesign, .tWithout, .tSummaryWithout), "the design without them is generated")
+    Do $$$AssertEquals(tSummaryWith.dataset, tSummaryWithout.dataset, "the dataset hash is the same")
+    Do $$$AssertEquals(tSummaryWith.files.%ToJSON(), tSummaryWithout.files.%ToJSON(), "and every file's hash")
+    Do $$$AssertEquals(..Entries(tWith _ "additions"), "demandPlan.csv", "the late trucks add no additions file")
+}
+
 /// No method of the generator, with its comments removed, holds a clock or random token; the scan did read the
 /// Python method that writes the files. The methods and their stripped code come from
 /// <method>OcuRush.Test.Clock.Code</method>.

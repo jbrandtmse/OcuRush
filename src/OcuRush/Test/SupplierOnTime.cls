@@ -12,7 +12,7 @@ Class OcuRush.Test.SupplierOnTime Extends OcuRush.Test.ApiCase
 Parameter ONTIMESECONDS = 28800;
 
 /// The number of trucks in transit after each of the fixture's days.
-Parameter INTRANSIT = "21,13,7";
+Parameter INTRANSIT = "21,14,8";
 
 /// The seconds from 1840-12-31 of the ISO 8601 UTC time <var>iso</var> (<b>YYYY-MM-DDTHH:MM:SSZ</b>).
 ClassMethod Seconds(iso As %String) As %Integer
@@ -103,8 +103,39 @@ Method TestTheKpiIsDefinedAndAnswersEverySupplier()
     Do $$$AssertEquals($Select($IsObject($Get(tPlain)): tPlain.%Size() _ "|" _ tPlain.%Get(0).label, 1: ""), "1|kpi", "with the one entry labeled kpi")
 }
 
-/// As the fixture's days 1 to 3 advance in-process (the double settles each day's scene at once), 89, 8 and 6 trucks land, 21, 13 and 7
-/// stay in transit, and each supplier's on-time and delivered counts equal day 0 plus the trucks it landed so far, a truck on time
+/// The shares by supplier uid are the shares by name: six entries keyed <b>SUP-0001</b> to <b>SUP-0006</b> in that order, each with the name the product's supplier
+/// record gives its uid and the value, on-time count and delivered count of <method>OcuRush.Engine.Suppliers.OnTime</method> for that name. A label of
+/// no supplier, or of two, is refused (<method>OcuRush.Engine.Suppliers.KeyByUid</method>).
+Method TestTheSharesByIdNameEverySupplier()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tByName), "the shares by name are read")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTimeById(.tById), "the shares by uid are read")
+    If '$IsObject($Get(tById)) || '$IsObject($Get(tByName)) Return
+    Set tNames = ..SupplierNames()
+    Set tKeys = "", tWrong = 0
+    Set tIter = tById.%GetIterator()
+    While tIter.%GetNext(.tUid, .tShare) {
+        Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ",") _ tUid
+        If tShare.name '= tNames.%Get(tUid) Set tWrong = tWrong + 1 Continue
+        Set tSame = tByName.%Get(tShare.name)
+        If '$IsObject(tSame) || (tSame.value '= tShare.value) || (tSame.onTime '= tShare.onTime) || (tSame.delivered '= tShare.delivered) Set tWrong = tWrong + 1
+    }
+    Do $$$AssertEquals(tKeys, "SUP-0001,SUP-0002,SUP-0003,SUP-0004,SUP-0005,SUP-0006", "the six suppliers are keyed by uid, in order")
+    Do $$$AssertEquals(tWrong, 0, "each entry has its supplier's name and the counts of the share by name")
+    Do $$$AssertEquals(tById.%Size(), tByName.%Size(), "no supplier is left out")
+    Set tShare = {"value": 80, "onTime": 4, "delivered": 5}
+    Set tSuppliers = [{"uid": "S-1", "name": "Alpha"}, {"uid": "S-2", "name": "Beta"}]
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).KeyByUid({"Beta": (tShare)}, tSuppliers, .tKeyed), "a label that names one supplier is keyed")
+    Do $$$AssertEquals($IsObject(tKeyed) && (tKeyed.%Size() = 1) && $IsObject(tKeyed.%Get("S-2")) && (tKeyed.%Get("S-2").name = "Beta"), 1, "by that supplier's uid, and no other supplier has a key")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Suppliers).KeyByUid({"Gamma": (tShare)}, tSuppliers, .tNone), "a label that names no supplier is refused")
+    Do $$$AssertEquals(tNone, "", "with no shares")
+    Set tTwice = [{"uid": "S-1", "name": "Alpha"}, {"uid": "S-3", "name": "Alpha"}]
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Suppliers).KeyByUid({"Alpha": (tShare)}, tTwice, .tAmbiguous), "a label that names two suppliers is refused")
+    Do $$$AssertEquals(tAmbiguous, "", "with no shares")
+}
+
+/// As the fixture's days 1 to 3 advance in-process (the double settles each day's scene at once), 89, 7 and 6 trucks land, 21, 14 and 8
+/// stay in transit (the season's slip rule holds two named trucks back: <class>OcuRush.Test.Slip</class>), and each supplier's on-time and delivered counts equal day 0 plus the trucks it landed so far, a truck on time
 /// when its arrival is at most 8 hours after the time requested. Each day changes the counts of at least one supplier, and day 1
 /// changes at least one share.
 Method TestTheSharesMoveAsTrucksLandOverTheFixture()
@@ -121,7 +152,7 @@ Method TestTheSharesMoveAsTrucksLandOverTheFixture()
         Set tOn(tName) = tShare.onTime, tDelivered(tName) = tShare.delivered
     }
     Set tPrevious = tDayZero.%ToJSON()
-    Set tLanded = $ListBuild(89, 8, 6), tLeft = $ListFromString(..#INTRANSIT)
+    Set tLanded = $ListBuild(89, 7, 6), tLeft = $ListFromString(..#INTRANSIT)
     Set tShareMoved = 0
     For tDay = 1:1:3 {
         Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary), "day " _ tDay _ " advances")

@@ -13,4 +13,7 @@ Parameter SLOTTED = 0;
 /// The most scenes one game day may produce.
 Property maxScenesPerDay As %Integer(MINVAL = 1) [ Required ];
 
+/// The slip rule for the trucks the design names in <b>lateTrucks</b>. Absent: no truck slips.
+Property slip As OcuRush.Content.Slip;
+
 }
