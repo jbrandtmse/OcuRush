@@ -37,3 +37,6 @@
 2026-12-05T13:03:01Z	Story 3.0	secret_scan	result=pass scope=diff_32db018..worktree(1445_lines),untracked,content/,report_files findings=fake_fixture_values_only(ocr:pw,ocruser:pw,ocrStandInSecret7f3a9,ocrWrongPassword4d2) content_and_reports_unchanged
 2026-12-05T13:03:03Z	Story 3.0	committed	sha=8d668fc submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:DW-115_bullet_8.1;docs/handoff/platform-facts.md
 2026-12-05T13:03:03Z	Story 3.0	story_cycle	plan_to_commit_min=251 implement_passes=2 reviews=2 rework=1 first_ci=none plan_passes=1 note=U-42_owner_conditions_rework models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-05T13:03:24Z	Epic 3	owner_decision	id=U-41 at=2026-12-05T10:31:38Z#131 by=Contest_Planner_relay answer=keep_with_conditions(redaction_at_write_time,error-path_test) applied=Story_3.0_rework
+2026-12-05T13:03:24Z	Epic 3	owner_decision	id=U-42 at=2026-12-05T10:31:38Z#132 by=Contest_Planner_relay answer=read;containment_accepted applied=Story_3.0_rework
+2026-12-05T13:03:25Z	Story 3.0b	stage_spawned	stage=plan spawn_at=2026-12-05T13:03:24Z model=opus effort=high agent_name=3-0b-every-scene-reaches-a-final-state-plan-1 cycle_iteration=1
