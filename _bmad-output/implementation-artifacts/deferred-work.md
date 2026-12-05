@@ -63,6 +63,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spine AD-3 vs epics 2.6
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=add to 2.6 ACs and state the re-choice semantics
 - 2026-12-04T18:50:17Z owner=2-6c-the-product-confirms-the-choice by=spec_gate note=Story_2.6_split_(decide)
+- 2026-12-05T00:46:08Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=lead note=split_U-32;semantics_drafted_in_spec-2-6c_Design_Notes
 
 ### DW-11: No story owns AD-15 step 2 enable IRIS BI for /csp/sc; 7.1 assumes it is done and Epic 1 claims FR23 prepared
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -420,6 +421,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T08:14:42Z status=escalated owner=burndown by=cr note=decide which story builds Engine.Log (a stored-data format) before refusals ship, or where 'logged' goes until then
 - 2026-12-04T16:05:17Z occurrence=2-5-the-scene-appears by=cr note=SceneProcess.OnRequest ends a stale, gone or resetting request with a bare OK and no trace (AD-5 refused, logged)
 - 2026-12-04T22:32:57Z occurrence=2-6b-the-choice-is-carried-out note=Choice.Apply_refusals_are_silent_like_the_scene_process_and_OcuRush_Choice_exits
+- 2026-12-05T00:46:08Z occurrence=2-6c-the-product-confirms-the-choice note=OcuRush_Choice_confirmation_stops_silently_on_reset_or_other_run
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -499,6 +501,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: unverified; failure text not captured
 - 2026-12-04T17:17:46Z status=open owner=2-5b-the-state-shows-the-scene by=harvest note=QA: run Test.State several times on fresh stacks, capture the failure text, find the cause; tie to the product's minute tasks if confirmed
 - 2026-12-04T18:06:01Z status=wontfix-theoretical owner=2-5b-the-state-shows-the-scene by=cr note=unreproduced: 5 fresh first runs, 15 reruns, 50 cycles; real if AdvanceDay fails again (its report now names the cause)
+- 2026-12-05T00:46:08Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=reproduced_2.6c_plan:stray_OcuRushExpiry_issue_empty_impactedObjectId_during_POST_game;Unclean_failed_~1min
 
 ### DW-82: The fixture's expiry scene text shows the raw lot uid (a UUID such as 6742eed0-...) to the player in its situation sentence
 - source: lead smoke of 2.5b over HTTP | severity: low | fix-risk: low | footprint: in-epic
@@ -532,3 +535,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: AC 7 manual check (every error matches the code) fails on docs/api.md l.40; the two reworded sentences are measured-true (keep choice then new game: 6 of 6 answered 200, one after 10.28 s) but were not in the ruled texts
 - 2026-12-05T00:09:36Z status=decision-pending owner=burndown by=cr note=veto_window public text; recommend l.40 'the scene is neither ready nor applied' and keep both reworded sentences
 - 2026-12-05T00:11:52Z status=resolved-by:2-6b-the-choice-is-carried-out by=adjudication note=lead_ruled_veto_U-31;not-ready_row_reworded;two_sentences_kept
+
+### DW-88: An issue in 'workflow action error' is not repaired by the advance: AD-3's repair is a re-report, which blocks 25 s and fails on that status; only a new analysis or PATCH status=closed closes it
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: measured 2.6/2.6c: re-report on workflow action error blocks 25 s and fails; runissueanalysis 201 and PATCH {status:closed} 200 close it; no OcuRush code reports an error status
+- 2026-12-05T00:46:08Z status=wontfix-theoretical owner=2-6c-the-product-confirms-the-choice by=lead note=reopen_if a run shows the product putting an issue in workflow action error on its own

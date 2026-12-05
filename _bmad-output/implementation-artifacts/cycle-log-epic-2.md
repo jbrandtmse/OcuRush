@@ -271,3 +271,9 @@
 2026-12-05T00:14:55Z	Story 2.6b	story_cycle	plan_to_commit_min=123 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-05T00:18:20Z	Epic 2	epic_context_compiled	sha=4f4d292 reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-05T00:18:20Z	Story 2.6c	stage_spawned	stage=plan spawn_at=2026-12-05T00:18:20Z model=opus effort=high agent_name=2-6c-the-product-confirms-the-choice-plan-1 cycle_iteration=1
+2026-12-05T00:46:09Z	Story 2.6c	story_created	spawn_at=2026-12-05T00:18:20Z model=opus path=_bmad-output/implementation-artifacts/spec-2-6c-the-product-confirms-the-choice.md build_status=ready-for-dev epic_context=reused
+2026-12-05T00:46:09Z	Story 2.6c	story_split	into=2-6c-the-product-confirms-the-choice,2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again why=independent_paths_twice_2.6b_size children_total=4 limit=6 inbox=U-32
+2026-12-05T00:46:09Z	Story 2.6c	ruling	question=split_docs_text_workflow_action_error_2.6d_semantics choice=accept_as_planned rejected=one_story;PATCH_repair why=smaller;measured;no_AD_amendment category=veto reversal=epics.md,docs/api.md inbox=U-32 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
+2026-12-05T00:46:09Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.6c_measurements by=lead story=2-6c-the-product-confirms-the-choice lint=ok
+2026-12-05T00:46:09Z	Epic 2	deps_hash_rerecorded	reason=split
+2026-12-05T00:46:09Z	Story 2.6c	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-10 addressed=1 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-6c-* model=claude-opus-5-5

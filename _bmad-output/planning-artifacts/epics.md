@@ -575,7 +575,7 @@ So that tomorrow reflects what I did.
 [ADDED 2026-12-04, unattended ruling: split of the written Story 2.6 into 2.6, 2.6b, 2.6c; every AC kept]
 
 As a player,
-I want to see that the product confirmed my choice, and to choose again when it could not be carried out,
+I want to see that the product confirmed my choice,
 So that a choice never hangs.
 
 **Acceptance Criteria:**
@@ -585,7 +585,26 @@ So that a choice never hangs.
 **Then** `productStatus` becomes `confirmed` when the issue is closed, or `actionError` otherwise; until then every read of that issue comes from the issue cache
 **And** the next advance first repairs any `actionError` of earlier days and does not wait on `awaiting`
 
-- DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03)
+### Story 2.6d: A choice that was not carried out can be chosen again
+
+[ADDED 2026-12-05, unattended ruling U-32: split of Story 2.6c; takes DW-10 and the "choose again" half of 2.6c's user story; no AC of the written Story 2.6 dropped]
+
+As a player,
+I want to choose again when my choice could not be carried out,
+So that a choice never hangs.
+
+**Acceptance Criteria:**
+
+**Given** a decision still `pending` 15 s after the click
+**When** the state is read
+**Then** it shows `failed` and the scene stays `ready`
+**And** a choice of any option of that scene answers `202` and records a new decision that is then carried out
+
+**Given** a re-choice of a scene whose workflow task was already completed
+**When** it is sent
+**Then** `OcuRush Choice` has the product analyze the issue again, and the new choice is carried out and confirmed
+
+- DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03; moved from 2.6c by U-32)
 
 ### Story 2.7: The play-through and the content gate
 
@@ -610,6 +629,7 @@ So that a content change that has never been played cannot be saved.
 - DW-52: measure reset's time on a warm instance after the play-through against AD-17's 1 s (ledger; routed by harvest 2026-12-04)
 - DW-53: measure a full play-through's row count per registry table and keep reset under ListRecords' 1000-row page (page through if needed) (ledger; routed by harvest 2026-12-04)
 - DW-85: with every scene of the busiest day chosen, an advance at once and every next scene chosen too, each decision still shows `applied` within the 0.5 s target, or the `OcuRush Scene` pool is sized so it does (ledger; routed by 2.6b review 2026-12-04)
+- DW-81: a reset stays clean when the product raises a stray issue during `POST /game` (an issue with an empty `impactedObjectId`, seen in 2.6c's plan; `Unclean()` failed until the product closed it a minute later) (ledger; reopened by 2.6c plan 2026-12-05)
 
 ## Epic 3: The three problems bite
 
