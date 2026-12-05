@@ -294,3 +294,6 @@
 2026-12-05T02:50:07Z	Story 2.6c	story_cycle	plan_to_commit_min=151 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-05T02:52:47Z	Epic 2	epic_context_compiled	sha=558298d reason=planning_artifact_newer model=claude-opus-5-5
 2026-12-05T02:52:47Z	Story 2.6d	stage_spawned	stage=plan spawn_at=2026-12-05T02:52:47Z model=opus effort=high agent_name=2-6d-a-choice-that-was-not-carried-out-plan-1 cycle_iteration=1
+2026-12-05T03:09:58Z	Story 2.6d	story_created	spawn_at=2026-12-05T02:52:47Z model=opus path=_bmad-output/implementation-artifacts/spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md build_status=ready-for-dev epic_context=reused
+2026-12-05T03:09:58Z	Epic 2	spine_updated	ad=conv_product_defects reason=story_2.6d_measurements by=lead story=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again lint=ok
+2026-12-05T03:09:58Z	Story 2.6d	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-5,AD-13,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=DW-10,DW-86,DW-89 addressed=3 declined=0 mutates_shared_runtime=true env=throwaway_ocr-2-6d-* veto_items=0 model=claude-opus-5-5

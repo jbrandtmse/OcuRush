@@ -1,0 +1,285 @@
+---
+title: 'Story 2.6d: A choice that was not carried out can be chosen again (the 15 s rule, the re-choice and the new analysis)'
+type: 'feature'
+created: '2026-12-04'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+warnings: [oversized]
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** A choice whose carrying out failed (an `Apply` error, a send that never happened) leaves its decision `pending` for ever on a `ready` scene that holds the day, and only a new game gets past it. AD-3's 15 s rule and the choose-again path (DW-10) are not built. This is Story 2.6d (sprint key `2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again`), split from 2.6c by ruling U-32.
+
+**Approach:** Every reader reads a decision still `pending` 15 s after its click as `failed`, and the scene stays `ready`. A `failed` decision stands for nothing: any option answers `202` and replaces it in place, and the poll sends it again. When the product's workflow task was already completed, `OcuRush Choice` gets the completion's `400` "not in workflow status", has the product analyze the issue again, stamps it to `workflow` and completes it with the new letter. The same confirmation then follows. A late completion of an expired decision is refused by `Carry`, which stores `failed`. The confirmation of a replaced decision stops and never marks the new one. The story also pins two scene-process behaviors no test shows yet (DW-89, DW-86).
+
+## Boundaries & Constraints
+
+**Always:**
+- **The 15 s rule (AD-3, AD-19).** `OcuRush.Engine.Choice` gains the parameter `EXPIRESECONDS` (15) and the pure public `DecisionStatus(status, chosenAt, now) As %String`. It returns `failed` for a `pending` decision when `now - chosenAt >= 15`, or when `now < chosenAt` (the counter restarted, as in `Advance.Settle`). Otherwise it returns `status` unchanged. `now` is `OcuRush.Engine.Advance.Now()`, always read as `$ClassMethod(..#COUNTER, "Now")`, never written `Advance).Now(` (`Test.Clock` flags that). The readers that use it:
+  - `Engine.State` (the scene's `decision.status`);
+  - `Choice.Look`, both in `Accept` and under the lock in `Record`.
+  
+  The advance's gate already reads the scene, which stays `ready`, so it needs no change.
+- **Only the scene process stores `failed`.** `Choice.Refusal` gains a last check, `expired`, after `no-decision` and both `not-ready` checks: the `pending` decision of that run is `failed` by `DecisionStatus`. On `expired`, `Carry` changes the decision from `pending` to `failed` in its transaction, under the lock. It writes nothing else, commits, and returns the refusal. `Apply` returns `{applied: 0, refusal: "expired"}`, and `OnResponse` reports nothing, as for any refusal. No other code writes `failed`.
+- **The verdict.** `Verdict` gains a last argument, `decisionStatus` (default ""). A `failed` decision counts as no decision, so any option of the scene, the same one included, gets "" (record it). A decision that is `pending` within its 15 s, or `applied`, gives `same` or `choice-made` as today.
+- **The re-choice (`Accept`, `Record`).** When `Look` found a decision, so that it is a failed one, `Accept` makes no issue read: AD-3 lets no other code read that issue while its `productStatus` is not final. It passes "" as the issue to `Record`. Under the lock, `Record` replaces the existing row in place: one row per scene, the same ID, re-read with `%Reload`. The new values are the option id and letter, the day, the issue, `pending`, `awaiting`, `Sent` 0 and a new `ChosenAt`, and the row is still the transaction's last write. With an issue of "", `Record` leaves the `IssueCache` row as it is, because the row already follows the product. A first choice works as today. The route answers `202` with the new decision.
+- **`OcuRush Choice` (`ChoiceOperation.Complete`).** After `Refuses(run)`, it reads the decision's `ChosenAt` once (`Decision.ChosenAtOf(sceneId, run)`, "" when there is none). That value names the decision this request works for. Then it calls `CompleteWorkflow`. When the pure public `CompletedBefore(httpStatus, errorText)` holds (HTTP 400 and the parameter `NOTINWORKFLOW` "not in workflow status" in the text), and the decision is still `pending` with that `ChosenAt` (`Decision.StatusOf(sceneId, run, chosenAt)`), it runs the private `Reanalyze`:
+  1. The scene's `Kind` comes from the store by SQL, and the process from `Advance.AnalysisService(kind)`. No process is an error that names the scene.
+  2. `Issues.StartAnalysis(issue, process, {run, day, eventUid})`. A 400 holding `Advance.#STILLRUNNING` counts as started.
+  3. Rounds every `STAMPSECONDS` (0.1) for at most `ANALYSISSECONDS` (10, timed with `Now`). Each round stops silently when `Refuses(run)` holds or the decision is no longer `pending` with that `ChosenAt`. Otherwise it runs `Analysis.StampAnalyses()`, then one list read of the issue, whose status goes to the cache (`IssueCache.Note`). At `workflow` it calls `CompleteWorkflow(issue, letter, context)` and ends with that status. When the time is up, it ends with an error that names the issue.
+  
+  `Confirm` then runs as today, whatever was answered.
+- **The confirmation of a replaced decision.** Each round of `Confirm` also stops silently, writing nothing more, when `StatusOf(sceneId, run, chosenAt)` is "": the decision was replaced or is gone. Its final write is `Decision.MarkProduct(sceneId, run, "awaiting", value, chosenAt)`. `MarkProduct` gains an optional last argument, `chosenAt`, which adds `AND ChosenAt = ?`. `Confirm` and the loop of `Reanalyze` share one private round that reads the issue through the list and notes its status (extended from `Confirm`'s inline read, not copied).
+- **Store.** `Decision.ChosenAtOf(sceneId, run) As %String` and `Decision.StatusOf(sceneId, run, chosenAt) As %String` are one SQL `SELECT` each, with no lock and no `TSTART`, and they throw on SQLCODE < 0. No new column or property. `ChoiceRequest`, `Claim` and `DecisionAdapter` are unchanged.
+- **Contract.** `docs/api.md` takes the three U-32 texts verbatim (Design Notes, "Public text"). `tests/contract/state-shape.json` is unchanged, since `failed` is already in its enum.
+- Destructive work runs only on throwaway `ocr-2-6d-*` stacks bound to 127.0.0.1. Read-only probing of the dev slot `c50-rush-a` uses the MCP profile `ocurush-slot-a`, with the namespace named on every call.
+
+**Never:**
+- No stored `failed` outside `Carry`. No new route, error code, status value, shape key, store column or `ChoiceRequest` property. No new AD-1 letter, grant, role or registry entry.
+- No product read of an issue whose decision is unconfirmed, outside `OcuRush Choice` (the re-choice route makes none). No `PATCH` of the product's issue. No repair of `workflow action error` (2.6c decision 10 stands).
+- No lock or transaction in `OcuRush Choice` or in the new store methods, and no product call under the world lock.
+- No change to `irislib/`, `irissys/`, `_bmad/`, `.claude/`, `CLAUDE.md`, the spine or `epics.md`.
+
+## I/O & Edge-Case Matrix
+
+Measured on the throwaway `ocr-2-6d-measure` (Design Notes). Each row starts from a new game and a day-1 scene that is `ready`, and the choices go over real HTTP.
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Failed at 15 s | `-L2` staged, markdown chosen: `Apply` fails at about 5 s | At 12 s the state shows `pending`. By 18 s it shows `failed`/`awaiting`, the scene `ready`, phase `scenes`, every read fits the shape. `POST /day/advance` answers `409 day-in-play`. The store still says `pending`. | — |
+| Re-choice, completed task | The scene above at about 22 s (the old confirmation still running), the `keep` option | `202` `pending`/`awaiting`, option `whole-lot-keep`/`C`. Applied within 2 s (measured 0.30 s from the `400`). The scene's calls since the re-choice hold, in order, a completion answered `400`, `runissueanalysis` answered `201` and a completion answered `200`, with only list reads of the issue besides them (the old confirmation may add one before it stops). The decision ends `confirmed`, never `actionError`. | — |
+| Re-choice, never sent | A decision claimed (`Sent` 1) and never sent, aged 15 s | The state shows `failed`. The same option answers `202` with a new `pending` decision, which is sent once (one more `ChoiceRequest`). One completion (`200`, no new analysis). The lot goes to 0, `applied`, then `confirmed`. | — |
+| Late completion | An unsent decision (`A`) aged 15 s, then sent | The completion `200` reaches `OnResponse`: `Carry` refuses `expired` and stores `failed`. Lot 1,804, no ledger line, nothing reported (issue `workflow action triggered`), no error response. The donate option then answers `202` and goes through the new analysis: the lot goes to 902, `applied`, `confirmed`. | refusal, silent |
+| Other option within 15 s | A decision `pending` for less than 15 s | `409 choice-made`, as today | — |
+| Closed note (DW-89) | A decision marked sent with a cache row at `workflow`. The test completes the task, so no confirmation runs. | The scene process applies, reports, and notes `closed` in the cache. With `ProductStatus` set to `actionError`, `POST /day/advance` answers `200` within 2 s and the decision reads `repaired` (measured 0.29 s, no report). | — |
+| Failed report (DW-86) | As above, with the world lock held while the task is completed. The test closes the issue, then releases the lock. | `Apply` applies. The scene process's report on the `closed` issue fails after 25 s, and `OnResponse` returns that error (the error count goes up). The cache row stays `workflow`. | error returned |
+
+</intent-contract>
+
+## Code Map
+
+- **Changed** `src/OcuRush/Engine/Choice.cls`:
+  - class doc (l.1-9);
+  - `Accept` (l.39-58): no issue read when `Look` found a decision; `Record` gets "";
+  - `Verdict` (l.67-75) and its doc (l.60-66): the `decisionStatus` argument;
+  - `Look` (l.106-136): selects `ChosenAt`, reads `Now` once, and gives `stored.status` and `Verdict` the effective status;
+  - `Record` (l.145-175): replaces in place, and keeps the cache row for "";
+  - `Apply`'s doc (l.177-187): `expired` stores `failed`;
+  - `Carry` (l.324-354): `expired` → `MarkApplied` from `pending` to `failed`;
+  - `Refusal` (l.360-368): the `expired` check, last;
+  - `MarkApplied` (l.382-388) gains `to` (default `applied`) instead of a copy;
+  - new `EXPIRESECONDS` and `DecisionStatus`.
+- **Changed** `src/OcuRush/Engine/State.cls`:
+  - new parameter `COUNTER` (`OcuRush.Engine.Advance`);
+  - `Read` (l.29-57) reads `Now` once and passes it through `Scenes` (l.116-125) to `Scene`, whose l.148 uses `Choice.DecisionStatus`;
+  - `Rows` (l.103) selects `d.ChosenAt` as its 11th column;
+  - the class doc (l.15: "reads no clock") says it reads the elapsed-time counter once, for AD-3's 15 s rule.
+- **Changed** `src/OcuRush/Production/ChoiceOperation.cls`:
+  - `Complete` (l.41-52);
+  - `Confirm` (l.62-85): the replaced-decision stop, `MarkProduct` with `chosenAt`, and the shared read round;
+  - new private `Reanalyze` and pure public `CompletedBefore`;
+  - parameters `NOTINWORKFLOW`, `ANALYSISSECONDS` and `STAMPSECONDS`;
+  - the class doc (l.1-8).
+  
+  Siblings reused, not copied: `Advance.AnalysisService` (l.343), `Advance.#STILLRUNNING` (l.34), and the stamp-then-list-read order of `Advance.Settle` (l.259-269).
+- **Changed** `src/OcuRush/Store/Decision.cls`: new `ChosenAtOf` and `StatusOf`, shaped like `Unsent`; `MarkProduct` (l.82-89) gains `chosenAt`; the class doc (l.1-6) and the `Status` doc (l.28) say who stores `failed`.
+- **Changed** `src/OcuRush/Production/SceneProcess.cls`: the `OnResponse` doc (l.51-58) says that the refusal `expired` stores `failed` and reports nothing. No code change.
+- **Changed** `docs/api.md` l.12, l.41 and l.82 (Design Notes, "Public text").
+- **Unchanged:** `ChoiceRequest`, `DecisionAdapter`, `EntryService`, `Engine/Advance.cls`, `Engine/Turn.cls`, `Api/Game.cls`, `Product/*` (the gateway members and letters), `Install/*`, `Engine/ResetRegistry.cls` and `tests/contract/state-shape.json`.
+- **Tests:**
+  - **New** `src/OcuRush/Test/ChoiceAgain.cls` (extends `Test.ApiCase`; real HTTP; reads the product only through `Dataset.ListRecords`, and the store and the call log by SQL). Three tests (Tasks).
+  - **Changed** `Test/GameCase.cls`:
+    - `InsertDecision` (l.238-243) stamps `ChosenAt` with the scene's `RaisedAt` when the store holds that scene in that run, else 0. A staged decision is then as fresh as its scene, and no clock is read;
+    - new `AgeDecision(sceneId, seconds = 15)`: SQL `ChosenAt = ChosenAt - seconds`;
+    - new `InsertCache(issueId, run, status)`: SQL insert of an `IssueCache` row, KPI `OcuRushExpiry`.
+  - **Changed** `Test/Choice.cls`: `Completions` (l.70-74) and `WaitCompleted` (l.81-88) gain optional arguments, the HTTP status counted and the number of answered completions to wait for. Their defaults keep today's callers.
+  - **Changed** `Test/ChoiceConfirmed.cls`: `Sequence` (l.29-46) adds `R` for `runissueanalysis/<issue>`. In `TestAnIssueTheProductDoesNotClose…`, l.103 expects `ready|failed|awaiting`, l.105 waits for state status `failed`, and the doc (l.80-87) follows. The stored `pending|actionError` at l.117 stays.
+  - **Changed** `Test/SceneResponse.cls`: two tests (Tasks); the class doc (l.1-10) follows.
+  - **Changed** `Test/ChoiceRule.cls` (the `Verdict` test, l.17-42, and one new test) and `Test/ChoiceHosts.cls` (two new tests).
+- **Reuse:**
+  - `ApiCase`: `ReadyScene`, `Choose`, `Read`, `ReadUntilApplied` (status `failed` works as is), `AssertFits`, `Post`, `AdvanceDay`, `CallRows`;
+  - `ChoiceConfirmed.StageApplyError`, `Letters`;
+  - `ChoiceApplied`: `LotOf`, `LotQuantity`, `Frozen`, `Text`, `#MARKDOWN`, `#DONATE`;
+  - `ChoiceHosts`: `CachedStatus`, `Product`, `PausePoll`;
+  - `SceneResponse`: `Complete`, `Errors`, `IssueStatus`, `#TRIGGERED`;
+  - `Test.Choice`: `Requests`, `WaitConfirmed`;
+  - `Test.WorldLock`: `StartHolder`, `StopHolder`.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `src/OcuRush/Store/Decision.cls`: add `ChosenAtOf` and `StatusOf`, and `MarkProduct`'s `chosenAt`. These are the decision's identity for `OcuRush Choice` (AD-3, Concurrency).
+- `src/OcuRush/Engine/Choice.cls`: add `DecisionStatus`, `EXPIRESECONDS`, the `Verdict` argument, `Look`, `Accept`, `Record`, `Refusal`, `Carry` and the `MarkApplied` `to` argument. This is AD-3's 15 s rule and re-choice (AD-19: the counter through `COUNTER`).
+- `src/OcuRush/Engine/State.cls`: the counter, `ChosenAt`, and `DecisionStatus` for the scene's `decision.status` (AD-8, AD-9).
+- `src/OcuRush/Production/ChoiceOperation.cls`: `ChosenAtOf` at the start, `CompletedBefore`, `Reanalyze`, the shared read round, and `Confirm`'s stop and guarded write. This is AD-3 and AD-1 as written: documented REST plus letter (a), with no new letter.
+- `src/OcuRush/Production/SceneProcess.cls`: doc only.
+- `docs/api.md`: the three texts (AD-9).
+- Shared surfaces (Verification): update each listed test, then search `src/OcuRush/Test`, `ci/` and `tests/` for any other assertion of a `pending` state read 15 s or more after a click, of a decision inserted with `ChosenAt` 0 that reaches `Carry`, or of the scene's call sequence after a completion, and update it.
+- `src/OcuRush/Test/ChoiceAgain.cls`, three tests:
+  - `TestAChoiceNotCarriedOutReadsFailedAndAnotherOptionIsThenCarriedOutAndConfirmed` (matrix "Failed at 15 s", then "Re-choice, completed task"). It reads at 12 rounds of `Hang 1` after the `202`, then until `failed` in rounds of 0.25 s, at most 24. It asserts the advance's 409. It waits until about 22 s after the click, asserts the stored `ProductStatus` is still `awaiting` (the old confirmation is running), then re-chooses `whole-lot-keep`. Applied within 2 s (`ReadUntilApplied`'s ms), with the keep outcome and the lot at 1,804. The calls since the re-choice (`CallRows`, `Sequence`) hold, in order, a `C` answered 400, an `R` answered 201 and a `C` answered 200, with only `L` besides them and no `?`. `WaitCompleted` for two answered completions, then `WaitConfirmed` (100 rounds): `applied|confirmed`, letter `C`.
+  - `TestAClaimedChoiceThatWasNeverSentIsChosenAgainWithTheSameOption` (matrix "Re-choice, never sent"). Staging: `InsertDecision(…, sent 1)`, `InsertCache(…, "workflow")`, `AgeDecision`.
+  - `TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAgain` (matrix "Late completion"). Staging: `InsertDecision(…, sent 1)`, `InsertCache`, `AgeDecision`, then SQL `Sent = 0`. The assertions follow the matrix row, then the donate re-choice.
+  
+  Each state read is checked with `AssertFits`. Each test that makes a real choice waits for its completions, its scene process and its confirmation to end.
+- `src/OcuRush/Test/SceneResponse.cls`, two tests:
+  - `TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt` (DW-89; matrix "Closed note"). It checks the cache row `closed` while no confirmation ran (the decision was never sent), and the advance under 2 s with `repaired`.
+  - `TestASceneProcessWhoseReportFailsReturnsTheError` (DW-86; matrix "Failed report"). The order: `StartHolder`; `Issues.CompleteWorkflow` from the test (5 s); `Analysis.ReportAction(issue, $$$OK)` from the test; `StopHolder`; wait at most 40 s for no waiting process. It asserts decision `applied`, `Errors()` up, the cache row `workflow` and the product's list `closed`.
+- `src/OcuRush/Test/ChoiceRule.cls`:
+  - new `TestADecisionPendingFifteenSecondsReadsFailed` (`DecisionStatus`: pending at 14.9 s gives `pending`, at 15 s `failed`, with `now < chosenAt` `failed`; `applied` and `failed` unchanged);
+  - the `Verdict` test gains rows: with `failed`, the same and another option are ""; with `pending` they are `same` and `choice-made`.
+- `src/OcuRush/Test/ChoiceHosts.cls`:
+  - new `TestACompletionOfACompletedTaskIsKnownByItsAnswer` (`CompletedBefore`: 400 with the product's text → 1; 400 "still running", 200 or 500 → 0);
+  - new `TestTheDecisionIsKnownByWhenItWasChosen` (rows of run − 1 under `PausePoll`: `ChosenAtOf`, `StatusOf` with the right and a wrong `ChosenAt`, `MarkProduct` with a wrong `chosenAt` 0 rows and the right one 1; rows deleted).
+
+**Acceptance Criteria:**
+- AC 1 (AD-3, AD-19): Given a choice whose `Apply` fails, when the state is read 12 s after the click, then the decision is `pending`. By 18 s it reads `failed`, `productStatus` `awaiting`, the scene `ready` and the phase `scenes`, and each read fits the shape. `POST /day/advance` answers `409 day-in-play`. The stored status stays `pending` (`ChoiceAgain:TestAChoiceNotCarriedOut…`; `ChoiceRule:TestADecisionPendingFifteenSecondsReadsFailed`).
+- AC 2 (AD-3, Integration per Rule 1): Given a `failed` decision, when another option is posted, or the same option of a decision whose send was lost, then the route answers `202` with a new `pending` decision that replaces the old one (still one row for the scene). The poll sends it, and the state then shows it `applied` within 2 s and later `confirmed` (`ChoiceAgain`'s three tests; `ChoiceRule`'s `Verdict` test).
+- AC 3 (AD-3, AD-1, AD-2, AD-17): Given a re-choice of a scene whose workflow task was already completed, when `OcuRush Choice` sends it, then the product answers the completion `400`. `OcuRush Choice` starts a new analysis (`201`), the issue reaches `workflow`, and the completion with the new letter answers `200`. The new choice is `applied` within 2 s of the re-choice and then `confirmed`. The scene's calls never hold a single read of the issue (`ChoiceAgain:TestAChoiceNotCarriedOut…`, `…TestALateCompletion…`; `ChoiceHosts:TestACompletionOfACompletedTask…`).
+- AC 4 (AD-3, AD-5, Concurrency): Given a decision replaced while its own confirmation still runs, when that confirmation's 20 s run out, then it writes nothing, and the new decision ends `confirmed`. Given a completion that reaches an expired decision, then `Carry` refuses it: it stores `failed`, writes no lot or ledger line and reports nothing (`ChoiceAgain`; `ChoiceHosts:TestTheDecisionIsKnownByWhenItWasChosen`).
+- AC 5 (DW-89, AD-3): Given an applied choice whose scene process closed the issue while no confirmation ran, when the decision is `actionError` and `POST /day/advance` is sent, then the cache row reads `closed` and the advance answers `200` within 2 s with the decision `repaired`, with no report (`SceneResponse:TestASceneProcessThatClosesTheIssue…`).
+- AC 6 (DW-86, AD-1 (f)): Given an applied choice whose report the product refuses, when the scene process ends, then `OnResponse` has returned that error and the cache row was not noted `closed` (`SceneResponse:TestASceneProcessWhoseReportFails…`).
+- AC 7 (static): Given the tree, when `Test.Boundary`, `Test.Reset`, `Test.Clock`, `Test.ProductMemberMap`, `Test.StateRule` and `Test.ResetRegistry` run, then they pass: the hosts and the store take no lock and open no transaction, the clock reads are the allowed ones, and the gateway members and letters are unchanged. `docs/api.md` claims only what the server does (manual check).
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+**Governing ADs:**
+- AD-3: the 15 s rule, `failed` stored only by the scene process, the re-choice, the confirmation, and no issue read by other code while unconfirmed.
+- AD-1, as written: `runissueanalysis` is documented REST and `StampAnalyses` is letter (a). AD-1's list of REST operations names "starting an analysis"; no new letter.
+- AD-2: the scene process runs again for the new analysis and never opens the issue object.
+- AD-5: the run on every round, and a silent stop.
+- AD-13 and "Player-request privileges": the route writes only the store. No new grant.
+- AD-17: a re-choice is `applied` 0.30 s after the `400` (measured); the test bound is 2 s.
+- AD-19: `Advance.Now`, the allowed call-timing read, through `COUNTER`.
+- AD-9: `docs/api.md`.
+
+Conventions: Concurrency, Product defects, Public text.
+
+**Measured while planning** (throwaway `ocr-2-6d-measure`, 2026-12-04, built from HEAD `938bb5a6a5845f458c545252a05e7a2cb91ccc5f`, started and removed by this stage; scratch classes loaded on the stack only; the dev slot was not used):
+- Every production job (the `OcuRush Choice` pool among them) runs as `_Ensemble` with the roles `%All`, so `StampAnalyses` works from `OcuRush Choice`.
+- **The re-choice after a completed task.** The `-L2` markdown left the decision `pending`/`awaiting`, `Sent` 1, and the issue at `workflow action triggered` 5.4 s after the click. The steps, measured from the re-choice:
+  - the completion with `C` answered `400` "Issue with id [<uid>] is not in workflow status." in 4.8 ms;
+  - `runissueanalysis` with `OcuRush Scene` answered `201` in 4.8 ms;
+  - after 3 rounds of `StampAnalyses` plus a list read (0.1 s apart), the issue was at `workflow` 0.23 s after the re-choice, with 2 tasks and 1 waiting process;
+  - the completion with `C` carried the choice out (`applied`) 0.295 s after the re-choice; it answered `200` in 5.015 s, and the issue was `closed` at 5.37 s;
+  - a new game afterwards left 0 options and 0 analyses, and the fingerprint matched.
+  
+  The old confirmation, still polling, marked that new choice `confirmed`. This is the cross-marking that `ChosenAt` now prevents: had the re-choice come later, it would have marked it `actionError`.
+- **DW-89 staging.** A decision marked sent plus a cache row at `workflow`, then the completion sent by the test (5.2 s): `applied`, the cache `closed` (written only by the scene process) and the issue `closed`. With `actionError` set, the advance answered `200` in 0.29 s with the decision `repaired`.
+- **DW-86 staging.** The world lock was held while the test completed the task (5.0 s). The test's own report closed the issue in 0.7 ms, then the lock was released at 5.13 s. `Carry` applied, and the scene process's report failed. The process ended at 30.1 s with 2 more error responses, the decision `applied` and the cache `workflow`.
+
+**Decided in-stage (small, reversible, inside this story):**
+1. A re-choice makes no product read and leaves the cache row as it is. This departs from the U-32 sketch ("rewritten from the route's read") because AD-3 lets no other code read an unconfirmed decision's issue. The cache row already follows the product through `OcuRush Choice`, and the re-analysis notes each status it reads. `docs/api.md` l.40 (`not-ready` when the product no longer holds the issue) stays true: outside a reset no issue is deleted, and a reset clears every decision.
+2. The identity of a decision is its `ChosenAt`, read by `OcuRush Choice` when the request starts. No message property is added, so `ChoiceRequest`'s storage is unchanged. A re-choice cannot come before 15 s, and a request starts 0.1 s after the click. A request queued past a re-choice reads the new `ChosenAt`, and the letter check in `Apply` (`Seen`) still stops a wrong letter.
+3. `expired` is the last refusal, so `Carry` stores `failed` only for a ready scene of the open day. The other refusals still change nothing.
+4. `Reanalyze` runs only while the decision is `pending`. A late completion may already have carried out a same-letter re-choice, and then there is nothing to analyze.
+5. `InsertDecision` takes `ChosenAt` from the scene's `RaisedAt`, so staged decisions are as fresh as their scene with no clock read in a test. `AgeDecision` makes one expired by SQL.
+6. A failed re-analysis (no `workflow` within 10 s) returns an error and leaves the decision `pending`, which expires again. A new game is always the way out.
+
+**Public text, `docs/api.md`** (the three texts drafted in 2.6c and accepted by U-32 as the starting point, used verbatim; no other public text):
+- l.12, choice route, appended: "If the server has not carried a choice out 15 seconds after it was made, its decision reads `failed`, and the scene can be chosen again with any of its options; the new choice replaces the failed one."
+- l.41, `choice-made`: "`POST /scenes/<sceneId>/choice` names another option than the one already chosen for the scene, while that choice is `pending` or `applied`. The decision does not change."
+- l.82, after "…until then `outcome` is `null`.": "`status` is `failed` when the choice was not carried out within 15 seconds; the scene then stays `ready`, and the day cannot advance until a new choice of it is `applied`."
+
+**For the lead (Rule 20, Rule 17):**
+- Recommended for the spine, under "Product defects": "Measured (Story 2.6d): production jobs run as `_Ensemble` with `%All`. On an issue whose workflow task was completed, `runissueanalysis` answers `201` in 5 ms, and with the status stamp every 0.1 s the issue is at `workflow` 0.23 s later. A completion with the new letter then carries the choice out 0.30 s after the first `400`."
+- No veto item: no new public text beyond U-32's, no grant, no stored-data change, no new dependency.
+
+**Ledger (Rule 17):**
+- DW-10: addressed (built here, AC 1 to AC 4).
+- DW-89: addressed (AC 5, staged without a confirmation, measured).
+- DW-86: addressed (AC 6, staged with the world lock, measured).
+
+**Integration ACs (Rule 1):** AC 2 and AC 3. The chain is the route → `OcuRush Entry` → `OcuRush Choice` (new analysis) → the product → the scene process → `Carry` → the store → `GET /state`. Both run against a real instance.
+
+**Consumed-by:**
+- 2.7: the play-through reports any `failed` decision and may re-choose.
+- 4.1: the page offers to choose again on `failed` (AD-3).
+
+**Consumes:**
+- `Issues.CompleteWorkflow`, `Issues.StartAnalysis`, `Analysis.StampAnalyses`, `Dataset.ListRecords`;
+- `Advance.AnalysisService`, `Advance.Now`;
+- `Store.Decision`, `Store.IssueCache`;
+- the 2.6c confirmation and its test helpers.
+
+**Extend, don't copy (Rule 2):**
+- `MarkApplied` gains `to`, and `MarkProduct` gains `chosenAt`.
+- `ChosenAtOf` and `StatusOf` follow `Unsent`.
+- The read round is shared by `Confirm` and `Reanalyze`. `Reanalyze` reuses `AnalysisService` and `STILLRUNNING` and follows `Settle`'s stamp-then-read order.
+- `DecisionStatus` sits beside `Verdict`.
+- The test helpers in `GameCase` and `Test.Choice` gain arguments. `Sequence` gains a letter.
+
+**Size.** One implement pass, about 2.6c's size: five changed source files plus the docs, one new test class (3 tests), five new tests in existing classes, and about six changed test files.
+
+## Verification
+
+Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and finishes in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-6d-*` stacks, never on the dev slot. If the harness moves an image build to the background, do not start a second build: wait for it in short foreground checks, never with `Monitor`.
+
+**Commands:**
+- (once per source change, before `up`) In a call of its own: `OCURUSH_WEB_PORT= OCURUSH_PROFILE=test docker compose -f docker-compose.yml -p ocr-2-6d-<purpose> build`. Then (loop) `bash ci/stack.sh up 2-6d <purpose>`. Expected: `project=ocr-2-6d-<purpose>`.
+- (loop) On `ocr-2-6d-dev`, after a class change: `docker compose -f docker-compose.yml -p ocr-2-6d-dev cp <file> iris:/opt/ocurush/<same path>`, then `$SYSTEM.OBJ.Load(<path>,"ck")`. After a change to `ChoiceOperation`, `SceneProcess`, `Store.*` or `Engine.Choice`, run `Do ##class(OcuRush.Product.Production).RestartProduction()` once, because a running job keeps the old code.
+- (loop) One class per call, each under `OcuRush.Test.`: `ChoiceRule`, `ChoiceHosts`, `ChoiceAgain`, `SceneResponse`, `ChoiceConfirmed`, `ChoiceRepaired`, `Choice`, `ChoiceApplied`, `Boundary`, `Reset`, `Clock`, `ProductMemberMap`, `StateRule`, `State`.
+
+  `printf '%s\n' 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"' 'Do ##class(%UnitTest.Manager).RunTest("Test:OcuRush.Test.<class>","/noload/nodelete/run")' 'Halt' | docker compose -f docker-compose.yml -p ocr-2-6d-dev exec -T iris iris session IRIS -U SC 2>&1 | grep -E '^ {4,6}(OcuRush|Test)'`
+
+  Expected: each method `passed`. Timings (inference): `ChoiceAgain` about 60 s, `SceneResponse` about 65 s.
+- (once) `bash ci/stack.sh down ocr-2-6d-dev`. Then the shell suite, one file per call: `bash tests/ci/<name>.test.sh` for each of `build`, `gate`, `repo`, `stack`, `unit-test` and `workflow`. Then `OCR_STORY_KEY=2-6d bash ci/install-test.sh` in its own call. Expected: no `FAIL` line, and every script exits 0.
+- (once) The unit gate on a fresh stack `ocr-2-6d-f1`, built and started as above, one call per batch: `OCR_UNIT_STACK=ocr-2-6d-f1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh`. The batches:
+  - B1 `Advance AdvanceRule Boundary Clock ComposerRule ContentLoader ContentReaders ContentVocabulary CubeBuild`;
+  - B2 `CustomCubes CustomObjects Gateway`;
+  - B3a `Generator Installer Issues Kit ProductMemberMap Production Reset ResetRegistry SeasonActivation ServiceUser`;
+  - B3b `Routes`;
+  - B4 `Scene WebApps World WorldLock WorldPlan WorldRule`;
+  - B5 `ChoiceHosts ChoiceRule EffectRule KpiRead State StateRule`;
+  - B6 `Choice`;
+  - B7 `ChoiceApplied`;
+  - B7b `SceneResponse`;
+  - B8 `ChoiceConfirmed`;
+  - B9 `ChoiceRepaired`;
+  - B10 `ChoiceAgain`.
+  
+  Then `bash ci/stack.sh down ocr-2-6d-f1`. Expected: every batch passes. The declared counts sum to 340 plus 8 new `Test*` methods, which is 348.
+- (once) Hermeticity, on a second fresh stack `ocr-2-6d-f2`: run `Test.ChoiceAgain` and `Test.SceneResponse` in reverse method order (a scratch copy with the methods renamed, loaded from the scratchpad; then the repo file loaded again). Expected: all pass. After each class, `SELECT COUNT(*) FROM OcuRush_Store.Decision` is 0, `Analysis.WaitingProcessCount()` is 0 and `Unclean()` is "".
+- (once) Mutations (Rule 19), at least one per AC. Each is loaded from a scratchpad copy on `ocr-2-6d-dev` (with the production restarted after a host or engine change), observed red, then the repo file loaded again. Afterwards `git status --short`, `git diff --stat` and the md5 of every changed file are as they were. The implement stage records each one here as `mutation: <change> → <test red>`, at least these:
+  - AC 1: `EXPIRESECONDS` 10 (red at the 12 s `pending` read);
+  - AC 1: `DecisionStatus` never `failed`;
+  - AC 2: `Verdict` ignores `decisionStatus` (409);
+  - AC 2: `Record` keeps `Sent` (never sent);
+  - AC 3: `Complete` without `Reanalyze`;
+  - AC 3: `Reanalyze` without `StampAnalyses`;
+  - AC 4: `Confirm` without the `StatusOf` stop, and `MarkProduct` without `chosenAt` (the re-choice ends `actionError`);
+  - AC 4: `Refusal` without `expired` (the late completion sets the lot to 0);
+  - AC 5: `OnResponse` without its `Note`;
+  - AC 6: `OnResponse` returns OK whatever the report answered;
+  - AC 7: `Decision.StatusOf` wrapped in `TSTART`/`TCOMMIT` (`Boundary` red).
+
+**Shared surfaces:**
+- the state's `decision.status` 15 s or more after a click (`Test.ChoiceConfirmed` l.103, l.105);
+- `GameCase.InsertDecision`'s `ChosenAt`, used by `SceneResponse`, `ChoiceApplied`, `ChoiceHosts` and `Choice`;
+- `Test.Choice.Completions` and `WaitCompleted`, and `ChoiceConfirmed.Sequence`;
+- the one `Decision` row per scene, now replaced in place;
+- `Choice.Refusal`'s codes (`ChoiceApplied:TestEffectWork…` asserts the order);
+- `OcuRush Choice`'s job, about 0.3 s longer on a re-choice;
+- the declared `Test*` count (348).
+
+Every test added or changed passes on a fresh environment, in either order. A test that makes a real choice ends only once its completions have answered, its scene process has ended and its decision's product status is final.
+
+**Manual checks:**
+- `docs/api.md`: every passage matches the code. No sentence claims a repair of `workflow action error` or a new error code.
+- Before the stage ends, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-2-6d-*`.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
