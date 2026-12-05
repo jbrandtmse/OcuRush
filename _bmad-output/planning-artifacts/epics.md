@@ -684,6 +684,7 @@ So that a slow product never applies a stale choice or blocks every advance.
 - A retried advance on a day with no scenes does not play a second day (retro R11, low)
 - `Store.Game.Current` fails closed on an SQL error (retro R12, low)
 - Tests pin `Choice.Record`'s rollback and lock release, reset's cubes-before-issues order, and the content gate's time limit (retro R14, R15, R16)
+- DW-116: a burst of failing public requests cannot grow the engine log without bound: a row cap or a rate limit on the `Turn.Failed` write, pinned by a burst test (owner condition U-41 (b); ledger; routed 2026-12-05)
 
 ### Story 3.1: The supplier on-time KPI (task 1)
 
@@ -1081,7 +1082,7 @@ So that I can add it to my own instance.
 **Then** it calls the same `OcuRush.Install.Installer.Run` outside IPM's install transaction, the cube classes in `BI/Late/` are compiled by the installer, and the game plays (health check and the fixture's play-through)
 **And** running the command twice leaves the instance unchanged
 - DW-45: the installer checks it runs in namespace SC, stops when UnknownUser holds %All, reads the web port instead of a fixed 52773, and reports OcuRush classes no longer under src/ (ledger; routed by x0 2026-12-03)
-- DW-115: the IPM package and the demo install leave out `OcuRush.Test` (or no shipped path can create the test probe web application, whose echo route returns the caller's credentials) (ledger; routed by Story 3.0's re-review 2026-12-05)
+- DW-115: the IPM package and the demo install leave out `OcuRush.Test` and the test probe web application (whose echo route returns the caller's credentials), and a check fails if either gets back in (ledger; routed by Story 3.0's re-review 2026-12-05; Planner condition 2026-12-05)
 
 ### Story 8.2: The demo profile runs unattended
 
@@ -1103,6 +1104,7 @@ So that judges always find a working game.
 - DW-46: leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile before iris session (ledger; routed by x0 2026-12-03)
 - DW-40: no image holding `ocurushsvc`'s password goes to a demo host or the InterSystems platform; the demo image gets the service password at container start (or otherwise never carries it), and `EnsureServiceUser` keeps the user and its credential from ending with different passwords (owner decision U-11, 2026-12-04; ledger)
 - DW-106: reset pages or filters the product's issue list, and the product's issue count on a long-running instance is measured (ledger; Epic 2 retro R9)
+- The engine log's kept-days purge is a release gate (owner condition U-41 (c)): it lands before the demo server's 24-hour unattended run
 
 ### Story 8.3: The README
 

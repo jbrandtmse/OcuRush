@@ -433,6 +433,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T08:23:50Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=unattended note=decision_sheet_veto_U-37;build_Engine.Log_in_Story_3.0(X.0)_re-own_there_at_Epic_3_start
 - 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
 - 2026-12-05T12:44:51Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=OcuRush.Engine.Log_built;every_AD-5_refusal_and_route_500_logged;Test.EngineLog_and_refusal_tests_pin_rows
+- 2026-12-05T13:04:38Z note=U-41_correction:(a),(d)_met_in_8d668fc;(b)_half_met_row_cap_open_as_DW-116;(c)_purge_open_until_8.2_release_gate;inbox_U-43
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -702,3 +703,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: Installer.ClassFiles leaves out only BI/Late and itself; Story 8.1's module.xml calls the same Run; the images are DW-46 (8.2). Seen in the 3.0 rework re-review (probe echo route)
 - 2026-12-05T12:38:43Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 leaves src/OcuRush/Test out of the package, or the installer loads it only for the test profile
+- 2026-12-05T13:03:57Z note=Planner_condition:a_check_fails_if_OcuRush.Test_or_the_probe_app_gets_back_into_the_package
+
+### DW-116: The engine log has no row cap or rate limit: a burst of failing public requests through Turn.Failed can grow OcuRush_Engine.Log without bound (U-41 condition b, half met: Text and Subject are capped)
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Planner check of 8d668fc 2026-12-05: Log.cls caps TEXTMAX 4000 and SUBJECTMAX 200 only; EngineLog.cls has no burst test
+- 2026-12-05T13:04:37Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=lead note=row cap or rate limit on the Turn.Failed write plus a burst test; lands no later than Story 8.2 and before the demo's 24-hour unattended run (release gate)

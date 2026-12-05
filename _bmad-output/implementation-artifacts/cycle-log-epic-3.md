@@ -40,3 +40,5 @@
 2026-12-05T13:03:24Z	Epic 3	owner_decision	id=U-41 at=2026-12-05T10:31:38Z#131 by=Contest_Planner_relay answer=keep_with_conditions(redaction_at_write_time,error-path_test) applied=Story_3.0_rework
 2026-12-05T13:03:24Z	Epic 3	owner_decision	id=U-42 at=2026-12-05T10:31:38Z#132 by=Contest_Planner_relay answer=read;containment_accepted applied=Story_3.0_rework
 2026-12-05T13:03:25Z	Story 3.0b	stage_spawned	stage=plan spawn_at=2026-12-05T13:03:24Z model=opus effort=high agent_name=3-0b-every-scene-reaches-a-final-state-plan-1 cycle_iteration=1
+2026-12-05T13:03:57Z	Epic 3	planner_directive	DW-115_in_8.1:package_excludes_test_classes_and_echo_route_with_a_failing_check;pace_ok;U-41_closed_in_3.0(conditions_reported_in_8d668fc_commit) by=Contest_Planner_relay
+2026-12-05T13:04:38Z	Epic 3	planner_directive	U-41_correction:(a),(d)_met;(b)_half_met->.0c(no_later_than_8.2);(c)_purge_release_gate_in_8.2 inbox=U-43 by=Contest_Planner_relay
