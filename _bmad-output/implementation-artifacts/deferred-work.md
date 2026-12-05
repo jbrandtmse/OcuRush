@@ -545,3 +545,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: removing the note leaves every test green (Confirm writes the same row); a report later than 20 s needs a held completion on a real instance
 - 2026-12-05T01:53:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=harvest note=2.6d builds the re-choice path through OcuRush Choice and the scene process again; pin the note there with a staged late report
+
+### DW-90: docs/api.md said actionError follows only the 20 s wait; the confirmation also sets it at once on workflow action error
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: ProductStatusOf maps workflow action error to actionError
+- 2026-12-05T01:53:16Z status=resolved-by:2-6c-the-product-confirms-the-choice owner=2-6c-the-product-confirms-the-choice by=lead note=lead reworded under ruling U-33
