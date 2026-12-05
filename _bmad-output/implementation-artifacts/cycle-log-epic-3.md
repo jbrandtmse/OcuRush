@@ -80,3 +80,5 @@
 2026-12-05T19:26:15Z	Story 3.0c	secret_scan	result=pass scope=diff_since_origin(untracked_incl) findings=none content_unchanged
 2026-12-05T19:26:15Z	Story 3.0c	owner_decision	id=U-46 at=2026-12-05T17:54:50Z#142 by=Contest_Planner_relay answer=keep_with_conditions conditions=(1)log-full_in_health+outside_check:routed_8.2_bullet;(2)purge_oldest_first+clears_marker_tested:routed_8.2_bullet;(3)docs_public_text:met(cr_corrected);(4)stale_refusal+repair_cap_tests:met
 2026-12-05T19:26:15Z	Story 3.0c	owner_decision	id=U-45 at=2026-12-05T15:41:58Z#140 by=Contest_Planner_relay answer=keep condition=docs_delay_wording:holds(no_delay_stated)
+2026-12-05T19:26:27Z	Story 3.0c	committed	sha=4b8306f submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/api.md:U-46,spine_AD-3:U-46,epics_8.2:U-46
+2026-12-05T19:26:27Z	Story 3.0c	story_cycle	plan_to_commit_min=224 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
