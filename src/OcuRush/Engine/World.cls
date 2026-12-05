@@ -128,7 +128,7 @@ ClassMethod Build(run As %Integer, day As %Integer, date As %String, after As %S
 /// <b>plan.run</b> is the current run. On a failed write it rolls back its own transaction level (<b>TROLLBACK 1</b>),
 /// which undoes every write it made, and returns the write's error. A caller's open transaction is left open at its own
 /// level, with the caller's own writes, for the caller to roll back. The refusal of a plan of another run is recorded in
-/// <class>OcuRush.Engine.Log</class> (a <b>refusal</b>, code <b>stale-run</b>, the words naming both runs), held while the caller's transaction
+/// <class>OcuRush.Engine.Log</class> (a <b>refusal</b>, code <b>stale-run</b>, with the plan's run and day and words naming both runs), held while the caller's transaction
 /// is open, for the caller to flush. Makes no REST call and takes no lock.
 ClassMethod Apply(plan As %DynamicObject) As %Status
 {
@@ -141,7 +141,7 @@ ClassMethod Apply(plan As %DynamicObject) As %Status
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     If plan.run '= tRun {
         Set tText = "The plan is of run " _ plan.run _ " and the current run is " _ tRun _ ", so nothing was written."
-        Do ##class(OcuRush.Engine.Log).Refusal("OcuRush.Engine.World:Apply", "stale-run", tText, tRun, plan.day, "")
+        Do ##class(OcuRush.Engine.Log).Refusal("OcuRush.Engine.World:Apply", "stale-run", tText, plan.run, plan.day, "")
         Return $$$ERROR($$$GeneralError, tText)
     }
     Set tSC = $$$OK

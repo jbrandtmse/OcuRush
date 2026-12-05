@@ -673,8 +673,25 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.0 implement; the password search only finds it after the fact
 - 2026-12-05T10:13:56Z status=open owner=3-0-epic-2-deferred-cleanup by=harvest note=code review patches a write-time guard (redact via Gateway.SecretIn before the row is saved) with a test
+- 2026-12-05T11:20:44Z status=resolved-by:3-0-epic-2-deferred-cleanup by=cr note=Gateway.Rest withholds the password in every error it returns; EngineLog gateway-error test; mutation red
 
 ### DW-111: The content gate's withheld branches are pinned by the shape of the generated lines, not by a run whose SecretIn answers 1 or -1
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.0 implement
 - 2026-12-05T10:13:56Z status=open owner=3-0-epic-2-deferred-cleanup by=harvest note=QA pins with a shimmed SecretIn answering 1 and -1
+- 2026-12-05T10:31:19Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=QA_session_shim_pins_SecretIn_1,-1,0;4_mutations_red
+
+### DW-112: Test.Boundary's literal rule misses SQL on Ens/SC tables held in a class parameter, split over concatenated literals or with a delimited schema name
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: The rule reads each ObjectScript literal on its own and no parameter value; no such form is in src/OcuRush (review search)
+- 2026-12-05T11:20:47Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a review or rg of src/OcuRush/Test finds Ens/SC SQL in a parameter or a split literal
+
+### DW-113: A production host that stops after a GameCase test's cleanup writes an engine-log row the cleanup misses; a later test's exact row count could see it
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: OnAfterOneTest resets, then deletes rows above the mark; ChoiceOperation polls every 0.5 s and logs its stop after a reset. Seen in no run (gate 384/384)
+- 2026-12-05T11:20:52Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a test fails an engine-log row count with an extra row that names an earlier test's work
+
+### DW-114: The content gate's four capture sessions (their SQL and row format) run only on a real stack whose gate failed; the shell test shims their text
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: tests/ci/content-gate.test.sh runs only the guard lines; the 3.0 review ran them once on ocr-3-0-cg: four captures, the failure row, no withheld, no SQLCODE
+- 2026-12-05T11:20:52Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a content-gate failure prints an SQLCODE or a terminal error in place of a capture

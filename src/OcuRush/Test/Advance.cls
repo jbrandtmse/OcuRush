@@ -524,6 +524,7 @@ Method TestPhaseOneRefusesAPlanOfAnotherRun()
     Set tRow = tLog.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|game-moved-on|" _ tPlan.run _ "|" _ tPlan.day, "it is the refusal game-moved-on, with the plan's run and day")
     Do $$$AssertTrue(tRow.text [ "moved on", "with the refusal's words: " _ tRow.text)
+    Do ..AssertLogHoldsNoPassword()
 }
 
 /// Phase 1 reads the game row again under the lock: with the game held by this process as it read it, at day 0, and its row moved to

@@ -10,7 +10,8 @@
 /// run than the current one, or one that arrives while a reset is in progress, is refused: it ends with OK and sends nothing, and the
 /// confirmation stops without writing anything more (AD-5). Each such refusal, and each stop of the new analysis or the confirmation
 /// because the run changed, a reset began or the decision was replaced or is gone (code <b>replaced</b>), is recorded as one refusal row of
-/// <class>OcuRush.Engine.Log</class>; the confirmation's time-out is not a refusal and is not logged. Plain ObjectScript.
+/// <class>OcuRush.Engine.Log</class>; the confirmation's time-out, and a new analysis that stops because its decision (same <b>ChosenAt</b>) is no
+/// longer <b>pending</b>, are not refusals and are not logged. Plain ObjectScript.
 Class OcuRush.Production.ChoiceOperation Extends Ens.BusinessOperation
 {
 
@@ -137,8 +138,9 @@ Method Reanalyze(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %Stri
                 Do ..Stopped(..#REANALYZESOURCE, ..RefusalCode(pRequest.Run), pRequest, "The new analysis")
                 Return $$$OK
             }
-            If ##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) '= "pending" {
-                Do ..Stopped(..#REANALYZESOURCE, "replaced", pRequest, "The new analysis")
+            Set tStatus = ##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt)
+            If tStatus '= "pending" {
+                If tStatus = "" Do ..Stopped(..#REANALYZESOURCE, "replaced", pRequest, "The new analysis")
                 Return $$$OK
             }
             $$$ThrowOnError(##class(OcuRush.Product.Analysis).StampAnalyses())

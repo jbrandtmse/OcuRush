@@ -269,7 +269,7 @@ ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output 
 /// the engine log. Pure.
 ClassMethod RefusalText(code As %String, sceneId As %String, run As %Integer) As %String [ Private ]
 {
-    Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending 15 seconds after it was recorded, so it was marked failed.", : "it was refused with the code " _ code _ ".")
+    Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending " _ ..#EXPIRESECONDS _ " seconds after it was recorded, so it was marked failed.", : "it was refused with the code " _ code _ ".")
 }
 
 /// The effects of an option, in content order, worked out from the facts <var>facts</var> (<b>{lot, item, quantity, value,

@@ -373,6 +373,8 @@ Method TestAStaleOrResettingRequestWritesNothing()
         Set tRow = tRows.%Get(tRows.%Size() - 1)
         Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "refusal|" _ $Select(tMode = "resetting": "resetting", 1: "stale-run"), tMode _ ": it is a refusal with the code of the case")
         Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), tMode _ ": it names the run")
+        Do $$$AssertEquals(tRow.day, 1, tMode _ ": and the game's day")
+        Do ..AssertLogHoldsNoPassword(tMode _ ": ")
         Do $$$AssertEquals(tRow.subject, $Select(tMode = "resetting": ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId, 1: tUid), tMode _ ": and the scene's issue or the scene it concerns")
     }
 }

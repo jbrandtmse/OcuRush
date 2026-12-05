@@ -45,7 +45,8 @@ Property Code As %String(MAXLEN = 64);
 /// The code that decided it, <b>&lt;class&gt;:&lt;method&gt;</b>.
 Property Source As %String(MAXLEN = 200);
 
-/// The run the entry belongs to, "" when it is not known.
+/// The run the entry belongs to: the run of the refused work (a plan's, a request's or a decision's) when it has one, else the current
+/// run; "" when it is not known.
 Property Run As %Integer;
 
 /// The game day the entry belongs to, "" when it is not known.
@@ -61,7 +62,7 @@ Index LoggedAtIdx On LoggedAt;
 
 /// Writes the entry, or holds it while a transaction is open (see the class description). <var>kind</var> is <b>refusal</b> or
 /// <b>failure</b>, <var>source</var> the <b>&lt;class&gt;:&lt;method&gt;</b> that decided it, <var>code</var> its kebab-case code and
-/// <var>text</var> its words (cut at <parameter>TEXTMAX</parameter> characters, a leading <b>ERROR #n:</b> removed). <var>kind</var>,
+/// <var>text</var> its words (cut at <parameter>TEXTMAX</parameter> characters, every <b>ERROR #n:</b> that starts a line removed). <var>kind</var>,
 /// <var>code</var>, <var>source</var> and <var>subject</var> are cut at their property bounds (16, 64, 200 and 200 characters), as
 /// <var>text</var> is, so that a long route or scene id never makes the save fail. <var>run</var>,
 /// <var>day</var> and <var>subject</var> may be "". The time is stamped now. At <b>$TLevel</b> 0 the entries held are written first
@@ -120,21 +121,25 @@ ClassMethod Flush() As %Status
     Return tSC
 }
 
-/// The text of the status <var>status</var> for an entry: its error text without the leading <b>ERROR #n:</b>, "" when it is OK.
+/// The text of the status <var>status</var> for an entry: its error text with no <b>ERROR #n:</b> at the start of a line
+/// (<method>Plain</method>), "" when it is OK.
 ClassMethod StatusText(status As %Status) As %String
 {
     If $$$ISOK(status) Return ""
     Return ..Plain($System.Status.GetErrorText(status))
 }
 
-/// <var>text</var> without a leading <b>ERROR #n: </b>. Pure.
+/// <var>text</var> without the <b>ERROR #n: </b> that starts it or starts any of its lines (the text of a status of several errors has one
+/// line for each, each with its own). Pure.
 ClassMethod Plain(text As %String) As %String
 {
-    Set tText = $Get(text)
-    If $Extract(tText, 1, 7) '= "ERROR #" Return tText
-    Set tPrefix = $Piece(tText, ": ", 1)
-    If tPrefix ? 1"ERROR #"1.N Return $Piece(tText, ": ", 2, *)
-    Return tText
+    Set tText = $Get(text), tOut = ""
+    For i = 1:1:$Length(tText, $Char(13, 10)) {
+        Set tLine = $Piece(tText, $Char(13, 10), i)
+        If ($Extract(tLine, 1, 7) = "ERROR #") && ($Piece(tLine, ": ", 1) ? 1"ERROR #"1.N) Set tLine = $Piece(tLine, ": ", 2, *)
+        Set tOut = tOut _ $Select(i = 1: "", 1: $Char(13, 10)) _ tLine
+    }
+    Return tOut
 }
 
 /// Saves one held entry (<method>Record</method>'s list) as a row. Returns the status of the save.

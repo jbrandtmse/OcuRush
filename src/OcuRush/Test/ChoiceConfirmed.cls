@@ -180,6 +180,8 @@ Method TestAResetDuringTheConfirmationStopsIt()
     Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Confirm")
     Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from the confirmation: " _ tRows.%ToJSON())
     Do $$$AssertTrue((tRows.%Get(0).kind = "refusal") && ((tRows.%Get(0).code = "resetting") || (tRows.%Get(0).code = "stale-run")) && (tRows.%Get(0).subject = tUid) && (tRows.%Get(0).run = tRun), "it is a refusal, resetting or stale-run, that names the scene and the run: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Get(0).day, 1, "and the day of the request")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 }

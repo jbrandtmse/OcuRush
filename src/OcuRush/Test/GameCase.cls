@@ -134,6 +134,18 @@ Method LogRows(source As %String = "") As %DynamicArray
     Return tRows
 }
 
+/// Asserts that no engine log row made after <method>MarkEngineLog</method> holds the service password (AD-13, U-9, the lead's ruling U-41):
+/// <method>OcuRush.Product.Gateway.SecretIn</method> finds nothing in the rows as JSON, and does not answer -1 (the credential could not be
+/// read, so nothing was searched). <var>label</var> starts the assertion's words.
+Method AssertLogHoldsNoPassword(label As %String = "")
+{
+    Set tText = "", tIter = ..LogRows().%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tText = tText _ tRow.%ToJSON() _ $Char(10)
+    }
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tText), 0, label _ "no engine log row of the test holds the service password")
+}
+
 /// Deletes the engine log rows made after <method>MarkEngineLog</method> and forgets the mark.
 Method RemoveEngineLogRows()
 {

@@ -69,7 +69,7 @@ Method TestAdvanceRouteRaisesTheDaysIssue()
     Do $$$AssertTrue(..CallsOf("/api/SC/scbi/v1/kpiissues", tRun, 1) > 0, "and of kpiissues")
 }
 
-/// A second <b>POST /day/advance</b> at once: 409 with exactly the refusal <b>day-in-play</b> and its words.
+/// A second <b>POST /day/advance</b> at once: 409 with exactly the refusal <b>day-in-play</b> and its words, which is not logged.
 Method TestAdvanceRouteRefusesADayInPlay()
 {
     Do $$$AssertEquals(..Post("/day/advance", .tFirst), 200, "the first advance is answered 200")
@@ -81,6 +81,7 @@ Method TestAdvanceRouteRefusesADayInPlay()
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Turn).Advance(.tReply), "the same refusal through the engine's entry")
     Do $$$AssertEquals(tReply.refusal, "day-in-play", "is the refusal day-in-play")
     Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
+    Do $$$AssertEquals(..TurnLogRows().%Size(), 0, "a refusal the player is answered is not logged")
 }
 
 /// While a reset that stopped leaves the game <b>resetting</b>, <b>POST /day/advance</b> is refused <b>reset-in-progress</b> and
@@ -109,7 +110,9 @@ Method TestNewGameRouteRecoversAStoppedReset()
 
 /// While another process holds the turn, each route is refused <b>busy</b> after about 5 seconds and changes nothing, and a request
 /// under an application set up like <b>/ocurush/api</b> that is refused <b>busy</b> has the same roles after the call as before it and
-/// cannot write the product's database (AD-13, the refusal path); once the holder lets go, <b>POST /game</b> is answered 200 (DW-69).
+/// cannot write the product's database (AD-13, the refusal path); no <b>busy</b> refusal is logged, and a failure recorded through
+/// <method>OcuRush.Engine.Turn.Failed</method> while the turn is held takes no turn, is not refused and is the one row of the engine's
+/// routes; once the holder lets go, <b>POST /game</b> is answered 200 (DW-69).
 Method TestRoutesWaitTheirTurn()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn")
@@ -131,6 +134,11 @@ Method TestRoutesWaitTheirTurn()
         Do $$$AssertEquals(tAnswer.canWriteAfter, 0, "and it cannot write the product's database after the call")
     }
     Do $$$AssertEquals(..State(), tState, "and the refused new game changed nothing")
+    Do $$$AssertEquals(..TurnLogRows().%Size(), 0, "no busy refusal was logged")
+    Do $$$AssertEquals(..Request("GET", ..#PROBEAPP _ "/engine/failed", .tFailed), 200, "a failure recorded while the turn is held is answered 200")
+    Do $$$AssertTrue($IsObject(tFailed) && tFailed.ok && (tFailed.refusal = ""), "it takes no turn, so it is not refused busy: " _ $Select($IsObject(tFailed): tFailed.%ToJSON(), 1: ""))
+    Set tRows = ..TurnLogRows()
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ $Select(tRows.%Size(): tRows.%Get(0).source, 1: ""), "1|OcuRush.Engine.Turn:failed", "and its failure is the one row of the engine's routes")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     Set tStatus = ..Post("/game", .tBody)
     Do $$$AssertEquals(tStatus, 200, "once the holder let go, a new game is answered 200")
@@ -157,7 +165,7 @@ Method TestARouteWritesThroughTheEngineForThatCallOnly()
 }
 
 /// With no active season <b>POST /game</b> fails inside the engine: 500 with the code <b>server-error</b> and the plain words, and none of
-/// the engine's text.
+/// the engine's text; the failure is one row of the engine log from the new game's action, and no other row of the engine's routes.
 Method TestAnUnexpectedErrorIsAPlainServerError()
 {
     Kill ^OcuRush.Season
@@ -170,6 +178,9 @@ Method TestAnUnexpectedErrorIsAPlainServerError()
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "failure|server-error", "it is a failure with the code server-error")
     Do $$$AssertTrue((tRow.text '= "") && ($Extract(tRow.text, 1, 7) '= "ERROR #"), "it holds the engine's error text without a prefix: " _ tRow.text)
     Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), "and the run")
+    Do $$$AssertEquals(tRow.day, 0, "and the game row's day, 0 on a new game")
+    Do $$$AssertEquals(..TurnLogRows().%Size(), 1, "and it is the one row of the engine's routes: the 500 is logged once")
+    Do ..AssertLogHoldsNoPassword("the failure: ")
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Turn).NewGame(.tReply), "the same failure through the engine's entry")
     Do $$$AssertEquals(tReply.refusal, "", "is no refusal")
     Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "and the turn is given back")
@@ -194,6 +205,8 @@ Method TestAFailedRouteIsLoggedForThatCallOnly()
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.source _ "|" _ tRow.subject, "failure|server-error|OcuRush.Engine.Turn:failed|GET /engine/failed", "it is a failure from Turn:failed with the route as its subject")
     Do $$$AssertEquals(tRow.text, "The probe failed on purpose.", "with the status text and no prefix")
     Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), "and the run")
+    Do $$$AssertEquals(tRow.day, ##class(OcuRush.Store.Game).Current().Day, "and the game row's day")
+    Do ..AssertLogHoldsNoPassword("the failed route: ")
     Do $$$AssertEquals(tAnswer.rolesAfter, tAnswer.rolesBefore, "the request's roles after the call are the roles before: " _ tAnswer.rolesAfter)
     Do $$$AssertEquals(tAnswer.canWriteAfter, 0, "it cannot write the product's database after the call")
     Do $$$AssertEquals(tAnswer.credentialAfter, 0, "it cannot read the credential database after the call")
@@ -452,7 +465,7 @@ Method TestNewGameRoutePurgesAQueueThatHoldsAMessage()
 /// The refusals of <b>POST /day/advance</b> that <b>docs/api.md</b> lists besides <b>day-in-play</b> and <b>reset-in-progress</b> keep their
 /// words: with no game row it is 409 <b>no-game</b>, with the game past the season's last day it is 409 <b>season-over</b> (each over
 /// real HTTP, changing nothing), and a plan of another day is refused <b>game-moved-on</b> with the words the page gives (no single
-/// request can make it, so the engine's phase 1 is asked directly).
+/// request can make it, so the engine's phase 1 is asked directly); no refusal the player was answered is a row of the engine's routes.
 Method TestTheOtherRefusalsOfAnAdvanceKeepTheirWords()
 {
     Set tGame = ##class(OcuRush.Store.Game).Current()
@@ -473,6 +486,7 @@ Method TestTheOtherRefusalsOfAnAdvanceKeepTheirWords()
     Set tSC = ##class(OcuRush.Engine.Advance).Commit({"run": (##class(OcuRush.Engine.Reset).Run()), "day": 9}, [], .tRefusal)
     Do $$$AssertEquals(tRefusal, "game-moved-on", "a plan of another day is refused game-moved-on")
     Do $$$AssertEquals($System.Status.GetOneStatusText(tSC), "The game moved on while the day was being prepared, so the day was not advanced.", "with the words the page gives")
+    Do $$$AssertEquals(..TurnLogRows().%Size(), 0, "no refusal the player was answered is logged")
 }
 
 }

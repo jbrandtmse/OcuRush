@@ -425,8 +425,9 @@ Method TestAPlanOfAnotherRunIsRefused()
     Set tLog = ..LogRows("OcuRush.Engine.World:Apply")
     Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from the refusal: " _ tLog.%ToJSON())
     Set tRow = tLog.%Get(0)
-    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|stale-run|" _ tNew _ "|1", "it is a refusal stale-run of the current run and the plan's day")
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|stale-run|" _ tRun _ "|1", "it is a refusal stale-run of the plan's run and day")
     Do $$$AssertTrue((tRow.text [ ("run " _ tRun)) && (tRow.text [ ("current run is " _ tNew)), "its words name both runs: " _ tRow.text)
+    Do ..AssertLogHoldsNoPassword()
 }
 
 /// A write that fails after the lots were inserted (the gateway double fails the first lot quantity) returns the error and leaves the lots as before,

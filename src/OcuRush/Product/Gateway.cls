@@ -94,7 +94,9 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 /// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends,
 /// with HTTP status 0 when no answer came. A status other than 2xx, and a failure to reach the product, come
 /// back as an error status in plain words that names the method and path, and holds the product's own
-/// message once. Writes nothing to the current device.
+/// message once. An error status it returns never holds the password it signed in with: where the text would hold it (a product
+/// message or a transport error that echoes it), each occurrence is replaced by the words <b>(the service password, withheld)</b>, so
+/// no caller can pass the password on to a log (AD-13). Writes nothing to the current device.
 ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObject = "", Output reply, context As %DynamicObject = "", Output httpStatus As %Integer) As %Status
 {
     Set reply = "", httpStatus = 0
@@ -148,10 +150,16 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     Set httpStatus = tStatus
     Set tLog = $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid)
     If $$$ISOK(tSC) {
-        If $$$ISERR(tLog) Return $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
-        Set reply = tReply
+        If $$$ISERR(tLog) {
+            Set tSC = $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
+        } Else {
+            Set reply = tReply
+        }
     } ElseIf $$$ISERR(tLog) {
-        Return $$$ERROR($$$GeneralError, ..ProductMessage($System.Status.GetOneStatusText(tSC)) _ " Its call log row was not written either: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
+        Set tSC = $$$ERROR($$$GeneralError, ..ProductMessage($System.Status.GetOneStatusText(tSC)) _ " Its call log row was not written either: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
+    }
+    If $$$ISERR(tSC) && (tPassword '= "") && ..Contains($System.Status.GetErrorText(tSC), tPassword) {
+        Set tSC = $$$ERROR($$$GeneralError, $Replace(..ProductMessage($System.Status.GetErrorText(tSC)), tPassword, "(the service password, withheld)"))
     }
     Return tSC
 }

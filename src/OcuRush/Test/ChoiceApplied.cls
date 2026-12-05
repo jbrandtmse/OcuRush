@@ -210,7 +210,9 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
         Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
         Set tRuns = tRuns _ $Select(tRuns = "": "", 1: ",") _ tRow.run
         Do $$$AssertEquals(tRow.subject, tUid, "the row " _ tRow.code _ " names the scene")
+        If (tRow.code '= "no-decision") && (tRow.code '= "error") Do $$$AssertEquals(tRow.day, 1, "the row " _ tRow.code _ " names the scene's day, 1")
     }
+    Do ..AssertLogHoldsNoPassword("every refusal and the failure: ")
     Do $$$AssertEquals(tRuns, (tRun - 1) _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun, "and the run the work belonged to: the first call was of the run before")
     Do $$$AssertEquals(tCodes, "refusal:stale-run,refusal:resetting,failure:error,refusal:not-ready,refusal:not-ready,refusal:no-decision", "the engine log holds one row for each call that was refused, the mismatch as a failure, in order")
     Do $$$AssertTrue((tRows.%Get(2).text [ "letter A") && (tRows.%Get(2).text [ "letter C") && ($Extract(tRows.%Get(2).text, 1, 7) '= "ERROR #"), "the failure names both letters with no prefix: " _ tRows.%Get(2).text)

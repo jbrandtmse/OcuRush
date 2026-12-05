@@ -15,7 +15,10 @@
 # with GITHUB_ACTIONS=true; a stub that answers 500 to POST /game ends with exit 1 after the four
 # captures (application errors, event log, call log, engine log) and runs no play-through, each
 # capture session calling OcuRush.Product.Gateway.SecretIn and writing its text only on 0, and a
-# session that answers "withheld" is printed as it is; with both
+# session that answers "withheld" is printed as it is; a session shim that runs the guard lines of
+# each capture for a SecretIn answering 1, -1 and 0 shows that the four captures are withheld with
+# the password line, withheld with the unread-credential line, and printed, and that no capture text
+# reaches the output on 1 or -1 (DW-111); with both
 # POSTs answering 200 and a report that passes with the host's hash the report is copied and the
 # exit is 0; a report with another hash (a stack built from other content, whether its play passed
 # or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
@@ -190,7 +193,7 @@ case "$*" in
     elif [ -n "${SHIM_WITHHELD:-}" ]; then
       echo "withheld: the capture held the service password"
     else
-      echo "a capture"
+      printf '%s\n' "$input" | python3 -I "$SHIM_SESSIONPY"
     fi
     ;;
   cp\ iris:*)
@@ -204,6 +207,46 @@ case "$*" in
 esac
 SHIMEOF
 chmod +x "$SHIM/docker"
+
+# The session shim: what the iris session does with the lines of a capture, as far as the guard goes. The lines that build the text t
+# are not run (the capture text is the words "a capture"); the line that asks OcuRush.Product.Gateway.SecretIn about t gets the answer
+# in SHIM_SECRETIN (0 when unset), and every "If ok=<n> Write ..." or "If ok'=<n> Write ..." line, and a bare "Write t", is run as
+# the script wrote it. So the shim prints what the real session would print for a SecretIn that answers 0, 1 or -1, and the guard of
+# the script, not the shim, decides which text reaches the output. A line it cannot run is reported, so a changed guard cannot pass.
+SESSIONPY="$SHIM/session.py"
+cat >"$SESSIONPY" <<'PYEOF'
+import os, re, sys
+
+answer = int(os.environ.get("SHIM_SECRETIN", "0"))
+ok = None
+out = []
+
+def write(arg):
+    if arg == "t":
+        out.append("a capture\n")
+        return True
+    m = re.fullmatch(r'"(.*)"(,!)?', arg)
+    if m:
+        out.append(m.group(1) + ("\n" if m.group(2) else ""))
+        return True
+    return False
+
+for line in sys.stdin.read().splitlines():
+    if re.fullmatch(r"Set ok=##class\(OcuRush\.Product\.Gateway\)\.SecretIn\(t\)", line):
+        ok = answer
+    elif line.startswith("If ok"):
+        m = re.fullmatch(r"If ok(\x27?=)(-?\d+) Write (.*)", line)
+        if not m:
+            out.append("session shim: unsupported line: " + line + "\n")
+            continue
+        holds = ok is not None and ((ok == int(m.group(2))) == (m.group(1) == "="))
+        if holds and not write(m.group(3)):
+            out.append("session shim: unsupported write: " + line + "\n")
+    elif line.startswith("Write "):
+        if not write(line[6:]):
+            out.append("session shim: unsupported write: " + line + "\n")
+sys.stdout.write("".join(out))
+PYEOF
 
 # The stub web server: the status of each POST is the number in <dir>/game.status and <dir>/advance.status.
 SERVE="$WORK/serve"
@@ -242,7 +285,7 @@ PORT=$(cat "$PORTFILE" 2>/dev/null)
   echo "content-gate.test: the stub server did not start" >&2
   exit 1
 }
-export SHIM_LOG="$WORK/shim.log" SHIM_STDIN="$WORK/shim.stdin" SHIM_PORT=$PORT SHIM_REPORT="$WORK/report.json" SHIM_COPYSRC="$WORK/copy-source.json"
+export SHIM_SESSIONPY="$SESSIONPY" SHIM_LOG="$WORK/shim.log" SHIM_STDIN="$WORK/shim.stdin" SHIM_PORT=$PORT SHIM_REPORT="$WORK/report.json" SHIM_COPYSRC="$WORK/copy-source.json"
 
 # gate <args...>: runs the scratch copy of content-gate.sh with the shim first on PATH.
 gate() {
@@ -315,6 +358,30 @@ withheld_is_printed_as_is() {
   [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^  | withheld: the capture held the service password$')" -eq 4 ] && ! out_has 'a capture'
 }
 check "a capture session that answers withheld is printed as it is, four times, and the gate still exits 1" withheld_is_printed_as_is
+
+# DW-111: the guard of each capture session, run by the session shim for a SecretIn that answers 1 and -1 (and 0 as the control).
+secretin_answers() {
+  printf '500' >"$SERVE/game.status"
+  SHIM_SECRETIN=$1 gate ocr-9-x fx
+  printf '200' >"$SERVE/game.status"
+}
+withheld_for_the_password() {
+  secretin_answers 1
+  [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^  | withheld: the capture held the service password$')" -eq 4 ] \
+    && [ "$(printf '%s\n' "$OUT" | grep -c 'withheld')" -eq 4 ] && ! out_has 'a capture' && ! out_has 'could not be read' && ! out_has 'session shim'
+}
+check "a SecretIn that answers 1 withholds each of the four captures with the password line and prints no capture text" withheld_for_the_password
+withheld_for_an_unread_credential() {
+  secretin_answers -1
+  [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^  | withheld: the service credential could not be read, so the capture was not checked$')" -eq 4 ] \
+    && [ "$(printf '%s\n' "$OUT" | grep -c 'withheld')" -eq 4 ] && ! out_has 'a capture' && ! out_has 'held the service password' && ! out_has 'session shim'
+}
+check "a SecretIn that answers -1 withholds each of the four captures with the unread-credential line and prints no capture text" withheld_for_an_unread_credential
+printed_when_nothing_is_found() {
+  secretin_answers 0
+  [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^  | a capture$')" -eq 4 ] && ! out_has 'withheld' && ! out_has 'session shim'
+}
+check "a SecretIn that answers 0 prints each of the four captures and no withheld line" printed_when_nothing_is_found
 
 stops_on_a_bad_advance() {
   printf '503' >"$SERVE/advance.status"

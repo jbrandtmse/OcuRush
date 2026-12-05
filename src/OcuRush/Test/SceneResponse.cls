@@ -99,6 +99,8 @@ Method TestARefusedApplyLeavesTheSceneReadyAndReportsNothing()
     Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
     Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ tRows.%ToJSON())
     Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run, "refusal|resetting|" _ tUid _ "|" _ tRun, "a refusal resetting that names the scene and the run")
+    Do $$$AssertEquals(tRows.%Get(0).day, 1, "and the scene's day")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 /// A ready scene with a pending decision of the letter <b>A</b>, marked sent: the product's completion with the letter <b>C</b> reaches

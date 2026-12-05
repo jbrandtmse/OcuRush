@@ -161,7 +161,8 @@ Method TestNoShippedAccountChanges()
 }
 
 /// The text of every node of every global whose name starts with <var>prefix</var> (<b>^OcuRush.</b> by default, the engine log's globals
-/// among them; <b>^ERRORS</b> is the system's error log), name, subscripts and value, checked in blocks by the <b>SecretIn</b> of
+/// among them; <b>^ERRORS</b> is the system's error log; the global whose name is <var>prefix</var> itself is one of them), name, subscripts
+/// and value, checked in blocks by the <b>SecretIn</b> of
 /// <var>searcher</var> (the gateway; tests pass a double): 1, 0 or -1 as it answers.
 ClassMethod GlobalsHoldPassword(searcher As %String = "OcuRush.Product.Gateway", prefix As %String = "^OcuRush.") As %Integer
 {
@@ -169,7 +170,11 @@ ClassMethod GlobalsHoldPassword(searcher As %String = "OcuRush.Product.Gateway",
     Set tName = $Extract(prefix, 1, *-1)
     For {
         Set tName = $Order(^$GLOBAL(tName))
-        If $Extract(tName, 1, $Length(prefix)) '= prefix Quit
+        If tName = "" Quit
+        If $Extract(tName, 1, $Length(prefix)) '= prefix {
+            If tName ]] prefix Quit
+            Continue
+        }
         Set tRef = tName
         If $Data(@tRef) # 2 {
             Set tValue = @tRef
@@ -397,7 +402,8 @@ Method TestAWordAcrossABlockBoundaryIsFound()
 
 /// The scans of the globals of OcuRush and of the call log find a word that is there, so their 0 means
 /// something: a call whose event uid is the double's word leaves it in a call log row, which both scans read.
-/// The row is removed after the test.
+/// The scan with another prefix (as for <b>^ERRORS</b>) finds the word in the global whose name is the prefix, also with a global
+/// that sorts just before it. The row is removed after the test, and the two globals at once.
 Method TestTheStorageScansFindAWordThatIsThere()
 {
     Set tSearch = "OcuRush.Test.NeedleSearch"
@@ -407,6 +413,10 @@ Method TestTheStorageScansFindAWordThatIsThere()
     Do $$$AssertStatusOK(tSC, "a call carries the word as its event uid")
     Do $$$AssertEquals(..GlobalsHoldPassword(tSearch), 1, "the scan of the globals of OcuRush finds it")
     Do $$$AssertEquals(..CallLogHoldsPassword(tSearch), 1, "the scan of the call log finds it")
+    Set ^OcuRushNeedlA = "a global that sorts just before the prefix", ^OcuRushNeedle(1) = ##class(OcuRush.Test.NeedleSearch).#NEEDLE
+    Set tWithPrefix = ..GlobalsHoldPassword(tSearch, "^OcuRushNeedle")
+    Kill ^OcuRushNeedlA, ^OcuRushNeedle
+    Do $$$AssertEquals(tWithPrefix, 1, "the scan of the globals with another prefix finds it in the global whose name is that prefix, past a global that sorts just before it")
 }
 
 /// The helper that deletes the probe application refuses every other name, so a test cannot delete one of

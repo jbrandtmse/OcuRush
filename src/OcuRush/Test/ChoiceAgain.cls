@@ -174,6 +174,7 @@ Method TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAga
     Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).Errors(), tErrors, "and the refusal is no error: the response to the scene process is not marked an error")
     Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
     Do $$$AssertEquals(tRows.%Size() _ "|" _ tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject, "1|refusal|expired|" _ tUid, "the engine log holds one refusal row, expired, naming the scene: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Get(0).run _ "|" _ tRows.%Get(0).day, tRun _ "|1", "of the run and the scene's day")
     Do ..Read(.tFailed)
     If '$IsObject(tFailed) Return
     Do $$$AssertEquals(tFailed.scenes.%Get(0).status _ "|" _ tFailed.scenes.%Get(0).decision.status, "ready|failed", "the state shows the scene ready and the decision failed")
@@ -273,6 +274,8 @@ Method TestANewGameWhileTheIssueIsAnalyzedAgainLeavesTheStartingFingerprint()
     Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Reanalyze")
     Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from the new analysis: " _ tRows.%ToJSON())
     Do $$$AssertTrue((tRows.%Get(0).kind = "refusal") && ((tRows.%Get(0).code = "resetting") || (tRows.%Get(0).code = "stale-run")) && (tRows.%Get(0).subject = tUid) && (tRows.%Get(0).run = tRun), "it is a refusal, resetting or stale-run, that names the scene and the run: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Get(0).day, 1, "and the day of the request")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 }
