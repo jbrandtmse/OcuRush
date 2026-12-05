@@ -144,15 +144,27 @@ ClassMethod CompleteWorkflow(issueUid As %String, option As %String, context As 
     Return ..Rest("POST", ..#BIPATH _ "completeissueworkflow/" _ issueUid, {"selectedOption": (option)}, , context, .httpStatus)
 }
 
+/// 1 when an issue whose impacted object is <var>impactedObjectId</var> and whose raising KPI is <var>triggerObjectId</var> is
+/// a game issue (AD-5): its impacted object starts <parameter>GAMEPREFIX</parameter>, or it has no impacted object and was raised by
+/// one of the KPIs named in <var>kpis</var> (a <b>$List</b> of KPI names; the product raises such an issue when it closes the issue of
+/// an event row that was deleted while the event cube still counted it). An issue of another KPI, or with another impacted object,
+/// is not a game issue. Pure: it reads no table and makes no product call.
+ClassMethod IsGameIssue(impactedObjectId As %String, triggerObjectId As %String, kpis As %List = "") As %Boolean
+{
+    If $Extract(impactedObjectId, 1, $Length(..#GAMEPREFIX)) = ..#GAMEPREFIX Return 1
+    Return (impactedObjectId = "") && (triggerObjectId '= "") && (kpis '= "") && ($ListFind(kpis, triggerObjectId) > 0)
+}
+
 /// Exception (g), reset's deletion of the game's issues, analyses and options: deletes every issue analysis whose issue is
-/// a game issue (its <b>impactedObjectId</b> starts <parameter>GAMEPREFIX</parameter>) or no longer exists, and each option
+/// a game issue (<method>IsGameIssue</method> holds for its <b>impactedObjectId</b> and <b>triggerObjectId</b>, <var>kpis</var> being the
+/// KPI names it takes) or no longer exists, and each option
 /// (<b>SC.Core.Data.Internal.ActionScenario</b>) the analysis lists, which deleting the analysis does not delete. An
 /// analysis's options are deleted before the analysis, and an option that no longer exists is passed over, so a deletion
 /// that stopped part-way is finished by the next call. <var>count</var> returns the number of analyses deleted. The
 /// analyses are read before the issues, so an analysis whose issue the product raised after the first read is never taken
 /// for an orphan; a failed read of either table deletes nothing. The issues themselves are deleted through the documented
 /// REST API, which leaves their analyses behind.
-ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
+ClassMethod DeleteGameAnalyses(Output count As %Integer, kpis As %List = "") As %Status
 {
     Set count = 0
     Try {
@@ -163,11 +175,11 @@ ClassMethod DeleteGameAnalyses(Output count As %Integer) As %Status
             Set tAnalyses(tRS.%GetData(1)) = tRS.%GetData(2)
         }
         If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issue analyses failed, so none was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
-        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, impactedObjectId FROM SC_Data.Issue")
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, impactedObjectId, triggerObjectId FROM SC_Data.Issue")
         If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issues failed, so no analysis was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
         While tRS.%Next() {
             Set tKnown(tRS.%GetData(1)) = ""
-            If $Extract(tRS.%GetData(2), 1, $Length(..#GAMEPREFIX)) = ..#GAMEPREFIX Set tGame(tRS.%GetData(1)) = ""
+            If ..IsGameIssue(tRS.%GetData(2), tRS.%GetData(3), kpis) Set tGame(tRS.%GetData(1)) = ""
         }
         If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the issues failed, so no analysis was deleted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
         Set tId = ""

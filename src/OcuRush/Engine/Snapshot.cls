@@ -167,6 +167,33 @@ ClassMethod Fingerprint(Output fingerprint As %DynamicObject) As %Status
     Return $$$OK
 }
 
+/// The keys in which the fingerprint <var>now</var> differs from <var>starting</var>, comma separated, each table as its name and each
+/// count (ledger cube facts, issues, analyses, workflow tasks, waiting processes) with its value; when the issue
+/// count differs, each issue the product holds follows as <b>uid (trigger object, impacted object, status)</b>, read through
+/// <method>OcuRush.Product.Dataset.ListRecords</method>. "" when the two are equal.
+ClassMethod Differences(now As %DynamicObject, starting As %DynamicObject) As %String
+{
+    Set tKeys = ""
+    Set tIter = starting.tables.%GetIterator()
+    While tIter.%GetNext(.tTable, .tFigures) {
+        If tFigures.%ToJSON() '= now.tables.%Get(tTable).%ToJSON() Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tTable
+    }
+    For tKey = "ledgerCubeFacts", "issues", "analyses", "tasks", "processes" {
+        If now.%Get(tKey) '= starting.%Get(tKey) Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tKey _ " " _ now.%Get(tKey) _ " (not " _ starting.%Get(tKey) _ ")"
+    }
+    If now.issues '= starting.issues {
+        Set tText = ""
+        If $$$ISOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues)) {
+            Set tIter = tIssues.%GetIterator()
+            While tIter.%GetNext(, .tIssue) {
+                Set tText = tText _ $Select(tText = "": "", 1: "; ") _ tIssue.uid _ " (" _ tIssue.triggerObjectId _ ", " _ tIssue.impactedObjectId _ ", " _ tIssue.status _ ")"
+            }
+        }
+        Set tKeys = tKeys _ "; the product holds these issues: " _ tText
+    }
+    Return tKeys
+}
+
 /// The sum of the column <var>column</var> over <var>rows</var> (a dynamic array of data API records).
 ClassMethod Sum(rows As %DynamicArray, column As %String) As %Numeric [ Private ]
 {

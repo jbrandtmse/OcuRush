@@ -166,36 +166,32 @@ ClassMethod Unclean() As %String
     If $$$ISERR(tSC) {
         Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint could not be read: " _ $System.Status.GetOneStatusText(tSC)
     } ElseIf tFingerprint.%ToJSON() '= ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON() {
-        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint is not the starting one (differs in " _ ..FingerprintDifferences(tFingerprint, ##class(OcuRush.Engine.Snapshot).Starting()) _ ")"
+        Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the fingerprint is not the starting one (differs in " _ ##class(OcuRush.Engine.Snapshot).Differences(tFingerprint, ##class(OcuRush.Engine.Snapshot).Starting()) _ ")"
     }
     If tFaults = "" Return ""
     Return tFaults _ "."
 }
 
-/// The keys in which the fingerprint <var>now</var> differs from <var>starting</var>, comma separated, each table as its name and each
-/// count (ledger cube facts, issues, analyses, workflow tasks, waiting processes) with its value; when the issue
-/// count differs, each issue the product holds follows as <b>uid (trigger object, impacted object, status)</b>.
-ClassMethod FingerprintDifferences(now As %DynamicObject, starting As %DynamicObject) As %String
+/// A scratch content folder (removed after the test, with its trailing separator) that holds the active season's files as the installed
+/// <b>content/</b> folder has them: the art id list, the season file and each scene file the season lists, and no report. A test runs the
+/// play-through on it, so that a report is written to the copy and never to the installed folder.
+Method ContentCopy() As %String
 {
-    Set tKeys = ""
-    Set tIter = starting.tables.%GetIterator()
-    While tIter.%GetNext(.tTable, .tFigures) {
-        If tFigures.%ToJSON() '= now.tables.%Get(tTable).%ToJSON() Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tTable
+    Set tDir = ..NewDir()
+    Set tRoot = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
+    Set tId = ##class(OcuRush.Season.Active).Id()
+    Set tFiles = {}
+    Set tArt = ##class(OcuRush.Content.Loader).#ARTFILE
+    Set tSeasonFile = tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE
+    Do tFiles.%Set(tArt, ..Bytes(tRoot _ tArt))
+    Do tFiles.%Set(tSeasonFile, ..Bytes(tRoot _ tSeasonFile))
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
+    For i = 1:1:tSeason.scenes.Count() {
+        Set tScene = tId _ "/" _ ##class(OcuRush.Content.Loader).#SCENEDIR _ "/" _ tSeason.scenes.GetAt(i) _ ".json"
+        Do tFiles.%Set(tScene, ..Bytes(tRoot _ tScene))
     }
-    For tKey = "ledgerCubeFacts", "issues", "analyses", "tasks", "processes" {
-        If now.%Get(tKey) '= starting.%Get(tKey) Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tKey _ " " _ now.%Get(tKey) _ " (not " _ starting.%Get(tKey) _ ")"
-    }
-    If now.issues '= starting.issues {
-        Set tText = ""
-        If $$$ISOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues)) {
-            Set tIter = tIssues.%GetIterator()
-            While tIter.%GetNext(, .tIssue) {
-                Set tText = tText _ $Select(tText = "": "", 1: "; ") _ tIssue.uid _ " (" _ tIssue.triggerObjectId _ ", " _ tIssue.impactedObjectId _ ", " _ tIssue.status _ ")"
-            }
-        }
-        Set tKeys = tKeys _ "; the product holds these issues: " _ tText
-    }
-    Return tKeys
+    Do ..WriteFiles(tDir, tFiles)
+    Return tDir
 }
 
 /// The product's row <var>lot</var> (a GET record) written again: the same record without the two times the product

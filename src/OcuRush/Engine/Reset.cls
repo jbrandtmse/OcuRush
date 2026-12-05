@@ -18,8 +18,9 @@
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
 /// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
-/// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every issue whose
-/// <b>impactedObjectId</b> starts <b>OCR-</b> is deleted through the documented data API, with the run in the call
+/// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every game issue
+/// (<method>OcuRush.Product.Issues.IsGameIssue</method>: an <b>impactedObjectId</b> that starts <b>OCR-</b>, or none with one of
+/// OcuRush's own KPIs as the raiser) is deleted through the documented data API, with the run in the call
 /// context.</li>
 /// <li>Outside the lock, <method>ClearWork</method> runs a second time, so that work a process started while the reset ran
 /// is taken too.</li>
@@ -227,21 +228,33 @@ ClassMethod ClearWork() As %Status
 }
 
 /// Deletes the game's issue analyses and options and then the game's issues (step 5), with <var>context</var> on every
-/// REST call. The analyses go first, while their issues still say which are the game's;
+/// REST call. A game issue is one that <method>OcuRush.Product.Issues.IsGameIssue</method> names: its impacted object starts
+/// <b>OCR-</b>, or it has none and one of OcuRush's own KPIs (<class>OcuRush.Install.KpiDefinitions</class>) raised it. The analyses go first, while their issues still say which are the game's;
 /// an analysis whose issue was deleted earlier goes too.
 ClassMethod ClearIssues(context As %DynamicObject) As %Status [ Private ]
 {
-    Set tSC = ##class(OcuRush.Product.Issues).DeleteGameAnalyses()
+    Set tKpis = ..KpiNames()
+    Set tSC = ##class(OcuRush.Product.Issues).DeleteGameAnalyses(, tKpis)
     If $$$ISERR(tSC) Return tSC
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, context)
     If $$$ISERR(tSC) Return tSC
     Set tIter = tIssues.%GetIterator()
     While tIter.%GetNext(, .tIssue) {
-        If $Extract(tIssue.impactedObjectId, 1, $Length(##class(OcuRush.Engine.Snapshot).#GAMEPREFIX)) '= ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX Continue
+        If '##class(OcuRush.Product.Issues).IsGameIssue(tIssue.impactedObjectId, tIssue.triggerObjectId, tKpis) Continue
         Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue.uid, context)
         If $$$ISERR(tSC) Return tSC
     }
     Return $$$OK
+}
+
+/// The names of the KPIs OcuRush defines (<class>OcuRush.Install.KpiDefinitions</class>), as a <b>$List</b>.
+ClassMethod KpiNames() As %List [ Private ]
+{
+    Set tNames = "", tIter = ##class(OcuRush.Install.KpiDefinitions).List().kpis.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tNames = tNames _ $ListBuild(tEntry.definition.name)
+    }
+    Return tNames
 }
 
 /// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 6).

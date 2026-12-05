@@ -265,6 +265,55 @@ Method TestTheIssuePrefixIsTheSnapshotPrefix()
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).#GAMEPREFIX, ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX, "the product's game prefix is the engine's")
 }
 
+/// An issue the product raised by one of OcuRush's KPIs with no impacted object (DW-81) is a game issue: day 1 is ready, its event row is
+/// deleted over the data API while the event cube still counts it, and the KPI's raise then closes the row's issue (<b>noLongerValid</b>)
+/// and raises a new open issue with no <b>impactedObjectId</b>. A new game leaves no issue of the KPI and the starting fingerprint. The pure
+/// rule <method>OcuRush.Product.Issues.IsGameIssue</method> says: an <b>OCR-</b> impacted object, or none with a listed KPI, is the game's; none
+/// with another KPI, and a kit lot's uid with a listed KPI, are not.
+Method TestAStrayIssueOfAGameKpiIsDeletedByTheReset()
+{
+    Set tKpis = $ListBuild(..#KPI)
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).IsGameIssue("OCR-3-D1-expiry-1", "OcuRushOther", tKpis), 1, "an OCR- impacted object is the game's whatever the KPI")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).IsGameIssue("", ..#KPI, tKpis), 1, "no impacted object and a listed KPI is the game's")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).IsGameIssue("", "OcuRushOther", tKpis), 0, "no impacted object and another KPI is not")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).IsGameIssue("LOT-0001", ..#KPI, tKpis), 0, "a kit lot's uid with a listed KPI is not")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).IsGameIssue("", ..#KPI), 0, "no listed KPI, no stray rule")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).IsGameIssue("", "", tKpis), 0, "no impacted object and no KPI is not")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).NewGame(), "a new game starts")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).Advance(.tAdvance), "day 1 is advanced")
+    Do $$$AssertTrue($IsObject(tAdvance) && $IsObject(tAdvance.events) && tAdvance.events.%Size(), "day 1 raised an event")
+    If '$IsObject(tAdvance) || '$IsObject(tAdvance.events) || ('tAdvance.events.%Size()) Return
+    Set tSceneId = tAdvance.events.%Get(0).id, tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tReady = 0
+    For i = 1:1:300 {
+        Do ##class(OcuRush.Engine.Turn).State(.tState)
+        If $IsObject(tState.state) && (tState.state.game.phase = "scenes") {
+            Set tReady = 1
+            Quit
+        }
+        Hang 0.05
+    }
+    Do $$$AssertTrue(tReady, "the day's scene is ready")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("rushevents", tSceneId, {"run": (tRun)}), "the event row is deleted over the data API")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).RaiseKpiIssues(..#KPI, .tResult, {"run": (tRun)}), "the KPI's issues are raised again before the event cube is synchronized")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues), "the issues are listed")
+    Set tStray = 0
+    Set tIter = tIssues.%GetIterator()
+    While tIter.%GetNext(, .tIssue) {
+        If (tIssue.%Get("impactedObjectId") = "") && (tIssue.%Get("triggerObjectId") = ..#KPI) && (tIssue.%Get("status") = "open") Set tStray = tStray + 1
+    }
+    Do $$$AssertEquals(tStray, 1, "the product raised one open issue of the KPI with no impacted object: " _ tIssues.%ToJSON())
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(), "a new game starts again")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tAfter), "the issues are listed after the new game")
+    Set tLeft = 0
+    Set tIter = tAfter.%GetIterator()
+    While tIter.%GetNext(, .tIssue) {
+        If tIssue.%Get("triggerObjectId") = ..#KPI Set tLeft = tLeft + 1
+    }
+    Do $$$AssertEquals(tLeft, 0, "no issue of the KPI is left: " _ tAfter.%ToJSON())
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
 /// <method>OcuRush.Product.Issues.CompleteWorkflow</method> refuses an issue uid with a slash and an empty option, and says that nothing was
 /// sent: the error is the method's own, not an answer of the product or the gateway.
 Method TestCompleteWorkflowRefusesABadUidAndAnEmptyOption()

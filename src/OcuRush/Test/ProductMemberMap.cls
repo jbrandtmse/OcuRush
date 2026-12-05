@@ -6,7 +6,8 @@
 /// count of <class>OcuRush.Product.Issues</class> and the scene item's drift of <class>OcuRush.Product.Production</class>), and the members Story 2.5b
 /// put in the map (the KPI definition read and the KPI value read of <class>OcuRush.Product.Issues</class>), and the workflow completion Story 2.6 put in
 /// the map (<method>OcuRush.Product.Issues.CompleteWorkflow</method>), and the action status report Story 2.6b put in the map
-/// (<method>OcuRush.Product.Analysis.ReportAction</method>): every member the split moved lives in the
+/// (<method>OcuRush.Product.Analysis.ReportAction</method>), and the game issue rule Story 2.7 put in the map
+/// (<method>OcuRush.Product.Issues.IsGameIssue</method>): every member the split moved lives in the
 /// class the Code Map names, the concern classes extend <class>OcuRush.Product.Gateway</class>, and
 /// <class>OcuRush.Product.ServiceUser</class> extends <class>OcuRush.Product.Security</class>.
 /// <class>OcuRush.Test.Gateway</class> pins what the gateway keeps and that no name is defined twice;
@@ -34,7 +35,7 @@ ClassMethod Map() As %List
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
         "Analysis|M|ClearSceneWork,ReportAction,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
-        "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,KpiDefinition,KpiValue,OptionCount,RaiseKpiIssues,StartAnalysis",
+        "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,IsGameIssue,KpiDefinition,KpiValue,OptionCount,RaiseKpiIssues,StartAnalysis",
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
@@ -82,7 +83,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 70, "this test's map lists the 70 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state and of the choice (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 71, "this test's map lists the 71 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice and of the game issue rule (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

@@ -2,9 +2,11 @@
 /// itself, checks every file against the schema classes of <b>OcuRush.Content</b> and the closed vocabularies
 /// of <class>OcuRush.Content.Vocabulary</class>, and collects every fault with its file and JSON path, because
 /// <b>%JSONImport</b> stops at the first error and gives no path. It returns the loaded copy only when there is
-/// no fault. It reads no clock, writes no persistent global and nothing to the current device, and changes no
+/// no fault. It reads no clock, writes no persistent global and nothing to the current device, and <method>Load</method> changes no
 /// file. Content depends on nothing of ours, so this class reads no engine setting: the caller names the folder.
-/// Every method but <method>Load</method> is private, so no other class reads a content file through it.
+/// <method>Hash</method> gives a season folder's SHA-256 (AD-7) and <method>WriteReport</method> writes the play-through report into
+/// the season folder, so the loader stays the one class that touches content files. Every method but <method>Load</method>,
+/// <method>Hash</method> and <method>WriteReport</method> is private, so no other class reads a content file through it.
 /// <p>The checks, each fault reported once, in a fixed order:</p>
 /// <ol>
 /// <li>Files: the season folder and its season file; each listed scene has its file; every file of the scene
@@ -108,6 +110,96 @@ ClassMethod Load(contentDir As %String, seasonId As %String, Output season, Outp
     }
     Set season = tSeason
     Return $$$OK
+}
+
+/// The SHA-256 of the season folder <var>seasonId</var> of the content folder <var>contentDir</var> (AD-7), as 64 lowercase hex
+/// digits in <var>hash</var>: the hash of the text made of one line <b>&lt;sha256 of the file's bytes&gt;  &lt;path&gt;</b> and a line feed for every
+/// regular file under the season folder, except the report <b>playthrough.json</b> of the folder's top level and every path that has a
+/// segment starting with a dot. A path is relative to the season folder, written with <b>/</b>, and the lines are in byte order of the
+/// path (the format of <b>sha256sum</b>, so <b>ci/season-hash.sh</b> gives the same value on the host). An error status, and <var>hash</var> "",
+/// when the season folder is missing or a file cannot be read.
+ClassMethod Hash(contentDir As %String, seasonId As %String, Output hash As %String) As %Status
+{
+    Set hash = ""
+    Set tLoader = ..%New()
+    Set tLoader.Dir = ##class(%File).NormalizeDirectory(contentDir)
+    Set tLoader.SeasonId = seasonId
+    If '..IsKebab(seasonId) || '##class(%File).DirectoryExists(tLoader.Dir _ seasonId) {
+        Return $$$ERROR($$$GeneralError, "There is no season folder " _ seasonId _ " to hash.")
+    }
+    Try {
+        Kill tFiles
+        Do tLoader.Files(seasonId, "", .tFiles)
+        Set tManifest = "", tKey = ""
+        For {
+            Set tKey = $Order(tFiles(tKey), 1, tHex)
+            Quit:tKey=""
+            Set tManifest = tManifest _ tHex _ "  " _ $Extract(tKey, 2, *) _ $Char(10)
+        }
+        Set hash = ..Hex($System.Encryption.SHAHash(256, $ZConvert(tManifest, "O", "UTF8")))
+    } Catch tEx {
+        Set hash = ""
+        Return tEx.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Writes <var>report</var> (a dynamic object) as indented UTF-8 JSON with line feeds to <b>playthrough.json</b> in the season folder
+/// <var>seasonId</var> of <var>contentDir</var>, replacing the file that is there. An error status when the season folder is missing or
+/// the file cannot be written.
+ClassMethod WriteReport(contentDir As %String, seasonId As %String, report As %DynamicObject) As %Status
+{
+    Set tDir = ##class(%File).NormalizeDirectory(contentDir)
+    If '..IsKebab(seasonId) || '##class(%File).DirectoryExists(tDir _ seasonId) {
+        Return $$$ERROR($$$GeneralError, "There is no season folder " _ seasonId _ " to write the report to.")
+    }
+    Set tName = ##class(%File).NormalizeFilename(seasonId _ "/" _ ..#REPORTFILE, tDir)
+    Try {
+        Set tFormatter = ##class(%JSON.Formatter).%New()
+        Set tFormatter.LineTerminator = $Char(10)
+        $$$ThrowOnError(tFormatter.FormatToString(report.%ToJSON(), .tText))
+        If ##class(%File).Exists(tName) $$$ThrowOnError($Select(##class(%File).Delete(tName): $$$OK, 1: $$$ERROR($$$GeneralError, "The old report " _ tName _ " could not be removed.")))
+        Set tStream = ##class(%Stream.FileCharacter).%New()
+        Set tStream.TranslateTable = "UTF8"
+        $$$ThrowOnError(tStream.LinkToFile(tName))
+        $$$ThrowOnError(tStream.Write(tText _ $Char(10)))
+        $$$ThrowOnError(tStream.%Save())
+    } Catch tEx {
+        Return tEx.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Collects the files of the folder <var>rel</var> (relative to the content folder) and below it into <var>files</var>, subscripted by <b>p</b>
+/// and the file's path relative to the season folder (<var>prefix</var> is that path of <var>rel</var>, "" or ending in <b>/</b>), each holding the
+/// hex SHA-256 of the file's bytes. Names that start with a dot and the report of the season folder's top level are left out.
+Method Files(rel As %String, prefix As %String, ByRef files) [ Private ]
+{
+    Do ..List(rel, .tEntries)
+    For i = 1:1:tEntries {
+        Set tName = $List(tEntries(i), 1), tType = $List(tEntries(i), 2)
+        If $Extract(tName) = "." Continue
+        If tType = "D" {
+            Do ..Files(rel _ "/" _ tName, prefix _ tName _ "/", .files)
+            Continue
+        }
+        If (prefix = "") && (tName = ..#REPORTFILE) Continue
+        Set tStream = ##class(%Stream.FileBinary).%New()
+        $$$ThrowOnError(tStream.LinkToFile(..FullName(rel _ "/" _ tName)))
+        Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
+        $$$ThrowOnError(tSC)
+        Set files("p" _ prefix _ tName) = ..Hex(tRaw)
+    }
+}
+
+/// The lowercase hex text of the bytes of <var>raw</var>.
+ClassMethod Hex(raw As %String) As %String [ Private ]
+{
+    Set tHex = ""
+    For i = 1:1:$Length(raw) {
+        Set tHex = tHex _ $ZConvert($Extract("0" _ $ZHex($Ascii(raw, i)), *-1, *), "L")
+    }
+    Return tHex
 }
 
 Method %OnNew() As %Status

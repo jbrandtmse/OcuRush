@@ -2,14 +2,22 @@
 title: 'Story 2.7: The play-through and the content gate'
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '3023ad367a0123de2954dd27b1acc087f6b8c984'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The fault paths inside PlayThrough.Game (a Turn error, a failed scene or decision, an actionError confirmation, the quiet timeout) have no negative test.
+    evidence: |-
+      Every test plays a healthy stack, so removing the handling of a failed or actionError decision leaves every test green. A test needs a double of PlayScene or Confirmations that returns the fault, then asserts Game errors and Run ends with result fail.
+    location: >-
+      src/OcuRush/Engine/PlayThrough.cls (PlayScene, Confirmations, Quiet, Game)
+    severity: medium
 ---
 
 <intent-contract>
@@ -133,6 +141,48 @@ Measured while planning on the throwaway `ocr-2-7-repro` (Design Notes).
 
 ## Review Triage Log
 
+### 2026-12-05 - Review pass
+- verdicts: 34 findings - high 0, medium 6, low 21, false 7, maybe-false 0 (the stray-issue test finding arrived from three layers: three rows, one entry)
+- findings:
+  - Blind Hunter
+    - `[low]` `reject` `art-ids.json` (content root) is not in the season hash - the hash scope is the season folder by the contract (AD-7); a removed art id makes the loader refuse the season at activation, and an added one changes nothing played.
+    - `[false]` `reject` the hash is of files, the play-through plays the activated copy - the gate's stack is built from the hashed files and its report hash is compared with the host's on every run; files changing inside the container after activation is not a reachable state.
+    - `[low]` `reject` `suite_content` demands a report for every season while `Run` plays only the active one - the contract defines it so; a second season is Epic 6's gating (6.2, 6.3).
+    - `[low]` `reject` `suite_content` trusts a hand-editable report - the contract's three checks (exists, `pass`, hash) are the specified gate; a forged report needs a deliberate edit and the content gate still replays in CI.
+    - `[low]` `reject` timing limits are hard faults on the amd64 runner - AD-17 and the spec fail the gate past twice the target; measured maxima are 0.49 s against 1 s and 1.26 s against 4 s.
+    - `[low]` `reject` a timeout leaves temp files and may leave a game running - three small files in the host temp dir; the next game starts with a new game, and stacks are throwaway.
+    - `[low]` `reject` no tests for the script's error paths - AC 8 and the refusals are pinned; each further path adds a stub and pins no AC.
+    - `[low]` `reject` hash parity is tested on ASCII names only - content ids are kebab-case ASCII by the loader's rules; the `-` and symlink cases need a file the loader would refuse.
+    - `[low]` `patch` `WriteReport` has no direct test (and `Differences`, `KpiNames`, `Finish` none) - `WriteReport` got `ContentLoader:TestTheReportIsWrittenAndReplaced` (see the verification gap row); `Differences` is exercised by every `Unclean` and the AC 5 mutation, `KpiNames` by the AC 6 tests, `Finish` by every failing run.
+    - `[medium]` `patch` the stray-issue test returns silently when day 1 raises no event - fixed: an assertion that an event was raised comes first (same finding as the edge-case and verification-gap rows).
+    - `[low]` `reject` `IsGameIssue` deletes any open issue of an OcuRush KPI with no impacted object - the spec's decision 7 names exactly this rule and the measured cause; the issue of an OcuRush KPI is the game's by definition.
+  - Edge Case Hunter
+    - `[low]` `reject` `art-ids.json` outside the hash - as above.
+    - `[false]` `reject` coverage options come from the state, not the content - the state's options are the scene view's options, which the composer writes from every content option (no option has a condition); a missing option would also show as taken 0 in the report.
+    - `[low]` `reject` `ListRecords` filter and the first row - the row only records the issue's trigger and impacted object, which the AC 5 comparison checks per scene.
+    - `[false]` `reject` a missing decision row is skipped by `Confirmations` - each scene reached it only after its decision read `applied`, which reads the same row.
+    - `[low]` `reject` the 300 s bound leaves the play-through running - as in the Blind Hunter row on timeouts.
+    - `[low]` `reject` one slow sample fails the run - AD-17's rule and the spec; the margin measured is 2x or more.
+    - `[low]` `reject` `suite_content` accepts a report on result and hash alone - as above.
+    - `[low]` `reject` host script names with a dash, a backslash or a newline, symlinks - as above.
+    - `[false]` `reject` stack `.` run from another folder - the spec defines `.` as the compose project of the current folder (the workflow runs from the root).
+    - `[medium]` `patch` stray-issue test early `Return` - as above.
+  - Verification Gap
+    - `[medium]` `patch` `Run`'s unreachable and over-limit timing faults have no test through `Run` - added `Test.PlayThroughFaultDouble` (advance target 0.001, `Unreachable` returns a scene) and `PlayThrough:TestAnUnreachableSceneAndAnOverLimitTimingAreFaults`; mutations recorded (both go red).
+    - `[medium]` `defer` the fault paths inside `Game` (a `Turn` error, a `failed` scene or decision, `actionError`, the quiet timeout) have no negative test - they need a failing product or a double of `PlayScene`/`Confirmations`; see `deferred:`.
+    - `[medium]` `patch` `Literal` never returned a non-empty list in a test - made public and pure; added `PlayThroughRule:TestEveryLiteralTextFieldIsListedWithItsFileAndPath`; mutation recorded.
+    - `[low]` `patch` `WriteReport` replacing a report is untested - added `ContentLoader:TestTheReportIsWrittenAndReplaced`; mutation recorded (the named delete-branch mutation does not fail: `%Save` truncates, so it is not the pinning mutation).
+    - `[low]` `patch` the `capture` snippets never ran - ran the three snippets of `ci/content-gate.sh`'s `capture` against `ocr-2-7-dev`: all three print rows without an error (no `^ERRORS` today, 40 event-log rows, 40 call-log rows).
+    - `[medium]` `patch` stray-issue test silent `Return` - as above.
+    - `[low]` `reject` the stray test depends on the minute task not syncing the event cube between two calls - the matrix row specifies it; the window is the milliseconds between the REST delete and the raise.
+    - `[low]` `reject` wall-clock limits in unit tests - AC 1 specifies them; measured margins are 2x.
+    - `[false]` `reject` the "raised three issues" message counts scenes - the test also asserts a non-empty impacted object for the second game and compares the first against it, so two empty games cannot pass.
+  - Intent Alignment Auditor
+    - `[false]` `reject` no DW-85 pool code or report field - the contract records DW-85 as a measurement (Design Notes), not a field.
+    - `[false]` `reject` the scene-status check is stricter than the contract's wording - a scene past `dayStart` that is not `ready` has not reached its workflow, which is the contract's fault.
+    - `[low]` `reject` the routes beyond the first game and advance are not exercised over HTTP - Design Notes decision 1 and `Test.Routes`.
+    - `[low]` `reject` the local gate checks a recorded hash, not a replay - Design Notes decision 4.
+
 ## Design Notes
 
 **Governing ADs:**
@@ -170,6 +220,14 @@ Measured while planning on the throwaway `ocr-2-7-repro` (Design Notes).
 7. The stray-issue rule is narrow: only an issue with no impacted object raised by a KPI of `Install.KpiDefinitions` joins the game issues, so `Test.Issues`' `OcuRushOther` issue on a kit lot is still left.
 8. "Recorded weather mode" holds trivially: no weather source or mode exists yet (the fixture has no weather kind); Story 3.3 adds the mode and the play-through then forces recorded mode.
 9. `content-gate.sh` never starts or removes a stack (like `OCR_UNIT_STACK`), and `.` names the current folder's project for the workflow, whose runner is itself throwaway.
+10. The `literal` list also names a `days[]` object marked `literal` (the schema's `Day` carries the flag too), as `{file: <season>/season.json, path: $.days[<i>]}`.
+11. `Game`'s record also holds `fault` (the first fault or ""), `differences` (how the fingerprint after its new game differed), `resetSeconds` and the seconds of each advance and choice (`advance`, `click`); `Run` counts a game's own new game as a reset sample from the second game on and adds the closing new game, so three games give 3 reset samples. `Reset` (public, shared by `Game` and `Run`) starts the new game, times it and checks the fingerprint and `OptionCount`.
+12. Public pure helpers beside the spec's list: `Over(timing)` (a sample, and `max` past `limit`) and `Covered`. `Pick(optionIds, taken)` takes a dynamic array and a dynamic object; an event of `Unreachable` is `{kind, facts, day, contentId}`. The report's `elsewhere` object sits inside `timings`.
+13. Coverage and unreachable-scene faults are added only when the games themselves had no fault; a timing past its limit is always a fault. A game that cannot become quiet within `QUIETSECONDS` is a fault.
+14. `Test.GameCase.ContentCopy` (one helper for `PlayThrough` and `PlayThroughRun`) copies the active season's files into a scratch content folder with the loader's own file-name parameters, so no test names a content file. `tests/ci/repo.test.sh` asserted the suite list `shell unit install` and now asserts four suites.
+15. `ci/gate.sh content` passes when no season folder holds a `season.json` (nothing to check); `ci/content-gate.sh` runs the three captures as three separate `iris session` calls.
+16. Measured while implementing (fresh `ocr-2-7-*` stacks of this source, three games): `advanceToReady` max 1.26 to 1.97 s (the first advance of a fresh container), `clickToApplied` max 0.49 to 0.55 s (the first choice of a fresh container; within the 1 s limit), `reset` max 0.50 s after every game's completions returned, rows `ProductInventory` 154, `RushEvent` 3, `RushLedger` 3, `HumidityReading` 0; the content gate on a fresh stack takes about 37 s, a `PlayThrough` unit class 27 s and `PlayThroughRun` 35 s. The product reproduced DW-81 in `Issues:TestAStrayIssue…`: with the rule removed the stray open issue (no `impactedObjectId`) stayed after a reset and failed every later start.
+17. Review patches (decided in-stage): `PlayThrough.Literal` is public and pure so a test can feed it a season; `Test.PlayThroughFaultDouble` (advance target 0.001, `Unreachable` overridden) pins that `Run` turns an unreachable scene and an over-limit timing into faults; `ContentLoader:TestTheReportIsWrittenAndReplaced` pins `WriteReport`. The declared `Test*` count is 362 (12 new).
 
 **Ledger (Rule 17):**
 - DW-33: addressed (AC 7).
@@ -212,20 +270,37 @@ Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each ru
 - (loop) Shell, one file per call: `bash tests/ci/content-gate.test.sh`, `bash tests/ci/workflow.test.sh`, `bash tests/ci/gate.test.sh`. Expected: no `FAIL` line, exit 0.
 - (once) The content gate on a fresh stack `ocr-2-7-cg` built from the final source (one call, about 60-90 s, inference; bounded by its own 300 s limit): `bash ci/content-gate.sh ocr-2-7-cg fixture-3day`. Expected: exit 0, `content/fixture-3day/playthrough.json` written with `result` `pass`; then `bash ci/gate.sh content` exits 0 and prints `PASS content`. Then `bash ci/stack.sh down ocr-2-7-cg`. The report is committed with the story.
 - (once) The shell suite, one file per call: `bash tests/ci/<name>.test.sh` for each of `build`, `content-gate`, `gate`, `repo`, `stack`, `unit-test` and `workflow`. Then, in its own call, `OCR_STORY_KEY=2-7 bash ci/install-test.sh` (several minutes; see the background note above). Expected: no `FAIL` line, every script exits 0.
-- (once) The unit gate on a fresh stack `ocr-2-7-f1`, one call per batch: `OCR_UNIT_STACK=ocr-2-7-f1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh`, batches B1 `Advance AdvanceRule Boundary Clock ComposerRule ContentLoader ContentReaders ContentVocabulary CubeBuild`; B2 `CustomCubes CustomObjects Gateway`; B3a `Generator Installer Issues Kit ProductMemberMap Production Reset ResetRegistry SeasonActivation ServiceUser`; B3b `Routes`; B4 `Scene WebApps World WorldLock WorldPlan WorldRule`; B5 `ChoiceHosts ChoiceRule EffectRule KpiRead PlayThroughRule State StateRule`; B6 `Choice`; B7 `ChoiceApplied`; B7b `SceneResponse`; B8 `ChoiceConfirmed`; B9 `ChoiceRepaired`; B10 `ChoiceAgain`; B11 `PlayThrough`; B12 `PlayThroughRun`. Then `bash ci/stack.sh down ocr-2-7-f1`. Expected: every batch passes; the declared counts sum to 350 plus the 9 new `Test*` methods, 359. If B3a passes 150 s with the new `Issues` test, run `Issues` as its own batch.
+- (once) The unit gate on a fresh stack `ocr-2-7-f1`, one call per batch: `OCR_UNIT_STACK=ocr-2-7-f1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh`, batches B1 `Advance AdvanceRule Boundary Clock ComposerRule ContentLoader ContentReaders ContentVocabulary CubeBuild`; B2 `CustomCubes CustomObjects Gateway`; B3a `Generator Installer Issues Kit ProductMemberMap Production Reset ResetRegistry SeasonActivation ServiceUser`; B3b `Routes`; B4 `Scene WebApps World WorldLock WorldPlan WorldRule`; B5 `ChoiceHosts ChoiceRule EffectRule KpiRead PlayThroughRule State StateRule`; B6 `Choice`; B7 `ChoiceApplied`; B7b `SceneResponse`; B8 `ChoiceConfirmed`; B9 `ChoiceRepaired`; B10 `ChoiceAgain`; B11 `PlayThrough`; B12 `PlayThroughRun`. Then `bash ci/stack.sh down ocr-2-7-f1`. Expected: every batch passes; the declared counts sum to 350 plus the 12 new `Test*` methods, 362. If B3a passes 150 s with the new `Issues` test, run `Issues` as its own batch.
 - (once) Hermeticity, on a second fresh stack `ocr-2-7-f2`: run `Test.PlayThrough` and `Test.Issues` in reverse method order (a scratch copy with the methods renamed, loaded from the scratchpad; then the repo file loaded again). Expected: all pass; after each class `Unclean()` is "" and `SELECT COUNT(*) FROM OcuRush_Store.Decision` is 0.
 - (once) Mutations (Rule 19), at least one per AC, each loaded from a scratchpad copy (or a scratch copy of a script), observed red, then the repo file restored; afterwards `git status --short`, `git diff --stat` and the md5 of every changed file are as they were. The implement stage records each as `mutation: <change> → <test red>`, at least:
   - AC 1: `Pick` returns the first option always (the run never covers donate and keep → `PlayThroughRun` red);
+    mutation: `Pick` keeps the first option whatever the counts (`If tBest = "" Set tBest = tId, tLeast = tCount`) → `PlayThroughRun:TestAPassingPlayThrough…` red (10 games, then "The option whole-lot-donate of the scene expiry-whole-lot was never taken" and two more).
   - AC 2: `Run` without the snapshot check (`PlayThrough:TestThePlayThroughRefuses…` red);
+    mutation: `Refusal` with `tProblem = ""` in place of the `Snapshot.Problem` call → `PlayThrough:TestThePlayThroughRefusesAnotherSeasonOrAMismatchedSnapshot` red.
   - AC 3: `Run` stops after one game without the coverage fault (`PlayThrough:TestAPlayThroughThatCannotCover…` red); `Unreachable` without the one-scene `Choose` (shadowed rows red); `Timing` limit equal to the target (`PlayThroughRule` red);
+    mutation: the `UncoveredFaults` call removed from `Run` → `PlayThrough:TestAPlayThroughThatCannotCoverEveryOptionFailsAndWritesNothing` red.
+    mutation: `Unreachable` asks `Scenes.Choose` with all the scenes (`sceneObjects`) instead of the one-scene list → `PlayThroughRule:TestAnUnplayedSceneIsExplainedByTheTriggerEvaluator` red.
+    mutation: `LIMITFACTOR` 2 to 1 (the limit equals the target) → `PlayThroughRule:TestATimingPastTwiceItsTargetIsOverItsLimit` red.
+    mutation: `Run`'s unreachable-fault block disabled (`If tClean {` to `If 0 {`) → `PlayThrough:TestAnUnreachableSceneAndAnOverLimitTimingAreFaults` red ("the unreachable scene is a fault").
+    mutation: `Run`'s over-limit loop disabled (`If ..Over(tTiming)` to `If 0`) → `PlayThrough:TestAnUnreachableSceneAndAnOverLimitTimingAreFaults` red ("the advance past its limit is a fault").
   - AC 4: `suite_content` skipping the hash comparison (`content-gate.test.sh` "hash differs" red); `Hash` without excluding the report (`ContentLoader:TestTheSeasonHash…` red);
+    mutation: `suite_content` with the hash comparison removed (`[ -z "$have" ]` only), on a scratch copy of the tree → `content-gate.test.sh` "gate.sh content fails a season file edited after the report, naming the season and both hashes" red.
+    mutation: `Loader.Files` without the `REPORTFILE` skip → `ContentLoader:TestTheSeasonHashCoversEveryFileButTheReport` red.
+    mutation: `WriteReport` without its `%Save()` → `ContentLoader:TestTheReportIsWrittenAndReplaced` red.
+    mutation: `PlayThrough.Literal` returning `[]` first → `PlayThroughRule:TestEveryLiteralTextFieldIsListedWithItsFileAndPath` red (the report's `literal` field).
   - AC 5: `Game` choosing differently in the second game (`PlayThrough:TestTwoFullGames…` red) or `ClearIssues` reverted (red on the fingerprint);
+    mutation: `Reset.ClearIssues` returning OK at once (reverted) → `PlayThrough` red: the new game between the two games and every start after it fail on the fingerprint (issues 3, analyses 3, 7 options), so `TestTwoFullGamesInARowRaiseTheSameIssues` and its neighbors go red.
   - AC 6: `IsGameIssue` without the empty-impacted rule (`Issues:TestAStrayIssue…` red); with `OcuRush` as a prefix rule instead of the KPI list (`Issues:TestResetLeavesAnIssueThatIsNotTheGames` red);
+    mutation: `IsGameIssue` returning 0 past the `OCR-` prefix test (no empty-impacted rule) → `Issues:TestAStrayIssueOfAGameKpiIsDeletedByTheReset` red (its pure rows, and the stray issue the product raised stays, so the next tests start unclean).
+    mutation: `IsGameIssue` with `$Extract(triggerObjectId, 1, 7) = "OcuRush"` in place of the KPI list → `Issues:TestResetLeavesAnIssueThatIsNotTheGames` red (and the stray test's `OcuRushOther` row).
   - AC 7: the workflow step removed or moved after the diagnostics (`workflow.test.sh` red);
+    mutation: the content gate step removed from a scratch copy of the workflow → `workflow.test.sh` "the steps are checkout, df, the README block, the health check, the content gate and the failure diagnostics" red.
   - AC 8: `content-gate.sh` without the capture (`content-gate.test.sh` red);
+    mutation: `capture` not called after a non-200 answer, on a scratch copy → `content-gate.test.sh` "a first POST /game that answers 500 …" and "a first POST /day/advance that answers 503 …" red.
   - AC 9: `PlayThrough` reading `Advance).Now(` directly (`Clock` red).
+    mutation: `Tick` returning `##class(OcuRush.Engine.Advance).Now()` → `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
 
-**Shared surfaces:** `ci/gate.sh`'s `SUITES` (`tests/ci/gate.test.sh`); the workflow's step list (`tests/ci/workflow.test.sh`); `Test.ProductMemberMap`'s counts (71 methods); `Issues.DeleteGameAnalyses`'s signature and `Reset.ClearIssues`' choice of game issues (`Test.Issues`, `Test.Reset`, every `GameCase` subclass through `Unclean`); `GameCase.FingerprintDifferences` (moved to `Snapshot.Differences`); `Content.Loader`'s public members and class doc; `content/fixture-3day/` (gains `playthrough.json`; `Test.ContentLoader`'s fixture test must still accept the folder); the declared `Test*` count (359).
+**Shared surfaces:** `ci/gate.sh`'s `SUITES` (`tests/ci/gate.test.sh`); the workflow's step list (`tests/ci/workflow.test.sh`); `Test.ProductMemberMap`'s counts (71 methods); `Issues.DeleteGameAnalyses`'s signature and `Reset.ClearIssues`' choice of game issues (`Test.Issues`, `Test.Reset`, every `GameCase` subclass through `Unclean`); `GameCase.FingerprintDifferences` (moved to `Snapshot.Differences`); `Content.Loader`'s public members and class doc; `content/fixture-3day/` (gains `playthrough.json`; `Test.ContentLoader`'s fixture test must still accept the folder); the declared `Test*` count (362).
 
 Every test added or changed passes on a fresh environment, in either order. A test that plays a game ends only once its decisions are final and no OcuRush process waits.
 
@@ -235,5 +310,17 @@ Every test added or changed passes on a fresh environment, in either order. A te
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** `OcuRush.Engine.PlayThrough` plays whole games through `Turn` until every option has been taken and returns the report; a pass writes `content/fixture-3day/playthrough.json` with the season folder's SHA-256 (`Loader.Hash`, `ci/season-hash.sh`). `ci/content-gate.sh` checks the first HTTP game and advance (capture on any non-200), plays, compares hashes and copies the report. `ci/gate.sh content` fails on a missing, failed or stale report, and the amd64 workflow runs the content gate after the health check. The reset deletes the stray game-KPI issue (DW-81).
+
+**Files changed.** New: `src/OcuRush/Engine/PlayThrough.cls`, `ci/content-gate.sh`, `ci/season-hash.sh`, `content/fixture-3day/playthrough.json`, `tests/ci/content-gate.test.sh`, `src/OcuRush/Test/{PlayThrough,PlayThroughDouble,PlayThroughFaultDouble,PlayThroughRule,PlayThroughRun}.cls`. Changed: `Content/Loader.cls` (`Hash`, `WriteReport`), `Engine/Snapshot.cls` (`Differences`), `Engine/Reset.cls`, `Product/Issues.cls` (`IsGameIssue`), `ci/gate.sh`, `.github/workflows/amd64-install.yml`, `Test/{GameCase,ContentLoader,Issues,ProductMemberMap}.cls`, `tests/ci/{workflow,repo}.test.sh`.
+
+**Review.** 34 findings from four layers (high 0, medium 6, low 21, false 7). Patches applied: the stray-issue test's silent early return (3 rows, one entry), `Run`'s unreachable and over-limit timing faults had no test (new `PlayThroughFaultDouble` and test), `Literal` public and pinned by a test, `WriteReport` replace test, and the `capture` snippets run once on a live stack. Patched medium entries: 3, low: 2. Deferred: 1 (the fault paths inside `Game` need a failing-product double; in the frontmatter `deferred:`). Rejected: 27 rows, each with its reason in the Review Triage Log (spec-bound, theoretical or refuted).
+
+**Follow-up review recommended: true** (three medium entries patched). Unverified risk: the new fault double and the three new tests ran on one stack each (plus the reverse-order and the full unit gate once), so a second review should look at whether `PlayThroughFaultDouble`'s one-millisecond advance target leaves any game state behind on a slow runner (it ended at day 0 with the starting fingerprint here).
+
+**Verification.** On fresh `ocr-2-7-*` stacks built from the final source: `bash ci/content-gate.sh ocr-2-7-cg fixture-3day` exit 0 (3 games, no fault, fingerprint `starting`, advance max 1.306 s, click max 0.471 s, reset max 0.499 s, rows 154/3/3/0), `bash ci/gate.sh content` `PASS content`; the unit gate, every batch passed, 362 declared and 362 passed (350 plus 12 new); `PlayThrough` and `Issues` in reverse method order pass with `Unclean()` empty and 0 decisions; shell suites `build`, `content-gate`, `gate`, `repo`, `stack`, `unit-test`, `workflow` all pass; `OCR_STORY_KEY=2-7 bash ci/install-test.sh` ok. Mutations: one or more per AC recorded under `## Verification` (the implement pass's twelve plus four from the review pass), each red then reverted, repo files byte-identical (md5). No `ocr-2-7-*` container, volume, network or image remains.
+
+**Residual risks.** First choice on a fresh container measured up to 0.55 s against a target of 0.5 s (limit 1 s); the amd64 runner may run slower, and the gate fails only past twice the target. `cycle-log-epic-2.md` was modified by the lead during the run and is not part of this commit.

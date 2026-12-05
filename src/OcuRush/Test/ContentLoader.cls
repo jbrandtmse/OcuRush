@@ -583,4 +583,62 @@ Method TestAMissingSeasonIsOneFault()
     }
 }
 
+/// The season hash (AD-7): <method>OcuRush.Content.Loader.Hash</method> of a scratch season of known bytes is the hash that
+/// <b>ci/season-hash.sh</b> prints for the same files (the 64 hex digits written in this test, computed on the host with the script); the
+/// top-level play-through report, a <b>.DS_Store</b> file and a folder that starts with a dot leave it as it is; a report in a
+/// subfolder, a changed byte and an added scene file each change it; and a season that has no folder is an error with no hash.
+Method TestTheSeasonHashCoversEveryFileButTheReport()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Set tQ = """", tIdText = "{" _ tQ _ "id" _ tQ _ ":" _ tQ _ "x" _ tQ _ "}"
+    Set tOne = "{" _ tQ _ "a" _ tQ _ ":1}", tTwo = "{" _ tQ _ "a" _ tQ _ ":2}"
+    Set tFiles = {"content/x/zeta.txt": "z", "content/x/B.txt": "upper", "content/x/10.json": "ten", "content/x/9.json": "nine", "content/x/a.b": "dot"}
+    Do tFiles.%Set("content/x/season.json", tIdText)
+    Do tFiles.%Set("content/x/scenes/b.json", "{" _ tQ _ "b" _ tQ _ ":1}")
+    Do tFiles.%Set("content/x/scenes/a.json", tOne)
+    Do ..WriteFiles(tDir, tFiles)
+    Set tSC = ##class(OcuRush.Content.Loader).Hash(tContent, "x", .tHash)
+    Do $$$AssertStatusOK(tSC, "the scratch season is hashed")
+    Do $$$AssertEquals(tHash, "d81f1cd05e4ed2c6f34f47094bb6decb5d00adf1f5f75cfca1e982c8251b2adc", "the hash is the one ci/season-hash.sh prints for the same files")
+    Set tReport = ##class(OcuRush.Content.Loader).#REPORTFILE
+    Set tExtra = {"content/x/.DS_Store": "finder", "content/x/.hidden/f": "hidden", "content/x/scenes/.swap": "swap"}
+    Do tExtra.%Set("content/x/" _ tReport, "a report")
+    Do ..WriteFiles(tDir, tExtra)
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tSame), "the season is hashed with a report and dot entries")
+    Do $$$AssertEquals(tSame, tHash, "the top-level report and the dot entries are left out")
+    Set tNestedFiles = {}
+    Do tNestedFiles.%Set("content/x/scenes/" _ tReport, "a report in a subfolder")
+    Do ..WriteFiles(tDir, tNestedFiles)
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tNested), "the season is hashed with a report in a subfolder")
+    Do $$$AssertNotEquals(tNested, tHash, "a file with the report's name in a subfolder is a season file")
+    Do ##class(%File).Delete(tContent _ "x/scenes/" _ tReport)
+    Do ..WriteFiles(tDir, {"content/x/scenes/a.json": (tTwo)})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tChanged), "the season is hashed after a byte changed")
+    Do $$$AssertNotEquals(tChanged, tHash, "a changed byte of a scene file changes the hash")
+    Do ..WriteFiles(tDir, {"content/x/scenes/a.json": (tOne), "content/x/scenes/c.json": "c"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tContent, "x", .tAdded), "the season is hashed after a scene file was added")
+    Do $$$AssertNotEquals(tAdded, tHash, "an added scene file changes the hash")
+    Do $$$AssertNotEquals(tAdded, tChanged, "and differs from the changed byte's")
+    Set tSC = ##class(OcuRush.Content.Loader).Hash(tContent, "nope", .tNone)
+    Do $$$AssertStatusNotOK(tSC, "a season with no folder is an error")
+    Do $$$AssertEquals(tNone, "", "and has no hash")
+}
+
+/// <method>OcuRush.Content.Loader.WriteReport</method> writes the report as UTF-8 JSON into the season folder, replaces a report that is already
+/// there (the second write leaves only the second report), and is an error, writing nothing, for a season that has no folder.
+Method TestTheReportIsWrittenAndReplaced()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Do ..WriteFiles(tDir, {"content/x/season.json": "{}"})
+    Set tName = tContent _ "x/" _ ##class(OcuRush.Content.Loader).#REPORTFILE
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "x", {"result": "pass", "text": "a long first report text"}), "the first report is written")
+    Do $$$AssertEquals({}.%FromJSON(..Bytes(tName)).result, "pass", "the first report is JSON that says pass")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "x", {"result": "fail"}), "the second report is written")
+    Set tSecond = {}.%FromJSON(..Bytes(tName))
+    Do $$$AssertEquals(tSecond.result, "fail", "the file holds the second report")
+    Do $$$AssertEquals(tSecond.%IsDefined("text"), 0, "and nothing of the first")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "nope", {"result": "pass"}), "a season with no folder is an error")
+    Do $$$AssertNotTrue(##class(%File).DirectoryExists(tContent _ "nope"), "and no folder was made")
+}
+
 }

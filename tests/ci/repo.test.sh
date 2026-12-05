@@ -76,20 +76,21 @@ profile_arg_follows_environment() {
 }
 check "the PROFILE build argument follows OCURUSH_PROFILE" profile_arg_follows_environment
 
-# The gate's suites: shell, unit and install (an unknown name lists them, runs nothing).
-gate_lists_three_suites() {
+# The gate's suites: shell, unit, install and content (an unknown name lists them, runs nothing).
+gate_lists_four_suites() {
   local out
   out=$(bash ci/gate.sh nosuch 2>&1)
-  [ "$(printf '%s\n' "$out" | grep -c '^suites: shell unit install$')" -eq 1 ]
+  [ "$(printf '%s\n' "$out" | grep -c '^suites: shell unit install content$')" -eq 1 ]
 }
-check "ci/gate.sh lists the suites shell, unit and install" gate_lists_three_suites
+check "ci/gate.sh lists the suites shell, unit, install and content" gate_lists_four_suites
 
-# Each new suite runs its own script.
+# Each new suite runs its own script (the content suite checks the committed reports and runs no stack).
 gate_suites_run_their_scripts() {
   grep -q '^suite_unit() { bash "\$REPO/ci/unit-test.sh"; }$' ci/gate.sh &&
-    grep -q '^suite_install() { bash "\$REPO/ci/install-test.sh"; }$' ci/gate.sh
+    grep -q '^suite_install() { bash "\$REPO/ci/install-test.sh"; }$' ci/gate.sh &&
+    grep -q '^suite_content() {$' ci/gate.sh
 }
-check "ci/gate.sh's unit suite runs ci/unit-test.sh and its install suite ci/install-test.sh" gate_suites_run_their_scripts
+check "ci/gate.sh's unit suite runs ci/unit-test.sh, its install suite ci/install-test.sh and it has a content suite" gate_suites_run_their_scripts
 
 # The spine's resolved Deferred item says how classes are loaded before Run.
 SPINE=_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md
