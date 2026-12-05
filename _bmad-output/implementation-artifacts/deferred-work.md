@@ -714,3 +714,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0b-every-scene-reaches-a-final-state.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: deferred by 3.0b implement; the stale-completion guard (ChosenAt on ChoiceRequest) is 3.0c's R2
 - 2026-12-05T14:34:10Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c's ChosenAt guard refuses the stale completion before Apply counts it; add the test
+
+### DW-118: RepairOne's branches that stage a failing report or leave a non-final product status have no test; a mutation marking repaired after a failed report passes every ChoiceRepaired test
+- source: spec-3-0c-stale-completions-and-the-repair-hardened-and-pinned.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.0c implement (src/OcuRush/Engine/Advance.cls RepairOne); needs a ReportAction double or an issue at workflow action error
+- 2026-12-05T17:53:58Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c QA adds the pinning test with a demonstrated mutation
