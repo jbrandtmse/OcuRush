@@ -14,11 +14,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: epics 2.2/2.3 vs 3.1/3.2
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
 - 2026-12-04T00:25:54Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=spec_gate note=residual:day-0_on-time_share_check_moved_to_3.1_with_AC_bullet;2.2_tests_inventory_figures_and_next-expiring_lot_through_the_data_API
+- 2026-12-05T08:47:01Z owner=3-1-the-supplier-on-time-kpi-task-1 by=x0 note=Epic_3_split_and_X.0_re-own
 
 ### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
 - evidence: spine Consistency (Concurrency), AD-2, AD-14 vs epics 3.3
 - 2026-12-03T08:46:00Z status=routed owner=3-3-humidity-from-a-weather-source-task-3 by=readiness note=record that the weather call runs before phase 1, outside the lock, run-stamped, and phase 1 detects humidity from readings already written (2.4 design should leave this slot)
+- 2026-12-05T08:47:01Z owner=3-3-humidity-readings-from-the-weather-service-task-3 by=x0 note=Epic_3_split_and_X.0_re-own
 
 ### DW-4: The product raises one issue per KPI and record, so hourly HumidityReading rows would raise one issue per reading; story 3.3 expects one per day and no artifact says which record uid becomes the sceneId
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -50,6 +52,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-14 vs AD-4; epics 3.1 vs 6.1
 - 2026-12-03T08:46:00Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=readiness note=record one rule, e.g. the design names the slips and the KPI only flags and quotes the supplier
+- 2026-12-05T08:47:01Z owner=3-1b-trucks-from-late-suppliers-slip by=x0 note=Epic_3_split_and_X.0_re-own
 
 ### DW-9: Day 0 is Fri Dec 11 and day 1 is Mon Dec 14: nothing says what the first advance does with Sat/Sun Dec 12-13 arrivals, orders and expiries; fixture season dates are not recorded
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -428,6 +431,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T00:46:08Z occurrence=2-6c-the-product-confirms-the-choice note=OcuRush_Choice_confirmation_stops_silently_on_reset_or_other_run
 - 2026-12-05T05:14:17Z occurrence=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again note=an_intermittent_advance_500_(DW-97)_could_not_be_diagnosed_without_an_engine_log
 - 2026-12-05T08:23:50Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=unattended note=decision_sheet_veto_U-37;build_Engine.Log_in_Story_3.0(X.0)_re-own_there_at_Epic_3_start
+- 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -501,6 +505,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Contest Planner relay of tracker issue 15 (2026-12-04) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: today's only KPI (OcuRushExpiry) has a 54-character description; no test enforces the bound
 - 2026-12-04T16:18:37Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=lead note=add a test over every KpiDefinitions entry when 3.1 adds the task-1 KPI
+- 2026-12-05T08:47:01Z owner=3-1c-a-late-truck-is-a-supplier-scene by=x0 note=Epic_3_split_and_X.0_re-own
 
 ### DW-81: flake: on a fresh stack's first Test.State run, TestASceneNotYetComposedShowsItsStatusAndNoView got a non-200 advance; three later runs green; the implement stage also saw one stray issue after a reset (possibly the product's once-a-minute task racing a reset)
 - source: spec-2-5b-the-state-shows-the-scene.md | severity: med | fix-risk: med | footprint: in-story
@@ -594,6 +599,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: QA's ChoiceAgain.ChoiceRequests read Ens.MessageHeader through GameCase.Count and Test.Boundary stayed green; Boundary scans only SQL written inside &sql(, %ExecDirect(, Prepare( and $SYSTEM.SQL.Execute( (its own fixture flags the same query written directly).
 - 2026-12-05T04:42:33Z status=routed owner=burndown by=cr note=the 2.6d instance was patched in review (the test now reads only the store); the scanner gap remains
 - 2026-12-05T08:23:49Z owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=burndown note=overflow:Epic_3_X.0_takes_it_at_epic_start;Boundary_scanner_gap_SQL_strings_passed_to_test_helpers
+- 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
 
 ### DW-97: POST /day/advance answered 500 server-error once: the first advance after the first POST /game on a fresh dev stack (2.6d smoke); not reproduced in 4 more fresh stacks and 7 warm game+advance rounds
 - source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
@@ -632,3 +638,33 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Run: Loader.Hash(contentDir) after the games, which play Season.Active.Copy. Today the stack is built from the hashed files and activated from them, so the two cannot differ; AD-6's ReloadSeason (Story 5.1) changes content in a running instance.
 - 2026-12-05T08:17:39Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=Story 5.1's reload lets a season folder change in a running instance without ActivateSeason before PlayThrough.Run
+
+### DW-104: Reset runs outside the turn lock: Installer.StepNewGame and EnsureSnapshot call Reset directly (latent at docker build; real once a season reloads into a running instance)
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: retro R4: Engine/Turn.cls:72 is the only turn-lock taker; Install/Installer.cls:276,467
+- 2026-12-05T08:47:01Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=retro note=retro action item 8
+
+### DW-105: The turn lock's 5 s wait is shorter than work done under it: a new game during a choice's completion waits 5-10 s, and Repair's report can block 25 s
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: retro R5: Engine/TurnLock.cls:9-10; docs/api.md l.10
+- 2026-12-05T08:47:01Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=retro note=retro action item 8; also measure a quiet-only reset timing
+
+### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: retro R9: Engine/Reset.cls:239; Product/Dataset.cls:76-77
+- 2026-12-05T08:47:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=retro action item 8: page or filter ClearIssues and measure the product's issue count on a long-running instance
+
+### DW-107: No cube sync for issues: AD-1 (a) lists SynchIssueCube and AD-5 step 4 asks reset to sync every cube the board reads, but no OcuRush class calls it
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: retro R10; nothing in Epic 2 reads an issue cube
+- 2026-12-05T08:47:01Z status=routed owner=3-4b-the-day-s-board-and-the-season-s-result by=retro note=retro action item 8
+
+### DW-108: The season score rule is recorded nowhere: which RushLedger accounts, which constants, how they combine
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Epic 3 readiness 2026-12-05: fixture-3day rules hold only maxScenesPerDay
+- 2026-12-05T08:47:01Z status=routed owner=3-4b-the-day-s-board-and-the-season-s-result by=readiness note=decide in 3.4b's plan within AD-6/AD-16; public text is a veto item
+
+### DW-109: How an effect verb schedules a later-day consequence is recorded nowhere: where it is stored, its AD-6 vocabulary term, and the reset registry covering it
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Epic 3 readiness 2026-12-05
+- 2026-12-05T08:47:01Z status=routed owner=3-4-choices-come-back-on-later-days by=readiness note=decide in 3.4's plan; stored-data format is a veto item

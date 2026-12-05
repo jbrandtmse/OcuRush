@@ -638,11 +638,60 @@ So that a content change that has never been played cannot be saved.
 
 Late suppliers, expiring stock and humidity each raise their scenes on their contest task, consequences land on later days, and the season ends with a score. Governing decisions: AD-2, AD-4, AD-8, AD-14, AD-16. Milestone: the engine is complete by Sunday, December 13.
 
-### Story 3.1: Late suppliers and the on-time KPI (task 1)
+### Story 3.0: Epic 2 Deferred Cleanup
+
+[ADDED 2026-12-05, Epic 3 start (Story X.0): the engine log the owner moved here (U-37), the boundary-scan gap, the owner's security conditions from the Epic 2 merge-gate review, and the platform-facts reconciliation. Split from the retro's Story 3.0 scope into 3.0, 3.0b and 3.0c (unattended ruling, retro action item 10)]
+
+As the engine's maintainer,
+I want every refusal and unexpected error written to one engine log, and the security conditions the owner set pinned by tests,
+So that a failure can be diagnosed after the fact and the privilege rules cannot regress.
+
+**Acceptance Criteria:**
+
+- DW-68: `OcuRush.Engine.Log` exists and every AD-5 refusal (scene process, `Choice.Apply`, `OcuRush Choice`, the confirmation, `World.Apply`) and any unexpected route error is logged there (ledger; decision sheet 2026-12-05, owner ruling U-37)
+- DW-96: `Test.Boundary` also flags SQL on `Ens`/`SC` tables passed as a string to a test helper (ledger; Epic 2 burn-down overflow 2026-12-05)
+- A test shows the service password appears in no file, log, trace, global or REST reply, that the elevated access is gone after the one credential read, and that a player request without the privileged routine cannot read the credential (owner conditions U-8, U-9; existing tests count where they already show it)
+- Every player route has a real-HTTP test as the unprivileged web user, a request outside the allowlist is refused with no write, and a test shows the role is dropped after the call (owner condition U-22; existing tests count where they already show it)
+- A check shows `ci/content-gate.sh`'s capture prints no secret and refuses any stack that is not throwaway or CI (owner condition U-36)
+- `docs/handoff/platform-facts.md` carries the measured product facts of Stories 2.6 to 2.7 that today live only in the spine's "Product defects" row (Epic 2 retro action item 6; the lead trims the spine row after)
+
+### Story 3.0b: Every scene reaches a final state
+
+[ADDED 2026-12-05, Epic 3 start: Epic 2 retro findings R1 and R3 (action item 2), split from Story 3.0]
+
+As a player,
+I want a day to move on even when the product never raises a scene's issue or a choice cannot be carried out,
+So that one broken scene never stops the game.
+
+**Acceptance Criteria:**
+
+- A `raising` scene for which the product holds no issue after the scene time is marked `failed` instead of the advance throwing, and the day can advance (retro R1; Story 2.4c's "does not block the day")
+- A `ready` scene whose issue has left the product's list, or whose `Apply` errors on every attempt, is marked `failed`, and the day can advance (retro R3; AD-16)
+
+### Story 3.0c: Stale completions and the repair, hardened and pinned
+
+[ADDED 2026-12-05, Epic 3 start: Epic 2 retro findings R2, R6, R7, R11, R12, R14, R15, R16 (action item 3), split from Story 3.0]
+
+As the engine's maintainer,
+I want late or repeated product work refused and the repair bounded,
+So that a slow product never applies a stale choice or blocks every advance.
+
+**Acceptance Criteria:**
+
+- `ChoiceRequest` carries the decision's `ChosenAt`, a stale request is refused before `CompleteWorkflow`, and a letter mismatch in `Choice.Seen` is a refusal (retro R2)
+- `Repair` reads the issue before it reports and caps its attempts (retro R6)
+- `SceneProcess` skips a settled (`applied` or `failed`) scene and a request whose issue is not the scene's (retro R7)
+- A retried advance on a day with no scenes does not play a second day (retro R11, low)
+- `Store.Game.Current` fails closed on an SQL error (retro R12, low)
+- Tests pin `Choice.Record`'s rollback and lock release, reset's cubes-before-issues order, and the content gate's time limit (retro R14, R15, R16)
+
+### Story 3.1: The supplier on-time KPI (task 1)
+
+[Split 2026-12-05 at Epic 3 sprint planning (unattended ruling, retro action item 10) into 3.1, 3.1b, 3.1c; every AC kept]
 
 As a seasonal hire,
-I want late-truck scenes that show the supplier's real on-time record,
-So that I learn which suppliers to trust.
+I want the warehouse to know each supplier's real on-time record,
+So that late-truck scenes can quote it.
 
 **Acceptance Criteria:**
 
@@ -652,18 +701,47 @@ So that I learn which suppliers to trust.
 
 **Given** a game day with in-transit shipments
 **When** the day step runs
-**Then** shipments from suppliers whose on-time share is under the season's threshold slip by the season's rule, the supplier detector proposes the late-truck event with the most at stake, and the supplier scene quotes the KPI's figures through slots
-**And** at least three supplier effect verbs exist (for example wait, reorder elsewhere, expedite), each writing ledger rows and changing product rows declared in the registry
-**And** the KPI's value moves as trucks land across the fixture's days (test)
+**Then** the KPI's value moves as trucks land across the fixture's days (test)
 
-- DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
 - DW-2: at day 0 each supplier's on-time share read from the KPI equals the reference computed independently from the kit's files (moved from 2.2; unattended ruling U-17)
 - The reset fingerprint includes the task-1 KPI per supplier (DW-2; moved from 2.3; unattended ruling U-18)
-- DW-80: a test checks that every issue-raising KPI description in `OcuRush.Install.KpiDefinitions` is 128 characters or fewer (product tracker issue 15) (ledger; routed by lead 2026-12-04)
-- DW-68: `OcuRush.Engine.Log` exists and every AD-5 refusal (scene process, `Choice.Apply`, `OcuRush Choice`, the confirmation, `World.Apply`) and any unexpected route error is logged there (ledger; decision sheet 2026-12-05; moves to Story 3.0 when Epic 3 starts)
-- DW-96: `Test.Boundary` also flags SQL on `Ens`/`SC` tables passed as a string to a test helper (ledger; Epic 2 burn-down overflow 2026-12-05; moves to Story 3.0 when Epic 3 starts)
 
-### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
+### Story 3.1b: Trucks from late suppliers slip
+
+[ADDED 2026-12-05: split of Story 3.1]
+
+As a seasonal hire,
+I want trucks from unreliable suppliers to arrive late,
+So that a supplier's record matters on the dock.
+
+**Acceptance Criteria:**
+
+**Given** a game day with in-transit shipments
+**When** the day step runs
+**Then** shipments from suppliers whose on-time share is under the season's threshold slip by the season's rule
+
+- DW-8: one rule for late trucks: the season design's slips vs the KPI-threshold slips (ledger; routed by readiness 2026-12-03)
+
+### Story 3.1c: A late truck is a supplier scene
+
+[ADDED 2026-12-05: split of Story 3.1]
+
+As a seasonal hire,
+I want late-truck scenes that show the supplier's real on-time record,
+So that I learn which suppliers to trust.
+
+**Acceptance Criteria:**
+
+**Given** a game day with in-transit shipments
+**When** the day step runs
+**Then** the supplier detector proposes the late-truck event with the most at stake, and the supplier scene quotes the KPI's figures through slots
+**And** at least three supplier effect verbs exist (for example wait, reorder elsewhere, expedite), each writing ledger rows and changing product rows declared in the registry
+
+- DW-80: a test checks that every issue-raising KPI description in `OcuRush.Install.KpiDefinitions` is 128 characters or fewer (product tracker issue 15) (ledger; routed by lead 2026-12-04)
+
+### Story 3.2: The next-expiring-lot API (task 2)
+
+[Split 2026-12-05 at Epic 3 sprint planning into 3.2 and 3.2b; every AC kept]
 
 As a judge,
 I want to call an API that returns the lot of an item that expires next, skipping expired and short-dated lots,
@@ -676,16 +754,28 @@ So that I can check the rule the game packs by.
 **Then** it answers `200` with the in-stock lot expiring next that is neither expired nor expiring within `minDays` of `asOf`, or `404` with a plain message when none exists; `asOf` defaults to the current game date (day 0's date when no game runs)
 **And** at day 0 the answer equals the reference computed from the kit's files for every item (test)
 
+### Story 3.2b: The expiry scene names the next good lot
+
+[ADDED 2026-12-05: split of Story 3.2]
+
+As a seasonal hire,
+I want expiry scenes that pack by the same rule the API shows,
+So that what I learn on the dock matches what judges can check.
+
+**Acceptance Criteria:**
+
 **Given** packing and the expiry detector
 **When** a day is played
 **Then** both use the same engine function as the API; the expiry scene names the next good lot through slots
 **And** at least three expiry effect verbs exist (for example pack first, mark down, donate or write off), each writing ledger rows
 
-### Story 3.3: Humidity from a weather source (task 3)
+### Story 3.3: Humidity readings from the weather service (task 3)
+
+[Split 2026-12-05 at Epic 3 sprint planning into 3.3 and 3.3b; every AC kept]
 
 As Sam,
-I want to hear about damp weather before the candy canes get sticky,
-So that I can protect the soft goods in time.
+I want the warehouse to know the day's real humidity,
+So that damp weather can be caught before the candy canes get sticky.
 
 **Acceptance Criteria:**
 
@@ -694,20 +784,32 @@ So that I can protect the soft goods in time.
 **Then** in live mode it fetches the National Weather Service hourly forecast with Embedded Python (generic application `User-Agent`, coordinates rounded to 4 places) and writes that day's `HumidityReading` rows with run uids, the game date, the real fetch time and the source; on any error or after 3 s it falls back to the day's recorded sample and the scene says so
 **And** in recorded mode it uses the sample; gating tests use recorded mode
 
-**Given** readings whose peak reaches the season's threshold
-**When** phase 2 runs
-**Then** the humidity KPI raises the issue and the humidity scene shows the reading's real time, source and mode; below the threshold no issue is raised and the day says so plainly
-**And** at least two humidity effect verbs exist, each writing ledger rows
-
 **And** the installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode
 **And** the committed recorded samples (at least one wet and one dry) are National Weather Service forecasts for the warehouse, each listed in `ASSETS.md` with its source, fetch time and US government public-domain status
 
 - DW-3: the weather call runs before phase 1, outside the advance lock, run-stamped; phase 1 detects humidity from readings already written (ledger; routed by readiness 2026-12-03)
 
-### Story 3.4: Consequences, the day's board and the season's result
+### Story 3.3b: Damp weather is a humidity scene
+
+[ADDED 2026-12-05: split of Story 3.3]
+
+As Sam,
+I want to hear about damp weather before the candy canes get sticky,
+So that I can protect the soft goods in time.
+
+**Acceptance Criteria:**
+
+**Given** readings whose peak reaches the season's threshold
+**When** phase 2 runs
+**Then** the humidity KPI raises the issue and the humidity scene shows the reading's real time, source and mode; below the threshold no issue is raised and the day says so plainly
+**And** at least two humidity effect verbs exist, each writing ledger rows
+
+### Story 3.4: Choices come back on later days
+
+[Split 2026-12-05 at Epic 3 sprint planning into 3.4 and 3.4b; every AC kept]
 
 As a player,
-I want my choices to come back on later days and the season to end with my result,
+I want my choices to come back on later days,
 So that I learn what each choice really cost.
 
 **Acceptance Criteria:**
@@ -715,12 +817,25 @@ So that I learn what each choice really cost.
 **Given** an effect verb that schedules a consequence for a later day
 **When** that day is advanced
 **Then** the consequence is applied in phase 1 and shown in the overnight summary, and it is ledgered with the decision that caused it
+- DW-109: where a scheduled consequence is stored, its AD-6 vocabulary term, and the reset registry covering it are decided and recorded (ledger; routed by Epic 3 readiness 2026-12-05)
+
+### Story 3.4b: The day's board and the season's result
+
+[ADDED 2026-12-05: split of Story 3.4]
+
+As a player,
+I want the day's board and the season to end with my result,
+So that I see how the week went.
+
+**Acceptance Criteria:**
 
 **Given** the ledger
 **When** `GET /ocurush/api/state` is read at the end of a day and at the season's end
 **Then** the `board` and `result` carry figures read through the gateway from KPIs over the `RushLedger` cube and the task-1 KPI, with the score from the season's rule constants, never computed by the page
 **And** the fixture's three days play to `seasonEnd` with a result (play-through)
 **And** the busiest fixture day answers every scene within 3 s and each decision is `applied` within 2 s of its click (timing test)
+- DW-108: the season's score rule (accounts, constants, how they combine) is decided and recorded in the season's rules (ledger; routed by Epic 3 readiness 2026-12-05)
+- DW-107: reset syncs the issue cube the board reads (AD-1 (a), AD-5 step 4) (ledger; Epic 2 retro R10)
 
 ## Epic 4: The game in a browser, with the holiday theme
 
@@ -768,6 +883,7 @@ So that I play my own game from a clean day 1.
 **Then** the world was reset first (test: a game with data-changing choices, then a handover, returns the starting fingerprint)
 **And** a local install's "New game" does the same reset
 **And** with 10 simulated visitors, license use stays at or below 4 units (test on a throwaway stack)
+- DW-105: the turn lock's wait covers a new game started during a choice's completion (5-10 s) and the repair's report, or the route answers busy plainly; a quiet-only reset timing is measured (ledger; Epic 2 retro R5)
 
 ### Story 4.3: The holiday frame: tokens, palette, snow and motion
 
@@ -840,6 +956,7 @@ So that I can try a change in seconds, without a reinstall.
 **When** the owner reads it
 **Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
 - DW-54: a season reload over a played game resets before taking the new snapshot, so Take and Reset do not refuse each other (ledger; routed by harvest 2026-12-04)
+- DW-104: the installer's NewGame and EnsureSnapshot reset under the turn lock (ledger; Epic 2 retro R4)
 
 ### Story 5.2: Full coverage and a hard gate
 
@@ -895,6 +1012,7 @@ So that my content sessions rewrite a working season instead of starting from no
 **Then** `content/rush-week/` holds scenes for days 1 to 3 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
 **And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
 - DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
+- The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 
@@ -909,6 +1027,7 @@ So that the entry is complete even if the content sessions run short.
 **Then** days 4 and 5 have scenes, the season ends with a result screen whose score rules come from the season's rules, and the whole season plays in about ten minutes by a person
 **And** the play-through passes with every scene and option covered and its report committed; the busiest day meets the AD-17 timing test
 **And** cutting days 4 and 5 is shown to be a content edit only (test: a copy of the season with three days loads and plays)
+- The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
 
 ## Epic 7: The dashboard and "What is real here"
 
@@ -982,6 +1101,7 @@ So that judges always find a working game.
 **And** the amd64 check is run at the first demo deployment, no later than December 15 (an action item for the planner if the deployment is theirs)
 - DW-46: leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile before iris session (ledger; routed by x0 2026-12-03)
 - DW-40: no image holding `ocurushsvc`'s password goes to a demo host or the InterSystems platform; the demo image gets the service password at container start (or otherwise never carries it), and `EnsureServiceUser` keeps the user and its credential from ending with different passwords (owner decision U-11, 2026-12-04; ledger)
+- DW-106: reset pages or filters the product's issue list, and the product's issue count on a long-running instance is measured (ledger; Epic 2 retro R9)
 
 ### Story 8.3: The README
 

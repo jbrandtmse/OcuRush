@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-05-2026 00:38
+last_updated: 12-05-2026 08:47
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -64,10 +64,18 @@ development_status:
   epic-2-retrospective: done
 
   epic-3: backlog
-  3-1-late-suppliers-and-the-on-time-kpi-task-1: backlog
-  3-2-expiring-stock-and-the-next-expiring-lot-api-task-2: backlog
-  3-3-humidity-from-a-weather-source-task-3: backlog
-  3-4-consequences-the-day-s-board-and-the-season-s-result: backlog
+  3-0-epic-2-deferred-cleanup: backlog
+  3-0b-every-scene-reaches-a-final-state: backlog
+  3-0c-stale-completions-and-the-repair-hardened-and-pinned: backlog
+  3-1-the-supplier-on-time-kpi-task-1: backlog
+  3-1b-trucks-from-late-suppliers-slip: backlog
+  3-1c-a-late-truck-is-a-supplier-scene: backlog
+  3-2-the-next-expiring-lot-api-task-2: backlog
+  3-2b-the-expiry-scene-names-the-next-good-lot: backlog
+  3-3-humidity-readings-from-the-weather-service-task-3: backlog
+  3-3b-damp-weather-is-a-humidity-scene: backlog
+  3-4-choices-come-back-on-later-days: backlog
+  3-4b-the-day-s-board-and-the-season-s-result: backlog
   epic-3-retrospective: optional
 
   epic-4: backlog
