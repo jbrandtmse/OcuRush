@@ -90,7 +90,8 @@ ClassMethod ContextOf(pRequest As OcuRush.Production.ChoiceRequest) As %DynamicO
 /// round stops with OK, writing nothing, when <method>Refuses</method> refuses the run or the decision is no longer <b>pending</b> with
 /// <var>chosenAt</var> (<method>OcuRush.Store.Decision.StatusOf</method>), and otherwise runs the product's status stamp
 /// (<method>OcuRush.Product.Analysis.StampAnalyses</method>) and reads the issue (<method>ReadIssue</method>). At <b>workflow</b> it
-/// completes the workflow again and returns that status. When the time is up it returns an error that names the issue.
+/// completes the workflow again and returns that status. When the time is up it returns an error that names the issue. The new analysis runs
+/// <b>OcuRush Scene</b> again, which composes the scene again from the product's data as it then stands and keeps that view in the store.
 Method Reanalyze(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %String) As %Status [ Private ]
 {
     Set tSC = $$$OK

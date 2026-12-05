@@ -3,7 +3,10 @@
 /// <b>ProductStatus</b> the product's (<b>awaiting</b>, then <b>confirmed</b>, or <b>actionError</b> and <b>repaired</b>): <b>awaiting</b> when the
 /// decision is recorded, then changed only by <b>OcuRush Choice</b> and the advance's repair, through <method>MarkProduct</method>. <b>Sent</b>
 /// is 0 until the polling job of <b>OcuRush Entry</b> (<class>OcuRush.Production.DecisionAdapter</class>) claims the row with
-/// <method>Claim</method> to send it to <b>OcuRush Choice</b>. There is one decision per scene. A reset clears the table.
+/// <method>Claim</method> to send it to <b>OcuRush Choice</b>. There is one decision per scene: a new choice of a scene whose decision reads
+/// <b>failed</b> replaces that row in place, with every value recorded anew (<b>awaiting</b>, <b>Sent</b> 0 and a new <b>ChosenAt</b> among
+/// them), and <b>ChosenAt</b> tells <b>OcuRush Choice</b> which decision a request works for (<method>ChosenAtOf</method>,
+/// <method>StatusOf</method>). A reset clears the table.
 Class OcuRush.Store.Decision Extends %Persistent
 {
 
@@ -29,7 +32,7 @@ Property IssueId As %String(MAXLEN = 64);
 /// completion that reaches a decision still <b>pending</b> 15 seconds or more after it was recorded.
 Property Status As %String(MAXLEN = 16);
 
-/// <b>awaiting</b>, <b>confirmed</b>, <b>actionError</b> or <b>repaired</b>; <b>awaiting</b> when the decision is recorded, then changed only by
+/// <b>awaiting</b>, <b>confirmed</b>, <b>actionError</b> or <b>repaired</b>; <b>awaiting</b> when the decision is recorded or replaced, then changed only by
 /// <b>OcuRush Choice</b> and the advance's repair (<method>MarkProduct</method>).
 Property ProductStatus As %String(MAXLEN = 16);
 

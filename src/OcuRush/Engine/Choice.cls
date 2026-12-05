@@ -1,5 +1,6 @@
 /// A player's choice of an option of a scene (AD-3), in two parts. <method>Accept</method> runs under the turn that
-/// <class>OcuRush.Engine.Turn</class> holds: it checks the choice, reads the scene's issue once and records the decision, and sends nothing.
+/// <class>OcuRush.Engine.Turn</class> holds: it checks the choice, reads the scene's issue once (not for a new choice of a scene whose decision
+/// reads <b>failed</b>) and records the decision, and sends nothing.
 /// The decision reaches the product through <b>OcuRush Entry</b>'s poll of <class>OcuRush.Store.Decision</class>
 /// (<class>OcuRush.Production.DecisionAdapter</class>), so the answer does not wait for the product. A decision still <b>pending</b>
 /// <parameter>EXPIRESECONDS</parameter> after it was recorded reads as <b>failed</b> (<method>DecisionStatus</method>): it stands for nothing,
@@ -393,7 +394,7 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
 
 /// The refusal of the work of run <var>run</var> on the scene <var>sceneId</var> of day <var>day</var>, read under the world lock: the first
 /// that holds of <b>resetting</b> (a reset or new game is under way), <b>stale-run</b> (the current run is not <var>run</var>),
-/// <b>no-decision</b> (the scene has no decision of that run that is still <b>pending</b>) and <b>not-ready</b> (the scene of that run is
+/// <b>no-decision</b> (the scene has no decision of that run that is still <b>pending</b>), <b>not-ready</b> (the scene of that run is
 /// not <b>ready</b>, or the game is not <b>open</b> at <var>day</var>) and <b>expired</b> (that pending decision reads as <b>failed</b>,
 /// <method>DecisionStatus</method>); "" when none holds. Reads by SQL and writes nothing.
 ClassMethod Refusal(sceneId As %String, run As %Integer, day As %Integer) As %String [ Private ]

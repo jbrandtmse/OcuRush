@@ -164,7 +164,7 @@ Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
 /// The same staging with the world lock held by another job while the test completes the task itself (it answers after about 5 seconds): the
 /// scene process's <b>Apply</b> waits for the lock. The test then reports the action status OK itself, which closes the issue, and lets go of the
 /// lock. <b>Apply</b> applies the choice, and the scene process's own report of the action status, now on a closed issue, is refused by the product after
-/// 25 seconds: <b>OnResponse</b> returns that error (the responses marked as an error go up by one), and the cache row is not noted closed, so
+/// 25 seconds: <b>OnResponse</b> returns that error (the responses marked as an error go up), and the cache row is not noted closed, so
 /// it still reads <b>workflow</b>. The product's list says the issue is <b>closed</b>.
 Method TestASceneProcessWhoseReportFailsReturnsTheError()
 {

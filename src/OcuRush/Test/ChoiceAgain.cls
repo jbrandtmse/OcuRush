@@ -4,7 +4,8 @@
 /// and <method>OcuRush.Production.ChoiceOperation.Confirm</method>), the scene process, the product's workflow and <class>OcuRush.Engine.State</class>.
 /// The tests show a choice that was not carried out read <b>failed</b> 15 seconds after the click and chosen again with another option, after which
 /// the product is asked to analyze the issue again because its task was completed; a claimed choice that was never sent, chosen again with the same
-/// option; and a late completion of an expired choice, which is not carried out, before the scene is chosen again. The tests read the product only through
+/// option; a late completion of an expired choice, which is not carried out, before the scene is chosen again; a choice still pending, which another option does not replace; and
+/// a new game while the product analyzes an issue again. The tests read the product only through
 /// <method>OcuRush.Product.Dataset.ListRecords</method> and the data API reads of <class>OcuRush.Test.ChoiceApplied</class>, and the store and the call log
 /// by SQL. A wait is a loop of <b>Hang</b>, so that "at 12 seconds" is a number of rounds, and no test reads the clock; the route's timings come from
 /// <method>OcuRush.Test.ApiCase.Send</method>. Each test that makes a real choice ends once its completions have answered, its scene process has ended and
@@ -54,11 +55,19 @@ ClassMethod Stored(sceneId As %String) As %String
     Return ##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status || '|' || ProductStatus || '|' || Letter FROM OcuRush_Store.Decision WHERE SceneId = ?", sceneId)
 }
 
+/// The number of reads of the issue <var>issue</var> through the list among the calls of the scene <var>sceneId</var> from the row number
+/// <var>skip</var> on (the <b>L</b> of <method>OcuRush.Test.ChoiceConfirmed.Sequence</method>).
+ClassMethod Reads(run As %Integer, sceneId As %String, issue As %String, skip As %Integer) As %Integer
+{
+    Return ##class(OcuRush.Test.ChoiceConfirmed).Letters(##class(OcuRush.Test.ChoiceConfirmed).Sequence(run, sceneId, issue, skip), "L")
+}
+
 /// A scene whose choice cannot be carried out (a ledger line stands where its second line goes) and whose markdown is chosen through the route. Twelve
 /// seconds after the click the state shows the decision <b>pending</b>; by 18 seconds it reads <b>failed</b> and <b>awaiting</b>, the scene is still
 /// <b>ready</b> in the phase <b>scenes</b>, each read fits the shape file, <b>POST /day/advance</b> is answered 409 <b>day-in-play</b> and the store still says
 /// <b>pending</b>. At about 22 seconds, while the first choice's confirmation still runs, the keep option is chosen through the route: 202 with a new
-/// <b>pending</b> and <b>awaiting</b> decision that replaces the failed one (the same row), applied within 2 seconds, with the lot at 1,804 units. The
+/// <b>pending</b> and <b>awaiting</b> decision that replaces the failed one (the same row), applied within 2 seconds, with the keep option's outcome and
+/// the lot at 1,804 units. The
 /// scene's calls since the new choice are, in order, a completion answered 400, the start of the issue's analysis answered 201, the four reads of the
 /// scene process that composes the scene again (the event, the part, the lot and the part's purchase order lines) and a completion answered 200, with
 /// nothing but reads of the issue through the list besides them and no read of the issue itself. The decision ends <b>applied</b> and
@@ -95,6 +104,7 @@ Method TestAChoiceNotCarriedOutReadsFailedAndAnotherOptionIsThenCarriedOutAndCon
     If '$IsObject(tApplied) Return
     Set tScene = tApplied.scenes.%Get(0)
     Do $$$AssertEquals(tScene.decision.option.id _ "|" _ tScene.decision.option.letter, ..#KEEP _ "|C", "the decision is the keep option's")
+    Do $$$AssertEquals(tScene.decision.outcome, "The lot stays in stock.", "with the keep option's outcome")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), 1804, "the lot holds 1,804 units")
     Do $$$AssertEquals(..IdOf(tUid), tId, "the new decision replaced the failed one in the same row")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 1, "and the store holds one decision")
@@ -144,8 +154,10 @@ Method TestAClaimedChoiceThatWasNeverSentIsChosenAgainWithTheSameOption()
 /// A decision of the first option aged 15 seconds and then sent, as a decision whose send came late: the product's completion reaches the scene
 /// process, whose <b>Apply</b> is refused <b>expired</b> and stores the decision <b>failed</b>. The lot stays at 1,804 units, no ledger line is written,
 /// nothing is reported (the issue stays at <b>workflow action triggered</b>) and the response to the scene process is not marked an error. The state
-/// shows the decision <b>failed</b>, and the donate option is accepted: it goes through the new analysis of the issue, so that the lot goes to 902
-/// units, and the decision is <b>applied</b> and then <b>confirmed</b> with the letter <b>B</b>.
+/// shows the decision <b>failed</b>. Sent once more (the row marked unsent again), the failed decision's completion is answered 400, and
+/// <b>OcuRush Choice</b> starts no new analysis, since the decision is no longer <b>pending</b>. The donate option is then accepted: it goes through
+/// the new analysis of the issue (a completion answered 400, then the start of the analysis, and no read of the issue itself among the scene's calls),
+/// so that the lot goes to 902 units, and the decision is <b>applied</b> and then <b>confirmed</b> with the letter <b>B</b>.
 Method TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAgain()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -163,6 +175,18 @@ Method TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAga
     Do ..Read(.tFailed)
     If '$IsObject(tFailed) Return
     Do $$$AssertEquals(tFailed.scenes.%Get(0).status _ "|" _ tFailed.scenes.%Get(0).decision.status, "ready|failed", "the state shows the scene ready and the decision failed")
+    Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Sent = 0 WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the failed decision is unsent again, so the poll sends it a second time")
+    For i = 1:1:50 {
+        If ##class(OcuRush.Test.Choice).Completions(tUid, 400) Quit
+        Hang 0.1
+    }
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid, 400), 1, "the product answers that completion 400: its task was completed")
+    Hang 0.5
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceConfirmed).Letters(##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip), "R"), 0, "and OcuRush Choice starts no new analysis for a decision that is no longer pending")
+    Do $$$AssertEquals(..Stored(tUid), "failed|awaiting|A", "the decision is still stored failed")
+    Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#DONATE, .tChosen, .tMs), 202, "the donate option is accepted")
     Do $$$AssertEquals(tChosen.decision.%ToJSON(), ##class(OcuRush.Test.Choice).PendingDecision(##class(OcuRush.Test.ChoiceApplied).#DONATE, "B"), "with a new pending decision")
     Do $$$AssertEquals(..IdOf(tUid), tId, "which replaced the failed one in the same row")
@@ -171,9 +195,79 @@ Method TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAga
     Do $$$AssertTrue(tTotal < 2000, "within 2 seconds of the click: " _ tTotal _ " ms")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), 902, "the lot goes to 902 units")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid, 100, 2, 200), "both completions that were answered 200 are in the log and the scene process has ended")
-    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid, 400), 1, "and the product answered one completion 400")
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid, 400), 2, "and the product answered two completions 400")
+    Set tSequence = ##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip)
+    Do $$$AssertEquals($Extract($Translate(tSequence, "L"), 1, 2), "CR", "the scene's calls since the new choice start with a completion and the start of the analysis: " _ tSequence)
+    Set tOthers = ..Others(tRun, tUid, tIssue, tSkip)
+    Do $$$AssertTrue(tOthers '[ "/issues", "and none of them is a read of the issue itself:" _ tOthers)
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid, 100), "the confirmation has ended")
     Do $$$AssertEquals(..Stored(tUid), "applied|confirmed|B", "the decision ends applied and confirmed with the letter B")
+}
+
+/// A decision <b>pending</b> for less than 15 seconds (staged, marked sent, as fresh as its scene) is not replaced: another option answers 409
+/// <b>choice-made</b> with its words and the same option answers 202 with that decision, and neither changes the row (its id, its
+/// <b>ChosenAt</b> and its values), sends a request or changes what the state shows.
+Method TestAnotherOptionIsRefusedWhileTheChoiceIsStillPending()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
+    Set tChosenAt = ##class(OcuRush.Test.ChoiceApplied).Text("SELECT ChosenAt FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), tRequests = ##class(OcuRush.Test.Choice).Requests()
+    Do ..Read(.tBefore)
+    If '$IsObject(tBefore) Return
+    Do $$$AssertEquals(tBefore.scenes.%Get(0).status _ "|" _ tBefore.scenes.%Get(0).decision.status, "ready|pending", "the state shows the scene ready and the decision pending")
+    Do $$$AssertEquals(..Choose(tUid, ..#KEEP, .tRefused), 409, "another option is refused")
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Text(tRefused), "{""error"":{""code"":""choice-made"",""message"":""Another option was already chosen for this scene.""}}", "with choice-made and its words")
+    Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tSame), 202, "the same option is accepted")
+    Do $$$AssertEquals(tSame.decision.%ToJSON(), ##class(OcuRush.Test.Choice).PendingDecision(##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, "A"), "with the pending decision")
+    Do $$$AssertEquals(..IdOf(tUid) _ "|" _ ..Stored(tUid), tId _ "|pending|awaiting|A", "the row is the same, with its values")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT ChosenAt FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), tChosenAt, "and it was not chosen again")
+    Hang 0.4
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Requests(), tRequests, "no request was sent in the next 0.4 seconds")
+    Do ..Read(.tAfter)
+    If '$IsObject(tAfter) Return
+    Do $$$AssertEquals(tAfter.scenes.%Get(0).status _ "|" _ tAfter.scenes.%Get(0).decision.status _ "|" _ tAfter.scenes.%Get(0).decision.option.id, "ready|pending|" _ ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, "the state still shows the first option pending")
+}
+
+/// A choice of a scene whose workflow task was completed before starts a new analysis of the issue, which here cannot end (the scene item is
+/// disabled, so its request waits in the queue and the issue does not reach <b>workflow</b>): the completion is answered 400, the analysis is
+/// started and <b>OcuRush Choice</b> reads the issue through the list round after round. Once the game is marked <b>resetting</b>, the first step
+/// of a new game, those reads stop while the decision is still stored (AD-5). The new game is then answered 200, the call log holds no row of
+/// the old run 4 seconds later, and 10 seconds after that the start is clean: the starting fingerprint, with no issue, analysis, task or
+/// waiting process, and no row in the store.
+Method TestANewGameWhileTheIssueIsAnalyzedAgainLeavesTheStartingFingerprint()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).CompleteWorkflow(tIssue, "A", {"run": (tRun), "day": 1, "eventUid": (tUid)}), "the test completes the issue's task, which answers after about 5 seconds")
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid, 70), "the scene process has ended")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem("", "", 0, 1), "the scene item is disabled in the running production")
+    Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, 0), 0, "a decision of the first option is stored, not sent")
+    Do $$$AssertEquals(..InsertCache(tIssue, tRun, "workflow"), 0, "a cache row of its issue at workflow is stored")
+    For i = 1:1:100 {
+        If ..Reads(tRun, tUid, tIssue, tSkip) >= 3 Quit
+        Hang 0.1
+    }
+    Set tSequence = ##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip)
+    Do $$$AssertEquals($Extract($Translate(tSequence, "L"), 1, 2), "CR", "the poll sent the choice, the product answered the completion and OcuRush Choice started the new analysis: " _ tSequence)
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid, 400), 1, "the completion was answered 400")
+    Do $$$AssertTrue(..Reads(tRun, tUid, tIssue, tSkip) >= 3, "and OcuRush Choice reads the issue through the list while it waits for workflow")
+    Do $$$AssertTrue(##class(OcuRush.Test.ChoiceHosts).PausePoll(), "the game is marked resetting, the first step of a new game")
+    Set tReads = ..Reads(tRun, tUid, tIssue, tSkip)
+    Hang 1
+    Do $$$AssertEquals(..Reads(tRun, tUid, tIssue, tSkip), tReads, "while the game is resetting OcuRush Choice reads the issue no more")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), 1, "though the decision is still stored")
+    Do $$$AssertEquals(..Post("/game", .tNew, .tMs), 200, "a new game is answered 200")
+    For i = 1:1:20 {
+        Hang 0.2
+    }
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ?", tRun), 0, "4 seconds after the new game the call log holds no row of the old run")
+    For i = 1:1:10 {
+        Hang 1
+    }
+    Set tUnclean = ..Unclean()
+    Do $$$AssertEquals(tUnclean, "", "10 seconds later the start is clean: " _ tUnclean _ " (decisions " _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision") _ ", waiting processes " _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ ", first task '" _ ##class(OcuRush.Test.Choice).FirstTask() _ "')")
 }
 
 }

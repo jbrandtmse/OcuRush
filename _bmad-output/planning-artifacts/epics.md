@@ -632,6 +632,7 @@ So that a content change that has never been played cannot be saved.
 - DW-53: measure a full play-through's row count per registry table and keep reset under ListRecords' 1000-row page (page through if needed) (ledger; routed by harvest 2026-12-04)
 - DW-85: with every scene of the busiest day chosen, an advance at once and every next scene chosen too, each decision still shows `applied` within the 0.5 s target, or the `OcuRush Scene` pool is sized so it does (ledger; routed by 2.6b review 2026-12-04)
 - DW-81: a reset stays clean when the product raises a stray issue during `POST /game` (an issue with an empty `impactedObjectId`, seen in 2.6c's plan; `Unclean()` failed until the product closed it a minute later) (ledger; reopened by 2.6c plan 2026-12-05)
+- DW-97: the play-through's first advance on each fresh stack answers 200; any 500 is captured with the server's error record and the production log and its cause is fixed (ledger; routed by the 2.6d smoke 2026-12-05)
 
 ## Epic 3: The three problems bite
 

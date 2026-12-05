@@ -64,6 +64,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T08:46:00Z status=routed owner=2-6-a-choice-is-carried-out-at-once-and-confirmed-behind-it by=readiness note=add to 2.6 ACs and state the re-choice semantics
 - 2026-12-04T18:50:17Z owner=2-6c-the-product-confirms-the-choice by=spec_gate note=Story_2.6_split_(decide)
 - 2026-12-05T00:46:08Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=lead note=split_U-32;semantics_drafted_in_spec-2-6c_Design_Notes
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=pinned_in_2.6d_tests
 
 ### DW-11: No story owns AD-15 step 2 enable IRIS BI for /csp/sc; 7.1 assumes it is done and Epic 1 claims FR23 prepared
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -422,6 +423,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T16:05:17Z occurrence=2-5-the-scene-appears by=cr note=SceneProcess.OnRequest ends a stale, gone or resetting request with a bare OK and no trace (AD-5 refused, logged)
 - 2026-12-04T22:32:57Z occurrence=2-6b-the-choice-is-carried-out note=Choice.Apply_refusals_are_silent_like_the_scene_process_and_OcuRush_Choice_exits
 - 2026-12-05T00:46:08Z occurrence=2-6c-the-product-confirms-the-choice note=OcuRush_Choice_confirmation_stops_silently_on_reset_or_other_run
+- 2026-12-05T05:14:17Z occurrence=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again note=an_intermittent_advance_500_(DW-97)_could_not_be_diagnosed_without_an_engine_log
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -530,6 +532,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: replacing the ReportAction assignment in OnResponse with a call that drops its status leaves every test green; failing WorkflowActionStatus needs an issue in workflow action error, a fixture 2.6c builds
 - 2026-12-05T00:09:36Z status=wontfix-accepted owner=2-6b-the-choice-is-carried-out by=cr note=reopen_if=2.6c stages an issue in workflow action error, or any code reads SceneRequestCount(8) after a failed report
 - 2026-12-05T02:05:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=lead note=reopen_if_met:2.6c_QA_stages_workflow_action_error(ChoiceConfirmed.StageActionError);2.6d_reworks_OnResponse
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=pinned_in_2.6d_tests
 
 ### DW-87: docs/api.md text beyond U-30's ruled wording: the not-ready row still says 'the scene is not ready' (an applied scene with a decision answers 202 same or 409 choice-made), and the implement review reworded two sentences (POST /game 'sometimes 10'; repeat choice 'as it then stands')
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: low | footprint: in-story
@@ -546,6 +549,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: removing the note leaves every test green (Confirm writes the same row); a report later than 20 s needs a held completion on a real instance
 - 2026-12-05T01:53:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=harvest note=2.6d builds the re-choice path through OcuRush Choice and the scene process again; pin the note there with a staged late report
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=pinned_in_2.6d_tests
 
 ### DW-90: docs/api.md said actionError follows only the 20 s wait; the confirmation also sets it at once on workflow action error
 - source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
@@ -572,3 +576,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: actionError comes 20 s after the completion returns. AC 2's 28 s and the 110-round wait assume the measured 5.0 s completion (13 of 13); docs/api.md says it sometimes takes 10 s.
 - 2026-12-05T02:42:26Z status=wontfix-accepted owner=2-6c-the-product-confirms-the-choice by=cr note=reopen_if=an actionError wait fails in ChoiceConfirmed or ChoiceRepaired with a completion of 8 s or more logged
+
+### DW-95: On a re-choice's new analysis the scene process lists the unconfirmed issue (its AD-2 lookup) while AD-3 says no other code reads that issue until productStatus is final
+- source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: SceneProcess.OnRequest lists the issue by uid (a day call: no eventUid) each time Reanalyze's runissueanalysis runs it, while the re-chosen decision is pending/awaiting. A list read never waits on the product (spine Product defects, 2.6); the spec's Design Notes plan the re-run (AD-2 line).
+- 2026-12-05T04:42:30Z status=decision-pending owner=burndown by=cr note=recommend by-design plus an AD-3 clause for the scene process's own list lookup on an analysis OcuRush Choice starts again
+- 2026-12-05T05:08:51Z status=resolved-by:2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=adjudication note=lead_ruled_by-design_U-35;AD-3_exception_clause_added
+
+### DW-96: Test.Boundary does not see SQL on Ens or SC tables passed as a string to a test helper (GameCase.Count, ChoiceApplied.Text), so a test can read them outside a lettered gateway method unseen
+- source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: QA's ChoiceAgain.ChoiceRequests read Ens.MessageHeader through GameCase.Count and Test.Boundary stayed green; Boundary scans only SQL written inside &sql(, %ExecDirect(, Prepare( and $SYSTEM.SQL.Execute( (its own fixture flags the same query written directly).
+- 2026-12-05T04:42:33Z status=routed owner=burndown by=cr note=the 2.6d instance was patched in review (the test now reads only the store); the scanner gap remains
+
+### DW-97: POST /day/advance answered 500 server-error once: the first advance after the first POST /game on a fresh dev stack (2.6d smoke); not reproduced in 4 more fresh stacks and 7 warm game+advance rounds
+- source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: lead smoke 2026-12-05 ~05:15Z on ocr-2-6d-smoke-dev: game 200, advance 500 server-error, stack removed before inspection; no engine log (DW-68) to name the cause; candidates (inference): the stray product issue of DW-81, or the production not yet fully started
+- 2026-12-05T05:14:17Z status=routed owner=2-7-the-play-through-and-the-content-gate by=lead note=2.7's play-through runs many fresh-stack advances: capture ^ERRORS and the production log on any 500
