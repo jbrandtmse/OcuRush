@@ -82,3 +82,5 @@
 2026-12-05T19:26:15Z	Story 3.0c	owner_decision	id=U-45 at=2026-12-05T15:41:58Z#140 by=Contest_Planner_relay answer=keep condition=docs_delay_wording:holds(no_delay_stated)
 2026-12-05T19:26:27Z	Story 3.0c	committed	sha=4b8306f submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/api.md:U-46,spine_AD-3:U-46,epics_8.2:U-46
 2026-12-05T19:26:27Z	Story 3.0c	story_cycle	plan_to_commit_min=223 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-05T19:29:56Z	Epic 3	epic_context_compiled	sha=0348e69 reason=planning_artifact_newer model=claude-opus-5-5 lines=143
+2026-12-05T19:30:07Z	Story 3.1	stage_spawned	stage=plan spawn_at=2026-12-05T19:30:07Z model=opus effort=high agent_name=3-1-the-supplier-on-time-kpi-plan-1 cycle_iteration=1
