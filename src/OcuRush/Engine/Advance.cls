@@ -198,7 +198,8 @@ ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refus
 /// A scene that phase 2 cannot get going stays <b>raising</b> with no issue and the game stays <b>raising</b>: the cube sync fails, the kind has no
 /// KPI definition, the KPI raise fails, the list of issues cannot be read or holds 0 issues or more than 1 for the scene, or the
 /// analysis read or start fails. Each such error is one <b>failure</b> row of <class>OcuRush.Engine.Log</class>, code <b>raise-error</b>, source
-/// <parameter>RAISESOURCE</parameter>, with the run, the day and the scene (the kind for an error of a kind), and is not returned; the next
+/// <parameter>RAISESOURCE</parameter>, with the run, the day and the scene (the kind for an error of a kind, no subject for the cube sync, which
+/// concerns the whole day), and is not returned; the next
 /// call runs the whole phase again, and <method>Settle</method> fails the scene once the scene time has passed. An error of the lock or the store
 /// is returned.
 ClassMethod Raise() As %Status
@@ -307,7 +308,8 @@ ClassMethod LogRaise(run As %Integer, day As %Integer, subject As %String, text 
 /// <ul>
 /// <li><b>raising</b>: marks <b>failed</b> each <b>raising</b> scene whose scene time has passed since phase 1 (<method>Overdue</method>) with the plain
 /// message <parameter>NOISSUETEXT</parameter> and the log code <b>scene-not-raised</b>, then opens the day when no scene is left <b>raising</b>
-/// (<method>MarkOpen</method>), and goes on as for an open day. It makes no product call.</li>
+/// (<method>MarkOpen</method>), and goes on as for an open day. While a scene is still within its scene time it changes nothing and takes no lock.
+/// It makes no product call.</li>
 /// <li><b>open</b>: settles each <b>raised</b> scene by what the product holds for its issue. First the product's status task runs once for the
 /// whole call (<method>OcuRush.Product.Analysis.StampAnalyses</method>): it moves an issue whose analysis waits on its workflow task, which the
 /// scene process sends, to <b>workflow</b>, which the product otherwise does once a minute. Then each scene's issue is read
@@ -316,8 +318,8 @@ ClassMethod LogRaise(run As %Integer, day As %Integer, subject As %String, text 
 /// the issue, a scene whose issue is gone or is at any other status is marked <b>failed</b> with the plain message
 /// <parameter>FAILEDTEXT</parameter> and the log code <b>scene-not-taken-up</b>. With <var>readyToo</var> 1 (the advance's call) it also reads the issue of each
 /// <b>ready</b> scene that has no choice in flight, and marks <b>failed</b> with <parameter>GONETEXT</parameter> and the code <b>scene-issue-gone</b>
-/// one whose issue the product no longer holds. A choice is in flight (AD-3) while its decision is <b>pending</b> and the product's confirmation
-/// is <b>awaiting</b>, and for no longer than <method>OcuRush.Engine.Choice.DecisionStatus</method> reads it as <b>pending</b>.</li></ul>
+/// one whose issue the product no longer holds. A choice is in flight (AD-3, <method>InFlight</method>) while the product's confirmation of its
+/// decision is <b>awaiting</b>, whatever the decision's own status.</li></ul>
 /// Each move to <b>failed</b> is one <b>failure</b> row of the engine log, source <parameter>SETTLESOURCE</parameter>. A failed scene does not block the day.
 ClassMethod Settle(readyToo As %Boolean = 0) As %Status
 {
@@ -326,13 +328,18 @@ ClassMethod Settle(readyToo As %Boolean = 0) As %Status
         If '$IsObject(tGame) Return $$$OK
         Set tRun = ##class(OcuRush.Engine.Reset).Run(), tDay = tGame.Day
         If tGame.Status = "raising" {
+            Set tLeft = 0
             Set tIds = ##class(OcuRush.Store.Scene).ForDay(tRun, tDay).%GetIterator()
             While tIds.%GetNext(, .tId) {
                 Set tScene = ##class(OcuRush.Store.Scene).%OpenId(tId)
-                If (tScene.Status = "raising") && ..Overdue(tScene.RaisedAt, ..Tick()) {
-                    $$$ThrowOnError(..MarkScene(tScene.SceneId, tRun, "failed", ..#NOISSUETEXT, "raising", "scene-not-raised"))
+                If tScene.Status '= "raising" Continue
+                If '..Overdue(tScene.RaisedAt, ..Tick()) {
+                    Set tLeft = tLeft + 1
+                    Continue
                 }
+                $$$ThrowOnError(..MarkScene(tScene.SceneId, tRun, "failed", ..#NOISSUETEXT, "raising", "scene-not-raised"))
             }
+            If tLeft Return $$$OK
             $$$ThrowOnError(..MarkOpen(tRun, tDay, {}))
             Set tGame = ##class(OcuRush.Store.Game).Current()
             If '$IsObject(tGame) Return $$$OK
@@ -385,15 +392,17 @@ ClassMethod Overdue(since As %Numeric, now As %Numeric) As %Boolean
     Return ((now - since >= ..#SCENESECONDS) || (now < since))
 }
 
-/// 1 when the scene <var>sceneId</var> of run <var>run</var> has a choice in flight (AD-3): its decision is <b>pending</b> with the product's
-/// confirmation <b>awaiting</b>, and has not aged into <b>failed</b> (<method>OcuRush.Engine.Choice.DecisionStatus</method>). Reads by SQL, with no lock;
+/// 1 when the scene <var>sceneId</var> of run <var>run</var> has a choice in flight (AD-3): the product's confirmation of its decision is still
+/// <b>awaiting</b>, whether the decision reads <b>pending</b> or <b>failed</b>, since the advance may not read the issue from the product until that
+/// status is final; <b>OcuRush Choice</b> records a final one within <parameter>OcuRush.Production.ChoiceOperation.CONFIRMSECONDS</parameter> of the
+/// completion's return. Reads by SQL, with no lock;
 /// throws a status when the statement fails.
 ClassMethod InFlight(sceneId As %String, run As %Integer) As %Boolean [ Private ]
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Status, ProductStatus, ChosenAt FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ?", sceneId, run)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND ProductStatus = 'awaiting'", sceneId, run)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the decision of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
-    If 'tRS.%Next() Return 0
-    Return (tRS.%GetData(2) = "awaiting") && (##class(OcuRush.Engine.Choice).DecisionStatus(tRS.%GetData(1), tRS.%GetData(3), ..Tick()) = "pending")
+    Do tRS.%Next()
+    Return (+tRS.%GetData(1) > 0)
 }
 
 /// The repair of the earlier choices whose product status is <b>actionError</b> (AD-3); does nothing while a reset is in progress or when

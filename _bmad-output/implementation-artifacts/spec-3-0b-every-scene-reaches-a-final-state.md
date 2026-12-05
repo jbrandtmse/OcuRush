@@ -112,6 +112,60 @@ deferred: []
 - AC 3 (R3, AD-3; real HTTP): Given a scene whose `Apply` errors on every attempt, when the player chooses and then chooses again after the first decision reads `failed`, then after the second error the scene and its decision are `failed` with the plain message and one `scene-not-carried-out` row, and the next advance answers `200` at day 2. A completion with another letter, of another run or during a reset is not counted. (`SceneFinal:TestASceneWhoseChoiceCannotBeCarriedOutTwiceGoesOn`; `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene`)
 - AC 4 (AD-1, AD-19, AD-7, AD-17): Given the story's tree on fresh `ocr-3-0b-*` stacks, when the unit gate, `Test.Boundary`, `Test.Clock` and `bash ci/content-gate.sh <stack> fixture-3day` run, then all pass and the fixture still plays inside its timing limits.
 
+### Review Findings
+
+Code review 2026-12-05 (follow-up review of the implement and QA passes; Tier 1, full mode, baseline `a72a730`, the diff including QA's uncommitted tests). Four layers, each a subagent: Blind Hunter (BH), Edge Case Hunter (EC), Verification Gap (VG), Acceptance Auditor (AA). 37 raw findings became 29 entries: 1 high, 6 medium and 11 low patched in this pass; 9 low and 2 false rejected. Fields: severity | fix-risk | footprint | spec-status.
+
+- [x] [Review][Patch] The advance read the product's issue list while the decision's `productStatus` was still `awaiting`, once the decision had aged or was stored `failed` [src/OcuRush/Engine/Advance.cls:InFlight]. high | low | in-story | clear. (AA, EC)
+  - It breached AD-3 as written: "No other code reads that issue from the product until `productStatus` is final". AD-3's one exception is the scene process's list lookup on a re-choice. It also broke this spec's Always rule ("whose decision's `ProductStatus` is not `awaiting`") and AC 2.
+  - The fix complies: a choice is in flight while its decision's `ProductStatus` is `awaiting`, whatever its own status.
+  - No scene is left stuck. `OcuRush Choice` records a final product status within `CONFIRMSECONDS` (20 s) of the completion's return; a gone issue ends in `actionError`. `Accept` already reads no issue for a re-choice.
+  - `TestAnAdvanceFailsAReadySceneWhoseChoiceHasExpiredAndWhoseIssueIsGone` is replaced by `TestAnAdvanceReadsNoIssueOfAnExpiredChoiceUntilTheProductHasAnswered`. Both in-flight tests share `AssertInFlight`. Design Notes 11 is corrected.
+- [x] [Review][Patch] The decision paragraph of `docs/api.md` still said that the day cannot advance until a new choice is `applied`, which the gone-issue path contradicts [docs/api.md:82]. medium | low | in-story | clear. (BH, AA)
+  - It now ends "unless the product no longer holds the scene's issue (see `POST /day/advance`)".
+  - This completes U-44's line-82 correction. The new public words are reported to the lead for veto.
+- [x] [Review][Patch] `SceneFinal:TestANewGameWhileASceneIsRaising…` asserted "the old scene did not fail after the new game", which could not fail [src/OcuRush/Test/SceneFinal.cls]. medium | low | in-story | clear. (BH, VG)
+  - The check ran 3–6 s after phase 1, and a new run scopes every settle, so no single mutation could make it red.
+  - It is removed, with its doc claim.
+- [x] [Review][Patch] Near-copies of sibling helpers (Rule 2) [src/OcuRush/Test/SceneFinal.cls, ChoiceApplied.cls, Advance.cls]. medium | low | in-story (`GameCase.cls` extended) | clear. (BH)
+  - `MatchNoEvent`'s body was copied inline, and two poll loops copied `WaitForStatus`.
+  - `SceneFinal.RowsOf` and `ChoiceApplied.CodeCount` each re-filtered `GameCase.LogRows` by code.
+  - `Test.Advance.CallsFor` copied `CallsTo`.
+  - The copies now call `MatchNoEvent`, `WaitForStatus`, `LogRows(source, code)` and `CallsTo(prefix, uid)`.
+- [x] [Review][Patch] `MarkOpen`'s partial path, a day with one scene found and one not, had no test [src/OcuRush/Test/Advance.cls]. medium | low | in-story | clear. (BH)
+  - With the mutation "all or nothing", every existing test stayed green; on a day of several scenes, a found scene would have failed as `scene-not-raised`.
+  - New test: `TestPhaseTwoGivesTheScenesItFoundTheirIssueAndOpensTheDayOnlyWhenNoneIsLeftRaising`.
+- [x] [Review][Patch] `SceneFinal` assumed that the product's expiry KPI was at its default [src/OcuRush/Test/SceneFinal.cls]. medium | low | in-story | clear. (VG)
+  - A run stopped before `OnAfterOneTest` left the KPI matching no event for every later test (Rule 19, hermeticity).
+  - `OnBeforeOneTest` now puts the definitions back too.
+- [x] [Review][Patch] The advance's own settle of an overdue `raising` scene, with nothing settled before it, had no test [src/OcuRush/Test/Advance.cls:AssertFailsAfterTheSceneTime]. medium | low | in-story | clear. (VG)
+  - With the mutation "`raising` branch only when `readyToo` is 0", every existing test stayed green.
+  - `AssertFailsAfterTheSceneTime` gains `byAdvance`, which the two-issue test uses.
+- [x] [Review][Patch] `docs/api.md` used "in flight" without defining it [docs/api.md:12]. Added: "that is, its `productStatus` is still `awaiting`" (reported for veto with the row above). low | low | in-story | clear. (AA, BH)
+- [x] [Review][Patch] `Settle` took the world lock and a transaction (`MarkOpen`) on every state read while a scene was still within its scene time [src/OcuRush/Engine/Advance.cls:Settle]. It now calls `MarkOpen` only once no scene is left `raising`. low | low | in-story | clear. (BH, EC)
+- [x] [Review][Patch] The `Store/Scene.cls` doc named the count `ApplyErrors` as the limit; it now names `APPLYATTEMPTS` [src/OcuRush/Store/Scene.cls:6]. low | low | in-story | clear. (BH, AA)
+- [x] [Review][Patch] The `Engine/Log.cls` doc was only half updated, and the empty subject of the cube-sync `raise-error` row was not written down [src/OcuRush/Engine/Log.cls:1-7, Advance.cls `Raise` doc]. low | low | in-story | clear. (BH, AA)
+- [x] [Review][Patch] The `Test/Advance.cls` doc claimed a log row for the gone, closed and restarted settles that no test checked. The three tests now call `AssertSettleRow`. low | low | in-story | clear. (BH)
+- [x] [Review][Patch] `MarkScene`'s rule "a row only when it changed the scene" had no test. An assertion is added to `TestASceneChangedAfterItWasReadIsNotMarkedFailed`. low | low | in-story | clear. (BH, VG)
+- [x] [Review][Patch] "No issue of the scene was read" had no positive control. `AssertGoneSceneFails` now asserts that the advance read the issue. low | low | in-story | clear. (BH)
+- [x] [Review][Patch] The `SceneFinal` class doc described three of its eight tests. low | low | in-story | clear. (BH)
+- [x] [Review][Patch] `GoneSceneWithDecision` asserted inside its poll loop, so its assertion count varied. low | low | in-story | clear. (BH)
+- [x] [Review][Patch] The assertions after refused `Apply` calls read as guards of `CountError` and are relabeled. low | low | in-story | clear. (VG)
+- [x] [Review][Patch] AC 4 had no `mutation:` line; it is recorded under Verification. low | low | in-story | clear. (VG)
+
+**Rejected** (verdict, then disposition):
+- low | `wontfix-theoretical`: an expired choice, or one whose completion never arrives, is not counted toward `APPLYATTEMPTS`, so the scene can be chosen again without end (BH, EC, AA). This would be real only if every completion of one scene arrived 15 s or more after its click while the production still completed other scenes. A stalled production fails every choice alike, and `POST /game` ends the day. Counting expirations would also change the ruled count (Decided in-stage 6, U-44).
+- low | `by-design`: `NOISSUETEXT` and `scene-not-raised` are used for every overdue `raising` scene, including two issues and an analysis that could not be started (BH, EC). Decided in-stage 2 and the ruled text (U-44); the `raise-error` row carries the cause.
+- low | `wontfix-accepted`, reopen_if a third test class calls a helper of `OcuRush.Test.ChoiceApplied`: `SceneFinal` uses `ChoiceApplied.Text` and `#MARKDOWN` (BH). This is reuse, not a copy, and no harm was named.
+- low | `by-design`: `CountError` takes the world lock in the scene process, while AD-2 says "never takes the engine lock except to apply effects" (AA). It is the failure outcome of the apply step, as the spec's Always rule "Apply on every attempt" places it. `Carry`'s `expired` branch already writes `failed` under the lock, and AD-3 makes the scene process the only writer of `failed`.
+- low | `by-design`: after a passing phase-2 error, a scene that only `GET /state` reads fails after 10 s (EC). This is Decided in-stage 3 (the state's settle makes no product call); the next advance reruns phase 2.
+- false: a `raising` scene with an empty `RaisedAt` fails at once (EC). `Commit` stamps every scene, reset clears the table, and the game starts clean for every player.
+- false: an issue with an empty uid would be taken (EC). The line is unchanged, moved from `Raise`, and the product gives every issue a uid.
+- low | `wontfix-theoretical`: `AssertFailsAfterTheSceneTime` would flake if phase 2 took 10 s (EC). Measured: `kpiissues` takes 7–187 ms.
+- low | `wontfix-theoretical`: `SceneFinal`'s 409 would flake if one state read and one POST took 10 s (EC).
+- low | `wontfix-accepted`, reopen_if a gate report shows `<INVALID OREF>` from `SceneFinal` in place of the failed assertion: a failed wait can raise `<INVALID OREF>` instead of an assertion (EC). The test is red either way. The two waits that read the scene now guard it.
+- low | `wontfix-accepted`, reopen_if `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` meets an `expired` refusal on a letter-A completion: the test's letter-A completions must come within 15 s of phase 2 (VG). Making the decision fresh would need a clock read, which `Test.Clock` (AD-19) forbids in tests. A slow stack fails red, never a false pass. The in-flight test no longer depends on age.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -195,7 +249,7 @@ No AC contradicts an AD. No NFR is unmeasurable (Rule 5).
 7. The decision is failed with the scene, by the scene process.
 8. No action status is reported for a failed scene.
 9. Every move to `failed`, including the existing 10 s rule, writes one `failure` row. The codes are `scene-not-raised`, `scene-not-taken-up`, `scene-issue-gone`, `scene-not-carried-out` and `raise-error`.
-11. A choice is in flight (AD-3) while its decision is `pending`, its `ProductStatus` is `awaiting` and `Choice.DecisionStatus` still reads it `pending`. A decision that has aged to `failed` is no choice in flight, so the advance reads the issue of its scene; otherwise a scene whose choice was never carried out and whose issue is gone would block the day for good (decided in the implement stage).
+11. A choice is in flight (AD-3) while its decision's `ProductStatus` is `awaiting`, whatever the decision's own status (the Always rule above). The implement stage had added an age clause, under which a decision aged to `failed` was no choice in flight. Code review found that this breached AD-3 (high) and removed it. No scene stays stuck: `OcuRush Choice` records a final product status within its `CONFIRMSECONDS` of the completion's return (a gone issue ends in `actionError`), and the advance then reads the issue.
 10. The tree held the lead's own uncommitted writes when planning began (`cycle-log-epic-3.md`, `deferred-work.md`, `epics.md`, made after this spawn); this stage left them untouched.
 
 **Integration (Rules 1-2):** no service or module is introduced. **Consumes:** `OcuRush.Engine.Log` (3.0: `Failure`, `Flush`, `GameCase.LogRows`), `Test.ApiCase`. **Consumed-by:**
@@ -245,15 +299,34 @@ Run these from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
 - mutation: `Settle`'s `raising` branch skipped (`If 0`) -> `SceneFinal:TestADayWhoseIssueTheProductNeverRaisesGoesOn` red
 - mutation: `MarkOpen` opens with a scene still `raising` -> `Advance:TestASceneWithNoIssue...`, `:TestTwoIssues...`, `:TestAProductErrorInPhaseTwo...` red
 - mutation: `Advance` calls `Settle()` without `readyToo` -> `SceneFinal:TestAnAdvanceFailsAReadySceneWhoseIssueIsGone` red
-- mutation: the in-flight skip removed -> `Advance:TestAnAdvanceReadsNoIssueOfAChoiceInFlight...` red
-- mutation: `InFlight` without its `awaiting` clause -> `Advance:TestAnAdvanceReadsNoIssueOfAChoiceInFlight...` red
-- mutation: `InFlight` without its age clause -> `Advance:TestAnAdvanceFailsAReadySceneWhoseChoiceHasExpired...` red
+- mutation (code review): the in-flight skip removed (`InFlight` returns 0) -> `Advance:TestAnAdvanceReadsNoIssueOfAChoiceInFlight...` and `Advance:TestAnAdvanceReadsNoIssueOfAnExpiredChoiceUntilTheProductHasAnswered` red
+- mutation (code review): `InFlight` with the implement stage's age clause back (an aged decision is no choice in flight) -> `Advance:TestAnAdvanceReadsNoIssueOfAnExpiredChoiceUntilTheProductHasAnswered` red
+- mutation (code review): `InFlight` counts only a `pending` decision (a stored `failed` one still `awaiting` is no choice in flight) -> `Advance:TestAnAdvanceReadsNoIssueOfAnExpiredChoiceUntilTheProductHasAnswered` red
 - mutation: `SCENESECONDS` 3 -> `Advance:TestTheSceneTimeIsOverAfterTenSecondsOrWhenTheCounterRestarted` red
 - mutation: `MarkScene` writes no row -> `Advance` (5 tests with `LogRows` assertions) red
 - mutation: the analysis-start error thrown in `Find` -> `Advance:TestAnAnalysisThatCannotBeStartedIsLoggedAndTheSceneStaysRaising` red
 - mutation: `APPLYATTEMPTS` 99 -> `SceneFinal:TestASceneWhoseChoiceCannotBeCarriedOutTwiceGoesOn` and `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
 - mutation: the decision's letter dropped from `CountError`'s query -> `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
 - mutation: `Stale` dropped from `CountError` -> `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
+- mutation (code review): `MarkOpen` marks no scene unless it found every one -> `Advance:TestPhaseTwoGivesTheScenesItFoundTheirIssueAndOpensTheDayOnlyWhenNoneIsLeftRaising` red (`Advance:TestASceneWithNoIssue...` stays green)
+- mutation (code review): `Settle`'s `raising` branch only when `readyToo` is 0 -> `Advance:TestTwoIssuesForOneSceneLeaveItRaisingUntilTheSceneTime` red (the advance alone settles; `Advance:TestASceneWithNoIssue...` stays green)
+- mutation (code review): `MarkScene` writes its row also when it changed nothing -> `Advance:TestASceneChangedAfterItWasReadIsNotMarkedFailed` red
+- mutation (code review, AC 4): a `$Horolog` read added to `Advance.Overdue` -> `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red (it names `OcuRush.Engine.Advance:Overdue` alone)
+- mutation (code review, re-run on the changed tests): `Settle`'s `raising` branch skipped -> `SceneFinal:TestADayWhoseIssueTheProductNeverRaisesGoesOn` red; `APPLYATTEMPTS` 99 -> `SceneFinal:TestASceneWhoseChoiceCannotBeCarriedOutTwiceGoesOn` and `ChoiceApplied:TestAnApplyThatErrorsOnEveryAttemptFailsTheScene` red
+- Code review's mutations were each loaded from a scratchpad copy on throwaway `ocr-3-0b-dev`; after each run the repo file was loaded again and found equal to the container's copy, and `git status --short` did not change.
+
+**Code review gate (2026-12-05, fresh stacks built from the final tree, then removed):**
+- Unit gate on `ocr-3-0b-f1`, one call per batch, in 16 batches: 2.7's B1–B12, with B3a split into `Generator Installer Issues Kit ProductMemberMap` and `Production Reset ResetRegistry SeasonActivation ServiceUser`; `EngineLog` in B5; `PlayThroughFault` with `PlayThrough`; `ChoiceConfirmed` and `ChoiceRepaired` each alone; `SceneFinal` alone. Result: 409 passed, 0 failed, 409 declared (402 + QA's 6 + review's 1). `Boundary` and `Clock` are in B1 and green.
+- Content gate on `ocr-3-0b-cg`: `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-0b-cg fixture-3day` exited 0 with no fault, and the report hash equals the host's. `playthrough.json` changed in 3 timing maxima only and was restored byte for byte (sha1 `1c4247266153b5d00f99577a95705ca7cb775cef`). `bash ci/gate.sh content` gave `PASS content`.
+- `bash tests/ci/repo.test.sh`: 46 passed. No `ocr-3-0b-*` container, volume, network or image remains.
+
+**QA stage (2026-12-05), throwaway `ocr-3-0b-qa`, removed; no new test file (the six tests are added to existing files, marked (QA)):**
+- (QA) `src/OcuRush/Test/SceneFinal.cls`: `TestANewGameWhileASceneIsRaisingLeavesTheStartingFingerprint`, `TestANewGameAfterASceneWasNotRaisedLeavesTheStartingFingerprint`, `TestANewGameAfterASceneIssueWasGoneLeavesTheStartingFingerprint`, `TestANewGameAfterAChoiceCouldNotBeCarriedOutTwiceLeavesTheStartingFingerprint`, `TestASceneWhoseIssueIsNotTakenUpGoesOn` (real HTTP; the helpers `MatchNoEvent`, `WaitForStatus`, `AssertNewGameIsClean`).
+- (QA) `src/OcuRush/Test/Advance.cls`: `TestAResetClearsTheApplyErrorsOfASceneIdThatComesAgain`.
+- mutation: `Reset.ClearStore` skips `OcuRush.Store.Scene` -> `Advance:TestAResetClearsTheApplyErrors...` and `SceneFinal:TestANewGameWhileASceneIsRaising...` red
+- mutation: `Reset.ClearStore` skips `OcuRush.Store.Decision` -> `SceneFinal:TestANewGameAfterAChoiceCouldNotBeCarriedOutTwice...` red
+- mutation: the `scene-not-taken-up` code of `Settle` renamed -> `SceneFinal:TestASceneWhoseIssueIsNotTakenUpGoesOn` red
+- Each mutation was loaded from a scratchpad copy, then the repo file loaded again (md5 equal to the repo file); `git status --short` showed only the two test files. `Advance` 32/32, `SceneFinal` 8/8, `Boundary` 15/15, `Clock` 3/3 green on the stack.
 
 **Manual checks:**
 - `docs/api.md` uses US spelling and claims only what the code does.

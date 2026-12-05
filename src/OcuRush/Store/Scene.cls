@@ -3,7 +3,8 @@
 /// that id). <class>OcuRush.Engine.Advance</class> writes it: <b>raising</b> from phase 1, <b>raised</b> with the product's
 /// issue once phase 2 found it, <b>ready</b> once the issue reached the workflow, and <b>failed</b> when the product did not raise the
 /// issue or did not take it into the workflow in time, or no longer holds it. <class>OcuRush.Engine.Choice</class> sets <b>applied</b>, once the
-/// choice made for the scene has been carried out, and <b>failed</b> when carrying it out has failed <b>ApplyErrors</b> times (the scene process
+/// choice made for the scene has been carried out, and <b>failed</b> once carrying it out has returned an error
+/// <parameter>OcuRush.Engine.Choice.APPLYATTEMPTS</parameter> times, as counted in <b>ApplyErrors</b> (the scene process
 /// calls it). The scene process (<class>OcuRush.Production.SceneProcess</class>) keeps the composed view in <b>View</b>.
 /// A reset clears the table.
 Class OcuRush.Store.Scene Extends %Persistent

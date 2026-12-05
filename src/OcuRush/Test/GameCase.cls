@@ -121,14 +121,15 @@ Method MarkEngineLog()
 }
 
 /// The engine log rows made after <method>MarkEngineLog</method>, in order, as a dynamic array of <b>{kind, code, source, run, day,
-/// subject, text}</b>; only those whose source is <var>source</var> when it is not "". Entries <class>OcuRush.Engine.Log</class> holds in
-/// this process are not rows yet.
-Method LogRows(source As %String = "") As %DynamicArray
+/// subject, text}</b>; only those whose source is <var>source</var> when it is not "", and whose code is <var>code</var> when it is not "".
+/// Entries <class>OcuRush.Engine.Log</class> holds in this process are not rows yet.
+Method LogRows(source As %String = "", code As %String = "") As %DynamicArray
 {
     Set tRows = []
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Code, Source, Run, Day, Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? ORDER BY ID", +..EngineLogMark)
     While tRS.%Next() {
         If (source '= "") && (tRS.%Get("Source") '= source) Continue
+        If (code '= "") && (tRS.%Get("Code") '= code) Continue
         Do tRows.%Push({"kind": (tRS.%Get("Kind")), "code": (tRS.%Get("Code")), "source": (tRS.%Get("Source")), "run": (tRS.%Get("Run")), "day": (tRS.%Get("Day")), "subject": (tRS.%Get("Subject")), "text": (tRS.%Get("Text"))})
     }
     Return tRows

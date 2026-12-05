@@ -262,13 +262,13 @@ Method TestAnApplyThatErrorsOnEveryAttemptFailsTheScene()
         Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "it counts nothing")
     }
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun - 1, "A", .tStale), "work of the run before is refused")
-    Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "it counts nothing")
+    Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "a refusal returns no error, so nothing is counted")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'resetting'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is marked resetting")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tResetting), "work during a reset is refused")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'open'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is open again")
-    Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "it counts nothing")
+    Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "a refusal returns no error, so nothing is counted")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
     Do $$$AssertStatusNotOK(##class(OcuRush.Test.ChoiceWorkDouble).Apply(tUid, tRun - 1, "A", .tOtherRun), "an error of the run before is returned")
     Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "it counts nothing")
@@ -282,27 +282,17 @@ Method TestAnApplyThatErrorsOnEveryAttemptFailsTheScene()
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tFirst), "the first completion with the letter A errors")
     Do $$$AssertEquals(+..Text(tErrors, tUid), 1, "it counts 1")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "the scene stays ready, the decision pending, the lot and the ledger as they were")
-    Do $$$AssertEquals(..CodeCount("scene-not-carried-out"), 0, "no row says the scene was not carried out")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Choice:Apply", "scene-not-carried-out").%Size(), 0, "no row says the scene was not carried out")
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tSecond), "the second completion with the letter A errors")
     Do $$$AssertEquals(+..Text(tErrors, tUid), 2, "it counts 2")
     Do $$$AssertEquals(..Frozen(tUid, tLot), "1804|1|failed|failed", "the scene and the decision are failed, the lot and the ledger as they were")
     Do $$$AssertEquals(..Text("SELECT Message FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), ##class(OcuRush.Engine.Choice).#NOTCARRIEDTEXT, "the scene says in plain words that its choice could not be carried out")
-    Do $$$AssertEquals(..CodeCount("scene-not-carried-out"), 1, "one row says the scene was not carried out")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Choice:Apply", "scene-not-carried-out").%Size(), 1, "one row says the scene was not carried out")
     Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
     Set tRow = tRows.%Get(tRows.%Size() - 1)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day _ "|" _ tRow.subject, "failure|scene-not-carried-out|" _ tRun _ "|1|" _ tUid, "it is the last row, a failure with the run, the day and the scene")
     Do ..AssertLogHoldsNoPassword()
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
-}
-
-/// The number of engine log rows of the test, made by <method>OcuRush.Engine.Choice.Apply</method>, with the code <var>code</var>.
-Method CodeCount(code As %String) As %Integer
-{
-    Set tN = 0, tIter = ..LogRows("OcuRush.Engine.Choice:Apply").%GetIterator()
-    While tIter.%GetNext(, .tRow) {
-        If tRow.code = code Set tN = tN + 1
-    }
-    Return tN
 }
 
 }
