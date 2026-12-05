@@ -7,7 +7,8 @@
 /// (<method>OcuRush.Product.Issues.CompleteWorkflow</method>, which answers after about 5 seconds). The positive control, a completion
 /// whose <b>Apply</b> applies and whose issue is then closed, is <class>OcuRush.Test.ChoiceApplied</class> (its first test). The last steps of
 /// <b>OnResponse</b> are pinned with the cache row of the issue (Story 2.6d, DW-89 and DW-86): after an <b>Apply</b> that applies, the process reports
-/// the action status and notes the issue <b>closed</b> (so that the advance only marks the decision), and when the product refuses the report it
+/// the action status and notes the issue <b>closed</b> (the advance's repair reads the issue from the product, finds it closed and only marks the
+/// decision), and when the product refuses the report it
 /// returns that error and notes nothing. The product is read
 /// through the data API, since a test may not use SQL on the product's tables. It resets and starts games, so it runs only on a
 /// throwaway stack.
@@ -97,7 +98,7 @@ Method TestARefusedApplyLeavesTheSceneReadyAndReportsNothing()
     Do $$$AssertEquals(..IssueStatus(tIssue), ..#TRIGGERED, "no action status was reported: the issue stays at the status the completion gave it")
     Do $$$AssertEquals(..Errors(), tErrors, "a refusal is no error: the response to the scene process is not marked an error")
     Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ ..RowCodes(tRows))
     Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run, "refusal|resetting|" _ tUid _ "|" _ tRun, "a refusal resetting that names the scene and the run")
     Do $$$AssertEquals(tRows.%Get(0).day, 1, "and the scene's day")
     Do ..AssertLogHoldsNoPassword()
@@ -122,7 +123,7 @@ Method TestACompletionWithAnotherLetterIsRefusedAndReportsNothing()
     Do $$$AssertEquals(..Errors(), tErrors, "a refusal is no error: the response to the scene process is not marked an error")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), 0, "nothing is counted for the scene")
     Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from Apply: " _ ..RowCodes(tRows))
     Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run, "refusal|stale-completion|" _ tUid _ "|" _ tRun, "a refusal stale-completion that names the scene and the run")
     Do ..AssertLogHoldsNoPassword()
 }

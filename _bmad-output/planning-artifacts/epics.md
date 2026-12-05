@@ -1106,6 +1106,8 @@ So that judges always find a working game.
 - DW-40: no image holding `ocurushsvc`'s password goes to a demo host or the InterSystems platform; the demo image gets the service password at container start (or otherwise never carries it), and `EnsureServiceUser` keeps the user and its credential from ending with different passwords (owner decision U-11, 2026-12-04; ledger)
 - DW-106: reset pages or filters the product's issue list, and the product's issue count on a long-running instance is measured (ledger; Epic 2 retro R9)
 - The engine log's kept-days purge is a release gate (owner condition U-41 (c)): it lands before the demo server's 24-hour unattended run
+- The engine log's cap is never silent (owner condition U-46 (1)): `GET /ocurush/api/health` and the demo's outside check report when the log is full (the `log-full` marker of Story 3.0c), so dropped entries never go unnoticed
+- The engine log's purge removes the oldest rows first and clears the `log-full` marker, with tests (owner condition U-46 (2)); Story 3.0c counts the cap by id span, so a purge from the middle would overstate the row count
 
 ### Story 8.3: The README
 

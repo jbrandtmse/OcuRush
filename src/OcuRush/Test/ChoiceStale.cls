@@ -39,9 +39,10 @@ ClassMethod DecisionChosenAt(sceneId As %String) As %String
 }
 
 /// A choice of the markdown while <b>OcuRush Choice</b> is disabled: its request waits in the item's queue and carries the decision's <b>ChosenAt</b>.
-/// Once the state reads the decision <b>failed</b> (15 seconds), the keep option is chosen, which replaces the decision, and its request waits too.
+/// Once the state reads the decision <b>failed</b> (15 seconds), it is marked completing by SQL, as though its completion had been under way, and the keep
+/// option is chosen, which replaces the decision with <b>Completing</b> 0 (<method>OcuRush.Engine.Choice.Record</method>), and its request waits too.
 /// With the item enabled again, the first request completes nothing: one <b>replaced</b> row from <b>Complete</b>, and the product holds one completion of the
-/// scene, answered 200, with the letter of the keep option. The scene and the decision end <b>applied</b>, the decision <b>confirmed</b> with the
+/// scene, answered 200. The scene and the decision end <b>applied</b>, the decision <b>confirmed</b> with the
 /// letter <b>C</b>, and the lot holds 1,804 units, as the keep option leaves it.
 Method TestARequestOfAReplacedChoiceCompletesNothing()
 {
@@ -59,19 +60,29 @@ Method TestARequestOfAReplacedChoiceCompletesNothing()
     }
     Do $$$AssertTrue(..ReadUntilApplied(.tFailed, , "failed", "awaiting", 24, 0.25), "the state shows the decision failed")
     Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid), 0, "the product holds no completion of the scene")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Completing = 1 WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the failed decision is marked completing, as though its completion had been under way")
     Do $$$AssertEquals(..Choose(tUid, ..#KEEP, .tSecond), 202, "the keep option is chosen, and replaces the decision")
     Do $$$AssertEquals(##class(OcuRush.Test.Choice).WaitRequests(tRequests + 2), tRequests + 2, "its request waits in the queue beside the first")
     Do $$$AssertTrue(+..DecisionChosenAt(tUid) > +tChosenAt, "the decision's ChosenAt is a later one")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Completing(tUid), 0, "and the decision that replaced it is not completing while its request waits")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem("", "", 1, 1, ..#CHOICEITEM), "OcuRush Choice is enabled again")
     Do $$$AssertTrue(..ReadUntilApplied(.tApplied, , "applied", "", 600, 0.05), "the state shows the keep option applied")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid, 100), "the product's completion has answered and the scene process has ended")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid, 130), "and the confirmation has ended")
     Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid) _ "|" _ ##class(OcuRush.Test.Choice).Completions(tUid, 200), "1|1", "the product holds one completion of the scene, answered 200")
     Set tRows = ..LogRows(##class(OcuRush.Production.ChoiceOperation).#COMPLETESOURCE, "replaced")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one replaced row from Complete: " _ tRows.%ToJSON())
-    If tRows.%Size() = 1 Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run, "refusal|" _ tUid _ "|" _ ##class(OcuRush.Engine.Reset).Run(), "it is a refusal that names the scene and the run")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one replaced row from Complete: " _ ..RowCodes(tRows))
+    If tRows.%Size() = 1 Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).subject _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day, "refusal|" _ tUid _ "|" _ ##class(OcuRush.Engine.Reset).Run() _ "|1", "it is a refusal that names the scene, the run and the day")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceAgain).Stored(tUid), "applied|confirmed|C", "the decision ends applied and confirmed with the letter C")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), 1804, "and the lot holds 1,804 units")
+    Do ..Read(.tAfter)
+    Do $$$AssertTrue($IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1), "the state holds the one scene")
+    If $IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1) {
+        Do $$$AssertEquals(tAfter.scenes.%Get(0).status _ "|" _ tAfter.scenes.%Get(0).decision.status _ "|" _ tAfter.scenes.%Get(0).decision.productStatus, "applied|applied|confirmed", "the state shows the scene applied and the decision applied and confirmed")
+    }
+    Do $$$AssertEquals(..AdvanceDay(.tAdvance, .tMs), 200, "the advance is answered 200")
+    Do $$$AssertEquals(tAdvance.game.day, 2, "for day 2")
     Do ..AssertLogHoldsNoPassword()
 }
 
@@ -88,6 +99,7 @@ Method TestALateCompletionWithTheSameLetterIsRefusedAndNotCounted()
     Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Do $$$AssertStatusOK(##class(OcuRush.Test.ChoiceConfirmed).StageApplyError(tUid, tState.game.date), "a ledger line under the uid of the choice's second line is written")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem("", "", 0, 1), "the scene item is disabled in the running production")
+    Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs("OcuRush Scene"), "", "the disabled scene item has no job")
     Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tFirst), 202, "the markdown is chosen")
     For i = 1:1:75 {
         If ##class(OcuRush.Test.Choice).Completions(tUid, 200) Quit
@@ -109,14 +121,21 @@ Method TestALateCompletionWithTheSameLetterIsRefusedAndNotCounted()
         Hang 0.2
     }
     Set tStale = ..LogRows(##class(OcuRush.Engine.Choice).#LOGSOURCE, "stale-completion")
-    Do $$$AssertEquals(tStale.%Size(), 1, "the engine log holds one stale-completion row from Apply: " _ tStale.%ToJSON())
-    If tStale.%Size() = 1 Do $$$AssertEquals(tStale.%Get(0).kind _ "|" _ tStale.%Get(0).subject _ "|" _ tStale.%Get(0).run, "refusal|" _ tUid _ "|" _ tRun, "it is a refusal that names the scene and the run")
+    Do $$$AssertEquals(tStale.%Size(), 1, "the engine log holds one stale-completion row from Apply: " _ ..RowCodes(tStale))
+    If tStale.%Size() = 1 Do $$$AssertEquals(tStale.%Get(0).kind _ "|" _ tStale.%Get(0).subject _ "|" _ tStale.%Get(0).run _ "|" _ tStale.%Get(0).day, "refusal|" _ tUid _ "|" _ tRun _ "|1", "it is a refusal that names the scene, the run and the day")
     Do $$$AssertEquals(+##class(OcuRush.Test.ChoiceApplied).Text("SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), 1, "the scene counts one error: the new decision's own completion")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid, 100, 3), "the product's completions have answered and the scene process has ended")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid, 130), "and the confirmation has ended")
     Do $$$AssertEquals(+##class(OcuRush.Test.ChoiceApplied).Text("SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), 1, "it still counts one")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), "ready", "the scene is ready, not failed")
     Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Choice).#LOGSOURCE, "stale-completion").%Size(), 1, "and one stale-completion row was written in all")
+    Do ..Read(.tAfter)
+    Do $$$AssertTrue($IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1), "the state holds the one scene")
+    If $IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1) {
+        Do $$$AssertEquals(tAfter.scenes.%Get(0).status _ "|" _ tAfter.scenes.%Get(0).decision.productStatus, "ready|actionError", "the state shows the scene still ready, and the decision's own completion an action error")
+    }
+    Do $$$AssertEquals(..Post("/day/advance", .tAdvance), 409, "the advance is refused 409: the scene is still live, so the player may choose again")
+    Do $$$AssertEquals($Select($IsObject(tAdvance) && $IsObject(tAdvance.%Get("error")): tAdvance.error.code, 1: ""), "day-in-play", "with the code day-in-play")
     Do ..AssertLogHoldsNoPassword()
 }
 

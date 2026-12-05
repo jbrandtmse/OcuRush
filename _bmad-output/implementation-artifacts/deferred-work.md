@@ -646,6 +646,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: retro R4: Engine/Turn.cls:72 is the only turn-lock taker; Install/Installer.cls:276,467
 - 2026-12-05T08:47:01Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=retro note=retro action item 8
+- 2026-12-05T18:42:08Z occurrence=3-0c-stale-completions-and-the-repair-hardened-and-pinned
 
 ### DW-105: The turn lock's 5 s wait is shorter than work done under it: a new game during a choice's completion waits 5-10 s, and Repair's report can block 25 s
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
@@ -709,13 +710,21 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: Planner check of 8d668fc 2026-12-05: Log.cls caps TEXTMAX 4000 and SUBJECTMAX 200 only; EngineLog.cls has no burst test
 - 2026-12-05T13:04:37Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=lead note=row cap or rate limit on the Turn.Failed write plus a burst test; lands no later than Story 8.2 and before the demo's 24-hour unattended run (release gate)
+- 2026-12-05T19:20:42Z status=resolved-by:3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=10000-row_cap_plus_one_log-full_marker_by_id_span;Routes:TestABurstOfFailingRequestsStopsAtTheLogsRowCap;U-41(b)_met;8.2_purge_oldest_first_and_clears_marker(U-46_c2)
 
 ### DW-117: A late completion with the same letter as the current decision counts as an Apply error against the new decision (ApplyErrors), so a stale completion can help fail a scene
 - source: spec-3-0b-every-scene-reaches-a-final-state.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: deferred by 3.0b implement; the stale-completion guard (ChosenAt on ChoiceRequest) is 3.0c's R2
 - 2026-12-05T14:34:10Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c's ChosenAt guard refuses the stale completion before Apply counts it; add the test
+- 2026-12-05T19:20:42Z status=resolved-by:3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=ChosenAt+Completing_ownership;ChoiceStale:TestALateCompletionWithTheSameLetterIsRefusedAndNotCounted;ChoiceApplied:TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts
 
 ### DW-118: RepairOne's branches that stage a failing report or leave a non-final product status have no test; a mutation marking repaired after a failed report passes every ChoiceRepaired test
 - source: spec-3-0c-stale-completions-and-the-repair-hardened-and-pinned.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.0c implement (src/OcuRush/Engine/Advance.cls RepairOne); needs a ReportAction double or an issue at workflow action error
 - 2026-12-05T17:53:58Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c QA adds the pinning test with a demonstrated mutation
+- 2026-12-05T19:20:42Z status=resolved-by:3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=AdvanceRepair(4_tests)+ChoiceRepaired:TestAnIssueInWorkflowActionErrorIsLeftAsItIsByTheAdvance;mutations_red
+
+### DW-119: Two intermittent first-run failures in the 3.0c review gate: Issues:TestAStrayIssueOfAGameKpiIsDeletedByTheReset (one assertion) and Scene:TestARequestForASettledSceneOrAnotherIssueWritesNothing (helper could not hold the product's analysis queue); both batches passed whole on rerun
+- source: spec-3-0c-stale-completions-and-the-repair-hardened-and-pinned.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: 3.0c code review unit gate, fresh stack; both green on rerun; not caused by 3.0c (inference)
+- 2026-12-05T19:20:42Z status=wontfix-accepted owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=reopen_if=either test fails again in any gate or the amd64 proof; then route to the epic-3 burn-down with a capture

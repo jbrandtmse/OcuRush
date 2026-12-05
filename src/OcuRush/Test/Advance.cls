@@ -563,10 +563,10 @@ Method TestPhaseOneRefusesAPlanOfAnotherRun()
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is still at day 0, ready")
     Set tLog = ..LogRows("OcuRush.Engine.Advance:Commit")
-    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from phase 1 once it has returned: " _ tLog.%ToJSON())
+    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from phase 1 once it has returned: " _ ..RowCodes(tLog))
     Set tRow = tLog.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|game-moved-on|" _ tPlan.run _ "|" _ tPlan.day, "it is the refusal game-moved-on, with the plan's run and day")
-    Do $$$AssertTrue(tRow.text [ "moved on", "with the refusal's words: " _ tRow.text)
+    Do $$$AssertTrue(tRow.text [ "moved on", "with the refusal's words")
     Do ..AssertLogHoldsNoPassword()
 }
 
@@ -681,9 +681,10 @@ Method AssertSettleRow(uid As %String, run As %Integer, code As %String)
 /// What follows a scene that phase 2 could not get going and that stayed <b>raising</b> with the game <b>raising</b>: settling at once changes
 /// nothing; with its time moved 11 seconds back, the scene is <b>failed</b> with <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter> and one
 /// <b>scene-not-raised</b> row names the run, day 1 and the scene, and <method>OcuRush.Engine.Advance.Advance</method> reaches day 2. With
-/// <var>byAdvance</var> 0 a call of <method>OcuRush.Engine.Advance.Settle</method> fails the scene and opens the game before the advance, which reaches day 2; with 1 the
-/// advance's own settle step does, with nothing settled before it, and, as it found the day <b>raising</b>, it stops at day 1 (answers it with no
-/// refusal and plans nothing), so a second advance reaches day 2.
+/// <var>byAdvance</var> 0 a call of <method>OcuRush.Engine.Advance.Settle</method> fails the scene and opens the game before the advance, which reaches day 2; with 1 an
+/// advance within the scene time, which finds the day <b>raising</b> with its scene still live, is refused <b>day-in-play</b> and answers no day, and after the
+/// scene time the advance's own settle step fails the scene, with nothing settled before it, and, as it found the day <b>raising</b>, it stops at day 1
+/// (answers it with no refusal and plans nothing), so a second advance reaches day 2.
 Method AssertFailsAfterTheSceneTime(uid As %String, byAdvance As %Boolean = 0)
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -691,6 +692,11 @@ Method AssertFailsAfterTheSceneTime(uid As %String, byAdvance As %Boolean = 0)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
     Do $$$AssertEquals(..State(), tState, "settling within the scene time changes nothing")
     Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE).%Size(), 0, "and writes no row")
+    If byAdvance {
+        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Advance).Advance(.tLive), "an advance while the day is raising and its scene is live is refused")
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        Do $$$AssertEquals(tLive.refusal _ "|" _ tLive.day _ "|" _ tGame.Day _ "|" _ tGame.Status, "day-in-play||1|raising", "day-in-play: no day is answered and the game stays on day 1, raising")
+    }
     Do ..ShiftRaisedAt(uid, -11)
     If 'byAdvance {
         Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling after the scene time succeeds")

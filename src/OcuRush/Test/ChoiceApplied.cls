@@ -8,7 +8,9 @@
 /// not use SQL on the product's tables. A wait is a loop of <b>Hang</b>, the route's timings come from
 /// <method>OcuRush.Test.ApiCase.Send</method>, and every test that makes a real choice ends only once its scene process has ended
 /// (<method>OcuRush.Test.Choice.WaitCompleted</method>). A completion that errors on the scene's own decision twice fails the scene and its decision; one
-/// with another letter, of another run or during a reset counts for nothing. It resets and starts games, so it runs only on a throwaway stack.
+/// with another letter, of another run or during a reset counts for nothing, and so does a late one with the decision's letter while the decision is
+/// not completing, refused before it reads anything from the product; an error after the decision was read is still counted. It resets and starts
+/// games, so it runs only on a throwaway stack.
 Class OcuRush.Test.ChoiceApplied Extends OcuRush.Test.ApiCase
 {
 
@@ -214,7 +216,7 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Do ..AssertLogHoldsNoPassword("every refusal and the failure: ")
     Do $$$AssertEquals(tRuns, (tRun - 1) _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun _ "," _ tRun, "and the run the work belonged to: the first call was of the run before")
     Do $$$AssertEquals(tCodes, "refusal:stale-run,refusal:resetting,refusal:stale-completion,refusal:not-ready,refusal:not-ready,refusal:no-decision", "the engine log holds one row for each call that was refused, in order")
-    Do $$$AssertTrue((tRows.%Get(2).text [ "not its decision's own") && ($Extract(tRows.%Get(2).text, 1, 7) '= "ERROR #"), "the stale completion's row says why, with no prefix: " _ tRows.%Get(2).text)
+    Do $$$AssertTrue((tRows.%Get(2).text [ "not its decision's own") && ($Extract(tRows.%Get(2).text, 1, 7) '= "ERROR #"), "the stale completion's row says why, with no prefix")
 }
 
 /// A pending decision of the first option that nothing completes, for the ready scene, applied through
@@ -297,7 +299,8 @@ Method TestAnApplyThatErrorsOnEveryAttemptFailsTheScene()
 /// of an expired decision of the same option, which the decision replaced), and a ledger line under the uid the first line of the choice takes, so
 /// that the decision's own completion errors. <method>OcuRush.Engine.Choice.Apply</method> with the letter <b>A</b> is returned OK as the refusal
 /// <b>stale-completion</b> before anything could error: <b>ApplyErrors</b> stays 0, the lot, the ledger, the decision and the scene are as they were and
-/// one refusal row is written. With <b>Completing</b> 1 again the same call errors and counts 1.
+/// one refusal row is written, and no fact of the choice is read from the product. With <b>Completing</b> 1 again the same call reads the facts, errors
+/// and counts 1.
 Method TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -308,16 +311,21 @@ Method TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts()
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the decision is not completing")
     Set tBefore = ..Frozen(tUid, tLot), tErrors = "SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?"
     Do $$$AssertEquals(tBefore, "1804|1|pending|ready", "the lot, the ledger (that line), the decision and the scene before")
+    Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tLate), "a completion with the decision's letter, while the decision is not completing, is returned OK")
     Do $$$AssertEquals(tLate.%ToJSON(), "{""applied"":0,""refusal"":""stale-completion""}", "it is refused stale-completion")
     Do $$$AssertEquals(+..Text(tErrors, tUid), 0, "nothing is counted")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing is written")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceConfirmed).Letters(##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip), "F"), 0, "it is refused before any fact of the choice is read from the product")
     Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
     Do $$$AssertEquals(tRows.%Size() _ "|" _ tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code, "1|refusal|stale-completion", "one refusal row is written")
+    Do $$$AssertEquals(tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(0).subject, tRun _ "|1|" _ tUid, "with the run, the scene's day and the scene")
+    Do ..AssertLogHoldsNoPassword()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Completing = 1 WHERE SceneId = ?", tUid)
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the decision is completing again")
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tOwn), "the decision's own completion errors")
     Do $$$AssertEquals(+..Text(tErrors, tUid), 1, "and counts 1")
+    Do $$$AssertTrue(##class(OcuRush.Test.ChoiceConfirmed).Letters(##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip), "F") > 0, "it read the facts of the choice from the product first, so the call log shows such reads")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "the scene stays ready and the decision pending")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
 }

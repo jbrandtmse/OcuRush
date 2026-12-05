@@ -7,8 +7,10 @@
 /// <b>failed</b> replaces that row in place, with every value recorded anew (<b>awaiting</b>, <b>Sent</b> 0, <b>Completing</b> 0 and a new
 /// <b>ChosenAt</b> among them). <b>ChosenAt</b> tells <b>OcuRush Choice</b> which decision a request works for: the request carries it
 /// (<method>Claim</method>), and <method>StatusOf</method> and <method>MarkCompleting</method> hold only for the decision of that
-/// <b>ChosenAt</b>. <b>Completing</b> is 1 from the moment <b>OcuRush Choice</b> is about to complete the workflow for the decision until the
-/// decision is replaced: only then is a completion of the decision's letter the decision's own (<class>OcuRush.Engine.Choice</class>).
+/// <b>ChosenAt</b>. <b>Completing</b> is 1 while <b>OcuRush Choice</b> completes the workflow for the decision: it is set just before the
+/// completion, set back to 0 when the product answers that the task was completed before and the issue is analyzed again, set again just before the
+/// completion that follows, and stays 1 until the decision is replaced. Only while it is 1 is a completion with the decision's letter, read against
+/// its <b>ChosenAt</b>, the decision's own (<class>OcuRush.Engine.Choice</class>).
 /// <b>Repairs</b> counts the advance's tries to repair the decision (<method>CountRepair</method>). A reset clears the table.
 Class OcuRush.Store.Decision Extends %Persistent
 {
@@ -46,7 +48,8 @@ Property ChosenAt As %Numeric(SCALE = 6);
 Property Sent As %Boolean [ InitialExpression = 0 ];
 
 /// 1 while the decision's own completion may be under way: set by <b>OcuRush Choice</b> (<method>MarkCompleting</method>) before it completes
-/// the workflow, 0 when the decision is recorded or replaced. A completion that arrives while it is 0 is not the decision's own.
+/// the workflow, and 0 when the decision is recorded or replaced and while the issue is analyzed again before a second completion. A completion that
+/// arrives while it is 0 is not the decision's own.
 Property Completing As %Boolean [ InitialExpression = 0 ];
 
 /// The number of the advance's tries to repair the decision that did not end <b>repaired</b> (<method>CountRepair</method>).
@@ -100,7 +103,7 @@ ClassMethod ChosenAtOf(sceneId As %String, run As %Integer) As %String
 }
 
 /// The <b>Status</b> of the decision of the scene <var>sceneId</var> in run <var>run</var> whose <b>ChosenAt</b> is <var>chosenAt</var>
-/// (<method>ChosenAtOf</method>), "" when there is no such row or <var>chosenAt</var> is "": the decision was replaced or is gone. One SQL <b>SELECT</b> with no lock
+/// (the one the request carries, from <method>Claim</method>), "" when there is no such row or <var>chosenAt</var> is "": the decision was replaced or is gone. One SQL <b>SELECT</b> with no lock
 /// and no transaction. Throws a status when the statement fails.
 ClassMethod StatusOf(sceneId As %String, run As %Integer, chosenAt As %String) As %String
 {

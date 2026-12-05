@@ -135,6 +135,17 @@ Method LogRows(source As %String = "", code As %String = "") As %DynamicArray
     Return tRows
 }
 
+/// The rows <var>rows</var> (of <method>LogRows</method>) for an assertion's words: their number and each row's <b>kind:code</b>, as
+/// <b>n row(s): kind:code,...</b>. A row's text never goes into an assertion's words, because a failed assertion is printed.
+ClassMethod RowCodes(rows As %DynamicArray) As %String
+{
+    Set tCodes = "", tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
+    }
+    Return rows.%Size() _ " row(s)" _ $Select(tCodes = "": "", 1: ": " _ tCodes)
+}
+
 /// Asserts that no engine log row made after <method>MarkEngineLog</method> holds the service password (AD-13, U-9, the lead's ruling U-41):
 /// <method>OcuRush.Product.Gateway.SecretIn</method> finds nothing in the rows as JSON, and does not answer -1 (the credential could not be
 /// read, so nothing was searched). <var>label</var> starts the assertion's words.

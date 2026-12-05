@@ -8,7 +8,8 @@
 /// they were), the engine role that a request holds for
 /// its one call only, the plain server error for an unexpected failure, the plain 404 and 405 answers (the choice route's among them), the
 /// reading of no body and the setting of no cookie by the new-game and advance routes (the choice route is pinned by
-/// <class>OcuRush.Test.Choice</class>), and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game, and the request in a queue that a new game aborts. Each test starts from a reset game, stops the holder job
+/// <class>OcuRush.Test.Choice</class>), and the words of the other refusals of an advance, and the scene of a day brought to the workflow through the routes and cleared by a new game, and the request in a queue that a new game aborts, a retried advance that finishes the day left raising and plays no other, and the engine
+/// log's row cap under a burst of failing requests. Each test starts from a reset game, stops the holder job
 /// it may have started and deletes the probe application it may have made. It resets and starts games, so it runs only on a throwaway
 /// stack.
 Class OcuRush.Test.Routes Extends OcuRush.Test.ApiCase
@@ -173,10 +174,10 @@ Method TestAnUnexpectedErrorIsAPlainServerError()
     Do $$$AssertEquals(tStatus, 500, "the answer is 500")
     Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), ..#SERVERERROR, "with the code server-error and the plain words only")
     Set tRows = ..LogRows("OcuRush.Engine.Turn:newgame")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log gained one row from the new game's action: " _ ..LogRows().%ToJSON())
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log gained one row from the new game's action: " _ ..RowCodes(..LogRows()))
     Set tRow = tRows.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "failure|server-error", "it is a failure with the code server-error")
-    Do $$$AssertTrue((tRow.text '= "") && ($Extract(tRow.text, 1, 7) '= "ERROR #"), "it holds the engine's error text without a prefix: " _ tRow.text)
+    Do $$$AssertTrue((tRow.text '= "") && ($Extract(tRow.text, 1, 7) '= "ERROR #"), "it holds the engine's error text without a prefix")
     Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), "and the run")
     Do $$$AssertEquals(tRow.day, 0, "and the game row's day, 0 on a new game")
     Do $$$AssertEquals(..TurnLogRows().%Size(), 1, "and it is the one row of the engine's routes: the 500 is logged once")
@@ -269,7 +270,7 @@ Method TestAFailedRouteIsLoggedForThatCallOnly()
     Do $$$AssertEquals(tStatus, 200, "the probe is answered 200")
     Do $$$AssertTrue($IsObject(tAnswer) && tAnswer.ok && (tAnswer.refusal = ""), "the failure was recorded under the request: " _ $Select($IsObject(tAnswer): tAnswer.%ToJSON(), 1: ""))
     Set tRows = ..TurnLogRows()
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log gained one row from the engine's routes: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log gained one row from the engine's routes: " _ ..RowCodes(tRows))
     Set tRow = tRows.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.source _ "|" _ tRow.subject, "failure|server-error|OcuRush.Engine.Turn:failed|GET /engine/failed", "it is a failure from Turn:failed with the route as its subject")
     Do $$$AssertEquals(tRow.text, "The probe failed on purpose.", "with the status text and no prefix")
@@ -313,10 +314,10 @@ Method TestAThrowingRouteIsLoggedWithItsRoute()
         Do $$$AssertEquals(tStatus, 500, tRoute _ " is answered 500")
         Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), ..#SERVERERROR, tRoute _ " answers the plain server-error body")
         Set tRows = ..LogRows("OcuRush.Engine.Turn:failed")
-        Do $$$AssertEquals(tRows.%Size(), i, "the log holds " _ i _ " failed row(s) after " _ tRoute _ ": " _ tRows.%ToJSON())
+        Do $$$AssertEquals(tRows.%Size(), i, "the log holds " _ i _ " failed row(s) after " _ tRoute _ ": " _ ..RowCodes(tRows))
         Set tRow = tRows.%Get(i - 1)
         Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.subject, "failure|server-error|" _ tRoute, tRoute _ " logged a failure with its route as the subject")
-        Do $$$AssertTrue(tRow.text [ "failed on purpose", "with the status text: " _ tRow.text)
+        Do $$$AssertTrue(tRow.text [ "failed on purpose", "with the status text")
     }
 }
 
@@ -330,11 +331,11 @@ Method TestAFrameworkReported500IsLoggedWithItsRoute()
     Do $$$AssertEquals(tStatus, 500, "GET /boom is answered 500")
     Do $$$AssertEquals($Select($IsObject(tBody): tBody.%ToJSON(), 1: tBody), ..#SERVERERROR, "with the plain server-error body")
     Set tRows = ..LogRows("OcuRush.Engine.Turn:failed")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the log holds one failed row: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Size(), 1, "the log holds one failed row: " _ ..RowCodes(tRows))
     Set tRow = tRows.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "failure|server-error", "it is a failure with the code server-error")
     Do $$$AssertTrue((tRow.subject [ "GET ") && (tRow.subject [ "/boom"), "its subject is the method and the path: " _ tRow.subject)
-    Do $$$AssertTrue(tRow.text [ "failed on purpose", "with the status text: " _ tRow.text)
+    Do $$$AssertTrue(tRow.text [ "failed on purpose", "with the status text")
 }
 
 /// A request under an application set up like <b>/ocurush/api</b> advances a day through <class>OcuRush.Engine.Turn</class>: the advance
@@ -567,9 +568,11 @@ Method TestARetriedAdvanceFinishesTheRaisingDayAndPlaysNoOther()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Commit(tPlan, [], .tRefusal), "phase 1 commits day 1 with no event")
     Do $$$AssertEquals(..GameNow(), "1|raising", "the game is on day 1 and raising")
     Do $$$AssertEquals(..Post("/day/advance", .tFirst), 200, "the first advance is answered 200")
+    Do $$$AssertTrue($IsObject(tFirst), "the first answer is a JSON object")
     If $IsObject(tFirst) Do $$$AssertEquals(tFirst.game.day _ "|" _ tFirst.game.date _ "|" _ tFirst.events.%ToJSON(), "1|2026-12-14|[]", "for day 1, with no event")
     Do $$$AssertEquals(..GameNow(), "1|open", "the game stays on day 1 and is open")
     Do $$$AssertEquals(..Post("/day/advance", .tSecond), 200, "the second advance is answered 200")
+    Do $$$AssertTrue($IsObject(tSecond), "the second answer is a JSON object")
     If $IsObject(tSecond) Do $$$AssertEquals(tSecond.game.day _ "|" _ tSecond.game.date, "2|2026-12-15", "for day 2")
     Do $$$AssertEquals(..GameNow(), "2|open", "and the game is on day 2")
 }
@@ -607,6 +610,11 @@ Method TestABurstOfFailingRequestsStopsAtTheLogsRowCap()
     If tFull.%Size() = 1 {
         Set tRow = tFull.%Get(0)
         Do $$$AssertEquals(tRow.kind _ "|" _ tRow.subject, "failure|", "it is a failure with no subject")
+        Set tFirst = ..TurnLogRows().%Get(0)
+        Do $$$AssertEquals(tRow.run _ "|" _ tRow.day, tFirst.run _ "|" _ tFirst.day, "it carries the run and the day of the entry kept out")
+        Do $$$AssertEquals(tRow.run, ##class(OcuRush.Engine.Reset).Run(), "which is the game's run")
+        Set tNew = tFull.%ToJSON() _ ..TurnLogRows().%ToJSON()
+        Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tNew), 0, "no row of the burst's own holds the service password")
         Do $$$AssertTrue((tRow.text [ tMax) && (tRow.text [ "server-error") && (tRow.text [ "OcuRush.Engine.Turn:failed") && (tRow.text [ "until older ones are removed"), "its text names the cap, the code and the source of the entry kept out, and says no more rows are written")
     }
     Do $$$AssertEquals(..LogSpan(), tMax + 1, "the log holds the cap and the marker row")

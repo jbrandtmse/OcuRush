@@ -423,10 +423,10 @@ Method TestAPlanOfAnotherRunIsRefused()
     Do $$$AssertEquals(tRows.%Size() _ "|" _ ..WithPrefix(tRows, "OCR-").%Size(), "120|0", "nothing was written")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Flush(), "the log's held entries are flushed")
     Set tLog = ..LogRows("OcuRush.Engine.World:Apply")
-    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from the refusal: " _ tLog.%ToJSON())
+    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from the refusal: " _ ..RowCodes(tLog))
     Set tRow = tLog.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|stale-run|" _ tRun _ "|1", "it is a refusal stale-run of the plan's run and day")
-    Do $$$AssertTrue((tRow.text [ ("run " _ tRun)) && (tRow.text [ ("current run is " _ tNew)), "its words name both runs: " _ tRow.text)
+    Do $$$AssertTrue((tRow.text [ ("run " _ tRun)) && (tRow.text [ ("current run is " _ tNew)), "its words name both runs")
     Do ..AssertLogHoldsNoPassword()
 }
 

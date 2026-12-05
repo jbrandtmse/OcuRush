@@ -6,7 +6,8 @@
 /// one, the state while the product completes (the cached issue and no read of it) and once the product's confirmation has ended (the decision
 /// confirmed, the issue read from the product and closed, and the scene's calls the completion and list reads), the choices
 /// that cannot be taken, the turn the route waits for and the engine role it holds for that call only, the poll's latency, a request of an
-/// earlier run, a reset of a decision not yet sent and a reset right after a choice. Requests sent are counted as rows of
+/// earlier run, a reset of a decision not yet sent and a reset right after a choice, and a choice whose record fails, which rolls back and lets
+/// the world lock go. Requests sent are counted as rows of
 /// <b>OcuRush_Production.ChoiceRequest</b> before and after, since messages outlive a reset. A wait is a loop of <b>Hang</b>, so that a wait
 /// "within 0.5 second" is at most 25 rounds of 0.02 second; the route's timings come from <method>OcuRush.Test.ApiCase.Send</method>. The tests
 /// that insert decision rows of an earlier run delete them. It resets and starts games, so it runs only on a throwaway stack.

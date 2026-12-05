@@ -83,7 +83,8 @@ Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pRe
 /// action status OK of the issue <b>IssueUid</b> (<method>OcuRush.Product.Analysis.ReportAction</method>), after the engine's commit and
 /// outside its lock; the report waits until the product's completion returns, about 5 seconds and sometimes 10, and then the product closes the issue.
 /// When the report returned OK, it notes <b>closed</b> in the issue's <class>OcuRush.Store.IssueCache</class> row
-/// (<method>OcuRush.Store.IssueCache.Note</method>), so that the advance's repair does not report a closed issue again. An error from
+/// (<method>OcuRush.Store.IssueCache.Note</method>), so that a read of the state, which uses the cache until the product status is final, shows
+/// it closed. An error from
 /// <b>Apply</b> is returned and nothing is reported, so the issue stays where it is; <b>Apply</b> counts that error for the scene, and the second
 /// one on the scene's own decision marks the scene and the decision <b>failed</b>. A refusal of <b>Apply</b> returns OK and reports
 /// nothing; for the refusal <b>expired</b> (the decision was still <b>pending</b> 15 seconds or more after it was recorded) <b>Apply</b> has stored

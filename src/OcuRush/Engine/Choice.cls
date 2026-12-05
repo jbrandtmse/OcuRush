@@ -9,7 +9,8 @@
 /// effects (<method>Effects</method>, over the verbs of <class>OcuRush.Engine.EffectVerb</class>) and, under the world lock and in one
 /// transaction (<method>Carry</method>), writes the lot, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
 /// decision, writes only the decision <b>failed</b>. Only the decision's own completion is carried out: a completion counts as its own while the
-/// decision has the completion's letter and <b>Completing</b> is 1 (<method>OcuRush.Store.Decision.MarkCompleting</method>, set by <b>OcuRush Choice</b>);
+/// decision has the completion's letter, still has the <b>ChosenAt</b> the completion was read against, and <b>Completing</b> is 1
+/// (<method>OcuRush.Store.Decision.MarkCompleting</method>, set by <b>OcuRush Choice</b>);
 /// any other is the refusal <b>stale-completion</b>, decided before it could error or be counted. An <method>Apply</method> that returns an error counts it for the scene (<method>CountError</method>); the
 /// <parameter>APPLYATTEMPTS</parameter>th error of the scene's own decision marks the scene and the decision <b>failed</b>, so that a
 /// choice that cannot be carried out does not block the day. The class makes no

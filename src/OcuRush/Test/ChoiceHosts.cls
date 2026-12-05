@@ -82,7 +82,7 @@ Method TestAChoiceRequestOfAnotherRunIsRefusedAndLogged()
         Hang 0.1
     }
     Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Complete")
-    Do $$$AssertEquals(tRows.%Size(), 1, "within 2 seconds of the claim the engine log holds one row from Complete: " _ tRows.%ToJSON())
+    Do $$$AssertEquals(tRows.%Size(), 1, "within 2 seconds of the claim the engine log holds one row from Complete: " _ ..RowCodes(tRows))
     Set tRow = tRows.%Get(0)
     Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.subject, "refusal|stale-run|" _ tRun _ "|" _ tScene, "it is a refusal stale-run that names the old run and the scene")
     Do $$$AssertEquals(tRow.day, 1, "and the day of the request")

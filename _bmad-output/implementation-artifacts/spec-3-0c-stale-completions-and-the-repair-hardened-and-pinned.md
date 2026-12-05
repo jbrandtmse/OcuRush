@@ -187,6 +187,45 @@ deferred:
 - AC 8 (DW-116, U-41 (b), AD-5, AD-18; real HTTP): Given a log 3 rows short of `ROWMAX`, when 20 failing public requests arrive, then the log gains 3 rows and one `log-full` marker and nothing more, every answer is unchanged, and any later writer adds no row. (`Routes:TestABurstOfFailingRequests…`)
 - AC 9 (AD-1, AD-19, AD-7, AD-17): Given the story's tree on fresh `ocr-3-0c-*` stacks, when the unit gate (`Test.Boundary` and `Test.Clock` among the classes), the shell suites and `bash ci/content-gate.sh <stack> fixture-3day` run, then all pass and the fixture still plays inside its timing limits.
 
+### Review Findings
+
+Code review 2026-12-05, Tier 1, mode full, all four layers as subagents (blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor); none failed. 0 decision-needed, 14 patch, 1 defer, 17 rejected.
+
+- [x] [Review][Patch] (medium) The retried-advance sentence promises `200` with the day's events, but a finished raising day with a live scene answers `409` `day-in-play` and the season's last day `409` `season-over` (owner condition 3 of U-46) [docs/api.md:11]
+- [x] [Review][Patch] (low) The repair sentences say "a closed issue is only marked `repaired`" (the choice is marked, not the issue), "is reported" (not plain words) and leave out the other statuses the repair leaves (owner condition 3) [docs/api.md:11]
+- [x] [Review][Patch] (medium) No test shows that a retried advance on a raising day whose scene is still live is refused `day-in-play`; moving R11's return above the refusal check passes every test [src/OcuRush/Test/Advance.cls:687]
+- [x] [Review][Patch] (medium) `Record` resetting `Completing` to 0 on a replaced decision is pinned by no test; without it a late same-letter response passes `Seen` and `Own` until the new request marks the decision (DW-117) [src/OcuRush/Test/ChoiceStale.cls:61]
+- [x] [Review][Patch] (medium) `Seen`'s `Completing` check, the refusal before any product read, is pinned only together with `Own`'s; without it a stale completion reads the facts from the product first [src/OcuRush/Test/ChoiceApplied.cls:296]
+- [x] [Review][Patch] (medium) `RepairOne`'s Catch (a read of the issue that throws) is reached by no test; without it a failing read is returned and the two-try cap never stops it [src/OcuRush/Test/AdvanceRepair.cls:72]
+- [x] [Review][Patch] (low) Assertions skipped silently: the retried-advance answers behind `If $IsObject(...)`, and both `ChoiceStale` state blocks behind a scene-count guard [src/OcuRush/Test/Routes.cls:570]
+- [x] [Review][Patch] (medium) `ChoiceStale:TestALateCompletion...` disables the scene item and goes on without checking that the item has no job (Rule 19: act once the system signals it is ready) [src/OcuRush/Test/ChoiceStale.cls:96]
+- [x] [Review][Patch] (low) Docs still say the repair decides by the issue cache: `ReportAction`, `SceneProcess.OnResponse` and the `SceneResponse` class doc [src/OcuRush/Product/Analysis.cls:35]
+- [x] [Review][Patch] (low) `StatusOf`'s doc names `ChosenAtOf` as the source of its `chosenAt`; the request carries it now [src/OcuRush/Store/Decision.cls:103]
+- [x] [Review][Patch] (low) The `Completing` docs leave out the unmark before `Reanalyze` and the mark again before its completion, and the `Choice` class doc's "own" leaves out the `ChosenAt` term [src/OcuRush/Store/Decision.cls:7]
+- [x] [Review][Patch] (low) The doc of `ChoiceStale:TestARequestOfAReplaced...` says the one completion carries the keep option's letter, which no assertion checks [src/OcuRush/Test/ChoiceStale.cls:66]
+- [x] [Review][Patch] (low) The class docs of `Routes`, `Choice` and `ChoiceApplied` do not name their new tests [src/OcuRush/Test/Routes.cls:1]
+- [x] [Review][Patch] (low) Owner print rule: 26 assertion messages in 11 Epic 3 test classes print engine-log row text or the JSON of log rows when they fail; they get counts and codes only (the comparisons stay) [src/OcuRush/Test/GameCase.cls:126]
+- [x] [Review][Defer] (low) R11's events loop opens each scene row with no check, so a scene deleted between `ForDay` and `%OpenId` by a reset outside the turn lock gives `<INVALID OREF>` [src/OcuRush/Engine/Advance.cls:91] — deferred: an occurrence of DW-104 (reset outside the turn lock, owner 5-1)
+
+**Rejected:**
+- `low` (edge, auditor, blind) `CountRepair`'s SQL error leaves `Repair` and fails the advance: it needs an `UPDATE` of a committed decision row to fail (a lock timeout or a database error); the fix adds a guard. `wontfix-theoretical`, real if a decision row can be held locked for 10 s during an advance.
+- `false` (edge) `MarkProduct` changing 0 rows counts as repaired: only the repair changes `actionError`, one decision at a time under the turn; the one way in is a reset outside the turn (DW-104). Already rejected by the implement review.
+- `low` (edge) A same-letter completion inside the `Completing` = 1 window is taken as the decision's own: the Residual in Design Notes, already rejected.
+- `low` (edge) Concurrent log writers at the cap can pass it or skip the marker: the overshoot happens once, is at most the writers in flight, and stops; already rejected.
+- `false` (edge) An id counter ahead of the greatest id makes the span jump past the cap with no marker: nothing in production deletes the newest rows, `GameCase` resets the counter, and 8.2 purges the oldest first.
+- `low` (edge) `RemoveEngineLogRows` can race a writer: test support, already rejected.
+- `false` (edge) The burst test can meet a background writer: already rejected; the stack has none during the test.
+- `false` (edge) The burst test's fill overshoots when the counter is above the greatest id: only `GameCase` deletes log rows, and it resets the counter.
+- `false` (edge) Rows and requests from before an upgrade: already rejected; a reset clears the store.
+- `medium` (auditor) The two-try cap narrows AD-3's "repairs every `actionError`": spec-bound (R6, ruled with `Decision.Repairs` in U-46); every `actionError` is still tried, and the cap keeps the advance from blocking on an issue a report cannot close. `by-design`.
+- `low` (auditor, verification-gap) The frontmatter `deferred:` still lists DW-118's text: the fix edits the spec under review; the ledger entry is the lead's to adjudicate.
+- `low` (verification-gap) The claim test expects `chosenAt` 0: already rejected; `ChoiceStale` pins the value end to end.
+- `false` (verification-gap) `AdvanceRepair`'s cache assertion in the triggered case cannot fail: it fails if `closed` is noted after a failed report.
+- `low` (verification-gap) Three named pinning tests have no `mutation:` line: Rule 19 asks one per AC, and AC 1, 5 and 7 each have one.
+- `low` (verification-gap) The burst test needs its teardown to take the log off the cap: Design Notes 11; the test checks its start loudly.
+- `low` (blind) `Claim`'s two statements let a re-choice between them attach the replacement's `ChosenAt`: it needs the poll stalled 15 s and a re-choice within microseconds, and the same gap already held for the letter. `wontfix-theoretical`.
+- `low` (blind) `Game.Row` is public and runs any SQL: R12 names a public `Row` (spec decision 7). `by-design`.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -362,6 +401,26 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
 - Hermeticity on `ocr-3-0c-f1`: `ChoiceStale`, `ChoiceRepaired`, `Routes`, `Scene` and `ChoiceApplied` in reverse method order from a renamed scratchpad copy, all passed, then the repo file was loaded again; `Unclean()` was "".
 - Content gate on `ocr-3-0c-cg`: `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-0c-cg fixture-3day` exited 0 with `PASS fixture-3day` in 34 s (3 games, no fault). `playthrough.json` changed in three timing maxima only and was restored with `git checkout --` (sha1 `1c4247266153b5d00f99577a95705ca7cb775cef`); `bash ci/gate.sh content` gave `PASS content`.
 - Shell suites: `content-gate.test.sh` 39 passed, `repo.test.sh` 46, `gate.test.sh` 8, `unit-test.test.sh` 13, `workflow.test.sh` 33, `build.test.sh` 19 and `stack.test.sh` 53 (with no `ocr-*` project up).
+
+**QA stage record (2026-12-05, throwaway stack `ocr-3-0c-dev`, removed):**
+- DW-118 closed (the `deferred:` entry of the frontmatter): the failing report and the status the repair leaves are pinned by `AdvanceRepair` (QA) and `ChoiceRepaired:TestAnIssueInWorkflowActionErrorIsLeftAsItIsByTheAdvance`.
+- Files added (QA): `src/OcuRush/Test/AdvanceRepair.cls` (3 tests), `src/OcuRush/Test/AdvanceRepairDouble.cls` (a double of `Engine.Advance` whose `ReadIssue` gives a set status; the report is the real call, which fails at once on an issue the product does not hold). New test in `src/OcuRush/Test/ChoiceRepaired.cls`. Stronger assertions in `ChoiceStale` (an advance after each stale case; day on each row), `ChoiceApplied` (run, day, subject, no password) and `Routes` (the `log-full` row's run and day; no password in the burst's own rows).
+- mutation: `RepairOne` marks `repaired` after a failed report (`If $$$ISERR(tSC)` made `If 0`) -> `AdvanceRepair:TestAReportThatFailsLeavesTheChoiceAnActionErrorAndCountsTheTry` red alone
+- mutation: `RepairOne` marks `repaired` when the status is one the repair leaves -> `AdvanceRepair:TestAnIssueInWorkflowActionErrorIsLeftAsItIsAndCountsTheTry` and `ChoiceRepaired:TestAnIssueInWorkflowActionErrorIsLeftAsItIsByTheAdvance` red (the three older `ChoiceRepaired` tests stay green)
+- mutation: the `log-full` marker carries run 0 and day 0 -> `Routes:TestABurstOfFailingRequestsStopsAtTheLogsRowCap` red
+- mutation: `Choice.Apply` logs its refusal with day "" -> `ChoiceApplied:TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts` red
+- mutation: `Advance.Refusal` counts an `applied` scene as in play -> `ChoiceStale:TestARequestOfAReplacedChoiceCompletesNothing` red (the advance after the replaced choice)
+- Batches on the stack, each passed: `AdvanceRepair ChoiceApplied Routes` (31 of 31), `ChoiceRepaired` (4 of 4), `ChoiceStale Boundary Clock` (20 of 20); `ChoiceStale` and `ChoiceRepaired` also in reverse method order, `Unclean()` "". `bash tests/ci/repo.test.sh`: 46 passed. Every mutated class was loaded again from the repo file; `git status` shows no production file changed.
+
+**Code review record (2026-12-05, throwaway stacks `ocr-3-0c-dev`, `ocr-3-0c-f1` and `ocr-3-0c-cg`, all removed):**
+- Owner condition (4), observed red again on `ocr-3-0c-dev` and reverted: `REPAIRATTEMPTS` 99 -> `ChoiceRepaired:TestARepairThatCannotFinishIsTriedTwiceAndThenLeftAlone` red (3 assertions); `Complete` marks the decision that `ChosenAtOf` names in place of the request's -> `ChoiceStale:TestARequestOfAReplacedChoiceCompletesNothing` red. Both classes green again on the repo files.
+- mutation: `Choice.Record` keeps `Completing` when it replaces a decision -> `ChoiceStale:TestARequestOfAReplacedChoiceCompletesNothing` red (one assertion: the decision that replaced it reads completing)
+- mutation: `Choice.Seen` ignores `Completing` -> `ChoiceApplied:TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts` red (one assertion: the facts were read before the refusal)
+- mutation: `Advance.RepairOne` without its Try/Catch -> `AdvanceRepair:TestAReadThatFailsIsCountedAndNotReturned` red
+- mutation: `Advance.Advance` answers a day it found raising before its refusal check -> `Advance:TestTwoIssuesForOneSceneLeaveItRaisingUntilTheSceneTime` red (the advance within the scene time)
+- Unit gate on a fresh `ocr-3-0c-f1` built from the final tree, one call per batch, 18 batches (3.0b's 16, `ChoiceStale` and `AdvanceRepair` each alone; `Boundary` and `Clock` in the first; `ChoiceConfirmed` and `ChoiceRepaired` each alone): 424 passed, 0 failed, 424 declared (423 + the review's `AdvanceRepair:TestAReadThatFailsIsCountedAndNotReturned`). Two batches went red once and passed whole on a rerun: `Issues:TestAStrayIssueOfAGameKpiIsDeletedByTheReset` (one assertion) and `Scene:TestARequestForASettledSceneOrAnotherIssueWritesNothing`, whose `HoldAnalysisQueue` could not hold the analysis queue, so the analysis ran before the scene was made stale. The batch outputs searched inside the stack for the service password (`Test.ServiceUser.LogHoldsPassword`): 0.
+- Content gate on a fresh `ocr-3-0c-cg`: `PASS fixture-3day` in 39 s; `playthrough.json` changed in three timing maxima only and was restored with `git checkout --` (sha1 `1c4247266153b5d00f99577a95705ca7cb775cef`); `bash ci/gate.sh content` gave `PASS content`.
+- Shell suites (`bash ci/gate.sh shell`, no `ocr-*` project up): `build` 19, `content-gate` 39, `gate` 8, `repo` 46, `stack` 53, `unit-test` 13, `workflow` 33; `PASS shell`.
 
 **Manual checks:**
 - `docs/api.md` uses US spelling and claims only what the code does.
