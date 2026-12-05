@@ -338,3 +338,8 @@
 2026-12-05T08:23:50Z	Epic 2	decision_sheet_recorded	decided=2 to_action_items=0 to_x0=1(DW-68:Engine.Log_in_3.0) by=unattended
 2026-12-05T08:24:01Z	Epic 2	epic_status_done	stories=15
 2026-12-05T08:24:01Z	Epic 2	model_tier_checkpoint	armed=false stack_risk=none review_tier=full-opus implement_model=sonnet high_med_avg=5.40 unresolved_high_med_avg=0.07 metric=unresolved rework_stories=0 review_loop_thrash=0 rework_lang_defects=0 review_high=4 review_med=77 implement_effort=high qa_effort=high cr_effort=xhigh result=hold applied=false note=3_of_4_highs_were_QA_test_AD-1/AD-19_breaches_caught_by_cr
+2026-12-05T08:25:19Z	Epic 2	ci_proof_pushed	branch=ci-check/epic2-amd64 sha=719214b runs=47498968939 workflow=amd64-install.yml note=first_run_with_content_gate_step
+2026-12-05T08:28:16Z	Epic 2	ci_resolved	story=epic sha=719214b runs=47498968939 failed=none via=ci-check/epic2-amd64 result=success resolved_at=epic_close workflow=amd64-install.yml note=README_install+health+content_gate_play-through_all_success_on_amd64
+2026-12-05T08:39:31Z	Epic 2	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md findings=30 action_items=10 inbox=U-38 behavior_check=content_gate_pass+manual_game_pass
+2026-12-05T08:39:31Z	Epic 2	ci_green_verified	runs=47498968939 head=719214b result=success via=ci-check/epic2-amd64 local_green=unit_373_of_373,shell_201,content_gate_pass
+2026-12-05T08:39:31Z	Epic 2	merge_gate_blocked	reason=veto_open_max open_veto=24 limit=20 inbox=U-39 head=719214b
