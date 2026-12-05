@@ -427,6 +427,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T22:32:57Z occurrence=2-6b-the-choice-is-carried-out note=Choice.Apply_refusals_are_silent_like_the_scene_process_and_OcuRush_Choice_exits
 - 2026-12-05T00:46:08Z occurrence=2-6c-the-product-confirms-the-choice note=OcuRush_Choice_confirmation_stops_silently_on_reset_or_other_run
 - 2026-12-05T05:14:17Z occurrence=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again note=an_intermittent_advance_500_(DW-97)_could_not_be_diagnosed_without_an_engine_log
+- 2026-12-05T08:23:50Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=unattended note=decision_sheet_veto_U-37;build_Engine.Log_in_Story_3.0(X.0)_re-own_there_at_Epic_3_start
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -592,6 +593,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: QA's ChoiceAgain.ChoiceRequests read Ens.MessageHeader through GameCase.Count and Test.Boundary stayed green; Boundary scans only SQL written inside &sql(, %ExecDirect(, Prepare( and $SYSTEM.SQL.Execute( (its own fixture flags the same query written directly).
 - 2026-12-05T04:42:33Z status=routed owner=burndown by=cr note=the 2.6d instance was patched in review (the test now reads only the store); the scanner gap remains
+- 2026-12-05T08:23:49Z owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=burndown note=overflow:Epic_3_X.0_takes_it_at_epic_start;Boundary_scanner_gap_SQL_strings_passed_to_test_helpers
 
 ### DW-97: POST /day/advance answered 500 server-error once: the first advance after the first POST /game on a fresh dev stack (2.6d smoke); not reproduced in 4 more fresh stacks and 7 warm game+advance rounds
 - source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
@@ -609,6 +611,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-7-the-play-through-and-the-content-gate.md | severity: med | fix-risk: high | footprint: in-story
 - evidence: content-gate.sh capture(): SELECT TOP 40 ... FROM Ens_Util.Log, as the spec's AC 8 requires; read-only, printed to the CI log; no other ci/ script reads an Ens table. A fix needs a new AD-1 letter or dropping AC 8's event-log capture.
 - 2026-12-05T08:17:26Z status=escalated owner=burndown by=cr note=owner call: confirm AD-1 binds OcuRush classes only (ci/ diagnostics exempt) or drop the event-log capture; measured: no secret in the capture
+- 2026-12-05T08:23:50Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=unattended note=decision_sheet_veto_U-36;AD-1_clause_ci_diagnostics
 
 ### DW-100: When OCR_CONTENT_GATE_TIMEOUT expires, killing the docker client leaves PlayThrough.Run playing inside IRIS; a rerun on the same stack overlaps it
 - source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story

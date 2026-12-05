@@ -660,6 +660,8 @@ So that I learn which suppliers to trust.
 - DW-2: at day 0 each supplier's on-time share read from the KPI equals the reference computed independently from the kit's files (moved from 2.2; unattended ruling U-17)
 - The reset fingerprint includes the task-1 KPI per supplier (DW-2; moved from 2.3; unattended ruling U-18)
 - DW-80: a test checks that every issue-raising KPI description in `OcuRush.Install.KpiDefinitions` is 128 characters or fewer (product tracker issue 15) (ledger; routed by lead 2026-12-04)
+- DW-68: `OcuRush.Engine.Log` exists and every AD-5 refusal (scene process, `Choice.Apply`, `OcuRush Choice`, the confirmation, `World.Apply`) and any unexpected route error is logged there (ledger; decision sheet 2026-12-05; moves to Story 3.0 when Epic 3 starts)
+- DW-96: `Test.Boundary` also flags SQL on `Ens`/`SC` tables passed as a string to a test helper (ledger; Epic 2 burn-down overflow 2026-12-05; moves to Story 3.0 when Epic 3 starts)
 
 ### Story 3.2: Expiring stock and the next-expiring-lot API (task 2)
 
