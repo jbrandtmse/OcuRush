@@ -35,3 +35,5 @@
 2026-12-05T13:03:01Z	Story 3.0	smoke_complete	method=content-gate result=pass iterations=1 defects_caught=0 evidence=fresh_stack_ocr-3-0-cg-dev:PASS_fixture-3day;hash_unchanged;timings_only_restored;withheld_lines=0 model=claude-opus-5-5
 2026-12-05T13:03:01Z	Story 3.0	fresh_check	env=throwaway-stack-per-order tests=many result=pass order=forward,reverse note=forward_full_unit_393_of_393_lead;reverse_EngineLog_and_Routes_methods_by_implement
 2026-12-05T13:03:01Z	Story 3.0	secret_scan	result=pass scope=diff_32db018..worktree(1445_lines),untracked,content/,report_files findings=fake_fixture_values_only(ocr:pw,ocruser:pw,ocrStandInSecret7f3a9,ocrWrongPassword4d2) content_and_reports_unchanged
+2026-12-05T13:03:03Z	Story 3.0	committed	sha=8d668fc submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:DW-115_bullet_8.1;docs/handoff/platform-facts.md
+2026-12-05T13:03:03Z	Story 3.0	story_cycle	plan_to_commit_min=251 implement_passes=2 reviews=2 rework=1 first_ci=none plan_passes=1 note=U-42_owner_conditions_rework models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
