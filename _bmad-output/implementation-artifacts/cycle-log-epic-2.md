@@ -372,3 +372,5 @@
 2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-38 at=2026-12-05T08:41:01Z#98 by=Contest_Planner_relay answer=keep_all_10_action_items
 2026-12-05T08:41:21Z	Epic 2	owner_decision	id=U-39 at=2026-12-05T08:41:01Z#99 by=Contest_Planner_relay answer=merge_now
 2026-12-05T08:41:44Z	Epic 2	epic_merge_started	head=c7a4b54 feature=feature/OCR_OcuRush_Build inbox=U-39
+2026-12-05T08:42:04Z	Epic 2	epic_merged_to_feature	repos=. feature_sha=9ff2710 merge_sha=9ff2710 submodules= by=unattended_when_green inbox=U-39 branch_deleted=OCR-epic2
+2026-12-05T08:42:04Z	Epic 2	ci_resolved	story=feature_head sha=9ff2710 runs=none result=untriggered via=none note=feature_branch_has_no_push_trigger;tree_identical_to_719214b+bookkeeping_proven_green_on_amd64
