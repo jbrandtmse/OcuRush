@@ -60,3 +60,4 @@
 2026-12-05T15:38:48Z	Story 3.0b	committed	sha=27d0cc6 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=docs/api.md:U-44,U-45
 2026-12-05T15:38:48Z	Story 3.0b	story_cycle	plan_to_commit_min=155 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-05T15:41:43Z	Story 3.0b	owner_decision	id=U-44 at=2026-12-05T13:37:31Z#137 by=Contest_Planner_relay answer=keep_with_conditions conditions=(1)ApplyErrors_cleared_by_reset:met(Advance:TestAResetClearsTheApplyErrors);(2)texts_say_next_step:met(lead_added_'Play_the_day's_other_scenes,_then_go_on_to_the_next_day.'_to_the_3_new_texts);(3)test_per_message_and_second-error_threshold:met(SceneFinal)
+2026-12-05T15:41:53Z	Story 3.0c	stage_spawned	stage=plan spawn_at=2026-12-05T15:41:53Z model=opus effort=high agent_name=3-0c-stale-completions-and-the-repair-plan-1 cycle_iteration=1
