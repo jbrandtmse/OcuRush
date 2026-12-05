@@ -128,6 +128,56 @@ Measured on the throwaway `ocr-2-6c-measure` (Design Notes). Each row starts fro
 - AC 4 (AD-5, Concurrency): Given a confirmation under way, when `POST /game` starts a new game, then the confirmation stops: no call-log row of the old run is written after the new game answered, and no decision or cache row is left (`…TestAResetDuringTheConfirmationStopsIt`; `ChoiceHosts:TestTheProductStatusAndTheCacheChangeOnlyFromWhatTheyHold`).
 - AC 5 (static): Given the tree, when `Test.Boundary`, `Test.Reset`, `Test.Clock`, `Test.ProductMemberMap`, `Test.StateRule`, `Test.WebApps` and `Test.ResetRegistry` run, then they pass: the hosts and the store classes take no lock and open no transaction, no product call sits in a locked region, the clock reads are the allowed ones, the gateway members and letters are unchanged, and the engine role is unchanged. `docs/api.md` claims only what the server does (manual check).
 
+### Review Findings
+
+Code review, 2026-12-05 (`bmad-code-review`, mode full, four layers with no model override: Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor). The diff ran from `e88a713` to the working tree over `src`, `docs`, `tests` and `ci`, including QA's uncommitted tests. Findings below are listed by triage entry. Patched: 1 high, 3 medium, 5 low. Ledgered: DW-91 to DW-94. Closed at emission: 11.
+
+- [x] [Review][Patch] (high) QA's `TestAWorkflowActionErrorOfTheProductIsAnActionErrorAtOnce` read the clock (`Advance.Now()`) to time the status change, so `Test.Clock` failed (AD-19, AC 5) [src/OcuRush/Test/ChoiceConfirmed.cls:128]. The review's gate run found it. The bound is now the test's loop of 12 rounds of 0.25 s, with no clock read, and its mutation was run again.
+- [x] [Review][Patch] (medium) `TestTheRepairMarksADecisionWhoseCacheRowIsClosedWithoutCallingTheProduct` could not detect a product call [src/OcuRush/Test/ChoiceRepaired.cls:78]. `ReportAction` writes no call-log row, and the product's issue was still at `workflow action triggered`, so a wrong report passed every assertion. The test now asserts that the product's list still says `workflow action triggered` after the advance.
+- [x] [Review][Patch] (medium) Design decision 8 (the repair runs before the refusal check; `docs/api.md` l.48) was pinned by no test, so a regression could leave the last day's `actionError` unrepaired [src/OcuRush/Test/ChoiceRepaired.cls:78]. The same test now puts the game at the fixture's last day, as `Test.Routes` does. The advance answers 409 `season-over` within 2 s, and the decision reads `repaired`.
+- [x] [Review][Patch] (medium, Rule 2) The tests copied helpers and constants instead of reusing the siblings [src/OcuRush/Test/ChoiceRepaired.cls:24, src/OcuRush/Test/ChoiceConfirmed.cls:14]:
+  - `ChoiceRepaired.Cached` and `Product` copied `ChoiceHosts.CachedStatus` and `Product`;
+  - `ChoiceConfirmed.#MARKDOWN` and `#TRIGGERED` copied `ChoiceApplied.#MARKDOWN` and `SceneResponse.#TRIGGERED`, which the Code Map's Reuse list names.
+  
+  The copies are removed.
+- [x] [Review][Patch] (low) The failed-report advance (measured at 25.2-25.3 s) ran within 5 s of the client's 30 s timeout. A timeout would also have left that advance running into the next test [src/OcuRush/Test/ApiCase.cls:33]. `Request`, `Send`, `Post` and `AdvanceDay` now take a `timeout` (default 30). That advance waits up to 60 s, and its bound is `> 20000` ms instead of `> 5000`.
+- [x] [Review][Patch] (low) AC 1's "within 12 s" was only a round count, and `tMs` was unused [src/OcuRush/Test/ChoiceConfirmed.cls:65]. The test now asserts `tMs < 12000`.
+- [x] [Review][Patch] (low) The doc of `Choice:TestTheStateShows…` said that both reads answer within 1 s, but only the 0.2 s read is timed [src/OcuRush/Test/Choice.cls:265]. The doc now says what is asserted.
+- [x] [Review][Patch] (low) Four doc comments were wrong [src/OcuRush/Engine/Advance.cls:290, src/OcuRush/Engine/State.cls, src/OcuRush/Store/IssueCache.cls, src/OcuRush/Store/Decision.cls]:
+  - `Repair`'s doc said "outside every lock", but the route holds the turn;
+  - the cache's writers left out the repair's `Note`;
+  - `ProductStatus`'s writers left out the initial `awaiting`;
+  - `Advance` said its first three steps "finished day d".
+- [x] [Review][Patch] (low) The test class docs left out the QA tests [src/OcuRush/Test/ChoiceConfirmed.cls:1, src/OcuRush/Test/ChoiceRepaired.cls:1]: in `ChoiceConfirmed`, the `workflow action error` test and its `ReportAction`; in `ChoiceRepaired`, the mark test and the failed-report test.
+- [x] [Review][Defer] (medium) `docs/api.md` overclaims the repair [docs/api.md:11, docs/api.md:82]. Deferred as DW-91, `decision-pending`: public text beyond rulings U-32 and U-33 is a veto item.
+  - l.11 promises a new request for every carried-out `actionError`. The code asks only when the cache says `workflow action triggered`. It asks nothing for `workflow action error`, which l.82 (U-33) now names as a cause of `actionError`, and nothing on the mark branch.
+  - l.82's `repaired` ("has had the product close it") does not fit the mark branch.
+  - l.82's 20 s also run after a completion that failed.
+  
+  Proposed for the ruling:
+  - l.11: "First it asks the product again to close the issue of each earlier choice that was carried out but whose `productStatus` is `actionError` because the product had not closed the issue in time, and that choice then reads `repaired` once its issue is closed."
+  - l.82: "`actionError` when the product marks the issue's workflow action as an error, or has still not closed the issue 20 seconds after the server's request to complete the choice's workflow returned; and `repaired` once a later `POST /day/advance` has found the issue closed or has had the product close it."
+- [x] [Review][Defer] (medium) A cached `workflow action triggered` on an issue that the product has already closed makes every later advance report it again, block 25 s with the turn held, and fail [src/OcuRush/Engine/Advance.cls:290, src/OcuRush/Production/ChoiceOperation.cls]. Deferred as DW-92, `wontfix-theoretical`. It needs one of two things:
+  - a list read that lags an OK report by 20 s (the longest measured lag is 5.1 s), after `Confirm`'s `Note` has overwritten the scene process's `closed`;
+  - the race at the 20 s deadline, a window of milliseconds.
+  
+  The guard, if this becomes real: `Note` never overwrites `closed`.
+- [x] [Review][Defer] (low) `Confirm`'s round for a failed or empty list read is pinned by no test [src/OcuRush/Production/ChoiceOperation.cls]. Deferred as DW-93, `wontfix-accepted`. Reopen when a story (2.6d's re-choice) stages a failed or empty read.
+- [x] [Review][Defer] (low) The `actionError` waits leave about 2 s over a 5 s completion, so a 10 s completion runs out [src/OcuRush/Test/ChoiceConfirmed.cls, src/OcuRush/Test/ChoiceRepaired.cls:24]. Deferred as DW-94, `wontfix-accepted`. AC 2's 28 s is calibrated on the measured 5.0 s completion.
+
+**Rejected** (closed at emission):
+- by-design: AD-1 (f)'s spine text names only the scene process's call. `Repair` is a second caller of `Analysis.ReportAction`, which AD-3 requires ("from another job"). Ruling U-32 kept AD-1 as written, no letter was added, and `ProductMemberMap` passes. Rewording (f) is the lead's call (Rule 20).
+- by-design: `OcuRush Choice` jobs are held for up to about 25 s while a confirmation fails. The pool is `maxScenesPerDay` + 1, and the Shared surfaces list records it.
+- low: an `awaiting` decision whose confirmation job is killed (a production restart without a reset) stays `awaiting`. This is rare: the advance never waits on it and a new game clears it. Fixing it means an age rule in `Repair`, which is new behavior, and 2.6d owns the time rules.
+- maybe-false, low: the product's `workflow action success` status is not mapped. It was never observed: in 7 of 7 measured runs the issue closed within 5.1 s of the completion. If it persisted, only the quiet indicator would read `actionError`.
+- false: `docs/api.md` not naming the confirmation's list reads in `real.calls`. The contract defines `calls` as the scene's own calls to the product, and these reads are such calls.
+- false: `ChoiceConfirmed.Sequence` is not a copy of `SceneResponse.PathsSince`. It gives one letter per call from the method and the path, where `PathsSince` joins the paths.
+- low: `StageApplyError` repeats `SceneResponse`'s inline `InsertLedger` line. The new helper is the extraction, and back-applying it would touch an unchanged class.
+- low: `ReadUntilApplied` also waits for `pending` and `actionError`, so its name is too narrow. The spec chose to extend it.
+- low: `ChoiceRepaired`'s last assertion ("the issue stays closed") cannot fail. It is context, not a pinning assertion.
+- note: the reverse-order hermeticity run predates the QA tests and did not include `ChoiceRepaired`. The lead's `fresh_check` covers it.
+- reject: the Design Notes line "DW-86 … not reopened" is out of date, because the lead re-routed DW-86 to 2.6d. Fixing it would edit the spec under review.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -320,6 +370,19 @@ Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each ru
 - mutation: `Repair` marks only for `report` (`If tDo = "report"` before `MarkProduct`) -> `ChoiceRepaired:TestTheRepairMarksADecisionWhoseCacheRowIsClosedWithoutCallingTheProduct` red (AC 3: the decision stays `actionError`, not `repaired`).
 - mutation: `Repair` also selects `ProductStatus = 'awaiting'` decisions and reports each (`Set tDo = "report"`; with `RepairOf` kept, the cache says `workflow` for an awaiting choice and nothing is reported, so that part of the change is needed) -> `ChoiceRepaired:TestTheNextAdvanceRepairsAnActionErrorAndDoesNotWaitOnAnAwaitingChoice` red at its `awaiting` leg (AC 3: the day-3 advance took 25173 ms).
 - Not pinned by a mutation: the scene process's `closed` note in `OnResponse`. With it removed, `Confirm`'s own note gives the same cache row in every test, so no test goes red; only a report that closes the issue after the confirmation gave up would show it.
+
+**QA pass (bmad-qa-generate-e2e-tests, throwaway `ocr-2-6c-qa`, removed afterwards).** Reset-during-the-poll test run first on the fresh stack and three more times: 4 of 4 passed (9.9-11.4 s each). Two tests added, both real HTTP:
+- `src/OcuRush/Test/ChoiceConfirmed.cls` (QA) `TestAWorkflowActionErrorOfTheProductIsAnActionErrorAtOnce`: the test reports an error action status for the staged issue, so the product puts it in `workflow action error`; the decision reads `actionError` within 3 s (measured 0.5 s), the cache and list say `workflow action error`, the state shows it, and no read follows. Pins the `docs/api.md` clause "when the product marks the issue's workflow action as an error" (ruling U-33), which only the pure `ProductStatusOf` test pinned before.
+- `src/OcuRush/Test/ChoiceRepaired.cls` (QA) `TestAFailedReportOfTheRepairLeavesTheActionErrorAndDoesNotStopTheAdvance`: matrix "Repair", error handling "a failed report leaves `actionError`": the issue is closed behind the game's back while the cache says `workflow action triggered`; the advance answers 200 for day 2 after the product's 25 s refusal (measured 25.2 s, inside the 30 s client timeout), and the decision stays `actionError`, the cache `workflow action triggered`.
+- mutation: `ProductStatusOf` without its `workflow action error` branch -> `ChoiceConfirmed:TestAWorkflowActionErrorOfTheProductIsAnActionErrorAtOnce` red (QA).
+- mutation: `Repair` without `Continue` after a failed report (marks `repaired` anyway) -> `ChoiceRepaired:TestAFailedReportOfTheRepairLeavesTheActionErrorAndDoesNotStopTheAdvance` red (QA).
+Each mutation was loaded from a scratchpad copy, observed red, and the repo file loaded again (md5 of `ChoiceOperation.cls` and `Advance.cls` unchanged). Both classes then passed through `ci/unit-test.sh` (ChoiceRepaired 3 of 3, ChoiceConfirmed 4 of 4). The declared count is 340.
+
+**Code review (throwaway `ocr-2-6c-crdev` and `ocr-2-6c-f1`, both removed).** Each mutation was applied from a scratchpad copy, observed red, and then the repo file was loaded again. The md5 of `Advance.cls` and `ChoiceOperation.cls` matched before and after.
+- mutation: `Repair` also reports for `mark` (`If tDo '= ""` in place of `If tDo = "report"`) -> `ChoiceRepaired:TestTheRepairMarksADecisionWhoseCacheRowIsClosedWithoutCallingTheProduct` red at "the product's list still says workflow action triggered: nothing was reported" (review).
+- mutation: `Advance` calls `Repair` after the refusal check -> the same test red at "the repair ran before the refusal: the decision reads repaired" (review; design decision 8).
+- mutation, run again after the review replaced the QA test's clock read: `ProductStatusOf` without its `workflow action error` branch -> `ChoiceConfirmed:TestAWorkflowActionErrorOfTheProductIsAnActionErrorAtOnce` red at the 12-round bound (round 12).
+- The unit gate after the last patch ran on `ocr-2-6c-f1`, freshly built from the final tree, in batches B1 to B9. 340 of 340 declared tests passed (B1 78, B2 30, B3a 111, B3b 13, B4 50, B5 33, B6 11, B7 7, B8 4, B9 3). `ChoiceRepaired` took 112 s and `ChoiceConfirmed` 58 s.
 
 **Shared surfaces:**
 - the decision's `productStatus` after the completion: `Test.Choice` (the state test's SQL-set loop and `AssertCached`), `Test.ChoiceApplied` (the cached `workflow` after the completion);

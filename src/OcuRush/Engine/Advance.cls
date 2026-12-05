@@ -9,7 +9,7 @@
 /// synchronizes the cubes, raises the issues of each kind's KPI, finds each scene's issue, starts an analysis where the kind
 /// names an analysis service, and opens the day.</p>
 /// <p>An advance moves the game from day <i>d</i> to <i>d</i> + 1. Before its refusal check it finishes day <i>d</i> (phase 2 of
-/// a day still <b>raising</b>, <method>Settle</method> and <method>Repair</method>), which may write; the refusal itself writes nothing. Its codes:
+/// a day still <b>raising</b>, and <method>Settle</method>) and repairs earlier choices (<method>Repair</method>), which may write; the refusal itself writes nothing. Its codes:
 /// <b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b> (a scene of the day that is neither
 /// <b>failed</b> nor <b>applied</b> blocks the day) and <b>game-moved-on</b> (the game or the run changed after the plan was made). The summary of
 /// <method>Advance</method> is <b>{refusal, run, day, date, world, events}</b>: <b>refusal</b> is the code or "", <b>world</b> the
@@ -36,7 +36,7 @@ Parameter STILLRUNNING = "is still running";
 /// Moves the game to the next day and returns its summary in <var>summary</var>. The steps, in order: phase 2 of a day that is
 /// still <b>raising</b> (an error is returned); <method>Settle</method>; <method>Repair</method> (an error is returned); the refusal check; the plan of the next day's world
 /// step, with no lock held; the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
-/// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have finished day <i>d</i>. A plan
+/// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have written (day <i>d</i> finished, earlier choices repaired). A plan
 /// that went stale before phase 1 fails <b>Apply</b>, rolls everything back and is returned; the plan is not made again. The
 /// summary's <b>day</b>, <b>date</b>, <b>world</b> and <b>events</b> are set only once phase 1 has committed the day. An error in
 /// phase 2 is returned and leaves the day <b>raising</b>, for the next call to finish.
@@ -280,7 +280,8 @@ ClassMethod Settle() As %Status
 /// The repair of the earlier choices whose product status is <b>actionError</b> (AD-3); does nothing while a reset is in progress or when
 /// there is no game row. It reads, by SQL and with no lock, each decision of the current run whose status is <b>applied</b> (a choice that
 /// was carried out) and whose product status is <b>actionError</b>, with the status of its issue in the issue cache
-/// (<class>OcuRush.Store.IssueCache</class>), and acts by <method>RepairOf</method>, one decision at a time and outside every lock:
+/// (<class>OcuRush.Store.IssueCache</class>), and acts by <method>RepairOf</method>, one decision at a time, taking no lock and outside the world
+/// lock (an advance served for a player holds the turn, <class>OcuRush.Engine.TurnLock</class>, so other requests wait while a report blocks):
 /// <b>report</b> reports the action status OK of the issue (<method>OcuRush.Product.Analysis.ReportAction</method>), and on OK notes the
 /// issue <b>closed</b> in the cache and marks the decision <b>repaired</b> (<method>OcuRush.Store.Decision.MarkProduct</method> from
 /// <b>actionError</b>); on an error nothing changes, the advance goes on and the next advance tries again. <b>mark</b> marks the decision

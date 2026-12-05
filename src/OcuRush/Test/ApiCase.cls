@@ -28,14 +28,15 @@ Method OnAfterOneTest(testname As %String) As %Status
 
 /// Sends the request <var>verb</var> <var>location</var> to the instance's web server with no credentials, with the text
 /// <var>entity</var> as its JSON body when that is not ""; <var>body</var> returns the parsed JSON answer ("" when it is not JSON)
-/// and <var>cookie</var> the answer's <b>Set-Cookie</b> header ("" when it has none). Returns the HTTP status, 0 when no answer came.
-Method Request(verb As %String, location As %String, Output body, entity As %String = "", Output cookie As %String) As %Integer
+/// and <var>cookie</var> the answer's <b>Set-Cookie</b> header ("" when it has none). It waits at most <var>timeout</var> seconds for
+/// the answer. Returns the HTTP status, 0 when no answer came.
+Method Request(verb As %String, location As %String, Output body, entity As %String = "", Output cookie As %String, timeout As %Integer = 30) As %Integer
 {
     Set body = "", cookie = ""
     Set tRequest = ##class(%Net.HttpRequest).%New()
     Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
     Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
-    Set tRequest.Timeout = 30
+    Set tRequest.Timeout = timeout
     If entity '= "" {
         Do tRequest.EntityBody.Write(entity)
         Set tRequest.ContentType = "application/json"
@@ -54,11 +55,11 @@ Method Request(verb As %String, location As %String, Output body, entity As %Str
 
 /// Sends <var>verb</var> <var>path</var> under <b>/ocurush/api</b> with no credentials and with the text <var>entity</var> as its JSON body
 /// when that is not ""; <var>body</var> returns the parsed answer and <var>ms</var> the milliseconds the request took (a call timing).
-/// Returns the HTTP status. The only clock read of the route tests.
-Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric, entity As %String = "") As %Integer
+/// It waits at most <var>timeout</var> seconds for the answer. Returns the HTTP status. The only clock read of the route tests.
+Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric, entity As %String = "", timeout As %Integer = 30) As %Integer
 {
     Set tStart = $ZHorolog
-    Set tStatus = ..Request(verb, ..#API _ path, .body, entity)
+    Set tStatus = ..Request(verb, ..#API _ path, .body, entity, , timeout)
     Set ms = ($ZHorolog - tStart) * 1000
     Return tStatus
 }
@@ -71,9 +72,9 @@ ClassMethod TurnFree() As %Boolean
 }
 
 /// <b>POST</b> <var>path</var> under <b>/ocurush/api</b>, with the JSON body <var>entity</var> when that is not ""; see <method>Send</method>.
-Method Post(path As %String, Output body, Output ms As %Numeric, entity As %String = "") As %Integer
+Method Post(path As %String, Output body, Output ms As %Numeric, entity As %String = "", timeout As %Integer = 30) As %Integer
 {
-    Return ..Send("POST", path, .body, .ms, entity)
+    Return ..Send("POST", path, .body, .ms, entity, timeout)
 }
 
 /// <b>POST /scenes/&lt;sceneId&gt;/choice</b> with the body <b>{"option": <var>option</var>}</b>; <var>body</var> returns the parsed answer and
@@ -92,10 +93,11 @@ Method Get(path As %String, Output body, Output ms As %Numeric) As %Integer
 /// <b>POST /day/advance</b> as <method>Post</method> sends it, with the answer checked to be 200. When it is not, the description of the
 /// failed assertion carries the answer, the game and run as the store holds them, the last call log rows, the product's issues of the game (an
 /// issue the reset should have deleted would show here) and the live jobs of the scene item (a test may have disabled it just before), so a
-/// failure that does not repeat leaves its cause in the report; a report that cannot be finished says why. Returns the HTTP status.
-Method AdvanceDay(Output body, Output ms As %Numeric) As %Integer
+/// failure that does not repeat leaves its cause in the report; a report that cannot be finished says why. It waits at most <var>timeout</var>
+/// seconds for the answer. Returns the HTTP status.
+Method AdvanceDay(Output body, Output ms As %Numeric, timeout As %Integer = 30) As %Integer
 {
-    Set tStatus = ..Post("/day/advance", .body, .ms)
+    Set tStatus = ..Post("/day/advance", .body, .ms, , timeout)
     Set tNote = ""
     If tStatus '= 200 {
         Try {

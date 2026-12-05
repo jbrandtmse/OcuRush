@@ -1,7 +1,7 @@
 /// The one decision of a scene (AD-3): the option the player chose, recorded by <class>OcuRush.Engine.Choice</class> under the world
 /// lock as the last write of its transaction. <b>Status</b> is the game's (<b>pending</b>, then <b>applied</b> or <b>failed</b>) and
-/// <b>ProductStatus</b> the product's (<b>awaiting</b>, then <b>confirmed</b>, or <b>actionError</b> and <b>repaired</b>), which only
-/// <b>OcuRush Choice</b> and the advance's repair write, through <method>MarkProduct</method>. <b>Sent</b>
+/// <b>ProductStatus</b> the product's (<b>awaiting</b>, then <b>confirmed</b>, or <b>actionError</b> and <b>repaired</b>): <b>awaiting</b> when the
+/// decision is recorded, then changed only by <b>OcuRush Choice</b> and the advance's repair, through <method>MarkProduct</method>. <b>Sent</b>
 /// is 0 until the polling job of <b>OcuRush Entry</b> (<class>OcuRush.Production.DecisionAdapter</class>) claims the row with
 /// <method>Claim</method> to send it to <b>OcuRush Choice</b>. There is one decision per scene. A reset clears the table.
 Class OcuRush.Store.Decision Extends %Persistent
@@ -28,8 +28,8 @@ Property IssueId As %String(MAXLEN = 64);
 /// <b>pending</b>, <b>applied</b> or <b>failed</b>.
 Property Status As %String(MAXLEN = 16);
 
-/// <b>awaiting</b>, <b>confirmed</b>, <b>actionError</b> or <b>repaired</b>; written only by <b>OcuRush Choice</b> and the advance's repair
-/// (<method>MarkProduct</method>).
+/// <b>awaiting</b>, <b>confirmed</b>, <b>actionError</b> or <b>repaired</b>; <b>awaiting</b> when the decision is recorded, then changed only by
+/// <b>OcuRush Choice</b> and the advance's repair (<method>MarkProduct</method>).
 Property ProductStatus As %String(MAXLEN = 16);
 
 /// The elapsed-time counter (<method>OcuRush.Engine.Advance.Now</method>) when the decision was recorded.

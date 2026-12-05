@@ -529,6 +529,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: replacing the ReportAction assignment in OnResponse with a call that drops its status leaves every test green; failing WorkflowActionStatus needs an issue in workflow action error, a fixture 2.6c builds
 - 2026-12-05T00:09:36Z status=wontfix-accepted owner=2-6b-the-choice-is-carried-out by=cr note=reopen_if=2.6c stages an issue in workflow action error, or any code reads SceneRequestCount(8) after a failed report
+- 2026-12-05T02:05:07Z status=routed owner=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again by=lead note=reopen_if_met:2.6c_QA_stages_workflow_action_error(ChoiceConfirmed.StageActionError);2.6d_reworks_OnResponse
 
 ### DW-87: docs/api.md text beyond U-30's ruled wording: the not-ready row still says 'the scene is not ready' (an applied scene with a decision answers 202 same or 409 choice-made), and the implement review reworded two sentences (POST /game 'sometimes 10'; repeat choice 'as it then stands')
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: low | footprint: in-story
@@ -550,3 +551,24 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: ProductStatusOf maps workflow action error to actionError
 - 2026-12-05T01:53:16Z status=resolved-by:2-6c-the-product-confirms-the-choice owner=2-6c-the-product-confirms-the-choice by=lead note=lead reworded under ruling U-33
+
+### DW-91: docs/api.md overclaims the repair: the advance row promises a new request for every carried-out actionError, and repaired is said to mean the product closed the issue
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: l.11 says each carried-out actionError is asked again, but RepairOf reports only at a cached workflow action triggered: nothing for workflow action error, which l.82 (U-33) names as an actionError cause. The mark branch asks nothing, and l.82's actionError also follows a failed completion.
+- 2026-12-05T02:42:26Z status=decision-pending owner=burndown by=cr note=veto=public text beyond rulings U-32/U-33; proposed wording in the 2.6c spec's Review Findings
+- 2026-12-05T02:45:03Z status=resolved-by:2-6c-the-product-confirms-the-choice by=adjudication note=lead_ruled_U-34;docs_l11_l82_reworded_to_match_code
+
+### DW-92: A workflow action triggered cache row on an issue the product already closed makes every later advance re-report it, block 25 s and fail
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Repair reports at a cached workflow action triggered and leaves actionError when the report fails. Confirm's Note can overwrite the scene process's closed note when the list lags an OK report. QA's failed-report test measured 25.2 s per advance, with the turn held.
+- 2026-12-05T02:42:26Z status=wontfix-theoretical owner=2-6c-the-product-confirms-the-choice by=cr note=real if a list lags an OK report by 20 s or a play-through advance takes over 20 s; guard: Note never overwrites closed
+
+### DW-93: Confirm's not-final round for a failed or empty issue list read is pinned by no test
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Dropping the size guard in Confirm makes an empty read throw INVALID OREF and leaves the decision awaiting for good, with every test green; staging it needs a failed or empty list read.
+- 2026-12-05T02:42:26Z status=wontfix-accepted owner=2-6c-the-product-confirms-the-choice by=cr note=reopen_if=a story stages a failed or empty issue list read for OcuRush Choice (2.6d re-choice); pin it there
+
+### DW-94: The actionError waits of ChoiceConfirmed (AC 2) and ChoiceRepaired.StageActionError leave about 2 s over a 5 s completion; a 10 s completion runs out
+- source: spec-2-6c-the-product-confirms-the-choice.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: actionError comes 20 s after the completion returns. AC 2's 28 s and the 110-round wait assume the measured 5.0 s completion (13 of 13); docs/api.md says it sometimes takes 10 s.
+- 2026-12-05T02:42:26Z status=wontfix-accepted owner=2-6c-the-product-confirms-the-choice by=cr note=reopen_if=an actionError wait fails in ChoiceConfirmed or ChoiceRepaired with a completion of 8 s or more logged

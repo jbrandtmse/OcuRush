@@ -254,9 +254,9 @@ Method AssertCached(state As %DynamicObject, chosen As %DynamicObject, issue As 
     Do $$$AssertEquals(tScene.real.issue.%ToJSON(), {"uid": (issue), "status": "workflow", "kpi": "OcuRushExpiry"}.%ToJSON(), "the issue is the cached copy: workflow, raised by the expiry KPI")
 }
 
-/// While the product completes the workflow (5 seconds), <b>GET /state</b> 0.2 second after the choice and once the scene and its decision are
-/// <b>applied</b> answers 200 within 1 second and fits the shape file; its chosen option is the 202's, and the scene's issue is the cached
-/// <b>workflow</b> in both reads. The applied read shows the scene and the decision <b>applied</b>, the product still awaited, with the chosen
+/// While the product completes the workflow (5 seconds), <b>GET /state</b> 0.2 second after the choice answers 200 within 1 second, and it and
+/// the reads until the scene and its decision are <b>applied</b> answer 200 and fit the shape file; its chosen option is the 202's, and the
+/// scene's issue is the cached <b>workflow</b> in the first read and the applied one. The applied read shows the scene and the decision <b>applied</b>, the product still awaited, with the chosen
 /// option's outcome and the phase <b>outcome</b>. Once the completion has answered, the scene process has ended and the product's confirmation
 /// has ended, the decision reads <b>confirmed</b> and the state shows the issue read from the product, <b>closed</b>; the call log since the
 /// choice holds, for that issue, the completion and then only reads through the list, never a read of the issue itself. With the cache row's

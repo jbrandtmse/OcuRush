@@ -606,6 +606,7 @@ So that a choice never hangs.
 
 - DW-10: AD-3's 15 s pending-to-failed rule and the re-choice semantics (vs the 409 for a different option) (ledger; routed by readiness 2026-12-03; moved from 2.6c by U-32)
 - DW-89: a staged report that closes the issue after the confirmation gave up leaves the cache at `closed`, so the next advance marks the decision `repaired` without a product call (ledger; routed by 2.6c harvest 2026-12-05)
+- DW-86: a test shows `SceneProcess.OnResponse` returning `ReportAction`'s error after an applied choice whose report fails (ledger; reopened 2026-12-05, 2.6c QA built the `workflow action error` fixture)
 
 ### Story 2.7: The play-through and the content gate
 

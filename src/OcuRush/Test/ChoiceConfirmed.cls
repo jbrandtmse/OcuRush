@@ -4,26 +4,22 @@
 /// the scene process, the product's workflow and <class>OcuRush.Engine.State</class>. The tests show a choice the product closes
 /// (<b>confirmed</b>, then the state reads the issue from the product), a choice whose action status nobody reports, so that the issue stays
 /// at <b>workflow action triggered</b> (<b>actionError</b> twenty seconds after the completion, the cached issue meanwhile, and no repair of a
-/// choice that was not carried out), and a reset during the confirmation (the confirmation stops and writes nothing of the old run). The
-/// tests read the product only through <method>OcuRush.Product.Dataset.ListRecords</method> and the store and the call log by SQL. A wait is
-/// a loop of <b>Hang</b>, so that "within 12 seconds" is a bounded number of rounds; the route's timings come from
+/// choice that was not carried out), an issue the product puts in <b>workflow action error</b> (<b>actionError</b> at once), and a reset during
+/// the confirmation (the confirmation stops and writes nothing of the old run). The tests read the product only through
+/// <method>OcuRush.Product.Dataset.ListRecords</method>, and the store and the call log by SQL; one test also reports an error action status
+/// itself (<method>OcuRush.Product.Analysis.ReportAction</method>). A wait is a loop of <b>Hang</b>, so that "within 12 seconds" is a bounded
+/// number of rounds whose time is also checked; the route's timings come from
 /// <method>OcuRush.Test.ApiCase.Send</method>. Each test that makes a real choice ends once the completion has answered, the scene process has
 /// ended and the confirmation has ended. It resets and starts games, so it runs only on a throwaway stack.
 Class OcuRush.Test.ChoiceConfirmed Extends OcuRush.Test.ApiCase
 {
-
-/// The fixture's first scene's first option, the markdown, whose effects write the lot and two ledger lines.
-Parameter MARKDOWN = "whole-lot-markdown";
-
-/// The status the product gives an issue whose workflow task was completed and whose action status nobody reported: it is not <b>closed</b>.
-Parameter TRIGGERED = "workflow action triggered";
 
 /// Writes a ledger line under the uid <b>&lt;sceneId&gt;-L2</b> of the game date <var>date</var>, the uid the second line of the markdown's
 /// choice takes, so that <method>OcuRush.Engine.Choice.Apply</method> fails when it writes that line, rolls back, and nothing reports the
 /// action status. Returns the status of the write.
 ClassMethod StageApplyError(sceneId As %String, date As %String) As %Status
 {
-    Return ##class(OcuRush.Product.World).InsertLedger(sceneId _ "-L2", ##class(OcuRush.Engine.Reset).Run(), 1, date, sceneId, ..#MARKDOWN, "sell-lot", "sales", 1, "", "{}")
+    Return ##class(OcuRush.Product.World).InsertLedger(sceneId _ "-L2", ##class(OcuRush.Engine.Reset).Run(), 1, date, sceneId, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, "sell-lot", "sales", 1, "", "{}")
 }
 
 /// The scene's calls to the product from the row number <var>skip</var> on (<method>OcuRush.Test.ApiCase.CallRows</method> counts them from 0),
@@ -63,9 +59,10 @@ Method TestTheProductConfirmsAChoiceAndTheStateThenReadsTheIssue()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
-    Do $$$AssertEquals(..Choose(tUid, ..#MARKDOWN, .tBody), 202, "the choice is accepted")
+    Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tBody), 202, "the choice is accepted")
     Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     Do $$$AssertTrue(..ReadUntilApplied(.tConfirmed, .tMs, "applied", "confirmed", 55, 0.2), "within 12 seconds of the click the state shows the decision applied and confirmed")
+    Do $$$AssertTrue(tMs < 12000, "the reads and their pauses took less than 12 seconds: " _ tMs _ " ms")
     If '$IsObject(tConfirmed) Return
     Set tScene = tConfirmed.scenes.%Get(0)
     Do $$$AssertEquals(tScene.decision.status _ "|" _ tScene.decision.productStatus, "applied|confirmed", "the decision is applied and confirmed")
@@ -93,7 +90,7 @@ Method TestAnIssueTheProductDoesNotCloseIsAnActionErrorAfterTwentySeconds()
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Do $$$AssertStatusOK(..StageApplyError(tUid, tState.game.date), "a ledger line under the uid of the choice's second line is written")
-    Do $$$AssertEquals(..Choose(tUid, ..#MARKDOWN, .tBody), 202, "the choice is accepted")
+    Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tBody), 202, "the choice is accepted")
     Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     For i = 1:1:15 {
         Hang 1
@@ -104,7 +101,7 @@ Method TestAnIssueTheProductDoesNotCloseIsAnActionErrorAfterTwentySeconds()
     If '$IsObject(tAt15) Return
     Set tScene = tAt15.scenes.%Get(0)
     Do $$$AssertEquals(tScene.status _ "|" _ tScene.decision.status _ "|" _ tScene.decision.productStatus, "ready|pending|awaiting", "15 seconds after the click the scene is ready and the decision pending and awaiting")
-    Do $$$AssertEquals(tScene.real.issue.%ToJSON(), {"uid": (tIssue), "status": (..#TRIGGERED), "kpi": "OcuRushExpiry"}.%ToJSON(), "and the state shows the cached issue: workflow action triggered")
+    Do $$$AssertEquals(tScene.real.issue.%ToJSON(), {"uid": (tIssue), "status": (##class(OcuRush.Test.SceneResponse).#TRIGGERED), "kpi": "OcuRushExpiry"}.%ToJSON(), "and the state shows the cached issue: workflow action triggered")
     Do $$$AssertTrue(..ReadUntilApplied(.tError, , "pending", "actionError", 65, 0.2), "within 28 seconds of the click the decision is an action error")
     Set tCount = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     Set tSequence = ..Sequence(tRun, tUid, tIssue, tSkip)
@@ -113,13 +110,49 @@ Method TestAnIssueTheProductDoesNotCloseIsAnActionErrorAfterTwentySeconds()
     Do $$$AssertEquals(..Letters(tSequence, "?"), 0, "and nothing else: " _ tSequence)
     Hang 2
     Do $$$AssertEquals({}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size(), tCount, "no read of the issue follows")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), ..#TRIGGERED, "the cache row says workflow action triggered")
-    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), ..#TRIGGERED, "and so does the product's list")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), ##class(OcuRush.Test.SceneResponse).#TRIGGERED, "the cache row says workflow action triggered")
+    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), ##class(OcuRush.Test.SceneResponse).#TRIGGERED, "and so does the product's list")
     Do $$$AssertEquals(..Post("/day/advance", .tAdvance), 409, "the advance is answered 409")
     Do $$$AssertEquals(tAdvance.error.code, "day-in-play", "day-in-play: the scene's choice was not carried out")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status || '|' || ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "pending|actionError", "the decision stays pending and an action error")
-    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), ..#TRIGGERED, "and the advance reported nothing: the issue stays at workflow action triggered")
+    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), ##class(OcuRush.Test.SceneResponse).#TRIGGERED, "and the advance reported nothing: the issue stays at workflow action triggered")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid), "the product's completion has answered and the scene process has ended")
+}
+
+/// The same choice with a staged error, so that nothing reports the action status and the confirmation keeps polling the issue at <b>workflow
+/// action triggered</b>; about a second after the completion has answered, the test reports an error status for the action
+/// (<method>OcuRush.Product.Analysis.ReportAction</method>), which puts the issue in <b>workflow action error</b>, as the product itself would. The
+/// confirmation then records <b>actionError</b> at once, within 3 seconds of that report and far before its twenty seconds are up: the stored
+/// decision is <b>pending</b> and <b>actionError</b>, the cache row and the product's list say <b>workflow action error</b>, the state (checked
+/// with the shape file) shows the cached issue, <b>workflow action error</b>, and the scene's calls hold no read of the issue after that.
+Method TestAWorkflowActionErrorOfTheProductIsAnActionErrorAtOnce()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertStatusOK(..StageApplyError(tUid, tState.game.date), "a ledger line under the uid of the choice's second line is written")
+    Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tBody), 202, "the choice is accepted")
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid), "the product's completion has answered and the scene process has ended")
+    Hang 1
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "awaiting", "the confirmation is still waiting")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).ReportAction(tIssue, $$$ERROR($$$GeneralError, "Reported as an error by the test.")), "the action status is reported as an error")
+    Set tRounds = 0
+    For i = 1:1:12 {
+        Set tRounds = i
+        If ##class(OcuRush.Test.ChoiceApplied).Text("SELECT ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid) '= "awaiting" Quit
+        Hang 0.25
+    }
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status || '|' || ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "pending|actionError", "within 12 rounds of 0.25 second (3 seconds) of the report, not after twenty, the decision is pending and an action error: round " _ tRounds)
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "workflow action error", "the cache row says workflow action error")
+    Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), "workflow action error", "and so does the product's list")
+    Do ..Read(.tAfter)
+    If $IsObject(tAfter) {
+        Do $$$AssertEquals(tAfter.scenes.%Get(0).decision.productStatus, "actionError", "the state shows an action error")
+        Do $$$AssertEquals(tAfter.scenes.%Get(0).real.issue.status, "workflow action error", "and the cached issue, workflow action error")
+    }
+    Set tCount = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
+    Hang 2
+    Do $$$AssertEquals({}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size(), tCount, "no read of the issue follows")
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid), "the confirmation has ended")
 }
 
 /// The same choice with a staged error, so that the confirmation keeps polling after the completion; about a second after the completion has
@@ -130,7 +163,7 @@ Method TestAResetDuringTheConfirmationStopsIt()
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Do $$$AssertStatusOK(..StageApplyError(tUid, tState.game.date), "a ledger line under the uid of the choice's second line is written")
-    Do $$$AssertEquals(..Choose(tUid, ..#MARKDOWN, .tBody), 202, "the choice is accepted")
+    Do $$$AssertEquals(..Choose(tUid, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tBody), 202, "the choice is accepted")
     Set tSkip = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid), "the product's completion has answered and the scene process has ended")
     Hang 1
