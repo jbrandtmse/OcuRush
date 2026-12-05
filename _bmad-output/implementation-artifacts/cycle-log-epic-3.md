@@ -102,3 +102,5 @@
 2026-12-05T21:49:17Z	Story 3.1	secret_scan	result=pass scope=diff_since_origin(untracked_incl) findings=none content_unchanged_by_cr(in-transit_rows_7_committed_in_438ee93)
 2026-12-05T21:49:17Z	Story 3.1	committed	sha=47d8b4a submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_World_step+Product_defects:U-47,epics_5.1:DW-120
 2026-12-05T21:49:17Z	Story 3.1	story_cycle	plan_to_commit_min=139 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-05T21:52:23Z	Epic 3	epic_context_compiled	sha=d45adc9 reason=planning_artifact_newer model=claude-opus-5-5 lines=137
+2026-12-05T21:52:33Z	Story 3.1b	stage_spawned	stage=plan spawn_at=2026-12-05T21:52:33Z model=opus effort=high agent_name=3-1b-trucks-from-late-suppliers-slip-plan-1 cycle_iteration=1
