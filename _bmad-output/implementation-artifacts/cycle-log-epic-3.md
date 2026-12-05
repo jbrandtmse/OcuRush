@@ -100,3 +100,5 @@
 2026-12-05T21:49:17Z	Story 3.1	smoke_complete	method=content-gate result=pass iterations=1 defects_caught=0 evidence=cr_fresh_stack:PASS_fixture-3day,PASS_content,reset_max_0.642s;SupplierOnTimeGame_real-HTTP_3_days_and_new_game model=claude-opus-5-5
 2026-12-05T21:49:17Z	Story 3.1	fresh_check	env=throwaway-stack-per-order tests=90 result=pass order=forward,reverse note=forward_full_unit_440_by_cr;reverse_SupplierOnTimeGame,SupplierOnTime,Reset,World,SeasonActivation,WebApps,Clock,Boundary_90/90_lead
 2026-12-05T21:49:17Z	Story 3.1	secret_scan	result=pass scope=diff_since_origin(untracked_incl) findings=none content_unchanged_by_cr(in-transit_rows_7_committed_in_438ee93)
+2026-12-05T21:49:17Z	Story 3.1	committed	sha=47d8b4a submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_World_step+Product_defects:U-47,epics_5.1:DW-120
+2026-12-05T21:49:17Z	Story 3.1	story_cycle	plan_to_commit_min=139 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
