@@ -148,7 +148,7 @@ Method TestTheNextDayReflectsTheChoice()
 /// A pending decision of the first option that nothing completes (it is stored marked sent), for the ready scene: <method>OcuRush.Engine.Choice.Apply</method>
 /// of an earlier run is refused <b>stale-run</b>, one while the game is <b>resetting</b> is refused <b>resetting</b>, and each leaves the lot, the
 /// ledger, the decision and the scene as they were, and so does work for a scene that is not <b>ready</b> or for a game on another day
-/// (<b>not-ready</b>); a letter that is not the decision's is an error that names both letters and writes
+/// (<b>not-ready</b>), each also with the decision aged 15 seconds, since the refusal <b>expired</b> comes after them; a letter that is not the decision's is an error that names both letters and writes
 /// nothing; and the same call with the current run then applies (the lot at 0, two ledger lines, the scene and the decision applied). After
 /// each call this process holds no world lock (<method>OcuRush.Engine.WorldLock.Held</method>).
 Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
@@ -158,6 +158,7 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
     Set tBefore = ..Frozen(tUid, tLot)
     Do $$$AssertEquals(tBefore, "1804|0|pending|ready", "the lot, the ledger, the decision and the scene before")
+    Do $$$AssertEquals(..AgeDecision(tUid), 1, "the decision is aged 15 seconds, so that each refusal below is shown to come before the refusal expired")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun - 1, "A", .tStale), "work of an earlier run is returned OK")
     Do $$$AssertEquals(tStale.%ToJSON(), "{""applied"":0,""refusal"":""stale-run""}", "it is refused stale-run")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
@@ -195,6 +196,7 @@ Method TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing()
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is back on its day")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "and nothing changed")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
+    Do $$$AssertEquals(..AgeDecision(tUid, -15), 1, "the decision is as fresh as it was")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(tUid, tRun, "A", .tApplied), "the same call with the current run is returned OK")
     Do $$$AssertEquals(tApplied.%ToJSON(), "{""applied"":1,""refusal"":""""}", "it applies")
     Do $$$AssertEquals(..Frozen(tUid, tLot), "0|2|applied|applied", "the lot is at 0, two ledger lines are written and the decision and the scene are applied")

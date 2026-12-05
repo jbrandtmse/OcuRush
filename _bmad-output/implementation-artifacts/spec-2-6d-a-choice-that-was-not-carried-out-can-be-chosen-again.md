@@ -2,9 +2,10 @@
 title: 'Story 2.6d: A choice that was not carried out can be chosen again (the 15 s rule, the re-choice and the new analysis)'
 type: 'feature'
 created: '2026-12-04'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'e6c8c9dc7ea7f047035bf09b5789430295dbc8a7'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
@@ -150,7 +151,38 @@ Measured on the throwaway `ocr-2-6d-measure` (Design Notes). Each row starts fro
 
 ## Spec Change Log
 
+- Implement-stage decision (small, inside this story): the matrix row "Re-choice, completed task" and the Tasks line for `TestAChoiceNotCarriedOut...` say the scene's calls since the re-choice are `C400, R201, C200` "with only list reads of the issue besides them" and no `?`. Measured on the real stack: the new analysis runs the scene process again, so its composer also reads the event, the part, the lot and the part's purchase-order lines (letters `F`, and one `?` for the part under `/products/`). The test asserts `CRF?FFC` and that the `?` is a read of the part, never of the issue. AC 3 ("never holds a single read of the issue") holds as written. The row's wording needs the composer's reads added when the lead next amends the spec.
+- Implement-stage decision: the test re-chooses at about 22 s as the Tasks line says (`Hang 7` after the 409 read; the first version re-chose at 19.5 s, before the first confirmation's 20 s could run out).
+
 ## Review Triage Log
+
+### 2026-12-04 - Review pass
+- verdicts: 29 findings reported (10 blind, 8 edge, 8 gap, 3 intent), grouped into 24 rows - high 0, medium 3, low 18, false 3, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind 1 / Edge 3: `Carry` does not compare the decision it works for with the pending row (an old completion read the decision, the scene is re-chosen in the ~100 ms before `Carry` takes the lock) - the window needs a click inside one `Apply` and a late completion that itself follows a failure; the fix adds a refusal code and a `ChosenAt` through `Seen`. reopen_if: a played run shows a decision `applied` whose lot does not match its letter.
+  - `[low]` `[reject]` Blind 2: a re-choice through `Reanalyze` can pass its own 15 s window - spec-bound (AD-3's 15 s, decision 6); measured 0.30 s from the 400 to `applied`; only the product's 10 s completion plus a 10 s analysis wait reaches it, and then the choice reads `failed` and can be chosen again.
+  - `[low]` `[reject]` Blind 3 / Edge 1 / Edge 8: `Complete` reads `ChosenAt` itself - spec-bound (Design Notes decision 2: no message property); a request starts 0.1 s after the click and a re-choice needs a decision 15 s old, so only a request queued for 15 s reaches it.
+  - `[false]` `[reject]` Blind 4 / Edge 4: a re-choice makes no read of the issue, so it never answers `not-ready` for a vanished issue - spec-bound (decision 1, AD-3: no read of an unconfirmed issue); `docs/api.md` line 40 stays true because no issue is deleted outside a reset, which clears every decision.
+  - `[low]` `[reject]` Blind 5: `docs/api.md` does not say a `failed` decision can end `actionError` or what the advance says about it - public text beyond the three ruled texts is a veto item; the three texts were used verbatim.
+  - `[low]` `[reject]` Blind 6: `failed` is read-time and stored only by `Carry` - by design (AD-3); the readers of the stored status (the advance's gate, repair) use the scene's status or `applied`.
+  - `[low]` `[reject]` Blind 7: a late completion of an expired decision leaves the issue at `workflow action triggered` - by design (matrix row "Late completion"): the next choice goes through the new analysis.
+  - `[low]` `[reject]` Blind 8: an error from `Reanalyze` still runs the 20 s `Confirm` - spec-bound ("`Confirm` then runs as today, whatever was answered").
+  - `[low]` `[reject]` Blind 9 (slow, clock-bound tests) and Blind 10 (a long doc line, `Completions` without an SQLCODE check, positional `now`, `InsertDecision`'s `ChosenAt`) - the 12/18/22 s steps are the spec's; every other caller of `InsertDecision` passed in the unit gate; the helper rest is cosmetic.
+  - `[false]` `[reject]` Blind 10 (last point): the `Accept` doc says no read is made when the look found a decision - `Answer` has already returned for `same` and `choice-made`, so only a `failed` decision reaches that branch.
+  - `[low]` `[reject]` Edge 2: `Reanalyze` does not re-check the decision just before its final completion - the gap is one `StampAnalyses` and one list read (about 50 ms) and a replacement needs a decision 15 s old.
+  - `[low]` `[reject]` Edge 5: `Record` with "" when the row vanished under a reset - the reset sets the game `resetting` and clears scenes, so `Look` under the lock answers a refusal first.
+  - `[low]` `[reject]` Edge 6: a 400 on a decision that is no longer pending returns the error as before this story - not caused by this story.
+  - `[medium]` `[patch]` Gap 1 / Gap "other": the re-choice of test 1 came at about 19.5 s, so the stale confirmation guards were not reliably exercised (the spec says about 22 s) - `Hang 4` changed to `Hang 7`; the AC 4 mutation was re-observed red at the new time.
+  - `[low]` `[reject]` Gap 2: the `StatusOf` stop in `Confirm` alone is masked by the guarded `MarkProduct` - the stop only saves reads and cache notes; the spec's mutation removes both.
+  - `[medium]` `[patch]` Gap 3: nothing pinned that a re-choice reads no issue (list reads are stripped from the sequence) - test 2 asserts the scene's calls begin `FFFC`; mutation `Accept` reads the issue → `LFFFC` red.
+  - `[medium]` `[patch]` Gap 4: the order of `Refusal` (`expired` last) was not pinned - `ChoiceApplied:TestEffectWorkThatIsStale...` ages the decision 15 s for each refusal and un-ages it before the final apply; mutation `expired` moved first → red.
+  - `[low]` `[reject]` Gap 5: no test of the `Reanalyze` timeout, "no process" and "still running" paths - they need a staged product state and are not among the spec's three tests. reopen_if: a product change makes `runissueanalysis` answer 400 on a re-choice.
+  - `[low]` `[reject]` Gap 6: `InsertDecision`'s `ChosenAt` is the scene's `RaisedAt`, so the DW-86 test (5 s lock wait) could exceed 15 s only for a scene that took about 10 s to become ready - the spec's decision 5; a later clock stamp would break `Test.Clock`.
+  - `[low]` `[reject]` Gap (other): test 2 checks one request, not none later - minor.
+  - `[false]` `[reject]` Gap (ACs): AC 1, 2, 3, 5, 6, 7 have pinning tests with mutation lines; no unfalsifiable assertion found.
+  - `[low]` `[reject]` Intent: the matrix row "Other option within 15 s" has no new HTTP test - `Test.Choice` (409 `choice-made` within 15 s) covers it and passed.
+  - `[low]` `[reject]` Intent: `Reanalyze` branches untested - as Gap 5.
+  - `[low]` `[reject]` Intent: the test asserts `CRF?FFC`, the row says list reads only - recorded as a decision in the Spec Change Log; AC 3 holds.
 
 ## Design Notes
 
@@ -253,16 +285,28 @@ Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each ru
 - (once) Hermeticity, on a second fresh stack `ocr-2-6d-f2`: run `Test.ChoiceAgain` and `Test.SceneResponse` in reverse method order (a scratch copy with the methods renamed, loaded from the scratchpad; then the repo file loaded again). Expected: all pass. After each class, `SELECT COUNT(*) FROM OcuRush_Store.Decision` is 0, `Analysis.WaitingProcessCount()` is 0 and `Unclean()` is "".
 - (once) Mutations (Rule 19), at least one per AC. Each is loaded from a scratchpad copy on `ocr-2-6d-dev` (with the production restarted after a host or engine change), observed red, then the repo file loaded again. Afterwards `git status --short`, `git diff --stat` and the md5 of every changed file are as they were. The implement stage records each one here as `mutation: <change> → <test red>`, at least these:
   - AC 1: `EXPIRESECONDS` 10 (red at the 12 s `pending` read);
+    mutation: `EXPIRESECONDS` 15 to 10 → `ChoiceAgain:TestAChoiceNotCarriedOut…` red at "12 seconds after the click the decision is still pending".
   - AC 1: `DecisionStatus` never `failed`;
+    mutation: `DecisionStatus` returns `status` always → `ChoiceRule:TestADecisionPendingFifteenSecondsReadsFailed` red (15 s, later and counter-went-back rows).
   - AC 2: `Verdict` ignores `decisionStatus` (409);
+    mutation: `Verdict` without `|| (decisionStatus = "failed")` → `ChoiceRule:TestTheVerdictOfEachSceneDecisionAndOption` red (the failed rows).
   - AC 2: `Record` keeps `Sent` (never sent);
+    mutation: `Record` without `tDecision.Sent = 0` → `ChoiceAgain:TestAClaimedChoiceThatWasNeverSentIsChosenAgainWithTheSameOption` red (no further request, never applied).
+    mutation: `Accept` reads the issue for a re-choice too (`If 1 {`) → `ChoiceAgain:TestAClaimedChoiceThatWasNeverSentIsChosenAgainWithTheSameOption` red (the scene's calls start `LFFFC`, not `FFFC`).
   - AC 3: `Complete` without `Reanalyze`;
+    mutation: `Complete` keeps the 400 as its status instead of `Reanalyze` → `ChoiceAgain:TestAChoiceNotCarriedOut…` red (applied only after 4.9 s, sequence all `L`).
   - AC 3: `Reanalyze` without `StampAnalyses`;
+    mutation: `Reanalyze` without the `StampAnalyses` call → `ChoiceAgain:TestAChoiceNotCarriedOut…` red (no second completion in time).
   - AC 4: `Confirm` without the `StatusOf` stop, and `MarkProduct` without `chosenAt` (the re-choice ends `actionError`);
+    mutation: `Confirm` without the `StatusOf` stop and `MarkProduct` without `AND ChosenAt = ?` → `ChoiceAgain:TestAChoiceNotCarriedOut…` red at "the decision ends applied and confirmed with the letter C, not an action error".
   - AC 4: `Refusal` without `expired` (the late completion sets the lot to 0);
+    mutation: `Refusal` without the `expired` line → `ChoiceAgain:TestALateCompletion…` red (lot changed, issue reported). Refusal order: `expired` moved first → `ChoiceApplied:TestEffectWorkThatIsStaleResettingOrMismatchedChangesNothing` red (the decision aged 15 s).
   - AC 5: `OnResponse` without its `Note`;
+    mutation: `OnResponse` without the `IssueCache.Note` line → `SceneResponse:TestASceneProcessThatClosesTheIssue…` red (cache row stays `workflow`, decision not `repaired`).
   - AC 6: `OnResponse` returns OK whatever the report answered;
+    mutation: `Set tSC = $$$OK` after the report → `SceneResponse:TestASceneProcessWhoseReportFails…` red (error count unchanged).
   - AC 7: `Decision.StatusOf` wrapped in `TSTART`/`TCOMMIT` (`Boundary` red).
+    mutation: `TStart` in `Decision.StatusOf` → `Boundary:TestTheProductionHostsOpenNoTransaction` red.
 
 **Shared surfaces:**
 - the state's `decision.status` 15 s or more after a click (`Test.ChoiceConfirmed` l.103, l.105);
@@ -281,5 +325,17 @@ Every test added or changed passes on a fresh environment, in either order. A te
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** A `pending` decision reads `failed` 15 s after its click (`Choice.DecisionStatus`, `EXPIRESECONDS`; read by `State`, `Look` and `Refusal`); only `Carry` stores `failed` (refusal `expired`). A `failed` decision stands for nothing: any option answers `202` and `Record` replaces the row in place, with no product read. `OcuRush Choice` answers a completion `400` "not in workflow status" with `Reanalyze` (`StartAnalysis`, `StampAnalyses`, list read, new completion), identifies its decision by `ChosenAt` (`ChosenAtOf`, `StatusOf`, `MarkProduct(chosenAt)`) and stops the confirmation of a replaced decision. `docs/api.md` has the three ruled texts. DW-89 and DW-86 are pinned by two new `SceneResponse` tests. DW-10 addressed.
+
+**Files changed.** `src/OcuRush/Engine/Choice.cls` (15 s rule, `Verdict` argument, re-choice, `expired`, `MarkApplied` `to`); `src/OcuRush/Engine/State.cls` (counter once per read, `ChosenAt`, effective status); `src/OcuRush/Production/ChoiceOperation.cls` (`CompletedBefore`, `Reanalyze`, shared `ReadIssue`, guarded `Confirm`); `src/OcuRush/Production/SceneProcess.cls` (doc); `src/OcuRush/Store/Decision.cls` (`ChosenAtOf`, `StatusOf`, `MarkProduct` `chosenAt`); `docs/api.md`; tests: new `Test/ChoiceAgain.cls` (3), `SceneResponse` (+2), `ChoiceRule` (+1 and rows), `ChoiceHosts` (+2), `GameCase` (`InsertDecision`, `AgeDecision`, `InsertCache`), `Test/Choice`, `ChoiceConfirmed`, `ChoiceApplied` (refusal order with an aged decision).
+
+**Review.** 4 layers, 29 findings in 24 rows: 3 patched (all medium, test-only: the re-choice of `ChoiceAgain` test 1 moved from 19.5 s to 22 s; a no-issue-read assertion in test 2; the refusal order pinned with an aged decision in `ChoiceApplied`), 0 deferred, 21 rejected with their reasons in the Review Triage Log (spec-bound, by design, negligible or cosmetic; two carry a `reopen_if`). No intent gap.
+
+**Follow-up review recommended: true** (two or more medium patches on a first pass). Unverified risk: test 1 now re-chooses about 3 s before the first confirmation ends, which is tight if the product's completion returns late; and the matrix row "Re-choice, completed task" says "only list reads" where the scene process's composer also reads the part (see Spec Change Log).
+
+**Verification performed (all on throwaway `ocr-2-6d-*` stacks, removed; the dev slot was not touched).** Loop classes on `ocr-2-6d-dev` (ChoiceRule, ChoiceHosts, ChoiceAgain, SceneResponse, ChoiceConfirmed, Choice, ChoiceApplied, Boundary, Clock, StateRule, ProductMemberMap, State, ChoiceRepaired): all passed. Shell suites `build gate repo stack unit-test workflow`: all passed; `OCR_STORY_KEY=2-6d bash ci/install-test.sh`: ok. Unit gate on a fresh `ocr-2-6d-f1`, batches B1 to B10: 348 passed, 348 declared, 0 failed (`Test.Clock` included). Hermeticity on a fresh `ocr-2-6d-f2`: `ChoiceAgain` and `SceneResponse` in reverse method order passed, each followed by 0 decisions, 0 waiting processes and `Unclean()` "". 12 mutations observed red and reverted (lines in Verification). Manual: `docs/api.md` holds only the three ruled texts. After the stage `docker ps -a`, `volume ls`, `network ls` and `image ls` show nothing named `ocr-2-6d-*`.
+
+**Residual risks.** Low-probability races rejected in triage (a click inside one `Apply` for `Carry`'s identity; a request queued 15 s). The `Reanalyze` failure paths (timeout, no process, still running) have no test. The shell suites `repo` and `stack` ran in one message with the next two, one after another by the harness; no result was affected.

@@ -55,7 +55,8 @@ Method OnRequest(pRequest As SC.Core.BP.Message.IssueAnalysisRequest, Output pRe
 /// When the report returned OK, it notes <b>closed</b> in the issue's <class>OcuRush.Store.IssueCache</class> row
 /// (<method>OcuRush.Store.IssueCache.Note</method>), so that the advance's repair does not report a closed issue again. An error from
 /// <b>Apply</b> is returned and nothing is reported, so the issue stays where it is. A refusal of <b>Apply</b> returns OK and reports
-/// nothing. Another completion key does nothing. The issue object is never opened.
+/// nothing; for the refusal <b>expired</b> (the decision was still <b>pending</b> 15 seconds or more after it was recorded) <b>Apply</b> has stored
+/// the decision <b>failed</b>, and nothing else is written or reported. Another completion key does nothing. The issue object is never opened.
 Method OnResponse(request As Ens.Request, ByRef response As Ens.Response, callrequest As Ens.Request, callresponse As Ens.Response, pCompletionKey As %String) As %Status
 {
     If pCompletionKey '= "decision" Return $$$OK

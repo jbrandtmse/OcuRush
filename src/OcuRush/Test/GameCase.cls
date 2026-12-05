@@ -234,11 +234,31 @@ ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As
 
 /// Inserts a pending decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option
 /// <var>optionId</var> with the letter <var>letter</var> and the issue uid <var>issueId</var>, unsent when <var>sent</var> is 0 and
-/// marked sent when it is 1. Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
+/// marked sent when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as
+/// fresh as its scene and no clock is read (<method>AgeDecision</method> makes it older), and 0 when the store holds no such scene.
+/// Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
 ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String, optionId As %String = "test", sent As %Boolean = 0) As %Integer
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', 0, ?)", sceneId, run, optionId, letter, issueId, +sent)
+    Set tScene = ##class(%SQL.Statement).%ExecDirect(, "SELECT RaisedAt FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ?", sceneId, run)
+    Set tChosenAt = $Select(tScene.%Next(): +tScene.%GetData(1), 1: 0)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', ?, ?)", sceneId, run, optionId, letter, issueId, tChosenAt, +sent)
     Set id = $Select(tRS.%SQLCODE = 0: tRS.%ROWID, 1: "")
+    Return tRS.%SQLCODE
+}
+
+/// Makes the decision of the scene <var>sceneId</var> older by <var>seconds</var> (15 by default, the age at which a decision that is still
+/// pending reads as failed) by SQL: <b>ChosenAt</b> goes back that far. Returns the number of rows changed.
+ClassMethod AgeDecision(sceneId As %String, seconds As %Numeric = 15) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ChosenAt = ChosenAt - ? WHERE SceneId = ?", seconds, sceneId)
+    Return +tRS.%ROWCOUNT
+}
+
+/// Inserts a row of the issue cache by SQL for the issue <var>issueId</var> of the run <var>run</var> with the status <var>status</var> and the
+/// raising KPI <b>OcuRushExpiry</b>, as <method>OcuRush.Engine.Choice.Accept</method> would have written it. Returns the SQLCODE.
+ClassMethod InsertCache(issueId As %String, run As %Integer, status As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.IssueCache (IssueId, Run, Status, Kpi) VALUES (?, ?, ?, 'OcuRushExpiry')", issueId, run, status)
     Return tRS.%SQLCODE
 }
 

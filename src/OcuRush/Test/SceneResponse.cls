@@ -5,7 +5,10 @@
 /// process (AD-1): the test stages the state that makes <b>Apply</b> refuse or fail, with a decision row marked sent (so that nothing
 /// sends it), and then completes the scene's workflow task itself, with the product's REST call that <b>OcuRush Choice</b> makes
 /// (<method>OcuRush.Product.Issues.CompleteWorkflow</method>, which answers after about 5 seconds). The positive control, a completion
-/// whose <b>Apply</b> applies and whose issue is then closed, is <class>OcuRush.Test.ChoiceApplied</class> (its first test). The product is read
+/// whose <b>Apply</b> applies and whose issue is then closed, is <class>OcuRush.Test.ChoiceApplied</class> (its first test). The last steps of
+/// <b>OnResponse</b> are pinned with the cache row of the issue (Story 2.6d, DW-89 and DW-86): after an <b>Apply</b> that applies, the process reports
+/// the action status and notes the issue <b>closed</b> (so that the advance only marks the decision), and when the product refuses the report it
+/// returns that error and notes nothing. The product is read
 /// through the data API, since a test may not use SQL on the product's tables. It resets and starts games, so it runs only on a
 /// throwaway stack.
 Class OcuRush.Test.SceneResponse Extends OcuRush.Test.ApiCase
@@ -133,6 +136,56 @@ Method TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing()
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Frozen(tUid, tLot), tBefore, "the lot, the ledger, the decision and the scene are as they were: nothing is partly written")
     Do $$$AssertEquals(..IssueStatus(tIssue), ..#TRIGGERED, "no action status was reported: the issue stays at the status the completion gave it")
     Do $$$AssertTrue(..Errors() > tErrors, "and the error was returned: the response to the scene process is marked an error")
+}
+
+/// A ready scene with a pending decision of the first option, marked sent so that nothing sends it and no confirmation runs, and a cache row of
+/// its issue at <b>workflow</b>: the product's completion with the letter <b>A</b> reaches <b>OnResponse</b>, which applies the choice, reports
+/// the action status OK and notes the issue <b>closed</b> in the cache (only the scene process writes that note here). With the product status
+/// then set to <b>actionError</b>, <b>POST /day/advance</b> is answered 200 within 2 seconds, the decision reads <b>repaired</b> and the issue is
+/// still <b>closed</b>: the advance marked the decision from the cache row and reported nothing (a report of a closed issue blocks 25 seconds).
+Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
+    Do $$$AssertEquals(..InsertCache(tIssue, tRun, "workflow"), 0, "a cache row of its issue at workflow is stored")
+    Do $$$AssertTrue(..Complete(tUid, "A"), "the product's completion has answered and the scene process has ended")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "closed", "the scene process noted the issue closed in the cache")
+    Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the product's issue is closed")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = 'actionError' WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the decision's product status is an action error")
+    Do $$$AssertEquals(..AdvanceDay(.tAdvance, .tMs), 200, "the advance is answered 200")
+    Do $$$AssertTrue(tMs < 2000, "within 2 seconds, so it reported nothing: " _ tMs _ " ms")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT ProductStatus FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "repaired", "the decision reads repaired")
+    Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the issue is still closed")
+}
+
+/// The same staging with the world lock held by another job while the test completes the task itself (it answers after about 5 seconds): the
+/// scene process's <b>Apply</b> waits for the lock. The test then reports the action status OK itself, which closes the issue, and lets go of the
+/// lock. <b>Apply</b> applies the choice, and the scene process's own report of the action status, now on a closed issue, is refused by the product after
+/// 25 seconds: <b>OnResponse</b> returns that error (the responses marked as an error go up by one), and the cache row is not noted closed, so
+/// it still reads <b>workflow</b>. The product's list says the issue is <b>closed</b>.
+Method TestASceneProcessWhoseReportFailsReturnsTheError()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
+    Do $$$AssertEquals(..InsertCache(tIssue, tRun, "workflow"), 0, "a cache row of its issue at workflow is stored")
+    Set tErrors = ..Errors()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder(), "another job holds the world lock")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).CompleteWorkflow(tIssue, "A", {"run": (tRun), "day": 1, "eventUid": (tUid)}), "the test completes the task, which answers after about 5 seconds")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).ReportAction(tIssue, $$$OK), "the test reports the action status OK, which closes the issue")
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    For i = 1:1:200 {
+        If ##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0 Quit
+        Hang 0.2
+    }
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "within 40 seconds no scene process waits any more")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
+    Do $$$AssertTrue(..Errors() > tErrors, "the report failed and OnResponse returned its error: the response to the scene process is marked an error")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "workflow", "the cache row was not noted closed")
+    Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the product's issue is closed")
 }
 
 }

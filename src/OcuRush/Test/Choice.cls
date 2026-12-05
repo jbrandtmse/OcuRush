@@ -16,6 +16,9 @@ Class OcuRush.Test.Choice Extends OcuRush.Test.ApiCase
 /// The path of the product's workflow completion, as the call log holds it before the issue uid.
 Parameter COMPLETION = "/api/SC/scbi/v1/completeissueworkflow/";
 
+/// The path of the product's start of an issue's analysis, as the call log holds it before the issue uid.
+Parameter ANALYSIS = "/api/SC/scbi/v1/runissueanalysis/";
+
 /// The path of the product's list read of one issue, as the call log holds it before the issue uid.
 Parameter LISTPATH = "/api/SC/scdata/v1/issues?pageSize=1000&uid=";
 
@@ -66,25 +69,32 @@ ClassMethod WaitRequests(wanted As %Integer) As %Integer
     Return ..Requests()
 }
 
-/// The number of call log rows whose path is the product's workflow completion, of the event <var>eventUid</var> when that is not "".
-ClassMethod Completions(eventUid As %String = "") As %Integer
+/// The number of call log rows whose path is the product's workflow completion, of the event <var>eventUid</var> when that is not "" and
+/// with the HTTP status <var>httpStatus</var> when that is not "".
+ClassMethod Completions(eventUid As %String = "", httpStatus As %Integer = "") As %Integer
 {
-    If eventUid '= "" Return ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Path %STARTSWITH ? AND EventUid = ?", ..#COMPLETION, eventUid)
-    Return ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Path %STARTSWITH ?", ..#COMPLETION)
+    Set tSQL = "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Path %STARTSWITH ?", tArgs = 1, tArgs(1) = ..#COMPLETION
+    If eventUid '= "" Set tSQL = tSQL _ " AND EventUid = ?", tArgs = tArgs + 1, tArgs(tArgs) = eventUid
+    If httpStatus '= "" Set tSQL = tSQL _ " AND Status = ?", tArgs = tArgs + 1, tArgs(tArgs) = httpStatus
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, tSQL, tArgs...)
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
 }
 
 /// Waits at most <var>rounds</var> rounds of 0.2 second (8 seconds by default) for the product's completion for the scene <var>sceneId</var> to be
 /// in the call log, which it is once the product has answered (about 5 seconds after it started), and for no scene process to be waiting any
 /// more (the scene process reports the action status of its issue while the completion is under way, and ends after it); returns 1 when both
 /// hold. A test that makes a real choice ends with it, so that neither the call nor the scene process outlives the test; a choice of an option
-/// with no effect waits up to 14 seconds (70 rounds), since the product then sometimes returns the action status after 10 seconds.
-ClassMethod WaitCompleted(sceneId As %String, rounds As %Integer = 40) As %Boolean
+/// with no effect waits up to 14 seconds (70 rounds), since the product then sometimes returns the action status after 10 seconds. It waits for
+/// <var>completions</var> completions of the scene (1 by default) in the call log, those answered with the HTTP status <var>httpStatus</var> when
+/// that is not "": a choice that has the product analyze its issue again has the first completion answered 400.
+ClassMethod WaitCompleted(sceneId As %String, rounds As %Integer = 40, completions As %Integer = 1, httpStatus As %Integer = "") As %Boolean
 {
     For i = 1:1:rounds {
-        If ..Completions(sceneId) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Return 1
+        If (..Completions(sceneId, httpStatus) >= completions) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0) Return 1
         Hang 0.2
     }
-    Return ''..Completions(sceneId) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0)
+    Return (..Completions(sceneId, httpStatus) >= completions) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0)
 }
 
 /// Waits at most <var>rounds</var> rounds of 0.2 second (12 seconds by default) for the decision of the scene <var>sceneId</var> to have a product

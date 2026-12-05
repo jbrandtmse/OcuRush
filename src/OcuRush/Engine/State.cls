@@ -12,8 +12,9 @@
 /// from the product, or as the scene process or the advance's repair noted it closed, and is not read from the product here. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
 /// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.calls</b> the call
 /// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
-/// ms}</b> in the order they were written. The class settles nothing, takes no lock, reads no clock and writes nothing of its own: the
-/// turn that calls it (<class>OcuRush.Engine.Turn</class>) holds the turn and has settled the day. Its product reads go through the
+/// ms}</b> in the order they were written. The class settles nothing, takes no lock, writes nothing of its own and reads the elapsed-time
+/// counter once per read (<parameter>COUNTER</parameter>), for AD-3's 15 second rule: a decision still <b>pending</b> that long after it was
+/// recorded shows <b>failed</b> (<method>OcuRush.Engine.Choice.DecisionStatus</method>). The turn that calls it (<class>OcuRush.Engine.Turn</class>) holds the turn and has settled the day. Its product reads go through the
 /// gateway, which times each one and writes its call log row; they carry the run only (no day, no event uid), so they appear in neither
 /// call list.
 Class OcuRush.Engine.State Extends %RegisteredObject
@@ -21,6 +22,9 @@ Class OcuRush.Engine.State Extends %RegisteredObject
 
 /// The words of the refusal <b>no-game</b> for a read of the state.
 Parameter NOGAMETEXT = "There is no game yet.";
+
+/// The class whose <b>Now</b> is the elapsed-time counter (AD-19), read once per <method>Read</method>.
+Parameter COUNTER = "OcuRush.Engine.Advance";
 
 /// The state in <var>state</var> (a dynamic object; "" when there is no game row). When there is no game row, <var>code</var> is
 /// <b>no-game</b> and <var>message</var> <parameter>NOGAMETEXT</parameter>, and the status is OK. The game row and the scenes are read
@@ -45,7 +49,7 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
             $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tActive))
             Set tDayCount = tActive.days.Count()
             Do ..Rows(tRun, tDay, .tRows, .tStatuses)
-            Do ..Scenes(tRun, tDay, .tRows, tScenes)
+            Do ..Scenes(tRun, tDay, .tRows, tScenes, $ClassMethod(..#COUNTER, "Now"))
         }
         Set tPhase = ..Phase(tStatus, tDay, +$Get(tDayCount), tStatuses)
         Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null}
@@ -94,39 +98,40 @@ ClassMethod Phase(gameStatus As %String, day As %Integer, dayCount As %Integer, 
 
 /// The scene rows of day <var>day</var> of run <var>run</var> in <var>rows</var>, by number, each a <b>$List</b> of the scene id, the
 /// kind, the status, the message, the issue uid, the view text and the scene's decision (the option id, its letter, the decision's
-/// status and its product status, all "" when the scene has none), in <b>SceneId</b> order, and their statuses in
+/// status, its product status and the counter when it was recorded, all "" when the scene has none), in <b>SceneId</b> order, and their statuses in
 /// <var>statuses</var> (a <b>$List</b>). Read by SQL.
 ClassMethod Rows(run As %Integer, day As %Integer, Output rows, Output statuses As %List) [ Private ]
 {
     Kill rows
     Set statuses = ""
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.SceneId, s.Kind, s.Status, s.Message, s.IssueId, s.""View"", d.OptionId, d.Letter, d.Status, d.ProductStatus FROM OcuRush_Store.Scene s LEFT JOIN OcuRush_Store.Decision d ON d.SceneId = s.SceneId AND d.Run = s.Run WHERE s.Run = ? AND s.Day = ? ORDER BY s.SceneId", run, day)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.SceneId, s.Kind, s.Status, s.Message, s.IssueId, s.""View"", d.OptionId, d.Letter, d.Status, d.ProductStatus, d.ChosenAt FROM OcuRush_Store.Scene s LEFT JOIN OcuRush_Store.Decision d ON d.SceneId = s.SceneId AND d.Run = s.Run WHERE s.Run = ? AND s.Day = ? ORDER BY s.SceneId", run, day)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Set tN = 0
     While tRS.%Next() {
         Set tN = tN + 1
-        Set rows(tN) = $ListBuild(tRS.%GetData(1), tRS.%GetData(2), tRS.%GetData(3), tRS.%GetData(4), tRS.%GetData(5), tRS.%GetData(6), tRS.%GetData(7), tRS.%GetData(8), tRS.%GetData(9), tRS.%GetData(10))
+        Set rows(tN) = $ListBuild(tRS.%GetData(1), tRS.%GetData(2), tRS.%GetData(3), tRS.%GetData(4), tRS.%GetData(5), tRS.%GetData(6), tRS.%GetData(7), tRS.%GetData(8), tRS.%GetData(9), tRS.%GetData(10), tRS.%GetData(11))
         Set statuses = statuses _ $ListBuild(tRS.%GetData(3))
     }
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the scenes of day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
 }
 
-/// Adds the scene of each of <var>rows</var> (see <method>Rows</method>) to <var>scenes</var>, in order. A KPI is read from the product
-/// at most once for all of them.
-ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %DynamicArray) [ Private ]
+/// Adds the scene of each of <var>rows</var> (see <method>Rows</method>) to <var>scenes</var>, in order, with the counter's reading
+/// <var>now</var>. A KPI is read from the product at most once for all of them.
+ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %DynamicArray, now As %Numeric) [ Private ]
 {
     Kill tKpis
     Set tN = ""
     For {
         Set tN = $Order(rows(tN), 1, tRow)
         Quit:tN=""
-        Do scenes.%Push(..Scene(run, day, tRow, .tKpis))
+        Do scenes.%Push(..Scene(run, day, tRow, now, .tKpis))
     }
 }
 
 /// The scene of <var>row</var> (a <b>$List</b> as <method>Rows</method> makes it) of day <var>day</var> of run <var>run</var>.
+/// <var>now</var> is the counter's reading, which turns a decision still <b>pending</b> 15 seconds after its record into <b>failed</b>.
 /// <var>kpis</var> holds the KPIs read so far, by name.
-ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As %DynamicObject [ Private ]
+ClassMethod Scene(run As %Integer, day As %Integer, row As %List, now As %Numeric, ByRef kpis) As %DynamicObject [ Private ]
 {
     Set tId = $List(row, 1), tView = $List(row, 6)
     Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": null, "real": {}}
@@ -145,7 +150,7 @@ ClassMethod Scene(run As %Integer, day As %Integer, row As %List, ByRef kpis) As
         Do tScene.%Set("options", tOptions)
         If $IsObject(tViewObject.%Get("figures")) Set tFigures = tViewObject.figures
     }
-    Do tScene.%Set("decision", ..DecisionView($List(row, 9), $List(row, 10), $List(row, 7), $List(row, 8), tOutcome))
+    Do tScene.%Set("decision", ..DecisionView(##class(OcuRush.Engine.Choice).DecisionStatus($List(row, 9), $List(row, 11), now), $List(row, 10), $List(row, 7), $List(row, 8), tOutcome))
     Set tContext = {"run": (run)}
     Set tUnconfirmed = ($List(row, 7) '= "") && ($List(row, 10) '= "confirmed") && ($List(row, 10) '= "repaired")
     Set tIssue = $Select(tUnconfirmed: ..CachedIssue($List(row, 5), run), 1: ..Issue($List(row, 5), tContext))

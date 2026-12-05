@@ -3,9 +3,11 @@
 /// claim of a decision row (<method>OcuRush.Store.Decision.Unsent</method> lists the unsent rows in id order and
 /// <method>OcuRush.Store.Decision.Claim</method> takes each one once and gives the request's fields), the refusal of <b>OcuRush Choice</b>
 /// (<method>OcuRush.Production.ChoiceOperation.Refuses</method>: while a reset is in progress, and for a request of another run), the product
-/// status each issue status gives (<method>OcuRush.Production.ChoiceOperation.ProductStatusOf</method>), the two writes that change a
+/// status each issue status gives (<method>OcuRush.Production.ChoiceOperation.ProductStatusOf</method>), the answer that says a task was
+/// completed before (<method>OcuRush.Production.ChoiceOperation.CompletedBefore</method>), the two writes that change a
 /// product status or a cached issue status only from what the row holds (<method>OcuRush.Store.Decision.MarkProduct</method> and
-/// <method>OcuRush.Store.IssueCache.Note</method>) and the one input <b>OcuRush Entry</b> takes
+/// <method>OcuRush.Store.IssueCache.Note</method>), the decision known by when it was chosen
+/// (<method>OcuRush.Store.Decision.ChosenAtOf</method> and <method>OcuRush.Store.Decision.StatusOf</method>) and the one input <b>OcuRush Entry</b> takes
 /// (<method>OcuRush.Production.EntryService.Takes</method>). It calls those class methods and makes no host
 /// object, so no production code runs in the test's process. A test that reads or claims decision rows marks the game <b>resetting</b> first,
 /// so that the polling job of <b>OcuRush Entry</b> does not claim them, and deletes its rows. It sends no choice and makes no product call. It
@@ -124,6 +126,48 @@ Method TestTheProductStatusAndTheCacheChangeOnlyFromWhatTheyHold()
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache"), 1, "and inserts no row")
     Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.IssueCache WHERE IssueId = ?", "OCR-test-issue-3")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache"), 0, "the cache row is deleted")
+}
+
+/// The answer of the product that says the task was completed before: HTTP 400 with the product's text "not in workflow status" is known; HTTP 400
+/// with another text, and the same text with another HTTP status (200 or 500), are not.
+Method TestACompletionOfACompletedTaskIsKnownByItsAnswer()
+{
+    Set tClass = "OcuRush.Production.ChoiceOperation"
+    Set tText = "Issue with id [OCR-1-D1-expiry-1] is not in workflow status."
+    Do $$$AssertEquals($ClassMethod(tClass, "CompletedBefore", 400, tText), 1, "a 400 with the product's text is known")
+    Do $$$AssertEquals($ClassMethod(tClass, "CompletedBefore", 400, "ERROR #5001: POST /api/SC/scbi/v1/completeissueworkflow/x answered 400: " _ tText), 1, "also inside the error text of the call")
+    Do $$$AssertEquals($ClassMethod(tClass, "CompletedBefore", 400, "Issue with id [x] is still running."), 0, "a 400 that says the issue is still running is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "CompletedBefore", 200, ""), 0, "a 200 is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "CompletedBefore", 500, tText), 0, "a 500 with the text is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "CompletedBefore", 0, ""), 0, "no answer is not")
+}
+
+/// The decision of a scene is known by when it was chosen: for rows of the run before the current one, with the game marked <b>resetting</b> so that
+/// the polling job claims none, <b>ChosenAtOf</b> gives the row's <b>ChosenAt</b> and "" for another run and for another scene; <b>StatusOf</b> gives
+/// the row's status for its <b>ChosenAt</b> and "" for another one and for "" (a replaced decision); and <b>MarkProduct</b> given a wrong
+/// <b>chosenAt</b> changes 0 rows and given the right one 1. The rows are deleted.
+Method TestTheDecisionIsKnownByWhenItWasChosen()
+{
+    Set tEarlier = ##class(OcuRush.Engine.Reset).Run() - 1, tPrefix = "OCR-" _ tEarlier _ "-D1-test-"
+    Set tDecision = "OcuRush.Store.Decision"
+    Do $$$AssertTrue(..PausePoll(), "the game is marked resetting, so the polling job claims nothing")
+    Do $$$AssertEquals(..InsertDecision(tPrefix _ 1, tEarlier, "OCR-test-issue-1", "A"), 0, "a decision is inserted")
+    Do $$$AssertEquals($ClassMethod(tDecision, "ChosenAtOf", tPrefix _ 1, tEarlier), 0, "its ChosenAt is 0, since the store holds no scene of it")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ChosenAt = 123.456789 WHERE SceneId = ?", tPrefix _ 1)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "its ChosenAt is set to 123.456789")
+    Do $$$AssertEquals($ClassMethod(tDecision, "ChosenAtOf", tPrefix _ 1, tEarlier), 123.456789, "ChosenAtOf gives it")
+    Do $$$AssertEquals($ClassMethod(tDecision, "ChosenAtOf", tPrefix _ 1, tEarlier + 1), "", "ChosenAtOf gives nothing for another run")
+    Do $$$AssertEquals($ClassMethod(tDecision, "ChosenAtOf", tPrefix _ 9, tEarlier), "", "and nothing for a scene with no row")
+    Do $$$AssertEquals($ClassMethod(tDecision, "StatusOf", tPrefix _ 1, tEarlier, 123.456789), "pending", "StatusOf gives the status for the right ChosenAt")
+    Do $$$AssertEquals($ClassMethod(tDecision, "StatusOf", tPrefix _ 1, tEarlier, 123), "", "and nothing for a wrong one")
+    Do $$$AssertEquals($ClassMethod(tDecision, "StatusOf", tPrefix _ 1, tEarlier, ""), "", "and nothing for none")
+    Do $$$AssertEquals($ClassMethod(tDecision, "StatusOf", tPrefix _ 1, tEarlier + 1, 123.456789), "", "nor for another run")
+    Do $$$AssertEquals($ClassMethod(tDecision, "MarkProduct", tPrefix _ 1, tEarlier, "awaiting", "confirmed", 123), 0, "MarkProduct with a wrong chosenAt changes nothing")
+    Do $$$AssertEquals(..Product(tPrefix _ 1), "awaiting", "so the row is as it was")
+    Do $$$AssertEquals($ClassMethod(tDecision, "MarkProduct", tPrefix _ 1, tEarlier, "awaiting", "confirmed", 123.456789), 1, "with the right chosenAt it changes one row")
+    Do $$$AssertEquals(..Product(tPrefix _ 1), "confirmed", "to confirmed")
+    Do ..DeleteDecisions(tPrefix)
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 0, "the rows are deleted")
 }
 
 /// The product status of the decision of the scene <var>sceneId</var>, "" when there is no row.

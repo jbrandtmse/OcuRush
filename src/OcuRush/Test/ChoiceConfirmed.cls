@@ -24,8 +24,8 @@ ClassMethod StageApplyError(sceneId As %String, date As %String) As %Status
 
 /// The scene's calls to the product from the row number <var>skip</var> on (<method>OcuRush.Test.ApiCase.CallRows</method> counts them from 0),
 /// as one letter each: <b>F</b> for a read of a fact of the choice (the event, the lot or the part's cost), <b>C</b> for the completion of the
-/// workflow of the issue <var>issue</var>, <b>L</b> for a read of that issue through the list and <b>?</b> for any other call, a read of the issue
-/// itself among them.
+/// workflow of the issue <var>issue</var>, <b>R</b> for the start of its analysis (<b>runissueanalysis</b>), <b>L</b> for a read of that issue
+/// through the list and <b>?</b> for any other call, a read of the issue itself among them.
 ClassMethod Sequence(run As %Integer, sceneId As %String, issue As %String, skip As %Integer) As %String
 {
     Set tRows = {}.%FromJSON(..CallRows(run, 1, sceneId)), tText = ""
@@ -33,6 +33,8 @@ ClassMethod Sequence(run As %Integer, sceneId As %String, issue As %String, skip
         Set tCall = tRows.%Get(i), tLine = tCall.method _ " " _ tCall.path
         If tLine = ("POST " _ ##class(OcuRush.Test.Choice).#COMPLETION _ issue) {
             Set tText = tText _ "C"
+        } ElseIf tLine = ("POST " _ ##class(OcuRush.Test.Choice).#ANALYSIS _ issue) {
+            Set tText = tText _ "R"
         } ElseIf tLine = ("GET " _ ##class(OcuRush.Test.Choice).#LISTPATH _ issue) {
             Set tText = tText _ "L"
         } ElseIf (tCall.method = "GET") && ((tCall.path [ "rushevents/") || (tCall.path [ "productinventories/") || (tCall.path [ "purchaseorderlines")) {
@@ -79,12 +81,12 @@ Method TestTheProductConfirmsAChoiceAndTheStateThenReadsTheIssue()
 }
 
 /// The same choice with a ledger line staged under the uid of the choice's second line, so that carrying the choice out fails and nothing reports
-/// the action status: the issue stays at <b>workflow action triggered</b>. Fifteen seconds after the click the decision is <b>pending</b> and
-/// <b>awaiting</b> and the state shows the cached issue, <b>workflow action triggered</b>; within 28 seconds of the click it is
-/// <b>actionError</b>, with some 20 to 41 reads of the issue behind it and no read after it (the scene's calls do not grow in the next two
+/// the action status: the issue stays at <b>workflow action triggered</b>. Fifteen seconds after the click the decision reads <b>failed</b>
+/// (the 15 second rule), <b>awaiting</b>, and the state shows the cached issue, <b>workflow action triggered</b>; within 28 seconds of the click
+/// its product status is <b>actionError</b>, with some 20 to 41 reads of the issue behind it and no read after it (the scene's calls do not grow in the next two
 /// seconds). The cache row and the product's list say <b>workflow action triggered</b>. <b>POST /day/advance</b> then answers 409
 /// <b>day-in-play</b> and repairs nothing: the decision stays <b>actionError</b> and the issue <b>workflow action triggered</b>, since a
-/// choice that was not carried out is not reported.
+/// choice that was not carried out is not reported. The stored status stays <b>pending</b>: only the scene process stores <b>failed</b>.
 Method TestAnIssueTheProductDoesNotCloseIsAnActionErrorAfterTwentySeconds()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -100,9 +102,9 @@ Method TestAnIssueTheProductDoesNotCloseIsAnActionErrorAfterTwentySeconds()
     Do $$$AssertTrue(tMs15 < 1000, "within 1 second: " _ tMs15 _ " ms")
     If '$IsObject(tAt15) Return
     Set tScene = tAt15.scenes.%Get(0)
-    Do $$$AssertEquals(tScene.status _ "|" _ tScene.decision.status _ "|" _ tScene.decision.productStatus, "ready|pending|awaiting", "15 seconds after the click the scene is ready and the decision pending and awaiting")
+    Do $$$AssertEquals(tScene.status _ "|" _ tScene.decision.status _ "|" _ tScene.decision.productStatus, "ready|failed|awaiting", "15 seconds after the click the scene is ready and the decision failed and awaiting")
     Do $$$AssertEquals(tScene.real.issue.%ToJSON(), {"uid": (tIssue), "status": (##class(OcuRush.Test.SceneResponse).#TRIGGERED), "kpi": "OcuRushExpiry"}.%ToJSON(), "and the state shows the cached issue: workflow action triggered")
-    Do $$$AssertTrue(..ReadUntilApplied(.tError, , "pending", "actionError", 65, 0.2), "within 28 seconds of the click the decision is an action error")
+    Do $$$AssertTrue(..ReadUntilApplied(.tError, , "failed", "actionError", 65, 0.2), "within 28 seconds of the click the decision is an action error")
     Set tCount = {}.%FromJSON(..CallRows(tRun, 1, tUid)).%Size()
     Set tSequence = ..Sequence(tRun, tUid, tIssue, tSkip)
     Do $$$AssertEquals($Extract(tSequence, 1, 4), "FFFC", "the scene's calls since the choice start with the three reads of the facts and the completion: " _ tSequence)

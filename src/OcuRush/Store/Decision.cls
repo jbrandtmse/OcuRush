@@ -25,7 +25,8 @@ Property Letter As %String(MAXLEN = 8);
 /// The uid of the product's issue of the scene.
 Property IssueId As %String(MAXLEN = 64);
 
-/// <b>pending</b>, <b>applied</b> or <b>failed</b>.
+/// <b>pending</b>, <b>applied</b> or <b>failed</b>; <b>failed</b> is stored only by <b>Carry</b> of <class>OcuRush.Engine.Choice</class>, for a
+/// completion that reaches a decision still <b>pending</b> 15 seconds or more after it was recorded.
 Property Status As %String(MAXLEN = 16);
 
 /// <b>awaiting</b>, <b>confirmed</b>, <b>actionError</b> or <b>repaired</b>; <b>awaiting</b> when the decision is recorded, then changed only by
@@ -75,13 +76,39 @@ ClassMethod Claim(id As %Integer, Output row As %DynamicObject) As %Boolean
     Return 1
 }
 
-/// Changes <b>ProductStatus</b> of the decision of the scene <var>sceneId</var> in run <var>run</var> from <var>from</var> to <var>to</var>,
-/// in one SQL <b>UPDATE</b> that holds only while the row still has <var>from</var>, with no transaction around it. Returns the number of rows
-/// changed: 0 is not an error (the row is gone, belongs to another run or has another product status already). Throws a status when the
-/// statement fails.
-ClassMethod MarkProduct(sceneId As %String, run As %Integer, from As %String, to As %String) As %Integer
+/// The elapsed-time counter (<b>ChosenAt</b>) of the decision of the scene <var>sceneId</var> in run <var>run</var>, as a number, "" when
+/// there is no such row. One SQL <b>SELECT</b> with no lock and no transaction. Throws a status when the statement fails.
+ClassMethod ChosenAtOf(sceneId As %String, run As %Integer) As %String
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = ? WHERE SceneId = ? AND Run = ? AND ProductStatus = ?", to, sceneId, run, from)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ChosenAt FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ?", sceneId, run)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading when the decision of the scene " _ sceneId _ " was chosen failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() Return ""
+    Return +tRS.%GetData(1)
+}
+
+/// The <b>Status</b> of the decision of the scene <var>sceneId</var> in run <var>run</var> whose <b>ChosenAt</b> is <var>chosenAt</var>
+/// (<method>ChosenAtOf</method>), "" when there is no such row or <var>chosenAt</var> is "": the decision was replaced or is gone. One SQL <b>SELECT</b> with no lock
+/// and no transaction. Throws a status when the statement fails.
+ClassMethod StatusOf(sceneId As %String, run As %Integer, chosenAt As %String) As %String
+{
+    If chosenAt = "" Return ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ? AND Run = ? AND ChosenAt = ?", sceneId, run, +chosenAt)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the status of the decision of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() Return ""
+    Return tRS.%GetData(1)
+}
+
+/// Changes <b>ProductStatus</b> of the decision of the scene <var>sceneId</var> in run <var>run</var> from <var>from</var> to <var>to</var>,
+/// in one SQL <b>UPDATE</b> that holds only while the row still has <var>from</var> and, when <var>chosenAt</var> is not "", only while its
+/// <b>ChosenAt</b> is <var>chosenAt</var> (the decision was not replaced), with no transaction around it. Returns the number of rows
+/// changed: 0 is not an error (the row is gone, belongs to another run, has another product status already or was replaced). Throws a status
+/// when the statement fails.
+ClassMethod MarkProduct(sceneId As %String, run As %Integer, from As %String, to As %String, chosenAt As %String = "") As %Integer
+{
+    Set tSQL = "UPDATE OcuRush_Store.Decision SET ProductStatus = ? WHERE SceneId = ? AND Run = ? AND ProductStatus = ?"
+    Set tArgs = 4, tArgs(1) = to, tArgs(2) = sceneId, tArgs(3) = run, tArgs(4) = from
+    If chosenAt '= "" Set tSQL = tSQL _ " AND ChosenAt = ?", tArgs = 5, tArgs(5) = +chosenAt
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, tSQL, tArgs...)
     If tRS.%SQLCODE < 0 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "Marking the product status of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     }
