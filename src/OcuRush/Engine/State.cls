@@ -8,7 +8,8 @@
 /// and <b>outcome</b> is <b>null</b> until the choice is applied, then the chosen option's outcome text from the scene's stored view. <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the
 /// scene has no issue; <b>status</b> and <b>kpi</b> <b>null</b> when the product holds no such issue). While the scene's decision has a
 /// product status that is neither <b>confirmed</b> nor <b>repaired</b>, the issue is the copy in <class>OcuRush.Store.IssueCache</class>
-/// (<b>status</b> and <b>kpi</b> <b>null</b> when there is no row) and is not read from the product. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
+/// (<b>status</b> and <b>kpi</b> <b>null</b> when there is no row), which follows the status of the issue as <b>OcuRush Choice</b> read it
+/// from the product, or as the scene process noted it closed, and is not read from the product here. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
 /// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.calls</b> the call
 /// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
 /// ms}</b> in the order they were written. The class settles nothing, takes no lock, reads no clock and writes nothing of its own: the
@@ -171,7 +172,7 @@ ClassMethod Issue(uid As %String, context As %DynamicObject) As %DynamicObject [
 }
 
 /// The issue <var>uid</var> as <b>{uid, status, kpi}</b> from the <class>OcuRush.Store.IssueCache</class> row of run <var>run</var>,
-/// read by SQL with no product call; "" for a <var>uid</var> of "". <b>status</b> and <b>kpi</b> are <b>null</b> when the cache holds no row.
+/// read by SQL with no product call; the row follows the status of the issue as <b>OcuRush Choice</b> read it from the product, or as the scene process noted it closed; "" for a <var>uid</var> of "". <b>status</b> and <b>kpi</b> are <b>null</b> when the cache holds no row.
 ClassMethod CachedIssue(uid As %String, run As %Integer) As %DynamicObject [ Private ]
 {
     If uid = "" Return ""

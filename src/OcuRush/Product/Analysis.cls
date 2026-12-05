@@ -32,10 +32,12 @@ ClassMethod StampAnalyses() As %Status
     Return tSC
 }
 
-/// Exception (f), the scene process's report of a carried-out choice: calls the product's
+/// Exception (f), the report of a carried-out choice, called by the scene process and, for a choice whose confirmation ended in
+/// <b>actionError</b>, by the advance's repair (<method>OcuRush.Engine.Advance.Repair</method>, AD-3), which calls it only for an issue the
+/// issue cache shows at <b>workflow action triggered</b>: on a <b>closed</b> issue the product blocks for 25 seconds and fails. Calls the product's
 /// <b>SC.Core.Util.IssueUtil.WorkflowActionStatus</b> with the issue <var>issueUid</var> and the run status <var>status</var> of the
 /// workflow action (<b>$$$OK</b> closes the issue; an error status puts it in <b>workflow action error</b>), without opening the
-/// issue object. Called after the choice's effects are committed and outside the world lock. The product answers only once its
+/// issue object. Called outside the world lock, and by the scene process after the choice's effects are committed. The product answers only once its
 /// completion of the workflow has returned (about 5 seconds, sometimes 10), so the caller waits that long. Nothing is written to the current
 /// device: what the product prints is captured and discarded. An empty <var>issueUid</var> is an error and nothing is called.
 ClassMethod ReportAction(issueUid As %String, status As %Status) As %Status

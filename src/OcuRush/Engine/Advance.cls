@@ -9,7 +9,7 @@
 /// synchronizes the cubes, raises the issues of each kind's KPI, finds each scene's issue, starts an analysis where the kind
 /// names an analysis service, and opens the day.</p>
 /// <p>An advance moves the game from day <i>d</i> to <i>d</i> + 1. Before its refusal check it finishes day <i>d</i> (phase 2 of
-/// a day still <b>raising</b>, and <method>Settle</method>), which may write; the refusal itself writes nothing. Its codes:
+/// a day still <b>raising</b>, <method>Settle</method> and <method>Repair</method>), which may write; the refusal itself writes nothing. Its codes:
 /// <b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b> (a scene of the day that is neither
 /// <b>failed</b> nor <b>applied</b> blocks the day) and <b>game-moved-on</b> (the game or the run changed after the plan was made). The summary of
 /// <method>Advance</method> is <b>{refusal, run, day, date, world, events}</b>: <b>refusal</b> is the code or "", <b>world</b> the
@@ -34,9 +34,9 @@ Parameter FAILEDTEXT = "The product did not take up this scene's issue within 10
 Parameter STILLRUNNING = "is still running";
 
 /// Moves the game to the next day and returns its summary in <var>summary</var>. The steps, in order: phase 2 of a day that is
-/// still <b>raising</b> (an error is returned); <method>Settle</method>; the refusal check; the plan of the next day's world
+/// still <b>raising</b> (an error is returned); <method>Settle</method>; <method>Repair</method> (an error is returned); the refusal check; the plan of the next day's world
 /// step, with no lock held; the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
-/// <b>summary.refusal</b>; the refusal writes nothing, though the first two steps may already have finished day <i>d</i>. A plan
+/// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have finished day <i>d</i>. A plan
 /// that went stale before phase 1 fails <b>Apply</b>, rolls everything back and is returned; the plan is not made again. The
 /// summary's <b>day</b>, <b>date</b>, <b>world</b> and <b>events</b> are set only once phase 1 has committed the day. An error in
 /// phase 2 is returned and leaves the day <b>raising</b>, for the next call to finish.
@@ -49,6 +49,7 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
             $$$ThrowOnError(..Raise())
         }
         $$$ThrowOnError(..Settle())
+        $$$ThrowOnError(..Repair())
         Set tGame = ##class(OcuRush.Store.Game).Current()
         Set tMessage = ..Refusal(tGame, "", .tCode)
         If tMessage '= "" {
@@ -274,6 +275,52 @@ ClassMethod Settle() As %Status
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// The repair of the earlier choices whose product status is <b>actionError</b> (AD-3); does nothing while a reset is in progress or when
+/// there is no game row. It reads, by SQL and with no lock, each decision of the current run whose status is <b>applied</b> (a choice that
+/// was carried out) and whose product status is <b>actionError</b>, with the status of its issue in the issue cache
+/// (<class>OcuRush.Store.IssueCache</class>), and acts by <method>RepairOf</method>, one decision at a time and outside every lock:
+/// <b>report</b> reports the action status OK of the issue (<method>OcuRush.Product.Analysis.ReportAction</method>), and on OK notes the
+/// issue <b>closed</b> in the cache and marks the decision <b>repaired</b> (<method>OcuRush.Store.Decision.MarkProduct</method> from
+/// <b>actionError</b>); on an error nothing changes, the advance goes on and the next advance tries again. <b>mark</b> marks the decision
+/// <b>repaired</b> with no call to the product. A decision whose product status is <b>awaiting</b>, or whose status is not <b>applied</b>,
+/// is left alone. The issue is never read from the product. An SQL error is returned.
+ClassMethod Repair() As %Status [ Private ]
+{
+    Try {
+        If ##class(OcuRush.Engine.Reset).InProgress() Return $$$OK
+        If '$IsObject(##class(OcuRush.Store.Game).Current()) Return $$$OK
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT d.SceneId, d.IssueId, c.Status FROM OcuRush_Store.Decision d LEFT JOIN OcuRush_Store.IssueCache c ON c.IssueId = d.IssueId AND c.Run = d.Run WHERE d.Run = ? AND d.Status = 'applied' AND d.ProductStatus = 'actionError' ORDER BY d.ID", tRun)
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the choices to repair failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        Set tRows = []
+        While tRS.%Next() {
+            Do tRows.%Push({"sceneId": (tRS.%GetData(1)), "issueId": (tRS.%GetData(2)), "status": (tRS.%GetData(3))})
+        }
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the choices to repair failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        Set tIter = tRows.%GetIterator()
+        While tIter.%GetNext(, .tRow) {
+            Set tDo = ..RepairOf(tRow.status)
+            If tDo = "report" {
+                If $$$ISERR(##class(OcuRush.Product.Analysis).ReportAction(tRow.issueId, $$$OK)) Continue
+                Do ##class(OcuRush.Store.IssueCache).Note(tRow.issueId, tRun, ##class(OcuRush.Store.IssueCache).#CLOSED)
+            }
+            If tDo '= "" Do ##class(OcuRush.Store.Decision).MarkProduct(tRow.sceneId, tRun, "actionError", "repaired")
+        }
+    } Catch ex {
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// What the repair does for a decision in <b>actionError</b> whose issue the cache shows at <var>cachedStatus</var> (any letter case):
+/// <b>report</b> for <b>workflow action triggered</b> (the product still waits for the action status, so reporting it is safe),
+/// <b>mark</b> for <b>closed</b> (the issue is closed already, and reporting it would block for 25 seconds and fail), and "" for any other
+/// status, <b>workflow action error</b> among them: nothing. Pure.
+ClassMethod RepairOf(cachedStatus As %String) As %String
+{
+    Return $Case($ZConvert(cachedStatus, "L"), ##class(OcuRush.Store.IssueCache).#TRIGGERED: "report", ##class(OcuRush.Store.IssueCache).#CLOSED: "mark", : "")
 }
 
 /// Reads the issue <var>issue</var> through the data API's list of issues (a search on its uid) with <var>context</var> into

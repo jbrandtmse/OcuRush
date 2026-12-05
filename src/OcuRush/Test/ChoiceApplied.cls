@@ -73,8 +73,8 @@ ClassMethod Text(sql As %String, arg As %String) As %String
 /// shows the scene <b>applied</b>, the decision <b>applied</b> and still <b>awaiting</b> the product, with the outcome text of the option, and
 /// the phase <b>outcome</b>, each read fitting the shape file. The product holds the lot at 0, and the ledger holds a <b>stock</b> line (-1,804
 /// units, -9922.00) and a <b>sales</b> line (no units, +5953.20) with the run, the day, the game date, the scene, the option and the verb.
-/// Within 8 seconds of the click the product's completion has answered 200 and the scene process has ended, the product's list says the issue
-/// is <b>closed</b>, and the state still shows the cached issue, <b>workflow</b>.
+/// Within 8 seconds of the click the product's completion has answered 200 and the scene process has ended, and the product's list says the issue
+/// is <b>closed</b>; the product's confirmation then ends.
 Method TestAChoiceIsCarriedOutAndShownAppliedWithinTwoSeconds()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -113,7 +113,7 @@ Method TestAChoiceIsCarriedOutAndShownAppliedWithinTwoSeconds()
     Do $$$AssertEquals(tFound, 200, "the completion answered 200")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, , {"uid": (tIssue)}), "the product is asked for the issue")
     Do $$$AssertEquals(tIssues.%Get(0).status, "closed", "the product's list says the issue is closed")
-    Do $$$AssertEquals(tAfter.scenes.%Get(0).real.issue.status, "workflow", "while the state still shows the cached issue")
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid), "and the product's confirmation has ended")
     Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "no scene process waits")
 }
 
@@ -142,6 +142,7 @@ Method TestTheNextDayReflectsTheChoice()
     Do $$$AssertEquals(tRows.%Size(), 1, "the ledger lists one line of the day-1 scene")
     Do $$$AssertEquals(..Line(tRows.%Get(0)), tUid _ "-L1|stock|-902|-4961", "the stock line, -902 units and -4961.00")
     Do $$$AssertEquals(tRows.%Get(0).verb _ "|" _ tRows.%Get(0).day, "write-off-lot|1", "of the verb write-off-lot and day 1")
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid), "and the product's confirmation has ended")
 }
 
 /// A pending decision of the first option that nothing completes (it is stored marked sent), for the ready scene: <method>OcuRush.Engine.Choice.Apply</method>

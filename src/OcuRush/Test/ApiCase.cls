@@ -168,23 +168,27 @@ Method ReadUntilScenes(Output body)
     }
 }
 
-/// Reads the state (<method>Read</method>) every 0.02 second, at most 150 times, until its first scene and that scene's decision are both
-/// <b>applied</b> (the decision is the last write of the transaction that carries the choice out, and a read may see that transaction's
-/// earlier writes before it commits); <var>body</var> returns the last answer and <var>ms</var> the milliseconds those reads and waits took
-/// (a sum of the reads' own timings and of the rounds' 20 ms). Returns 1 when both were applied.
-Method ReadUntilApplied(Output body, Output ms As %Numeric) As %Boolean
+/// Reads the state (<method>Read</method>) every <var>pause</var> second (0.02 by default), at most <var>rounds</var> times (150 by default), until
+/// its first scene's decision has the status <var>status</var> (<b>applied</b> by default; for <b>applied</b> the scene must be <b>applied</b>
+/// too) and, when <var>productStatus</var> is not "", that product status. The decision is the last write of the transaction that carries the
+/// choice out, and a read may see that transaction's earlier writes before it commits; <var>body</var> returns the last answer and <var>ms</var>
+/// the milliseconds those reads and waits took (a sum of the reads' own timings and of the rounds' pauses). Returns 1 when the wanted statuses
+/// were read.
+Method ReadUntilApplied(Output body, Output ms As %Numeric, status As %String = "applied", productStatus As %String = "", rounds As %Integer = 150, pause As %Numeric = 0.02) As %Boolean
 {
-    Set ms = 0, tApplied = 0
-    For i = 1:1:150 {
+    Set ms = 0, tDone = 0
+    For i = 1:1:rounds {
         Do ..Read(.body, .tReadMs)
         Set ms = ms + tReadMs
-        Set tApplied = $IsObject(body) && $IsObject(body.%Get("scenes")) && (body.scenes.%Size() > 0) && (body.scenes.%Get(0).status = "applied")
-        Set tApplied = tApplied && $IsObject(body.scenes.%Get(0).%Get("decision")) && (body.scenes.%Get(0).decision.%Get("status") = "applied")
-        If tApplied Quit
-        Hang 0.02
-        Set ms = ms + 20
+        Set tDone = $IsObject(body) && $IsObject(body.%Get("scenes")) && (body.scenes.%Size() > 0)
+        Set tDone = tDone && ((status '= "applied") || (body.scenes.%Get(0).status = "applied"))
+        Set tDone = tDone && $IsObject(body.scenes.%Get(0).%Get("decision")) && (body.scenes.%Get(0).decision.%Get("status") = status)
+        Set tDone = tDone && ((productStatus = "") || (body.scenes.%Get(0).decision.%Get("productStatus") = productStatus))
+        If tDone Quit
+        Hang pause
+        Set ms = ms + (pause * 1000)
     }
-    Return tApplied
+    Return tDone
 }
 
 /// A day advanced through the route and read until its scene is ready; returns the scene's id and, in <var>body</var>, the last state.
