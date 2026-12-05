@@ -6,9 +6,10 @@
 #
 # <stack> is a running compose project of this repository named ocr-<story-key>-<purpose>, which
 # the script neither starts nor removes, or "." for the compose project of the current folder (the
-# amd64 workflow's, which runs the script from the repository root). Any other name is refused
-# with exit 2 before anything runs, the dev slots included. <season> is a folder of content/ with
-# a season.json.
+# amd64 workflow's, which runs the script from the repository root); "." is accepted only on a
+# GitHub Actions runner (GITHUB_ACTIONS=true), whose stack is itself throwaway, so that a local run
+# never plays on the stack a README install made. Any other name is refused with exit 2 before
+# anything runs, the dev slots included. <season> is a folder of content/ with a season.json.
 #
 # In order, one line each:
 #   1. the hash of content/<season> on the host (ci/season-hash.sh);
@@ -19,7 +20,8 @@
 #      that was not reproduced);
 #   3. OcuRush.Engine.PlayThrough.Run in an iris session in namespace SC, whose report is printed:
 #      each fault, then the report as JSON;
-#   4. the report's hash must equal the host hash, else the stack was built from other content;
+#   4. the report's hash must equal the host hash, else the stack was built from other content
+#      (checked before the result, so a stale stack says so whether or not its play passed);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 300). Exit 0 only on a pass;
@@ -38,7 +40,7 @@ REMOTE=/opt/ocurush/content
 
 usage() {
   echo "usage: ci/content-gate.sh <stack> <season>" >&2
-  echo "  <stack> is a running ocr-<story-key>-<purpose> compose project, or . for the project of the current folder" >&2
+  echo "  <stack> is a running ocr-<story-key>-<purpose> compose project, or . for the project of the current folder on a GitHub Actions runner" >&2
 }
 
 if [ $# -ne 2 ]; then
@@ -49,6 +51,11 @@ STACK=$1
 SEASON=$2
 if [ "$STACK" != . ] && ! [[ $STACK =~ $NAME_RE ]]; then
   echo "content-gate: refusing '$STACK': only an ocr-<story-key>-<purpose> project, or . for the project of the current folder, is a target" >&2
+  usage
+  exit 2
+fi
+if [ "$STACK" = . ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
+  echo "content-gate: refusing '.': the project of the current folder is a target only on a GitHub Actions runner; name an ocr-<story-key>-<purpose> stack" >&2
   usage
   exit 2
 fi
@@ -100,6 +107,8 @@ capture() {
 
 # post <path>: POST to the stack's web port; CODE is the HTTP status (000 when no answer came).
 post() {
+  : >"$BODYFILE"
+  : >"$ERRFILE"
   CODE=$(curl -sS --noproxy '*' --max-time 120 -X POST -d '' -o "$BODYFILE" -w '%{http_code}' "$BASE$1" 2>"$ERRFILE") || CODE=000
 }
 
@@ -159,14 +168,13 @@ main() {
   say "   result $result, games $(printf '%s' "$report" | jq -r '.games // 0'), fingerprint $(printf '%s' "$report" | jq -r '.fingerprint // "n/a"')"
   [ -z "$faults" ] || printf '%s\n' "$faults" | sed 's/^/content-gate: fault: /'
   printf '%s' "$report" | jq . | sed 's/^/  | /'
-  if [ "$result" != pass ]; then
-    say "the play-through did not pass ($result); nothing was copied"
+  hash=$(printf '%s' "$report" | jq -r '.hash // ""')
+  if { [ -n "$hash" ] || [ "$result" = pass ]; } && [ "$hash" != "$hosthash" ]; then
+    say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"
     return 1
   fi
-
-  hash=$(printf '%s' "$report" | jq -r '.hash')
-  if [ "$hash" != "$hosthash" ]; then
-    say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"
+  if [ "$result" != pass ]; then
+    say "the play-through did not pass ($result); nothing was copied"
     return 1
   fi
   say "4. the report's hash is the host's"

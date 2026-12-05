@@ -14,8 +14,9 @@
 /// in which a fingerprint after a reset differed.</p>
 /// <p>The class takes no lock and opens no transaction (<class>OcuRush.Engine.Turn</class> holds the turn of each call), writes
 /// nothing but the report file, calls the product only through <b>OcuRush.Product.*</b>, reads the clock only through
-/// <method>OcuRush.Engine.Advance.Now</method> by name (<parameter>COUNTER</parameter>), and reads the season only through
-/// <method>OcuRush.Season.Active.Copy</method>: it holds no day count, date or season fact.</p>
+/// <method>OcuRush.Engine.Advance.Now</method> by name (<parameter>COUNTER</parameter>), and reads the season's content only through
+/// <method>OcuRush.Season.Active.Copy</method> (and, for the refusal, the active season's id and dataset through
+/// <class>OcuRush.Season.Active</class>): it holds no day count, date or season fact.</p>
 Class OcuRush.Engine.PlayThrough Extends %RegisteredObject
 {
 
@@ -132,8 +133,8 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     Return ..Finish(report, tFaults)
 }
 
-/// The status of a run: OK with no fault, else an error that names the first fault of <var>faults</var>; a report with no result of its own
-/// becomes <b>fail</b>.
+/// The status of a run: OK with no fault, else an error that names the first fault of <var>faults</var>, and a report whose result is
+/// <b>pass</b> becomes <b>fail</b>.
 ClassMethod Finish(report As %DynamicObject, faults As %DynamicArray) As %Status [ Private ]
 {
     If 'faults.%Size() Return $$$OK
@@ -194,9 +195,9 @@ ClassMethod Game(ByRef coverage As %DynamicObject, Output record As %DynamicObje
 /// (<b>differences</b> says how it was not). Returns the fault, or "".
 ClassMethod Reset(record As %DynamicObject) As %String
 {
-    Set tStart = ..Tick()
+    Set tBegun = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
-    Set record.resetSeconds = ..Seconds(tStart)
+    Set record.resetSeconds = ..Seconds(tBegun)
     If $$$ISERR(tSC) Return "Turn.NewGame failed: " _ ..Why(tSC, tReply)
     Set record.run = tReply.run
     Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow)
@@ -233,13 +234,13 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
 {
     Set tDay = {"day": (day), "readySeconds": "", "scenes": []}
     Do record.days.%Push(tDay)
-    Set tStart = ..Tick()
+    Set tBegun = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
     If $$$ISERR(tSC) Return "Turn.Advance to day " _ day _ " failed: " _ ..Why(tSC, tReply)
     For {
         Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
         If $$$ISERR(tSC) Return "Turn.State on day " _ day _ " failed: " _ ..Why(tSC, tReply)
-        Set tSeconds = ..Seconds(tStart)
+        Set tSeconds = ..Seconds(tBegun)
         If tReply.state.game.phase '= "dayStart" Quit
         If tSeconds >= ..#READYSECONDS Return "Day " _ day _ " was still at dayStart after " _ ..#READYSECONDS _ " s: " _ ..SceneStates(tReply.state) _ "."
         Hang ..#POLLSECONDS
@@ -345,14 +346,14 @@ ClassMethod ComposeText(sceneId As %String) As %String [ Private ]
 /// and no OcuRush process waits. Returns the fault when it did not happen, else "".
 ClassMethod Quiet(record As %DynamicObject) As %String [ Private ]
 {
-    Set tStart = ..Tick()
+    Set tBegun = ..Tick()
     For {
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE Run = ? AND ProductStatus = 'awaiting'", +record.run)
         Do tRS.%Next()
         Set tAwaiting = +tRS.%GetData(1)
         Set tWaiting = ##class(OcuRush.Product.Analysis).WaitingProcessCount()
         If 'tAwaiting && 'tWaiting Return ""
-        If ..Seconds(tStart) >= ..#QUIETSECONDS {
+        If ..Seconds(tBegun) >= ..#QUIETSECONDS {
             Return "After " _ ..#QUIETSECONDS _ " s " _ tAwaiting _ " decision(s) still await the product and " _ tWaiting _ " process(es) still wait."
         }
         Hang 0.25

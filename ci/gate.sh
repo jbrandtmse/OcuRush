@@ -60,7 +60,10 @@ suite_content() {
     fi
     want=$(jq -r '.hash // ""' "$report")
     have=$(bash "$REPO/ci/season-hash.sh" "${dir%/}") || have=
-    if [ -z "$have" ] || [ "$have" != "$want" ]; then
+    if [ -z "$have" ]; then
+      echo "content: $season: the folder could not be hashed (ci/season-hash.sh failed)"
+      rc=1
+    elif [ "$have" != "$want" ]; then
       echo "content: $season: hash $have differs from its report's $want"
       rc=1
     fi

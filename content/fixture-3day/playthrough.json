@@ -49,19 +49,19 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":1.306,
+      "max":1.225,
       "samples":9
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.471,
+      "max":0.554,
       "samples":9
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.499,
+      "max":0.522,
       "samples":3
     },
     "elsewhere":{

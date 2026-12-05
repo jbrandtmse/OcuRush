@@ -207,6 +207,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: 1.5 plan observation; spec Consumed-by names 2.7
 - 2026-12-03T13:29:53Z status=routed owner=2-7-the-play-through-and-the-content-gate by=readiness note=veto ruling: add the step in 2.7
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=amd64_workflow_runs_ci/content-gate.sh_after_health_check;workflow_test_updated
 
 ### DW-34: flake: ci/install-test.sh cube check read SalesShipmentCube empty once on a fresh install, then passed on rerun
 - source: _bmad-output/implementation-artifacts/spec-1-5-the-amd64-install-check-on-github-actions.md | severity: med | fix-risk: low | footprint: in-epic
@@ -330,12 +331,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T05:34:48Z occurrence=2-4-the-product-raises-an-event-s-issue-and-reset-removes-it note=ClearIssues_one_DELETE_per_issue_about_19ms;bound_holds_to_about_40_issues
 - 2026-12-04T18:50:17Z occurrence=2-6-a-choice-is-accepted-at-once note=measured:a_new_game_within_5s_of_a_choice_waits_4.0-4.9s_on_the_product's_issue_lock(completeissueworkflow_answers_after_5s);2.7_measures_reset_after_the_last_completion
 - 2026-12-04T23:30:01Z occurrence=2-6b-the-choice-is-carried-out note=unmeasured:reset_right_after_a_keep_choice;the_product's_completion_for_a_keep_option_sometimes_takes_10_s_not_5_s
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=reset_0.085-0.52s_after_completions_settle;play-through_waits_for_quiet_before_reset_and_fails_past_2x
 
 ### DW-53: Reset, Snapshot.Take and Fingerprint read each registry table through ListRecords, which errors at 1000 rows; a game writing 1000 rows to one table makes every reset fail and leaves the game resetting
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: ListRecords refuses a full page; called with 1000; full-game row counts not measured (unverified)
 - 2026-12-04T03:17:22Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=2.7 measures a full play-through's row counts; page through if near the cap
 - 2026-12-04T03:51:14Z occurrence=2-3-new-game-run-number-and-reset
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=largest_registry_table_154_rows_after_full_game;report_records_counts_every_run
 
 ### DW-54: Activating a season whose dataset differs from the snapshot's while OCR- game rows exist ends in a refuse-refuse circle (Take refuses on game rows; Reset refuses on the other dataset)
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -504,6 +507,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-04T17:17:46Z status=open owner=2-5b-the-state-shows-the-scene by=harvest note=QA: run Test.State several times on fresh stacks, capture the failure text, find the cause; tie to the product's minute tasks if confirmed
 - 2026-12-04T18:06:01Z status=wontfix-theoretical owner=2-5b-the-state-shows-the-scene by=cr note=unreproduced: 5 fresh first runs, 15 reruns, 50 cycles; real if AdvanceDay fails again (its report now names the cause)
 - 2026-12-05T00:46:08Z status=routed owner=2-7-the-play-through-and-the-content-gate by=harvest note=reproduced_2.6c_plan:stray_OcuRushExpiry_issue_empty_impactedObjectId_during_POST_game;Unclean_failed_~1min
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=mechanism_measured;reset_deletes_no-impacted-object_issues_of_own_KPIs_only;Issues_tests_pin_both_sides;reported_to_Planner_not_filed
 
 ### DW-82: The fixture's expiry scene text shows the raw lot uid (a UUID such as 6742eed0-...) to the player in its situation sentence
 - source: lead smoke of 2.5b over HTTP | severity: low | fix-risk: low | footprint: in-epic
@@ -526,6 +530,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: unverified: each applied choice blocks its pool job in WorkflowActionStatus 5-10 s (measured 2.6b); the fixture has one scene a day, so no test fills the pool; settle by choosing every scene of the busiest day, advancing at once and choosing again, timing each applied
 - 2026-12-05T00:09:36Z status=routed owner=2-7-the-play-through-and-the-content-gate by=cr note=maybe-false; 2.7's AD-17 timing test (each decision applied within 2 s) measures it; fix would be the pool size in Install.ProductionItems
+- 2026-12-05T08:19:37Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=adjudication note=fixture_has_one_scene_a_day_so_the_pool_never_fills;play-through_fails_any_choice_past_1s;Rush_Week_content_measures_it
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -598,3 +603,29 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-7-the-play-through-and-the-content-gate.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: removing the handling of a failed or actionError decision leaves every test green; needs a double of PlayScene or Confirmations
 - 2026-12-05T07:08:12Z status=open owner=2-7-the-play-through-and-the-content-gate by=harvest note=QA closes with a double returning each fault: Game errors and Run ends fail
+- 2026-12-05T08:19:37Z status=resolved-by:2-7-the-play-through-and-the-content-gate by=adjudication note=Test.PlayThroughFault_8_faults_plus_fail-fast_pin
+
+### DW-99: ci/content-gate.sh's DW-97 capture reads Ens_Util.Log by SQL in an iris session, outside OcuRush.Product.*; AD-1's Rule does not say whether ci/ diagnostics are bound
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: content-gate.sh capture(): SELECT TOP 40 ... FROM Ens_Util.Log, as the spec's AC 8 requires; read-only, printed to the CI log; no other ci/ script reads an Ens table. A fix needs a new AD-1 letter or dropping AC 8's event-log capture.
+- 2026-12-05T08:17:26Z status=escalated owner=burndown by=cr note=owner call: confirm AD-1 binds OcuRush classes only (ci/ diagnostics exempt) or drop the event-log capture; measured: no secret in the capture
+
+### DW-100: When OCR_CONTENT_GATE_TIMEOUT expires, killing the docker client leaves PlayThrough.Run playing inside IRIS; a rerun on the same stack overlaps it
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: run_bounded kills the host process tree only; the iris session in the container finishes Run before it reads EOF. Stacks are throwaway and a rerun fails loudly (busy or fingerprint faults).
+- 2026-12-05T08:17:30Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=a content-gate rerun after a timeout fails with busy or fingerprint faults on the same stack
+
+### DW-101: ci/gate.sh content checks the working-tree playthrough.json, not the committed one, so a commit that leaves out a fresh report passes the local gate
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: suite_content reads content/<season>/playthrough.json from disk; content-gate.sh writes the same file. Requiring the committed blob would break running the gate before a commit; a clean clone's gate fails on the stale report.
+- 2026-12-05T08:17:34Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=a pushed commit's ci/gate.sh content fails on a clean clone while it passed in the working tree
+
+### DW-102: The content gate's capture prints at most 20 entries of the day's ^ERRORS (newest first)
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: capture(): For ... Quit:(n="")!(c>=20); the spec says the day's ^ERRORS. The cap keeps a CI log readable; the newest errors are the ones a failed first call made.
+- 2026-12-05T08:17:37Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=a DW-97 capture lists 20 ^ERRORS entries and the failing call's error is not among them
+
+### DW-103: PlayThrough.Run hashes the season folder on disk but plays the activated copy; content changed in a running instance without reactivation would get a report for content it never played
+- source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Run: Loader.Hash(contentDir) after the games, which play Season.Active.Copy. Today the stack is built from the hashed files and activated from them, so the two cannot differ; AD-6's ReloadSeason (Story 5.1) changes content in a running instance.
+- 2026-12-05T08:17:39Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=Story 5.1's reload lets a season folder change in a running instance without ActivateSeason before PlayThrough.Run

@@ -706,6 +706,18 @@ Method TestTheProductionHostsOpenNoTransaction()
     Do $$$AssertEquals(tFound, "", "no method opens a transaction or takes a lock on a global")
 }
 
+/// AD-7 and the Concurrency convention: the play-through (<class>OcuRush.Engine.PlayThrough</class>) takes no lock and opens no
+/// transaction of its own; each turn it plays is <class>OcuRush.Engine.Turn</class>'s. No method of it names the world lock, the turn lock or
+/// the lock's global (<parameter>LOCKS</parameter>), opens a transaction or takes a lock on a global (<parameter>TRANSACTIONS</parameter>).
+Method TestThePlayThroughTakesNoLockAndOpensNoTransaction()
+{
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Engine.PlayThrough"), ..#LOCKS, .tScanned, .tProcess)
+    Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the play-through: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no method of the play-through takes or names a lock")
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Engine.PlayThrough"), ..#TRANSACTIONS, .tScanned, .tProcess)
+    Do $$$AssertEquals(tFound, "", "no method of the play-through opens a transaction or takes a lock on a global")
+}
+
 /// DW-26 and AC 4: no OcuRush class reaches into the product except lettered Product methods, and nothing
 /// outside the test package calls a test-support method. The counts show the scan saw the tree.
 Method TestRealTreeHasNoFindings()

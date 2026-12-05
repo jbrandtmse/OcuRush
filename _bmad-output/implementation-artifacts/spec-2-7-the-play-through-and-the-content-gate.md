@@ -131,6 +131,48 @@ Measured while planning on the throwaway `ocr-2-7-repro` (Design Notes).
 - AC 8 (DW-97): Given a first `POST /game` or `POST /day/advance` that does not answer `200`, when the content gate runs, then it prints the server's error records, the production event log and the call log and fails before the play-through (`tests/ci/content-gate.test.sh`).
 - AC 9 (static): Given the tree, when `Test.Boundary`, `Test.Clock`, `Test.Reset`, `Test.ProductMemberMap`, `Test.ResetRegistry` and `Test.ContentLoader` run, then they pass: the play-through calls the product only through the gateway, reads the clock only through `Advance.Now`, takes no lock, and the gateway map lists 71 methods and 21 parameters.
 
+### Review Findings
+
+Code review 2026-12-05 (follow-up review; full mode; layers Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor, all at the session's model). Fields: severity, fix-risk, footprint, spec-status.
+
+- [x] [Review][Patch] The play-through's own start check was never shown failing: `fingerprint` `starting` could not fail with the check removed (verification-gap) -- med, low, in-story, clear. New `PlayThrough:TestARunWhoseNewGameMissesTheStartingFingerprintFails` (starting fingerprint's issue count changed, snapshot put back). The `OptionCount` guard stays unpinned (not an AC clause). [src/OcuRush/Test/PlayThrough.cls:142]
+- [x] [Review][Patch] Fail-fast was unpinned: every fault double had `MAXGAMES` 1, so `games = 1` could not fail (verification-gap+blind-hunter) -- med, low, in-story, clear. `PlayThroughGameDouble` now extends `Engine.PlayThrough` (engine limit, 10). [src/OcuRush/Test/PlayThroughGameDouble.cls:11]
+- [x] [Review][Patch] AC 6 "and any analysis of it": the KPI-list path of `DeleteGameAnalyses` was never exercised (verification-gap+acceptance-auditor) -- med, low, in-story, clear. The own-KPI stray issue now has an analysis; expected `3|2` before, `1|1` after. [src/OcuRush/Test/Issues.cls:344]
+- [x] [Review][Patch] AC 9 "takes no lock": no `Test.Boundary` scan covered `PlayThrough` (verification-gap) -- med, low, in-story, clear. New `Boundary:TestThePlayThroughTakesNoLockAndOpensNoTransaction`; the case-insensitive `TRANSACTIONS` detector matched the local `tStart`, so `PlayThrough`'s `tStart` is renamed `tBegun` (no behavior change). [src/OcuRush/Test/Boundary.cls:712]
+- [x] [Review][Patch] AC 5's facts comparison passed with empty facts in both games (verification-gap) -- low, low, in-story, clear. Asserts the first scene's `facts.units` > 0. [src/OcuRush/Test/PlayThrough.cls:49]
+- [x] [Review][Patch] `Run`'s report `literal` could only be seen empty (verification-gap) -- med, low, in-story, clear. `PlayThroughFaultDouble` lists one literal field; the test asserts the report carries it. [src/OcuRush/Test/PlayThrough.cls:133]
+- [x] [Review][Patch] AC 8 "prints": the shell test checked the captures ran, not that they were printed (verification-gap) -- med, low, in-story, clear. Asserts the three headers and three `  | ` capture lines. [tests/ci/content-gate.test.sh:275]
+- [x] [Review][Patch] `passes_and_copies` relied on the report an earlier setup left (verification-gap, Rule 19 hermeticity) -- med, low, in-story, clear. It sets its own report. [tests/ci/content-gate.test.sh:293]
+- [x] [Review][Patch] `.` skipped the stack-name guard: from the repository root it plays on the README-installed stack (blind-hunter; Rule 13 runtime targets) -- med, low, in-story, clear (spec: `.` is the amd64 workflow's). `.` is accepted only with `GITHUB_ACTIONS=true`; new refusal check. [ci/content-gate.sh:57]
+- [x] [Review][Patch] A stale stack whose play also failed never said "rebuild it" (acceptance-auditor) -- low, low, in-story, clear. The hash is compared before the result when the report has one; new check. [ci/content-gate.sh:171]
+- [x] [Review][Patch] `post()` kept the previous call's body and stderr when an answer had none, so a `000` advance printed the game's body (edge-case-hunter) -- low, low, in-story, clear. Both files are emptied first. [ci/content-gate.sh:109]
+- [x] [Review][Patch] `suite_content` blamed a stale report when the folder could not be hashed (blind-hunter) -- low, low, in-story, clear. Own message. [ci/gate.sh:64]
+- [x] [Review][Patch] Doc comments that disagreed with the code: `Finish`, the class's season reads, `Test.PlayThrough`'s header, `PlayThroughDouble`'s picks, `PlayThroughFault`'s fault list (blind-hunter) -- low, low, in-story, clear. [src/OcuRush/Engine/PlayThrough.cls:136]
+- [x] [Review][Defer] `ci/content-gate.sh`'s capture reads `Ens_Util.Log` by SQL outside `OcuRush.Product.*` (acceptance-auditor) [ci/content-gate.sh] -- deferred: med, high (a fix needs a new AD-1 letter, a veto item, or dropping AC 8's event-log capture), in-story, spec-bound. Not a Rule 6 HIGH: AD-1's Rule and both of its tests bind OcuRush classes; this is a read-only operator diagnostic in a CI script, run only after a non-200 answer. Measured: the capture output holds no service password. `escalated` DW-99 (owner=burndown, for the decision sheet).
+
+Rejected (each closed at emission):
+- `by-design` A product `actionError` on an early day is repaired by the next advance and ends `repaired`, so `Confirmations` does not fault it (blind-hunter+edge-case-hunter) -- the spec faults a decision that *ends* `actionError`; AD-3's repair is the designed recovery. Reopen via a spec amendment if 5.2's hard gate should fail `repaired`.
+- `by-design` `Run` stops once every option of every scene seen is taken, so a scene that only another choice history makes occur is reported unreachable (blind-hunter+edge-case-hunter+acceptance-auditor) -- the spec's coverage rule; it fails safe (blocks, never passes unplayed content); 5.2 builds full coverage on this report.
+- `by-design` `Game` runs the quiet wait (40 s) after an early fault, and a waiting scene process keeps it from quieting (QA note) -- the spec ends every game with the wait so the closing reset does not wait on a completion; at most 40 s inside the 300 s bound; the doubles wait 1 s.
+- `by-design` The final new game after an early fault can pass its 2 s limit, a second fault (QA note) -- decision 13: a timing past its limit is always a fault; the first fault stays first and is the one the error names.
+- `by-design` CI does not run `ci/gate.sh content` (blind-hunter) -- AC 7 fixes the workflow's steps; AD-12: the workflow does not gate stories.
+- `by-design` The hash covers every file on disk, untracked or `.dockerignore`d ones included (blind-hunter+edge-case-hunter) -- the spec's hash definition; a mismatch fails the gate.
+- `by-design` No fault when `rows` nears `ListRecords`' 1,000-row page (blind-hunter) -- DW-53 was settled by measurement (154 at most); `rows` is recorded on every run.
+- `by-design` `ci/gate.sh` does not replay on a throwaway stack (acceptance-auditor, AD-12) -- decisions 4 and 9; the unit suite's `PlayThroughRun` replays in-process on the stack `ci/unit-test.sh` starts and removes.
+- `by-design` `GameCase.ContentCopy` reads content files outside the loader (acceptance-auditor, AD-6) -- decision 14: a byte copy into a scratch fixture, no second interpreter of content.
+- `wontfix-theoretical` The play-through's SQL reads do not check `%SQLCODE` (blind-hunter+edge-case-hunter) -- static queries on OcuRush's own tables; real if a store column is renamed, which `PlayThroughFault`'s quiet and action-error tests would catch.
+- `wontfix-theoretical` A runtime error in `Run`'s tail (`Unreachable`, `SceneReport`, `Literal`, `Timing`) leaves a `refused` report with no fault (edge-case-hunter) -- real if `Scenes.Choose` errors on facts the day step accepted.
+- `wontfix-theoretical` `IsGameIssue` does not check `triggerType` (acceptance-auditor) -- real if a non-KPI issue's `triggerObjectId` is an OcuRush KPI name.
+- `wontfix-theoretical` An unreadable host file hashes as empty; `Loader.List` ignores an unreadable subfolder; symlinks hash differently on the host and in IRIS (edge-case-hunter) -- real with permission-denied or symlinked content files, which the loader's file rules and a clean clone never hold; each fails the gate.
+- `wontfix-accepted` The timeout leaves `Run` playing in IRIS (edge-case-hunter) -- DW-100.
+- `wontfix-accepted` `ci/gate.sh content` checks the working-tree report (acceptance-auditor) -- DW-101.
+- `wontfix-accepted` The capture prints at most 20 `^ERRORS` entries (acceptance-auditor) -- DW-102.
+- `wontfix-accepted` The report hashes the folder on disk but plays the activated copy (edge-case-hunter) -- DW-103.
+- `false` `PlayThroughRule`'s literal test reads the active season (verification-gap) -- every unit stack's install activates `fixture-3day`; no other test's leftovers or run order are involved.
+- `false` `CheckFault` asserts a clean start right after a new game while the day's work may still run (verification-gap) -- the reset is the readiness boundary by design (AD-5: a reset 100 ms after a choice returns the fingerprint).
+- `false` No `mutation:` line for `PlayThroughRule`'s pick test or AC 9's other tests (verification-gap) -- Rule 19 asks one per AC; AC 3 and AC 9 have theirs. The new pinning tests' lines are under Verification.
+- `reject` The spec's own text is stale (`deferred: []` against "Deferred: 1"; 362 tests) (acceptance-auditor) -- the fix edits the spec under review; the declared count is now 373.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -301,6 +343,35 @@ Every test added or changed passes on a fresh environment, in either order. A te
 **Manual checks:**
 - `content/fixture-3day/playthrough.json` holds no real time, no host path and no secret; its `hash` equals `bash ci/season-hash.sh content/fixture-3day`.
 - Before the stage ends, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-2-7-*`.
+
+**QA additions (QA stage, throwaway stack `ocr-2-7-qa`, removed):**
+- `src/OcuRush/Test/PlayThroughFault.cls` (QA; new, 8 tests, about 90 s) with the doubles `src/OcuRush/Test/PlayThroughGameDouble.cls` (QA; new) and `src/OcuRush/Test/PlayThroughLateDouble.cls` (QA; new): closes DW-98. Each fault of `PlayThrough.Game` happens for real; `Game` is an error and `Run` ends `fail` with it first, writes no report and leaves the starting fingerprint.
+- `src/OcuRush/Test/Issues.cls` (QA; changed): `TestAStrayIssueOfAnotherKpiIsLeftByTheReset` and its helper `WriteStrayIssue`; the clean-up deletes every uid in `OtherIssue`.
+- `src/OcuRush/Test/PlayThroughRun.cls` (QA; changed): the matrix row counts 154 / 3 / 0 and ledger at most 6.
+- mutation: `PlayDay`'s `Turn.Advance` error return disabled (`If 0 Return`) → `PlayThroughFault:TestARefusedAdvanceIsAFault` red
+- mutation: `PlayScene`'s `Turn.Choose` error return disabled → `PlayThroughFault:TestARefusedChoiceIsAFault` red
+- mutation: `PlayScene`'s failed-scene return disabled → `PlayThroughFault:TestAFailedSceneIsAFault` red
+- mutation: `PlayScene`'s not-ready return disabled → `PlayThroughFault:TestASceneThatIsNotReadyIsAFault` red
+- mutation: the failed-decision return disabled (`If tStatus = "failed" Return` to `If 0 Return`) → `PlayThroughFault:TestAFailedDecisionIsAFault` red
+- mutation: the applied-timeout return replaced by `Quit` → `PlayThroughFault:TestADecisionThatIsNeverAppliedIsAFault` red
+- mutation: `Confirmations`' actionError fault disabled → `PlayThroughFault:TestAnActionErrorConfirmationIsAFault` red
+- mutation: `Quiet`'s timeout fault replaced by `Return ""` → `PlayThroughFault:TestADecisionThatNeverQuietsIsAFault` red
+- mutation: `Run` not pushing the game's fault (`Do tFaults.%Push(tRecord.fault)` removed) → `PlayThroughFault:TestARefusedAdvanceIsAFault` red
+- mutation: `IsGameIssue` without the KPI list (`Return (impactedObjectId = "") && (triggerObjectId '= "")`) → `Issues:TestAStrayIssueOfAnotherKpiIsLeftByTheReset` red
+- mutation: `Game` recording `units` instead of `rows` → `PlayThroughRun:TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport` red (the older `> 120` check stayed green)
+- mutation: `gate.sh` `suite_content` with the missing-report `rc=1` removed → `content-gate.test.sh` "gate.sh content fails a season with no report" red; the result check `!= pass` to `= none` → "a report whose result is fail" and "an unreadable report" red; the hash comparison dropped → "a season file edited after the report" red (no new shell test: already pinned)
+
+**Review additions (code review, throwaway stacks `ocr-2-7-cr` and `ocr-2-7-f1`, removed):** each mutation loaded from a scratchpad copy (or applied to a script and restored with `cp`), observed red, then the repo file loaded again (md5 equal).
+- mutation: `PlayThrough.Reset`'s fingerprint comparison disabled (`If 0 {`) → `PlayThrough:TestARunWhoseNewGameMissesTheStartingFingerprintFails` red (first fault "never taken", fingerprint `starting`).
+- mutation: `Run` without the `Quit` after a game's fault → `PlayThroughFault:TestAnActionErrorConfirmationIsAFault` red ("the run stopped after the game that found the fault"); the `advance` mode stays green under it, since a game that faults before any scene leaves the coverage complete.
+- mutation: `Reset.ClearIssues` calling `DeleteGameAnalyses()` without the KPI list → `Issues:TestAStrayIssueOfAnotherKpiIsLeftByTheReset` red (analyses 2 after the reset).
+- mutation: `If 0 TSTART` added to `PlayThrough.Finish` → `Boundary:TestThePlayThroughTakesNoLockAndOpensNoTransaction` red.
+- mutation: `PlayScene` recording `{}` as the facts → `PlayThrough:TestTwoFullGamesInARowRaiseTheSameIssues` red.
+- mutation: `Run`'s report with `"literal": []` → `PlayThrough:TestAnUnreachableSceneAndAnOverLimitTimingAreFaults` red.
+- mutation: `capture`'s first session sent to `/dev/null` → `content-gate.test.sh` "a first POST /game that answers 500 …" red.
+- mutation: the `.` guard disabled (`if false; then`) → `content-gate.test.sh` "content-gate.sh refuses . outside a GitHub Actions runner …" red.
+- mutation: the hash compared only on `pass` → `content-gate.test.sh` "a failed report with another hash also says the stack was built from other content" red.
+- measured: the three captures run on `ocr-2-7-cr` after a played session (9,744 characters of event log, call log and error records) hold no service password (`Gateway.SecretIn` 0; the credential was read, else -1).
 
 ## Auto Run Result
 

@@ -32,7 +32,7 @@ Property Seq As %Integer [ InitialExpression = 0 ];
 /// The uids of the event rows the running test wrote, as a dynamic array; deleted after the test.
 Property Events As %DynamicArray;
 
-/// The uid of the issue that is not the game's, if the running test made one; deleted after the test.
+/// The uids (a space between two) of the issues that are not the game's, if the running test made any; deleted after the test.
 Property OtherIssue As %String;
 
 Method OnBeforeOneTest(testname As %String) As %Status
@@ -49,7 +49,9 @@ Method OnAfterOneTest(testname As %String) As %Status
 {
     Try {
         Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry"))
-        If ..OtherIssue '= "" Do ##class(OcuRush.Product.Dataset).DeleteRecord("issues", ..OtherIssue)
+        For i = 1:1:$Length(..OtherIssue, " ") {
+            If $Piece(..OtherIssue, " ", i) '= "" Do ##class(OcuRush.Product.Dataset).DeleteRecord("issues", $Piece(..OtherIssue, " ", i))
+        }
         If $IsObject(..Events) {
             Set tIter = ..Events.%GetIterator()
             While tIter.%GetNext(, .tUid) {
@@ -312,6 +314,49 @@ Method TestAStrayIssueOfAGameKpiIsDeletedByTheReset()
     }
     Do $$$AssertEquals(tLeft, 0, "no issue of the KPI is left: " _ tAfter.%ToJSON())
     Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// Makes an issue with no impacted object, as the product leaves one when it closes the issue of a deleted event row (DW-81): the data API
+/// refuses to write such an issue, so it is written for a kit lot and its impacted object is then cleared with a PATCH. <var>kpi</var> raised
+/// it. It is noted for the clean-up; returns its uid.
+Method WriteStrayIssue(kpi As %String) As %String
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords(..#LOTAPI, .tLots), "the kit lots are listed")
+    Set tUid = $System.Util.CreateGUID()
+    Set tBody = {"uid": (tUid), "triggerType": "KPI", "triggerObjectId": (kpi), "impactedObjectType": "ProductInventory", "impactedObjectId": (tLots.%Get(0).uid), "status": "open", "severity": 2}
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody), "an issue of " _ kpi _ " is written")
+    Set ..OtherIssue = ..OtherIssue _ " " _ tUid
+    Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("PATCH", ..#DATAPATH _ "issues/" _ tUid, {"impactedObjectId": ""}), "its impacted object is cleared")
+    Return tUid
+}
+
+/// The stray-issue rule of the reset (DW-81) is limited to OcuRush's own KPIs: an issue with no impacted object that another KPI raised
+/// (<b>OcuRushOther</b>), with an analysis of its own, is still there after a reset, with its analysis, next to a game issue that
+/// the reset deletes; and a stray issue of OcuRush's own KPI, made the same way and with an analysis of its own, is deleted with its analysis.
+Method TestAStrayIssueOfAnotherKpiIsLeftByTheReset()
+{
+    Set tEvent = ..WriteEvent("expiry")
+    Do ..Raise()
+    Set tGame = ..IssuesOf(tEvent)
+    Do $$$AssertEquals(tGame.%Size(), 1, "the game issue is raised")
+    Set tUid = ..WriteStrayIssue("OcuRushOther"), tOwn = ..WriteStrayIssue(..#KPI)
+    Do ..Analyze(tUid)
+    Do ..Analyze(tOwn)
+    Set tBefore = ..Fingerprint()
+    Do $$$AssertEquals(tBefore.issues _ "|" _ tBefore.analyses, "3|2", "before the reset: three issues and the analyses of the two stray issues: " _ tBefore.%ToJSON())
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset succeeds")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tAfter), "the issues are listed after the reset")
+    Set tOther = 0, tMine = 0
+    Set tIter = tAfter.%GetIterator()
+    While tIter.%GetNext(, .tIssue) {
+        If tIssue.uid = tUid Set tOther = tOther + 1
+        If tIssue.uid = tOwn Set tMine = tMine + 1
+    }
+    Do $$$AssertEquals(tOther, 1, "the issue of another KPI is still there: " _ tAfter.%ToJSON())
+    Do $$$AssertEquals(tMine, 0, "the stray issue of OcuRush's KPI is gone")
+    Do $$$AssertEquals(..IssuesOf(tEvent).%Size(), 0, "the game issue is gone")
+    Set tFinal = ..Fingerprint()
+    Do $$$AssertEquals(tFinal.issues _ "|" _ tFinal.analyses, "1|1", "after the reset: the other issue and its analysis are left: " _ tFinal.%ToJSON())
 }
 
 /// <method>OcuRush.Product.Issues.CompleteWorkflow</method> refuses an issue uid with a slash and an empty option, and says that nothing was

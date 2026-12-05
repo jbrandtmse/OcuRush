@@ -14,9 +14,10 @@
 # folder exit 2 and call docker never; a stub that answers 500 to POST /game ends with exit 1 after
 # the three captures (application errors, event log, call log) and runs no play-through; with both
 # POSTs answering 200 and a report that passes with the host's hash the report is copied and the
-# exit is 0; a report with another hash (a stack built from other content), a failed report and
-# no report each exit 1 and copy nothing; the stack must be running; and the compose project of the
-# current folder (.) is addressed without -f or -p.
+# exit is 0; a report with another hash (a stack built from other content, whether its play passed
+# or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
+# running; the compose project of the current folder (.) is refused with exit 2 outside a GitHub
+# Actions runner and, on one, addressed without -f or -p.
 # Needs: bash, python3, jq, curl.
 
 set -uo pipefail
@@ -258,6 +259,8 @@ check "content-gate.sh refuses a name that has only one ocr- part with exit 2 an
 check "content-gate.sh refuses a season with no folder with exit 2 and calls nothing" refuses ocr-9-x nosuch
 check "content-gate.sh refuses a season name with a slash with exit 2 and calls nothing" refuses ocr-9-x ../fx
 check "content-gate.sh refuses three arguments with exit 2 and calls nothing" refuses ocr-9-x fx extra
+refuses_dot_off_ci() { GITHUB_ACTIONS= refuses . fx && out_has "refusing '\.'"; }
+check "content-gate.sh refuses . outside a GitHub Actions runner with exit 2 and calls nothing" refuses_dot_off_ci
 
 # A report that passes with the host's hash.
 printf '{"season":"fx","hash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" >"$WORK/pass.json"
@@ -269,6 +272,8 @@ stops_after_the_captures() {
   gate ocr-9-x fx
   printf '200' >"$SERVE/game.status"
   [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/game answered 500' \
+    && out_has '^content-gate: the application errors of the day:$' && out_has "^content-gate: the last 40 rows of the production's event log:\$" \
+    && out_has '^content-gate: the last 40 rows of the call log:$' && [ "$(printf '%s\n' "$OUT" | grep -c '^  | a capture$')" -eq 3 ] \
     && grep -q 'ERRORS' "$SHIM_STDIN" && grep -q 'Ens_Util.Log' "$SHIM_STDIN" && grep -q 'OcuRush_Store.CallLog' "$SHIM_STDIN" \
     && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 3 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
     && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && [ ! -e "$TREE/content/fx/playthrough.json" ]
@@ -286,6 +291,7 @@ stops_on_a_bad_advance() {
 check "a first POST /day/advance that answers 503 ends with exit 1 after the three captures and runs no play-through" stops_on_a_bad_advance
 
 passes_and_copies() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
   rm -f "$TREE/content/fx/playthrough.json"
   gate ocr-9-x fx
   [ "$RC" -eq 0 ] && out_has '^content-gate: PASS fx$' && grep -q 'Run("fx"' "$SHIM_STDIN" \
@@ -315,6 +321,15 @@ stale_stack_fails() {
 }
 check "a report with another hash fails with 'the stack was built from other content; rebuild it' and copies nothing" stale_stack_fails
 
+stale_failed_report_says_rebuild() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%064d","result":"fail","games":1,"faults":["a fault"],"fingerprint":"starting"}' 7 >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'the stack was built from other content; rebuild it' && ! out_has 'did not pass' \
+    && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a failed report with another hash also says the stack was built from other content" stale_failed_report_says_rebuild
+
 no_report_fails() {
   rm -f "$SHIM_REPORT" "$TREE/content/fx/playthrough.json"
   gate ocr-9-x fx
@@ -331,9 +346,9 @@ check "a stack that is not running fails before any request" down_stack_fails
 current_folder_project() {
   cp "$WORK/pass.json" "$SHIM_REPORT"
   rm -f "$TREE/content/fx/playthrough.json"
-  gate . fx
+  GITHUB_ACTIONS=true gate . fx
   [ "$RC" -eq 0 ] && ! grep -q -E -- '-f |-p ' "$SHIM_LOG" && grep -q -F -- "compose port iris 52773" "$SHIM_LOG" && [ -s "$TREE/content/fx/playthrough.json" ]
 }
-check "the stack . addresses the compose project of the current folder, with no -f or -p" current_folder_project
+check "on a GitHub Actions runner the stack . addresses the compose project of the current folder, with no -f or -p" current_folder_project
 
 finish

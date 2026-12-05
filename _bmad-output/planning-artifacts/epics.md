@@ -892,6 +892,7 @@ So that my content sessions rewrite a working season instead of starting from no
 **When** the story closes
 **Then** `content/rush-week/` holds scenes for days 1 to 3 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
 **And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
+- DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 

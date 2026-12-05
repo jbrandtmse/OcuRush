@@ -1,7 +1,9 @@
 /// Pins what the play-through does to a game (AD-5, AD-7) on an installed instance whose active season is <b>fixture-3day</b>: two full
 /// games in a row with the same choices raise the same issues and the second starts from the starting fingerprint; a run for another season, or
-/// with a snapshot that does not match the dataset, refuses before it makes any call and writes nothing; and a run that cannot take every
-/// option fails, names each option never taken, writes no report and leaves the game at day 0 with the starting fingerprint. Each test
+/// with a snapshot that does not match the dataset, refuses before it makes any call and writes nothing; a run that cannot take every
+/// option fails, names each option never taken, writes no report and leaves the game at day 0 with the starting fingerprint; a run turns an
+/// unreachable scene and a timing past its limit into faults and puts the literal fields into its report; and a run whose new game does not
+/// find the starting fingerprint fails and names how it differed. Each test
 /// plays through <class>OcuRush.Engine.Turn</class>, ends only once its decisions are final and no OcuRush process waits, and leaves a clean
 /// start. It resets and plays, so it runs only on a throwaway stack.
 Class OcuRush.Test.PlayThrough Extends OcuRush.Test.GameCase
@@ -44,6 +46,8 @@ Method TestTwoFullGamesInARowRaiseTheSameIssues()
     Do $$$AssertEquals(tOne.%Size(), 3, "the first game raised three issues: " _ tOne.%ToJSON())
     Do $$$AssertEquals(tTwo.%Size(), 3, "the second game raised three issues: " _ tTwo.%ToJSON())
     Do $$$AssertEquals(tOne.%ToJSON(), tTwo.%ToJSON(), "the two games raised the same issues on every day")
+    Set tFacts = tFirst.days.%Get(0).scenes.%Get(0).facts
+    Do $$$AssertTrue($IsObject(tFacts) && (tFacts.units > 0), "the scenes carry their events' facts: " _ $Select($IsObject(tFacts): tFacts.%ToJSON(), 1: "none"))
     Set tDays = tSecond.days.%GetIterator()
     While tDays.%GetNext(, .tDay) {
         Set tScenes = tDay.scenes.%GetIterator()
@@ -111,10 +115,11 @@ Method TestAPlayThroughThatCannotCoverEveryOptionFailsAndWritesNothing()
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
 }
 
-/// <method>OcuRush.Engine.PlayThrough.Run</method> turns an unreachable scene and a timing past its limit into faults: with the double
-/// <class>OcuRush.Test.PlayThroughFaultDouble</class> (one game, an advance target of a millisecond, a scene reported as unreachable) the
-/// report says <b>fail</b>, its faults name the unreachable scene and the timing <b>advanceToReady</b>, no report file is written and the game is
-/// left at day 0 with the starting fingerprint.
+/// <method>OcuRush.Engine.PlayThrough.Run</method> turns an unreachable scene and a timing past its limit into faults and puts the literal fields
+/// into its report: with the double <class>OcuRush.Test.PlayThroughFaultDouble</class> (one game, an advance target of a millisecond, a scene
+/// reported as unreachable, one literal field) the report says <b>fail</b>, its faults name the unreachable scene and the timing
+/// <b>advanceToReady</b>, its <b>literal</b> holds the double's field, no report file is written and the game is left at day 0 with the starting
+/// fingerprint.
 Method TestAnUnreachableSceneAndAnOverLimitTimingAreFaults()
 {
     Set tDir = ..ContentCopy()
@@ -125,6 +130,28 @@ Method TestAnUnreachableSceneAndAnOverLimitTimingAreFaults()
     Do $$$AssertTrue(tFaults [ "The scene never-played is unreachable: a double says so", "the unreachable scene is a fault: " _ tFaults)
     Do $$$AssertTrue(tFaults [ "The timing advanceToReady reached", "the advance past its limit is a fault: " _ tFaults)
     Do $$$AssertEquals(tReport.unreachable.%Size(), 1, "the report lists the unreachable scene")
+    Do $$$AssertEquals(tReport.literal.%ToJSON(), [{"file": "a-double/season.json", "path": "$"}].%ToJSON(), "the report lists the literal fields Literal gives")
+    Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "no report was written")
+    Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
+}
+
+/// A run whose new game does not find the starting fingerprint fails at that start: with the starting fingerprint's issue count changed by the
+/// test (the base class puts the snapshot back), <class>OcuRush.Test.PlayThroughDouble</class>'s run is an error whose first fault says the
+/// fingerprint after a new game is not the starting one, the report's <b>fingerprint</b> names the issue count, and no report file is written;
+/// with the snapshot put back, the game is at day 0 with the starting fingerprint.
+Method TestARunWhoseNewGameMissesTheStartingFingerprintFails()
+{
+    Set tDir = ..ContentCopy()
+    Set tStarting = ##class(OcuRush.Engine.Snapshot).Starting()
+    Do $$$AssertTrue($IsObject(tStarting), "the starting fingerprint is read")
+    Set tStarting.issues = tStarting.issues + 1
+    Set ^OcuRush.Snapshot("fingerprint") = tStarting.%ToJSON()
+    Set tSC = ##class(OcuRush.Test.PlayThroughDouble).Run(..#SEASON, .tReport, tDir)
+    Set ^OcuRush.Snapshot("fingerprint") = i%Snap("fingerprint")
+    Do $$$AssertStatusNotOK(tSC, "the run is an error")
+    Do $$$AssertEquals(tReport.result, "fail", "the report says fail")
+    Do $$$AssertTrue(tReport.faults.%Get(0) [ "the fingerprint is not the starting one", "the first fault is the start's fingerprint: " _ tReport.faults.%ToJSON())
+    Do $$$AssertTrue(tReport.fingerprint [ "issues ", "the report's fingerprint names the issue count: " _ tReport.fingerprint)
     Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "no report was written")
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
 }
