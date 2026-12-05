@@ -343,3 +343,4 @@
 2026-12-05T08:39:31Z	Epic 2	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md findings=30 action_items=10 inbox=U-38 behavior_check=content_gate_pass+manual_game_pass
 2026-12-05T08:39:31Z	Epic 2	ci_green_verified	runs=47498968939 head=719214b result=success via=ci-check/epic2-amd64 local_green=unit_373_of_373,shell_201,content_gate_pass
 2026-12-05T08:39:31Z	Epic 2	merge_gate_blocked	reason=veto_open_max open_veto=24 limit=20 inbox=U-39 head=719214b
+2026-12-05T08:39:53Z	Epic 2	unattended_report	run=20261203T0847Z-1-9 reason=held_merge_veto_open_max done=epic1_merged,epic2_15_of_15 merged=epic1 held=epic2(U-39) veto_open=24 inbox=U-40 ledger_total=103 terminal=91 routed=12 ci=amd64_green_719214b pace_h_per_story=2.6
