@@ -540,6 +540,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: unverified: each applied choice blocks its pool job in WorkflowActionStatus 5-10 s (measured 2.6b); the fixture has one scene a day, so no test fills the pool; settle by choosing every scene of the busiest day, advancing at once and choosing again, timing each applied
 - 2026-12-05T00:09:36Z status=routed owner=2-7-the-play-through-and-the-content-gate by=cr note=maybe-false; 2.7's AD-17 timing test (each decision applied within 2 s) measures it; fix would be the pool size in Install.ProductionItems
 - 2026-12-05T08:19:37Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=adjudication note=fixture_has_one_scene_a_day_so_the_pool_never_fills;play-through_fails_any_choice_past_1s;Rush_Week_content_measures_it
+- 2026-12-05T23:09:08Z occurrence=3-1b-trucks-from-late-suppliers-slip note=fixture-3day_(one_scene_a_day)_clickToApplied_max:2.7=0.471s,2.7_review=0.554s,3.1=0.495s,3.1b=0.575s_vs_0.5s_target(NFR1),1s_gate_limit
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -740,3 +741,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 3.1 code review; content gate reset.max 0.642 s on this Mac
 - 2026-12-05T21:47:20Z status=wontfix-accepted owner=3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=reopen_if=the amd64 CI or demo-host play-through report shows reset.max above 1 s
 - 2026-12-05T22:10:11Z note=Planner_measures_reset_after_a_full_game_on_the_2vCPU_demo_host_at_first_deployment_beside_the_amd64_check(U-47)
+
+### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
+- source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: deferred by 3.1b implement (src/OcuRush/Engine/World.cls Plan): same $$$ThrowOnError shape as the sibling reads
+- 2026-12-05T23:09:08Z status=open owner=3-1b-trucks-from-late-suppliers-slip by=harvest note=3.1b code review: add a seam test for the advance answering an error with nothing written, or dispose with a reopen_if
