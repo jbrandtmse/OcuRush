@@ -267,3 +267,5 @@
 2026-12-05T00:11:52Z	Story 2.6b	ledger_adjudicated	owned=5 resolved=4 reowned=0 terminal=1 routed_new=DW-85:2-7 epics_bullet=DW-85 model=claude-opus-5-5
 2026-12-05T00:14:52Z	Story 2.6b	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_stack_curl:choice_202;decision_applied_~0.6s_incl_poll_loop_first_choice_after_start;outcome_text_shown;advance2_200_in_0.40s;day2_scene_raised;old_scene_choice_404 model=claude-opus-5-5
 2026-12-05T00:14:52Z	Story 2.6b	fresh_check	env=throwaway-stack-per-order tests=6 result=pass order=forward,reverse note=forward_full_unit_330_of_330_by_cr;reverse_SceneResponse,World,EffectRule,ChoiceApplied,Choice,Boundary
+2026-12-05T00:14:55Z	Story 2.6b	committed	sha=d467621 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics.md:DW-85_bullet;spine:conv_product_defects;docs/api.md:U-31
+2026-12-05T00:14:55Z	Story 2.6b	story_cycle	plan_to_commit_min=123 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
