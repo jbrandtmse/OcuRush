@@ -328,3 +328,5 @@
 2026-12-05T08:19:37Z	Story 2.7	ledger_adjudicated	owned=7 resolved=6 reowned=1(DW-85:6-2-a-first-draft-of-rush-week-monday-to-wednesday) escalated=DW-99 terminal=0 model=claude-opus-5-5
 2026-12-05T08:22:51Z	Story 2.7	smoke_complete	method=content-gate result=pass iterations=1 defects_caught=0 evidence=cr_fresh_stack_ocr-2-7-f1:3_games_no_fault_fingerprint_starting;maxima_advance_1.225s_click_0.554s_reset_0.522s;gate.sh_content_PASS;capture_has_no_secret(SecretIn=0) model=claude-opus-5-5
 2026-12-05T08:22:51Z	Story 2.7	fresh_check	env=throwaway-stack-per-order tests=5 result=pass order=forward,reverse note=forward_full_unit_373_of_373_by_cr;reverse_PlayThroughFault,PlayThrough,Issues,Clock,Boundary
+2026-12-05T08:22:53Z	Story 2.7	committed	sha=aba8741 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine:conv_product_defects;epics.md:DW-85_to_6.2
+2026-12-05T08:22:53Z	Story 2.7	story_cycle	plan_to_commit_min=184 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
