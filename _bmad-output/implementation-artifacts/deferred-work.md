@@ -709,3 +709,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: Planner check of 8d668fc 2026-12-05: Log.cls caps TEXTMAX 4000 and SUBJECTMAX 200 only; EngineLog.cls has no burst test
 - 2026-12-05T13:04:37Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=lead note=row cap or rate limit on the Turn.Failed write plus a burst test; lands no later than Story 8.2 and before the demo's 24-hour unattended run (release gate)
+
+### DW-117: A late completion with the same letter as the current decision counts as an Apply error against the new decision (ApplyErrors), so a stale completion can help fail a scene
+- source: spec-3-0b-every-scene-reaches-a-final-state.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: deferred by 3.0b implement; the stale-completion guard (ChosenAt on ChoiceRequest) is 3.0c's R2
+- 2026-12-05T14:34:10Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c's ChosenAt guard refuses the stale completion before Apply counts it; add the test

@@ -685,6 +685,7 @@ So that a slow product never applies a stale choice or blocks every advance.
 - `Store.Game.Current` fails closed on an SQL error (retro R12, low)
 - Tests pin `Choice.Record`'s rollback and lock release, reset's cubes-before-issues order, and the content gate's time limit (retro R14, R15, R16)
 - DW-116: a burst of failing public requests cannot grow the engine log without bound: a row cap or a rate limit on the `Turn.Failed` write, pinned by a burst test (owner condition U-41 (b); ledger; routed 2026-12-05)
+- DW-117: a late completion with the current decision's letter is refused before it counts as an Apply error (ledger; routed by 3.0b harvest 2026-12-05)
 
 ### Story 3.1: The supplier on-time KPI (task 1)
 

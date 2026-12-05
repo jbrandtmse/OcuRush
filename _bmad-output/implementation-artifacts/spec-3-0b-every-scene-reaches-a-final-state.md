@@ -4,6 +4,7 @@ type: 'bugfix'
 created: '2026-12-05'
 status: 'done'
 baseline_revision: 'a72a730c6c8985187f54e7d66ed4df1940b03ac5'
+baseline_commit: 'a72a730c6c8985187f54e7d66ed4df1940b03ac5'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
@@ -11,14 +12,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-3-0-epic-2-deferred-cleanup.md'
 warnings: [oversized]
-deferred:
-  - summary: >-
-      A late completion of an earlier choice with the same letter as the current decision counts against the new decision's ApplyErrors, so one error of the new decision can fail the scene.
-    evidence: |-
-      CountError matches the decision by its letter and pending status, not by its identity, and the completion carries no choice time. Story 3.0c's R2 (ChosenAt on ChoiceRequest, the letter mismatch as a refusal) is the story that makes a completion name its decision. Reachable only when a stale completion arrives after a re-choice of the same letter.
-    location: >-
-      src/OcuRush/Engine/Choice.cls:CountError
-    severity: medium
+deferred: []
 ---
 
 <intent-contract>
