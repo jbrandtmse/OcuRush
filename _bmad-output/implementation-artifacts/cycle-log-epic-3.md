@@ -125,3 +125,5 @@
 2026-12-06T00:25:37Z	Story 3.1b	secret_scan	result=pass scope=diff_since_origin(untracked_incl) findings=none playthrough_real_change_in_2ecbc92
 2026-12-06T00:25:37Z	Story 3.1b	committed	sha=fac287b submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_World_step:U-48,epics_6.1:U-48
 2026-12-06T00:25:37Z	Story 3.1b	story_cycle	plan_to_commit_min=153 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-06T00:28:34Z	Epic 3	epic_context_compiled	sha=c5e3943 reason=planning_artifact_newer model=claude-opus-5-5 lines=142
+2026-12-06T00:28:41Z	Story 3.1c	stage_spawned	stage=plan spawn_at=2026-12-06T00:28:41Z model=opus effort=high agent_name=3-1c-a-late-truck-is-a-supplier-scene-plan-1 cycle_iteration=1
