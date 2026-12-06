@@ -183,3 +183,4 @@
 2026-12-06T08:03:44Z	Story 3.2	owner_decision_applied	ids=U-52 resolved_by=lead refs=#161 epics_8.2_bullets=1(DW-127)
 2026-12-06T08:03:44Z	Story 3.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-127_bullet) excess=0 by=planner_relay
 2026-12-06T08:05:19Z	Epic 3	epic_context_compiled	sha=pending reason=planning_artifact_newer model=claude-opus-5-5(agent) lines=144
+2026-12-06T08:05:42Z	Story 3.2b	stage_spawned	stage=plan spawn_at=2026-12-06T08:05:42Z model=opus effort=high agent_name=3-2b-the-expiry-scene-names-the-next-good-lot-plan-1 cycle_iteration=1
