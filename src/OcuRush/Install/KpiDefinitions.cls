@@ -41,6 +41,29 @@ XData Items [ MimeType = application/json ]
           "kpiConditions": ["[Kind].[H1].[Kind].&[expiry]"]
         }
       }
+    },
+    {
+      "kind": "supplier",
+      "definition": {
+        "name": "OcuRushSupplierLate",
+        "label": "OcuRush late-truck events",
+        "description": "Raises one issue per late-truck event of an OcuRush game.",
+        "type": "DeepSee",
+        "baseObject": "RushEvent",
+        "status": "Active",
+        "watchingThreshold": 0,
+        "warningThreshold": 1,
+        "issueKpi": true,
+        "defaultIssueSeverity": 2,
+        "analysisService": "OcuRush Scene",
+        "deepseeKpiSpec": {
+          "namespace": "SC",
+          "cube": "OcuRushEventCube",
+          "kpiMeasure": "%COUNT",
+          "valueType": "raw",
+          "kpiConditions": ["[Kind].[H1].[Kind].&[supplier]"]
+        }
+      }
     }
   ],
   "business": [

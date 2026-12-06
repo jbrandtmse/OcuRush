@@ -7,7 +7,7 @@
 /// any option of its scene may be chosen, and the new decision replaces it in place. When the product completes the task,
 /// the scene process calls <method>Apply</method>, which reads the option's facts from the product with no lock, works out the option's
 /// effects (<method>Effects</method>, over the verbs of <class>OcuRush.Engine.EffectVerb</class>) and, under the world lock and in one
-/// transaction (<method>Carry</method>), writes the lot, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
+/// transaction (<method>Carry</method>), writes the product rows of the effects (the new lots, a landed or canceled truck), the lot's quantity, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
 /// decision, writes only the decision <b>failed</b>. Only the decision's own completion is carried out: a completion counts as its own while the
 /// decision has the completion's letter, still has the <b>ChosenAt</b> the completion was read against, and <b>Completing</b> is 1
 /// (<method>OcuRush.Store.Decision.MarkCompleting</method>, set by <b>OcuRush Choice</b>);
@@ -236,7 +236,7 @@ ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObj
 /// <li>With no lock and only when the option has effects, it reads the facts they need from the product (<method>Facts</method>).</li>
 /// <li>It works out the effects (<method>Effects</method>), which is pure.</li>
 /// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, or a completion that is no longer the decision's
-/// own, else writes the lot, the
+/// own, else writes the effects' product rows, the lot, the
 /// ledger lines, the scene and the decision.</li></ol>
 /// Each refusal is recorded in <class>OcuRush.Engine.Log</class> as a <b>refusal</b> with its code, and each error as a <b>failure</b> with the code
 /// <b>error</b> and the status text; each error of a completion that is the decision's own is also counted for the scene (<method>CountError</method>), and the error is returned all the
@@ -270,8 +270,8 @@ ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output 
         If tSeen.effects.%Size() > 0 {
             $$$ThrowOnError(..Facts(sceneId, run, tSeen, .tFacts))
         }
-        $$$ThrowOnError(..Effects(tSeen.effects, $Get(tFacts), .tTake, .tLines))
-        $$$ThrowOnError(..Carry(sceneId, run, tSeen, tTake, tLines, .tRefusal))
+        $$$ThrowOnError(..Effects(tSeen.effects, $Get(tFacts), .tTake, .tLines, .tWrites))
+        $$$ThrowOnError(..Carry(sceneId, run, tSeen, tTake, tLines, tWrites, .tRefusal))
         If tRefusal '= "" {
             Set result.refusal = tRefusal
         } Else {
@@ -290,30 +290,39 @@ ClassMethod RefusalText(code As %String, sceneId As %String, run As %Integer) As
     Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending " _ ..#EXPIRESECONDS _ " seconds after it was recorded, so it was marked failed.", "stale-completion": "the completion is not its decision's own: the decision was replaced, or has another letter, or its completion was not under way.", : "it was refused with the code " _ code _ ".")
 }
 
-/// The effects of an option, in content order, worked out from the facts <var>facts</var> (<b>{lot, item, quantity, value,
-/// linesQuantity}</b>, see <method>Facts</method>; ignored when there are no effects). <var>effects</var> is a dynamic array of
-/// <b>{verb, share, price}</b>, the parameters the content gave. Each effect's verb class (<method>OcuRush.Engine.EffectVerb.ClassOf</method>)
+/// The effects of an option, in content order, worked out from the facts <var>facts</var> (of an expiry event <b>{lot, item, quantity, value,
+/// linesQuantity}</b>, of a late-truck event the facts of <class>OcuRush.Engine.EffectVerb</class>; see <method>Facts</method>; ignored when there are no effects). <var>effects</var> is a dynamic array of
+/// <b>{verb, share, price, fee}</b>, the parameters the content gave. Each effect's verb class (<method>OcuRush.Engine.EffectVerb.ClassOf</method>)
 /// gives its units and lines, and each effect takes from what the effects before it left of the lot. <var>take</var> is <b>{uid, before,
 /// after}</b>, the lot and its quantity before and after all the effects, or "" when nothing is taken; <var>lines</var> is a dynamic array of the
-/// effects' ledger lines <b>{verb, account, amount, units, payload}</b>, in order. A verb with no class is an error that names it. Pure.
-ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output take, Output lines As %DynamicArray) As %Status
+/// effects' ledger lines <b>{verb, account, amount, units, payload}</b>, in order. <var>writes</var> is a dynamic array of the product rows the effects write
+/// (<method>OcuRush.Engine.EffectVerb.Writes</method>), in order, with the lots numbered from 1 across all the effects; it is empty when no effect writes any. A verb with no class is an error that names it. Pure.
+ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output take, Output lines As %DynamicArray, Output writes As %DynamicArray) As %Status
 {
-    Set take = "", lines = []
+    Set take = "", lines = [], writes = []
     Try {
         If '$IsObject(effects) || (effects.%Size() = 0) Return $$$OK
-        Set tLeft = +facts.quantity
+        Set tFacts = {}.%FromJSON(facts.%ToJSON())
+        Set tLeft = +facts.quantity, tLot = 0
         Set tIter = effects.%GetIterator()
         While tIter.%GetNext(, .tEffect) {
-            $$$ThrowOnError($ClassMethod(##class(OcuRush.Engine.EffectVerb).ClassOf(tEffect.verb), "Lines", tEffect, facts, tLeft, .tUnits, .tLines))
+            Set tClass = ##class(OcuRush.Engine.EffectVerb).ClassOf(tEffect.verb)
+            Do tFacts.%Set("lotsBefore", tLot, "number")
+            $$$ThrowOnError($ClassMethod(tClass, "Lines", tEffect, tFacts, tLeft, .tUnits, .tLines))
+            $$$ThrowOnError($ClassMethod(tClass, "Writes", tEffect, tFacts, .tLot, .tWrites))
             Set tLeft = tLeft - tUnits
             Set tLineIter = tLines.%GetIterator()
             While tLineIter.%GetNext(, .tLine) {
                 Do lines.%Push(tLine)
             }
+            Set tWriteIter = tWrites.%GetIterator()
+            While tWriteIter.%GetNext(, .tWrite) {
+                Do writes.%Push(tWrite)
+            }
         }
         If tLeft < +facts.quantity Set take = {"uid": (facts.lot), "before": (+facts.quantity), "after": (tLeft)}
     } Catch ex {
-        Set take = "", lines = []
+        Set take = "", lines = [], writes = []
         Return ex.AsStatus()
     }
     Return $$$OK
@@ -323,7 +332,7 @@ ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output ta
 /// <b>refusal</b> is <b>no-decision</b> when the scene has no decision, <b>stale-completion</b> when the decision's letter is not <var>letter</var> or
 /// its <b>Completing</b> is not 1 (the completion is not the decision's own), <b>not-ready</b> when it has no scene, else ""; <b>optionId</b>
 /// is the decision's option and <b>chosenAt</b> its <b>ChosenAt</b> as a number; <b>kind</b> and <b>day</b> are the scene's; <b>effects</b> is the dynamic array of the option's effects
-/// from the active season, each <b>{verb[, share][, price]}</b>. An option the season's scene does not have is an error. The output <var>chosenAt</var> is set
+/// from the active season, each <b>{verb[, share][, price][, fee]}</b>. An option the season's scene does not have is an error. The output <var>chosenAt</var> is set
 /// as soon as the decision is read, "" before, so that it is known when a later read throws.
 ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %String) As %DynamicObject [ Private ]
 {
@@ -364,28 +373,46 @@ ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %Stri
         Set tObject = {"verb": (tEffect.verb)}
         If tEffect.share '= "" Do tObject.%Set("share", tEffect.share, "number")
         If tEffect.price '= "" Do tObject.%Set("price", tEffect.price, "number")
+        If tEffect.fee '= "" Do tObject.%Set("fee", tEffect.fee, "number")
         Do tSeen.effects.%Push(tObject)
     }
     Return tSeen
 }
 
-/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var> as <b>{lot, item,
-/// quantity, value, linesQuantity}</b>: the lot and part of the scene's event (<b>rushevents/&lt;sceneId&gt;</b>), the lot's quantity now
-/// (<b>productinventories/&lt;lot&gt;</b>) and the part's cost from its purchase order lines (<b>purchaseorderlines</b>, one page) as
-/// <method>OcuRush.Engine.Composer.PartCost</method> gives it, <b>value</b> over <b>linesQuantity</b>. Each call carries the context <b>{run,
-/// day, eventUid}</b>. Only the kind <b>expiry</b> has facts: another kind is an error that names it. A part with no cost is an error.
+/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var>. Only the kinds <b>expiry</b> and
+/// <b>supplier</b> have facts: another kind is an error that names both. Each call carries the context <b>{run, day, eventUid}</b>. For an expiry event the facts are
+/// <b>{lot, item, quantity, value, linesQuantity}</b>, from <method>ExpiryFacts</method>; for a late-truck event, <b>{kind, scene, truck,
+/// supplierId, location, eta, date, lines, units, lots}</b> (see <class>OcuRush.Engine.EffectVerb</class>), from <method>SupplierFacts</method>.
 ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
 {
     Set facts = ""
     Try {
-        If seen.kind '= "expiry" {
-            $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " is of the kind " _ seen.kind _ ", whose effects cannot be carried out yet; only the kind expiry has them, so nothing was carried out."))
-        }
         Set tContext = {"run": (run), "day": (seen.day), "eventUid": (sceneId)}
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("rushevents", sceneId, .tEvent, tContext))
+        If seen.kind = "expiry" {
+            $$$ThrowOnError(..ExpiryFacts(sceneId, tContext, .facts))
+        } ElseIf seen.kind = "supplier" {
+            $$$ThrowOnError(..SupplierFacts(sceneId, tContext, .facts))
+        } Else {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " is of the kind " _ seen.kind _ ", whose effects cannot be carried out yet; only the kinds expiry and supplier have them, so nothing was carried out."))
+        }
+    } Catch ex {
+        Set facts = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The facts of an expiry event: <b>{lot, item, quantity, value, linesQuantity}</b>, the lot and part of the scene's event
+/// (<b>rushevents/&lt;sceneId&gt;</b>), the lot's quantity now (<b>productinventories/&lt;lot&gt;</b>) and the part's cost from its purchase order lines
+/// (<b>purchaseorderlines</b>, one page) as <method>OcuRush.Engine.Composer.PartCost</method> gives it, <b>value</b> over <b>linesQuantity</b>. A part with no cost is an error.
+ClassMethod ExpiryFacts(sceneId As %String, context As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
+{
+    Set facts = ""
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("rushevents", sceneId, .tEvent, context))
         Set tPayload = {}.%FromJSON(tEvent.payload)
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tPayload.lot, .tInventory, tContext))
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, tContext, {"productId": (tPayload.item)}))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tPayload.lot, .tInventory, context))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, context, {"productId": (tPayload.item)}))
         If '##class(OcuRush.Engine.Composer).PartCost(tLines, .tQuantity, .tValue) {
             $$$ThrowStatus($$$ERROR($$$GeneralError, "The part " _ tPayload.item _ " has no purchase order line with a quantity above 0, so the effects of the scene " _ sceneId _ " cannot be priced and nothing was carried out."))
         }
@@ -397,15 +424,50 @@ ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, O
     Return $$$OK
 }
 
+/// The facts of a late-truck event, <b>{kind, scene, truck, supplierId, location, eta, date, lines, units, lots}</b>: the lead truck as
+/// <method>OcuRush.Engine.LateTrucks.Truck</method> reads it, the game date (<method>OcuRush.Engine.Clock.Today</method>), and the lots its parts make: the
+/// shipment's landings (<method>OcuRush.Engine.World.Landings</method>), in <method>OcuRush.Engine.World.Ordered</method> order, each
+/// <b>{productId, siteLocationId, quantity, expirationDate}</b> with the quantity of the part on the truck and the expiration date the game date plus the part's shelf life
+/// (<method>OcuRush.Engine.World.ShelfLife</method>, from the stock read here). A part with no shelf life is an error that names it, and so is a part with no cost.
+ClassMethod SupplierFacts(sceneId As %String, context As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
+{
+    Set facts = ""
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Engine.LateTrucks).Truck(sceneId, context, .tTruck))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, context))
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+        Set tToday = ##class(OcuRush.Engine.Clock).Today()
+        Set tLife = ##class(OcuRush.Engine.World).ShelfLife(tStock, tSeason.dayZero)
+        Set tLanded = ##class(OcuRush.Engine.World).Landings([(tTruck.record)], "", "9999-12-31")
+        Set tLots = []
+        Set tIter = ##class(OcuRush.Engine.World).Ordered(tLanded).%GetIterator()
+        While tIter.%GetNext(, .tKey) {
+            Set tLand = tLanded.%Get(tKey)
+            If +tLand.quantity < 1 Continue
+            If 'tLife.%IsDefined(tLand.productId) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The part " _ tLand.productId _ " is on the truck " _ tTruck.truck _ ", and the starting stock holds no lot of it, so its shelf life is not known; nothing was carried out."))
+            }
+            Do tLots.%Push({"productId": (tLand.productId), "siteLocationId": (tLand.siteLocationId), "quantity": (+tLand.quantity), "expirationDate": ($ZDate($ZDateH(tToday, 3) + tLife.%Get(tLand.productId), 3))})
+        }
+        Set facts = {"kind": "supplier", "scene": (sceneId), "truck": (tTruck.truck), "supplierId": (tTruck.supplierId), "location": (tTruck.location), "eta": (tTruck.eta), "date": (tToday), "lines": (tTruck.lines), "units": (tTruck.units), "lots": (tLots)}
+    } Catch ex {
+        Set facts = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
 /// Under the world lock and in one transaction, carries out the choice of the scene <var>sceneId</var> of run <var>run</var>: first the
-/// refusal (<method>Refusal</method>, authoritative, which writes nothing), else, in order, the lot (<var>take</var> as <method>Effects</method>
+/// refusal (<method>Refusal</method>, authoritative, which writes nothing), else, in order, each of <var>writes</var> (as <method>Effects</method> gives them: a new lot
+/// through <b>InsertLot</b> with the game date as its storage date, a landed truck through <b>LandShipment</b>, a canceled truck through <b>CancelShipment</b>; a write of any
+/// other kind is an error), the lot (<var>take</var> as <method>Effects</method>
 /// gives it, through <b>SetLotQuantity</b>, which fails when the lot changed since it was read), each of <var>lines</var> as a ledger line
 /// (<b>InsertLedger</b>, uid <b>&lt;sceneId&gt;-L&lt;n&gt;</b>, the run, the day <b>seen.day</b>, the game date, the scene and the option),
 /// the scene <b>applied</b> and, as the last write, the decision <b>applied</b>. On the refusal <b>expired</b> the only write is the decision
 /// from <b>pending</b> to <b>failed</b>, committed. <var>refusal</var> returns the refusal code or "". The
 /// writes go through the class named by <parameter>GATEWAY</parameter>. No product, REST, cube or production call is made. An error rolls
 /// everything back, and the lock is released on every path.
-ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, Output refusal As %String) As %Status [ Private ]
+ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, writes As %DynamicArray, Output refusal As %String) As %Status [ Private ]
 {
     Set refusal = ""
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
@@ -416,8 +478,20 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
         Set tStarted = 1
         Set refusal = ..Refusal(sceneId, run, seen.day, seen.chosenAt)
         If refusal = "" {
-            If take '= "" $$$ThrowOnError($ClassMethod(..#GATEWAY, "SetLotQuantity", take.uid, take.before, take.after))
             Set tToday = ##class(OcuRush.Engine.Clock).Today(), tN = 0
+            Set tWrites = writes.%GetIterator()
+            While tWrites.%GetNext(, .tWrite) {
+                If tWrite.write = "lot" {
+                    $$$ThrowOnError($ClassMethod(..#GATEWAY, "InsertLot", tWrite.uid, tWrite.productId, tWrite.siteLocationId, tWrite.quantity, tWrite.expirationDate, tToday))
+                } ElseIf tWrite.write = "land" {
+                    $$$ThrowOnError($ClassMethod(..#GATEWAY, "LandShipment", tWrite.uid, tWrite.arrivedAt))
+                } ElseIf tWrite.write = "cancel" {
+                    $$$ThrowOnError($ClassMethod(..#GATEWAY, "CancelShipment", tWrite.uid))
+                } Else {
+                    $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " has a write of the kind '" _ tWrite.write _ "', which the choice cannot carry out, so nothing was carried out."))
+                }
+            }
+            If take '= "" $$$ThrowOnError($ClassMethod(..#GATEWAY, "SetLotQuantity", take.uid, take.before, take.after))
             Set tIter = lines.%GetIterator()
             While tIter.%GetNext(, .tLine) {
                 Set tN = tN + 1

@@ -17,6 +17,9 @@ Class OcuRush.Test.ChoiceRepaired Extends OcuRush.Test.ApiCase
 /// The fixture's day-2 scene's option that writes the lot off.
 Parameter WRITEOFF = "short-dated-write-off";
 
+/// The option of the fixture's late-truck scene that waits for the truck, with no effect.
+Parameter WAIT = "late-truck-wait";
+
 /// Stages a carried-out day-1 choice in <b>actionError</b>: a new game and its first ready scene <var>sceneId</var> (its issue <var>issue</var>, the
 /// game's run <var>run</var>) are chosen as the markdown with a ledger line staged under the uid of the choice's second line, so that the first try
 /// fails and nothing is reported. Once the completion has answered, the test removes that line and carries the choice out itself with
@@ -40,7 +43,7 @@ Method StageActionError(Output run As %Integer, Output sceneId As %String, Outpu
 
 /// A staged carried-out day-1 choice in <b>actionError</b> (<method>StageActionError</method>). <b>POST /day/advance</b> then answers 200 for day 2
 /// within 2 seconds: the decision reads <b>repaired</b>, the cache <b>closed</b> and the product's list <b>closed</b>. Day 2's scene is chosen
-/// (the write-off) and read <b>applied</b>; the advance to day 3 is sent while the store still says <b>awaiting</b> for that decision, and
+/// (the write-off) and its late-truck scene's (wait) and read <b>applied</b>; the advance to day 3 is sent while the store still says <b>awaiting</b> for that decision, and
 /// answers 200 within 2 seconds; once that choice's completion has answered, that decision becomes <b>confirmed</b>.
 Method TestTheNextAdvanceRepairsAnActionErrorAndDoesNotWaitOnAnAwaitingChoice()
 {
@@ -54,19 +57,31 @@ Method TestTheNextAdvanceRepairsAnActionErrorAndDoesNotWaitOnAnAwaitingChoice()
     Do ..ReadUntilScenes(.tDay2)
     Do $$$AssertEquals(tDay2.game.phase, "scenes", "day 2's scene is ready")
     Set tSecond = "OCR-" _ tRun _ "-D2-expiry-1"
+    Set tTruck = "OCR-" _ tRun _ "-D2-supplier-1"
     Do $$$AssertEquals(..Choose(tSecond, ..#WRITEOFF, .tChosen), 202, "day 2's scene is chosen")
-    Do $$$AssertTrue(..ReadUntilApplied(.tApplied), "and the state shows it applied")
+    Do $$$AssertEquals(..Choose(tTruck, ..#WAIT, .tWaited), 202, "day 2's late-truck scene is chosen")
+    Do $$$AssertTrue(..ReadUntilApplied(.tApplied), "and the state shows the first scene applied")
+    For i = 1:1:200 {
+        Do ..Get("/state", .tBoth)
+        Set tAppliedCount = 0, tIter = tBoth.scenes.%GetIterator()
+        While tIter.%GetNext(, .tScene) {
+            If $IsObject(tScene.decision) && (tScene.decision.status = "applied") Set tAppliedCount = tAppliedCount + 1
+        }
+        If tAppliedCount = 2 Quit
+        Hang 0.05
+    }
+    Do $$$AssertEquals(tAppliedCount, 2, "and both scenes of the day applied")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tSecond), "awaiting", "its decision still awaits the product")
     Do $$$AssertEquals(..AdvanceDay(.tNext, .tNextMs), 200, "the advance to day 3 is answered 200")
     Do $$$AssertEquals(tNext.game.day, 3, "for day 3")
     Do $$$AssertTrue(tNextMs < 2000, "within 2 seconds, with no wait on the awaiting choice: " _ tNextMs _ " ms")
-    For i = 1:1:40 {
-        If ##class(OcuRush.Test.Choice).Completions(tSecond) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 1) Quit
+    For i = 1:1:100 {
+        If ##class(OcuRush.Test.Choice).Completions(tSecond) && ##class(OcuRush.Test.Choice).Completions(tTruck) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 2) Quit
         Hang 0.2
     }
-    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tSecond), 1, "day 2's completion has answered")
-    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 1, "and only day 3's scene process waits: day 2's has ended")
-    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tSecond), "day 2's decision is then confirmed by the product")
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tSecond) _ "|" _ ##class(OcuRush.Test.Choice).Completions(tTruck), "1|1", "day 2's completions have answered")
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 2, "and only day 3's two scene processes wait: day 2's have ended: " _ ##class(OcuRush.Product.Analysis).WaitingProcessCount())
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tSecond) && ##class(OcuRush.Test.Choice).WaitConfirmed(tTruck), "day 2's decisions are then confirmed by the product")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceHosts).Product(tSecond), "confirmed", "it reads confirmed")
 }
 

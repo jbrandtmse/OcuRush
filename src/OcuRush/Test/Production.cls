@@ -117,12 +117,12 @@ Method TestDriftedSettingIsCorrected()
 }
 
 /// The pool of each item of <parameter>OcuRush.Install.ProductionItems.SEASONPOOLED</parameter> (the scene item and <b>OcuRush Choice</b>)
-/// in the list is the larger of 3 and one more than the season's most scenes in a day: 3 for 0, 1 and 2 scenes, 4 for 3 and 6 for 5; the
+/// in the list is the larger of 3 and twice the season's most scenes in a day (AD-15, U-50): 3 for 0 and 1 scenes, 4 for 2, 6 for 3 and 10 for 5; the
 /// list's other items (the workflow item and <b>OcuRush Entry</b>, one job each) and its shipped settings do not change with it.
 Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
 {
     Set tName = ##class(OcuRush.Install.ProductionItems).#SCENEITEM
-    For tCase = "0:3", "1:3", "2:3", "3:4", "5:6" {
+    For tCase = "0:3", "1:3", "2:4", "3:6", "5:10" {
         Set tMost = $Piece(tCase, ":", 1), tJobs = $Piece(tCase, ":", 2)
         Set tList = ##class(OcuRush.Install.ProductionItems).List(tMost)
         Do $$$AssertEquals(..FindListed(tList, tName).poolSize, tJobs, "a season with " _ tMost _ " scenes a day gives the scene item " _ tJobs _ " jobs")
@@ -142,10 +142,14 @@ Method TestADriftedItemIsReconciled()
     Set tList = ##class(OcuRush.Install.ProductionItems).ForActiveSeason()
     Set tWanted = ..FindListed(tList, ##class(OcuRush.Install.ProductionItems).#SCENEITEM)
     Do $$$AssertTrue(tWanted.poolSize >= 3, "the list gives the scene item at least 3 jobs: " _ tWanted.poolSize)
-    Do $$$AssertEquals(tWanted.poolSize, ..SceneJobsWanted(), "and it is the season's rule: one more than its most scenes in a day, at least 3")
+    Do $$$AssertEquals(tWanted.poolSize, ..SceneJobsWanted(), "and it is the season's rule: twice its most scenes in a day, at least 3")
     Do ..CheckListedConfiguration("before the drift")
     Set tJobs = ##class(OcuRush.Product.Production).HostJobs(tWanted.name)
     Do $$$AssertEquals($Length(tJobs, ","), tWanted.poolSize, "the running item has the listed number of alive jobs")
+    Set tChoice = ..FindListed(tList, "OcuRush Choice")
+    Do $$$AssertEquals(tChoice.poolSize, ..SceneJobsWanted(), "the choice item is listed with the season's rule too")
+    Do $$$AssertEquals(..FindEntry(##class(OcuRush.Product.Production).ProductionItems(), tChoice.name).poolSize, ..SceneJobsWanted(), "the saved choice item has that pool")
+    Do $$$AssertEquals(..AliveJobs(tChoice.name, ..SceneJobsWanted()), ..SceneJobsWanted(), "and the running choice item has that many alive jobs")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem(1, "EnsLib.Workflow.Operation", 0, 1), "the scene item is drifted, live: pool 1, another class, disabled")
     Set tEntry = ..FindEntry(##class(OcuRush.Product.Production).ProductionItems(), tWanted.name)
     Do $$$AssertEquals(tEntry.poolSize _ "|" _ tEntry.className _ "|" _ tEntry.enabled, "1|EnsLib.Workflow.Operation|0", "the saved item drifted")
@@ -214,11 +218,11 @@ Method FindListed(list As %DynamicObject, name As %String) As %DynamicObject
     Return ""
 }
 
-/// The jobs the scene item has to have: 3 or one more than the active season's most scenes in a day, whichever is more.
+/// The jobs the scene item has to have: 3 or twice the active season's most scenes in a day, whichever is more.
 Method SceneJobsWanted() As %Integer
 {
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
-    Set tMost = tSeason.rules.maxScenesPerDay + 1
+    Set tMost = 2 * tSeason.rules.maxScenesPerDay
     Return $Select(tMost > 3: tMost, 1: 3)
 }
 

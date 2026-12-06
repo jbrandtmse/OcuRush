@@ -2,7 +2,7 @@
 title: 'Story 3.1c: A late truck is a supplier scene'
 type: 'feature'
 created: '2026-12-05'
-status: 'in-progress'
+status: 'done'
 baseline_revision: 'bacbb6ba8a3e61195dab1549bb90287f2b92b22b'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -11,7 +11,21 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-3-1b-trucks-from-late-suppliers-slip.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The fixture's timings now sit over two product targets: advanceToReady max 2.347 s (target 2, limit 4) and clickToApplied max 0.505 s (target 0.5, limit 1) on a fresh stack.
+    evidence: |-
+      Content gate on a fresh ocr-3-1c-cg (pool 6): reset 0.695 s, advanceToReady 2.347 s (9 samples), clickToApplied 0.505 s (15 samples). The 3.1b report had advanceToReady 1.543 s. The second scene of days 2 and 3 adds a compose (KPI read, truck read, one purchase-order-line read per part) to each advance. The gate's limits hold; the targets are the owner's numbers, so no number was changed.
+    location: >-
+      content/fixture-3day/playthrough.json; src/OcuRush/Engine/Composer.cls SupplierFigures
+    severity: medium
+  - summary: >-
+      SeasonActivation failed 6 of 15 methods once, in batch Production ResetRegistry SeasonActivation ServiceUser, on the first fresh gate stack of this pass.
+    evidence: |-
+      The first method to fail was TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone (activation counted 0 season rows after the load); the stack then held a second season as active. The same batch and the class alone then passed 6 times on a second fresh stack, and passed in the first pass. Nothing in this pass touches the activation path. Cause not found; to settle it, rerun the batch on several fresh stacks and read the engine log of a failing run.
+    location: >-
+      src/OcuRush/Test/SeasonActivation.cls TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -216,8 +230,47 @@ deferred: []
 ## Spec Change Log
 
 - 2026-12-06, lead (U-50): the first implement pass stopped `blocked` because the content gate failed on `clickToApplied` (3.428 s, fresh stack; a choice holds its job about 5.5 s, and pool 4 made the day-3 second click wait). The lead amended AD-15: the `OcuRush Scene` and `OcuRush Choice` pools are `2 × maxScenesPerDay`, at least 3. No AC, text or gate sampling changed. The first pass's work stays in the working tree and is continued, not redone.
+- 2026-12-05, implement pass 2 (U-50 applied): `Install.ProductionItems.List` gives `OcuRush Scene` and `OcuRush Choice` the pool `max(3, 2 * maxScenesPerDay)` (6 on the fixture). `Test.Production` pins the new figures. No AC, text or gate sampling changed.
 
 ## Review Triage Log
+
+### 2026-12-05 - Review pass
+- verdicts: 34 findings - high 0, medium 4, low 28, false 0, maybe-false 2 (the intent auditor's 7 descriptive divergences are the last 7 rows)
+- findings:
+  - `[low]` `[reject]` Blind: nothing stops contradictory effect combinations (reorder alone, expedite with cancel) - spec Design Note 7 rules no new guard; the fixture's options are right and a bad combination fails the carry loudly.
+  - `[low]` `[reject]` Blind: fee amounts are not shown to the player - the scene text is ruled word for word (U-49, no digit in text); a fee slot is new scope.
+  - `[low]` `[reject]` Blind: the reorder outcome says "a higher price" - the cost is the stock at cost plus the reorder fee (`fees`), which is a higher price; the text is ruled and any change goes to the lead.
+  - `[medium]` `[patch]` Blind: error paths of the new code are untested - supplier counterparts added to `Scene:TestASceneThatCannotBeComposed...` (unknown truck, never-slipped truck); the "no cost" check cannot be reached with kit data (see the compose-error row of the verification-gap layer).
+  - `[low]` `[reject]` Blind: `World.TruckUnits` and `LateTrucks.Truck` treat a zero or negative line differently - the kit has none, and the sums agree for positive lines.
+  - `[medium]` `[defer]` Blind: the gate timings are over the product targets (advanceToReady 2.347 s, clickToApplied 0.505 s) and inside the limits - targets are the owner's; recorded in `deferred:`.
+  - `[low]` `[patch]` Blind: `PlayThroughRun` bounds the ledger at most 6 - now an exact pin of 6.
+  - `[low]` `[reject]` Blind: the `supplier` figure's source is the suppliers list - the Code Map names it.
+  - `[low]` `[reject]` Blind: `EffectVerb.Payload` picks the truck shape by sniffing `truck` in the facts - the two kinds' facts are disjoint and tested.
+  - `[low]` `[reject]` Blind: only the lead truck gets a scene - AD-16 and the spec's approach.
+  - `[low]` `[patch]` Blind: the `ProductMemberMap` message omits Story 3.1c - fixed.
+  - `[low]` `[reject]` Blind: `PlayThrough:TestAPlayThroughThatCannot...` ignores timing faults - it pins 3 never-taken options and 0 other faults; the double's timing is not its subject.
+  - `[low]` `[reject]` Edge: an option with contradictory truck verbs rolls back - same as the blind layer's first row.
+  - `[low]` `[reject]` Edge: the lead truck not `Shipped` at the facts read gives no lots for a reorder - a scene is composed while the truck ships, expedite and cancel refuse at the write, and a reorder alone is the content misuse of the first blind-layer row.
+  - `[low]` `[reject]` Edge: an event with no `truck` key - the detector always writes it.
+  - `[low]` `[reject]` Edge: a non-numeric share - `Slips` required a numeric value to raise the event.
+  - `[low]` `[reject]` Edge: more than 1000 lots in stock - the fixture holds 152 lots and `World.Build` reads the same page.
+  - `[low]` `[reject]` Edge: fractional quantities or an ETA without a time of day - kit data has neither.
+  - `[low]` `[reject]` Edge: a truck worth 0 writes lots and no stock line - no part of the kit costs 0.
+  - `[medium]` `[patch]` Verification gap: the lots' expiration and storage dates are unpinned - asserted in both `SupplierScene` tests, mutation recorded.
+  - `[medium]` `[patch]` Verification gap: the compose and facts error paths have no test - see the error-path row of the blind layer; the "no cost" check is `reject` (low): no kit truck reaches it without a product-row write.
+  - `[low]` `[patch]` Verification gap: no mutation lines for the pool change, AC 8 and AC 5's second clause - run and recorded.
+  - `[low]` `[reject]` Verification gap: the pool test and `OcuRush Choice` - the live jobs of `OcuRush Choice` are now asserted.
+  - `[maybe-false]` `[reject]` Other: `ChoiceRepaired`'s "awaiting" read may race the longer wait - the class passed in both passes (118 s and 119 s); no race was shown.
+  - `[maybe-false]` `[reject]` Other: `Settle` ends after 40 s with no assertion - a pattern the base tests share, and `Unclean()` catches the damage.
+  - `[low]` `[patch]` Other: the `PlayThroughRun` ledger bound is an upper bound only - same as the blind layer's ledger-bound row.
+  - `[low]` `[reject]` Other: the fault total of `PlayThrough` is not asserted - same as the blind layer's timing-fault row.
+  - `[low]` `[reject]` Intent: the carry's rollback is not tested for a supplier write - the carry transaction is one for all effects, and `ChoiceApplied:TestAnErrorPartWayThroughTheEffectsRollsEverythingBack` pins the rollback; `World:TestACancel...` pins the refusal.
+  - `[low]` `[patch]` Intent: the Wait option's "no ledger row and no product write" has no assertion - added to `SupplierScene:TestCanceling...`, mutation recorded.
+  - `[low]` `[reject]` Intent: the several-slips event is checked only by the pure test - the fixture has one slip a day; the pure test is the AC 1 pin.
+  - `[low]` `[reject]` Intent: the scene quotes the live KPI, the payload the deciding one - decided in Design Notes 2.
+  - `[low]` `[reject]` Intent: the DW-80 test sits in a class that extends `GameCase` - it reads only `KpiDefinitions.List()`.
+  - `[low]` `[reject]` Intent: `Clock.Today()` is read before and under the lock - a game date, not a wall clock; one game day.
+  - `[low]` `[reject]` Intent: the pool change and the new report follow the U-50 ruling - no divergence.
 
 ## Design Notes
 
@@ -402,37 +455,45 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
 - No text claims more than the code does. No non-ASCII character is in the code.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-1c-*`.
 
-**Results (implement pass, 2026-12-06; stacks `ocr-3-1c-dev`, `-f1` and `-cg`, all removed; nothing named `ocr-3-1c-*` is left in Docker):**
-- Declared and run: 461 `Test*` methods (454 + 7), one call per batch on a fresh `ocr-3-1c-f1`. Counts per batch: 91, 32, 55, 46, 21, 42, 55 for the first seven batches; `PlayThrough` 5 and `PlayThroughFault` 8 (the eighth batch, split, since together they took 171 s; alone 62 s and 116 s); alone `Reset` 22, `World` 17, `Choice` 12, `ChoiceApplied` 7, `SceneResponse` 5, `ChoiceConfirmed` 4, `ChoiceRepaired` 4, `ChoiceAgain` 5, `ChoiceStale` 2, `PlayThroughRun` 1, `SceneFinal` 8, `AdvanceRepair` 4, `SupplierOnTime` 4, `SupplierOnTimeGame` 4, `Slip` 5, `SupplierScene` 2. Every batch passed except **`PlayThroughRun`: 0 of 1 (clickToApplied max 1.615 s, limit 1 s)**. No class with a `Test` method is outside a batch. Boundary and Clock are in the first batch and pass.
-- Class run times on `f1` (the call, with the script's own start-up): `SupplierOnTimeGame` 142 s (128 s from the test manager alone; 108 to 110 s on `dev`), `ChoiceRepaired` 118 s, `PlayThroughFault` 116 s, `Choice` 85 s, `SceneFinal` 95 s, `SupplierScene` 28 s (24 s on `dev`). No class was split; the one batch split is `PlayThrough` / `PlayThroughFault`.
-- Hermeticity on `f1` (one method per call, reverse order, `Unclean()` empty after each): `SupplierScene` (both), `World:TestACancel...`, `Issues` (all four new or changed methods), `SupplierOnTimeGame:TestTwoGames...`, `Advance:TestTheSeasonEnds...` and `ChoiceApplied:TestTheNextDay...` all passed.
-- Content gate on fresh `ocr-3-1c-cg` (`OCR_CONTENT_GATE_TIMEOUT=140`): **FAIL fixture-3day**, the one fault being the timing `clickToApplied` 3.428 s (limit 1 s); `advanceToReady` max 2.433 s (target 2, limit 4; 9 samples), `reset` max 0.677 s (target 1; 3 samples); 3 games, no unreachable scene, no literal, fingerprint starting; rows 155 lots, 5 events, 6 ledger lines, 0 readings, 8 trucks. Every option of the three scenes was taken (supplier scene: 2, 2, 2). On the same stack with the pool of `OcuRush Choice` and `OcuRush Scene` raised to 5 (a scratch change, not in the repository): **PASS fixture-3day**, `advanceToReady` 1.918 s, `clickToApplied` 0.197 s (15 samples), `reset` 0.679 s; that report (season hash `f9f33485...`) is at `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-1c/playthrough-pool5.json`. `content/fixture-3day/playthrough.json` in the repository is the committed 3.1b report again, since a report made with a pool that no install has would not be true; `bash ci/gate.sh content` therefore says FAIL (hash differs) until the lead decides the pool and the gate is rerun.
+**Results (implement pass 2 and review, 2026-12-05; stacks `ocr-3-1c-dev`, `-pdev`, `-cg`, `-f1`, `-f2` and `-w1`, all removed; nothing named `ocr-3-1c-*` is left in Docker):**
+- Unit gate on fresh stacks, one call per batch: 461 declared and run, 461 passed. Counts per batch: 91, 32, 55, 46, 21, 42, 55, `PlayThrough` 5 and `PlayThroughFault` 8; alone `Reset` 22, `World` 17, `Choice` 12, `ChoiceApplied` 7, `SceneResponse` 5, `ChoiceConfirmed` 4, `ChoiceRepaired` 4, `ChoiceAgain` 5, `ChoiceStale` 2, `PlayThroughRun` 1, `SceneFinal` 8, `AdvanceRepair` 4, `SupplierOnTime` 4, `SupplierOnTimeGame` 4, `Slip` 5, `SupplierScene` 2. `Boundary` and `Clock` are in the first batch and pass. The batch `Production ResetRegistry SeasonActivation ServiceUser` failed on `ocr-3-1c-f1` (`SeasonActivation` 6 of 15 methods, once; see `deferred:`) and passed on the fresh `ocr-3-1c-f2` 6 times, where the rest of the gate ran.
+- Class run times on `f2` (the call, with the script's start-up): `SupplierOnTimeGame` 116 s, `ChoiceRepaired` 119 s, `PlayThroughFault` 109 s, `SceneFinal` 95 s, `Choice` 81 s, `SupplierScene` 22 s. No class was split; the one batch split is `PlayThrough` / `PlayThroughFault`.
+- Content gate on fresh `ocr-3-1c-cg` (`OCR_CONTENT_GATE_TIMEOUT=140`, 44 s): **PASS fixture-3day**, then `bash ci/gate.sh content`: **PASS content**. Maxima (pool 6): `reset` 0.695 s (target 1, limit 2; 3 samples), `advanceToReady` 2.347 s (target 2, limit 4; 9 samples), `clickToApplied` 0.505 s (target 0.5, limit 1; 15 samples). `content/fixture-3day/playthrough.json` is the new report (season hash `f9f33485...`; rows 155 lots, 5 events, 6 ledger lines, 0 readings; all three options of the supplier scene taken) and is kept. `advanceToReady` and `clickToApplied` are slightly over their targets and inside their limits (`deferred:`).
 - `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell` (33 passed).
-- The `RushEvent` rows at a game's end rose 3 to 5 and the lots 152 to 155; `PlayThroughRun` takes 155|5|0 and 9/15/3 samples.
-- Changes to tests beyond the spec's list, each because day 2 or 3 now has two scenes or the choice pool is full: `Advance:TestTheSeasonEndsAfterItsLastDay` (cube sync after each day, the supplier event and scene, two settle reads); `ChoiceApplied:TestTheNextDayReflectsTheChoice` and `ChoiceRepaired:TestTheNextAdvanceRepairs...` (two scene processes wait on day 2 and 3; the second chooses the late-truck wait option, and its wait for the processes is 20 s); `PlayThrough` (five issues a game; three options never taken, and a click timing is allowed in the double's report, since `PlayThroughRun` pins it); `PlayThroughDouble`'s doc; `SeasonActivation` (three scenes); `PlayThroughRun`.
+- Hermeticity (each method alone on a fresh stack): the two `SupplierScene` methods, `Scene:TestASceneThatCannotBeComposedIsAnErrorThatNamesIt` and `Production:TestADriftedItemIsReconciled` pass alone; the pass-1 hermeticity runs of `World`, `Issues` and `SupplierOnTimeGame` stand, those classes being unchanged since.
+- Review patches: lot dates asserted in both `SupplierScene` tests (storage date and expiry = game date + the part's shelf life); supplier counterparts in `Scene:TestASceneThatCannotBeComposedIsAnErrorThatNamesIt` (a truck the product does not hold; a truck never slipped); `Production:TestADriftedItemIsReconciled` also pins the listed and saved pool and the live jobs of `OcuRush Choice`; `PlayThroughRun` pins 6 ledger rows exactly; `SupplierScene:TestCanceling...` asserts that waiting on day 3 writes no ledger line and leaves the truck in transit; the `ProductMemberMap` message names Story 3.1c. No `Test` method was added: 461.
+- Shared surfaces changed by pass 2: the pool size of `OcuRush Scene` and `OcuRush Choice` (`Production`; no other test pins it).
 - mutation: AC 1 `Detect` leads with the fewest units (`-units` to `units` in its order key) -> `AdvanceRule:TestTheSupplierDetectorLeadsWithTheTruckWithTheMostAtStake` red.
 - mutation: AC 1 `Advance` drops the supplier candidate -> `SupplierScene:TestTheLateTruckIsASceneThatQuotesTheKpiAndRushingItLandsItToday` and `TestCancelingAndBuyingElsewhere...` red.
 - mutation: AC 2 `SupplierFigures` takes the share of the first supplier in the answer -> `SupplierScene:TestTheLateTruck...` red.
 - mutation: AC 3 `ExpediteTruck` without its `land` write -> `SupplierScene:TestTheLateTruck...` red.
 - mutation: AC 3 `ReorderElsewhere` without its `fees` line -> `EffectRule:TestEachSupplierVerbWritesItsLinesAndItsProductRows` and `TestTheWritesOfAnOptionAreNumberedAcrossItsEffects` red.
 - mutation: AC 3 `CancelTruck` writes no `cancel` -> `SupplierScene:TestCancelingAndBuyingElsewhereStocksThePartsAndTheTruckNeverComes` red.
-- mutation: AC 4 `CancelShipment` without its status check and without `AND status = ?` -> `World:TestACancelIsWrittenOnlyToATruckInTransit` red (the mutant canceled a delivered kit truck, which the reset's scope does not restore; the truck was patched back by hand on the throwaway stack).
-- mutation: AC 5 the verbs' lot uid prefix `FX-` with `InsertLot`'s prefix check removed -> `SupplierScene:TestCancelingAndBuyingElsewhere...` red (the stray `FX-` lot is left by a reset and was deleted by hand on the throwaway stack).
+- mutation: AC 3 `Choice.SupplierFacts` expires the lots at the game date + 0 instead of + the shelf life -> `SupplierScene:TestTheLateTruck...` and `TestCanceling...` red (the expiry assertion only).
+- mutation: AC 3 the `late-truck-wait` option given a `cancel-truck` effect (scratch copy of the scene file) -> `SupplierScene:TestCancelingAndBuyingElsewhere...` red (the wait assertion).
+- mutation: AC 4 `CancelShipment` without its status check and without `AND status = ?` -> `World:TestACancelIsWrittenOnlyToATruckInTransit` red.
+- mutation: AC 5 the verbs' lot uid prefix `FX-` with `InsertLot`'s prefix check removed -> `SupplierScene:TestCancelingAndBuyingElsewhere...` red.
 - mutation: AC 5 the expedite arrival date read from `$Horolog` -> `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
-- mutation: AC 6 the supplier description padded to 129 characters -> `Issues:TestEveryIssueKpiDescriptionFitsTheIssueField` red (the test's clean-up stored that definition in the product, where it raised no issue; the definition was put back from the list).
+- mutation: AC 5 (second clause) `SupplierFigures` appends the run id to the `supplier` figure text -> `SupplierOnTimeGame:TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures` red.
+- mutation: AC 6 the supplier description padded to 129 characters -> `Issues:TestEveryIssueKpiDescriptionFitsTheIssueField` red.
 - mutation: AC 7 `GRANT UPDATE (hoursDelayed) ON SC_Data.SupplyShipment TO OcuRushEngine` -> `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red; after the `REVOKE` it is green.
+- mutation: AC 8 / U-50 `ProductionItems.List` `2 * maxScenes` changed back to `maxScenes + 1` -> `Production:TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay` and `TestADriftedItemIsReconciled` red.
+- mutation: AC 8 `season.json` without `supplier-late-truck` in `scenes` -> `ContentLoader:TestFixtureIsAccepted` red (the loader refuses the season, so `PlayThroughRun` keeps the active one).
+- mutation: Matrix "Composed" `SupplierFigures` without its "no updated arrival" check -> `Scene:TestASceneThatCannotBeComposedIsAnErrorThatNamesIt` red. The "no cost" check of `LateTrucks.Truck` has no mutation line: every kit part has a purchase-order line, so no test without a product-row write reaches it (triage `reject`).
 - Each mutant was loaded from a scratchpad copy; the repository was never edited for one, and `git status --short` and `git diff --stat` were the same before and after them.
-- Manual checks: the diff touches no spine, no `epics.md`, no `docs/api.md`, no `tests/contract/` and no `ci/` script; no non-ASCII character was added. After the unit gate's `f1` was built, six changed test files were copied into it and compiled, since they were fixed during the gate (`Advance`, `PlayThrough`, `PlayThroughDouble`, `ChoiceApplied`, `ChoiceRepaired`, `SupplierOnTimeGame`); their content is the repository's.
+- Manual checks: the diff touches no spine, no `epics.md`, no `docs/api.md`, no `tests/contract/` and no `ci/` script; no non-ASCII character was added; Docker shows nothing named `ocr-3-1c-*` (containers, volumes, networks, images).
 
 ## Auto Run Result
 
-Status: blocked
-Blocking condition: the fixture's content gate fails on `clickToApplied` (DW-85), and AD-15 fixes the pool
+Status: done
+Blocking condition: none
 
-Everything else of the story is built and verified (see Verification). The fixture now has two scenes on days 2 and 3 and the choice pool (`OcuRush Choice`, `OcuRush Scene`, `max(3, maxScenesPerDay + 1)` = 4 by AD-15) is too small for the play-through's machine pace: a choice holds a job about 5.5 s, so the second click of day 3 waits 1.4 s (fresh stack, first run: 3.4 s) against a limit of 1 s. `ci/content-gate.sh` and `PlayThroughRun` fail on that one timing, and no passing `playthrough.json` can be committed (AC 8). With the pool at 5 the gate passes (`clickToApplied` 0.197 s).
+Summary: story 3.1c is built and verified. A late truck is a supplier scene: a pure detector (`Engine.LateTrucks`) turns the day's slips into one `supplier` event led by the truck with the most units; the KPI `OcuRushSupplierLate` raises its issue; the composer quotes the task-1 KPI and the truck's own figures; three verbs (`expedite-truck`, `reorder-elsewhere`, `cancel-truck`) write ledger lines and, through `Product.World` (`InsertLot`, `LandShipment`, the new `CancelShipment`), product rows; the fixture gets `supplier-late-truck`; DW-80 is pinned. This pass applied U-50: the `OcuRush Scene` and `OcuRush Choice` pools are `max(3, 2 * maxScenesPerDay)` (6 on the fixture), and the content gate now passes with `clickToApplied` 0.505 s.
 
-Decision needed from the lead (not made here, since each touches an AD or the fixture's rules):
-1. Size the pool for overlapping days: change `Install.ProductionItems.List`'s formula (an AD-15 amendment and a spine edit; its test `Production` pins 4 for 3) so that the fixture's pool is at least 5, for example `max(3, 2 * maxScenesPerDay)`; then rerun the content gate and keep its report (the scratch report's hash is `f9f33485...`, the content's).
-2. Or raise the fixture's `rules.maxScenesPerDay` from 3 to 4 (pool 5 by the same formula; content only, no AD change; `ContentLoader`, `Advance` and `Production` tests pin 3), then rerun the gate; the season hash changes.
+Files changed (this pass, on top of the first pass): `src/OcuRush/Install/ProductionItems.cls` (pool formula and docs), `src/OcuRush/Test/Production.cls`, `Scene.cls`, `SupplierScene.cls`, `PlayThroughRun.cls`, `ProductMemberMap.cls` (pins and review patches), `docs/handoff/platform-facts.md` (pool note), `content/fixture-3day/playthrough.json` (the real new report: a new hash, three scenes, 155 lots, 5 events, 6 ledger lines, 15 click samples). The first pass's files are as the Code Map lists them.
 
-Planned wording is unchanged: the scene text, KPI label and description are as ruled.
+Review: 34 findings, 0 high; 8 rows patched (lot dates, supplier compose error cases, pool test and mutation lines, exact ledger pin, wait-option pin, message), 1 finding deferred (timings over two product targets) plus one unexplained `SeasonActivation` failure on one stack, also in `deferred:`, and 25 rows rejected with their reasons in the triage log. Follow-up review recommended: false (no high patched, one medium pair patched in tests only).
+
+Verification: see `## Verification` (461 of 461 tests, content gate and `PASS content`, `PASS shell`, 18 mutations red, stacks removed).
+
+Residual risks: `advanceToReady` 2.347 s and `clickToApplied` 0.505 s are over their targets (2 s and 0.5 s) and inside the gate's limits; `SeasonActivation` failed once on a first gate stack with no cause found; an option that combines truck verbs contradictorily fails at choice time, not at load time (Design Note 7).

@@ -133,13 +133,13 @@ Method TestTheNextDayReflectsTheChoice()
     Do $$$AssertEquals(tAdvance.game.day, 2, "the advance is to day 2")
     Do $$$AssertTrue(tMs < 2000, "within 2 seconds: " _ tMs _ " ms")
     Do ..ReadUntilScenes(.tDay2)
-    Do $$$AssertEquals(tDay2.game.phase, "scenes", "day 2's scene is ready, so its scene process waits for a choice that this test does not make")
+    Do $$$AssertEquals(tDay2.game.phase, "scenes", "day 2's two scenes are ready, so their scene processes wait for choices that this test does not make")
     For i = 1:1:40 {
-        If ##class(OcuRush.Test.Choice).Completions(tUid) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 1) Quit
+        If ##class(OcuRush.Test.Choice).Completions(tUid) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 2) Quit
         Hang 0.2
     }
     Do $$$AssertEquals(##class(OcuRush.Test.Choice).Completions(tUid), 1, "the day-1 completion has answered")
-    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 1, "and only day 2's scene process waits: the day-1 process has ended")
+    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 2, "and only day 2's two scene processes wait: the day-1 process has ended")
     Do $$$AssertEquals(..LotQuantity(tLot), 902, "on day 2 the product's lot holds 902 units")
     Set tRows = ..LedgerRows(tUid)
     Do $$$AssertEquals(tRows.%Size(), 1, "the ledger lists one line of the day-1 scene")

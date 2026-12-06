@@ -191,7 +191,7 @@ Method TestTheFixtureIsActive()
     Do $$$AssertStatusOK(tSC, "the content loads")
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tCopy), "the kept copy is read")
     Do $$$AssertTrue($IsObject(tCopy) && $IsObject(tFresh), "both copies are objects")
-    Do $$$AssertEquals(tCopy.sceneObjects.Count(), 2, "the copy holds the two scenes")
+    Do $$$AssertEquals(tCopy.sceneObjects.Count(), 3, "the copy holds the three scenes")
     Do $$$AssertEquals(..CopyText($$$OK, tCopy), ..CopyText($$$OK, tFresh), "the kept copy equals a fresh load, scenes included")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).KitTableCounts(##class(OcuRush.Install.Kit).Tables(), .tOwn, "", "FX-"), "the season's rows are counted")
     Set tTable = "", tOthers = 0

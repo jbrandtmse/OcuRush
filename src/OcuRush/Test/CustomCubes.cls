@@ -57,7 +57,7 @@ ClassMethod Rows() As %DynamicArray
 {
     Set tRows = []
     Set tBase = ", ""run"": " _ ..#RUN _ ", ""day"": 1, ""gameDate"": ""2026-12-15"""
-    Do tRows.%Push({"path": "rushevents", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-event-1"", ""kind"": ""supplier""" _ tBase _ ", ""payload"": ""{}""}"))})
+    Do tRows.%Push({"path": "rushevents", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-event-1"", ""kind"": ""unraised""" _ tBase _ ", ""payload"": ""{}""}"))})
     Do tRows.%Push({"path": "rushledgers", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-ledger-1"", ""account"": ""cash"", ""verb"": ""pay"", ""amount"": 12.5, ""units"": -3, ""sceneId"": ""OCR-9161-D1-supplier-1""" _ tBase _ "}"))})
     Do tRows.%Push({"path": "rushledgers", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-ledger-2"", ""account"": ""cash"", ""verb"": ""refund"", ""amount"": -2.25, ""units"": 1, ""sceneId"": ""OCR-9161-D1-supplier-1""" _ tBase _ "}"))})
     Do tRows.%Push({"path": "humidityreadings", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-humidity-1"", ""peakHumidity"": 64, ""mode"": ""recorded""" _ tBase _ "}"))})
@@ -169,7 +169,7 @@ Method TestCubesReadTheirRows()
 
     Set tEvent = "[OcuRushEventCube]" _ tFilter
     Do $$$AssertEquals(..Cells("SELECT MEASURES.[%COUNT] ON 0 FROM " _ tEvent), "1", "event: the count is 1")
-    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Kind].[Kind].Members ON 1 FROM " _ tEvent), "supplier", "event: the Kind member")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Kind].[Kind].Members ON 1 FROM " _ tEvent), "unraised", "event: the Kind member")
     Do $$$AssertEquals(..ListingUids("OcuRushEventCube"), "OCRTEST-1-6-qa-event-1", "event: the default listing gives the uid")
 }
 

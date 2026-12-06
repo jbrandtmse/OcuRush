@@ -467,8 +467,8 @@ Method TestFixtureIsAccepted()
         Set tTrucks = tTrucks _ $Select(tTrucks = "": "", 1: ",") _ tSeason.design.lateTrucks.GetAt(i).shipment
     }
     Do $$$AssertEquals(tTrucks, "f4d42743-8302-4e8e-b8ee-ae50ae402518,822ba292-11dc-4e01-a12c-ea9845c23082,70a70c59-a128-498b-b322-008e583038dc,deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde", "the four late trucks, in the declared order")
-    Do $$$AssertEquals(tSeason.sceneObjects.Count(), 2, "two scenes")
-    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id, "expiry-whole-lot expiry-short-dated", "the scenes in the declared order")
+    Do $$$AssertEquals(tSeason.sceneObjects.Count(), 3, "three scenes")
+    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id _ " " _ tSeason.sceneObjects.GetAt(3).id, "expiry-whole-lot expiry-short-dated supplier-late-truck", "the scenes in the declared order")
     For i = 1:1:tSeason.sceneObjects.Count() {
         Set tCount = tSeason.sceneObjects.GetAt(i).options.Count()
         Do $$$AssertTrue((tCount >= 2) && (tCount <= 3), "scene " _ i _ " has two or three options: " _ tCount)

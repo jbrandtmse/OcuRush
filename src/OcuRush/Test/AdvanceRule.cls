@@ -97,6 +97,43 @@ Method TestTheDetectorGroupsTheLotsThatCrossTheLine()
     Do $$$AssertEquals(##class(OcuRush.Engine.Expiry).Detect(tStock, "2026-12-14", "2026-12-14"), "", "a day with no step in time has no crossing lot")
 }
 
+/// A slip as <b>Plan</b> makes it, for the supplier detector: the truck <var>uid</var> of <var>units</var> units due at <var>eta</var>.
+ClassMethod Slip(uid As %String, units As %Integer, eta As %String) As %DynamicObject
+{
+    Return {"uid": (uid), "supplierId": "SUP-A", "supplier": "Alpha", "eta": (eta), "updatedEta": ($Extract(eta, 1, 8) _ ($Extract(eta, 9, 10) + 1) _ $Extract(eta, 11, *)), "units": (units), "value": 60, "onTime": 3, "delivered": 5}
+}
+
+/// The supplier detector turns the day's slips into one event whose lead is the truck with the most at stake: the most units, then the earliest estimate, then the lowest uid. The
+/// event's top-level facts are the lead's (<b>truck</b> for its uid, with the supplier, the estimate and new time, the units and the share that decided it), and <b>trucks</b>
+/// lists every slipped truck in the same order, the lead first, each with the same facts. One slip is the event's lead and only truck; no slip gives "".
+Method TestTheSupplierDetectorLeadsWithTheTruckWithTheMostAtStake()
+{
+    Set tSlips = [
+        (..Slip("T-B", 100, "2026-12-15T09:00:00Z")),
+        (..Slip("T-A", 300, "2026-12-16T09:00:00Z")),
+        (..Slip("T-D", 300, "2026-12-15T09:00:00Z")),
+        (..Slip("T-C", 300, "2026-12-15T09:00:00Z")),
+        (..Slip("T-E", 50, "2026-12-14T09:00:00Z"))
+    ]
+    Set tFacts = ##class(OcuRush.Engine.LateTrucks).Detect(tSlips)
+    If '$$$AssertTrue($IsObject(tFacts), "several slips give an event") Return
+    Set tOrder = "", tIter = tFacts.trucks.%GetIterator()
+    While tIter.%GetNext(, .tTruck) {
+        Set tOrder = tOrder _ $Select(tOrder = "": "", 1: ",") _ tTruck.truck
+    }
+    Do $$$AssertEquals(tOrder, "T-C,T-D,T-A,T-B,T-E", "the trucks are listed with the most units first, then the earliest estimate, then the lowest uid")
+    Do $$$AssertEquals(tFacts.truck _ "|" _ tFacts.units _ "|" _ tFacts.eta _ "|" _ tFacts.updatedEta, "T-C|300|2026-12-15T09:00:00Z|2026-12-16T09:00:00Z", "the top level is the lead's")
+    Do $$$AssertEquals(tFacts.supplierId _ "|" _ tFacts.supplier _ "|" _ tFacts.value _ "|" _ tFacts.onTime _ "|" _ tFacts.delivered, "SUP-A|Alpha|60|3|5", "with its supplier and the share that decided it")
+    Set tDiffer = 0, tIter = tFacts.trucks.%Get(0).%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue) {
+        If tFacts.%Get(tKey) '= tValue Set tDiffer = tDiffer + 1
+    }
+    Do $$$AssertEquals(tDiffer, 0, "every fact of the first truck of the list is a fact of the top level")
+    Set tOne = ##class(OcuRush.Engine.LateTrucks).Detect([(..Slip("T-ONLY", 7, "2026-12-15T09:00:00Z"))])
+    Do $$$AssertEquals(tOne.truck _ "|" _ tOne.trucks.%Size() _ "|" _ tOne.trucks.%Get(0).truck, "T-ONLY|1|T-ONLY", "one slip is the lead and the only truck")
+    Do $$$AssertEquals(##class(OcuRush.Engine.LateTrucks).Detect([]), "", "no slip gives no event")
+}
+
 /// The first scene in declared order whose kind matches and whose conditions all hold is chosen: a condition holds at its value
 /// (inclusive bounds), a scene of another kind is passed over, a scene with no condition matches every event of its kind, and no
 /// match gives "".

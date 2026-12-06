@@ -495,8 +495,9 @@ Method TestKeepingAViewUpdatesOnlyTheSceneOfItsRun()
     Do $$$AssertTrue(tFailed, "a view over 32,000 characters is an error")
 }
 
-/// A scene that cannot be composed is an error that names the scene, with no view: a content scene the active season does not hold, and
-/// an event whose part has no purchase order line (its unit cost is not known).
+/// A scene that cannot be composed is an error that names the scene, with no view: a content scene the active season does not hold, an
+/// expiry event whose part has no purchase order line (its unit cost is not known), a supplier event whose truck the product does not hold, and a
+/// supplier event whose truck has never slipped (it has no updated arrival time).
 Method TestASceneThatCannotBeComposedIsAnErrorThatNamesIt()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -516,6 +517,23 @@ Method TestASceneThatCannotBeComposedIsAnErrorThatNamesIt()
     Do $$$AssertStatusNotOK(tSC, "a part with no purchase order line is an error")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue((tText [ tUid) && (tText [ "PROD001") && (tText [ "purchase order line"), "it names the scene, the part and the missing lines: " _ tText)
+    Do $$$AssertEquals(tView, "", "and there is no view")
+    Set tSupplier = ##class(OcuRush.Store.Scene).%New()
+    Set tSupplier.ContentId = "supplier-late-truck", tSupplier.Kind = "supplier", tSupplier.Run = tRun, tSupplier.Day = 1, tSupplier.Status = "raising"
+    Set tGone = "OCR-" _ tRun _ "-D1-supplier-8"
+    Set tSupplier.SceneId = tGone
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertEvent(tGone, tRun, 1, "2026-12-14", "supplier", {"truck": "no-such-truck"}.%ToJSON()), "an event for a truck the product does not hold is written")
+    Set tSC = ##class(OcuRush.Engine.Composer).Compose(tSupplier, .tView)
+    Do $$$AssertStatusNotOK(tSC, "a truck the product does not hold is an error")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ tGone, "it names the scene")
+    Do $$$AssertEquals(tView, "", "and there is no view")
+    Set tUnslipped = "OCR-" _ tRun _ "-D1-supplier-9"
+    Set tSupplier.SceneId = tUnslipped
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertEvent(tUnslipped, tRun, 1, "2026-12-14", "supplier", {"truck": ($Parameter("OcuRush.Test.SupplierScene", "TRUCKTWO"))}.%ToJSON()), "an event for a truck that has not slipped is written")
+    Set tSC = ##class(OcuRush.Engine.Composer).Compose(tSupplier, .tView)
+    Do $$$AssertStatusNotOK(tSC, "a truck with no updated arrival time is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tUnslipped) && (tText [ "updated arrival time"), "it names the scene and the missing arrival time")
     Do $$$AssertEquals(tView, "", "and there is no view")
 }
 

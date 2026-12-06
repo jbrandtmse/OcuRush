@@ -121,4 +121,92 @@ Method TestThePartCostCountsOnlyLinesAboveZero()
     Do $$$AssertEquals(tQuantity _ "|" _ tValue, "0|0", "nothing is summed")
 }
 
+/// The facts of the late truck of the fixture's day 3: three lines, 770 units in all, worth $2,915.00 at cost, and the lot each part makes.
+ClassMethod TruckFacts() As %DynamicObject
+{
+    Return {"kind": "supplier", "scene": "OCR-1-D3-supplier-1", "truck": "T-DEB", "supplierId": "SUP-0005", "location": "LOC-WARE-001", "eta": "2026-12-16T09:00:00Z", "date": "2026-12-16", "units": 770,
+        "lines": [{"productId": "PART003", "units": 350, "value": 700, "linesQuantity": 350}, {"productId": "PART004", "units": 50, "value": 250, "linesQuantity": 50}, {"productId": "PART008", "units": 370, "value": 1965, "linesQuantity": 370}],
+        "lots": [{"productId": "PART003", "siteLocationId": "LOC-WARE-001", "quantity": 350, "expirationDate": "2027-03-01"}, {"productId": "PART004", "siteLocationId": "LOC-WARE-001", "quantity": 50, "expirationDate": "2027-03-02"}, {"productId": "PART008", "siteLocationId": "LOC-WARE-001", "quantity": 370, "expirationDate": "2027-03-03"}]}
+}
+
+/// The ledger lines of <var>lines</var> as text, one <b>account:units:amount</b> for each, a null units as nothing, joined by commas.
+ClassMethod LineText(lines As %DynamicArray) As %String
+{
+    Set tText = "", tIter = lines.%GetIterator()
+    While tIter.%GetNext(, .tLine) {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tLine.account _ ":" _ tLine.%Get("units") _ ":" _ tLine.amount
+    }
+    Return tText
+}
+
+/// The writes of <var>writes</var> as text, each <b>write uid</b>, joined by commas.
+ClassMethod WriteText(writes As %DynamicArray) As %String
+{
+    Set tText = "", tIter = writes.%GetIterator()
+    While tIter.%GetNext(, .tWrite) {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tWrite.write _ " " _ tWrite.uid
+    }
+    Return tText
+}
+
+/// Each late-truck verb works out its ledger lines and the product rows it writes from the truck's facts (three lines, 770 units, $2,915.00 at cost), and takes no units:
+/// <ul><li><b>expedite-truck</b> with a fee of 10 writes one <b>fees</b> line of minus $291.50, then the three lots of the parts, numbered from 1, and lands the truck on the game date at the time of day of
+/// its estimate;</li>
+/// <li><b>cancel-truck</b> with a fee of 5 writes one <b>fees</b> line of minus $145.75 and cancels the truck;</li>
+/// <li><b>reorder-elsewhere</b> with a fee of 20 writes the units into stock at cost (770 units, $2,915.00; the payload lists the three lots), the purchase (minus $2,915.00) and the fee (minus $583.00), and the three lots;</li>
+/// <li>facts with no lines give no line and no lot: expedite still lands the truck and cancel still cancels it.</li></ul>
+Method TestEachSupplierVerbWritesItsLinesAndItsProductRows()
+{
+    Set tFacts = ..TruckFacts(), tLot = 0
+    Set tPackage = "OcuRush.Engine.Effect."
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "ExpediteTruck", "Lines", {"verb": "expedite-truck", "fee": 10}, tFacts, 0, .tUnits, .tLines), "expedite-truck works out its lines")
+    Do $$$AssertEquals(tUnits _ "|" _ ..LineText(tLines), "0|fees::-291.5", "it takes no units and writes the fee, 10 percent of the cost")
+    Do $$$AssertEquals(tLines.%Get(0).payload.%ToJSON(), "{""truck"":""T-DEB"",""supplierId"":""SUP-0005"",""fee"":10}", "with the truck, its supplier and the fee in its payload")
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "ExpediteTruck", "Writes", {"verb": "expedite-truck", "fee": 10}, tFacts, .tLot, .tWrites), "expedite-truck works out its writes")
+    Do $$$AssertEquals(..WriteText(tWrites) _ "|" _ tLot, "lot OCR-1-D3-supplier-1-lot-1,lot OCR-1-D3-supplier-1-lot-2,lot OCR-1-D3-supplier-1-lot-3,land T-DEB|3", "the three lots, then the landing, and the lots are counted")
+    Do $$$AssertEquals(tWrites.%Get(0).productId _ "|" _ tWrites.%Get(0).siteLocationId _ "|" _ tWrites.%Get(0).quantity _ "|" _ tWrites.%Get(0).expirationDate _ "|" _ tWrites.%Get(3).arrivedAt, "PART003|LOC-WARE-001|350|2027-03-01|2026-12-16T09:00:00Z", "a lot holds its part, place, quantity and expiry, and the truck lands at its estimate's time of day on the game date")
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "CancelTruck", "Lines", {"verb": "cancel-truck", "fee": 5}, tFacts, 0, .tUnits, .tLines), "cancel-truck works out its lines")
+    Do $$$AssertEquals(tUnits _ "|" _ ..LineText(tLines), "0|fees::-145.75", "it writes the fee, 5 percent of the cost")
+    Set tLot = 0
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "CancelTruck", "Writes", {"verb": "cancel-truck", "fee": 5}, tFacts, .tLot, .tWrites), "cancel-truck works out its writes")
+    Do $$$AssertEquals(..WriteText(tWrites) _ "|" _ tLot, "cancel T-DEB|0", "it cancels the truck and numbers no lot")
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "ReorderElsewhere", "Lines", {"verb": "reorder-elsewhere", "fee": 20}, tFacts, 0, .tUnits, .tLines), "reorder-elsewhere works out its lines")
+    Do $$$AssertEquals(tUnits _ "|" _ ..LineText(tLines), "0|stock:770:2915,purchases::-2915,fees::-583", "the units into stock at cost, the purchase at cost and the fee")
+    Do $$$AssertEquals(tLines.%Get(0).payload.%ToJSON(), "{""truck"":""T-DEB"",""supplierId"":""SUP-0005"",""fee"":20,""lots"":[""OCR-1-D3-supplier-1-lot-1"",""OCR-1-D3-supplier-1-lot-2"",""OCR-1-D3-supplier-1-lot-3""]}", "the stock line lists the uids of the lots")
+    Do $$$AssertEquals(tLines.%Get(1).payload.%ToJSON(), tLines.%Get(2).payload.%ToJSON(), "the other lines carry the plain payload")
+    Set tLot = 0
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "ReorderElsewhere", "Writes", {"verb": "reorder-elsewhere", "fee": 20}, tFacts, .tLot, .tWrites), "reorder-elsewhere works out its writes")
+    Do $$$AssertEquals(..WriteText(tWrites) _ "|" _ tLot, "lot OCR-1-D3-supplier-1-lot-1,lot OCR-1-D3-supplier-1-lot-2,lot OCR-1-D3-supplier-1-lot-3|3", "it writes the three lots and nothing to the truck")
+    Set tNone = {}.%FromJSON(tFacts.%ToJSON())
+    Set tNone.lines = [], tNone.lots = [], tNone.units = 0
+    Set tSaw = ""
+    For tClass = "ExpediteTruck", "CancelTruck", "ReorderElsewhere" {
+        Set tLot = 0
+        Do $$$AssertStatusOK($ClassMethod(tPackage _ tClass, "Lines", {"fee": 10}, tNone, 0, .tUnits, .tLines), tClass _ " works out its lines for a truck with no lines")
+        Do $$$AssertStatusOK($ClassMethod(tPackage _ tClass, "Writes", {"fee": 10}, tNone, .tLot, .tWrites), tClass _ " works out its writes for a truck with no lines")
+        Set tSaw = tSaw _ tClass _ " " _ tLines.%Size() _ " " _ ..WriteText(tWrites) _ ";"
+    }
+    Do $$$AssertEquals(tSaw, "ExpediteTruck 0 land T-DEB;CancelTruck 0 cancel T-DEB;ReorderElsewhere 0 ;", "no line and no lot is written, but the truck still lands or is canceled")
+}
+
+/// <method>OcuRush.Engine.Choice.Effects</method> asks each verb for its writes after its lines and numbers the lots of an option from 1 across its effects: a cancel and then
+/// a reorder write the cancel and then lots 1 to 3; an expedite and then a reorder number lots 1 to 3 and 4 to 6, and the reorder's stock line lists lots 4 to 6. An option of the
+/// expiry kind has no writes, and takes the lot as before.
+Method TestTheWritesOfAnOptionAreNumberedAcrossItsEffects()
+{
+    Set tFacts = ..TruckFacts()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Effects([{"verb": "cancel-truck", "fee": 5}, {"verb": "reorder-elsewhere", "fee": 20}], tFacts, .tTake, .tLines, .tWrites), "a cancel and a reorder are worked out")
+    Do $$$AssertEquals(tTake _ "|" _ ..LineText(tLines), "|fees::-145.75,stock:770:2915,purchases::-2915,fees::-583", "they take no lot, and write four lines in order")
+    Do $$$AssertEquals(..WriteText(tWrites), "cancel T-DEB,lot OCR-1-D3-supplier-1-lot-1,lot OCR-1-D3-supplier-1-lot-2,lot OCR-1-D3-supplier-1-lot-3", "the cancel, then the lots numbered from 1")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Effects([{"verb": "expedite-truck", "fee": 10}, {"verb": "reorder-elsewhere", "fee": 20}], tFacts, .tTake, .tLines, .tWrites), "an expedite and a reorder are worked out")
+    Do $$$AssertEquals(tWrites.%Size(), 7, "three lots and a landing, then three more lots")
+    Do $$$AssertEquals(tWrites.%Get(4).uid _ "|" _ tWrites.%Get(6).uid, "OCR-1-D3-supplier-1-lot-4|OCR-1-D3-supplier-1-lot-6", "the second effect's lots go on from the first's")
+    Do $$$AssertEquals(tLines.%Get(1).payload.lots.%ToJSON(), "[""OCR-1-D3-supplier-1-lot-4"",""OCR-1-D3-supplier-1-lot-5"",""OCR-1-D3-supplier-1-lot-6""]", "and so does the stock line's list")
+    Do $$$AssertEquals(tFacts.%ToJSON(), ..TruckFacts().%ToJSON(), "the facts are as they were given")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Effects([{"verb": "write-off-lot", "share": 50}], ..Facts(), .tTake, .tLines, .tWrites), "an expiry option is worked out")
+    Do $$$AssertEquals(tWrites.%ToJSON() _ "|" _ tTake.after, "[]|902", "it has no writes and takes its share of the lot")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Effects([], tFacts, .tTake, .tLines, .tWrites), "an option with no effect is worked out")
+    Do $$$AssertEquals(tWrites.%ToJSON(), "[]", "it has no writes")
+}
+
 }

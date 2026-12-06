@@ -27,7 +27,8 @@
 /// The plan is a dynamic object that is also the step's summary: <b>run</b>, <b>day</b>, <b>date</b>, <b>covers</b> (the
 /// covered ISO dates), <b>landed</b> (one <b>{uid, productId, siteLocationId, quantity, expirationDate}</b> per new lot, the
 /// expiration an ISO date), <b>arrivals</b> (one <b>{uid, supplierId, arrivedAt}</b> per landed shipment, in uid order, the arrival time
-/// ISO 8601 UTC), <b>slips</b> (one <b>{uid, supplierId, supplier, eta, updatedEta, value, onTime, delivered}</b> per slipped truck, in uid order; the value
+/// ISO 8601 UTC), <b>slips</b> (one <b>{uid, supplierId, supplier, eta, updatedEta, units, value, onTime, delivered}</b> per slipped truck, in uid order;
+/// <b>units</b> is the sum of the truck's lines' <b>quantityShipped</b>, 0 when it has none; the value
 /// and counts are the supplier's share that decided it) and <b>packing</b> (one <b>{productId, siteLocationId, need, packed, shortfall, takes}</b> per part
 /// and location with a need above 0, each take <b>{uid, before, after}</b>).
 Class OcuRush.Engine.World Extends %RegisteredObject
@@ -280,7 +281,7 @@ ClassMethod Due(shipments As %DynamicArray, bound As %String, through As %String
 }
 
 /// The trucks that slip on the game day dated <var>date</var>, as a dynamic array of <b>{uid, supplierId, supplier, eta, updatedEta,
-/// value, onTime, delivered}</b> in uid order. <var>slip</var> is <b>{threshold, days, trucks, shares}</b>: <b>trucks</b> the
+/// units, value, onTime, delivered}</b> in uid order; <b>units</b> is the sum of the truck's lines' <b>quantityShipped</b>, 0 when it has none. <var>slip</var> is <b>{threshold, days, trucks, shares}</b>: <b>trucks</b> the
 /// uids the design names, <b>shares</b> the answer of <method>OcuRush.Engine.Suppliers.OnTimeById</method>. A truck that
 /// <method>Due</method> finds slips when its supplier has a share whose <b>value</b> is a number under <b>threshold</b>; its <b>updatedEta</b> is
 /// <var>date</var> plus <b>days</b> days at the time of day of its <b>eta</b>. A truck whose supplier has no share, or a share whose value is not a number, does not slip. Returns
@@ -296,7 +297,7 @@ ClassMethod Slips(shipments As %DynamicArray, bound As %String, date As %String,
         Set tShare = slip.shares.%Get(tShipment.supplierId)
         If '$IsObject(tShare) || '$IsValidNum(tShare.value) || '(tShare.value < slip.threshold) Continue
         Set tEta = tShipment.estimatedTimeOfArrival
-        Set tSorted("u" _ tShipment.uid) = {"uid": (tShipment.uid), "supplierId": (tShipment.supplierId), "supplier": (tShare.name), "eta": (tEta), "updatedEta": (tNew _ $Extract(tEta, 11, *)), "value": (tShare.value), "onTime": (tShare.onTime), "delivered": (tShare.delivered)}
+        Set tSorted("u" _ tShipment.uid) = {"uid": (tShipment.uid), "supplierId": (tShipment.supplierId), "supplier": (tShare.name), "eta": (tEta), "updatedEta": (tNew _ $Extract(tEta, 11, *)), "units": (..TruckUnits(tShipment)), "value": (tShare.value), "onTime": (tShare.onTime), "delivered": (tShare.delivered)}
     }
     Set tKey = ""
     For {
@@ -305,6 +306,18 @@ ClassMethod Slips(shipments As %DynamicArray, bound As %String, date As %String,
         Do tSlips.%Push(tSlip)
     }
     Return tSlips
+}
+
+/// The units on the truck <var>shipment</var> (a data API record): the sum of the <b>quantityShipped</b> of its <b>lineItems</b>, 0 when it has none. Pure.
+ClassMethod TruckUnits(shipment As %DynamicObject) As %Integer [ Private ]
+{
+    Set tUnits = 0
+    If '$IsObject(shipment.%Get("lineItems")) Return 0
+    Set tIter = shipment.lineItems.%GetIterator()
+    While tIter.%GetNext(, .tLine) {
+        Set tUnits = tUnits + tLine.quantityShipped
+    }
+    Return tUnits
 }
 
 /// The shipments of <var>shipments</var> whose uid is not that of an entry of <var>slips</var>, as a dynamic array in the order given.
@@ -480,7 +493,7 @@ ClassMethod Draw(lots As %DynamicArray, item As %String, location As %String, ne
 
 /// The keys of <var>byKey</var> (a dynamic object keyed <b>&lt;part&gt;|&lt;location&gt;</b>) in part and then location order,
 /// as a dynamic array.
-ClassMethod Ordered(byKey As %DynamicObject) As %DynamicArray [ Private ]
+ClassMethod Ordered(byKey As %DynamicObject) As %DynamicArray
 {
     Kill tOrder
     Set tIter = byKey.%GetIterator()

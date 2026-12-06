@@ -611,10 +611,10 @@ Method TestRerunningPhaseTwoWhileTheSceneProcessRunsStartsNoSecondAnalysis()
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised with its issue and the day is open")
 }
 
-/// With a settle step that is immediate, three days advance in turn, each with one event led by the day's crossing lot (PART010,
+/// With a settle step that is immediate, three days advance in turn (the cubes synchronized after each, as phase 2 does), each with one expiry event led by the day's crossing lot (PART010,
 /// 1,804 units, 20 days left; PART012, 762, 21; PART011, 164, 21) and its scene (<b>expiry-whole-lot</b> on day 1,
-/// <b>expiry-short-dated</b> on days 2 and 3); the next advance is refused as <b>season-over</b> and sends only the settle's issue
-/// read, no read of the world.
+/// <b>expiry-short-dated</b> on days 2 and 3), and, on days 2 and 3, one supplier event with its scene <b>supplier-late-truck</b>; the next advance is refused as <b>season-over</b> and sends only the settle's issue
+/// reads (one for each scene of day 3), no read of the world.
 Method TestTheSeasonEndsAfterItsLastDay()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -624,16 +624,24 @@ Method TestTheSeasonEndsAfterItsLastDay()
         Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
         Do $$$AssertStatusOK(tSC, "day " _ tDay _ " advances")
         If $$$ISERR(tSC) Return
-        Set tFacts = $Select(tSummary.events.%Size() = 1: tSummary.events.%Get(0).facts, 1: {})
-        Do $$$AssertEquals(tSummary.events.%Size() _ "|" _ tFacts.item _ "|" _ tFacts.units _ "|" _ tFacts.daysLeft, "1|" _ $List(tLeads, tDay), "day " _ tDay _ " has one event, led by its crossing lot")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day " _ tDay)
+        Set tFacts = {}, tKinds = ""
+        Set tEvents = tSummary.events.%GetIterator()
+        While tEvents.%GetNext(, .tEvent) {
+            Set tKinds = tKinds _ $Select(tKinds = "": "", 1: ",") _ tEvent.kind
+            If tEvent.kind = "expiry" Set tFacts = {}.%FromJSON(tEvent.facts.%ToJSON())
+        }
+        Do $$$AssertEquals(tKinds _ "|" _ tFacts.item _ "|" _ tFacts.units _ "|" _ tFacts.daysLeft, $Select(tDay = 1: "expiry", 1: "supplier,expiry") _ "|" _ $List(tLeads, tDay), "day " _ tDay _ " has its events, the expiry event led by its crossing lot")
         Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-expiry-1")
         Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $List(tContent, tDay) _ "|raised", "day " _ tDay _ " has its scene, raised")
+        Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-supplier-1")
+        Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $Select(tDay = 1: "none", 1: "supplier-late-truck|raised"), "day " _ tDay _ " has its supplier scene, raised, from day 2 on")
     }
     Do ..MarkCallLog()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
     Do $$$AssertStatusNotOK(tSC, "the advance after the last day is refused")
     Do $$$AssertEquals(tSummary.refusal, "season-over", "with the code season-over")
-    Do $$$AssertEquals(..CallLogRowsSince().%Size() _ "|" _ ..CallsTo("/api/SC/scdata/v1/issues?"), "1|1", "the only call is the settle's read of the issue")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size() _ "|" _ ..CallsTo("/api/SC/scdata/v1/issues?"), "2|2", "the only calls are the settle's reads of the issues of day 3's two scenes")
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 3, "the game stays at day 3")
 }
 

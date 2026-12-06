@@ -53,15 +53,18 @@ ClassMethod ShippedMap() As %DynamicObject
 
 /// Plays the day <var>day</var> as a player does: <b>POST /day/advance</b>, a read of the state until the scenes are ready, the first option
 /// chosen in every scene of the day and a read of the state until every decision reads applied. Returns 1 when the day was played
-/// to its end; every step is asserted, and a step that failed ends the day with 0.
-Method PlayDay(day As %Integer) As %Boolean
+/// to its end; every step is asserted, and a step that failed ends the day with 0. <var>scenes</var> returns the day's scenes as read from the state
+/// (<method>SceneTexts</method>).
+Method PlayDay(day As %Integer, Output scenes As %DynamicArray) As %Boolean
 {
+    Set scenes = []
     Do $$$AssertEquals(..AdvanceDay(.tAdvance), 200, "day " _ day _ " is advanced")
     If '$IsObject($Get(tAdvance)) || '$IsObject(tAdvance.%Get("game")) Return 0
     If '$$$AssertEquals(tAdvance.game.day, day, "the game is on day " _ day) Return 0
     Do ..ReadUntilScenes(.tState)
     If '$IsObject($Get(tState)) || '$IsObject(tState.%Get("game")) || '$IsObject(tState.%Get("scenes")) Return 0
     If '$$$AssertEquals(tState.game.phase, "scenes", "day " _ day _ " reaches its scenes") Return 0
+    Set scenes = ..SceneTexts(tState)
     Set tChosen = 0, tRefused = 0
     Set tIter = tState.scenes.%GetIterator()
     While tIter.%GetNext(, .tScene) {
@@ -87,8 +90,30 @@ Method PlayDay(day As %Integer) As %Boolean
     Return (tApplied = tChosen)
 }
 
+/// The scenes of <var>state</var> as a dynamic array of <b>{id, kind, content, figures}</b>, in the state's order: the id with the game's
+/// run taken out (<b>OCR-&lt;run&gt;-</b>), the kind, the content scene's id from the store, and, for a <b>supplier</b> scene, each figure's slot and text (<b>slot=text;</b>), the figures
+/// that a second game must give again; "" for another kind.
+ClassMethod SceneTexts(state As %DynamicObject) As %DynamicArray
+{
+    Set tList = [], tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tIter = state.scenes.%GetIterator()
+    While tIter.%GetNext(, .tScene) {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ContentId FROM OcuRush_Store.Scene WHERE SceneId = ?", tScene.id)
+        Do tRS.%Next()
+        Set tFigures = ""
+        If tScene.kind = "supplier" {
+            Set tFigureIter = tScene.real.figures.%GetIterator()
+            While tFigureIter.%GetNext(, .tFigure) {
+                Set tFigures = tFigures _ tFigure.slot _ "=" _ tFigure.text _ ";"
+            }
+        }
+        Do tList.%Push({"id": ($Replace(tScene.id, "OCR-" _ tRun _ "-", "")), "kind": (tScene.kind), "content": (tRS.%GetData(1)), "figures": (tFigures)})
+    }
+    Return tList
+}
+
 /// Plays the fixture's three days through <method>PlayDay</method> and records each in <var>days</var>, a dynamic array of
-/// <b>{day, inTransit, slipped, landed, figures}</b>: the number of trucks in transit after the day, the uid and <b>updatedEta</b> of each truck in transit that has
+/// <b>{day, scenes, inTransit, slipped, landed, figures}</b>: the day's scenes (<method>SceneTexts</method>), the number of trucks in transit after the day, the uid and <b>updatedEta</b> of each truck in transit that has
 /// one, the trucks that left transit that day, in uid order, each
 /// <b>{uid, supplier, requestedAt, arrivedAt, status}</b> from the product's record of it, and the figures of
 /// <method>OcuRush.Engine.Suppliers.OnTime</method> after it. <var>start</var> returns the figures at the start as JSON text. Returns 1 when all days were played.
@@ -99,7 +124,7 @@ Method PlayGame(Output days As %DynamicArray, Output start As %String) As %Boole
     Set start = tZero.%ToJSON()
     Set tBefore = ..ShippedMap()
     For tDay = 1:1:..#DAYS {
-        If '..PlayDay(tDay) Return 0
+        If '..PlayDay(tDay, .tScenes) Return 0
         Set tAfter = ..ShippedMap()
         Kill tLeft
         Set tIter = tBefore.%GetIterator()
@@ -123,7 +148,7 @@ Method PlayGame(Output days As %DynamicArray, Output start As %String) As %Boole
         }
         If '$$$AssertEquals(tUnread, 0, "every truck landed on day " _ tDay _ " is read") Return 0
         If '$$$AssertStatusOK(##class(OcuRush.Engine.Suppliers).OnTime(.tNow), "the figures after day " _ tDay _ " are read") Return 0
-        Do days.%Push({"day": (tDay), "inTransit": (tAfter.%Size()), "slipped": (tSlipped), "landed": (tLanded), "figures": (tNow)})
+        Do days.%Push({"day": (tDay), "scenes": (tScenes), "inTransit": (tAfter.%Size()), "slipped": (tSlipped), "landed": (tLanded), "figures": (tNow)})
         Set tBefore = tAfter
     }
     Return 1
@@ -215,7 +240,8 @@ Method TestAGameOverHttpMovesEachSuppliersFiguresAndANewGameBringsDayZeroBack()
 }
 
 /// Two games in a row, a new game between them: each day of the second game lands the same trucks, with the same arrival times, and gives the same
-/// figures as that day of the first, and the figures after the new game are those at the start of the first. The first game's days land 89, 7 and 6 trucks and
+/// figures as that day of the first, with the same scenes (their ids with the run taken out, kinds and content ids) and, in the supplier scenes of days 2 and 3, the same figure
+/// texts, and the figures after the new game are those at the start of the first. The first game's days land 89, 7 and 6 trucks and
 /// two trucks hold an updated arrival, so that the equality is not between two empty games; each day's map of updated arrivals is part of what is compared.
 Method TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures()
 {
@@ -234,7 +260,16 @@ Method TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures()
     }
     Do $$$AssertEquals(tEmpty, 0, "the first game landed 89, 7 and 6 trucks")
     Do $$$AssertEquals(tFirst.%Get(1).slipped.%Size() + tFirst.%Get(2).slipped.%Size(), 2, "and two trucks held an updated arrival after days 2 and 3")
-    Do $$$AssertEquals(tDiffer, 0, "no day of the second game differs from that day of the first in its trucks, arrival times or figures")
+    Do $$$AssertEquals(tDiffer, 0, "no day of the second game differs from that day of the first in its scenes, trucks, arrival times or figures")
+    Set tSupplierScenes = ""
+    For tDay = 1:1:..#DAYS {
+        Set tCount = 0, tScenes = tFirst.%Get(tDay - 1).scenes.%GetIterator()
+        While tScenes.%GetNext(, .tScene) {
+            If (tScene.kind = "supplier") && (tScene.content = "supplier-late-truck") && (tScene.figures [ "share=") Set tCount = tCount + 1
+        }
+        Set tSupplierScenes = tSupplierScenes _ $Select(tSupplierScenes = "": "", 1: ",") _ tCount
+    }
+    Do $$$AssertEquals(tSupplierScenes, "0,1,1", "the games' scenes hold the late truck of days 2 and 3 with its figures, so that the comparison is not between two games with none: " _ tSupplierScenes)
 }
 
 /// Asserts the table of the fixture's slips on <var>days</var> (<method>PlayGame</method>'s record of a game), each assertion starting with <var>label</var>:

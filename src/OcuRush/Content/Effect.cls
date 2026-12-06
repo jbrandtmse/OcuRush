@@ -21,4 +21,7 @@ Property share As %Integer;
 /// A percentage of the lot's unit price (parameter type <b>percent</b>).
 Property price As %Integer;
 
+/// A fee as a percentage of the cost of the event's truck (parameter type <b>percent</b>).
+Property fee As %Integer;
+
 }

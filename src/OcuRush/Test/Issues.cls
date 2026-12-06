@@ -1,7 +1,7 @@
 /// Pins the product raise of an event's issue and the reset that removes it (AD-2, AD-5) on an installed instance whose
 /// active season is <b>fixture-3day</b>: activation makes the KPI definition of each event kind its scenes use, repeats
 /// it without a write and puts a drifted one back; the documented <b>kpiissues</b> call as the service user raises one issue
-/// for an expiry event row and none for a supplier row; a reset deletes the game's issues and analyses (no test here makes an
+/// for an expiry event row and none for the row of a kind that no KPI raises; every issue-raising KPI's description fits the product's issue field; a reset deletes the game's issues and analyses (no test here makes an
 /// option) and its fingerprint, which counts analyses, is the starting one within a second; an analysis whose issue was deleted earlier goes
 /// too, and an issue that is not the game's stays with its analysis; a kind with no KPI definition is an error that sends nothing. Each test writes its own event rows with its own
 /// uids (<b>OCR-&lt;run&gt;-D1-&lt;kind&gt;-&lt;n&gt;</b>, a new <b>n</b> every time), and the rows, issues and analyses it
@@ -11,6 +11,12 @@ Class OcuRush.Test.Issues Extends OcuRush.Test.GameCase
 
 /// The KPI of the expiry event kind.
 Parameter KPI = "OcuRushExpiry";
+
+/// The KPI of the supplier event kind.
+Parameter SUPPLIERKPI = "OcuRushSupplierLate";
+
+/// The most characters of the product's issue field <b>description</b>, which an issue-raising KPI's description fills.
+Parameter DESCRIPTIONMAX = 128;
 
 /// The path of the KPI definition of <parameter>KPI</parameter>.
 Parameter KPIPATH = "/api/SC/scbi/v1/kpi/definitions/OcuRushExpiry";
@@ -49,6 +55,7 @@ Method OnAfterOneTest(testname As %String) As %Status
 {
     Try {
         Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry"))
+        Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("supplier"))
         For i = 1:1:$Length(..OtherIssue, " ") {
             If $Piece(..OtherIssue, " ", i) '= "" Do ##class(OcuRush.Product.Dataset).DeleteRecord("issues", $Piece(..OtherIssue, " ", i))
         }
@@ -148,6 +155,11 @@ Method TestActivationDefinesTheKpiOfEachSceneKind()
     Do $$$AssertEquals(tDefinition.deepseeKpiSpec.cube, "OcuRushEventCube", "over the event cube")
     Do $$$AssertEquals(tDefinition.%Get("name"), ..#KPI, "under its name")
     Do $$$AssertEquals(tDefinition.analysisService, "OcuRush Scene", "with the scene process as its analysis service")
+    Set tWantSupplier = ##class(OcuRush.Install.KpiDefinitions).ForKind("supplier")
+    Set tSupplierPath = "/api/SC/scbi/v1/kpi/definitions/" _ ..#SUPPLIERKPI
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", tSupplierPath, , .tSupplierDefinition, , .tHttp), "the supplier definition is read")
+    Do $$$AssertEquals(tHttp, 200, "the product holds the supplier definition")
+    Do $$$AssertEquals(tSupplierDefinition.issueKpi _ "|" _ tSupplierDefinition.deepseeKpiSpec.cube _ "|" _ tSupplierDefinition.%Get("name") _ "|" _ tSupplierDefinition.analysisService, "1|OcuRushEventCube|" _ ..#SUPPLIERKPI _ "|OcuRush Scene", "it raises issues over the event cube, under its name, with the scene process as its analysis service")
     Do ..MarkCallLog()
     Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
     Do $$$AssertStatusOK(tSC, "the season is activated again: " _ tText)
@@ -155,27 +167,34 @@ Method TestActivationDefinesTheKpiOfEachSceneKind()
     Do $$$AssertTrue(tText [ ("Season: " _ ..#SEASON _ " active; dataset " _ tHash _ " already loaded"), "the season line is the same: " _ tText)
     Set tCalls = ..CallsSince()
     Do $$$AssertEquals(..LinesWith(tCalls, "GET " _ ..#KPIPATH), 1, "the definition was asked for once: " _ tCalls)
+    Do $$$AssertEquals(..LinesWith(tCalls, "GET " _ tSupplierPath), 1, "the supplier definition was asked for once: " _ tCalls)
     Do $$$AssertEquals(..LinesWith(tCalls, "POST /api/SC/scbi/v1/kpi/definitions") + ..LinesWith(tCalls, "PUT /api/SC/scbi/v1/kpi/definitions"), 0, "nothing was written to the definitions: " _ tCalls)
     Set tDrift = {}.%FromJSON(tWant.%ToJSON())
     Set tDrift.label = "OcuRush drifted label"
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("PUT", ..#KPIPATH, tDrift), "the label is changed through the product's call")
+    Set tDriftSupplier = {}.%FromJSON(tWantSupplier.%ToJSON())
+    Set tDriftSupplier.label = "OcuRush drifted label"
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("PUT", tSupplierPath, tDriftSupplier), "the supplier label is changed through the product's call")
     Do ..MarkCallLog()
     Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
     Do $$$AssertStatusOK(tSC, "the season is activated after the change: " _ tText)
     Set tCalls = ..CallsSince()
     Do $$$AssertEquals(..LinesWith(tCalls, "PUT " _ ..#KPIPATH), 1, "one PUT put the definition right: " _ tCalls)
+    Do $$$AssertEquals(..LinesWith(tCalls, "PUT " _ tSupplierPath), 1, "one PUT put the supplier definition right: " _ tCalls)
     Do $$$AssertEquals(..LinesWith(tCalls, "POST /api/SC/scbi/v1/kpi/definitions"), 0, "no POST was needed: " _ tCalls)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", ..#KPIPATH, , .tAfter), "the definition is read again")
     Do $$$AssertEquals(tAfter.label, tWant.label, "the label is back")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Gateway).Rest("GET", tSupplierPath, , .tAfterSupplier), "the supplier definition is read again")
+    Do $$$AssertEquals(tAfterSupplier.label, tWantSupplier.label, "the supplier label is back")
 }
 
-/// An expiry event row and a supplier event row, the event cube rebuilt and the documented call sent as the service user:
+/// An expiry event row and an event row of a kind that no KPI raises (<b>unraised</b>), the event cube rebuilt and the documented call sent as the service user:
 /// the product holds exactly one issue, for the expiry row, raised by the expiry KPI over an object of the type RushEvent,
-/// and none for the supplier row. The product's own task may raise the same issue first, so the test reads the issues
+/// and none for the other row. (A row of the kind <b>supplier</b> is not the control, since the supplier KPI raises an issue for it.) The product's own task may raise the same issue first, so the test reads the issues
 /// held and not what the call says is new.
 Method TestAnExpiryEventRaisesOneIssue()
 {
-    Set tExpiry = ..WriteEvent("expiry"), tSupplier = ..WriteEvent("supplier")
+    Set tExpiry = ..WriteEvent("expiry"), tOther = ..WriteEvent("unraised")
     Do ..Raise(.tResult)
     Do $$$AssertTrue($IsObject(tResult) && (tResult.%Get("totalImpactedRecords") >= 1), "the call counted the expiry row: " _ $Select($IsObject(tResult): tResult.%ToJSON(), 1: "no answer"))
     Set tIssues = ..IssuesOf(tExpiry)
@@ -184,7 +203,7 @@ Method TestAnExpiryEventRaisesOneIssue()
         Do $$$AssertEquals(tIssues.%Get(0).triggerObjectId, ..#KPI, "it was raised by the expiry KPI")
         Do $$$AssertEquals(tIssues.%Get(0).impactedObjectType, "RushEvent", "its impacted object is a RushEvent")
     }
-    Do $$$AssertEquals(..IssuesOf(tSupplier).%Size(), 0, "no issue for the supplier row")
+    Do $$$AssertEquals(..IssuesOf(tOther).%Size(), 0, "no issue for the row of a kind no KPI raises")
     Do $$$AssertEquals(..Fingerprint().issues, 1, "the product holds that one issue and no other")
 }
 
@@ -373,7 +392,7 @@ Method TestCompleteWorkflowRefusesABadUidAndAnEmptyOption()
     Do $$$AssertEquals(tStatus, 0, "and no HTTP status came back")
 }
 
-/// A season whose scenes use a kind that has no KPI definition (the list holds the expiry kind only) is an error that
+/// A season whose scenes use a kind that has no KPI definition (the list holds no humidity KPI yet) is an error that
 /// names the kind, and nothing is sent to the product for the kind that has one: the definition's call log rows since the
 /// mark are none. The season is written to a scratch folder and loaded, not activated.
 Method TestTheSecondKindNeedsItsOwnDefinition()
@@ -384,7 +403,7 @@ Method TestTheSecondKindNeedsItsOwnDefinition()
     Do $$$AssertStatusOK(tActive.%JSONExportToString(.tJSON), "the season is exported")
     Set tSeason = {}.%FromJSON(tJSON)
     Set tSeason.id = tId
-    Set tSeason.scenes = ["expiry-short-dated", "supplier-late-truck"]
+    Set tSeason.scenes = ["expiry-short-dated", "humidity-damp-aisle"]
     Set tFiles = {}
     Do tFiles.%Set(tId _ "/season.json", tSeason)
     Do tFiles.%Set(tNames.art, ["short-dated-shelf"])
@@ -394,8 +413,8 @@ Method TestTheSecondKindNeedsItsOwnDefinition()
         Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "the expiry scene is exported")
         Do tFiles.%Set(tId _ "/scenes/expiry-short-dated.json", {}.%FromJSON(tSceneJSON))
     }
-    Set tSupplier = {"id": "supplier-late-truck", "on": {"kind": "supplier"}, "art": "short-dated-shelf", "mood": "tense", "situation": "The truck due on {date} has not come.", "stakes": "The shelf runs low without it.", "recommendation": "Ask when it will arrive.", "options": [{"id": "supplier-wait", "label": "Wait for the truck", "outcome": "The truck is expected later.", "effects": []}, {"id": "supplier-other", "label": "Look for another carrier", "outcome": "Another carrier is asked.", "effects": []}]}
-    Do tFiles.%Set(tId _ "/scenes/supplier-late-truck.json", tSupplier)
+    Set tHumidity = {"id": "humidity-damp-aisle", "on": {"kind": "humidity"}, "art": "short-dated-shelf", "mood": "tense", "situation": "The air in the aisle was damp on {date}.", "stakes": "The shelf runs low without dry air.", "recommendation": "Ask when it will dry.", "options": [{"id": "humidity-wait", "label": "Wait for dry air", "outcome": "The air is expected to dry later.", "effects": []}, {"id": "humidity-other", "label": "Run the dryers", "outcome": "The dryers are started.", "effects": []}]}
+    Do tFiles.%Set(tId _ "/scenes/humidity-damp-aisle.json", tHumidity)
     Do ..WriteFiles(tDir, tFiles)
     Set tSC = ##class(OcuRush.Content.Loader).Load(tDir, tId, .tLoaded, .tFaults)
     Do $$$AssertStatusOK(tSC, "the scratch season is accepted: " _ $Select($IsObject($Get(tFaults)): tFaults.%ToJSON(), 1: ""))
@@ -404,11 +423,27 @@ Method TestTheSecondKindNeedsItsOwnDefinition()
     Set tSC = ##class(OcuRush.Install.Installer).EnsureKpis(tLoaded)
     Do $$$AssertStatusNotOK(tSC, "a kind with no definition is an error")
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Do $$$AssertTrue(tText [ "supplier", "the error names the kind: " _ tText)
+    Do $$$AssertTrue(tText [ "humidity", "the error names the kind: " _ tText)
     Do $$$AssertTrue(tText '[ "expiry", "it does not name the kind that has a definition: " _ tText)
     Set tCalls = ..CallsSince()
     Do $$$AssertEquals(tCalls [ "kpi/definitions", 0, "nothing was sent to the definitions: " _ tCalls)
     Do $$$AssertEquals(tCalls, "", "nothing was sent at all: " _ tCalls)
+}
+
+/// Every issue-raising KPI of <class>OcuRush.Install.KpiDefinitions</class> (its <b>kpis</b> list, one for each event kind) has a description of 1 to
+/// <parameter>DESCRIPTIONMAX</parameter> characters: the product accepts a longer one, but then raises no issue and reports no error. The list holds the expiry
+/// and the supplier KPI at least. Pure: it reads only the list.
+Method TestEveryIssueKpiDescriptionFitsTheIssueField()
+{
+    Set tKpis = ##class(OcuRush.Install.KpiDefinitions).List().kpis
+    Do $$$AssertTrue(tKpis.%Size() >= 2, "the list holds at least the expiry and the supplier KPI: " _ tKpis.%Size())
+    Set tBad = ""
+    Set tIter = tKpis.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tLength = $Length(tEntry.definition.%Get("description"))
+        If (tLength < 1) || (tLength > ..#DESCRIPTIONMAX) Set tBad = tBad _ $Select(tBad = "": "", 1: ",") _ tEntry.kind _ "=" _ tLength
+    }
+    Do $$$AssertEquals(tBad, "", "every description is 1 to " _ ..#DESCRIPTIONMAX _ " characters; the ones that are not (kind=length): " _ tBad)
 }
 
 }

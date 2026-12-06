@@ -8,7 +8,8 @@
 /// value read from a record of the product, or <b>{rule, from}</b> for a value a game rule makes (<b>from</b> lists the paths the rule
 /// reads). A slot's text is its value in one of three forms: whole numbers with commas (<b>1,804</b>), dollars (<b>$7,667.24</b>)
 /// and dates (<b>January 3, 2027</b>). A scene that cannot be composed is an error that names it and writes nothing: a slot that is unknown
-/// or has no figure, a text longer than the product's field for it, a part with no purchase order line.
+/// or has no figure, a text longer than the product's field for it, a part with no purchase order line. The kinds <b>expiry</b> and <b>supplier</b> have
+/// figures (<method>ExpiryFigures</method>, <method>SupplierFigures</method>); the figures of a supplier scene quote the task-1 KPI for the late truck's supplier.
 Class OcuRush.Engine.Composer Extends %RegisteredObject
 {
 
@@ -73,6 +74,8 @@ ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %D
         If tToday = "" $$$ThrowStatus($$$ERROR($$$GeneralError, "there is no game date"))
         If kind = "expiry" {
             $$$ThrowOnError(..ExpiryFigures(scene, context, .tBy))
+        } ElseIf kind = "supplier" {
+            $$$ThrowOnError(..SupplierFigures(scene, context, .tBy))
         } Else {
             $$$ThrowStatus($$$ERROR($$$GeneralError, "the composer resolves no slots for the event kind " _ kind))
         }
@@ -125,6 +128,45 @@ ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObjec
     Set by("daysLeft") = ..Figure("daysLeft", tDays, ..FormatUnits(tDays), {"rule": "the whole days from the game date to the day the lot expires", "from": [(tLotPath)]}, "number")
     Set tDollars = $Number(tUnits * tValue / tQuantity, 2)
     Set by("value") = ..Figure("value", tDollars, ..FormatDollars(tDollars), {"rule": "the lot's units times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, rounded to cents", "from": [(tLotPath), (tLinesPath)]}, "number")
+    Return $$$OK
+}
+
+/// The figures of a late-truck scene by slot name in <var>by</var>, except <b>date</b>. The truck is the event's lead truck, read by
+/// <method>OcuRush.Engine.LateTrucks.Truck</method>; its supplier's share of on-time deliveries is the task-1 KPI as the product answers it now
+/// (<method>OcuRush.Engine.Suppliers.OnTimeById</method>), so <b>share</b>, <b>onTime</b> and <b>delivered</b> are that KPI's value and counts for the truck's
+/// supplier, and <b>supplier</b> is the supplier's name. <b>units</b> is the units on the truck, <b>worth</b> what its parts cost
+/// (<method>OcuRush.Engine.LateTrucks.Worth</method>), <b>due</b> the date of the truck's <b>estimatedTimeOfArrival</b> and <b>arrives</b> the date of its
+/// <b>updatedEta</b>. A supplier with no share, an unknown cost or a truck with no <b>updatedEta</b> is an error.
+ClassMethod SupplierFigures(scene As OcuRush.Store.Scene, context As %DynamicObject, Output by) As %Status [ Private ]
+{
+    Kill by
+    Set tApi = ##class(OcuRush.Product.Dataset).#DATAPATH
+    $$$ThrowOnError(##class(OcuRush.Engine.LateTrucks).Truck(scene.SceneId, context, .tTruck))
+    $$$ThrowOnError(##class(OcuRush.Engine.Suppliers).OnTimeById(.tShares, context))
+    Set tShare = tShares.%Get(tTruck.supplierId)
+    If '$IsObject(tShare) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "the supplier " _ tTruck.supplierId _ " of the truck " _ tTruck.truck _ " has no on-time share, so the scene cannot quote it"))
+    }
+    If tTruck.updatedEta = "" {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "the truck " _ tTruck.truck _ " has no updated arrival time, so the scene cannot say when it arrives"))
+    }
+    Set tKpiPath = ##class(OcuRush.Engine.Suppliers).Path()
+    Set tShipmentPath = tTruck.paths.shipment
+    Set tFrom = [(tShipmentPath)]
+    Set tIter = tTruck.paths.lines.%GetIterator()
+    While tIter.%GetNext(, .tPath) {
+        Do tFrom.%Push(tPath)
+    }
+    Set tDue = $Extract(tTruck.eta, 1, 10), tArrives = $Extract(tTruck.updatedEta, 1, 10)
+    Set tWorth = ##class(OcuRush.Engine.LateTrucks).Worth(tTruck.lines)
+    Set by("supplier") = ..Figure("supplier", tShare.name, tShare.name, ..Record(tApi _ "suppliers?pageSize=1000", "name"))
+    Set by("units") = ..Figure("units", tTruck.units, ..FormatUnits(tTruck.units), {"rule": "the sum of the quantities shipped on the truck's lines", "from": [(tShipmentPath)]}, "number")
+    Set by("worth") = ..Figure("worth", tWorth, ..FormatDollars(tWorth), {"rule": "the units of each line of the truck times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, summed and rounded to cents", "from": (tFrom)}, "number")
+    Set by("due") = ..Figure("due", tDue, ..FormatDate(tDue), ..Record(tShipmentPath, "estimatedTimeOfArrival"))
+    Set by("arrives") = ..Figure("arrives", tArrives, ..FormatDate(tArrives), ..Record(tShipmentPath, "updatedEta"))
+    Set by("onTime") = ..Figure("onTime", tShare.onTime, ..FormatUnits(tShare.onTime), ..Record(tKpiPath, "details.rawValue"), "number")
+    Set by("delivered") = ..Figure("delivered", tShare.delivered, ..FormatUnits(tShare.delivered), ..Record(tKpiPath, "details.baseValue"), "number")
+    Set by("share") = ..Figure("share", tShare.value, ..FormatUnits(tShare.value), ..Record(tKpiPath, "value"), "number")
     Return $$$OK
 }
 

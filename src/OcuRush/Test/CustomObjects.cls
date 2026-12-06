@@ -84,7 +84,7 @@ Method OnAfterOneTest(testname As %String) As %Status
 ClassMethod Records() As %DynamicArray
 {
     Set tRecords = []
-    Set tBody = {"uid": "OCRTEST-1-6-rushevent-1", "run": 1, "day": 1, "gameDate": "2026-12-15", "kind": "supplier", "payload": "{}"}
+    Set tBody = {"uid": "OCRTEST-1-6-rushevent-1", "run": 1, "day": 1, "gameDate": "2026-12-15", "kind": "unraised", "payload": "{}"}
     Do tRecords.%Push({"object": "RushEvent", "path": "rushevents", "cube": "OcuRushEventCube", "body": (tBody)})
     Set tBody = {"uid": "OCRTEST-1-6-rushledger-1", "run": 1, "day": 1, "gameDate": "2026-12-15", "account": "cash", "verb": "pay", "amount": 12.5, "units": -3}
     Do tRecords.%Push({"object": "RushLedger", "path": "rushledgers", "cube": "OcuRushLedgerCube", "body": (tBody)})

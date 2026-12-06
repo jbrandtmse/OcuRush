@@ -459,6 +459,37 @@ Method TestASlipIsWrittenOnceAndOnlyToATruckInTransit()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset again")
 }
 
+/// A cancel is written only to a truck in transit: <b>CancelShipment</b> refuses a kit row that is already <b>Delivered</b> and a uid the product does not hold, each with an
+/// error that names the truck, and the record is unchanged. The first cancel of a truck in transit is written to <b>status</b> alone (<b>Canceled</b>): its estimate stays, it has no arrival time,
+/// and it leaves the list of trucks in transit. A second cancel of it is refused. A reset puts the truck back.
+Method TestACancelIsWrittenOnlyToATruckInTransit()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tDelivered, 2000, , {"status": "Delivered"}), "the delivered kit trucks are read")
+    Set tKit = tDelivered.%Get(0)
+    Set tSC = ##class(OcuRush.Product.World).CancelShipment(tKit.uid)
+    Do $$$AssertStatusNotOK(tSC, "a delivered truck is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ tKit.uid, "the error names the truck")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tKit.uid, .tAfter), "the truck is read again")
+    Do $$$AssertEquals(tAfter.%ToJSON(), tKit.%ToJSON(), "the delivered truck is unchanged")
+    Set tSC = ##class(OcuRush.Product.World).CancelShipment("NOT-A-SHIPMENT")
+    Do $$$AssertStatusNotOK(tSC, "a truck the product does not hold is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "NOT-A-SHIPMENT", "the error names the missing truck")
+    Set tSC = ##class(OcuRush.Product.World).CancelShipment("")
+    Do $$$AssertStatusNotOK(tSC, "no uid is refused")
+    Set tTruck = ..InTransit().%Get(0)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).CancelShipment(tTruck.uid), "the first cancel of a truck in transit is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tTruck.uid, .tCanceled), "the canceled truck is read")
+    Do $$$AssertEquals(tCanceled.status _ "|" _ tCanceled.estimatedTimeOfArrival _ "|" _ tCanceled.%IsDefined("actualTimeOfArrival") _ "|" _ tCanceled.%IsDefined("updatedEta"), "Canceled|" _ tTruck.estimatedTimeOfArrival _ "|0|0", "only its status is written")
+    Do $$$AssertEquals(..InTransit().%Size(), 109, "it is no longer in transit")
+    Set tSC = ##class(OcuRush.Product.World).CancelShipment(tTruck.uid)
+    Do $$$AssertStatusNotOK(tSC, "a second cancel of the same truck is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ tTruck.uid, "the error names the truck")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Do $$$AssertEquals(..InTransit().%Size(), 110, "after the reset every truck is in transit again")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tTruck.uid, .tBack), "the truck is read after the reset")
+    Do $$$AssertEquals(tBack.status _ "|" _ tBack.%IsDefined("actualTimeOfArrival"), "Shipped|0", "it is in transit again")
+}
+
 /// Day 1 is applied normally. Day 2 plans the slip of Cocoa Ridge's named truck due that day (its share, 87 after day 1's landings, is under 89) and is applied through
 /// <class>OcuRush.Test.WorldStepDouble</class>, which fails the first take, after the slip was written: the step fails, the transaction level is
 /// unchanged and the truck lists no <b>updatedEta</b>.
@@ -702,14 +733,14 @@ Method TestTheShipmentsInTransitAreReadInOnePage()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
 }
 
-/// From the class dictionary: the gateway's world class has exactly the six world writes, each naming the exception letter (e) with its
+/// From the class dictionary: the gateway's world class has exactly the seven world writes, each naming the exception letter (e) with its
 /// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
 /// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
 Method TestNoProductReadRunsUnderTheLock()
 {
     Set tClass = "OcuRush.Product.World"
-    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity,SlipShipment", "the world class has exactly the six world writes")
-    Set tDeclared = $ListBuild("InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity", "SlipShipment", "Writes SC_Data.SupplyShipment: updatedEta")
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "CancelShipment,InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity,SlipShipment", "the world class has exactly the seven world writes")
+    Set tDeclared = $ListBuild("CancelShipment", "Writes SC_Data.SupplyShipment: status", "InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity", "SlipShipment", "Writes SC_Data.SupplyShipment: updatedEta")
     Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
     For i = 1:2:$ListLength(tDeclared) - 1 {
         Set tName = $List(tDeclared, i)

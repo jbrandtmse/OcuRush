@@ -2,7 +2,7 @@
 /// of a day still <b>raising</b>, settles the day's scenes (<method>Settle</method>: <b>ready</b> once the product took up the issue, <b>failed</b> when it did not, when the
 /// product never raised it or when it no longer holds it), checks that the
 /// game may advance and plans the next day's world step with no lock held. It then detects the day's events
-/// (<class>OcuRush.Engine.Expiry</class>), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
+/// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2).
 /// <p>Phase 1 runs under the world lock (<class>OcuRush.Engine.WorldLock</class>) in one transaction: the refusal check, the
 /// world step, the day's event rows, the day's <class>OcuRush.Store.Scene</class> rows and the game row, <b>raising</b>. It makes no
@@ -100,6 +100,8 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Set tCandidates = []
         Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, tPrevious, tPlan.date)
         If tFacts '= "" Do tCandidates.%Push({"kind": "expiry", "facts": (tFacts)})
+        Set tFacts = ##class(OcuRush.Engine.LateTrucks).Detect(tPlan.slips)
+        If tFacts '= "" Do tCandidates.%Push({"kind": "supplier", "facts": (tFacts)})
         $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents))
         Set tSC = ..Commit(tPlan, tEvents, .tRefusal)
         Set summary.refusal = tRefusal

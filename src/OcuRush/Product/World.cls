@@ -1,7 +1,9 @@
-/// The gateway's world writes (AD-1 exception (e)): the two writes the day's world step makes to
-/// <b>SC_Data.ProductInventory</b>, the write that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write
-/// that gives a slipped truck its <b>updatedEta</b> there, the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
-/// a carried-out choice to <b>SC_Data.RushLedger</b>, each one typed method that declares its table and columns. They are the only
+/// The gateway's world writes (AD-1 exception (e)): the two writes to <b>SC_Data.ProductInventory</b> (a new lot, and a lot's quantity), the write
+/// that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write that gives a slipped truck its <b>updatedEta</b> there,
+/// the write that cancels a truck there (<b>Canceled</b>), the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
+/// a carried-out choice to <b>SC_Data.RushLedger</b>, each one typed method that declares its table and columns. The day's world step and a
+/// carried-out choice write through them (a choice's supplier effects use <method>InsertLot</method>, <method>LandShipment</method> and
+/// <method>CancelShipment</method>). They are the only
 /// SQL the advance and the choice run; their reads go through the documented data API
 /// (<method>OcuRush.Product.Dataset.ListRecords</method>). Each checks <b>SQLCODE</b> and the affected row count and returns an
 /// error status in plain words, and none writes <b>recordCreatedTime</b> or <b>lastUpdatedTime</b>. None opens or ends a
@@ -250,6 +252,38 @@ ClassMethod SlipShipment(uid As %String, updatedEta As %String) As %Status
         Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " already has an updated arrival time, so it slips once only; nothing was written.")
     }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET updatedEta = ? WHERE uid = ? AND status = ? AND updatedEta IS NULL", $Extract(updatedEta, 1, 10) _ " " _ $Extract(updatedEta, 12, 19), uid, tFound)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If tRS.%ROWCOUNT '= 1 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    }
+    Return $$$OK
+}
+
+/// Exception (e), a choice's world writes: cancels the supply shipment <var>uid</var>, a truck the player canceled. In the same method it reads the
+/// <b>status</b> of the row it writes: a shipment that is missing, or whose <b>status</b> is not <b>Shipped</b> (any case), fails the write with an
+/// error that names the shipment, and nothing is written. Otherwise it sets <b>status</b> to <b>Canceled</b> only while the row still holds the status it
+/// read, and an update that does not change exactly one row fails the write. A canceled shipment is no longer in transit, so it never lands. Nothing
+/// else of the shipment is written.
+/// Writes SC_Data.SupplyShipment: status
+ClassMethod CancelShipment(uid As %String) As %Status
+{
+    If uid = "" {
+        Return $$$ERROR($$$GeneralError, "A shipment is canceled by its uid; it was given none, so nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT status FROM SC_Data.SupplyShipment WHERE uid = ?", uid)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " could not be read: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If 'tRS.%Next() {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is not in the product, though the choice cancels it; nothing was written.")
+    }
+    Set tFound = tRS.%GetData(1)
+    If $ZConvert(tFound, "L") '= "shipped" {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is " _ tFound _ ", not in transit, though the choice cancels it; nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET status = 'Canceled' WHERE uid = ? AND status = ?", uid, tFound)
     If tRS.%SQLCODE < 0 {
         Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     }

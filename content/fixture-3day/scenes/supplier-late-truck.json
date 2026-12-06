@@ -1,0 +1,14 @@
+{
+  "id": "supplier-late-truck",
+  "on": {"kind": "supplier"},
+  "art": "late-truck-bay",
+  "mood": "tense",
+  "situation": "A truck from {supplier} carrying {units} units of parts was due on {due}. It is now expected on {arrives}.",
+  "stakes": "Its parts are worth {worth} at cost. Of the {delivered} trucks {supplier} has delivered, {onTime} arrived on time, which is {share} percent.",
+  "recommendation": "Rush the truck only if the parts cannot wait.",
+  "options": [
+    {"id": "late-truck-wait", "label": "Wait for the truck", "outcome": "The truck stays on the road and is expected on {arrives}.", "effects": []},
+    {"id": "late-truck-rush", "label": "Pay to rush it in today", "outcome": "The truck arrives today, {date}, and its parts go into stock. The rush costs a fee.", "effects": [{"verb": "expedite-truck", "fee": 10}]},
+    {"id": "late-truck-reorder", "label": "Cancel it and buy elsewhere", "outcome": "The truck is canceled, and the same parts are bought from another source. They arrive today at a higher price, and canceling costs a fee.", "effects": [{"verb": "cancel-truck", "fee": 5}, {"verb": "reorder-elsewhere", "fee": 20}]}
+  ]
+}
