@@ -850,3 +850,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: inbox U-57 (owner delegation via Contest Planner) | severity: medium | fix-risk: low | footprint: in-epic
 - evidence: U-57 answer 2026-12-06T18:59:05Z#176: 3.3c arms one GET per live new game (Reset.NewGame -> Weather.Ahead); a busy single-seat demo would call the service per player
 - 2026-12-06T20:16:53Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=lead note=3.3b plan: add as a task with a test showing two new games inside the window make one request (no network; stub/doubles); reuse must copy or point at the kept series for the new run without breaking the earlier-run refusal
+
+### DW-136: A season that lists rules.humidity but no humidity scene makes every damp advance fail ('matches no scene'); the loader checks only the opposite direction
+- source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: medium | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3b implement: Content.Loader faults a humidity scene with no rule but not a rule with no scene; Advance.Events refuses the candidate (Loader.cls CheckSeason; Advance.cls Events); unreachable on the fixture
+- 2026-12-06T23:47:00Z status=open owner=3-3b-damp-weather-is-a-humidity-scene by=harvest note=3.3b code review: patch now with the lead-ruled loader text (U-59): 'A damp-air rule in $.rules.humidity needs at least one humidity scene.' plus a ContentLoader test and a mutation
+
+### DW-137: When maxScenesPerDay drops the humidity candidate, the reading has no scene while the humidity KPI may still raise an issue on it at a later raise (unverified)
+- source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: medium | fix-risk: med | footprint: in-story
+- evidence: deferred by 3.3b implement: humidity ranks last among candidates so the cap drops it first; whether a later phase 2 raises the dropped day's issue was not measured (Advance.cls Events, Raise)
+- 2026-12-06T23:47:00Z status=open owner=3-3b-damp-weather-is-a-humidity-scene by=harvest note=3.3b QA/code review: measure it (a damp day with a cap of 1, then a second damp day; stub/recorded only); if real, patch in-story if fix-risk <= med, else route to 3-4-choices-come-back-on-later-days with figures
