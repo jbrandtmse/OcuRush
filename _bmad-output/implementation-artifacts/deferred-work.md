@@ -830,3 +830,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T16:59:50Z status=decision-pending owner=burndown by=cr note=public text beyond U-54 for the lead: rule the wording of a failed locations read and of a check that threw
 - 2026-12-06T17:02:26Z by=adjudication note=lead_ruling_U-55(a)_filed;route_to_3.3c_once_its_key_exists_(story_boundary)
 - 2026-12-06T17:07:59Z status=routed owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=lead note=U-55(a):3.3c_AC_bullet_carries_the_ruled_texts
+
+### DW-133: Weather.Prefetch and Weather.Ahead error paths have no test of their own (the second Stale check under the world lock, the WorldLock.Take error branch, the Catch that frees both locks, Ahead's Catch that must not fail the advance)
+- source: spec-3-3c-the-live-forecast-is-fetched-ahead-of-the-advance.md | severity: medium | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3c implement: the recorded mutation skips both Stale checks together and goes red through the first only (Weather.cls:Prefetch,Ahead)
+- 2026-12-06T18:57:24Z status=open owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=harvest note=3.3c QA/code review: pin each guard with a test now (a throwing double or a game marked resetting after the fetch); the declared count may grow past 504
+
+### DW-134: Installer.ActivateSeason's last-day clamp (no forecast fetch armed when the game's next day is not a season day) is pinned only on the Advance side
+- source: spec-3-3c-the-live-forecast-is-fetched-ahead-of-the-advance.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3c implement: no test activates a season while the game is on its last day; dropping the clamp arms one wasted live request per re-activation (Installer.cls:ActivateSeason)
+- 2026-12-06T18:57:24Z status=open owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=harvest note=3.3c QA/code review: pin it with a test now if mechanical (LOW, two-way)
