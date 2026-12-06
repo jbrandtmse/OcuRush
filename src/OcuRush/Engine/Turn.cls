@@ -1,17 +1,19 @@
 /// The engine's entry for a player request (Conventions, Concurrency and Player-request privileges; AD-13): a new game
 /// (<method>NewGame</method>), an advance (<method>Advance</method>), a read of the state (<method>State</method>) and the choice of an
-/// option (<method>Choose</method>) of one request, each served one at a time by <method>Serve</method>. The class is the only one that the privileged routine application
+/// option (<method>Choose</method>) of one request, each served one at a time by <method>Serve</method>, and the public read of the next
+/// lot to pack (<method>NextLot</method>), which <method>Serve</method> serves without the turn. The class is the only one that the privileged routine application
 /// <parameter>OcuRush.Product.Security.ENGINEAPP</parameter> lists, and <method>Serve</method> is the only code besides
 /// the gateway's credential read that adds a role: it adds <parameter>OcuRush.Product.Security.ENGINEROLE</parameter> for
 /// its own run only, so that the roles of the caller are the same after the call as before it, on every path.
-/// <p>A reply is a dynamic object <b>{refusal, message, run, game, events, state, scene, decision}</b>. <b>refusal</b> is "" or the code of a refusal
+/// <p>A reply is a dynamic object <b>{refusal, message, run, game, events, state, scene, decision, nextLot}</b>. <b>refusal</b> is "" or the code of a refusal
 /// (<b>busy</b>, <b>reset-in-progress</b>, <b>no-game</b>, a code of <method>OcuRush.Engine.Advance.Advance</method> or a code of
 /// <method>OcuRush.Engine.Choice.Verdict</method>) and
 /// <b>message</b> its plain words. <b>run</b> is the run number, <b>game</b> is <b>{season, day, date}</b> read from the game
 /// row while the role was held ("" when there is no game row), and <b>events</b> is an array of <b>{id, kind}</b> for the events
 /// of the day the advance made. <b>state</b> is "" unless the action was <b>state</b>, and then the dynamic object that
 /// <method>OcuRush.Engine.State.Read</method> built. <b>scene</b> and <b>decision</b> are "" unless the action was <b>choose</b>, and then
-/// the scene's id and the decision as <method>OcuRush.Engine.Choice.Accept</method> returns it ("" for a refusal). A status that is an error and a <b>refusal</b> that is "" mean a failure that has no public
+/// the scene's id and the decision as <method>OcuRush.Engine.Choice.Accept</method> returns it ("" for a refusal). <b>nextLot</b> is "" unless the action was
+/// <b>nextlot</b>, and then the answer of <method>OcuRush.Engine.Lots.NextInStock</method>. A status that is an error and a <b>refusal</b> that is "" mean a failure that has no public
 /// words; <method>Serve</method> records it in <class>OcuRush.Engine.Log</class> as a <b>failure</b> with the code <b>server-error</b>, the status text,
 /// the run and the game row's day, while the engine role is held. A failure of a route outside <method>Serve</method> is recorded the same way
 /// through <method>Failed</method> (the action <b>failed</b>). The class writes nothing to the current device and reads no clock.</p>
@@ -67,10 +69,19 @@ ClassMethod Failed(route As %String, status As %Status, Output reply As %Dynamic
     Return ..Serve("failed", .reply, {"route": (route), "text": (##class(OcuRush.Engine.Log).StatusText(status))})
 }
 
-/// Serves <var>action</var> (<b>newgame</b>, <b>advance</b>, <b>state</b>, <b>choose</b> or <b>failed</b>; <var>args</var> holds <b>{sceneId, optionId}</b> for
-/// <b>choose</b> and <b>{route, text}</b> for <b>failed</b>), in order: adds the engine role when the process cannot write the
+/// Reads the lot of the part <var>itemId</var> that expires next (<method>OcuRush.Engine.Lots.NextInStock</method>; <var>asOf</var> and
+/// <var>minDays</var> are "" for their defaults) as a public read that takes no turn, refused while a reset is in progress. The route
+/// checks its arguments first. Returns what <method>Serve</method> returns; <var>reply</var> is described in the class description, and
+/// its <b>nextLot</b> holds the answer.
+ClassMethod NextLot(itemId As %String, asOf As %String, minDays As %String, Output reply As %DynamicObject) As %Status
+{
+    Return ..Serve("nextlot", .reply, {"itemId": (itemId), "asOf": (asOf), "minDays": (minDays)})
+}
+
+/// Serves <var>action</var> (<b>newgame</b>, <b>advance</b>, <b>state</b>, <b>choose</b>, <b>nextlot</b> or <b>failed</b>; <var>args</var> holds <b>{sceneId, optionId}</b> for
+/// <b>choose</b>, <b>{itemId, asOf, minDays}</b> for <b>nextlot</b> and <b>{route, text}</b> for <b>failed</b>), in order: adds the engine role when the process cannot write the
 /// product's database; takes the turn (<class>OcuRush.Engine.TurnLock</class>), and answers <b>busy</b> without running anything when it
-/// is not taken in time; for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
+/// is not taken in time (<b>nextlot</b> takes no turn, as <b>failed</b> takes none, and is never answered <b>busy</b>); for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
 /// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which fails a
 /// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
 /// gives the turn back on every path after it was taken. The added role ends when this method returns. For <b>failed</b> it takes no
@@ -79,18 +90,19 @@ ClassMethod Failed(route As %String, status As %Status, Output reply As %Dynamic
 /// Returns an error for a refusal and for a failure; for <b>failed</b> the status of the log write.
 ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %DynamicObject = "") As %Status [ Private ]
 {
-    Set reply = {"refusal": "", "message": "", "run": "", "game": "", "events": [], "state": "", "scene": "", "decision": ""}
+    Set reply = {"refusal": "", "message": "", "run": "", "game": "", "events": [], "state": "", "scene": "", "decision": "", "nextLot": ""}
     New $ROLES
     Set tTaken = 0, tSC = $$$OK
     Try {
         If '$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE") {
             $$$ThrowOnError($SYSTEM.Security.AddRoles(##class(OcuRush.Product.Security).#ENGINEAPP))
         }
-        Set tSC = $Select(action = "failed": $$$OK, 1: ##class(OcuRush.Engine.TurnLock).Take())
+        Set tNoTurn = (action = "failed") || (action = "nextlot")
+        Set tSC = $Select(tNoTurn: $$$OK, 1: ##class(OcuRush.Engine.TurnLock).Take())
         If $$$ISERR(tSC) {
             Set reply.refusal = "busy", reply.message = ..#BUSYTEXT
         } Else {
-            Set tTaken = (action '= "failed")
+            Set tTaken = 'tNoTurn
             If action = "failed" {
                 Set tSC = $$$OK
             } ElseIf (action '= "newgame") && (action '= "state") && ##class(OcuRush.Engine.Reset).InProgress() {
@@ -107,6 +119,16 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
                         Set tSC = $$$ERROR($$$GeneralError, tText)
                     } Else {
                         Set reply.state = tState
+                    }
+                }
+            } ElseIf action = "nextlot" {
+                Set tSC = ##class(OcuRush.Engine.Lots).NextInStock(args.itemId, args.asOf, args.minDays, .tAnswer, .tCode, .tText)
+                If $$$ISOK(tSC) {
+                    If tCode '= "" {
+                        Set reply.refusal = tCode, reply.message = tText
+                        Set tSC = $$$ERROR($$$GeneralError, tText)
+                    } Else {
+                        Set reply.nextLot = tAnswer
                     }
                 }
             } ElseIf action = "choose" {

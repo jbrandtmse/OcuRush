@@ -11,8 +11,9 @@ The page calls only `/ocurush/api`. The routes are unauthenticated, hold no sess
 | `POST /day/advance` | Moves the game to the next day and raises the day's events. First it repairs each earlier choice that was carried out but whose `productStatus` is `actionError`: the server reads the choice's issue from the product. If the product has closed the issue, the choice reads `repaired`. If the issue still waits for its workflow action, the server asks the product again to close it, and the choice reads `repaired` once the product accepts. A choice whose issue is in workflow action error or at any other status, or whose issue the product no longer holds, is left as it is. A choice still not repaired after two advances is left `actionError`. It does not wait for a choice whose confirmation is still `awaiting`. It also fails a `ready` scene whose issue the product no longer holds, unless a choice of that scene is still in flight, that is, its `productStatus` is still `awaiting`. It answers `200` while a scene of the new day is still being raised: the day is then in play until its scenes are settled. If the day is still being raised because an earlier advance stopped part way, the advance finishes raising that day and does not also play the next one: it answers `200` for that day with its events, unless one of the refusals below applies, such as `day-in-play` while a scene of that day is still in play or `season-over` on the season's last day. | `200` `{"run", "game", "events"}` |
 | `POST /scenes/<sceneId>/choice` | Chooses an option of a scene of today that is ready. The body is `{"option": "<option id>"}`. The choice is recorded at once and sent to the product within a fraction of a second; the answer does not wait for the product. Posting the same option again is accepted and answers with the decision as it then stands; another option is refused. A moment later the server carries the choice out on the warehouse, and the scene and its decision then read `applied` in the state. If the server has not carried a choice out 15 seconds after it was made, its decision reads `failed`, and the scene can be chosen again with any of its options; the new choice replaces the failed one. If the server cannot carry out the choice of a scene a second time, the scene and its decision read `failed`, and the day goes on without the scene. | `202` `{"run", "scene", "decision"}` |
 | `GET /state` | Reads the game and today's scenes. It first settles the day's scenes: a scene whose issue the product has taken into its workflow becomes `ready`, one whose issue did not get there within 10 seconds becomes `failed`, and one whose issue the product did not raise within 10 seconds of the day's start becomes `failed`. | `200` the state (see "The state") |
+| `GET /lots/next/<itemId>` | Finds the lot of the item `<itemId>` to pack next, by the rule in "The next good lot". It needs no seat. Query parameters, both optional: `asOf` and `minDays`. | `200` `{"itemId", "asOf", "minDays", "lot"}` |
 
-A `GET` to any path other than `/health` and `/state` answers `404` `not-found`, also `GET /game`, `GET /day/advance` and `GET /scenes/<sceneId>/choice`. `POST`, `PUT`, `PATCH` or `DELETE` to a path and method that are not listed above answers `405` `method-not-allowed`, for example `PUT /game`, `PUT /scenes/<sceneId>/choice` or `POST /health`. An `OPTIONS` or `HEAD` request is answered by the web framework itself, with no JSON body.
+A `GET` to any path other than `/health`, `/state` and `/lots/next/<itemId>` answers `404` `not-found`, also `GET /game`, `GET /day/advance`, `GET /scenes/<sceneId>/choice` and `GET /lots/next` with no item id. `POST`, `PUT`, `PATCH` or `DELETE` to a path and method that are not listed above answers `405` `method-not-allowed`, for example `PUT /game`, `PUT /scenes/<sceneId>/choice`, `POST /lots/next/<itemId>` or `POST /health`. An `OPTIONS` or `HEAD` request is answered by the web framework itself, with no JSON body.
 
 ## Answers
 
@@ -29,25 +30,48 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 
 | Status | Code | When | Message |
 | --- | --- | --- | --- |
-| `409` | `reset-in-progress` | A reset is running or stopped, and the route is `POST /day/advance` or `POST /scenes/<sceneId>/choice`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
+| `409` | `reset-in-progress` | A reset is running or stopped, and the route is `POST /day/advance`, `POST /scenes/<sceneId>/choice` or `GET /lots/next/<itemId>`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
 | `409` | `busy` | Another request is still using the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
 | `409` | `day-in-play` | `POST /day/advance` while a scene of the day has neither been carried out (`applied`) nor `failed`. | Today's scenes are not settled yet, so the day cannot advance. |
 | `409` | `no-game` | `POST /day/advance` when there is no game. | There is no game yet, so there is no day to advance. |
 | `409` | `no-game` | `GET /state` or `POST /scenes/<sceneId>/choice` when there is no game. | There is no game yet. |
+| `409` | `no-game` | `GET /lots/next/<itemId>` without `asOf` when there is no game and no season is active. | There is no game yet. |
 | `400` | `bad-request` | The body of `POST /scenes/<sceneId>/choice` is not `{"option": "<option id>"}`: it is missing, is not JSON, is not an object, or has no `option` that is a non-empty string. | The request could not be understood. |
+| `400` | `bad-request` | The item id of `GET /lots/next/<itemId>` is not 1 to 50 letters, digits, dots, hyphens or underscores. | The item id must be 1 to 50 letters, digits, dots, hyphens or underscores. |
+| `400` | `bad-request` | `asOf` is given and is not a real date written `YYYY-MM-DD` from 2000-01-01 to 2099-12-31. | The asOf date must be a real date written YYYY-MM-DD, from 2000-01-01 to 2099-12-31. |
+| `400` | `bad-request` | `minDays` is given and is not a whole number from 0 to 365. | The minDays value must be a whole number of days from 0 to 365. |
 | `400` | `no-such-option` | The scene has no option with the id that `POST /scenes/<sceneId>/choice` names. | This scene has no such option. |
 | `404` | `not-found` | `POST /scenes/<sceneId>/choice` names no scene of today. | There is no such scene today. |
+| `404` | `not-found` | `GET /lots/next/<itemId>` finds no good lot of the item, or the warehouse does not stock it. | No lot of this item in stock expires more than minDays days after the asOf date. |
 | `409` | `not-ready` | The scene of `POST /scenes/<sceneId>/choice` is not open for a choice: the day is not open, the scene is neither `ready` nor `applied`, or the product no longer holds the scene's issue. | This scene is not open for a choice. |
 | `409` | `choice-made` | `POST /scenes/<sceneId>/choice` names another option than the one already chosen for the scene, while that choice is `pending` or `applied`. The decision does not change. | Another option was already chosen for this scene. |
 | `409` | `season-over` | `POST /day/advance` after the season's last day. | The season is over: its last day has been played. |
 | `409` | `game-moved-on` | The game changed while the day was being prepared. | The game moved on while the day was being prepared, so the day was not advanced. |
-| `404` | `not-found` | A `GET` to any path other than `/health` and `/state`. | There is no such route. |
+| `404` | `not-found` | A `GET` to any path other than `/health`, `/state` and `/lots/next/<itemId>`. | There is no such route. |
 | `405` | `method-not-allowed` | A `POST`, `PUT`, `PATCH` or `DELETE` that is not one of the routes. | This route does not take that method. |
 | `500` | `server-error` | Any other failure. No detail of it is sent. | The server could not answer. |
 
-A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. `GET /state` is also served while a reset is in progress: its phase is then `resetting`. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues, settling its scenes and the repair of an earlier choice's `productStatus`. Requests that change or read the game are served one at a time; `GET /state` waits its turn and may answer `busy`.
+A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. `GET /state` is also served while a reset is in progress: its phase is then `resetting`. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues, settling its scenes and the repair of an earlier choice's `productStatus`. Requests that change or read the game are served one at a time; `GET /state` waits its turn and may answer `busy`. `GET /lots/next/<itemId>` does not wait its turn and is never answered `busy`.
 
 A `500` may follow a change that was already made: an advance can fail after the game has moved to the new day, and a new game can stop part way and leave a reset in progress (another `POST /game` ends it). So a `500` does not mean that nothing changed.
+
+## The next good lot
+
+`GET /lots/next/<itemId>` answers task 2: which lot of this item should be packed next? It needs no seat and no sign-in. It only reads: it changes nothing in the game or in the product. Like every call the game makes to the product, the read is recorded in the game's call log, which a new game clears.
+
+- It reads the warehouse's stock from the product at the moment of the call. The game packs from the same stock.
+- A lot is good when it holds some stock and the date it expires is more than `minDays` days after `asOf`. A lot that has already expired, or that expires on or before that day, is skipped. Of the item's good lots, the answer is the one that expires first. Lots that expire at the same moment are taken in order of their uid. The game packs by the same rule, in the same order.
+- `asOf` is a date written `YYYY-MM-DD`, from 2000-01-01 to 2099-12-31. Without it, the route uses the game date, or the season's day-0 date when there is no game yet. `asOf` moves only the date the rule is applied on: the stock is always the stock as it stands now.
+- `minDays` is a whole number of days from 0 to 365. It is 21 when left out.
+- An empty `asOf=` or `minDays=` counts as left out.
+- The item id is matched exactly, so upper and lower case differ. An item the warehouse does not stock answers `404`, the same as an item with no good lot.
+- The route does not wait for other requests. An answer given while a day is being advanced may show the stock from just before or just after that day's step.
+
+The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date and days the rule was applied with. The lot is `{"uid", "productId", "siteLocationId", "quantity", "expirationDate", "daysLeft"}`: its uid, item and location as the product holds them; the units in stock, a whole number; when it expires, as the product gives it (ISO 8601 UTC with `Z`); and the whole days from `asOf` to the date it expires. For example, at day 0 of `fixture-3day`, `GET /ocurush/api/lots/next/PART010?asOf=2026-12-11&minDays=21` answers:
+
+```json
+{"itemId": "PART010", "asOf": "2026-12-11", "minDays": 21, "lot": {"uid": "6742eed0-28ce-41d8-9e13-4f691b079fe2", "productId": "PART010", "siteLocationId": "LOC-WARE-001", "quantity": 1804, "expirationDate": "2027-01-03T11:24:00Z", "daysLeft": 23}}
+```
 
 ## The state
 

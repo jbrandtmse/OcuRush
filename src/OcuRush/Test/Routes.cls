@@ -109,7 +109,8 @@ Method TestNewGameRouteRecoversAStoppedReset()
     Do $$$AssertEquals(..Unclean(), "", "and the start is clean")
 }
 
-/// While another process holds the turn, each route is refused <b>busy</b> after about 5 seconds and changes nothing, and a request
+/// While another process holds the turn, each route that takes the turn is refused <b>busy</b> after about 5 seconds and changes nothing, the public read
+/// <b>GET /lots/next/PART010</b> takes no turn and is answered 200 in under 4.5 seconds (it did not wait for the lock), and a request
 /// under an application set up like <b>/ocurush/api</b> that is refused <b>busy</b> has the same roles after the call as before it and
 /// cannot write the product's database (AD-13, the refusal path); no <b>busy</b> refusal is logged, and a failure recorded through
 /// <method>OcuRush.Engine.Turn.Failed</method> while the turn is held takes no turn, is not refused and is the one row of the engine's
@@ -127,6 +128,11 @@ Method TestRoutesWaitTheirTurn()
         Do $$$AssertTrue((tMs >= 4500) && (tMs < 10000), "after about 5 seconds: " _ tMs _ " ms")
         Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
     }
+    Set tStatus = ..Get("/lots/next/PART010", .tBody, .tMs)
+    Do $$$AssertEquals(tStatus, 200, "GET /lots/next/PART010 is answered 200 while the turn is held")
+    Do $$$AssertTrue($IsObject(tBody) && ($Select($IsObject(tBody.%Get("lot")): tBody.lot.productId, 1: "") = "PART010"), "with the lot of the item")
+    Do $$$AssertTrue(tMs < 4500, "without waiting for the turn: " _ tMs _ " ms")
+    Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.PlayerProbe", .tChanged), "the probe application is made like /ocurush/api")
     Do $$$AssertEquals(..Request("GET", ..#PROBEAPP _ "/engine/game", .tAnswer), 200, "the probe is answered 200")
     Do $$$AssertTrue($IsObject(tAnswer) && (tAnswer.refusal = "busy"), "a new game under the request is refused busy: " _ $Select($IsObject(tAnswer): tAnswer.%ToJSON(), 1: ""))
@@ -296,7 +302,7 @@ Method TurnLogRows() As %DynamicArray
     Return tRows
 }
 
-/// The <b>Catch</b> block of each of <class>OcuRush.Api.Game</class>'s four engine routes records its failure, over real HTTP under an
+/// The <b>Catch</b> block of each of <class>OcuRush.Api.Game</class>'s five engine routes (the lots route among them) records its failure, over real HTTP under an
 /// application set up like <b>/ocurush/api</b> whose dispatch class (<class>OcuRush.Test.FailingGame</class>) runs the real routes but
 /// throws when it answers: each answer is the plain <b>server-error</b> body, and the engine log gains one <b>failure</b> row from
 /// <b>OcuRush.Engine.Turn:failed</b> whose subject is the route (method and path pattern), naming the run. Only the rows of that source
@@ -304,9 +310,9 @@ Method TurnLogRows() As %DynamicArray
 Method TestAThrowingRouteIsLoggedWithItsRoute()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.FailingGame", .tChanged), "the application is made like /ocurush/api, with the failing dispatch class")
-    Set tRoutes = $ListBuild("GET /state", "POST /scenes/:sceneId/choice", "POST /game", "POST /day/advance")
-    Set tLocations = $ListBuild("/state", "/scenes/none/choice", "/game", "/day/advance")
-    Set tVerbs = $ListBuild("GET", "POST", "POST", "POST")
+    Set tRoutes = $ListBuild("GET /state", "POST /scenes/:sceneId/choice", "POST /game", "POST /day/advance", "GET /lots/next/:itemId")
+    Set tLocations = $ListBuild("/state", "/scenes/none/choice", "/game", "/day/advance", "/lots/next/PART010")
+    Set tVerbs = $ListBuild("GET", "POST", "POST", "POST", "GET")
     For i = 1:1:$ListLength(tRoutes) {
         Set tRoute = $List(tRoutes, i)
         Set tEntity = $Select(tRoute [ "choice": "{""option"":""x""}", 1: "")
@@ -422,15 +428,16 @@ Method TestThePasswordIsInNoReplyLogOrTraceOfAPlayedDay()
     Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tMessages), 0, "the password is in no message of the game")
 }
 
-/// A <b>GET</b> to a route's path (the choice route's included) is 404 <b>not-found</b> (it must not start a game, advance a day or make a choice), any other method on a route's
-/// path or on a path that is no route is 405 <b>method-not-allowed</b>, each with its exact plain words as <b>docs/api.md</b> says, and
+/// A <b>GET</b> to a route's path (the choice route's included) is 404 <b>not-found</b> (it must not start a game, advance a day or make a choice), as is a <b>GET</b>
+/// to the lots route with no item id or with a path after it, any other method on a route's
+/// path (the lots route's included) or on a path that is no route is 405 <b>method-not-allowed</b>, each with its exact plain words as <b>docs/api.md</b> says, and
 /// none of them changes the run or the game.
 Method TestOtherMethodsAndPathsAreRefusedPlainly()
 {
     Set tState = ..State()
     Set tNotFound = "{""error"":{""code"":""not-found"",""message"":""There is no such route.""}}"
     Set tNotAllowed = "{""error"":{""code"":""method-not-allowed"",""message"":""This route does not take that method.""}}"
-    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "GET /scenes/x/choice|404", "PUT /game|405", "PUT /scenes/x/choice|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405")
+    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "GET /scenes/x/choice|404", "GET /lots/next|404", "GET /lots/next/PART010/x|404", "PUT /game|405", "PUT /scenes/x/choice|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405", "POST /lots/next/PART010|405", "DELETE /lots/next/PART010|405")
     For i = 1:1:$ListLength(tPairs) {
         Set tPair = $List(tPairs, i), tRequest = $Piece(tPair, "|", 1), tWanted = $Piece(tPair, "|", 2)
         Set tStatus = ..Request($Piece(tRequest, " ", 1), ..#API _ $Piece(tRequest, " ", 2), .tBody)

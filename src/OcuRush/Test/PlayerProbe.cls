@@ -6,7 +6,7 @@
 /// concern class that extends the gateway, GET /rest/datamodel the roles around a <b>Rest</b> call made through it, and GET /engine/game
 /// the roles around a new game started through <class>OcuRush.Engine.Turn</class>, which starts a game on the instance, GET /engine/state the
 /// roles around a read of the state through the same class, POST /engine/choice/:sceneId/:optionId the roles around a choice made through it,
-/// GET /engine/advance the roles around an advance and GET /engine/failed the roles around a failure recorded through
+/// GET /engine/advance the roles around an advance, GET /engine/lots/:itemId the roles around a read of the next lot of an item through the same class, and GET /engine/failed the roles around a failure recorded through
 /// <method>OcuRush.Engine.Turn.Failed</method>, and GET /credential/unprivileged
 /// <method>OcuRush.Product.Security.UnprivilegedCredentialRead</method>, a read of the credential with no privileged routine, and GET /echo/401,
 /// GET /echo/403 and GET /echo/200 an answer with that status whose message echoes the request's credentials (see <method>Echo</method>); only a
@@ -32,6 +32,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/engine/advance" Method="GET" Call="EngineAdvance"/>
   <Route Url="/engine/failed" Method="GET" Call="EngineFailed"/>
   <Route Url="/engine/state" Method="GET" Call="EngineState"/>
+  <Route Url="/engine/lots/:itemId" Method="GET" Call="EngineLots"/>
   <Route Url="/engine/choice/:sceneId/:optionId" Method="POST" Call="EngineChoice"/>
   <Route Url="/echo/:code" Method="GET" Call="Echo"/>
 </Routes>
@@ -126,6 +127,17 @@ ClassMethod EngineState() As %Status
     Return $$$OK
 }
 
+/// GET /engine/lots/:itemId: reads the next lot of the part <var>itemId</var> through <method>OcuRush.Engine.Turn.NextLot</method> (default
+/// <b>asOf</b> and <b>minDays</b>) as the JSON of <method>EngineGame</method> and <b>uid</b>, the uid of the lot the answer names ("" when the call gave no lot).
+ClassMethod EngineLots(itemId As %String) As %Status
+{
+    Set %response.Status = ..#HTTP200OK
+    Set tAnswer = ..EngineCall("NextLot", .tReply, itemId, "", "")
+    Do tAnswer.%Set("uid", $Select($IsObject(tReply.nextLot): tReply.nextLot.lot.uid, 1: ""))
+    Write tAnswer.%ToJSON()
+    Return $$$OK
+}
+
 /// POST /engine/choice/:sceneId/:optionId: chooses the option <var>optionId</var> of the scene <var>sceneId</var> through
 /// <method>OcuRush.Engine.Turn.Choose</method> as the JSON of <method>EngineGame</method> and <b>decision</b> (the reply's, "" for a
 /// refusal).
@@ -143,7 +155,7 @@ ClassMethod EngineChoice(sceneId As %String, optionId As %String) As %Status
 ClassMethod EngineCall(method As %String, Output reply As %DynamicObject, args... As %String) As %DynamicObject [ Private ]
 {
     Set tBefore = $ROLES
-    Set tSC = $Select($Get(args, 0) = 2: $ClassMethod("OcuRush.Engine.Turn", method, args(1), args(2), .reply), 1: $ClassMethod("OcuRush.Engine.Turn", method, .reply))
+    Set tSC = $Case($Get(args, 0), 3: $ClassMethod("OcuRush.Engine.Turn", method, args(1), args(2), args(3), .reply), 2: $ClassMethod("OcuRush.Engine.Turn", method, args(1), args(2), .reply), : $ClassMethod("OcuRush.Engine.Turn", method, .reply))
     Return {"ok": ($$$ISOK(tSC)), "refusal": (reply.refusal), "rolesBefore": (tBefore), "rolesAfter": ($ROLES), "canWriteAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE")), "credentialAfter": (''$System.Security.Check($Piece(##class(OcuRush.Product.Gateway).#CREDENTIALRESOURCES, ":", 1), "READ"))}
 }
 

@@ -2,7 +2,8 @@
 title: 'Story 3.2: The next-expiring-lot API (task 2)'
 type: 'feature'
 created: '2026-12-05'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '1a3b098571ef33d76cf103a172b871b2777aa9cd'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -179,7 +180,31 @@ All requests are unauthenticated `GET`s under `/ocurush/api` on `fixture-3day`. 
 
 ## Spec Change Log
 
+- Implement pass: Task 1 (a) measured the example's `expirationDate` (`2027-01-03T11:24:00Z`) and `quantity` (`1804`, a whole number) as written; the example and the ruled public text are unchanged.
+- Implement pass: `NextLot` extends `Test.SupplierSceneCase` (itself an `ApiCase`) to reuse its `Advance`, `ChooseDay`, `WaitApplied` and the wait for the product's confirmations before the reset, instead of copying them (Rule 2).
+
 ## Review Triage Log
+
+### 2026-12-05 - Review pass
+- verdicts: 19 findings - high 0, medium 1, low 17, false 1, maybe-false 0 (rows that name several findings share one claim and one verdict; the intent-alignment layer reported no finding, only a description of the readings)
+- findings:
+  - `[low]` `reject` Blind 1: the `$ZDate` round-trip clause of `LotQuery` can never decide - the clause is the spec's own Code Map text and the implement pass recorded a replacement mutation that does pin the real-date check; removing it is a spec change.
+  - `[low]` `reject` Blind 2: no test makes the product read fail - the failure path is the generic one of `Serve` (error status with no refusal, logged by `Serve`), shared with `state`; no realistic user-reachable difference.
+  - `[low]` `reject` Blind 3: one full-stock read and one call-log row per request, 1000-row page - the missing limit is DW-127 (8.2) by ruling U-52; the page is the same size `World.Plan` reads.
+  - `[low]` `reject` Blind 4, Edge 1, Edge 2: a reset or advance landing during the lock-free read - ruled posture (no lock, reads only; `docs/api.md` ruled text already says the answer may show the stock just before or after a step); the answer is then at worst a stale read, never a write.
+  - `[low]` `reject` Blind 5, Blind 6: `docs/api.md` omissions and wording of the good-lot rule - the text is ruled (U-52) word for word; any change goes to the lead.
+  - `[false]` `reject` Blind 7: the test kills the season and the game row with no restore - `GameCase.OnAfterOneTest` puts the season record back and resets (Verification gap layer read it; the spec's Task 6 says so).
+  - `[low]` `patch` Blind 8 (second half), Edge 3: the item-id pattern `1AN` accepts non-ASCII letters (probed read-only on the slot: `PART` plus U+00E9 matches, and `$ZCVT(...,"O","UTF8")` is longer) - fixed: `LotQuery` also refuses an id whose UTF-8 length differs from its length; row `/lots/next/PART%C3%A9` added to `NextLot:TestBadInput...`; mutation recorded.
+  - `[low]` `reject` Blind 8 (first half): `ByRef asOf` is never changed - the signature is the spec's own Code Map text; harmless.
+  - `[low]` `reject` Edge 4: a fractional product quantity is passed on - the product's stock quantities are whole numbers (measured 120 of 120); no reachable case.
+  - `[low]` `reject` Edge 5: a repeated `asOf` or `minDays` takes one value - `docs/api.md` says other query parameters are ignored; no harm and no path to a wrong write.
+  - `[medium]` `patch` Verification gap 1: `daysLeft` was asserted only at day 0 - fixed: `NextLot.AssertAnswers` checks `daysLeft` of every 200 answer against its own `asOf` and expiry (default and explicit `asOf`, days 1 and 2); mutation recorded.
+  - `[low]` `patch` Verification gap 2: the call-log day of a read was asserted only at day 0 - fixed: `TestTheAnswerFollowsTheGameDateAcrossAdvances` asserts at least 32 rows under day 1 and none added under day 0; mutation recorded.
+  - `[low]` `patch` Verification gap 3 (AC 3 reset-in-progress): no mutation line for the 409 - recorded below.
+  - `[low]` `reject` Verification gap 3 (AC 4 order, AC 5 write, AC 6 pairs, AC 7, AC 8): each AC already carries a recorded mutation on its pinning test; the sub-claims named are covered by those tests, and AC 8 has no test by nature (a gate and a manual check).
+  - `[low]` `patch` Verification gap 4: no final engine-log assertion after the no-game stage - fixed: one `LogRows().%Size() = 0` assertion at the end of `TestBadInput...`.
+  - `[low]` `reject` Verification gap 5: the round-trip clause cannot be pinned - same root cause as Blind 1.
+  - `[low]` `reject` Verification gap 6: `tDiffer > 0` depends on kit content - intended; it proves the game date moves the answer, and the kit is pinned by `KitManifest`.
 
 ## Design Notes
 
@@ -260,6 +285,12 @@ No owner-only item. No number stated as a product target changes. No AC contradi
    - At `minDays` 0, `PART010` → `a57fa712…`, 410 units, 2026-12-12, 1 day.
    - At 2026-12-14, `PART010` → `b8f4f7f6…`; `PART002`, `PART004` and `PART010` differ from day 0 on the kit's lots alone.
 10. The tree was clean at planning (HEAD `25a6723ee43a34a18499fec419989d6e419447f8`, branch `OCR-epic3`). The dev slot was not used: it holds no OcuRush code or data.
+
+### Task 1 measurements (implement, on `ocr-3-2-dev`, day 0 of `fixture-3day`)
+
+- (a) All 120 lots of `productinventories` read through `Dataset.ListRecords`: `quantity` is a JSON number, whole, for 120 of 120 (one lot holds 0); `expirationDate` is `YYYY-MM-DDTHH:MM:SSZ` for 120 of 120. The record of `6742eed0-28ce-41d8-9e13-4f691b079fe2` is `PART010`, `LOC-WARE-001`, 1804, `2027-01-03T11:24:00Z`. The route's answer for `PART010?asOf=2026-12-11&minDays=21` equals the Matrix body (compared with `jq -c`, `cmp`: identical). The matrix example holds as written.
+- (b) `GET /lots/next/PART%20001` answers `400` with the item-id words. Either way (decoded or raw) the item id is refused before any engine call.
+- (c) A warm `GET /lots/next/PART010?asOf=2026-12-11&minDays=21`: 18.5, 15.4 and 14.5 ms (curl `time_total`, three calls).
 
 ### Governing ADs (Rule 6)
 - AD-1: documented REST read; no letter.
@@ -360,6 +391,29 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
   - AC 6: `NextLot`'s `Catch` does not call `Turn.Failed` → `Routes:TestAThrowingRouteIsLoggedWithItsRoute` red.
   - AC 7: `Lots.Next` filters on a location → `WorldRule:TestTheNextLotIsTheFirstGoodLot` red.
 
+**Recorded by the implement pass** (on `ocr-3-2-dev` and `ocr-3-2-f1`; each mutation loaded from a scratchpad copy of the file, the repository file loaded again afterwards, `git status --short` and `git diff --stat` identical before and after):
+- mutation: `Lots.Next` returns the last good lot -> `NextLot:TestAtDayZeroEachItemsLotIsTheKitsReference` red (also the other three `NextLot` tests and `WorldRule:TestTheNextLotIsTheFirstGoodLot`).
+- mutation: `NextInStock` ignores `minDays` (always 21) -> `NextLot:TestAtDayZeroEachItemsLotIsTheKitsReference` red (the other three stay green).
+- mutation: `NextInStock` defaults to the season's `dayZero` even with a game row (the `Clock.Today()` line off) -> `NextLot:TestTheAnswerFollowsTheGameDateAcrossAdvances` red (the other three stay green).
+- mutation: `NextInStock` answers the first lot of the item whether good or not -> `NextLot:TestBadInputIsRefusedAndNoGoodLotIsNotFound` red (the 2099 rows; all four red).
+- mutation: `NextInStock` drops the season `dayZero` fallback (`Set tAsOf = ""`) -> `NextLot:TestBadInputIsRefusedAndNoGoodLotIsNotFound` red (the no-game-row row; the other three stay green).
+- mutation: `LotQuery` accepts `minDays` 366 (limit 999) -> `NextLot:TestBadInputIsRefusedAndNoGoodLotIsNotFound` red (the other three stay green).
+- mutation: `LotQuery` drops the `$ZDate` round-trip clause alone -> no test red, and none can be: `$ZDateH(asOf, 3, , , , , , , "")` already answers "" for every impossible date (probed on `2026-02-30`, `2026-02-29`, `2026-04-31`, `2026-06-31`, `2026-02-31`, month 00 and 13, day 00 and 32, year 0000), so the clause never decides. It stays as the spec wrote it. The check the pin does hold: `LotQuery` drops the real-date test (`(tDays '= "") && ($ZDate(tDays, 3) = asOf)`) -> `NextLot:TestBadInputIsRefusedAndNoGoodLotIsNotFound` red (the `2026-02-30` row; the other three stay green).
+- mutation: `Serve` takes the turn lock for `nextlot` -> `Routes:TestRoutesWaitTheirTurn` red (the only red of 21).
+- mutation: `Serve` adds no engine role for `nextlot` -> `NextLot:TestTheRouteReadsThroughTheEngineForThatCallOnly` red (all four `NextLot` tests red: the read fails without the role).
+- mutation: `NextLot`'s `Catch` does not call `Turn.Failed` -> `Routes:TestAThrowingRouteIsLoggedWithItsRoute` red (the only red of 21).
+- mutation: `Lots.Next` filters on a location (`Good(..., "LOC-A")`) -> `WorldRule:TestTheNextLotIsTheFirstGoodLot` red (the only red of 11).
+- mutation (review pass): `NextInStock` computes `daysLeft` from a fixed date instead of `asOf` -> `NextLot:TestTheAnswerFollowsTheGameDateAcrossAdvances` red (the other three stay green).
+- mutation (review pass): `LotQuery` drops the ASCII-only check on the item id -> `NextLot:TestBadInputIsRefusedAndNoGoodLotIsNotFound` red (the `PART%C3%A9` row; the other three stay green).
+- mutation (review pass): `Serve` leaves `nextlot` out of the reset check (AC 3, the 409) -> `NextLot:TestBadInputIsRefusedAndNoGoodLotIsNotFound` red (the other three stay green).
+- mutation (review pass): `NextInStock` puts day 0 in the call context -> `NextLot:TestTheAnswerFollowsTheGameDateAcrossAdvances` red (the other three stay green).
+- Final gate (after the review patches, fresh `ocr-3-2-f1`, one call per batch, all green, 469 declared and run): batches 91, 32, 55, 46, `Routes` 21 (73 s), 43, 56, `PlayThrough` 5, `PlayThroughFault` 8 (114 s), then alone `NextLot` 4 (50 s), `Reset` 22, `World` 17, `Choice` 12, `ChoiceApplied` 7, `SceneResponse` 5, `ChoiceConfirmed` 4, `ChoiceRepaired` 4 (118 s), `ChoiceAgain` 5, `ChoiceStale` 2, `PlayThroughRun` 1, `SceneFinal` 8, `AdvanceRepair` 4, `SupplierOnTime` 4, `SupplierOnTimeGame` 4 (131 s), `Slip` 5, `SupplierScene` 3, `SupplierSceneGames` 1. `Boundary` and `Clock` are in the first batch (91 passed). The longest batch took 118 s and the longest class 131 s, under 140 s.
+- Hermeticity after the review patches (`ocr-3-2-f1`): the four `NextLot` methods each alone in reverse order, then `Routes:TestRoutesWaitTheirTurn` and `Routes:TestAThrowingRouteIsLoggedWithItsRoute` alone: all passed.
+- Content gate after the review patches (fresh `ocr-3-2-cg`, 44 s): `PASS fixture-3day`, `PASS content`; only timings moved: `reset` max 0.729 s, `advanceToReady` max 2.186 s, `clickToApplied` max 0.592 s. `playthrough.json` was restored with `git checkout --` and `git status --short content` is empty. `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell`. No `ocr-3-2-*` container, volume, network or image remains.
+- Run times (fresh `ocr-3-2-f1`, seconds, one class per call): `NextLot` 50 (4 methods), `Routes` 73 (21), `WorldRule` 1 (11), `Boundary` 3 (15), `Clock` 1 (3), `WebApps` 1 (15), `State` 39 (12), `ChoiceRule` 0 (5), `StateRule` 0 (5). All passed. 469 `Test*` methods are declared (464 + 4 in `NextLot` + 1 in `WorldRule`).
+- Hermeticity on `ocr-3-2-f1`: the four `NextLot` methods each alone in reverse order, then `Routes:TestRoutesWaitTheirTurn`, `Routes:TestAThrowingRouteIsLoggedWithItsRoute` and `Routes:TestOtherMethodsAndPathsAreRefusedPlainly` alone: all passed, `Unclean()` "" after each.
+- Content gate on a fresh `ocr-3-2-cg` (`OCR_CONTENT_GATE_TIMEOUT=140`, 58 s): `PASS fixture-3day`, then `PASS content`; hash unchanged (`f9f33485...`); only timings changed: `reset` max 0.751 s, `advanceToReady` max 2.3 s, `clickToApplied` max 0.484 s (committed: 0.695, 2.347, 0.505). `content/fixture-3day/playthrough.json` restored with `git checkout --`; `git status --short content/` is empty.
+
 **Manual checks:**
 - `git diff` touches no spine, no `epics.md`, no `tests/contract/`, no `ci/` script, no `content/`, no `Engine/World.cls`, `Expiry.cls`, `Composer.cls`, `Choice.cls` or `Advance.cls`.
 - `docs/api.md` matches Design Notes item 4 word for word, apart from a measured example value.
@@ -368,5 +422,17 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** `GET /ocurush/api/lots/next/<itemId>?asOf=&minDays=` answers the next good lot of an item: `Lots.Next` (the head of `Lots.Good`) and `Lots.NextInStock` (stock read through `Dataset.ListRecords`, default date from `Clock.Today()` else the season's `dayZero`), served by a new no-turn `nextlot` action of `Turn.Serve` that holds the engine role for the one call, and by `Api.Game.NextLot` with the pure input check `LotQuery`. The ruled text of `docs/api.md` is in word for word; the example needed no change (Task 1 measured it).
+
+**Files.** `src/OcuRush/Engine/Lots.cls` (Next, NextInStock); `src/OcuRush/Engine/Turn.cls` (NextLot, nextlot action, reply key); `src/OcuRush/Api/Game.cls` (route, NextLot, LotQuery, text and limit parameters); `docs/api.md` (ruled text); `src/OcuRush/Test/NextLot.cls` (new, 4 tests); `src/OcuRush/Test/WorldRule.cls`, `Routes.cls`, `PlayerProbe.cls`, `FailingGame.cls` (supporting tests and routes); this spec.
+
+**Review.** 19 findings (high 0, medium 1, low 17, false 1). Patched: `daysLeft` asserted on every 200 answer of days 1 and 2 and for an explicit `asOf` (medium); the call-log day of a read asserted; a final engine-log assertion; the ASCII-only item-id guard and its test row; four review-pass mutation lines. Deferred: none (`deferred: []`). Rejected with reasons: see the Review Triage Log (ruled text, ruled posture and DW-127, spec-bound signatures, theoretical cases).
+
+**Follow-up review recommended:** false. One medium was patched (below the two-medium bar) and no high.
+
+**Verification.** All commands of `## Verification` ran green on throwaway `ocr-3-2-*` stacks (see above): 469 of 469 unit methods, hermeticity, content gate with `playthrough.json` restored, shell gate, every recorded mutation red in its named test.
+
+**Residual risks.** The item-id `AN` pattern is locale-dependent; the ASCII guard covers the Unicode case. A reset or advance landing during the lock-free read can give a stale answer (ruled; documented). One `$ZDate` round-trip clause in `LotQuery` is redundant and unpinnable (spec text kept). The missing rate limit is DW-127 (8.2).

@@ -1,4 +1,4 @@
-/// Pins the rules of the day's world step that need no instance (DW-1, AD-14): the good-lot function
+/// Pins the rules of the day's world step that need no instance (DW-1, AD-14): the good-lot function and the next lot, its head
 /// (<class>OcuRush.Engine.Lots</class>), the shortfall of a take (<method>OcuRush.Engine.World.Draw</method>), the need of a part over a
 /// window of dates (<method>OcuRush.Engine.World.Need</method>), the trucks that land in a window
 /// (<method>OcuRush.Engine.World.Landings</method>), the shelf life of a part (<method>OcuRush.Engine.World.ShelfLife</method>) and the
@@ -50,6 +50,47 @@ Method TestGoodLotsComeInExpiryOrder()
     Do $$$AssertEquals(..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", , "LOC-A")), "e-edge-in,b-tie,c-late", "a location keeps only its lots")
     Do $$$AssertEquals(..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", 0)), "d-edge-out,e-edge-in,a-tie,b-tie,c-late", "with no minimum, every lot that is not expired and holds some is good")
     Do $$$AssertEquals(##class(OcuRush.Engine.Lots).#MINDAYS, 21, "the default is 21 days")
+}
+
+/// <method>OcuRush.Engine.Lots.Next</method> is the head of <method>OcuRush.Engine.Lots.Good</method> (AD-14): for each part, date and number of
+/// days it names the first good lot, whatever the location (the head of a tie is the lot of the other location, which a location filter would
+/// skip), and it is "" for a part with no good lot, for a date past every expiry and for no lots at all.
+Method TestTheNextLotIsTheFirstGoodLot()
+{
+    Set tLots = [
+        (..Lot("c-late", "PART1", "LOC-A", 10, "2027-02-01T09:00:00Z")),
+        (..Lot("b-tie", "PART1", "LOC-A", 10, "2027-01-10T09:00:00Z")),
+        (..Lot("a-tie", "PART1", "LOC-B", 10, "2027-01-10T09:00:00Z")),
+        (..Lot("d-edge-out", "PART1", "LOC-A", 10, "2027-01-04T23:00:00Z")),
+        (..Lot("e-edge-in", "PART1", "LOC-A", 10, "2027-01-05T00:00:00Z")),
+        (..Lot("f-expired", "PART1", "LOC-A", 10, "2026-12-01T09:00:00Z")),
+        (..Lot("g-empty", "PART1", "LOC-A", 0, "2027-03-01T09:00:00Z")),
+        (..Lot("h-only", "PART2", "LOC-B", 10, "2027-03-01T09:00:00Z"))
+    ]
+    Set tChecked = 0, tFaults = 0
+    For tItem = "PART1", "PART2", "PART3" {
+        For tAsOf = "2026-12-14", "2026-12-01", "2027-01-09", "2027-02-01", "2030-01-01" {
+            For tDays = 0, 21 {
+                Set tGood = ##class(OcuRush.Engine.Lots).Good(tLots, tItem, tAsOf, tDays)
+                Set tNext = ##class(OcuRush.Engine.Lots).Next(tLots, tItem, tAsOf, tDays)
+                Set tWant = $Select(tGood.%Size(): tGood.%Get(0).uid, 1: "")
+                Set tChecked = tChecked + 1
+                If $Select($IsObject(tNext): tNext.uid, 1: tNext) '= tWant Set tFaults = tFaults + 1
+            }
+        }
+        Set tNext = ##class(OcuRush.Engine.Lots).Next(tLots, tItem, "2026-12-14")
+        Set tGood = ##class(OcuRush.Engine.Lots).Good(tLots, tItem, "2026-12-14")
+        Do $$$AssertEquals($Select($IsObject(tNext): tNext.uid, 1: tNext), $Select(tGood.%Size(): tGood.%Get(0).uid, 1: ""), "the default days give Good's head for " _ tItem)
+    }
+    Do $$$AssertEquals(tChecked, 30, "30 combinations of part, date and days were compared")
+    Do $$$AssertEquals(tFaults, 0, "Next is Good's head in each of them")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next(tLots, "PART1", "2026-12-14").uid, "e-edge-in", "the part's next lot at 2026-12-14 is the one that expires first after the 21 days")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next(tLots, "PART1", "2026-12-14", 0).uid, "d-edge-out", "at 0 days it is the first lot that is not expired")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next([(..Lot("a-tie", "PART1", "LOC-B", 10, "2027-01-10T09:00:00Z")), (..Lot("b-tie", "PART1", "LOC-A", 10, "2027-01-10T09:00:00Z"))], "PART1", "2026-12-14").uid, "a-tie", "a tie goes to the lowest uid, whatever the location")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next(tLots, "PART3", "2026-12-14"), "", "a part with no lot has no next lot")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next(tLots, "PART1", "2030-01-01"), "", "a date past every expiry has no next lot")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next(tLots, "PART2", "2027-02-15"), "", "a part whose only lot expires within the days has no next lot")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Lots).Next([], "PART1", "2026-12-14"), "", "no lots at all have no next lot")
 }
 
 /// Good stock of 50 against a need of 80 takes every good lot in expiry order and reports a shortfall of 30; the expired,

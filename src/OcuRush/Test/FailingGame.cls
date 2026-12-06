@@ -13,6 +13,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/day/advance" Method="POST" Call="AdvanceDay"/>
   <Route Url="/state" Method="GET" Call="State"/>
   <Route Url="/scenes/:sceneId/choice" Method="POST" Call="Choose"/>
+  <Route Url="/lots/next/:itemId" Method="GET" Call="NextLot"/>
   <Route Url="/boom" Method="GET" Call="Boom"/>
 </Routes>
 }
