@@ -200,3 +200,7 @@
 2026-12-06T10:50:30Z	Story 3.2b	smoke_complete	method=content-gate result=pass iterations=1 defects_caught=0 evidence=cr_fresh_stack:PASS_fixture-3day;ExpiryScene_real-HTTP_scene_vs_lots_next model=claude-opus-5-5
 2026-12-06T10:50:30Z	Story 3.2b	fresh_check	env=throwaway-stack-per-order tests=99 result=pass order=forward,reverse note=forward_full_unit_474_by_cr;reverse_ExpiryScene,SupplierScene,WorldRule,AdvanceRule,Scene,EffectRule,ComposerRule,Choice,ChoiceAgain,WebApps,Clock,Boundary_99/99_lead
 2026-12-06T10:50:30Z	Story 3.2b	secret_scan	result=pass scope=diff_since_story_base_d8fef05(untracked_incl) findings=none note=build_commit_scanned_before_its_push
+2026-12-06T10:50:41Z	Story 3.2b	committed	sha=3357e1e submodules= ci=unavailable reason=no_push_trigger runs=none amendments=epics_6.1:DW-128
+2026-12-06T10:50:41Z	Story 3.2b	story_cycle	plan_to_commit_min=155 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-06T10:50:41Z	Story 3.2b	owner_decision_applied	ids=U-53 resolved_by=lead refs=#164 epics_6.1_bullets=1(DW-128)
+2026-12-06T10:50:41Z	Story 3.2b	ledger_routed_planned	story=6-1-the-generator-designs-the-week entries=1(DW-128_bullet) excess=0 by=planner_relay
