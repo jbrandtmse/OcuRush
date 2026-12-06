@@ -1,6 +1,7 @@
-/// The shared parts of the late-truck scene's test classes (<class>OcuRush.Test.SupplierScene</class> and <class>OcuRush.Test.SupplierSceneGames</class>, Story 3.1c): the two trucks that slip on days 2 and 3, the
-/// steps of a day played over real HTTP as the unprivileged web user, and the reads of the product the tests assert against. Each test class resets before each test and waits for the product's confirmations
-/// before the clean-up resets the game. Abstract, with no test of its own.
+/// The shared parts of the test classes that play the fixture's days over real HTTP as the unprivileged web user (<class>OcuRush.Test.SupplierScene</class>,
+/// <class>OcuRush.Test.SupplierSceneGames</class>, <class>OcuRush.Test.NextLot</class> and <class>OcuRush.Test.ExpiryScene</class>): the two trucks that slip on days 2 and 3,
+/// the steps of a day (advance, then choose an option in each supplier and expiry scene), and the reads of the product the tests assert against. Each test class resets
+/// before each test and waits for the product's confirmations before the clean-up resets the game. Abstract, with no test of its own.
 Class OcuRush.Test.SupplierSceneCase Extends OcuRush.Test.ApiCase [ Abstract ]
 {
 
@@ -46,7 +47,8 @@ ClassMethod SceneOf(state As %DynamicObject, kind As %String) As %DynamicObject
 }
 
 /// Chooses an option in each scene of <var>state</var> through <b>POST /scenes/&lt;id&gt;/choice</b>, the option at index <var>supplierOption</var> (0 to 2) in
-/// a <b>supplier</b> scene, the option at index <var>expiryOption</var> (0 to 2) in an <b>expiry</b> scene and the first in any other, except in the scene
+/// a <b>supplier</b> scene, the option at index <var>expiryOption</var> in an <b>expiry</b> scene (0 to 2 in <b>expiry-whole-lot</b>, 0 or 1 in
+/// <b>expiry-short-dated</b>) and the first in any other, except in the scene
 /// <var>skip</var> ("" for none), and reads the state until every choice reads applied. Returns 1 when all were chosen and applied.
 Method ChooseDay(state As %DynamicObject, supplierOption As %Integer, skip As %String = "", expiryOption As %Integer = 0) As %Boolean
 {

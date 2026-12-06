@@ -2,8 +2,9 @@
 /// instance whose active season is <b>fixture-3day</b>. Each day's expiry scene names the lot that <b>GET /ocurush/api/lots/next/&lt;lead part&gt;</b>
 /// answers for the same date, in its four next-lot figures with their sources, in its situation and in its event row's payload, and the lot is
 /// the one that <method>OcuRush.Test.SeasonActivation.Figures</method> computes independently from the stock as the product holds it then. The
-/// choices over HTTP write each verb's ledger lines and change only the lot's row: of the fingerprint's tables only <b>SC_Data.ProductInventory</b> and
-/// <b>SC_Data.RushLedger</b> differ. Each test starts from a reset game and waits for the product's confirmations before the clean-up resets it.
+/// choices over HTTP write each verb's ledger lines and change the lot's units: of the fingerprint's tables only <b>SC_Data.ProductInventory</b>, whose
+/// units move by the lot's change, and <b>SC_Data.RushLedger</b> differ. Each test starts from a reset game and waits for the product's confirmations
+/// before the clean-up resets it.
 Class OcuRush.Test.ExpiryScene Extends OcuRush.Test.SupplierSceneCase
 {
 
@@ -27,7 +28,7 @@ Method AssertNamesTheRoutesLot(state As %DynamicObject, scene As %DynamicObject,
     Set tDate = state.game.date
     Set tData = ##class(OcuRush.Product.Dataset).#DATAPATH
     Do $$$AssertEquals(..Get("/lots/next/" _ part _ "?asOf=" _ tDate, .tBody), 200, tLabel _ "the route answers the lead part's next lot")
-    If '$IsObject($Get(tBody)) || '$IsObject(tBody.%Get("lot")) Return ""
+    If '$$$AssertTrue($IsObject($Get(tBody)) && $IsObject(tBody.%Get("lot")), tLabel _ "the route's answer holds a lot") Return ""
     Set tLot = tBody.lot, tUid = tLot.uid
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows), tLabel _ "the stock is read as it stands now")
     If '$IsObject($Get(tRows)) Return ""
@@ -70,14 +71,12 @@ Method AssertNamesTheRoutesLot(state As %DynamicObject, scene As %DynamicObject,
     Return tUid
 }
 
-/// The tables of the fingerprint <var>after</var> whose figures differ from those of <var>before</var>, as <b>table</b> names in order, comma separated.
+/// The tables of the fingerprint <var>after</var> whose figures differ from those of <var>before</var>, as <method>OcuRush.Engine.Snapshot.Differences</method> names
+/// them (in order, separated by a comma and a space). Only the tables are compared: the counts of issues, analyses, tasks and processes move with the
+/// product's confirmation.
 ClassMethod Changed(before As %DynamicObject, after As %DynamicObject) As %String
 {
-    Set tText = "", tIter = before.tables.%GetIterator()
-    While tIter.%GetNext(.tTable, .tFigures) {
-        If tFigures.%ToJSON() '= after.tables.%Get(tTable).%ToJSON() Set tText = tText _ $Select(tText = "": "", 1: ",") _ tTable
-    }
-    Return tText
+    Return ##class(OcuRush.Engine.Snapshot).Differences({"tables": (after.tables)}, {"tables": (before.tables)})
 }
 
 /// The figure <var>key</var> (<b>rows</b>, <b>units</b> or <b>dollars</b>) of the table <var>table</var> of the fingerprint <var>after</var>, less that of <var>before</var>.
@@ -119,7 +118,7 @@ Method TestEachDaysExpirySceneNamesTheLotTheRouteServes()
         Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Line(tRows.%Get(0)), tScene.id _ "-L1|stock|-902|-4961", "day 1: the line is a stock line of -902 units at cost, -4961.00")
         Do $$$AssertEquals(tRows.%Get(0).verb _ "|" _ tRows.%Get(0).optionId, "donate-lot|whole-lot-donate", "day 1: its verb is donate-lot, of the option that names it")
     }
-    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory,SC_Data.RushLedger", "day 1: only the inventory and the ledger tables differ")
+    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory, SC_Data.RushLedger", "day 1: only the inventory and the ledger tables differ")
     Do $$$AssertEquals(..Delta(tBefore, tAfter, "SC_Data.ProductInventory", "units") _ "|" _ ..Delta(tBefore, tAfter, "SC_Data.ProductInventory", "rows"), "-902|0", "day 1: the inventory lost 902 units and no row")
     Do $$$AssertEquals(..Delta(tBefore, tAfter, "SC_Data.RushLedger", "rows"), 1, "day 1: the ledger gained one row")
     Do $$$AssertEquals(..Get("/lots/next/" _ ..#PARTONE _ "?asOf=" _ tState.game.date, .tBody), 200, "day 1: the route still answers")
@@ -146,7 +145,7 @@ Method TestEachDaysExpirySceneNamesTheLotTheRouteServes()
         Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Line(tRows.%Get(0)), tScene.id _ "-L1|stock|-762|" _ (-##class(OcuRush.Test.Scene).UnitValue(..#PARTTWO, 762)), "day 2: the line is a stock line of -762 units at the part's cost")
         Do $$$AssertEquals(tRows.%Get(0).verb, "write-off-lot", "day 2: its verb is write-off-lot")
     }
-    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory,SC_Data.RushLedger", "day 2: only the inventory and the ledger tables differ")
+    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory, SC_Data.RushLedger", "day 2: only the inventory and the ledger tables differ")
     Do $$$AssertEquals(..Delta(tBefore, tAfter, "SC_Data.ProductInventory", "units") _ "|" _ ..Delta(tBefore, tAfter, "SC_Data.ProductInventory", "rows"), "-762|0", "day 2: the inventory lost 762 units and no row")
     Do $$$AssertEquals(..Delta(tBefore, tAfter, "SC_Data.RushLedger", "rows"), 1, "day 2: the ledger gained one row")
     If '..Advance(.tState) Return
@@ -191,9 +190,78 @@ Method TestMarkingTheWholeLotDownChangesOnlyItsLot()
         Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Line(tRows.%Get(1)), tScene.id _ "-L2|sales||5953.2", "the second is the sales line, no units and +5953.20")
         Do $$$AssertEquals(tRows.%Get(0).verb _ "|" _ tRows.%Get(1).verb, "sell-lot|sell-lot", "both are of the verb sell-lot")
     }
-    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory,SC_Data.RushLedger", "only the inventory and the ledger tables differ")
+    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory, SC_Data.RushLedger", "only the inventory and the ledger tables differ")
     Do $$$AssertEquals(..Delta(tBefore, tAfter, "SC_Data.ProductInventory", "units") _ "|" _ ..Delta(tBefore, tAfter, "SC_Data.ProductInventory", "rows"), "-1804|0", "the inventory lost 1,804 units and no row")
     Do $$$AssertEquals(..Delta(tBefore, tAfter, "SC_Data.RushLedger", "rows"), 2, "the ledger gained two rows")
+}
+
+/// The verbs of the ledger lines of the scene <var>sceneId</var> in order, comma separated.
+ClassMethod Verbs(sceneId As %String) As %String
+{
+    Set tText = "", tIter = ##class(OcuRush.Test.ChoiceApplied).LedgerRows(sceneId).%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tRow.verb
+    }
+    Return tText
+}
+
+/// Plays one game to the expiry scene of day <var>expiryDay</var> (1 or 2) over HTTP and chooses the option at index <var>option</var> there, so that the verb it
+/// names runs in a game of its own. Before that day it keeps the lot (day 1's third option). Asserts that the lot holds <var>before</var> units, that after the
+/// choice it holds <var>after</var>, that the ledger lines of the scene are of the verbs <var>verbs</var> (comma separated) and that only the inventory and the
+/// ledger tables of the fingerprint differ; then starts a new game through <b>POST /game</b> and asserts that the fingerprint is the starting one, that the lot
+/// holds the units of the starting snapshot again and that the ledger holds no line of the scene. On day 2 it also asserts the supplier stakes of the day as U-51's sentence
+/// with the figures of the fixture (293 trucks delivered, 255 on time, a score of 88), and the supplier's scene is chosen as in the other tests (its first option).
+/// Returns 1 when the game ended in a new game answered 200, so that the next game starts at day 0; 0 when it stopped before that.
+Method AssertVerbInItsOwnGame(verb As %String, expiryDay As %Integer, option As %Integer, before As %Integer, after As %Integer, verbs As %String) As %Boolean
+{
+    Set tLabel = verb _ ": "
+    For tDay = 1:1:expiryDay {
+        If '..Advance(.tState) Return 0
+        Set tScene = ..SceneOf(tState, "expiry")
+        If '$$$AssertTrue($IsObject(tScene), tLabel _ "day " _ tDay _ " has an expiry scene") Return 0
+        If tDay < expiryDay {
+            If '..ChooseDay(tState, 0, "", 2) Return 0
+        }
+    }
+    If expiryDay = 2 {
+        Set tSupplier = ..SceneOf(tState, "supplier")
+        If $$$AssertTrue($IsObject(tSupplier), tLabel _ "day 2 has a supplier scene") {
+            Do $$$AssertEquals(tSupplier.text.stakes, "Its parts are worth $625.00 at cost. Cocoa Ridge Chocolatiers has delivered 293 trucks, 255 of them on time, and its on-time score stands at 88.", tLabel _ "the supplier stakes are U-51's sentence with the fixture's figures")
+        }
+    }
+    Set tLot = ##class(OcuRush.Test.ChoiceApplied).LotOf(tScene.id)
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), before, tLabel _ "the crossing lot holds its units before the choice")
+    Set tBefore = ..Fingerprint()
+    If '$IsObject(tBefore) Return 0
+    If '..ChooseDay(tState, 0, "", option) Return 0
+    Set tAfter = ..Fingerprint()
+    If '$IsObject(tAfter) Return 0
+    Do $$$AssertEquals(..Verbs(tScene.id), verbs, tLabel _ "the ledger lines of the scene are of the verb chosen")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), after, tLabel _ "the lot holds its units after the choice")
+    Do $$$AssertEquals(..Changed(tBefore, tAfter), "SC_Data.ProductInventory, SC_Data.RushLedger", tLabel _ "only the inventory and the ledger tables differ")
+    Do ##class(OcuRush.Test.SupplierOnTimeGame).Settle()
+    If '$$$AssertEquals(..Post("/game", .tNew), 200, tLabel _ "a new game is answered 200") Return 0
+    Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow)
+    If '$$$AssertStatusOK(tSC, tLabel _ "the fingerprint is read after the new game") Return 1
+    Set tStarting = ##class(OcuRush.Engine.Snapshot).Starting()
+    Do $$$AssertEquals(tNow.%ToJSON() = tStarting.%ToJSON(), 1, tLabel _ "the new game's fingerprint is the starting one (differs in '" _ ##class(OcuRush.Engine.Snapshot).Differences(tNow, tStarting) _ "')")
+    Set tRow = ##class(OcuRush.Engine.Snapshot).Row("SC_Data.ProductInventory", tLot)
+    If $$$AssertTrue($IsObject(tRow), tLabel _ "the starting snapshot holds the lot") {
+        Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), +tRow.quantity, tLabel _ "the lot holds the units of the starting snapshot again")
+    }
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LedgerRows(tScene.id).%Size(), 0, tLabel _ "the ledger holds no line of the old game")
+    Return 1
+}
+
+/// Each expiry verb in a game of its own, over HTTP (Story 3.2b, AC 4): <b>sell-lot</b> and <b>donate-lot</b> on day 1 (options A and B), <b>write-off-lot</b> on
+/// day 2 after day 1's keep. Each writes lines of its own verb and changes the lot's units and the ledger and no other table of the fingerprint, and a new game
+/// returns the starting fingerprint with the lot's units back (<method>AssertVerbInItsOwnGame</method>). Day 2's supplier stakes are U-51's sentence with the
+/// fixture's figures. A game that stops before its new game ends the test, so the next verb never starts mid-season.
+Method TestEachExpiryVerbInItsOwnGameLeavesOnlyItsLinesAndANewGameClearsThem()
+{
+    If '..AssertVerbInItsOwnGame("sell-lot", 1, 0, 1804, 0, "sell-lot,sell-lot") Return
+    If '..AssertVerbInItsOwnGame("donate-lot", 1, 1, 1804, 902, "donate-lot") Return
+    Do ..AssertVerbInItsOwnGame("write-off-lot", 2, 0, 762, 0, "write-off-lot")
 }
 
 }

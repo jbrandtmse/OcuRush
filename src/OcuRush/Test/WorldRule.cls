@@ -161,6 +161,28 @@ Method TestPackingTakesOnlyFromTheLotsOfItsLocation()
     Do $$$AssertEquals(tTakes.%ToJSON(), "[{""uid"":""a-later"",""before"":40,""after"":15}]", "the lot of the other location, which expires sooner, is not taken from")
 }
 
+/// Packing draws from the lots <method>OcuRush.Engine.Lots.Good</method> names, at the edge of its rule too (Story 3.2b, AD-14: the detector, the route and
+/// packing are one rule): on 2026-12-14 the lot that expires 21 days later (2027-01-04) is not drawn from, and the one that expires 22 days later is. A need
+/// that good stock covers takes the lot at +22 first and then the later one, and the lots drawn from, in order, are the uids of the rule's own list.
+Method TestPackingDrawsFromTheEdgeOfTheGoodLotRule()
+{
+    Set tLots = [
+        (..Lot("late", "PART1", "LOC-A", 10, "2027-02-01T09:00:00Z")),
+        (..Lot("edge-in", "PART1", "LOC-A", 10, "2027-01-05T00:00:00Z")),
+        (..Lot("edge-out", "PART1", "LOC-A", 10, "2027-01-04T23:00:00Z"))
+    ]
+    Set tShortfall = ##class(OcuRush.Engine.World).Draw(tLots, "PART1", "LOC-A", 15, "2026-12-14", .tTakes)
+    Do $$$AssertEquals(tShortfall, 0, "good stock covers the need")
+    Do $$$AssertEquals(tTakes.%ToJSON(), "[{""uid"":""edge-in"",""before"":10,""after"":0},{""uid"":""late"",""before"":10,""after"":5}]", "the lot 22 days out is drawn first, the lot 21 days out is left alone")
+    Set tShortfall = ##class(OcuRush.Engine.World).Draw(tLots, "PART1", "LOC-A", 100, "2026-12-14", .tAll)
+    Set tUids = "", tIter = tAll.%GetIterator()
+    While tIter.%GetNext(, .tTake) {
+        Set tUids = tUids _ $Select(tUids = "": "", 1: ",") _ tTake.uid
+    }
+    Do $$$AssertEquals(tShortfall _ "|" _ tUids, "80|" _ ..Uids(##class(OcuRush.Engine.Lots).Good(tLots, "PART1", "2026-12-14", , "LOC-A")), "a need past good stock draws from every lot of the rule's list, in its order, and the shortfall is what is left")
+    Do $$$AssertEquals(tUids, "edge-in,late", "and that list is the lot at +22 and the later one")
+}
+
 /// The trucks of a window are the shipments whose status is Shipped in any case and whose date of arrival is after the window's
 /// start and on or before its end; with no start there is no lower bound. Their lines add up by part and location, and a shipment
 /// with no lines adds nothing.

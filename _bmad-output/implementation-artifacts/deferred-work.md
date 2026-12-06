@@ -550,6 +550,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T06:46:46Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=implement content gate fresh stack: clickToApplied max 0.592 s (cold first click; 6.2 warms the path per U-50)
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: clickToApplied max 0.489 s (15 samples, cold first click)
 - 2026-12-06T09:37:53Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=implement content gates: clickToApplied max 0.577 s and 0.766 s on one run (cold first click; 6.2)
+- 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: clickToApplied max 0.491 s (15 samples, cold first click; 6.2 warms per U-50); no compose on the click path
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -770,6 +771,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T05:02:17Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=cr note=cr: a day's 2nd scene waits +1.0s as the product starts 1 analysis per 1s CallInterval (AD-15); compose<=80ms; spec Verification
 - 2026-12-06T05:12:37Z note=Planner 2026-12-06: 6.2 bullet written (measure Rush Week's busiest day first; a fix to the 1 s poll or the queuing comes to the Planner as a veto item before AD-15 changes; 2 s target stays)
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: advanceToReady max 2.282 s (9 samples); reset max 0.703 s
+- 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: advanceToReady max 2.353 s (9 samples, limit 4 s); reset max 0.681 s; 3.2b adds one next-lot read per expiry compose
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -783,6 +785,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: The stakes text fills {share} with the task-1 KPI value, which the product rounds up (platform-facts: 89.49 gives 90): fixture day 2 shows 255 of 293 (87.0%) as 88, day 3 170 of 282 (60.3%) as 61; the text is ruled word for word (U-49)
 - 2026-12-06T05:02:21Z status=decision-pending owner=burndown by=cr note=public text call; e.g. stakes ends '...{onTime} arrived on time; the product's on-time KPI gives {supplier} {share} percent.'
 - 2026-12-06T05:05:29Z status=routed owner=3-2b-the-expiry-scene-names-the-next-good-lot by=adjudication note=lead ruling U-51: stakes becomes 'Its parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, and its on-time score stands at {share}.' (no ratio claimed; share stays the task-1 KPI value); 3.2b applies it with its scene text work, updates pinning tests and playthrough.json
+- 2026-12-06T10:44:16Z status=resolved-by:3-2b-the-expiry-scene-names-the-next-good-lot by=adjudication note=supplier-late-truck.json carries U-51 sentence; pinned by SupplierScene:TestTheLateTruck... (mutation red) and ExpiryScene stakes assertions
 
 ### DW-127: The public GET /lots/next/<itemId> has no rate limit: each answered request writes one call-log row (cleared only by a reset or new game) and reads the whole stock; a flood grows the call log and fills the seated player's 'what is real here' view
 - source: spec-3-2-the-next-expiring-lot-api-task-2.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
