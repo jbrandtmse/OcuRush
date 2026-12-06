@@ -43,8 +43,8 @@ Method TestTwoFullGamesInARowRaiseTheSameIssues()
     Do $$$AssertEquals(tSecond.fault, "", "the second game found no fault")
     Do $$$AssertNotEquals(tFirst.run, tSecond.run, "the two games are of different runs")
     Set tOne = ..Shape(tFirst), tTwo = ..Shape(tSecond)
-    Do $$$AssertEquals(tOne.%Size(), 5, "the first game raised five issues: " _ tOne.%ToJSON())
-    Do $$$AssertEquals(tTwo.%Size(), 5, "the second game raised five issues: " _ tTwo.%ToJSON())
+    Do $$$AssertEquals(tOne.%Size(), 5, "the first game raised five issues")
+    Do $$$AssertEquals(tTwo.%Size(), 5, "the second game raised five issues")
     Do $$$AssertEquals(tOne.%ToJSON(), tTwo.%ToJSON(), "the two games raised the same issues on every day")
     Set tFacts = tFirst.days.%Get(0).scenes.%Get(0).facts
     Do $$$AssertTrue($IsObject(tFacts) && (tFacts.units > 0), "the scenes carry their events' facts: " _ $Select($IsObject(tFacts): tFacts.%ToJSON(), 1: "none"))
@@ -114,10 +114,10 @@ Method TestAPlayThroughThatCannotCoverEveryOptionFailsAndWritesNothing()
             Set tOther = tOther + 1
         }
     }
-    Do $$$AssertEquals(tNever _ "|" _ tOther, "3|0", "three options were never taken and no fault is neither that nor a timing: " _ tFaults)
+    Do $$$AssertEquals(tNever _ "|" _ tOther, "3|0", "three options were never taken and no fault is neither that nor a timing")
     Do $$$AssertTrue(tFaults [ "whole-lot-donate", "the option whole-lot-donate was never taken: " _ tFaults)
     Do $$$AssertTrue(tFaults [ "whole-lot-keep", "the option whole-lot-keep was never taken: " _ tFaults)
-    Do $$$AssertTrue(tFaults [ "late-truck-reorder", "the option late-truck-reorder was never taken: " _ tFaults)
+    Do $$$AssertTrue(tFaults [ "late-truck-reorder", "the option late-truck-reorder was never taken")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "never taken", "the error names the first fault: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "no report was written")
     Do $$$AssertEquals(tReport.fingerprint, "starting", "the fingerprint after the resets is the starting one")

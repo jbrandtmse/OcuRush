@@ -510,6 +510,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: today's only KPI (OcuRushExpiry) has a 54-character description; no test enforces the bound
 - 2026-12-04T16:18:37Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=lead note=add a test over every KpiDefinitions entry when 3.1 adds the task-1 KPI
 - 2026-12-05T08:47:01Z owner=3-1c-a-late-truck-is-a-supplier-scene by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-06T05:05:29Z status=resolved-by:3-1c-a-late-truck-is-a-supplier-scene by=adjudication note=Issues:TestEveryIssueKpiDescriptionFitsTheIssueField(1-128_chars;cr_confirmed)
 
 ### DW-81: flake: on a fresh stack's first Test.State run, TestASceneNotYetComposedShowsItsStatusAndNoView got a non-200 advance; three later runs green; the implement stage also saw one stray issue after a reset (possibly the product's once-a-minute task racing a reset)
 - source: spec-2-5b-the-state-shows-the-scene.md | severity: med | fix-risk: med | footprint: in-story
@@ -544,6 +545,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T23:09:08Z occurrence=3-1b-trucks-from-late-suppliers-slip note=fixture-3day_(one_scene_a_day)_clickToApplied_max:2.7=0.471s,2.7_review=0.554s,3.1=0.495s,3.1b=0.575s_vs_0.5s_target(NFR1),1s_gate_limit
 - 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=cr:gate_max_0.509,0.556s(fresh);warm_rerun_0.131s;cold_1st_click_487ms=Choose88+Entry58+wf55+queue31+Apply255
 - 2026-12-06T02:20:07Z note=3.1c measured a choice holding its job about 5.5 s; with pool 4 and two scenes a day the fixture's day-3 second click waited (clickToApplied 3.428 s fresh, 1.42-1.62 s warm); AD-15 pool raised to 2 x maxScenesPerDay (U-50); why a choice holds its job that long is open for 6.2
+- 2026-12-06T05:02:17Z occurrence=3-1c-a-late-truck-is-a-supplier-scene note=cr fresh-stack content gates (pool 6): clickToApplied max 0.487s and 0.484s (15 samples); implement 0.505s
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -761,8 +763,17 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: deferred by 3.1c implement: content gate on a fresh stack, pool 6: reset 0.695 s, advanceToReady 2.347 s (9 samples, 3.1b was 1.543 s), clickToApplied 0.505 s (15 samples); the supplier compose adds a KPI read, a truck read and one purchase-order-line read per part to each advance
 - 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: measure where the advance's added time goes and fix in story, or route with evidence (clicks are DW-85's)
+- 2026-12-06T05:02:17Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=cr note=cr: a day's 2nd scene waits +1.0s as the product starts 1 analysis per 1s CallInterval (AD-15); compose<=80ms; spec Verification
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: deferred by 3.1c implement: batch Production ResetRegistry SeasonActivation ServiceUser on the first fresh gate stack of pass 2; unverified; nothing in 3.1c touches activation
 - 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: rerun the batch on fresh stacks and read the engine log of a failing run; a second active season is a correctness defect if real
+- 2026-12-06T05:02:17Z status=wontfix-accepted owner=3-1c-a-late-truck-is-a-supplier-scene by=cr note=reopen_if=a second SeasonActivation failure; 4 fresh-stack first-batch reruns 46/46 in cr, 6 passes in implement
+- 2026-12-06T05:05:29Z by=adjudication note=lead_accepts_wontfix-accepted:4_fresh_first-batch_reruns_46/46;reopen_if=second_failure
+
+### DW-126: The supplier-late-truck stakes text equates the KPI's rounded-up share with the counts beside it (255 of 293 shown as 88 percent; 87.0)
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md (code review) | severity: med | fix-risk: low | footprint: in-story
+- evidence: The stakes text fills {share} with the task-1 KPI value, which the product rounds up (platform-facts: 89.49 gives 90): fixture day 2 shows 255 of 293 (87.0%) as 88, day 3 170 of 282 (60.3%) as 61; the text is ruled word for word (U-49)
+- 2026-12-06T05:02:21Z status=decision-pending owner=burndown by=cr note=public text call; e.g. stakes ends '...{onTime} arrived on time; the product's on-time KPI gives {supplier} {share} percent.'
+- 2026-12-06T05:05:29Z status=routed owner=3-2b-the-expiry-scene-names-the-next-good-lot by=adjudication note=lead ruling U-51: stakes becomes 'Its parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, and its on-time score stands at {share}.' (no ratio claimed; share stays the task-1 KPI value); 3.2b applies it with its scene text work, updates pinning tests and playthrough.json

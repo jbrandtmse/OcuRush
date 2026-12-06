@@ -26,9 +26,10 @@ Parameter VERB As STRING;
 /// The package of the verb classes.
 Parameter PACKAGE = "OcuRush.Engine.Effect.";
 
-/// The units and ledger lines of <var>effect</var> (<b>{verb, share, price}</b>, the parameters the content gave) for the event whose
+/// The units and ledger lines of <var>effect</var> (<b>{verb, share, price, fee}</b>, the parameters the content gave) for the event whose
 /// facts are <var>facts</var>, when <var>left</var> units of the lot are left for it. <var>units</var> returns the units the effect
-/// takes, at most <var>left</var>; <var>lines</var> a dynamic array of its ledger lines, none when <var>units</var> is 0. Pure.
+/// takes, at most <var>left</var>; <var>lines</var> a dynamic array of its ledger lines. A verb of a lot writes no line when its <var>units</var> is 0; a verb of a
+/// truck takes no units and writes its lines from the truck's cost. Pure.
 ClassMethod Lines(effect As %DynamicObject, facts As %DynamicObject, left As %Integer, Output units As %Integer, Output lines As %DynamicArray) As %Status [ Abstract ]
 {
 }

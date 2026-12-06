@@ -52,7 +52,7 @@ ClassMethod OnTime(Output shares As %DynamicObject, context As %DynamicObject = 
     Return $$$OK
 }
 
-/// The REST path of the call that <method>OnTime</method> makes, <b>/api/SC/scbi/v1/kpi/values/&lt;KPI name&gt;?expandDimension=&lt;dimension&gt;</b>: the source of the
+/// The REST path of the call that <method>OnTime</method> makes (<method>OcuRush.Product.Issues.KpiValuesPath</method> for the task's KPI and its dimension): the source of the
 /// figures a scene quotes from the KPI. Makes no call. An error is thrown when <class>OcuRush.Install.KpiDefinitions</class> lists no KPI for the task.
 ClassMethod Path() As %String
 {
@@ -60,7 +60,7 @@ ClassMethod Path() As %String
     If '$IsObject(tDefinition) {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ "."))
     }
-    Return ##class(OcuRush.Product.Issues).#BIPATH _ "kpi/values/" _ tDefinition.name _ "?expandDimension=" _ tDefinition.deepseeKpiSpec.kpiDimensions.%Get(0).name
+    Return ##class(OcuRush.Product.Issues).KpiValuesPath(tDefinition.name, tDefinition.deepseeKpiSpec.kpiDimensions.%Get(0).name)
 }
 
 /// The same answer as <method>OnTime</method>, keyed by supplier uid: <var>shares</var> returns a dynamic object in uid order, each value

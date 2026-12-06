@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-06-2026 03:32
+last_updated: 12-06-2026 05:04
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -69,7 +69,7 @@ development_status:
   3-0c-stale-completions-and-the-repair-hardened-and-pinned: done
   3-1-the-supplier-on-time-kpi-task-1: done
   3-1b-trucks-from-late-suppliers-slip: done
-  3-1c-a-late-truck-is-a-supplier-scene: review
+  3-1c-a-late-truck-is-a-supplier-scene: done
   3-2-the-next-expiring-lot-api-task-2: backlog
   3-2b-the-expiry-scene-names-the-next-good-lot: backlog
   3-3-humidity-readings-from-the-weather-service-task-3: backlog

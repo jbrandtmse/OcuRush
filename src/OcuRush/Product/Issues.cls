@@ -71,6 +71,13 @@ ClassMethod KpiValue(name As %String, Output value, context As %DynamicObject = 
     Return $$$OK
 }
 
+/// The path of the REST call <method>KpiValues</method> sends for the KPI <var>name</var>: <b>/api/SC/scbi/v1/kpi/values/&lt;name&gt;</b>, with the query
+/// <b>?expandDimension=&lt;dimension&gt;</b> when <var>dimension</var> is not "". Makes no call.
+ClassMethod KpiValuesPath(name As %String, dimension As %String = "") As %String
+{
+    Return ..#BIPATH _ "kpi/values/" _ name _ $Select(dimension = "": "", 1: "?expandDimension=" _ dimension)
+}
+
 /// Reads the KPI <var>name</var> through the documented REST call <b>GET /api/SC/scbi/v1/kpi/values/&lt;name&gt;</b>, with the query
 /// <b>?expandDimension=&lt;dimension&gt;</b> when <var>dimension</var> is not "": <var>values</var> returns the answer's <b>values</b> array
 /// (a dynamic array, one entry per label in the product's order), "" when the answer holds none. A <var>dimension</var> that is not
@@ -82,8 +89,7 @@ ClassMethod KpiValues(name As %String, dimension As %String, Output values, cont
     If (dimension '= "") && (dimension '? 1.A) {
         Return $$$ERROR($$$GeneralError, "A KPI is expanded by a dimension name of letters; it was given '" _ dimension _ "'. Nothing was sent.")
     }
-    Set tPath = ..#BIPATH _ "kpi/values/" _ name _ $Select(dimension = "": "", 1: "?expandDimension=" _ dimension)
-    Set tSC = ..Rest("GET", tPath, , .tReply, context)
+    Set tSC = ..Rest("GET", ..KpiValuesPath(name, dimension), , .tReply, context)
     If $$$ISERR(tSC) Return tSC
     If '$IsObject(tReply) || 'tReply.%IsA("%Library.DynamicObject") || '$IsObject(tReply.%Get("values")) || 'tReply.values.%IsA("%Library.DynamicArray") Return $$$OK
     Set values = tReply.values

@@ -11,7 +11,7 @@
 Class OcuRush.Product.World Extends OcuRush.Product.Gateway
 {
 
-/// The prefix of the uid of every lot the step inserts (AD-5).
+/// The prefix of the uid of every row these methods insert (AD-5).
 Parameter LOTPREFIX = "OCR-";
 
 /// The unit of measure of a lot the step inserts.
@@ -111,7 +111,7 @@ ClassMethod InsertLedger(uid As %String, run As %Integer, day As %Integer, gameD
     Return $$$OK
 }
 
-/// Exception (e), the day's world writes: inserts one lot into the product's stock. <var>uid</var> must start
+/// Exception (e), the world writes of the day's step and of a choice: inserts one lot into the product's stock. <var>uid</var> must start
 /// <parameter>LOTPREFIX</parameter>, <var>quantity</var> is a whole number above 0, and <var>expirationDate</var> and
 /// <var>storageDate</var> are game dates, ISO <b>YYYY-MM-DD</b>, written as that date at 00:00:00. A <var>uid</var>
 /// that already exists fails the write (the uid index, SQLCODE -119), and so does any statement that does not insert
@@ -120,7 +120,7 @@ ClassMethod InsertLedger(uid As %String, run As %Integer, day As %Integer, gameD
 ClassMethod InsertLot(uid As %String, productId As %String, siteLocationId As %String, quantity As %Integer, expirationDate As %String, storageDate As %String) As %Status
 {
     If $Extract(uid, 1, $Length(..#LOTPREFIX)) '= ..#LOTPREFIX {
-        Return $$$ERROR($$$GeneralError, "A lot the world step inserts has a uid that starts " _ ..#LOTPREFIX _ "; '" _ uid _ "' does not, so nothing was inserted.")
+        Return $$$ERROR($$$GeneralError, "A lot the game inserts has a uid that starts " _ ..#LOTPREFIX _ "; '" _ uid _ "' does not, so nothing was inserted.")
     }
     If (productId = "") || (siteLocationId = "") {
         Return $$$ERROR($$$GeneralError, "The lot " _ uid _ " needs a part and a location, so nothing was inserted.")
@@ -175,7 +175,7 @@ ClassMethod SetLotQuantity(uid As %String, before As %Integer, after As %Integer
     Return $$$OK
 }
 
-/// Exception (e), the day's world writes: marks the supply shipment <var>uid</var> delivered. <var>arrivedAt</var> is its arrival
+/// Exception (e), the world writes of the day's step and of a choice: marks the supply shipment <var>uid</var> delivered. <var>arrivedAt</var> is its arrival
 /// time, ISO 8601 UTC <b>YYYY-MM-DDTHH:MM:SSZ</b>, a date and time that exist. In the same method it reads the status of the row it
 /// writes: a shipment that is missing, or whose <b>status</b> is not <b>Shipped</b> (any case), fails the write with an error that names
 /// the shipment, and nothing is written. Otherwise it sets <b>status</b> to <b>Delivered</b> and <b>actualTimeOfArrival</b> to
@@ -200,11 +200,11 @@ ClassMethod LandShipment(uid As %String, arrivedAt As %String) As %Status
         Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " could not be read: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     }
     If 'tRS.%Next() {
-        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is not in the product, though the plan lands it; nothing was written.")
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is not in the product, though the game lands it; nothing was written.")
     }
     Set tFound = tRS.%GetData(1)
     If $ZConvert(tFound, "L") '= "shipped" {
-        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is " _ tFound _ ", not in transit, though the plan lands it; nothing was written.")
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is " _ tFound _ ", not in transit, though the game lands it; nothing was written.")
     }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET status = 'Delivered', actualTimeOfArrival = ? WHERE uid = ? AND status = ?", $Extract(arrivedAt, 1, 10) _ " " _ $Extract(arrivedAt, 12, 19), uid, tFound)
     If tRS.%SQLCODE < 0 {

@@ -151,7 +151,7 @@ ClassMethod WriteText(writes As %DynamicArray) As %String
 
 /// Each late-truck verb works out its ledger lines and the product rows it writes from the truck's facts (three lines, 770 units, $2,915.00 at cost), and takes no units:
 /// <ul><li><b>expedite-truck</b> with a fee of 10 writes one <b>fees</b> line of minus $291.50, then the three lots of the parts, numbered from 1, and lands the truck on the game date at the time of day of
-/// its estimate;</li>
+/// its estimate, also when the game date is later than the estimate's date;</li>
 /// <li><b>cancel-truck</b> with a fee of 5 writes one <b>fees</b> line of minus $145.75 and cancels the truck;</li>
 /// <li><b>reorder-elsewhere</b> with a fee of 20 writes the units into stock at cost (770 units, $2,915.00; the payload lists the three lots), the purchase (minus $2,915.00) and the fee (minus $583.00), and the three lots;</li>
 /// <li>facts with no lines give no line and no lot: expedite still lands the truck and cancel still cancels it.</li></ul>
@@ -165,6 +165,9 @@ Method TestEachSupplierVerbWritesItsLinesAndItsProductRows()
     Do $$$AssertStatusOK($ClassMethod(tPackage _ "ExpediteTruck", "Writes", {"verb": "expedite-truck", "fee": 10}, tFacts, .tLot, .tWrites), "expedite-truck works out its writes")
     Do $$$AssertEquals(..WriteText(tWrites) _ "|" _ tLot, "lot OCR-1-D3-supplier-1-lot-1,lot OCR-1-D3-supplier-1-lot-2,lot OCR-1-D3-supplier-1-lot-3,land T-DEB|3", "the three lots, then the landing, and the lots are counted")
     Do $$$AssertEquals(tWrites.%Get(0).productId _ "|" _ tWrites.%Get(0).siteLocationId _ "|" _ tWrites.%Get(0).quantity _ "|" _ tWrites.%Get(0).expirationDate _ "|" _ tWrites.%Get(3).arrivedAt, "PART003|LOC-WARE-001|350|2027-03-01|2026-12-16T09:00:00Z", "a lot holds its part, place, quantity and expiry, and the truck lands at its estimate's time of day on the game date")
+    Set tLater = ..TruckFacts(), tLater.date = "2026-12-18", tLot = 0
+    Do $$$AssertStatusOK($ClassMethod(tPackage _ "ExpediteTruck", "Writes", {"verb": "expedite-truck", "fee": 10}, tLater, .tLot, .tWrites), "expedite-truck works out its writes on a later game date")
+    Do $$$AssertEquals(tWrites.%Get(3).arrivedAt, "2026-12-18T09:00:00Z", "a truck rushed after its estimate's date lands on the game date, not on its estimate")
     Do $$$AssertStatusOK($ClassMethod(tPackage _ "CancelTruck", "Lines", {"verb": "cancel-truck", "fee": 5}, tFacts, 0, .tUnits, .tLines), "cancel-truck works out its lines")
     Do $$$AssertEquals(tUnits _ "|" _ ..LineText(tLines), "0|fees::-145.75", "it writes the fee, 5 percent of the cost")
     Set tLot = 0
