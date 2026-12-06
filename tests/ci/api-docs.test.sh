@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# docs/api.md against the next-lot route (Story 3.2, QA). Every status, code and message the document lists for
+# GET /lots/next/<itemId> is the one the code gives: the words are read from the class parameters of
+# src/OcuRush/Api/Game.cls, Engine/Lots.cls, Engine/State.cls and Engine/Turn.cls, the status of each code from Game.RefusalStatus, and the
+# same words from the exact bodies that src/OcuRush/Test/NextLot.cls asserts over real HTTP (so the document, the code and
+# the answered text are one text). The limits (21 days, 0 to 365, 2000-01-01 to 2099-12-31, 1 to 50 characters) and the
+# document's example (the season's day-0 date, a daysLeft that follows from its own dates, the keys the text lists) are
+# checked too, and the example is the exact answer NextLot.cls asserts. No Docker and no instance.
+# Needs: bash, awk, sed, jq.
+
+set -uo pipefail
+# shellcheck source=tests/ci/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+cd "$REPO" || exit 1
+
+DOC=docs/api.md
+GAME=src/OcuRush/Api/Game.cls
+LOTS=src/OcuRush/Engine/Lots.cls
+STATE=src/OcuRush/Engine/State.cls
+TURN=src/OcuRush/Engine/Turn.cls
+TEST=src/OcuRush/Test/NextLot.cls
+
+# param <file> <NAME>: the text of the class parameter, with the ObjectScript doubled quotes undone.
+param() {
+  sed -n -E "s/^Parameter $2 = \"(.*)\";\$/\1/p" "$1" | sed 's/""/"/g'
+}
+
+# numparam <file> <NAME>: the number of a numeric class parameter.
+numparam() {
+  sed -n -E "s/^Parameter $2 = ([0-9]+);\$/\1/p" "$1"
+}
+
+# row <status> <code> <route-mention>: the line of the errors table whose first cell is the status, whose second is the code
+# and whose "When" cell holds <route-mention> (any row when it is empty). One line, or nothing.
+row() {
+  awk -F' [|] ' -v st="| \`$1\`" -v code="\`$2\`" -v when="$3" '
+    index($0, "| `") == 1 {
+      s = $1; c = $2
+      if (s == st && c == code && index($3, when) > 0) print $0
+    }' "$DOC"
+}
+
+# message_of <row>: the last cell of an errors-table row, without its trailing bar.
+message_of() { sed -E 's/^.* \| (.*) \|$/\1/' <<<"$1"; }
+
+# status_of <code>: the status Game.RefusalStatus gives the code.
+status_of() {
+  local line
+  line=$(grep -F 'ClassMethod RefusalStatus' -A3 "$GAME" | grep -F 'Return $Case')
+  sed -n -E "s/.*\"$1\": \.\.#HTTP([0-9]{3}).*/\1/p" <<<"$line" | head -1
+}
+
+# default_status: the status of every code Game.RefusalStatus does not list.
+default_status() {
+  grep -F 'ClassMethod RefusalStatus' -A3 "$GAME" | sed -n -E 's/.*: \.\.#HTTP([0-9]{3})CONFLICT\).*/\1/p' | head -1
+}
+
+# method_body <file> <name>: the lines of the class method <name>, from its signature to its closing brace.
+method_body() {
+  awk -v m="ClassMethod $2(" 'index($0, m) == 1 { on = 1 } on { print } on && /^}$/ { exit }' "$1"
+}
+
+# test_body <PARAM>: the code and the message of the error body that the parameter <PARAM> of NextLot.cls holds, as code|message.
+test_body() {
+  param "$TEST" "$1" | jq -r '[.error.code, .error.message] | join("|")'
+}
+
+ITEMTEXT=$(param "$GAME" ITEMTEXT)
+ASOFTEXT=$(param "$GAME" ASOFTEXT)
+MINDAYSTEXT=$(param "$GAME" MINDAYSTEXT)
+NOLOTTEXT=$(param "$LOTS" NOLOTTEXT)
+NOGAMETEXT=$(param "$STATE" NOGAMETEXT)
+RESETTEXT=$(param "$TURN" RESETTEXT)
+SERVERTEXT=$(param "$GAME" SERVERTEXT)
+NOROUTETEXT=$(method_body "$GAME" NotFound | sed -n -E 's/.*Fail\(\.\.#HTTP404NOTFOUND, "not-found", "([^"]+)"\).*/\1/p')
+NOMETHODTEXT=$(sed -n -E 's/.*"method-not-allowed": "([^"]+)".*/\1/p' "$GAME" | head -1)
+
+check "the words of every refusal of the route were read from the code" \
+  test -n "$ITEMTEXT" -a -n "$ASOFTEXT" -a -n "$MINDAYSTEXT" -a -n "$NOLOTTEXT" -a -n "$NOGAMETEXT" -a -n "$RESETTEXT" -a -n "$SERVERTEXT" -a -n "$NOROUTETEXT" -a -n "$NOMETHODTEXT"
+
+# docs_error <status> <code> <when-mention> <words> [other]: the document lists a row with that status, code and words, and the status is
+# the one Game.RefusalStatus gives the code (bad-request 400, not-found 404, the rest 409), unless the code is no refusal (<other>).
+docs_error() {
+  local status=$1 code=$2 when=$3 words=$4 refusal=${5:-refusal} r want
+  r=$(row "$status" "$code" "$when")
+  [ "$(wc -l <<<"$r" | tr -d ' ')" = 1 ] && [ -n "$r" ] || { echo "no single row of $status $code for $when"; return 1; }
+  [ "$(message_of "$r")" = "$words" ] || { echo "the row of $status $code has other words than the code"; return 1; }
+  [ "$refusal" = refusal ] || return 0
+  want=$(status_of "$code")
+  [ -n "$want" ] || want=$(default_status)
+  [ "$want" = "$status" ] || { echo "RefusalStatus gives $code the status $want, not $status"; return 1; }
+}
+
+check "400 bad-request for the item id: the document, RefusalStatus and the words" \
+  docs_error 400 bad-request "The item id of \`GET /lots/next/<itemId>\`" "$ITEMTEXT"
+check "400 bad-request for asOf: the document, RefusalStatus and the words" \
+  docs_error 400 bad-request '`asOf` is given' "$ASOFTEXT"
+check "400 bad-request for minDays: the document, RefusalStatus and the words" \
+  docs_error 400 bad-request '`minDays` is given' "$MINDAYSTEXT"
+check "404 not-found for no good lot or an unstocked item: the document, RefusalStatus and the words" \
+  docs_error 404 not-found "\`GET /lots/next/<itemId>\` finds no good lot" "$NOLOTTEXT"
+check "409 no-game without asOf: the document, RefusalStatus and the words" \
+  docs_error 409 no-game "\`GET /lots/next/<itemId>\` without \`asOf\`" "$NOGAMETEXT"
+check "409 reset-in-progress names the route: the document, RefusalStatus and the words" \
+  docs_error 409 reset-in-progress 'GET /lots/next/<itemId>' "$RESETTEXT"
+check "the route 404 of the document names the lots route, with the words of the code" \
+  docs_error 404 not-found 'other than `/health`, `/state` and `/lots/next/<itemId>`' "$NOROUTETEXT"
+check "500 server-error of the document has the words of the code" \
+  docs_error 500 server-error "Any other failure" "$SERVERTEXT" other
+check "405 method-not-allowed of the document has the words of the code" \
+  docs_error 405 method-not-allowed "" "$NOMETHODTEXT" other
+
+# The exact bodies NextLot.cls asserts over HTTP carry the same code and words as the document and the code.
+test_body_is() { [ "$(test_body "$1")" = "$2|$3" ]; }
+check "NextLot.cls asserts the item id body (code and words as the code gives them)" test_body_is BADITEM bad-request "$ITEMTEXT"
+check "NextLot.cls asserts the asOf body" test_body_is BADASOF bad-request "$ASOFTEXT"
+check "NextLot.cls asserts the minDays body" test_body_is BADMINDAYS bad-request "$MINDAYSTEXT"
+check "NextLot.cls asserts the no-lot body" test_body_is NOTFOUND not-found "$NOLOTTEXT"
+check "NextLot.cls asserts the no-game body" test_body_is NOGAME no-game "$NOGAMETEXT"
+check "NextLot.cls asserts the reset body" test_body_is RESETTING reset-in-progress "$RESETTEXT"
+
+# Where a status the document gives is the status the route answers: a bad input is the 400 of bad-request, a refusal of the engine
+# goes through RefusalStatus, and the route sends a 500 for any other failure.
+check "NextLot answers a refused input with 400 bad-request and the parameter's words" \
+  grep -q -F 'Return ..Fail(..#HTTP400BADREQUEST, "bad-request", tText)' <(method_body "$GAME" NextLot)
+check "NextLot answers a failure with 500 server-error and the parameter's words" \
+  grep -q -F 'Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)' <(method_body "$GAME" NextLot)
+
+# The limits the text states are the code's.
+limits_agree() {
+  [ "$(numparam "$LOTS" MINDAYS)" = 21 ] || { echo "Lots.MINDAYS is not 21"; return 1; }
+  [ "$(numparam "$GAME" MINDAYSMOST)" = 365 ] || { echo "MINDAYSMOST is not 365"; return 1; }
+  [ "$(param "$GAME" ASOFFIRST)" = 2000-01-01 ] || { echo "ASOFFIRST is not 2000-01-01"; return 1; }
+  [ "$(param "$GAME" ASOFLAST)" = 2099-12-31 ] || { echo "ASOFLAST is not 2099-12-31"; return 1; }
+  grep -q -F 'It is 21 when left out.' "$DOC" || { echo "the document does not say 21"; return 1; }
+  grep -q -F '`minDays` is a whole number of days from 0 to 365.' "$DOC" || { echo "the document does not say 0 to 365"; return 1; }
+  grep -q -F '`asOf` is a date written `YYYY-MM-DD`, from 2000-01-01 to 2099-12-31.' "$DOC" || { echo "the document does not say the asOf range"; return 1; }
+  grep -q -F '1 to 50 letters, digits, dots, hyphens or underscores' "$DOC" || { echo "the document does not say the item id"; return 1; }
+  grep -q -F '1.50(1AN,1"-",1"_",1".")' "$GAME" || { echo "the item id pattern is not 1 to 50 of letters, digits, - _ ."; return 1; }
+}
+check "the document's limits (21 days, 0 to 365, 2000-01-01 to 2099-12-31, 1 to 50 characters) are the code's" limits_agree
+
+# The routes table lists the route, with its answer; the paragraph that follows lists 404 and 405 examples for it.
+check "the routes table lists GET /lots/next/<itemId> with its answer" \
+  grep -q -F '| `GET /lots/next/<itemId>` |' "$DOC"
+check "the routes table's answer is 200 with itemId, asOf, minDays and lot" \
+  grep -q -F '| `200` `{"itemId", "asOf", "minDays", "lot"}` |' "$DOC"
+check "the document says the route is never answered busy" \
+  grep -q -F '`GET /lots/next/<itemId>` does not wait its turn and is never answered `busy`.' "$DOC"
+
+# The example answer: the season's day-0 date, minDays 21, a daysLeft that follows from its dates, and the keys the text lists.
+example() { awk '/^## / { sec = ($0 == "## The next good lot") } sec && /^```json$/ { on = 1; next } on && /^```$/ { exit } on' "$DOC"; }
+example_agrees() {
+  local ex zero asof exp left days
+  ex=$(example)
+  jq -e . >/dev/null <<<"$ex" || { echo "the example is not JSON"; return 1; }
+  zero=$(jq -r .dayZero content/fixture-3day/season.json)
+  asof=$(jq -r .asOf <<<"$ex")
+  [ "$asof" = "$zero" ] || { echo "the example's asOf is not the day-0 date of fixture-3day"; return 1; }
+  [ "$(jq -r .minDays <<<"$ex")" = 21 ] || { echo "the example's minDays is not 21"; return 1; }
+  [ "$(jq -c '[keys[]] | sort' <<<"$ex")" = '["asOf","itemId","lot","minDays"]' ] || { echo "the example's keys differ from the text"; return 1; }
+  [ "$(jq -c '.lot | [keys[]] | sort' <<<"$ex")" = '["daysLeft","expirationDate","productId","quantity","siteLocationId","uid"]' ] || { echo "the example lot's keys differ from the text"; return 1; }
+  [ "$(jq -r .itemId <<<"$ex")" = "$(jq -r .lot.productId <<<"$ex")" ] || { echo "the example's item is not its lot's product"; return 1; }
+  [ "$(jq -r '.lot.quantity | type' <<<"$ex")" = number ] || { echo "the example's quantity is not a number"; return 1; }
+  exp=$(jq -r '.lot.expirationDate' <<<"$ex")
+  [[ "$exp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "the example's expiry is not ISO 8601 UTC with Z"; return 1; }
+  # Whole days between two ISO dates, computed on epoch days in UTC (awk, no date(1) differences between BSD and GNU).
+  days=$(awk -v a="$asof" -v b="${exp:0:10}" '
+    function jd(s,   y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+      if (m <= 2) { y--; m += 12 }
+      return int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + d }
+    BEGIN { print jd(b) - jd(a) }')
+  left=$(jq -r '.lot.daysLeft' <<<"$ex")
+  [ "$left" = "$days" ] || { echo "the example's daysLeft is $left, its dates give $days"; return 1; }
+  [ "$left" -gt 21 ] || { echo "the example's lot is not more than 21 days away"; return 1; }
+}
+check "the example answer is the day-0 date, 21 days, its keys, an ISO expiry and a daysLeft that follows" example_agrees
+
+# The example is the exact answer that NextLot.cls asserts over HTTP at day 0 (its EXAMPLE parameter).
+example_is_tested() {
+  local doc want
+  doc=$(example | jq -cS . 2>/dev/null)
+  want=$(param "$TEST" EXAMPLE | jq -cS . 2>/dev/null)
+  [ -n "$want" ] || { echo "NextLot.cls has no EXAMPLE parameter"; return 1; }
+  [ "$doc" = "$want" ] || { echo "the example of the document is not the answer NextLot.cls asserts"; return 1; }
+}
+check "the example answer is the one NextLot.cls asserts over HTTP" example_is_tested
+
+finish

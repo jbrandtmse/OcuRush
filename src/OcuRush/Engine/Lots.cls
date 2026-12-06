@@ -13,9 +13,6 @@ Parameter MINDAYS = 21;
 /// The words of the refusal <b>not-found</b> of <method>NextInStock</method>: no lot of the item is good.
 Parameter NOLOTTEXT = "No lot of this item in stock expires more than minDays days after the asOf date.";
 
-/// The words of the refusal <b>no-game</b> of <method>NextInStock</method>: there is no date to apply the rule on.
-Parameter NOGAMETEXT = "There is no game yet.";
-
 /// The good lots of <var>lots</var> (a dynamic array of objects with <b>uid</b>, <b>productId</b>,
 /// <b>siteLocationId</b>, <b>quantity</b> and <b>expirationDate</b>, an ISO date or date-time text) for the part
 /// <var>item</var>, as a dynamic array of the same objects in packing order: earliest <b>expirationDate</b> text
@@ -66,7 +63,8 @@ ClassMethod Next(lots As %DynamicArray, item As %String, asOf As %String, minDay
 }
 
 /// The lot of the part <var>itemId</var> that expires next, read from the warehouse's stock as the product holds it now
-/// (<b>productinventories</b> of the data API, one page, with the run and the game row's day as the call context). <var>asOf</var> is the
+/// (<b>productinventories</b> of the data API, one page, with the run alone as the call context: no day and no event uid, so the read, like
+/// the state's own reads, appears in neither call list of <class>OcuRush.Engine.State</class>'s <b>real</b> block). <var>asOf</var> is the
 /// ISO date to apply the rule on: "" means the game date (<method>OcuRush.Engine.Clock.Today</method>), and with no game row the active
 /// season's day-zero date. <var>minDays</var> is the days before expiry: "" means <parameter>MINDAYS</parameter>. The arguments are trusted;
 /// the route checks them. On success <var>answer</var> is <b>{itemId, asOf, minDays, lot: {uid, productId, siteLocationId, quantity,
@@ -88,13 +86,10 @@ ClassMethod NextInStock(itemId As %String, asOf As %String, minDays As %String, 
             }
         }
         If tAsOf = "" {
-            Set code = "no-game", text = ..#NOGAMETEXT
+            Set code = "no-game", text = ##class(OcuRush.Engine.State).#NOGAMETEXT
             Return $$$OK
         }
-        Set tContext = {"run": (##class(OcuRush.Engine.Reset).Run())}
-        Set tGame = ##class(OcuRush.Store.Game).Current()
-        If $IsObject(tGame) Do tContext.%Set("day", tGame.Day)
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, tContext))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, {"run": (##class(OcuRush.Engine.Reset).Run())}))
         Set tLot = ..Next(tStock, itemId, tAsOf, tMinDays)
         If '$IsObject(tLot) {
             Set code = "not-found", text = ..#NOLOTTEXT

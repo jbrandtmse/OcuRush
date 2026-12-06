@@ -548,6 +548,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T05:02:17Z occurrence=3-1c-a-late-truck-is-a-supplier-scene note=cr fresh-stack content gates (pool 6): clickToApplied max 0.487s and 0.484s (15 samples); implement 0.505s
 - 2026-12-06T05:11:33Z note=U-50 conditions (Planner 2026-12-06): 6.2 explains the 5.5 s job hold and shortens it if waiting; 6.2 warms the choice path at ActivateSeason and new game (gate keeps sampling the first click); the Planner records instance memory with the wider pools at the first demo deployment
 - 2026-12-06T06:46:46Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=implement content gate fresh stack: clickToApplied max 0.592 s (cold first click; 6.2 warms the path per U-50)
+- 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: clickToApplied max 0.489 s (15 samples, cold first click)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -767,6 +768,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: measure where the advance's added time goes and fix in story, or route with evidence (clicks are DW-85's)
 - 2026-12-06T05:02:17Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=cr note=cr: a day's 2nd scene waits +1.0s as the product starts 1 analysis per 1s CallInterval (AD-15); compose<=80ms; spec Verification
 - 2026-12-06T05:12:37Z note=Planner 2026-12-06: 6.2 bullet written (measure Rush Week's busiest day first; a fix to the 1 s poll or the queuing comes to the Planner as a veto item before AD-15 changes; 2 s target stays)
+- 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: advanceToReady max 2.282 s (9 samples); reset max 0.703 s
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -785,3 +787,5 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-2-the-next-expiring-lot-api-task-2.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
 - evidence: plan 3.2 Design Notes 3 'Residual': one product stock read (11-14 ms) and one CallLog row per answered request; refusals write nothing; unauthenticated by design (task 2)
 - 2026-12-06T05:27:06Z status=routed owner=8-2-the-demo-profile-runs-unattended by=plan note=lead ruling U-52: 8.2 owns a rate limit at the proxy or a call-log cap for the public read, with a test; Planner asked before an 8.2 bullet is written
+- 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2: no cap on parallel reads either; view part fixed here (reads log run only); CallLog has no Run/Day index
+- 2026-12-06T08:00:14Z note=3.2 code review: public reads now log with the run only (out of the seated player's day-call lists; the Planner's 'keep public reads out of the view' is met); residuals for 8.2: State.Calls scans the call log (no Run/Day index; an index is a stored-data change), no cap on parallel public reads

@@ -153,7 +153,7 @@ ClassMethod NextLot(itemId As %String) As %Status
 /// Checks the input of <method>NextLot</method> in this order and stops at the first fault, with its words in <var>message</var> (the
 /// <b>ITEMTEXT</b>, <b>ASOFTEXT</b> and <b>MINDAYSTEXT</b> parameters): <var>itemId</var> is 1 to 50 letters, digits, dots, hyphens or
 /// underscores (ASCII only); <var>asOf</var> is "" or a real date written <b>YYYY-MM-DD</b> from <b>ASOFFIRST</b> to <b>ASOFLAST</b>; <var>minDays</var>
-/// is "" or 1 to 3 digits that make a number of at most <b>MINDAYSMOST</b>. Returns 1 when all is well, and then <var>minDays</var> is
+/// is "" or 1 to 3 ASCII digits that make a number of at most <b>MINDAYSMOST</b>. Returns 1 when all is well, and then <var>minDays</var> is
 /// the number (<method>OcuRush.Engine.Lots</method>'s <b>MINDAYS</b> for ""). Pure.
 ClassMethod LotQuery(itemId As %String, ByRef asOf As %String, ByRef minDays As %String, Output message As %String) As %Boolean
 {
@@ -176,7 +176,7 @@ ClassMethod LotQuery(itemId As %String, ByRef asOf As %String, ByRef minDays As 
     If minDays = "" {
         Set minDays = ##class(OcuRush.Engine.Lots).#MINDAYS
     } Else {
-        If (minDays '? 1.3N) || (+minDays > ..#MINDAYSMOST) {
+        If ($Length(minDays) > 3) || ($Translate(minDays, "0123456789") '= "") || (+minDays > ..#MINDAYSMOST) {
             Set message = ..#MINDAYSTEXT
             Return 0
         }

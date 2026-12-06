@@ -86,7 +86,8 @@ ClassMethod NextLot(itemId As %String, asOf As %String, minDays As %String, Outp
 /// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
 /// gives the turn back on every path after it was taken. The added role ends when this method returns. For <b>failed</b> it takes no
 /// turn and runs no engine call: it only records the failure, also when reading the run or the game row failed. Every failure with no refusal (an error status of an engine call, or an
-/// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held.
+/// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held; its subject is
+/// the scene id for <b>choose</b>, the item id for <b>nextlot</b> and "" otherwise.
 /// Returns an error for a refusal and for a failure; for <b>failed</b> the status of the log write.
 ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %DynamicObject = "") As %Status [ Private ]
 {
@@ -161,7 +162,7 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
     If action = "failed" {
         Set tSC = ##class(OcuRush.Engine.Log).Failure(..#FAILEDSOURCE, "server-error", args.text, reply.run, $Select($IsObject(reply.game): reply.game.day, 1: ""), args.route)
     } ElseIf $$$ISERR(tSC) && (reply.refusal = "") {
-        Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Turn:" _ action, "server-error", ##class(OcuRush.Engine.Log).StatusText(tSC), reply.run, $Select($IsObject(reply.game): reply.game.day, 1: ""), $Select(action = "choose": args.sceneId, 1: ""))
+        Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Turn:" _ action, "server-error", ##class(OcuRush.Engine.Log).StatusText(tSC), reply.run, $Select($IsObject(reply.game): reply.game.day, 1: ""), $Select(action = "choose": args.sceneId, action = "nextlot": args.itemId, 1: ""))
     }
     Do ##class(OcuRush.Engine.Log).Flush()
     If tTaken Do ##class(OcuRush.Engine.TurnLock).Release()
