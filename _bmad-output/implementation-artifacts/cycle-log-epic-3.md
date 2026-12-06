@@ -226,3 +226,4 @@
 2026-12-06T17:08:18Z	Story 3.3c	story_inserted	after=3.3 before=3.3b source=U-54_condition+Planner_confirm key=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance ACs=background_prefetch(activation,new_game,<=1/day),advance_reads_kept_series_or_sample,stub_stall_inside_gate,one_live_measurement,DW-132_texts(U-55)
 2026-12-06T17:08:18Z	Story 3.3c	spine_updated	AD-14_task3:live_fetch_in_background_off_advance_path;advance_reads_kept_series_or_sample lint=0 veto=U-56 memlog=appended
 2026-12-06T17:08:18Z	Story 3.3	boundary_applied	U-54=resolved(3.3c_inserted,AD-14_amended) U-43=resolved(report_read) U-55=open_veto(DW-132_texts) U-56=open_veto(AD-14_text) vetoes_open=2
+2026-12-06T17:10:39Z	Epic 3	epic_context_compiled	sha=pending reason=planning_artifact_newer(3.3c_inserted,AD-14_amended) model=claude-opus-5-5(agent) lines=     146
