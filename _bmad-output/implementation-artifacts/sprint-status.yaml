@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-06-2026 17:07
+last_updated: 12-06-2026 17:31
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -73,7 +73,7 @@ development_status:
   3-2-the-next-expiring-lot-api-task-2: done
   3-2b-the-expiry-scene-names-the-next-good-lot: done
   3-3-humidity-readings-from-the-weather-service-task-3: done
-  3-3c-the-live-forecast-is-fetched-ahead-of-the-advance: backlog
+  3-3c-the-live-forecast-is-fetched-ahead-of-the-advance: in-progress
   3-3b-damp-weather-is-a-humidity-scene: backlog
   3-4-choices-come-back-on-later-days: backlog
   3-4b-the-day-s-board-and-the-season-s-result: backlog

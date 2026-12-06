@@ -232,3 +232,4 @@
 2026-12-06T17:30:40Z	Story 3.3c	spec_validated	service_introducing=false(extends_OcuRush_Weather) integration_ac=present(AC1_real_HTTP_new_game+advance_reads_series;AC4_stall;AC5_stale) adr_constrained_acs=AD-1,AD-5,AD-14,AD-15,AD-17,AD-19 owned_ledger=DW-132 addressed=1 declined=0 shared_surfaces=present external_requests=AC7_once_exactly_1
 2026-12-06T17:30:40Z	Story 3.3c	ruling	U-57 choice=accept_as_planned items=WeatherCall.Kind+Series+index,WeatherRequest.Kind,no-series,forecast-failed,pool_1->2,forecast_lock,requests,interpretations_i-iv,text=U-55_only;ASSETS_unchanged
 2026-12-06T17:30:40Z	Story 3.3c	spine_updated	Concurrency_row:+forecast_lock_sentence(U-57) lint=0
+2026-12-06T17:31:04Z	Story 3.3c	stage_spawned	stage=implement spawn_at=2026-12-06T17:31:04Z model=sonnet effort=high head=45400d1 prompt=impl-3-3c-prompt.txt
