@@ -1115,6 +1115,7 @@ So that judges always find a working game.
 - The engine log's kept-days purge is a release gate (owner condition U-41 (c)): it lands before the demo server's 24-hour unattended run
 - The engine log's cap is never silent (owner condition U-46 (1)): `GET /ocurush/api/health` and the demo's outside check report when the log is full (the `log-full` marker of Story 3.0c), so dropped entries never go unnoticed
 - The engine log's purge removes the oldest rows first and clears the `log-full` marker, with tests (owner condition U-46 (2)); Story 3.0c counts the cap by id span, so a purge from the middle would overstate the row count
+- DW-127 (Planner, 2026-12-06): the public lots/next read's call-log rows are capped in the app (oldest first or a log-full marker, as U-46 rules for the engine log), and the demo proxy rate-limits the route per client address; tests show a flood cannot grow the call log past the cap or slow the seated player's turn (DW-127)
 
 ### Story 8.3: The README
 

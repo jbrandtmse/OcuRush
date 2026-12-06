@@ -178,3 +178,7 @@
 2026-12-06T08:03:33Z	Story 3.2	smoke_complete	method=content-gate result=pass iterations=1 defects_caught=1(minDays_unicode_digits_answered_200) evidence=cr_fresh_stack:PASS_fixture-3day;NextLot_real-HTTP_anonymous model=claude-opus-5-5
 2026-12-06T08:03:33Z	Story 3.2	fresh_check	env=throwaway-stack-per-order tests=81 result=pass order=forward,reverse note=forward_full_unit_469_by_cr;reverse_NextLot,Routes,WorldRule,State,WebApps,Clock,Boundary_81/81_lead
 2026-12-06T08:03:33Z	Story 3.2	secret_scan	result=pass scope=diff_since_story_base_1a3b098(untracked_incl) findings=none note=build_commit_scanned_before_its_push
+2026-12-06T08:03:44Z	Story 3.2	committed	sha=8231a20 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_Concurrency:U-52,epics_8.2:DW-127
+2026-12-06T08:03:44Z	Story 3.2	story_cycle	plan_to_commit_min=163 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-06T08:03:44Z	Story 3.2	owner_decision_applied	ids=U-52 resolved_by=lead refs=#161 epics_8.2_bullets=1(DW-127)
+2026-12-06T08:03:44Z	Story 3.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-127_bullet) excess=0 by=planner_relay
