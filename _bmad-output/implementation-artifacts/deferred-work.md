@@ -845,3 +845,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 3.3c implement: no test activates a season while the game is on its last day; dropping the clamp arms one wasted live request per re-activation (Installer.cls:ActivateSeason)
 - 2026-12-06T18:57:24Z status=open owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=harvest note=3.3c QA/code review: pin it with a test now if mechanical (LOW, two-way)
 - 2026-12-06T20:12:00Z status=resolved-by:3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=adjudication note=WeatherGuard:TestActivatingASeasonOnTheLastDayArmsNoFetch (day 2 arms one, day 3 none); clamp mutation red
+
+### DW-135: U-57 condition: a new game reuses the newest kept forecast fetched less than 60 minutes ago, so the install makes at most about one forecast request an hour however many games start (demo resets between players)
+- source: inbox U-57 (owner delegation via Contest Planner) | severity: medium | fix-risk: low | footprint: in-epic
+- evidence: U-57 answer 2026-12-06T18:59:05Z#176: 3.3c arms one GET per live new game (Reset.NewGame -> Weather.Ahead); a busy single-seat demo would call the service per player
+- 2026-12-06T20:16:53Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=lead note=3.3b plan: add as a task with a test showing two new games inside the window make one request (no network; stub/doubles); reuse must copy or point at the kept series for the new run without breaking the earlier-run refusal

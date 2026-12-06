@@ -246,3 +246,9 @@
 2026-12-06T20:16:17Z	Story 3.3c	reverse_order_check	stack=ocr-3-3c-rv-unit(fresh) order=WeatherGuard|WeatherAhead|Weather|WeatherRule,PlayThroughRun,Production(82s)|Installer,Boundary,Clock result=69/69_pass torn_down=yes
 2026-12-06T20:16:17Z	Story 3.3c	secret_scan	review_tree=clean(pem0,tokens0,pw0,email0,owner0)
 2026-12-06T20:16:17Z	Story 3.3c	smoke_complete	by=cr_full_gate(510/510,shell,content_gate_pass)+reverse_order_check
+2026-12-06T20:16:31Z	Story 3.3c	committed	sha=70fbfce submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_Concurrency:U-57,AD-14:U-56,epics_3.3c_inserted
+2026-12-06T20:16:31Z	Story 3.3c	story_cycle	plan_to_commit_min=185 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-06T20:16:53Z	Story 3.3c	owner_decision	id=U-55 at=2026-12-06T17:09:04Z#173 via=inbox by=Contest_Planner(relay,delegation) answer=(a)_two_exact_lines_routed_to_3.3c effect=already_in_place(70fbfce;DW-132_resolved)
+2026-12-06T20:16:53Z	Story 3.3c	owner_decision	id=U-56 at=2026-12-06T17:09:04Z#174 via=inbox by=Contest_Planner(relay,delegation) answer=(a)_AD-14_as_written+clarification(failed/stalled_fetch_keeps_last_series,never_blocks_advance,sample_when_uncovered) effect=in_place(Choose_newest_covering_else_older:TestTheNewestCoveringSeriesIsChosen;stall:TestAStalledForecastDoesNotHoldTheAdvance;failing_arm:WeatherGuard:TestAFailingArmDoesNotFailTheAdvance)
+2026-12-06T20:16:53Z	Story 3.3c	owner_decision	id=U-57 at=2026-12-06T18:59:05Z#176 via=inbox by=Contest_Planner(relay,delegation) answer=(a)_accept+condition(new_game_reuses_kept_forecast_fetched_<60min;~1_request/hour/install;test:two_new_games_in_window=one_request) apply=3.3c_closed->route_to_next_story_3.3b(before_8.2)
+2026-12-06T20:16:53Z	Story 3.3c	boundary_applied	U-55,U-56,U-57=resolved U-57_condition=DW-135(routed_3-3b) vetoes_open=0
