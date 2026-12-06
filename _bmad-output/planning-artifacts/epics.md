@@ -1019,6 +1019,8 @@ So that my content sessions rewrite a working season instead of starting from no
 **And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
 - DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
 - The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
+- U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
+- U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 

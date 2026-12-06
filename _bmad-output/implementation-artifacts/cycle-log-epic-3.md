@@ -151,3 +151,7 @@
 2026-12-06T05:11:16Z	Story 3.1c	smoke_complete	method=content-gate result=pass iterations=2 defects_caught=0 evidence=cr_fresh_stacks:PASS_fixture-3day_x2;SupplierSceneGames_real-HTTP_four_games model=claude-opus-5-5
 2026-12-06T05:11:16Z	Story 3.1c	fresh_check	env=throwaway-stack-per-order tests=105 result=pass order=forward,reverse note=forward_full_unit_464_by_cr;reverse_SupplierSceneGames,SupplierScene,Issues,EffectRule,ChoiceRule,WorldRule,World,SupplierOnTimeGame,Slip,Production,WebApps,Clock,Boundary_105/105_lead
 2026-12-06T05:11:16Z	Story 3.1c	secret_scan	result=pass scope=diff_since_story_base_bacbb6b(untracked_incl) findings=none note=build_commit_441730e_was_pushed_with_the_QA-spawn_bookkeeping_before_this_scan(process_slip;scan_covers_it)
+2026-12-06T05:11:42Z	Story 3.1c	committed	sha=5f90b4d submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_AD-15:U-50,spine_World_step:U-49,epics_6.2:U-50(2_bullets)
+2026-12-06T05:11:42Z	Story 3.1c	story_cycle	plan_to_commit_min=282 implement_passes=2 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-06T05:11:42Z	Story 3.1c	owner_decision_applied	ids=U-49,U-50 resolved_by=lead refs=#153,#154 epics_6.2_bullets=2 ledger=DW-85_note
+2026-12-06T05:11:42Z	Story 3.1c	ledger_routed_planned	story=6-2-a-first-draft-of-rush-week-monday-to-wednesday entries=2(U-50_bullets) excess=0 by=planner_relay
