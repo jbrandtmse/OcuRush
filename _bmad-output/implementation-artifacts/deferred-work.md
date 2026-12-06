@@ -54,6 +54,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spine AD-14 vs AD-4; epics 3.1 vs 6.1
 - 2026-12-03T08:46:00Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=readiness note=record one rule, e.g. the design names the slips and the KPI only flags and quotes the supplier
 - 2026-12-05T08:47:01Z owner=3-1b-trucks-from-late-suppliers-slip by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-06T00:22:38Z status=resolved-by:3-1b-trucks-from-late-suppliers-slip by=adjudication note=one_rule(design_names_candidates;KPI_gate_decides)_in_spine_World_step(U-48);Slip:TestTheDayStep..,Slip:TestAnOverdueNamedTruckSlipsOnDayOne,WorldRule,SupplierOnTimeGame:TestTheSlipTableHolds..;6.1_bullets_written
 
 ### DW-9: Day 0 is Fri Dec 11 and day 1 is Mon Dec 14: nothing says what the first advance does with Sat/Sun Dec 12-13 arrivals, orders and expiries; fixture season dates are not recorded
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -541,6 +542,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T00:09:36Z status=routed owner=2-7-the-play-through-and-the-content-gate by=cr note=maybe-false; 2.7's AD-17 timing test (each decision applied within 2 s) measures it; fix would be the pool size in Install.ProductionItems
 - 2026-12-05T08:19:37Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=adjudication note=fixture_has_one_scene_a_day_so_the_pool_never_fills;play-through_fails_any_choice_past_1s;Rush_Week_content_measures_it
 - 2026-12-05T23:09:08Z occurrence=3-1b-trucks-from-late-suppliers-slip note=fixture-3day_(one_scene_a_day)_clickToApplied_max:2.7=0.471s,2.7_review=0.554s,3.1=0.495s,3.1b=0.575s_vs_0.5s_target(NFR1),1s_gate_limit
+- 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=cr:gate_max_0.509,0.556s(fresh);warm_rerun_0.131s;cold_1st_click_487ms=Choose88+Entry58+wf55+queue31+Apply255
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -735,6 +737,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: med | fix-risk: med | footprint: out-of-epic
 - evidence: 3.1 code review (Rejected list): every install is fresh today, so unreachable until a season is reloaded into a running instance
 - 2026-12-05T21:47:20Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=adjudication note=5.1 resets with the current registry before retaking the snapshot, or refuses a reload over a game that landed trucks; test it
+- 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=updatedEta_now_a_registry_column:Reset(1)_over_an_older-registry_snapshot_leaves_a_slip_in_the_new_snapshot
 
 ### DW-121: NFR1's 1 s reset has not been measured on the demo host or the amd64 runner; a 2-CPU-limited container stands in (0.672-0.711 s with 4 restore workers)
 - source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: low | fix-risk: low | footprint: in-epic
@@ -746,3 +749,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
 - evidence: deferred by 3.1b implement (src/OcuRush/Engine/World.cls Plan): same $$$ThrowOnError shape as the sibling reads
 - 2026-12-05T23:09:08Z status=open owner=3-1b-trucks-from-late-suppliers-slip by=harvest note=3.1b code review: add a seam test for the advance answering an error with nothing written, or dispose with a reopen_if
+- 2026-12-06T00:22:38Z status=resolved-by:3-1b-trucks-from-late-suppliers-slip by=adjudication note=KPI_read_failure:Slip:TestAFailedKpiReadFailsTheDayAndWritesNothing(stored-KPI_seam);supplier_read:empty_list_refused_by_KeyByUid(SupplierOnTime:TestTheSharesByIdNameEverySupplier,mutation_red)

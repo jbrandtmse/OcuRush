@@ -214,7 +214,7 @@ ClassMethod LandShipment(uid As %String, arrivedAt As %String) As %Status
     Return $$$OK
 }
 
-/// Exception (e), the day's world writes: gives the supply shipment <var>uid</var> a later estimated arrival, its <b>updatedEta</b> (the
+/// Exception (e), the day's world writes: gives the supply shipment <var>uid</var> an updated estimated arrival, its <b>updatedEta</b> (the
 /// season's slip, AD-14). <var>updatedEta</var> is an ISO 8601 UTC time, <b>YYYY-MM-DDTHH:MM:SSZ</b>, a date and time that exist. In the same
 /// method it reads the <b>status</b> and <b>updatedEta</b> of the row it writes: a shipment that is missing, whose <b>status</b> is not
 /// <b>Shipped</b> (any case) or that already has an <b>updatedEta</b> fails the write with an error that names the shipment, and nothing is

@@ -50,6 +50,18 @@ Method CallLogRowsSince() As %DynamicArray
     Return tIds
 }
 
+/// The product reads the call log holds since <method>MarkCallLog</method>, in order, each <b>GET &lt;api&gt;|&lt;run&gt;|&lt;day&gt;,</b>.
+Method ReadsSince() As %String
+{
+    Set tReads = ""
+    Set tIter = ..CallLogRowsSince().%GetIterator()
+    While tIter.%GetNext(, .tId) {
+        Set tCall = ##class(OcuRush.Store.CallLog).%OpenId(tId)
+        Set tReads = tReads _ tCall.Method _ " " _ $Piece($Piece(tCall.Path, "/", *), "?", 1) _ "|" _ tCall.Run _ "|" _ tCall.Day _ ","
+    }
+    Return tReads
+}
+
 /// Deletes the call log rows made after <method>MarkCallLog</method>, then forgets the mark.
 Method RemoveCallLogRows()
 {

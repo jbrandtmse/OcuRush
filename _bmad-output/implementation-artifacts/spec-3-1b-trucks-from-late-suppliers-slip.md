@@ -178,6 +178,36 @@ deferred:
 - AC 7 (AD-4, AD-6): Given a season with a bad slip rule or bad late trucks, when it is loaded or activated, then the loader or the generator refuses it, naming the field. Given valid late trucks, the dataset is byte-identical to the same design without them, and `SeasonActivation:TestDayZeroOnTimeSharesEqualTheKit` still passes. (`ContentLoader`, `Generator` ×2, `SeasonActivation`)
 - AC 8 (AD-7, AD-17): Given the story's tree on fresh `ocr-3-1b-*` stacks, when the unit gate (with `Boundary` and `Clock`), the shell suites and `ci/content-gate.sh <stack> fixture-3day` run, then all pass. The play-through's `reset` maximum is recorded under Verification. `playthrough.json` is committed with `rows.SC_Data.SupplyShipment` 8.
 
+### Review Findings
+
+Code review 2026-12-05/06 (`bmad-code-review`, tier full, model policy full-opus; layers Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor; baseline `a7a68d8`, HEAD `e7289fd` plus QA's uncommitted tests). 39 layer findings: 13 entries (high 0, medium 4, low 9), 14 rejected. No AD mismatch; every U-48 ruled item matches.
+
+- [x] [Review][Patch] (medium; fix-risk low; in-story) `Test.World`'s multi-day tests depended on the product's once-a-minute `SynchCube` (which syncs `SupplyShipmentCube`, seen on slot A): a sync between day 1 and day 2 makes Cocoa Ridge 87, so day 2 slips its truck and the asserted `10|3880` breaks. `ThreeDays` and `TestDayOneLands...` now sync after each day, as the advance's phase 2 does; day 2 `1|9|3630|1391`, day 3 `1|7|2250|1093` [src/OcuRush/Test/World.cls]
+- [x] [Review][Patch] (medium; low; in-story) Matrix "Overdue named truck" was pinned only through `Build`; `Plan`'s own day-1 gate was not. New `Slip:TestAnOverdueNamedTruckSlipsOnDayOne` [src/OcuRush/Test/Slip.cls]
+- [x] [Review][Patch] (medium, Rule 2; low; in-story) Near-copy test helpers: `Slip.Reads` copied `World.ReadsSince`, and the in-transit `updatedEta` count was written out four times beside `Slip.Slipped`. `ReadsSince` moved to `ScratchCase`; `Slip.DayOneReads` builds the expected read list once; every count calls `Slip.Slipped` [src/OcuRush/Test/ScratchCase.cls, Slip.cls, World.cls, SupplierOnTimeGame.cls]
+- [x] [Review][Patch] (low; low; in-story) DW-122's supplier half: `KeyByUid`'s refusal of an empty supplier list (what keeps a failed supplier read fail-closed) was unpinned; now asserted [src/OcuRush/Test/SupplierOnTime.cls]
+- [x] [Review][Patch] (low; low; in-story) The no-read check slipped all four named trucks, so `Plan`'s window was unpinned; it now slips only the day-1 truck [src/OcuRush/Test/World.cls]
+- [x] [Review][Patch] (low; low; in-story) AC 4's roles check ran on day 1, which writes no slip; the probe now advances day 2 and checks the slip it wrote [src/OcuRush/Test/SupplierOnTimeGame.cls]
+- [x] [Review][Patch] (low; low; in-story) `Slips` doc says "a number"; the guard refused only `""`. Guard is now `$IsValidNum`, with a non-numeric case in `WorldRule` [src/OcuRush/Engine/World.cls:297]
+- [x] [Review][Patch] (low; low; in-story) `Slip`'s `tKeptSeen = 2` could not fail; it now counts kept trucks found among the arrivals [src/OcuRush/Test/Slip.cls]
+- [x] [Review][Patch] (low; low; in-story) platform-facts: the 3.1 trucks and privileges bullets now note 3.1b's figures; the 15-30 ms figure is labeled an inference; the trucks are named by supplier, not "first/fourth" [docs/handoff/platform-facts.md]
+- [x] [Review][Patch] (low; low; in-story) Code docs: `Plan` names the KPI/supplier read and the keying error; `SLIPPED` doc; "first/second named truck" texts; the `WorldRule` doc on a truck not `Shipped`; `SlipShipment` "updated", not "later"; `Test.World`'s class doc lists the ledger write [Engine/World.cls, Product/World.cls, Test/*.cls]
+- [x] [Review][Patch] (low, Rule 19; low; in-story) No `mutation:` line for AC 3, AC 6, AC 7's byte-identical clause or AC 8: applied and recorded under Verification
+- [x] [Review][Defer] (medium; med; out-of-footprint) An in-place upgrade that runs `Reset(1)` over an older-registry snapshot keeps a slip, since `Differs` walks only the snapshot's keys [src/OcuRush/Engine/Reset.cls:253] -- deferred: same root cause as DW-120 (routed to 5.1); occurrence appended
+- [x] [Review][Defer] (low; AD-17) `clickToApplied` max 0.509 s and 0.556 s on fresh stacks (target 0.5 s, limit 1 s); 0.131 s on a warm re-run. The excess is the first, cold click through Epic 2's choice path (breakdown under Verification); no file of that path changed in this story -- deferred: DW-85 occurrence; the choice path and the target are unchanged
+
+Rejected:
+- `false` (Edge) an ETA not in `YYYY-MM-DDTHH:MM:SSZ` form makes `SlipShipment` fail under the lock: the data API renders the `%DateTime` in that form (measured, plan stage), and `LandShipment` already depends on it.
+- `false` (Edge) the commit says the KPI is read "on each game day": the ruled spine row says "only on a day a named truck is due", which the code does; a commit message cannot be patched.
+- `low` (Blind, Acceptance) a KPI label matching no supplier record (the cube's `nullReplacement` "Unknown") fails the day, while the Matrix row "No share" says such a supplier's truck does not slip; the Code Map specifies the error. Not reachable: every kit shipment's supplier has a record, and nothing in the game writes a shipment. wontfix-theoretical; real when a dataset or verb writes a shipment whose `supplierId` has no supplier record (6.1's designed shipments). The error also keeps a failed supplier read fail-closed (DW-122).
+- `low` (Blind, Verification Gap) `Unclean()` and the fingerprint cannot see a leftover `updatedEta`: by-design (Design Notes decision 6 names the tests that catch it); a check in `Unclean` would add a REST read to every `GameCase` test start.
+- `low` (Blind) QA's two-game HTTP table test overlaps `TestTwoGamesInARow...`: it asserts which named truck lands each day and the 24 h lateness per game, and the class runs in 90 to 112 s, under the 150 s call limit.
+- `low` (Blind) fixture uids repeated across test classes: already rejected in the implement triage (pinned fixture data); no new evidence.
+- `low` (Acceptance) the slips-before-takes order of `Apply` is not pinned: AC 6 ("a failed Apply leaves no slip") holds in either order; observing the uncommitted slip from the double would need a product read under the lock.
+- `low` (Edge) stale shares when phase 2's sync failed for 10 s: needs a failing cube sync and `Settle` opening the day; the product's minute task resyncs; the fix would add a sync to `Plan`.
+- `low` (Edge) `rules.slip.days` has no maximum; (Edge, Verification Gap) the generator compares `Shipped` exactly; (Edge) no `Status` header gives a not-in-transit message: each already rejected in the implement triage, no new evidence.
+- `low` (Acceptance) the frontmatter `deferred:` entry is stale: the fix edits the spec's intent record; DW-122 carries it.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -398,6 +428,36 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
   - mutation: `KeyByUid` accepts a label with no supplier (`tCount < 1`) -> `SupplierOnTime:TestTheSharesByIdNameEverySupplier` red.
 - Manual checks: the diff touches no spine, no `epics.md`, no `docs/api.md` and no `ci/` script; no non-ASCII character was added.
 - Deviation from the spec's test list: `Test/PlayThroughRun.cls` also changed (152 lots and 8 trucks in transit in its row assertions), because its expected rows were a shared surface of the fixture's counts.
+
+**QA pass (2026-12-05, `bmad-qa-generate-e2e-tests`, throwaway `ocr-3-1b-qa`, removed):**
+- Added three `Test*` methods, so the declared count is 450 + 3 = 453:
+  - (QA) `src/OcuRush/Test/Slip.cls` `TestAFailedKpiReadFailsTheDayAndWritesNothing` (Matrix "KPI read fails"; the deferred gap, closed through the stored KPI definition as the seam), and `TestASeasonWithNoSlipRuleLandsEveryTruckAsBefore` (Matrix "No slip rule": the active season's copy without `rules.slip` and `design.lateTrucks` reads four tables on day 1 and lands 89/8/6, 21/13/7 in transit, 1756/1764/1770).
+  - (QA) `src/OcuRush/Test/SupplierOnTimeGame.cls` `TestTheSlipTableHoldsOverHttpInEachOfTwoGames`: the Design Notes table over real HTTP in a game and again after a new game (landed 89/7/6, in transit 21/14/8, which named truck lands or is held back each day, `822ba292...` 24 h after its requested time, no `updatedEta` after the new game).
+- Shared surface: the unit gate's declared count (450 to 453); `Slip` and `SupplierOnTimeGame` both restore the KPI definition after each test.
+- mutation: `World.Plan` treats a failed KPI read as "no shares" (`OnTimeById` error swallowed, shares `{}`) -> `Slip:TestAFailedKpiReadFailsTheDayAndWritesNothing` red (the other `Slip` tests stayed green).
+- mutation: `World.Plan` guards on the rule and on a named truck being due removed (`If 1`) -> `Slip:TestASeasonWithNoSlipRuleLandsEveryTruckAsBefore` red.
+- mutation: `World.Build` lands the slipped trucks too (`Without` bypassed) -> `SupplierOnTimeGame:TestTheSlipTableHoldsOverHttpInEachOfTwoGames` red (with `TestAGameOverHttp...` and `TestTwoGamesInARow...`).
+- Each mutant was loaded from a scratchpad copy; the repository `Engine/World.cls` was never edited, was loaded again after each, and `git status --short` and `git diff --stat` matched their state before the mutations.
+- Runs on `ocr-3-1b-qa`: `Slip` 4/4, `SupplierOnTimeGame` 4/4, `Boundary` 15/15, `Clock` 3/3 passed; each new method alone passed with `Unclean()` empty.
+
+**Code review pass (2026-12-05/06, throwaway `ocr-3-1b-dev`, `-cg`, `-cg2`, `-cold`, `-f1`, all removed; nothing named `ocr-3-1b-*` is left in Docker):**
+- Added one `Test*` method (`Slip:TestAnOverdueNamedTruckSlipsOnDayOne`): the declared count is 454.
+- Unit gate on fresh `ocr-3-1b-f1`, one call per batch: 90, 32, 54, 46, 21, 42, 53, 13 in the eight batches (`Boundary` and `Clock` in the first), and alone `Reset` 22, `World` 16, `Choice` 12, `ChoiceApplied` 7, `SceneResponse` 5, `ChoiceConfirmed` 4, `ChoiceRepaired` 4, `ChoiceAgain` 5, `ChoiceStale` 2, `PlayThroughRun` 1, `SceneFinal` 8, `AdvanceRepair` 4, `SupplierOnTime` 4, `SupplierOnTimeGame` 4, `Slip` 5: 454 passed, 0 failed, 454 declared. Alone on that stack, `Unclean()` empty after each: `Slip:TestAnOverdue...`, `World:TestTheSameDays...`, `World:TestDayOneLands...`, `SupplierOnTimeGame:TestAGameOverHttp...`.
+- Content gate twice, each on a fresh stack: `PASS fixture-3day`, hash `6fffb135...`, rows unchanged (152 lots, 8 trucks). Run 1: `clickToApplied` max 0.509 s (9 samples), `reset` max 0.636 s (3), `advanceToReady` max 1.297 s (9). Run 2: 0.556 s (9), 0.663 s (3), 1.179 s (9). Both runs changed only the three timing maxima against the committed report, which was restored byte for byte. `bash ci/gate.sh content`: `PASS content`. `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell` (33 passed).
+- The reset is under its 1 s target in both runs (NFR1). `clickToApplied` is over its 0.5 s target, under the 1 s limit. Where the time goes, measured on the throwaway stacks (click to `applied` read by polling `Turn.State` every 20 ms; message times from `Ens.MessageHeader`):
+  - Warm (12 clicks right after ready, plus 3 more): 81 to 172 ms in all. `Turn.Choose` 6 to 17 ms; `OcuRush Entry` sends the `ChoiceRequest` 7 to 114 ms after the click (its 0.1 s poll); `OcuRush Choice` takes it at once; the workflow `TaskResponse` reaches `OcuRush Scene` 5 to 7 ms later and is taken within 1 ms; `OnResponse` through `Choice.Apply` to `applied`, about 50 to 75 ms. The play-through run again on the warm stack: `clickToApplied` max 0.131 s (9 samples).
+  - Cold (the first choice on a fresh stack): 487 ms. `Turn.Choose` 88 ms; `ChoiceRequest` sent at 146 ms; `TaskResponse` created at 201 ms and taken by `OcuRush Scene` at 232 ms; `applied` seen at 487 ms (`OnResponse` and `Choice.Apply`, about 255 ms).
+  - The excess over 0.5 s is therefore the cold first click: `Choice.Apply`'s first run in the scene job, `Turn.Choose`, the product's workflow completion and the scene queue. These are Epic 2's choice path, and no file of it changed since the baseline; this story's code runs only on an advance. Recorded as a DW-85 occurrence; the choice path, the 0.5 s target and the gate's limit are unchanged.
+- mutation: (review) `Plan`'s day-1 gate uses `tAfter` instead of no lower bound -> `Slip:TestAnOverdueNamedTruckSlipsOnDayOne` red (the other four `Slip` tests green).
+- mutation: (review) `Plan` calls `Due` with no window (`""`, `9999-12-31`) -> `World:TestASlipIsWrittenOnceAndOnlyToATruckInTransit` red.
+- mutation: (review) the share guard back to `value = ""` -> `WorldRule:TestANamedTruckSlipsOnlyWhenItsSupplierIsUnderTheThreshold` red (the non-numeric case).
+- mutation: (review) the test's cube sync before day 2 removed -> `World:TestDayOneLandsEveryTruckDueByMonday` red.
+- mutation: (review, DW-122) `KeyByUid` skips a label that names no supplier (`If +tCount = 0 Continue`), so an empty supplier list passes -> `SupplierOnTime:TestTheSharesByIdNameEverySupplier` red.
+- mutation: AC 7 (byte-identical) the generator appends a demand-plan row per late truck -> `Generator:TestLateTrucksChangeNoFile` red.
+- mutation: AC 8 `Build` lands the slipped trucks too (`Without` bypassed) -> `PlayThroughRun:TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport` red on its eight-trucks row.
+- mutation: AC 6 `updatedEta` removed from the registry's shipment columns -> `ResetRegistry:TestEveryWorldWriteIsInTheRegistry` red.
+- mutation: AC 3 the same registry mutation, snapshot retaken by `ActivateSeason` -> `SupplierOnTimeGame:TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures` red on its cross-game comparison.
+- Each mutant was loaded from a scratchpad copy on `ocr-3-1b-dev`; the repository was never edited for a mutation, and `git status --short` and `git diff --stat` were the same before and after them. The registry mutant was not restored: that stack was removed.
 
 ## Auto Run Result
 

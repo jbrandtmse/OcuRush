@@ -40,11 +40,12 @@ Parameter GATEWAY = "OcuRush.Product.World";
 Parameter KEYSEP = "|";
 
 /// Plans game day <var>day</var> (1 to the season's day count) into <var>plan</var>, reading the product through the data
-/// API with <b>{run, day}</b> as the call context. <var>stock</var> returns the stock as <method>Apply</method> will leave it
+/// API with <b>{run, day}</b> as the call context, and, when the season has a slip rule and a truck it names is due that day, the task-1 KPI and the
+/// suppliers (<method>OcuRush.Engine.Suppliers.OnTimeById</method>) with the same context. <var>stock</var> returns the stock as <method>Apply</method> will leave it
 /// (<method>After</method>): the lots read, the plan's new lots, and the quantity of each taken lot after its take. Returns an
 /// error, and sends nothing, when this process holds the world lock or when <var>day</var> is outside the season; returns an error
-/// that names the part when a part lands that no kit lot gives a shelf life, or the product's error when a read fails or fills a
-/// page. <var>plan</var> and <var>stock</var> are "" on an error. Writes nothing.
+/// that names the part when a part lands that no kit lot gives a shelf life, the product's error when a read fails or fills a
+/// page, or the error of <method>OcuRush.Engine.Suppliers.OnTimeById</method> when a KPI entry names no supplier record or two. <var>plan</var> and <var>stock</var> are "" on an error. Writes nothing.
 ClassMethod Plan(day As %Integer, Output plan As %DynamicObject, Output stock As %DynamicArray) As %Status
 {
     Set plan = "", stock = ""
@@ -282,7 +283,7 @@ ClassMethod Due(shipments As %DynamicArray, bound As %String, through As %String
 /// value, onTime, delivered}</b> in uid order. <var>slip</var> is <b>{threshold, days, trucks, shares}</b>: <b>trucks</b> the
 /// uids the design names, <b>shares</b> the answer of <method>OcuRush.Engine.Suppliers.OnTimeById</method>. A truck that
 /// <method>Due</method> finds slips when its supplier has a share whose <b>value</b> is a number under <b>threshold</b>; its <b>updatedEta</b> is
-/// <var>date</var> plus <b>days</b> days at the time of day of its <b>eta</b>. A truck whose supplier has no share, or a share with no value, does not slip. Returns
+/// <var>date</var> plus <b>days</b> days at the time of day of its <b>eta</b>. A truck whose supplier has no share, or a share whose value is not a number, does not slip. Returns
 /// an empty array when <var>slip</var> is "". Reads no clock and draws no number.
 ClassMethod Slips(shipments As %DynamicArray, bound As %String, date As %String, slip As %DynamicObject = "") As %DynamicArray
 {
@@ -293,7 +294,7 @@ ClassMethod Slips(shipments As %DynamicArray, bound As %String, date As %String,
     Set tIter = ..Due(shipments, bound, date, slip.trucks).%GetIterator()
     While tIter.%GetNext(, .tShipment) {
         Set tShare = slip.shares.%Get(tShipment.supplierId)
-        If '$IsObject(tShare) || (tShare.value = "") || '(tShare.value < slip.threshold) Continue
+        If '$IsObject(tShare) || '$IsValidNum(tShare.value) || '(tShare.value < slip.threshold) Continue
         Set tEta = tShipment.estimatedTimeOfArrival
         Set tSorted("u" _ tShipment.uid) = {"uid": (tShipment.uid), "supplierId": (tShipment.supplierId), "supplier": (tShare.name), "eta": (tEta), "updatedEta": (tNew _ $Extract(tEta, 11, *)), "value": (tShare.value), "onTime": (tShare.onTime), "delivered": (tShare.delivered)}
     }

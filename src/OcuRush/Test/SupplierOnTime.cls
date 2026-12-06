@@ -132,6 +132,8 @@ Method TestTheSharesByIdNameEverySupplier()
     Set tTwice = [{"uid": "S-1", "name": "Alpha"}, {"uid": "S-3", "name": "Alpha"}]
     Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Suppliers).KeyByUid({"Alpha": (tShare)}, tTwice, .tAmbiguous), "a label that names two suppliers is refused")
     Do $$$AssertEquals(tAmbiguous, "", "with no shares")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Suppliers).KeyByUid({"Alpha": (tShare)}, [], .tNoRecords), "an empty list of supplier records is refused, so a supplier read that came back empty cannot pass as no share")
+    Do $$$AssertEquals(tNoRecords, "", "with no shares")
 }
 
 /// As the fixture's days 1 to 3 advance in-process (the double settles each day's scene at once), 89, 7 and 6 trucks land, 21, 14 and 8

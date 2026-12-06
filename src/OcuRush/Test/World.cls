@@ -4,7 +4,7 @@
 /// 21 days of the game date changes; the same days give the same writes in two games; a reset after three days restores the
 /// starting fingerprint within a second; the plan is made before the world lock and applied under it; a lot that changed since
 /// the plan, a plan of another run and a write that fails part-way each fail the step and leave the lots as they were; the in-transit
-/// shipments are read in one page; and from the class dictionary, the gateway's world writes are the two lot writes of the step, the landing and the slip of a truck and the event write of the advance, and nothing the step runs under
+/// shipments are read in one page; and from the class dictionary, the gateway's world writes are the two lot writes of the step, the landing and the slip of a truck, the event write of the advance and the ledger line write of a carried-out choice, and nothing the step runs under
 /// the lock calls the product. Each test starts from a reset game, takes the world lock only inside one helper call that
 /// releases it on every path, and leaves a game at day 0. It writes lots and resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.World Extends OcuRush.Test.GameCase
@@ -115,13 +115,16 @@ ClassMethod PackingSum(plan As %DynamicObject, column As %String) As %Integer
     Return ..Sum(plan.packing, column)
 }
 
-/// Steps days 1 to 3 and asserts that each one worked. Returns the plans, as a dynamic array.
+/// Steps days 1 to 3 and asserts that each one worked, synchronizing the cubes after each day as the advance's phase 2 does, so that the
+/// on-time shares the next plan reads (which decide its slips) do not depend on when the product's own once-a-minute synchronization runs.
+/// Returns the plans, as a dynamic array.
 Method ThreeDays() As %DynamicArray
 {
     Set tPlans = []
     For tDay = 1:1:3 {
         Do $$$AssertStatusOK(..Step(tDay, .tPlan), "day " _ tDay _ " is planned and applied")
         If $IsObject(tPlan) Do tPlans.%Push(tPlan)
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day " _ tDay)
     }
     Return tPlans
 }
@@ -160,23 +163,12 @@ ClassMethod PlanText(plan As %DynamicObject) As %String
     Return $Replace(tCopy.%ToJSON(), "OCR-" _ tRun _ "-", "OCR-")
 }
 
-/// The product reads the call log holds since <method>MarkCallLog</method>, in order, each <b>GET &lt;api&gt;|&lt;run&gt;|&lt;day&gt;,</b>.
-Method ReadsSince() As %String
-{
-    Set tReads = ""
-    Set tIter = ..CallLogRowsSince().%GetIterator()
-    While tIter.%GetNext(, .tId) {
-        Set tCall = ##class(OcuRush.Store.CallLog).%OpenId(tId)
-        Set tReads = tReads _ tCall.Method _ " " _ $Piece($Piece(tCall.Path, "/", *), "?", 1) _ "|" _ tCall.Run _ "|" _ tCall.Day _ ","
-    }
-    Return tReads
-}
-
 /// Day 1 lands every truck whose date is on or before Monday, December 14 (the weekend and the trucks overdue at day 0), as
 /// one lot per part with the part's shelf life: 16 lots with 38,804 units, of which 27,517 were due before December 12, 4,659
-/// on December 12, 4,125 on December 13 and 2,503 on December 14. Days 2 and 3 land only their own date's trucks, except the named truck that day 3 slips (the
-/// days are stepped with no cube synchronization, so the shares are the starting ones: Prairie Crunch is under the threshold and Cocoa Ridge is not). The
-/// plan of day 1 also reads the on-time KPI and the suppliers, because a named truck is due.
+/// on December 12, 4,125 on December 13 and 2,503 on December 14. Days 2 and 3 land only their own date's trucks, less the named trucks that slip and plus
+/// the one that lands on its updated time: the cubes are synchronized after each day, as the advance's phase 2 does, so the shares each plan reads are the
+/// previous day's whatever the product's minute synchronization does; day 2 slips Cocoa Ridge's truck (87 after day 1) and lands 9 lots, day 3 lands it and
+/// slips Prairie Crunch's, landing 7 lots. The plan of day 1 also reads the on-time KPI and the suppliers, because a named truck is due.
 Method TestDayOneLandsEveryTruckDueByMonday()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -192,12 +184,7 @@ Method TestDayOneLandsEveryTruckDueByMonday()
     }
     Do ..MarkCallLog()
     Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned")
-    Set tReads = ..ReadsSince(), tWant = ""
-    Set tKpi = ##class(OcuRush.Install.KpiDefinitions).ForTask(##class(OcuRush.Engine.Suppliers).#TASK).name
-    For tApi = "supplyshipments", tKpi, "suppliers", "demandplans", "billofmaterials", "productinventories" {
-        Set tWant = tWant _ "GET " _ tApi _ "|" _ tRun _ "|1,"
-    }
-    Do $$$AssertEquals(tReads, tWant, "the plan reads its four tables, and the on-time KPI and the suppliers for the named truck due on day 1, with the run and the day as context")
+    Do $$$AssertEquals(..ReadsSince(), ##class(OcuRush.Test.Slip).DayOneReads(tRun, 1), "the plan reads its four tables, and the on-time KPI and the suppliers for the named truck due on day 1, with the run and the day as context")
     Do $$$AssertEquals(tPlan.covers.%ToJSON(), "[""2026-12-12"",""2026-12-13"",""2026-12-14""]", "day 1 covers Saturday, Sunday and Monday")
     Do $$$AssertEquals(tPlan.run _ "|" _ tPlan.day _ "|" _ tPlan.date, tRun _ "|1|2026-12-14", "the plan names its run, day and date")
     Do $$$AssertEquals(tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity"), "16|38804", "the plan lands 16 lots with 38,804 units")
@@ -235,14 +222,16 @@ Method TestDayOneLandsEveryTruckDueByMonday()
         If tLot.productId = "PART008" Do $$$AssertEquals(tLot.expirationDate, "2027-02-01", "PART008 keeps 49 days")
     }
     Do $$$AssertEquals(..Sum(tRows, "quantity"), 157714, "the lots hold 157,714 units after day 1")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day 1")
     Do $$$AssertStatusOK(..Step(2, .tPlan), "day 2 is planned and applied")
     Do $$$AssertEquals(tPlan.covers.%ToJSON(), "[""2026-12-15""]", "day 2 covers only its own date")
-    Do $$$AssertEquals(tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity") _ "|" _ ..PackingSum(tPlan, "need"), "10|3880|1391", "day 2 lands 10 lots with 3,880 units and packs 1,391")
-    Do $$$AssertEquals(..Sum(..Stock(), "quantity"), 160203, "the lots hold 160,203 units after day 2")
+    Do $$$AssertEquals(tPlan.slips.%Size() _ "|" _ tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity") _ "|" _ ..PackingSum(tPlan, "need"), "1|9|3630|1391", "day 2 slips one truck, lands 9 lots with 3,630 units and packs 1,391")
+    Do $$$AssertEquals(..Sum(..Stock(), "quantity"), 159953, "the lots hold 159,953 units after day 2")
     Do ..AssertShelfLives(tPlan, tLife)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day 2")
     Do $$$AssertStatusOK(..Step(3, .tPlan), "day 3 is planned and applied")
     Do $$$AssertEquals(tPlan.covers.%ToJSON(), "[""2026-12-16""]", "day 3 covers only its own date")
-    Do $$$AssertEquals(tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity") _ "|" _ ..PackingSum(tPlan, "need"), "6|2000|1093", "day 3 lands 6 lots with 2,000 units and packs 1,093")
+    Do $$$AssertEquals(tPlan.slips.%Size() _ "|" _ tPlan.landed.%Size() _ "|" _ ..Sum(tPlan.landed, "quantity") _ "|" _ ..PackingSum(tPlan, "need"), "1|7|2250|1093", "day 3 slips one truck, lands 7 lots with 2,250 units and packs 1,093")
     Do $$$AssertEquals(..Sum(..Stock(), "quantity"), 161110, "the lots hold 161,110 units after day 3")
     Do ..AssertShelfLives(tPlan, tLife)
 }
@@ -428,7 +417,8 @@ Method TestLandingATruckNotInTransitWritesNothing()
 
 /// A slip is written once and only to a truck in transit: <b>SlipShipment</b> refuses a kit row that is already <b>Delivered</b>, a uid the product
 /// does not hold, a time that is not an ISO time and a truck that already has an <b>updatedEta</b>, each with an error that names the truck, and the record is
-/// unchanged. The first slip of a truck in transit is written to <b>updatedEta</b> alone: its status and estimate stay. A reset puts it back. With the four named trucks slipped, no named truck is due, and the plan of day 1 reads no KPI and no suppliers.
+/// unchanged. The first slip of a truck in transit is written to <b>updatedEta</b> alone: its status and estimate stay. A reset puts it back. With only the named
+/// truck due on day 1 slipped, no named truck is due on day 1 (the other three are due on later days, still with no <b>updatedEta</b>), and the plan of day 1 reads no KPI and no suppliers.
 Method TestASlipIsWrittenOnceAndOnlyToATruckInTransit()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tDelivered, 2000, , {"status": "Delivered"}), "the delivered kit trucks are read")
@@ -458,28 +448,18 @@ Method TestASlipIsWrittenOnceAndOnlyToATruckInTransit()
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tTruck.uid, .tTwice), "the truck is read after the second slip")
     Do $$$AssertEquals(tTwice.%Get("updatedEta"), "2026-12-17T09:00:00Z", "its updated arrival time is the first slip's")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
-    Set tListed = 0
-    Set tIter = ..InTransit().%GetIterator()
-    While tIter.%GetNext(, .tOne) {
-        If tOne.%Get("updatedEta") '= "" Set tListed = tListed + 1
-    }
-    Do $$$AssertEquals(tListed, 0, "after the reset no truck lists an updated arrival time")
+    Do $$$AssertEquals(##class(OcuRush.Test.Slip).Slipped(), 0, "after the reset no truck lists an updated arrival time")
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
-    For tNamed = "f4d42743-8302-4e8e-b8ee-ae50ae402518", "822ba292-11dc-4e01-a12c-ea9845c23082", "70a70c59-a128-498b-b322-008e583038dc", "deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde" {
-        Do $$$AssertStatusOK(##class(OcuRush.Product.World).SlipShipment(tNamed, "2026-12-30T09:00:00Z"), "the named truck " _ tNamed _ " is slipped, so none is due")
-    }
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).SlipShipment("f4d42743-8302-4e8e-b8ee-ae50ae402518", "2026-12-30T09:00:00Z"), "the named truck due on day 1 is slipped, so no named truck is due on day 1")
+    Do $$$AssertEquals(##class(OcuRush.Test.Slip).Slipped(), 1, "and the other named trucks, due later, have no updated arrival time")
     Do ..MarkCallLog()
     Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 1, .tPlan), "day 1 is planned with no named truck due")
-    Set tWant = ""
-    For tApi = "supplyshipments", "demandplans", "billofmaterials", "productinventories" {
-        Set tWant = tWant _ "GET " _ tApi _ "|" _ tRun _ "|1,"
-    }
-    Do $$$AssertEquals(..ReadsSince(), tWant, "the plan reads its four tables and neither the on-time KPI nor the suppliers")
+    Do $$$AssertEquals(..ReadsSince(), ##class(OcuRush.Test.Slip).DayOneReads(tRun, 0), "the plan reads its four tables and neither the on-time KPI nor the suppliers")
     Do $$$AssertEquals($Select($IsObject($Get(tPlan)): tPlan.slips.%Size(), 1: -1), 0, "and it slips no truck")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset again")
 }
 
-/// Day 1 is applied normally. Day 2 plans the slip of the first named truck (Cocoa Ridge's share, 87 after day 1's landings, is under 89) and is applied through
+/// Day 1 is applied normally. Day 2 plans the slip of Cocoa Ridge's named truck due that day (its share, 87 after day 1's landings, is under 89) and is applied through
 /// <class>OcuRush.Test.WorldStepDouble</class>, which fails the first take, after the slip was written: the step fails, the transaction level is
 /// unchanged and the truck lists no <b>updatedEta</b>.
 Method TestAFailedWriteLeavesNoSlip()
@@ -489,7 +469,7 @@ Method TestAFailedWriteLeavesNoSlip()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized")
     Do $$$AssertStatusOK($ClassMethod(..#STEP, "Plan", 2, .tPlan), "day 2 is planned")
     If '$IsObject($Get(tPlan)) Return
-    Do $$$AssertEquals(tPlan.slips.%Size() _ "|" _ tPlan.slips.%Get(0).uid, "1|" _ tTruck, "day 2 slips the first named truck")
+    Do $$$AssertEquals(tPlan.slips.%Size() _ "|" _ tPlan.slips.%Get(0).uid, "1|" _ tTruck, "day 2 slips the Cocoa Ridge truck")
     Do $$$AssertTrue(..PackingSum(tPlan, "need") > 0, "and has a take to fail on")
     Set tInTransit = ..InTransit().%Size()
     Set tLevel = $TLevel

@@ -232,7 +232,7 @@ ClassMethod Rule(threshold As %Integer, days As %Integer, named As %String, shar
 /// A named truck slips when its supplier's value is strictly under the threshold, and only then:
 /// <ul><li>under: it is in the plan's slips, in uid order, with the supplier's name, value and counts, its estimate and its new time (the day's date plus
 /// the days, at the estimate's time of day), and it is in neither the arrivals nor the lots;</li>
-/// <li>at the threshold, above it, not named, a supplier with no share or a share with no value, and a truck that is not <b>Shipped</b> do not slip, and land when they are due;</li>
+/// <li>at the threshold, above it, not named, a supplier with no share or a share whose value is not a number do not slip, and land when they are due; a truck that is not <b>Shipped</b> neither slips nor lands;</li>
 /// <li>an overdue truck on day 1 slips to the date of day 1 plus the days, not to its estimate plus the days;</li>
 /// <li>a rule of 2 days moves the date by 2;</li>
 /// <li>a truck that already has an <b>updatedEta</b> does not slip again;</li>
@@ -278,6 +278,8 @@ Method TestANamedTruckSlipsOnlyWhenItsSupplierIsUnderTheThreshold()
     Do $$$AssertEquals(tPlan.arrivals.%Size() _ "|" _ tPlan.landed.%Size(), "0|0", "and nothing lands that day")
     Set tBlank = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", [(..Truck("T-B", "SUP-E", "2026-12-15T09:00:00Z"))], [], [], [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))], ..Rule(89, 1, "T-B", {"SUP-E": (..Share("Epsilon", "", 0, 0))}))
     Do $$$AssertEquals(tBlank.slips.%Size() _ "|" _ tBlank.arrivals.%Size(), "0|1", "a supplier whose share has no value does not slip its truck, and the truck lands")
+    Set tWord = ##class(OcuRush.Engine.World).Build(7, 2, "2026-12-15", "2026-12-14", "2026-12-11", [(..Truck("T-W", "SUP-F", "2026-12-15T09:00:00Z"))], [], [], [(..Lot("kit-1", "PARTX", "LOC-A", 5, "2027-01-10T00:00:00Z"))], ..Rule(89, 1, "T-W", {"SUP-F": (..Share("Zeta", "n/a", 0, 0))}))
+    Do $$$AssertEquals(tWord.slips.%Size() _ "|" _ tWord.arrivals.%Size(), "0|1", "nor does a supplier whose share's value is not a number, and the truck lands")
 }
 
 /// A truck with an <b>updatedEta</b> lands on the game day whose window holds the date of that time, at that time and not at its estimate, and it does not
