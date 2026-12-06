@@ -798,3 +798,18 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-2b-the-expiry-scene-names-the-next-good-lot.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
 - evidence: plan 3.2b Design Notes 7: the event carries no next, the composer refuses, final-state rules fail the scene; every fixture part has a good lot on days 1-3
 - 2026-12-06T08:18:14Z status=routed owner=6-1-the-generator-designs-the-week by=plan note=lead ruling U-53: 6.1's design keeps a good lot of every part whose lot crosses the expiry line, and its content gate shows it; Planner asked before a 6.1 bullet is written
+
+### DW-129: Engine.Weather.Take's branch for an insert that failed while the product already holds the row has no test
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3 implement: deleting the branch keeps every test green (Weather.cls:Take)
+- 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: pin it with a test now if mechanical (LOW, two-way)
+
+### DW-130: No test checks that a refused advance leaves no WeatherCall or HumidityReading row
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3 implement: refusal tests assert codes and no lot/event/scene only (Test/Advance.cls)
+- 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: add the weather-row assertion to the refusal tests if mechanical
+
+### DW-131: DecisionAdapter.OnTask skips the weather loop of a pass whose decision loop failed
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3 implement: a persistent choice-send error stops weather calls each pass; each advance then waits 6 s and fails with the existing server-error (DecisionAdapter.cls:OnTask)
+- 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: decide whether the loops are independent; patch if low fix-risk
