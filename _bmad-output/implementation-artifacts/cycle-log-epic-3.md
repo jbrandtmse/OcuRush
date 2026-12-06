@@ -252,3 +252,6 @@
 2026-12-06T20:16:53Z	Story 3.3c	owner_decision	id=U-56 at=2026-12-06T17:09:04Z#174 via=inbox by=Contest_Planner(relay,delegation) answer=(a)_AD-14_as_written+clarification(failed/stalled_fetch_keeps_last_series,never_blocks_advance,sample_when_uncovered) effect=in_place(Choose_newest_covering_else_older:TestTheNewestCoveringSeriesIsChosen;stall:TestAStalledForecastDoesNotHoldTheAdvance;failing_arm:WeatherGuard:TestAFailingArmDoesNotFailTheAdvance)
 2026-12-06T20:16:53Z	Story 3.3c	owner_decision	id=U-57 at=2026-12-06T18:59:05Z#176 via=inbox by=Contest_Planner(relay,delegation) answer=(a)_accept+condition(new_game_reuses_kept_forecast_fetched_<60min;~1_request/hour/install;test:two_new_games_in_window=one_request) apply=3.3c_closed->route_to_next_story_3.3b(before_8.2)
 2026-12-06T20:16:53Z	Story 3.3c	boundary_applied	U-55,U-56,U-57=resolved U-57_condition=DW-135(routed_3-3b) vetoes_open=0
+2026-12-06T20:17:13Z	Epic 3	stage_spawned	stage=epic_context spawn_at=2026-12-06T20:17:13Z model=opus reason=planning_artifact_newer(spine_Concurrency_U-57)
+2026-12-06T20:19:54Z	Epic 3	epic_context_compiled	reason=planning_artifact_newer(spine_Concurrency_U-57) model=claude-opus-5-5(agent) lines=149
+2026-12-06T20:19:54Z	Story 3.3b	stage_spawned	stage=plan spawn_at=2026-12-06T20:19:54Z model=opus effort=high prompt=plan-3-3b-prompt.txt ledger_inbox=DW-123,DW-135
