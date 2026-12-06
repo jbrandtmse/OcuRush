@@ -156,6 +156,40 @@ deferred:
 - AC 8 (DW-132, U-55). Given the installer's weather check, when the locations read fails or the check stops with an error, then the `Weather:` line is exactly "Weather: recorded (the product's warehouse list could not be read)" or "Weather: recorded (the forecast check stopped with an error)". (`Installer:TestTheWeatherLine…`)
 - AC 9 (gates). Given the story's tree on fresh `ocr-3-3c-*` stacks, when the unit gate (with `Boundary`, `Clock`, `WebApps`, `Production`), the shell suite and `ci/content-gate.sh <stack> fixture-3day` run, then all pass, with 504 declared and run. `playthrough.json` is unchanged apart from its timings, which are restored byte for byte.
 
+### Review Findings
+
+Code review, 2026-12-06 (full; four layers, full-opus: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor). 32 findings: high 0, medium 1, low 29, false 2; 28 entries after grouping. 8 patched (1 medium, 7 low), 20 rejected, 0 deferred, 0 decision-needed. Every patch is in tests except one deleted local.
+
+- [x] [Review][Patch] (medium, verification-gap A) `TestAFetchThatEndsAfterAResetOrANewRunIsRefusedUnderTheLock` did not pin that the refusing check runs under the world lock: moving it above `WorldLock.Take` left the test green. `WeatherGuardDouble.Stale` now records `WorldLock.Held()` for each call (`Checks`), and the test asserts `01` [src/OcuRush/Test/WeatherGuard.cls:83]
+- [x] [Review][Patch] (low, verification-gap B) The `throw-late` double threw on the second `Stale` call by count, so one extra check before the lock would have let `TestAnErrorUnderTheWorldLockLetsGoOfIt` stay green while it no longer tested the lock's release. The double now throws on the first `Stale` made under the world lock, and the test asserts `ThrewLate` is 1 [src/OcuRush/Test/WeatherGuardDouble.cls:45]
+- [x] [Review][Patch] (low, verification-gap) The in-process advance of `TestAFailingArmDoesNotFailTheAdvance` now calls `Reset.SyncCubes()` after the day (the cube-sync convention) [src/OcuRush/Test/WeatherGuard.cls:153]
+- [x] [Review][Patch] (low, blind-hunter + acceptance-auditor) The Matrix's "kept within 5 s" had no test (only the 8 s wait). `KEPTSECONDS` 5 is now asserted in `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` and `TestActivatingASeasonKeepsTheForecast` [src/OcuRush/Test/WeatherAhead.cls:15]
+- [x] [Review][Patch] (low, blind-hunter) Wrong doc comments. The docs of `AssertFromSeries` and `AssertSample` named a `day` argument the methods do not take, and `WeatherGuard`'s class doc said every call is armed as sent [src/OcuRush/Test/WeatherAhead.cls:115, src/OcuRush/Test/WeatherGuard.cls:6]
+- [x] [Review][Patch] (low, blind-hunter) `Boundary`'s test docs said the weather item takes the world lock only in `Take`, and they listed four `WeatherCall` methods. They now name `Prefetch`'s keep, the forecast lock and every `WeatherCall` method [src/OcuRush/Test/Boundary.cls:733]
+- [x] [Review][Patch] (low, blind-hunter) `SupplierSceneCase.Play` called its own subclass's `Test.Weather.Keys`. `Keys` moved to `SupplierSceneCase`, and `Weather` and `WeatherAhead` inherit it [src/OcuRush/Test/SupplierSceneCase.cls:50]
+- [x] [Review][Patch] (low, reviewer) `Prefetch` set a local, `tFinished`, that it never used [src/OcuRush/Engine/Weather.cls:312]
+
+Rejected (each with its Rule 15 disposition):
+- verification-gap C (low): `AssertEnded`'s `WorldLock.Held() = 0` cannot fail in `TestAWorldLockThatIsNotTakenEndsTheCallFailed` (another job holds the lock), and the last assertion of `TestAFetchThatEnds…` only re-reads the test's own cleanup. Wontfix-accepted: these are helper checks, and each test's pinning assertions can fail. reopen_if=a WeatherGuard pinning assertion is shown unable to fail.
+- verification-gap E (low): the frontmatter `deferred:` and AC 9's "504" are stale. The fix edits the spec; this review's gate ran 510 of 510.
+- verification-gap F (false): the QA files are untracked. The lead commits them with the story; this is not a defect.
+- edge 1 (low): nothing guards `Make` against `Forecasts` or `Choose` throwing. Wontfix-theoretical: only `Keep` writes `Series` (from `%ToJSON`), and every kept series has hours. It would become real if anything else wrote `Series`.
+- edge 2 (low): a forecast row that stays pending blocks refreshes. This repeats the implement triage's Blind 1 with no new evidence. reopen_if=a live game stays on the sample after a send failure or a production restart.
+- edge 3 + blind 2 (low): `Prefetch` checks neither its row nor the stored mode again before it fetches, so a request taken just after a plain reset fetches once. Wontfix-theoretical: a reset marks the game `resetting` and purges the item's queue (AD-5), and the late keep is refused. In tests the stored address is a stub, the closed port or "". A failing `WeatherAhead` test can return before `WaitRows`, but only on a red run and against the stub.
+- edge 4 + blind 1 + auditor 3 (low): live mode arms a fetch even for a season or day that names no sample. By-design: the Code Map prescribes the three `Ahead` calls, and AD-14 fetches at a new game. Both shipped seasons name a sample for every day. It reopens through a spec amendment if Rush Week leaves a day without a sample.
+- edge 5 (low): an activation arms a fetch over a game left `resetting`. Wontfix-theoretical: `Prefetch` refuses it and logs the refusal.
+- edge 6 (low): a reinstall arms the activation's fetch, then the new game's. By-design: U-57 rules "a reinstall adds one for the activation".
+- edges 7, 8, 9 and 11 (low): `Ahead`'s race, rows from before `Kind`, the busy re-send and the `Copy` throw repeat the implement triage's Blind 8, 7, 2 and 4, with no new evidence.
+- edge 10 (low): a kept series serves on after a long pause or an address change. By-design: interpretation (i) (U-57), and the reading carries the series' real fetch time.
+- edge 12 (low): the stalled test's pending check needs the advance to answer within the 3 s fetch. By-design: that is AC 4's observable ("while the fetch is still running").
+- blind 3 (low): `WeatherOperation.Take` drops `Prefetch`'s status. Wontfix-theoretical: `Prefetch` records its outcome and logs every error itself. It would become real only if a store write failed inside `Prefetch`'s `Catch`.
+- blind 4, static part (low): no static scan pins where the forecast lock is taken. Wontfix-theoretical: the lock order is pinned by the mutation "`Prefetch` takes the world lock around its fetch" and by `WeatherGuard`.
+- blind 5 (false): `PlayThroughRun`'s check that no forecast was armed depends on timing. `Unclean()`, asserted last, counts every `WeatherCall` row, so a row the final game armed fails it (mutation 9b was red).
+- blind 7, the rest (low): `WeatherAhead` uses `Test.Weather`'s class methods, and `WeatherGuard` uses `WeatherAhead`'s. By-design: the spec has them called, not copied (Rule 2).
+- auditor 1 (low): AC 9's evidence counted 504 while 510 are declared. Closed by this review's gate: 510 of 510 on a fresh `ocr-3-3c-f2`.
+- auditor 4 (low): the engine-log refusal text now says "weather work". Engine-log text is internal and no route serves it, so it is not public text.
+- auditor 5 (low): the `stale-run` double moves `^OcuRush.Run` forward and back. Wontfix-accepted: test-only, put back in the same loop, and no row is made under the bumped run. reopen_if=a test after WeatherGuard sees a run lower than one it used.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -421,6 +455,31 @@ Content gate on a fresh `ocr-3-3c-cg`: `PASS fixture-3day` and `PASS content`; f
 Review-pass additions: mutation: `Prefetch` logs a refusal as `forecast-failed` -> `TestAForecastOfAnEarlierRunIsRefused` red. mutation: `PlayThrough.Run` removes the recorded override before the final new game -> `PlayThroughRun:TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs` red. mutation: `Advance` does not call `Ahead` -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red. mutation: the item ignores `Kind` (forecast requests handled as readings) -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red. After the review patch (tests only), `WeatherAhead` (7), `Boundary`, `Clock`, `WebApps`, `WeatherRule` and `Weather` ran green on a fresh `ocr-3-3c-f2` (55 s for `WeatherAhead`), and the hermeticity run (each `WeatherAhead` method alone in reverse order) passed with `Unclean()` empty, mode `recorded`, no URL, no `forecast` row and no fetch lock held. `ci/gate.sh shell`: `PASS shell` with no `ocr-*` project up.
 
 AC 7, the one real request (host `api.weather.gov`, `User-Agent` `OcuRush`, `ocr-3-3c-cg`, `test` profile; the content gate stack, built from the same tree): `SetWeather("live", ...)` at 2026-12-06T18:48:39Z, then `POST /game` (200, 0.241 s). One `forecast` row was made and ended `kept` with `fetchMs` 456 and 156 hours; the stored address was cleared at once, and the run ended with exactly 1 `forecast` row, so one request was sent. Days 1 to 3, over HTTP: advance 299, 281 and 238 ms (all 200); advance-to-ready 1002, 1516 and 1494 ms (the gate's limit is 4 s); every reading `live` with no `fallback` and `fetchMs` 456 (the series'). The mode was set back to `recorded`. For comparison the content gate's maxima (recorded mode) were: reset 0.718 s, click-to-applied 0.571 s, advance-to-ready 2.278 s.
+
+### QA pass (2026-12-06)
+
+New test files (QA): `src/OcuRush/Test/WeatherGuard.cls` (6 tests, 14 s), `src/OcuRush/Test/WeatherGuardDouble.cls` and `src/OcuRush/Test/AdvanceGuardDouble.cls` (doubles; no request to any service). Declared total 504 -> 510. DW-133 and DW-134 are pinned by these tests.
+- mutation: `Prefetch`'s second `Stale` check removed (`tCode = ""` under the world lock) -> `WeatherGuard:TestAFetchThatEndsAfterAResetOrANewRunIsRefusedUnderTheLock` red (and `TestAnErrorUnderTheWorldLockLetsGoOfIt`, whose double throws in that second check).
+- mutation: `WorldLock.Take` error branch disabled (`If 0 && $$$ISERR(tSC)`) -> `TestAWorldLockThatIsNotTakenEndsTheCallFailed` red; the branch without its `Finish(id, "failed")` -> same test red.
+- mutation: `Prefetch`'s `Catch` no longer lets go of the fetch lock -> `TestAnErrorDuringTheFetchLetsGoOfTheFetchLock` red.
+- mutation: `Prefetch`'s `Catch` no longer releases the world lock -> `TestAnErrorUnderTheWorldLockLetsGoOfIt` red.
+- mutation: `Ahead`'s `Catch` rethrows -> `TestAFailingArmDoesNotFailTheAdvance` red; rethrowing only for day > 0 (the advance's call) -> the same test red.
+- mutation: `ActivateSeason`'s last-day clamp removed (`next` = `game.Day + 1`) -> `TestActivatingASeasonOnTheLastDayArmsNoFetch` red.
+- Each mutation was loaded from a scratchpad copy on `ocr-3-3c-qa` and the repository file reloaded afterwards; `git status --short` showed only the three new files. `WeatherGuard` 6 of 6, `Boundary` 15, `Clock` 3, `Weather` 6 (70 s, recorded-mode end to end: one reading per advance, no `forecast` row) and `WeatherAhead` 7 (52 s) pass; each `WeatherGuard` method alone in reverse order passes with `Unclean()` empty, mode `recorded`, no URL, no `forecast` row, and the fetch and world locks free.
+
+### Code review (2026-12-06)
+
+Mutations (Rule 19), each loaded from a scratchpad copy on `ocr-3-3c-f1`, which was then removed. The repository was never edited for a mutation:
+- mutation: `Prefetch`'s second `Stale` check moved above `WorldLock.Take` (the run is checked after the fetch, with no world lock) -> `WeatherGuard:TestAFetchThatEndsAfterAResetOrANewRunIsRefusedUnderTheLock` red, through its `Checks` assertion `01`. Before the review's patch every assertion stayed green. `TestAnErrorUnderTheWorldLockLetsGoOfIt` also red.
+- mutation: an extra `Stale` call before `WorldLock.Take`, plus a `Catch` that no longer releases the world lock -> `TestAnErrorUnderTheWorldLockLetsGoOfIt` red. Before the patch the double threw on the extra call, outside the lock, and the test stayed green.
+- mutation: `Prefetch` waits 6 s before its keep (`Hang 6` after it lets go of the fetch lock) -> `WeatherAhead:TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` and `TestActivatingASeasonKeepsTheForecast` red, through their 5 s assertion.
+- QA's mutation "`Prefetch`'s second `Stale` removed" was re-run: red, as recorded.
+
+Gates, all on stacks built from the final tree:
+- **Unit gate**, fresh `ocr-3-3c-f2`: 510 declared, 510 passed, 0 failed, in 32 calls: the eight spec batches; then alone each of `WeatherAhead` (53 s), `WeatherGuard`, `Weather`, `Advance`, `Routes`, `NextLot`, `ExpiryScene`, `Reset`, `World`, `Choice`, `ChoiceApplied`, `SceneResponse`, `ChoiceConfirmed`, `ChoiceRepaired`, `ChoiceAgain`, `ChoiceStale`, `PlayThroughRun`, `SceneFinal`, `AdvanceRepair`, `SupplierOnTime`, `SupplierOnTimeGame` (119 s), `Slip`, `SupplierScene` and `SupplierSceneGames`. Afterwards `Unclean()` was empty, the mode `recorded` with no URL, no `forecast` row was left and the fetch lock was free.
+- **Content gate**, fresh `ocr-3-3c-cg`: `PASS fixture-3day`. Faults, unreachable and literal empty; rows 155/5/6/3/8; 8 option ids taken; hash `c47827bb` unchanged. Maxima: advanceToReady 2.365 s (9 samples, limit 4), clickToApplied 0.485 s (15, limit 1), reset 0.694 s (3, limit 2). Only those three maxima changed, so `playthrough.json` was restored to `30f804c` byte for byte. `ci/gate.sh content`: `PASS content`.
+- **Shell suites**: `ci/gate.sh shell`: `PASS shell`, with no `ocr-*` project up (173 s).
+- **Not run**: `ci/install-test.sh` installs with the `local` profile, which sends real requests to the forecast service; it runs at the epic's amd64 proof. Judged by reading the code: its pinned lines still hold. The `Production:` line names the added items without pool sizes, the second run's steps report `unchanged`, and `Ahead` writes no output. It pins no `Weather:` line.
 
 ## Auto Run Result
 

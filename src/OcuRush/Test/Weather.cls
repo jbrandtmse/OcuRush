@@ -56,16 +56,6 @@ ClassMethod Reading(run As %Integer, day As %Integer) As %DynamicObject
     Return tRecord
 }
 
-/// The keys of <var>object</var>, comma separated, in the order it holds them.
-ClassMethod Keys(object As %DynamicObject) As %String
-{
-    Set tKeys = "", tIter = object.%GetIterator()
-    While tIter.%GetNext(.tKey) {
-        Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ",") _ tKey
-    }
-    Return tKeys
-}
-
 /// The number of readings of run <var>run</var> in the product.
 ClassMethod Readings(run As %Integer) As %Integer
 {

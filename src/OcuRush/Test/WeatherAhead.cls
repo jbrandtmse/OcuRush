@@ -11,6 +11,9 @@ Class OcuRush.Test.WeatherAhead Extends OcuRush.Test.SupplierSceneCase
 /// The most seconds a test waits for the forecast calls it armed to have an outcome.
 Parameter WAITSECONDS = 8;
 
+/// The seconds within which a forecast call armed by a new game or an activation is kept, from the stub (the matrix's 5 s).
+Parameter KEPTSECONDS = 5;
+
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19), called by name.
 Parameter COUNTER = "OcuRush.Engine.Advance";
 
@@ -74,8 +77,8 @@ ClassMethod Pending(run As %Integer) As %Integer
     Return tPending
 }
 
-/// Waits until every forecast call of run <var>run</var> has an outcome, at most <parameter>WAITSECONDS</parameter> seconds. Returns 1 when they do.
-Method WaitRows(run As %Integer) As %Boolean
+/// Waits until every forecast call of run <var>run</var> has an outcome, at most <parameter>WAITSECONDS</parameter> seconds; <var>took</var> returns the seconds waited. Returns 1 when they do.
+Method WaitRows(run As %Integer, Output took As %Numeric) As %Boolean
 {
     Set tBegan = ..Elapsed()
     For {
@@ -84,6 +87,7 @@ Method WaitRows(run As %Integer) As %Boolean
         If ..Elapsed() - tBegan >= ..#WAITSECONDS Quit
         Hang 0.02
     }
+    Set took = ..Elapsed() - tBegan
     Return $$$AssertEquals(tPending, 0, "every forecast call of the run has an outcome within " _ ..#WAITSECONDS _ " seconds")
 }
 
@@ -105,7 +109,7 @@ Method AssertKept(row As %DynamicObject, day As %Integer, url As %String, before
     Do $$$AssertEquals(tSeen.path _ "|" _ tSeen.userAgent _ "|" _ tSeen.accept, "/forecast/hourly|OcuRush|application/geo+json", label _ "the stub saw one request, for the stored address, as OcuRush, for geo+json")
 }
 
-/// Asserts the reading <var>reading</var> as the live reading of game day <var>day</var> from the kept series <var>series</var>: mode <b>live</b>, the series' address and fetch time,
+/// Asserts the reading <var>reading</var> as the live reading of a game day from the kept series <var>series</var>: mode <b>live</b>, the series' address and fetch time,
 /// the payload keys <b>requested,coordinates,fetchMs,hours</b>, the series' fetch duration, the day's hours (<var>hours</var>, JSON text) and the peak <var>peak</var> at
 /// <var>peakAt</var>. <var>label</var> starts each message.
 Method AssertFromSeries(reading As %DynamicObject, series As %DynamicObject, hours As %String, peak As %Integer, peakAt As %String, label As %String)
@@ -114,19 +118,19 @@ Method AssertFromSeries(reading As %DynamicObject, series As %DynamicObject, hou
     Do $$$AssertEquals(reading.mode _ "|" _ reading.source _ "|" _ reading.fetchedAt, "live|" _ series.source _ "|" _ series.fetchedAt, label _ "the reading is live, with the series' address and fetch time")
     Do $$$AssertEquals(reading.peakHumidity _ "|" _ reading.peakAt, peak _ "|" _ peakAt, label _ "its peak and the hour of it")
     Set tPayload = reading.payload
-    Do $$$AssertEquals(##class(OcuRush.Test.Weather).Keys(tPayload), "requested,coordinates,fetchMs,hours", label _ "its payload holds the request, the point, the fetch time and the hours: no sample, no fallback")
+    Do $$$AssertEquals(..Keys(tPayload), "requested,coordinates,fetchMs,hours", label _ "its payload holds the request, the point, the fetch time and the hours: no sample, no fallback")
     Do $$$AssertEquals(tPayload.requested _ "|" _ tPayload.coordinates _ "|" _ tPayload.fetchMs, "live|" _ series.coordinates _ "|" _ series.fetchMs, label _ "it was asked live, for the series' point, with the series' fetch time")
     Do $$$AssertEquals(tPayload.hours.%ToJSON(), hours, label _ "the hours are the day's hours of the series")
 }
 
-/// Asserts the reading <var>reading</var> of game day <var>day</var> as the sample reading that says why: recorded, the sample's source and fetch time, the payload keys
-/// <b>requested,coordinates,sample,fallback,hours</b> with <b>fallback</b> <var>code</var>, and the hours of the sample of that day (<var>sample</var>). <var>label</var> starts each message.
+/// Asserts the reading <var>reading</var> of a game day as the sample reading that says why: recorded, the sample's source and fetch time, the payload keys
+/// <b>requested,coordinates,sample,fallback,hours</b> with <b>fallback</b> <var>code</var>, and the hours of the day's sample <var>sample</var>. <var>label</var> starts each message.
 Method AssertSample(reading As %DynamicObject, sample As %String, code As %String, label As %String)
 {
     If '$$$AssertTrue($IsObject(reading), label _ "the day has a reading") Return
     Do $$$AssertEquals(reading.mode _ "|" _ reading.source _ "|" _ reading.fetchedAt, "recorded|" _ ##class(OcuRush.Test.Weather).#SOURCE _ "|2026-12-06T10:57:29Z", label _ "the reading is the sample's, with its source and fetch time")
     Set tPayload = reading.payload
-    Do $$$AssertEquals(##class(OcuRush.Test.Weather).Keys(tPayload), "requested,coordinates,sample,fallback,hours", label _ "its payload holds the request, the point, the sample, the fallback and the hours: no fetch time")
+    Do $$$AssertEquals(..Keys(tPayload), "requested,coordinates,sample,fallback,hours", label _ "its payload holds the request, the point, the sample, the fallback and the hours: no fetch time")
     Do $$$AssertEquals(tPayload.requested _ "|" _ tPayload.sample _ "|" _ tPayload.fallback, "live|" _ sample _ "|" _ code, label _ "it was asked live, used the sample, and says why")
     Do $$$AssertEquals(tPayload.hours.%ToJSON(), ##class(OcuRush.Test.Weather).SampleHours(sample).%ToJSON(), label _ "the hours are the sample's")
 }
@@ -139,7 +143,7 @@ Method AssertLogged(source As %String, code As %String, count As %Integer, label
 }
 
 /// Matrix "Prefetch at new game", "Live day from the series" and "Refresh" (AC 1, 2, 3; the Integration AC): with a stub that serves Body48, a new game over HTTP arms one forecast call of the
-/// new run on day 0, which ends <b>kept</b> within the wait with the series (the stub's address, a fetch time around the new game, a duration under 3 seconds, the point, 48 hours), after one request
+/// new run on day 0, which ends <b>kept</b> within 5 seconds with the series (the stub's address, a fetch time around the new game, a duration under 3 seconds, the point, 48 hours), after one request
 /// with the generic headers. Day 1 and day 2, advanced over HTTP afterwards, write live readings from hours 0 to 23 and 24 to 47 of the series (peaks 93 and 82), with the series' address, fetch time and
 /// duration, no engine log row of the reading (day 1 logs nothing at all), and no second forecast call after day 1; after day 2, which day 3 is not covered by, one more call is armed, and it ends <b>failed</b> <b>not-reached</b> because the stub
 /// has exited, which day 3's reading names as its fallback. The run has exactly two forecast calls, on days 0 and 2.
@@ -149,8 +153,9 @@ Method TestANewGameKeepsTheForecastAndTheAdvanceReadsIt()
     Set tBefore = ..Stamped()
     If '$$$AssertEquals(..Post("/game", .tNew), 200, "a new game is answered 200") Return
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
-    If '..WaitRows(tRun) Return
+    If '..WaitRows(tRun, .tTook) Return
     Set tAfter = ..Stamped()
+    Do $$$AssertTrue(tTook <= ..#KEPTSECONDS, "the new game's forecast call had its outcome within " _ ..#KEPTSECONDS _ " seconds: " _ tTook)
     Do $$$AssertEquals(..ForecastCount(tRun), 1, "the new game armed one forecast call")
     Set tRows = ##class(OcuRush.Store.WeatherCall).Forecasts(tRun)
     Do ..AssertKept(tRows.%Get(0), 0, tUrl, tBefore, tAfter, "the new game: ")
@@ -180,7 +185,7 @@ Method TestANewGameKeepsTheForecastAndTheAdvanceReadsIt()
 }
 
 /// Matrix "Prefetch at activation" (AC 1): with a game at day 0 and a stub that serves Body48, activating the season arms one forecast call of the current run on day 0, which ends
-/// <b>kept</b> as the new game's does.
+/// <b>kept</b> within 5 seconds, as the new game's does.
 Method TestActivatingASeasonKeepsTheForecast()
 {
     If '..StartLive("ok", ..Body48(), .tUrl) Return
@@ -188,8 +193,9 @@ Method TestActivatingASeasonKeepsTheForecast()
     Do $$$AssertEquals(..ForecastCount(tRun), 0, "no forecast call exists before the activation")
     Set tBefore = ..Stamped()
     Do $$$AssertStatusOK(..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON), "the season is activated")
-    If '..WaitRows(tRun) Return
+    If '..WaitRows(tRun, .tTook) Return
     Set tAfter = ..Stamped()
+    Do $$$AssertTrue(tTook <= ..#KEPTSECONDS, "the activation's forecast call had its outcome within " _ ..#KEPTSECONDS _ " seconds: " _ tTook)
     Do $$$AssertEquals(..ForecastCount(tRun), 1, "the activation armed one forecast call")
     Do ..AssertKept(##class(OcuRush.Store.WeatherCall).Forecasts(tRun).%Get(0), 0, tUrl, tBefore, tAfter, "the activation: ")
 }

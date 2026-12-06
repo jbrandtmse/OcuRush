@@ -41,9 +41,19 @@ Method Advance(Output state) As %Boolean
 Method Play(Output state, Output reply) As %Boolean
 {
     Do $$$AssertEquals(..AdvanceDay(.reply), 200, "the day is advanced")
-    Do $$$AssertEquals(##class(OcuRush.Test.Weather).Keys(reply), "run,game,events", "the advance's answer keeps its keys")
+    Do $$$AssertEquals(..Keys(reply), "run,game,events", "the advance's answer keeps its keys")
     Do ..ReadUntilScenes(.state)
     Return $IsObject($Get(state)) && $IsObject(state.%Get("game")) && (state.game.phase = "scenes")
+}
+
+/// The keys of <var>object</var>, comma separated, in the order it holds them.
+ClassMethod Keys(object As %DynamicObject) As %String
+{
+    Set tKeys = "", tIter = object.%GetIterator()
+    While tIter.%GetNext(.tKey) {
+        Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ",") _ tKey
+    }
+    Return tKeys
 }
 
 /// The scene of the kind <var>kind</var> in <var>state</var>, "" when it has none.

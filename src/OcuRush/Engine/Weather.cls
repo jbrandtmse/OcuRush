@@ -309,7 +309,7 @@ ClassMethod Ahead(run As %Integer, day As %Integer, next As %Integer = "") As %B
 /// <b>kept</b>, <b>failed</b>, <b>refused</b> or <b>busy</b>. Never throws; never holds the world lock across the fetch.
 ClassMethod Prefetch(id As %Integer, run As %Integer, day As %Integer, Output outcome As %String) As %Status
 {
-    Set outcome = "failed", tUid = ..ForecastUid(run, day), tFetching = 0, tLocked = 0, tFinished = 0
+    Set outcome = "failed", tUid = ..ForecastUid(run, day), tFetching = 0, tLocked = 0
     Try {
         Set tCode = ..Stale(run)
         If tCode '= "" {

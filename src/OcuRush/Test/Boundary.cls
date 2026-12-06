@@ -730,7 +730,8 @@ Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 /// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Store.Decision</class>,
 /// <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Production.WeatherOperation</class> or <class>OcuRush.Store.WeatherCall</class>
 /// names the world lock, the turn lock or the lock's global (the weather item takes the world lock only through
-/// <method>OcuRush.Engine.Weather.Take</method>, around its insert). The scene process takes the world lock only through
+/// <method>OcuRush.Engine.Weather.Take</method>, around its insert, and <method>OcuRush.Engine.Weather.Prefetch</method>, around its keep;
+/// <b>Prefetch</b> also holds the forecast lock around its fetch). The scene process takes the world lock only through
 /// <method>OcuRush.Engine.Choice.Apply</method>, whose <b>Carry</b> holds it: no method of the process names it. The detector is shown on
 /// code that takes a lock and code that does not.
 Method TestTheSceneProcessTakesNoLock()
@@ -753,8 +754,8 @@ Parameter TRANSACTIONS = "(?i)\bTSTART\b|\bLock\s+\+?\^";
 /// <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Production.ChoiceOperation</class> and
 /// <class>OcuRush.Production.WeatherOperation</class>), the claim and the product
 /// status writes of <class>OcuRush.Store.Decision</class> (its <b>Unsent</b>, <b>Claim</b> and <b>MarkProduct</b>), the status write of
-/// <class>OcuRush.Store.IssueCache</class> (<b>Note</b>) and the weather calls' <b>Arm</b>, <b>Unsent</b>, <b>Claim</b> and <b>Finish</b>
-/// (<class>OcuRush.Store.WeatherCall</class>) open no transaction and take no lock on a global: the polling
+/// <class>OcuRush.Store.IssueCache</class> (<b>Note</b>) and every method of the weather calls (<class>OcuRush.Store.WeatherCall</class>: <b>Arm</b>,
+/// <b>Unsent</b>, <b>Claim</b>, <b>Finish</b>, <b>Ahead</b>, <b>Unclaim</b>, <b>Keep</b>, <b>Forecasts</b>) open no transaction and take no lock on a global: the polling
 /// job holds nothing a reset or a turn needs (AD-3, AD-5). The scene process's transaction for a carried-out choice is
 /// <method>OcuRush.Engine.Choice.Carry</method>'s, reached through <b>Apply</b>: no method of the process opens one. The detector is shown on
 /// code that opens a transaction and on code that takes a lock, and not on code that does neither.
