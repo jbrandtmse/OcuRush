@@ -204,3 +204,4 @@
 2026-12-06T10:50:41Z	Story 3.2b	story_cycle	plan_to_commit_min=155 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-06T10:50:41Z	Story 3.2b	owner_decision_applied	ids=U-53 resolved_by=lead refs=#164 epics_6.1_bullets=1(DW-128)
 2026-12-06T10:50:41Z	Story 3.2b	ledger_routed_planned	story=6-1-the-generator-designs-the-week entries=1(DW-128_bullet) excess=0 by=planner_relay
+2026-12-06T10:52:53Z	Epic 3	epic_context_compiled	sha=pending reason=planning_artifact_newer model=claude-opus-5-5(agent) lines=145
