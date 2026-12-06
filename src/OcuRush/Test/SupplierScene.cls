@@ -55,7 +55,7 @@ Method TestTheLateTruckIsASceneThatQuotesTheKpiAndRushingItLandsItToday()
     }
     Do $$$AssertEquals(tTexts, "250|$625.00|December 15, 2026|December 16, 2026|", "the truck's units, cost, due date and new date")
     Do $$$AssertEquals(tScene.text.situation, "A truck from " _ tShare.name _ " carrying 250 units of parts was due on December 15, 2026. It is now expected on December 16, 2026.", "the situation is filled from the figures")
-    Do $$$AssertEquals(tScene.text.stakes, "Its parts are worth $625.00 at cost. Of the " _ tShare.delivered _ " trucks " _ tShare.name _ " has delivered, " _ tShare.onTime _ " arrived on time, which is " _ tShare.value _ " percent.", "and so are the stakes")
+    Do $$$AssertEquals(tScene.text.stakes, "Its parts are worth $625.00 at cost. " _ tShare.name _ " has delivered " _ ##class(OcuRush.Engine.Composer).FormatUnits(tShare.delivered) _ " trucks, " _ ##class(OcuRush.Engine.Composer).FormatUnits(tShare.onTime) _ " of them on time, and its on-time score stands at " _ ##class(OcuRush.Engine.Composer).FormatUnits(tShare.value) _ ".", "and so are the stakes")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized")
     Set tBefore = ..Share()
     Set tDeliveredBefore = tBefore.delivered, tOnTimeBefore = tBefore.onTime

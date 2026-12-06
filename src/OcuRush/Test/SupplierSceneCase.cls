@@ -46,14 +46,14 @@ ClassMethod SceneOf(state As %DynamicObject, kind As %String) As %DynamicObject
 }
 
 /// Chooses an option in each scene of <var>state</var> through <b>POST /scenes/&lt;id&gt;/choice</b>, the option at index <var>supplierOption</var> (0 to 2) in
-/// a <b>supplier</b> scene and the first in any other, except in the scene <var>skip</var> ("" for none), and reads the state until every
-/// choice reads applied. Returns 1 when all were chosen and applied.
-Method ChooseDay(state As %DynamicObject, supplierOption As %Integer, skip As %String = "") As %Boolean
+/// a <b>supplier</b> scene, the option at index <var>expiryOption</var> (0 to 2) in an <b>expiry</b> scene and the first in any other, except in the scene
+/// <var>skip</var> ("" for none), and reads the state until every choice reads applied. Returns 1 when all were chosen and applied.
+Method ChooseDay(state As %DynamicObject, supplierOption As %Integer, skip As %String = "", expiryOption As %Integer = 0) As %Boolean
 {
     Set tChosen = 0, tIter = state.scenes.%GetIterator()
     While tIter.%GetNext(, .tScene) {
         If tScene.id = skip Continue
-        Set tIndex = $Select(tScene.kind = "supplier": supplierOption, 1: 0)
+        Set tIndex = $Case(tScene.kind, "supplier": supplierOption, "expiry": expiryOption, : 0)
         Do $$$AssertEquals(..Choose(tScene.id, tScene.options.%Get(tIndex).id), 202, "the scene " _ tScene.id _ " is chosen")
         Set tChosen = tChosen + 1
     }

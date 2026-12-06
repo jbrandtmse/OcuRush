@@ -4,7 +4,7 @@
   "art": "late-truck-bay",
   "mood": "tense",
   "situation": "A truck from {supplier} carrying {units} units of parts was due on {due}. It is now expected on {arrives}.",
-  "stakes": "Its parts are worth {worth} at cost. Of the {delivered} trucks {supplier} has delivered, {onTime} arrived on time, which is {share} percent.",
+  "stakes": "Its parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, and its on-time score stands at {share}.",
   "recommendation": "Rush the truck only if the parts cannot wait.",
   "options": [
     {"id": "late-truck-wait", "label": "Wait for the truck", "outcome": "The truck stays on the road and is expected on {arrives}.", "effects": []},

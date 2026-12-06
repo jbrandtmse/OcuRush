@@ -17,7 +17,7 @@ Class OcuRush.Test.ChoiceApplied Extends OcuRush.Test.ApiCase
 /// The first option of the fixture's scene <b>expiry-whole-lot</b> (letter A): <b>sell-lot</b> of the whole lot.
 Parameter MARKDOWN = "whole-lot-markdown";
 
-/// The second option of the fixture's scene <b>expiry-whole-lot</b> (letter B): <b>write-off-lot</b> of half the lot.
+/// The second option of the fixture's scene <b>expiry-whole-lot</b> (letter B): <b>donate-lot</b> of half the lot.
 Parameter DONATE = "whole-lot-donate";
 
 /// The uid of the lot of the scene <var>sceneId</var>, from the payload of its event row in the product.
@@ -144,7 +144,7 @@ Method TestTheNextDayReflectsTheChoice()
     Set tRows = ..LedgerRows(tUid)
     Do $$$AssertEquals(tRows.%Size(), 1, "the ledger lists one line of the day-1 scene")
     Do $$$AssertEquals(..Line(tRows.%Get(0)), tUid _ "-L1|stock|-902|-4961", "the stock line, -902 units and -4961.00")
-    Do $$$AssertEquals(tRows.%Get(0).verb _ "|" _ tRows.%Get(0).day, "write-off-lot|1", "of the verb write-off-lot and day 1")
+    Do $$$AssertEquals(tRows.%Get(0).verb _ "|" _ tRows.%Get(0).day, "donate-lot|1", "of the verb donate-lot and day 1")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid), "and the product's confirmation has ended")
 }
 

@@ -97,6 +97,36 @@ Method TestTheDetectorGroupsTheLotsThatCrossTheLine()
     Do $$$AssertEquals(##class(OcuRush.Engine.Expiry).Detect(tStock, "2026-12-14", "2026-12-14"), "", "a day with no step in time has no crossing lot")
 }
 
+/// The detector names the lead lot's part's next good lot as <method>OcuRush.Engine.Lots.Next</method> gives it on the day, not on the day before:
+/// the part <b>PART6</b> has a crossing lead lot, a lot that crosses with fewer units and was still good on the day before, an empty lot, a
+/// lot short-dated already, a good lot at another location that expires first and a later good lot. The event's <b>next</b> holds that lot's
+/// uid, location, units, expiry date and days left from the day, and the other facts are those of an event with no <b>next</b>; a lead part with no good
+/// lot on the day gives facts with no <b>next</b> key and the same other facts.
+Method TestTheDetectorNamesTheNextGoodLotOfTheLeadPart()
+{
+    Set tStock = [
+        (..Lot("lot-c", "PART6", "LOC-A", 300, "2027-01-03T00:00:00Z")),
+        (..Lot("lot-edge", "PART6", "LOC-A", 50, "2027-01-02T00:00:00Z")),
+        (..Lot("lot-empty", "PART6", "LOC-A", 0, "2027-01-08T00:00:00Z")),
+        (..Lot("lot-short", "PART6", "LOC-A", 70, "2026-12-30T00:00:00Z")),
+        (..Lot("lot-near", "PART6", "LOC-B", 40, "2027-01-10T00:00:00Z")),
+        (..Lot("lot-later", "PART6", "LOC-A", 900, "2027-02-01T00:00:00Z")),
+        (..Lot("lot-other", "PART7", "LOC-A", 10, "2027-01-06T00:00:00Z"))
+    ]
+    Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, "2026-12-11", "2026-12-14")
+    Do $$$AssertEquals(..Crossing(tFacts), "lot-c,lot-edge", "the lot that crosses and the one that crosses with fewer units")
+    Do $$$AssertEquals(tFacts.item _ "|" _ tFacts.lot, "PART6|lot-c", "the lead is the lot with the most units")
+    If '$$$AssertTrue($IsObject(tFacts.%Get("next")), "the lead part has a next good lot") Return
+    Set tWanted = ##class(OcuRush.Engine.Lots).Next(tStock, "PART6", "2026-12-14")
+    Do $$$AssertEquals(tWanted.uid, "lot-near", "the rule's next lot is the good lot that expires first, at another location")
+    Do $$$AssertEquals(tFacts.next.%ToJSON(), {"lot": (tWanted.uid), "location": (tWanted.siteLocationId), "units": (+tWanted.quantity), "expiresOn": ($Extract(tWanted.expirationDate, 1, 10)), "daysLeft": 27}.%ToJSON(), "next holds the rule's lot with its location, units, expiry date and days left from the day")
+    Set tBare = [(..Lot("lot-c", "PART6", "LOC-A", 300, "2027-01-03T00:00:00Z")), (..Lot("lot-empty", "PART6", "LOC-A", 0, "2027-01-08T00:00:00Z")), (..Lot("lot-short", "PART6", "LOC-A", 70, "2026-12-30T00:00:00Z"))]
+    Set tNone = ##class(OcuRush.Engine.Expiry).Detect(tBare, "2026-12-11", "2026-12-14")
+    If '$$$AssertTrue($IsObject(tNone), "a part with no good lot still has its event") Return
+    Do $$$AssertNotTrue(tNone.%IsDefined("next"), "but the facts have no next key")
+    Do $$$AssertEquals(tNone.item _ "|" _ tNone.lot _ "|" _ tNone.location _ "|" _ tNone.units _ "|" _ tNone.expiresOn _ "|" _ tNone.daysLeft _ "|" _ tNone.lots.%Size(), tFacts.item _ "|" _ tFacts.lot _ "|" _ tFacts.location _ "|" _ tFacts.units _ "|" _ tFacts.expiresOn _ "|" _ tFacts.daysLeft _ "|1", "the other facts are the lead lot's as before")
+}
+
 /// A slip as <b>Plan</b> makes it, for the supplier detector: the truck <var>uid</var> of <var>units</var> units due at <var>eta</var>.
 ClassMethod Slip(uid As %String, units As %Integer, eta As %String) As %DynamicObject
 {

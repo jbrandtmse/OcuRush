@@ -156,7 +156,7 @@ Method TestTheFixtureScenesFitTheProductFields()
     Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tSeason, .tFaults)
     Do $$$AssertStatusOK(tSC, "the fixture season is loaded")
     If $$$ISERR(tSC) Return
-    Set tWide = {"date": "September 30, 2027", "item": (..Text(80)), "lot": (..Text(36)), "units": "9,999,999", "expiresOn": "September 30, 2027", "daysLeft": "999", "value": "$99,999,999.99", "supplier": (..Text(80)), "onTime": "9,999,999", "delivered": "9,999,999", "worth": "$99,999,999.99", "due": "September 30, 2027", "arrives": "September 30, 2027", "share": "100"}
+    Set tWide = {"date": "September 30, 2027", "item": (..Text(80)), "lot": (..Text(36)), "units": "9,999,999", "expiresOn": "September 30, 2027", "daysLeft": "999", "value": "$99,999,999.99", "nextLot": (..Text(50)), "nextUnits": "9,999,999", "nextExpiresOn": "September 30, 2027", "nextDaysLeft": "999", "supplier": (..Text(80)), "onTime": "9,999,999", "delivered": "9,999,999", "worth": "$99,999,999.99", "due": "September 30, 2027", "arrives": "September 30, 2027", "share": "100"}
     Do $$$AssertTrue(tSeason.sceneObjects.Count() > 1, "the season has scenes: " _ tSeason.sceneObjects.Count())
     For i = 1:1:tSeason.sceneObjects.Count() {
         Set tScene = tSeason.sceneObjects.GetAt(i)

@@ -63,13 +63,14 @@ XData Vocabulary [ MimeType = application/json ]
   },
   "slots": {
     "*": ["date"],
-    "expiry": ["item", "lot", "units", "expiresOn", "daysLeft", "value"],
+    "expiry": ["item", "lot", "units", "expiresOn", "daysLeft", "value", "nextLot", "nextUnits", "nextExpiresOn", "nextDaysLeft"],
     "supplier": ["supplier", "units", "worth", "due", "arrives", "onTime", "delivered", "share"],
     "humidity": []
   },
   "verbs": {
     "sell-lot": {"kinds": ["expiry"], "params": {"share": "percent", "price": "percent"}},
     "write-off-lot": {"kinds": ["expiry"], "params": {"share": "percent"}},
+    "donate-lot": {"kinds": ["expiry"], "params": {"share": "percent"}},
     "expedite-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}},
     "reorder-elsewhere": {"kinds": ["supplier"], "params": {"fee": "percent"}},
     "cancel-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}}

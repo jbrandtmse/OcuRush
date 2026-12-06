@@ -161,7 +161,7 @@ ClassMethod UnitValue(item As %String, units As %Integer) As %Numeric
 
 /// Day 1 of a new game: the product runs <b>OcuRush Scene</b> on the day's issue, and the scene is in the issue's analysis (the
 /// situation, stakes and recommendation of <b>expiry-whole-lot</b> filled from the product, options A, B and C with the content's labels and
-/// outcomes, the supporting data), in one workflow task of the role <b>OcuRush Workflow</b> with the actions A,B,C, and in one waiting process
+/// outcomes, the next lot's uid filled in, the supporting data), in one workflow task of the role <b>OcuRush Workflow</b> with the actions A,B,C, and in one waiting process
 /// that keeps the issue, the scene and the run; once settled the issue is at the workflow and the scene is ready.
 Method TestTheSceneProcessWritesTheSceneAndWaits()
 {
@@ -175,7 +175,10 @@ Method TestTheSceneProcessWritesTheSceneAndWaits()
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tPayload.lot, .tLot), "the lead lot is read")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("products", tPayload.item, .tProduct), "the lead part is read")
     Set tContent = ..Content("expiry-whole-lot")
-    Set tSituation = "1,804 units of " _ tProduct.name _ " in lot " _ tLot.uid _ " must ship by January 3, 2027."
+    Do $$$AssertTrue($IsObject(tPayload.%Get("next")), "the event names the next good lot")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tPayload.next.lot, .tNextLot), "the next good lot is read")
+    Set tNextDays = $ZDateH($Extract(tNextLot.expirationDate, 1, 10), 3) - $ZDateH("2026-12-14", 3)
+    Set tSituation = "1,804 units of " _ tProduct.name _ " in lot " _ tLot.uid _ " expire on January 3, 2027, too soon to ship to customers. Packing now takes the next good lot, " _ tNextLot.uid _ ": " _ $FNumber(tNextLot.quantity, ",", 0) _ " units with " _ tNextDays _ " days left."
     Set tStakes = "That is $" _ $FNumber(..UnitValue(tPayload.item, tLot.quantity), ",", 2) _ " at cost if it ages out on the shelf."
     Do $$$AssertEquals(tProduct.name _ "|" _ tLot.quantity _ "|" _ $Extract(tLot.expirationDate, 1, 10), "Roasted Cinnamon Almonds (8 oz)|1804|2027-01-03", "day 1's lead lot is the one the content scene is about")
     Set tView = {}.%FromJSON(tScene.View)
@@ -196,7 +199,7 @@ Method TestTheSceneProcessWritesTheSceneAndWaits()
     Do $$$AssertEquals(tHeld, tContent.options.Count(), "the analysis holds one option for each option of the content")
     For i = 1:1:$Select(tHeld = tContent.options.Count(): tHeld, 1: 0) {
         Set tOption = tAnalysis.scenarios.%Get(i - 1), tWanted = tContent.options.GetAt(i)
-        Do $$$AssertEquals(tOption.optionNumber _ "|" _ tOption.optionName _ "|" _ tOption.description _ "|" _ tOption.feasibility _ "|" _ tOption.recommended, $Char(64 + i) _ "|" _ tWanted.label _ "|" _ tWanted.outcome _ "|1|0", "option " _ $Char(64 + i) _ " holds the content's label and outcome, feasible and not recommended")
+        Do $$$AssertEquals(tOption.optionNumber _ "|" _ tOption.optionName _ "|" _ tOption.description _ "|" _ tOption.feasibility _ "|" _ tOption.recommended, $Char(64 + i) _ "|" _ tWanted.label _ "|" _ $Replace(tWanted.outcome, "{nextLot}", tNextLot.uid) _ "|1|0", "option " _ $Char(64 + i) _ " holds the content's label and outcome, feasible and not recommended")
     }
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).OptionCount(), 3, "the product holds the three options")
     Set tTasks = ##class(OcuRush.Product.Analysis).Tasks()
@@ -496,8 +499,9 @@ Method TestKeepingAViewUpdatesOnlyTheSceneOfItsRun()
 }
 
 /// A scene that cannot be composed is an error that names the scene, with no view: a content scene the active season does not hold, an
-/// expiry event whose part has no purchase order line (its unit cost is not known), a supplier event whose truck the product does not hold, and a
-/// supplier event whose truck has never slipped (it has no updated arrival time).
+/// expiry event whose part has no purchase order line (its unit cost is not known), an expiry event whose part has no good lot (its payload
+/// has no <b>next</b>), a supplier event whose truck the product does not hold, and a supplier event whose truck has never slipped (it has no
+/// updated arrival time).
 Method TestASceneThatCannotBeComposedIsAnErrorThatNamesIt()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -517,6 +521,15 @@ Method TestASceneThatCannotBeComposedIsAnErrorThatNamesIt()
     Do $$$AssertStatusNotOK(tSC, "a part with no purchase order line is an error")
     Set tText = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue((tText [ tUid) && (tText [ "PROD001") && (tText [ "purchase order line"), "it names the scene, the part and the missing lines: " _ tText)
+    Do $$$AssertEquals(tView, "", "and there is no view")
+    Set tNoNext = "OCR-" _ tRun _ "-D1-expiry-8"
+    Set tScene.SceneId = tNoNext
+    Set tPayload = {"item": "PART010", "lot": (tLots.%Get(0).uid), "location": "", "units": 1, "expiresOn": "2027-01-03", "daysLeft": 20, "lots": []}
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertEvent(tNoNext, tRun, 1, "2026-12-14", "expiry", tPayload.%ToJSON()), "an event whose part has no good lot is written")
+    Set tSC = ##class(OcuRush.Engine.Composer).Compose(tScene, .tView)
+    Do $$$AssertStatusNotOK(tSC, "an event with no next good lot is an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tNoNext) && (tText [ "PART010") && (tText [ "no good lot"), "it names the scene, the part and the missing lot")
     Do $$$AssertEquals(tView, "", "and there is no view")
     Set tSupplier = ##class(OcuRush.Store.Scene).%New()
     Set tSupplier.ContentId = "supplier-late-truck", tSupplier.Kind = "supplier", tSupplier.Run = tRun, tSupplier.Day = 1, tSupplier.Status = "raising"

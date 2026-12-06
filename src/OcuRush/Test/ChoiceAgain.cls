@@ -68,8 +68,8 @@ ClassMethod Reads(run As %Integer, sceneId As %String, issue As %String, skip As
 /// <b>pending</b>. At about 22 seconds, while the first choice's confirmation still runs, the keep option is chosen through the route: 202 with a new
 /// <b>pending</b> and <b>awaiting</b> decision that replaces the failed one (the same row), applied within 2 seconds, with the keep option's outcome and
 /// the lot at 1,804 units. The
-/// scene's calls since the new choice are, in order, a completion answered 400, the start of the issue's analysis answered 201, the four reads of the
-/// scene process that composes the scene again (the event, the part, the lot and the part's purchase order lines) and a completion answered 200, with
+/// scene's calls since the new choice are, in order, a completion answered 400, the start of the issue's analysis answered 201, the five reads of the
+/// scene process that composes the scene again (the event, the part, the lot, the part's purchase order lines and the next good lot) and a completion answered 200, with
 /// nothing but reads of the issue through the list besides them and no read of the issue itself. The decision ends <b>applied</b> and
 /// <b>confirmed</b> with the letter <b>C</b>, never an action error: the first choice's confirmation stopped.
 Method TestAChoiceNotCarriedOutReadsFailedAndAnotherOptionIsThenCarriedOutAndConfirmed()
@@ -104,14 +104,15 @@ Method TestAChoiceNotCarriedOutReadsFailedAndAnotherOptionIsThenCarriedOutAndCon
     If '$IsObject(tApplied) Return
     Set tScene = tApplied.scenes.%Get(0)
     Do $$$AssertEquals(tScene.decision.option.id _ "|" _ tScene.decision.option.letter, ..#KEEP _ "|C", "the decision is the keep option's")
-    Do $$$AssertEquals(tScene.decision.outcome, "The lot stays in stock.", "with the keep option's outcome")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("rushevents", tUid, .tEvent), "the event row is read")
+    Do $$$AssertEquals(tScene.decision.outcome, "The lot stays in stock, and packing still takes lot " _ {}.%FromJSON(tEvent.payload).next.lot _ " first.", "with the keep option's outcome")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), 1804, "the lot holds 1,804 units")
     Do $$$AssertEquals(..IdOf(tUid), tId, "the new decision replaced the failed one in the same row")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 1, "and the store holds one decision")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid, 100, 2, 200), "both completions have answered 200 and the scene process has ended")
     Set tSequence = ##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip)
-    Do $$$AssertEquals($Translate(tSequence, "L"), "CRF?FFC", "the calls since the new choice are a completion, the start of the analysis, the composer's four reads and a completion, with only reads through the list besides: " _ tSequence)
-    Do $$$AssertEquals(..Trace(tRun, tUid, tIssue, tSkip), "C400,R201,F200,?200,F200,F200,C200", "the first completion was answered 400, the analysis 201 and the second completion 200")
+    Do $$$AssertEquals($Translate(tSequence, "L"), "CRF?FFFC", "the calls since the new choice are a completion, the start of the analysis, the composer's five reads and a completion, with only reads through the list besides: " _ tSequence)
+    Do $$$AssertEquals(..Trace(tRun, tUid, tIssue, tSkip), "C400,R201,F200,?200,F200,F200,F200,C200", "the first completion was answered 400, the analysis 201 and the second completion 200")
     Set tOthers = ..Others(tRun, tUid, tIssue, tSkip)
     Do $$$AssertTrue((tOthers [ "/products/") && (tOthers '[ "/issues"), "the one call that is none of those is the composer's read of the part, not a read of the issue:" _ tOthers)
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid, 100), "the confirmation has ended")

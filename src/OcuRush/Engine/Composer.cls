@@ -8,8 +8,9 @@
 /// value read from a record of the product, or <b>{rule, from}</b> for a value a game rule makes (<b>from</b> lists the paths the rule
 /// reads). A slot's text is its value in one of three forms: whole numbers with commas (<b>1,804</b>), dollars (<b>$7,667.24</b>)
 /// and dates (<b>January 3, 2027</b>). A scene that cannot be composed is an error that names it and writes nothing: a slot that is unknown
-/// or has no figure, a text longer than the product's field for it, a part with no purchase order line. The kinds <b>expiry</b> and <b>supplier</b> have
-/// figures (<method>ExpiryFigures</method>, <method>SupplierFigures</method>); the figures of a supplier scene quote the task-1 KPI for the late truck's supplier.
+/// or has no figure, a text longer than the product's field for it, a part with no purchase order line, an expiry event whose part has no good lot. The kinds <b>expiry</b> and <b>supplier</b> have
+/// figures (<method>ExpiryFigures</method>, <method>SupplierFigures</method>); the figures of an expiry scene include the lead part's next good
+/// lot, and those of a supplier scene quote the task-1 KPI for the late truck's supplier.
 Class OcuRush.Engine.Composer Extends %RegisteredObject
 {
 
@@ -100,7 +101,9 @@ ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %D
 /// (<b>rushevents/&lt;sceneId&gt;</b>) for its lead lot and part, the part (<b>products/&lt;item&gt;</b>), the lot
 /// (<b>productinventories/&lt;lot&gt;</b>) and the part's purchase order lines (<b>purchaseorderlines</b>, one page of the lines of the part). The
 /// unit cost is the sum of the lines' <b>value</b> over the sum of their <b>quantity</b>, for the lines whose quantity is above 0; the lot's
-/// value is its units times that cost, rounded to cents.
+/// value is its units times that cost, rounded to cents. The event's <b>next</b> names the lead part's next good lot
+/// (<method>OcuRush.Engine.Expiry.Detect</method>); its record is read too (<b>productinventories/&lt;lot&gt;</b>) and fills <b>nextLot</b>, <b>nextUnits</b>,
+/// <b>nextExpiresOn</b> and <b>nextDaysLeft</b>. An event with no <b>next</b>, or a part with no cost, is an error.
 ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObject, Output by) As %Status [ Private ]
 {
     Kill by
@@ -120,12 +123,25 @@ ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObjec
         $$$ThrowStatus($$$ERROR($$$GeneralError, "the part " _ tItem _ " has no purchase order line with a quantity above 0, so its unit cost is not known"))
     }
     Set tToday = ##class(OcuRush.Engine.Clock).Today()
+    Set tNext = tPayload.%Get("next")
+    If '$IsObject(tNext) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "the part " _ tItem _ " has no good lot on " _ tToday _ ", so the scene cannot name the next good lot"))
+    }
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tNext.lot, .tNextLot, context))
+    Set tNextPath = tApi _ "productinventories/" _ tNext.lot
+    Set tNextUnits = +tNextLot.quantity
+    Set tNextExpires = $Extract(tNextLot.expirationDate, 1, 10)
     Set by("item") = ..Figure("item", tProduct.name, tProduct.name, ..Record(tProductPath, "name"))
     Set by("lot") = ..Figure("lot", tInventory.uid, tInventory.uid, ..Record(tLotPath, "uid"))
     Set by("units") = ..Figure("units", tUnits, ..FormatUnits(tUnits), ..Record(tLotPath, "quantity"), "number")
     Set by("expiresOn") = ..Figure("expiresOn", tExpires, ..FormatDate(tExpires), ..Record(tLotPath, "expirationDate"))
     Set tDays = ..DaysBetween(tToday, tExpires)
     Set by("daysLeft") = ..Figure("daysLeft", tDays, ..FormatUnits(tDays), {"rule": "the whole days from the game date to the day the lot expires", "from": [(tLotPath)]}, "number")
+    Set by("nextLot") = ..Figure("nextLot", tNextLot.uid, tNextLot.uid, {"rule": ("the part's next good lot on the game date, as GET /ocurush/api/lots/next/<itemId> answers it: of the part's lots with stock that expire more than " _ ##class(OcuRush.Engine.Lots).#MINDAYS _ " days after the game date, the one that expires first, then the lowest uid"), "from": [(tApi _ "productinventories?pageSize=1000"), (tNextPath)]})
+    Set by("nextUnits") = ..Figure("nextUnits", tNextUnits, ..FormatUnits(tNextUnits), ..Record(tNextPath, "quantity"), "number")
+    Set by("nextExpiresOn") = ..Figure("nextExpiresOn", tNextExpires, ..FormatDate(tNextExpires), ..Record(tNextPath, "expirationDate"))
+    Set tNextDays = ..DaysBetween(tToday, tNextExpires)
+    Set by("nextDaysLeft") = ..Figure("nextDaysLeft", tNextDays, ..FormatUnits(tNextDays), {"rule": "the whole days from the game date to the day the next good lot expires", "from": [(tNextPath)]}, "number")
     Set tDollars = $Number(tUnits * tValue / tQuantity, 2)
     Set by("value") = ..Figure("value", tDollars, ..FormatDollars(tDollars), {"rule": "the lot's units times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, rounded to cents", "from": [(tLotPath), (tLinesPath)]}, "number")
     Return $$$OK

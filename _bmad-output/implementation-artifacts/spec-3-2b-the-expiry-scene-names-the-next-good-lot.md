@@ -2,8 +2,8 @@
 title: 'Story 3.2b: The expiry scene names the next good lot'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
-baseline_revision: 'e0cca55c96aece754dcef1c6954dea7dad8c6a67'
+status: 'done'
+baseline_revision: 'd8fef0527dca870cee0f82ddd10c2a99f0ecc2f6'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -117,6 +117,36 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-06 - Review pass
+- verdicts: 26 findings - high 0, medium 3, low 21, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind Hunter: an expiry event whose part has no good lot makes the scene uncomposable, no fallback - ruled U-53 item 7; the part with no good lot is DW-128, routed to 6.1; the fixture never reaches it (Measured (a)).
+  - `[low]` `[reject]` Blind Hunter: the supplier stakes lost "percent", is outside the story, no plural - the sentence is U-51's, word for word; plural forms are unruled text, and a fix adds branches for a case the fixture does not reach.
+  - `[low]` `[reject]` Blind Hunter: the whole-lot situation says "too soon to ship" while the recommendation says "sell" - the scene text is ruled word for word (U-53 item 2); a wording change goes to the lead.
+  - `[low]` `[reject]` Blind Hunter: `donate-lot` has no mechanics of its own - Design Notes 3 states it is `write-off-lot` under its own verb; the ledger's Verb dimension tells them apart.
+  - `[low]` `[reject]` Blind Hunter: `nextLot` is `Text(50)` where `lot` is `Text(36)` in `tWide` - the Code Map names `..Text(50)`; the wider text is the stricter fit test and harms nothing.
+  - `[low]` `[reject]` Blind Hunter: `Choice`/`ChoiceAgain` build the expected outcome from the payload and fail with an error if `next` is missing - `ExpiryScene` pins the lot against the route; a missing `next` there is an error, not a false green.
+  - `[low]` `[reject]` Blind Hunter: `ExpiryScene` repeats the supplier stakes assertion of `SupplierScene` - the plan names it (day 2's DW-126 stakes text, Tasks 6); no harm named beyond two reds for one text change.
+  - `[low]` `[reject]` Blind Hunter: the extra read raised `clickToApplied`'s max to 0.766 s - the read is the spec's decision (Decided in-stage 1), the max is inside the 1 s gate limit, the earlier file already read 0.505 s over the 0.5 s target, and the choice path does not compose the scene.
+  - `[low]` `[reject]` Blind Hunter: no singular forms ("1 units", "1 days left") - unruled text; the good-lot rule's minimum days keeps `nextDaysLeft` above one, and a fix adds branches.
+  - `[low]` `[reject]` Edge Case Hunter: no-good-lot fallback (same as the first Blind Hunter finding) - ruled, DW-128.
+  - `[low]` `[reject]` Edge Case Hunter: the next lot's record may differ from the payload at a recompose - the expiry verbs never touch the next lot (the crossing lot was never good); wontfix-theoretical until a verb can change another lot.
+  - `[false]` `[reject]` Edge Case Hunter: the next lot's record may lack an expiry date or uid - the lot is the head of `Lots.Good`, which only counts lots with an expiration date and a uid; `ExpiryScene` reads all four figures.
+  - `[low]` `[reject]` Edge Case Hunter: `nextLot`'s `from` lists the stock list the compose never read - Design Notes 4a names exactly that list and the lot's record path as ruled.
+  - `[low]` `[reject]` Edge Case Hunter: the rule text says "expires first, then the lowest uid" - the wording is ruled (Design Notes 4a).
+  - `[low]` `[reject]` Edge Case Hunter: `DonateLot` is financially identical to `write-off-lot` - Design Notes 3, by design.
+  - `[low]` `[reject]` Edge Case Hunter: `SeasonActivation.Figures` reads one default page of stock - the fixture holds 155 inventory rows, and 3.2's `NextLot` test uses the same reference; no failure shown.
+  - `[medium]` `[patch]` Verification Gap: nothing pins the donate option's "half" to share 50 (U-53 asks for it) - `ContentLoader:TestFixtureIsAccepted` now asserts the label says "half", the outcome starts "Half of the lot" and the share is 50; mutation recorded.
+  - `[medium]` `[patch]` Verification Gap: the `short-dated-keep` outcome with `{nextLot}` is never read back - `ExpiryScene` day 3 reads the applied decision's outcome after the keep choice and asserts the filled sentence; mutation recorded.
+  - `[low]` `[patch]` Verification Gap: pins with no `mutation:` line (AC 3 sources, AC 4 mark-down and write-off, AC 1 situation) - one recorded mutation per AC stands; one for AC 3's sources and the two for the new assertions were added.
+  - `[low]` `[reject]` Verification Gap, other: `clickToApplied` max 0.766 s against the 1 s limit - inside the limit, the gate records it; see the timing finding above.
+  - `[low]` `[reject]` Verification Gap, other: `nextLot` is `Text(50)`, `lot` is `Text(36)` - same as the width finding above.
+  - `[low]` `[reject]` Intent Alignment: the lot is chosen at detection and the route is read later, so the match holds only while the stock does not change - Decided in-stage 1; the day's expiry choices never change the next lot, and the test pins it (day 1 after the choice).
+  - `[low]` `[reject]` Intent Alignment: the no-next-lot error is asserted below HTTP - the Matrix row names `Compose` as the surface and the scene's failure by the final-state rules is existing behavior.
+  - `[false]` `[reject]` Intent Alignment: the literal "88" is not pinned - the Matrix gives the counts and score as the KPI reads them then; the test builds the sentence from the live KPI over the ruled template, and the fixture's figures are 293, 255 and 88.
+  - `[medium]` `[patch]` Intent Alignment: "half" is fixed text beside `share` 50, not a slot - the same root cause as the Verification Gap's "half" finding; the pairing is pinned there.
+  - `[low]` `[reject]` Intent Alignment: the diff adds `{nextLot}` to the keep outcomes and changes the call-sequence pins - the keep outcomes are ruled text (U-53 item 2); the pins follow the fifth composer read.
+
 ## Design Notes
 
 ### Public text and stored data: for the lead's ruling (veto window; planned in full, and built as written unless vetoed)
@@ -167,6 +197,12 @@ deferred: []
 6. *Two `ExpiryScene` tests.* One game covers donate (day 1), write-off (day 2) and keep (day 3); day 1's markdown needs a game of its own.
 7. *No split.* The source changes are 4 classes (one new, of one line of code) and 3 content files. The tests are 1 new class (2 methods), 1 new method, and pin updates in 8 classes. That is smaller than 3.1c, which finished in one pass. The next-lot slots and the third verb are the one story AC.
 8. *Planning probes.* The tree was clean at planning (HEAD `e0cca55c96aece754dcef1c6954dea7dad8c6a67`, branch `OCR-epic3`). The dev slot was not used, since it holds no OcuRush code. No stack was started.
+
+### Measured (Task 1, on `ocr-3-2b-dev`, implement pass 2026-12-06)
+
+- (a) Every fixture part has a good lot on days 1 to 3 (choices: first option each day), so Design Notes 7 stays unreachable on the fixture. `GET /lots/next/<lead part>?asOf=<game date>` answered `200`: day 1 `PART010` on 2026-12-14: lot `b8f4f7f6-3bf0-4184-8025-ed74ba0b106d`, 367 units, expires 2027-01-21, 38 days left; day 2 `PART012` on 2026-12-15: lot `f9c2647e-7dd2-4bc8-ae9c-7763279c9b44`, 1,652 units, expires 2027-01-09, 25 days left; day 3 `PART011` on 2026-12-16: lot `0a483934-961c-4dfd-8c10-97dde6741349`, 497 units, expires 2027-01-11, 26 days left. Each is the lot the day's scene named. (Day 2's lot had 1,677 units before day 2's packing: the answer follows the stock as the day leaves it.)
+- (b) The inference holds: `DonateLot.Lines`, inherited from `WriteOffLot`, writes the verb `donate-lot` (`..#VERB` reads the subclass's parameter); no `EffectVerb` helper was needed.
+- (c) Warm expiry compose (`Composer.Compose` of the day-3 scene, 6 runs in one process): 34.6 to 40.8 ms with the five gateway reads. The added read of the next lot's record takes about 4.5 ms in the call log, so the compose took about 31 to 36 ms before the change (derived, not run: the old composer cannot compose the new content).
 
 ### Governing ADs (Rule 6)
 - AD-1: reads through `Dataset.GetRecord`; writes through the existing (e) `SetLotQuantity` and `InsertLedger`; no letter.
@@ -272,7 +308,46 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
 - No non-ASCII character in code. No text claims more than the code does.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-2b-*`.
 
+**Run record (implement pass, 2026-12-06):**
+- Declared `Test*` methods: 472 (469 + 3). Per-class runs on `ocr-3-2b-dev`, all passed: `AdvanceRule` 8, `EffectRule` 6, `ComposerRule` 5, `ContentVocabulary` 4, `ContentLoader` 10, `Boundary`, `Clock`, `WorldRule`, `StateRule` (34 together, 3 s), `Scene` 12 (50 s), `ExpiryScene` 2 (25 s), `ChoiceApplied` 7 (26 s), `SupplierScene` 3 (69 s), `Choice` 12 (79 s), `ChoiceAgain` 5 (82 s), `SceneResponse` 5 (60 s), `ChoiceConfirmed` 4 (59 s), `SceneFinal` 8 (95 s), `PlayThrough` 5 (54 s), `PlayThroughRun` 1 (45 s).
+- Pins found stale by the runs and updated (shared surfaces beyond the Code Map): `Choice:TestTheSameOptionAgainIsAcceptedAndAnotherIsRefused` and `ChoiceAgain:TestAChoiceNotCarriedOut...` (the keep outcome now names the next lot; the composer makes five reads, so the call letters are `CRF?FFFC` and `C400,R201,F200,?200,F200,F200,F200,C200`); `Scene:TestTheSceneProcessWritesTheSceneAndWaits` (option C's outcome is filled).
+- Content gate (`ocr-3-2b-cg`, 45 s): `PASS fixture-3day`, `PASS content`. `playthrough.json`: hash `4a5be366...` (was `f9f33485...`); `result` pass; 3 games; the same eight option ids each `taken` at least 1 (`whole-lot-donate` 1, so `donate-lot` is covered; the spec's "seven ids" is eight with the supplier's three); `unreachable`, `literal`, `faults` empty; rows per table unchanged (`ProductInventory` 155, `RushEvent` 5, `RushLedger` 6, `HumidityReading` 0, `SupplyShipment` 8). Timings: `advanceToReady` max 1.866 s (was 2.347), `clickToApplied` max 0.766 s (was 0.505; limit 1 s), `reset` max 0.701 s (was 0.695; target 1 s). The timing lines changed with the hash, so the file is kept as written.
+- Hermeticity on `ocr-3-2b-dev` (each method alone): `ExpiryScene:TestMarkingTheWholeLotDownChangesOnlyItsLot`, then `ExpiryScene:TestEachDaysExpirySceneNamesTheLotTheRouteServes`, `AdvanceRule:TestTheDetectorNamesTheNextGoodLotOfTheLeadPart` and `Scene:TestASceneThatCannotBeComposedIsAnErrorThatNamesIt` all passed.
+- Mutations (Rule 19), each loaded from a scratchpad copy on `ocr-3-2b-dev`, then the repository's file loaded again; `git status --short` and `git diff --stat` were unchanged after each:
+  - mutation: `ExpiryFigures` reads `nextUnits` from the crossing lot's record -> `ExpiryScene:TestEachDaysExpirySceneNamesTheLotTheRouteServes` red.
+  - mutation: `Detect` names `next` with `Lots.Next(..., date, 0)` (no minimum days) -> `AdvanceRule:TestTheDetectorNamesTheNextGoodLotOfTheLeadPart` and `ExpiryScene:TestEachDaysExpirySceneNamesTheLotTheRouteServes` red.
+  - mutation: `Detect` names `next` on `previous` instead of `date` -> `AdvanceRule:TestTheDetectorNamesTheNextGoodLotOfTheLeadPart` red.
+  - mutation: `ExpiryFigures` skips the no-next-lot check -> `Scene:TestASceneThatCannotBeComposedIsAnErrorThatNamesIt` red.
+  - mutation: `DonateLot.Lines` takes no units and writes no line -> `ExpiryScene:TestEachDaysExpirySceneNamesTheLotTheRouteServes` red.
+  - mutation: `DonateLot`'s `VERB` is `write-off-lot` -> `ContentVocabulary:TestVerbsMatchEffectClasses` and `EffectRule:TestEachVerbWritesItsLedgerLines` red.
+  - mutation: the supplier stakes text goes back to the old sentence (content copy, season activated again) -> `SupplierScene:TestTheLateTruckIsASceneThatQuotesTheKpiAndRushingItLandsItToday` red.
+  - mutation: the donate option's label says "a quarter" with share 50 (content copy) -> `ContentLoader:TestFixtureIsAccepted` red (its new "half" assertion; the effect assertion alone passes).
+  - mutation: the `short-dated-keep` outcome loses `{nextLot}` (content copy, season activated again) -> `ExpiryScene:TestEachDaysExpirySceneNamesTheLotTheRouteServes` red (the day 3 keep outcome).
+  - mutation: `ExpiryFigures` gives `nextDaysLeft` an empty `from` -> `ExpiryScene:TestEachDaysExpirySceneNamesTheLotTheRouteServes` red (AC 3's sources).
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** Each day's expiry scene now names the lead part's next good lot. `Expiry.Detect` records `next` (`Lots.Next`) in the event payload; `Composer.ExpiryFigures` reads that lot's record and fills `nextLot`, `nextUnits`, `nextExpiresOn` and `nextDaysLeft`, each with its source; an event with no `next` is a compose error that names the scene and part. `donate-lot` (`DonateLot` extends `WriteOffLot`) is the third expiry verb. The three fixture scene files carry the ruled texts (U-53); the supplier stakes are U-51's sentence (DW-126). The play-through report is rewritten for the new hash.
+
+**Files changed.**
+- `src/OcuRush/Engine/Expiry.cls`: `next` in `Detect`.
+- `src/OcuRush/Engine/Composer.cls`: next-lot figures and the no-next-lot error.
+- `src/OcuRush/Content/Vocabulary.cls`: four slots and the verb.
+- `src/OcuRush/Engine/Effect/DonateLot.cls` (new), `WriteOffLot.cls` (doc only).
+- `content/fixture-3day/scenes/expiry-whole-lot.json`, `expiry-short-dated.json`, `supplier-late-truck.json`: ruled texts; only `whole-lot-donate`'s effect changed.
+- `content/fixture-3day/playthrough.json`: new hash `4a5be366...`, `donate-lot` covered, timings of the last gate run.
+- Tests: new `Test/ExpiryScene.cls` (2 methods) and `AdvanceRule:TestTheDetectorNamesTheNextGoodLotOfTheLeadPart`; pin updates in `Scene`, `ComposerRule`, `ContentLoader` (plus the "half" and share 50 pairing), `ChoiceApplied`, `SupplierScene`, `SupplierSceneCase`, `EffectRule`, `Choice` and `ChoiceAgain`.
+
+**Review.** 26 findings: patches applied 3 entries (2 medium, 1 low: the "half" pairing, the day 3 keep outcome read-back, mutation lines); deferred 0; rejected 23 with reasons in the Review Triage Log (ruled text, DW-128, Design Notes decisions, theoretical). Patched counts: high 0, medium 2, low 1. Follow-up review recommended: false (the patches are test assertions, each shown red by a recorded mutation and green in the gate; no unverified risk to name).
+
+**Verification (lead's gates, after the last patch).**
+- Unit gate on fresh `ocr-3-2b-f1`, every batch and each class alone: all passed, 472 declared and run (`Boundary`, `Clock`, `WebApps` included; `ChoiceConfirmed` and `ChoiceRepaired` as separate runs). The slowest runs: `AdvanceRule` batch 125 s, `SupplierOnTimeGame` 125 s, `ChoiceRepaired` 119 s, `PlayThroughFault` 106 s.
+- Hermeticity: the two `ExpiryScene` methods in reverse order, `AdvanceRule:TestTheDetectorNamesTheNextGoodLotOfTheLeadPart` and `Scene:TestASceneThatCannotBeComposedIsAnErrorThatNamesIt`, each alone: passed.
+- Content gate on fresh `ocr-3-2b-cg`: `PASS fixture-3day`, `PASS content`; the same eight option ids each taken at least once (`whole-lot-donate` once, `donate-lot` covered); `unreachable`, `literal` and `faults` empty. Timings: `advanceToReady` max 2.227 s (limit 4), `clickToApplied` max 0.577 s (target 0.5, limit 1), `reset` max 0.709 s (target 1 s). The implement pass's run read 1.866 / 0.766 / 0.701 s: the click maximum varies between runs and was 0.505 s before the story.
+- Shell gate with no `ocr-*` project up: `PASS shell`.
+- `docker ps -a`, `volume ls`, `network ls`, `image ls`: nothing named `ocr-3-2b-*`.
+
+**Residual risks.** A part with no good lot is DW-128 (routed to 6.1); the scene then fails by the final-state rules. `clickToApplied` stays over its 0.5 s target on some runs, inside the 1 s limit.

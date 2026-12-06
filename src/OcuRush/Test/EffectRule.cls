@@ -1,5 +1,5 @@
 /// Pins the pure rules of carrying out a choice (AD-6, AD-16): the units of a share, the dollars of units at a part's cost, the class of
-/// a verb, the ledger lines of <b>sell-lot</b> and <b>write-off-lot</b> (<class>OcuRush.Engine.EffectVerb</class> and its verb classes),
+/// a verb, the ledger lines of <b>sell-lot</b>, <b>write-off-lot</b> and <b>donate-lot</b> (<class>OcuRush.Engine.EffectVerb</class> and its verb classes),
 /// the effects of an option taken in turn from what is left of the lot (<method>OcuRush.Engine.Choice.Effects</method>) and the part's cost
 /// (<method>OcuRush.Engine.Composer.PartCost</method>). It needs no installed instance and reads and writes nothing.
 Class OcuRush.Test.EffectRule Extends %UnitTest.TestCase
@@ -35,8 +35,8 @@ Method TestEachVerbTakesItsShareRoundedHalfUpAndNoMoreThanIsLeft()
     Do $$$AssertEquals($ClassMethod(tBase, "Units", 1804, 100, 100), 100, "never more than is left")
     Do $$$AssertEquals($ClassMethod(tBase, "Units", 1804, 50, 0), 0, "nothing left, nothing taken")
     Set tFacts = ..Facts()
-    For tCase = 1, 2 {
-        Set tClass = $Select(tCase = 1: "OcuRush.Engine.Effect.SellLot", 1: "OcuRush.Engine.Effect.WriteOffLot")
+    For tCase = 1, 2, 3 {
+        Set tClass = $Case(tCase, 1: "OcuRush.Engine.Effect.SellLot", 2: "OcuRush.Engine.Effect.WriteOffLot", : "OcuRush.Engine.Effect.DonateLot")
         Set tEffect = {"verb": ($ClassMethod(tClass, "%GetParameter", "VERB")), "share": 50, "price": 60}
         Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", tEffect, tFacts, 1804, .tUnits, .tLines), tClass _ " works out its lines")
         Do $$$AssertEquals(tUnits, 902, tClass _ " takes half of the lot")
@@ -56,7 +56,7 @@ Method TestEachVerbTakesItsShareRoundedHalfUpAndNoMoreThanIsLeft()
 
 /// The fixture's numbers, from a lot of 1,804 units worth 9,922.00: <b>sell-lot</b> of all of it at 60 percent writes a <b>stock</b> line
 /// (-1,804 units, -9922.00) and a <b>sales</b> line (no units, +5953.20); <b>write-off-lot</b> of half writes one <b>stock</b> line (-902
-/// units, -4961.00). Each line carries the verb, the lot, the part and the share (and the price for a sale).
+/// units, -4961.00); <b>donate-lot</b> of half writes the same one <b>stock</b> line under its own verb. Each line carries the verb, the lot, the part and the share (and the price for a sale).
 Method TestEachVerbWritesItsLedgerLines()
 {
     Set tFacts = ..Facts()
@@ -69,6 +69,10 @@ Method TestEachVerbWritesItsLedgerLines()
     Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", {"verb": "write-off-lot", "share": 50}, tFacts, 1804, .tUnits, .tLines), "write-off-lot works out its lines")
     Do $$$AssertEquals(tUnits, 902, "it removes half of the lot")
     Do $$$AssertEquals(tLines.%ToJSON(), "[{""verb"":""write-off-lot"",""account"":""stock"",""amount"":-4961,""units"":-902,""payload"":{""lot"":""LOT-1"",""item"":""PART010"",""share"":50}}]", "one stock line at cost")
+    Set tClass = "OcuRush.Engine.Effect.DonateLot"
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", {"verb": "donate-lot", "share": 50}, tFacts, 1804, .tUnits, .tLines), "donate-lot works out its lines")
+    Do $$$AssertEquals(tUnits, 902, "it gives away half of the lot")
+    Do $$$AssertEquals(tLines.%ToJSON(), "[{""verb"":""donate-lot"",""account"":""stock"",""amount"":-4961,""units"":-902,""payload"":{""lot"":""LOT-1"",""item"":""PART010"",""share"":50}}]", "one stock line at cost, under its own verb")
     Set tClass = "OcuRush.Engine.Effect.SellLot"
     Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", {"verb": "sell-lot", "share": 50, "price": 80}, tFacts, 1804, .tUnits, .tLines), "sell-lot of half works out its lines")
     Do $$$AssertEquals(tLines.%Get(0).amount _ "|" _ tLines.%Get(1).amount, "-4961|3968.8", "half of the lot at 80 percent: 4,961.00 out of stock, 3,968.80 sold")
