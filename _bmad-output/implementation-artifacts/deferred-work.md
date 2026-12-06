@@ -750,3 +750,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 3.1b implement (src/OcuRush/Engine/World.cls Plan): same $$$ThrowOnError shape as the sibling reads
 - 2026-12-05T23:09:08Z status=open owner=3-1b-trucks-from-late-suppliers-slip by=harvest note=3.1b code review: add a seam test for the advance answering an error with nothing written, or dispose with a reopen_if
 - 2026-12-06T00:22:38Z status=resolved-by:3-1b-trucks-from-late-suppliers-slip by=adjudication note=KPI_read_failure:Slip:TestAFailedKpiReadFailsTheDayAndWritesNothing(stored-KPI_seam);supplier_read:empty_list_refused_by_KeyByUid(SupplierOnTime:TestTheSharesByIdNameEverySupplier,mutation_red)
+
+### DW-123: CustomCubes writes OCRTEST- humidity rows; once a humidity issue-raising KPI exists, the product's minute task may raise a non-game issue the reset does not remove, breaking the next test's start check
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: 3.1c plan found the same hazard for supplier rows and moved them to an unraised kind
+- 2026-12-06T00:45:11Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=adjudication note=move CustomCubes' humidity test rows to a kind no KPI raises, as 3.1c did for supplier rows

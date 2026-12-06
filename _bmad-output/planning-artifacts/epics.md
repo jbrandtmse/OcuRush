@@ -805,6 +805,7 @@ So that I can protect the soft goods in time.
 **When** phase 2 runs
 **Then** the humidity KPI raises the issue and the humidity scene shows the reading's real time, source and mode; below the threshold no issue is raised and the day says so plainly
 **And** at least two humidity effect verbs exist, each writing ledger rows
+- DW-123: CustomCubes' OCRTEST- humidity rows move to a kind no KPI raises, so the humidity KPI cannot raise a stray issue the reset leaves (ledger; routed by 3.1c plan 2026-12-06)
 
 ### Story 3.4: Choices come back on later days
 
