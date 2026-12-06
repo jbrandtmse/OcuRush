@@ -5,7 +5,8 @@
 /// calls <b>OcuRush Weather</b> (<class>OcuRush.Engine.Weather</class>) for the day's reading, still with no lock held and before phase 1, so
 /// that the reading, made from the forecast kept ahead of the advance or from the day's recorded sample, is written and read back before the day's events are detected (AD-14); the summary carries it in <b>weather</b> once
 /// phase 1 has committed the day. It then detects the day's events
-/// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
+/// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks,
+/// <class>OcuRush.Engine.Humidity</class> for a reading at or above the season's damp-air line), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2). Once the day is committed, and before phase 2, it asks
 /// <method>OcuRush.Engine.Weather.Ahead</method> to arm the forecast fetch for the next day, which the weather item runs in the background and never on the
 /// advance's path.
@@ -118,6 +119,8 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         If tFacts '= "" Do tCandidates.%Push({"kind": "expiry", "facts": (tFacts)})
         Set tFacts = ##class(OcuRush.Engine.LateTrucks).Detect(tPlan.slips)
         If tFacts '= "" Do tCandidates.%Push({"kind": "supplier", "facts": (tFacts)})
+        Set tFacts = ##class(OcuRush.Engine.Humidity).Detect(tWeather, tSeason.rules.humidity, tStock, tPlan.date)
+        If tFacts '= "" Do tCandidates.%Push({"kind": "humidity", "facts": (tFacts)})
         $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents))
         Set tSC = ..Commit(tPlan, tEvents, .tRefusal)
         Set summary.refusal = tRefusal
@@ -204,9 +207,11 @@ ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refus
         $$$ThrowOnError($ClassMethod(..#WORLD, "Apply", plan))
         Set tIter = events.%GetIterator()
         While tIter.%GetNext(, .tEvent) {
-            $$$ThrowOnError($ClassMethod(..#GATEWAY, "InsertEvent", tEvent.uid, plan.run, plan.day, plan.date, tEvent.kind, tEvent.facts.%ToJSON()))
+            If tEvent.kind '= "humidity" {
+                $$$ThrowOnError($ClassMethod(..#GATEWAY, "InsertEvent", tEvent.uid, plan.run, plan.day, plan.date, tEvent.kind, tEvent.facts.%ToJSON()))
+            }
             Set tScene = ##class(OcuRush.Store.Scene).%New()
-            Set tScene.SceneId = tEvent.uid, tScene.ContentId = tEvent.scene, tScene.Kind = tEvent.kind
+            Set tScene.SceneId = tEvent.uid, tScene.ContentId = tEvent.scene, tScene.Kind = tEvent.kind, tScene.Facts = tEvent.facts.%ToJSON()
             Set tScene.Run = plan.run, tScene.Day = plan.day, tScene.Status = "raising", tScene.RaisedAt = ..Tick()
             $$$ThrowOnError(tScene.%Save())
         }

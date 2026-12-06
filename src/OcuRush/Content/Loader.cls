@@ -19,7 +19,8 @@
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
-/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule.</li>
+/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, and a scene of the kind
+/// <b>humidity</b> needs the damp-air rule.</li>
 /// <li>Each scene has two or three options.</li>
 /// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
 /// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
@@ -626,6 +627,10 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
     If (tLate.%Size() > 0) && ('$IsObject(..Obj(..Obj(season, "rules"), "slip"))) {
         Do ..Fault(tFile, "$.design.lateTrucks", "Late trucks need a slip rule in $.rules.slip.")
     }
+    Set tDamp = ..Obj(..Obj(season, "rules"), "humidity")
+    If $IsObject(tDamp) && (tDamp.%GetTypeOf("items") = "array") && ('tDamp.items.%Size()) {
+        Do ..Fault(tFile, "$.rules.humidity.items", "The damp-air rule needs at least one part in $.rules.humidity.items.")
+    }
     Set tIter = tLate.%GetIterator()
     While tIter.%GetNext(.tIndex, .tTruck, .tType) {
         If tType '= "object" Continue
@@ -769,6 +774,9 @@ Method CheckScene(scene As %DynamicObject, file As %String, expectedId As %Strin
     If (tKind '= "") && '..InList(..Vocab.kinds, tKind) {
         Do ..Fault(file, "$.on.kind", "The event kind " _ tKind _ " is not in the vocabulary.")
         Set tKind = ""
+    }
+    If (tKind = "humidity") && '$IsObject(..Obj(..Obj(..SeasonObj, "rules"), "humidity")) {
+        Do ..Fault(file, "$.on.kind", "Humidity scenes need a damp-air rule in $.rules.humidity.")
     }
     Set tMood = ..Str(scene, "mood")
     If (tMood '= "") && '..InList(..Vocab.moods, tMood) Do ..Fault(file, "$.mood", "The mood " _ tMood _ " is not in the vocabulary.")

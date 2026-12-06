@@ -43,6 +43,10 @@ Property ApplyErrors As %Integer [ InitialExpression = 0 ];
 /// The composed view of the scene (<method>OcuRush.Engine.Composer.Compose</method>) as JSON text; "" until the scene process wrote it.
 Property View As %String(MAXLEN = 32000);
 
+/// The event's facts as JSON text, as the day step wrote them with the scene; the humidity event, which has no event row (the day's reading is the event), is read from here by
+/// <class>OcuRush.Engine.Composer</class> and <class>OcuRush.Engine.Choice</class>. A reset clears the table.
+Property Facts As %String(MAXLEN = 32000);
+
 Index SceneIdIdx On SceneId [ Unique ];
 
 /// Keeps <var>view</var> (the dynamic object the composer made) as the view of the scene <var>sceneId</var> of run <var>run</var>,
@@ -113,6 +117,9 @@ Storage Default
 </Value>
 <Value name="12">
 <Value>ApplyErrors</Value>
+</Value>
+<Value name="13">
+<Value>Facts</Value>
 </Value>
 </Data>
 <DataLocation>^OcuRush.Store.SceneD</DataLocation>

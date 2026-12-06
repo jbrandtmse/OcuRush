@@ -25,13 +25,6 @@ Parameter KPIPATH = "/api/SC/scbi/v1/kpi/definitions/OcuRushExpiry";
 /// failed analysis, which is all a test needs to count.
 Parameter NOPROCESS = "OcuRush No Such Process";
 
-/// The name of the art id list a scratch season's folder holds (a test of the content readers allows no class but the loader to
-/// name it in code).
-XData Names [ MimeType = application/json ]
-{
-    {"art": "art-ids.json"}
-}
-
 /// The number the next event uid of this class's tests holds; it only goes up.
 Property Seq As %Integer [ InitialExpression = 0 ];
 
@@ -56,6 +49,8 @@ Method OnAfterOneTest(testname As %String) As %Status
     Try {
         Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry"))
         Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("supplier"))
+        Do ##class(OcuRush.Product.Security).EnsureKpiListingAccess("OcuRushHumidityCube")
+        If $$$ISOK(##class(OcuRush.Season.Active).Copy(.tActive)) Do ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind("humidity", tActive.rules))
         For i = 1:1:$Length(..OtherIssue, " ") {
             If $Piece(..OtherIssue, " ", i) '= "" Do ##class(OcuRush.Product.Dataset).DeleteRecord("issues", $Piece(..OtherIssue, " ", i))
         }
@@ -392,49 +387,63 @@ Method TestCompleteWorkflowRefusesABadUidAndAnEmptyOption()
     Do $$$AssertEquals(tStatus, 0, "and no HTTP status came back")
 }
 
-/// A season whose scenes use a kind that has no KPI definition (the list holds no humidity KPI yet) is an error that
-/// names the kind, and nothing is sent to the product for the kind that has one: the definition's call log rows since the
-/// mark are none. The season is written to a scratch folder and loaded, not activated.
+/// A season whose scenes use a kind that has no KPI definition is an error that names the kind, and nothing is sent to the product for the kind
+/// that has one: the definition's call log rows since the mark are none. The season is built in memory, with a scene of the kind <b>unraised</b>, which the loader would
+/// refuse and which no definition lists; every kind of the vocabulary has its definition.
 Method TestTheSecondKindNeedsItsOwnDefinition()
 {
-    Set tDir = ..NewDir(), tId = "scratch-two-kinds"
-    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
-    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tActive), "the accepted copy is read")
-    Do $$$AssertStatusOK(tActive.%JSONExportToString(.tJSON), "the season is exported")
-    Set tSeason = {}.%FromJSON(tJSON)
-    Set tSeason.id = tId
-    Set tSeason.scenes = ["expiry-short-dated", "humidity-damp-aisle"]
-    Set tFiles = {}
-    Do tFiles.%Set(tId _ "/season.json", tSeason)
-    Do tFiles.%Set(tNames.art, ["short-dated-shelf"])
-    Set tName = ""
-    For {
-        Set tSample = tActive.sampleObjects.GetNext(.tName)
-        Quit:tName=""
-        Do $$$AssertStatusOK(tSample.%JSONExportToString(.tSampleJSON), "the sample " _ tName _ " is exported")
-        Do tFiles.%Set("weather/" _ tName _ ".json", {}.%FromJSON(tSampleJSON))
+    Set tKinds = ##class(OcuRush.Content.Vocabulary).Get().kinds
+    For i = 0:1:tKinds.%Size() - 1 {
+        Do $$$AssertTrue(##class(OcuRush.Install.KpiDefinitions).ForKind(tKinds.%Get(i)) '= "", "the kind " _ tKinds.%Get(i) _ " has a KPI definition")
     }
-    For i = 1:1:tActive.sceneObjects.Count() {
-        Set tScene = tActive.sceneObjects.GetAt(i)
-        If tScene.id '= "expiry-short-dated" Continue
-        Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "the expiry scene is exported")
-        Do tFiles.%Set(tId _ "/scenes/expiry-short-dated.json", {}.%FromJSON(tSceneJSON))
+    Set tSeason = ##class(OcuRush.Content.Season).%New()
+    Set tSeason.id = "scratch-unraised"
+    For tKind = "expiry", "unraised" {
+        Set tScene = ##class(OcuRush.Content.Scene).%New()
+        Set tScene.trigger = ##class(OcuRush.Content.Trigger).%New()
+        Set tScene.trigger.kind = tKind
+        Do tSeason.sceneObjects.Insert(tScene)
     }
-    Set tHumidity = {"id": "humidity-damp-aisle", "on": {"kind": "humidity"}, "art": "short-dated-shelf", "mood": "tense", "situation": "The air in the aisle was damp on {date}.", "stakes": "The shelf runs low without dry air.", "recommendation": "Ask when it will dry.", "options": [{"id": "humidity-wait", "label": "Wait for dry air", "outcome": "The air is expected to dry later.", "effects": []}, {"id": "humidity-other", "label": "Run the dryers", "outcome": "The dryers are started.", "effects": []}]}
-    Do tFiles.%Set(tId _ "/scenes/humidity-damp-aisle.json", tHumidity)
-    Do ..WriteFiles(tDir, tFiles)
-    Set tSC = ##class(OcuRush.Content.Loader).Load(tDir, tId, .tLoaded, .tFaults)
-    Do $$$AssertStatusOK(tSC, "the scratch season is accepted: " _ $Select($IsObject($Get(tFaults)): tFaults.%ToJSON(), 1: ""))
-    If $$$ISERR(tSC) Return
     Do ..MarkCallLog()
-    Set tSC = ##class(OcuRush.Install.Installer).EnsureKpis(tLoaded)
+    Set tSC = ##class(OcuRush.Install.Installer).EnsureKpis(tSeason)
     Do $$$AssertStatusNotOK(tSC, "a kind with no definition is an error")
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Do $$$AssertTrue(tText [ "humidity", "the error names the kind")
+    Do $$$AssertTrue(tText [ "unraised", "the error names the kind")
     Do $$$AssertTrue(tText '[ "expiry", "it does not name the kind that has a definition: " _ tText)
     Set tCalls = ..CallsSince()
     Do $$$AssertEquals(tCalls [ "kpi/definitions", 0, "nothing was sent to the definitions: " _ tCalls)
     Do $$$AssertEquals(tCalls, "", "nothing was sent at all: " _ tCalls)
+}
+
+/// The condition of the humidity KPI as the product holds it, "" when it cannot be read.
+ClassMethod HumidityCondition() As %String
+{
+    If $$$ISERR(##class(OcuRush.Product.Issues).KpiDefinition("OcuRushHumidity", .tDefinition)) || '$IsObject(tDefinition) Return ""
+    Return tDefinition.deepseeKpiSpec.kpiConditions.%Get(0)
+}
+
+/// AC 5: activation keeps the humidity KPI at the season's damp-air line, and grants the KPI role the humidity cube's listing. With the active season's copy changed to the line 90,
+/// <b>EnsureKpis</b>, the step of <b>ActivateSeason</b> that makes the KPIs, changes the product's condition from the members of 88 to the members of 90; with the real season it puts the members
+/// of 88 back. With the role's privilege on the listing revoked, it grants it again.
+Method TestActivationKeepsTheHumidityKpiAtTheSeasonsLine()
+{
+    Set tAt88 = ..HumidityCondition()
+    Do $$$AssertEquals(tAt88, ##class(OcuRush.Engine.Humidity).Condition(88), "the product's humidity KPI holds the members of the season's line, 88")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is copied")
+    Set tSeason.rules.humidity.threshold = 90
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).EnsureKpis(tSeason), "the KPIs are made for a season whose line is 90")
+    Set tAt90 = ..HumidityCondition()
+    Do $$$AssertEquals(tAt90, ##class(OcuRush.Engine.Humidity).Condition(90), "the product's humidity KPI holds the members of 90")
+    Do $$$AssertTrue((tAt90 '= tAt88) && (tAt90 '[ "&[88]") && (tAt90 [ "&[90]"), "and no longer those of 88")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tReal), "the active season is copied again")
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).EnsureKpis(tReal), "the KPIs are made for the real season")
+    Do $$$AssertEquals(..HumidityCondition(), tAt88, "the product's humidity KPI holds the members of 88 again")
+    Set tTable = ##class(%Dictionary.CompiledClass).%OpenId(##class(%DeepSee.Utils).%GetCubeClass("OcuRushHumidityCube") _ ".Listing").SqlQualifiedNameQ
+    Set tRevoke = ##class(%SQL.Statement).%ExecDirect(, "REVOKE SELECT ON " _ tTable _ " FROM " _ ##class(OcuRush.Product.Security).#KPIROLE)
+    Do $$$AssertTrue(tRevoke.%SQLCODE >= 0, "the role's read of the humidity listing is revoked: " _ tRevoke.%SQLCODE)
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).KpiRoleState("OcuRushHumidityCube").listingSelect, 0, "the role no longer reads it")
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).EnsureKpis(tReal), "the KPIs are made again")
+    Do $$$AssertEquals(##class(OcuRush.Product.Security).KpiRoleState("OcuRushHumidityCube").listingSelect, 1, "and the role reads the humidity listing: the step granted it")
 }
 
 /// Every issue-raising KPI of <class>OcuRush.Install.KpiDefinitions</class> (its <b>kpis</b> list, one for each event kind) has a description of 1 to

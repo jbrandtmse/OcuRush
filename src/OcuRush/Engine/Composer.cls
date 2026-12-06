@@ -8,9 +8,10 @@
 /// value read from a record of the product, or <b>{rule, from}</b> for a value a game rule makes (<b>from</b> lists the paths the rule
 /// reads). A slot's text is its value in one of three forms: whole numbers with commas (<b>1,804</b>), dollars (<b>$7,667.24</b>)
 /// and dates (<b>January 3, 2027</b>). A scene that cannot be composed is an error that names it and writes nothing: a slot that is unknown
-/// or has no figure, a text longer than the product's field for it, a part with no purchase order line, an expiry event whose part has no good lot. The kinds <b>expiry</b> and <b>supplier</b> have
-/// figures (<method>ExpiryFigures</method>, <method>SupplierFigures</method>); the figures of an expiry scene include the lead part's next good
-/// lot, and those of a supplier scene quote the task-1 KPI for the late truck's supplier.
+/// or has no figure, a text longer than the product's field for it, a part with no purchase order line, an expiry event whose part has no good lot, a humidity event with no lot. The kinds <b>expiry</b>, <b>supplier</b> and <b>humidity</b> have
+/// figures (<method>ExpiryFigures</method>, <method>SupplierFigures</method>, <method>HumidityFigures</method>); the figures of an expiry scene include the lead part's next good
+/// lot, those of a supplier scene quote the task-1 KPI for the late truck's supplier, and those of a humidity scene state the reading's forecast, fetch time and source and the lot at stake.
+/// The view of a humidity scene also carries <b>weather</b>, the reading's <method>OcuRush.Engine.Humidity.Weather</method> block.
 Class OcuRush.Engine.Composer Extends %RegisteredObject
 {
 
@@ -52,8 +53,10 @@ ClassMethod Compose(scene As OcuRush.Store.Scene, Output view As %DynamicObject)
             $$$ThrowStatus($$$ERROR($$$GeneralError, "the active season holds no content scene " _ scene.ContentId))
         }
         Set tContext = {"run": (scene.Run), "day": (scene.Day), "eventUid": (scene.SceneId)}
-        $$$ThrowOnError(..Figures(scene, tContent.trigger.kind, tContext, .tFigures))
-        $$$ThrowOnError(..Fill(tContent, tFigures, .tView, {"sceneId": (scene.SceneId), "run": (scene.Run)}))
+        $$$ThrowOnError(..Figures(scene, tContent.trigger.kind, tContext, .tFigures, .tWeather))
+        Set tHead = {"sceneId": (scene.SceneId), "run": (scene.Run)}
+        If $IsObject(tWeather) Set tHead.weather = tWeather
+        $$$ThrowOnError(..Fill(tContent, tFigures, .tView, tHead))
         Set view = tView
     } Catch ex {
         Set view = ""
@@ -64,11 +67,12 @@ ClassMethod Compose(scene As OcuRush.Store.Scene, Output view As %DynamicObject)
 
 /// The figures of <var>scene</var>, of the event kind <var>kind</var>, in <var>figures</var>: a dynamic array of
 /// <b>{slot, value, text, source}</b>, one for each slot of <method>OcuRush.Content.Vocabulary.Slots</method> of the kind, in that order,
-/// with <b>date</b> among them. <var>context</var> goes to every gateway call. An error when there is no game date (checked before any
+/// with <b>date</b> among them. <var>context</var> goes to every gateway call. <var>weather</var> is the reading's weather block for a humidity scene and "" for
+/// any other kind. An error when there is no game date (checked before any
 /// figure is read), the kind has no resolution here, or a slot of the vocabulary has no figure.
-ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %DynamicObject, Output figures As %DynamicArray) As %Status
+ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %DynamicObject, Output figures As %DynamicArray, Output weather As %DynamicObject) As %Status
 {
-    Set figures = ""
+    Set figures = "", weather = ""
     Try {
         Kill tBy
         Set tToday = ##class(OcuRush.Engine.Clock).Today()
@@ -77,6 +81,9 @@ ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %D
             $$$ThrowOnError(..ExpiryFigures(scene, context, .tBy))
         } ElseIf kind = "supplier" {
             $$$ThrowOnError(..SupplierFigures(scene, context, .tBy))
+        } ElseIf kind = "humidity" {
+            $$$ThrowOnError(..HumidityFigures(scene, context, .tBy, .tWeather))
+            Set weather = tWeather
         } Else {
             $$$ThrowStatus($$$ERROR($$$GeneralError, "the composer resolves no slots for the event kind " _ kind))
         }
@@ -111,17 +118,8 @@ ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObjec
     $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("rushevents", scene.SceneId, .tEvent, context))
     Set tPayload = {}.%FromJSON(tEvent.payload)
     Set tItem = tPayload.item, tLot = tPayload.lot
-    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("products", tItem, .tProduct, context))
-    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tLot, .tInventory, context))
-    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, context, {"productId": (tItem)}))
-    Set tProductPath = tApi _ "products/" _ tItem
+    $$$ThrowOnError(..LotFigures(tItem, tLot, context, .by))
     Set tLotPath = tApi _ "productinventories/" _ tLot
-    Set tLinesPath = tApi _ "purchaseorderlines?pageSize=1000&productId=" _ tItem
-    Set tUnits = +tInventory.quantity
-    Set tExpires = $Extract(tInventory.expirationDate, 1, 10)
-    If '..PartCost(tLines, .tQuantity, .tValue) {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "the part " _ tItem _ " has no purchase order line with a quantity above 0, so its unit cost is not known"))
-    }
     Set tToday = ##class(OcuRush.Engine.Clock).Today()
     Set tNext = tPayload.%Get("next")
     If '$IsObject(tNext) {
@@ -131,19 +129,60 @@ ClassMethod ExpiryFigures(scene As OcuRush.Store.Scene, context As %DynamicObjec
     Set tNextPath = tApi _ "productinventories/" _ tNext.lot
     Set tNextUnits = +tNextLot.quantity
     Set tNextExpires = $Extract(tNextLot.expirationDate, 1, 10)
-    Set by("item") = ..Figure("item", tProduct.name, tProduct.name, ..Record(tProductPath, "name"))
-    Set by("lot") = ..Figure("lot", tInventory.uid, tInventory.uid, ..Record(tLotPath, "uid"))
-    Set by("units") = ..Figure("units", tUnits, ..FormatUnits(tUnits), ..Record(tLotPath, "quantity"), "number")
-    Set by("expiresOn") = ..Figure("expiresOn", tExpires, ..FormatDate(tExpires), ..Record(tLotPath, "expirationDate"))
-    Set tDays = ..DaysBetween(tToday, tExpires)
+    Set tDays = ..DaysBetween(tToday, by("expiresOn").value)
     Set by("daysLeft") = ..Figure("daysLeft", tDays, ..FormatUnits(tDays), {"rule": "the whole days from the game date to the day the lot expires", "from": [(tLotPath)]}, "number")
     Set by("nextLot") = ..Figure("nextLot", tNextLot.uid, tNextLot.uid, {"rule": ("the part's next good lot on the game date, as GET /ocurush/api/lots/next/<itemId> answers it: of the part's lots with stock that expire more than " _ ##class(OcuRush.Engine.Lots).#MINDAYS _ " days after the game date, the one that expires first, then the lowest uid"), "from": [(tApi _ "productinventories?pageSize=1000"), (tNextPath)]})
     Set by("nextUnits") = ..Figure("nextUnits", tNextUnits, ..FormatUnits(tNextUnits), ..Record(tNextPath, "quantity"), "number")
     Set by("nextExpiresOn") = ..Figure("nextExpiresOn", tNextExpires, ..FormatDate(tNextExpires), ..Record(tNextPath, "expirationDate"))
     Set tNextDays = ..DaysBetween(tToday, tNextExpires)
     Set by("nextDaysLeft") = ..Figure("nextDaysLeft", tNextDays, ..FormatUnits(tNextDays), {"rule": "the whole days from the game date to the day the next good lot expires", "from": [(tNextPath)]}, "number")
+    Return $$$OK
+}
+
+/// The figures of the lot <var>lot</var> of the part <var>item</var> by slot name in <var>by</var>: <b>item</b> (the part's name), <b>lot</b>, <b>units</b>, <b>expiresOn</b>
+/// and <b>value</b>. Reads the part (<b>products/&lt;item&gt;</b>), the lot (<b>productinventories/&lt;lot&gt;</b>) and the part's purchase order lines
+/// (<b>purchaseorderlines</b>, one page of the lines of the part), each with <var>context</var>. The
+/// unit cost is the sum of the lines' <b>value</b> over the sum of their <b>quantity</b>, for the lines whose quantity is above 0; the lot's
+/// value is its units times that cost, rounded to cents. A part with no cost is an error. The figures an expiry scene and a humidity scene share.
+ClassMethod LotFigures(item As %String, lot As %String, context As %DynamicObject, Output by) As %Status [ Private ]
+{
+    Set tApi = ##class(OcuRush.Product.Dataset).#DATAPATH
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("products", item, .tProduct, context))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", lot, .tInventory, context))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, context, {"productId": (item)}))
+    Set tProductPath = tApi _ "products/" _ item
+    Set tLotPath = tApi _ "productinventories/" _ lot
+    Set tLinesPath = tApi _ "purchaseorderlines?pageSize=1000&productId=" _ item
+    Set tUnits = +tInventory.quantity
+    Set tExpires = $Extract(tInventory.expirationDate, 1, 10)
+    If '..PartCost(tLines, .tQuantity, .tValue) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "the part " _ item _ " has no purchase order line with a quantity above 0, so its unit cost is not known"))
+    }
+    Set by("item") = ..Figure("item", tProduct.name, tProduct.name, ..Record(tProductPath, "name"))
+    Set by("lot") = ..Figure("lot", tInventory.uid, tInventory.uid, ..Record(tLotPath, "uid"))
+    Set by("units") = ..Figure("units", tUnits, ..FormatUnits(tUnits), ..Record(tLotPath, "quantity"), "number")
+    Set by("expiresOn") = ..Figure("expiresOn", tExpires, ..FormatDate(tExpires), ..Record(tLotPath, "expirationDate"))
     Set tDollars = $Number(tUnits * tValue / tQuantity, 2)
     Set by("value") = ..Figure("value", tDollars, ..FormatDollars(tDollars), {"rule": "the lot's units times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, rounded to cents", "from": [(tLotPath), (tLinesPath)]}, "number")
+    Return $$$OK
+}
+
+/// The figures of a humidity scene by slot name in <var>by</var>, except <b>date</b>, and the reading's weather block in <var>weather</var>
+/// (<method>OcuRush.Engine.Humidity.Weather</method>). The event's facts are the scene's stored <b>Facts</b> (<class>OcuRush.Store.Scene</class>); the reading is
+/// the day's <b>humidityreadings/&lt;sceneId&gt;</b>, since the reading is the event. <b>peak</b>, <b>threshold</b>, <b>forecast</b>, <b>fetchedAt</b> and <b>source</b> are
+/// <method>OcuRush.Engine.Humidity.Figures</method>; the lot at stake, with its part, units, expiry date and worth, is <method>LotFigures</method>. An event with no lot is an error.
+ClassMethod HumidityFigures(scene As OcuRush.Store.Scene, context As %DynamicObject, Output by, Output weather As %DynamicObject) As %Status [ Private ]
+{
+    Kill by
+    Set weather = ""
+    Set tFacts = $Select(scene.Facts = "": {}, 1: {}.%FromJSON(scene.Facts))
+    If tFacts.%Get("lot") = "" {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "no good lot of the damp-air rule's parts was in stock when the day began, so the scene cannot say what is at stake"))
+    }
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("humidityreadings", scene.SceneId, .tReading, context))
+    Do ##class(OcuRush.Engine.Humidity).Figures(tReading, tFacts.threshold, ##class(OcuRush.Product.Dataset).#DATAPATH _ "humidityreadings/" _ scene.SceneId, .by)
+    $$$ThrowOnError(..LotFigures(tFacts.item, tFacts.lot, context, .by))
+    Set weather = ##class(OcuRush.Engine.Humidity).Weather(tReading)
     Return $$$OK
 }
 
@@ -203,7 +242,7 @@ ClassMethod PartCost(lines As %DynamicArray, Output quantity, Output value) As %
 }
 
 /// A figure <b>{slot, value, text, source}</b>: <var>value</var> is a JSON value of the JSON type <var>type</var>, <b>string</b> or <b>number</b>.
-ClassMethod Figure(slot As %String, value, text As %String, source As %DynamicObject, type As %String = "string") As %DynamicObject [ Private ]
+ClassMethod Figure(slot As %String, value, text As %String, source As %DynamicObject, type As %String = "string") As %DynamicObject
 {
     Set tFigure = {"slot": (slot)}
     Do tFigure.%Set("value", value, type)
@@ -214,7 +253,7 @@ ClassMethod Figure(slot As %String, value, text As %String, source As %DynamicOb
 
 /// The source of a value read from the field <var>field</var> of the record at <var>path</var>:
 /// <b>{method: "GET", path, field}</b>.
-ClassMethod Record(path As %String, field As %String) As %DynamicObject [ Private ]
+ClassMethod Record(path As %String, field As %String) As %DynamicObject
 {
     Return {"method": "GET", "path": (path), "field": (field)}
 }
@@ -265,7 +304,7 @@ ClassMethod Fill(contentScene As OcuRush.Content.Scene, figures As %DynamicArray
 /// <var>by</var>(slot) (the text of that slot's figure). Throws a status that names the scene and the field when a slot is not in
 /// <var>known</var> (the slots of the scene's kind), when it has no text in <var>by</var>, or when the result is longer than <var>max</var>
 /// characters. Pure.
-ClassMethod Filled(scene As %String, field As %String, text As %String, ByRef by, ByRef known, max As %Integer) As %String [ Private ]
+ClassMethod Filled(scene As %String, field As %String, text As %String, ByRef by, ByRef known, max As %Integer) As %String
 {
     Set tOut = "", tPos = 1
     Set tMatcher = ##class(%Regex.Matcher).%New("\{([A-Za-z][A-Za-z0-9]*)\}", text)
@@ -297,6 +336,22 @@ ClassMethod FormatUnits(number As %Integer) As %String
 ClassMethod FormatDollars(amount As %Numeric) As %String
 {
     Return "$" _ $FNumber(amount, ",", 2)
+}
+
+/// The whole percent <var>number</var> in text: 93 is <b>93%</b>.
+ClassMethod FormatPercent(number As %Integer) As %String
+{
+    Return number _ "%"
+}
+
+/// The UTC time <var>iso</var> (<b>YYYY-MM-DDTHH:MM:SSZ</b>, as a reading keeps its fetch time) in text: 2026-12-06T10:57:29Z is <b>December 6, 2026 at 10:57 UTC</b>.
+/// Throws a status for any other text.
+ClassMethod FormatTime(iso As %String) As %String
+{
+    If iso '? 4N1"-"2N1"-"2N1"T"2N1":"2N1":"2N1"Z" {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "A time is written YYYY-MM-DDTHH:MM:SSZ; '" _ iso _ "' is not."))
+    }
+    Return ..FormatDate($Piece(iso, "T", 1)) _ " at " _ $Extract(iso, 12, 16) _ " UTC"
 }
 
 /// The ISO date <var>date</var> (<b>YYYY-MM-DD</b>) in text: 2027-01-03 is <b>January 3, 2027</b>. Throws a status for any other text.

@@ -59,17 +59,17 @@ Method AssertFactsRead(paths As %String, sceneId As %String, lot As %String)
 }
 
 /// Completes the workflow task of the scene <var>sceneId</var> with the letter <var>letter</var>, as <b>OcuRush Choice</b> does (it answers after
-/// about 5 seconds), then waits at most <parameter>ENDWAIT</parameter> seconds for the scene process to end. Returns 1 when the completion
-/// was answered 2xx and no scene process waits any more.
+/// about 5 seconds), then waits at most <parameter>ENDWAIT</parameter> seconds for the scene process of that scene to end (the day's other scene keeps its own
+/// process waiting). Returns 1 when the completion was answered 2xx and no scene process of the scene waits any more.
 ClassMethod Complete(sceneId As %String, letter As %String) As %Boolean
 {
     Set tScene = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(sceneId)
     Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(tScene.IssueId, letter, {"run": (tScene.Run), "day": 1, "eventUid": (sceneId)}, .tHttp)
     For i = 1:1:(..#ENDWAIT * 5) {
-        If ##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0 Quit
+        If ##class(OcuRush.Test.Choice).Waiting(sceneId) = 0 Quit
         Hang 0.2
     }
-    Return $$$ISOK(tSC) && (##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0)
+    Return $$$ISOK(tSC) && (##class(OcuRush.Test.Choice).Waiting(sceneId) = 0)
 }
 
 /// A ready scene with a pending decision of its first option, marked sent so that nothing sends it, and the game marked <b>resetting</b>: the
@@ -163,6 +163,8 @@ Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
     Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
     Do $$$AssertEquals(..InsertCache(tIssue, tRun, "workflow"), 0, "a cache row of its issue at workflow is stored")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, $Replace(tUid, "-expiry-", "-humidity-"))
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that the expiry scene alone holds the day")
     Do $$$AssertTrue(..Complete(tUid, "A"), "the product's completion has answered and the scene process has ended")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "closed", "the scene process noted the issue closed in the cache")
@@ -192,10 +194,10 @@ Method TestASceneProcessWhoseReportFailsReturnsTheError()
     Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).ReportAction(tIssue, $$$OK), "the test reports the action status OK, which closes the issue")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     For i = 1:1:200 {
-        If ##class(OcuRush.Product.Analysis).WaitingProcessCount() = 0 Quit
+        If ##class(OcuRush.Test.Choice).Waiting(tUid) = 0 Quit
         Hang 0.2
     }
-    Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "within 40 seconds no scene process waits any more")
+    Do $$$AssertEquals(##class(OcuRush.Test.Choice).Waiting(tUid), 0, "within 40 seconds no scene process of the scene waits any more")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
     Do $$$AssertTrue(..Errors() > tErrors, "the report failed and OnResponse returned its error: the response to the scene process is marked an error")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "workflow", "the cache row was not noted closed")

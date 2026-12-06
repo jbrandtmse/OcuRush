@@ -49,8 +49,8 @@ Method TestNewGameRouteStartsTheNextRun()
     Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
 
-/// <b>POST /day/advance</b> from a new game: 200 with day 1, its date and the day's one event; the product holds the issue of the
-/// event; the request wrote the call log rows of its REST calls with its run and day; and it took 2 seconds at most.
+/// <b>POST /day/advance</b> from a new game: 200 with day 1, its date and the day's two events; the product holds the issue of the
+/// expiry event; the request wrote the call log rows of its REST calls with its run and day; and it took 2 seconds at most.
 Method TestAdvanceRouteRaisesTheDaysIssue()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -60,7 +60,7 @@ Method TestAdvanceRouteRaisesTheDaysIssue()
     Do $$$AssertEquals(tBody.run, tRun, "it holds the run")
     Do $$$AssertEquals(tBody.game.%ToJSON(), "{""season"":""" _ ..#SEASON _ """,""day"":1,""date"":""2026-12-14""}", "and the game at day 1")
     Set tUid = "OCR-" _ tRun _ "-D1-expiry-1"
-    Do $$$AssertEquals(tBody.events.%ToJSON(), "[{""id"":""" _ tUid _ """,""kind"":""expiry""}]", "and the day's one event")
+    Do $$$AssertEquals(tBody.events.%ToJSON(), "[{""id"":""" _ tUid _ """,""kind"":""expiry""},{""id"":""OCR-" _ tRun _ "-D1-humidity-1"",""kind"":""humidity""}]", "and the day's two events, the expiry event and the humidity event")
     Do $$$AssertTrue(tMs <= 2000, "within 2 seconds: " _ tMs _ " ms")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, , {"impactedObjectId": (tUid)}), "the issues of the event are read")
     Do $$$AssertEquals(tIssues.%Size(), 1, "the product holds one issue for the event")

@@ -9,6 +9,8 @@
 /// the lot's uid and part, its quantity when it was read, and the part's purchase order lines summed by
 /// <method>OcuRush.Engine.Composer.PartCost</method> (<b>value</b> over <b>linesQuantity</b> is the unit cost). A line is
 /// <b>{verb, account, amount, units, payload}</b>.</p>
+/// <p>A damp-air event (kind <b>humidity</b>) has the facts of an expiry event, for the lot at stake, and the same lot verbs: <b>sell-damp-lot</b> is <b>sell-lot</b> under its own verb, and <b>dry-lot</b>
+/// takes no units and writes one <b>fees</b> line, of a percent of the lot's worth at cost.</p>
 /// <p>The facts of a late-truck event (kind <b>supplier</b>) are <b>{kind, scene, truck, supplierId, location, eta, date, lines, units, lots}</b>:
 /// the event's kind, the scene's id, the lead truck's uid, its supplier, its destination and its <b>estimatedTimeOfArrival</b>, the game date, the truck's lines
 /// <b>{productId, units, value, linesQuantity}</b> (<method>OcuRush.Engine.LateTrucks.Worth</method> prices them), its units, and the lots its
@@ -96,8 +98,8 @@ ClassMethod ClassOf(verb As %String) As %String
     Return tClass
 }
 
-/// The payload of a ledger line of <var>effect</var> for the facts <var>facts</var>: <b>{lot, item, share}</b> for an expiry event, and
-/// <b>{truck, supplierId, fee}</b> for a late-truck event (facts with a <b>truck</b>).
+/// The payload of a ledger line of <var>effect</var> for the facts <var>facts</var>: <b>{lot, item}</b> and then the effect's <b>share</b> and its <b>fee</b>, each only when the
+/// effect has one, for an event of a lot (expiry or damp air), and <b>{truck, supplierId, fee}</b> for a late-truck event (facts with a <b>truck</b>).
 ClassMethod Payload(effect As %DynamicObject, facts As %DynamicObject) As %DynamicObject
 {
     If facts.%IsDefined("truck") {
@@ -106,7 +108,8 @@ ClassMethod Payload(effect As %DynamicObject, facts As %DynamicObject) As %Dynam
         Return tTruck
     }
     Set tPayload = {"lot": (facts.lot), "item": (facts.item)}
-    Do tPayload.%Set("share", effect.share, "number")
+    If effect.%IsDefined("share") Do tPayload.%Set("share", effect.share, "number")
+    If effect.%IsDefined("fee") Do tPayload.%Set("fee", effect.fee, "number")
     Return tPayload
 }
 

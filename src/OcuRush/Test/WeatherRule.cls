@@ -219,4 +219,41 @@ Method TestARefreshIsAskedOnlyWhenNothingCoversTheNextDay()
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], ""), 0, "and a kept series with no next day asks for none")
 }
 
+/// A kept forecast series as the call row keeps it: the address <var>source</var>, the fetch time <var>fetchedAt</var>, the point <var>coordinates</var> and <var>count</var> hours.
+ClassMethod Kept(source As %String, fetchedAt As %String, coordinates As %String, count As %Integer) As %DynamicObject
+{
+    Set tHours = []
+    For i = 1:1:count {
+        Do tHours.%Push({"at": "2026-12-07T05:00:00Z", "humidity": 80})
+    }
+    Return {"source": (source), "fetchedAt": (fetchedAt), "fetchMs": 300, "coordinates": (coordinates), "hours": (tHours)}
+}
+
+/// A kept forecast is reused by a new game only within the hour (DW-135): <b>Fresh</b> is 1 for a series of 48 hours fetched 3,599 seconds ago and for one fetched just now, and 0 at 3,600 seconds,
+/// at -1 second (a fetch time after now), for another address, for another point, for 23 hours and for a series with no hours; 24 hours fit. The age counts whole seconds of the times
+/// it is given, and <b>Seconds</b> reads an ISO time with or without a fraction and a Z, and gives "" for text that is no time.
+Method TestAKeptForecastIsReusedOnlyWithinTheHour()
+{
+    Set tClass = "OcuRush.Engine.Weather", tUrl = "http://127.0.0.1:1/forecast/hourly", tPoint = "40.2641,-76.7954"
+    Set tThen = "2026-12-06T10:57:29Z"
+    Set tBase = $ClassMethod(tClass, "Seconds", tThen)
+    Do $$$AssertTrue(tBase > 0, "the fetch time is read as seconds")
+    Do $$$AssertEquals($ClassMethod(tClass, "Seconds", "2026-12-06T10:57:30.123Z") - tBase, 1, "a later second is one more, and a fraction is not counted")
+    Do $$$AssertEquals($ClassMethod(tClass, "Seconds", "2026-12-07T10:57:29Z") - tBase, 86400, "a day later is 86,400 seconds more")
+    Do $$$AssertEquals($ClassMethod(tClass, "Seconds", "soon") _ "|" _ $ClassMethod(tClass, "Seconds", ""), "|", "text that is no time gives no seconds")
+    Set tSeries = ..Kept(tUrl, tThen, tPoint, 48)
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "2026-12-06T10:57:29.500Z", tUrl, tPoint), 1, "a series just fetched is reused")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "2026-12-06T11:57:28.900Z", tUrl, tPoint), 1, "one 3,599 seconds old is reused")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "2026-12-06T11:57:29.000Z", tUrl, tPoint), 0, "one 3,600 seconds old is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "2026-12-06T10:57:28.000Z", tUrl, tPoint), 0, "one fetched after now is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "2026-12-06T11:57:28Z", tUrl _ "x", tPoint), 0, "a series of another address is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "2026-12-06T11:57:28Z", tUrl, "40.2641,-76.7955"), 0, "a series of another point is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", ..Kept(tUrl, tThen, tPoint, 23), "2026-12-06T10:58:00Z", tUrl, tPoint), 0, "a series of 23 hours is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", ..Kept(tUrl, tThen, tPoint, 24), "2026-12-06T10:58:00Z", tUrl, tPoint), 1, "a series of 24 hours is")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", {"source": (tUrl), "fetchedAt": (tThen), "coordinates": (tPoint)}, "2026-12-06T10:58:00Z", tUrl, tPoint), 0, "a series with no hours is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", "", "2026-12-06T10:58:00Z", tUrl, tPoint), 0, "no series is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "Fresh", tSeries, "later", tUrl, tPoint), 0, "a now that is no time is not")
+    Do $$$AssertEquals($ClassMethod(tClass, "%GetParameter", "REUSESECONDS"), 3600, "the window is one hour")
+}
+
 }

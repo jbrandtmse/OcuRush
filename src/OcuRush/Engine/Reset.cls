@@ -104,7 +104,7 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..ClearWork()
         If $$$ISERR(tSC) Return tSC
-        Set tSC = ..Finish()
+        Set tSC = ..Finish(newRun)
         If $$$ISERR(tSC) Return tSC
     } Catch ex {
         Return $$$ERROR($$$GeneralError, "The reset stopped on a runtime error: " _ ex.DisplayString())
@@ -321,8 +321,12 @@ ClassMethod KpiNames() As %List [ Private ]
     Return tNames
 }
 
-/// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 6).
-ClassMethod Finish() As %Status [ Private ]
+/// Under the world lock: clears the store and sets the game row to day 0 of the active season, <b>ready</b> (step 6). For a new game
+/// (<var>newGame</var> 1) in live weather mode, the kept forecast that is under an hour old (<method>OcuRush.Engine.Weather.Reusable</method>, read before the store is
+/// cleared, when it holds only the ending run's rows) is copied into the new run as its own day-0 forecast
+/// (<method>OcuRush.Store.WeatherCall.Carry</method>), so the new game makes no request for it (DW-135). A copy that fails does not stop the
+/// new game: <method>NewGame</method> then arms its own fetch.
+ClassMethod Finish(newGame As %Boolean = 0) As %Status [ Private ]
 {
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
     If $$$ISERR(tSC) Return tSC
@@ -330,7 +334,15 @@ ClassMethod Finish() As %Status [ Private ]
         Return $$$ERROR($$$GeneralError, "The world lock was not taken within " _ ##class(OcuRush.Engine.WorldLock).#SECONDS _ " seconds, so the reset is not finished.")
     }
     Try {
+        Set tSeries = $Select(newGame: ##class(OcuRush.Engine.Weather).Reusable(), 1: "")
         $$$ThrowOnError(..ClearStore())
+        If $IsObject(tSeries) {
+            // The copy is an optimization: when it fails, the new game goes on and arms its own fetch.
+            Try {
+                Do ##class(OcuRush.Store.WeatherCall).Carry(..Run(), tSeries)
+            } Catch exCarry {
+            }
+        }
         Set tGame = ##class(OcuRush.Store.Game).Current()
         If '$IsObject(tGame) Set tGame = ##class(OcuRush.Store.Game).%New()
         Set tGame.Season = ##class(OcuRush.Season.Active).Id()

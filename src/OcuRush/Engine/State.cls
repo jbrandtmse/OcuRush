@@ -1,8 +1,10 @@
 /// The state of the game as the page reads it (AD-8, AD-9): <method>Read</method> builds
-/// <b>{seat, game: {season, day, date, phase}, scenes, board, result}</b> from the store and, for each scene, its <b>real</b> block
-/// from the product through the gateway. <b>seat</b>, <b>board</b> and <b>result</b> are <b>null</b>. A scene is
+/// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather}</b> from the store and, for each scene, its <b>real</b> block
+/// from the product through the gateway. <b>seat</b>, <b>board</b> and <b>result</b> are <b>null</b>. <b>weather</b> is the game day's weather as
+/// <method>OcuRush.Engine.Humidity.Day</method> makes it from the day's reading (read through the gateway with the run alone as the context): <b>{date, peakHumidity, threshold, damp,
+/// mode, source, fetchedAt, peakAt, fallback, text}</b>, and <b>null</b> at day 0, when the day has no reading, while the game is <b>resetting</b>. A scene is
 /// <b>{id, kind, status, message, art, mood, text: {situation, stakes, recommendation}, options: [{id, letter, label}], decision:
-/// {status, productStatus, outcome, option}, real: {issue, kpi, figures, calls, dayCalls}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
+/// {status, productStatus, outcome, option}, real: {issue, kpi, figures, calls, dayCalls, weather}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
 /// <b>options</b> are <b>null</b> until the scene process wrote the view. <b>decision</b> comes from the scene's
 /// <class>OcuRush.Store.Decision</class> row (<method>DecisionView</method>): all four members are <b>null</b> while no choice exists,
 /// and <b>outcome</b> is <b>null</b> until the choice is applied, then the chosen option's outcome text from the scene's stored view. <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the
@@ -10,7 +12,7 @@
 /// product status that is neither <b>confirmed</b> nor <b>repaired</b>, the issue is the copy in <class>OcuRush.Store.IssueCache</class>
 /// (<b>status</b> and <b>kpi</b> <b>null</b> when there is no row), which follows the status of the issue as <b>OcuRush Choice</b> read it
 /// from the product, or as the scene process or the advance's repair noted it closed, and is not read from the product here. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
-/// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.calls</b> the call
+/// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.weather</b> the view's weather block (<method>OcuRush.Engine.Humidity.Weather</method>; <b>null</b> for a scene that has none), <b>real.calls</b> the call
 /// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
 /// ms}</b> in the order they were written. The class settles nothing, takes no lock, writes nothing of its own and reads the elapsed-time
 /// counter once per read (<parameter>COUNTER</parameter>), for AD-3's 15 second rule: a decision still <b>pending</b> that long after it was
@@ -45,19 +47,38 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
         Set tRun = ##class(OcuRush.Engine.Reset).Run()
         Set tScenes = []
         Set tStatuses = ""
+        Set tWeather = ""
         If tStatus '= "resetting" {
             $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tActive))
             Set tDayCount = tActive.days.Count()
             Do ..Rows(tRun, tDay, .tRows, .tStatuses)
             Do ..Scenes(tRun, tDay, .tRows, tScenes, $ClassMethod(..#COUNTER, "Now"))
+            $$$ThrowOnError(..Weather(tRun, tDay, tActive.rules.humidity, .tWeather))
         }
         Set tPhase = ..Phase(tStatus, tDay, +$Get(tDayCount), tStatuses)
-        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null}
+        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null, "weather": null}
+        If $IsObject(tWeather) Set state.weather = tWeather
     } Catch ex {
         Set state = ""
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// The day's weather in <var>weather</var>: <method>OcuRush.Engine.Humidity.Day</method> of the reading of day <var>day</var> of run <var>run</var> (<b>humidityreadings</b>, read with the
+/// run alone as the context, so the read is in neither call list) under <var>rule</var>, the season's <b>rules.humidity</b> ("" for none). "" for day 0 and when the product holds no
+/// reading for the day (HTTP 404). Any other failure of the read is returned as an error.
+ClassMethod Weather(run As %Integer, day As %Integer, rule, Output weather As %DynamicObject) As %Status [ Private ]
+{
+    Set weather = ""
+    If day < 1 Return $$$OK
+    Set tSC = ##class(OcuRush.Product.Dataset).GetRecord(##class(OcuRush.Engine.Weather).#READINGS, ##class(OcuRush.Engine.Weather).Uid(run, day), .tReading, {"run": (run)}, .tHttp)
+    If $$$ISERR(tSC) {
+        If tHttp = 404 Return $$$OK
+        Return tSC
+    }
+    If '$IsObject(tReading) Return $$$OK
+    Return ##class(OcuRush.Engine.Humidity).Day(tReading, rule, .weather)
 }
 
 /// The decision of a scene as the state shows it: <b>{status, productStatus, outcome, option: {id, letter}}</b> for the decision row
@@ -135,7 +156,7 @@ ClassMethod Scene(run As %Integer, day As %Integer, row As %List, now As %Numeri
 {
     Set tId = $List(row, 1), tView = $List(row, 6)
     Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": null, "real": {}}
-    Set tFigures = [], tOutcome = ""
+    Set tFigures = [], tOutcome = "", tWeatherBlock = ""
     If tView '= "" {
         Set tViewObject = {}.%FromJSON(tView)
         Do tScene.%Set("art", tViewObject.%Get("art"))
@@ -149,12 +170,14 @@ ClassMethod Scene(run As %Integer, day As %Integer, row As %List, now As %Numeri
         }
         Do tScene.%Set("options", tOptions)
         If $IsObject(tViewObject.%Get("figures")) Set tFigures = tViewObject.figures
+        If $IsObject(tViewObject.%Get("weather")) Set tWeatherBlock = tViewObject.weather
     }
     Do tScene.%Set("decision", ..DecisionView(##class(OcuRush.Engine.Choice).DecisionStatus($List(row, 9), $List(row, 11), now), $List(row, 10), $List(row, 7), $List(row, 8), tOutcome))
     Set tContext = {"run": (run)}
     Set tUnconfirmed = ($List(row, 7) '= "") && ($List(row, 10) '= "confirmed") && ($List(row, 10) '= "repaired")
     Set tIssue = $Select(tUnconfirmed: ..CachedIssue($List(row, 5), run), 1: ..Issue($List(row, 5), tContext))
-    Set tScene.real = {"issue": null, "kpi": null, "figures": (tFigures), "calls": (..Calls(run, day, tId)), "dayCalls": (..Calls(run, day, ""))}
+    Set tScene.real = {"issue": null, "kpi": null, "figures": (tFigures), "calls": (..Calls(run, day, tId)), "dayCalls": (..Calls(run, day, "")), "weather": null}
+    If $IsObject(tWeatherBlock) Do tScene.real.%Set("weather", tWeatherBlock)
     If $IsObject(tIssue) {
         Do tScene.real.%Set("issue", tIssue)
         If tIssue.%Get("kpi") '= "" Do tScene.real.%Set("kpi", ..Kpi(tIssue.kpi, tContext, .kpis))

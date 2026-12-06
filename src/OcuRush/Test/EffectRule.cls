@@ -216,4 +216,42 @@ Method TestTheWritesOfAnOptionAreNumberedAcrossItsEffects()
     Do $$$AssertEquals(tWrites.%ToJSON(), "[]", "it has no writes")
 }
 
+/// <b>dry-lot</b> of a lot of 1,804 units worth 9,922.00 at a fee of 2 percent writes one <b>fees</b> line of -198.44 with no units, under its own verb, with the lot, the
+/// part and the fee in its payload; it takes no units and writes no product row, whatever is left of the lot; a fee that comes to nothing writes no line. As the
+/// first effect of an option it takes no lot (<b>take</b> is "").
+Method TestDryLotChargesAFeeOnTheLotsWorth()
+{
+    Set tFacts = ..Facts()
+    Set tClass = "OcuRush.Engine.Effect.DryLot"
+    Do $$$AssertEquals($ClassMethod(tClass, "%GetParameter", "VERB"), "dry-lot", "the class holds the verb")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", {"verb": "dry-lot", "fee": 2}, tFacts, 1804, .tUnits, .tLines), "dry-lot works out its lines")
+    Do $$$AssertEquals(tUnits, 0, "it takes no units")
+    Do $$$AssertEquals(tLines.%ToJSON(), "[{""verb"":""dry-lot"",""account"":""fees"",""amount"":-198.44,""units"":null,""payload"":{""lot"":""LOT-1"",""item"":""PART010"",""fee"":2}}]", "one fees line of 2 percent of the lot's worth at cost, with no units")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", {"verb": "dry-lot", "fee": 2}, tFacts, 0, .tUnits, .tLines), "dry-lot works out its lines with nothing left")
+    Do $$$AssertEquals(tUnits _ "|" _ tLines.%Size(), "0|1", "it still charges the fee, since the lot's quantity is what the dehumidifiers dry")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Writes", {"verb": "dry-lot", "fee": 2}, tFacts, .tLot, .tWrites), "dry-lot works out its writes")
+    Do $$$AssertEquals(tWrites.%ToJSON(), "[]", "it writes no product row")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", {"verb": "dry-lot", "fee": 2}, {"lot": "LOT-1", "item": "PART010", "quantity": 0, "value": 9922, "linesQuantity": 1804}, 0, .tUnits, .tLines), "dry-lot works out its lines for an empty lot")
+    Do $$$AssertEquals(tLines.%Size(), 0, "a fee that comes to nothing writes no line")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Effects([{"verb": "dry-lot", "fee": 2}], tFacts, .tTake, .tLines, .tWrites), "an option with dry-lot is worked out")
+    Do $$$AssertEquals(tTake _ "|" _ tLines.%Size() _ "|" _ tWrites.%Size(), "|1|0", "it takes no lot, writes one line and no product row")
+}
+
+/// <b>sell-damp-lot</b> is <b>sell-lot</b> under its own verb: of the lot of 1,804 units worth 9,922.00, half sold at 70 percent writes the same stock line (-902
+/// units, -4961.00) and sales line (+3472.70) as <b>sell-lot</b> of the same share and price, each carrying the verb <b>sell-damp-lot</b> and the lot, the part, the share and the price; the class extends <b>SellLot</b>.
+Method TestSellDampLotIsSellLotUnderItsOwnVerb()
+{
+    Set tFacts = ..Facts()
+    Set tEffect = {"verb": "sell-damp-lot", "share": 50, "price": 70}
+    Set tClass = "OcuRush.Engine.Effect.SellDampLot"
+    Do $$$AssertEquals($ClassMethod(tClass, "%GetParameter", "VERB"), "sell-damp-lot", "the class holds the verb")
+    Do $$$AssertEquals(##class(%Dictionary.CompiledClass).%OpenId(tClass).Super, "OcuRush.Engine.Effect.SellLot", "it extends sell-lot")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", tEffect, tFacts, 1804, .tUnits, .tLines), "sell-damp-lot works out its lines")
+    Do $$$AssertEquals(tUnits, 902, "it sells half of the lot")
+    Set tPayload = "{""lot"":""LOT-1"",""item"":""PART010"",""share"":50,""price"":70}"
+    Do $$$AssertEquals(tLines.%ToJSON(), "[{""verb"":""sell-damp-lot"",""account"":""stock"",""amount"":-4961,""units"":-902,""payload"":" _ tPayload _ "},{""verb"":""sell-damp-lot"",""account"":""sales"",""amount"":3472.7,""units"":null,""payload"":" _ tPayload _ "}]", "a stock line at cost and a sales line at 70 percent of it, under its own verb")
+    Do $$$AssertStatusOK($ClassMethod("OcuRush.Engine.Effect.SellLot", "Lines", {"verb": "sell-lot", "share": 50, "price": 70}, tFacts, 1804, .tSameUnits, .tSame), "sell-lot works out the same lines")
+    Do $$$AssertEquals($Replace(tLines.%ToJSON(), "sell-damp-lot", "sell-lot"), tSame.%ToJSON(), "they are sell-lot's lines but for the verb")
+}
+
 }

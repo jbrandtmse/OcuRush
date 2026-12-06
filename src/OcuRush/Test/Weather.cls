@@ -98,7 +98,7 @@ Method TestEachAdvanceWritesTheDaysRecordedReading()
         While tIter.%GetNext(, .tRead) {
             If (tRead.method = "GET") && (tRead.path = (..#DATAPATH _ ..#READINGS _ "/" _ tUid)) Set tGets = tGets + 1
         }
-        Do $$$AssertEquals(tGets, 1, "day " _ tDay _ ": the call log holds one GET of the reading with the run, the day and the uid")
+        Do $$$AssertEquals(tGets, $Select(tDay = 1: 2, 1: 1), "day " _ tDay _ ": the call log holds one GET of the reading with the run, the day and the uid, the advance's read-back" _ $Select(tDay = 1: " and the damp day's scene compose", 1: ""))
         If '..ChooseDay(tState, 0) Return
     }
     Do ##class(OcuRush.Test.SupplierOnTimeGame).Settle()

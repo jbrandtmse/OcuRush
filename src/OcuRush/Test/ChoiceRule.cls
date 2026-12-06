@@ -97,17 +97,15 @@ Method TestTheRefusalStatusOfEachCode()
     }
 }
 
-/// A scene whose kind has no facts (the humidity kind, or any other the engine does not carry out yet) is an error that names the scene and the kind and says that only
-/// the kinds <b>expiry</b> and <b>supplier</b> have them. The kinds that have facts are not read here: they need the product.
+/// A scene whose kind has no facts (a kind the engine does not carry out) is an error that names the scene and the kind and says that only
+/// the kinds <b>expiry</b>, <b>supplier</b> and <b>humidity</b> have them. The kinds that have facts are not read here: they need the product.
 Method TestASceneOfAKindWithNoFactsIsAnErrorThatNamesTheKindsThatHaveThem()
 {
-    For tKind = "humidity", "unraised" {
-        Set tId = "OCR-1-D2-" _ tKind _ "-1"
-        Set tSC = ##class(OcuRush.Test.ChoiceFactsDouble).FactsOf(tId, 1, {"kind": (tKind), "day": 2}, .tFacts)
-        Do $$$AssertStatusNotOK(tSC, "the kind " _ tKind _ " has no facts, so its effects are an error")
-        Set tText = $System.Status.GetOneStatusText(tSC)
-        Do $$$AssertTrue((tText [ tId) && (tText [ ("kind " _ tKind)) && (tText [ "expiry") && (tText [ "supplier"), "the error names the scene, its kind " _ tKind _ " and the two kinds that have facts")
-    }
+    Set tId = "OCR-1-D2-unraised-1"
+    Set tSC = ##class(OcuRush.Test.ChoiceFactsDouble).FactsOf(tId, 1, {"kind": "unraised", "day": 2}, .tFacts)
+    Do $$$AssertStatusNotOK(tSC, "the kind unraised has no facts, so its effects are an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tId) && (tText [ "kind unraised") && (tText [ "expiry") && (tText [ "supplier") && (tText [ "humidity"), "the error names the scene, its kind unraised and the three kinds that have facts")
 }
 
 }

@@ -18,6 +18,9 @@ Class OcuRush.Test.SceneFinal Extends OcuRush.Test.ApiCase
 /// The KPI condition that matches no event of a game.
 Parameter NOCONDITION = "[Kind].[H1].[Kind].&[none]";
 
+/// The condition that matches no humidity reading: no reading peaks at 0.
+Parameter NOREADING = "[PeakHumidity].&[0]";
+
 /// The seconds that a wait for a scene to fail is allowed after the scene time (the engine's own 10 seconds) has begun.
 Parameter WAITSECONDS = 15;
 
@@ -43,9 +46,10 @@ Method RestoreKpis(Output changes As %String) As %Status
 {
     Set changes = "", tSC = $$$OK
     Try {
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
         Set tIter = ##class(OcuRush.Install.KpiDefinitions).List().kpis.%GetIterator()
         While tIter.%GetNext(, .tEntry) {
-            Set tOne = ##class(OcuRush.Product.Issues).EnsureKpiDefinition(tEntry.definition, .tChange)
+            Set tOne = ##class(OcuRush.Product.Issues).EnsureKpiDefinition(##class(OcuRush.Install.KpiDefinitions).ForKind(tEntry.kind, tSeason.rules), .tChange)
             Set changes = changes _ $Select(changes = "": "", 1: ",") _ tChange
             If $$$ISOK(tSC) Set tSC = tOne
         }
@@ -67,8 +71,8 @@ Method AssertKpisRestored()
     Do $$$AssertTrue(tOk && (tChanges '= ""), "each definition answered updated or unchanged: " _ tChanges)
 }
 
-/// A day whose issue the product never raises: the expiry KPI's condition is made one that matches no event, so that the product's call answers OK and
-/// raises nothing. <b>POST /day/advance</b> answers 200 for day 1, and the state shows the scene <b>raising</b> in the phase <b>dayStart</b>; another
+/// A day whose issues the product never raises: the expiry and humidity KPIs' conditions are made ones that match nothing, so that the product's calls answer OK and
+/// raise nothing. <b>POST /day/advance</b> answers 200 for day 1, and the state shows the scene <b>raising</b> in the phase <b>dayStart</b>; another
 /// advance answers 409 <b>day-in-play</b>. Within 10 seconds of the day's start plus a margin (read every 0.5 second) the state shows the scene
 /// <b>failed</b> with the plain message <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter> in the phase <b>outcome</b>, and the engine log holds
 /// one <b>scene-not-raised</b> row of the scene. With the KPI put back the next advance answers 200 for day 2. No route answers 500.
@@ -80,7 +84,7 @@ Method TestADayWhoseIssueTheProductNeverRaisesGoesOn()
     Do $$$AssertEquals(..AdvanceDay(.tAdvance), 200, "the advance answers 200")
     Do $$$AssertEquals(tAdvance.game.day, 1, "for day 1")
     Do ..Read(.tState)
-    Do $$$AssertEquals(tState.game.phase _ "|" _ tState.scenes.%Size() _ "|" _ tState.scenes.%Get(0).status, "dayStart|1|raising", "the state shows the scene raising, in the phase dayStart")
+    Do $$$AssertEquals(tState.game.phase _ "|" _ tState.scenes.%Size() _ "|" _ tState.scenes.%Get(0).status _ "|" _ tState.scenes.%Get(1).status, "dayStart|2|raising|raising", "the state shows both scenes raising, in the phase dayStart")
     Set tStatus = ..Post("/day/advance", .tBody)
     Do $$$AssertEquals(tStatus _ "|" _ tBody.error.code, "409|day-in-play", "another advance is refused day-in-play")
     Set tFailed = ..WaitForStatus("failed", .tState, .tAnswered)
@@ -91,8 +95,11 @@ Method TestADayWhoseIssueTheProductNeverRaisesGoesOn()
         Do $$$AssertEquals(tScene.status _ "|" _ tScene.message _ "|" _ tState.game.phase, "failed|" _ ##class(OcuRush.Engine.Advance).#NOISSUETEXT _ "|outcome", "the scene is failed with the plain message, in the phase outcome")
     }
     Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE, "scene-not-raised")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one scene-not-raised row")
-    If tRows.%Size() = 1 Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(0).subject, "failure|" _ tRun _ "|1|" _ tUid, "it is a failure of the scene, with the run and the day")
+    Do $$$AssertEquals(tRows.%Size(), 2, "the engine log holds one scene-not-raised row for each of the day's two scenes")
+    If tRows.%Size() = 2 {
+        Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(1).kind _ "|" _ tRows.%Get(1).run _ "|" _ tRows.%Get(1).day, "failure|" _ tRun _ "|1|failure|" _ tRun _ "|1", "each is a failure of a scene, with the run and the day")
+        Do $$$AssertEquals(##class(OcuRush.Test.Scene).Sorted(tRows.%Get(0).subject, tRows.%Get(1).subject), ##class(OcuRush.Test.Scene).Sorted(tUid, $Replace(tUid, "-expiry-", "-humidity-")), "one of the expiry scene and one of the humidity scene")
+    }
     Do ..AssertKpisRestored()
     Do $$$AssertEquals(..AdvanceDay(.tNext), 200, "the next advance answers 200")
     Do $$$AssertEquals(tNext.game.day, 2, "for day 2")
@@ -107,6 +114,7 @@ Method TestAnAdvanceFailsAReadySceneWhoseIssueIsGone()
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tUid = ..ReadyScene(.tState)
     Set tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do ..FailDamp(tUid)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue), "the scene's issue is deleted")
     Do ..Read(.tMid)
     Do $$$AssertEquals(tMid.scenes.%Get(0).status, "ready", "a read of the state leaves the scene ready: only an advance fails it")
@@ -133,6 +141,7 @@ Method TestASceneWhoseChoiceCannotBeCarriedOutTwiceGoesOn()
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tOption = ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN
     Set tUid = ..ReadyScene(.tState)
+    Do ..FailDamp(tUid)
     Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertLedger(tUid _ "-L1", tRun, 1, tState.game.date, tUid, tOption, "sell-lot", "stock", -1, "", "{}"), "a ledger line under the uid of the choice's first line is written")
     Do $$$AssertEquals(..Choose(tUid, tOption, .tBody), 202, "the first choice is accepted")
     Do $$$AssertTrue(..ReadUntilApplied(.tFirst, , "failed", , 34, 0.5), "its decision reads failed within 17 seconds")
@@ -156,14 +165,17 @@ Method TestASceneWhoseChoiceCannotBeCarriedOutTwiceGoesOn()
     Do ..AssertLogHoldsNoPassword()
 }
 
-/// Makes the expiry KPI's condition one that matches no event (<parameter>NOCONDITION</parameter>), so that the product's call answers OK and raises
-/// nothing; asserts that the product answered <b>updated</b>. <method>OnAfterOneTest</method> puts the definition back.
+/// Makes the expiry KPI's condition one that matches no event (<parameter>NOCONDITION</parameter>) and the humidity KPI's one that matches no reading
+/// (<parameter>NOREADING</parameter>), so that the product's calls answer OK and raise nothing; asserts that the product answered <b>updated</b> each time.
+/// <method>OnAfterOneTest</method> puts the definitions back.
 Method MatchNoEvent()
 {
-    Set tDefinition = {}.%FromJSON(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry").%ToJSON())
-    Do tDefinition.deepseeKpiSpec.%Set("kpiConditions", [(..#NOCONDITION)])
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).EnsureKpiDefinition(tDefinition, .tChange), "the KPI is made to match no event")
-    Do $$$AssertEquals(tChange, "updated", "the product updated the definition")
+    For tKind = "expiry", "humidity" {
+        Set tDefinition = {}.%FromJSON(##class(OcuRush.Install.KpiDefinitions).ForKind(tKind).%ToJSON())
+        Do tDefinition.deepseeKpiSpec.%Set("kpiConditions", [($Select(tKind = "humidity": ..#NOREADING, 1: ..#NOCONDITION))])
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).EnsureKpiDefinition(tDefinition, .tChange), "the " _ tKind _ " KPI is made to match nothing")
+        Do $$$AssertEquals(tChange, "updated", "the product updated the " _ tKind _ " definition")
+    }
 }
 
 /// Reads <b>GET /state</b> every 0.5 second, at most <parameter>WAITSECONDS</parameter> seconds, until the first scene's status is <var>status</var>;
@@ -238,6 +250,7 @@ Method TestANewGameAfterASceneWasNotRaisedLeavesTheStartingFingerprint()
 Method TestANewGameAfterASceneIssueWasGoneLeavesTheStartingFingerprint()
 {
     Set tUid = ..ReadyScene(.tState)
+    Do ..FailDamp(tUid)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId), "the scene's issue is deleted")
     Do $$$AssertEquals(..AdvanceDay(.tAdvance), 200, "the advance answers 200")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status || '|' || Message FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), "failed|" _ ##class(OcuRush.Engine.Advance).#GONETEXT, "the day-1 scene is failed with the plain message")
@@ -252,6 +265,7 @@ Method TestANewGameAfterAChoiceCouldNotBeCarriedOutTwiceLeavesTheStartingFingerp
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tOption = ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN
     Set tUid = ..ReadyScene(.tState)
+    Do ..FailDamp(tUid)
     Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertLedger(tUid _ "-L1", tRun, 1, tState.game.date, tUid, tOption, "sell-lot", "stock", -1, "", "{}"), "a ledger line under the uid of the choice's first line is written")
     Do $$$AssertEquals(..Choose(tUid, tOption, .tBody), 202, "the first choice is accepted")
     Do $$$AssertTrue(..ReadUntilApplied(.tFirst, , "failed", , 34, 0.5), "its decision reads failed within 17 seconds")
@@ -277,10 +291,13 @@ Method TestASceneWhoseIssueIsNotTakenUpGoesOn()
     Set tFailed = ..WaitForStatus("failed", .tState, .tAnswered)
     Do $$$AssertTrue(tAnswered, "every read of the state was answered, not a 500")
     Do $$$AssertTrue(tFailed, "the scene failed within " _ ..#WAITSECONDS _ " seconds")
-    Do $$$AssertEquals(tState.scenes.%Get(0).message _ "|" _ tState.game.phase, ##class(OcuRush.Engine.Advance).#FAILEDTEXT _ "|outcome", "with the plain message, in the phase outcome")
+    Do $$$AssertEquals(tState.scenes.%Get(0).message _ "|" _ tState.scenes.%Get(1).message _ "|" _ tState.game.phase, ##class(OcuRush.Engine.Advance).#FAILEDTEXT _ "|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT _ "|outcome", "with the plain message on both scenes, in the phase outcome")
     Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE, "scene-not-taken-up")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one scene-not-taken-up row")
-    If tRows.%Size() = 1 Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(0).subject, "failure|" _ tRun _ "|1|" _ tUid, "it is a failure of the scene, with the run and the day")
+    Do $$$AssertEquals(tRows.%Size(), 2, "the engine log holds one scene-not-taken-up row for each of the day's two scenes")
+    If tRows.%Size() = 2 {
+        Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(1).kind _ "|" _ tRows.%Get(1).run _ "|" _ tRows.%Get(1).day, "failure|" _ tRun _ "|1|failure|" _ tRun _ "|1", "each is a failure of a scene, with the run and the day")
+        Do $$$AssertEquals(##class(OcuRush.Test.Scene).Sorted(tRows.%Get(0).subject, tRows.%Get(1).subject), ##class(OcuRush.Test.Scene).Sorted(tUid, $Replace(tUid, "-expiry-", "-humidity-")), "one of the expiry scene and one of the humidity scene")
+    }
     Do $$$AssertEquals(..AdvanceDay(.tNext), 200, "the next advance answers 200")
     Do $$$AssertEquals(tNext.game.day, 2, "for day 2")
     Do ..AssertLogHoldsNoPassword()

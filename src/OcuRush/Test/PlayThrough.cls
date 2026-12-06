@@ -28,7 +28,7 @@ ClassMethod Shape(record As %DynamicObject) As %DynamicArray
 }
 
 /// Two full games in a row with the same choices (a fresh coverage each, so the picks are markdown, write-off and keep, which change the
-/// stock on days 1 and 2, and wait and then rush in the supplier scenes of days 2 and 3): each raises five issues, the new game between them leaves the starting fingerprint, and the two games' scenes
+/// stock on days 1 and 2, and wait and then rush in the supplier scenes of days 2 and 3, and the options of the humidity scene of day 1 in turn): each raises six issues, the new game between them leaves the starting fingerprint, and the two games' scenes
 /// agree on every day in kind, content scene, facts, raising KPI and impacted object (the run's number aside). The second game's own start
 /// is checked against the fingerprint too, so it passes only from a clean start.
 Method TestTwoFullGamesInARowRaiseTheSameIssues()
@@ -43,8 +43,8 @@ Method TestTwoFullGamesInARowRaiseTheSameIssues()
     Do $$$AssertEquals(tSecond.fault, "", "the second game found no fault")
     Do $$$AssertNotEquals(tFirst.run, tSecond.run, "the two games are of different runs")
     Set tOne = ..Shape(tFirst), tTwo = ..Shape(tSecond)
-    Do $$$AssertEquals(tOne.%Size(), 5, "the first game raised five issues")
-    Do $$$AssertEquals(tTwo.%Size(), 5, "the second game raised five issues")
+    Do $$$AssertEquals(tOne.%Size(), 6, "the first game raised six issues")
+    Do $$$AssertEquals(tTwo.%Size(), 6, "the second game raised six issues")
     Do $$$AssertEquals(tOne.%ToJSON(), tTwo.%ToJSON(), "the two games raised the same issues on every day")
     Set tFacts = tFirst.days.%Get(0).scenes.%Get(0).facts
     Do $$$AssertTrue($IsObject(tFacts) && (tFacts.units > 0), "the scenes carry their events' facts: " _ $Select($IsObject(tFacts): tFacts.%ToJSON(), 1: "none"))
@@ -96,7 +96,7 @@ Method AssertNothingHappened(dir As %String, run As %Integer, label As %String)
 }
 
 /// <class>OcuRush.Test.PlayThroughDouble</class> plays one game, which takes the first option of each scene: the run is an error and its
-/// report says <b>fail</b> after one game, names the two options of <b>expiry-whole-lot</b> and the third option of <b>supplier-late-truck</b> it did not take and no other fault (a click timing past its limit, which another test pins, is allowed), writes no
+/// report says <b>fail</b> after one game, names the two options of <b>expiry-whole-lot</b>, the third option of <b>supplier-late-truck</b> and the two options of <b>humidity-damp-air</b> it did not take and no other fault (a click timing past its limit, which another test pins, is allowed), writes no
 /// report to the scratch content folder, and leaves the game at day 0 with the starting fingerprint.
 Method TestAPlayThroughThatCannotCoverEveryOptionFailsAndWritesNothing()
 {
@@ -114,10 +114,11 @@ Method TestAPlayThroughThatCannotCoverEveryOptionFailsAndWritesNothing()
             Set tOther = tOther + 1
         }
     }
-    Do $$$AssertEquals(tNever _ "|" _ tOther, "3|0", "three options were never taken and no fault is neither that nor a timing")
+    Do $$$AssertEquals(tNever _ "|" _ tOther, "5|0", "five options were never taken and no fault is neither that nor a timing")
     Do $$$AssertTrue(tFaults [ "whole-lot-donate", "the option whole-lot-donate was never taken: " _ tFaults)
     Do $$$AssertTrue(tFaults [ "whole-lot-keep", "the option whole-lot-keep was never taken: " _ tFaults)
     Do $$$AssertTrue(tFaults [ "late-truck-reorder", "the option late-truck-reorder was never taken")
+    Do $$$AssertTrue((tFaults [ "damp-air-dry") && (tFaults [ "damp-air-sell"), "the options damp-air-dry and damp-air-sell were never taken")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "never taken", "the error names the first fault: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "no report was written")
     Do $$$AssertEquals(tReport.fingerprint, "starting", "the fingerprint after the resets is the starting one")

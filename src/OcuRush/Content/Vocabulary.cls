@@ -65,7 +65,7 @@ XData Vocabulary [ MimeType = application/json ]
     "*": ["date"],
     "expiry": ["item", "lot", "units", "expiresOn", "daysLeft", "value", "nextLot", "nextUnits", "nextExpiresOn", "nextDaysLeft"],
     "supplier": ["supplier", "units", "worth", "due", "arrives", "onTime", "delivered", "share"],
-    "humidity": []
+    "humidity": ["peak", "threshold", "forecast", "fetchedAt", "source", "item", "lot", "units", "value", "expiresOn"]
   },
   "verbs": {
     "sell-lot": {"kinds": ["expiry"], "params": {"share": "percent", "price": "percent"}},
@@ -73,7 +73,9 @@ XData Vocabulary [ MimeType = application/json ]
     "donate-lot": {"kinds": ["expiry"], "params": {"share": "percent"}},
     "expedite-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}},
     "reorder-elsewhere": {"kinds": ["supplier"], "params": {"fee": "percent"}},
-    "cancel-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}}
+    "cancel-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}},
+    "dry-lot": {"kinds": ["humidity"], "params": {"fee": "percent"}},
+    "sell-damp-lot": {"kinds": ["humidity"], "params": {"share": "percent", "price": "percent"}}
   },
   "paramTypes": {
     "percent": {"min": 1, "max": 100}

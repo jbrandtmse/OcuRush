@@ -29,7 +29,7 @@ ClassMethod StoredView(sceneId As %String, Output view As %DynamicObject) As %St
 /// phase scenes) and the scene as the store and the product have it (the view's art, mood, texts and options in order, no outcome, the
 /// decision's members null; the issue and its status; the raising KPI with the value and the thresholds the product answers; the view's
 /// figures as stored; the scene's own call log rows, with the part's read and the analysis start, and the day's rows with no scene, with the
-/// KPI raise), and <b>seat</b>, <b>board</b> and <b>result</b> are null. Two more reads leave both call lists as they were and add call log rows
+/// KPI raise), <b>seat</b>, <b>board</b> and <b>result</b> are null, and the day has the humidity scene beside it, with the state's <b>weather</b>. Two more reads leave both call lists as they were and add call log rows
 /// that carry the run alone.
 Method TestTheStateOfAReadySceneMatchesTheContract()
 {
@@ -38,9 +38,12 @@ Method TestTheStateOfAReadySceneMatchesTheContract()
     Set tIssue = ..StoredView(tUid, .tView)
     Do $$$AssertEquals(tBody.game.%ToJSON(), "{""season"":""" _ ..#SEASON _ """,""day"":1,""date"":""2026-12-14"",""phase"":""scenes""}", "the game is at day 1 in the phase scenes")
     Do $$$AssertEquals(tBody.%GetTypeOf("seat") _ "|" _ tBody.%GetTypeOf("board") _ "|" _ tBody.%GetTypeOf("result"), "null|null|null", "seat, board and result are null")
-    Do $$$AssertEquals(tBody.scenes.%Size(), 1, "the day has one scene")
+    Do $$$AssertEquals(tBody.scenes.%Size(), 2, "the day has two scenes, the expiry scene and the humidity scene")
+    Do $$$AssertEquals(tBody.scenes.%Get(1).kind _ "|" _ tBody.scenes.%Get(1).status, "humidity|ready", "the second is the humidity scene, ready")
+    Do $$$AssertEquals(tBody.weather.%GetTypeOf("damp") _ "|" _ tBody.weather.peakHumidity _ "|" _ tBody.weather.date, "boolean|93|2026-12-14", "the state's weather is the day's reading under the season's line")
     Set tScene = tBody.scenes.%Get(0)
-    Do $$$AssertEquals(tScene.id _ "|" _ tScene.kind _ "|" _ tScene.status _ "|" _ tScene.message, tUid _ "|expiry|ready|", "the scene is the day's expiry scene, ready, with no message")
+    Do $$$AssertEquals(tScene.id _ "|" _ tScene.kind _ "|" _ tScene.status _ "|" _ tScene.message, tUid _ "|expiry|ready|", "the first scene is the day's expiry scene, ready, with no message")
+    Do $$$AssertEquals(tScene.real.%GetTypeOf("weather"), "null", "it has no weather block")
     Do $$$AssertEquals(tScene.art _ "|" _ tScene.mood, "short-dated-shelf|urgent", "its art and mood are the content's")
     Do $$$AssertEquals(tScene.text.%ToJSON(), {"situation": (tView.situation), "stakes": (tView.stakes), "recommendation": (tView.recommendation)}.%ToJSON(), "its texts are the view's filled texts")
     Do $$$AssertTrue(tView.situation '= "", "and the situation is filled")
@@ -80,11 +83,15 @@ Method TestTheStateOfAReadySceneMatchesTheContract()
     Set tAfter = ..CallsAfter(tLast, tRun)
     Do $$$AssertTrue($Piece(tAfter, "|", 1) > 0, "the reads wrote call log rows: " _ tAfter)
     Do $$$AssertEquals($Piece(tAfter, "|", 2), $Piece(tAfter, "|", 1), "and each carries the run and no day and no event uid")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord(##class(OcuRush.Engine.Weather).#READINGS, ##class(OcuRush.Engine.Weather).Uid(tRun, 1), {"run": (tRun)}), "the day's weather reading is deleted through the gateway")
+    Do ..Read(.tGone)
+    Do $$$AssertEquals(tGone.%GetTypeOf("weather") _ "|" _ tGone.game.phase _ "|" _ tGone.scenes.%Size(), "null|scenes|2", "with no reading for the day the state is still answered, with weather null and the scenes as they were")
 }
 
 /// A day advanced through the route and then only <b>GET /state</b> every 0.25 second, with the elapsed-time counter read from just before the
-/// advance: every scene of the day is ready, and the state says so, at most 2 seconds after the advance started (AD-17). Nothing but the state
-/// route settles the day, and the store holds the scene ready.
+/// advance: every scene of the day is ready, and the state says so, at most 4 seconds (AD-17's gate limit) after the advance started: the product starts one
+/// analysis for each poll of its queue, so the day's second scene is ready a second after its first. Nothing but the state
+/// route settles the day, and the store holds the scenes ready.
 Method TestEverySceneIsReadyThroughTheStateWithinTwoSeconds()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -105,9 +112,9 @@ Method TestEverySceneIsReadyThroughTheStateWithinTwoSeconds()
     }
     Set tSeconds = ##class(OcuRush.Test.Scene).Seconds() - tStart
     Do $$$AssertTrue(tReady, "every scene is ready through the state")
-    Do $$$AssertTrue(tSeconds <= 2, "at most 2 seconds after the advance started: " _ tSeconds)
+    Do $$$AssertTrue(tSeconds <= 4, "at most 4 seconds after the advance started: " _ tSeconds)
     Do $$$AssertEquals(tBody.game.phase, "scenes", "the phase is scenes")
-    Do $$$AssertEquals(##class(OcuRush.Store.Scene).SceneIdIdxOpen("OCR-" _ tRun _ "-D1-expiry-1").Status, "ready", "and the store holds the scene ready")
+    Do $$$AssertEquals(##class(OcuRush.Store.Scene).SceneIdIdxOpen("OCR-" _ tRun _ "-D1-expiry-1").Status _ "|" _ ##class(OcuRush.Store.Scene).SceneIdIdxOpen("OCR-" _ tRun _ "-D1-humidity-1").Status, "ready|ready", "and the store holds the two scenes ready")
 }
 
 /// A new game's state is day 0 (<b>dayStart</b>, the season's day-zero date, no scenes) and fits the shape file. While the game is
@@ -118,15 +125,16 @@ Method TestTheStateAtDayZeroAndDuringAStoppedReset()
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.%ToJSON(), "{""season"":""" _ ..#SEASON _ """,""day"":0,""date"":""2026-12-11"",""phase"":""dayStart""}", "the new game is at day 0 in the phase dayStart")
     Do $$$AssertEquals(tBody.scenes.%ToJSON(), "[]", "with no scenes")
-    Do $$$AssertEquals(tBody.%GetTypeOf("seat") _ "|" _ tBody.%GetTypeOf("board") _ "|" _ tBody.%GetTypeOf("result"), "null|null|null", "and seat, board and result are null")
+    Do $$$AssertEquals(tBody.%GetTypeOf("seat") _ "|" _ tBody.%GetTypeOf("board") _ "|" _ tBody.%GetTypeOf("result") _ "|" _ tBody.%GetTypeOf("weather"), "null|null|null|null", "and seat, board, result and weather are null")
     Do ..ReadyScene(.tReady)
-    Do $$$AssertEquals(tReady.scenes.%Size(), 1, "an advanced day holds its scene")
+    Do $$$AssertEquals(tReady.scenes.%Size(), 2, "an advanced day holds its two scenes")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'resetting'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is marked resetting while the day's scene row is still held")
     Set tLast = ..LastCall()
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.phase, "resetting", "the phase is resetting")
     Do $$$AssertEquals(tBody.scenes.%ToJSON(), "[]", "with no scenes though the scene row is held")
+    Do $$$AssertEquals(tBody.%GetTypeOf("weather"), "null", "and no weather")
     Do $$$AssertEquals(..LastCall(), tLast, "and no call log row was written")
     Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "a reset stops at the double's failing step")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game is left resetting")
@@ -147,13 +155,15 @@ Method TestADayStillRaisingIsDayStartAndTheReadRaisesNothing()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'raising'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is put back to raising")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'raising', IssueId = NULL")
-    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "and the day's scene to raising with no issue")
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 2, "and the day's two scenes to raising with no issue")
     Set tLast = ..LastCall()
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.phase, "dayStart", "the phase is dayStart")
     Set tScene = tBody.scenes.%Get(0)
     Do $$$AssertEquals(tScene.status _ "|" _ tScene.real.%GetTypeOf("issue") _ "|" _ tScene.real.%GetTypeOf("kpi"), "raising|null|null", "the scene is raising with no issue and no KPI")
-    Do $$$AssertEquals(..LastCall(), tLast, "the read asked the product nothing")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*), SUM(CASE WHEN Path LIKE '%humidityreadings/%' THEN 1 ELSE 0 END) FROM OcuRush_Store.CallLog WHERE ID > ?", tLast)
+    Do tRS.%Next()
+    Do $$$AssertEquals(+tRS.%GetData(1) _ "|" _ +tRS.%GetData(2), "1|1", "the read asked the product only for the day's weather reading")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Status FROM OcuRush_Store.Game")
     Do tRS.%Next()
     Do $$$AssertEquals(tRS.%GetData(1), "raising", "and the game is still raising")
@@ -175,17 +185,17 @@ Method TestASceneNotYetComposedShowsItsStatusAndNoView()
     Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null,""option"":null}", "the decision's members are null")
 }
 
-/// A day whose one scene was set <b>failed</b> with the words of <parameter>OcuRush.Engine.Advance.FAILEDTEXT</parameter> is the phase
+/// A day whose scenes were set <b>failed</b> with the words of <parameter>OcuRush.Engine.Advance.FAILEDTEXT</parameter> is the phase
 /// <b>outcome</b> and shows the scene <b>failed</b> with those words; with the game row put at the season's last day, the phase is
 /// <b>seasonEnd</b> and there are no scenes.
 Method TestAFailedSceneMakesTheDayAnOutcomeAndTheLastDayTheSeasonEnd()
 {
     Do ..AdvanceDay(.tAdvance)
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT)
-    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's one scene is set failed")
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 2, "the day's two scenes are set failed")
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.phase, "outcome", "the phase is outcome")
-    Do $$$AssertEquals(tBody.scenes.%Size(), 1, "the failed scene is listed")
+    Do $$$AssertEquals(tBody.scenes.%Size(), 2, "the failed scenes are listed")
     Do $$$AssertEquals(tBody.scenes.%Get(0).status _ "|" _ tBody.scenes.%Get(0).message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "with its status and the words")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Day = 3")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game row is put at the season's last day")
@@ -293,7 +303,8 @@ Method TestASceneTheProductNeverTakesUpFailsThroughTheStateAfterTenSeconds()
 /// Every scene of the day is listed in the order of its id, whatever order the rows were written in, and a KPI that several scenes name is read
 /// from the product once for the request: with the ready scene and two more rows of the day (ids that sort before and after it, written in the
 /// other order, each naming the same issue), the state lists <b>-0</b>, <b>-1</b>, <b>-2</b> in that order, the phase is <b>scenes</b>, and the
-/// call log holds one read of the KPI's value, one of its definition and one read of the issue list for each of the three scenes for the request.
+/// call log holds one read of the KPI's value, one of its definition and one read of the issue list for each of the three scenes for the request, and one more
+/// for the day's humidity scene, which names another KPI and is listed last.
 Method TestEachSceneOfTheDayIsListedInIdOrderAndEachKpiIsReadOnce()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -312,14 +323,14 @@ Method TestEachSceneOfTheDayIsListedInIdOrderAndEachKpiIsReadOnce()
     Set tIter = tBody.scenes.%GetIterator()
     While tIter.%GetNext(, .tScene) {
         Set tIds = tIds _ $Select(tIds = "": "", 1: ",") _ $Piece(tScene.id, "-", 5) _ ":" _ tScene.status
-        Do $$$AssertEquals(tScene.real.kpi.name _ "|" _ tScene.real.kpi.value, "OcuRushExpiry|1", "scene " _ tScene.id _ " shows the KPI and its value")
+        Do $$$AssertEquals(tScene.real.kpi.name _ "|" _ tScene.real.kpi.value, $Select(tScene.kind = "humidity": "OcuRushHumidity|1", 1: "OcuRushExpiry|1"), "scene " _ tScene.id _ " shows the KPI and its value")
     }
-    Do $$$AssertEquals(tIds, "0:failed,1:ready,2:failed", "the scenes are listed in the order of their ids with their statuses")
+    Do $$$AssertEquals(tIds, "0:failed,1:ready,2:failed,1:ready", "the scenes are listed in the order of their ids with their statuses, the humidity scene last")
     Do $$$AssertEquals(tBody.game.phase, "scenes", "and the phase is scenes")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT SUM(CASE WHEN Path LIKE '%kpi/values/OcuRushExpiry' THEN 1 ELSE 0 END), SUM(CASE WHEN Path LIKE '%kpi/definitions/OcuRushExpiry' THEN 1 ELSE 0 END), SUM(CASE WHEN Path LIKE '%scdata/v1/issues?%uid=%' THEN 1 ELSE 0 END) FROM OcuRush_Store.CallLog WHERE ID > ? AND Run = ?", tLast, tRun)
     Do tRS.%Next()
     Set tCounts = +tRS.%GetData(1) _ "|" _ +tRS.%GetData(2) _ "|" _ +tRS.%GetData(3)
-    Do $$$AssertEquals(tCounts, "1|1|3", "the request read the KPI's value once and its definition once, and the issue of each of the three scenes: " _ tCounts)
+    Do $$$AssertEquals(tCounts, "1|1|4", "the request read the expiry KPI's value once and its definition once, and the issue of each of the four scenes: " _ tCounts)
 }
 
 /// <b>GET /state</b> is the only method the route takes: <b>POST</b>, <b>PUT</b>, <b>PATCH</b> and <b>DELETE</b> to it are 405

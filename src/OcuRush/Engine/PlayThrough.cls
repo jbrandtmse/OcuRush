@@ -267,13 +267,11 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     Set tId = scene.id
     If scene.status = "failed" Return "The scene " _ tId _ " (" _ scene.kind _ ", day " _ day _ ") failed: " _ scene.message _ ..ComposeText(tId)
     If scene.status '= "ready" Return "The scene " _ tId _ " (" _ scene.kind _ ", day " _ day _ ") is " _ scene.status _ ", not ready."
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ContentId FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ?", tId, record.run)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ContentId, Facts FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ?", tId, record.run)
     If 'tRS.%Next() Return "The store holds no row for the scene " _ tId _ "."
     Set tContentId = tRS.%GetData(1)
     Set tContext = {"run": (record.run)}
-    Set tSC = ##class(OcuRush.Product.Dataset).GetRecord("rushevents", tId, .tEvent, tContext)
-    If $$$ISERR(tSC) Return "The event row of the scene " _ tId _ " could not be read: " _ $System.Status.GetOneStatusText(tSC)
-    Set tFacts = {}.%FromJSON(tEvent.payload)
+    Set tFacts = $Select(tRS.%GetData(2) '= "": {}.%FromJSON(tRS.%GetData(2)), 1: {})
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, tContext, {"impactedObjectId": (tId)})
     If $$$ISERR(tSC) Return "The issue of the scene " _ tId _ " could not be read: " _ $System.Status.GetOneStatusText(tSC)
     Set tIssue = $Select(tIssues.%Size(): tIssues.%Get(0), 1: {})

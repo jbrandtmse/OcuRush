@@ -76,20 +76,34 @@ Method TestStepRunsTwiceAndTheUserStillSignsIn()
     }
 }
 
-/// After the listing access is granted, the KPI listing role holds no resource and no granted role, and exactly one SQL
-/// privilege in the product's namespace: <b>SELECT</b> on the listing table of the event cube. It holds no write on that
+/// After the listing access is granted for the event cube and the humidity cube, the KPI listing role holds no resource and no granted role, and exactly two SQL
+/// privileges in the product's namespace: <b>SELECT</b> on the listing table of each of the two cubes, as a sorted list. It holds no write on either
 /// table and no <b>SELECT</b> on a product table.
 Method TestTheKpiRoleHoldsOnlyTheListingRead()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureKpiListingAccess("OcuRushEventCube"), "the event cube's listing access is granted")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureKpiListingAccess("OcuRushHumidityCube"), "the humidity cube's listing access is granted")
     Set tState = ##class(OcuRush.Product.Security).KpiRoleState()
+    Set tHumidity = ##class(OcuRush.Product.Security).KpiRoleState("OcuRushHumidityCube")
     Do $$$AssertTrue(tState.exists, "the role exists")
     Do $$$AssertEquals(tState.resources, "", "it holds no resource")
     Do $$$AssertEquals(tState.grantedRoles, "", "it holds no granted role")
     Do $$$AssertEquals(tState.listingSelect, 1, "it can SELECT from the event cube's listing table")
     Do $$$AssertEquals(tState.listingWrite, 0, "it cannot INSERT into it")
+    Do $$$AssertEquals(tHumidity.listingSelect, 1, "it can SELECT from the humidity cube's listing table")
+    Do $$$AssertEquals(tHumidity.listingWrite, 0, "it cannot INSERT into it")
     Do $$$AssertEquals(tState.productSelect, 0, "it cannot read SC_Data.ProductInventory by SQL")
-    Do $$$AssertEquals(tState.privileges, "TABLE OcuRush_BI_Late_EventCube.Listing SELECT", "its one SQL privilege is SELECT on that listing table: " _ tState.privileges)
+    Set tSorted = "", tList = $ListFromString(tState.privileges, ",")
+    For i = 1:1:$ListLength(tList) {
+        Set tSort($List(tList, i)) = ""
+    }
+    Set tKey = ""
+    For {
+        Set tKey = $Order(tSort(tKey))
+        Quit:tKey=""
+        Set tSorted = tSorted _ $Select(tSorted = "": "", 1: ",") _ tKey
+    }
+    Do $$$AssertEquals(tSorted, "TABLE OcuRush_BI_Late_EventCube.Listing SELECT,TABLE OcuRush_BI_Late_HumidityCube.Listing SELECT", "its two SQL privileges are SELECT on the event and the humidity listing tables: " _ tSorted)
 }
 
 Method TestStepRepairsADriftedServiceUser()

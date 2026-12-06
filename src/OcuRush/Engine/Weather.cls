@@ -61,6 +61,9 @@ Parameter FETCHLOCK = "^OcuRush.Lock(""forecast"")";
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19).
 Parameter COUNTER = "OcuRush.Engine.Advance";
 
+/// The seconds for which a kept forecast is reused by a new game (DW-135): a series fetched less than this long ago is copied, not fetched again.
+Parameter REUSESECONDS = 3600;
+
 /// The gateway's data API name of the readings.
 Parameter READINGS = "humidityreadings";
 
@@ -276,6 +279,43 @@ ClassMethod Choose(forecasts As %DynamicArray, day As %Integer, Output code As %
         }
     }
     Return ""
+}
+
+/// The kept forecast a new game reuses, as a dynamic object, or "": the series of the newest kept forecast call in the store
+/// (<method>OcuRush.Store.WeatherCall.Newest</method>) when the mode is <b>live</b> and <method>Fresh</method> says it is still good now
+/// (<method>OcuRush.Store.CallLog.Stamp</method>, the provenance clock) for the stored address and point. Never throws: a series that cannot be read is no series.
+ClassMethod Reusable() As %DynamicObject
+{
+    Try {
+        If ..Mode() '= "live" Return ""
+        Set tSeries = ##class(OcuRush.Store.WeatherCall).Newest()
+        If '$IsObject(tSeries) Return ""
+        If ..Fresh(tSeries, ##class(OcuRush.Store.CallLog).Stamp(), ##class(OcuRush.Engine.Config).WeatherUrl(), ##class(OcuRush.Engine.Config).WeatherPoint()) Return tSeries
+    } Catch ex {
+    }
+    Return ""
+}
+
+/// 1 when the kept forecast <var>series</var> (<b>{source, fetchedAt, fetchMs, coordinates, hours}</b>) can be reused at the time <var>now</var> (an ISO time, as
+/// <method>OcuRush.Store.CallLog.Stamp</method> writes it) for the address <var>url</var> and the point <var>point</var>: it holds at least <parameter>HOURS</parameter> hours, its
+/// <b>source</b> is <var>url</var>, its <b>coordinates</b> are <var>point</var>, and its age, <var>now</var> less its <b>fetchedAt</b>, is 0 or more and under
+/// <parameter>REUSESECONDS</parameter> seconds. Pure.
+ClassMethod Fresh(series As %DynamicObject, now As %String, url As %String, point As %String) As %Boolean
+{
+    If '$IsObject(series) || '$IsObject(series.%Get("hours")) Return 0
+    If (series.hours.%Size() < ..#HOURS) || (series.%Get("source") '= url) || (series.%Get("coordinates") '= point) Return 0
+    Set tThen = ..Seconds(series.%Get("fetchedAt")), tNow = ..Seconds(now)
+    If (tThen = "") || (tNow = "") Return 0
+    Set tAge = tNow - tThen
+    Return (tAge >= 0) && (tAge < ..#REUSESECONDS)
+}
+
+/// The whole seconds of the UTC time <var>iso</var> (<b>YYYY-MM-DDTHH:MM:SS</b>, with or without a fraction and a <b>Z</b>) since the first day of the calendar's count, "" when it is not a time. Pure.
+ClassMethod Seconds(iso As %String) As %Integer
+{
+    Set tH = $ZDateTimeH($Translate($Extract(iso, 1, 19), "T", " "), 3, , , , , , , , "")
+    If tH = "" Return ""
+    Return ($Piece(tH, ",", 1) * 86400) + $Piece(tH, ",", 2)
 }
 
 /// Arms a forecast fetch for run <var>run</var> on game day <var>day</var> (<method>OcuRush.Store.WeatherCall.Ahead</method>) and returns 1 when a row

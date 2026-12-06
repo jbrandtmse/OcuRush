@@ -290,7 +290,7 @@ ClassMethod RefusalText(code As %String, sceneId As %String, run As %Integer) As
     Return "The choice of the scene " _ sceneId _ " of run " _ run _ " was not carried out: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ run _ ".", "no-decision": "the scene has no pending decision of that run.", "not-ready": "the scene is not ready, or the game is not open on its day.", "expired": "its decision was still pending " _ ..#EXPIRESECONDS _ " seconds after it was recorded, so it was marked failed.", "stale-completion": "the completion is not its decision's own: the decision was replaced, or has another letter, or its completion was not under way.", : "it was refused with the code " _ code _ ".")
 }
 
-/// The effects of an option, in content order, worked out from the facts <var>facts</var> (of an expiry event <b>{lot, item, quantity, value,
+/// The effects of an option, in content order, worked out from the facts <var>facts</var> (of an expiry or a damp-air event <b>{lot, item, quantity, value,
 /// linesQuantity}</b>, of a late-truck event the facts of <class>OcuRush.Engine.EffectVerb</class>; see <method>Facts</method>; ignored when there are no effects). <var>effects</var> is a dynamic array of
 /// <b>{verb, share, price, fee}</b>, the parameters the content gave. Each effect's verb class (<method>OcuRush.Engine.EffectVerb.ClassOf</method>)
 /// gives its units and lines, and each effect takes from what the effects before it left of the lot. <var>take</var> is <b>{uid, before,
@@ -379,9 +379,9 @@ ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %Stri
     Return tSeen
 }
 
-/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var>. Only the kinds <b>expiry</b> and
-/// <b>supplier</b> have facts: another kind is an error that names both. Each call carries the context <b>{run, day, eventUid}</b>. For an expiry event the facts are
-/// <b>{lot, item, quantity, value, linesQuantity}</b>, from <method>ExpiryFacts</method>; for a late-truck event, <b>{kind, scene, truck,
+/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var>. Only the kinds <b>expiry</b>,
+/// <b>supplier</b> and <b>humidity</b> have facts: another kind is an error that names the three. Each call carries the context <b>{run, day, eventUid}</b>. For an expiry event the facts are
+/// <b>{lot, item, quantity, value, linesQuantity}</b>, from <method>ExpiryFacts</method>; for a damp-air event the same, from <method>HumidityFacts</method>; for a late-truck event, <b>{kind, scene, truck,
 /// supplierId, location, eta, date, lines, units, lots}</b> (see <class>OcuRush.Engine.EffectVerb</class>), from <method>SupplierFacts</method>.
 ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
 {
@@ -392,8 +392,10 @@ ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, O
             $$$ThrowOnError(..ExpiryFacts(sceneId, tContext, .facts))
         } ElseIf seen.kind = "supplier" {
             $$$ThrowOnError(..SupplierFacts(sceneId, tContext, .facts))
+        } ElseIf seen.kind = "humidity" {
+            $$$ThrowOnError(..HumidityFacts(sceneId, tContext, .facts))
         } Else {
-            $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " is of the kind " _ seen.kind _ ", whose effects cannot be carried out yet; only the kinds expiry and supplier have them, so nothing was carried out."))
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The scene " _ sceneId _ " is of the kind " _ seen.kind _ ", whose effects cannot be carried out yet; only the kinds expiry, supplier and humidity have them, so nothing was carried out."))
         }
     } Catch ex {
         Set facts = ""
@@ -403,20 +405,54 @@ ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, O
 }
 
 /// The facts of an expiry event: <b>{lot, item, quantity, value, linesQuantity}</b>, the lot and part of the scene's event
-/// (<b>rushevents/&lt;sceneId&gt;</b>), the lot's quantity now (<b>productinventories/&lt;lot&gt;</b>) and the part's cost from its purchase order lines
-/// (<b>purchaseorderlines</b>, one page) as <method>OcuRush.Engine.Composer.PartCost</method> gives it, <b>value</b> over <b>linesQuantity</b>. A part with no cost is an error.
+/// (<b>rushevents/&lt;sceneId&gt;</b>) as <method>LotFacts</method> prices them.
 ClassMethod ExpiryFacts(sceneId As %String, context As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
 {
     Set facts = ""
     Try {
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("rushevents", sceneId, .tEvent, context))
         Set tPayload = {}.%FromJSON(tEvent.payload)
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", tPayload.lot, .tInventory, context))
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, context, {"productId": (tPayload.item)}))
-        If '##class(OcuRush.Engine.Composer).PartCost(tLines, .tQuantity, .tValue) {
-            $$$ThrowStatus($$$ERROR($$$GeneralError, "The part " _ tPayload.item _ " has no purchase order line with a quantity above 0, so the effects of the scene " _ sceneId _ " cannot be priced and nothing was carried out."))
+        $$$ThrowOnError(..LotFacts(tPayload.lot, tPayload.item, context, sceneId, .facts))
+    } Catch ex {
+        Set facts = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The facts of a damp-air event: <b>{lot, item, quantity, value, linesQuantity}</b>, the lot and part the event names, which the day step stored with the scene (<b>Facts</b> of
+/// <class>OcuRush.Store.Scene</class>: the day's reading is the event and has no event row), as <method>LotFacts</method> prices them. An event with no lot is an error.
+ClassMethod HumidityFacts(sceneId As %String, context As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
+{
+    Set facts = ""
+    Try {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Facts FROM OcuRush_Store.Scene WHERE SceneId = ?", sceneId)
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the facts of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        Set tPayload = $Select(tRS.%Next() && (tRS.%GetData(1) '= ""): {}.%FromJSON(tRS.%GetData(1)), 1: {})
+        If tPayload.%Get("lot") = "" {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The damp-air event of the scene " _ sceneId _ " names no lot, so its effects cannot be priced and nothing was carried out."))
         }
-        Set facts = {"lot": (tPayload.lot), "item": (tPayload.item), "quantity": (+tInventory.quantity), "value": (tValue), "linesQuantity": (tQuantity)}
+        $$$ThrowOnError(..LotFacts(tPayload.lot, tPayload.item, context, sceneId, .facts))
+    } Catch ex {
+        Set facts = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The facts of the lot <var>lot</var> of the part <var>item</var> for the scene <var>sceneId</var>: <b>{lot, item, quantity, value, linesQuantity}</b>, the lot's quantity now
+/// (<b>productinventories/&lt;lot&gt;</b>) and the part's cost from its purchase order lines
+/// (<b>purchaseorderlines</b>, one page) as <method>OcuRush.Engine.Composer.PartCost</method> gives it, <b>value</b> over <b>linesQuantity</b>. A part with no cost is an error.
+ClassMethod LotFacts(lot As %String, item As %String, context As %DynamicObject, sceneId As %String, Output facts As %DynamicObject) As %Status [ Private ]
+{
+    Set facts = ""
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).GetRecord("productinventories", lot, .tInventory, context))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("purchaseorderlines", .tLines, 1000, context, {"productId": (item)}))
+        If '##class(OcuRush.Engine.Composer).PartCost(tLines, .tQuantity, .tValue) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The part " _ item _ " has no purchase order line with a quantity above 0, so the effects of the scene " _ sceneId _ " cannot be priced and nothing was carried out."))
+        }
+        Set facts = {"lot": (lot), "item": (item), "quantity": (+tInventory.quantity), "value": (tValue), "linesQuantity": (tQuantity)}
     } Catch ex {
         Set facts = ""
         Return ex.AsStatus()

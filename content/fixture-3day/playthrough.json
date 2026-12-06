@@ -1,6 +1,6 @@
 {
   "season":"fixture-3day",
-  "hash":"c47827bb227ddb0b6ab00d2f1d11897ca0fea846f2bbc03709d25c64574916ea",
+  "hash":"856b02e8eaea439cf3b5ac39ebae64b7b54b312bf216e8dd51ce3f5785b8700c",
   "result":"pass",
   "games":3,
   "scenes":[
@@ -56,6 +56,25 @@
           "taken":2
         }
       ]
+    },
+    {
+      "id":"humidity-damp-air",
+      "kind":"humidity",
+      "played":3,
+      "options":[
+        {
+          "id":"damp-air-wait",
+          "taken":1
+        },
+        {
+          "id":"damp-air-dry",
+          "taken":1
+        },
+        {
+          "id":"damp-air-sell",
+          "taken":1
+        }
+      ]
     }
   ],
   "unreachable":[
@@ -68,19 +87,19 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.227,
+      "max":2.493,
       "samples":9
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.577,
-      "samples":15
+      "max":0.245,
+      "samples":18
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.709,
+      "max":0.954,
       "samples":3
     },
     "elsewhere":{
@@ -91,7 +110,7 @@
   "rows":{
     "SC_Data.ProductInventory":155,
     "SC_Data.RushEvent":5,
-    "SC_Data.RushLedger":6,
+    "SC_Data.RushLedger":8,
     "SC_Data.HumidityReading":3,
     "SC_Data.SupplyShipment":8
   },

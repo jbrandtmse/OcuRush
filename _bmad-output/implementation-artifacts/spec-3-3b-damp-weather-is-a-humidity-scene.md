@@ -2,14 +2,29 @@
 title: 'Story 3.3b: Damp weather is a humidity scene'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '3a19db458f0153a9aec6307e00c0b4da42f14dc2'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      A season that lists rules.humidity but no humidity scene makes every damp advance fail with "matches no scene"; the loader checks only the opposite direction.
+    evidence: |-
+      Advance.Events refuses a candidate with no scene; Content.Loader faults a humidity scene with no rule but not a rule with no scene. The fix needs a new loader fault text (public text beyond the ruled ones). The fixture lists the scene, so nothing is reachable today.
+    location: >-
+      src/OcuRush/Content/Loader.cls CheckSeason; src/OcuRush/Engine/Advance.cls Events
+    severity: medium
+  - summary: >-
+      When maxScenesPerDay drops the humidity candidate, the reading has no scene while the humidity KPI may still raise an issue on it at a later raise (unverified).
+    evidence: |-
+      Humidity ranks last among candidates, so the cap drops it first. Whether a later phase 2 raises the dropped day's issue (the KPI is asked only for the kinds of the day's kept scenes) was not measured. Settle by a damp day with a cap of 1 and a second damp day.
+    location: >-
+      src/OcuRush/Engine/Advance.cls Events, Raise
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -168,6 +183,29 @@ Paths under `src/OcuRush/`. Line numbers are at HEAD `cdc8a7ae898eb85bc61706a492
 
 ## Review Triage Log
 
+### 2026-12-06 — Review pass
+- verdicts: 25 findings — high 0, medium 9, low 13, false 2, maybe-false 1 (grouped below; the intent auditor's descriptive report gave no finding)
+- findings:
+  - `[medium]` `[patch]` blind: a failed `Carry` aborts the new game (also edge-case 3 and verification-gap "other") — real: `Carry` throws inside `Finish`'s Try after `ClearStore`; patched by wrapping only `Carry` in its own Try/Catch that goes on (`Test.Reset`, `WeatherAhead` green).
+  - `[medium]` `[patch]` verification-gap: `Reusable`'s live-only check and `Finish`'s `newGame` check unpinned, and the "Earlier run" copy half — patched with `WeatherAhead:TestOnlyALiveNewGameCopiesTheForecast` and the earlier-run half added to `TestTwoNewGamesInsideTheHourMakeOneRequest`; two mutations recorded.
+  - `[medium]` `[patch]` verification-gap: `State.Weather` 404-to-null unpinned — patched in `State:TestTheStateOfAReadySceneMatchesTheContract` (reading deleted, state 200 with `weather` null).
+  - `[medium]` `[patch]` verification-gap: dry-day per-day assertions cannot see the condition and nothing asserts the cube lists the readings — patched with the `%COUNT` 3 assertion in `HumidityScene:TestADryDaySaysSoPlainly`.
+  - `[medium]` `[patch]` verification-gap (AC 5 activation, disposition filed `defer`; Rule 19 makes an AC with no pinning test a MED patch) and edge-case 9 — patched with `Issues:TestActivationKeepsTheHumidityKpiAtTheSeasonsLine` (changed threshold updates the definition; activation grants the listing); mutation lines added for the AC 5 loader checks and `EnsureKpis`.
+  - `[medium]` `[defer]` edge-case 4: a rule with no humidity scene fails damp advances — real but the fix is a new loader fault text (public text beyond the ruled ones) and the fixture is unaffected; deferred to the spec's `deferred:` list.
+  - `[maybe-false]` `[defer]` edge-case 5: a candidate dropped by the cap may leave a raised issue with no scene — not measured; deferred (unverified medium).
+  - `[medium]` `[patch]` blind: class runs near or over the 140 s class gate (`SupplierOnTimeGame` 132-153 s) — handled at the unit gate: measured there and split by methods if over 140 s.
+  - `[low]` `[reject]` blind 1 / edge-case 1, 2: `/state` fails whole on a failed reading read or a malformed `fetchedAt` — every other `State.Read` product read already fails the whole read the same way; `fetchedAt` is engine-written in one format; the fix adds a guard that hides a product error.
+  - `[low]` `[reject]` blind: AD-17 2 s target loosened and tests keep the "WithinTwoSeconds" names — the spec fixes the 4 s gate bound for tests and the names pre-date this story (`ChoiceApplied`, `Scene`, `State`); the measured times are recorded.
+  - `[false]` `[reject]` blind / edge-case 6: a damp day with no good lot fails its scene — the Matrix's "No good lot" row says exactly that (U-44 message, the day goes on).
+  - `[low]` `[reject]` blind: scene id and reading uid linked by coincidence (edge-case 8 too) — `Weather.Uid` and `Events` build the same uid by the spec's Code Map and only one humidity candidate exists per day; a second candidate cannot occur.
+  - `[low]` `[reject]` blind: options have no game consequence — consequences are Story 3.4 (spec Boundaries "Never").
+  - `[low]` `[reject]` blind / edge-case 10: the play-through no longer reads `rushevents` — the Code Map orders the change (the store copy is the same JSON `Commit` wrote to both).
+  - `[low]` `[reject]` edge-case 6: `Facts` for every kind may exceed 32000 characters — spec-ruled item 1(c) and Decided in-stage 3; the largest facts are far under it.
+  - `[low]` `[reject]` edge-case 7: a fractional peak makes a scene without an issue — `peakHumidity` is a whole percent in the reading's schema; `Detect` and the KPI member set agree on integers.
+  - `[low]` `[reject]` edge-case 9: `ForKind` without rules returns an empty condition — spec-ruled shape (XData holds `[]`, only `ForKind(kind, rules)` fills it); no caller without rules sends the definition.
+  - `[false]` `[reject]` edge-case 11: the loader does not refuse a threshold outside 77..100 — `Content.Humidity`'s MINVAL/MAXVAL do, and `ContentLoader:TestTheDampAirRuleIsChecked` pins 76 and 101 (its mutation is recorded).
+  - Intent auditor: descriptive report, no divergence from the ruled intent; its observations (mode carried in the `forecast` phrase and `real.weather`; facts in `Store.Scene.Facts`; the KPI condition mirrors the detector's line) restate ruled design items 1(c), 4 and Decided in-stage 1-5. No row to act on.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -263,6 +301,15 @@ No owner-only item. No number stated as a product target changes. No AC contradi
 - The ranges `&[88]:&[100]`, bare or in braces, were accepted as definitions, but the raise failed (an error status) and raised nothing.
 - Two `kpiConditions` (`&[93]` and `&[88]`) raised nothing, so they are ANDed.
 
+### Measured (implement stage, 2026-12-06, `ocr-3-3b-dev`; the content gate on `ocr-3-3b-cg`)
+
+- Task 1 (a), the fixture's lead lot on day 1 under the rule (threshold 88, `PART001` and `PART002`): `OCR-<run>-D1-lot-2`, `PART002` (Peppermint Bark (8 oz)), 2,860 units, $17,160.00 at cost, expiring 2027-01-30. It is a lot the day's world step lands, so it exists before the event. The next largest is `OCR-<run>-D1-lot-1`, `PART001`, 2,156 units.
+  - Good lots of the two parts on each game day, with the first option of every scene chosen: day 1, `PART001` 1 lot (2,156 units) and `PART002` 3 lots (5,099); day 2, 1 (2,096) and 3 (5,030); day 3, 2 (2,286) and 3 (4,999). Every day has a good lot, so nothing was blocked.
+- Task 1 (b): the day-1 phase 2 raises exactly one `OcuRushHumidity` issue, on `OCR-<run>-D1-humidity-1` (`HumidityScene:TestADampDayRaisesTheHumidityScene` asserts one issue on the reading and one raised by the KPI in all), and the scene process composes it: the scene is `ready` with `real.kpi` `OcuRushHumidity`, value 1.
+- Task 1 (c), advance to every scene ready on day 1 with two scenes, over HTTP, polled every 50 ms: 1.63 s, 1.65 s and 2.43 s. The content gate's play-through: `advanceToReady` max 2.461 s (limit 4), `clickToApplied` max 0.555 s (limit 1), `reset` max 0.764 s (limit 2). Day 1's second scene is ready about a second after the first (the product starts one analysis for each 1 s poll), so the 2 s target is met only when the poll lines up; the gate limit holds.
+- The engine raises the KPIs of the kinds the day's scenes have, so on a dry day the humidity KPI is not asked at all. Only an explicit raise after the dry readings are in the cube shows what the condition does with them: `HumidityScene:TestADryDaySaysSoPlainly` makes that call after day 3, and the readings of 82 raise nothing.
+- Class times on the dev stack (the gate's limit is 140 s a class): `SupplierOnTimeGame` 132 to 153 s (about 116 s before this story: day 1's humidity scene adds a choice and a confirmation to each game), `PlayThroughFault` 125 s, `ChoiceRepaired` 123 s, `SceneFinal` 102 to 134 s, `HumidityScene` 67 to 90 s, `WeatherAhead` 62 to 74 s.
+
 ### Governing ADs (Rule 6)
 - AD-1: reads through `Dataset`; writes through `Product.World`; no letter.
 - AD-2: the reading is the event; the KPI raises.
@@ -337,10 +384,10 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
   - `Reset.Finish`/`NewGame` in live mode (`WeatherAhead`, `WeatherGuard`);
   - the play-through report (rows, options, hash);
   - `Boundary`'s scan list;
-  - the declared count, 510 → 526.
+  - the declared count, 510 → 528.
 - Every test added or changed passes on a fresh environment, in either order.
 
-**Tests** (510 → 526 declared; +16):
+**Tests** (510 → 528 declared; +16):
 - **New** `Test/HumidityRule.cls` (pure, +5):
   - `TestTheLineIsReachedAtTheThreshold`: `Detect` with 88 and 87, no rule, no reading;
   - `TestTheLotAtStakeIsTheLargestGoodLot`: ordering, parts filter, no good lot gives no `lot`;
@@ -377,7 +424,7 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
   - `ChoiceConfirmed`, `ChoiceRepaired`, `PlayThrough` and `PlayThroughFault`, each its own call;
   - each alone: `HumidityScene`, `WeatherAhead`, `WeatherGuard`, `Weather`, `Advance`, `Routes`, `NextLot`, `ExpiryScene`, `Reset`, `World`, `Choice`, `ChoiceApplied`, `SceneResponse`, `ChoiceAgain`, `ChoiceStale`, `PlayThroughRun`, `SceneFinal`, `AdvanceRepair`, `SupplierOnTime`, `SupplierOnTimeGame`, `Slip`, `SupplierScene`, `SupplierSceneGames`.
 
-  Any class that no batch names runs alone. A batch or class past 140 s is split; a class is split by methods. Expected: every batch passes, with 526 declared and run.
+  Any class that no batch names runs alone. A batch or class past 140 s is split; a class is split by methods. Expected: every batch passes, with 528 declared and run.
 - (once) Hermeticity on `ocr-3-3b-f1` before it is removed: each `HumidityScene` method and each new `WeatherAhead` method alone in reverse order, then `HumidityRule`, `CustomCubes` and `ServiceUser`. Expected: pass; `Unclean()` ""; mode `recorded`; no URL; no `forecast` row; no `OcuRushHumidity` issue left. Then `bash ci/stack.sh down ocr-3-3b-f1`.
 - (once) Content gate on a fresh `ocr-3-3b-cg`:
   - `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-3b-cg fixture-3day > <scratchpad file> 2>&1`, then `bash ci/gate.sh content`. Expected: `PASS fixture-3day`, `PASS content`.
@@ -394,6 +441,27 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
   - AC 6: `CustomCubes` peak 81 → its `MINVAL` assertion red.
   - AC 7: `Finish` skips the copy → `WeatherAhead:TestTwoNewGames…` red. `Fresh` ignores the age → `WeatherRule:TestAKeptForecast…` and `TestAnOldForecast…` red. `Carry` writes the old run → `TestTwoNewGames…` red.
 
+**Mutations run by the implement stage** (each loaded from a scratchpad copy on `ocr-3-3b-dev`, then the repository file reloaded; `git status --short` was the same before and after):
+- mutation: `Humidity.Detect` returns "" always -> `HumidityScene:TestADampDayRaisesTheHumidityScene` red (and the other three `HumidityScene` tests).
+- mutation: `Advance.Commit` inserts a `RushEvent` for humidity -> `TestADampDayRaisesTheHumidityScene` red (the event row exists).
+- mutation: `Humidity.Condition` starts at threshold - 6 (activation re-run) -> `HumidityScene:TestADryDaySaysSoPlainly` red. The first version of that test stayed green, since the engine never asks the humidity KPI on a dry day; the test now makes the KPI raise after day 3.
+- mutation: `Detect` compares with `>` -> `HumidityRule:TestTheLineIsReachedAtTheThreshold` red.
+- mutation: `DryLot` drops its fee line -> `HumidityScene:TestEachHumidityVerbWritesItsLedgerLines` red and `EffectRule:TestDryLotChargesAFeeOnTheLotsWorth` red.
+- mutation: `SellDampLot` has the verb `sell-lot` -> `EffectRule:TestSellDampLotIsSellLotUnderItsOwnVerb` red.
+- mutation: `Phrase` ignores `fallback` -> `HumidityScene:TestTheSceneSaysWhichForecastItUsed` red and `HumidityRule:TestEachForecastHasItsPhrase` red.
+- mutation: `KpiDefinitions.ForKind` ignores `rules` -> `HumidityRule:TestTheConditionNamesEveryPeakFromTheThreshold` red.
+- mutation: `Content.Humidity` `MINVAL` 1 -> `ContentLoader:TestTheDampAirRuleIsChecked` red.
+- mutation: `CustomCubes` humidity peak 81 -> `CustomCubes:TestCubesReadTheirRows` red, its `MINVAL` assertion among three.
+- mutation: `Reset.Finish` skips the copy -> `WeatherAhead:TestTwoNewGamesInsideTheHourMakeOneRequest` red.
+- mutation: `Weather.Fresh` ignores the age -> `WeatherRule:TestAKeptForecastIsReusedOnlyWithinTheHour` red and `WeatherAhead:TestAnOldForecastIsNotReused` red.
+- mutation: `WeatherCall.Carry` writes the old run -> `TestTwoNewGamesInsideTheHourMakeOneRequest` red.
+- mutation: `Weather.Reusable` ignores the live-only check -> `WeatherAhead:TestOnlyALiveNewGameCopiesTheForecast` red.
+- mutation: `Reset.Finish` copies on a plain reset (the `newGame` condition dropped) -> `WeatherAhead:TestOnlyALiveNewGameCopiesTheForecast` red.
+- mutation: `Installer.EnsureKpis` calls `ForKind(tKind)` without the season's rules -> `Issues:TestActivationKeepsTheHumidityKpiAtTheSeasonsLine` red (and `TestActivationDefinesTheKpiOfEachSceneKind`).
+- mutation: `Content.Loader` empty-items fault removed -> `ContentLoader:TestTheDampAirRuleIsChecked` red.
+- mutation: `Content.Loader` humidity-scene-needs-rule fault removed -> `ContentLoader:TestAHumiditySceneNeedsTheRule` red.
+- mutation: n/a for AC 8 (the gate itself is the pinning check; `PlayThroughRun` asserts the four scenes and that every option was taken, and the 11 option ids are read from the report by the content gate's `jq` check).
+
 **Manual checks:**
 - `git diff` touches no spine, `epics.md`, `ci/`, `ASSETS.md`, `Product/Security.cls`, `Engine/ResetRegistry.cls`, `Install/CustomObjects.cls`, `Install/ProductionItems.cls` or `BI/`.
 - Every public text matches Design Notes 4 word for word. No ASCII digit appears in scene narrative. No non-ASCII character appears in code.
@@ -401,7 +469,27 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Plan pass, 2026-12-06: planned only, nothing implemented. The KPI condition was measured on a throwaway `ocr-3-3b-plan`, which has been removed (Design Notes, "Measured"). Veto items for the lead are in Design Notes, "For the lead's ruling", items 1 to 6. There is no split, because the size is about 0.9 of 3.3.
+**Implement and review pass, 2026-12-06.**
+
+Summary: damp air is now a humidity scene. The season rule `rules.humidity` (fixture: threshold 88, parts `PART001` and `PART002`) builds the condition of the new KPI `OcuRushHumidity` at every activation. A pure detector (`Engine.Humidity`) turns a damp reading into a `humidity` event with no `RushEvent` row (the reading is the event), the scene states the forecast, fetch time, source and mode through slots, and `GET /state` carries `weather` (a plain dry-day line) and `real.weather`. The verbs `dry-lot` and `sell-damp-lot` act on the lead lot. DW-135: a new game in live mode copies the newest kept forecast under 60 minutes old into the new run. DW-123: the test readings of `CustomCubes` stay below the schema floor 77.
+
+Files changed (one line each):
+- Content: `Content/Humidity.cls` (the rule), `Rules.cls`, `Vocabulary.cls` (slots, two verbs), `Loader.cls` (empty items, scene needs the rule); `content/fixture-3day/season.json`, `scenes/humidity-damp-air.json`, `playthrough.json` (regenerated: new scene, 11 option ids, new hash).
+- Engine: `Humidity.cls` (new), `Advance.cls`, `Composer.cls` (`LotFigures`, `HumidityFigures`, formats), `Choice.cls` (`LotFacts`, `HumidityFacts`), `EffectVerb.cls`, `Effect/DryLot.cls`, `Effect/SellDampLot.cls`, `State.cls`, `PlayThrough.cls`, `Weather.cls` (`Reusable`, `Fresh`, `Seconds`), `Reset.cls` (the copy, failure-tolerant).
+- Store and install: `Store/Scene.cls` (`Facts`), `Store/WeatherCall.cls` (`Carry`, `Newest`), `Install/KpiDefinitions.cls`, `Install/Installer.cls`.
+- Docs and contract: `docs/api.md`, `tests/contract/state-shape.json`.
+- Tests: `HumidityRule`, `HumidityScene` (new); `EffectRule`, `ContentLoader`, `WeatherRule`, `WeatherAhead`, `Issues` (+1), `State`, and shared-surface pins in about twenty existing classes.
+
+Review: 25 findings from the three layers (the intent auditor gave a descriptive report only). Patches applied: 5 (the failure-tolerant `Carry`, the DW-135 gate pins, the `/state` 404 pin, the cube-lists-readings assertion, the activation pin), each with its mutation line. Deferred: 2 (a rule with no humidity scene; the cap dropping a humidity candidate, unverified). Rejected: the rest, each with its reason in `## Review Triage Log`. Follow-up review recommended: false (no HIGH patched; 5 MEDs patched, all test pins or a guard).
+
+Verification (fresh `ocr-3-3b-f1`, `ocr-3-3b-cg`; every stack removed, and nothing named `ocr-3-3b-*` remains in containers, volumes, networks or images):
+- Unit gate, every batch green, 528 declared and 528 run: batches of 76, 32, 60, 46, 44, 58; `ChoiceConfirmed` 4, `ChoiceRepaired` 4 (124 s), `PlayThrough` 5, `PlayThroughFault` 9 (134 s); and each class alone, the longest `SupplierOnTimeGame` 4 (125 s). All runs are under 140 s.
+- Hermeticity: each `HumidityScene` method and each new or changed `WeatherAhead` method alone in reverse order pass; then `HumidityRule`, `CustomCubes`, `ServiceUser` pass. Afterwards `Unclean()` is empty, mode `recorded`, no URL, no `forecast` row.
+- Content gate: `PASS fixture-3day`, `PASS content` (twice). 11 option ids taken, `unreachable`, `literal` and `faults` empty, `HumidityReading` 3, `RushEvent` 5. Timings (max, target/limit): advanceToReady 2.357 s and 2.493 s (limit 4), clickToApplied 0.544 s and 0.245 s (target 0.5, limit 1), reset 1.35 s and 0.954 s (target 1, limit 2) over 3 samples; the baseline had reset 0.709 s. The first run's reset was above the 1 s target on a fresh stack and the second was under it, so the reset target is met on a warm instance by the second run only; it is within the gate limit both times. The report is kept (a real change, `hash` 856b02e8...).
+- Shell gate: `PASS shell` (33 passed, 0 failed, including the state-shape contract).
+- Manual: no spine, `epics.md`, `ci/`, `ASSETS.md`, `Product/Security.cls`, `ResetRegistry`, `CustomObjects`, `ProductionItems` or `BI/` file is touched; the public text equals Design Notes 4; no ASCII digit in the scene narrative; no non-ASCII byte in code.
+
+Residual risks: the advance-to-ready target (2 s) is exceeded with two scenes on day 1 (2.4 s measured, limit 4 s), as the tests assert only the gate's bound; the engine does not ask the humidity KPI on a dry day, so the dry-day KPI condition is pinned by an explicit raise in `TestADryDaySaysSoPlainly`; the two deferred items above.

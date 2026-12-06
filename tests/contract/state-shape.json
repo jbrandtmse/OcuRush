@@ -9,7 +9,8 @@
     "game",
     "scenes",
     "board",
-    "result"
+    "result",
+    "weather"
   ],
   "properties": {
     "seat": {
@@ -229,7 +230,8 @@
               "kpi",
               "figures",
               "calls",
-              "dayCalls"
+              "dayCalls",
+              "weather"
             ],
             "properties": {
               "issue": {
@@ -371,6 +373,44 @@
                     }
                   }
                 }
+              },
+              "weather": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The weather block of a humidity scene's reading, null for any other scene: the reading's own mode, fetch time and source, the hour of its peak, and the code of the fallback when a recorded sample stood in for the live forecast.",
+                "required": [
+                  "mode",
+                  "fetchedAt",
+                  "source",
+                  "peakAt",
+                  "fallback"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "recorded"
+                    ]
+                  },
+                  "fetchedAt": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "peakAt": {
+                    "type": "string"
+                  },
+                  "fallback": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               }
             }
           }
@@ -388,6 +428,70 @@
         "object",
         "null"
       ]
+    },
+    "weather": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The game day's weather: the day's humidity reading against the season's damp-air line; null at day 0 and when the day has no reading. text is the plain line of a day with no damp air, and null on a damp day.",
+      "required": [
+        "date",
+        "peakHumidity",
+        "threshold",
+        "damp",
+        "mode",
+        "source",
+        "fetchedAt",
+        "peakAt",
+        "fallback",
+        "text"
+      ],
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "peakHumidity": {
+          "type": "integer"
+        },
+        "threshold": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "damp": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "recorded"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "fetchedAt": {
+          "type": "string"
+        },
+        "peakAt": {
+          "type": "string"
+        },
+        "fallback": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     }
   }
 }

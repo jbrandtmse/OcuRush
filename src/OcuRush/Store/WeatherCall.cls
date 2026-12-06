@@ -4,7 +4,7 @@
 /// ends it with <method>Finish</method>. There is one reading row for each run and day. A <b>forecast</b> call is a fetch of the hourly
 /// forecast ahead of the advance: <method>Ahead</method> records it, the adapter sends it the same way, and the item ends it with
 /// <method>Keep</method>, which also keeps the fetched <b>Series</b> on the row; at most one forecast row exists for each run and game day
-/// (<b>Day</b> is the game day it was armed on). <b>Sent</b> is 0 until the row is claimed (<method>Unclaim</method> puts it back).
+/// (<b>Day</b> is the game day it was armed on). <method>Carry</method> gives a new game a recent series of the run before it as its own day-0 row. <b>Sent</b> is 0 until the row is claimed (<method>Unclaim</method> puts it back).
 /// <b>Outcome</b> is "" until the item finishes, then for a reading <b>written</b> (the day's reading is in the product), <b>refused</b> (a
 /// stale run or a reset in progress) or <b>failed</b>, and for a forecast <b>kept</b>, <b>failed</b> or <b>refused</b>. <b>Mode</b> is the
 /// weather mode the call was made in and <b>Sample</b> the day's recorded sample. A reset clears the table.
@@ -130,6 +130,31 @@ ClassMethod Ahead(run As %Integer, day As %Integer) As %Boolean
     Set tCall.Run = run, tCall.Day = day, tCall.Mode = "live", tCall.Kind = "forecast", tCall.Outcome = ""
     $$$ThrowOnError(tCall.%Save())
     Return 1
+}
+
+/// Gives run <var>run</var> the forecast series <var>series</var> (a dynamic object, as <method>Forecasts</method> parses it) as its own kept forecast: one row with <b>Day</b> 0,
+/// <b>Kind</b> <b>forecast</b>, <b>Mode</b> <b>live</b>, <b>Sent</b> 1 (so the adapter sends nothing), <b>Outcome</b> <b>kept</b> and <b>Series</b> the series as it is, unless the run already has a
+/// forecast row for day 0. Returns 1 when a row was made, 0 when one was there. Throws a status when a statement fails.
+ClassMethod Carry(run As %Integer, series As %DynamicObject) As %Boolean
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Day = 0 AND Kind = 'forecast'", run)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the forecast call of run " _ run _ " day 0 failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If tRS.%Next() Return 0
+    Set tCall = ..%New()
+    Set tCall.Run = run, tCall.Day = 0, tCall.Mode = "live", tCall.Kind = "forecast", tCall.Sent = 1, tCall.Outcome = "kept", tCall.Series = series.%ToJSON()
+    $$$ThrowOnError(tCall.%Save())
+    Return 1
+}
+
+/// The series of the newest kept forecast call of any run (the highest id whose <b>Kind</b> is <b>forecast</b> and <b>Outcome</b> <b>kept</b>) as a dynamic object, "" when there is none.
+/// One SQL <b>SELECT</b> with no lock and no transaction. Throws a status when the statement fails.
+ClassMethod Newest() As %DynamicObject
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 Series FROM OcuRush_Store.WeatherCall WHERE Kind = 'forecast' AND Outcome = 'kept' AND Series IS NOT NULL ORDER BY ID DESC")
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the newest kept forecast failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() Return ""
+    Set tSeries = tRS.%GetData(1)
+    Return $Select(tSeries = "": "", 1: {}.%FromJSON(tSeries))
 }
 
 /// Puts the claimed row <var>id</var> back to unsent (<b>Sent</b> 0) when it has no outcome, in one SQL <b>UPDATE</b> with no transaction

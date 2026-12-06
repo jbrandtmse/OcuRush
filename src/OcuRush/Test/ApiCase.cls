@@ -84,6 +84,15 @@ Method Choose(sceneId As %String, option As %String, Output body, Output ms As %
     Return ..Post("/scenes/" _ sceneId _ "/choice", .body, .ms, {"option": (option)}.%ToJSON())
 }
 
+/// <b>POST /scenes/&lt;id&gt;/choice</b> of the option <b>damp-air-wait</b> in the humidity scene of day <var>day</var> of the current run, the scene that day 1 of the fixture has beside its
+/// expiry scene and that a test which plays the day to its end has to choose too (the option has no effect). Returns the scene's id; the answer is asserted 202.
+Method ChooseDamp(day As %Integer = 1) As %String
+{
+    Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D" _ day _ "-humidity-1"
+    Do $$$AssertEquals(..Choose(tUid, "damp-air-wait", .tBody), 202, "the humidity scene of day " _ day _ " is chosen: wait")
+    Return tUid
+}
+
 /// <b>GET</b> <var>path</var> under <b>/ocurush/api</b>; see <method>Send</method>.
 Method Get(path As %String, Output body, Output ms As %Numeric) As %Integer
 {
@@ -186,6 +195,38 @@ Method ReadUntilApplied(Output body, Output ms As %Numeric, status As %String = 
         Set tDone = tDone && ((status '= "applied") || (body.scenes.%Get(0).status = "applied"))
         Set tDone = tDone && $IsObject(body.scenes.%Get(0).%Get("decision")) && (body.scenes.%Get(0).decision.%Get("status") = status)
         Set tDone = tDone && ((productStatus = "") || (body.scenes.%Get(0).decision.%Get("productStatus") = productStatus))
+        If tDone Quit
+        Hang pause
+        Set ms = ms + (pause * 1000)
+    }
+    Return tDone
+}
+
+/// Puts the humidity scene of the day of the expiry scene <var>expiryUid</var> to <b>failed</b> in the store (with the words of <parameter>OcuRush.Engine.Advance.FAILEDTEXT</parameter>), so that
+/// the expiry scene alone decides whether the day can go on, for a test that is about that scene only. The scene's own process is not touched. Returns the humidity scene's id.
+Method FailDamp(expiryUid As %String) As %String
+{
+    Set tUid = $Replace(expiryUid, "-expiry-", "-humidity-")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that the expiry scene alone holds the day")
+    Return tUid
+}
+
+/// Reads the state (<method>Read</method>) every <var>pause</var> second, at most <var>rounds</var> times, until every scene of the day is <b>applied</b> with its decision <b>applied</b>;
+/// <var>body</var> returns the last answer and <var>ms</var> the milliseconds those reads and waits took. Returns 1 when they are.
+Method ReadUntilAllApplied(Output body, Output ms As %Numeric, rounds As %Integer = 150, pause As %Numeric = 0.02) As %Boolean
+{
+    Set ms = 0, tDone = 0
+    For i = 1:1:rounds {
+        Do ..Read(.body, .tReadMs)
+        Set ms = ms + tReadMs
+        Set tDone = $IsObject(body) && $IsObject(body.%Get("scenes")) && (body.scenes.%Size() > 0)
+        If tDone {
+            Set tIter = body.scenes.%GetIterator()
+            While tIter.%GetNext(, .tScene) {
+                If (tScene.status '= "applied") || '$IsObject(tScene.%Get("decision")) || (tScene.decision.%Get("status") '= "applied") Set tDone = 0
+            }
+        }
         If tDone Quit
         Hang pause
         Set ms = ms + (pause * 1000)

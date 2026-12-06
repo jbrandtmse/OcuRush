@@ -75,12 +75,13 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 
 ## The state
 
-`GET /state` answers `{"seat", "game", "scenes", "board", "result"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
+`GET /state` answers `{"seat", "game", "scenes", "board", "result", "weather"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
 
 - `seat` is `null` in this version.
 - `game` is `{"season", "day", "date", "phase"}`: the season being played, the game day (0 before the first advance), the game date (`YYYY-MM-DD`) and the phase.
 - `scenes` is an array with one entry for each scene of the game's day, in the order of their ids; `[]` at day 0, while a reset is in progress and when the day has no scene.
 - `board` and `result` are `null` in this version.
+- `weather` is `null` at day 0, while a reset is in progress and when the game day has no reading. Otherwise it is `{"date", "peakHumidity", "threshold", "damp", "mode", "source", "fetchedAt", "peakAt", "fallback", "text"}`: the game date, the day's peak humidity as a whole percent, the season's damp-air line (`null` when the season has none), whether the peak is at or above that line, how the reading was made (`live` or `recorded`), the address of the forecast, when it was fetched (ISO 8601 UTC with `Z`), the hour of the peak, the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise), and `text`, the plain line for a day with no damp air (`null` on a damp day).
 
 ### The phase
 
@@ -107,15 +108,16 @@ A scene is `{"id", "kind", "status", "message", "art", "mood", "text", "options"
 
 ### The `real` block of a scene
 
-`real` shows what the product holds for the scene. It is `{"issue", "kpi", "figures", "calls", "dayCalls"}`.
+`real` shows what the product holds for the scene. It is `{"issue", "kpi", "figures", "calls", "dayCalls", "weather"}`.
 
 - `issue` is `null` while the scene has no issue. Otherwise it is `{"uid", "status", "kpi"}`: the issue's uid, its status in the product (`open`, `workflow` and so on) and the name of the KPI that raised it. When the product holds no such issue, `status` and `kpi` are `null`.
 - `kpi` is `null` when there is no issue or the product names no KPI for it. Otherwise it is `{"name", "value", "watchingThreshold", "warningThreshold"}`: the KPI's current value as the product answers it (`null` when it answers none) and the two thresholds of its definition.
 - `figures` is an array of `{"slot", "value", "text", "source"}`, the figures the server composed for the scene, one for each slot of its kind, the game date among them (`[]` before the view is written). `value` is a string or a number. `source` says where the figure comes from: a product record read (`{"method", "path", "field"}`) or a rule of the game (`{"rule", "from"}`, the rule in words and the product paths it reads).
 - `calls` is the scene's own calls to the product, in the order they were made: `{"method", "path", "status", "ms"}`, with the HTTP status and the milliseconds the call took.
 - `dayCalls` is the same list for the calls of the day that name no scene, such as the reads of the world step and the raise of the day's KPI issues.
+- `weather` is `null` for a scene that has no weather. For a humidity scene it is `{"mode", "fetchedAt", "source", "peakAt", "fallback"}`: how the day's reading was made (`live` or `recorded`), when its forecast was fetched (ISO 8601 UTC with `Z`), the address of that forecast, the hour of the peak, and the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise).
 
-The state's own reads of the product (the issue, the KPI value and the KPI definition) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raised` that can add the scene's own settling reads to its `calls`. The KPI, and the issue's status except as said next, are read from the product on every request. While a choice's `productStatus` is `awaiting` or `actionError`, `issue` is not read from the product: it is the server's own copy, taken when the choice was made and kept up to date as the server checks for the product's confirmation (for example `workflow`, then `workflow action triggered`, then `closed`). Once `productStatus` is `confirmed` or `repaired`, the issue is read from the product again.
+The state's own reads of the product (the issue, the KPI value, the KPI definition and the day's weather reading) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raised` that can add the scene's own settling reads to its `calls`. The KPI, and the issue's status except as said next, are read from the product on every request. While a choice's `productStatus` is `awaiting` or `actionError`, `issue` is not read from the product: it is the server's own copy, taken when the choice was made and kept up to date as the server checks for the product's confirmation (for example `workflow`, then `workflow action triggered`, then `closed`). Once `productStatus` is `confirmed` or `repaired`, the issue is read from the product again.
 
 ### Example
 
@@ -150,11 +152,17 @@ The state of day 1 of `fixture-3day` once its scene is ready, trimmed: the texts
         "calls": [
           {"method": "GET", "path": "/api/SC/scdata/v1/products/PART010", "status": 200, "ms": 6.2}
         ],
-        "dayCalls": []
+        "dayCalls": [],
+        "weather": null
       }
     }
   ],
   "board": null,
-  "result": null
+  "result": null,
+  "weather": {
+    "date": "2026-12-14", "peakHumidity": 93, "threshold": 88, "damp": true, "mode": "recorded",
+    "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly", "fetchedAt": "2026-12-06T10:57:29Z",
+    "peakAt": "2026-12-07T05:00:00Z", "fallback": null, "text": null
+  }
 }
 ```

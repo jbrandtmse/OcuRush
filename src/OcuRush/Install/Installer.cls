@@ -451,7 +451,8 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
 
 /// Makes the issue-raising KPI definition of each event kind that the scenes of <var>season</var> (an
 /// <class>OcuRush.Content.Season</class>, typed loosely because this class compiles before the content classes exist) use exist as
-/// <class>OcuRush.Install.KpiDefinitions</class> lists it (AD-2, AD-4). The kinds are the distinct
+/// <class>OcuRush.Install.KpiDefinitions</class> lists it, with the season's rules (AD-2, AD-4: the condition of the humidity KPI is built from the season's damp-air line, so a changed
+/// line changes the definition). The kinds are the distinct
 /// <b>trigger.kind</b> of the scenes, in the declared order. First every kind's entry is resolved: a kind with no entry is
 /// an error that names it, and then nothing is sent. Then, for each kind, the service user is given its cube's listing
 /// access (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>) and the definition is made or updated
@@ -465,7 +466,11 @@ ClassMethod EnsureKpis(season As %RegisteredObject) As %Status
         Set tKind = season.sceneObjects.GetAt(i).trigger.kind
         If $Data(tSeen(tKind)) Continue
         Set tSeen(tKind) = ""
-        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind(tKind)
+        Try {
+            Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind(tKind, season.rules)
+        } Catch tEx {
+            Return ..StepError("EnsureKpis", "the KPI definition of the kind " _ tKind, tEx.AsStatus())
+        }
         If tDefinition = "" {
             Set tMissing = tMissing _ $Select(tMissing = "": "", 1: ", ") _ tKind
             Continue

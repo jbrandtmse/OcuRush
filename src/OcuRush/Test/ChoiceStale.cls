@@ -47,6 +47,7 @@ ClassMethod DecisionChosenAt(sceneId As %String) As %String
 Method TestARequestOfAReplacedChoiceCompletesNothing()
 {
     Set tUid = ..ReadyScene(.tState), tLot = ##class(OcuRush.Test.ChoiceApplied).LotOf(tUid)
+    Do ..FailDamp(tUid)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem("", "", 0, 1, ..#CHOICEITEM), "OcuRush Choice is disabled in the running production")
     Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs(..#CHOICEITEM), "", "the disabled item has no job")
     Set tRequests = ##class(OcuRush.Test.Choice).Requests()
@@ -77,8 +78,8 @@ Method TestARequestOfAReplacedChoiceCompletesNothing()
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceAgain).Stored(tUid), "applied|confirmed|C", "the decision ends applied and confirmed with the letter C")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), 1804, "and the lot holds 1,804 units")
     Do ..Read(.tAfter)
-    Do $$$AssertTrue($IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1), "the state holds the one scene")
-    If $IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1) {
+    Do $$$AssertTrue($IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 2), "the state holds the day's two scenes")
+    If $IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 2) {
         Do $$$AssertEquals(tAfter.scenes.%Get(0).status _ "|" _ tAfter.scenes.%Get(0).decision.status _ "|" _ tAfter.scenes.%Get(0).decision.productStatus, "applied|applied|confirmed", "the state shows the scene applied and the decision applied and confirmed")
     }
     Do $$$AssertEquals(..AdvanceDay(.tAdvance, .tMs), 200, "the advance is answered 200")
@@ -130,8 +131,8 @@ Method TestALateCompletionWithTheSameLetterIsRefusedAndNotCounted()
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid), "ready", "the scene is ready, not failed")
     Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Choice).#LOGSOURCE, "stale-completion").%Size(), 1, "and one stale-completion row was written in all")
     Do ..Read(.tAfter)
-    Do $$$AssertTrue($IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1), "the state holds the one scene")
-    If $IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 1) {
+    Do $$$AssertTrue($IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 2), "the state holds the day's two scenes")
+    If $IsObject(tAfter.%Get("scenes")) && (tAfter.scenes.%Size() = 2) {
         Do $$$AssertEquals(tAfter.scenes.%Get(0).status _ "|" _ tAfter.scenes.%Get(0).decision.productStatus, "ready|actionError", "the state shows the scene still ready, and the decision's own completion an action error")
     }
     Do $$$AssertEquals(..Post("/day/advance", .tAdvance), 409, "the advance is refused 409: the scene is still live, so the player may choose again")

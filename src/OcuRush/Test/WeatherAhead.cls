@@ -411,4 +411,118 @@ Method TestAForecastOfAnEarlierRunIsRefused()
     Do $$$AssertEquals(tOther, 0, "(c) any refusal of the fetch is resetting: " _ ..RowCodes(tRows))
 }
 
+/// The provenance time <var>minutes</var> minutes ago as <b>YYYY-MM-DDTHH:MM:SSZ</b>, cut to whole seconds as a fetch time is.
+ClassMethod MinutesAgo(minutes As %Integer) As %String
+{
+    Set tNow = $ZDateTimeH($Translate($Extract(##class(OcuRush.Store.CallLog).Stamp(), 1, 19), "T", " "), 3)
+    Set tSeconds = ($Piece(tNow, ",", 1) * 86400) + $Piece(tNow, ",", 2) - (minutes * 60)
+    Return $Translate($ZDateTime((tSeconds \ 86400) _ "," _ (tSeconds # 86400), 3, 1), " ", "T") _ "Z"
+}
+
+/// Matrix "Reuse" (AC 7, DW-135, U-57): with a stub that serves Body48 once and exits, a new game over HTTP keeps the series; a second new game within the hour, for the same address and point, gives the new
+/// run one forecast call, on day 0, <b>kept</b> and already sent (it is not armed), that holds the first series verbatim (the same fetch time, address, point and 48 hours), with no outcome pending and no
+/// forecast-failed row, since no second request was made (the stub is gone, and a second request would have failed not-reached). Day 1 of the new run, advanced over HTTP, reads <b>live</b> from that
+/// series. The first run's row is gone, as every reset clears the store.
+Method TestTwoNewGamesInsideTheHourMakeOneRequest()
+{
+    If '..StartLive("ok", ..Body48(), .tUrl) Return
+    If '$$$AssertEquals(..Post("/game", .tNew), 200, "the first new game is answered 200") Return
+    Set tFirst = ##class(OcuRush.Engine.Reset).Run()
+    If '..WaitRows(tFirst) Return
+    Set tRow = ##class(OcuRush.Store.WeatherCall).Forecasts(tFirst).%Get(0)
+    If '$$$AssertEquals(tRow.outcome, "kept", "the first new game kept the forecast") Return
+    Set tSeries = tRow.series
+    Do $$$AssertEquals(##class(OcuRush.Test.WeatherStub).Seen().path, "/forecast/hourly", "the stub saw its one request")
+    Do ..MarkEngineLog()
+    If '$$$AssertEquals(..Post("/game", .tNewAgain), 200, "the second new game is answered 200") Return
+    Set tSecond = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertEquals(tSecond, tFirst + 1, "the run moved on")
+    Do $$$AssertEquals(..Pending(tSecond), 0, "no forecast call of the new run waits for an outcome: none was armed")
+    Do $$$AssertEquals(..ForecastCount(tSecond), 1, "the new run has one forecast call")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run <> ?", tSecond), 0, "no call of the first run is left")
+    Set tCopy = ##class(OcuRush.Store.WeatherCall).Forecasts(tSecond).%Get(0)
+    If '$$$AssertTrue($IsObject(tCopy), "the new run's call is there") Return
+    Do $$$AssertEquals(tCopy.day _ "|" _ tCopy.outcome, "0|kept", "it is the day-0 call of the new run, kept")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Mode, Sent, Kind FROM OcuRush_Store.WeatherCall WHERE ID = ?", tCopy.id)
+    Do tRS.%Next()
+    Do $$$AssertEquals(tRS.%GetData(1) _ "|" _ tRS.%GetData(2) _ "|" _ tRS.%GetData(3) _ "|" _ tRS.%GetData(4), tSecond _ "|live|1|forecast", "it is the new run's own live forecast row, already sent")
+    Do $$$AssertEquals(tCopy.series.%ToJSON(), tSeries.%ToJSON(), "it holds the first series verbatim")
+    Do $$$AssertEquals(tCopy.series.fetchedAt _ "|" _ tCopy.series.source _ "|" _ tCopy.series.coordinates _ "|" _ tCopy.series.hours.%Size(), tSeries.fetchedAt _ "|" _ tUrl _ "|" _ ##class(OcuRush.Test.Weather).#POINT _ "|48", "with the first fetch's time, the stub's address, the point and 48 hours")
+    Do ..AssertLogged("OcuRush.Engine.Weather:Prefetch", "forecast-failed", 0, "no forecast-failed row: no second request was made: ")
+    Set tDayOne = ##class(OcuRush.Test.Weather).SampleHours("nws-2026-12-07").%ToJSON()
+    If '..Play(.tState, .tReply) Return
+    Do ..AssertFromSeries(##class(OcuRush.Test.Weather).Reading(tSecond, 1), tCopy.series, tDayOne, 93, "2026-12-07T05:00:00Z", "day 1: ")
+    Do $$$AssertEquals(..ForecastCount(tSecond), 1, "after day 1 the new run still has its one forecast call")
+    // Matrix "Earlier run": a fetch of the run before is refused as stale, and the new run's copy stays as it was.
+    Do ..MarkEngineLog()
+    Set tOldId = ..PutKept(tFirst, tUrl)
+    Set tSC = ##class(OcuRush.Engine.Weather).Prefetch(tOldId, tFirst, 0, .tOutcome)
+    Do $$$AssertEquals(tSC _ "|" _ tOutcome, "1|refused", "an earlier run's fetch is refused")
+    Do ..AssertLogged("OcuRush.Engine.Weather:Prefetch", "stale-run", 1, "one stale-run refusal: ")
+    Set tAfterCopy = ##class(OcuRush.Store.WeatherCall).Forecasts(tSecond).%Get(0)
+    Do $$$AssertEquals(..ForecastCount(tSecond) _ "|" _ tAfterCopy.id _ "|" _ tAfterCopy.outcome _ "|" _ (tAfterCopy.series.%ToJSON() = tSeries.%ToJSON()), "1|" _ tCopy.id _ "|kept|1", "the new run's copy is the same row, kept, with the first series")
+    Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.WeatherCall WHERE ID = ?", tOldId)
+    Do ..ChooseDay(tState, 0)
+}
+
+/// Puts a kept forecast call of run <var>run</var> into the store, already sent: a series fetched just now for the address <var>url</var> and the warehouse's point, with the 48 hours of Body48.
+/// Returns its id.
+ClassMethod PutKept(run As %Integer, url As %String) As %Integer
+{
+    Set tSeries = {"source": (url), "fetchedAt": (..MinutesAgo(0)), "fetchMs": 50, "coordinates": (##class(OcuRush.Test.Weather).#POINT), "hours": ([].%FromJSON(..Hours48()))}
+    Set tInsert = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.WeatherCall (Run, Day, Mode, Kind, Sent, Outcome, Series) VALUES (?, 0, 'live', 'forecast', 1, 'kept', ?)", run, tSeries.%ToJSON())
+    Return $Select(tInsert.%SQLCODE = 0: tInsert.%ROWID, 1: "")
+}
+
+/// The gates of the copy (DW-135): a fresh kept forecast for the stored address and point is copied only by a new game in live mode. (a) In live mode, <b>Reusable</b> gives the series, and a plain
+/// <b>Reset</b>, which is not a new game, leaves the run with no forecast call. (b) In recorded mode, with the same address and point stored and the same fresh series, <b>Reusable</b> gives none and
+/// <b>POST /game</b> leaves the new run with no forecast call.
+Method TestOnlyALiveNewGameCopiesTheForecast()
+{
+    Set tClosed = ##class(OcuRush.Test.PlayThroughRun).#CLOSED, tPoint = ##class(OcuRush.Test.Weather).#POINT
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", tClosed, tPoint), "(a) the weather mode is live, with an address nothing listens at")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertTrue(..PutKept(tRun, tClosed) > 0, "(a) a fresh kept series is put in")
+    Do $$$AssertTrue($IsObject(##class(OcuRush.Engine.Weather).Reusable()), "(a) it is reusable")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "(a) the game is reset, not started anew")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "(a) the run did not move")
+    Do $$$AssertEquals(..ForecastCount(tRun), 0, "(a) a plain reset copies no forecast")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("recorded", tClosed, tPoint), "(b) the weather mode is recorded, with the same address and point")
+    Do $$$AssertTrue(..PutKept(tRun, tClosed) > 0, "(b) a fresh kept series is put in")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Reusable(), "", "(b) in recorded mode no series is reusable")
+    If '$$$AssertEquals(..Post("/game", .tNew), 200, "(b) a new game is answered 200") Return
+    Set tNext = ##class(OcuRush.Engine.Reset).Run()
+    Do $$$AssertEquals(tNext, tRun + 1, "(b) the run moved on")
+    Do $$$AssertEquals(..ForecastCount(tNext), 0, "(b) a recorded-mode new game copies no forecast")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Kind = 'forecast'"), 0, "(b) no forecast call is left")
+}
+
+/// Matrix "No reuse" (AC 7): a kept series that is not good for a new game is not copied, and the new game arms its own fetch, which fails not-reached at the closed address: (a) a series fetched 61 minutes
+/// ago, for the stored address and point; (b) a series fetched just now for another address. Each is a kept forecast call of the run before the new game, put in with <b>Ahead</b> and <b>Keep</b>.
+/// After the new game the new run has one call, which ends <b>failed</b> with <b>not-reached</b>, and no call of the run before is left.
+Method TestAnOldForecastIsNotReused()
+{
+    Set tClosed = ##class(OcuRush.Test.PlayThroughRun).#CLOSED, tPoint = ##class(OcuRush.Test.Weather).#POINT
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", tClosed, tPoint), "the weather mode is live, with an address nothing listens at")
+    For tCase = 1, 2 {
+        Set tLabel = $Select(tCase = 1: "an old series: ", 1: "a series of another address: ")
+        If tCase = 2 Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), tLabel _ "the game is reset, which clears the first case's calls")
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Set tFetched = $Select(tCase = 1: ..MinutesAgo(61), 1: ..MinutesAgo(0))
+        Set tSource = $Select(tCase = 1: tClosed, 1: "http://127.0.0.1:1/other/forecast/hourly")
+        Set tSeries = {"source": (tSource), "fetchedAt": (tFetched), "fetchMs": 50, "coordinates": (tPoint), "hours": ([].%FromJSON(..Hours48()))}
+        Do $$$AssertEquals(##class(OcuRush.Store.WeatherCall).Ahead(tRun, 0), 1, tLabel _ "a forecast call of the run is put in")
+        Set tId = ##class(OcuRush.Store.WeatherCall).Forecasts(tRun).%Get(0).id
+        Do $$$AssertEquals(##class(OcuRush.Store.WeatherCall).Keep(tId, tRun, "kept", tSeries.%ToJSON()), 1, tLabel _ "it is kept with its series")
+        If '$$$AssertEquals(..Post("/game", .tNew), 200, tLabel _ "a new game is answered 200") Return
+        Set tNext = ##class(OcuRush.Engine.Reset).Run()
+        Do $$$AssertEquals(tNext, tRun + 1, tLabel _ "the run moved on")
+        If '..WaitRows(tNext) Return
+        Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run <> ?", tNext), 0, tLabel _ "no call of the earlier run is left")
+        Set tRows = ##class(OcuRush.Store.WeatherCall).Forecasts(tNext)
+        Set tCall = tRows.%Get(0)
+        Do $$$AssertEquals(tRows.%Size() _ "|" _ tCall.day _ "|" _ tCall.outcome _ "|" _ tCall.series.error, "1|0|failed|not-reached", tLabel _ "the new run armed its own fetch, which failed: the series was not copied")
+    }
+}
+
 }

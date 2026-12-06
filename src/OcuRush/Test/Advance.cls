@@ -125,10 +125,10 @@ Method CallsTo(prefix As %String, uid As %String = "") As %Integer
     Return +tRS.%GetData(1)
 }
 
-/// Day 1 from a new game: the world step lands 16 lots; one grouped expiry event, <b>OCR-&lt;run&gt;-D1-expiry-1</b>, leads with the lot of
+/// Day 1 from a new game: the world step lands 16 lots; two events, the damp day's <b>OCR-&lt;run&gt;-D1-humidity-1</b> (the reading is the event: it has no event row) after the one grouped expiry event, <b>OCR-&lt;run&gt;-D1-expiry-1</b>, which leads with the lot of
 /// PART010 (1,804 units, 20 days left) and lists the three lots that cross the 21-day line; its scene is <b>expiry-whole-lot</b> and
 /// the product holds one issue for it, raised by the expiry KPI, <b>open</b>, with one analysis, which the KPI's analysis service
-/// started; the game is at day 1, December 14, <b>open</b>. The advance takes at most 2 seconds, and settling at once does not fail the
+/// started, and one more of each for the humidity event; the game is at day 1, December 14, <b>open</b>. The advance takes at most 2 seconds, and settling at once does not fail the
 /// scene: it is <b>raised</b>, or <b>ready</b> when the product already took the issue into its workflow.
 Method TestAnAdvanceRaisesTheDaysIssue()
 {
@@ -138,7 +138,9 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     Do $$$AssertStatusOK(tSC, "the advance succeeds")
     Do $$$AssertTrue(tSeconds <= 2, "the advance takes at most 2 s: " _ tSeconds)
     Do $$$AssertEquals(tSummary.refusal _ "|" _ tSummary.run _ "|" _ tSummary.day _ "|" _ tSummary.date, "|" _ tRun _ "|1|2026-12-14", "the summary names the run, the day and the date and no refusal")
-    Do $$$AssertEquals(tSummary.events.%Size(), 1, "one event")
+    Do $$$AssertEquals(tSummary.events.%Size(), 2, "two events")
+    Set tDamp = tSummary.events.%Get(1)
+    Do $$$AssertEquals(tDamp.uid _ "|" _ tDamp.kind _ "|" _ tDamp.scene, "OCR-" _ tRun _ "-D1-humidity-1|humidity|humidity-damp-air", "the second is the damp day's humidity event, and its scene is chosen by trigger")
     Set tEvent = tSummary.events.%Get(0)
     Do $$$AssertEquals(tEvent.uid _ "|" _ tEvent.kind _ "|" _ tEvent.scene, tUid _ "|expiry|expiry-whole-lot", "the event is the day's grouped expiry event, and its scene is chosen by trigger")
     Set tFacts = tEvent.facts
@@ -156,9 +158,13 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     If '$IsObject(tScene) Return
     Do $$$AssertEquals(tScene.ContentId _ "|" _ tScene.Kind _ "|" _ tScene.Run _ "|" _ tScene.Day _ "|" _ tScene.Status, "expiry-whole-lot|expiry|" _ tRun _ "|1|raised", "the scene is raised with its content id")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushevents", .tRows), "the event rows are read")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the product holds one event row")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the product holds one event row: the humidity event has none")
     Set tRow = tRows.%Get(0)
     Do $$$AssertEquals(tRow.uid _ "|" _ tRow.kind _ "|" _ tRow.run _ "|" _ tRow.day, tUid _ "|expiry|" _ tRun _ "|1", "the event row carries the event's uid, kind, run and day")
+    Set tDampScene = ..SceneOf(tDamp.uid)
+    Do $$$AssertEquals($Select($IsObject(tDampScene): tDampScene.ContentId _ "|" _ tDampScene.Kind _ "|" _ tDampScene.Status, 1: "none"), "humidity-damp-air|humidity|raised", "the humidity scene is raised with its content id")
+    Do $$$AssertEquals($Select($IsObject(tDampScene): tDampScene.Facts, 1: ""), tDamp.facts.%ToJSON(), "and the store keeps the event's facts with it")
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tDamp.uid).%Size(), 1, "the product holds one issue for the humidity event")
     Do $$$AssertEquals(tRow.gameDate, $ZDateH("2026-12-14", 3), "the event row carries the game date, December 14, as the data API lists a date")
     Do $$$AssertEquals(tRow.payload, tFacts.%ToJSON(), "its payload is the event's facts")
     Set tIssues = ##class(OcuRush.Test.Issues).IssuesOf(tUid)
@@ -167,8 +173,8 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     Do $$$AssertEquals(tIssues.%Get(0).triggerObjectId _ "|" _ tIssues.%Get(0).status, ..#KPI _ "|open", "it was raised by the expiry KPI and is open")
     Do $$$AssertEquals(tScene.IssueId, tIssues.%Get(0).uid, "the scene holds the product's issue")
     Set tFingerprint = ##class(OcuRush.Test.Issues).Fingerprint()
-    Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "1|1", "one issue and its analysis")
-    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 1, "one analysis was started: the kind names the scene process")
+    Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "2|2", "two issues and their analyses")
+    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 2, "two analyses were started: each kind names the scene process")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
     Set tStatus = ..SceneOf(tUid).Status
     Do $$$AssertTrue((tStatus = "raised") || (tStatus = "ready"), "a scene younger than 10 s is not failed: " _ tStatus)
@@ -193,14 +199,14 @@ Method TestRerunningPhaseTwoChangesNothing()
     Do $$$AssertEquals(tIssues.%Size(), 1, "the product holds one issue")
     If tIssues.%Size() '= 1 Return
     Set tIssue = tIssues.%Get(0).uid
-    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 1, "the double's process started one analysis")
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 2, "the double's process started the two analyses")
     Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
     Do ..MarkCallLog()
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Raise(), "the rerun succeeds")
     Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 0, "the rerun starts no analysis")
     Set tAgain = ##class(OcuRush.Test.Issues).IssuesOf(tUid)
     Do $$$AssertEquals(tAgain.%Size() _ "|" _ tAgain.%Get(0).uid, "1|" _ tIssue, "still one issue, with the same uid")
-    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 1, "still one analysis")
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 2, "still two analyses")
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised and the day open")
     Hang 2
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("issues", tIssue, .tRecord), "the issue is read")
@@ -246,7 +252,7 @@ Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tRetry), "the retried day advances")
     Do $$$AssertEquals(tRetry.weather.uid, tUid, "it reads the day's reading that is there")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), 1, "the day keeps its one weather call row")
-    Set tReads = ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = 1 AND Method = 'GET' AND EventUid = ?", tRun, tUid)
+    Set tReads = ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = 1 AND Method = 'GET' AND EventUid = ? AND Path %STARTSWITH '/api/SC/scdata/v1/humidityreadings/'", tRun, tUid)
     Do $$$AssertEquals(tReads, 2, "the reading was read back once by each of the two advances, and no request wrote it again")
 }
 
@@ -336,7 +342,12 @@ Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
     Do $$$AssertStatusOK(tSC, "after 10 seconds the advance goes on")
     Set tScene = ..SceneOf("OCR-" _ tRun _ "-D1-expiry-1")
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the first scene failed with the plain message")
-    Do ..AssertSettleRow(tScene.SceneId, tRun, "scene-not-taken-up")
+    Set tDamp = ..SceneOf("OCR-" _ tRun _ "-D1-humidity-1")
+    Do $$$AssertEquals(tDamp.Status _ "|" _ tDamp.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "and so did the humidity scene")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 2, "the engine log holds one row from the settle step for each scene")
+    Do $$$AssertEquals(tRows.%Get(0).code _ "|" _ tRows.%Get(1).code _ "|" _ ..SubjectsOf(tRows), "scene-not-taken-up|scene-not-taken-up|" _ tScene.SceneId _ "," _ tDamp.SceneId, "each is the failure scene-not-taken-up of its scene")
+    Do ..AssertLogHoldsNoPassword()
     Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day, "|2", "the advance moved to day 2")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "2|2026-12-15|open", "the game is at day 2, open")
@@ -356,7 +367,7 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Do $$$AssertStatusOK(tSC, "the next advance succeeds")
     Do $$$AssertEquals(tSummary.refusal, "", "with no refusal")
     Do $$$AssertEquals(tSummary.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "1|1", "it finishes day 1 and stops there: the answer and the game are on day 1")
-    Do $$$AssertEquals(tSummary.events.%Size() _ "|" _ tSummary.events.%Get(0).uid _ "|" _ tSummary.events.%Get(0).kind _ "|" _ tSummary.events.%Get(0).facts, "1|" _ tUid _ "|expiry|", "the answer holds the day's one event, with no facts")
+    Do $$$AssertEquals(tSummary.events.%Size() _ "|" _ tSummary.events.%Get(0).uid _ "|" _ tSummary.events.%Get(0).kind _ "|" _ tSummary.events.%Get(0).facts _ "|" _ tSummary.events.%Get(1).kind _ "|" _ tSummary.events.%Get(1).facts, "2|" _ tUid _ "|expiry||humidity|", "the answer holds the day's two events, with no facts")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertTrue((tScene.Status = "raised") || (tScene.Status = "failed"), "day 1's scene is raised or failed, not raising: " _ tScene.Status)
     Do $$$AssertNotEquals(tScene.IssueId, "", "day 1's scene holds the product's issue, so its phase 2 ran first")
@@ -616,7 +627,7 @@ Method TestRerunningPhaseTwoWhileTheSceneProcessRunsStartsNoSecondAnalysis()
     }
     Do $$$AssertEquals(tHttp, 500, "the product answers the read of the issue with 500 while the scene process runs its analysis")
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceSceneDouble).Raise(), "the rerun succeeds")
-    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 1, "it starts no second analysis")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 2, "it starts no second analysis of either scene")
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised with its issue and the day is open")
 }
 
@@ -640,11 +651,13 @@ Method TestTheSeasonEndsAfterItsLastDay()
             Set tKinds = tKinds _ $Select(tKinds = "": "", 1: ",") _ tEvent.kind
             If tEvent.kind = "expiry" Set tFacts = {}.%FromJSON(tEvent.facts.%ToJSON())
         }
-        Do $$$AssertEquals(tKinds _ "|" _ tFacts.item _ "|" _ tFacts.units _ "|" _ tFacts.daysLeft, $Select(tDay = 1: "expiry", 1: "supplier,expiry") _ "|" _ $List(tLeads, tDay), "day " _ tDay _ " has its events, the expiry event led by its crossing lot")
+        Do $$$AssertEquals(tKinds _ "|" _ tFacts.item _ "|" _ tFacts.units _ "|" _ tFacts.daysLeft, $Select(tDay = 1: "expiry,humidity", 1: "supplier,expiry") _ "|" _ $List(tLeads, tDay), "day " _ tDay _ " has its events, the expiry event led by its crossing lot, and the humidity event on the damp day 1")
         Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-expiry-1")
         Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $List(tContent, tDay) _ "|raised", "day " _ tDay _ " has its scene, raised")
         Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-supplier-1")
         Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $Select(tDay = 1: "none", 1: "supplier-late-truck|raised"), "day " _ tDay _ " has its supplier scene, raised, from day 2 on")
+        Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-humidity-1")
+        Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $Select(tDay = 1: "humidity-damp-air|raised", 1: "none"), "day " _ tDay _ " has its humidity scene, raised, on the damp day 1 only")
     }
     Do ..MarkCallLog()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
@@ -681,6 +694,23 @@ Method WriteSecondIssue(uid As %String)
 {
     Set tBody = {"uid": ($System.Util.CreateGUID()), "triggerType": "KPI", "triggerObjectId": "OcuRushOther", "impactedObjectType": "RushEvent", "impactedObjectId": (uid), "status": "open", "severity": 2}
     Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody, , {"run": (##class(OcuRush.Engine.Reset).Run())}), "a second issue for the event is written")
+}
+
+/// The subjects of <var>rows</var> (of <method>OcuRush.Test.GameCase.LogRows</method>), sorted and comma separated.
+ClassMethod SubjectsOf(rows As %DynamicArray) As %String
+{
+    Kill tSubject
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tSubject(tRow.subject) = ""
+    }
+    Set tText = "", tKey = ""
+    For {
+        Set tKey = $Order(tSubject(tKey))
+        Quit:tKey=""
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tKey
+    }
+    Return tText
 }
 
 /// The one engine log row of the scene <var>uid</var> of run <var>run</var> that <method>OcuRush.Engine.Advance.Settle</method> wrote, day 1: a
@@ -827,7 +857,7 @@ Method TestAResetClearsTheApplyErrorsOfASceneIdThatComesAgain()
     Do $$$AssertEquals(tRS.%GetData(1), 0, "and it counts no error")
 }
 
-/// Day 1 advanced and settled until its scene is <b>ready</b>, a decision of it stored <b>pending</b> and <b>awaiting</b> the product's confirmation and marked sent,
+/// Day 1 advanced and settled until its expiry scene is <b>ready</b> (the humidity scene is put <b>failed</b>), a decision of the expiry scene stored <b>pending</b> and <b>awaiting</b> the product's confirmation and marked sent,
 /// and the scene's issue deleted from the product. Returns the scene's id.
 Method GoneSceneWithDecision(run As %Integer) As %String
 {
@@ -841,6 +871,8 @@ Method GoneSceneWithDecision(run As %Integer) As %String
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status, "ready", "the scene is ready")
     Set tIssue = tScene.IssueId
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, $Replace(tUid, "-expiry-", "-humidity-"))
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that only the expiry scene is in play")
     Do $$$AssertEquals(..InsertDecision(tUid, run, tIssue, "A", .tId, "whole-lot-markdown", 1), 0, "a decision is stored, pending and awaiting the product, marked sent")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue), "the issue is deleted")
     Return tUid

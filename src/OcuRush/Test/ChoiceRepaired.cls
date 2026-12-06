@@ -24,14 +24,16 @@ Parameter WAIT = "late-truck-wait";
 /// game's run <var>run</var>) are chosen as the markdown with a ledger line staged under the uid of the choice's second line, so that the first try
 /// fails and nothing is reported. Once the completion has answered, the test removes that line and carries the choice out itself with
 /// <method>OcuRush.Engine.Choice.Apply</method>, which reports nothing, so the decision is <b>applied</b>, and within 28 seconds of the click the
-/// confirmation records <b>actionError</b>, the cache and the product's list saying <b>workflow action triggered</b>.
+/// confirmation records <b>actionError</b>, the cache and the product's list saying <b>workflow action triggered</b>. The day's humidity scene is chosen too (wait), so the day can advance.
 Method StageActionError(Output run As %Integer, Output sceneId As %String, Output issue As %String)
 {
     Set run = ##class(OcuRush.Engine.Reset).Run()
     Set sceneId = ..ReadyScene(.tState), issue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(sceneId).IssueId
     Do $$$AssertStatusOK(##class(OcuRush.Test.ChoiceConfirmed).StageApplyError(sceneId, tState.game.date), "a ledger line under the uid of the choice's second line is written")
     Do $$$AssertEquals(..Choose(sceneId, ##class(OcuRush.Test.ChoiceApplied).#MARKDOWN, .tBody), 202, "the choice is accepted")
+    Set tDamp = ..ChooseDamp()
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(sceneId), "the product's completion has answered and the scene process has ended")
+    Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tDamp, 70), "and so have the completion and the scene process of the day's humidity scene")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("rushledgers", sceneId _ "-L2", {"run": (run)}), "the staged line is removed")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Apply(sceneId, run, "A", .tResult), "the choice is carried out by the test")
     Do $$$AssertEquals(tResult.%ToJSON(), "{""applied"":1,""refusal"":""""}", "it applies, and reports nothing")

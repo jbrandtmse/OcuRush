@@ -16,4 +16,7 @@ Property maxScenesPerDay As %Integer(MINVAL = 1) [ Required ];
 /// The slip rule for the trucks the design names in <b>lateTrucks</b>. Absent: no truck slips.
 Property slip As OcuRush.Content.Slip;
 
+/// The damp-air rule: the humidity peak that makes a day damp and the parts damp air spoils. Absent: no humidity scene may be listed.
+Property humidity As OcuRush.Content.Humidity;
+
 }

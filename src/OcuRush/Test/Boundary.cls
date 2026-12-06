@@ -705,6 +705,7 @@ Method ScanSceneClasses(classes As %List, pattern As %String, Output scanned As 
 /// AD-2: the scene process and the classes it calls to read, compose, carry out and write a scene never open the issue object: no method of
 /// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Engine.Choice</class>,
 /// <class>OcuRush.Engine.EffectVerb</class>, <class>OcuRush.Engine.Effect.SellLot</class>, <class>OcuRush.Engine.Effect.WriteOffLot</class>,
+/// <class>OcuRush.Engine.Effect.DryLot</class>, <class>OcuRush.Engine.Effect.SellDampLot</class>, <class>OcuRush.Engine.Humidity</class>,
 /// <class>OcuRush.Product.Analysis</class> or <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>,
 /// <b>getImpactedObject</b> or <b>syncLatestAnalysisToIssue</b>. The detector is shown on code that does and code that does not, and the scan shows it read the process's
 /// own methods.
@@ -714,9 +715,9 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
     While tIter.%GetNext(, .tFixture) {
         Do $$$AssertEquals(..OpensIssueObject(tFixture.source), tFixture.opens, tFixture.name)
     }
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Engine.Effect.DryLot", "OcuRush.Engine.Effect.SellDampLot", "OcuRush.Engine.Humidity", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned > 50, "the scan read the methods of the eight classes, more than the four classes before Story 2.6b hold alone: " _ tScanned)
+    Do $$$AssertTrue(tScanned > 50, "the scan read the methods of the eleven classes, more than the four classes before Story 2.6b hold alone: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens the issue object")
 }
 

@@ -8,6 +8,6 @@
     {"date": "2026-12-16", "label": "Wednesday"}
   ],
   "design": {"seed": 1214, "idPrefix": "FX", "forecasts": [{"product": "PROD001", "location": "LOC-WARE-001", "start": "2027-02-01", "days": 7, "quantity": 60}], "lateTrucks": [{"shipment": "f4d42743-8302-4e8e-b8ee-ae50ae402518"}, {"shipment": "822ba292-11dc-4e01-a12c-ea9845c23082"}, {"shipment": "70a70c59-a128-498b-b322-008e583038dc"}, {"shipment": "deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde"}], "weather": [{"date": "2026-12-14", "sample": "nws-2026-12-07"}, {"date": "2026-12-15", "sample": "nws-2026-12-08"}, {"date": "2026-12-16", "sample": "nws-2026-12-08"}]},
-  "rules": {"maxScenesPerDay": 3, "slip": {"threshold": 89, "days": 1}},
-  "scenes": ["expiry-whole-lot", "expiry-short-dated", "supplier-late-truck"]
+  "rules": {"maxScenesPerDay": 3, "slip": {"threshold": 89, "days": 1}, "humidity": {"threshold": 88, "items": ["PART001", "PART002"]}},
+  "scenes": ["expiry-whole-lot", "expiry-short-dated", "supplier-late-truck", "humidity-damp-air"]
 }

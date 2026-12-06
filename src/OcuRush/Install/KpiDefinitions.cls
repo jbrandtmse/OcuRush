@@ -3,7 +3,8 @@
 /// scene's trigger names and <b>definition</b> the body of the product's KPI definition API
 /// (<b>POST /api/SC/scbi/v1/kpi/definitions</b>). The <b>deepseeKpiSpec.cube</b> of a <b>kpis</b> definition is the cube whose listing table
 /// the service user must read (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>).
-/// <method>OcuRush.Install.Installer.EnsureKpis</method> applies the definitions of the kinds a season's scenes use.
+/// <method>OcuRush.Install.Installer.EnsureKpis</method> applies the definitions of the kinds a season's scenes use. The one of the kind <b>humidity</b>, <b>OcuRushHumidity</b>
+/// over <b>OcuRushHumidityCube</b>, lists no condition: <method>ForKind</method> builds it from the season's damp-air line.
 /// <b>business</b> is an array of <b>{"task", "definition"}</b>: the KPIs that raise no issue (<b>issueKpi</b> false), made for every season,
 /// <b>task</b> being the name <method>ForTask</method> finds them by. The one entry, <b>supplier-on-time</b>, is task 1's KPI: the share of each
 /// supplier's delivered supply shipments that arrived no more than 8 hours after the requested time, over the product's
@@ -64,6 +65,29 @@ XData Items [ MimeType = application/json ]
           "kpiConditions": ["[Kind].[H1].[Kind].&[supplier]"]
         }
       }
+    },
+    {
+      "kind": "humidity",
+      "definition": {
+        "name": "OcuRushHumidity",
+        "label": "OcuRush damp-air readings",
+        "description": "Raises one issue per daily humidity reading of an OcuRush game that reaches the season's damp-air line.",
+        "type": "DeepSee",
+        "baseObject": "HumidityReading",
+        "status": "Active",
+        "watchingThreshold": 0,
+        "warningThreshold": 1,
+        "issueKpi": true,
+        "defaultIssueSeverity": 2,
+        "analysisService": "OcuRush Scene",
+        "deepseeKpiSpec": {
+          "namespace": "SC",
+          "cube": "OcuRushHumidityCube",
+          "kpiMeasure": "%COUNT",
+          "valueType": "raw",
+          "kpiConditions": []
+        }
+      }
     }
   ],
   "business": [
@@ -94,12 +118,22 @@ XData Items [ MimeType = application/json ]
 }
 }
 
-/// The definition of the event kind <var>kind</var> as a dynamic object, or "" when the list has none.
-ClassMethod ForKind(kind As %String) As %DynamicObject
+/// The definition of the event kind <var>kind</var> as a dynamic object, or "" when the list has none. The definition of the kind <b>humidity</b> holds no condition in
+/// the list, since its condition comes from the season's damp-air line: when <var>rules</var> (the season's <class>OcuRush.Content.Rules</class>) is given, its
+/// <b>kpiConditions</b> is the one condition <method>OcuRush.Engine.Humidity.Condition</method> makes of <b>rules.humidity.threshold</b>, and a season
+/// with no <b>rules.humidity</b> is an error that says so. Any other kind is returned as the list gives it.
+ClassMethod ForKind(kind As %String, rules = "") As %DynamicObject
 {
     Set tIter = ..List().kpis.%GetIterator()
     While tIter.%GetNext(, .tEntry) {
-        If tEntry.kind = kind Return tEntry.definition
+        If tEntry.kind '= kind Continue
+        If (kind = "humidity") && $IsObject(rules) {
+            If '$IsObject(rules.humidity) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The season has no damp-air rule in rules.humidity, so the KPI " _ tEntry.definition.name _ " has no condition."))
+            }
+            Set tEntry.definition.deepseeKpiSpec.kpiConditions = [(##class(OcuRush.Engine.Humidity).Condition(rules.humidity.threshold))]
+        }
+        Return tEntry.definition
     }
     Return ""
 }
