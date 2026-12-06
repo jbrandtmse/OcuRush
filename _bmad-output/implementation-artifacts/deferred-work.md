@@ -22,6 +22,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spine Consistency (Concurrency), AD-2, AD-14 vs epics 3.3
 - 2026-12-03T08:46:00Z status=routed owner=3-3-humidity-from-a-weather-source-task-3 by=readiness note=record that the weather call runs before phase 1, outside the lock, run-stamped, and phase 1 detects humidity from readings already written (2.4 design should leave this slot)
 - 2026-12-05T08:47:01Z owner=3-3-humidity-readings-from-the-weather-service-task-3 by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-06T17:02:26Z status=resolved-by:3-3-humidity-readings-from-the-weather-service-task-3 owner=3-3-humidity-readings-from-the-weather-service-task-3 by=adjudication note=call_after_refusal+plan,before_phase1,no_world_lock,run-stamped,Take_rechecks_run_under_lock;pinned_by_Weather:TestTheCallComesBeforePhaseOneOutsideTheLock,Weather:TestAStaleRequestWritesNoReading,Advance:TestARefusedAdvanceMakesNoWeatherCall
 
 ### DW-4: The product raises one issue per KPI and record, so hourly HumidityReading rows would raise one issue per reading; story 3.3 expects one per day and no artifact says which record uid becomes the sceneId
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -551,6 +552,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: clickToApplied max 0.489 s (15 samples, cold first click)
 - 2026-12-06T09:37:53Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=implement content gates: clickToApplied max 0.577 s and 0.766 s on one run (cold first click; 6.2)
 - 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: clickToApplied max 0.491 s (15 samples, cold first click; 6.2 warms per U-50); no compose on the click path
+- 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: clickToApplied max 0.596 s (15 samples, cold first click; 6.2 warms per U-50)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -664,6 +666,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: retro R5: Engine/TurnLock.cls:9-10; docs/api.md l.10
 - 2026-12-05T08:47:01Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=retro note=retro action item 8; also measure a quiet-only reset timing
+- 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=3.3: the advance waits for OcuRush Weather under the turn (+3 s live, 6 s unanswered); state reads may answer busy
 
 ### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -772,6 +775,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T05:12:37Z note=Planner 2026-12-06: 6.2 bullet written (measure Rush Week's busiest day first; a fix to the 1 s poll or the queuing comes to the Planner as a veto item before AD-15 changes; 2 s target stays)
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: advanceToReady max 2.282 s (9 samples); reset max 0.703 s
 - 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: advanceToReady max 2.353 s (9 samples, limit 4 s); reset max 0.681 s; 3.2b adds one next-lot read per expiry compose
+- 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: advanceToReady max 2.255 s (9 samples, limit 4 s); recorded weather call about 0.1 s
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -803,13 +807,25 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.3 implement: deleting the branch keeps every test green (Weather.cls:Take)
 - 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: pin it with a test now if mechanical (LOW, two-way)
+- 2026-12-06T16:59:45Z status=resolved-by:3-3-humidity-readings-from-the-weather-service-task-3 by=cr note=QA Weather:TestATakeOfADayWhoseReadingIsAlreadyHeldIsWritten pins it; mutation recorded; green on fresh ocr-3-3-f2
+- 2026-12-06T17:02:21Z by=adjudication note=lead_accepts_resolved:QA_test_Weather:TestATakeOfADayWhoseReadingIsAlreadyHeldIsWritten+mutation
 
 ### DW-130: No test checks that a refused advance leaves no WeatherCall or HumidityReading row
 - source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.3 implement: refusal tests assert codes and no lot/event/scene only (Test/Advance.cls)
 - 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: add the weather-row assertion to the refusal tests if mechanical
+- 2026-12-06T16:59:45Z status=resolved-by:3-3-humidity-readings-from-the-weather-service-task-3 by=cr note=QA Advance:TestARefusedAdvanceMakesNoWeatherCall pins it; mutation recorded; green on fresh ocr-3-3-f2
+- 2026-12-06T17:02:21Z by=adjudication note=lead_accepts_resolved:QA_test_Advance:TestARefusedAdvanceMakesNoWeatherCall+mutation
 
 ### DW-131: DecisionAdapter.OnTask skips the weather loop of a pass whose decision loop failed
 - source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.3 implement: a persistent choice-send error stops weather calls each pass; each advance then waits 6 s and fails with the existing server-error (DecisionAdapter.cls:OnTask)
 - 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: decide whether the loops are independent; patch if low fix-risk
+- 2026-12-06T16:59:45Z status=wontfix-theoretical by=cr note=a claim is never undone, so a failed choice send never recurs; real only if Decision.Claim/Unsent throws every pass
+- 2026-12-06T17:02:21Z by=adjudication note=lead_accepts_wontfix-theoretical:claims_never_undone;reopen_if=Decision.Claim/Unsent_throws_every_pass
+
+### DW-132: The installer's Weather: line can state an untrue reason: a failed read of the locations prints 'the product holds 0 warehouses, not one'
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Engine.Weather.Warehouse counts a failed Dataset.ListRecords as 0 rows, and Check's Catch reports any runtime error as 'not-reached' (its point may be empty); StepWeather prints either in the install log a judge reads. Exact texts: 'Weather: recorded (the product holds 0 warehouses, not one)' and 'Weather: recorded (the forecast service did not resolve the warehouse at <point or empty>: not-reached)'
+- 2026-12-06T16:59:50Z status=decision-pending owner=burndown by=cr note=public text beyond U-54 for the lead: rule the wording of a failed locations read and of a check that threw
+- 2026-12-06T17:02:26Z by=adjudication note=lead_ruling_U-55(a)_filed;route_to_3.3c_once_its_key_exists_(story_boundary)
