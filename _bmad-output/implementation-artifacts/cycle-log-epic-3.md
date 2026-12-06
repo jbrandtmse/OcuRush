@@ -182,3 +182,4 @@
 2026-12-06T08:03:44Z	Story 3.2	story_cycle	plan_to_commit_min=163 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-06T08:03:44Z	Story 3.2	owner_decision_applied	ids=U-52 resolved_by=lead refs=#161 epics_8.2_bullets=1(DW-127)
 2026-12-06T08:03:44Z	Story 3.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-127_bullet) excess=0 by=planner_relay
+2026-12-06T08:05:19Z	Epic 3	epic_context_compiled	sha=pending reason=planning_artifact_newer model=claude-opus-5-5(agent) lines=144
