@@ -547,6 +547,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T02:20:07Z note=3.1c measured a choice holding its job about 5.5 s; with pool 4 and two scenes a day the fixture's day-3 second click waited (clickToApplied 3.428 s fresh, 1.42-1.62 s warm); AD-15 pool raised to 2 x maxScenesPerDay (U-50); why a choice holds its job that long is open for 6.2
 - 2026-12-06T05:02:17Z occurrence=3-1c-a-late-truck-is-a-supplier-scene note=cr fresh-stack content gates (pool 6): clickToApplied max 0.487s and 0.484s (15 samples); implement 0.505s
 - 2026-12-06T05:11:33Z note=U-50 conditions (Planner 2026-12-06): 6.2 explains the 5.5 s job hold and shortens it if waiting; 6.2 warms the choice path at ActivateSeason and new game (gate keeps sampling the first click); the Planner records instance memory with the wider pools at the first demo deployment
+- 2026-12-06T06:46:46Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=implement content gate fresh stack: clickToApplied max 0.592 s (cold first click; 6.2 warms the path per U-50)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
