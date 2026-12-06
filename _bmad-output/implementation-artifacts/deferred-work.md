@@ -756,3 +756,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: 3.1c plan found the same hazard for supplier rows and moved them to an unraised kind
 - 2026-12-06T00:45:11Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=adjudication note=move CustomCubes' humidity test rows to a kind no KPI raises, as 3.1c did for supplier rows
+
+### DW-124: The fixture's advanceToReady max is 2.347 s against the 2 s target (NFR1) since days 2 and 3 carry a second scene; clickToApplied max 0.505 s against 0.5 s
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 3.1c implement: content gate on a fresh stack, pool 6: reset 0.695 s, advanceToReady 2.347 s (9 samples, 3.1b was 1.543 s), clickToApplied 0.505 s (15 samples); the supplier compose adds a KPI read, a truck read and one purchase-order-line read per part to each advance
+- 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: measure where the advance's added time goes and fix in story, or route with evidence (clicks are DW-85's)
+
+### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 3.1c implement: batch Production ResetRegistry SeasonActivation ServiceUser on the first fresh gate stack of pass 2; unverified; nothing in 3.1c touches activation
+- 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: rerun the batch on fresh stacks and read the engine log of a failing run; a second active season is a correctness defect if real
