@@ -1,6 +1,7 @@
 /// The request <b>OcuRush Entry</b> sends to <b>OcuRush Weather</b> for one claimed weather call (AD-14): the call's id
-/// (<class>OcuRush.Store.WeatherCall</class>), the run, the game day and date, the weather mode the advance asked for and the day's recorded
-/// sample. The run lets <b>OcuRush Weather</b> refuse a request of an earlier game (AD-5).
+/// (<class>OcuRush.Store.WeatherCall</class>), its kind (a day's <b>reading</b> or a <b>forecast</b> fetched ahead), the run, the game day and
+/// date, the weather mode the call was made in and the day's recorded sample. The run lets <b>OcuRush Weather</b> refuse a request of an
+/// earlier game (AD-5).
 Class OcuRush.Production.WeatherRequest Extends Ens.Request
 {
 
@@ -21,6 +22,9 @@ Property Mode As %String(MAXLEN = 16);
 
 /// The name of the day's recorded sample.
 Property Sample As %String(MAXLEN = 64);
+
+/// What the call is for: <b>reading</b> (the day's reading) or <b>forecast</b> (a fetch ahead of the advance).
+Property Kind As %String(MAXLEN = 16);
 
 Storage Default
 {
@@ -43,6 +47,9 @@ Storage Default
 </Value>
 <Value name="6">
 <Value>Sample</Value>
+</Value>
+<Value name="7">
+<Value>Kind</Value>
 </Value>
 </Data>
 <DefaultData>WeatherRequestDefaultData</DefaultData>

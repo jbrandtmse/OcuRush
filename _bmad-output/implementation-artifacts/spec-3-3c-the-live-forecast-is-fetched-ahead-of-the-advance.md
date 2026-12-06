@@ -2,14 +2,29 @@
 title: 'Story 3.3c: The live forecast is fetched ahead of the advance'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'd0bda05bed05c8331c732338e86c209a1cbe522b'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The error paths of Prefetch and Ahead have no test of their own: the second Stale check under the world lock alone, the WorldLock.Take error branch, the Catch that frees both locks, and Ahead's Catch (a failing arm must not fail the advance).
+    evidence: |-
+      Verification-gap review: the recorded mutation skips both Stale checks together and goes red through the first one. A test for each guard needs a double that throws or a game marked resetting after the fetch, and the spec fixes the declared count at 504.
+    location: >-
+      src/OcuRush/Engine/Weather.cls (Prefetch, Ahead)
+    severity: medium
+  - summary: >-
+      ActivateSeason's last-day clamp (no fetch is armed when the game's next day is not a season day) is pinned only on the Advance side.
+    evidence: |-
+      Verification-gap review: no test activates a season while the game is on its last day. Dropping the clamp would arm one wasted live request per re-activation on the last day.
+    location: >-
+      src/OcuRush/Install/Installer.cls (ActivateSeason)
+    severity: low
 ---
 
 <intent-contract>
@@ -144,6 +159,42 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-06 - Review pass
+- verdicts: 32 findings - high 0, medium 2, low 29, false 1, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind 1: a forecast row that never gets an outcome (job died after the claim) stops every refresh - reachable only when the production stops mid-fetch inside a game of at most five days, and a reset or new game clears it; the fix needs an age rule (more than a direct correction). reopen_if=a live game is seen to stay on the sample after a production restart.
+  - `[low]` `[reject]` Blind 2: a busy request is claimed, sent and put back again every poll for up to 3 s - the ruling (Decided in-stage 2, Matrix "Two fetches requested") is "sent again later"; only rapid new games reach it, and the cost is a few message rows.
+  - `[low]` `[reject]` Blind 3: a failed or slow first fetch is not retried before the next day - the Matrix row "Stalled service" says no refresh is armed at day 1 while a fetch is pending; spec-bound.
+  - `[low]` `[reject]` Blind 4: `PlayThrough.Run` leaves the recorded override set if `Season.Active.Copy` throws - `Copy` returns a status and does not throw for a missing season; the override is process-local.
+  - `[low]` `[reject]` Blind 5: `Check`'s Catch gives no detail - U-55 fixes the line; the reason is the ruled text.
+  - `[low]` `[reject]` Blind 6: the next game day is computed in three places - three short `$Select` expressions with different inputs; no caller diverges today.
+  - `[low]` `[reject]` Blind 7: rows from before this change have no `Kind` - the store is cleared by every reset and the install ends with a new game; no upgrade path keeps rows.
+  - `[low]` `[reject]` Blind 8: `Ahead` is not atomic - one player at a time; the unique index already stops a second row and `Ahead` logs the clash as `weather-error` and returns 0.
+  - `[low]` `[reject]` Blind 9: doc comments - "holds no lock" says the operation's own code holds none, and "never on the advance's path" is about the request, which `Ahead` does not make.
+  - `[low]` `[reject]` Blind 10: margin of `TestOneForecastIsFetchedAtATime` and removed HTTP fallback tests - passed on 6 runs; the fallback codes are pinned in process by the spec's plan (Decided in-stage 3).
+  - `[false]` `[reject]` Blind 11: `Slice` ignores the series' timestamps - interpretation (i) of U-57 ("covers" by position from the armed day) is ruled; the Matrix expects day 2 to read hours 24 to 47.
+  - `[low]` `[reject]` Edge 1: pending row blocks `Needs` - same as Blind 1.
+  - `[low]` `[reject]` Edge 2: busy flood - same as Blind 2.
+  - `[low]` `[reject]` Edge 3: one bad later period makes the whole series `bad-answer` - the service gives a number for every period; the whole answer is refused as 3.3's `Hours` did.
+  - `[low]` `[reject]` Edge 4: a row with invalid `Series` text makes `Forecasts` throw - only `Keep` writes it, with JSON from `%ToJSON()`.
+  - `[low]` `[reject]` Edge 5: `NewGame` arms for day 1 without checking the season has a day 1 - a season has at least one day (the loader refuses none).
+  - `[low]` `[reject]` Edge 6: `Log.Failure` inside `Ahead`'s Catch could throw - the log writes through a plain insert that does not throw in normal use.
+  - `[low]` `[reject]` Edge 7: duplicate arm gives a `weather-error` row - same as Blind 8.
+  - `[low]` `[reject]` Edge 8: a reset between commit and `Ahead` arms a row of the old run - `Forecasts` reads only the run's own rows, so the row is never used, and the item refuses it with a `stale-run` row.
+  - `[low]` `[reject]` Edge 9: `Arm` misses rows with a NULL `Kind` - same as Blind 7.
+  - `[low]` `[reject]` Edge 10: override leak in `PlayThrough` - same as Blind 4.
+  - `[low]` `[reject]` Edge 11 (claim): `NewGame` does not check the season's days - same as Edge 5.
+  - `[low]` `[reject]` Edge 12 (claim): `Ahead` can throw from its Catch - same as Edge 6.
+  - `[medium]` `[patch]` Verification-gap 1: part (c) of `TestAForecastOfAnEarlierRunIsRefused` read the log right after the lock was free, before the job's keep, refusal and log - patched: a 0.5 s settle before the assertions; mutation 9a (log a refusal as `forecast-failed`) is red.
+  - `[medium]` `[defer]` Verification-gap 2: the error paths of `Prefetch` and `Ahead` have no test of their own - adding tests moves the declared count off 504; deferred.
+  - `[low]` `[patch]` Verification-gap 3: no test arms a second row for one run and day, and the `ActivateSeason` last-day clamp has none - patched the first (`TestOneForecastIsFetchedAtATime` asserts a second `Ahead` for days 0 and 1 arms nothing); the clamp is deferred.
+  - `[low]` `[patch]` Verification-gap 4: the `PlayThrough` change had no mutation line - patched: mutation 9b is recorded and red; the added `forecast-failed` assertion stays because Task 6 names it.
+  - `[low]` `[patch]` Verification-gap 5: four edits without a mutation line - recorded 9c (`Advance` does not call `Ahead`) and 9d (the item ignores `Kind`), both red; the `Arm` filter and the adapter's `Kind` are covered by `TestOneForecastIsFetchedAtATime` and `TestANewGame...` through the same path.
+  - `[low]` `[reject]` Verification-gap 6: `Installer`'s throw double relies on the installed warehouse - the same pattern as `TestTheWarehousePointIsTheKitsCoordinates`.
+  - `[low]` `[reject]` Verification-gap 7: `TestAStalledForecastDoesNotHoldTheAdvance` asserts a real-time bound - the bound is the gate's own, as the spec says.
+  - `[low]` `[reject]` Verification-gap 8: part (c) ends while the slow stub may still run - the stub serves one request and exits; `GameCase` resets before each test.
+  - `[low]` `[reject]` Intent-alignment: descriptive report, no defect named. It notes that installer lines and stale refusals are tested at store and method level and that the "no request on the advance" is inferred from the reading's own fetch figures; the spec's Task 7 plans exactly those tests.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -264,6 +315,13 @@ No owner-only item. No AD amendment (AD-14 is read as amended, U-56). No number 
 - The engine role gains no grant: `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` holds its list unchanged (owner condition U-47). `Test.Clock` and `Test.Boundary` stay green. AD-1 keeps its letters.
 - Failing test output goes to a scratch file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-3c/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
 
+### Measured
+
+Task 1, on `ocr-3-3c-dev` (2026-12-06, stub only, no request to the real service). All three held, so no fallback was taken.
+- (a) With `OcuRush Weather` at pool 2 (two alive jobs) and stub `slow 10`: after a live `NewGame` the fetch lock was held 311 ms later; a reading (`Weather.Call`, day 1) was answered in 89 ms (164 ms in a first run) while the `forecast` row still had no outcome and the lock was still held; the reading was the sample's with `fallback` `no-series`. The fetch then ended `failed` `timeout` with `fetchMs` 3010, 2971 ms after the reading.
+- (b) `Lock +^OcuRush.Lock("forecast"):0` in a second job while the first held it: `$Test` 0 after 0 ms.
+- (c) Recorded mode, `Weather.Call` for days 1 to 3: 146, 115 and 110 ms after the change (275, 26 and 101 ms before it, first call cold): about 0.1 s, as in 3.3.
+
 ## Verification
 
 Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-parse --show-toplevel` first.
@@ -335,17 +393,51 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
 - U-55's two lines match word for word. No non-ASCII character in code. No doc comment claims more than the code does.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-3c-*`.
 
+### Results (implement pass, 2026-12-06)
+
+Mutations (Rule 19), each loaded from a scratchpad copy on `ocr-3-3c-dev`, run, then the repository file reloaded (`git status --short` and `git diff --stat` unchanged afterwards, 17 files, 531 insertions, 187 deletions):
+- mutation: AC 1: `Reset.NewGame` does not call `Ahead` -> `WeatherAhead:TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red.
+- mutation: AC 1: `ActivateSeason` does not call `Ahead` -> `WeatherAhead:TestActivatingASeasonKeepsTheForecast` red.
+- mutation: AC 2: `Make` ignores the kept series -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red.
+- mutation: AC 2: `Slice` ignores the offset -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red.
+- mutation: AC 2: `Choose` gives `no-series` for a failed row -> `TestAFailedForecastIsNamedInTheFallback` red.
+- mutation: AC 3: `Ahead` arms whatever `Needs` says (`Needs` replaced by 1) -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` and `TestAStalledForecastDoesNotHoldTheAdvance` red.
+- mutation: AC 4: `OcuRush Weather` pool 1 -> `TestAStalledForecastDoesNotHoldTheAdvance` and `TestOneForecastIsFetchedAtATime` red.
+- mutation: AC 4: no `FETCHLOCK` test (`If '$Test` becomes `If 0`) -> `TestOneForecastIsFetchedAtATime` red.
+- mutation: AC 4: `Fetch` joins for 10 s (`seconds = 10.0`) -> `TestAStalledForecastDoesNotHoldTheAdvance` red.
+- mutation: AC 4: `Prefetch` takes the world lock around its fetch -> `TestAForecastOfAnEarlierRunIsRefused` red.
+- mutation: AC 5: `WeatherCall.Forecasts` ignores the run -> `TestASeriesOfAnEarlierRunIsNeverUsed` red.
+- mutation: AC 5: `Prefetch` skips both `Stale` checks -> `TestAForecastOfAnEarlierRunIsRefused` red.
+- mutation: AC 6: `Ahead` ignores the mode -> `Weather:TestEachAdvanceWritesTheDaysRecordedReading` red.
+- mutation: AC 8: `Warehouse` counts a failed read as 0 warehouses -> `Installer:TestTheWeatherLineStatesOnlyTrueReasons` red.
+- mutation: AC 8: `Check`'s `Catch` keeps the old reason text -> `Installer:TestTheWeatherLineStatesOnlyTrueReasons` red.
+- AC 7 is a measurement and has no mutation. After the mutations, `WeatherAhead`, `Production`, `Installer` and `Weather` ran green on the same stack (34 of 34).
+
+Unit gate on a fresh `ocr-3-3c-f1` (before review): every batch passed, 504 declared and 504 run (batches 68, 32, 59, 46, 44, 56, 5, 9, then each class alone). Hermeticity on the same stack: each `WeatherAhead` method alone in reverse order, `Installer:TestTheWeatherLineStatesOnlyTrueReasons` and `WeatherRule` passed; `Unclean()` empty, `WeatherMode()` `recorded`, `WeatherUrl()` empty, no `forecast` row, no `forecast` lock held.
+
+Content gate on a fresh `ocr-3-3c-cg`: `PASS fixture-3day` and `PASS content`; faults, unreachable and literal empty; rows 155/5/6/3/8; hash `c47827bb...` unchanged; timing maxima: reset 0.718 s, click-to-applied 0.571 s, advance-to-ready 2.278 s. `content/fixture-3day/playthrough.json` changed in its three timing maxima only and was restored byte for byte with `git checkout`.
+
+Review-pass additions: mutation: `Prefetch` logs a refusal as `forecast-failed` -> `TestAForecastOfAnEarlierRunIsRefused` red. mutation: `PlayThrough.Run` removes the recorded override before the final new game -> `PlayThroughRun:TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs` red. mutation: `Advance` does not call `Ahead` -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red. mutation: the item ignores `Kind` (forecast requests handled as readings) -> `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` red. After the review patch (tests only), `WeatherAhead` (7), `Boundary`, `Clock`, `WebApps`, `WeatherRule` and `Weather` ran green on a fresh `ocr-3-3c-f2` (55 s for `WeatherAhead`), and the hermeticity run (each `WeatherAhead` method alone in reverse order) passed with `Unclean()` empty, mode `recorded`, no URL, no `forecast` row and no fetch lock held. `ci/gate.sh shell`: `PASS shell` with no `ocr-*` project up.
+
+AC 7, the one real request (host `api.weather.gov`, `User-Agent` `OcuRush`, `ocr-3-3c-cg`, `test` profile; the content gate stack, built from the same tree): `SetWeather("live", ...)` at 2026-12-06T18:48:39Z, then `POST /game` (200, 0.241 s). One `forecast` row was made and ended `kept` with `fetchMs` 456 and 156 hours; the stored address was cleared at once, and the run ended with exactly 1 `forecast` row, so one request was sent. Days 1 to 3, over HTTP: advance 299, 281 and 238 ms (all 200); advance-to-ready 1002, 1516 and 1494 ms (the gate's limit is 4 s); every reading `live` with no `fallback` and `fetchMs` 456 (the series'). The mode was set back to `recorded`. For comparison the content gate's maxima (recorded mode) were: reset 0.718 s, click-to-applied 0.571 s, advance-to-ready 2.278 s.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planning pass, 2026-12-06. The spec meets the READY FOR DEVELOPMENT standard. The run halted after planning, as the dispatch asked. Before implementation the lead rules on Design Notes, "For the lead's ruling":
-- 1, 2: the kept series on `WeatherCall` (`Kind`, `Series`, index `(Run, Day, Kind)`), `WeatherRequest.Kind`, the `no-series` fallback code, the `forecast-failed` log code and the new log sources;
-- 3: `OcuRush Weather` pool 1 → 2 (U-54 ruled 1);
-- 4: the lock `^OcuRush.Lock("forecast")` and the proposed spine Concurrency sentence (Rule 20);
-- 5: the external-request counts (the AC 7 measurement sends exactly 1);
-- 6: four interpretations ("covers", "at most once per game day" as when needed, activation only with a game, "source says which" as provenance);
-- 7: public text: only U-55's two lines; `ASSETS.md` is unchanged.
+Implementation pass, 2026-12-06 (the planning result is in `## Design Notes`, "Lead rulings").
 
-No owner-only item. No AD amendment (AD-14 is read as amended, U-56). No split (about 0.6× Story 3.3). DW-132 is addressed by AC 8. Unit gate 495 → 504 declared.
+**Summary.** `OcuRush Weather` (pool 2) now has a second kind of request. `Engine.Weather` gets `Ahead`, `Prefetch`, `Needs`, `Choose`, `Covers`, `Slice` and `Series`. A forecast row (`WeatherCall.Kind`, `Series`) is armed at a new game, at an activation with a game, and at most once per game day after a day is played, only in live mode and only when no kept series covers the next day. The item fetches under `^OcuRush.Lock("forecast")` (no wait), keeps the series under the world lock, and a busy request goes back unsent. `Take` in live mode reads the newest kept series that covers the day, else the day's sample with `fallback` (`no-series` or the newest failed fetch's code). The installer's two untrue reasons are U-55's texts. The AC 7 measurement sent one request.
+
+**Files changed.** `src/OcuRush/Engine/Weather.cls` (the members above, `Parse` cap, `Make`, `Warehouse`, `Check`), `Store/WeatherCall.cls` (`Kind`, `Series`, index, `Ahead`, `Unclaim`, `Keep`, `Forecasts`), `Production/WeatherRequest.cls`, `DecisionAdapter.cls`, `WeatherOperation.cls` (the kind), `Install/ProductionItems.cls` (pool 2), `Engine/Advance.cls`, `Engine/Reset.cls`, `Install/Installer.cls` (the `Ahead` calls), `Engine/PlayThrough.cls` (not in the Code Map: the recorded override now lasts through the final new game, or that game would arm a fetch in a stored live mode), and tests: `WeatherRule` +4, new `WeatherAhead` (7), `Installer` +1 with new `WeatherListDouble` and `WeatherThrowDouble`, `Weather` (three live tests and `AssertFallback` moved out), `SupplierSceneCase` (`Play`), `Production`, `PlayThroughRun`. 504 declared and run.
+
+**Review.** 32 findings: patches applied 4 (one medium, three low), deferred 2 (frontmatter `deferred:`), every other finding rejected with its reason in the triage log.
+
+**Deviations.** `Play` calls `Test.Weather.Keys` by name. Day 2 of `TestANewGameKeepsTheForecastAndTheAdvanceReadsIt` asserts no `Take`-source log row, because the refresh fetch of day 2 fails (the stub has exited) and logs `forecast-failed` during that advance. Two tests insert their earlier-run rows with SQL to avoid the adapter claiming them. `WeatherAhead` reads `Advance.Now` by name through a parameter (`Test.Clock`).
+
+**Follow-up review recommended:** false (no high patched; one medium patched).
+
+**Verification.** See `## Verification`, "Results": all 504 tests pass in the batches, hermeticity, content gate (`PASS fixture-3day`, `PASS content`), `PASS shell`, 19 mutations red, AC 7 measured. `content/fixture-3day/playthrough.json` was restored byte for byte. No `ocr-3-3c-*` stack remains.
+
+**Residual risks.** A forecast row whose job dies after the claim blocks refreshes for that run (a reset clears it). `TestAStalledForecastDoesNotHoldTheAdvance` asserts that the fetch is still pending when the advance answers, so a host slower than about 2.5 s on that advance would fail it.

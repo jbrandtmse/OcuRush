@@ -51,7 +51,7 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 
 /// The play-through plays in recorded weather mode whatever the stored mode is (AD-7, AD-19): with the stored mode <b>live</b> and an address that nothing listens at
 /// (127.0.0.1, port 1), a run passes; every reading of every game (3 for each) is <b>recorded</b>, was asked for <b>recorded</b> and holds no fallback; the engine
-/// log holds no <b>weather-fallback</b> row; and afterwards <method>OcuRush.Engine.Weather.Mode</method> is the stored <b>live</b> again. The settings are put back after the test.
+/// log holds no <b>weather-fallback</b> and no <b>forecast-failed</b> row (no forecast fetch was armed); and afterwards <method>OcuRush.Engine.Weather.Mode</method> is the stored <b>live</b> again. The settings are put back after the test.
 Method TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs()
 {
     Do ..KeepWeather()
@@ -63,6 +63,7 @@ Method TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs()
     Set tReadings = 3 * tReport.games
     Do $$$AssertEquals(tSeen.readings _ "|" _ tSeen.recorded _ "|" _ tSeen.requested _ "|" _ tSeen.fallbacks, tReadings _ "|" _ tReadings _ "|" _ tReadings _ "|0", "every reading of the " _ tReport.games _ " games is recorded, asked for recorded, with no fallback")
     Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Take", "weather-fallback").%Size(), 0, "the engine log holds no weather-fallback row")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Prefetch", "forecast-failed").%Size(), 0, "the engine log holds no forecast-failed row")
     Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
 }

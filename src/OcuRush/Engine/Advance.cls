@@ -3,10 +3,12 @@
 /// product never raised it or when it no longer holds it), checks that the
 /// game may advance and plans the next day's world step with no lock held. When the season's design names recorded weather samples it then
 /// calls <b>OcuRush Weather</b> (<class>OcuRush.Engine.Weather</class>) for the day's reading, still with no lock held and before phase 1, so
-/// that the reading is written and read back before the day's events are detected (AD-14); the summary carries it in <b>weather</b> once
+/// that the reading, made from the forecast kept ahead of the advance or from the day's recorded sample, is written and read back before the day's events are detected (AD-14); the summary carries it in <b>weather</b> once
 /// phase 1 has committed the day. It then detects the day's events
 /// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
-/// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2).
+/// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2). Once the day is committed, and before phase 2, it asks
+/// <method>OcuRush.Engine.Weather.Ahead</method> to arm the forecast fetch for the next day, which the weather item runs in the background and never on the
+/// advance's path.
 /// <p>Phase 1 runs under the world lock (<class>OcuRush.Engine.WorldLock</class>) in one transaction: the refusal check, the
 /// world step, the day's event rows, the day's <class>OcuRush.Store.Scene</class> rows and the game row, <b>raising</b>. It makes no
 /// REST, cube or production call. Any error or refusal rolls all of it back. Phase 2 runs outside the lock and is idempotent: it
@@ -68,7 +70,8 @@ Parameter STILLRUNNING = "is still running";
 /// Moves the game to the next day and returns its summary in <var>summary</var>. The steps, in order: phase 2 of a day that is
 /// still <b>raising</b> (an error of the lock or the store is returned); <method>Settle</method> with its read of the issues of the <b>ready</b> scenes (an error is returned); <method>Repair</method> (an error is returned); the refusal check; the plan of the next day's world
 /// step, with no lock held; the day's weather reading (a call that makes no request when the day's reading is already written, and an error
-/// that names the day when it was not written, so that nothing of the day is); the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
+/// that names the day when it was not written, so that nothing of the day is); the day's events; phase 1; the arming of the forecast fetch for the next
+/// day (<method>OcuRush.Engine.Weather.Ahead</method>, which never throws); phase 2. A refusal is returned as an error in plain words, with its code in
 /// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have written (day <i>d</i> finished, earlier choices repaired). A plan
 /// that went stale before phase 1 fails <b>Apply</b>, rolls phase 1 back and is returned; the plan is not made again. The day's weather reading,
 /// written before phase 1, stays, and a retried day reads it again. The
@@ -120,6 +123,7 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Set summary.refusal = tRefusal
         $$$ThrowOnError(tSC)
         Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.weather = tWeather, summary.events = tEvents
+        Do $ClassMethod(..#WEATHER, "Ahead", tPlan.run, tDay, $Select(tDay < tSeason.days.Count(): tDay + 1, 1: ""))
         $$$ThrowOnError(..Raise())
     } Catch ex {
         Return ex.AsStatus()

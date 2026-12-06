@@ -6,8 +6,9 @@
 /// and value, for an item the product already has). The pool of each item of <parameter>SEASONPOOLED</parameter> is
 /// the season's: <method>List</method> sets it to <b>max(3, 2 * maxScenesPerDay)</b> (AD-15, U-50: a choice holds its job about 5.5 s, so one day's
 /// clicks and the next day's can be in flight together). <b>OcuRush Entry</b> keeps one job,
-/// the one that polls for decisions and weather calls. <b>OcuRush Weather</b> has one job, no adapter and no polling: <b>OcuRush Entry</b>
-/// sends it the day's weather call (AD-14).
+/// the one that polls for decisions and weather calls. <b>OcuRush Weather</b> has two jobs, no adapter and no polling: <b>OcuRush Entry</b>
+/// sends it the day's weather call and the forecast fetched ahead (AD-14). One job fetches at a time
+/// (<parameter>OcuRush.Engine.Weather.FETCHLOCK</parameter>), so the other answers a reading.
 /// <method>OcuRush.Product.Production.EnsureProductionItems</method> applies it.
 Class OcuRush.Install.ProductionItems Extends OcuRush.Install.ListData
 {
@@ -52,7 +53,7 @@ XData Items [ MimeType = application/json ]
     {"name": "OcuRush Scene", "className": "OcuRush.Production.SceneProcess", "poolSize": 3},
     {"name": "OcuRush Entry", "className": "OcuRush.Production.EntryService", "poolSize": 1},
     {"name": "OcuRush Choice", "className": "OcuRush.Production.ChoiceOperation", "poolSize": 3},
-    {"name": "OcuRush Weather", "className": "OcuRush.Production.WeatherOperation", "poolSize": 1}
+    {"name": "OcuRush Weather", "className": "OcuRush.Production.WeatherOperation", "poolSize": 2}
   ],
   "shipped": [
     {"item": "Queue Issue Analysis", "target": "Adapter", "name": "CallInterval", "value": "1"}

@@ -36,6 +36,16 @@ Method Advance(Output state) As %Boolean
     Return $$$AssertEquals(tNotReady, 0, "every scene of the day is ready")
 }
 
+/// Advances the game one day over HTTP, checks the answer's keys, and reads the state until its scenes are ready; <var>state</var> returns the state and
+/// <var>reply</var> the answer. Returns 1 when the day reached its scenes.
+Method Play(Output state, Output reply) As %Boolean
+{
+    Do $$$AssertEquals(..AdvanceDay(.reply), 200, "the day is advanced")
+    Do $$$AssertEquals(##class(OcuRush.Test.Weather).Keys(reply), "run,game,events", "the advance's answer keeps its keys")
+    Do ..ReadUntilScenes(.state)
+    Return $IsObject($Get(state)) && $IsObject(state.%Get("game")) && (state.game.phase = "scenes")
+}
+
 /// The scene of the kind <var>kind</var> in <var>state</var>, "" when it has none.
 ClassMethod SceneOf(state As %DynamicObject, kind As %String) As %DynamicObject
 {

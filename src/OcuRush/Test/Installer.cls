@@ -204,5 +204,20 @@ Method TestTheWarehousePointIsTheKitsCoordinates()
     Do $$$AssertEquals(tFound _ "|" _ tPoint _ "|" _ tProblem, "1|40.2641,-76.7954|", "the warehouse's point is the kit's coordinates, rounded")
 }
 
+/// AC 8 (DW-132): the installer's <b>Weather:</b> line states only true reasons. When the product's warehouse list cannot be read (the read names a data API the product does not
+/// have, through <class>OcuRush.Test.WeatherListDouble</class>), <b>Warehouse</b> and <b>Check</b> give "the product's warehouse list could not be read"; when the check stops with an
+/// error after the list was read (<class>OcuRush.Test.WeatherThrowDouble</class>), <b>Check</b> gives "the forecast check stopped with an error". Both are <b>recorded</b> with no address and no point,
+/// and the lines are the ruled ones, word for word. No request goes to the forecast service.
+Method TestTheWeatherLineStatesOnlyTrueReasons()
+{
+    Set tFound = ##class(OcuRush.Test.WeatherListDouble).Warehouse(.tPoint, .tProblem)
+    Do $$$AssertEquals(tFound _ "|" _ tPoint _ "|" _ tProblem, "0||the product's warehouse list could not be read", "a failed locations read is a warehouse list that could not be read")
+    Do ##class(OcuRush.Test.WeatherListDouble).Check(.tMode, .tUrl, .tPoint, .tReason)
+    Do $$$AssertEquals(tMode _ "|" _ tUrl _ "|" _ tPoint _ "|" _ tReason, "recorded|||the product's warehouse list could not be read", "the check is recorded, with no address and no point, and says the list could not be read")
+    Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("recorded", "", tReason), "Weather: recorded (the product's warehouse list could not be read)", "the line is the ruled one")
+    Do ##class(OcuRush.Test.WeatherThrowDouble).Check(.tMode, .tUrl, .tPoint, .tReason)
+    Do $$$AssertEquals(tMode _ "|" _ tUrl _ "|" _ tPoint _ "|" _ tReason, "recorded|||the forecast check stopped with an error", "a check that throws is recorded, with no address and no point, and says it stopped")
+    Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("recorded", "", tReason), "Weather: recorded (the forecast check stopped with an error)", "the line is the ruled one")
+}
 
 }

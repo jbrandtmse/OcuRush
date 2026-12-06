@@ -339,6 +339,9 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// (the snapshot is for this dataset), the game is reset to the old snapshot first
 /// (<method>OcuRush.Engine.Reset.Reset</method> with 1), so a game's changes are never the target. Prints
 /// <b>Snapshot: taken for dataset &lt;12 hex&gt; (&lt;table&gt; &lt;n&gt; rows, ...)</b>.</li>
+/// <li>When a game row exists, arm the forecast fetch for the game's next day
+/// (<method>OcuRush.Engine.Weather.Ahead</method>, live mode only): a forecast is kept for the run, not for the season, so at a
+/// fresh install, where the next step's new game would discard it, none is armed.</li>
 /// <li>Print one <b>Season:</b> line, its time covering the whole activation.</li>
 /// </ol>
 ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
@@ -425,6 +428,8 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
         }
         Set tSC = ..EnsureSnapshot(tDataset)
         If $$$ISERR(tSC) Return tSC
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        If $IsObject(tGame) Do ##class(OcuRush.Engine.Weather).Ahead(##class(OcuRush.Engine.Reset).Run(), tGame.Day, $Select(tGame.Day + 1 <= tSeason.days.Count(): tGame.Day + 1, 1: ""))
         Set tHash = $Extract(tDataset, 1, 12)
         If 'tLoad {
             Write "Season: ", id, " active; dataset ", tHash, " already loaded", !

@@ -4,9 +4,11 @@
 /// one that <method>OcuRush.Store.Decision.Claim</method> takes, it builds an <class>OcuRush.Production.ChoiceRequest</class> from the
 /// claimed row and calls the service's <b>ProcessInput</b>, stopping at the first error. It then does the same for the ids
 /// <method>OcuRush.Store.WeatherCall.Unsent</method> lists, building an <class>OcuRush.Production.WeatherRequest</class> from each row
-/// <method>OcuRush.Store.WeatherCall.Claim</method> takes. It then waits <property>PollSeconds</property>
+/// <method>OcuRush.Store.WeatherCall.Claim</method> takes; it hands over weather calls of both kinds, a day's reading and a forecast fetched
+/// ahead. It then waits <property>PollSeconds</property>
 /// itself and asks the service to call it again at once, because the service never waits less than one second between calls. A
-/// claim is never undone: a request whose send failed is not sent again. The adapter takes no lock, opens no transaction and makes no
+/// claim is not undone by the adapter: a request whose send failed is not sent again (a forecast request the item cannot take yet is put back
+/// by the item, <method>OcuRush.Store.WeatherCall.Unclaim</method>). The adapter takes no lock, opens no transaction and makes no
 /// product call, and it returns the error, if any, for the service to log.
 Class OcuRush.Production.DecisionAdapter Extends Ens.InboundAdapter
 {
@@ -36,7 +38,7 @@ Method OnTask() As %Status
                 While $ListNext(tIds, tPointer, tId) {
                     If '##class(OcuRush.Store.WeatherCall).Claim(tId, .tRow) Continue
                     Set tRequest = ##class(OcuRush.Production.WeatherRequest).%New()
-                    Set tRequest.CallId = tRow.id, tRequest.Run = tRow.run, tRequest.Day = tRow.day, tRequest.GameDate = tRow.gameDate, tRequest.Mode = tRow.mode, tRequest.Sample = tRow.sample
+                    Set tRequest.CallId = tRow.id, tRequest.Run = tRow.run, tRequest.Day = tRow.day, tRequest.GameDate = tRow.gameDate, tRequest.Mode = tRow.mode, tRequest.Sample = tRow.sample, tRequest.Kind = tRow.kind
                     Set tSC = ..BusinessHost.ProcessInput(tRequest)
                     If $$$ISERR(tSC) Quit
                 }

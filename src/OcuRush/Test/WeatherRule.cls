@@ -1,6 +1,8 @@
 /// Pins the rules of the weather reading that need no instance (AD-14): the hours of a forecast text
-/// (<method>OcuRush.Engine.Weather.Hours</method>), the peak of the hours (<method>OcuRush.Engine.Weather.Peak</method>), the
-/// sample of a date (<method>OcuRush.Engine.Weather.SampleFor</method>) and the rounded point (<method>OcuRush.Engine.Weather.Point</method>). It reads only the texts it builds, makes no request and reads no clock.
+/// (<method>OcuRush.Engine.Weather.Hours</method> and <method>OcuRush.Engine.Weather.Series</method>), the peak of the hours (<method>OcuRush.Engine.Weather.Peak</method>), the
+/// sample of a date (<method>OcuRush.Engine.Weather.SampleFor</method>), the rounded point (<method>OcuRush.Engine.Weather.Point</method>), the hours of a day in a kept
+/// forecast (<method>OcuRush.Engine.Weather.Covers</method>, <method>OcuRush.Engine.Weather.Slice</method>), the choice of the forecast that gives a day's reading
+/// (<method>OcuRush.Engine.Weather.Choose</method>) and the need for a refresh (<method>OcuRush.Engine.Weather.Needs</method>). It reads only the texts and rows it builds, makes no request and reads no clock.
 Class OcuRush.Test.WeatherRule Extends %UnitTest.TestCase
 {
 
@@ -105,6 +107,116 @@ Method TestTheWarehousePointIsRoundedToFourPlaces()
     Do $$$AssertEquals($ClassMethod(tClass, "Point", "x"), "", "text that is not a point has none")
     Do $$$AssertEquals($ClassMethod(tClass, "Point", "40.2,x"), "", "a second part that is not a number has none")
     Do $$$AssertEquals($ClassMethod(tClass, "Point", ""), "", "no text has none")
+}
+
+/// The hours of a forecast of <var>count</var> hours as a dynamic array of <b>{at, humidity}</b>, the humidity of hour <i>n</i> being <var>base</var> + <i>n</i>.
+ClassMethod Hours(count As %Integer, base As %Integer = 0) As %DynamicArray
+{
+    Set tHours = []
+    For i = 0:1:count - 1 {
+        Do tHours.%Push({"at": ("h" _ (base + i)), "humidity": (base + i)})
+    }
+    Return tHours
+}
+
+/// A forecast row as <method>OcuRush.Store.WeatherCall.Forecasts</method> gives it: a <b>kept</b> row with <var>count</var> hours (humidity <var>base</var> + <i>n</i>) and the
+/// source <var>source</var>, kept on game day <var>day</var>, when <var>outcome</var> is <b>kept</b>; a <b>failed</b> row with the error code <var>source</var>; <b>pending</b> is a row with no outcome; any other outcome has no series.
+ClassMethod Row(day As %Integer, outcome As %String, source As %String = "", count As %Integer = 0, base As %Integer = 0) As %DynamicObject
+{
+    Set tSeries = ""
+    If outcome = "kept" Set tSeries = {"source": (source), "fetchedAt": "2026-12-14T10:00:00Z", "fetchMs": 120, "coordinates": "40.2641,-76.7954", "hours": (..Hours(count, base))}
+    If outcome = "failed" Set tSeries = {"error": (source), "fetchMs": 15}
+    Return {"id": (day + 1), "day": (day), "outcome": ($Select(outcome = "pending": "", 1: outcome)), "series": (tSeries)}
+}
+
+/// A forecast of 48 periods gives 48 hours, one of 200 gives <parameter>OcuRush.Engine.Weather.SERIESHOURS</parameter>, one of 23 is <b>bad-answer</b> (a series holds at least a day), and <b>Hours</b>
+/// of the same 48 periods still gives the first 24: the series is the same parse with a cap, and its first 24 hours are the day's hours.
+Method TestTheSeriesKeepsEveryHourUpToItsCap()
+{
+    Set tClass = "OcuRush.Engine.Weather"
+    Set tAnswer = {}.%FromJSON($ClassMethod(tClass, "Series", ..Forecast(48, 71)))
+    Do $$$AssertEquals(tAnswer.%Get("error") _ "|" _ tAnswer.hours.%Size(), "|48", "48 periods give 48 hours")
+    Do $$$AssertEquals(tAnswer.hours.%Get(47).at, "2026-12-09T04:00:00Z", "the last hour is the 48th period, in UTC")
+    Set tAnswer = {}.%FromJSON($ClassMethod(tClass, "Series", ..Forecast(200)))
+    Do $$$AssertEquals(tAnswer.%Get("error") _ "|" _ tAnswer.hours.%Size(), "|" _ $Parameter(tClass, "SERIESHOURS"), "200 periods give the cap")
+    Do $$$AssertEquals($Parameter(tClass, "SERIESHOURS"), 168, "the cap is 168 hours, a week")
+    Set tAnswer = {}.%FromJSON($ClassMethod(tClass, "Series", ..Forecast(23)))
+    Do $$$AssertEquals(tAnswer.%Get("error"), "bad-answer", "23 periods are a bad answer")
+    Set tDay = {}.%FromJSON($ClassMethod(tClass, "Hours", ..Forecast(48, 71)))
+    Set tSeries = {}.%FromJSON($ClassMethod(tClass, "Series", ..Forecast(48, 71)))
+    Do $$$AssertEquals(tDay.hours.%Size(), 24, "Hours still gives the first 24 hours")
+    Do $$$AssertEquals(tDay.hours.%ToJSON(), ..FirstOf(tSeries.hours, 24).%ToJSON(), "and they are the series' first 24")
+}
+
+/// The first <var>count</var> elements of <var>array</var>.
+ClassMethod FirstOf(array As %DynamicArray, count As %Integer) As %DynamicArray
+{
+    Set tFirst = []
+    For i = 0:1:count - 1 {
+        Do tFirst.%Push(array.%Get(i))
+    }
+    Return tFirst
+}
+
+/// A series kept on game day 0 covers days 1 and 2 with 48 hours and not day 3: day 1 reads hours 0 to 23 and day 2 hours 24 to 47. A series kept on game day 1 does not cover day 1 (a
+/// forecast is for the days after it) and covers day 2 from its first hour; one with fewer than 24 hours covers nothing.
+Method TestADayReadsItsOwnHoursOfASeries()
+{
+    Set tClass = "OcuRush.Engine.Weather"
+    Set tHours = ..Hours(48)
+    Do $$$AssertEquals($ClassMethod(tClass, "Covers", 48, 0, 1) _ $ClassMethod(tClass, "Covers", 48, 0, 2) _ $ClassMethod(tClass, "Covers", 48, 0, 3), "110", "48 hours kept on day 0 cover days 1 and 2, not day 3")
+    Do $$$AssertEquals($ClassMethod(tClass, "Covers", 48, 1, 1) _ $ClassMethod(tClass, "Covers", 48, 1, 2) _ $ClassMethod(tClass, "Covers", 48, 1, 3), "011", "48 hours kept on day 1 do not cover day 1 and cover days 2 and 3")
+    Do $$$AssertEquals($ClassMethod(tClass, "Covers", 23, 0, 1), 0, "23 hours cover no day")
+    Do $$$AssertEquals($ClassMethod(tClass, "Covers", 48, 0, 0), 0, "a series covers no day up to its own")
+    Do $$$AssertEquals($ClassMethod(tClass, "Slice", tHours, 0, 1).%ToJSON(), ..Hours(24).%ToJSON(), "day 1 reads hours 0 to 23 of a series kept on day 0")
+    Do $$$AssertEquals($ClassMethod(tClass, "Slice", tHours, 0, 2).%ToJSON(), ..Hours(24, 24).%ToJSON(), "day 2 reads hours 24 to 47 of it")
+    Do $$$AssertEquals($ClassMethod(tClass, "Slice", tHours, 0, 3), "", "day 3 is not covered by 48 hours")
+    Do $$$AssertEquals($ClassMethod(tClass, "Slice", tHours, 1, 1), "", "a series kept on day 1 does not cover day 1")
+    Do $$$AssertEquals($ClassMethod(tClass, "Slice", tHours, 1, 2).%ToJSON(), ..Hours(24).%ToJSON(), "and day 2 reads its hours 0 to 23")
+}
+
+/// <b>Choose</b> takes the newest kept series that covers the day and otherwise an older one that does; its hours are the day's. With none: the error code of the newest finished row when
+/// it <b>failed</b>, <b>no-series</b> when it was <b>kept</b> or <b>refused</b> (and covers nothing) and when there is no row or every row is pending.
+Method TestTheNewestCoveringSeriesIsChosen()
+{
+    Set tClass = "OcuRush.Engine.Weather"
+    Set tNewer = ..Row(2, "kept", "newer", 48, 100), tOlder = ..Row(0, "kept", "older", 48, 0)
+    Set tPick = $ClassMethod(tClass, "Choose", [(tNewer), (tOlder)], 3, .tCode)
+    Do $$$AssertEquals(tCode _ "|" _ tPick.source _ "|" _ tPick.hours.%ToJSON(), "|newer|" _ ..Hours(24, 100).%ToJSON(), "day 3 reads the newer series' first day")
+    Set tPick = $ClassMethod(tClass, "Choose", [(tNewer), (tOlder)], 2, .tCode)
+    Do $$$AssertEquals(tCode _ "|" _ tPick.source _ "|" _ tPick.hours.%ToJSON(), "|older|" _ ..Hours(24, 24).%ToJSON(), "day 2 is not covered by the newer series and is read from the older")
+    Set tPick = $ClassMethod(tClass, "Choose", [(tNewer), (tOlder)], 1, .tCode)
+    Do $$$AssertEquals(tPick.source _ "|" _ tPick.fetchedAt _ "|" _ tPick.fetchMs _ "|" _ tPick.coordinates, "older|2026-12-14T10:00:00Z|120|40.2641,-76.7954", "a pick carries the series' source, fetch time, fetch duration and point")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "failed", "http-503")), (tOlder)], 2, .tCode)
+    Do $$$AssertEquals(tCode _ "|" _ tPick.source, "|older", "a newer failed row does not hide an older series that covers the day")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "failed", "http-503")), (tOlder)], 3, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|http-503", "with none covering, the newest finished row failed: its error code")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(3, "pending")), (..Row(2, "failed", "timeout")), (tOlder)], 4, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|timeout", "a pending row is skipped: the newest finished row decides")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "kept", "short", 23, 0)), (tOlder)], 3, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|no-series", "the newest finished row was kept and covers nothing: no-series")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "refused"))], 3, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|no-series", "a refused row is no-series")
+    Set tPick = $ClassMethod(tClass, "Choose", [], 1, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|no-series", "no row is no-series")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(0, "pending"))], 1, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|no-series", "only a pending row is no-series")
+}
+
+/// <b>Needs</b> (a refresh for the next day) is 1 with no row, 0 while a row is pending, 0 when a kept series covers the day, 1 for a kept series that does not cover it, 1 for a failed row and for a
+/// refused one, and 0 when there is no next day.
+Method TestARefreshIsAskedOnlyWhenNothingCoversTheNextDay()
+{
+    Set tClass = "OcuRush.Engine.Weather"
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [], 1), 1, "no row asks for a forecast")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending"))], 1), 0, "a pending row asks for none")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], 2), 0, "a kept series that covers the next day asks for none")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], 3), 1, "a kept series that does not cover it asks for one")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "failed", "timeout"))], 1), 1, "a failed row asks for one")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "refused"))], 1), 1, "a refused row asks for one")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(2, "pending")), (..Row(0, "kept", "s", 48))], 3), 0, "a pending row asks for none, whatever is kept")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [], ""), 0, "no next day asks for none")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], ""), 0, "and a kept series with no next day asks for none")
 }
 
 }

@@ -1,15 +1,20 @@
-/// The day's weather reading (AD-14, AD-5): the logic behind <b>OcuRush Weather</b>, the production item that has no polling.
-/// <p><method>Call</method> runs in the advance, after the plan and before phase 1, with no world lock held: it records the day's call
-/// (<class>OcuRush.Store.WeatherCall</class>), which <b>OcuRush Entry</b>'s polling job hands to <b>OcuRush Weather</b>, waits for its
-/// outcome for at most <parameter>WAITSECONDS</parameter> and reads the day's <b>HumidityReading</b> row back through the gateway.
-/// <method>Take</method> runs in the item's job: it refuses a request of another run or during a reset, makes the reading from the live
-/// forecast (<method>Fetch</method>, at most <parameter>FETCHSECONDS</parameter>) or, in recorded mode and on any live failure, from the
-/// day's recorded sample of the accepted season, and writes the day's one row through
-/// <method>OcuRush.Product.World.InsertReading</method> under the world lock. A failed live fetch is logged as <b>weather-fallback</b> and
-/// recorded in the reading's payload. Every reading, live or recorded, comes through <method>Hours</method>: a sample keeps the forecast
+/// The weather of the game (AD-14, AD-5): the logic behind <b>OcuRush Weather</b>, the production item that has no polling and runs two jobs.
+/// <p>The item makes two kinds of call (<class>OcuRush.Store.WeatherCall</class>), which <b>OcuRush Entry</b>'s polling job hands to it.
+/// <method>Call</method> runs in the advance, after the plan and before phase 1, with no world lock held: it records the day's reading call,
+/// waits for its outcome for at most <parameter>WAITSECONDS</parameter> and reads the day's <b>HumidityReading</b> row back through the gateway.
+/// <method>Take</method> runs in the item's job: it refuses a request of another run or during a reset, makes the reading and writes the
+/// day's one row through <method>OcuRush.Product.World.InsertReading</method> under the world lock. In <b>live</b> mode the reading is the
+/// day's 24 hours of the newest forecast kept for the run that covers the day (<method>Choose</method>); when none covers it, and in
+/// <b>recorded</b> mode, it is the day's recorded sample of the accepted season, and a live day that used the sample is logged as
+/// <b>weather-fallback</b> and says why in the reading's payload. Every reading, live or recorded, comes through <method>Hours</method>: a sample keeps the forecast
 /// service's own shape.</p>
-/// <p>The embedded Python of <method>Fetch</method>, <method>Resolve</method> and <method>Hours</method> uses only the standard library
-/// and reads no clock; the fetch time of a live reading is <method>OcuRush.Store.CallLog.Stamp</method> and the fetch's duration is
+/// <p>The forecast is fetched ahead of the advance, never on its path. <method>Ahead</method> records a <b>forecast</b> call when a new game
+/// starts, when a season is activated with a game present and at most once for each game day after a day is played, only in live mode and
+/// only when no kept forecast covers the next day (<method>Needs</method>). <method>Prefetch</method> runs in the item's job: it fetches the
+/// forecast (<method>Fetch</method>, at most <parameter>FETCHSECONDS</parameter>) while it holds <parameter>FETCHLOCK</parameter>, so
+/// that one job fetches at a time and a reading is never queued behind a fetch, and keeps the series on the call's row under the world lock.</p>
+/// <p>The embedded Python of <method>Fetch</method>, <method>Resolve</method> and <method>Parse</method> uses only the standard library
+/// and reads no clock; the fetch time of a forecast is <method>OcuRush.Store.CallLog.Stamp</method> and the fetch's duration is
 /// measured with <method>OcuRush.Engine.Advance.Now</method> (AD-19).</p>
 Class OcuRush.Engine.Weather Extends %RegisteredObject
 {
@@ -32,6 +37,9 @@ Parameter FETCHSECONDS = 3;
 /// The hours a reading holds: the first hourly periods of a forecast, as UTC hours.
 Parameter HOURS = 24;
 
+/// The most hours a kept forecast holds.
+Parameter SERIESHOURS = 168;
+
 /// The seconds <method>Call</method> waits for the item's outcome.
 Parameter WAITSECONDS = 6;
 
@@ -40,6 +48,15 @@ Parameter POLLSECONDS = 0.02;
 
 /// The <b>Source</b> of the engine log's rows of <method>Take</method>.
 Parameter SOURCE = "OcuRush.Engine.Weather:Take";
+
+/// The <b>Source</b> of the engine log's rows of <method>Prefetch</method>.
+Parameter PREFETCHSOURCE = "OcuRush.Engine.Weather:Prefetch";
+
+/// The <b>Source</b> of the engine log's rows of <method>Ahead</method>.
+Parameter AHEADSOURCE = "OcuRush.Engine.Weather:Ahead";
+
+/// The lock that lets one job fetch a forecast at a time, taken with no wait around the fetch only.
+Parameter FETCHLOCK = "^OcuRush.Lock(""forecast"")";
 
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19).
 Parameter COUNTER = "OcuRush.Engine.Advance";
@@ -119,14 +136,13 @@ ClassMethod Call(run As %Integer, day As %Integer, date As %String, sample As %S
     Return $$$OK
 }
 
-/// The item's work for one request. In order: a reset in progress, or a run that is not the current run, ends with <var>outcome</var>
-/// <b>refused</b> and one refusal row of <class>OcuRush.Engine.Log</class> (<b>resetting</b> or <b>stale-run</b>), and nothing is fetched. In
-/// <b>live</b> mode, with no stored address the fallback code is <b>no-url</b>; otherwise <method>Fetch</method> gets the stored address, timed with
-/// <method>OcuRush.Engine.Advance.Now</method>, and an error code of the fetch, or <method>Hours</method> failing on its text (<b>bad-answer</b>),
-/// is the fallback code. A live reading has the address as its source, the fetch time as <method>OcuRush.Store.CallLog.Stamp</method>
-/// cut to whole seconds and the stored coordinates. Otherwise, and on any fallback, the reading is the hours of the accepted season's
-/// sample <var>sample</var> (<method>OcuRush.Season.Active.Copy</method>) with the sample's own source, fetch time and coordinates; a fallback
-/// adds one <b>weather-fallback</b> failure row, with the code and its detail, and the payload's <b>fallback</b> and <b>fetchMs</b>. Under the world
+/// The item's work for one reading request. In order: a reset in progress, or a run that is not the current run, ends with <var>outcome</var>
+/// <b>refused</b> and one refusal row of <class>OcuRush.Engine.Log</class> (<b>resetting</b> or <b>stale-run</b>), and nothing is made. In
+/// <b>live</b> mode the reading is the day's hours of the newest kept forecast of the run that covers day <var>day</var>
+/// (<method>Choose</method>), with the forecast's address as its source, its fetch time, its coordinates and its fetch duration, and no request is made.
+/// Otherwise, and when no kept forecast covers the day, the reading is the hours of the accepted season's
+/// sample <var>sample</var> (<method>OcuRush.Season.Active.Copy</method>) with the sample's own source, fetch time and coordinates; a live day that used
+/// the sample adds one <b>weather-fallback</b> failure row, with the code and its detail, and the payload's <b>fallback</b>. Under the world
 /// lock the run is checked again and the row is written (<method>OcuRush.Product.World.InsertReading</method>); when that fails and the product
 /// holds the day's row all the same, the outcome is <b>written</b>; a failure otherwise is <b>failed</b>, with a <b>weather-error</b> row.
 /// <var>outcome</var> is <b>written</b>, <b>refused</b> or <b>failed</b>. Never throws and never holds the lock across a product call.
@@ -193,18 +209,124 @@ ClassMethod Stale(run As %Integer) As %String [ Private ]
     Return $Select(run '= ##class(OcuRush.Engine.Reset).Run(): "stale-run", 1: "")
 }
 
-/// Records one refusal row for the stopped work of the reading <var>uid</var> with the code <var>code</var> (<method>Stale</method>).
-ClassMethod Stopped(code As %String, run As %Integer, day As %Integer, uid As %String) [ Private ]
+/// Records one refusal row for the stopped work <var>uid</var> (a reading's uid, or a forecast's <method>ForecastUid</method>) with the code
+/// <var>code</var> (<method>Stale</method>), from the source <var>source</var>.
+ClassMethod Stopped(code As %String, run As %Integer, day As %Integer, uid As %String, source As %String = "") [ Private ]
 {
-    Do ##class(OcuRush.Engine.Log).Refusal(..#SOURCE, code, "The weather reading " _ uid _ " was stopped: " _ $Select(code = "resetting": "a reset is in progress.", 1: "the current run is not " _ run _ "."), run, day, uid)
+    If source = "" Set source = ..#SOURCE
+    Do ##class(OcuRush.Engine.Log).Refusal(source, code, "The weather work " _ uid _ " was stopped: " _ $Select(code = "resetting": "a reset is in progress.", 1: "the current run is not " _ run _ "."), run, day, uid)
 }
 
-/// Makes the reading of <method>Take</method> in <var>row</var>: <b>{mode, source, fetchedAt, peak, peakAt, payload}</b> with the payload an
-/// object, or <b>{error}</b> with plain words when no reading could be made.
-ClassMethod Make(run As %Integer, day As %Integer, date As %String, mode As %String, sample As %String, uid As %String, Output row As %DynamicObject) [ Private ]
+/// The subject of the engine log's rows about the forecast armed on game day <var>day</var> of run <var>run</var>:
+/// <b>OCR-&lt;run&gt;-D&lt;day&gt;-forecast</b>. A log subject only: no row has it.
+ClassMethod ForecastUid(run As %Integer, day As %Integer) As %String
 {
-    Set row = {"error": ""}, tFallback = "", tHours = "", tFetchMs = ""
-    If mode = "live" {
+    Return ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX _ run _ "-D" _ day _ "-forecast"
+}
+
+/// 1 when a forecast of <var>count</var> hours kept on game day <var>anchor</var> covers game day <var>day</var>: the day is after the anchor and
+/// the forecast holds the day's 24 hours (<parameter>HOURS</parameter>) from <b>(day - anchor - 1) * HOURS</b>. Pure.
+ClassMethod Covers(count As %Integer, anchor As %Integer, day As %Integer) As %Boolean
+{
+    Return (day > anchor) && ((day - anchor) * ..#HOURS <= count)
+}
+
+/// The day's 24 hours of <var>hours</var> (a dynamic array of <b>{at, humidity}</b>) kept on game day <var>anchor</var>, as a dynamic array: the hours
+/// from <b>(day - anchor - 1) * HOURS</b>; "" when the forecast does not cover day <var>day</var> (<method>Covers</method>). Pure.
+ClassMethod Slice(hours As %DynamicArray, anchor As %Integer, day As %Integer) As %DynamicArray
+{
+    If '..Covers(hours.%Size(), anchor, day) Return ""
+    Set tFrom = (day - anchor - 1) * ..#HOURS, tSlice = []
+    For i = tFrom:1:tFrom + ..#HOURS - 1 {
+        Do tSlice.%Push(hours.%Get(i))
+    }
+    Return tSlice
+}
+
+/// 1 when a forecast should be fetched ahead of game day <var>next</var> (a refresh): <var>forecasts</var> is the run's forecast rows
+/// (<method>OcuRush.Store.WeatherCall.Forecasts</method>). 0 when <var>next</var> is "" (no such day), when a row has no outcome yet (a fetch is pending)
+/// and when a kept forecast covers <var>next</var>; 1 otherwise (no row, a failed or refused row, or a kept forecast that does not cover the day). Pure.
+ClassMethod Needs(forecasts As %DynamicArray, next As %Integer) As %Boolean
+{
+    If next = "" Return 0
+    Set tIter = forecasts.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If tRow.outcome = "" Return 0
+        If (tRow.outcome = "kept") && $IsObject(tRow.series) && ..Covers(tRow.series.hours.%Size(), tRow.day, next) Return 0
+    }
+    Return 1
+}
+
+/// The forecast that gives the reading of game day <var>day</var>: <var>forecasts</var> is the run's forecast rows, newest first
+/// (<method>OcuRush.Store.WeatherCall.Forecasts</method>). Returns <b>{hours, source, fetchedAt, fetchMs, coordinates}</b> of the first kept one that covers the day
+/// (<method>Covers</method>), with <b>hours</b> the day's 24 hours (<method>Slice</method>), and <var>code</var> "". With none, returns "" and <var>code</var> is the
+/// error code of the newest row that has an outcome when it <b>failed</b> and has one, else <b>no-series</b> (a kept or refused newest row, no row, or only rows with no outcome). Pure.
+ClassMethod Choose(forecasts As %DynamicArray, day As %Integer, Output code As %String) As %DynamicObject
+{
+    Set code = "no-series", tFinished = 0
+    Set tIter = forecasts.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If (tRow.outcome = "kept") && $IsObject(tRow.series) && ..Covers(tRow.series.hours.%Size(), tRow.day, day) {
+            Set code = ""
+            Return {"hours": (..Slice(tRow.series.hours, tRow.day, day)), "source": (tRow.series.source), "fetchedAt": (tRow.series.fetchedAt), "fetchMs": (tRow.series.fetchMs), "coordinates": (tRow.series.coordinates)}
+        }
+        If 'tFinished && (tRow.outcome '= "") {
+            Set tFinished = 1
+            If (tRow.outcome = "failed") && $IsObject(tRow.series) && (tRow.series.%Get("error") '= "") Set code = tRow.series.error
+        }
+    }
+    Return ""
+}
+
+/// Arms a forecast fetch for run <var>run</var> on game day <var>day</var> (<method>OcuRush.Store.WeatherCall.Ahead</method>) and returns 1 when a row
+/// was made. Only in <b>live</b> mode, only when <var>next</var> (the game day the forecast is for, "" when there is none) is given and
+/// <method>Needs</method> says a forecast is wanted, and at most one row for each run and day. Never throws: an error is logged as a
+/// <b>weather-error</b> failure from <parameter>AHEADSOURCE</parameter> and 0 is returned.
+ClassMethod Ahead(run As %Integer, day As %Integer, next As %Integer = "") As %Boolean
+{
+    Set tMade = 0
+    Try {
+        If (..Mode() = "live") && (next '= "") && ..Needs(##class(OcuRush.Store.WeatherCall).Forecasts(run), next) {
+            Set tMade = ##class(OcuRush.Store.WeatherCall).Ahead(run, day)
+        }
+    } Catch ex {
+        Set tMade = 0
+        Do ##class(OcuRush.Engine.Log).Failure(..#AHEADSOURCE, "weather-error", ex.DisplayString(), run, day, ..ForecastUid(run, day))
+    }
+    Return tMade
+}
+
+/// The item's work for one forecast request: the call <var>id</var> of run <var>run</var>, armed on game day <var>day</var>. In order: a reset in
+/// progress, or a run that is not the current run, ends with <var>outcome</var> <b>refused</b> and one refusal row (<b>resetting</b> or
+/// <b>stale-run</b>) from <parameter>PREFETCHSOURCE</parameter>, and nothing is fetched. Then <parameter>FETCHLOCK</parameter> is taken with no wait; when another job
+/// holds it the call is put back to unsent (<method>OcuRush.Store.WeatherCall.Unclaim</method>), <var>outcome</var> is <b>busy</b> and nothing is logged. Holding
+/// only that lock, with no stored address the code is <b>no-url</b>; otherwise <method>Fetch</method> gets the stored address, timed with
+/// <method>OcuRush.Engine.Advance.Now</method>, and an error code of the fetch or <method>Series</method> failing on its text (<b>bad-answer</b>)
+/// is the code. The lock is let go, and under the world lock the run is checked again and the series is kept on the call's row
+/// (<method>OcuRush.Store.WeatherCall.Keep</method>): <b>{source, fetchedAt, fetchMs, coordinates, hours}</b>, with the fetch time
+/// <method>OcuRush.Store.CallLog.Stamp</method> cut to whole seconds, or <b>{error, fetchMs}</b> (no <b>fetchMs</b> for <b>no-url</b>) with the outcome <b>failed</b>,
+/// which adds one <b>forecast-failed</b> failure row. A call whose row is gone (a reset cleared it) is <b>refused</b> and logs nothing. <var>outcome</var> is
+/// <b>kept</b>, <b>failed</b>, <b>refused</b> or <b>busy</b>. Never throws; never holds the world lock across the fetch.
+ClassMethod Prefetch(id As %Integer, run As %Integer, day As %Integer, Output outcome As %String) As %Status
+{
+    Set outcome = "failed", tUid = ..ForecastUid(run, day), tFetching = 0, tLocked = 0, tFinished = 0
+    Try {
+        Set tCode = ..Stale(run)
+        If tCode '= "" {
+            Set outcome = "refused"
+            Do ##class(OcuRush.Store.WeatherCall).Finish(id, "refused")
+            Do ..Stopped(tCode, run, day, tUid, ..#PREFETCHSOURCE)
+            Return $$$OK
+        }
+        Set tName = ..#FETCHLOCK
+        Lock +@tName:0
+        If '$Test {
+            Do ##class(OcuRush.Store.WeatherCall).Unclaim(id)
+            Set outcome = "busy"
+            Return $$$OK
+        }
+        Set tFetching = 1
+        Set tFallback = "", tDetail = "", tFetchMs = "", tHours = ""
         Set tUrl = ##class(OcuRush.Engine.Config).WeatherUrl()
         If tUrl = "" {
             Set tFallback = "no-url", tDetail = "no forecast address is stored"
@@ -215,14 +337,70 @@ ClassMethod Make(run As %Integer, day As %Integer, date As %String, mode As %Str
             If tAnswer.%Get("error") '= "" {
                 Set tFallback = tAnswer.error, tDetail = tAnswer.%Get("detail")
             } Else {
-                Set tParsed = {}.%FromJSON(..Hours(tAnswer.text))
+                Set tParsed = {}.%FromJSON(..Series(tAnswer.text))
                 If tParsed.%Get("error") '= "" {
                     Set tFallback = tParsed.error, tDetail = tParsed.%Get("detail")
                 } Else {
                     Set tHours = tParsed.hours
-                    Set row.mode = "live", row.source = tUrl, row.fetchedAt = $Extract(##class(OcuRush.Store.CallLog).Stamp(), 1, 19) _ "Z", tPoint = ##class(OcuRush.Engine.Config).WeatherPoint()
                 }
             }
+        }
+        Lock -@tName
+        Set tFetching = 0
+        If tFallback = "" {
+            Set tSeries = {"source": (tUrl), "fetchedAt": ($Extract(##class(OcuRush.Store.CallLog).Stamp(), 1, 19) _ "Z"), "fetchMs": (tFetchMs), "coordinates": (##class(OcuRush.Engine.Config).WeatherPoint()), "hours": (tHours)}
+        } Else {
+            Set tSeries = {"error": (tFallback)}
+            If tFetchMs '= "" Set tSeries.fetchMs = tFetchMs
+        }
+        Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
+        If $$$ISERR(tSC) {
+            Do ##class(OcuRush.Engine.Log).Failure(..#PREFETCHSOURCE, "weather-error", ##class(OcuRush.Engine.Log).StatusText(tSC), run, day, tUid)
+            Do ##class(OcuRush.Store.WeatherCall).Finish(id, "failed")
+            Return tSC
+        }
+        Set tLocked = 1
+        Set tCode = ..Stale(run)
+        If tCode '= "" {
+            Set outcome = "refused"
+            Do ##class(OcuRush.Store.WeatherCall).Finish(id, "refused")
+        } Else {
+            Set tKeep = $Select(tFallback = "": "kept", 1: "failed")
+            Set outcome = $Select(##class(OcuRush.Store.WeatherCall).Keep(id, run, tKeep, tSeries.%ToJSON()) > 0: tKeep, 1: "refused")
+        }
+        Do ##class(OcuRush.Engine.WorldLock).Release()
+        Set tLocked = 0
+        If tCode '= "" Do ..Stopped(tCode, run, day, tUid, ..#PREFETCHSOURCE)
+        If outcome = "failed" Do ##class(OcuRush.Engine.Log).Failure(..#PREFETCHSOURCE, "forecast-failed", tFallback _ ": " _ tDetail, run, day, tUid)
+        Return $$$OK
+    } Catch ex {
+        If tLocked Do ##class(OcuRush.Engine.WorldLock).Release()
+        If tFetching Lock -@tName
+        Set outcome = "failed"
+        Do ##class(OcuRush.Engine.Log).Failure(..#PREFETCHSOURCE, "weather-error", ex.DisplayString(), run, day, tUid)
+        Try {
+            Do ##class(OcuRush.Store.WeatherCall).Finish(id, "failed")
+        } Catch ex2 {
+        }
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Makes the reading of <method>Take</method> in <var>row</var>: <b>{mode, source, fetchedAt, peak, peakAt, payload}</b> with the payload an
+/// object, or <b>{error}</b> with plain words when no reading could be made. In <b>live</b> mode it takes the day's hours from the kept forecast
+/// <method>Choose</method> picks for run <var>run</var>; with none, the fallback code is the code <method>Choose</method> gives and the sample is used.
+ClassMethod Make(run As %Integer, day As %Integer, date As %String, mode As %String, sample As %String, uid As %String, Output row As %DynamicObject) [ Private ]
+{
+    Set row = {"error": ""}, tFallback = "", tHours = "", tFetchMs = ""
+    If mode = "live" {
+        Set tPick = ..Choose(##class(OcuRush.Store.WeatherCall).Forecasts(run), day, .tCode)
+        If $IsObject(tPick) {
+            Set tHours = tPick.hours, tFetchMs = tPick.fetchMs, tPoint = tPick.coordinates
+            Set row.mode = "live", row.source = tPick.source, row.fetchedAt = tPick.fetchedAt
+        } Else {
+            Set tFallback = tCode
+            Set tDetail = $Select(tCode = "no-series": "no kept forecast covers day " _ day, 1: "the forecast fetched ahead of day " _ day _ " failed")
         }
     }
     If tHours = "" {
@@ -271,14 +449,23 @@ ClassMethod Peak(hours As %DynamicArray, Output at As %String) As %Integer
 /// number from 0 to 100. Pure.
 ClassMethod Hours(text As %String) As %String
 {
-    Return ..Parse(text, ..#HOURS)
+    Return ..Parse(text, ..#HOURS, ..#HOURS)
 }
 
-/// <method>Hours</method> for the first <var>count</var> periods. Embedded Python, standard library only, no clock.
-ClassMethod Parse(text As %String, count As %Integer) As %String [ Language = python, Private ]
+/// <method>Hours</method> for every period up to <parameter>SERIESHOURS</parameter>: the hours a kept forecast holds, at least
+/// <parameter>HOURS</parameter> of them. Pure.
+ClassMethod Series(text As %String) As %String
+{
+    Return ..Parse(text, ..#HOURS, ..#SERIESHOURS)
+}
+
+/// <method>Hours</method> for at least <var>count</var> periods and at most <var>most</var>: the first <var>most</var> periods, or all of them
+/// when there are fewer. Embedded Python, standard library only, no clock.
+ClassMethod Parse(text As %String, count As %Integer, most As %Integer) As %String [ Language = python, Private ]
 {
     import json, datetime
     count = int(count)
+    most = int(most)
     def bad(detail):
         return json.dumps({"error": "bad-answer", "detail": detail})
     try:
@@ -288,7 +475,7 @@ ClassMethod Parse(text As %String, count As %Integer) As %String [ Language = py
     if not isinstance(periods, list) or len(periods) < count:
         return bad("the forecast has fewer than " + str(count) + " periods")
     hours = []
-    for n, period in enumerate(periods[:count]):
+    for n, period in enumerate(periods[:most]):
         try:
             start = datetime.datetime.fromisoformat(period["startTime"])
             value = period["relativeHumidity"]["value"]
@@ -377,13 +564,21 @@ ClassMethod Point(text As %String) As %String
 
 /// The warehouse's point (<method>Point</method> of its <b>coordinates</b>) in <var>point</var>, read through the data API's locations with
 /// the filter <b>type</b> <b>Warehouse</b>, and 1 returned, when the product holds exactly one warehouse and it has coordinates. Otherwise 0, and
-/// <var>problem</var> says why in the words of the installer's <b>Weather:</b> line (the count of warehouses, or no coordinates); a read
-/// that fails counts as no warehouse.
+/// <var>problem</var> says why in the words of the installer's <b>Weather:</b> line (the count of warehouses, no coordinates, or that the
+/// product's warehouse list could not be read: the read answered an error or threw).
 ClassMethod Warehouse(Output point As %String, Output problem As %String) As %Boolean
 {
-    Set point = "", problem = ""
-    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords(..#LOCATIONS, .tRows, 1000, "", {"type": "Warehouse"})
-    Set tCount = $Select($$$ISOK(tSC) && $IsObject(tRows): tRows.%Size(), 1: 0)
+    Set point = "", problem = "", tCount = -1
+    Try {
+        Set tSC = ##class(OcuRush.Product.Dataset).ListRecords(..#LOCATIONS, .tRows, 1000, "", {"type": "Warehouse"})
+        If $$$ISOK(tSC) && $IsObject($Get(tRows)) Set tCount = tRows.%Size()
+    } Catch ex {
+        Set tCount = -1
+    }
+    If tCount < 0 {
+        Set problem = "the product's warehouse list could not be read"
+        Return 0
+    }
     If tCount '= 1 {
         Set problem = "the product holds " _ tCount _ " warehouses, not one"
         Return 0
@@ -419,7 +614,7 @@ ClassMethod Check(Output mode As %String, Output url As %String, Output point As
         }
         Set mode = "live", url = tUrl, point = tPoint
     } Catch ex {
-        Set mode = "recorded", url = "", point = "", reason = "the forecast service did not resolve the warehouse at " _ $Get(tPoint) _ ": not-reached"
+        Set mode = "recorded", url = "", point = "", reason = "the forecast check stopped with an error"
     }
 }
 

@@ -64,10 +64,14 @@ ClassMethod InProgress() As %Boolean
 }
 
 /// Starts a new game: <method>Reset</method>, and in its marking step one is added to the run. <var>run</var>
-/// returns the run number, the new one when the marking step happened.
+/// returns the run number, the new one when the marking step happened. When the reset succeeded, in live weather mode it arms the forecast
+/// fetch of the new run (<method>OcuRush.Engine.Weather.Ahead</method> for day 0), which the weather item runs in the background; a plain
+/// <method>Reset</method> arms nothing.
 ClassMethod NewGame(Output run As %Integer) As %Status
 {
-    Return ..Execute(1, 0, .run)
+    Set tSC = ..Execute(1, 0, .run)
+    If $$$ISOK(tSC) Do ##class(OcuRush.Engine.Weather).Ahead(run, 0, 1)
+    Return tSC
 }
 
 /// Resets the game to day 0 of the active season and leaves the run number as it is, so work that carries the
