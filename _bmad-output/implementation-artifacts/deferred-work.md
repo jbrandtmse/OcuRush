@@ -779,3 +779,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: The stakes text fills {share} with the task-1 KPI value, which the product rounds up (platform-facts: 89.49 gives 90): fixture day 2 shows 255 of 293 (87.0%) as 88, day 3 170 of 282 (60.3%) as 61; the text is ruled word for word (U-49)
 - 2026-12-06T05:02:21Z status=decision-pending owner=burndown by=cr note=public text call; e.g. stakes ends '...{onTime} arrived on time; the product's on-time KPI gives {supplier} {share} percent.'
 - 2026-12-06T05:05:29Z status=routed owner=3-2b-the-expiry-scene-names-the-next-good-lot by=adjudication note=lead ruling U-51: stakes becomes 'Its parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, and its on-time score stands at {share}.' (no ratio claimed; share stays the task-1 KPI value); 3.2b applies it with its scene text work, updates pinning tests and playthrough.json
+
+### DW-127: The public GET /lots/next/<itemId> has no rate limit: each answered request writes one call-log row (cleared only by a reset or new game) and reads the whole stock; a flood grows the call log and fills the seated player's 'what is real here' view
+- source: spec-3-2-the-next-expiring-lot-api-task-2.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
+- evidence: plan 3.2 Design Notes 3 'Residual': one product stock read (11-14 ms) and one CallLog row per answered request; refusals write nothing; unauthenticated by design (task 2)
+- 2026-12-06T05:27:06Z status=routed owner=8-2-the-demo-profile-runs-unattended by=plan note=lead ruling U-52: 8.2 owns a rate limit at the proxy or a call-log cap for the public read, with a test; Planner asked before an 8.2 bullet is written
