@@ -123,3 +123,5 @@
 2026-12-06T00:25:37Z	Story 3.1b	smoke_complete	method=content-gate result=pass iterations=2 defects_caught=0 evidence=cr_fresh_stacks:PASS_fixture-3day_x2;SupplierOnTimeGame_real-HTTP_slip_table_two_games model=claude-opus-5-5
 2026-12-06T00:25:37Z	Story 3.1b	fresh_check	env=throwaway-stack-per-order tests=94 result=pass order=forward,reverse note=forward_full_unit_454_by_cr;reverse_SupplierOnTimeGame,Slip,WorldRule,World,SupplierOnTime,Reset,WebApps,Clock,Boundary_94/94_lead
 2026-12-06T00:25:37Z	Story 3.1b	secret_scan	result=pass scope=diff_since_origin(untracked_incl) findings=none playthrough_real_change_in_2ecbc92
+2026-12-06T00:25:37Z	Story 3.1b	committed	sha=fac287b submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_World_step:U-48,epics_6.1:U-48
+2026-12-06T00:25:37Z	Story 3.1b	story_cycle	plan_to_commit_min=153 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
