@@ -2,7 +2,8 @@
 title: 'Story 3.1c: A late truck is a supplier scene'
 type: 'feature'
 created: '2026-12-05'
-status: 'ready-for-dev'
+status: 'in-progress'
+baseline_revision: 'bacbb6ba8a3e61195dab1549bb90287f2b92b22b'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -214,6 +215,8 @@ deferred: []
 
 ## Spec Change Log
 
+- 2026-12-06, lead (U-50): the first implement pass stopped `blocked` because the content gate failed on `clickToApplied` (3.428 s, fresh stack; a choice holds its job about 5.5 s, and pool 4 made the day-3 second click wait). The lead amended AD-15: the `OcuRush Scene` and `OcuRush Choice` pools are `2 × maxScenesPerDay`, at least 3. No AC, text or gate sampling changed. The first pass's work stays in the working tree and is continued, not redone.
+
 ## Review Triage Log
 
 ## Design Notes
@@ -308,12 +311,26 @@ No owner-only item. No number stated as a product target changes. No AC contradi
 
 **Ledger (Rule 17):** DW-80 is addressed by AC 6. It was the only inbox entry.
 
+**Measured in Task 1 and while implementing** (throwaway `ocr-3-1c-dev`; counts, keys and supplier names only; also in `docs/handoff/platform-facts.md`, "Supplier scenes"):
+- (a) true: `GET supplyshipments/<uid>` carries `lineItems` with `productId` and `quantityShipped`, as the list does. No fallback was needed.
+- (b) true: `UPDATE ... SET status = 'Canceled' WHERE uid = ? AND status = ?` on a `Shipped` truck gives SQLCODE 0 and 1 row (SQLCODE 100 and 0 rows the second time); the truck leaves `ListRecords(... {"status":"Shipped"})` (110 to 109); `Suppliers.OnTime` is unchanged after `Reset.SyncCubes()`; a reset puts the truck back (`Shipped`, no `updatedEta` or `actualTimeOfArrival` key) and took 0.18 s.
+- (c) true: `OcuRushSupplierLate` raises one issue for a `supplier` event row, and none for an `expiry` row.
+- The figures the scene quotes on the fixture: day 2 shows Cocoa Ridge at 88 (255 of 293) after the 87 (254 of 292) that decided the slip, as inferred; day 3 shows Prairie Crunch at 61 (170 of 282).
+- **Not in the plan: two scenes a day fill the choice pool (DW-85).** `OcuRush Choice` holds a job about 5.5 s per choice and the pool is `max(3, maxScenesPerDay + 1)`, 4 on the fixture. With the new scene the fixture has 1, 2 and 2 scenes on days 1 to 3, so the play-through's second click of day 3 waits about 1.4 s for a free job: `clickToApplied` max 1.42 to 1.62 s on warm runs and 3.43 s on a fresh stack's first run (limit 1 s). The content gate and `PlayThroughRun` fail on that one timing fault. Raising the pool of `OcuRush Choice` and `OcuRush Scene` to 5 or 6 on the same stack gives 0.19 to 0.20 s. No code path of this story is slow: a supplier choice with a free job took 0.07 to 0.18 s. See the Auto Run Result for the decision this needs.
+
 ### Lead rulings (U-49, veto window; decided 2026-12-06)
 
 - **Accepted as planned:** the KPI definition `OcuRushSupplierLate` with its label and description, the written value `Canceled`, the supplier event payload, the ledger accounts `fees` and `purchases`, the effect field `fee`, the (e) method `CancelShipment`, no new grant, and the scene file `supplier-late-truck.json` exactly as written above. The lead has written the spine sentence (item 5). The humidity-row hazard (item 6) is routed to 3.3b as DW-123.
 - Text stays exactly as ruled; any wording change the implementation needs goes back to the lead. Every figure is a slot; no digit in text.
 - Measure the three labelled inferences first (Task 1) and record them in `## Design Notes` before writing the tests that depend on them. If a measurement contradicts the plan, stop with `blocked` and the figures.
 - The reset stays at most 1 s on a warm instance (NFR1); record the content gate's reset and click maxima in `## Verification`. Unit tests assert only the gate's bounds.
+
+### Lead rulings (U-50, veto window; decided 2026-12-06)
+
+- **AD-15 amended:** `Install.ProductionItems.List` gives `OcuRush Scene` and `OcuRush Choice` the pool `max(3, 2 * maxScenesPerDay)` (6 for the fixture). Update the class's doc comment and the tests that pin the old figure (`Production` and any other), keeping each test's intent.
+- Continue from the working tree: the first pass's source, tests and content are kept. Do not revert them.
+- Then rerun the unit gate batches that failed or that the pool touches, the shell suite and `ci/content-gate.sh <stack> fixture-3day` on a fresh `ocr-3-1c-*` stack, and keep the new `playthrough.json` it writes (the real change). Record the `reset`, `advanceToReady` and `clickToApplied` maxima under Verification. If `clickToApplied` still passes the 1 s gate limit with pool 6, stop `blocked` with the figures; do not change how the gate samples.
+- Failing test output goes to a scratch file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-1c/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
 
 ## Verification
 
@@ -385,9 +402,37 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
 - No text claims more than the code does. No non-ASCII character is in the code.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-1c-*`.
 
+**Results (implement pass, 2026-12-06; stacks `ocr-3-1c-dev`, `-f1` and `-cg`, all removed; nothing named `ocr-3-1c-*` is left in Docker):**
+- Declared and run: 461 `Test*` methods (454 + 7), one call per batch on a fresh `ocr-3-1c-f1`. Counts per batch: 91, 32, 55, 46, 21, 42, 55 for the first seven batches; `PlayThrough` 5 and `PlayThroughFault` 8 (the eighth batch, split, since together they took 171 s; alone 62 s and 116 s); alone `Reset` 22, `World` 17, `Choice` 12, `ChoiceApplied` 7, `SceneResponse` 5, `ChoiceConfirmed` 4, `ChoiceRepaired` 4, `ChoiceAgain` 5, `ChoiceStale` 2, `PlayThroughRun` 1, `SceneFinal` 8, `AdvanceRepair` 4, `SupplierOnTime` 4, `SupplierOnTimeGame` 4, `Slip` 5, `SupplierScene` 2. Every batch passed except **`PlayThroughRun`: 0 of 1 (clickToApplied max 1.615 s, limit 1 s)**. No class with a `Test` method is outside a batch. Boundary and Clock are in the first batch and pass.
+- Class run times on `f1` (the call, with the script's own start-up): `SupplierOnTimeGame` 142 s (128 s from the test manager alone; 108 to 110 s on `dev`), `ChoiceRepaired` 118 s, `PlayThroughFault` 116 s, `Choice` 85 s, `SceneFinal` 95 s, `SupplierScene` 28 s (24 s on `dev`). No class was split; the one batch split is `PlayThrough` / `PlayThroughFault`.
+- Hermeticity on `f1` (one method per call, reverse order, `Unclean()` empty after each): `SupplierScene` (both), `World:TestACancel...`, `Issues` (all four new or changed methods), `SupplierOnTimeGame:TestTwoGames...`, `Advance:TestTheSeasonEnds...` and `ChoiceApplied:TestTheNextDay...` all passed.
+- Content gate on fresh `ocr-3-1c-cg` (`OCR_CONTENT_GATE_TIMEOUT=140`): **FAIL fixture-3day**, the one fault being the timing `clickToApplied` 3.428 s (limit 1 s); `advanceToReady` max 2.433 s (target 2, limit 4; 9 samples), `reset` max 0.677 s (target 1; 3 samples); 3 games, no unreachable scene, no literal, fingerprint starting; rows 155 lots, 5 events, 6 ledger lines, 0 readings, 8 trucks. Every option of the three scenes was taken (supplier scene: 2, 2, 2). On the same stack with the pool of `OcuRush Choice` and `OcuRush Scene` raised to 5 (a scratch change, not in the repository): **PASS fixture-3day**, `advanceToReady` 1.918 s, `clickToApplied` 0.197 s (15 samples), `reset` 0.679 s; that report (season hash `f9f33485...`) is at `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-1c/playthrough-pool5.json`. `content/fixture-3day/playthrough.json` in the repository is the committed 3.1b report again, since a report made with a pool that no install has would not be true; `bash ci/gate.sh content` therefore says FAIL (hash differs) until the lead decides the pool and the gate is rerun.
+- `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell` (33 passed).
+- The `RushEvent` rows at a game's end rose 3 to 5 and the lots 152 to 155; `PlayThroughRun` takes 155|5|0 and 9/15/3 samples.
+- Changes to tests beyond the spec's list, each because day 2 or 3 now has two scenes or the choice pool is full: `Advance:TestTheSeasonEndsAfterItsLastDay` (cube sync after each day, the supplier event and scene, two settle reads); `ChoiceApplied:TestTheNextDayReflectsTheChoice` and `ChoiceRepaired:TestTheNextAdvanceRepairs...` (two scene processes wait on day 2 and 3; the second chooses the late-truck wait option, and its wait for the processes is 20 s); `PlayThrough` (five issues a game; three options never taken, and a click timing is allowed in the double's report, since `PlayThroughRun` pins it); `PlayThroughDouble`'s doc; `SeasonActivation` (three scenes); `PlayThroughRun`.
+- mutation: AC 1 `Detect` leads with the fewest units (`-units` to `units` in its order key) -> `AdvanceRule:TestTheSupplierDetectorLeadsWithTheTruckWithTheMostAtStake` red.
+- mutation: AC 1 `Advance` drops the supplier candidate -> `SupplierScene:TestTheLateTruckIsASceneThatQuotesTheKpiAndRushingItLandsItToday` and `TestCancelingAndBuyingElsewhere...` red.
+- mutation: AC 2 `SupplierFigures` takes the share of the first supplier in the answer -> `SupplierScene:TestTheLateTruck...` red.
+- mutation: AC 3 `ExpediteTruck` without its `land` write -> `SupplierScene:TestTheLateTruck...` red.
+- mutation: AC 3 `ReorderElsewhere` without its `fees` line -> `EffectRule:TestEachSupplierVerbWritesItsLinesAndItsProductRows` and `TestTheWritesOfAnOptionAreNumberedAcrossItsEffects` red.
+- mutation: AC 3 `CancelTruck` writes no `cancel` -> `SupplierScene:TestCancelingAndBuyingElsewhereStocksThePartsAndTheTruckNeverComes` red.
+- mutation: AC 4 `CancelShipment` without its status check and without `AND status = ?` -> `World:TestACancelIsWrittenOnlyToATruckInTransit` red (the mutant canceled a delivered kit truck, which the reset's scope does not restore; the truck was patched back by hand on the throwaway stack).
+- mutation: AC 5 the verbs' lot uid prefix `FX-` with `InsertLot`'s prefix check removed -> `SupplierScene:TestCancelingAndBuyingElsewhere...` red (the stray `FX-` lot is left by a reset and was deleted by hand on the throwaway stack).
+- mutation: AC 5 the expedite arrival date read from `$Horolog` -> `Clock:TestNoClassReadsTheClockOutsideTheAllowedUses` red.
+- mutation: AC 6 the supplier description padded to 129 characters -> `Issues:TestEveryIssueKpiDescriptionFitsTheIssueField` red (the test's clean-up stored that definition in the product, where it raised no issue; the definition was put back from the list).
+- mutation: AC 7 `GRANT UPDATE (hoursDelayed) ON SC_Data.SupplyShipment TO OcuRushEngine` -> `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red; after the `REVOKE` it is green.
+- Each mutant was loaded from a scratchpad copy; the repository was never edited for one, and `git status --short` and `git diff --stat` were the same before and after them.
+- Manual checks: the diff touches no spine, no `epics.md`, no `docs/api.md`, no `tests/contract/` and no `ci/` script; no non-ASCII character was added. After the unit gate's `f1` was built, six changed test files were copied into it and compiled, since they were fixed during the gate (`Advance`, `PlayThrough`, `PlayThroughDouble`, `ChoiceApplied`, `ChoiceRepaired`, `SupplierOnTimeGame`); their content is the repository's.
+
 ## Auto Run Result
 
-Status: ready-for-dev
-Blocking condition: none
+Status: blocked
+Blocking condition: the fixture's content gate fails on `clickToApplied` (DW-85), and AD-15 fixes the pool
 
-Planned only (Halt after planning). The spec covers every AC of Story 3.1c and DW-80. Items for the lead's ruling are under Design Notes, "For the lead's ruling": stored data, a new (e) method, public text and an optional spine sentence. No split is proposed; the size figures are under decision 8.
+Everything else of the story is built and verified (see Verification). The fixture now has two scenes on days 2 and 3 and the choice pool (`OcuRush Choice`, `OcuRush Scene`, `max(3, maxScenesPerDay + 1)` = 4 by AD-15) is too small for the play-through's machine pace: a choice holds a job about 5.5 s, so the second click of day 3 waits 1.4 s (fresh stack, first run: 3.4 s) against a limit of 1 s. `ci/content-gate.sh` and `PlayThroughRun` fail on that one timing, and no passing `playthrough.json` can be committed (AC 8). With the pool at 5 the gate passes (`clickToApplied` 0.197 s).
+
+Decision needed from the lead (not made here, since each touches an AD or the fixture's rules):
+1. Size the pool for overlapping days: change `Install.ProductionItems.List`'s formula (an AD-15 amendment and a spine edit; its test `Production` pins 4 for 3) so that the fixture's pool is at least 5, for example `max(3, 2 * maxScenesPerDay)`; then rerun the content gate and keep its report (the scratch report's hash is `f9f33485...`, the content's).
+2. Or raise the fixture's `rules.maxScenesPerDay` from 3 to 4 (pool 5 by the same formula; content only, no AD change; `ContentLoader`, `Advance` and `Production` tests pin 3), then rerun the gate; the season hash changes.
+
+Planned wording is unchanged: the scene text, KPI label and description are as ruled.

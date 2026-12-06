@@ -543,6 +543,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T08:19:37Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=adjudication note=fixture_has_one_scene_a_day_so_the_pool_never_fills;play-through_fails_any_choice_past_1s;Rush_Week_content_measures_it
 - 2026-12-05T23:09:08Z occurrence=3-1b-trucks-from-late-suppliers-slip note=fixture-3day_(one_scene_a_day)_clickToApplied_max:2.7=0.471s,2.7_review=0.554s,3.1=0.495s,3.1b=0.575s_vs_0.5s_target(NFR1),1s_gate_limit
 - 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=cr:gate_max_0.509,0.556s(fresh);warm_rerun_0.131s;cold_1st_click_487ms=Choose88+Entry58+wf55+queue31+Apply255
+- 2026-12-06T02:20:07Z note=3.1c measured a choice holding its job about 5.5 s; with pool 4 and two scenes a day the fixture's day-3 second click waited (clickToApplied 3.428 s fresh, 1.42-1.62 s warm); AD-15 pool raised to 2 x maxScenesPerDay (U-50); why a choice holds its job that long is open for 6.2
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
