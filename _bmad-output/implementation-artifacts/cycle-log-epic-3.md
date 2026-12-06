@@ -155,3 +155,7 @@
 2026-12-06T05:11:42Z	Story 3.1c	story_cycle	plan_to_commit_min=282 implement_passes=2 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-06T05:11:42Z	Story 3.1c	owner_decision_applied	ids=U-49,U-50 resolved_by=lead refs=#153,#154 epics_6.2_bullets=2 ledger=DW-85_note
 2026-12-06T05:11:42Z	Story 3.1c	ledger_routed_planned	story=6-2-a-first-draft-of-rush-week-monday-to-wednesday entries=2(U-50_bullets) excess=0 by=planner_relay
+2026-12-06T05:12:01Z	Story 3.1c	planner_question	6.2_bullet_DW-124_advance_2s_busiest_day sent=2026-12-06T05:12:01Z blocks=none also=U-51_report,pace(Epic8_worst~Dec9_10Z)
+2026-12-06T05:12:37Z	Epic 3	owner_decision	id=U-51 at=2026-12-06T05:12:05Z#158 by=Contest_Planner_relay answer=keep conditions=README_or_tooltip_explains_score_as_KPI_value_as_rounded:8.3_bullet
+2026-12-06T05:12:37Z	Epic 3	planner_directive	DW-124_6.2_bullet_approved(measure_busiest_day_first;poll_or_queue_fix_is_veto_to_Planner_before_AD-15_change;2s_target_stays);pace_accepted_Dec9_10Z
+2026-12-06T05:12:37Z	Epic 3	ledger_routed_planned	story=6-2-a-first-draft-of-rush-week-monday-to-wednesday entries=1(DW-124_bullet) story2=8-3-the-readme entries2=1(U-51_bullet) excess=0 by=planner_relay

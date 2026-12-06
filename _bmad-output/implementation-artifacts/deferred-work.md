@@ -765,6 +765,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 3.1c implement: content gate on a fresh stack, pool 6: reset 0.695 s, advanceToReady 2.347 s (9 samples, 3.1b was 1.543 s), clickToApplied 0.505 s (15 samples); the supplier compose adds a KPI read, a truck read and one purchase-order-line read per part to each advance
 - 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: measure where the advance's added time goes and fix in story, or route with evidence (clicks are DW-85's)
 - 2026-12-06T05:02:17Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=cr note=cr: a day's 2nd scene waits +1.0s as the product starts 1 analysis per 1s CallInterval (AD-15); compose<=80ms; spec Verification
+- 2026-12-06T05:12:37Z note=Planner 2026-12-06: 6.2 bullet written (measure Rush Week's busiest day first; a fix to the 1 s poll or the queuing comes to the Planner as a veto item before AD-15 changes; 2 s target stays)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic

@@ -1021,6 +1021,7 @@ So that my content sessions rewrite a working season instead of starting from no
 - The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
 - U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
 - U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
+- DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 
@@ -1132,6 +1133,7 @@ So that I can judge the entry, not its setup.
 **When** it runs
 **Then** it runs the README's commands verbatim and passes
 - The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. The external-BI row of the bonus table is added by Epic 10, not here.
+- U-51 (Planner, 2026-12-06): where the README or a tooltip explains a supplier's on-time score, it says the score is the product's on-time KPI value as the product rounds it
 
 ## Epic 9: A second season (if time allows)
 
