@@ -160,3 +160,4 @@
 2026-12-06T05:12:37Z	Epic 3	planner_directive	DW-124_6.2_bullet_approved(measure_busiest_day_first;poll_or_queue_fix_is_veto_to_Planner_before_AD-15_change;2s_target_stays);pace_accepted_Dec9_10Z
 2026-12-06T05:12:37Z	Epic 3	ledger_routed_planned	story=6-2-a-first-draft-of-rush-week-monday-to-wednesday entries=1(DW-124_bullet) story2=8-3-the-readme entries2=1(U-51_bullet) excess=0 by=planner_relay
 2026-12-06T05:15:23Z	Epic 3	epic_context_compiled	sha=pending reason=planning_artifact_newer model=claude-opus-5-5(agent) lines=143
+2026-12-06T05:15:57Z	Story 3.2	stage_spawned	stage=plan spawn_at=2026-12-06T05:15:57Z model=opus effort=high agent_name=3-2-the-next-expiring-lot-api-task-2-plan-1 cycle_iteration=1
