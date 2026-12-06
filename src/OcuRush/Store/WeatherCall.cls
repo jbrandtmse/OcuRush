@@ -1,0 +1,146 @@
+/// One day's call for the weather reading (AD-14, AD-5): the advance records it with <method>Arm</method> and waits for its
+/// <b>Outcome</b>; the polling job of <b>OcuRush Entry</b> (<class>OcuRush.Production.DecisionAdapter</class>) claims the row with
+/// <method>Claim</method> to send it to <b>OcuRush Weather</b>, which ends it with <method>Finish</method>. There is one row for each
+/// run and day. <b>Sent</b> is 0 until the row is claimed. <b>Outcome</b> is "" until the item finishes, then <b>written</b> (the day's
+/// reading is in the product), <b>refused</b> (a stale run or a reset in progress) or <b>failed</b>. <b>Mode</b> is the weather mode the
+/// advance asked for and <b>Sample</b> the day's recorded sample. A reset clears the table. <method>Unsent</method> and
+/// <method>Claim</method> follow <class>OcuRush.Store.Decision</class>'s: the columns and the row shape differ, and one helper for both
+/// would change the choice path's statements.
+Class OcuRush.Store.WeatherCall Extends %Persistent
+{
+
+/// The run the call belongs to.
+Property Run As %Integer [ Required ];
+
+/// The game day the call is for.
+Property Day As %Integer [ Required ];
+
+/// The game date of the day, ISO.
+Property GameDate As %String(MAXLEN = 10);
+
+/// The weather mode the advance asked for, <b>live</b> or <b>recorded</b>.
+Property Mode As %String(MAXLEN = 16);
+
+/// The name of the day's recorded sample.
+Property Sample As %String(MAXLEN = 64);
+
+/// 1 once the call was claimed for sending, else 0.
+Property Sent As %Boolean [ InitialExpression = 0 ];
+
+/// "" until the item finishes the call, then <b>written</b>, <b>refused</b> or <b>failed</b>.
+Property Outcome As %String(MAXLEN = 16);
+
+Index RunDayIdx On (Run, Day) [ Unique ];
+
+/// Records the call of run <var>run</var> for game day <var>day</var> and returns its id. A day that has a row whose <b>Outcome</b> is not
+/// <b>written</b> has that row armed again (<b>Sent</b> 0, <b>Outcome</b> "", and the mode, sample and game date as given); a row whose
+/// <b>Outcome</b> is <b>written</b> is left as it is, so a retried day sends no second request. Throws a status when a statement fails.
+ClassMethod Arm(run As %Integer, day As %Integer, gameDate As %String, mode As %String, sample As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Day = ?", run, day)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the weather call of run " _ run _ " day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If tRS.%Next() {
+        Set tId = tRS.%GetData(1)
+        Set tUpdate = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Sent = 0, Outcome = NULL, Mode = ?, Sample = ?, GameDate = ? WHERE ID = ? AND (Outcome IS NULL OR Outcome <> 'written')", mode, sample, gameDate, tId)
+        If tUpdate.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Arming the weather call " _ tId _ " failed: SQLCODE " _ tUpdate.%SQLCODE _ " " _ tUpdate.%Message))
+        Return tId
+    }
+    Set tCall = ..%New()
+    Set tCall.Run = run, tCall.Day = day, tCall.GameDate = gameDate, tCall.Mode = mode, tCall.Sample = sample, tCall.Outcome = ""
+    $$$ThrowOnError(tCall.%Save())
+    Return tCall.%Id()
+}
+
+/// The <b>Outcome</b> of the call <var>id</var>: "" while it has none and when the row is gone. One SQL <b>SELECT</b> with no lock and no
+/// transaction. Throws a status when the statement fails.
+ClassMethod OutcomeOf(id As %Integer) As %String
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Outcome FROM OcuRush_Store.WeatherCall WHERE ID = ?", id)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the outcome of the weather call " _ id _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() Return ""
+    Return tRS.%GetData(1)
+}
+
+/// The ids of the rows whose <b>Sent</b> is 0, in id order, as a <b>$List</b>, read by one SQL <b>SELECT</b> that takes no lock. Throws a
+/// status when the statement fails.
+ClassMethod Unsent() As %List
+{
+    Set tIds = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.WeatherCall WHERE Sent = 0 ORDER BY ID")
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the unsent weather calls failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    While tRS.%Next() {
+        Set tIds = tIds _ $ListBuild(tRS.%GetData(1))
+    }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the unsent weather calls failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Return tIds
+}
+
+/// Claims the row <var>id</var> for sending, in one SQL <b>UPDATE</b> that sets <b>Sent</b> to 1 where it is 0, with no transaction
+/// around it. Returns 0 when no row was updated (the row is gone, or was claimed already); otherwise returns 1 and <var>row</var>
+/// holds <b>{id, run, day, gameDate, mode, sample}</b>. Throws a status when the statement fails.
+ClassMethod Claim(id As %Integer, Output row As %DynamicObject) As %Boolean
+{
+    Set row = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Sent = 1 WHERE ID = ? AND Sent = 0", id)
+    If tRS.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Claiming the weather call " _ id _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    }
+    If +tRS.%ROWCOUNT = 0 Return 0
+    Set tRead = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, GameDate, Mode, Sample FROM OcuRush_Store.WeatherCall WHERE ID = ?", id)
+    If tRead.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the weather call " _ id _ " failed: SQLCODE " _ tRead.%SQLCODE _ " " _ tRead.%Message))
+    }
+    If 'tRead.%Next() Return 0
+    Set row = {"id": (+id), "run": (+tRead.%GetData(1)), "day": (+tRead.%GetData(2)), "gameDate": (tRead.%GetData(3)), "mode": (tRead.%GetData(4)), "sample": (tRead.%GetData(5))}
+    Return 1
+}
+
+/// Sets <b>Outcome</b> of the call <var>id</var> to <var>outcome</var> (<b>written</b>, <b>refused</b> or <b>failed</b>), in one SQL
+/// <b>UPDATE</b> with no transaction around it. Returns the number of rows changed: 0 when the row is gone. Throws a status when the
+/// statement fails.
+ClassMethod Finish(id As %Integer, outcome As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Outcome = ? WHERE ID = ?", outcome, id)
+    If tRS.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Finishing the weather call " _ id _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    }
+    Return +tRS.%ROWCOUNT
+}
+
+Storage Default
+{
+<Data name="WeatherCallDefaultData">
+<Value name="1">
+<Value>%%CLASSNAME</Value>
+</Value>
+<Value name="2">
+<Value>Run</Value>
+</Value>
+<Value name="3">
+<Value>Day</Value>
+</Value>
+<Value name="4">
+<Value>GameDate</Value>
+</Value>
+<Value name="5">
+<Value>Mode</Value>
+</Value>
+<Value name="6">
+<Value>Sample</Value>
+</Value>
+<Value name="7">
+<Value>Sent</Value>
+</Value>
+<Value name="8">
+<Value>Outcome</Value>
+</Value>
+</Data>
+<DataLocation>^OcuRush.Store.WeatherCallD</DataLocation>
+<DefaultData>WeatherCallDefaultData</DefaultData>
+<IdLocation>^OcuRush.Store.WeatherCallD</IdLocation>
+<IndexLocation>^OcuRush.Store.WeatherCallI</IndexLocation>
+<StreamLocation>^OcuRush.Store.WeatherCallS</StreamLocation>
+<Type>%Storage.Persistent</Type>
+}
+
+}

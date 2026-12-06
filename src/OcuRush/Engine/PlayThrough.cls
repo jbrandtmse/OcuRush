@@ -12,6 +12,8 @@
 /// <b>advanceToReady</b>, <b>clickToApplied</b> and <b>reset</b>, each <b>{target, limit, max, samples}</b>, and <b>elsewhere</b>, which names the
 /// script that gates activation and install, because the play-through runs neither. <b>fingerprint</b> is <b>starting</b>, or the keys
 /// in which a fingerprint after a reset differed.</p>
+/// <p>The play-through plays in recorded weather mode (AD-7): <method>Run</method> sets this process's override
+/// (<method>OcuRush.Engine.Weather.Recorded</method>) before the first game and removes it on every way out.</p>
 /// <p>The class takes no lock and opens no transaction (<class>OcuRush.Engine.Turn</class> holds the turn of each call), writes
 /// nothing but the report file, calls the product only through <b>OcuRush.Product.*</b>, reads the clock only through
 /// <method>OcuRush.Engine.Advance.Now</method> by name (<parameter>COUNTER</parameter>), and reads the season's content only through
@@ -76,6 +78,7 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     If $$$ISERR(tSC) {
         Do tFaults.%Push("The active season could not be read: " _ $System.Status.GetOneStatusText(tSC))
     } Else {
+        Do ##class(OcuRush.Engine.Weather).Recorded(1)
         Try {
             For {
                 Set tGames = tGames + 1
@@ -90,8 +93,10 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
                 If ..Covered(tCoverage) || (tGames >= ..#MAXGAMES) Quit
             }
         } Catch tEx {
+            Do ##class(OcuRush.Engine.Weather).Recorded(0)
             Do tFaults.%Push("The play-through stopped on a runtime error: " _ tEx.DisplayString())
         }
+        Do ##class(OcuRush.Engine.Weather).Recorded(0)
     }
     Try {
         Set tFinal = {"resetSeconds": "", "differences": ""}

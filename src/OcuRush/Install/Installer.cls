@@ -9,10 +9,10 @@ Class OcuRush.Install.Installer Extends %RegisteredObject
 Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
-/// cube classes over them after the objects, the production after the cubes, and the season's activation
-/// right after the web applications, and the new game, AD-15's "reset to day 0", last. Each is a class method
+/// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, and the
+/// season's activation right after the web applications, and the new game, AD-15's "reset to day 0", last. Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps,StepActivateSeason,StepNewGame";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
@@ -225,6 +225,32 @@ ClassMethod StepProduction(root As %String, profile As %String) As %Status
     }
     Write "Production: ", $Select(tText = "": "unchanged", 1: tText), !
     Return $$$OK
+}
+
+/// Sets the weather mode (AD-14, AD-18) and prints its <b>Weather:</b> line. The <b>test</b> profile sets <b>recorded</b> and
+/// makes no request. The <b>local</b> and <b>demo</b> profiles ask <method>OcuRush.Engine.Weather.Check</method> whether the forecast service
+/// resolves the warehouse's coordinates (one request) and store <b>live</b> with the hourly-forecast address and the rounded point when it
+/// does, <b>recorded</b> with the reason when it does not. <var>pointsUrl</var> is the forecast service's address for a point that the check
+/// asks (<parameter>OcuRush.Engine.Weather.POINTSURL</parameter> when ""). It never stops the install: it always returns OK.
+ClassMethod StepWeather(root As %String, profile As %String, pointsUrl As %String = "") As %Status
+{
+    If profile = "test" {
+        Do ##class(OcuRush.Engine.Config).SetWeather("recorded")
+        Write "Weather: recorded (profile test, no forecast request)", !
+        Return $$$OK
+    }
+    Do ##class(OcuRush.Engine.Weather).Check(.tMode, .tUrl, .tPoint, .tReason, pointsUrl)
+    Do ##class(OcuRush.Engine.Config).SetWeather(tMode, tUrl, tPoint)
+    Write ..WeatherLine(tMode, tPoint, tReason), !
+    Return $$$OK
+}
+
+/// The <b>Weather:</b> line of a check that found <var>mode</var> (<b>live</b> with the rounded point <var>point</var>, or <b>recorded</b> with the
+/// reason <var>reason</var>). Pure.
+ClassMethod WeatherLine(mode As %String, point As %String, reason As %String) As %String
+{
+    If mode = "live" Return "Weather: live (the forecast service resolves the warehouse at " _ point _ ")"
+    Return "Weather: recorded (" _ reason _ ")"
 }
 
 /// Makes the role OcuRushPlayer and the web applications /ocurush (the page server) and

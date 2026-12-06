@@ -2,14 +2,36 @@
 title: 'Story 3.3: Humidity readings from the weather service (task 3)'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '32ed10f371bc742ca048e8bf37515b4515d57108'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The "insert failed but the product holds the row" branch of Engine.Weather.Take has no test.
+    evidence: |-
+      No test arms a call whose reading already exists with no outcome; deleting the branch keeps every test green.
+    location: >-
+      src/OcuRush/Engine/Weather.cls:Take
+    severity: low
+  - summary: >-
+      No test checks that a refused advance leaves no WeatherCall or HumidityReading row.
+    evidence: |-
+      The refusal tests assert codes and no lot, event or scene, not the weather rows; the call comes after the refusal check.
+    location: >-
+      src/OcuRush/Test/Advance.cls
+    severity: low
+  - summary: >-
+      DecisionAdapter.OnTask skips the weather loop of a pass whose decision loop failed.
+    evidence: |-
+      A persistent error from a choice send stops weather calls every pass; each advance then waits 6 s and fails with the existing server-error.
+    location: >-
+      src/OcuRush/Production/DecisionAdapter.cls:OnTask
+    severity: low
 ---
 
 <intent-contract>
@@ -119,7 +141,7 @@ deferred: []
 5. `Engine/Advance.cls`, `Engine/PlayThrough.cls`, `content/fixture-3day/season.json` (AC 1, 3).
 6. `Install/Installer.cls` `StepWeather`, and `ASSETS.md` (AC 4, 5).
 7. Pin updates (the shared surfaces): `PlayThroughRun` l.37 (`155|5|0` → `155|5|3`, and its message); `ChoiceHosts:TestTheEntryServiceTakesOnlyAChoiceRequest` l.95-101 (renamed `...TakesAChoiceOrAWeatherRequest`, a `WeatherRequest` is taken); `Installer` l.71-81 (the step order: `StepWeather` right after `StepProduction`); `ContentLoader:TestFixtureIsAccepted` (3 weather days, 2 samples with 24 periods each); `Reset` l.382 and l.664, `Advance` summary keys and any test that counts store classes or gateway members (search first).
-8. New tests. 13 new `Test*` methods, so the declared count goes from 474 to 487:
+8. New tests. 13 new `Test*` methods, so the declared count goes from 474 to 487 (the review pass added 6 more, 493):
    - **New** `Test/WeatherStub.cls` (a helper with no test): `Start(mode, arg, Output url) As %Status`. It writes the Python script from XData `Script` (standard library: `http.server`, `socketserver`, `sys`, `time.sleep` only; no clock read; no `json.load(`) to a temporary folder. It starts the stub as in Task 1 (d), bound to `127.0.0.1` on port 0. It waits up to 5 s for the ready file, which holds the port, and returns `http://127.0.0.1:<port>/forecast/hourly`. The modes are `ok <body file>` (200 with that file), `fail <code>` (that status, body `{}`), `slow <seconds>` (sleep, then 200 `{}`) and `points <body file>`. The stub serves one request and exits, or exits after 30 s with none (`server.timeout`).
    - **New** `Test/WeatherRule.cls` (pure):
      - `TestTheHoursAreTheFirstTwentyFourInUtc`: inline text of 26 periods at `-05:00` gives 24 hours, the first at `...T05:00:00Z`.
@@ -145,12 +167,55 @@ deferred: []
 - AC 3 (DW-3; AD-5). Given an advance, when it calls the weather, then the call comes after the refusal check and before phase 1, with the world lock not held and the run on the request, and phase 1 has the reading in `summary.weather`. A request of an earlier run writes nothing. (`Weather:TestTheCallComes…`, `TestAStale…`)
 - AC 4 (Story AC, the installer check). Given the installer, when `StepWeather` runs, then the `test` profile sets `recorded` with no request. The `local` and `demo` profiles set `live`, with the stored hourly URL and the rounded point, only when the warehouse's coordinates resolve at the forecast service to an `api.weather.gov` hourly-forecast URL, and `recorded` otherwise. (`Installer:TestTheWeather…`, `TestTheWarehousePoint…`)
 - AC 5 (Story AC, samples and `ASSETS.md`). Given the two committed samples (wet 93, dry 82), when the season loads, then the loader accepts them and refuses each fault of Design Notes 7 with its file and path. `ASSETS.md` lists each sample with its source, fetch time and public-domain status, word for word as Design Notes 2. (`ContentLoader`, the manual check)
-- AC 6 (AD-15, AD-1, AD-13, AD-19; the gates). Given the story's tree on fresh `ocr-3-3-*` stacks, when the unit gate (`Boundary`, `Clock`, `WebApps`, `Production` and `ResetRegistry` included), the shell suite and `ci/content-gate.sh <stack> fixture-3day` run, then all pass, with 487 declared and run. `OcuRush Weather` is in the production and survives its restart. `playthrough.json` records 3 humidity rows and the new hash.
+- AC 6 (AD-15, AD-1, AD-13, AD-19; the gates). Given the story's tree on fresh `ocr-3-3-*` stacks, when the unit gate (`Boundary`, `Clock`, `WebApps`, `Production` and `ResetRegistry` included), the shell suite and `ci/content-gate.sh <stack> fixture-3day` run, then all pass, with 493 declared and run. `OcuRush Weather` is in the production and survives its restart. `playthrough.json` records 3 humidity rows and the new hash.
 - AC 7 (AD-5). Given a game with readings, when a new game starts, then the readings and the store's weather calls are gone and the starting fingerprint is back. (`Weather:TestEachAdvance…`, the existing `Reset` tests)
 
 ## Spec Change Log
 
+Implement pass, 2026-12-06. No measurement contradicted the plan, so no fallback was taken. Where the code goes beyond the spec's member list or touches a surface the spec did not name:
+- `Engine.Weather` has private helpers `Uid`, `Make`, `Stale`, `Stopped`, `StatusText` and the Python `Parse` behind `Hours(text)` (so `Hours` keeps one argument and `HOURS` stays its one source), and the parameters `COUNTER`, `READINGS` and `LOCATIONS`. `Warehouse` returns 1 or 0 (the spec gave Output arguments only). A failed read of the locations counts as no warehouse: the problem text is the ruled "the product holds 0 warehouses, not one" (the ruled texts have no line for a failed read).
+- `Product.World.CheckRow` is the one private helper the three inserts share (`Parameter SOURCEMAX` is new). Existing error texts are word for word; the checks of a row with several faults run in the helper's order first (uid, run and day, date shape, payload, date exists), then the caller's own.
+- `Production.WeatherOperation` has `Parameter ENGINE` (a test double may name another class); its method is `Take`.
+- `Install.Installer.WeatherLine` is a pure helper that `StepWeather` prints through, so the two `local`/`demo` lines are tested with no request.
+- Doubles beyond the spec's two: `Test.WeatherSkipDouble` (the weather step of `Test.AdvanceDouble`, which skips the call while `SkipEarlyCheck` is on, so `Advance:TestARefusalUnderTheLockReachesTheSummary` still reaches the check under the lock of a game that is being reset).
+- Existing tests changed for the new shape: `Advance:TestAFailedWorldStepRollsTheWholeAdvanceBack` (the failed day leaves its reading, the fingerprint differs in `SC_Data.HumidityReading` only; it also pins the retried day: one call row, no second request), `GameCase.Unclean` (also counts `OcuRush_Store.WeatherCall`), `Issues:TestTheSecondKindNeedsItsOwnDefinition` and `SeasonActivation.WriteContent` (the scratch copy of the active season also writes its samples), `World:TestNoProductReadRunsUnderTheLock` and the refusal asserts for `InsertReading`, `ProductMemberMap` (78 methods).
+- `ci/install-test.sh` line 138 pins the install's `Production:` line; it now reads `... added OcuRush Choice; added OcuRush Weather; Queue Issue ...`. The implement pass left it, reading the manual check below as a ban; the lead's stage made this one-line edit (the clean-clone install test would fail without it, and the spec's Never list does not name `ci/`). Not run (it is not in AC 6).
+
 ## Review Triage Log
+
+### 2026-12-06 - Review pass
+- verdicts: 30 entries (one row per root cause; the four layers' overlapping findings are merged and name their layers) - high 0, medium 6, low 24, false 0, maybe-false 0; routes: patch 10, defer 3, reject 17
+- findings:
+  - `[medium]` `patch` Matrix row "No answer within 6 s" has no test (VG, IA, BH) - `Weather:TestAnUnansweredCallStopsTheAdvanceBeforePhaseOne` added (a paused poller, a retry that re-arms).
+  - `[medium]` `patch` `resetting` refusal of `Weather.Take` unpinned (VG, IA, BH) - `TestAStaleRequestWritesNoReading` extended.
+  - `[medium]` `patch` Matrix row "No samples" has no test (VG, IA) - `WeatherRule:TestASampleIsFoundByItsDate` and `Weather:TestASeasonWithNoWeatherMakesNoCall` added.
+  - `[medium]` `patch` Installer `local`/`demo` composition (`SetWeather` argument order, stored URL and point, printed line) unpinned (VG, IA, BH) - `StepWeather` takes an optional points URL; `Installer:TestTheLocalAndDemoStepsStoreWhatTheCheckFound` added.
+  - `[medium]` `patch` The stub never checks the request path or headers (VG) - `WeatherStub.Seen()`; `TestTheWeatherCheckSetsTheMode` and `TestALiveForecastIsUsedWhenItAnswers` assert the path, `User-Agent` `OcuRush` and `Accept`.
+  - `[medium]` `patch` The play-through's forced recorded mode is unpinned (VG, IA) - `PlayThroughRun` and `PlayThroughFault` tests added.
+  - `[low]` `patch` `Weather.Parse` raises on NaN, Infinity, 1e999 or a UTC overflow, so a live answer cannot fall back (EC, BH) - the conversions moved into the try; `WeatherRule:TestABadAnswerIsRefused` gained four cases.
+  - `[low]` `patch` AC 7's store half and AC 6's restart claim have no `mutation:` line (VG) - recorded in `## Verification`.
+  - `[low]` `patch` `WeatherStub` leaves its temp files (BH, VG) - `Clean()` added.
+  - `[low]` `patch` `ci/install-test.sh` pins the old `Production:` line (implement report) - the one-line edit is made (Spec Change Log).
+  - `[low]` `defer` "Insert failed but the row exists" branch of `Take` untested (VG, BH) - deferred.
+  - `[low]` `defer` No test that a refused advance leaves no `WeatherCall` or reading row (VG, EC) - deferred.
+  - `[low]` `defer` `DecisionAdapter.OnTask` skips the weather loop for a pass whose decision loop failed (VG) - deferred.
+  - `[low]` `reject` The weather samples are outside `Loader.Hash`, so a sample edit does not make `playthrough.json` stale (BH, EC, VG) - by-design: the samples' place and the report's content are the spec's Code Map; `playthrough.json` records counts, not values; an edit to a sample is a reviewed committed change listed in `ASSETS.md`.
+  - `[low]` `reject` A reading and its call row stay after a refused or rolled-back advance (BH, EC, IA) - by-design: the spec's "Retried day" row reuses the written reading; `TestAFailedWorldStepRollsTheWholeAdvanceBack` pins that.
+  - `[low]` `reject` The loader checks only 24 periods, valid times (not contiguity or the day) (BH, EC) - recorded samples are committed data checked against the spec's values; the guard adds branches for a case no one can reach.
+  - `[low]` `reject` Live and recorded windows differ; the live payload drops `updateTime` (BH) - by-design: the ruled payload keys.
+  - `[low]` `reject` A stored URL longer than 128 characters or an empty point fails the write with no fallback (BH, EC) - the installer only stores a URL that starts and ends as the ruled address (about 60 characters); no reachable path.
+  - `[low]` `reject` `SetWeather` and `Fetch` do not check the URL scheme (BH, EC) - only the installer calls `SetWeather`, after `Check`; no reachable path.
+  - `[low]` `reject` `InsertReading` checks `peakAt` and `fetchedAt` by shape (BH) - the engine builds both from a parsed hour and the stamp; theoretical.
+  - `[low]` `reject` `ci/install-test.sh` does not assert a `Weather:` line and the build makes one real request (BH) - the request is ruled (Design Notes 11); the line is `live` or `recorded` by network, so no fixed assertion fits.
+  - `[low]` `reject` A re-armed row with `Sent` 1 and no outcome allows a second `Take` (EC) - the second `Take` finds the row and ends `written`; no wrong outcome.
+  - `[low]` `reject` `WeatherOperation.Take` skips `Finish` if the engine throws (EC) - `Engine.Weather.Take` never throws (its Catch returns).
+  - `[low]` `reject` A duplicate uid with other content reported as written (EC) - only this path writes the uid; theoretical.
+  - `[low]` `reject` `Point` for a coordinate between -1 and 1 (EC) - the warehouse is in Pennsylvania; theoretical.
+  - `[low]` `reject` Outcome `written` while the reading is gone (EC) - reset clears both; theoretical.
+  - `[low]` `reject` `ASSETS.md` line 13 claims more than the code reads (EC) - ruled text, word for word (U-54).
+  - `[low]` `reject` No user-facing note about the outbound requests (BH) - the README is not in this story; `ASSETS.md` and the installer lines are the ruled text.
+  - `[low]` `reject` A timing assertion of 2900 to 3500 ms can flake (BH, VG) - the spec requires that bound.
+  - `[low]` `reject` Intent Alignment: no divergence between the intent and the diff beyond the unpinned rows above (IA) - descriptive.
 
 ## Design Notes
 
@@ -322,6 +387,14 @@ Two spine sentences the lead may want (Rule 20; not changed here):
 - Concurrency: "The advance waits for `OcuRush Weather` before phase 1 holding only the turn lock; the item takes the world lock only around its insert."
 - Config: the three weather keys.
 
+### Measured (Task 1, `ocr-3-3-dev`, 2026-12-06)
+
+- (a) `Dataset.ListRecords("locations", .rows, 1000, "", {"type": "Warehouse"})` returns 1 row, `LOC-WARE-001`. Its keys are `uid`, `name`, `type`, `status`, `street`, `city`, `stateProvince`, `country`, `postalCode`, `coordinates`, `recordCreatedTime`, `lastUpdatedTime`. `coordinates` is the string `40.264070, -76.795410`; there is no `latitude` or `longitude` key. `Point` of it is `40.2641,-76.7954`.
+- (b) `GetRecord("humidityreadings", <uid>)` reads an inserted reading back with `uid`, `run` (number), `day` (number), `gameDate` (`2026-12-14`), `peakHumidity` (number), `peakAt`, `fetchedAt`, `mode`, `source`, `payload` (a JSON string) and the two times the product sets itself (`recordCreatedTime`, `lastUpdatedTime`) although `InsertReading` writes neither.
+- (c) `Fetch` with a thread and `join(3)` against a stub that waits 10 s gave `timeout` after 3.03 s from a session process; inside the production job the slow test's `fetchMs` lay in 2900 to 3500. No fallback was needed.
+- (d) The stub starts from a test process through `$ZF(-100, "/ASYNC", <install dir>bin/irispython, <script>, ...)` (`/usr/irissys/bin/irispython`, Python 3.12.3), binds 127.0.0.1 on port 0 and answers in each of its four modes.
+- (e) `Weather.Call` took 96, 112, 91, 132 and 89 ms (5 calls, recorded mode): about 0.1 s added to an advance. One `points` request against the real service from the container gave mode `live`, the expected `https://api.weather.gov/gridpoints/` prefix, point `40.2641,-76.7954`, in 0.21 s.
+
 ### Decided in-stage (each reversible inside this story)
 1. *The item is a business operation.* `OcuRush Weather` is `WeatherOperation`, an operation, not the seed's `WeatherService`. A service with no adapter can only be started by an `Ens.Director` call. The seed's class names do not bind.
 2. *The engine logic lives in the engine.* `Engine.Weather` holds the logic, and the item is a thin host, as the scene process calls the composer. Tests call `Engine.Weather` and never `%New` a host.
@@ -409,7 +482,7 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
   - the `HumidityReading` row counts after a game (`Reset` l.382, l.664);
   - the engine-log codes;
   - every in-process advance, which now waits for the item (search `src/OcuRush/Test` for `Advance(` callers and doubles);
-  - the unit gate's declared count (474 → 487).
+  - the unit gate's declared count (474 → 493).
 
   Search `src/OcuRush/Test` for each before changing it.
 - Every test added or changed passes on a fresh environment, in either order.
@@ -437,7 +510,7 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
   - `PlayThroughFault`
   - each alone: `Advance`, `Weather`, `Routes`, `NextLot`, `ExpiryScene`, `Reset`, `World`, `Choice`, `ChoiceApplied`, `SceneResponse`, `ChoiceConfirmed`, `ChoiceRepaired`, `ChoiceAgain`, `ChoiceStale`, `PlayThroughRun`, `SceneFinal`, `AdvanceRepair`, `SupplierOnTime`, `SupplierOnTimeGame`, `Slip`, `SupplierScene`, `SupplierSceneGames`.
 
-  Any class `src/OcuRush/Test` holds that no batch names runs alone. A batch that goes past 140 s is split (`Advance` now waits for the item on every advance). Then `bash ci/stack.sh down ocr-3-3-f1`. Expected: every batch passes, with 487 declared and run.
+  Any class `src/OcuRush/Test` holds that no batch names runs alone. A batch that goes past 140 s is split (`Advance` now waits for the item on every advance). Then `bash ci/stack.sh down ocr-3-3-f1`. Expected: every batch passes, with 493 declared and run.
 - (once) Content gate on a fresh `ocr-3-3-cg`: `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-3-cg fixture-3day > <scratchpad file> 2>&1`, then `bash ci/gate.sh content`, then `bash ci/stack.sh down ocr-3-3-cg`.
   - Expected: `PASS fixture-3day` and `PASS content`.
   - `content/fixture-3day/playthrough.json` changes for real: `season.json` gained `design.weather`, so the hash changes, and `rows.SC_Data.HumidityReading` is 3. Keep it.
@@ -457,14 +530,63 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse 
   - AC 7: reset leaves the `HumidityReading` rows (`humidityreadings` taken out of the registry, scratch copy) → `Weather:TestEachAdvance…` red.
 
 **Manual checks:**
-- `git diff` touches no spine, no `epics.md`, no `docs/api.md`, no `tests/contract/`, no `ci/` script, no `Product/Security.cls`, no `Engine/ResetRegistry.cls`, no `Install/CustomObjects.cls` and no `Api/*`.
+- `git diff` touches no spine, no `epics.md`, no `docs/api.md`, no `tests/contract/`, no `ci/` script other than the one-line `ci/install-test.sh` edit in the Spec Change Log, no `Product/Security.cls`, no `Engine/ResetRegistry.cls`, no `Install/CustomObjects.cls` and no `Api/*`.
 - `ASSETS.md`, the installer lines and the loader messages match Design Notes 2, 3 and 7 word for word. The two sample files match Design Notes 1 value for value (compare with `jq '[.properties.periods[].relativeHumidity.value]'`).
 - No non-ASCII character in code. No text claims more than the code does.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-3-*`.
 
+**Recorded run (implement pass, 2026-12-06):**
+- Unit gate on a fresh `ocr-3-3-f1`, the spec's batches, each in one call: 487 declared, 487 run, 0 failed. Longest classes: `ChoiceRepaired` 118 s, `SupplierOnTimeGame` 115 s, `PlayThroughFault` 108 s, `Gateway` batch 102 s; `Weather` 55 s, `Advance` 57 s, `WeatherRule` under 1 s.
+- Hermeticity on `ocr-3-3-f1`: each `Weather` method alone in reverse order, then `ContentLoader:TestTheWeatherSamplesAreChecked`, `Installer:TestTheWeatherCheckSetsTheMode` and `WeatherRule`: all passed; `Unclean()` "" and `WeatherMode()` `recorded`, `WeatherUrl()` and `WeatherPoint()` "" after each.
+- Content gate on a fresh `ocr-3-3-cg`: `PASS fixture-3day`, `PASS content`. `playthrough.json` changed for real: hash `4a5be366...` to `c47827bb...`, `SC_Data.HumidityReading` 0 to 3; its timing lines changed too, and the file is kept as the gate wrote it. 3 games, all eight option ids taken, `unreachable`, `literal` and `faults` empty, rows `ProductInventory` 155, `RushEvent` 5, `RushLedger` 6, `HumidityReading` 3, `SupplyShipment` 8, fingerprint `starting`. Timing maxima: `advanceToReady` 2.165 s (limit 4), `clickToApplied` 0.709 s (limit 1), `reset` 0.78 s (limit 2; the reset target of 1 s holds).
+- Shell suite with no `ocr-*` project up: `PASS shell` (33 passed).
+- The `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` lists hold nothing named `ocr-*` after the run.
+- mutation: `Take` takes the peak from the last hour (the hours reversed before `Peak`) -> `Weather:TestEachAdvanceWritesTheDaysRecordedReading` red (and the live, fallback and slow tests).
+- mutation: the advance skips the weather call (`If 0 && (tSample '= "")`) -> `Weather:TestEachAdvanceWritesTheDaysRecordedReading` and `Weather:TestTheCallComesBeforePhaseOneOutsideTheLock` red.
+- mutation: `Fetch` waits 10 s (the join and the socket time-out set to 10 s instead of `seconds`; a join alone is not enough, since the socket time-out ends the thread at 3 s) -> `Weather:TestASlowLiveFetchFallsBackWithinThreeSeconds` red.
+- mutation: `Take` falls back without `payload.fallback` -> `Weather:TestAFailedLiveFetchFallsBackToTheSample` red (and the slow test).
+- mutation: `Take` ignores the requested mode (`If 0 && (mode = "live")`) -> `Weather:TestALiveForecastIsUsedWhenItAnswers` red (and the failed and slow tests).
+- mutation: the weather call moves after `Commit` -> `Weather:TestTheCallComesBeforePhaseOneOutsideTheLock` red.
+- mutation: `Take` skips the run check (`Stale` returns "") -> `Weather:TestAStaleRequestWritesNoReading` red.
+- mutation: `Check` tests only that the address is not empty, not its prefix and suffix -> `Installer:TestTheWeatherCheckSetsTheMode` red.
+- mutation: the loader drops "The day <d> has no weather sample." -> `ContentLoader:TestTheWeatherSamplesAreChecked` red.
+- mutation: `humidityreadings` taken out of the reset registry (scratch copy, season activated again, then put back and activated again) -> `Weather:TestEachAdvanceWritesTheDaysRecordedReading` red (the readings of the old run stay after the new game).
+- Each mutation was loaded from a scratchpad copy on `ocr-3-3-dev`; after each, the repository's file was loaded again and `git status --short` and `git diff --stat` were unchanged.
+- Not run: `ci/install-test.sh` (edited by one line; see Spec Change Log) and any request to the real forecast service beyond Task 1's one `points` probe.
+
+**Recorded run (patch pass after code review, 2026-12-06; one throwaway stack `ocr-3-3-pa`, each class alone):**
+- Declared count: 487 + 6 new `Test*` methods = 493. Per class, run on the final tree: `WeatherRule` 5 passed (under 1 s), `Weather` 8 passed (70 s), `Installer` 10 passed (1 s), `PlayThroughRun` 2 passed (78 s; 100 s on an earlier run), `PlayThroughFault` 9 passed (112 s; 125 s on an earlier run), `Advance` 34 passed (57 s), `ContentLoader` 11 passed (under 1 s), `Boundary` 15 passed (3 s), `Clock` 3 passed (2 s). The full unit gate on a fresh stack was not re-run in this pass; the lead's gate run covers it.
+- Added tests (6):
+  - `WeatherRule:TestASampleIsFoundByItsDate`: `SampleFor` gives the listed sample of a date, and "" for a date not listed and for an empty list (Matrix "No samples", pure half).
+  - `Weather:TestAnUnansweredCallStopsTheAdvanceBeforePhaseOne`: with the polling job paused so that nothing claims the call (the probe double's `Quiet`), the advance returns the "no answer within 6 seconds" error before phase 1 with no refusal, no day and no reading in its summary; no event, scene or reading is written, the game stays on day 0, the one call is armed, unsent and without outcome; after a lost claim (`Sent` 1) a retried advance arms the same row again, the item answers and the day is played (Matrix "No answer").
+  - `Weather:TestASeasonWithNoWeatherMakesNoCall`: the active season's copy with no `design.weather` makes no weather call (probe count 0), no `WeatherCall` row and no reading, `summary.weather` "" and the day is played (Matrix "No samples", advance half).
+  - `Installer:TestTheLocalAndDemoStepsStoreWhatTheCheckFound`: `StepWeather` for `local` against a stub that serves the hourly address stores `live`, the address and the point and prints the live line; for `demo` against a 404 stub it stores `recorded` with no address and no point and prints the line with `http-404`.
+  - `PlayThroughRun:TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs`: with the stored mode `live` and the address `http://127.0.0.1:1/forecast/hourly`, a run passes; all 9 readings (3 games) are recorded and were asked for recorded, none has a fallback, the log has no `weather-fallback` row, and `Weather.Mode()` is `live` again.
+  - `PlayThroughFault:TestAFaultedRunPlaysRecordedAndGivesTheModeBack`: the same for a run that stops at a refused choice: 1 reading, recorded, no fallback, no `weather-fallback` row, `Weather.Mode()` `live` afterwards.
+- Changed tests:
+  - `WeatherRule:TestABadAnswerIsRefused` also holds a humidity of NaN, Infinity and 1e999 and a start time whose UTC time overflows (each `bad-answer`).
+  - `Weather:TestAStaleRequestWritesNoReading` also calls `Take` for the current run while the game is `resetting`: outcome `refused`, 404 for the reading, no reading of the run, one `Refusal` row `resetting` with the run, day 1 and the reading's uid.
+  - `Weather:TestALiveForecastIsUsedWhenItAnswers` asserts the stub saw the path `/forecast/hourly`, `User-Agent` `OcuRush` and `Accept` `application/geo+json`.
+  - `Installer:TestTheWeatherCheckSetsTheMode` asserts the stub saw `/points/40.2641,-76.7954`, `User-Agent` `OcuRush` and `Accept` `application/geo+json`.
+- Code and helpers: `Engine.Weather:Parse` returns `bad-answer` for a NaN, infinite or too large humidity and for a start time with no UTC time (the humidity normalisation and the UTC conversion are inside a try that returns `bad`); `Install.Installer:StepWeather(root, profile, pointsUrl = "")` passes the points address to `Weather.Check`, which uses `POINTSURL` when it is ""; `Test.WeatherStub` writes the request's path, `User-Agent` and `Accept` to a file (`Seen`) and removes every temporary file it made through `Clean` (`%File.Delete`), which `Test.ScratchCase.OnAfterOneTest` calls; `ScratchCase` also keeps and restores the weather settings (`KeepWeather`), which `Test.Weather` and `Test.Installer` used to do each in its own copy; `Test.WeatherProbeDouble.Quiet`; `Test.PlayThroughWeatherDouble` and `Test.PlayThroughWeatherFaultDouble` (counts of a game's readings before the next reset).
+- mutation: the humidity normalisation and the UTC conversion in `Parse` outside any try (the code as it was before this pass) -> `WeatherRule:TestABadAnswerIsRefused` red (a Python error instead of `bad-answer`).
+- mutation: the advance does not throw on the weather call's error (`Do` instead of `$$$ThrowOnError`) -> `Weather:TestAnUnansweredCallStopsTheAdvanceBeforePhaseOne` red.
+- mutation: `WeatherCall.Arm` does not set `Sent` 0 when it arms an existing row -> `Weather:TestAnUnansweredCallStopsTheAdvanceBeforePhaseOne` red (the retried advance gets no answer).
+- mutation: `Weather.Stale` skips the reset-in-progress check -> `Weather:TestAStaleRequestWritesNoReading` red.
+- mutation: `SampleFor` returns the first listed sample whatever the date -> `WeatherRule:TestASampleIsFoundByItsDate` red.
+- mutation: the advance makes the weather call whatever the sample (`If 1` for `If tSample '= ""`) -> `Weather:TestASeasonWithNoWeatherMakesNoCall` red.
+- mutation: `StepWeather` does not store what the check found (no `SetWeather` for `local` and `demo`) -> `Installer:TestTheLocalAndDemoStepsStoreWhatTheCheckFound` red.
+- mutation: `Resolve` asks the service for another point than the warehouse's (`pointsUrl + "0,0"`) -> `Installer:TestTheWeatherCheckSetsTheMode` red (the stub's recorded path).
+- mutation: `USERAGENT` `python-urllib` for `OcuRush` -> `Installer:TestTheWeatherCheckSetsTheMode` and `Weather:TestALiveForecastIsUsedWhenItAnswers` red.
+- mutation: `PlayThrough.Run` sets the recorded override off instead of on before the first game (`Recorded(0)` for `Recorded(1)`) -> `PlayThroughRun:TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs` and `PlayThroughFault:TestAFaultedRunPlaysRecordedAndGivesTheModeBack` red.
+- mutation: `PlayThrough.Run` does not remove the override after the games (the `Recorded(0)` on the way out of the loop deleted) -> `PlayThroughRun:TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs` red (`Weather.Mode()` stays `recorded`).
+- mutation: `Reset.ClearStore` skips `OcuRush.Store.WeatherCall` (AC 7's store half) -> `Weather:TestEachAdvanceWritesTheDaysRecordedReading` red on `Count(OcuRush_Store.WeatherCall) = 0` (run alone; in the class run the next tests also refuse to start on a store that is not clean).
+- AC 6's restart claim: gate-only, with no mutation: `Production:TestRestartKeepsConfig` checks every item of the listed items, `OcuRush Weather` included, after a restart, but it reads the list it checks, so no change to the list can turn it red, and no test makes the item answer after a restart; exemption: the unit gate's `Production` batch and the content gate (which plays three days through the item) are the check.
+- Each mutation was loaded from a scratchpad copy on `ocr-3-3-pa`; after each, the repository's file was loaded again and `git status --short` and `git diff --stat` were unchanged (compared by checksum against the state before the mutation; the `Parse` mutation was the first and was compared by `git status` alone, and no mutant ever touched a repository file). No test or probe reached the real forecast service.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
 Planning pass, 2026-12-06. The spec meets the READY FOR DEVELOPMENT standard. Before implementation the lead must rule on Design Notes 11:
@@ -476,3 +598,11 @@ Planning pass, 2026-12-06. The spec meets the READY FOR DEVELOPMENT standard. Be
 - the fixture's sample per day, which bounds 3.3b's threshold to 83 to 93.
 
 No owner-only item. No AD amendment. No split (about 1.15 times 3.1c; the seam 3.3c is named). DW-3 is addressed.
+
+Implement and review pass, 2026-12-06.
+- Summary: each advance now makes one weather call after the plan and before phase 1, outside the world lock. `OcuRush Entry`'s polling adapter hands it to the new item `OcuRush Weather`, which reads the NWS hourly forecast (live, 3 s bound) or the day's recorded sample and writes the day's one `HumidityReading` row through the new (e) method `Product.World.InsertReading`. The advance reads the row back through the gateway. The installer resolves the warehouse's point and sets the weather mode. `fixture-3day` names a sample per day (`design.weather`); two recorded NWS samples and `ASSETS.md` are committed. DW-3 is addressed. No new AD-1 letter, grant, web application or `docs/api.md` change.
+- Files changed: `src/OcuRush/Engine/Weather.cls` (new: the call, the item's logic, the fetch, parse and installer check), `Engine/Advance.cls` (the call), `Engine/Config.cls`, `Engine/PlayThrough.cls` (forces recorded), `Product/World.cls` (`InsertReading`), `Store/WeatherCall.cls`, `Production/WeatherOperation.cls`, `Production/WeatherRequest.cls`, `Production/DecisionAdapter.cls`, `Production/EntryService.cls`, `Install/ProductionItems.cls`, `Install/Installer.cls` (`StepWeather`), `Content/*` and `Season/Active.cls` (the season field and the accepted sample copy), `content/weather/*.json`, `ASSETS.md`, `content/fixture-3day/season.json`, `content/fixture-3day/playthrough.json` (real change: hash `c47827bb...` and `HumidityReading` 3; timing lines restored byte for byte), `ci/install-test.sh` (one line), and the tests under `src/OcuRush/Test` (declared count 474 to 493).
+- Review: four layers; 30 entries after merging overlaps. Patches applied: 10 (6 medium: the unpinned "No answer", `resetting`, "No samples", installer `local`/`demo`, request path and headers, forced recorded mode; 4 low: `Parse` on NaN/Infinity/overflow, two missing mutation lines, stub temp files, `ci/install-test.sh`). Deferred: 3 (see frontmatter). Rejected: 17, each with its reason in the triage log.
+- Follow-up review recommended: true. Unverified risk: the patch pass (six new tests, the `Parse` change, `StepWeather`'s optional argument, `Test.ScratchCase` refactor) was not reviewed by a second layer pass.
+- Verification: final (once) runs on fresh stacks after the last patch. Unit gate: 493 declared and run, every batch passes; on a host with a load average of 300 to 570 seven first runs failed (five on elapsed-time assertions: `Scene`, `State`, `Advance`, `Reset`; and `Weather:TestAFailedLiveFetchFallsBackToTheSample`) and passed when run alone. Hermeticity: all 8 `Weather` methods alone in reverse order, plus the named `ContentLoader`, `Installer`, `WeatherRule` and `PlayThroughRun` tests passed, with `Unclean()` empty and `WeatherMode()` `recorded`. Content gate: `PASS fixture-3day`, `PASS content`; 3 games, all eight options taken, rows 155/5/6/3/8; maxima `advanceToReady` 2.163 s (limit 4), `clickToApplied` 0.557 s (limit 1), `reset` 0.781 s (limit 2; target 1 s met). Shell: `PASS shell`. No `ocr-3-3-*` stack, volume, network or image remains. `ci/install-test.sh` was not run.
+- Residual risks: the unit gate's timing assertions (reset 1 s targets and the 2 s and 3 s scene bounds) fail under heavy host load; the stack's first start failed twice under that load. The weather samples are not in the season hash (by design; see the triage log).

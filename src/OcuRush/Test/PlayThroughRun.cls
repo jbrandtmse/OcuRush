@@ -1,9 +1,12 @@
 /// Pins a whole passing play-through (AD-7, AD-17) on an installed instance whose active season is <b>fixture-3day</b>, in the test's own
 /// process and through <class>OcuRush.Engine.Turn</class>, on a scratch copy of the content folder: <method>OcuRush.Engine.PlayThrough.Run</method>
 /// takes every option, finds no fault, unreachable scene or literal field, measures the three timings within their limits and writes a report
-/// whose hash is the copy's. It resets and plays three games, so it runs only on a throwaway stack.
+/// whose hash is the copy's, and plays in recorded weather mode whatever mode is stored. It resets and plays three games, so it runs only on a throwaway stack.
 Class OcuRush.Test.PlayThroughRun Extends OcuRush.Test.GameCase
 {
+
+/// An address on this machine that nothing listens at: a request to it would fail at once, and the engine log would hold its fallback.
+Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the three scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the timings have 9 advances, 15 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
@@ -34,7 +37,7 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
         Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Over(tTiming), 0, tName _ " is within its limit: max " _ tTiming.max _ " of " _ tTiming.limit)
     }
     Do $$$AssertTrue(tReport.rows.%Get("SC_Data.ProductInventory") > 120, "the registry rows are recorded: " _ tReport.rows.%ToJSON())
-    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "155|5|0", "the most rows at a game's end are 155 lots, 5 event rows and no humidity reading: " _ tReport.rows.%ToJSON())
+    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "155|5|3", "the most rows at a game's end are 155 lots, 5 event rows and 3 humidity readings: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.SupplyShipment"), 8, "eight trucks are still in transit at a game's end: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.RushLedger"), 6, "the most ledger rows at a game's end are 6: " _ tReport.rows.%ToJSON())
     Set tFile = tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE
@@ -43,6 +46,24 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
     Do $$$AssertEquals(tWritten.%ToJSON(), tReport.%ToJSON(), "the file holds the report")
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tDir, ..#SEASON, .tHash), "the copy is hashed")
     Do $$$AssertEquals(tReport.hash, tHash, "the report's hash is the copy's, with the report left out")
+    Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
+}
+
+/// The play-through plays in recorded weather mode whatever the stored mode is (AD-7, AD-19): with the stored mode <b>live</b> and an address that nothing listens at
+/// (127.0.0.1, port 1), a run passes; every reading of every game (3 for each) is <b>recorded</b>, was asked for <b>recorded</b> and holds no fallback; the engine
+/// log holds no <b>weather-fallback</b> row; and afterwards <method>OcuRush.Engine.Weather.Mode</method> is the stored <b>live</b> again. The settings are put back after the test.
+Method TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs()
+{
+    Do ..KeepWeather()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", ..#CLOSED, "40.2641,-76.7954"), "the stored mode is live, with an address nothing listens at")
+    Do ##class(OcuRush.Test.PlayThroughWeatherDouble).Clear()
+    Set tSC = ##class(OcuRush.Test.PlayThroughWeatherDouble).Run(..#SEASON, .tReport, ..ContentCopy())
+    Do $$$AssertStatusOK(tSC, "the run passes: " _ $Select($IsObject($Get(tReport)): tReport.faults.%Size(), 1: "no report") _ " fault(s)")
+    Set tSeen = ##class(OcuRush.Test.PlayThroughWeatherDouble).Seen()
+    Set tReadings = 3 * tReport.games
+    Do $$$AssertEquals(tSeen.readings _ "|" _ tSeen.recorded _ "|" _ tSeen.requested _ "|" _ tSeen.fallbacks, tReadings _ "|" _ tReadings _ "|" _ tReadings _ "|0", "every reading of the " _ tReport.games _ " games is recorded, asked for recorded, with no fallback")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Take", "weather-fallback").%Size(), 0, "the engine log holds no weather-fallback row")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
 }
 

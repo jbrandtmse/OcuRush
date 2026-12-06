@@ -407,6 +407,13 @@ Method TestTheSecondKindNeedsItsOwnDefinition()
     Set tFiles = {}
     Do tFiles.%Set(tId _ "/season.json", tSeason)
     Do tFiles.%Set(tNames.art, ["short-dated-shelf"])
+    Set tName = ""
+    For {
+        Set tSample = tActive.sampleObjects.GetNext(.tName)
+        Quit:tName=""
+        Do $$$AssertStatusOK(tSample.%JSONExportToString(.tSampleJSON), "the sample " _ tName _ " is exported")
+        Do tFiles.%Set("weather/" _ tName _ ".json", {}.%FromJSON(tSampleJSON))
+    }
     For i = 1:1:tActive.sceneObjects.Count() {
         Set tScene = tActive.sceneObjects.GetAt(i)
         If tScene.id '= "expiry-short-dated" Continue

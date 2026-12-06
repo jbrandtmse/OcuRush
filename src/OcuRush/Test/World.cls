@@ -665,6 +665,25 @@ Method TestTheWorldWritesRefuseWhatTheyShouldNot()
     Do $$$AssertEquals(tLedgerOne.%Size(), 1, "and it wrote one row")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushevents", .tEvents), "the event rows are read")
     Do $$$AssertEquals(tEvents.%Size(), 0, "the refused event writes inserted no row")
+    Set tReading = "InsertReading", tUid = "OCR-9-D1-humidity-1", tTime = "2026-12-07T05:00:00Z"
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, "KIT-1", 9, 1, "2026-12-14", 93, tTime, tTime, "recorded", "s", "{}"), "a reading uid the game does not own is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 0, "2026-12-14", 93, tTime, tTime, "recorded", "s", "{}"), "a reading of day 0 is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "12/14/2026", 93, tTime, tTime, "recorded", "s", "{}"), "a reading date that is not an ISO date is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-13-45", 93, tTime, tTime, "recorded", "s", "{}"), "a reading date of ISO shape that does not exist is refused with a status")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 101, tTime, tTime, "recorded", "s", "{}"), "a peak of 101 is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 9.5, tTime, tTime, "recorded", "s", "{}"), "a peak that is not whole is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, "2026-12-07T05:00:00", tTime, "recorded", "s", "{}"), "a peak time with no Z is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, "yesterday", "recorded", "s", "{}"), "a fetch time that is not a time is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, tTime, "forecast", "s", "{}"), "a mode that is neither live nor recorded is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, tTime, "recorded", "", "{}"), "a reading with no source is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, tTime, "recorded", $Justify("", 129), "{}"), "a source of more than 128 characters is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, tTime, "recorded", "s", $Justify("", 32001)), "a reading payload of more than 32,000 characters is refused")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("humidityreadings", .tNoReading), "the reading rows are read")
+    Do $$$AssertEquals(tNoReading.%Size(), 0, "the refused reading writes wrote no row")
+    Do $$$AssertStatusOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, tTime, "recorded", "s", "{}"), "the reading that every refusal above varies is accepted")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, tReading, tUid, 9, 1, "2026-12-14", 93, tTime, tTime, "recorded", "s", "{}"), "a second reading under the same uid is refused")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("humidityreadings", .tOneReading), "the reading rows are read again")
+    Do $$$AssertEquals(tOneReading.%Size(), 1, "and it wrote one row")
 }
 
 /// Inside the caller's transaction, a plan that fails part-way returns its error and leaves the caller's transaction level where
@@ -733,14 +752,14 @@ Method TestTheShipmentsInTransitAreReadInOnePage()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
 }
 
-/// From the class dictionary: the gateway's world class has exactly the seven world writes, each naming the exception letter (e) with its
+/// From the class dictionary: the gateway's world class has exactly the eight world writes and the one check they share, each write naming the exception letter (e) with its
 /// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
 /// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
 Method TestNoProductReadRunsUnderTheLock()
 {
     Set tClass = "OcuRush.Product.World"
-    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "CancelShipment,InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity,SlipShipment", "the world class has exactly the seven world writes")
-    Set tDeclared = $ListBuild("CancelShipment", "Writes SC_Data.SupplyShipment: status", "InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity", "SlipShipment", "Writes SC_Data.SupplyShipment: updatedEta")
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "CancelShipment,CheckRow,InsertEvent,InsertLedger,InsertLot,InsertReading,LandShipment,SetLotQuantity,SlipShipment", "the world class has exactly the eight world writes and the check they share")
+    Set tDeclared = $ListBuild("CancelShipment", "Writes SC_Data.SupplyShipment: status", "InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "InsertReading", "Inserts SC_Data.HumidityReading", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity", "SlipShipment", "Writes SC_Data.SupplyShipment: updatedEta")
     Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
     For i = 1:2:$ListLength(tDeclared) - 1 {
         Set tName = $List(tDeclared, i)

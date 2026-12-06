@@ -91,13 +91,14 @@ Method TestAChoiceRequestOfAnotherRunIsRefusedAndLogged()
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE SceneId = ?", tScene), 0, "the decision row is deleted")
 }
 
-/// <b>OcuRush Entry</b> takes only a choice request: not a text, and not an object of another class.
-Method TestTheEntryServiceTakesOnlyAChoiceRequest()
+/// <b>OcuRush Entry</b> takes a choice request or a weather request: not a text, and not an object of another class.
+Method TestTheEntryServiceTakesAChoiceOrAWeatherRequest()
 {
     Set tClass = "OcuRush.Production.EntryService"
     Do $$$AssertEquals($ClassMethod(tClass, "Takes", ##class(OcuRush.Production.ChoiceRequest).%New()), 1, "a choice request is taken")
+    Do $$$AssertEquals($ClassMethod(tClass, "Takes", ##class(OcuRush.Production.WeatherRequest).%New()), 1, "a weather request is taken")
     Do $$$AssertEquals($ClassMethod(tClass, "Takes", "not a request"), 0, "a text is not")
-    Do $$$AssertEquals($ClassMethod(tClass, "Takes", ##class(OcuRush.Store.Decision).%New()), 0, "nor an object that is not a choice request")
+    Do $$$AssertEquals($ClassMethod(tClass, "Takes", ##class(OcuRush.Store.Decision).%New()), 0, "nor an object that is neither a choice request nor a weather request")
 }
 
 /// The product status the confirmation records for an issue status: <b>confirmed</b> for <b>closed</b> (in any letter case),

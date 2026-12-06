@@ -1,7 +1,10 @@
-/// The inbound adapter of <b>OcuRush Entry</b> (AD-3): it polls the store for decisions not yet sent and hands each one to the service.
+/// The inbound adapter of <b>OcuRush Entry</b> (AD-3, AD-14): it polls the store for decisions and weather calls not yet sent and hands each
+/// one to the service.
 /// Each pass, unless a reset is in progress, takes the ids <method>OcuRush.Store.Decision.Unsent</method> lists in order; for each
 /// one that <method>OcuRush.Store.Decision.Claim</method> takes, it builds an <class>OcuRush.Production.ChoiceRequest</class> from the
-/// claimed row and calls the service's <b>ProcessInput</b>, stopping at the first error. It then waits <property>PollSeconds</property>
+/// claimed row and calls the service's <b>ProcessInput</b>, stopping at the first error. It then does the same for the ids
+/// <method>OcuRush.Store.WeatherCall.Unsent</method> lists, building an <class>OcuRush.Production.WeatherRequest</class> from each row
+/// <method>OcuRush.Store.WeatherCall.Claim</method> takes. It then waits <property>PollSeconds</property>
 /// itself and asks the service to call it again at once, because the service never waits less than one second between calls. A
 /// claim is never undone: a request whose send failed is not sent again. The adapter takes no lock, opens no transaction and makes no
 /// product call, and it returns the error, if any, for the service to log.
@@ -14,7 +17,7 @@ Property PollSeconds As %Numeric(MINVAL = 0.01) [ InitialExpression = 0.1 ];
 /// The adapter's own wait replaces the inherited call interval, which the service raises to at least one second.
 Parameter SETTINGS = "PollSeconds:Basic,-CallInterval";
 
-/// One pass over the unsent decisions, then the wait described in the class description. Returns the first error of the pass.
+/// One pass over the unsent decisions and weather calls, then the wait described in the class description. Returns the first error of the pass.
 Method OnTask() As %Status
 {
     Set tSC = $$$OK
@@ -27,6 +30,16 @@ Method OnTask() As %Status
                 Set tRequest.Run = tRow.run, tRequest.Day = tRow.day, tRequest.SceneId = tRow.sceneId, tRequest.IssueId = tRow.issueId, tRequest.Letter = tRow.letter, tRequest.ChosenAt = tRow.chosenAt
                 Set tSC = ..BusinessHost.ProcessInput(tRequest)
                 If $$$ISERR(tSC) Quit
+            }
+            If $$$ISOK(tSC) {
+                Set tIds = ##class(OcuRush.Store.WeatherCall).Unsent(), tPointer = 0
+                While $ListNext(tIds, tPointer, tId) {
+                    If '##class(OcuRush.Store.WeatherCall).Claim(tId, .tRow) Continue
+                    Set tRequest = ##class(OcuRush.Production.WeatherRequest).%New()
+                    Set tRequest.CallId = tRow.id, tRequest.Run = tRow.run, tRequest.Day = tRow.day, tRequest.GameDate = tRow.gameDate, tRequest.Mode = tRow.mode, tRequest.Sample = tRow.sample
+                    Set tSC = ..BusinessHost.ProcessInput(tRequest)
+                    If $$$ISERR(tSC) Quit
+                }
             }
         }
     } Catch ex {

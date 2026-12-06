@@ -506,6 +506,13 @@ Method WriteContent(dir As %String, id As %String, quantity As %Integer = "", pr
         Set tSeen(tScene.art) = ""
     }
     Do tFiles.%Set(tNames.art, tArt)
+    Set tName = ""
+    For {
+        Set tSample = tSeason.sampleObjects.GetNext(.tName)
+        Quit:tName=""
+        Do $$$AssertStatusOK(tSample.%JSONExportToString(.tSampleJSON), "the sample " _ tName _ " is exported")
+        Do tFiles.%Set("weather/" _ tName _ ".json", {}.%FromJSON(tSampleJSON))
+    }
     Do ..WriteFiles(dir, tFiles)
 }
 

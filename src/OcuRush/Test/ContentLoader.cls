@@ -467,6 +467,13 @@ Method TestFixtureIsAccepted()
         Set tTrucks = tTrucks _ $Select(tTrucks = "": "", 1: ",") _ tSeason.design.lateTrucks.GetAt(i).shipment
     }
     Do $$$AssertEquals(tTrucks, "f4d42743-8302-4e8e-b8ee-ae50ae402518,822ba292-11dc-4e01-a12c-ea9845c23082,70a70c59-a128-498b-b322-008e583038dc,deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde", "the four late trucks, in the declared order")
+    Set tWeather = ""
+    For i = 1:1:tSeason.design.weather.Count() {
+        Set tWeather = tWeather _ $Select(tWeather = "": "", 1: ",") _ tSeason.design.weather.GetAt(i).date _ ":" _ tSeason.design.weather.GetAt(i).sample
+    }
+    Do $$$AssertEquals(tWeather, "2026-12-14:nws-2026-12-07,2026-12-15:nws-2026-12-08,2026-12-16:nws-2026-12-08", "the three weather days name their samples, in the declared order")
+    Do $$$AssertEquals(tSeason.sampleObjects.Count(), 2, "two samples are loaded")
+    Do $$$AssertEquals(tSeason.sampleObjects.GetAt("nws-2026-12-07").properties.periods.Count() _ "|" _ tSeason.sampleObjects.GetAt("nws-2026-12-08").properties.periods.Count(), "24|24", "each sample holds 24 periods")
     Do $$$AssertEquals(tSeason.sceneObjects.Count(), 3, "three scenes")
     Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id _ " " _ tSeason.sceneObjects.GetAt(3).id, "expiry-whole-lot expiry-short-dated supplier-late-truck", "the scenes in the declared order")
     For i = 1:1:tSeason.sceneObjects.Count() {
@@ -568,6 +575,99 @@ Method TestTheSlipRuleAndTheLateTrucksAreChecked()
         Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
         Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
     }
+}
+
+/// A valid weather sample as a dynamic object: 24 hourly periods of 2026-12-07 at -05:00, each with a humidity of 80 and the percent unit.
+ClassMethod GoodSample() As %DynamicObject
+{
+    Set tPeriods = []
+    For h = 0:1:23 {
+        Do tPeriods.%Push({"number": (h + 1), "startTime": ("2026-12-07T" _ $Extract(100 + h, 2, 3) _ ":00:00-05:00"), "endTime": ($Select(h < 23: "2026-12-07T" _ $Extract(100 + h + 1, 2, 3), 1: "2026-12-08T00") _ ":00:00-05:00"), "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 80}})
+    }
+    Return {"source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly", "fetchedAt": "2026-12-06T10:57:29Z", "coordinates": "40.2641,-76.7954", "properties": {"updateTime": "2026-12-06T09:35:58+00:00", "generatedAt": "2026-12-06T10:57:29+00:00", "periods": (tPeriods)}}
+}
+
+/// The files of the one-scene season <b>win</b> whose design names the weather entries <var>weather</var> (a dynamic array of
+/// <b>{date, sample}</b>), with the sample file <b>weather/&lt;name&gt;.json</b> holding <var>sample</var> for the name <var>name</var>
+/// ("" writes none).
+ClassMethod WeatherFiles(weather As %DynamicArray, name As %String, sample As %DynamicObject) As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tSeason = tFiles.%Get("win/season.json")
+    Set tSeason.design.weather = weather
+    If name '= "" Do tFiles.%Set("weather/" _ name _ ".json", sample)
+    Return tFiles
+}
+
+/// The weather check of the loader: a season with no weather list, and one whose three days each name a good sample, load with no fault
+/// (the sample is in the loaded copy); and each fault of the check is reported once, with its file and path: a date that is not a day of the
+/// season, a day named twice, a day with no sample, a sample name that is not kebab-case, a sample with no file, and in the sample file an unknown
+/// field, a missing field, a fetch time, source, coordinates, period count, time and unit that are not as the engine reads them, and a humidity
+/// out of range.
+Method TestTheWeatherSamplesAreChecked()
+{
+    Set tSC = ..LoadFiles(..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]}), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season with no weather is accepted: " _ tFaults.%ToJSON())
+    Set tDays = [{"date": "2026-12-14", "sample": "nws-a"}, {"date": "2026-12-15", "sample": "nws-a"}, {"date": "2026-12-16", "sample": "nws-a"}]
+    Set tSC = ..LoadFiles(..WeatherFiles(tDays, "nws-a", ..GoodSample()), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season whose days all name a good sample is accepted: " _ tFaults.%ToJSON())
+    Do $$$AssertEquals($Select($IsObject($Get(tSeason)): tSeason.sampleObjects.Count() _ "|" _ tSeason.sampleObjects.GetAt("nws-a").properties.periods.Count(), 1: "none"), "1|24", "the sample is in the loaded copy, once, with its 24 periods")
+    Set tSeasonFile = "win/season.json", tSampleFile = "weather/nws-a.json"
+    Set tCases = []
+    Do tCases.%Push({"name": "a date that is not a day", "weather": (..Days(tDays, {"date": "2026-12-20", "sample": "nws-a"})), "faults": [{"file": (tSeasonFile), "path": "$.design.weather[3].date"}]})
+    Do tCases.%Push({"name": "a day named twice", "weather": (..Days(tDays, {"date": "2026-12-15", "sample": "nws-a"})), "faults": [{"file": (tSeasonFile), "path": "$.design.weather[3].date"}]})
+    Do tCases.%Push({"name": "a day with no sample", "weather": [{"date": "2026-12-14", "sample": "nws-a"}, {"date": "2026-12-15", "sample": "nws-a"}], "faults": [{"file": (tSeasonFile), "path": "$.design.weather"}]})
+    Do tCases.%Push({"name": "a name that is not kebab-case", "weather": [{"date": "2026-12-14", "sample": "Nws_A"}, {"date": "2026-12-15", "sample": "nws-a"}, {"date": "2026-12-16", "sample": "nws-a"}], "faults": [{"file": (tSeasonFile), "path": "$.design.weather[0].sample"}]})
+    Do tCases.%Push({"name": "a sample with no file", "weather": [{"date": "2026-12-14", "sample": "nws-none"}, {"date": "2026-12-15", "sample": "nws-a"}, {"date": "2026-12-16", "sample": "nws-a"}], "faults": [{"file": (tSeasonFile), "path": "$.design.weather[0].sample"}]})
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..WeatherFiles(tCase.weather, "nws-a", ..GoodSample()), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do ..AssertFaults(tFaults, tCase.faults, tCase.name _ ": ")
+    }
+    Set tBad = []
+    Do tBad.%Push({"name": "an unknown field", "change": "extra", "path": "$.extra"})
+    Do tBad.%Push({"name": "a missing field", "change": "nocoordinates", "path": "$.coordinates"})
+    Do tBad.%Push({"name": "a fetch time with no Z", "change": "fetched", "path": "$.fetchedAt"})
+    Do tBad.%Push({"name": "a source that is not api.weather.gov", "change": "source", "path": "$.source"})
+    Do tBad.%Push({"name": "coordinates of 5 places", "change": "coordinates", "path": "$.coordinates"})
+    Do tBad.%Push({"name": "23 periods", "change": "short", "path": "$.properties.periods"})
+    Do tBad.%Push({"name": "a start time with no offset", "change": "start", "path": "$.properties.periods[2].startTime"})
+    Do tBad.%Push({"name": "an end time with no offset", "change": "end", "path": "$.properties.periods[2].endTime"})
+    Do tBad.%Push({"name": "a unit that is not percent", "change": "unit", "path": "$.properties.periods[3].relativeHumidity.unitCode"})
+    Do tBad.%Push({"name": "a humidity of 101", "change": "value", "path": "$.properties.periods[4].relativeHumidity.value"})
+    Set tIter = tBad.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSample = ..GoodSample()
+        Do ..Spoil(tSample, tCase.change)
+        Set tSC = ..LoadFiles(..WeatherFiles(tDays, "nws-a", tSample), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do ..AssertFaults(tFaults, [{"file": (tSampleFile), "path": (tCase.path)}], tCase.name _ ": ")
+    }
+}
+
+/// <var>entries</var> with <var>extra</var> added at the end, as a new dynamic array.
+ClassMethod Days(entries As %DynamicArray, extra As %DynamicObject) As %DynamicArray
+{
+    Set tList = {}.%FromJSON(entries.%ToJSON())
+    Do tList.%Push(extra)
+    Return tList
+}
+
+/// Plants the fault <var>change</var> in the weather sample <var>sample</var>: <b>extra</b> (an unknown field), <b>nocoordinates</b>, <b>fetched</b>, <b>source</b>,
+/// <b>coordinates</b>, <b>short</b> (23 periods), <b>start</b> and <b>end</b> (a time with no offset in period 2), <b>unit</b> (period 3) and <b>value</b> (101 in period 4).
+ClassMethod Spoil(sample As %DynamicObject, change As %String)
+{
+    If change = "extra" Set sample.extra = 1
+    If change = "nocoordinates" Do sample.%Remove("coordinates")
+    If change = "fetched" Set sample.fetchedAt = "2026-12-06T10:57:29"
+    If change = "source" Set sample.source = "https://example.org/forecast"
+    If change = "coordinates" Set sample.coordinates = "40.12345,-76.7"
+    If change = "short" Do sample.properties.periods.%Pop()
+    If change = "start" Set sample.properties.periods.%Get(2).startTime = "2026-12-07T02:00:00"
+    If change = "end" Set sample.properties.periods.%Get(2).endTime = "2026-12-07T03:00:00"
+    If change = "unit" Set sample.properties.periods.%Get(3).relativeHumidity.unitCode = "wmoUnit:degC"
+    If change = "value" Set sample.properties.periods.%Get(4).relativeHumidity.value = 101
 }
 
 /// A <b>when</b> entry that is not an object (a string, an array whose first element names a condition, a number,

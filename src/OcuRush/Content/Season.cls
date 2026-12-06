@@ -1,6 +1,7 @@
 /// A season: the content of <b>season.json</b> (AD-4, AD-6). It names the days, the generator's design, the game
 /// rules and the scenes in their declared order. The loaded copy also holds the scenes themselves in
-/// <property>sceneObjects</property>, in the order of <property>scenes</property>. The schema refuses unknown fields.
+/// <property>sceneObjects</property>, in the order of <property>scenes</property>, and the recorded weather samples the design names in
+/// <property>sampleObjects</property>. The schema refuses unknown fields.
 /// The loader's text checks read <parameter>NARRATIVE</parameter> and <parameter>SLOTTED</parameter>.
 Class OcuRush.Content.Season Extends (%RegisteredObject, %JSON.Adaptor)
 {
@@ -39,5 +40,8 @@ Property scenes As list Of %String(MAXLEN = 64) [ Required ];
 
 /// The loaded scenes, in the order of <property>scenes</property>. Not part of the JSON file.
 Property sceneObjects As list Of OcuRush.Content.Scene(%JSONINCLUDE = "NONE");
+
+/// The loaded weather samples, by sample name (the names <b>design.weather</b> lists). Not part of the JSON file.
+Property sampleObjects As array Of OcuRush.Content.WeatherSample(%JSONINCLUDE = "NONE");
 
 }

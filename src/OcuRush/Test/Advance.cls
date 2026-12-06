@@ -226,7 +226,7 @@ Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "0|2026-12-11|ready", "the game is at day 0, ready")
     Do $$$AssertEquals(..GameRows(), "0/0/0", "no game lot, event row or scene remains")
-    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Differences(##class(OcuRush.Test.Issues).Fingerprint(), ##class(OcuRush.Engine.Snapshot).Starting()), "SC_Data.HumidityReading", "the fingerprint is the starting one but for the day's weather reading, which the advance wrote before phase 1 and a retried day reads again")
     Do ..PlanAndEvents(.tPlan, .tEvents)
     Set tEvent = tEvents.%Get(0)
     Set tEvent.uid = "BAD-1"
@@ -239,6 +239,13 @@ Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
     Do $$$AssertEquals(..GameRows(), "0/0/0", "the world step's lots are rolled back with the rest")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is still at day 0, ready")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tUid = "OCR-" _ tRun _ "-D1-humidity-1"
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Day = 1 AND Outcome = 'written'", tRun), 1, "the failed day left its one weather call, written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tRetry), "the retried day advances")
+    Do $$$AssertEquals(tRetry.weather.uid, tUid, "it reads the day's reading that is there")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), 1, "and made no second call")
+    Set tReads = ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = 1 AND Method = 'GET' AND EventUid = ?", tRun, tUid)
+    Do $$$AssertEquals(tReads, 2, "the reading was read back once by each of the two advances, and no request wrote it again")
 }
 
 /// A game left <b>resetting</b>: the advance, and phase 1 with a plan made before, are refused with <b>reset-in-progress</b>. They write no lot,

@@ -33,7 +33,7 @@ ClassMethod Map() As %List
     Return $ListBuild(
         "Dataset|M|KitTableCounts,LoadKit",
         "Dataset|P|LOADER",
-        "World|M|CancelShipment,InsertEvent,InsertLedger,InsertLot,LandShipment,SetLotQuantity,SlipShipment",
+        "World|M|CancelShipment,InsertEvent,InsertLedger,InsertLot,InsertReading,LandShipment,SetLotQuantity,SlipShipment",
         "World|P|LOTPREFIX,LOTUOM",
         "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
         "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
@@ -87,7 +87,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 77, "this test's map lists the 77 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b and of Story 3.1c (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 78, "this test's map lists the 78 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c and of Story 3.3's reading write (a check of the map itself)")
     Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
 }
 

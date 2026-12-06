@@ -1,7 +1,9 @@
 /// The advance of the game from one day to the next (AD-2, AD-16), in two phases. <method>Advance</method> first reruns phase 2
 /// of a day still <b>raising</b>, settles the day's scenes (<method>Settle</method>: <b>ready</b> once the product took up the issue, <b>failed</b> when it did not, when the
 /// product never raised it or when it no longer holds it), checks that the
-/// game may advance and plans the next day's world step with no lock held. It then detects the day's events
+/// game may advance and plans the next day's world step with no lock held. When the season's design names recorded weather samples it then
+/// calls <b>OcuRush Weather</b> (<class>OcuRush.Engine.Weather</class>) for the day's reading, still with no lock held and before phase 1, so
+/// that phase 1 has the reading in <b>summary.weather</b> (AD-14). It then detects the day's events
 /// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2).
 /// <p>Phase 1 runs under the world lock (<class>OcuRush.Engine.WorldLock</class>) in one transaction: the refusal check, the
@@ -17,10 +19,11 @@
 /// no other, so a retried advance never plays two days. Its codes:
 /// <b>reset-in-progress</b>, <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b> (a scene of the day that is neither
 /// <b>failed</b> nor <b>applied</b> blocks the day) and <b>game-moved-on</b> (the game or the run changed after the plan was made). The summary of
-/// <method>Advance</method> is <b>{refusal, run, day, date, world, events}</b>: <b>refusal</b> is the code or "", <b>world</b> the
-/// plan of <class>OcuRush.Engine.World</class>, and <b>events</b> an array of <b>{uid, kind, scene, facts}</b>; <b>day</b>,
-/// <b>date</b>, <b>world</b> and <b>events</b> are set once phase 1 has committed the day, and are empty otherwise; an advance that only finished a
-/// <b>raising</b> day sets <b>day</b>, <b>date</b> and <b>events</b> (the day's scenes, with no facts) and leaves <b>world</b> empty.</p>
+/// <method>Advance</method> is <b>{refusal, run, day, date, world, weather, events}</b>: <b>refusal</b> is the code or "", <b>world</b> the
+/// plan of <class>OcuRush.Engine.World</class>, <b>weather</b> the day's reading (<method>OcuRush.Engine.Weather.Call</method>) or "" when the season
+/// names no sample, and <b>events</b> an array of <b>{uid, kind, scene, facts}</b>; <b>day</b>,
+/// <b>date</b>, <b>world</b>, <b>weather</b> and <b>events</b> are set once phase 1 has committed the day, and are empty otherwise; an advance that only finished a
+/// <b>raising</b> day sets <b>day</b>, <b>date</b> and <b>events</b> (the day's scenes, with no facts) and leaves <b>world</b> and <b>weather</b> empty.</p>
 Class OcuRush.Engine.Advance Extends %RegisteredObject
 {
 
@@ -29,6 +32,9 @@ Parameter WORLD = "OcuRush.Engine.World";
 
 /// The class whose methods write the day's event rows; a test double may name another.
 Parameter GATEWAY = "OcuRush.Product.World";
+
+/// The class whose <b>SampleFor</b> and <b>Call</b> make the day's weather reading; a test double may name another.
+Parameter WEATHER = "OcuRush.Engine.Weather";
 
 /// The scene time (AD-16): the seconds that the product has to raise a scene's issue after phase 1 wrote the scene, and to take it up
 /// into its workflow after phase 2 found it. <method>Overdue</method> decides both waits.
@@ -60,7 +66,8 @@ Parameter STILLRUNNING = "is still running";
 
 /// Moves the game to the next day and returns its summary in <var>summary</var>. The steps, in order: phase 2 of a day that is
 /// still <b>raising</b> (an error of the lock or the store is returned); <method>Settle</method> with its read of the issues of the <b>ready</b> scenes (an error is returned); <method>Repair</method> (an error is returned); the refusal check; the plan of the next day's world
-/// step, with no lock held; the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
+/// step, with no lock held; the day's weather reading (a call that makes no request when the day's reading is already written, and an error
+/// that names the day when it was not written, so that nothing of the day is); the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
 /// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have written (day <i>d</i> finished, earlier choices repaired). A plan
 /// that went stale before phase 1 fails <b>Apply</b>, rolls everything back and is returned; the plan is not made again. The
 /// summary's <b>day</b>, <b>date</b>, <b>world</b> and <b>events</b> are set only once phase 1 has committed the day. A scene whose issue
@@ -69,7 +76,7 @@ Parameter STILLRUNNING = "is still running";
 /// <b>day</b> and <b>date</b>, <b>world</b> "" and <b>events</b> the day's scenes as <b>{uid, kind, scene, facts}</b> with <b>facts</b> "".
 ClassMethod Advance(Output summary As %DynamicObject) As %Status
 {
-    Set summary = {"refusal": "", "run": (##class(OcuRush.Engine.Reset).Run()), "day": "", "date": "", "world": "", "events": []}
+    Set summary = {"refusal": "", "run": (##class(OcuRush.Engine.Reset).Run()), "day": "", "date": "", "world": "", "weather": "", "events": []}
     Try {
         Set tGame = ##class(OcuRush.Store.Game).Current()
         Set tWasRaising = ($IsObject(tGame) && (tGame.Status = "raising"))
@@ -96,6 +103,10 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Set tDay = tGame.Day + 1
         $$$ThrowOnError($ClassMethod(..#WORLD, "Plan", tDay, .tPlan, .tStock))
         $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+        Set tSample = $ClassMethod(..#WEATHER, "SampleFor", tSeason, tPlan.date), tWeather = ""
+        If tSample '= "" {
+            $$$ThrowOnError($ClassMethod(..#WEATHER, "Call", tPlan.run, tDay, tPlan.date, tSample, .tWeather))
+        }
         Set tPrevious = $Select(tDay = 1: tSeason.dayZero, 1: tSeason.days.GetAt(tDay - 1).date)
         Set tCandidates = []
         Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, tPrevious, tPlan.date)
@@ -106,7 +117,7 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Set tSC = ..Commit(tPlan, tEvents, .tRefusal)
         Set summary.refusal = tRefusal
         $$$ThrowOnError(tSC)
-        Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.events = tEvents
+        Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.weather = tWeather, summary.events = tEvents
         $$$ThrowOnError(..Raise())
     } Catch ex {
         Return ex.AsStatus()

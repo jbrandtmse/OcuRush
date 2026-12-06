@@ -1,5 +1,5 @@
-/// Tests of <class>OcuRush.Install.Installer</class>'s arguments and class list. Each test makes
-/// its own scratch tree and removes it.
+/// Tests of <class>OcuRush.Install.Installer</class>'s arguments and class list, and of its weather step against a local stub of the forecast
+/// service. Each test makes its own scratch tree and removes it.
 Class OcuRush.Test.Installer Extends OcuRush.Test.ScratchCase
 {
 
@@ -64,8 +64,8 @@ Method TestLateClassFilesListsOnlyLate()
 }
 
 /// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
-/// the objects, the production after the cubes, the season's activation right after the web applications, and the
-/// new game right after the activation, as the last step.
+/// the objects, the production after the cubes, the weather settings right after the production, the season's activation right after the web
+/// applications, and the new game right after the activation, as the last step.
 Method TestStepOrder()
 {
     Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
@@ -75,6 +75,8 @@ Method TestStepOrder()
     Do $$$AssertEquals(tObjects, tLoad + 1, "the custom objects come right after the kit load")
     Do $$$AssertEquals(tCubes, tObjects + 1, "the cube classes come right after the objects")
     Do $$$AssertEquals(tProduction, tCubes + 1, "the production comes right after the cubes")
+    Set tWeather = $ListFind(tSteps, "StepWeather")
+    Do $$$AssertEquals(tWeather, tProduction + 1, "the weather settings come right after the production")
     Set tWeb = $ListFind(tSteps, "StepWebApps"), tSeason = $ListFind(tSteps, "StepActivateSeason")
     Do $$$AssertTrue(tWeb > 0, "the web applications are a step")
     Do $$$AssertEquals(tSeason, tWeb + 1, "the season's activation comes right after the web applications")
@@ -118,5 +120,86 @@ Method TestClassFilesFindsNestedFilesInOrder()
     Do $$$AssertEquals(tList, 3, "three class files")
     Do $$$AssertEquals($Get(tList(1)) _ "," _ $Get(tList(2)) _ "," _ $Get(tList(3)), "Api/Sub/A.cls,BI/Cube.cls,Store/B.cls", "sorted by path")
 }
+
+/// Starts a stub of the forecast service in the mode <var>stubMode</var> with the body text <var>text</var> (or the status <var>text</var> for <b>fail</b>) and returns
+/// in <var>pointsUrl</var> its address for a point (the stub's base and <b>/points/</b>). Returns 1 when it is started.
+Method StartPoints(stubMode As %String, text As %String, Output pointsUrl As %String) As %Boolean
+{
+    Set pointsUrl = ""
+    Set tArg = $Select(stubMode = "fail": text, 1: ##class(OcuRush.Test.WeatherStub).Body(text))
+    If '$$$AssertStatusOK(##class(OcuRush.Test.WeatherStub).Start(stubMode, tArg, .tUrl), "the stub is started") Return 0
+    Set pointsUrl = $Piece(tUrl, "/forecast/hourly") _ "/points/"
+    Return 1
+}
+
+/// Runs <method>OcuRush.Engine.Weather.Check</method> against a stub of the forecast service in the mode <var>mode</var> with the body text
+/// <var>text</var> (or the status <var>text</var> for <b>fail</b>); the check's four answers come back in <var>answer</var> as <b>{mode, url, point, reason}</b>.
+Method CheckAgainst(stubMode As %String, text As %String, Output answer As %DynamicObject)
+{
+    Set answer = ""
+    If '..StartPoints(stubMode, text, .tPointsUrl) Return
+    Do ##class(OcuRush.Engine.Weather).Check(.tMode, .tHourly, .tPoint, .tReason, tPointsUrl)
+    Set answer = {"mode": (tMode), "url": (tHourly), "point": (tPoint), "reason": (tReason)}
+}
+
+/// AC 4: the check against a stub of the forecast service. An answer whose hourly address has the service's prefix and suffix is <b>live</b>, with the address and the
+/// rounded point; a 404 is <b>recorded</b> with <b>http-404</b>; an address on another host, one that lacks the suffix and an answer with no address are <b>recorded</b> with
+/// <b>bad-answer</b>. The <b>test</b> profile's step sets <b>recorded</b> with no address and no point and prints its line, whatever the settings were; the other lines are the ruled ones.
+/// The settings are put back after the test.
+Method TestTheWeatherCheckSetsTheMode()
+{
+    Do ..KeepWeather()
+    Set tService = "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly"
+    Set tWhere = "the forecast service did not resolve the warehouse at 40.2641,-76.7954: "
+    Do ..CheckAgainst("points", {"properties": {"forecastHourly": (tService)}}.%ToJSON(), .tLive)
+    If $IsObject(tLive) Do $$$AssertEquals(tLive.mode _ "|" _ tLive.url _ "|" _ tLive.point _ "|" _ tLive.reason, "live|" _ tService _ "|40.2641,-76.7954|", "an address with the service's prefix and suffix is live, with the rounded point")
+    Set tSeen = ##class(OcuRush.Test.WeatherStub).Seen()
+    Do $$$AssertEquals(tSeen.path _ "|" _ tSeen.userAgent _ "|" _ tSeen.accept, "/points/40.2641,-76.7954|OcuRush|application/geo+json", "the check asks for the rounded point, as OcuRush, for geo+json")
+    Do ..CheckAgainst("fail", 404, .tFail)
+    If $IsObject(tFail) Do $$$AssertEquals(tFail.mode _ "|" _ tFail.url _ "|" _ tFail.point _ "|" _ tFail.reason, "recorded|||" _ tWhere _ "http-404", "a 404 is recorded, with the code")
+    Do ..CheckAgainst("points", {"properties": {"forecastHourly": "https://example.org/gridpoints/CTP/109,38/forecast/hourly"}}.%ToJSON(), .tOther)
+    If $IsObject(tOther) Do $$$AssertEquals(tOther.mode _ "|" _ tOther.reason, "recorded|" _ tWhere _ "bad-answer", "an address on another host is a bad answer")
+    Do ..CheckAgainst("points", {"properties": {"forecastHourly": "https://api.weather.gov/gridpoints/CTP/109,38/forecast"}}.%ToJSON(), .tNoSuffix)
+    If $IsObject(tNoSuffix) Do $$$AssertEquals(tNoSuffix.mode _ "|" _ tNoSuffix.reason, "recorded|" _ tWhere _ "bad-answer", "an address without the suffix is a bad answer")
+    Do ..CheckAgainst("points", "{}", .tNone)
+    If $IsObject(tNone) Do $$$AssertEquals(tNone.mode _ "|" _ tNone.reason, "recorded|" _ tWhere _ "bad-answer", "an answer with no address is a bad answer")
+    Do ##class(OcuRush.Engine.Config).SetWeather("live", tService, "40.2641,-76.7954")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepWeather", .tText, ##class(OcuRush.Engine.Config).Root(), "test")
+    Do $$$AssertStatusOK(tSC, "the test profile's step returns OK")
+    Do $$$AssertEquals($Translate(tText, $Char(13, 10)), "Weather: recorded (profile test, no forecast request)", "it prints its line")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).WeatherMode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherUrl() _ "|" _ ##class(OcuRush.Engine.Config).WeatherPoint(), "recorded||", "and sets recorded, with no address and no point")
+    Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("live", "40.2641,-76.7954", ""), "Weather: live (the forecast service resolves the warehouse at 40.2641,-76.7954)", "the live line")
+    Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("recorded", "", "the product holds 2 warehouses, not one"), "Weather: recorded (the product holds 2 warehouses, not one)", "a recorded line names its reason")
+}
+
+/// AC 4: the <b>local</b> and <b>demo</b> steps run the check against a stub of the forecast service and store what it found. An answer with the service's hourly address
+/// stores <b>live</b>, the address and the rounded point, and the step prints the live line; a 404 stores <b>recorded</b> with no address and no point, over the settings
+/// the first step left, and prints the line with its reason. Each step returns OK. The settings are put back after the test.
+Method TestTheLocalAndDemoStepsStoreWhatTheCheckFound()
+{
+    Do ..KeepWeather()
+    Set tService = "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly"
+    Set tRoot = ##class(OcuRush.Engine.Config).Root()
+    Do ##class(OcuRush.Engine.Config).SetWeather("recorded", "", "")
+    If '..StartPoints("points", {"properties": {"forecastHourly": (tService)}}.%ToJSON(), .tLiveUrl) Return
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepWeather", .tText, tRoot, "local", tLiveUrl)
+    Do $$$AssertStatusOK(tSC, "the local profile's step returns OK")
+    Do $$$AssertEquals($Translate(tText, $Char(13, 10)), "Weather: live (the forecast service resolves the warehouse at 40.2641,-76.7954)", "it prints the live line")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).WeatherMode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherUrl() _ "|" _ ##class(OcuRush.Engine.Config).WeatherPoint(), "live|" _ tService _ "|40.2641,-76.7954", "and stores live, with the hourly address and the rounded point")
+    If '..StartPoints("fail", 404, .tFailUrl) Return
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepWeather", .tText, tRoot, "demo", tFailUrl)
+    Do $$$AssertStatusOK(tSC, "the demo profile's step returns OK when the service does not answer")
+    Do $$$AssertEquals($Translate(tText, $Char(13, 10)), "Weather: recorded (the forecast service did not resolve the warehouse at 40.2641,-76.7954: http-404)", "it prints the recorded line with its reason")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).WeatherMode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherUrl() _ "|" _ ##class(OcuRush.Engine.Config).WeatherPoint(), "recorded||", "and stores recorded, with no address and no point")
+}
+
+/// AC 4: the warehouse's point is the kit's coordinates of <b>LOC-WARE-001</b> (<b>40.264070, -76.795410</b> at the pinned commit), rounded to 4 places, read through the
+/// data API's locations with the type <b>Warehouse</b>.
+Method TestTheWarehousePointIsTheKitsCoordinates()
+{
+    Set tFound = ##class(OcuRush.Engine.Weather).Warehouse(.tPoint, .tProblem)
+    Do $$$AssertEquals(tFound _ "|" _ tPoint _ "|" _ tProblem, "1|40.2641,-76.7954|", "the warehouse's point is the kit's coordinates, rounded")
+}
+
 
 }

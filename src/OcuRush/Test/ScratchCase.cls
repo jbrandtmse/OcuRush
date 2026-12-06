@@ -2,7 +2,8 @@
 /// one under the instance's manager directory, and every folder a test made is removed after
 /// that test. A test that makes <class>OcuRush.Store.CallLog</class> rows calls
 /// <method>MarkCallLog</method> first, and the rows made after the mark are removed after that
-/// test. A test that writes records through the product's documented data API removes them with
+/// test. A test that changes the weather settings calls <method>KeepWeather</method> first, and the settings are put back after it.
+/// A test that writes records through the product's documented data API removes them with
 /// <method>DeleteRows</method>. <method>WriteFiles</method> writes files under a scratch folder and
 /// <method>Bytes</method> reads one. Abstract, so the test manager does not run it.
 Class OcuRush.Test.ScratchCase Extends %UnitTest.TestCase [ Abstract ]
@@ -17,9 +18,26 @@ Property Dirs As %String [ MultiDimensional ];
 /// The highest call log row id when <method>MarkCallLog</method> ran; "" when it did not.
 Property CallLogMark As %Integer;
 
-/// Removes the scratch folders the test made and the call log rows made after the mark.
+/// The weather settings <method>KeepWeather</method> found: the JSON of <b>{mode, url, point}</b>; "" when none were kept.
+Property SavedWeather As %String(MAXLEN = "");
+
+/// Keeps the weather settings (<method>OcuRush.Engine.Config.SetWeather</method>'s three values), so that the end of the test puts them back. A test that
+/// stores other settings calls it first.
+Method KeepWeather()
+{
+    Set ..SavedWeather = {"mode": (##class(OcuRush.Engine.Config).WeatherMode()), "url": (##class(OcuRush.Engine.Config).WeatherUrl()), "point": (##class(OcuRush.Engine.Config).WeatherPoint())}.%ToJSON()
+}
+
+/// Puts the weather settings back when <method>KeepWeather</method> kept them, removes the temporary files of the forecast stubs
+/// (<method>OcuRush.Test.WeatherStub.Clean</method>), the scratch folders the test made and the call log rows made after the mark.
 Method OnAfterOneTest(testname As %String) As %Status
 {
+    If ..SavedWeather '= "" {
+        Set tSaved = {}.%FromJSON(..SavedWeather)
+        Do ##class(OcuRush.Engine.Config).SetWeather(tSaved.mode, tSaved.url, tSaved.point)
+        Set ..SavedWeather = ""
+    }
+    Do ##class(OcuRush.Test.WeatherStub).Clean()
     Do ..RemoveCallLogRows()
     Set tN = ""
     For {

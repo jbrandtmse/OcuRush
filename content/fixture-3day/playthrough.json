@@ -1,6 +1,6 @@
 {
   "season":"fixture-3day",
-  "hash":"4a5be36646847bc00df83f355cc559bb5d2543240b3ac06638f1fd3edb3c95b8",
+  "hash":"c47827bb227ddb0b6ab00d2f1d11897ca0fea846f2bbc03709d25c64574916ea",
   "result":"pass",
   "games":3,
   "scenes":[
@@ -92,7 +92,7 @@
     "SC_Data.ProductInventory":155,
     "SC_Data.RushEvent":5,
     "SC_Data.RushLedger":6,
-    "SC_Data.HumidityReading":0,
+    "SC_Data.HumidityReading":3,
     "SC_Data.SupplyShipment":8
   },
   "fingerprint":"starting"
