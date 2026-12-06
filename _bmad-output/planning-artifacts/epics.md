@@ -791,6 +791,26 @@ So that damp weather can be caught before the candy canes get sticky.
 
 - DW-3: the weather call runs before phase 1, outside the advance lock, run-stamped; phase 1 detects humidity from readings already written (ledger; routed by readiness 2026-12-03)
 
+### Story 3.3c: The live forecast is fetched ahead of the advance
+
+[ADDED 2026-12-06: inserted after Story 3.3 by the owner's ruling on U-54 (kept with a condition); planned before Story 3.3b]
+
+As Sam,
+I want the day to move on as soon as I end it, whatever the weather service is doing,
+So that a slow forecast never keeps the warehouse waiting.
+
+**Acceptance Criteria:**
+
+**Given** live weather mode
+**When** a season is activated or a new game starts, and at most once per game day after that
+**Then** `OcuRush Weather` fetches the warehouse's hourly forecast in the background, outside the advance and the world lock, and keeps the series for the game days it covers
+**And** the advance writes the day's `HumidityReading` row from the kept series, falling back to the day's recorded sample when no kept series covers the day; the reading's source says which one it used
+
+**And** a local stub that stalls past the 3 s bound shows the advance stays inside the content gate's limit; tests use the stub only and never reach the real service
+**And** recorded mode and the gating tests behave as in Story 3.3
+**And** the live-mode advance time is measured once against the real forecast service (one request, the generic `User-Agent`, outside every test and gate) and reported with the usual timings
+- DW-132: the installer's Weather: line states only true reasons: a failed read of the product's locations prints "Weather: recorded (the product's warehouse list could not be read)", and a check that stopped with an error prints "Weather: recorded (the forecast check stopped with an error)" (ledger; ruled U-55)
+
 ### Story 3.3b: Damp weather is a humidity scene
 
 [ADDED 2026-12-05: split of Story 3.3]

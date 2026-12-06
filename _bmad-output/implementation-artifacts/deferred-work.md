@@ -829,3 +829,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Engine.Weather.Warehouse counts a failed Dataset.ListRecords as 0 rows, and Check's Catch reports any runtime error as 'not-reached' (its point may be empty); StepWeather prints either in the install log a judge reads. Exact texts: 'Weather: recorded (the product holds 0 warehouses, not one)' and 'Weather: recorded (the forecast service did not resolve the warehouse at <point or empty>: not-reached)'
 - 2026-12-06T16:59:50Z status=decision-pending owner=burndown by=cr note=public text beyond U-54 for the lead: rule the wording of a failed locations read and of a check that threw
 - 2026-12-06T17:02:26Z by=adjudication note=lead_ruling_U-55(a)_filed;route_to_3.3c_once_its_key_exists_(story_boundary)
+- 2026-12-06T17:07:59Z status=routed owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=lead note=U-55(a):3.3c_AC_bullet_carries_the_ruled_texts
