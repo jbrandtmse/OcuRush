@@ -549,6 +549,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T05:11:33Z note=U-50 conditions (Planner 2026-12-06): 6.2 explains the 5.5 s job hold and shortens it if waiting; 6.2 warms the choice path at ActivateSeason and new game (gate keeps sampling the first click); the Planner records instance memory with the wider pools at the first demo deployment
 - 2026-12-06T06:46:46Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=implement content gate fresh stack: clickToApplied max 0.592 s (cold first click; 6.2 warms the path per U-50)
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: clickToApplied max 0.489 s (15 samples, cold first click)
+- 2026-12-06T09:37:53Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=implement content gates: clickToApplied max 0.577 s and 0.766 s on one run (cold first click; 6.2)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
