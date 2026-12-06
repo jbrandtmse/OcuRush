@@ -118,7 +118,7 @@ Method TestDriftedSettingIsCorrected()
 
 /// The pool of each item of <parameter>OcuRush.Install.ProductionItems.SEASONPOOLED</parameter> (the scene item and <b>OcuRush Choice</b>)
 /// in the list is the larger of 3 and twice the season's most scenes in a day (AD-15, U-50): 3 for 0 and 1 scenes, 4 for 2, 6 for 3 and 10 for 5; the
-/// list's other items (the workflow item and <b>OcuRush Entry</b>, one job each) and its shipped settings do not change with it.
+/// list's other items (the workflow item, <b>OcuRush Entry</b> and <b>OcuRush Weather</b>, one job each) and its shipped settings do not change with it.
 Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
 {
     Set tName = ##class(OcuRush.Install.ProductionItems).#SCENEITEM
@@ -129,6 +129,7 @@ Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
         Do $$$AssertEquals(..FindListed(tList, "OcuRush Choice").poolSize, tJobs, "and the choice item has the same " _ tJobs _ " jobs")
         Do $$$AssertEquals(..FindListed(tList, "OcuRush Workflow").poolSize, 1, "and the workflow item keeps its one job")
         Do $$$AssertEquals(..FindListed(tList, "OcuRush Entry").poolSize, 1, "and so does the entry item, the one job that polls")
+        Do $$$AssertEquals(..FindListed(tList, "OcuRush Weather").poolSize, 1, "and so does the weather item (AD-15)")
     }
     Do $$$AssertEquals(##class(OcuRush.Install.ProductionItems).List().items.%Size(), ##class(OcuRush.Install.ProductionItems).List(5).items.%Size(), "the pool changes no item of the list")
 }
@@ -264,6 +265,7 @@ Method TestRestartKeepsConfig()
     }
     Do $$$AssertTrue(##class(OcuRush.Product.Production).WorkflowRoleExists(tName), "the workflow role " _ tName _ " exists")
     Do $$$AssertEquals(..AliveJobs("OcuRush Entry", 1), 1, "the entry item runs one job again, the one that polls")
+    Do $$$AssertEquals(..AliveJobs("OcuRush Weather", 1), 1, "the weather item runs its one job again")
 }
 
 /// 1 when the workflow role <var>name</var> exists, else 0, read through the gateway's test-support method.

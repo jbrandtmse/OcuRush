@@ -144,8 +144,8 @@ Method CheckAgainst(stubMode As %String, text As %String, Output answer As %Dyna
 
 /// AC 4: the check against a stub of the forecast service. An answer whose hourly address has the service's prefix and suffix is <b>live</b>, with the address and the
 /// rounded point; a 404 is <b>recorded</b> with <b>http-404</b>; an address on another host, one that lacks the suffix and an answer with no address are <b>recorded</b> with
-/// <b>bad-answer</b>. The <b>test</b> profile's step sets <b>recorded</b> with no address and no point and prints its line, whatever the settings were; the other lines are the ruled ones.
-/// The settings are put back after the test.
+/// <b>bad-answer</b>. The <b>test</b> profile's step sets <b>recorded</b> with no address and no point and prints its line, whatever the settings were, and sends no request:
+/// a stub it is handed as the forecast service's address for a point is not asked. The other lines are the ruled ones. The settings are put back after the test.
 Method TestTheWeatherCheckSetsTheMode()
 {
     Do ..KeepWeather()
@@ -163,11 +163,14 @@ Method TestTheWeatherCheckSetsTheMode()
     If $IsObject(tNoSuffix) Do $$$AssertEquals(tNoSuffix.mode _ "|" _ tNoSuffix.reason, "recorded|" _ tWhere _ "bad-answer", "an address without the suffix is a bad answer")
     Do ..CheckAgainst("points", "{}", .tNone)
     If $IsObject(tNone) Do $$$AssertEquals(tNone.mode _ "|" _ tNone.reason, "recorded|" _ tWhere _ "bad-answer", "an answer with no address is a bad answer")
-    Do ##class(OcuRush.Engine.Config).SetWeather("live", tService, "40.2641,-76.7954")
-    Set tSC = ..CallText("OcuRush.Install.Installer", "StepWeather", .tText, ##class(OcuRush.Engine.Config).Root(), "test")
-    Do $$$AssertStatusOK(tSC, "the test profile's step returns OK")
-    Do $$$AssertEquals($Translate(tText, $Char(13, 10)), "Weather: recorded (profile test, no forecast request)", "it prints its line")
-    Do $$$AssertEquals(##class(OcuRush.Engine.Config).WeatherMode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherUrl() _ "|" _ ##class(OcuRush.Engine.Config).WeatherPoint(), "recorded||", "and sets recorded, with no address and no point")
+    Do ##class(OcuRush.Engine.Config).SetWeather("live", "http://127.0.0.1:1/forecast/hourly", "40.2641,-76.7954")
+    If ..StartPoints("points", {"properties": {"forecastHourly": (tService)}}.%ToJSON(), .tPointsUrl) {
+        Set tSC = ..CallText("OcuRush.Install.Installer", "StepWeather", .tText, ##class(OcuRush.Engine.Config).Root(), "test", tPointsUrl)
+        Do $$$AssertStatusOK(tSC, "the test profile's step returns OK")
+        Do $$$AssertEquals($Translate(tText, $Char(13, 10)), "Weather: recorded (profile test, no forecast request)", "it prints its line")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).WeatherMode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherUrl() _ "|" _ ##class(OcuRush.Engine.Config).WeatherPoint(), "recorded||", "and sets recorded, with no address and no point")
+        Do $$$AssertEquals(##class(OcuRush.Test.WeatherStub).Seen().path, "", "and sends no request: the stub it was handed for a point was not asked")
+    }
     Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("live", "40.2641,-76.7954", ""), "Weather: live (the forecast service resolves the warehouse at 40.2641,-76.7954)", "the live line")
     Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("recorded", "", "the product holds 2 warehouses, not one"), "Weather: recorded (the product holds 2 warehouses, not one)", "a recorded line names its reason")
 }

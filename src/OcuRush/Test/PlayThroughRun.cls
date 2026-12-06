@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the three scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the timings have 9 advances, 15 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows, 6 ledger rows, no humidity reading, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows, 6 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()

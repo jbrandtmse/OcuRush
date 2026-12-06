@@ -22,9 +22,10 @@ Property CallLogMark As %Integer;
 Property SavedWeather As %String(MAXLEN = "");
 
 /// Keeps the weather settings (<method>OcuRush.Engine.Config.SetWeather</method>'s three values), so that the end of the test puts them back. A test that
-/// stores other settings calls it first.
+/// stores other settings calls it first. A second call in the same test keeps what the first one kept.
 Method KeepWeather()
 {
+    If ..SavedWeather '= "" Return
     Set ..SavedWeather = {"mode": (##class(OcuRush.Engine.Config).WeatherMode()), "url": (##class(OcuRush.Engine.Config).WeatherUrl()), "point": (##class(OcuRush.Engine.Config).WeatherPoint())}.%ToJSON()
 }
 

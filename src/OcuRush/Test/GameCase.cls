@@ -54,7 +54,8 @@ Method OnBeforeAllTests() As %Status
 /// this process holds and turns the switches of the doubles off; stops the test, after rolling back, when a transaction is open;
 /// resets the game; and stops the test with the sentence of <method>Unclean</method> when the start is not clean, also after a
 /// reset that failed (a world lock held by another process fails the reset, and the sentence names its owner). Then marks the
-/// call log and keeps the starting snapshot and the season record as they are.
+/// call log and keeps the starting snapshot and the season record as they are, and keeps the weather settings and stores the
+/// <b>recorded</b> mode with no address (AD-19: every gating test plays recorded, whatever the stack stored), which the end of the test puts back.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Do ..ReleaseLocks()
@@ -81,6 +82,8 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Kill i%Season
     Merge i%Season = ^OcuRush.Season
     Set ..DeletedLots = "", ..StrayUid = ""
+    Do ..KeepWeather()
+    Do ##class(OcuRush.Engine.Config).SetWeather("recorded")
     Return $$$OK
 }
 

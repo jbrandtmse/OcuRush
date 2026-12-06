@@ -3,7 +3,8 @@
 /// product never raised it or when it no longer holds it), checks that the
 /// game may advance and plans the next day's world step with no lock held. When the season's design names recorded weather samples it then
 /// calls <b>OcuRush Weather</b> (<class>OcuRush.Engine.Weather</class>) for the day's reading, still with no lock held and before phase 1, so
-/// that phase 1 has the reading in <b>summary.weather</b> (AD-14). It then detects the day's events
+/// that the reading is written and read back before the day's events are detected (AD-14); the summary carries it in <b>weather</b> once
+/// phase 1 has committed the day. It then detects the day's events
 /// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2).
 /// <p>Phase 1 runs under the world lock (<class>OcuRush.Engine.WorldLock</class>) in one transaction: the refusal check, the
@@ -69,11 +70,12 @@ Parameter STILLRUNNING = "is still running";
 /// step, with no lock held; the day's weather reading (a call that makes no request when the day's reading is already written, and an error
 /// that names the day when it was not written, so that nothing of the day is); the day's events; phase 1; phase 2. A refusal is returned as an error in plain words, with its code in
 /// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have written (day <i>d</i> finished, earlier choices repaired). A plan
-/// that went stale before phase 1 fails <b>Apply</b>, rolls everything back and is returned; the plan is not made again. The
-/// summary's <b>day</b>, <b>date</b>, <b>world</b> and <b>events</b> are set only once phase 1 has committed the day. A scene whose issue
+/// that went stale before phase 1 fails <b>Apply</b>, rolls phase 1 back and is returned; the plan is not made again. The day's weather reading,
+/// written before phase 1, stays, and a retried day reads it again. The
+/// summary's <b>day</b>, <b>date</b>, <b>world</b>, <b>weather</b> and <b>events</b> are set only once phase 1 has committed the day. A scene whose issue
 /// phase 2 did not find leaves the day <b>raising</b> with the status OK (<method>Raise</method>); the next call finishes it. When the game was
 /// <b>raising</b> as the call began and the refusal check passes (no live scene is left), the call plans nothing: it returns OK with the game's
-/// <b>day</b> and <b>date</b>, <b>world</b> "" and <b>events</b> the day's scenes as <b>{uid, kind, scene, facts}</b> with <b>facts</b> "".
+/// <b>day</b> and <b>date</b>, <b>world</b> and <b>weather</b> "" and <b>events</b> the day's scenes as <b>{uid, kind, scene, facts}</b> with <b>facts</b> "".
 ClassMethod Advance(Output summary As %DynamicObject) As %Status
 {
     Set summary = {"refusal": "", "run": (##class(OcuRush.Engine.Reset).Run()), "day": "", "date": "", "world": "", "weather": "", "events": []}

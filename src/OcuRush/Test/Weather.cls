@@ -4,7 +4,7 @@
 /// advance reads back through the gateway; live mode, with a local stub (<class>OcuRush.Test.WeatherStub</class>) as the forecast address, writes the
 /// stub's forecast, and falls back to the day's sample when the stub fails or is slow; a request of an earlier run writes nothing; and the call is made after
 /// the plan and before phase 1, with no world lock held; a call the item does not answer stops the advance before phase 1 and is armed again by the retry, and a
-/// season that names no sample makes no call. No test reaches the real forecast service. Each test restores the weather settings it changed.
+/// season that names no sample makes no call. No test reaches the real forecast service. Each test starts in recorded mode and its weather settings are put back after it (<class>OcuRush.Test.GameCase</class>).
 Class OcuRush.Test.Weather Extends OcuRush.Test.SupplierSceneCase
 {
 
@@ -16,14 +16,6 @@ Parameter SOURCE = "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourl
 
 /// The data API name of the readings.
 Parameter READINGS = "humidityreadings";
-
-/// Keeps the weather settings, after the base class's start; the base class puts them back.
-Method OnBeforeOneTest(testname As %String) As %Status
-{
-    Set tSC = ##super(testname)
-    Do ..KeepWeather()
-    Return tSC
-}
 
 /// The UTC time, YYYY-MM-DDTHH:MM:SSZ, of <var>local</var>, a time written YYYY-MM-DDTHH:MM:SS+HH:MM or -HH:MM.
 ClassMethod UtcOf(local As %String) As %String
@@ -137,12 +129,13 @@ Method TestEachAdvanceWritesTheDaysRecordedReading()
     Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Differences(tNow, tStarting), "", "the new game's fingerprint is the starting one")
 }
 
-/// AC 2: in live mode with a stub that answers day 1's sample, the reading is live: its source is the stub's address, its fetch time is the real time of the fetch to the second (between
-/// the stamps before and after the advance), its payload says it was asked live with the time the fetch took, the stub's hours, and holds no sample and no fallback.
+/// AC 2: in live mode with a stub that answers the dry sample (not day 1's own wet one, so the served hours differ from the day's recorded ones), the reading is live: its
+/// source is the stub's address, its fetch time is the real time of the fetch to the second (between the stamps before and after the advance), its peak is the served
+/// forecast's, its payload says it was asked live with the time the fetch took, the stub's hours, and holds no sample and no fallback.
 Method TestALiveForecastIsUsedWhenItAnswers()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
-    Set tBody = ##class(OcuRush.Test.WeatherStub).Body(..SampleText("nws-2026-12-07"))
+    Set tBody = ##class(OcuRush.Test.WeatherStub).Body(..SampleText("nws-2026-12-08"))
     If '$$$AssertStatusOK(##class(OcuRush.Test.WeatherStub).Start("ok", tBody, .tUrl), "the stub is started") Return
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", tUrl, ..#POINT), "the weather mode is live, with the stub's address")
     Set tBefore = $Extract(##class(OcuRush.Store.CallLog).Stamp(), 1, 19) _ "Z"
@@ -152,12 +145,12 @@ Method TestALiveForecastIsUsedWhenItAnswers()
     If '$$$AssertTrue($IsObject(tReading), "day 1 has a reading") Return
     Do $$$AssertEquals(tReading.mode _ "|" _ tReading.source, "live|" _ tUrl, "the reading is live, from the stub's address")
     Do $$$AssertTrue((tReading.fetchedAt '] tAfter) && (tBefore '] tReading.fetchedAt), "its fetch time is between the stamps before and after the advance: " _ tBefore _ " <= " _ tReading.fetchedAt _ " <= " _ tAfter)
-    Do $$$AssertEquals(tReading.peakHumidity _ "|" _ tReading.peakAt, "93|2026-12-07T05:00:00Z", "its peak is the served forecast's")
+    Do $$$AssertEquals(tReading.peakHumidity _ "|" _ tReading.peakAt, "82|2026-12-09T03:00:00Z", "its peak is the served forecast's, not day 1's recorded one")
     Set tPayload = tReading.payload
     Do $$$AssertEquals(..Keys(tPayload), "requested,coordinates,fetchMs,hours", "its payload holds the request, the point, the fetch time and the hours: no sample, no fallback")
     Do $$$AssertEquals(tPayload.requested _ "|" _ tPayload.coordinates, "live|" _ ..#POINT, "it was asked live, for the warehouse's point")
     Do $$$AssertTrue((tPayload.fetchMs >= 0) && (tPayload.fetchMs < 3000), "the fetch took under 3 seconds: " _ tPayload.fetchMs)
-    Do $$$AssertEquals(tPayload.hours.%ToJSON(), ..SampleHours("nws-2026-12-07").%ToJSON(), "the hours are the ones the stub served")
+    Do $$$AssertEquals(tPayload.hours.%ToJSON(), ..SampleHours("nws-2026-12-08").%ToJSON(), "the hours are the ones the stub served")
     Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Take").%Size(), 0, "nothing was logged")
     Set tSeen = ##class(OcuRush.Test.WeatherStub).Seen()
     Do $$$AssertEquals(tSeen.path _ "|" _ tSeen.userAgent _ "|" _ tSeen.accept, "/forecast/hourly|OcuRush|application/geo+json", "the one request asked for the stored address, as OcuRush, for geo+json")
@@ -185,10 +178,11 @@ Method AssertFallback(run As %Integer, code As %String, Output fetchMs As %Integ
 }
 
 /// AC 2: a live attempt that fails gives the day's sample, with the reason in the payload and in the engine log, and the day goes on: a stub that answers 503
-/// (<b>http-503</b>, at once), no stored address (<b>no-url</b>, no fetch) and a stub whose answer is not a forecast (<b>bad-answer</b>), each in its own game.
+/// (<b>http-503</b>, at once), no stored address (<b>no-url</b>, no fetch), a stub whose answer is not a forecast (<b>bad-answer</b>) and an address on this machine
+/// that nothing listens at (<b>not-reached</b>, at once), each in its own game.
 Method TestAFailedLiveFetchFallsBackToTheSample()
 {
-    Set tCases = $ListBuild("http-503", "no-url", "bad-answer")
+    Set tCases = $ListBuild("http-503", "no-url", "bad-answer", "not-reached")
     For i = 1:1:$ListLength(tCases) {
         Set tCode = $List(tCases, i), tRun = ##class(OcuRush.Engine.Reset).Run(), tUrl = ""
         Do ..MarkEngineLog()
@@ -196,8 +190,10 @@ Method TestAFailedLiveFetchFallsBackToTheSample()
             If '$$$AssertStatusOK(##class(OcuRush.Test.WeatherStub).Start("fail", 503, .tUrl), tCode _ ": the stub is started") Return
         } ElseIf tCode = "bad-answer" {
             If '$$$AssertStatusOK(##class(OcuRush.Test.WeatherStub).Start("ok", ##class(OcuRush.Test.WeatherStub).Body("{}"), .tUrl), tCode _ ": the stub is started") Return
+        } ElseIf tCode = "not-reached" {
+            Set tUrl = ##class(OcuRush.Test.PlayThroughRun).#CLOSED
         }
-        Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", tUrl, ..#POINT), tCode _ ": the weather mode is live, with " _ $Select(tUrl = "": "no address", 1: "the stub's address"))
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", tUrl, ..#POINT), tCode _ ": the weather mode is live, with " _ $Select(tUrl = "": "no address", tCode = "not-reached": "an address nothing listens at", 1: "the stub's address"))
         If '..Play(.tState, .tReply) Return
         Do ..AssertFallback(tRun, tCode, .tMs, tCode '= "no-url")
         If tCode '= "no-url" Do $$$AssertTrue((tMs >= 0) && (tMs < 3000), tCode _ ": the attempt ended at once: " _ tMs)
@@ -273,7 +269,7 @@ Method TestTheCallComesBeforePhaseOneOutsideTheLock()
     Do $$$AssertEquals(tProbe.status, "ready", "the game was not raising: phase 1 had not begun")
     Do $$$AssertEquals(tProbe.scenes, 0, "the day had no scene row yet")
     Do $$$AssertEquals(tSummary.day _ "|" _ tSummary.weather.uid, "1|OCR-" _ tRun _ "-D1-humidity-1", "the summary holds the day's reading")
-    Do $$$AssertEquals(tSummary.weather.peakHumidity, 93, "phase 1 had the wet day's peak")
+    Do $$$AssertEquals(tSummary.weather.peakHumidity, 93, "the summary holds the wet day's peak")
 }
 
 /// The counts of the rows a day of run <var>run</var> would leave, as <b>events/scenes/readings</b>: the event rows of the product, the store's scenes and the
@@ -308,7 +304,7 @@ Method TestAnUnansweredCallStopsTheAdvanceBeforePhaseOne()
     Do $$$AssertStatusOK(tSC, "the retried advance plays the day")
     Do ##class(OcuRush.Engine.Reset).SyncCubes()
     Do $$$AssertEquals(tRetry.day _ "|" _ tRetry.weather.uid, "1|" _ tUid, "the day is 1 and its reading is the day's")
-    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Outcome = 'written'", tRun) _ "/" _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), "1/1", "the same call row was armed again and written")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Outcome = 'written'", tRun) _ "/" _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), "1/1", "the day's one call row is written")
     Do $$$AssertEquals(..Readings(tRun), 1, "the day has its one reading")
 }
 
@@ -333,6 +329,29 @@ Method TestASeasonWithNoWeatherMakesNoCall()
     Do $$$AssertEquals(##class(OcuRush.Test.WeatherProbeDouble).Probe().calls, 0, "the weather step made no call")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall"), 0, "no weather call row was written")
     Do $$$AssertEquals(..Readings(tRun), 0, "no reading was written")
+}
+
+/// DW-129: <b>Take</b> of a day whose reading the product already holds (an earlier request wrote it, and this one's insert fails on the uid) is not a failure: the
+/// outcome is <b>written</b>, the status is OK, the day still has its one reading and the engine log holds no <b>weather-error</b> row. A day whose insert fails and whose
+/// reading the product does not hold (a game date that is not a date) is a failure: the outcome is <b>failed</b>, the status is an error, no reading is written and the log holds one
+/// <b>weather-error</b> row of the reading's uid.
+Method TestATakeOfADayWhoseReadingIsAlreadyHeldIsWritten()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tUid = "OCR-" _ tRun _ "-D1-humidity-1"
+    Set tSC = ##class(OcuRush.Engine.Weather).Take(tRun, 1, "2026-12-14", "recorded", "nws-2026-12-07", .tOutcome)
+    Do $$$AssertEquals(tSC _ "|" _ tOutcome _ "|" _ ..Readings(tRun), "1|written|1", "the first request writes the day's reading")
+    Do ..MarkEngineLog()
+    Set tSC = ##class(OcuRush.Engine.Weather).Take(tRun, 1, "2026-12-14", "recorded", "nws-2026-12-07", .tOutcome)
+    Do $$$AssertEquals(tSC _ "|" _ tOutcome _ "|" _ ..Readings(tRun), "1|written|1", "a second request for the held reading is written, and adds no row")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Take", "weather-error").%Size(), 0, "the engine log holds no weather-error row")
+    Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "the world lock is released")
+    Set tSC = ##class(OcuRush.Engine.Weather).Take(tRun, 2, "not-a-date", "recorded", "nws-2026-12-08", .tOutcome)
+    Do $$$AssertStatusNotOK(tSC, "a failed insert of a reading the product does not hold is an error")
+    Do $$$AssertEquals(tOutcome _ "|" _ ..Readings(tRun), "failed|1", "its outcome is failed and no reading is written")
+    Set tRows = ..LogRows("OcuRush.Engine.Weather:Take", "weather-error")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one weather-error row: " _ ..RowCodes(tRows))
+    If tRows.%Size() = 1 Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(0).subject, "failure|" _ tRun _ "|2|OCR-" _ tRun _ "-D2-humidity-1", "it is a failure of day 2's reading")
+    Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "the world lock is released")
 }
 
 }

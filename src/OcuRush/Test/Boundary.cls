@@ -727,9 +727,10 @@ Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 /// The scene process, the classes it calls to read, compose and write a scene, the state's reader and the hosts of a choice with the claim
 /// they call take no lock of the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
 /// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
-/// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Store.Decision</class> or
-/// <class>OcuRush.Store.IssueCache</class>
-/// names the world lock, the turn lock or the lock's global. The scene process takes the world lock only through
+/// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Store.Decision</class>,
+/// <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Production.WeatherOperation</class> or <class>OcuRush.Store.WeatherCall</class>
+/// names the world lock, the turn lock or the lock's global (the weather item takes the world lock only through
+/// <method>OcuRush.Engine.Weather.Take</method>, around its insert). The scene process takes the world lock only through
 /// <method>OcuRush.Engine.Choice.Apply</method>, whose <b>Carry</b> holds it: no method of the process names it. The detector is shown on
 /// code that takes a lock and code that does not.
 Method TestTheSceneProcessTakesNoLock()
@@ -738,7 +739,7 @@ Method TestTheSceneProcessTakesNoLock()
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache"), ..#LOCKS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall"), ..#LOCKS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
     Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method takes or names a lock")
@@ -748,10 +749,12 @@ Method TestTheSceneProcessTakesNoLock()
 /// global.
 Parameter TRANSACTIONS = "(?i)\bTSTART\b|\bLock\s+\+?\^";
 
-/// The four hosts of the production (<class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Production.EntryService</class>,
-/// <class>OcuRush.Production.DecisionAdapter</class> and <class>OcuRush.Production.ChoiceOperation</class>), the claim and the product
-/// status writes of <class>OcuRush.Store.Decision</class> (its <b>Unsent</b>, <b>Claim</b> and <b>MarkProduct</b>) and the status write of
-/// <class>OcuRush.Store.IssueCache</class> (<b>Note</b>) open no transaction and take no lock on a global: the polling
+/// The five hosts of the production (<class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Production.EntryService</class>,
+/// <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Production.ChoiceOperation</class> and
+/// <class>OcuRush.Production.WeatherOperation</class>), the claim and the product
+/// status writes of <class>OcuRush.Store.Decision</class> (its <b>Unsent</b>, <b>Claim</b> and <b>MarkProduct</b>), the status write of
+/// <class>OcuRush.Store.IssueCache</class> (<b>Note</b>) and the weather calls' <b>Arm</b>, <b>Unsent</b>, <b>Claim</b> and <b>Finish</b>
+/// (<class>OcuRush.Store.WeatherCall</class>) open no transaction and take no lock on a global: the polling
 /// job holds nothing a reset or a turn needs (AD-3, AD-5). The scene process's transaction for a carried-out choice is
 /// <method>OcuRush.Engine.Choice.Carry</method>'s, reached through <b>Apply</b>: no method of the process opens one. The detector is shown on
 /// code that opens a transaction and on code that takes a lock, and not on code that does neither.
@@ -760,7 +763,7 @@ Method TestTheProductionHostsOpenNoTransaction()
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "TStart").Locate(), "a transaction is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Lock +^X(1)").Locate(), "a lock on a global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Set x = 1").Locate(), "code that does neither is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Production.ChoiceOperation", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache"), ..#TRANSACTIONS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Production.ChoiceOperation", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall"), ..#TRANSACTIONS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
     Do $$$AssertTrue(tScanned >= 7, "the scan read the methods of the hosts and the claim: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens a transaction or takes a lock on a global")

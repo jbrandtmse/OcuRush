@@ -148,7 +148,7 @@ ClassMethod Take(run As %Integer, day As %Integer, date As %String, mode As %Str
         }
         Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
         If $$$ISERR(tSC) {
-            Set tText = ..StatusText(tSC)
+            Set tText = ##class(OcuRush.Engine.Log).StatusText(tSC)
             Do ##class(OcuRush.Engine.Log).Failure(..#SOURCE, "weather-error", tText, run, day, tUid)
             Return $$$ERROR($$$GeneralError, tText)
         }
@@ -173,7 +173,7 @@ ClassMethod Take(run As %Integer, day As %Integer, date As %String, mode As %Str
             Set outcome = "written"
             Return $$$OK
         }
-        Set tText = ..StatusText(tInsert)
+        Set tText = ##class(OcuRush.Engine.Log).StatusText(tInsert)
         Do ##class(OcuRush.Engine.Log).Failure(..#SOURCE, "weather-error", tText, run, day, tUid)
         Return $$$ERROR($$$GeneralError, tText)
     } Catch ex {
@@ -197,14 +197,6 @@ ClassMethod Stale(run As %Integer) As %String [ Private ]
 ClassMethod Stopped(code As %String, run As %Integer, day As %Integer, uid As %String) [ Private ]
 {
     Do ##class(OcuRush.Engine.Log).Refusal(..#SOURCE, code, "The weather reading " _ uid _ " was stopped: " _ $Select(code = "resetting": "a reset is in progress.", 1: "the current run is not " _ run _ "."), run, day, uid)
-}
-
-/// The text of <var>status</var> without its <b>ERROR #n:</b> prefix.
-ClassMethod StatusText(status As %Status) As %String [ Private ]
-{
-    Set tText = $System.Status.GetErrorText(status)
-    If $Match(tText, "(?s)ERROR #\d+: .*") Set tText = $Piece(tText, ": ", 2, *)
-    Return tText
 }
 
 /// Makes the reading of <method>Take</method> in <var>row</var>: <b>{mode, source, fetchedAt, peak, peakAt, payload}</b> with the payload an

@@ -22,9 +22,11 @@ ClassMethod Forecast(count As %Integer, value As %String = 80, raw As %Boolean =
 }
 
 /// The first 24 periods of a forecast of 26, at -05:00, are the 24 hours, in order, each at its start time in UTC (the first at
-/// 05:00:00Z), each with its humidity; the last two periods are left out.
+/// 05:00:00Z), each with its humidity; the last two periods are left out. The hours a reading takes are the fewest periods the loader lets a
+/// sample hold, so a sample the loader accepts is never too short for a reading.
 Method TestTheHoursAreTheFirstTwentyFourInUtc()
 {
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).#HOURS, ##class(OcuRush.Content.Loader).#SAMPLEHOURS, "a reading takes as many hours as the loader asks of a sample")
     Set tAnswer = {}.%FromJSON(##class(OcuRush.Engine.Weather).Hours(..Forecast(26, 77)))
     Do $$$AssertEquals(tAnswer.%Get("error"), "", "a forecast of 26 periods has hours")
     Set tHours = tAnswer.hours

@@ -214,7 +214,9 @@ Method TestRerunningPhaseTwoChangesNothing()
 
 /// A world step that fails on its first quantity write, after its lots were inserted, fails the advance and rolls the whole
 /// transaction back: the game is at day 0, <b>ready</b>, no game lot, event row or scene remains, the transaction level is as it was
-/// and the fingerprint is the starting one. An event write that fails after the world step succeeded rolls the step's lots back too.
+/// and the fingerprint is the starting one but for the day's weather reading, written before phase 1. An event write that fails after the
+/// world step succeeded rolls the step's lots back too. The retried day reads the reading that is there: the day keeps its one weather call,
+/// and the product is asked for the reading only by the two advances' reads.
 Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
 {
     Set tLevel = $TLevel
@@ -243,7 +245,7 @@ Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Day = 1 AND Outcome = 'written'", tRun), 1, "the failed day left its one weather call, written")
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tRetry), "the retried day advances")
     Do $$$AssertEquals(tRetry.weather.uid, tUid, "it reads the day's reading that is there")
-    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), 1, "and made no second call")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), 1, "the day keeps its one weather call row")
     Set tReads = ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = 1 AND Method = 'GET' AND EventUid = ?", tRun, tUid)
     Do $$$AssertEquals(tReads, 2, "the reading was read back once by each of the two advances, and no request wrote it again")
 }
@@ -982,6 +984,45 @@ Method TestTheGameRowReadFailsClosedOnAnSqlError()
     Do $$$AssertEquals($ClassMethod(tGame, "Row", "SELECT ID FROM OcuRush_Store.Game WHERE 1 = 0"), "", "a statement that names no row gives an empty row")
     Set tRow = $ClassMethod(tGame, "Current")
     Do $$$AssertTrue($IsObject(tRow) && (tRow.Day = 0) && (tRow.Status = "ready"), "Current is the game row, at day 0 and ready")
+}
+
+/// The counts of the weather rows of the game, as <b>calls/readings</b>: the store's <b>WeatherCall</b> rows and the product's <b>HumidityReading</b> rows.
+Method WeatherRows() As %String
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("humidityreadings", .tReadings), "the readings are read")
+    Return ..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall") _ "/" _ $Select($IsObject($Get(tReadings)): tReadings.%Size(), 1: -1)
+}
+
+/// DW-130 (AD-14): an advance that is refused before the plan makes no weather call, so it leaves no <b>WeatherCall</b> row and no <b>HumidityReading</b> row: with no game
+/// (<b>no-game</b>), during a reset (<b>reset-in-progress</b>), with the game on the season's last day (<b>season-over</b>), and with day 1 still in play
+/// (<b>day-in-play</b>, where the rows of day 1 are the only ones and stay as they were). Each case starts from a reset game. A refusal after the call, the plan of another
+/// day phase 1 refuses (<b>game-moved-on</b>), is not a case here: the call is made by then.
+Method TestARefusedAdvanceMakesNoWeatherCall()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the season is read")
+    Do $$$AssertEquals(..WeatherRows(), "0/0", "the game starts with no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Store.Game).%DeleteId(##class(OcuRush.Store.Game).Current().%Id()), "the game row is removed")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "no game: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "no-game|0/0", "no game: the code and no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "the double's reset stops")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "resetting: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "reset-in-progress|0/0", "resetting: the code and no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Set tOver = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Day = ?", tSeason.days.Count())
+    Do $$$AssertEquals(tOver.%ROWCOUNT, 1, "the game is put on the last day")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "last day: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "season-over|0/0", "last day: the code and no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(), "day 1 advances")
+    Do ##class(OcuRush.Engine.Reset).SyncCubes()
+    Do $$$AssertEquals(..WeatherRows(), "1/1", "day 1 has its one call and its one reading")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "day 1 in play: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "day-in-play|1/1", "day 1 in play: the code, and no row of a second day")
 }
 
 }
