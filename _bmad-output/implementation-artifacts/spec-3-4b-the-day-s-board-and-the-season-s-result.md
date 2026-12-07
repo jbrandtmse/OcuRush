@@ -213,6 +213,8 @@ Paths are under `src/OcuRush/`. Line numbers are at HEAD `a4d14f035e0706acd4ed3a
 
 ## Spec Change Log
 
+- 2026-12-07 (lead, after the hold): U-62 kept by the owner's delegation with a condition: shown scores use thousands separators (Lead rulings).
+
 ## Review Triage Log
 
 ## Design Notes
@@ -415,6 +417,7 @@ Accepted as planned: Design Notes "For the lead's ruling" items 1 to 6, built ex
 - Item 4 (public text): every text exactly as written in item 4. **The text is public and ruled: keep it word for word; any wording change the implementation needs goes back to the lead as `## Clarification Needed`.** No ASCII digit in text; every figure is a slot.
 - Item 5 (timing test), **with a condition:** the test asserts the gate's limits (every scene ready within 4 s; each decision applied within 1 s), and the measured busiest-day figures are recorded in `## Verification` against the AD-17 targets (3 s for every scene, 2 s for each decision). A measured figure over 3 s or over 2 s is reported as a Rule 5 finding in `## Clarification Needed` or the review's findings, with the figures, never only as a DW-124 note. The targets never change.
 - Item 6 (spine): the lead extended the "Content files" and "Product defects" rows (lint 0 findings).
+- **Owner condition on U-62 (kept 2026-12-07, Planner relay, answer 2026-12-07T06:10:07Z#191): shown scores use thousands separators.** The `text` of the `score` and `start` figures (board and result), and so `{score}` and `{start}` in the result lines, is written with comma thousands separators and no currency sign: 100000 is "100,000"; a score with cents keeps them ("99,123.45"). Use or extend `Composer`'s formatters (Rule 2); the figure's `value` stays the number. Pin it in AC 1/AC 2's test (a fixture start of 100000 shows "100,000").
 
 **No network in tests:** no unit test, shell test, content-gate run or probe may reach the real forecast service (`GameCase` starts every test in recorded mode).
 
