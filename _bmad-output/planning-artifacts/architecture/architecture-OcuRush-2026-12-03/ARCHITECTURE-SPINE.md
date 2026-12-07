@@ -56,7 +56,7 @@ flowchart LR
   Product -->|documented REST, listed in-process calls| SCO[(Supply Chain Orchestrator, namespace SC)]
 ```
 
-Arrows are the only allowed dependencies. The gateway's arrow to Store is for writing `OcuRush.Store.CallLog` only [AMENDED 2026-12-03, Story 1.3, U-3 kept by the owner]. Install may call every layer. Content depends on nothing of ours. Nothing depends on Api, Page or Install.
+Arrows are the only allowed dependencies. The gateway's arrow to Store is for writing `OcuRush.Store.CallLog` only [AMENDED 2026-12-03, Story 1.3, U-3 kept by the owner]. Install may call every layer. Content depends on nothing of ours. Nothing depends on Api or Page. Nothing depends on Install except to read its data lists, which run no install step and call no product: `OcuRush.Install.ListData` (as a superclass), `KpiDefinitions` (`List`, `ForKind`, `Require`), `CustomObjects.List`, `ProductionItems` (`List`, `SCENEITEM`), `KitManifest.Get` and `Kit.Tables`; a unit test fails on any other use outside Install and the tests [AMENDED 2026-12-07, Story 4.0, unattended ruling: retro A2].
 
 ## Invariants & Rules
 
@@ -100,7 +100,7 @@ Arrows are the only allowed dependencies. The gateway's arrow to Store is for wr
 
 - **Binds:** Engine, Tooling, content sessions; handoff section 4
 - **Prevents:** a content change that has never been played reaching the repository
-- **Rule:** `OcuRush.Engine.PlayThrough` refuses unless the season it plays is the active season and its dataset matches the snapshot. It plays through the real product pipeline at machine speed, in recorded weather mode, choosing paths so that every scene that can occur and every option of it is taken at least once (reachability uses the same trigger evaluation as the day step, AD-16). It reports unreachable scenes, unfilled slots, effect errors, scenes that never reached `workflow`, decisions that never reached `applied`, literal text fields, the timings of AD-17, and a reset that misses the fingerprint. It writes `content/<season>/playthrough.json` with the season folder's SHA-256 (the report excluded) and the result; that file is committed with the content. `ci/gate.sh` fails if a season's current hash differs from its committed passing report.
+- **Rule:** `OcuRush.Engine.PlayThrough` refuses unless the season it plays is the active season and its dataset matches the snapshot. It plays through the real product pipeline at machine speed, in recorded weather mode, choosing paths so that every scene that can occur and every option of it is taken at least once (reachability uses the same trigger evaluation as the day step, AD-16). It reports unreachable scenes, unfilled slots, effect errors, scenes that never reached `workflow`, decisions that never reached `applied`, literal text fields, the timings of AD-17, and a reset that misses the fingerprint. It writes `content/<season>/playthrough.json` with the season folder's SHA-256 (the report excluded), the SHA-256 of the engine's source (`src/OcuRush` without its `Test` folder, hashed the same way) in `engineHash`, and the result; that file is committed with the content. `ci/gate.sh` fails if a season's current hash or the source's hash differs from its committed passing report [AMENDED 2026-12-07, Story 4.0, unattended ruling: DW-161].
 
 ### AD-8: "What is real here" comes only from the gateway
 
