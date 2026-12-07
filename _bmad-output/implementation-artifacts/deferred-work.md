@@ -558,6 +558,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.584/0.215 s, ocr-3-4-cg2 0.663/0.212 s (clickToApplied max; cold first run; limit 1 s)
 - 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: clickToApplied max 0.548 s (0.5 s figure, 1 s limit); busiest-day decision applied 0.094-0.228 s
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.648 s, ocr-3-4b-cg4 0.566 s (clickToApplied max; 0.5 s target, 1 s limit)
+- 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: clickToApplied.max 1.351 s (18 samples) past the 1 s gate limit (target 0.5 s) -> content gate FAIL; Epic 2 amd64 0.748 s; local Mac 0.566-0.648 s
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -768,6 +769,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate reset.max run1=0.802s run2=0.704s: first fresh reset under 1s (implement run1 was 1.35s)
 - 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.774/0.715 s, ocr-3-4-cg2 0.801/0.811 s (reset max, 3 samples; limit 2 s)
 - 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.794 s, ocr-3-4b-cg4 0.815 s (reset max, 3 samples; limit 2 s)
+- 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391 (ci-check/epic3-amd64, 864d5c0, 2-vCPU GitHub runner): reset.max 1.768 s (3 samples; target 1 s, limit 2 s), above 1 s: reopen_if met; Epic 2's amd64 run was 0.649 s; rerun pending (Planner rule: repeats on a second fresh run -> route to a story before 8.2)
+- 2026-12-07T16:34:44Z status=routed owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=lead note=reopened: reopen_if met twice on amd64 (1.768 s, 2.333 s); fix-forward Story 3.5 (inbox=U-64); Planner rule: repeats on a second fresh run -> a story before 8.2
 
 ### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
@@ -796,6 +799,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: advanceToReady max 2.614 s (limit 4 s); reset max 0.787 s; busiest-day scene ready 1.48-1.72 s (3 s figure)
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 1.887 s, ocr-3-4b-cg4 2.214 s (advanceToReady max; 2 s target, 4 s limit)
 - 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr PlayThroughRun 1st run fresh f1: one advance 10.543 s (limit 4); rerun passed; product analysis queue waited 4.4 s
+- 2026-12-07T16:27:07Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: advanceToReady.max 2.658 s (9 samples; limit 4 s); Epic 2 amd64 1.259 s
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -916,8 +920,16 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story
 - evidence: Board.Result lists days, first, last, start, score, sales, stock, fees, purchases, share, onTime, delivered (no today); the api.md board bullet counts today as a ledger figure. U-62 item 4 rules the text word for word.
 - 2026-12-07T16:10:31Z status=decision-pending owner=burndown by=cr note=ruled public text: reword to the board's account, score and supplier figures, or add today to the result (owner)
+- 2026-12-07T16:34:44Z status=routed owner=4-1-the-page-plays-the-season by=unattended note=decision sheet veto (U-65): reword the docs/api.md result bullet to the result's account, score and supplier figures; shape unchanged; Story 4.0 docs fix
 
 ### DW-144: 29 committed BMAD artifacts (specs under implementation-artifacts) carry the owner's local username inside absolute /Users/<name>/ repo paths; the repository is private today, every committed file will be public at release
 - source: lead secret scan 3.4b | severity: med | fix-risk: low | footprint: in-epic
 - evidence: git grep -cI on HEAD: 29 files, all under _bmad-output (specs written with absolute working-directory paths); no credential, no email; found 2026-12-07 by a context-line scan
 - 2026-12-07T16:14:24Z status=decision-pending owner=burndown by=lead note=owner/release call: rewrite the paths to repo-relative in a docs-only story before the repository goes public, or exclude _bmad-output from the public release; never rewrite pushed history unattended
+- 2026-12-07T16:34:44Z status=decision-pending owner=burndown by=unattended note=inbox=U-66
+
+### DW-145: A later effect chosen on the season's last day is never applied (due after the season) and the result leaves it out, so keeping a lot or skipping a cost on the last day is free
+- source: epic-3 retro R3 (bmad-review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Choice.cls:548 Consequence.Schedule has no due-day limit; season-over rows are never applied; Board.cls:194 result omits them; ruled in-story by 3.4 (spec line 55), not revisited by 3.4b's score rule
+- 2026-12-07T16:34:44Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=unattended note=veto ruling: season content gives no later effect among the last day's options (a loader check where 6.2 writes Rush Week); the score rule (U-62) stays
+- 2026-12-07T16:34:44Z note=inbox=U-67

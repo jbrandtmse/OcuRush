@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-07-2026 16:21
+last_updated: 12-07-2026 16:34
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -77,7 +77,8 @@ development_status:
   3-3b-damp-weather-is-a-humidity-scene: done
   3-4-choices-come-back-on-later-days: done
   3-4b-the-day-s-board-and-the-season-s-result: done
-  epic-3-retrospective: optional
+  3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus: backlog
+  epic-3-retrospective: done
 
   epic-4: backlog
   4-1-the-page-plays-the-season: backlog
@@ -295,3 +296,87 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
+  - id: "epic-3-retro-item-22-story-4-0-first-measure-on-a-2-cpu-limit"
+    epic: 3
+    action: "Story 4.0 first: measure on a 2-CPU-limited stack where reset, click
+      and advance spend their time and bring the content gate inside its limits on
+      the amd64 runner (C1; DW-121, DW-85, DW-124); targets unchanged"
+    owner: "Story 4.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-23-story-4-0-bound-a-repeating-board-close"
+    epic: 3
+    action: "Story 4.0: bound a repeating Board.Close failure (state answers with
+      board null after a set number of failures, one engine-log row per run and day;
+      cube sync out of the turn lock if possible) (R1, R5, R7)"
+    owner: "Story 4.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-24-story-4-0-loader-refuses-an-overnight-li"
+    epic: 3
+    action: "Story 4.0: loader refuses an overnight line longer than Composer.OVERNIGHTMAX;
+      a Consequence row that keeps failing is marked failed and the advance goes on
+      (R2)"
+    owner: "Story 4.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-25-story-4-0-kpidefinitions-require-task-fo"
+    epic: 3
+    action: "Story 4.0: KpiDefinitions.Require(task) for the five repeated lookups;
+      decide the Engine/Install direction (spine amendment or move the KPI list to
+      Content) (A6, A2)"
+    owner: "Story 4.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-26-story-6-2-a-test-day-with-supplier-expir"
+    epic: 3
+    action: "Story 6.2: a test day with supplier, expiry and humidity scenes together,
+      timed against the busiest-day figures (R4)"
+    owner: "Story 6.2"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-27-story-8-2-or-the-amd64-workflow-give-the"
+    epic: 3
+    action: "Story 8.2 or the amd64 workflow: give the live-weather CI path an assertion,
+      or install the CI stack with the test profile and say so (R6)"
+    owner: "Story 8.2"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-28-reconcile-epics-md-story-3-3-ac-amended"
+    epic: 3
+    action: "Reconcile epics.md: Story 3.3 AC [AMENDED] for the ahead-of-advance fetch;
+      one wording for the 3.4b figures vs NFR1 and the gate limits; Epic 3 governing-decisions
+      list (S2-S4)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-29-when-a-spec-closes-with-followup_review_"
+    epic: 3
+    action: "When a spec closes with followup_review_recommended true, log the scoped
+      follow-up review or the reason it is skipped on code_review_complete (P1)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-30-after-qa-returns-check-the-spec-holds-th"
+    epic: 3
+    action: "After QA returns, check the spec holds the QA file list and mutation
+      lines before spawning the code review (P2)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-31-run-the-amd64-proof-once-mid-epic-not-on"
+    epic: 3
+    action: "Run the amd64 proof once mid-epic, not only at the epic close, so deploy-target
+      timing is seen while the story that caused it is open (C1 lesson)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-3-retro-item-32-story-4-0-triage-defer-to-the-ledger-one"
+    epic: 3
+    action: "Story 4.0 triage, defer to the ledger: one stale-run guard (A4), shared
+      queue methods (A5), Weather class split (A9), engine text without literal figures
+      (A11), a general scene test base (A12), board run re-check (R8), stale playthrough.json
+      (R9), later-effect calls in dayCalls (R10), stuck forecast claim (R11)"
+    owner: "Story 4.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"

@@ -861,6 +861,25 @@ So that I see how the week went.
 - DW-108: the season's score rule (accounts, constants, how they combine) is decided and recorded in the season's rules (ledger; routed by Epic 3 readiness 2026-12-05)
 - DW-107: reset syncs the issue cube the board reads (AD-1 (a), AD-5 step 4) (ledger; Epic 2 retro R10)
 
+### Story 3.5: Epic 3 fix-forward: the content gate passes on two CPUs
+
+[ADDED 2026-12-07, Epic 3 close: fix-forward of the amd64 proof's red (runs 47865473391 attempts 1 and 2 on `864d5c0`); unattended veto item; Epic 3 retro C1]
+
+As the owner,
+I want the engine's reset, click and advance to stay inside the content gate's limits on a 2-vCPU amd64 host,
+So that the demo host, which has the same core count, plays the season within NFR1.
+
+**Acceptance Criteria:**
+
+**Given** a throwaway stack limited to 2 CPUs
+**When** the content gate plays `fixture-3day`
+**Then** where the reset, the click-to-applied and the advance-to-ready spend their time is measured and recorded, step by step, before any change
+**And** after the change the content gate passes on the amd64 workflow (`ci-check/epic3-amd64`) on two consecutive runs: advanceToReady within 4 s, clickToApplied within 1 s, reset within 2 s (the gate's limits), each maximum recorded against NFR1's targets (2 s, 0.5 s, 1 s)
+**And** NFR1's targets and the gate's limits stay as they are (product targets are the owner's)
+**And** the unit gate, the shell suites and the local content gate stay green
+- DW-121: the reset measured 1.768 s and 2.333 s on the amd64 runner (target 1 s) (ledger; reopened 2026-12-07)
+- DW-85 and DW-124: the click and advance figures on two CPUs (ledger; Story 6.2 keeps the Rush Week busiest-day work; a change to AD-15's 1 s analysis poll or its queuing goes to the Planner as a veto item before the AD changes)
+
 ## Epic 4: The game in a browser, with the holiday theme
 
 A visitor plays the season in a themed page, takes the single seat or waits, and every player starts from a clean day 1. Governing decisions: AD-9, AD-10, AD-11.
