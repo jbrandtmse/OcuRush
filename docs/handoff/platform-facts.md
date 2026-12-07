@@ -243,15 +243,69 @@ Measured on throwaway stacks (`ocr-3-5-plan`, `ocr-3-5-probe`, `ocr-3-5-cg`, `oc
   | Stack | advanceToReady | clickToApplied | reset |
   | --- | --- | --- | --- |
   | amd64 runner, two runs (run 47865473391) | 2.658 and 3.288 | 1.351 and 1.516 | 1.768 and 2.333 |
-  | 0.75 CPU, before the story (three runs) | 3.098 to 3.208 | 1.381 to 1.576 | 2.815 to 3.192 |
-  | 2 CPUs, before the story (two runs) | 2.119 to 2.461 | 0.550 to 0.605 | 0.853 to 0.975 |
+  | 0.75 CPU, before the story (four runs) | 3.098 to 3.208 | 1.381 to 1.576 | 2.815 to 3.207 |
+  | 2 CPUs, before the story (three runs) | 2.119 to 2.461 | 0.550 to 0.605 | 0.853 to 0.975 |
 
-  Before the change, on this Mac: 0.75 CPU read 3.181, 1.534 and 3.207; 2 CPUs read 2.119, 0.605 and 0.944.
+  Of those runs, the last one before the change, on this Mac: 0.75 CPU read 3.181, 1.534 and 3.207; 2 CPUs read 2.119, 0.605 and 0.944.
+- **Where the time went before the change, step by step** (`ocr-3-5-plan`, `ocr-3-5-probe`; a build of a copy of the code with step probes, never committed).
+  - One call, at 0.75 CPU (30 calls each):
+
+    | Call | ms |
+    | --- | --- |
+    | gateway `ListRecords("suppliers")` | 6.9 |
+    | the same GET, authenticated | 6.3 to 6.5 |
+    | the same GET with no credentials (401) | 0.5 |
+    | a static CSP page | 0.8 |
+    | PBKDF2-SHA512, 10,000 iterations | 3.0 |
+    | `Season.Active.Copy` | 2.4 |
+    | `SynchProductCubes` | 13.5 |
+    | `BuildOwnCubes`, all three cubes | 119 |
+    | the event cube's build alone | 43 |
+    | `SynchIssueCube` | 2.8 |
+    | a statement prepared for the first time | 12 to 33 |
+    | a statement prepared again | 0.1 to 1.4 |
+
+  - A reset after a full game, in ms (rows in brackets):
+
+    | Part | 0.75 CPU | 2 CPUs |
+    | --- | --- | --- |
+    | lots (35 deletes, 31 patches, one after another) | 422 | 336 |
+    | trucks (103 patches, four workers) | 947 | 200 |
+    | event, ledger and reading deletes (5, 4 to 9, 3) | 120 | 98 |
+    | cube sync | 240 | 176 |
+    | issues | 71 | 41 |
+    | the rest | 56 | 32 |
+    | **total** | **1,856** | **886** |
+
+  - The first click of a fresh container, at 0.75 CPU (two clicks of 1,238 and 1,479 ms), from the accept to the state read that shows `applied`:
+
+    | Segment | ms |
+    | --- | --- |
+    | accept | 117 to 119 |
+    | the entry and the choice operation | 213 to 343 |
+    | the product's completion to `OnResponse` | 319 to 387 |
+    | the decision and season read | 99 to 192 |
+    | the facts | 30 to 91 |
+    | the SQL writes | 289 to 383 |
+    | the last state read | 40 to 96 |
+
+    Later clicks at 0.75 CPU took 41 to 507 ms; the day's last click carries the board's close (93 to 131 ms, up to 295 ms on day 3), and a supplier click's facts 100 to 402 ms. At 2 CPUs clicks took 86 to 550 ms, the largest being the first. With one game played and the container restarted (the warm-up's effect, emulated), the first click took 309 and 177 ms.
+  - An advance at 2 CPUs, in ms from its start:
+
+    | Step | ms |
+    | --- | --- |
+    | the advance call itself | 270 to 429 |
+    | the first scene's analysis reaches `OcuRush Scene` | 347 to 1,314 (the next poll of the analysis queue) |
+    | the second scene's analysis reaches it | 1,000 to 1,006 after the first (on all 27 two-scene days measured) |
+    | a scene's compose | 43 to 197 |
+    | the day is ready | 1,467 to 2,394 |
+
+    At 0.75 CPU the advance call took 322 to 1,162 ms and a supplier compose 44 to 596 ms. One game made about 400 state reads through the data API (at 2 CPUs: 242 KPI reads, 97 issue lists, 59 reading reads), each a median of 49 to 57 ms.
 - **Every documented REST call signs in again.** IRIS hashes the service password (PBKDF2-SHA512, 10,000 iterations, about 3 ms of one core) on every request: an authenticated GET of a suppliers list took 5.5 to 6.8 ms, the same GET with no credentials (401) 0.5 ms. A user with a work factor of 1,024 is refused (401) over REST.
 - **The API gives no session to reuse.** The product's `/api/SC/*` web applications have `UseCookies` 2 and password authentication only (`AutheEnabled` 32). A call with Basic credentials answered with no `Set-Cookie`, and a second call on the same `%Net.HttpRequest` with the credentials removed answered 401 (100 calls each, twice). Keeping the connection and the request object alive saved 0.5 to 0.7 ms of 6.2 to 6.8 ms. So the reset cannot share one sign-in, and 190 calls cost 190 hashes.
 - **The reset's cost was its data API calls.** After a full game the reset sent about 190 calls (103 truck patches, 31 lot patches, the deletes). With the registry's truck and lot columns restored by SQL (`Product.World.RestoreShipment` and `SetLotQuantity`, no new grant) and the deletes of game rows queued in four worker jobs, the reset keeps the five table lists, one delete for each game row (the unit test counts them) and the issue calls, and no patch. Reset after a full game, maxima over a gate's three resets: 2 CPUs 0.359, 0.338, 0.335 (four workers) against 0.360 and 0.354 (two workers), so four workers stay; 0.75 CPU 1.105, 1.291 and 1.099, against 3.207 before. An HTTP `POST /game` after day 1 answered 200 in 0.19 s as the unprivileged web user, with the engine role as it was.
-- **A cold container compiles the first click's statements.** The image now holds them: the install plays one warm-up game in recorded weather, then a new game, and sets the run number back, so the first game of a player is run 1. The warm-up took 15.7 to 37.1 s on this Mac and the whole install 68 to 88 s (`ci/install-test.sh`, limit 180 s). The click's maximum at 0.75 CPU was 1.534 s before, 0.698, 0.800 and 0.693 s after; an image built without the warm-up read 1.929 s.
-- **Clean start.** After a fresh install the engine log holds no row, the call log no row of a run above 1 or a day above 0, the store only the first game's forecast row, and the fingerprint is the starting one. The warm-up's own log rows are deleted by id (`OcuRush.Store.CallLog.RemoveAfter`, `OcuRush.Engine.Log.RemoveAfter`).
+- **A cold container compiles the first click's statements.** The image now holds them: the install plays one warm-up game in recorded weather, then a new game, and sets the run number back, so the first game of a player is run 1. The warm-up took 15.7 to 37.1 s on this Mac and the whole install 68 to 88 s (`ci/install-test.sh`; AD-17's budget is 180 s, the script's own limit 360 s). The click's maximum at 0.75 CPU was 1.534 s before; after, it was 0.693 to 0.800 s on three runs and 0.386 to 0.486 s on three later runs, and one run of eight failed on one click of 2.485 s (one of 18 samples; cause not isolated). An image built without the warm-up read 1.929 s.
+- **Clean start.** After a fresh install the engine log holds no row, the call log no row of a run above 1 or a day above 0, the store only the first game's forecast row, and the fingerprint is the starting one. The call log and engine log rows written while the warm-up ran are deleted by id, above the marks the step took before it began (`OcuRush.Store.CallLog.RemoveAfter`, `OcuRush.Engine.Log.RemoveAfter`).
 - **The production is running before the season is activated.** The install's `Production:` line ends with "running production updated", so the warm-up needs no start of its own.
 - **Advance to ready on two CPUs stays 2.1 to 2.5 s** and at 0.75 CPU 3.08 to 3.12 s. The product's analysis queue starts one analysis per 1 s poll, which sets the floor of the advance (information for the Planner; this story changes neither the poll nor its queuing).
 

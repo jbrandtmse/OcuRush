@@ -5,7 +5,8 @@
 /// missing KPI definition in phase 2 of a day, or a scene that moved to <b>failed</b>), has a short kebab-case <b>Code</b>, the
 /// <b>Source</b> that decided it (<b>&lt;class&gt;:&lt;method&gt;</b>), the run, the game day and the <b>Subject</b> it concerns (a scene id, event
 /// uid, event kind, issue id or route) when there is one, and its words in <b>Text</b>. The log is not part of <class>OcuRush.Store</class>, so a
-/// reset and a new game keep it; nothing purges it yet, so <method>Save</method>, the one place a row is written, keeps the log bounded: it writes
+/// reset and a new game keep it; nothing purges it (only the installer's warm-up game removes the rows written while it ran, and the tests their own, through
+/// <method>RemoveAfter</method>), so <method>Save</method>, the one place a row is written, keeps the log bounded: it writes
 /// no row once the log holds <parameter>ROWMAX</parameter> rows, apart from one marker row (code <b>log-full</b>), and writes nothing past it until older rows
 /// are removed. A row holds no player data, no seat token, no password, no credential and no
 /// request body. <method>Record</method> cuts every field at its property bound, so a long route or scene id never loses the row.

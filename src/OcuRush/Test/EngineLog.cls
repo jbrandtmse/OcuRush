@@ -201,6 +201,22 @@ Method TestTheWriterReadsNoCredential()
     Do $$$AssertEquals(tFound, "", "no method of the writer names a gateway, a credential, a secret search, a role or a security class: " _ tFound)
 }
 
+/// <method>OcuRush.Engine.Log.RemoveAfter</method> deletes the rows above its mark and gives their ids back: the greatest id is the mark again, and the next row made
+/// gets the mark plus 1, so the log has no gap where the deleted rows were and its row count, the span of its ids, is not too high.
+Method TestRemoveAfterGivesTheIdsBack()
+{
+    Set tMark = ##class(OcuRush.Engine.Log).LastId()
+    For i = 1:1:3 {
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("refusal", ..#SOURCE, "stale-run", "A row to remove.", 1, 0, "scene-r" _ i), "row " _ i _ " is saved")
+    }
+    Do $$$AssertTrue(##class(OcuRush.Engine.Log).LastId() > tMark, "the three rows took ids after the mark")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).RemoveAfter(tMark), "the rows after the mark are removed")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tMark, "the greatest id is the mark again")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("refusal", ..#SOURCE, "stale-run", "The row after the removal.", 1, 0, "scene-n"), "the next row is saved")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tMark + 1, "the next row's id is the mark plus 1")
+    Do $$$AssertEquals(..LogRows(..#SOURCE).%Size(), 1, "and it is the only row of the test")
+}
+
 /// Rows in the log are still there after a new game, and the start is clean.
 Method TestANewGameKeepsTheLog()
 {

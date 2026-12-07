@@ -78,7 +78,9 @@ ClassMethod Mode() As %String
     Return $Select(tOverride '= "": tOverride, 1: ##class(OcuRush.Engine.Config).WeatherMode())
 }
 
-/// Sets (<var>on</var> 1) or removes (0) this process's override that makes <method>Mode</method> <b>recorded</b>. Only the play-through uses it.
+/// Sets (<var>on</var> 1) or removes (0) this process's override that makes <method>Mode</method> <b>recorded</b>. Only the play-through
+/// (<method>OcuRush.Engine.PlayThrough.Run</method>) and the installer's warm-up game (<method>OcuRush.Install.Installer.StepWarm</method>) use it, each in its own
+/// process, which holds no override before.
 ClassMethod Recorded(on As %Boolean)
 {
     If on {

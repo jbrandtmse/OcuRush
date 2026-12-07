@@ -119,6 +119,7 @@ OCR_STACK_BUILD_TIMEOUT=0 refused "up with a zero build timeout" up 1-1-x smoke
 OCR_STACK_BUILD_TIMEOUT=abc refused "up with a non-numeric build timeout" up 1-1-x smoke
 for cpus in 0 -1 abc 1e3 .; do
   OCR_STACK_CPUS=$cpus refused "up with the CPU cap '$cpus'" up 1-1-x smoke
+  check "the CPU cap '$cpus' is refused with exit 2" test "$RC" -eq 2
 done
 refused "names with an argument" names extra
 

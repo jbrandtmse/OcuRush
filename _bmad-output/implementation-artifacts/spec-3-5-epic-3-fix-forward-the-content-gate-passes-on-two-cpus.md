@@ -208,6 +208,58 @@ Paths are under `src/OcuRush/` unless they start with `ci/`, `tests/`, `docs/` o
 
   (Verification, last item)
 
+### Review Findings
+
+Code review 2026-12-07, full mode: Blind Hunter, Edge Case Hunter, Verification Gap and Acceptance Auditor, each a subagent at the session's model. 56 raw findings (blind 11, edge 15, acceptance 14, gap 16), grouped by root cause into 13 patched entries and 23 closed ones. None needs a decision, none is high, and no high or medium is left unresolved.
+
+- [x] [Review][Patch] (med) `Reset.RestoreRun`'s refusals (a higher run, a run that is not a whole number, a reset in progress) had no test (U-70) [src/OcuRush/Test/Reset.cls]. Added `Reset:TestTheRunGoesBackOnlyToAnEarlierRunAndNeverDuringAReset`.
+- [x] [Review][Patch] (med) U-69 (2) needs each cube figure to be able to fail [src/OcuRush/Test/Reset.cls:TestAResetRestoresTheTrucksAndLotsWithoutAPatch]. The test compared the figures only as one text, played the days with no cube sync between them, and missed a sync mutation inside `SyncCubes`. Each figure now has its own differs and equals assertions, and the cubes are synced after each day.
+- [x] [Review][Patch] (med) AC 2's lot clause relied on an unasserted fixture fact: that day 1 lowers kit lots [same test]. `LoweredLots() > 0` is now asserted.
+- [x] [Review][Patch] (med) `WarmUp`'s job test never waited for its job [src/OcuRush/Test/WarmUp.cls]. The job also wrote after its timeout, though its doc said it gave up, so a row could land in a later test. The job now writes only inside the window and sets a done flag, and the test waits for it.
+- [x] [Review][Patch] (med) AC 1: the section in `platform-facts.md` had no step tables [docs/handoff/platform-facts.md]. Added: per call, the reset's parts, the first click's segments and the advance's steps.
+- [x] [Review][Patch] (low) `platform-facts.md` figures corrected:
+  - the run counts in the rows from before the story;
+  - the missing 3.207 s reset;
+  - the click list, which left out the 2.485 s miss;
+  - "limit 180 s", which is AD-17's budget, not the script's limit.
+- [x] [Review][Patch] (low) Stale doc comments corrected (comments only): the `Engine.Reset` class doc on who changes the run, `Weather.Recorded` ("only the play-through"), the `Engine.Log` class doc ("nothing purges it yet"), and `StepWarm`'s "rows the warm-up wrote", where the code removes every row above its mark.
+- [x] [Review][Patch] (low) Two fixes in `ci/install-test.sh`:
+  - its store count read 0 for an unreadable table; it now fails closed;
+  - its comment claimed it pinned the warm-up's own clean-up, which the new game's reset makes invisible there; the comment now names `WarmUp` and `Reset` as the pins.
+- [x] [Review][Patch] (low) AC 6's exit 2 was asserted only as non-zero [tests/ci/stack.test.sh]. Added 5 checks.
+- [x] [Review][Patch] (low) `tests/ci/stack-cap.test.sh`: it is now executable, the caller's `OCR_STACK_*` settings are cleared, and the order check goes by line name, not line number.
+- [x] [Review][Patch] (low) `ci/stack.sh`'s header did not say that a failed quota read also removes the stack. Now it does.
+- [x] [Review][Patch] (low) `GameCase.ClearSwitches` now clears `ResetRowDouble`'s switches [src/OcuRush/Test/GameCase.cls].
+- [x] [Review][Patch] (low) QA's mutation lines were missing from the spec, and the implement stage's combined `StepWarm` line held only through the call log. Both are written below (Verification, Code review). This is Rule 19 LOW, closed in this pass.
+
+Closed at review (Rule 15):
+- (false) The first player's game reuses the warm-up's run and uids, so the one-issue-per-record rule could suppress events (blind, acceptance).
+  - The reset deletes the game's issues.
+  - On a fresh stack, `SupplierScene` ran first in run 1, the warm-up's run, and its supplier issue was raised again (3 of 3 passed).
+  - The set-back is ruled (U-70; AD-5 as amended, veto U-71).
+- (wontfix-theoretical) `RestoreRun` takes no world lock and checks no expected run, and `RemoveAfter` deletes every row in the window (blind, edge, acceptance). Only `StepWarm` calls them, during an install, and the warm-up's own new games would already disrupt any player then. Real if a second caller appears, or a player request is served during `Installer.Run`.
+- (wontfix-theoretical) `Engine.Log.RemoveAfter`'s counter rewind can race another writer (blind, edge). It runs after the warm-up's last reset, with the production idle. Real if another process writes an engine log row during the clean-up.
+- (wontfix-theoretical) `LastId` reads 0 when its SELECT fails, so `RemoveAfter(0)` would delete every row (blind, edge). The DELETE on the same table would fail the same way and stop the install. Real only if SELECT alone were refused to the installer.
+- (wontfix-theoretical) Late work of the warm-up's run could be accepted into the player's (edge). Two resets purge the queues and abort waiting processes, and the build ends with the production stopped. Real if an OcuRush queue holds a message after `StepNewGame`.
+- (wontfix-theoretical) `Recorded(0)` drops a prior override (edge, blind). Only `PlayThrough.Run` and `StepWarm` set it, each in its own process, and `PlayThrough.Game` does not toggle it.
+- (by-design) A failed warm-up leaves the run advanced (edge). The install fails (`StepError`), and a second `Run` starts at run 2 by design.
+- (wontfix-theoretical) A slow builder could fail the install on a warm-up timing (edge). `Game` faults only past 15 s for a day or 16 s for a click; the gate's limits are checked only in `Run`. Real if a `Warm:` line nears 45 s.
+- (wontfix-accepted, DW-150) An `OCR_STACK_CPUS` outside Docker's range is refused only after the build (edge).
+- (wontfix-theoretical) cgroup v1 hosts, and a live `stack.test.sh` that needs 1.5 CPUs (blind, edge). This host and the runner use cgroup v2 with 2 or more CPUs.
+- (by-design) The workflow's CPU step fails without a `model name` line (edge). The step is ruled, and the runner is x86-64.
+- (false) `Reset.cls` counts truck PATCHes by uid prefix (edge). Shipment uids are 36 characters, and none of the 1,777 rows is a prefix of another.
+- (wontfix-accepted, DW-151) Nothing pins that a reset restores only the rows the game changed (edge).
+- (wontfix-accepted, DW-152) `ci/install-test.sh` checks leftovers only after the first install (blind).
+- (false) The install test's table list copies `GameCase.Unclean` (blind). `Unclean` flags the first game's own forecast row and reads neither log.
+- (by-design) No amd64 evidence yet (blind). AC 7 is the lead's.
+- (by-design) The install log's run goes from 2 to 1 (acceptance). The `Warm:` line is ruled text (R-2), and the install log is not player-facing.
+- (rejected: its fix edits the spec's ACs) AC 3 still says run 3 and AC 5 still says 568 (acceptance, gap). U-70's deviation is recorded above, and the declared total is now 577 (Verification).
+- (false) The fault-path, weather and next-id assertions in `WarmUp` cannot fail (gap). They check the test's own end state; the live test and the job test pin the behaviors.
+- (wontfix-theoretical) `StepWarm`'s clean-up error path has no test (gap). Reaching it needs a refusal that cannot happen after the warm-up's own new game, or a failed DELETE. A test would need a seam in product code.
+- (false) `CallLog.LastId` and `RemoveAfter` are untested (blind). `WarmUp:TestTheWarmUpPlaysAGameAndLeavesTheStart` goes red without `CallLog.RemoveAfter` (QA's mutation).
+- (DW-149) AC 4's 3 of 3 at 0.75 CPU is not shown on the final code (acceptance). This review's two fresh 0.75-CPU gates both passed (Verification). The lead judges AC 4 with AC 7.
+- (n/a) `WarmUp` has four tests and runs 40 to 55 s. It runs alone, as here.
+
 ## Spec Change Log
 - 2026-12-07 (lead, owner conditions): U-69 (sign-in reuse first; cube-derived fingerprint check if SQL restore) and U-70 (nothing of the warm-up visible; run number counted from the player's first game) written into Lead rulings.
 - 2026-12-07 (lead): R-1 and R-2 kept (veto window), R-3 allowed for F3/F4, AD-1 (e) and AD-15 amended in the spine, amd64 budget two runs (Lead rulings).
@@ -625,6 +677,49 @@ The `/api/SC/*` web applications have `UseCookies` 2 and password authentication
 - mutation: `PutBack` drops the SQL restore's status -> `Reset:TestAResetStopsWhenARestoreWritesNoRow` red.
 - mutation: `ci/stack.sh` without the `docker update --cpus` call -> `tests/ci/stack.test.sh` red ("the cpus line of the capped up").
 - Tree byte-identical after each mutation (the repository file or scratchpad backup copied back).
+
+### Code review (2026-12-07)
+
+**QA's mutation lines.** The review recorded these from QA's return and confirmed each by reading the test. Those marked "re-run" were demonstrated again on `ocr-3-5-cr-dev`.
+- mutation: `RestoreBySQL` without the `updatedEta` or the `actualTimeOfArrival` null check -> `Reset:TestARowTheSQLRestoreCannotTakeIsPatchedThroughTheDataAPI` red (QA).
+- mutation: `PutBack` ignores the SQL restore's status -> `Reset:TestAResetStopsWhenALotNoLongerHoldsTheListedQuantity` red (QA).
+- mutation: a worker's delete reports OK -> `Reset:TestAResetStopsWhenADeleteFailsInAWorker` red (QA).
+- mutation: `StepWarm` without its error return, or without `Recorded(0)` on the fault path -> `WarmUp:TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack` red (QA).
+- mutation: `StepWarm` without `CallLog.RemoveAfter`, `RestoreRun` or the closing `PlayThrough.Reset` -> `WarmUp:TestTheWarmUpPlaysAGameAndLeavesTheStart` red (QA).
+- mutation: `StepWarm` without `Engine.Log.RemoveAfter` -> `WarmUp:TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds` red (QA; re-run after the review's change to the test).
+- mutation: the sync at `Reset.Execute`'s call without the humidity cube, the event cube or the product-cube sync -> `Reset:TestAResetRestoresTheTrucksAndLotsWithoutAPatch` red (QA).
+- mutation: `Engine.Log.RemoveAfter` without its counter reset -> `EngineLog:TestRemoveAfterGivesTheIdsBack` red (QA; re-run; DW-147).
+- mutation: `ci/stack.sh` clears `STARTED` before the cap block -> 4 checks of `tests/ci/stack-cap.test.sh` red (QA; re-run before and after the review's changes; DW-148).
+- mutation: `StepWarm` without `Recorded(1)` -> `WarmUp:TestTheWarmUpPlaysRecordedWhateverModeIsStored` red (QA; re-run; DW-146).
+  - The stored mode is `live` at `http://127.0.0.1:1/forecast/hourly`.
+  - A live fetch reads only the stored address, and only `Installer.StepWeather` reaches `api.weather.gov`. After the run the stored mode read `recorded`, with no address.
+- Correction: the implement stage's line "`StepWarm` without removing its call log and engine log rows -> `WarmUp:TestTheWarmUpPlaysAGameAndLeavesTheStart` red" holds for the call log only. A recorded game writes no engine log row, so the engine log's removal is pinned by `TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds`.
+
+**The review's mutation lines** (`ocr-3-5-cr-dev`; each loaded from a scratchpad copy and reverted, tree unchanged):
+- mutation: `RestoreRun` without the check against the current run -> `Reset:TestTheRunGoesBackOnlyToAnEarlierRunAndNeverDuringAReset` red.
+- mutation: `RestoreRun` without the reset-in-progress check -> the same test red.
+- mutation: `RestoreBySQL` leaves every lot to `PatchRecord` -> `Reset:TestAResetRestoresTheTrucksAndLotsWithoutAPatch` red (AC 2, the lot clause).
+- mutation: `RestoreTable` queues no delete -> the same test red (AC 2, the DELETE clause).
+- mutation: `SyncCubes` itself skips `OcuRushHumidityCube` -> the same test red (U-69 (2); the site QA's line did not cover).
+- AC 5 (the gates stay green) and AC 7 (amd64): Rule 19 n/a. AC 5 is a gate run, and AC 7 is the lead's runs.
+
+**Runs on the final tree.**
+- **Unit gate** on a fresh `ocr-3-5-cr-f1`: 577 declared (QA's 576 plus 1) and 577 passed.
+  - `SupplierScene` ran first, in run 1, the run the warm-up played: 3 of 3 passed.
+  - `SeasonActivation` failed 6 of 15 on its first run. In its reload test, `ActivateSeason` got an HTTP 500 from the product's data API on the season's demand plan row, and the later tests then found the row gone. It passed 15 of 15 when re-run alone right after.
+  - Seconds per call: the longest were `PlayThroughFault` 127, `ChoiceRepaired` 121, `B2` 101 and `SceneFinal` 98. `WarmUp` took 40.
+- **Shell suites** (`ci/gate.sh shell`, no `ocr-*` project up): PASS, 9 suites in 198 s. Among them `stack-cap` 14 ok and `stack` 64 ok.
+- **`ci/install-test.sh`**: exit 0.
+  - elapsed 71 s (AD-17: 180 s);
+  - activation 6.5 s;
+  - `Warm:` 18.1 s, run 2;
+  - `Game:` run 1;
+  - nothing of the warm-up left.
+- **Content gates** on fresh stacks with `OCR_STACK_CPUS=0.75`, one gate each. Maxima are advanceToReady / clickToApplied / reset; the targets are 2 / 0.5 / 1 s and the limits 4 / 1 / 2 s.
+  - `ocr-3-5-cr1-dev`: PASS 2.718 / 0.440 / 0.818.
+  - `ocr-3-5-cr2-dev`: PASS 2.514 / 0.400 / 0.752.
+  - `content/fixture-3day/playthrough.json` was restored with `git checkout` both times; only `.timings` differed.
+- **Stacks**: every `ocr-3-5-cr*` stack was removed. Nothing named `ocr-3-5-*` remains.
 
 ## Auto Run Result
 

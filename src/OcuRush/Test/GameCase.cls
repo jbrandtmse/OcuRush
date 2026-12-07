@@ -189,6 +189,7 @@ ClassMethod ClearSwitches()
     Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
     Do ##class(OcuRush.Test.AdvanceDouble).SkipEarlyCheck(0)
     Do ##class(OcuRush.Test.ResetDouble).Clear()
+    Do ##class(OcuRush.Test.ResetRowDouble).Clear()
 }
 
 /// What is not clean about the start of a test, as one plain sentence that names every fault it finds, or "" when the start is

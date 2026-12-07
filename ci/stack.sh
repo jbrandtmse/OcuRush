@@ -17,7 +17,7 @@
 # OCR_STACK_CPUS: a positive number (for example 0.75, 1.5 or 2); after the healthy up,
 # the stack's iris container is capped at that many CPUs with docker update, and a line
 # cpus=<value> cpu.max=<quota> <period> is printed before project= and web=. A failed
-# update removes the stack. Unset, the stack is not capped.
+# update, or a quota that cannot be read, removes the stack. Unset, the stack is not capped.
 # Needs: docker with the compose plugin.
 
 set -uo pipefail

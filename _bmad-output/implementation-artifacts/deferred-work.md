@@ -559,6 +559,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: clickToApplied max 0.548 s (0.5 s figure, 1 s limit); busiest-day decision applied 0.094-0.228 s
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.648 s, ocr-3-4b-cg4 0.566 s (clickToApplied max; 0.5 s target, 1 s limit)
 - 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: clickToApplied.max 1.351 s (18 samples) past the 1 s gate limit (target 0.5 s) -> content gate FAIL; Epic 2 amd64 0.748 s; local Mac 0.566-0.648 s
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -771,6 +772,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.794 s, ocr-3-4b-cg4 0.815 s (reset max, 3 samples; limit 2 s)
 - 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391 (ci-check/epic3-amd64, 864d5c0, 2-vCPU GitHub runner): reset.max 1.768 s (3 samples; target 1 s, limit 2 s), above 1 s: reopen_if met; Epic 2's amd64 run was 0.649 s; rerun pending (Planner rule: repeats on a second fresh run -> route to a story before 8.2)
 - 2026-12-07T16:34:44Z status=routed owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=lead note=reopened: reopen_if met twice on amd64 (1.768 s, 2.333 s); fix-forward Story 3.5 (inbox=U-64); Planner rule: repeats on a second fresh run -> a story before 8.2
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.818 s, cr2 0.752 s (reset max, 3 samples; target 1 s, limit 2 s)
 
 ### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
@@ -800,6 +802,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 1.887 s, ocr-3-4b-cg4 2.214 s (advanceToReady max; 2 s target, 4 s limit)
 - 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr PlayThroughRun 1st run fresh f1: one advance 10.543 s (limit 4); rerun passed; product analysis queue waited 4.4 s
 - 2026-12-07T16:27:07Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: advanceToReady.max 2.658 s (9 samples; limit 4 s); Epic 2 amd64 1.259 s
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -939,18 +942,37 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.5 implement review: WarmUp compares Weather.Mode() before and after, which reads recorded either way in a GameCase test; a red needs a stored live mode, which would reach the real forecast service (forbidden in tests)
 - 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; location Installer.cls:StepWarm
+- 2026-12-07T21:54:22Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=WarmUp:TestTheWarmUpPlaysRecordedWhateverModeIsStored (closed address 127.0.0.1:1; mutation Recorded(1) removed -> red, QA + CR re-run)
 
 ### DW-147: Engine.Log.RemoveAfter resets the log's id counter and no assertion pins it (next row id = mark + 1)
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.5 implement review: WarmUp compares Log.LastId() (MAX(ID)) before and after, which holds with or without the counter reset
 - 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=location Engine/Log.cls:RemoveAfter
+- 2026-12-07T21:54:22Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=EngineLog:TestRemoveAfterGivesTheIdsBack (mutation counter reset removed -> red, QA + CR)
 
 ### DW-148: ci/stack.sh's removal of a stack whose docker update --cpus fails has no test
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.5 implement review: the failed-update path is || return 1 with STARTED set, the same clean-up as other failed ups; a test needs a second full stack (suite already 90-150 s)
 - 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=location ci/stack.sh:cmd_up
+- 2026-12-07T21:54:22Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=tests/ci/stack-cap.test.sh (docker stand-in; STARTED cleared -> 4 checks red, QA + CR)
 
 ### DW-149: At 0.75 CPU one local content gate of eight failed on one click (clickToApplied 2.485 s on 1 of 18 samples; advance 2.614 s, reset 0.747 s same run); cause not isolated
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: deferred by 3.5 implement review: after the review patches fail 2.614/2.485/0.747 then passes 2.570/0.399/0.664, 2.577/0.386/0.807, 2.576/0.486/0.816; implement pass 3 of 3 passed; plan saw one 0.75-CPU game in three about 1 s slower (product minute task, inference)
 - 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; judged against the amd64 runs (U-64 budget 2)
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr OCR_STACK_CPUS=0.75 fresh gates both pass: cr1 2.718/0.440/0.818, cr2 2.514/0.400/0.752 s (adv/click/reset)
+
+### DW-150: ci/stack.sh refuses an OCR_STACK_CPUS outside Docker's range (0.01 to the host's CPUs) only after the image build and the healthy up, then removes the stack
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: cr 3.5 edge layer: the regex accepts 0.001 or 64; docker update refuses after build_bounded and the up; the stack is removed with one line naming the cap
+- 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=a developer reports an image build lost to an out-of-range OCR_STACK_CPUS
+
+### DW-151: Since the reset's truck PATCH count left (renamed test), no test pins that the reset restores only the rows the game changed (the Differs gate)
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: cr 3.5 edge layer: dropping Differs makes every snapshot row a SQL restore; the state stays right and no test goes red
+- 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=gate reset.max rises with no new registry table, or SQL restores after day 1 exceed 89 trucks + lowered lots
+
+### DW-152: ci/install-test.sh checks that nothing of the warm-up is left only after the first install, not after the second Run or the resumed one
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: cr 3.5 blind layer: the second and third runs check only the Warm line; the left= session's expectations are those of run 1
+- 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=a second Installer.Run leaves an engine log row or a store row (the left= session run after it)

@@ -1,7 +1,7 @@
 /// Reset and new game (AD-5). <method>Reset</method> puts the product's tables back to the active season's starting
 /// snapshot (<class>OcuRush.Engine.Snapshot</class>) and the store back to a game at day 0; <method>NewGame</method>
-/// does the same and starts the next run. The run number, <b>^OcuRush.Run</b>, is changed by <method>NewGame</method>
-/// only, by one. The steps, in order:
+/// does the same and starts the next run. The run number, <b>^OcuRush.Run</b>, is changed by <method>NewGame</method>, by one, and
+/// otherwise only by the installer's warm-up game, which sets it back to its value before the warm-up (<method>RestoreRun</method>). The steps, in order:
 /// <ol>
 /// <li>The precondition, which changes nothing when it fails: a season is active, and the snapshot is the one to
 /// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>).</li>

@@ -299,8 +299,9 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 /// <method>OcuRush.Engine.PlayThrough.Game</method>, then a new game through <method>OcuRush.Engine.PlayThrough.Reset</method>, which checks that
 /// the fingerprint is the starting one and that no option is left. Nothing of the warm-up stays visible to the first player: the run number goes
 /// back to what it was before the warm-up (<method>OcuRush.Engine.Reset.RestoreRun</method>), so the first game after the install is the first
-/// run of the instance, and the call log and engine log rows the warm-up wrote are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>,
-/// <method>OcuRush.Engine.Log.RemoveAfter</method>). The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
+/// run of the instance, and the call log and engine log rows written while the warm-up ran, every row whose id is above the mark the step took before
+/// it began, are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>, <method>OcuRush.Engine.Log.RemoveAfter</method>); during an install the
+/// warm-up is the only work that writes them. The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
 /// &lt;season&gt; played in &lt;s.s&gt; s; new game, run &lt;n&gt;, at the starting fingerprint</b>, where <b>n</b> is the run of the warm-up's last new game
 /// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install.
 ClassMethod StepWarm(root As %String, profile As %String) As %Status
