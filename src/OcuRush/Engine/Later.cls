@@ -2,14 +2,15 @@
 /// When a choice is carried out, <method>Split</method> keeps them apart from the effects that apply at once, and
 /// <method>OcuRush.Engine.Choice.Carry</method> stores each as an <class>OcuRush.Store.Consequence</class> row, due on the decision's day plus <b>after</b>.
 /// The advance that reaches the due day applies them in two steps, as the world step does (AD-2). <method>Work</method> runs
-/// before the world lock, after the day's world step was planned: for each due row it reads the lot's facts again
-/// (<method>OcuRush.Engine.Choice.Facts</method>, the same reads as at the choice), sets the lot's quantity to what the world step leaves of it that
+/// before the world lock, after the day's world step was planned: for each due row it reads the lot's facts
+/// (<method>OcuRush.Engine.Choice.Facts</method>, the reads a choice makes for its effects of the day), sets the lot's quantity to what the world step leaves of it that
 /// morning (chained across the entries that fall on one lot), works the effect out with <method>OcuRush.Engine.Choice.Effects</method> (<method>Resolve</method>:
 /// pure), and composes the overnight entry (<method>OcuRush.Engine.Composer.LaterFigures</method>, <method>Fill</method>). <method>Apply</method> runs under
 /// the caller's world lock and in its transaction, with no REST call: it writes the lot's quantity and the ledger lines through the gateway
 /// (<parameter>GATEWAY</parameter>) and marks the rows <b>applied</b> with their entries. A later effect applies only a verb whose effect writes no product row
-/// beyond the lot's quantity and the ledger (the verbs of the vocabulary's <b>later</b> entry); another is an error that names it.
-/// An entry that came to nothing (a lot with no units left, a fee of nothing) writes no line and keeps no entry.
+/// beyond the lot's quantity and the ledger: the loader admits only the verbs of the vocabulary's <b>later</b> entry, and <method>Resolve</method> refuses a verb
+/// whose effect writes a product row with an error that names it.
+/// An entry that came to nothing (a lot with no units left, a fee of nothing) writes no line and has no overnight entry (its <b>view</b> is ""); its row is still marked <b>applied</b>.
 /// <p>An <b>entry</b> of <method>Work</method> is <b>{id, sceneId, seq, optionId, take, lines, view}</b>: the row's id, the scene that caused it, the
 /// effect's place, the option chosen, the lot's <b>{uid, before, after}</b> or "", the ledger lines <b>{uid, verb, account, amount, units, payload}</b> and the
 /// overnight <b>view</b> <b>{scene, option, verb, decidedOn, text, figures, ledger}</b> ("" when there are no lines).</p>

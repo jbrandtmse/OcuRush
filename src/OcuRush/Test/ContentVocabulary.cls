@@ -126,6 +126,7 @@ Method TestEveryLaterVerbWritesNoProductRow()
     Set tFacts = {"lot": "LOT-1", "item": "PART010", "quantity": 1804, "value": 9922, "linesQuantity": 1804}
     Set tIter = tLater.verbs.%GetIterator()
     While tIter.%GetNext(, .tVerb) {
+        Kill tWrites, tUnits, tLines
         Do $$$AssertTrue(tVocabulary.verbs.%IsDefined(tVerb), tVerb _ " is a verb of the vocabulary")
         Set tDef = tVocabulary.verbs.%Get(tVerb)
         Do $$$AssertEquals(tDef.kinds.%Get(0) '= "supplier", 1, tVerb _ " is not a verb of a truck")

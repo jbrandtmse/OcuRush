@@ -555,6 +555,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: clickToApplied max 0.596 s (15 samples, cold first click; 6.2 warms per U-50)
 - 2026-12-06T20:09:32Z occurrence=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance note=cr content gate fresh ocr-3-3c-cg: clickToApplied max 0.485 s (15 samples, cold first click; limit 1 s)
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate clickToApplied.max run1=0.569s run2=0.203s (target 0.5s, limit 1s); day 1 has two scenes
+- 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.584/0.215 s, ocr-3-4-cg2 0.663/0.212 s (clickToApplied max; cold first run; limit 1 s)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -689,6 +690,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: Epic 3 readiness 2026-12-05
 - 2026-12-05T08:47:01Z status=routed owner=3-4-choices-come-back-on-later-days by=readiness note=decide in 3.4's plan; stored-data format is a veto item
+- 2026-12-07T05:22:40Z status=resolved-by:3-4-choices-come-back-on-later-days by=adjudication note=stored in OcuRush_Store.Consequence (LaterRule, LaterScene, LaterNotCarried); AD-6 term 'later effect', vocabulary later entry (ContentVocabulary:TestEveryLaterVerbWritesNoProductRow, ContentLoader:TestALaterEffectIsChecked); reset covers it via the store reset, registry unchanged (LaterScene:TestAResetRemovesEveryScheduledConsequence + mutation, GameCase.Unclean); ruled U-61
 
 ### DW-110: Nothing at write time keeps the service password out of an engine-log row's Text: Log.Record writes whatever error text it is given (U-41 condition: no logged Text ever holds the password)
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-story
@@ -758,6 +760,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T21:47:20Z status=wontfix-accepted owner=3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=reopen_if=the amd64 CI or demo-host play-through report shows reset.max above 1 s
 - 2026-12-05T22:10:11Z note=Planner_measures_reset_after_a_full_game_on_the_2vCPU_demo_host_at_first_deployment_beside_the_amd64_check(U-47)
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate reset.max run1=0.802s run2=0.704s: first fresh reset under 1s (implement run1 was 1.35s)
+- 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.774/0.715 s, ocr-3-4-cg2 0.801/0.811 s (reset max, 3 samples; limit 2 s)
 
 ### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
@@ -782,6 +785,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: advanceToReady max 2.255 s (9 samples, limit 4 s); recorded weather call about 0.1 s
 - 2026-12-06T20:09:32Z occurrence=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance note=cr content gate fresh ocr-3-3c-cg: advanceToReady max 2.365 s (9 samples, limit 4 s); reset max 0.694 s
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate advanceToReady.max run1=2.484s run2=2.361s (target 2s, limit 4s); day 1 has two scenes
+- 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 2.501/2.339 s, ocr-3-4-cg2 2.385/2.175 s (advanceToReady max, 9 samples; limit 4 s)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -873,3 +877,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Humidity.Figures writes the source rules 'the season's damp-air line: the peak humidity at which a day is damp' and 'which forecast the reading came from, by the reading's mode and fallback'; Story 3.2b ruled its figure-source texts as public text (its Design Notes 4); 3.3b's Design Notes 4 lists neither
 - 2026-12-07T00:26:56Z status=escalated owner=burndown by=cr note=veto_window: public text beyond the ruled texts; kept as built (plain US English, digit-free, claims only what the code does)
 - 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=unattended note=veto U-60: texts kept as built (ruled public text); category=veto reversal=reword in 3.4
+
+### DW-139: Test class SupplierOnTimeGame runs 151 s, over the 140 s per-class budget (gate calls near the 180 s harness limit)
+- source: spec-3-4-choices-come-back-on-later-days.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: 3.4 code review gate run on fresh ocr-3-4-f1: SupplierOnTimeGame 151 s (passed); 3.3b gate 125-135 s
+- 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands

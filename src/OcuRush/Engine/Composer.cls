@@ -175,8 +175,8 @@ ClassMethod LotFigures(item As %String, lot As %String, context As %DynamicObjec
 /// <method>OcuRush.Content.Vocabulary.Later</method>, in that order. <b>item</b> and <b>lot</b> are the figures of <method>LotFigures</method> for the part
 /// <var>item</var> and the lot <var>lot</var> (read through the gateway with <var>context</var>); <b>units</b> is the units the effect took off the lot,
 /// <var>take</var>'s <b>before</b> less its <b>after</b> (0 when <var>take</var> is ""); <b>amount</b> is what the effect cost, minus the sum of the amounts of
-/// <var>lines</var> (the effect's ledger lines, each with an <b>amount</b>), in dollars; and <b>date</b> is <var>date</var>, the game date of the night. Each of the last three has the
-/// source of a game rule that names the paths it reads.
+/// <var>lines</var> (the effect's ledger lines, each with an <b>amount</b>), in dollars; and <b>date</b> is <var>date</var>, the game date of the night. <b>units</b> and
+/// <b>amount</b> have the source of a game rule that names the paths it reads, and <b>date</b> that of the game-date rule, which reads none.
 ClassMethod LaterFigures(item As %String, lot As %String, take, lines As %DynamicArray, date As %String, context As %DynamicObject, Output figures As %DynamicArray) As %Status
 {
     Set figures = ""

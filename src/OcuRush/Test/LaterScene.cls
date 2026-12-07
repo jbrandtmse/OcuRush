@@ -10,6 +10,9 @@ Class OcuRush.Test.LaterScene Extends OcuRush.Test.SupplierSceneCase
 /// The first option of the fixture's expiry scene (<b>whole-lot-markdown</b>, no later effect).
 Parameter MARKDOWN = 0;
 
+/// The index of the fixture's <b>whole-lot-donate</b>, the option that gives half of the lot away that day and has no later effect.
+Parameter DONATE = 1;
+
 /// The index of the fixture's <b>whole-lot-keep</b>, the option that writes half of the lot off the next day.
 Parameter KEEP = 2;
 
@@ -63,7 +66,8 @@ Method AssertEntry(entry As %DynamicObject, sceneId As %String, optionId As %Str
 }
 
 /// AC 1 and AC 2, the fee: on day 1 <b>damp-air-dry</b> is chosen (today's fee of 2 percent and a later one of 1 percent, one day on) and the expiry scene's first option. Day 1 writes one
-/// consequence row, <b>scheduled</b> for day 2, and today's <b>fees</b> line only. Advancing to day 2 over HTTP writes, in phase 1, the ledger line
+/// consequence row, <b>scheduled</b> for day 2, and today's <b>fees</b> line only. With a second row due on day 2 whose scene's facts cannot be read, the advance is answered 500
+/// and writes nothing (the game stays at day 1, both rows <b>scheduled</b>, the lot and the ledger as they were). With that row removed, advancing to day 2 over HTTP writes, in phase 1, the ledger line
 /// <b>&lt;scene&gt;-later1-L1</b> of day 2 (the game date 2026-12-15, the scene, the option <b>damp-air-dry</b>, the verb <b>dry-lot</b>, <b>fees</b>, minus 1 percent of the lot's worth at cost on the units it
 /// holds after day 2's world step, no units, the payload with the fee and the day of the choice), marks the row <b>applied</b>, and <b>GET /state</b> lists it in <b>overnight</b>
 /// with the exact text, figures that equal an independent read, and the uid of the line. The scene's ledger holds no other line, and the state fits the shape file.
@@ -82,6 +86,15 @@ Method TestADryingChoiceComesBackTheNextMorning()
     Do $$$AssertEquals(..Rows(tRun), tScene.id _ "|1|damp-air-dry|2|scheduled|0", "the choice stored one consequence, scheduled for day 2, with no entry yet")
     Do $$$AssertEquals(..Ledger(tScene.id), "L1|fees||" _ (-$Number(tWorth * 2 / 100, 2)), "the day's ledger holds today's fee alone")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), tUnits, "and the lot is as it was")
+    Set tUnread = "OCR-" _ tRun _ "-D1-zzz-1"
+    Do ##class(OcuRush.Store.Consequence).Schedule(tUnread, 1, tRun, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} lost {units}."})
+    Do $$$AssertEquals(..Post("/day/advance", .tFailed), 500, "an advance with a due consequence whose scene's facts cannot be read is answered 500")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "1|open", "the game is still at day 1, open")
+    Do $$$AssertEquals(..Rows(tRun), tScene.id _ "|1|damp-air-dry|2|scheduled|0;" _ tUnread _ "|1|whole-lot-keep|2|scheduled|0", "both rows are still scheduled, with no entry")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LedgerRows(tScene.id).%Size() _ "|" _ ##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), "1|" _ tUnits, "and nothing was written: the scene's ledger holds today's fee alone, and the lot is as it was")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Consequence WHERE SceneId = ?", tUnread)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the unreadable row is removed, and the advance is tried again")
     If '..Advance(.tTwo) Return
     Do $$$AssertEquals(tTwo.game.day _ "|" _ tTwo.game.date, "2|2026-12-15", "the game is at day 2")
     Set tUnitsTwo = ##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot)
@@ -230,9 +243,9 @@ Method TestAConsequenceIsPartOfPhaseOne()
     TRollback
     TStart
     Try {
-        Do ##class(OcuRush.Store.Consequence).Schedule(tRun _ "-no-such-scene", 1, tRun, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} lost {units}."})
+        Do ##class(OcuRush.Store.Consequence).Schedule("OCR-" _ tRun _ "-D1-zzz-1", 1, tRun, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} lost {units}."})
         Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tUnread, .tUnreadAfter), "a due consequence whose scene's facts cannot be read fails the day's work")
-        Do $$$AssertEquals(tUnread.%Size(), 0, "and leaves no entry")
+        Do $$$AssertEquals(tUnread.%Size(), 0, "and leaves no entry, though the two rows before it were worked out")
     } Catch ex {
         Do $$$AssertEquals($System.Status.GetOneStatusText(ex.AsStatus()), "", "the row of an unknown scene is stored")
     }
@@ -280,8 +293,9 @@ Method AssertUntouched(run As %Integer, lot As %String, keepId As %String, dryId
 }
 
 /// AC 6: the keep and the dry choices of day 1 store two rows, and a new game while they are <b>scheduled</b> leaves no consequence row and the starting fingerprint. In the new game a
-/// row of another run (an old game's), due on day 2 as well as the run's own, is never applied by this run's advance: with the markdown chosen on day 1, day 2's overnight is empty, the old row
-/// is still <b>scheduled</b>, and no ledger line or lot write is made for it. A new game then clears that row too, and the starting fingerprint returns.
+/// row of another run (an old game's) on this game's own expiry scene, due on day 2, is never applied by this run's advance: with the donation chosen on day 1 (half of the lot stays), day 2's
+/// overnight is empty, the old row is still <b>scheduled</b>, and no ledger line or lot write is made for it (the lot and the scene's ledger are as the donation left them). A new game then
+/// clears that row too, and the starting fingerprint returns.
 Method TestAResetRemovesEveryScheduledConsequence()
 {
     If '..Advance(.tOne) Return
@@ -298,16 +312,16 @@ Method TestAResetRemovesEveryScheduledConsequence()
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
     Set tScene = ..SceneOf(tTwo, "expiry")
     Set tLot = ##class(OcuRush.Test.ChoiceApplied).LotOf(tScene.id)
-    If '..ChooseDay(tTwo, 0, "", ..#MARKDOWN, 0) Return
-    Set tOldRun = tRun + 1000, tOldScene = "OCR-" _ tOldRun _ "-D1-expiry-1"
-    Do ##class(OcuRush.Store.Consequence).Schedule(tOldScene, 1, tOldRun, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} was lost."})
-    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Consequence"), 1, "the old run's row is the only one stored")
+    If '..ChooseDay(tTwo, 0, "", ..#DONATE, 0) Return
+    Set tOldRun = tRun + 1000
+    Do ##class(OcuRush.Store.Consequence).Schedule(tScene.id, 1, tOldRun, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} was lost."})
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Consequence"), 1, "the old run's row, on this game's expiry scene, is the only one stored")
     Set tBefore = ##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot)
+    Do $$$AssertEquals(tBefore, 902, "the donation left half of the lot's 1,804 units, which a write-off would halve again")
     If '..Advance(.tThree) Return
     Do $$$AssertEquals(tThree.overnight.day _ "|" _ tThree.overnight.date _ "|" _ tThree.overnight.consequences.%ToJSON(), "2|2026-12-15|[]", "the new game's day 2 applies nothing: its overnight is empty")
-    Do $$$AssertEquals(..Rows(tOldRun), tOldScene _ "|1|whole-lot-keep|2|scheduled|0", "the old run's row was not applied: it is still scheduled")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LedgerRows(tOldScene).%Size() _ "|" _ ##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), "0|" _ tBefore, "no ledger line was written for it, and no lot was written")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LedgerRows("OCR-" _ tRun _ "-D1-humidity-1").%Size() _ "|" _ ##class(OcuRush.Test.ChoiceApplied).LedgerRows(tScene.id).%Size(), "0|2", "the run has no later line; the markdown's own two lines are the expiry scene's only")
+    Do $$$AssertEquals(..Rows(tOldRun), tScene.id _ "|1|whole-lot-keep|2|scheduled|0", "the old run's row was not applied: it is still scheduled")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LedgerRows(tScene.id).%Size() _ "|" _ ##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), "1|" _ tBefore, "no ledger line or lot write was made for it: the donation's one line is the scene's only, and the lot is as the donation left it")
     Do ##class(OcuRush.Test.SupplierOnTimeGame).Settle()
     Do $$$AssertEquals(..Post("/game", .tNewer), 200, "a new game is answered 200 again")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Consequence"), 0, "no consequence row is left, the old run's included")

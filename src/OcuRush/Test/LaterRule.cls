@@ -49,7 +49,8 @@ Method TestSplitKeepsTheLaterEffectsApart()
 /// A due consequence is worked out on the quantity the day's world step left, not on the quantity read when the choice was made, and each entry on one lot works from what the
 /// one before it left (chained): half of the 1,000 units left are 500, then half of those are 250. The lines carry the planned uid and the day of the decision in their payload, the take's
 /// before and after are the chained quantities, and the figures the effect gives are the verb's (902 units at cost for 1,804 in the ruled example). The store keeps the
-/// row for the day the choice was made plus <b>after</b>, in <b>SceneId</b> and <b>Seq</b> order, for its own run alone (a transaction that is rolled back).
+/// row for the day the choice was made plus <b>after</b> (1 and 3), in <b>SceneId</b> and <b>Seq</b> order, for its own run alone, and lists an applied row's entry on its due day
+/// alone (a transaction that is rolled back).
 Method TestALaterEffectWorksOnTheLotAsTheDayLeavesIt()
 {
     Set tFacts = ##class(OcuRush.Test.EffectRule).Facts()
@@ -73,8 +74,11 @@ Method TestALaterEffectWorksOnTheLotAsTheDayLeavesIt()
         Do ##class(OcuRush.Store.Consequence).Schedule("OCR-987007-D1-expiry-1", 1, 987007, 1, "expiry", "whole-lot-keep", tEffect)
         Do ##class(OcuRush.Store.Consequence).Schedule("OCR-987007-D1-humidity-1", 1, 987007, 1, "humidity", "damp-air-dry", ..DryEffect())
         Do ##class(OcuRush.Store.Consequence).Schedule("OCR-987008-D1-expiry-1", 1, 987008, 1, "expiry", "whole-lot-keep", tEffect)
+        Do ##class(OcuRush.Store.Consequence).Schedule("OCR-987007-D1-expiry-2", 1, 987007, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 3, "overnight": "Lot {lot} lost {units}."})
         Set tDue = ##class(OcuRush.Store.Consequence).Due(987007, 2)
         Do $$$AssertEquals(tDue.%Size(), 2, "two consequences of the run are due on day 2: the decision's day 1 plus after 1")
+        Set tLate = ##class(OcuRush.Store.Consequence).Due(987007, 4)
+        Do $$$AssertEquals(tLate.%Size() _ "|" _ tLate.%Get(0).sceneId _ "|" _ tLate.%Get(0).dueDay, "1|OCR-987007-D1-expiry-2|4", "an effect with after 3 decided on day 1 is due on day 4 alone")
         Do $$$AssertEquals(tDue.%Get(0).sceneId _ "," _ tDue.%Get(1).sceneId, "OCR-987007-D1-expiry-1,OCR-987007-D1-humidity-1", "in the order of their scenes")
         Do $$$AssertEquals(tDue.%Get(0).kind _ "|" _ tDue.%Get(0).optionId _ "|" _ tDue.%Get(0).dueDay _ "|" _ tDue.%Get(0).effect.verb _ "|" _ tDue.%Get(0).effect.after, "expiry|whole-lot-keep|2|write-off-lot|1", "a due row names its kind, option, due day and effect")
         Do $$$AssertEquals(##class(OcuRush.Store.Consequence).Due(987007, 3).%Size() _ "|" _ ##class(OcuRush.Store.Consequence).Due(987009, 2).%Size(), "1|0", "the run's day-3 row is due on day 3 alone, and a run with none has none due")
@@ -83,6 +87,7 @@ Method TestALaterEffectWorksOnTheLotAsTheDayLeavesIt()
         Do $$$AssertStatusNotOK(##class(OcuRush.Store.Consequence).MarkApplied(tDue.%Get(0).id, 987007, ""), "and only once")
         Do $$$AssertStatusOK(##class(OcuRush.Store.Consequence).MarkApplied(tDue.%Get(1).id, 987007, ""), "a row that came to nothing is marked applied with no entry")
         Do $$$AssertEquals(##class(OcuRush.Store.Consequence).Due(987007, 2).%Size() _ "|" _ ##class(OcuRush.Store.Consequence).Overnight(987007, 2).%Size(), "0|1", "an applied row is no longer due, and only the one with an entry is listed overnight")
+        Do $$$AssertEquals(##class(OcuRush.Store.Consequence).Overnight(987007, 3).%Size(), 0, "and it is listed on its due day alone, not on the next")
     } Catch ex {
         Do $$$AssertEquals($System.Status.GetOneStatusText(ex.AsStatus()), "", "the store is read and written")
     }
@@ -131,7 +136,7 @@ Method TestTheOvernightLineIsFilled()
 {
     Set tLot = "6742eed0-28ce-41d8-9e13-4f691b079fe2"
     Set tLine = {"verb": "write-off-lot", "account": "stock", "amount": -4961, "units": -902}
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Composer).LaterFigures("PART010", tLot, {"uid": (tLot), "before": 1804, "after": 902}, [(tLine)], "2026-12-15", {"run": 7, "day": 2, "eventUid": "OCR-7-D1-expiry-1"}, .tFigures), "the figures of the write-off are made")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Composer).LaterFigures("PART010", tLot, {"uid": (tLot), "before": 1804, "after": 902}, [(tLine)], "2026-12-15", {"run": 987007, "day": 2, "eventUid": "OCR-987007-D1-expiry-1"}, .tFigures), "the figures of the write-off are made")
     If '$IsObject($Get(tFigures)) Return
     Set tSlots = ""
     Set tIter = tFigures.%GetIterator()

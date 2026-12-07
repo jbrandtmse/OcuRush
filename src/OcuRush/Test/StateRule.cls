@@ -18,7 +18,8 @@ ClassMethod DayZero() As %DynamicObject
     Return {"seat": null, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11", "phase": "dayStart"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null}
 }
 
-/// A state with one ready scene, as the engine answers it on day 1.
+/// A state with one ready scene, as the engine answers it on day 1, except that its <b>overnight</b> holds one consequence, as only a later day's can, so that every
+/// key of the contract is present.
 ClassMethod ReadyScene() As %DynamicObject
 {
     Set tState = ..DayZero()

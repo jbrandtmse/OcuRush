@@ -178,6 +178,40 @@ Paths are under `src/OcuRush/`. Line numbers are at HEAD `6f31170ec084cf4986fdd5
 - AC 6 (DW-109 reset; AD-5). Given consequences scheduled on day 1, when `POST /game` answers, then no `Consequence` row is left and the fingerprint is the starting one. A `scheduled` row of another run is never applied by this run's advance. (`LaterScene:TestAResetRemovesEveryScheduledConsequence`)
 - AC 7 (gates). Given fresh `ocr-3-4-*` stacks, when the unit gate, the shell suite and `ci/content-gate.sh <stack> fixture-3day` run, then all pass, with 544 declared and run. The report's `later` shows both later effects applied at least once. Its real change to `playthrough.json` is kept.
 
+### Review Findings
+
+Code review 2026-12-07 (follow-up review of the implement stage's patch pass; tier 1, mode full; layers blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor, all on the session's model). 0 decision-needed, 11 patch (all applied), 0 defer, 16 rejected. Fields: severity | fix-risk | footprint | spec-status.
+
+- [x] [Review][Patch] `after` other than 1 was never used, so "the due day is the decision day plus `after`" (AC 4) was unpinned: a due day of the decision's day plus 1 passed every test (blind-hunter) — med | low | in-story | clear. `LaterRule` stores an `after` 3 row and asserts it is due on day 4 alone [src/OcuRush/Test/LaterRule.cls:54]
+- [x] [Review][Patch] `Consequence.Overnight`'s due-day filter was never observed: without it day 3's state would list day 2's consequences again (verification-gap) — med | low | in-story | clear. `LaterRule` asserts the applied entry is not listed on the next day [src/OcuRush/Test/LaterRule.cls:54]
+- [x] [Review][Patch] The advance's handling of a failed `Later.Work` was unpinned (Matrix "Read fails"), and the recorded AC 6 mutation went red only through it (verification-gap) — med | low | in-story | clear. `TestADryingChoiceComesBackTheNextMorning` stores a due row whose scene cannot be read: the HTTP advance is answered 500, the game stays at day 1, both rows `scheduled`, the lot and ledger untouched; with the row removed the advance is retried [src/OcuRush/Test/LaterScene.cls:74]
+- [x] [Review][Patch] "and leaves no entry" for an unreadable scene could not fail: the row sorted first, so `Work` failed before any entry existed (verification-gap; implement patch pass) — med | low | in-story | clear. The row's scene id now sorts after the run's two scenes [src/OcuRush/Test/LaterScene.cls:176]
+- [x] [Review][Patch] AC 6's lot and ledger checks of the old run's row could not fail: the row's scene had no event row and the markdown left the lot at 0 (verification-gap) — low | low | in-story | clear. The old run's row now names this game's own expiry scene, and the donation leaves 902 units a write-off would halve [src/OcuRush/Test/LaterScene.cls:299]
+- [x] [Review][Patch] The `Advance` method doc lacked the `Later.Work` step and the summary's `overnight` (Code Map l.71-82) (acceptance-auditor, blind-hunter) — low | low | in-story | clear [src/OcuRush/Engine/Advance.cls:72]
+- [x] [Review][Patch] Docs claimed more than the code: the `Later` class doc ("the same reads as at the choice", "keeps no entry", "another is an error"), the `LaterFigures` doc (the date's source names no path) and the `Advance` class doc's detector parenthesis (edge-case-hunter, blind-hunter) — low | low | in-story | clear [src/OcuRush/Engine/Later.cls:1; src/OcuRush/Engine/Composer.cls:174; src/OcuRush/Engine/Advance.cls:7]
+- [x] [Review][Patch] `LaterRule:TestTheOvernightLineIsFilled` left call-log rows tagged run 7, a run a gate reaches (verification-gap) — low | low | in-story | clear. Its context is run 987007 [src/OcuRush/Test/LaterRule.cls:135]
+- [x] [Review][Patch] `ContentVocabulary:TestEveryLaterVerbWritesNoProductRow` carried `tWrites` from one verb to the next, so its list check held for the first verb only (verification-gap) — low | low | in-story | clear [src/OcuRush/Test/ContentVocabulary.cls:119]
+- [x] [Review][Patch] `StateRule.ReadyScene` called its overnight consequence a day-1 answer, which the engine cannot give (blind-hunter) — low | low | in-story | clear. Its doc says the consequence is a later day's, there so every contract key is present [src/OcuRush/Test/StateRule.cls:21]
+- [x] [Review][Patch] Mutation lines: the patch pass's came-to-nothing and `Work`-failure assertions, AC 2's null at day 0 and AC 4's `Split` had none, and the U-47 line said a revoked grant turns the class red, which holds only for the method alone (verification-gap, review run) — low | low | in-story | clear. Recorded and corrected under Verification [spec `## Verification`]
+
+Rejected:
+- (acceptance-auditor) The Matrix's "Read fails" says the advance writes nothing, while the day's weather reading is written before `Work` — low; the fix edits the frozen Matrix; the reading staying is the advance's documented behavior and `Work` itself writes nothing (by-design).
+- (edge-case-hunter, blind-hunter) A due row whose `Work` fails every time blocks the day until a new game — low; Decided in-stage 2 (an error fails the advance and is retried); failing one row alone needs a status beyond `scheduled` and `applied` (U-61's stored data, a veto item); no shipped content fails (wontfix-theoretical: real if a stack run shows a later effect failing two advances in a row).
+- (edge-case-hunter, blind-hunter) The loader accepts an overnight line of 513 to 1,000 characters that `Fill` refuses at 512 — low; the scene texts have the same split (`Option.outcome` 1,000 against `OUTCOMEMAX` 512); a check needs a fault text beyond the ruled ones; the shipped lines are 100 and 169 characters (wontfix-theoretical: real if a season's overnight line fills to over 512 characters).
+- (edge-case-hunter) The play-through passes when no game applied a later effect — spec-bound: `later` is "information, not a fault" (by-design).
+- (edge-case-hunter) `Later.Apply` does not check that it holds the lock and a transaction — low; its one caller is `Commit`, under the lock in its transaction (wontfix-theoretical: real if a second caller appears).
+- (edge-case-hunter) Scene ids sort as text, so D10 would come before D9 — false: the season is five days (owner-fixed) and a day's scenes are capped (AD-16), so no id has two digits there.
+- (edge-case-hunter) A bare `TRollback` in the tests would roll back an outer transaction — false: `%UnitTest` opens no transaction around a method, and each test asserts `$TLevel` after.
+- (blind-hunter) The reads behind an overnight line are not listed in `GET /state` — by-design: the ruled consequence is `{scene, option, verb, decidedOn, text, figures, ledger}`; the gateway logs each read with run, day and event uid (AD-8), and each figure names its source.
+- (blind-hunter) Each due entry reads the lot and the part's lines twice (`Facts`, then `LotFigures`) — low; this review's fresh content gate measured advanceToReady max 2.501 s and 2.339 s against 3.3b's 2.484 s and 2.361 s, no measurable cost; the fix undoes the `LotFigures` reuse (wontfix-accepted reopen_if=a content gate's advanceToReady on a day with due consequences passes the 4 s limit).
+- (blind-hunter) `Later.Work` lacks `World.Plan`'s "not under the world lock" check — low; its one caller runs before `Commit`, and `Choice.Facts`, which it calls, has no such check either (wontfix-theoretical: real if a caller under the world lock appears).
+- (blind-hunter) The reused loader texts ("mark the object literal", "a slot of this kind") and `Composer.Filled`'s error words fit an overnight line badly — the loader texts' reuse is ruled (Design Notes 4, by-design); `Filled`'s words are a developer's error text, and a fix adds a parameter to a shared method (wontfix-accepted reopen_if=a content author or a player is shown an overnight fill error).
+- (verification-gap) No test shows that the detectors read the stock the consequences leave — low; the wiring passes `Work`'s stock on, and the fixture has no consequence that changes a detection; a pin needs a scratch season or a detector double (wontfix-accepted reopen_if=a season's later effect acts on a lot a detector reads on its due day).
+- (verification-gap) `LaterRule`'s "nothing is worked out" cannot fail — false: without `Resolve`'s output initialization the first verb's take is undefined and the test errors red.
+- (verification-gap) `LaterNotCarried`'s route and `Seen` refusals cannot fail under a change to `Carry` — false as a defect: they pin that those refusals store nothing (a schedule at record time turns them red); the `Carry`-level cases carry QA's mutation.
+- (verification-gap) The "due after the season" assertion pins only `Due`'s day filter — false as a defect: the claim is true, and the existing `season-over` refusal keeps an advance from passing the last day.
+- (verification-gap) AC 7 still says 544 declared — the fix edits the spec under review; the QA block records 548.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -445,7 +479,38 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
 - mutation: loader accepts `after` without `overnight` -> `ContentLoader:TestALaterEffectIsChecked` red; `expedite-truck` in `later.verbs` -> `ContentVocabulary:TestEveryLaterVerbWritesNoProductRow` red.
 - mutation: `Consequence.Due` ignores `Run` -> `LaterScene:TestAResetRemovesEveryScheduledConsequence` red.
 - mutation: the play-through omits `later` -> `PlayThroughRun` red.
-- mutation (U-47): the role's list in `WebApps` lacks the grant, and the grant revoked from the role -> `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red.
+- mutation (U-47): the role's list in `WebApps` lacks the grant, or the role holds one more (`GRANT UPDATE ON SC_Data.RushLedger TO OcuRushEngine`) -> `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red in a run of the class; the grant revoked from the role -> that method red when it runs alone (in a run of the class, `TestEnsureEngineAccessRepairsDrift` runs first and puts a revoked privilege back).
+
+**QA stage (2026-12-06; throwaway stack `ocr-3-4-dev`, removed at the end).** Every AC and Matrix row was checked against the existing tests. Pinned already: AC 1 to AC 7; the two overnight lines, the two figure-source texts (`LaterRule:TestTheOvernightLineIsFilled`) and the loader fault (`ContentLoader:TestALaterEffectIsChecked`), word for word. Two gaps found and closed; nothing else was added:
+- Gap 1 (Task "a choice that is refused, stale or not carried out schedules nothing"): no test asserted that a choice the route refuses, a stale completion, an expired one, or a carry that fails after the row was written leaves no `Consequence` row.
+- Gap 2 (the real-HTTP path as the unprivileged web user): the roles-after-equal-roles-before pin (`Routes`) advanced day 1, where no later effect is due, so the new `INSERT ON SC_Data.RushLedger` write was never under that check.
+- (QA) `src/OcuRush/Test/LaterNotCarried.cls` (new, +3): `TestARefusedOrStaleChoiceSchedulesNothing`, `TestACarriedOutChoiceSchedulesItsConsequenceOnce`, `TestAChoiceThatFailsAfterSchedulingLeavesNoConsequence`.
+- (QA) `src/OcuRush/Test/ChoiceLaterDouble.cls` (new, a double of `Engine.Choice` whose last write, the decision to `applied`, fails; no test of its own).
+- (QA) `src/OcuRush/Test/LaterRoles.cls` (new, +1): `TestALaterEffectIsAppliedUnderTheEngineRoleForThatCallOnly`.
+- Declared tests 544 to 548.
+- mutation: `Engine.Choice.Carry` stores the consequence before the refusal check (a refused choice schedules) -> `LaterNotCarried:TestARefusedOrStaleChoiceSchedulesNothing` red (the other two red as well).
+- mutation: `Engine.Choice.Carry` commits the stored consequence at once (`TCommit`, `TStart`), outside the decision's transaction -> `LaterNotCarried:TestAChoiceThatFailsAfterSchedulingLeavesNoConsequence` red (the other two green).
+- mutation: `Engine.Turn.Serve` without `New $ROLES` (the engine role outlives the call) -> `LaterRoles:TestALaterEffectIsAppliedUnderTheEngineRoleForThatCallOnly` red.
+- mutation: `Later.Apply` writes the ledger line with another option id -> `LaterRoles:TestALaterEffectIsAppliedUnderTheEngineRoleForThatCallOnly` red.
+- mutation: `Reset.ClearStore` skips `OcuRush.Store.Consequence` -> `LaterScene:TestAResetRemovesEveryScheduledConsequence` red (a reset between scheduling and the due day; an existing test, now shown red).
+- Each mutation was loaded from a scratchpad copy and reverted by reloading the repository file; each file is byte-identical to the repository's (`cmp`), and `git status --short` shows only the three new test files.
+- Runs on `ocr-3-4-dev`: `LaterNotCarried` 3 of 3 (about 12 s), `LaterRoles` 1 of 1 (about 47 s), the two as one batch (about 56 s), `Boundary` 15 of 15, `Clock` 3 of 3. After them `Unclean()` was "", no `Consequence` row remained and the mode was `recorded`.
+
+**Code review (2026-12-07; throwaway stacks `ocr-3-4-cg`, `ocr-3-4-f1` and `ocr-3-4-cg2`, all removed).** Gates on fresh stacks built from the final tree, after the review's patches:
+- Unit gate on `ocr-3-4-f1`: every batch and single class passed, 548 declared and 548 run (`LaterScene` per method: 47, 46, 9 and 59 s). Afterwards `Unclean()` was "" and no `Consequence` row remained.
+- Content gate on `ocr-3-4-cg2`, twice: `PASS` both; `later` both applied 1; `unreachable`, `literal`, `faults` empty; `RushLedger` 9; fingerprint `starting`; 11 options taken. Timing maxima, run 1 and run 2: advanceToReady 2.385 s and 2.175 s, clickToApplied 0.663 s and 0.212 s, reset 0.801 s and 0.811 s. Two earlier runs on fresh `ocr-3-4-cg` (same product code, before the doc-only patches): advanceToReady 2.501 s and 2.339 s, clickToApplied 0.584 s and 0.215 s, reset 0.774 s and 0.715 s. `playthrough.json` changed in timings only each time and was restored to `0d7cfd9`'s bytes.
+- `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell`.
+
+Each mutation was loaded from a scratchpad copy into `ocr-3-4-cg` and reverted by loading the repository file again; the target test ran alone:
+- mutation: `Later.Work` composes a view for an entry with no lines -> `LaterScene:TestAConsequenceIsPartOfPhaseOne` red (3 assertions: came to nothing has no entry and is not listed).
+- mutation: `Later.Work`'s `Catch` keeps the entries it made -> `LaterScene:TestAConsequenceIsPartOfPhaseOne` red (2 assertions: the unknown verb and the unreadable scene, each after earlier entries).
+- mutation: `Consequence.Schedule` dues a row on the decision's day plus 1 -> `LaterRule:TestALaterEffectWorksOnTheLotAsTheDayLeavesIt` red (2 assertions: the `after` 3 row).
+- mutation: `Consequence.Overnight` drops `DueDay = ?` -> `LaterRule:TestALaterEffectWorksOnTheLotAsTheDayLeavesIt` red (the entry is listed on its due day alone).
+- mutation: `Advance.Advance` calls `Later.Work` with `Do` (its error is ignored) -> `LaterScene:TestADryingChoiceComesBackTheNextMorning` red (6 assertions: the advance with an unreadable due row is answered 500 and writes nothing).
+- mutation: `Consequence.Due` and `Consequence.MarkApplied` both ignore `Run` -> `LaterScene:TestAResetRemovesEveryScheduledConsequence` red (2 assertions: the old run's row on this game's scene stays `scheduled`, the lot and the ledger as the donation left them). `Due` alone ignoring `Run` fails that advance at `MarkApplied`.
+- mutation: `Later.Split` keeps no effect apart -> `LaterRule:TestSplitKeepsTheLaterEffectsApart` red.
+- mutation: `State.Read` sets `overnight` from day 0 -> `State:TestTheStateAtDayZeroAndDuringAStoppedReset` red.
+- The repository's files are unchanged by the mutations (`git status --short` shows only the review's patches and QA's three files).
 
 ## Auto Run Result
 
