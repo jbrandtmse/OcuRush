@@ -892,21 +892,25 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-4-choices-come-back-on-later-days.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: 3.4 code review gate run on fresh ocr-3-4-f1: SupplierOnTimeGame 151 s (passed); 3.3b gate 125-135 s
 - 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 
 ### DW-140: No test asserts every issue KPI names an existing cube with a listing; a bad issue KPI silently stops SC_MasterTask for every later KPI (public tracker #39)
 - source: planner-brief: sco-bug-reports #39 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: our three issue KPIs sit on OcuRushEventCube/OcuRushHumidityCube, both declare a Records listing (BI/Late/EventCube.cls:33, HumidityCube.cls:40); no assertion ties Install/KpiDefinitions issue KPIs to a cube with a listing
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=add one assertion (KpiDefinitions issue KPIs -> cube exists + listing opens) where the next KPI/cube story lands, or the Epic 3 burn-down
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 
 ### DW-141: No test refuses a custom object name that equals a built-in object; BillOfMaterial or ManufacturingOrder would take over the built-in endpoints (public tracker #47)
 - source: planner-brief: sco-bug-reports #47 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: our names are RushEvent, RushLedger, HumidityReading (Install/CustomObjects.cls); no collision today, no guard
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=one-line test: no CustomObjects name equals a built-in scmodel object
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 
 ### DW-142: platform-facts lacks five public tracker facts: Inactive issue KPIs still run (#49; pause with issueKpi:false), a bad issue KPI stops the minute task (#39), SupplyShipmentCube freezes in-transit OnTime until sync (#46), kpiFilter cuts commas/parentheses (#48; never use), import iris only in-process, never bin/irispython on arm64 (#41)
 - source: planner-brief: sco-bug-reports #39 #41 #46 #48 #49 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: no code touched by any; OcuRush reads delivered shipments only for on-time, never kpiFilter, Python in-process only (WeatherStub irispython script is stdlib only)
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=docs-only: add the five facts to docs/handoff/platform-facts.md
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 
 ### DW-143: docs/api.md's ruled result bullet calls the result's figures the board's ledger figures plus four, but the result has no today figure
 - source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story

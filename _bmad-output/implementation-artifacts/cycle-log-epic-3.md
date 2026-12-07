@@ -343,3 +343,8 @@
 2026-12-07T16:14:24Z	Epic 3	ledger_new	DW-144 local_username_in_committed_abs_paths(29 files, pre-existing) status=decision-pending owner=burndown->decision_sheet
 2026-12-07T16:20:25Z	Story 3.4b	reverse_order_check	stack=ocr-3-4b-rv(fresh,final_tree) classes=15_reverse_order batches=9(one_per_message) result=104/104_pass torn_down=yes
 2026-12-07T16:20:25Z	Story 3.4b	smoke_complete	by=cr_full_gate(566/566,shell,content_gate_cg3+cg4_final_tree)+reverse_order_check(104/104)
+2026-12-07T16:20:37Z	Story 3.4b	committed	sha=ccfff11 submodules= ci=unavailable reason=no_push_trigger runs=none pushed=yes(verified_origin) amendments=none
+2026-12-07T16:20:37Z	Story 3.4b	story_cycle	plan_to_commit_min=~345_active(642_wall_incl_297_hold) implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-07T16:21:00Z	Epic 3	ledger_burndown_complete	open_before=6 resolved=0 terminal=0 chartered=0 chartered_size=0 overflow=4 reowned=4(DW-139,DW-140,DW-141,DW-142:4-1-the-page-plays-the-season,X.0_candidate) to_decision_sheet=2(DW-143,DW-144) open_after=0 cap=8 story_max=12 note=no_entry_with_2+_occurrences
+2026-12-07T16:21:00Z	Epic 3	epic_status_done	stories=12
+2026-12-07T16:21:17Z	Epic 3	model_tier_checkpoint	armed=false stack_risk=none review_tier=full-opus implement_model=sonnet stories=12 reviews=13 review_high=1 review_med=61 high_med_avg=5.17 unresolved_high_med_avg=0.00 metric=unresolved rework_stories=1(3.0,owner_condition_U-42,not_review_defect) review_loop_thrash=0 implement_effort=high qa_effort=high cr_effort=xhigh result=hold applied=false gate=record_only
