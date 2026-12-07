@@ -316,3 +316,5 @@
 2026-12-07T06:59:07Z	Epic 3	hold_ordered	reason=owner:weekly_usage_hold(HOLD_requested_at=2026-12-07T06:58:49Z) by=Planner_relay stage_running=none
 2026-12-07T06:59:07Z	Story 3.4b	hold_saved	story=3-4b-the-day-s-board-and-the-season-s-result stage=plan patch=none tree=clean
 2026-12-07T06:59:07Z	Epic 3	hold_complete	shas=5b5faa5(+this_bookkeeping_commit) unpushed=none runtimes_up=none(dev_slot_c50-rush-a_not_started_by_run) stop_point=after_3.4b_ruling next=3.4b_implement
+2026-12-07T06:59:16Z	Epic 3	inbox_hold	U-63
+2026-12-07T06:59:25Z	Epic 3	unattended_report	kind=hold head=eacef1b stop=after_3.4b_ruling patch=none vetoes_open=U-60,U-61,U-62 epic3=12/13_done inbox_hold=U-63 sent_to_Planner=yes
