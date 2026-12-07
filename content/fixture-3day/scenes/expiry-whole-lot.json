@@ -23,7 +23,7 @@
       "id": "whole-lot-keep",
       "label": "Keep it on the shelf",
       "outcome": "The lot stays in stock, and packing still takes lot {nextLot} first.",
-      "effects": []
+      "effects": [{"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} stayed on the shelf, too close to its expiry date to ship to customers. Overnight, {units} units of {item} were pulled and written off, worth {amount} at cost."}]
     }
   ]
 }

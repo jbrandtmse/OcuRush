@@ -1,7 +1,7 @@
 /// The gateway's world writes (AD-1 exception (e)): the two writes to <b>SC_Data.ProductInventory</b> (a new lot, and a lot's quantity), the write
 /// that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write that gives a slipped truck its <b>updatedEta</b> there,
 /// the write that cancels a truck there (<b>Canceled</b>), the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
-/// a carried-out choice to <b>SC_Data.RushLedger</b> and the write of the day's weather reading to <b>SC_Data.HumidityReading</b>, each one typed
+/// a carried-out choice (or, since Story 3.4, of a later effect that phase 1 of the due day applies) to <b>SC_Data.RushLedger</b> and the write of the day's weather reading to <b>SC_Data.HumidityReading</b>, each one typed
 /// method that declares its table and columns. The day's world step and a
 /// carried-out choice write through them (a choice's supplier effects use <method>InsertLot</method>, <method>LandShipment</method> and
 /// <method>CancelShipment</method>). They are the only
@@ -83,7 +83,9 @@ ClassMethod CheckRow(lead As %String, noun As %String, uid As %String, run As %I
 /// column does not take ISO text), <var>sceneId</var>, <var>optionId</var>, <var>verb</var> and <var>account</var> are not empty,
 /// <var>amount</var> is a number of at most two decimals, <var>units</var> is a whole number or "" (stored as no value) and
 /// <var>payload</var> is at most <parameter>PAYLOADMAX</parameter> characters. A <var>uid</var> that already exists fails the
-/// write, and so does any statement that does not insert exactly one row.
+/// write, and so does any statement that does not insert exactly one row. The choice writes its lines when it is carried out; a later effect
+/// (<class>OcuRush.Engine.Later</class>, Story 3.4) writes its own in phase 1 of the day it falls due, through this same method, so the engine's
+/// role needs <b>INSERT</b> on the table for the advance.
 /// Inserts SC_Data.RushLedger
 ClassMethod InsertLedger(uid As %String, run As %Integer, day As %Integer, gameDate As %String, sceneId As %String, optionId As %String, verb As %String, account As %String, amount As %Numeric, units As %Integer, payload As %String) As %Status
 {

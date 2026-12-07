@@ -12,6 +12,7 @@
 /// figures (<method>ExpiryFigures</method>, <method>SupplierFigures</method>, <method>HumidityFigures</method>); the figures of an expiry scene include the lead part's next good
 /// lot, those of a supplier scene quote the task-1 KPI for the late truck's supplier, and those of a humidity scene state the reading's forecast, fetch time and source and the lot at stake.
 /// The view of a humidity scene also carries <b>weather</b>, the reading's <method>OcuRush.Engine.Humidity.Weather</method> block.
+/// <method>LaterFigures</method> makes the figures of a later effect's overnight line (Story 3.4), which <method>Filled</method> fills like a scene's texts, up to <parameter>OVERNIGHTMAX</parameter> characters.
 Class OcuRush.Engine.Composer Extends %RegisteredObject
 {
 
@@ -29,6 +30,9 @@ Parameter LABELMAX = 64;
 
 /// The most characters of an option's outcome (<b>description</b>).
 Parameter OUTCOMEMAX = 512;
+
+/// The most characters of a consequence's overnight line (Story 3.4).
+Parameter OVERNIGHTMAX = 512;
 
 /// The names of the months, for the text of a date.
 Parameter MONTHS = "January,February,March,April,May,June,July,August,September,October,November,December";
@@ -164,6 +168,47 @@ ClassMethod LotFigures(item As %String, lot As %String, context As %DynamicObjec
     Set by("expiresOn") = ..Figure("expiresOn", tExpires, ..FormatDate(tExpires), ..Record(tLotPath, "expirationDate"))
     Set tDollars = $Number(tUnits * tValue / tQuantity, 2)
     Set by("value") = ..Figure("value", tDollars, ..FormatDollars(tDollars), {"rule": "the lot's units times the part's unit cost, which is the total value over the total quantity of the part's purchase order lines with a quantity above 0, rounded to cents", "from": [(tLotPath), (tLinesPath)]}, "number")
+    Return $$$OK
+}
+
+/// The figures of the overnight line of a later effect (Story 3.4), in <var>figures</var>: a dynamic array of <b>{slot, value, text, source}</b>, one for each slot of
+/// <method>OcuRush.Content.Vocabulary.Later</method>, in that order. <b>item</b> and <b>lot</b> are the figures of <method>LotFigures</method> for the part
+/// <var>item</var> and the lot <var>lot</var> (read through the gateway with <var>context</var>); <b>units</b> is the units the effect took off the lot,
+/// <var>take</var>'s <b>before</b> less its <b>after</b> (0 when <var>take</var> is ""); <b>amount</b> is what the effect cost, minus the sum of the amounts of
+/// <var>lines</var> (the effect's ledger lines, each with an <b>amount</b>), in dollars; and <b>date</b> is <var>date</var>, the game date of the night. Each of the last three has the
+/// source of a game rule that names the paths it reads.
+ClassMethod LaterFigures(item As %String, lot As %String, take, lines As %DynamicArray, date As %String, context As %DynamicObject, Output figures As %DynamicArray) As %Status
+{
+    Set figures = ""
+    Try {
+        Kill tBy
+        $$$ThrowOnError(..LotFigures(item, lot, context, .tBy))
+        Set tApi = ##class(OcuRush.Product.Dataset).#DATAPATH
+        Set tLotPath = tApi _ "productinventories/" _ lot
+        Set tLinesPath = tApi _ "purchaseorderlines?pageSize=1000&productId=" _ item
+        Set tUnits = $Select($IsObject(take): take.before - take.after, 1: 0)
+        Set tSum = 0
+        Set tIter = lines.%GetIterator()
+        While tIter.%GetNext(, .tLine) {
+            Set tSum = tSum + tLine.amount
+        }
+        Set tAmount = $Number(-tSum, 2)
+        Set tBy("units") = ..Figure("units", tUnits, ..FormatUnits(tUnits), {"rule": "the units the later effect took off the lot, from what the lot held after the day's world step", "from": [(tLotPath)]}, "number")
+        Set tBy("amount") = ..Figure("amount", tAmount, ..FormatDollars(tAmount), {"rule": "what the later effect cost: minus the sum of its ledger lines, worked out from the lot's units and the part's unit cost", "from": [(tLotPath), (tLinesPath)]}, "number")
+        Set tBy("date") = ..Figure("date", date, ..FormatDate(date), {"rule": "the game date", "from": []})
+        Set tList = []
+        Set tSlots = ##class(OcuRush.Content.Vocabulary).Later().slots.%GetIterator()
+        While tSlots.%GetNext(, .tSlot) {
+            If '$Data(tBy(tSlot)) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "the slot {" _ tSlot _ "} of a later effect has no figure"))
+            }
+            Do tList.%Push(tBy(tSlot))
+        }
+        Set figures = tList
+    } Catch ex {
+        Set figures = ""
+        Return ex.AsStatus()
+    }
     Return $$$OK
 }
 

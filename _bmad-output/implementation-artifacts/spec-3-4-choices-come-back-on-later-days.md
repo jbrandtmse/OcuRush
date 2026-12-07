@@ -2,9 +2,10 @@
 title: 'Story 3.4: Choices come back on later days'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'fce32458222fd9038bac6b2e833ced44574cc87e'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
@@ -180,6 +181,39 @@ Paths are under `src/OcuRush/`. Line numbers are at HEAD `6f31170ec084cf4986fdd5
 
 ## Review Triage Log
 
+### 2026-12-07 - Review pass
+- verdicts: 29 findings - high 0, medium 2, low 27, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` (verification-gap) `Later.Work`'s error path (a verb with no class, a scene whose facts cannot be read) has no test; the Matrix rows "Read fails" and "A verb that writes" were pinned only at `Resolve` - added to `LaterScene:TestAConsequenceIsPartOfPhaseOne` (two rolled-back rows: an unknown verb and an unknown scene, each `Work` not OK with no entry); mutation: `Work`'s `Catch` returns OK -> that test red (2 assertions).
+  - `[medium]` `[patch]` (verification-gap) "Came to nothing" and "Due after the season" were not exercised through `Work`, `Apply` and the store - added to the same test (a stock holding none of the kept lot, one more row due on day 4): no take, no line, no entry, the row applied with no view, not listed, the row due after the season stays scheduled.
+  - `[low]` `[patch]` (verification-gap) `LaterRule:TestALaterEffectWorksOnTheLotAsTheDayLeavesIt` used runs 7 and 8 in the real store, which a fresh stack reaches - now runs 987007 to 987009.
+  - `[low]` `[patch]` (verification-gap) `LaterScene.AssertEntry`'s source check (`SourceText '= ""`) could not fail - now asks for an object with a rule or a path.
+  - `[low]` `[patch]` (verification-gap) `ContentVocabulary:TestEveryLaterVerbWritesNoProductRow` read a missing writes list as "no product row" - now asserts the list exists, then its size.
+  - `[low]` `[reject]` (verification-gap) the `give-away` case asserts only `StatusNotOK` - the verb-naming text is pinned for the three writing verbs in the same test; a verb with no class is named by `Choice.Effects` (existing).
+  - `[low]` `[reject]` (verification-gap) `BAD-1` event case may fail before `Apply` - the `id = 999999` case beside it fails after the first entry's lot and ledger writes, which is the pin; this one is the second route.
+  - `[low]` `[reject]` (verification-gap) clauses with no own `mutation:` line - Rule 19 asks one per AC; each AC has at least one.
+  - `[low]` `[reject]` (verification-gap) `TestTheOvernightLineIsFilled` reads the kit part's name from the product - the install's data is the precedent of `ExpiryScene` and `EffectRule`, and the test says so.
+  - `[low]` `[reject]` (verification-gap, blind-hunter) `summary.overnight` has no reader - the spec's Code Map for `Advance` asks for it.
+  - `[low]` `[reject]` (blind-hunter, edge-case) an overnight template under 1,000 characters can fill to over 512 and fail the advance - scene texts have the same load-time and fill-time limits, and the failure is the ruled "advance returns the error and retries" (Decided in-stage 2); a long template is a content author's fault the loader cannot size without the figures.
+  - `[low]` `[reject]` (blind-hunter) a failed `Work` blocks the day - ruled: "A read error fails the advance and writes nothing" (Decided in-stage 2); now pinned (patch 1).
+  - `[low]` `[reject]` (blind-hunter, edge-case) a later effect that never applies still passes the play-through - the spec says `later` is "information, not a fault".
+  - `[low]` `[reject]` (blind-hunter, edge-case) `PlayThrough.Applied` counts rows that came to nothing and swallows a read error - theoretical in a play-through that reads its own store; a failure there shows as `applied` 0, which `PlayThroughRun` pins for the fixture.
+  - `[low]` `[reject]` (blind-hunter) the loader cannot size `after` against the season - the spec's Decided in-stage 4 ("due after the last day stays scheduled").
+  - `[low]` `[reject]` (blind-hunter) `Later.Work` depends on the keys `Choice.Facts` reads from `seen`; `Vocabulary.Later()` re-parses the XData - `LaterScene` pins the call with a real `Facts` read; the parse is a cache hit of a compiled XData.
+  - `[low]` `[reject]` (blind-hunter) `clickToApplied` max 0.582 s against the 0.5 s target - a measurement, inside the 1 s gate limit (recorded under Verification; the targets are never asserted).
+  - `[low]` `[reject]` (blind-hunter) the `ContentVocabulary` check "not a verb of a truck" reads only the first kind - each later verb has one kind, and the test lists the verbs.
+  - `[low]` `[reject]` (blind-hunter) no loader case for a non-integer `after`, no `Carry` test with two later effects, no test of an advance past the season - `ContentLoader` has the range cases; the two-effects-on-one-option path is the chained block and the fixture's two later effects; the season's end is the new row due on day 4.
+  - `[low]` `[reject]` (edge-case) a lot missing from the day's stock reads as 0 units, so the effect comes to nothing - the stock is the world plan's for the whole inventory; a lot gone from it is a deleted lot, which no game path does.
+  - `[low]` `[reject]` (edge-case) the active season has no day entry for a row's day - the season cannot change inside a run (AD-5), and the run's rows are cleared by reset.
+  - `[low]` `[reject]` (edge-case, claim) scene-id order is text order, so day 10 sorts before day 2 - the state's scenes use the same order; the seasons are five days or fewer.
+  - `[low]` `[reject]` (edge-case) the loader assumes `Vocab.later` exists - the vocabulary is this class's own XData.
+  - `[low]` `[reject]` (edge-case) a `Carry` that commits a row after `Work` read `Due` - the advance refuses while a scene of the day is in play; a failed scene chosen again at the same moment as an advance is the only path and the row is still stored, never lost.
+  - `[low]` `[reject]` (edge-case) a stored `View` that is not JSON makes `GET /state` fail - the view is written only by `Apply` from `ToJSON`.
+  - `[low]` `[reject]` (intent-alignment, descriptive) the HTTP surface reaches the fee, the write-off, the reset and the old-run rows; the other Matrix rows are reached at `Work`, `Apply` and `Commit`, which the in-process test now covers for "Read fails", "Came to nothing" and "Due after the season".
+  - `[low]` `[reject]` (intent-alignment) the advance's response body does not carry `overnight`; the intent names `GET /state`.
+  - `[low]` `[reject]` (intent-alignment) the grant is in `ENGINEGRANTS` and the HTTP tests need it - confirmed by Task 1: without it the advance fails.
+  - `[low]` `[reject]` (intent-alignment) the HTTP fee test cannot tell the after-step quantity from the choice-time one (both 2,860); `LaterRule` and `LaterScene` (1,000-unit stock) do.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -258,6 +292,14 @@ No owner-only item. No number stated as a product target changes. No AC contradi
 7. *Order in phase 1:* world step, then consequences, then the day's event and scene rows, then the game row.
 8. *No split.* Estimate: about 570 source lines in 14 files (new `Engine/Later.cls` about 220, `Store/Consequence.cls` about 110) and about 580 test lines. 3.3b, done in one pass, was about 520 and 750.
 9. *Planning probes:* none. No stack was started, the dev slot was not called, and the forecast service was not contacted. The grant and the fixture figures are inferences from precedent (`INSERT ON SC_Data.RushEvent` in phase 1; `ExpiryScene`'s 1,804; 3.3b's 2,860 and $17,160.00), measured in Task 1. The tree was clean (HEAD `6f31170ec084cf4986fdd523fde34a4f1c1da56b`, `OCR-epic3`).
+
+### Measured (implement stage)
+
+Measured on the throwaway stack `ocr-3-4-dev` (fixture `fixture-3day`, recorded mode, real HTTP as the unprivileged web user), with `keep` (`whole-lot-keep`) and `dry` (`damp-air-dry`) chosen on day 1 and day 2 advanced over HTTP:
+- (a) The grant. With `INSERT ON SC_Data.RushLedger` on `OcuRushEngine` (and nothing else changed), the day-2 advance answers 200 and inserts the two later ledger lines (`<scene>-later1-L1` for each scene), and the two `Consequence` rows read `applied`. With the grant revoked, the same advance answers 500 `server-error`, the game stays at day 1, no lot or ledger write remains and both rows stay `scheduled`; after the grant is back, the retried advance applies them exactly once (two `-later` ledger rows). The grant is enough: no other privilege was added or needed.
+- (b) The figures. After day 2's world step `OCR-<run>-D1-lot-2` holds 2,860 units, so the later fee is minus $171.60 (1 percent of $17,160.00), and `6742eed0-28ce-41d8-9e13-4f691b079fe2` holds 1,804 units, so 902 are written off, at $4,961.00 at cost. The texts of both overnight lines came out as ruled.
+- (c) Timing. Day 2's advance answered in 0.61 s and its scenes were ready 2.02 s after the call, with a due consequence, inside the 4 s limit of the gate (the play-through's own timings are inside it too, `PlayThroughRun`).
+- The play-through's largest ledger count at a game's end is now 9 rows (it was 8): the write-off's line joins game 3's.
 
 ### Governing ADs (Rule 6)
 - AD-1: (e) methods only; reads through `Dataset`.
@@ -389,7 +431,41 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
 - Every public text matches Design Notes 4 word for word. No ASCII digit appears in content narrative. No non-ASCII character appears in code.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-4-*`.
 
+**Recorded results (implement stage; mutation lines, Rule 19):**
+- Unit gate on a fresh `ocr-3-4-f1`: every batch and single class passed, 544 declared and run (after `StateRule`'s fixtures gained `overnight`, 72 keys to 87). `LaterScene` ran per method (about 46, 46, 9 and 59 s), forward and in reverse order; `LaterRule`, `ContentLoader` and `WebApps` after it passed; afterwards `Unclean()` was "", no `Consequence` row remained and the mode was `recorded`.
+- Content gate on a fresh `ocr-3-4-cg`: `PASS fixture-3day`, `PASS content`; `later` lists `whole-lot-keep`/`write-off-lot` and `damp-air-dry`/`dry-lot`, each `applied` 1; `unreachable`, `literal`, `faults` empty; `RushEvent` 5, `HumidityReading` 3, `RushLedger` 9; fingerprint `starting`; timings max: advance-to-ready 2.248 s, click-to-applied 0.582 s, reset 0.742 s. `playthrough.json` kept (hash, `later`, ledger rows 8 to 9).
+- `bash ci/gate.sh shell`: `PASS shell`.
+- mutation: `Carry` skips `Schedule` -> `LaterScene:TestADryingChoiceComesBackTheNextMorning` red.
+- mutation: `Later.Apply` skips `InsertLedger` -> `TestADrying...` and `TestAKeptLotIsWrittenOffTheNextMorning` red.
+- mutation: `State` drops `overnight` -> `TestADrying...` red.
+- mutation: `LaterFigures` amount without the minus sign -> `TestAKeptLot...` and `LaterRule:TestTheOvernightLineIsFilled` red.
+- mutation: `Later.Apply` after `Commit`'s `TCommit` -> `TestAConsequenceIsPartOfPhaseOne` red.
+- mutation: `Resolve` keeps the read quantity -> `LaterRule:TestALaterEffectWorksOnTheLotAsTheDayLeavesIt` red; `Work` reads `facts.quantity`, or skips the per-lot chaining -> `TestAConsequenceIsPartOfPhaseOne` red; writes check disabled -> `LaterRule:TestALaterVerbThatWritesIsAnError` red.
+- mutation: loader accepts `after` without `overnight` -> `ContentLoader:TestALaterEffectIsChecked` red; `expedite-truck` in `later.verbs` -> `ContentVocabulary:TestEveryLaterVerbWritesNoProductRow` red.
+- mutation: `Consequence.Due` ignores `Run` -> `LaterScene:TestAResetRemovesEveryScheduledConsequence` red.
+- mutation: the play-through omits `later` -> `PlayThroughRun` red.
+- mutation (U-47): the role's list in `WebApps` lacks the grant, and the grant revoked from the role -> `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` red.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** A content effect may carry `after` and `overnight`. When a choice is carried out, such a later effect is stored as an `OcuRush_Store.Consequence` row (`scheduled`, due on the decision's day plus `after`) in the transaction that marks the decision `applied`. The advance to the due day works it out before the lock on the lot as the day's world step leaves it (`Later.Work`, through `Choice.Facts` and `Choice.Effects`), and phase 1 applies it after the world step (`Later.Apply`: lot quantity, ledger lines, row `applied` with its overnight entry). `GET /state` lists the day's entries in a new top-level `overnight`. The fixture's `whole-lot-keep` (write-off of 50 percent, after 1) and `damp-air-dry` (fee 1, after 1) carry the two later effects, with the ruled lines. `OcuRushEngine` gained `INSERT ON SC_Data.RushLedger`, nothing else. The grant was measured first: with it the day-2 advance writes the line, without it the advance fails and nothing is written.
+
+**Files changed.**
+- `src/OcuRush/Content/Vocabulary.cls`, `Effect.cls`, `Loader.cls`: the `later` entry, `days` type, `after` and `overnight`, `CheckLater`.
+- `src/OcuRush/Store/Consequence.cls` (new), `Engine/Later.cls` (new): the store and the later-effect work and apply.
+- `src/OcuRush/Engine/Choice.cls`, `Advance.cls`, `Composer.cls`, `State.cls`, `PlayThrough.cls`: split and schedule, work before the lock and apply in phase 1, `LaterFigures`, `overnight` in the state, `later` in the report.
+- `src/OcuRush/Product/Security.cls`, `Product/World.cls`: the one grant; docs.
+- `content/fixture-3day/scenes/expiry-whole-lot.json`, `humidity-damp-air.json`, `playthrough.json`: the two later effects; the regenerated report (season hash, `later`, ledger rows 8 to 9, new timing maxima), kept.
+- `docs/api.md`, `tests/contract/state-shape.json`: `overnight`.
+- Tests: new `Test/LaterRule.cls` (+5), `Test/LaterScene.cls` (+4), `ContentLoader` +1, `ContentVocabulary` +1; changed `WebApps`, `GameCase`, `Boundary`, `State`, `StateRule`, `HumidityScene`, `PlayThroughRun`, `ChoiceRaceDouble`.
+
+**Review.** 29 findings from the four layers: 2 medium patched (the `Work` error path and the "came to nothing" and "due after the season" paths now have tests), 3 low patched (test hermeticity of `LaterRule`, the source assertion, the writes assertion), 0 deferred, 24 low rejected with the recorded reasons. No HIGH.
+
+**Follow-up review recommended: true.** Two mediums were patched. The unverified risk: the new `Work` failure and "came to nothing" assertions in `TestAConsequenceIsPartOfPhaseOne` were run on one stack and shown red by one mutation; they are test-only.
+
+**Verification.** Fresh `ocr-3-4-f1`: every batch and single class passed, 544 declared and run, then the changed classes again on `ocr-3-4-p1` after the patches (`LaterScene` per method, `LaterRule`, `ContentVocabulary`, `ContentLoader`, `Boundary`, `Clock`). Hermeticity (reverse order, `Unclean()` "", no `Consequence` row, mode `recorded`), content gate on `ocr-3-4-cg` (`PASS fixture-3day`, `PASS content`; timing maxima: advance-to-ready 2.248 s, click-to-applied 0.582 s, reset 0.742 s) and `bash ci/gate.sh shell` (`PASS shell`) passed. All `ocr-3-4-*` stacks are removed.
+
+**Residual risks.** `clickToApplied`'s maximum, 0.582 s, is over the 0.5 s product target (inside the 1 s gate limit; it was 0.245 s in the last committed report), from 18 samples on one stack; the lead may want a second reading. `LaterScene` runs about 160 s as a class, so its gate runs per method. The first implement pass sent two `unit-test.sh` runs in one message on its own stack (both passed).

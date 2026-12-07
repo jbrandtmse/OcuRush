@@ -496,7 +496,9 @@ Method TestFixtureIsAccepted()
     Set tDonate = tScene.options.GetAt(2).effects.GetAt(1)
     Do $$$AssertEquals(tDonate.verb _ " " _ tDonate.share _ "|" _ tDonate.price, "donate-lot 50|", "the donate effect")
     Do $$$AssertTrue(($Find(tScene.options.GetAt(2).label, "half") > 0) && ($Find(tScene.options.GetAt(2).outcome, "Half of the lot") > 0) && (tDonate.share = 50), "the donate option's label and outcome say half, and its share is 50")
-    Do $$$AssertEquals(tScene.options.GetAt(3).effects.Count(), 0, "the keep option has no effect")
+    Set tKeep = tScene.options.GetAt(3).effects
+    Do $$$AssertEquals(tKeep.Count(), 1, "the keep option has one effect, a later one")
+    Do $$$AssertEquals(tKeep.GetAt(1).verb _ " " _ tKeep.GetAt(1).share _ " " _ tKeep.GetAt(1).after, "write-off-lot 50 1", "the keep option's effect writes half of the lot off the next day")
     Do $$$AssertEquals(tSeason.sceneObjects.GetAt(2).trigger.when.Count(), 0, "scene 2 is the catch-all, with no condition")
 }
 
@@ -872,6 +874,74 @@ Method TestTheReportIsWrittenAndReplaced()
     Do $$$AssertEquals(tSecond.%IsDefined("text"), 0, "and nothing of the first")
     Do $$$AssertStatusNotOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "nope", {"result": "pass"}), "a season with no folder is an error")
     Do $$$AssertNotTrue(##class(%File).DirectoryExists(tContent _ "nope"), "and no folder was made")
+}
+
+/// The files of a season with one expiry scene whose first option has the effect <var>effect</var>, for the later-effect checks.
+ClassMethod LaterFiles(effect As %DynamicObject) As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles.%Get("win/scenes/w-a.json").options.%Get(0).effects = [(effect)]
+    Return tFiles
+}
+
+/// A later effect is checked (Story 3.4, AD-6): <b>after</b> and <b>overnight</b> come together on a verb the vocabulary's <b>later</b> entry lists, <b>after</b> is 1 to 7, and the
+/// line uses only the later slots, holds no digit and has balanced braces; any other verb keeps the fault of a parameter it does not take, for both keys. A good later effect, and the
+/// fixture's two, are accepted. Each refusal is exactly one fault at the file and the JSON path, with the ruled words where the story ruled them.
+Method TestALaterEffectIsChecked()
+{
+    Set tLine = "Lot {lot} stayed overnight."
+    Set tPath = "$.options[0].effects[0]."
+    Set tCases = [
+        {"name": "after and overnight", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": (tLine)}, "faults": []},
+        {"name": "after 7", "effect": {"verb": "write-off-lot", "share": 50, "after": 7, "overnight": (tLine)}, "faults": []},
+        {"name": "after without overnight", "effect": {"verb": "write-off-lot", "share": 50, "after": 1}, "faults": [{"path": "overnight", "text": "A later effect needs both after and overnight."}]},
+        {"name": "overnight without after", "effect": {"verb": "write-off-lot", "share": 50, "overnight": (tLine)}, "faults": [{"path": "after", "text": "A later effect needs both after and overnight."}]},
+        {"name": "after 0", "effect": {"verb": "write-off-lot", "share": 50, "after": 0, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The value must be between 1 and 7."}]},
+        {"name": "after 8", "effect": {"verb": "write-off-lot", "share": 50, "after": 8, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The value must be between 1 and 7."}]},
+        {"name": "a verb that cannot be scheduled", "effect": {"verb": "sell-lot", "share": 50, "price": 50, "after": 1, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The verb sell-lot does not take the parameter after."}, {"path": "overnight", "text": "The verb sell-lot does not take the parameter overnight."}]},
+        {"name": "an unknown slot", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} is worth {value}."}, "faults": [{"path": "overnight", "text": "The slot value is not a slot of this kind."}]},
+        {"name": "a slot of a scene only", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {nextLot} stayed."}, "faults": [{"path": "overnight", "text": "The slot nextLot is not a slot of this kind."}]},
+        {"name": "unbalanced braces", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot stayed."}, "faults": [{"path": "overnight", "text": "The braces do not balance."}]},
+        {"name": "a digit", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Half of lot {lot} was lost in 1 night."}, "faults": [{"path": "overnight", "text": "The text holds a digit: write a figure as a slot, or mark the object literal."}]}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..LaterFiles(tCase.effect), "win", .tSeason, .tFaults)
+        Set tWant = []
+        Set tFaultIter = tCase.faults.%GetIterator()
+        While tFaultIter.%GetNext(, .tFault) {
+            Do tWant.%Push({"file": "win/scenes/w-a.json", "path": (tPath _ tFault.path)})
+        }
+        If tWant.%Size() = 0 {
+            Do $$$AssertStatusOK(tSC, tCase.name _ ": accepted")
+            Do $$$AssertEquals(tFaults.%Size(), 0, tCase.name _ ": no fault")
+            Continue
+        }
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, tWant, tCase.name _ ": ")
+        Set tFaultIter = tCase.faults.%GetIterator()
+        While tFaultIter.%GetNext(, .tFault) {
+            Set tFound = 0, tGot = tFaults.%GetIterator()
+            While tGot.%GetNext(, .tGotFault) {
+                If (tGotFault.path = (tPath _ tFault.path)) && (tGotFault.message = tFault.text) Set tFound = 1
+            }
+            Do $$$AssertTrue(tFound, tCase.name _ ": the fault at " _ tFault.path _ " says the ruled words")
+        }
+    }
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is accepted")
+    Set tLater = 0, tScenes = 1
+    For tScenes = 1:1:tFixture.sceneObjects.Count() {
+        Set tScene = tFixture.sceneObjects.GetAt(tScenes)
+        For j = 1:1:tScene.options.Count() {
+            Set tEffects = tScene.options.GetAt(j).effects
+            For k = 1:1:tEffects.Count() {
+                If tEffects.GetAt(k).after '= "" Set tLater = tLater + 1
+            }
+        }
+    }
+    Do $$$AssertEquals(tLater, 2, "the fixture has two later effects")
 }
 
 }

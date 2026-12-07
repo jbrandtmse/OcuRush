@@ -6,12 +6,13 @@
 /// that the reading, made from the forecast kept ahead of the advance or from the day's recorded sample, is written and read back before the day's events are detected (AD-14); the summary carries it in <b>weather</b> once
 /// phase 1 has committed the day. It then detects the day's events
 /// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks,
-/// <class>OcuRush.Engine.Humidity</class> for a reading at or above the season's damp-air line), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
+/// <class>OcuRush.Engine.Humidity</class> for a reading at or above the season's damp-air line, which read the stock that the day's later effects leave: before them it works out the
+/// consequences that earlier choices set for the day (<method>OcuRush.Engine.Later.Work</method>, Story 3.4), still with no lock held), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2). Once the day is committed, and before phase 2, it asks
 /// <method>OcuRush.Engine.Weather.Ahead</method> to arm the forecast fetch for the next day, which the weather item runs in the background and never on the
 /// advance's path.
 /// <p>Phase 1 runs under the world lock (<class>OcuRush.Engine.WorldLock</class>) in one transaction: the refusal check, the
-/// world step, the day's event rows, the day's <class>OcuRush.Store.Scene</class> rows and the game row, <b>raising</b>. It makes no
+/// world step, the consequences that earlier choices set for the day (<method>OcuRush.Engine.Later.Apply</method>: the lots' quantities, the ledger lines and the rows <b>applied</b>), the day's event rows, the day's <class>OcuRush.Store.Scene</class> rows and the game row, <b>raising</b>. It makes no
 /// REST, cube or production call. Any error or refusal rolls all of it back. Phase 2 runs outside the lock and is idempotent: it
 /// synchronizes the cubes, raises the issues of each kind's KPI, finds each scene's issue, starts an analysis where the kind
 /// names an analysis service, and opens the day once every scene has its issue. A scene whose issue phase 2 cannot find or start stays
@@ -82,7 +83,7 @@ Parameter STILLRUNNING = "is still running";
 /// <b>day</b> and <b>date</b>, <b>world</b> and <b>weather</b> "" and <b>events</b> the day's scenes as <b>{uid, kind, scene, facts}</b> with <b>facts</b> "".
 ClassMethod Advance(Output summary As %DynamicObject) As %Status
 {
-    Set summary = {"refusal": "", "run": (##class(OcuRush.Engine.Reset).Run()), "day": "", "date": "", "world": "", "weather": "", "events": []}
+    Set summary = {"refusal": "", "run": (##class(OcuRush.Engine.Reset).Run()), "day": "", "date": "", "world": "", "weather": "", "events": [], "overnight": []}
     Try {
         Set tGame = ##class(OcuRush.Store.Game).Current()
         Set tWasRaising = ($IsObject(tGame) && (tGame.Status = "raising"))
@@ -113,6 +114,7 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         If tSample '= "" {
             $$$ThrowOnError($ClassMethod(..#WEATHER, "Call", tPlan.run, tDay, tPlan.date, tSample, .tWeather))
         }
+        $$$ThrowOnError(##class(OcuRush.Engine.Later).Work(tPlan.run, tDay, tPlan.date, tStock, .tLater, .tStock))
         Set tPrevious = $Select(tDay = 1: tSeason.dayZero, 1: tSeason.days.GetAt(tDay - 1).date)
         Set tCandidates = []
         Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, tPrevious, tPlan.date)
@@ -122,10 +124,14 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Set tFacts = ##class(OcuRush.Engine.Humidity).Detect(tWeather, tSeason.rules.humidity, tStock, tPlan.date)
         If tFacts '= "" Do tCandidates.%Push({"kind": "humidity", "facts": (tFacts)})
         $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents))
-        Set tSC = ..Commit(tPlan, tEvents, .tRefusal)
+        Set tSC = ..Commit(tPlan, tEvents, .tRefusal, tLater)
         Set summary.refusal = tRefusal
         $$$ThrowOnError(tSC)
-        Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.weather = tWeather, summary.events = tEvents
+        Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.weather = tWeather, summary.events = tEvents, summary.overnight = []
+        Set tEntries = tLater.%GetIterator()
+        While tEntries.%GetNext(, .tEntry) {
+            If $IsObject(tEntry.view) Do summary.overnight.%Push(tEntry.view)
+        }
         Do $ClassMethod(..#WEATHER, "Ahead", tPlan.run, tDay, $Select(tDay < tSeason.days.Count(): tDay + 1, 1: ""))
         $$$ThrowOnError(..Raise())
     } Catch ex {
@@ -181,7 +187,8 @@ ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray
 
 /// Phase 1. Under the world lock and in one transaction: the refusal check (the authoritative one, on the game row as it is stored,
 /// read again under the lock), the world step
-/// (<parameter>WORLD</parameter> <b>Apply</b> of <var>plan</var>), one event row for each of <var>events</var> but a <b>humidity</b> one (its
+/// (<parameter>WORLD</parameter> <b>Apply</b> of <var>plan</var>), then, when <var>later</var> is a dynamic array (the entries of <method>OcuRush.Engine.Later.Work</method>), the consequences due that day
+/// (<method>OcuRush.Engine.Later.Apply</method>: their lot writes, ledger lines and rows <b>applied</b>), one event row for each of <var>events</var> but a <b>humidity</b> one (its
 /// event row is the day's reading, AD-2) through <parameter>GATEWAY</parameter> with its facts as JSON text, its <class>OcuRush.Store.Scene</class>
 /// row (<b>raising</b>, with the event's facts as JSON text in <b>Facts</b>), and the game row at the plan's day and date, <b>raising</b>; then the commit. Any error or refusal rolls back this method's own
 /// transaction level, which undoes every write, and the lock is released on every path. <var>refusal</var> returns the refusal's
@@ -189,7 +196,7 @@ ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray
 /// <b>OcuRush.Engine.Advance:Commit</b>), held while the transaction is open and flushed after its commit or rollback. Each scene's
 /// <b>RaisedAt</b> is the elapsed-time counter (<method>Now</method>) at its write: the scene time of a scene that stays <b>raising</b> counts
 /// from it. Makes no REST, cube or production call.
-ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refusal As %String) As %Status
+ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refusal As %String, later As %DynamicArray = "") As %Status
 {
     Set refusal = ""
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
@@ -205,6 +212,7 @@ ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refus
             $$$ThrowStatus($$$ERROR($$$GeneralError, tMessage))
         }
         $$$ThrowOnError($ClassMethod(..#WORLD, "Apply", plan))
+        If $IsObject(later) $$$ThrowOnError(##class(OcuRush.Engine.Later).Apply(plan.run, plan.day, plan.date, later))
         Set tIter = events.%GetIterator()
         While tIter.%GetNext(, .tEvent) {
             If tEvent.kind '= "humidity" {

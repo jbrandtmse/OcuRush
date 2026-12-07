@@ -1,8 +1,10 @@
 /// The state of the game as the page reads it (AD-8, AD-9): <method>Read</method> builds
-/// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather}</b> from the store and, for each scene, its <b>real</b> block
+/// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather, overnight}</b> from the store and, for each scene, its <b>real</b> block
 /// from the product through the gateway. <b>seat</b>, <b>board</b> and <b>result</b> are <b>null</b>. <b>weather</b> is the game day's weather as
 /// <method>OcuRush.Engine.Humidity.Day</method> makes it from the day's reading (read through the gateway with the run alone as the context): <b>{date, peakHumidity, threshold, damp,
-/// mode, source, fetchedAt, peakAt, fallback, text}</b>, and <b>null</b> at day 0, when the day has no reading, while the game is <b>resetting</b>. A scene is
+/// mode, source, fetchedAt, peakAt, fallback, text}</b>, and <b>null</b> at day 0, when the day has no reading, while the game is <b>resetting</b>. <b>overnight</b> is
+/// <b>null</b> at day 0 and while the game is <b>resetting</b>, else <b>{day, date, consequences}</b> (Story 3.4): the game day and date and the overnight entries of the
+/// consequences that earlier choices set for the day and phase 1 applied (<method>OcuRush.Store.Consequence.Overnight</method>), <b>[]</b> when none came back. A scene is
 /// <b>{id, kind, status, message, art, mood, text: {situation, stakes, recommendation}, options: [{id, letter, label}], decision:
 /// {status, productStatus, outcome, option}, real: {issue, kpi, figures, calls, dayCalls, weather}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
 /// <b>options</b> are <b>null</b> until the scene process wrote the view. <b>decision</b> comes from the scene's
@@ -47,17 +49,19 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
         Set tRun = ##class(OcuRush.Engine.Reset).Run()
         Set tScenes = []
         Set tStatuses = ""
-        Set tWeather = ""
+        Set tWeather = "", tOvernight = ""
         If tStatus '= "resetting" {
             $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tActive))
             Set tDayCount = tActive.days.Count()
             Do ..Rows(tRun, tDay, .tRows, .tStatuses)
             Do ..Scenes(tRun, tDay, .tRows, tScenes, $ClassMethod(..#COUNTER, "Now"))
             $$$ThrowOnError(..Weather(tRun, tDay, tActive.rules.humidity, .tWeather))
+            If tDay >= 1 Set tOvernight = {"day": (tDay), "date": (tDate), "consequences": (##class(OcuRush.Store.Consequence).Overnight(tRun, tDay))}
         }
         Set tPhase = ..Phase(tStatus, tDay, +$Get(tDayCount), tStatuses)
-        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null, "weather": null}
+        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null, "weather": null, "overnight": null}
         If $IsObject(tWeather) Set state.weather = tWeather
+        If $IsObject(tOvernight) Set state.overnight = tOvernight
     } Catch ex {
         Set state = ""
         Return ex.AsStatus()

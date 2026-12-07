@@ -8,7 +8,7 @@ Class OcuRush.Test.ChoiceRaceDouble Extends OcuRush.Engine.Choice
 Parameter ARRIVED = "2026-12-15T08:30:00Z";
 
 /// Lands the truck of the first <b>land</b> or <b>cancel</b> of <var>writes</var> and then carries the choice out as the engine does.
-ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, writes As %DynamicArray, Output refusal As %String) As %Status [ Private ]
+ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, writes As %DynamicArray, Output refusal As %String, later As %DynamicArray = "") As %Status [ Private ]
 {
     Set tIter = writes.%GetIterator()
     While tIter.%GetNext(, .tWrite) {
@@ -17,7 +17,7 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
             Quit
         }
     }
-    Return ##super(sceneId, run, seen, take, lines, writes, .refusal)
+    Return ##super(sceneId, run, seen, take, lines, writes, .refusal, later)
 }
 
 }

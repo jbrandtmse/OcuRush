@@ -8,7 +8,9 @@
 /// the scene process calls <method>Apply</method>, which reads the option's facts from the product with no lock, works out the option's
 /// effects (<method>Effects</method>, over the verbs of <class>OcuRush.Engine.EffectVerb</class>) and, under the world lock and in one
 /// transaction (<method>Carry</method>), writes the product rows of the effects (the new lots, a landed or canceled truck), the lot's quantity, the ledger lines, the scene and the decision <b>applied</b>, or, for an expired
-/// decision, writes only the decision <b>failed</b>. Only the decision's own completion is carried out: a completion counts as its own while the
+/// decision, writes only the decision <b>failed</b>. An effect of the option that carries <b>after</b> and <b>overnight</b> is a later effect (Story 3.4,
+/// <class>OcuRush.Engine.Later</class>): it is not worked out here. <method>Carry</method> stores it as a <class>OcuRush.Store.Consequence</class> row, in the same transaction that marks the decision <b>applied</b>, and the
+/// advance of the day it falls due applies it in phase 1; an option with only later effects reads no facts here. Only the decision's own completion is carried out: a completion counts as its own while the
 /// decision has the completion's letter, still has the <b>ChosenAt</b> the completion was read against, and <b>Completing</b> is 1
 /// (<method>OcuRush.Store.Decision.MarkCompleting</method>, set by <b>OcuRush Choice</b>);
 /// any other is the refusal <b>stale-completion</b>, decided before it could error or be counted. An <method>Apply</method> that returns an error counts it for the scene (<method>CountError</method>); the
@@ -233,7 +235,7 @@ ClassMethod Record(sceneId As %String, optionId As %String, issue As %DynamicObj
 /// <li>With no lock, it reads the scene's decision, the scene and the option's effects from the active season. A scene with no
 /// decision is <b>no-decision</b>, and a completion that is not the decision's own (another letter, or <b>Completing</b> 0) is
 /// <b>stale-completion</b>; nothing is written.</li>
-/// <li>With no lock and only when the option has effects, it reads the facts they need from the product (<method>Facts</method>).</li>
+/// <li>With no lock and only when the option has effects for today (those with no <b>after</b>, <method>OcuRush.Engine.Later.Split</method>), it reads the facts they need from the product (<method>Facts</method>).</li>
 /// <li>It works out the effects (<method>Effects</method>), which is pure.</li>
 /// <li>Under the world lock and in one transaction (<method>Carry</method>) it refuses stale or reset work, or a completion that is no longer the decision's
 /// own, else writes the effects' product rows, the lot, the
@@ -267,11 +269,12 @@ ClassMethod Work(sceneId As %String, run As %Integer, letter As %String, Output 
             Set result.refusal = tSeen.refusal
             Return $$$OK
         }
-        If tSeen.effects.%Size() > 0 {
+        Do ##class(OcuRush.Engine.Later).Split(tSeen.effects, .tToday, .tLater)
+        If tToday.%Size() > 0 {
             $$$ThrowOnError(..Facts(sceneId, run, tSeen, .tFacts))
         }
-        $$$ThrowOnError(..Effects(tSeen.effects, $Get(tFacts), .tTake, .tLines, .tWrites))
-        $$$ThrowOnError(..Carry(sceneId, run, tSeen, tTake, tLines, tWrites, .tRefusal))
+        $$$ThrowOnError(..Effects(tToday, $Get(tFacts), .tTake, .tLines, .tWrites))
+        $$$ThrowOnError(..Carry(sceneId, run, tSeen, tTake, tLines, tWrites, .tRefusal, tLater))
         If tRefusal '= "" {
             Set result.refusal = tRefusal
         } Else {
@@ -297,6 +300,7 @@ ClassMethod RefusalText(code As %String, sceneId As %String, run As %Integer) As
 /// after}</b>, the lot and its quantity before and after all the effects, or "" when nothing is taken; <var>lines</var> is a dynamic array of the
 /// effects' ledger lines <b>{verb, account, amount, units, payload}</b>, in order. <var>writes</var> is a dynamic array of the product rows the effects write
 /// (<method>OcuRush.Engine.EffectVerb.Writes</method>), in order, with the lots numbered from 1 across all the effects; it is empty when no effect writes any. A verb with no class is an error that names it. Pure.
+/// <method>Apply</method> passes it the effects for today only (<method>OcuRush.Engine.Later.Split</method>); <method>OcuRush.Engine.Later.Resolve</method> passes it one later effect, with <b>facts.quantity</b> set to what the lot holds on its due day.
 ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output take, Output lines As %DynamicArray, Output writes As %DynamicArray) As %Status
 {
     Set take = "", lines = [], writes = []
@@ -332,7 +336,7 @@ ClassMethod Effects(effects As %DynamicArray, facts As %DynamicObject, Output ta
 /// <b>refusal</b> is <b>no-decision</b> when the scene has no decision, <b>stale-completion</b> when the decision's letter is not <var>letter</var> or
 /// its <b>Completing</b> is not 1 (the completion is not the decision's own), <b>not-ready</b> when it has no scene, else ""; <b>optionId</b>
 /// is the decision's option and <b>chosenAt</b> its <b>ChosenAt</b> as a number; <b>kind</b> and <b>day</b> are the scene's; <b>effects</b> is the dynamic array of the option's effects
-/// from the active season, each <b>{verb[, share][, price][, fee]}</b>. An option the season's scene does not have is an error. The output <var>chosenAt</var> is set
+/// from the active season, each <b>{verb[, share][, price][, fee][, after, overnight]}</b> (a later effect also carries its <b>after</b> and <b>overnight</b>). An option the season's scene does not have is an error. The output <var>chosenAt</var> is set
 /// as soon as the decision is read, "" before, so that it is known when a later read throws.
 ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %String) As %DynamicObject [ Private ]
 {
@@ -374,16 +378,19 @@ ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %Stri
         If tEffect.share '= "" Do tObject.%Set("share", tEffect.share, "number")
         If tEffect.price '= "" Do tObject.%Set("price", tEffect.price, "number")
         If tEffect.fee '= "" Do tObject.%Set("fee", tEffect.fee, "number")
+        If tEffect.after '= "" Do tObject.%Set("after", tEffect.after, "number")
+        If tEffect.overnight '= "" Do tObject.%Set("overnight", tEffect.overnight, "string")
         Do tSeen.effects.%Push(tObject)
     }
     Return tSeen
 }
 
-/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var>. Only the kinds <b>expiry</b>,
+/// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var>; public since Story 3.4, since <method>OcuRush.Engine.Later.Work</method> reads them
+/// again on the day a later effect falls due (<var>seen</var> then holds only the <b>kind</b> and the <b>day</b>). Only the kinds <b>expiry</b>,
 /// <b>supplier</b> and <b>humidity</b> have facts: another kind is an error that names the three. Each call carries the context <b>{run, day, eventUid}</b>. For an expiry event the facts are
 /// <b>{lot, item, quantity, value, linesQuantity}</b>, from <method>ExpiryFacts</method>; for a damp-air event the same, from <method>HumidityFacts</method>; for a late-truck event, <b>{kind, scene, truck,
 /// supplierId, location, eta, date, lines, units, lots}</b> (see <class>OcuRush.Engine.EffectVerb</class>), from <method>SupplierFacts</method>.
-ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, Output facts As %DynamicObject) As %Status [ Private ]
+ClassMethod Facts(sceneId As %String, run As %Integer, seen As %DynamicObject, Output facts As %DynamicObject) As %Status
 {
     Set facts = ""
     Try {
@@ -499,11 +506,11 @@ ClassMethod SupplierFacts(sceneId As %String, context As %DynamicObject, Output 
 /// other kind is an error), the lot (<var>take</var> as <method>Effects</method>
 /// gives it, through <b>SetLotQuantity</b>, which fails when the lot changed since it was read), each of <var>lines</var> as a ledger line
 /// (<b>InsertLedger</b>, uid <b>&lt;sceneId&gt;-L&lt;n&gt;</b>, the run, the day <b>seen.day</b>, the game date, the scene and the option),
-/// the scene <b>applied</b> and, as the last write, the decision <b>applied</b>. On the refusal <b>expired</b> the only write is the decision
+/// each of <var>later</var> (the option's later effects, <method>OcuRush.Engine.Later.Split</method>'s) stored as a <class>OcuRush.Store.Consequence</class> row (<b>Schedule</b>, due on <b>seen.day</b> plus the effect's <b>after</b>), the scene <b>applied</b> and, as the last write, the decision <b>applied</b>. On the refusal <b>expired</b> the only write is the decision
 /// from <b>pending</b> to <b>failed</b>, committed. <var>refusal</var> returns the refusal code or "". The
 /// writes go through the class named by <parameter>GATEWAY</parameter>. No product, REST, cube or production call is made. An error rolls
 /// everything back, and the lock is released on every path.
-ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, writes As %DynamicArray, Output refusal As %String) As %Status [ Private ]
+ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, take, lines As %DynamicArray, writes As %DynamicArray, Output refusal As %String, later As %DynamicArray = "") As %Status [ Private ]
 {
     Set refusal = ""
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
@@ -532,6 +539,14 @@ ClassMethod Carry(sceneId As %String, run As %Integer, seen As %DynamicObject, t
             While tIter.%GetNext(, .tLine) {
                 Set tN = tN + 1
                 $$$ThrowOnError($ClassMethod(..#GATEWAY, "InsertLedger", sceneId _ "-L" _ tN, run, seen.day, tToday, sceneId, seen.optionId, tLine.%Get("verb"), tLine.%Get("account"), tLine.%Get("amount"), tLine.%Get("units"), tLine.payload.%ToJSON()))
+            }
+            If $IsObject(later) {
+                Set tSeq = 0
+                Set tLaterIter = later.%GetIterator()
+                While tLaterIter.%GetNext(, .tLater) {
+                    Set tSeq = tSeq + 1
+                    Do ##class(OcuRush.Store.Consequence).Schedule(sceneId, tSeq, run, seen.day, seen.kind, seen.optionId, tLater)
+                }
             }
             $$$ThrowOnError(..MarkApplied("Scene", sceneId, run, "ready"))
             $$$ThrowOnError(..MarkApplied("Decision", sceneId, run, "pending"))

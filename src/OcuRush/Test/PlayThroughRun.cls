@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 8 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -26,6 +26,11 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
         }
     }
     Do $$$AssertEquals(tReport.scenes.%Size(), 4, "all four scenes are reported")
+    Set tLater = "", tLaterIter = tReport.later.%GetIterator()
+    While tLaterIter.%GetNext(, .tEntry) {
+        Set tLater = tLater _ $Select(tLater = "": "", 1: ";") _ tEntry.option _ "|" _ tEntry.verb _ "|" _ (tEntry.applied > 0)
+    }
+    Do $$$AssertEquals(tLater, "whole-lot-keep|write-off-lot|1;damp-air-dry|dry-lot|1", "the report lists the season's two later effects in content order, each applied by at least one game: " _ tReport.later.%ToJSON())
     Do $$$AssertEquals(tReport.unreachable.%Size(), 0, "no scene is unreachable")
     Do $$$AssertEquals(tReport.faults.%Size(), 0, "no fault")
     Do $$$AssertEquals(tReport.literal.%Size(), 0, "no literal field")
@@ -39,7 +44,7 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
     Do $$$AssertTrue(tReport.rows.%Get("SC_Data.ProductInventory") > 120, "the registry rows are recorded: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "155|5|3", "the most rows at a game's end are 155 lots, 5 event rows and 3 humidity readings: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.SupplyShipment"), 8, "eight trucks are still in transit at a game's end: " _ tReport.rows.%ToJSON())
-    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.RushLedger"), 8, "the most ledger rows at a game's end are 8: " _ tReport.rows.%ToJSON())
+    Do $$$AssertEquals(tReport.rows.%Get("SC_Data.RushLedger"), 9, "the most ledger rows at a game's end are 9: " _ tReport.rows.%ToJSON())
     Set tFile = tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE
     Do $$$AssertTrue(##class(%File).Exists(tFile), "the report file is written")
     Set tWritten = {}.%FromJSON(..Bytes(tFile))

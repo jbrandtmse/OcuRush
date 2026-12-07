@@ -113,4 +113,34 @@ Method TestEventKindsAreTheClosedList()
     Do $$$AssertEquals(..Sorted(##class(OcuRush.Content.Vocabulary).Get().kinds), "expiry,humidity,supplier", "the event kinds")
 }
 
+/// Every verb the vocabulary lets a later effect schedule (Story 3.4) is a verb of a lot, whose class exists and whose <b>Writes</b> lists no product row, so that working it out
+/// on a later day writes only the lot's quantity and the ledger; each is a verb of the vocabulary, <b>days</b> is a parameter type of 1 to 7, and each later slot is a text of the
+/// engine's composer: no verb of a truck is listed.
+Method TestEveryLaterVerbWritesNoProductRow()
+{
+    Set tVocabulary = ##class(OcuRush.Content.Vocabulary).Get()
+    Set tLater = ##class(OcuRush.Content.Vocabulary).Later()
+    Do $$$AssertEquals(tLater.verbs.%Size() > 0, 1, "the vocabulary lists later verbs")
+    Do $$$AssertEquals(tVocabulary.paramTypes.days.min _ "-" _ tVocabulary.paramTypes.days.max, "1-7", "the days of a later effect run from 1 to 7")
+    Do $$$AssertEquals(..Sorted(tLater.slots), "amount,date,item,lot,units", "the slots of an overnight line")
+    Set tFacts = {"lot": "LOT-1", "item": "PART010", "quantity": 1804, "value": 9922, "linesQuantity": 1804}
+    Set tIter = tLater.verbs.%GetIterator()
+    While tIter.%GetNext(, .tVerb) {
+        Do $$$AssertTrue(tVocabulary.verbs.%IsDefined(tVerb), tVerb _ " is a verb of the vocabulary")
+        Set tDef = tVocabulary.verbs.%Get(tVerb)
+        Do $$$AssertEquals(tDef.kinds.%Get(0) '= "supplier", 1, tVerb _ " is not a verb of a truck")
+        Set tEffect = {"verb": (tVerb)}
+        Set tParams = tDef.params.%GetIterator()
+        While tParams.%GetNext(.tName) {
+            Do tEffect.%Set(tName, 50, "number")
+        }
+        Set tClass = ..#VERBPACKAGE _ ..Pascal(tVerb)
+        Do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId(tClass), tVerb _ " has the class " _ tClass)
+        Do $$$AssertStatusOK($ClassMethod(tClass, "Writes", tEffect, tFacts, 0, .tWrites), tVerb _ " works out its writes")
+        Do $$$AssertTrue($IsObject($Get(tWrites)), tVerb _ " gives its writes as a list")
+        Do $$$AssertEquals($Select($IsObject($Get(tWrites)): tWrites.%Size(), 1: "none"), 0, tVerb _ " writes no product row")
+        Do $$$AssertStatusOK($ClassMethod(tClass, "Lines", tEffect, tFacts, 1804, .tUnits, .tLines), tVerb _ " works out its lines")
+    }
+}
+
 }

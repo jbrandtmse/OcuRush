@@ -864,11 +864,34 @@ Method CheckEffect(effect As %DynamicObject, kind As %String, file As %String, p
             Do ..Fault(file, path _ "." _ tParam, "The value must be between " _ tLimits.min _ " and " _ tLimits.max _ ".")
         }
     }
+    Set tLater = ..InList(..Vocab.later.verbs, tVerb)
+    If tLater Do ..CheckLater(effect, file, path)
     Set tIter = effect.%GetIterator()
     While tIter.%GetNext(.tKey) {
         If (tKey = "verb") || '..HasField(..#SCHEMA _ "Effect", tKey) || tDef.params.%IsDefined(tKey) Continue
+        If tLater && ((tKey = "after") || (tKey = "overnight")) Continue
         Do ..Fault(file, path _ "." _ tKey, "The verb " _ tVerb _ " does not take the parameter " _ tKey _ ".")
     }
+}
+
+/// The checks of a later effect (Story 3.4), an effect of a verb the vocabulary's <b>later</b> entry lists: <b>after</b> and <b>overnight</b> come
+/// together (the one that is missing is faulted), <b>after</b> lies in the limits of the parameter type <b>days</b>, and <b>overnight</b> uses only
+/// the slots of the <b>later</b> entry and holds no digit and no unbalanced braces.
+Method CheckLater(effect As %DynamicObject, file As %String, path As %String) [ Private ]
+{
+    Set tText = ..Str(effect, "overnight")
+    Set tHasAfter = effect.%IsDefined("after"), tHasText = (tText '= "")
+    If tHasAfter '= tHasText {
+        Do ..Fault(file, path _ "." _ $Select(tHasAfter: "overnight", 1: "after"), "A later effect needs both after and overnight.")
+    }
+    If tHasAfter && (effect.%GetTypeOf("after") = "number") && ..IsInteger(effect.%Get("after")) {
+        Set tLimits = ..Vocab.paramTypes.days
+        Set tValue = effect.%Get("after")
+        If (tValue < tLimits.min) || (tValue > tLimits.max) {
+            Do ..Fault(file, path _ ".after", "The value must be between " _ tLimits.min _ " and " _ tLimits.max _ ".")
+        }
+    }
+    If tHasText Do ..CheckOneText(tText, 1, ..Vocab.later.slots, 0, file, path _ ".overnight")
 }
 
 /// The text checks of the narrative properties that the class <var>class</var> lists in its NARRATIVE

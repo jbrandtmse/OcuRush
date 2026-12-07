@@ -1,6 +1,6 @@
 {
   "season":"fixture-3day",
-  "hash":"856b02e8eaea439cf3b5ac39ebae64b7b54b312bf216e8dd51ce3f5785b8700c",
+  "hash":"7937f541d4824621484fbcbe43c270d1305ea999f74bd62f612233509e4a7b9c",
   "result":"pass",
   "games":3,
   "scenes":[
@@ -77,6 +77,18 @@
       ]
     }
   ],
+  "later":[
+    {
+      "option":"whole-lot-keep",
+      "verb":"write-off-lot",
+      "applied":1
+    },
+    {
+      "option":"damp-air-dry",
+      "verb":"dry-lot",
+      "applied":1
+    }
+  ],
   "unreachable":[
   ],
   "literal":[
@@ -87,19 +99,19 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.493,
+      "max":2.248,
       "samples":9
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.245,
+      "max":0.582,
       "samples":18
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.954,
+      "max":0.742,
       "samples":3
     },
     "elsewhere":{
@@ -110,7 +122,7 @@
   "rows":{
     "SC_Data.ProductInventory":155,
     "SC_Data.RushEvent":5,
-    "SC_Data.RushLedger":8,
+    "SC_Data.RushLedger":9,
     "SC_Data.HumidityReading":3,
     "SC_Data.SupplyShipment":8
   },

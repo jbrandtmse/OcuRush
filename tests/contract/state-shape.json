@@ -10,7 +10,8 @@
     "scenes",
     "board",
     "result",
-    "weather"
+    "weather",
+    "overnight"
   ],
   "properties": {
     "seat": {
@@ -490,6 +491,93 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "overnight": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What earlier choices brought about overnight on the game day: null at day 0 and while a reset is in progress; consequences is [] when nothing came back.",
+      "required": [
+        "day",
+        "date",
+        "consequences"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "consequences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "scene",
+              "option",
+              "verb",
+              "decidedOn",
+              "text",
+              "figures",
+              "ledger"
+            ],
+            "properties": {
+              "scene": {
+                "type": "string"
+              },
+              "option": {
+                "type": "string"
+              },
+              "verb": {
+                "type": "string"
+              },
+              "decidedOn": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "figures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "slot",
+                    "value",
+                    "text",
+                    "source"
+                  ],
+                  "properties": {
+                    "slot": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "ledger": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }

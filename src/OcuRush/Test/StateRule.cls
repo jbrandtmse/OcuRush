@@ -15,7 +15,7 @@ Method %OnNew(initvalue As %String = "") As %Status
 /// A state at day 0, as the engine answers it.
 ClassMethod DayZero() As %DynamicObject
 {
-    Return {"seat": null, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11", "phase": "dayStart"}, "scenes": [], "board": null, "result": null, "weather": null}
+    Return {"seat": null, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11", "phase": "dayStart"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null}
 }
 
 /// A state with one ready scene, as the engine answers it on day 1.
@@ -32,6 +32,8 @@ ClassMethod ReadyScene() As %DynamicObject
             "figures": [{"slot": "units", "value": 1804, "text": "1,804", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/LOT-1", "field": "quantity"}}, {"slot": "date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}],
             "calls": [(tCall)], "dayCalls": [], "weather": null}})
     Set tState.weather = {"date": "2026-12-14", "peakHumidity": 93, "threshold": 88, "damp": true, "mode": "recorded", "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly", "fetchedAt": "2026-12-06T10:57:29Z", "peakAt": "2026-12-07T05:00:00Z", "fallback": null, "text": null}
+    Set tState.overnight = {"day": 1, "date": "2026-12-14", "consequences": [{"scene": "OCR-1-D0-expiry-1", "option": "whole-lot-keep", "verb": "write-off-lot", "decidedOn": "2026-12-13", "text": "Lot LOT-1 was written off overnight.",
+        "figures": [{"slot": "units", "value": 902, "text": "902", "source": {"rule": "the units the later effect took off the lot", "from": []}}], "ledger": ["OCR-1-D0-expiry-1-later1-L1"]}]}
     Return tState
 }
 
@@ -65,7 +67,7 @@ Method TestThePhaseOfEachGameAndSceneState()
     Do $$$AssertTrue(tText [ "'closed'", "an unknown game status is an error that names it: " _ tText)
 }
 
-/// The file parses, has no keyword that nothing applies, requires exactly the five top-level keys, and holds the enum values of the
+/// The file parses, has no keyword that nothing applies, requires exactly the top-level keys, and holds the enum values of the
 /// architecture: the six phases (AD-9), the three event kinds (AD-2) and the decision's statuses (AD-3).
 Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
 {
@@ -79,7 +81,7 @@ Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
         If tFault [ "keyword" Set tKeyword = tKeyword _ tFault _ " "
     }
     Do $$$AssertEquals(tKeyword, "", "the file uses no keyword the checker does not apply")
-    Do $$$AssertEquals(tSchema.required.%ToJSON(), "[""seat"",""game"",""scenes"",""board"",""result"",""weather""]", "the top level requires seat, game, scenes, board, result and weather")
+    Do $$$AssertEquals(tSchema.required.%ToJSON(), "[""seat"",""game"",""scenes"",""board"",""result"",""weather"",""overnight""]", "the top level requires seat, game, scenes, board, result, weather and overnight")
     Do $$$AssertEquals(tSchema.properties.weather.type.%ToJSON() _ tSchema.properties.weather.required.%ToJSON(), "[""object"",""null""][""date"",""peakHumidity"",""threshold"",""damp"",""mode"",""source"",""fetchedAt"",""peakAt"",""fallback"",""text""]", "the weather is an object or null with its ten members")
     Do $$$AssertEquals(tSchema.properties.scenes.items.properties.real.properties.weather.type.%ToJSON() _ tSchema.properties.scenes.items.properties.real.properties.weather.required.%ToJSON(), "[""object"",""null""][""mode"",""fetchedAt"",""source"",""peakAt"",""fallback""]", "a scene's real weather is an object or null with its five members")
     Do $$$AssertEquals(tSchema.properties.game.properties.phase.enum.%ToJSON(), "[""queue"",""dayStart"",""scenes"",""outcome"",""seasonEnd"",""resetting""]", "the phases are AD-9's six")
@@ -115,7 +117,7 @@ Method TestEveryKeyOfAFullStateIsRequired()
     Do tState.scenes.%Get(0).real.dayCalls.%Push({"method": "POST", "path": "/api/SC/scbi/v1/kpiissues", "status": 200, "ms": 9.5})
     Set tTried = 0
     Do ..EachKeyRequired(tState, tState, "$", tSchema, .tTried)
-    Do $$$AssertEquals(tTried, 72, "every key of the state was taken out once")
+    Do $$$AssertEquals(tTried, 87, "every key of the state was taken out once")
 }
 
 /// Takes each key of <var>node</var>, the object or array at <var>path</var> in <var>root</var>, out in turn, asserts that <var>root</var> then
