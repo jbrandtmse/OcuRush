@@ -8,7 +8,8 @@
 # a second up of the same name, removal by down, the two-project cap (two stand-in
 # containers labeled as ocr projects, one of them only created), and the removal
 # of a project whose up fails (OCR_STACK_READY_TIMEOUT=1), the refusal of a bad
-# profile or build timeout before any docker call, the default profile test read back
+# profile, build timeout or CPU cap (OCR_STACK_CPUS) before any docker call, the live up capped at 1.5 CPUs with
+# its cpus= line and cgroup quota read back, the default profile test read back
 # from ^OcuRush.Config, the build bound (OCR_STACK_BUILD_TIMEOUT=1), and the removal of the
 # built image by down (after an up, and after a build with no container) and after a failed up.
 # Needs: docker with the compose plugin, curl, jq, and no other ocr-* project.
@@ -87,7 +88,7 @@ refused() {
   local what=$1
   shift
   stub_stack "$@"
-  if [ "$RC" -ne 0 ] && out_has 'usage|ocr-|OCR_STACK_READY_TIMEOUT|OCR_STACK_PROFILE|OCR_STACK_BUILD_TIMEOUT' && [ ! -s "$STUB_LOG" ]; then
+  if [ "$RC" -ne 0 ] && out_has 'usage|ocr-|OCR_STACK_READY_TIMEOUT|OCR_STACK_PROFILE|OCR_STACK_BUILD_TIMEOUT|OCR_STACK_CPUS' && [ ! -s "$STUB_LOG" ]; then
     PASSED=$((PASSED + 1)); echo "ok   refused: $what"
   else
     FAILED=$((FAILED + 1)); echo "FAIL refused: $what (rc=$RC out=$OUT calls=$(cat "$STUB_LOG"))"
@@ -116,6 +117,9 @@ OCR_STACK_PROFILE=nosuch refused "up with an unknown profile" up 1-1-x smoke
 OCR_STACK_PROFILE=Test refused "up with an upper-case profile" up 1-1-x smoke
 OCR_STACK_BUILD_TIMEOUT=0 refused "up with a zero build timeout" up 1-1-x smoke
 OCR_STACK_BUILD_TIMEOUT=abc refused "up with a non-numeric build timeout" up 1-1-x smoke
+for cpus in 0 -1 abc 1e3 .; do
+  OCR_STACK_CPUS=$cpus refused "up with the CPU cap '$cpus'" up 1-1-x smoke
+done
 refused "names with an argument" names extra
 
 # The profile refusal names the choices.
@@ -146,13 +150,19 @@ fi
 # The caller's OCURUSH_WEB_PORT is ignored: a stack always gets a port Docker picks.
 NAME=ocr-$KEY-smoke
 # No OCR_STACK_PROFILE either: the default profile is read back below.
-OCURUSH_WEB_PORT=52773 OCR_STACK_PROFILE= stack_out up "$KEY" smoke
+OCURUSH_WEB_PORT=52773 OCR_STACK_PROFILE= OCR_STACK_CPUS=1.5 stack_out up "$KEY" smoke
 UP_RC=$RC UP_OUT=$OUT
 PORT=$(printf '%s\n' "$UP_OUT" | sed -n 's/^web=127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p')
 if [ "$UP_RC" -eq 0 ] && printf '%s\n' "$UP_OUT" | grep -q "^project=$NAME\$" && [ -n "$PORT" ]; then
   PASSED=$((PASSED + 1)); echo "ok   up prints project=$NAME and web=127.0.0.1:<port>"
 else
   FAILED=$((FAILED + 1)); echo "FAIL up (rc=$UP_RC out=$UP_OUT)"
+fi
+
+if printf '%s\n' "$UP_OUT" | grep -qx 'cpus=1.5 cpu.max=150000 100000'; then
+  PASSED=$((PASSED + 1)); echo "ok   up with OCR_STACK_CPUS=1.5 prints cpus=1.5 cpu.max=150000 100000"
+else
+  FAILED=$((FAILED + 1)); echo "FAIL the cpus line of the capped up (out lines: $(printf '%s\n' "$UP_OUT" | grep -c '^cpus='))"
 fi
 
 CID=$(docker ps -a -q --filter "label=$LABEL=$NAME")

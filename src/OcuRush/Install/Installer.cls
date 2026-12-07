@@ -10,9 +10,10 @@ Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
 /// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, and the
-/// season's activation right after the web applications, and the new game, AD-15's "reset to day 0", last. Each is a class method
+/// season's activation right after the web applications, the warm-up game right after the activation, and the new game, AD-15's "reset to
+/// day 0", last. Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepNewGame";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepWarm,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
@@ -290,6 +291,43 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
     }
     Set tSC = ..ActivateSeason(tSeason)
     If $$$ISERR(tSC) Return ..StepError("StepActivateSeason", "the season " _ tSeason, tSC)
+    Return $$$OK
+}
+
+/// Plays one warm-up game (AD-15), so that a fresh container's first game runs on SQL statements that are already compiled: in recorded weather
+/// mode (this process only; the stored mode is the one <method>StepWeather</method> set) one game of the active season through
+/// <method>OcuRush.Engine.PlayThrough.Game</method>, then a new game through <method>OcuRush.Engine.PlayThrough.Reset</method>, which checks that
+/// the fingerprint is the starting one and that no option is left. Nothing of the warm-up stays visible to the first player: the run number goes
+/// back to what it was before the warm-up (<method>OcuRush.Engine.Reset.RestoreRun</method>), so the first game after the install is the first
+/// run of the instance, and the call log and engine log rows the warm-up wrote are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>,
+/// <method>OcuRush.Engine.Log.RemoveAfter</method>). The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
+/// &lt;season&gt; played in &lt;s.s&gt; s; new game, run &lt;n&gt;, at the starting fingerprint</b>, where <b>n</b> is the run of the warm-up's last new game
+/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install.
+ClassMethod StepWarm(root As %String, profile As %String) As %Status
+{
+    Set tRunBefore = ##class(OcuRush.Engine.Reset).Run()
+    Set tCallMark = ##class(OcuRush.Store.CallLog).LastId(), tLogMark = ##class(OcuRush.Engine.Log).LastId()
+    Set tFault = "", tSeconds = "", tRun = "", tCoverage = {}
+    Do ##class(OcuRush.Engine.Weather).Recorded(1)
+    Try {
+        Set tStart = $ZHorolog
+        Set tSC = ##class(OcuRush.Engine.PlayThrough).Game(.tCoverage, .tRecord)
+        Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
+        If $$$ISERR(tSC) Set tFault = $System.Status.GetOneStatusText(tSC)
+        Set tFinal = {"run": "", "resetSeconds": "", "differences": ""}
+        Set tNew = ##class(OcuRush.Engine.PlayThrough).Reset(tFinal)
+        If tFault = "" Set tFault = tNew
+        Set tRun = tFinal.run
+    } Catch ex {
+        If tFault = "" Set tFault = "the warm-up stopped on a runtime error: " _ ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Weather).Recorded(0)
+    If tFault '= "" Return ..StepError("StepWarm", "the warm-up game", $$$ERROR($$$GeneralError, tFault))
+    Set tSC = ##class(OcuRush.Engine.Reset).RestoreRun(tRunBefore)
+    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Store.CallLog).RemoveAfter(tCallMark)
+    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Log).RemoveAfter(tLogMark)
+    If $$$ISERR(tSC) Return ..StepError("StepWarm", "the clean-up of the warm-up (the run number and the log rows)", tSC)
+    Write "Warm: one game of ", ##class(OcuRush.Season.Active).Id(), " played in ", tSeconds, " s; new game, run ", tRun, ", at the starting fingerprint", !
     Return $$$OK
 }
 

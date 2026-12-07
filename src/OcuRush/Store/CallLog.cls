@@ -52,6 +52,22 @@ ClassMethod Record(method As %String, path As %String, status As %Integer, ms As
     Return tRow.%Save()
 }
 
+/// The greatest id a row has, 0 when the log is empty. A mark for <method>RemoveAfter</method>.
+ClassMethod LastId() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// Deletes every row whose id is above <var>mark</var> (a <method>LastId</method>), the rows that carry no run included. Returns an error
+/// with the SQLCODE when the delete failed.
+ClassMethod RemoveAfter(mark As %Integer) As %Status
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.CallLog WHERE ID > ?", +mark)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The call log rows after id " _ +mark _ " were not removed: SQLCODE " _ tRS.%SQLCODE)
+    Return $$$OK
+}
+
 Storage Default
 {
 <Data name="CallLogDefaultData">

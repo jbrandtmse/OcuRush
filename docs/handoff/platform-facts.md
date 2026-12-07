@@ -234,6 +234,27 @@ Measured on throwaway stacks (`ocr-3-4b-plan`, `ocr-3-4b-dev`); only codes, coun
 - **The board's path needs no grant.** `GET /state` over HTTP as the unprivileged web user makes and keeps the board (the cube sync, the ledger cube build, the four KPI reads and the insert into `OcuRush_Store.Board`) with the engine role as it was. The state read that first holds the board took 75 to 102 ms against 26 to 31 ms for a read that makes nothing.
 - **A game's figures on the fixture.** With day 1's markdown and drying, the board read fees -343.20, sales 5,953.20, stock -9,922.00 and day 1 -4,312.00 once the cube was built, and the score 95,688.
 
+## Two CPUs (measured, Story 3.5)
+
+Measured on throwaway stacks (`ocr-3-5-plan`, `ocr-3-5-probe`, `ocr-3-5-cg`, `ocr-3-5-dev`, `ocr-3-5-f1`, `ocr-3-5-mut`); only codes, counts, labels, numbers and timings were printed. The runner's CPUs are not read yet: the workflow's "Show the runner's CPUs" step prints them on the next run.
+
+- **A stack capped at 0.75 CPU stands in for the runner.** `OCR_STACK_CPUS=0.75 ci/stack.sh up` runs `docker update --cpus 0.75` on the `iris` container and prints `cpus=0.75 cpu.max=75000 100000`. Content-gate maxima, advance to ready, click to applied, reset, in seconds:
+
+  | Stack | advanceToReady | clickToApplied | reset |
+  | --- | --- | --- | --- |
+  | amd64 runner, two runs (run 47865473391) | 2.658 and 3.288 | 1.351 and 1.516 | 1.768 and 2.333 |
+  | 0.75 CPU, before the story (three runs) | 3.098 to 3.208 | 1.381 to 1.576 | 2.815 to 3.192 |
+  | 2 CPUs, before the story (two runs) | 2.119 to 2.461 | 0.550 to 0.605 | 0.853 to 0.975 |
+
+  Before the change, on this Mac: 0.75 CPU read 3.181, 1.534 and 3.207; 2 CPUs read 2.119, 0.605 and 0.944.
+- **Every documented REST call signs in again.** IRIS hashes the service password (PBKDF2-SHA512, 10,000 iterations, about 3 ms of one core) on every request: an authenticated GET of a suppliers list took 5.5 to 6.8 ms, the same GET with no credentials (401) 0.5 ms. A user with a work factor of 1,024 is refused (401) over REST.
+- **The API gives no session to reuse.** The product's `/api/SC/*` web applications have `UseCookies` 2 and password authentication only (`AutheEnabled` 32). A call with Basic credentials answered with no `Set-Cookie`, and a second call on the same `%Net.HttpRequest` with the credentials removed answered 401 (100 calls each, twice). Keeping the connection and the request object alive saved 0.5 to 0.7 ms of 6.2 to 6.8 ms. So the reset cannot share one sign-in, and 190 calls cost 190 hashes.
+- **The reset's cost was its data API calls.** After a full game the reset sent about 190 calls (103 truck patches, 31 lot patches, the deletes). With the registry's truck and lot columns restored by SQL (`Product.World.RestoreShipment` and `SetLotQuantity`, no new grant) and the deletes of game rows queued in four worker jobs, the reset keeps the five table lists, one delete for each game row (the unit test counts them) and the issue calls, and no patch. Reset after a full game, maxima over a gate's three resets: 2 CPUs 0.359, 0.338, 0.335 (four workers) against 0.360 and 0.354 (two workers), so four workers stay; 0.75 CPU 1.105, 1.291 and 1.099, against 3.207 before. An HTTP `POST /game` after day 1 answered 200 in 0.19 s as the unprivileged web user, with the engine role as it was.
+- **A cold container compiles the first click's statements.** The image now holds them: the install plays one warm-up game in recorded weather, then a new game, and sets the run number back, so the first game of a player is run 1. The warm-up took 15.7 to 37.1 s on this Mac and the whole install 68 to 88 s (`ci/install-test.sh`, limit 180 s). The click's maximum at 0.75 CPU was 1.534 s before, 0.698, 0.800 and 0.693 s after; an image built without the warm-up read 1.929 s.
+- **Clean start.** After a fresh install the engine log holds no row, the call log no row of a run above 1 or a day above 0, the store only the first game's forecast row, and the fingerprint is the starting one. The warm-up's own log rows are deleted by id (`OcuRush.Store.CallLog.RemoveAfter`, `OcuRush.Engine.Log.RemoveAfter`).
+- **The production is running before the season is activated.** The install's `Production:` line ends with "running production updated", so the warm-up needs no start of its own.
+- **Advance to ready on two CPUs stays 2.1 to 2.5 s** and at 0.75 CPU 3.08 to 3.12 s. The product's analysis queue starts one analysis per 1 s poll, which sets the floor of the advance (information for the Planner; this story changes neither the poll nor its queuing).
+
 ## Leads not yet verified on our own instance
 
 - A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.

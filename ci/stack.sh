@@ -14,6 +14,10 @@
 # OCR_STACK_BUILD_TIMEOUT: seconds the image build may take (default 900).
 # OCR_STACK_PROFILE: install profile, local, demo or test (default test), passed to the
 # build as OCURUSH_PROFILE.
+# OCR_STACK_CPUS: a positive number (for example 0.75, 1.5 or 2); after the healthy up,
+# the stack's iris container is capped at that many CPUs with docker update, and a line
+# cpus=<value> cpu.max=<quota> <period> is printed before project= and web=. A failed
+# update removes the stack. Unset, the stack is not capped.
 # Needs: docker with the compose plugin.
 
 set -uo pipefail
@@ -154,6 +158,11 @@ cmd_up() {
       return 2
       ;;
   esac
+  local cpus=${OCR_STACK_CPUS:-}
+  if [ -n "$cpus" ] && ! [[ $cpus =~ ^([0-9]+(\.[0-9]+)?)$ && $cpus =~ [1-9] ]]; then
+    echo "stack.sh: OCR_STACK_CPUS must be a positive number of CPUs, such as 0.75 or 2" >&2
+    return 2
+  fi
   if ! docker info >/dev/null 2>&1; then
     echo "stack.sh: cannot reach the Docker daemon" >&2
     return 1
@@ -182,6 +191,13 @@ cmd_up() {
   if ! [[ $port =~ ^[0-9]+$ ]]; then
     echo "stack.sh: no published web port for $name" >&2
     return 1
+  fi
+  if [ -n "$cpus" ]; then
+    local cid quota
+    cid=$(compose "$name" ps -q iris) && [ -n "$cid" ] || { echo "stack.sh: no iris container to cap in $name" >&2; return 1; }
+    docker update --cpus "$cpus" "$cid" >/dev/null || { echo "stack.sh: docker refused OCR_STACK_CPUS=$cpus" >&2; return 1; }
+    quota=$(docker exec "$cid" cat /sys/fs/cgroup/cpu.max) || { echo "stack.sh: cannot read the CPU quota of $name" >&2; return 1; }
+    echo "cpus=$cpus cpu.max=$quota"
   fi
   STARTED=
   echo "project=$name"

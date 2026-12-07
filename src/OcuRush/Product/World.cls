@@ -1,11 +1,12 @@
 /// The gateway's world writes (AD-1 exception (e)): the two writes to <b>SC_Data.ProductInventory</b> (a new lot, and a lot's quantity), the write
 /// that marks a landed truck <b>Delivered</b> in <b>SC_Data.SupplyShipment</b>, the write that gives a slipped truck its <b>updatedEta</b> there,
-/// the write that cancels a truck there (<b>Canceled</b>), the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
+/// the write that cancels a truck there (<b>Canceled</b>), the write that puts a truck back in transit (<b>RestoreShipment</b>, the reset's restore), the write of the day's event row to <b>SC_Data.RushEvent</b> and the write of a ledger line of
 /// a carried-out choice (or, since Story 3.4, of a later effect that phase 1 of the due day applies) to <b>SC_Data.RushLedger</b> and the write of the day's weather reading to <b>SC_Data.HumidityReading</b>, each one typed
 /// method that declares its table and columns. The day's world step and a
 /// carried-out choice write through them (a choice's supplier effects use <method>InsertLot</method>, <method>LandShipment</method> and
-/// <method>CancelShipment</method>). They are the only
-/// SQL the advance and the choice run; their reads go through the documented data API
+/// <method>CancelShipment</method>); the reset restores a lot's quantity through <method>SetLotQuantity</method> and a truck through
+/// <method>RestoreShipment</method>. They are the only
+/// SQL the advance, the choice and the reset's restore run; their reads go through the documented data API
 /// (<method>OcuRush.Product.Dataset.ListRecords</method>). Each checks <b>SQLCODE</b> and the affected row count and returns an
 /// error status in plain words, and none writes <b>recordCreatedTime</b> or <b>lastUpdatedTime</b>. None opens or ends a
 /// transaction: the caller's does.
@@ -329,6 +330,30 @@ ClassMethod CancelShipment(uid As %String) As %Status
     }
     If tRS.%ROWCOUNT '= 1 {
         Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not written: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    }
+    Return $$$OK
+}
+
+/// Exception (e), the reset's restore of the columns the reset registry lists (AD-5 step 3, AD-1): puts the supply shipment <var>uid</var> back to the status
+/// <var>status</var> of the starting snapshot with no <b>actualTimeOfArrival</b> and no <b>updatedEta</b>, the state of a truck in transit that the
+/// kit holds. <var>uid</var> and <var>status</var> are not empty, and a <var>uid</var> that starts <parameter>LOTPREFIX</parameter> is a game row
+/// and is refused: nothing is written. The row is written whatever it holds now (it may be landed, canceled or slipped), and an update that does
+/// not change exactly one row fails the write with an error that names the shipment.
+/// Writes SC_Data.SupplyShipment: status, actualTimeOfArrival, updatedEta
+ClassMethod RestoreShipment(uid As %String, status As %String) As %Status
+{
+    If (uid = "") || (status = "") {
+        Return $$$ERROR($$$GeneralError, "A shipment is restored by its uid and its status; it was given the uid '" _ uid _ "' and the status '" _ status _ "', so nothing was written.")
+    }
+    If $Extract(uid, 1, $Length(..#LOTPREFIX)) = ..#LOTPREFIX {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " is a game row, and the restore puts back only rows of the starting snapshot; nothing was written.")
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET status = ?, actualTimeOfArrival = NULL, updatedEta = NULL WHERE uid = ?", status, uid)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not restored: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    If tRS.%ROWCOUNT '= 1 {
+        Return $$$ERROR($$$GeneralError, "The shipment " _ uid _ " was not restored: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
     }
     Return $$$OK
 }

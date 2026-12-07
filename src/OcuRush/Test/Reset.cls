@@ -4,7 +4,7 @@
 /// a reset stops on a row it does not know; a reset whose issue clearing fails stays <b>resetting</b>; a missing, stale or foreign-dataset snapshot is refused before anything
 /// changes; an activation keeps the snapshot it finds, and retakes it only after a reset when the registry changed; a
 /// take refuses a game row; a record call refuses a uid or API name that is not a plain record path; the fingerprint
-/// sums the columns the registry names and holds each supplier's on-time share, and a reset after the days' trucks landed puts them back in transit, patches only the trucks that landed, skips the shipments of a snapshot that holds none, and stays <b>resetting</b> when it cannot patch a landed truck back; with no game row the clock reads nothing and a reset makes the row; with no
+/// sums the columns the registry names and holds each supplier's on-time share, and a reset after the days' trucks landed puts them back in transit by SQL with no data API patch and deletes the game rows through the data API, restores the cubes' figures, skips the shipments of a snapshot that holds none, and stays <b>resetting</b> when it cannot patch a landed truck back; with no game row the clock reads nothing and a reset makes the row; with no
 /// active season a reset is refused; no product call runs under the world lock and only the engine's turn takes the turn lock; a
 /// start that is not clean is named in one sentence. Each test starts from a reset whose
 /// fingerprint is the starting one, makes and removes its own game rows and lots, restores the snapshot and the season
@@ -598,25 +598,94 @@ Method TestAResetSyncsTheIssueCube()
     Do $$$AssertTrue(tSeconds <= tLimit, "the reset takes at most " _ tLimit _ " s, the timing gate's limit: " _ tSeconds)
 }
 
-/// A reset sends a data API <b>PATCH</b> only for a row the game changed. At day 0 it patches no truck and no lot: a <b>Shipped</b>
-/// record has no arrival time, which equals the snapshot's null. After day 1 it patches the 89 trucks that landed and none of the 21
-/// still in transit. Each reset runs through <class>OcuRush.Test.ResetDouble</class>, which stops it after the tables are restored, so
-/// the call log rows of its calls are still there to count; the next reset finishes it.
-Method TestAResetPatchesOnlyTheTrucksTheGameLanded()
+/// A reset puts the trucks and the kit lots back by SQL and sends the data API only its deletes (AD-5 step 3). At day 0 a reset sends no <b>PATCH</b> and no
+/// <b>DELETE</b>. After day 1 (89 trucks landed, the kit lots lowered by packing, the day's lots inserted) it sends no <b>PATCH</b> for a truck or a lot and exactly one
+/// <b>DELETE</b> for each <b>OCR-</b> row the registry's tables held (<method>GameRowCount</method>),
+/// and once it has finished 110 trucks are <b>Shipped</b> and the fingerprint is the starting one. Each of those resets runs through <class>OcuRush.Test.ResetDouble</class>,
+/// which stops it after the tables are restored, so the call log rows of its calls are still there to count; the next reset finishes it. After all three days, game rows in
+/// every registry table and the cubes synchronized, the figures the cubes give (<method>CubeFigures</method>: each supplier's on-time share, the next lot of each part, the
+/// humidity and expiry KPIs and the size of each of OcuRush's cubes) differ from the start's, and after a reset they are the start's again (direct SQL writes can leave a
+/// cube stale until it is synchronized).
+Method TestAResetRestoresTheTrucksAndLotsWithoutAPatch()
 {
     Set tTrucks = ..#DATAPATH _ "supplyshipments/", tLots = ..#DATAPATH _ ..#LOTAPI _ "/"
-    Set tSQL = "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Method = 'PATCH' AND Path %STARTSWITH ?"
+    Set tPatch = "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Method = 'PATCH' AND Path %STARTSWITH ?"
+    Set tDelete = "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Method = 'DELETE' AND Path %STARTSWITH ?"
+    Set tStarting = ##class(OcuRush.Engine.Snapshot).Starting()
+    Set tStartFigures = ..CubeFigures()
     Set tMark = ..Count("SELECT MAX(ID) FROM OcuRush_Store.CallLog")
     Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "the double's reset stops after the tables are restored")
-    Do $$$AssertEquals(..Count(tSQL, tMark, tTrucks) _ "|" _ ..Count(tSQL, tMark, tLots), "0|0", "a reset at day 0 patches no truck and no lot")
+    Do $$$AssertEquals(..Count(tPatch, tMark, tTrucks) _ "|" _ ..Count(tPatch, tMark, tLots) _ "|" _ ..Count(tDelete, tMark, ..#DATAPATH), "0|0|0", "a reset at day 0 sends no PATCH for a truck or a lot and no DELETE")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset finishes")
     Do $$$AssertStatusOK(##class(OcuRush.Test.World).Step(1, .tPlan), "day 1 is planned and applied")
     Do $$$AssertEquals($Select($IsObject($Get(tPlan)): tPlan.arrivals.%Size(), 1: -1), 89, "day 1 landed 89 trucks")
+    Set tHeld = ..GameRowCount()
+    Do $$$AssertTrue(tHeld > 0, "the registry's tables hold game rows after day 1: " _ tHeld)
     Set tMark = ..Count("SELECT MAX(ID) FROM OcuRush_Store.CallLog")
     Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "the double's reset stops after the tables are restored")
-    Do $$$AssertEquals(..Count(tSQL, tMark, tTrucks), 89, "the reset patched back the 89 landed trucks and no other truck")
+    Do $$$AssertEquals(..Count(tPatch, tMark, tTrucks) _ "|" _ ..Count(tPatch, tMark, tLots), "0|0", "the reset sent no PATCH for a truck or a lot")
+    Do $$$AssertEquals(..Count(tDelete, tMark, ..#DATAPATH), tHeld, "the reset sent one DELETE for each game row")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
+    Do $$$AssertEquals(tShipped.%Size(), 110, "every truck is in transit again")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset finishes")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tAfter), "the fingerprint is read after the reset")
+    Do $$$AssertEquals(tAfter.%ToJSON(), tStarting.%ToJSON(), "the fingerprint is the starting one")
     Do ##class(OcuRush.Test.ResetDouble).Clear()
+    For tDay = 1:1:3 {
+        Do $$$AssertStatusOK(##class(OcuRush.Test.World).Step(tDay, .tDayPlan), "day " _ tDay _ " is planned and applied")
+    }
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..PostGameRows(..GameRows(tRun + 50), tRun + 50)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized")
+    Do $$$AssertTrue(..CubeFigures() '= tStartFigures, "the cubes' figures differ from the start's after three days and game rows in every table")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset after three days finishes")
+    Do $$$AssertEquals(..CubeFigures(), tStartFigures, "the cubes' figures are the start's after the reset")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tEnd), "the fingerprint is read after the second reset")
+    Do $$$AssertEquals(tEnd.%ToJSON(), tStarting.%ToJSON(), "the fingerprint is the starting one again")
+}
+
+/// The number of rows whose uid starts <b>OCR-</b> in the registry's tables, as a reset lists them (a table with a scope lists only the rows in it), read through the data API.
+ClassMethod GameRowCount() As %Integer
+{
+    Set tCount = 0, tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tRows, 1000, , tEntry.%Get("scope")))
+        Set tRowIter = tRows.%GetIterator()
+        While tRowIter.%GetNext(, .tRow) {
+            If $Extract(tRow.uid, 1, 4) = "OCR-" Set tCount = tCount + 1
+        }
+    }
+    Return tCount
+}
+
+/// The figures the product's cubes give, as one JSON text: each supplier's on-time share and counts, the lot of each part the next-lot route would serve on the
+/// season's day-zero date, the values of the humidity and the expiry KPIs, and the fact count of the latest build of each of OcuRush's cubes.
+ClassMethod CubeFigures() As %String
+{
+    $$$ThrowOnError(##class(OcuRush.Engine.Suppliers).OnTime(.tShares))
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(..#LOTAPI, .tStock))
+    Set tNext = {}, tIter = tStock.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tItems(tLot.productId) = ""
+    }
+    Set tItem = ""
+    For {
+        Set tItem = $Order(tItems(tItem))
+        Quit:tItem=""
+        Set tLot = ##class(OcuRush.Engine.Lots).Next(tStock, tItem, tSeason.dayZero)
+        Do tNext.%Set(tItem, $Select($IsObject(tLot): tLot.uid _ "/" _ tLot.quantity, 1: ""))
+    }
+    Set tKpis = {}
+    For tName = "OcuRushHumidity", "OcuRushExpiry" {
+        $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiValue(tName, .tValue))
+        Do tKpis.%Set(tName, tValue)
+    }
+    Set tCubes = {}, tIter = ##class(OcuRush.Install.CustomObjects).List().cubes.%GetIterator()
+    While tIter.%GetNext(, .tCube) {
+        Do tCubes.%Set(tCube, ##class(OcuRush.Product.Cubes).LatestCubeBuild(tCube).size)
+    }
+    Return {"onTime": (tShares), "next": (tNext), "kpis": (tKpis), "cubes": (tCubes)}.%ToJSON()
 }
 
 /// A snapshot that holds no rows for the shipments table (one taken for an older registry) does not stop a reset: the table's rows
@@ -666,6 +735,27 @@ Method TestAScopedRestoreThatCannotPatchARowStaysResetting()
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
     Do $$$AssertEquals($Select($IsObject($Get(tShipped)): tShipped.%Size(), 1: -1), 110, "every truck is in transit again")
+}
+
+/// A snapshot truck that the SQL restore finds in no row (the snapshot holds a shipment the table does not) stops the reset with an error that names
+/// the table and the shipment, and the game stays <b>resetting</b>; once the snapshot is right the next reset succeeds. The work unit of the data
+/// API's calls (<method>OcuRush.Engine.Reset.RestoreRow</method>) fails a delete of a record the product does not hold, and refuses an action it does
+/// not know.
+Method TestAResetStopsWhenARestoreWritesNoRow()
+{
+    Set tTable = "SC_Data.SupplyShipment", tUid = "NOSUCH-SHIPMENT-1"
+    Set ^OcuRush.Snapshot("rows", tTable, tUid) = {"status": "Shipped", "actualTimeOfArrival": null, "updatedEta": null}.%ToJSON()
+    Set tSC = ##class(OcuRush.Engine.Reset).Reset()
+    Kill ^OcuRush.Snapshot("rows", tTable, tUid)
+    Do $$$AssertStatusNotOK(tSC, "the reset cannot restore a truck that no row holds")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tTable) && (tText [ tUid), "the error names the table and the shipment")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game stays resetting")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Reset).RestoreRow("supplyshipments", tTable, "delete", tUid, ""), "a delete of a record the product does not hold fails")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Reset).RestoreRow("supplyshipments", tTable, "other", tUid, ""), "an action the reset does not know fails")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the next reset succeeds")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "the game is ready again")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean again")
 }
 
 /// The starting fingerprint is the kit: 120 lots with 122783 units, no game row anywhere, an empty ledger cube, no

@@ -219,6 +219,26 @@ ClassMethod Rows() As %Integer [ Private ]
     Return $Order(^OcuRush.Engine.LogD(""), -1) - tFirst + 1
 }
 
+/// The greatest id a row has, 0 when the log is empty. A mark for <method>RemoveAfter</method>.
+ClassMethod LastId() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// Deletes every row whose id is above <var>mark</var> (a <method>LastId</method>). The log does not reuse the id of a deleted row, and it counts
+/// its rows as the span of its ids (<method>Rows</method>), so the log's id counter goes back to the greatest id the log still holds. Needs SQL
+/// <b>DELETE</b> on the table, which the engine role does not hold: the installer and the tests call it. Returns an error with the SQLCODE when
+/// the delete failed.
+ClassMethod RemoveAfter(mark As %Integer) As %Status
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Engine.Log WHERE ID > ?", +mark)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The engine log rows after id " _ +mark _ " were not removed: SQLCODE " _ tRS.%SQLCODE)
+    Set tMax = ..LastId()
+    If +$Get(^OcuRush.Engine.LogD) > tMax Set ^OcuRush.Engine.LogD = tMax
+    Return $$$OK
+}
+
 Storage Default
 {
 <Data name="LogDefaultData">

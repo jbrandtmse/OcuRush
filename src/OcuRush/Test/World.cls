@@ -136,6 +136,17 @@ ClassMethod InTransit() As %DynamicArray
     Return tRows
 }
 
+/// The trucks in transit as text: for each, its uid, status, estimate and whether the record holds an <b>actualTimeOfArrival</b> and an <b>updatedEta</b>
+/// (the record's own update time is left out: the product stamps it on every write).
+ClassMethod TransitText() As %String
+{
+    Set tText = "", tIter = ..InTransit().%GetIterator()
+    While tIter.%GetNext(, .tTruck) {
+        Set tText = tText _ tTruck.uid _ "|" _ tTruck.status _ "|" _ tTruck.estimatedTimeOfArrival _ "|" _ tTruck.%IsDefined("actualTimeOfArrival") _ "|" _ tTruck.%IsDefined("updatedEta") _ $Char(10)
+    }
+    Return tText
+}
+
 /// The lots of the product as text, one line per lot sorted by uid, with <b>OCR-&lt;run&gt;-</b> taken out of every uid.
 ClassMethod LotText(run As %Integer) As %String
 {
@@ -490,6 +501,40 @@ Method TestACancelIsWrittenOnlyToATruckInTransit()
     Do $$$AssertEquals(tBack.status _ "|" _ tBack.%IsDefined("actualTimeOfArrival"), "Shipped|0", "it is in transit again")
 }
 
+/// A restored truck is in transit again: <b>RestoreShipment</b> puts a truck that was landed (<b>Delivered</b> with an arrival time), a truck that was slipped (an
+/// <b>updatedEta</b>) and a truck that was canceled back to the status the snapshot holds, <b>Shipped</b>, with neither an <b>actualTimeOfArrival</b> nor an <b>updatedEta</b>
+/// key in the data API's record, and the record is the one it was before. It refuses an empty uid, an empty status, a game row's uid and a uid the product does not hold, each
+/// with an error that names the shipment (the missing one) or says what was refused, and writes nothing.
+Method TestARestoredShipmentIsInTransitAgain()
+{
+    Set tTrucks = ..InTransit(), tTransit = ..TransitText()
+    Set tLanded = tTrucks.%Get(0), tSlipped = tTrucks.%Get(1), tCanceled = tTrucks.%Get(2)
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).LandShipment(tLanded.uid, "2026-12-14T09:00:00Z"), "a truck is landed")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).SlipShipment(tSlipped.uid, "2026-12-17T09:00:00Z"), "a truck is slipped")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).CancelShipment(tCanceled.uid), "a truck is canceled")
+    Do $$$AssertEquals(..InTransit().%Size(), 108, "two trucks left the list in transit, the slipped one stays in it")
+    For tCase = 1:1:3 {
+        Set tTruck = $Case(tCase, 1: tLanded, 2: tSlipped, : tCanceled)
+        Do $$$AssertStatusOK(##class(OcuRush.Product.World).RestoreShipment(tTruck.uid, "Shipped"), "the truck " _ tCase _ " is restored")
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("supplyshipments", tTruck.uid, .tBack), "the restored truck " _ tCase _ " is read")
+        Do $$$AssertEquals(tBack.status _ "|" _ tBack.estimatedTimeOfArrival _ "|" _ tBack.%IsDefined("actualTimeOfArrival") _ "|" _ tBack.%IsDefined("updatedEta"), "Shipped|" _ tTruck.estimatedTimeOfArrival _ "|0|0", "truck " _ tCase _ " is in transit again with no arrival time and no updated arrival time")
+    }
+    Do $$$AssertEquals(..TransitText(), tTransit, "the trucks in transit are the ones there were")
+    Set tSC = ##class(OcuRush.Product.World).RestoreShipment("NOT-A-SHIPMENT", "Shipped")
+    Do $$$AssertStatusNotOK(tSC, "a truck the product does not hold is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "NOT-A-SHIPMENT", "the error names the missing truck")
+    Set tSC = ##class(OcuRush.Product.World).RestoreShipment("", "Shipped")
+    Do $$$AssertStatusNotOK(tSC, "no uid is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "restored by its uid", "the refusal of no uid is the guard's")
+    Set tSC = ##class(OcuRush.Product.World).RestoreShipment(tLanded.uid, "")
+    Do $$$AssertStatusNotOK(tSC, "no status is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "restored by its uid", "the refusal of no status is the guard's")
+    Set tSC = ##class(OcuRush.Product.World).RestoreShipment("OCR-9-D1-ship-1", "Shipped")
+    Do $$$AssertStatusNotOK(tSC, "a game row's uid is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "is a game row", "the refusal of a game row's uid is the guard's")
+    Do $$$AssertEquals(..TransitText(), tTransit, "the refused restores wrote nothing")
+}
+
 /// Day 1 is applied normally. Day 2 plans the slip of Cocoa Ridge's named truck due that day (its share, 87 after day 1's landings, is under 89) and is applied through
 /// <class>OcuRush.Test.WorldStepDouble</class>, which fails the first take, after the slip was written: the step fails, the transaction level is
 /// unchanged and the truck lists no <b>updatedEta</b>.
@@ -644,6 +689,11 @@ Method TestTheWorldWritesRefuseWhatTheyShouldNot()
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-13-45", "expiry", "{}"), "an event date of ISO shape that does not exist is refused with a status")
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, "InsertEvent", "OCR-9-D1-expiry-1", 9, 1, "2026-12-14", "expiry", $Justify("", 32001)), "a payload of more than 32,000 characters is refused")
     Do $$$AssertEquals(..Stock().%ToJSON(), tAfter, "the refused writes changed no lot")
+    Set tTransit = ..TransitText()
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "RestoreShipment", "", "Shipped"), "a restore with no uid is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "RestoreShipment", "OCR-9-D1-ship-1", "Shipped"), "a restore of a game row's uid is refused")
+    Do $$$AssertStatusNotOK($ClassMethod(tGateway, "RestoreShipment", "NOT-A-SHIPMENT", "Shipped"), "a restore of a uid the product does not hold is refused")
+    Do $$$AssertEquals(..TransitText(), tTransit, "the refused restores changed no truck")
     Set tLedger = "InsertLedger"
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "KIT-1-L1", 9, 1, "2026-12-14", "OCR-9-D1-expiry-1", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger uid the game does not own is refused")
     Do $$$AssertStatusNotOK($ClassMethod(tGateway, tLedger, "OCR-9-D1-expiry-1-L1", 9, 1, "2026-12-14", "", "o", "sell-lot", "stock", -1, -1, "{}"), "a ledger line with no scene is refused")
@@ -752,14 +802,14 @@ Method TestTheShipmentsInTransitAreReadInOnePage()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "nothing was sent for any refused filter")
 }
 
-/// From the class dictionary: the gateway's world class has exactly the eight world writes and the one check they share, each write naming the exception letter (e) with its
+/// From the class dictionary: the gateway's world class has exactly the nine world writes and the one check they share, each write naming the exception letter (e) with its
 /// declaration and holding no REST call; the code of <b>Apply</b> and of the methods of its class that it calls names no product class, no REST
 /// call, no data API read, no lock command and no cube; and <b>Plan</b> never reaches the gateway's writes.
 Method TestNoProductReadRunsUnderTheLock()
 {
     Set tClass = "OcuRush.Product.World"
-    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "CancelShipment,CheckRow,InsertEvent,InsertLedger,InsertLot,InsertReading,LandShipment,SetLotQuantity,SlipShipment", "the world class has exactly the eight world writes and the check they share")
-    Set tDeclared = $ListBuild("CancelShipment", "Writes SC_Data.SupplyShipment: status", "InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "InsertReading", "Inserts SC_Data.HumidityReading", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity", "SlipShipment", "Writes SC_Data.SupplyShipment: updatedEta")
+    Do $$$AssertEquals(##class(OcuRush.Test.ProductMemberMap).OwnNames(tClass, "M"), "CancelShipment,CheckRow,InsertEvent,InsertLedger,InsertLot,InsertReading,LandShipment,RestoreShipment,SetLotQuantity,SlipShipment", "the world class has exactly the nine world writes and the check they share")
+    Set tDeclared = $ListBuild("CancelShipment", "Writes SC_Data.SupplyShipment: status", "InsertEvent", "Inserts SC_Data.RushEvent", "InsertLedger", "Inserts SC_Data.RushLedger", "InsertLot", "Inserts SC_Data.ProductInventory", "InsertReading", "Inserts SC_Data.HumidityReading", "LandShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival", "RestoreShipment", "Writes SC_Data.SupplyShipment: status, actualTimeOfArrival, updatedEta", "SetLotQuantity", "Writes SC_Data.ProductInventory: quantity", "SlipShipment", "Writes SC_Data.SupplyShipment: updatedEta")
     Set tCode = ##class(OcuRush.Test.Clock).Code(tClass)
     For i = 1:2:$ListLength(tDeclared) - 1 {
         Set tName = $List(tDeclared, i)

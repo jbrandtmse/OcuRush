@@ -167,10 +167,7 @@ Method AssertLogHoldsNoPassword(label As %String = "")
 Method RemoveEngineLogRows()
 {
     If ..EngineLogMark = "" Return
-    Do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Engine.Log WHERE ID > ?", ..EngineLogMark)
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
-    Set tMax = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
-    If +$Get(^OcuRush.Engine.LogD) > tMax Set ^OcuRush.Engine.LogD = tMax
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(..EngineLogMark)
     Set ..EngineLogMark = ""
 }
 
