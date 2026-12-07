@@ -19,11 +19,23 @@ Property Date As %String(MAXLEN = 10);
 /// <b>resetting</b>, <b>ready</b>, <b>raising</b> or <b>open</b>.
 Property Status As %String(MAXLEN = 16);
 
-/// The game row, or "" when there is none.
+/// The statement <method>Current</method> reads the game row with: the id of the first row.
+Parameter CURRENTSQL = "SELECT TOP 1 ID FROM OcuRush_Store.Game ORDER BY ID";
+
+/// The game row, or "" when there is none. Throws a status when the read fails (<method>Row</method>), so that work that depends on the game
+/// stops with an error instead of going on as though there were no game.
 ClassMethod Current() As OcuRush.Store.Game
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM OcuRush_Store.Game ORDER BY ID")
-    If (tRS.%SQLCODE < 0) || 'tRS.%Next() Return ""
+    Return ..Row(..#CURRENTSQL)
+}
+
+/// The row of this class whose id the SQL <var>sql</var> (a <b>SELECT ID ...</b>) returns first, "" when it returns none. Throws a status that
+/// names the <b>SQLCODE</b> when the statement fails, in place of returning "".
+ClassMethod Row(sql As %String) As OcuRush.Store.Game
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, sql)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the game row failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() Return ""
     Return ..%OpenId(tRS.%GetData(1))
 }
 

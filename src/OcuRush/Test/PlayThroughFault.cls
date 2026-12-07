@@ -4,7 +4,8 @@
 /// double keeps the engine's limit of games, so the run stops because of the fault), writes no report, and leaves the game at day 0 with the
 /// starting fingerprint. The faults are a refused advance, a refused choice, a scene that is failed or not ready, a decision that fails, a
 /// decision that is not applied within its wait, a product confirmation that ends <b>actionError</b> and a decision that still awaits the
-/// product when the game ends. It resets and plays, so it runs only on a throwaway stack.
+/// product when the game ends. A run that ends on a fault still plays in recorded weather mode and gives the stored mode back. It resets and plays, so it runs
+/// only on a throwaway stack.
 Class OcuRush.Test.PlayThroughFault Extends OcuRush.Test.GameCase
 {
 
@@ -42,6 +43,25 @@ Method CheckFault(mode As %String, text As %String, double As %String = "")
     Do $$$AssertTrue(tReport.faults.%Get(0) [ text, tLabel _ ": the first fault of the report names it: " _ tReport.faults.%ToJSON())
     Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), tLabel _ ": no report was written")
     Do $$$AssertEquals(..Unclean(), "", tLabel _ ": the run left the game at day 0 with the starting fingerprint")
+}
+
+/// A run that ends on a fault still played in recorded weather mode and gives the mode back: with the stored mode <b>live</b> and an address that nothing listens at,
+/// a run that stops at a refused choice has one reading, <b>recorded</b>, asked for <b>recorded</b>, with no fallback and no <b>weather-fallback</b> row in the engine log,
+/// and <method>OcuRush.Engine.Weather.Mode</method> is the stored <b>live</b> afterwards. The settings are put back after the test.
+Method TestAFaultedRunPlaysRecordedAndGivesTheModeBack()
+{
+    Do ..KeepWeather()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", ##class(OcuRush.Test.PlayThroughRun).#CLOSED, "40.2641,-76.7954"), "the stored mode is live, with an address nothing listens at")
+    Do ##class(OcuRush.Test.PlayThroughWeatherDouble).Clear()
+    Do $ClassMethod(..#DOUBLE, "SetMode", "choose")
+    Set tSC = ##class(OcuRush.Test.PlayThroughWeatherFaultDouble).Run(..#SEASON, .tReport, ..ContentCopy())
+    Do $$$AssertStatusNotOK(tSC, "the run ends on the fault")
+    Do $$$AssertEquals(tReport.result _ "|" _ tReport.games, "fail|1", "it is a failed run of one game")
+    Set tSeen = ##class(OcuRush.Test.PlayThroughWeatherDouble).Seen()
+    Do $$$AssertEquals(tSeen.readings _ "|" _ tSeen.recorded _ "|" _ tSeen.requested _ "|" _ tSeen.fallbacks, "1|1|1|0", "the one reading of the game is recorded, asked for recorded, with no fallback")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Take", "weather-fallback").%Size(), 0, "the engine log holds no weather-fallback row")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
+    Do $$$AssertEquals(..Unclean(), "", "the run left the game at day 0 with the starting fingerprint")
 }
 
 /// An advance the product refuses (the day is still in play) is a fault of the game.

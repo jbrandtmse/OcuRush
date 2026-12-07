@@ -68,8 +68,8 @@ ClassMethod Reads(run As %Integer, sceneId As %String, issue As %String, skip As
 /// <b>pending</b>. At about 22 seconds, while the first choice's confirmation still runs, the keep option is chosen through the route: 202 with a new
 /// <b>pending</b> and <b>awaiting</b> decision that replaces the failed one (the same row), applied within 2 seconds, with the keep option's outcome and
 /// the lot at 1,804 units. The
-/// scene's calls since the new choice are, in order, a completion answered 400, the start of the issue's analysis answered 201, the four reads of the
-/// scene process that composes the scene again (the event, the part, the lot and the part's purchase order lines) and a completion answered 200, with
+/// scene's calls since the new choice are, in order, a completion answered 400, the start of the issue's analysis answered 201, the five reads of the
+/// scene process that composes the scene again (the event, the part, the lot, the part's purchase order lines and the next good lot) and a completion answered 200, with
 /// nothing but reads of the issue through the list besides them and no read of the issue itself. The decision ends <b>applied</b> and
 /// <b>confirmed</b> with the letter <b>C</b>, never an action error: the first choice's confirmation stopped.
 Method TestAChoiceNotCarriedOutReadsFailedAndAnotherOptionIsThenCarriedOutAndConfirmed()
@@ -104,14 +104,15 @@ Method TestAChoiceNotCarriedOutReadsFailedAndAnotherOptionIsThenCarriedOutAndCon
     If '$IsObject(tApplied) Return
     Set tScene = tApplied.scenes.%Get(0)
     Do $$$AssertEquals(tScene.decision.option.id _ "|" _ tScene.decision.option.letter, ..#KEEP _ "|C", "the decision is the keep option's")
-    Do $$$AssertEquals(tScene.decision.outcome, "The lot stays in stock.", "with the keep option's outcome")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("rushevents", tUid, .tEvent), "the event row is read")
+    Do $$$AssertEquals(tScene.decision.outcome, "The lot stays in stock, and packing still takes lot " _ {}.%FromJSON(tEvent.payload).next.lot _ " first.", "with the keep option's outcome")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).LotQuantity(tLot), 1804, "the lot holds 1,804 units")
     Do $$$AssertEquals(..IdOf(tUid), tId, "the new decision replaced the failed one in the same row")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 1, "and the store holds one decision")
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitCompleted(tUid, 100, 2, 200), "both completions have answered 200 and the scene process has ended")
     Set tSequence = ##class(OcuRush.Test.ChoiceConfirmed).Sequence(tRun, tUid, tIssue, tSkip)
-    Do $$$AssertEquals($Translate(tSequence, "L"), "CRF?FFC", "the calls since the new choice are a completion, the start of the analysis, the composer's four reads and a completion, with only reads through the list besides: " _ tSequence)
-    Do $$$AssertEquals(..Trace(tRun, tUid, tIssue, tSkip), "C400,R201,F200,?200,F200,F200,C200", "the first completion was answered 400, the analysis 201 and the second completion 200")
+    Do $$$AssertEquals($Translate(tSequence, "L"), "CRF?FFFC", "the calls since the new choice are a completion, the start of the analysis, the composer's five reads and a completion, with only reads through the list besides: " _ tSequence)
+    Do $$$AssertEquals(..Trace(tRun, tUid, tIssue, tSkip), "C400,R201,F200,?200,F200,F200,F200,C200", "the first completion was answered 400, the analysis 201 and the second completion 200")
     Set tOthers = ..Others(tRun, tUid, tIssue, tSkip)
     Do $$$AssertTrue((tOthers [ "/products/") && (tOthers '[ "/issues"), "the one call that is none of those is the composer's read of the part, not a read of the issue:" _ tOthers)
     Do $$$AssertTrue(##class(OcuRush.Test.Choice).WaitConfirmed(tUid, 100), "the confirmation has ended")
@@ -172,6 +173,9 @@ Method TestALateCompletionOfAnExpiredChoiceIsNotCarriedOutAndTheSceneIsChosenAga
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Frozen(tUid, tLot), "1804|0|failed|ready", "the lot, the ledger and the scene are as they were and the decision is stored failed")
     Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).IssueStatus(tIssue), ##class(OcuRush.Test.SceneResponse).#TRIGGERED, "nothing was reported: the issue stays at workflow action triggered")
     Do $$$AssertEquals(##class(OcuRush.Test.SceneResponse).Errors(), tErrors, "and the refusal is no error: the response to the scene process is not marked an error")
+    Set tRows = ..LogRows("OcuRush.Engine.Choice:Apply")
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ tRows.%Get(0).kind _ "|" _ tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject, "1|refusal|expired|" _ tUid, "the engine log holds one refusal row, expired, naming the scene: " _ ..RowCodes(tRows))
+    Do $$$AssertEquals(tRows.%Get(0).run _ "|" _ tRows.%Get(0).day, tRun _ "|1", "of the run and the scene's day")
     Do ..Read(.tFailed)
     If '$IsObject(tFailed) Return
     Do $$$AssertEquals(tFailed.scenes.%Get(0).status _ "|" _ tFailed.scenes.%Get(0).decision.status, "ready|failed", "the state shows the scene ready and the decision failed")
@@ -234,7 +238,7 @@ Method TestAnotherOptionIsRefusedWhileTheChoiceIsStillPending()
 /// started and <b>OcuRush Choice</b> reads the issue through the list round after round. Once the game is marked <b>resetting</b>, the first step
 /// of a new game, those reads stop while the decision is still stored (AD-5). The new game is then answered 200, the call log holds no row of
 /// the old run 4 seconds later, and 10 seconds after that the start is clean: the starting fingerprint, with no issue, analysis, task or
-/// waiting process, and no row in the store.
+/// waiting process, and no row in the store. The engine log holds one refusal row from the new analysis, <b>resetting</b> or <b>stale-run</b>.
 Method TestANewGameWhileTheIssueIsAnalyzedAgainLeavesTheStartingFingerprint()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -268,6 +272,11 @@ Method TestANewGameWhileTheIssueIsAnalyzedAgainLeavesTheStartingFingerprint()
     }
     Set tUnclean = ..Unclean()
     Do $$$AssertEquals(tUnclean, "", "10 seconds later the start is clean: " _ tUnclean _ " (decisions " _ ..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision") _ ", waiting processes " _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ ", first task '" _ ##class(OcuRush.Test.Choice).FirstTask() _ "')")
+    Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Reanalyze")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from the new analysis: " _ ..RowCodes(tRows))
+    Do $$$AssertTrue((tRows.%Get(0).kind = "refusal") && ((tRows.%Get(0).code = "resetting") || (tRows.%Get(0).code = "stale-run")) && (tRows.%Get(0).subject = tUid) && (tRows.%Get(0).run = tRun), "it is a refusal, resetting or stale-run, that names the scene and the run: " _ ..RowCodes(tRows))
+    Do $$$AssertEquals(tRows.%Get(0).day, 1, "and the day of the request")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 }

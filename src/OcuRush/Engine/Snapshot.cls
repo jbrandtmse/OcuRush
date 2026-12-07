@@ -7,7 +7,8 @@
 /// <li><b>("dataset")</b>: the hash of the dataset it was taken for, written last, so a take that stopped is no snapshot;</li>
 /// <li><b>("signature")</b>: <method>OcuRush.Engine.ResetRegistry.Signature</method> when it was taken;</li>
 /// <li><b>("fingerprint")</b>: the starting fingerprint, as JSON text;</li>
-/// <li><b>("rows", &lt;table&gt;, &lt;uid&gt;)</b>: the row's listed columns, as JSON text.</li>
+/// <li><b>("rows", &lt;table&gt;, &lt;uid&gt;)</b>: the row's listed columns, as JSON text; a table with a registry <b>scope</b> holds
+/// only the rows in the scope.</li>
 /// </ul>
 /// Everything is read through the documented data API and the cube event log.
 Class OcuRush.Engine.Snapshot Extends %RegisteredObject
@@ -27,7 +28,7 @@ ClassMethod Take(dataset As %String) As %Status
         Kill tRows
         Set tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
         While tIter.%GetNext(, .tEntry) {
-            $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tList))
+            $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tList, 1000, "", tEntry.%Get("scope")))
             Set tRowIter = tList.%GetIterator()
             While tRowIter.%GetNext(, .tRow) {
                 If $Extract(tRow.uid, 1, $Length(..#GAMEPREFIX)) = ..#GAMEPREFIX {
@@ -49,13 +50,18 @@ ClassMethod Take(dataset As %String) As %Status
 }
 
 /// The listed columns of <var>row</var> (a record of the data API) of the registry <var>entry</var>, as a dynamic
-/// object that holds only the columns the record has.
+/// object. A listed column that the record lacks is kept as JSON <b>null</b> (the data API leaves out a column that holds
+/// no value, such as the arrival time of a shipment in transit).
 ClassMethod Kept(entry As %DynamicObject, row As %DynamicObject) As %DynamicObject [ Private ]
 {
     Set tKept = {}
     Set tIter = entry.columns.%GetIterator()
     While tIter.%GetNext(, .tColumn) {
-        If row.%IsDefined(tColumn) Do tKept.%Set(tColumn, row.%Get(tColumn), row.%GetTypeOf(tColumn))
+        If row.%IsDefined(tColumn) {
+            Do tKept.%Set(tColumn, row.%Get(tColumn), row.%GetTypeOf(tColumn))
+        } Else {
+            Do tKept.%Set(tColumn, "", "null")
+        }
     }
     Return tKept
 }
@@ -139,12 +145,14 @@ ClassMethod Starting() As %DynamicObject
 
 /// The fingerprint of the tables as they are now, in <var>fingerprint</var>, a dynamic object read through the
 /// documented data API and the cube event log: <b>tables</b>, an object keyed by table name in registry order with
-/// <b>rows</b> and, where the registry names the columns, <b>units</b> and <b>dollars</b> as sums of those columns;
+/// <b>rows</b> and, where the registry names the columns, <b>units</b> and <b>dollars</b> as sums of those columns (a table with a
+/// <b>scope</b> counts only the rows in the scope, which are listed with its filter);
 /// <b>ledgerCubeFacts</b>, the fact count of the latest build of the ledger cube; <b>issues</b>, the number of
 /// issues; <b>analyses</b>, the number of issue analyses, those of issues that no longer exist included
 /// (<method>OcuRush.Product.Issues.AnalysisCount</method>); <b>tasks</b>, the number of workflow tasks of the role
 /// <b>OcuRush Workflow</b> (<method>OcuRush.Product.Analysis.TaskCount</method>); and <b>processes</b>, the number of waiting
-/// OcuRush processes (<method>OcuRush.Product.Analysis.WaitingProcessCount</method>). It does not count options. Two fingerprints
+/// OcuRush processes (<method>OcuRush.Product.Analysis.WaitingProcessCount</method>); and <b>supplierOnTime</b>, each supplier's share and
+/// counts (<method>OcuRush.Engine.Suppliers.OnTime</method>). It does not count options. Two fingerprints
 /// are equal when their <b>%ToJSON()</b> texts are.
 ClassMethod Fingerprint(Output fingerprint As %DynamicObject) As %Status
 {
@@ -153,14 +161,15 @@ ClassMethod Fingerprint(Output fingerprint As %DynamicObject) As %Status
         Set tTables = {}
         Set tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
         While tIter.%GetNext(, .tEntry) {
-            $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tList))
+            $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tList, 1000, "", tEntry.%Get("scope")))
             Set tFigures = {"rows": (tList.%Size())}
             If tEntry.%IsDefined("units") Do tFigures.%Set("units", ..Sum(tList, tEntry.units))
             If tEntry.%IsDefined("dollars") Do tFigures.%Set("dollars", ..Sum(tList, tEntry.dollars))
             Do tTables.%Set(tEntry.table, tFigures)
         }
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues))
-        Set fingerprint = {"tables": (tTables), "ledgerCubeFacts": (+##class(OcuRush.Product.Cubes).LatestCubeBuild("OcuRushLedgerCube").size), "issues": (tIssues.%Size()), "analyses": (##class(OcuRush.Product.Issues).AnalysisCount()), "tasks": (##class(OcuRush.Product.Analysis).TaskCount()), "processes": (##class(OcuRush.Product.Analysis).WaitingProcessCount())}
+        $$$ThrowOnError(##class(OcuRush.Engine.Suppliers).OnTime(.tShares))
+        Set fingerprint = {"tables": (tTables), "ledgerCubeFacts": (+##class(OcuRush.Product.Cubes).LatestCubeBuild("OcuRushLedgerCube").size), "issues": (tIssues.%Size()), "analyses": (##class(OcuRush.Product.Issues).AnalysisCount()), "tasks": (##class(OcuRush.Product.Analysis).TaskCount()), "processes": (##class(OcuRush.Product.Analysis).WaitingProcessCount()), "supplierOnTime": (tShares)}
     } Catch ex {
         Return ex.AsStatus()
     }
@@ -168,7 +177,8 @@ ClassMethod Fingerprint(Output fingerprint As %DynamicObject) As %Status
 }
 
 /// The keys in which the fingerprint <var>now</var> differs from <var>starting</var>, comma separated, each table as its name and each
-/// count (ledger cube facts, issues, analyses, workflow tasks, waiting processes) with its value; when the issue
+/// count (ledger cube facts, issues, analyses, workflow tasks, waiting processes) with its value, and <b>supplierOnTime</b> when the shares
+/// differ; when the issue
 /// count differs, each issue the product holds follows as <b>uid (trigger object, impacted object, status)</b>, read through
 /// <method>OcuRush.Product.Dataset.ListRecords</method>. "" when the two are equal.
 ClassMethod Differences(now As %DynamicObject, starting As %DynamicObject) As %String
@@ -181,6 +191,7 @@ ClassMethod Differences(now As %DynamicObject, starting As %DynamicObject) As %S
     For tKey = "ledgerCubeFacts", "issues", "analyses", "tasks", "processes" {
         If now.%Get(tKey) '= starting.%Get(tKey) Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ tKey _ " " _ now.%Get(tKey) _ " (not " _ starting.%Get(tKey) _ ")"
     }
+    If ..ShareText(now) '= ..ShareText(starting) Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ", ") _ "supplierOnTime"
     If now.issues '= starting.issues {
         Set tText = ""
         If $$$ISOK(##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues)) {
@@ -192,6 +203,13 @@ ClassMethod Differences(now As %DynamicObject, starting As %DynamicObject) As %S
         Set tKeys = tKeys _ "; the product holds these issues: " _ tText
     }
     Return tKeys
+}
+
+/// The JSON text of the <b>supplierOnTime</b> of the fingerprint <var>fingerprint</var>, "" when it holds none.
+ClassMethod ShareText(fingerprint As %DynamicObject) As %String [ Private ]
+{
+    Set tShares = fingerprint.%Get("supplierOnTime")
+    Return $Select($IsObject(tShares): tShares.%ToJSON(), 1: "")
 }
 
 /// The sum of the column <var>column</var> over <var>rows</var> (a dynamic array of data API records).

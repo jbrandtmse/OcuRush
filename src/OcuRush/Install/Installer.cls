@@ -9,10 +9,11 @@ Class OcuRush.Install.Installer Extends %RegisteredObject
 Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
-/// cube classes over them after the objects, the production after the cubes, and the season's activation
-/// right after the web applications, and the new game, AD-15's "reset to day 0", last. Each is a class method
+/// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, and the
+/// season's activation right after the web applications, the warm-up game right after the activation, and the new game, AD-15's "reset to
+/// day 0", last. Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWebApps,StepActivateSeason,StepNewGame";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepWarm,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
@@ -227,6 +228,32 @@ ClassMethod StepProduction(root As %String, profile As %String) As %Status
     Return $$$OK
 }
 
+/// Sets the weather mode (AD-14, AD-18) and prints its <b>Weather:</b> line. The <b>test</b> profile sets <b>recorded</b> and
+/// makes no request. The <b>local</b> and <b>demo</b> profiles ask <method>OcuRush.Engine.Weather.Check</method> whether the forecast service
+/// resolves the warehouse's coordinates (one request) and store <b>live</b> with the hourly-forecast address and the rounded point when it
+/// does, <b>recorded</b> with the reason when it does not. <var>pointsUrl</var> is the forecast service's address for a point that the check
+/// asks (<parameter>OcuRush.Engine.Weather.POINTSURL</parameter> when ""). It never stops the install: it always returns OK.
+ClassMethod StepWeather(root As %String, profile As %String, pointsUrl As %String = "") As %Status
+{
+    If profile = "test" {
+        Do ##class(OcuRush.Engine.Config).SetWeather("recorded")
+        Write "Weather: recorded (profile test, no forecast request)", !
+        Return $$$OK
+    }
+    Do ##class(OcuRush.Engine.Weather).Check(.tMode, .tUrl, .tPoint, .tReason, pointsUrl)
+    Do ##class(OcuRush.Engine.Config).SetWeather(tMode, tUrl, tPoint)
+    Write ..WeatherLine(tMode, tPoint, tReason), !
+    Return $$$OK
+}
+
+/// The <b>Weather:</b> line of a check that found <var>mode</var> (<b>live</b> with the rounded point <var>point</var>, or <b>recorded</b> with the
+/// reason <var>reason</var>). Pure.
+ClassMethod WeatherLine(mode As %String, point As %String, reason As %String) As %String
+{
+    If mode = "live" Return "Weather: live (the forecast service resolves the warehouse at " _ point _ ")"
+    Return "Weather: recorded (" _ reason _ ")"
+}
+
 /// Makes the role OcuRushPlayer and the web applications /ocurush (the page server) and
 /// /ocurush/api (the game's routes), then the engine's access for one request (the role OcuRushEngine, its privileged
 /// routine application and its SQL privileges, <method>OcuRush.Product.Security.EnsureEngineAccess</method>); prints
@@ -267,6 +294,44 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
     Return $$$OK
 }
 
+/// Plays one warm-up game (AD-15), so that a fresh container's first game runs on SQL statements that are already compiled: in recorded weather
+/// mode (this process only; the stored mode is the one <method>StepWeather</method> set) one game of the active season through
+/// <method>OcuRush.Engine.PlayThrough.Game</method>, then a new game through <method>OcuRush.Engine.PlayThrough.Reset</method>, which checks that
+/// the fingerprint is the starting one and that no option is left. Nothing of the warm-up stays visible to the first player: the run number goes
+/// back to what it was before the warm-up (<method>OcuRush.Engine.Reset.RestoreRun</method>), so the first game after the install is the first
+/// run of the instance, and the call log and engine log rows written while the warm-up ran, every row whose id is above the mark the step took before
+/// it began, are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>, <method>OcuRush.Engine.Log.RemoveAfter</method>); during an install the
+/// warm-up is the only work that writes them. The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
+/// &lt;season&gt; played in &lt;s.s&gt; s; new game, run &lt;n&gt;, at the starting fingerprint</b>, where <b>n</b> is the run of the warm-up's last new game
+/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install.
+ClassMethod StepWarm(root As %String, profile As %String) As %Status
+{
+    Set tRunBefore = ##class(OcuRush.Engine.Reset).Run()
+    Set tCallMark = ##class(OcuRush.Store.CallLog).LastId(), tLogMark = ##class(OcuRush.Engine.Log).LastId()
+    Set tFault = "", tSeconds = "", tRun = "", tCoverage = {}
+    Do ##class(OcuRush.Engine.Weather).Recorded(1)
+    Try {
+        Set tStart = $ZHorolog
+        Set tSC = ##class(OcuRush.Engine.PlayThrough).Game(.tCoverage, .tRecord)
+        Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
+        If $$$ISERR(tSC) Set tFault = $System.Status.GetOneStatusText(tSC)
+        Set tFinal = {"run": "", "resetSeconds": "", "differences": ""}
+        Set tNew = ##class(OcuRush.Engine.PlayThrough).Reset(tFinal)
+        If tFault = "" Set tFault = tNew
+        Set tRun = tFinal.run
+    } Catch ex {
+        If tFault = "" Set tFault = "the warm-up stopped on a runtime error: " _ ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Weather).Recorded(0)
+    If tFault '= "" Return ..StepError("StepWarm", "the warm-up game", $$$ERROR($$$GeneralError, tFault))
+    Set tSC = ##class(OcuRush.Engine.Reset).RestoreRun(tRunBefore)
+    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Store.CallLog).RemoveAfter(tCallMark)
+    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Log).RemoveAfter(tLogMark)
+    If $$$ISERR(tSC) Return ..StepError("StepWarm", "the clean-up of the warm-up (the run number and the log rows)", tSC)
+    Write "Warm: one game of ", ##class(OcuRush.Season.Active).Id(), " played in ", tSeconds, " s; new game, run ", tRun, ", at the starting fingerprint", !
+    Return $$$OK
+}
+
 /// Starts a new game (<method>OcuRush.Engine.Reset.NewGame</method>), AD-15's "reset to day 0": the game is at day 0
 /// of the active season and the run number is one higher. Prints <b>Game: new game, run &lt;n&gt;, day 0 (&lt;date&gt;) in
 /// &lt;s.s&gt; s</b>; the seconds are a call timing (AD-19).
@@ -302,7 +367,7 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
 /// after the rows loaded is finished by the next one.</li>
 /// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
-/// <li>Create or update the KPI definition of each event kind the season's scenes use (<method>EnsureKpis</method>), and make
+/// <li>Create or update the KPI definition of each event kind the season's scenes use and each business KPI (<method>EnsureKpis</method>), and make
 /// the production's items hold the season's pool sizes
 /// (<method>OcuRush.Product.Production.EnsureProductionItems</method> with <method>OcuRush.Install.ProductionItems.List</method> of the
 /// season's <b>rules.maxScenesPerDay</b>); it prints nothing for the items.</li>
@@ -313,6 +378,9 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// (the snapshot is for this dataset), the game is reset to the old snapshot first
 /// (<method>OcuRush.Engine.Reset.Reset</method> with 1), so a game's changes are never the target. Prints
 /// <b>Snapshot: taken for dataset &lt;12 hex&gt; (&lt;table&gt; &lt;n&gt; rows, ...)</b>.</li>
+/// <li>When a game row exists, arm the forecast fetch for the game's next day
+/// (<method>OcuRush.Engine.Weather.Ahead</method>, live mode only): a forecast is kept for the run, not for the season, so at a
+/// fresh install, where the next step's new game would discard it, none is armed.</li>
 /// <li>Print one <b>Season:</b> line, its time covering the whole activation.</li>
 /// </ol>
 ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
@@ -399,6 +467,8 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
         }
         Set tSC = ..EnsureSnapshot(tDataset)
         If $$$ISERR(tSC) Return tSC
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        If $IsObject(tGame) Do ##class(OcuRush.Engine.Weather).Ahead(##class(OcuRush.Engine.Reset).Run(), tGame.Day, $Select(tGame.Day + 1 <= tSeason.days.Count(): tGame.Day + 1, 1: ""))
         Set tHash = $Extract(tDataset, 1, 12)
         If 'tLoad {
             Write "Season: ", id, " active; dataset ", tHash, " already loaded", !
@@ -420,11 +490,14 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "") As %Status
 
 /// Makes the issue-raising KPI definition of each event kind that the scenes of <var>season</var> (an
 /// <class>OcuRush.Content.Season</class>, typed loosely because this class compiles before the content classes exist) use exist as
-/// <class>OcuRush.Install.KpiDefinitions</class> lists it (AD-2, AD-4). The kinds are the distinct
+/// <class>OcuRush.Install.KpiDefinitions</class> lists it, with the season's rules (AD-2, AD-4: the condition of the humidity KPI is built from the season's damp-air line, so a changed
+/// line changes the definition). The kinds are the distinct
 /// <b>trigger.kind</b> of the scenes, in the declared order. First every kind's entry is resolved: a kind with no entry is
 /// an error that names it, and then nothing is sent. Then, for each kind, the service user is given its cube's listing
 /// access (<method>OcuRush.Product.Security.EnsureKpiListingAccess</method>) and the definition is made or updated
-/// (<method>OcuRush.Product.Issues.EnsureKpiDefinition</method>). Prints nothing.
+/// (<method>OcuRush.Product.Issues.EnsureKpiDefinition</method>). Last, the business KPIs of
+/// <class>OcuRush.Install.KpiDefinitions</class> (<b>business</b>, which raise no issue) are made or updated the same way for every
+/// season, with no listing access. Prints nothing.
 ClassMethod EnsureKpis(season As %RegisteredObject) As %Status
 {
     Set tWork = [], tMissing = ""
@@ -432,7 +505,11 @@ ClassMethod EnsureKpis(season As %RegisteredObject) As %Status
         Set tKind = season.sceneObjects.GetAt(i).trigger.kind
         If $Data(tSeen(tKind)) Continue
         Set tSeen(tKind) = ""
-        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind(tKind)
+        Try {
+            Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind(tKind, season.rules)
+        } Catch tEx {
+            Return ..StepError("EnsureKpis", "the KPI definition of the kind " _ tKind, tEx.AsStatus())
+        }
         If tDefinition = "" {
             Set tMissing = tMissing _ $Select(tMissing = "": "", 1: ", ") _ tKind
             Continue
@@ -448,6 +525,11 @@ ClassMethod EnsureKpis(season As %RegisteredObject) As %Status
         If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the listing access for " _ tDefinition.name, tSC)
         Set tSC = ##class(OcuRush.Product.Issues).EnsureKpiDefinition(tDefinition, .tChange)
         If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the KPI definition " _ tDefinition.name, tSC)
+    }
+    Set tIter = ##class(OcuRush.Install.KpiDefinitions).List().business.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tSC = ##class(OcuRush.Product.Issues).EnsureKpiDefinition(tEntry.definition, .tChange)
+        If $$$ISERR(tSC) Return ..StepError("EnsureKpis", "the KPI definition " _ tEntry.definition.name, tSC)
     }
     Return $$$OK
 }

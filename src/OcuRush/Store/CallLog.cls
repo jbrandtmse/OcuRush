@@ -30,6 +30,13 @@ Property EventUid As %String(MAXLEN = 200);
 /// provenance time, never a game clock.
 Property At As %String(MAXLEN = 30);
 
+/// The provenance time of a row now: UTC, ISO 8601 with milliseconds and a Z, for example 2026-12-03T10:11:12.123Z. The one
+/// real-clock read of the store's and the engine log's rows, never a game clock.
+ClassMethod Stamp() As %String
+{
+    Return $Translate($ZDateTime($ZTimeStamp, 3, 1, 3), " ", "T") _ "Z"
+}
+
 /// Writes one row. <var>run</var>, <var>day</var> and <var>eventUid</var> may be "".
 ClassMethod Record(method As %String, path As %String, status As %Integer, ms As %Numeric, run As %Integer = "", day As %Integer = "", eventUid As %String = "") As %Status
 {
@@ -41,8 +48,24 @@ ClassMethod Record(method As %String, path As %String, status As %Integer, ms As
     Set tRow.Run = run
     Set tRow.Day = day
     Set tRow.EventUid = eventUid
-    Set tRow.At = $Translate($ZDateTime($ZTimeStamp, 3, 1, 3), " ", "T") _ "Z"
+    Set tRow.At = ..Stamp()
     Return tRow.%Save()
+}
+
+/// The greatest id a row has, 0 when the log is empty. A mark for <method>RemoveAfter</method>.
+ClassMethod LastId() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// Deletes every row whose id is above <var>mark</var> (a <method>LastId</method>), the rows that carry no run included. Returns an error
+/// with the SQLCODE when the delete failed.
+ClassMethod RemoveAfter(mark As %Integer) As %Status
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.CallLog WHERE ID > ?", +mark)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The call log rows after id " _ +mark _ " were not removed: SQLCODE " _ tRS.%SQLCODE)
+    Return $$$OK
 }
 
 Storage Default

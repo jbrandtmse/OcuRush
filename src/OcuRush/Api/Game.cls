@@ -1,6 +1,8 @@
 /// OcuRush's JSON routes, served at /ocurush/api: unauthenticated, no session, no cookie, and no body read except by the choice route.
 /// Every answer is JSON with camelCase keys; an error is
-/// {"error":{"code":"<kebab-code>","message":"<plain words>"}} with the matching status.
+/// {"error":{"code":"<kebab-code>","message":"<plain words>"}} with the matching status. A failure that answers 500 is recorded in
+/// <class>OcuRush.Engine.Log</class> (<method>OcuRush.Engine.Turn.Failed</method>) when the engine call itself did not record it; the
+/// answer never holds the logged text.
 /// <ul>
 /// <li>GET /health: the release version.</li>
 /// <li>POST /game: a new game (<method>OcuRush.Engine.Turn.NewGame</method>), 200 {"run", "game": {"season", "day", "date"}}.</li>
@@ -9,9 +11,11 @@
 /// (<class>OcuRush.Engine.State</class>).</li>
 /// <li>POST /scenes/&lt;sceneId&gt;/choice: the choice of the option the JSON body <b>{"option": "&lt;option id&gt;"}</b> names
 /// (<method>OcuRush.Engine.Turn.Choose</method>), 202 {"run", "scene", "decision"}.</li>
+/// <li>GET /lots/next/&lt;itemId&gt;?asOf=&lt;date&gt;&amp;minDays=&lt;days&gt;: the lot of the item that expires next
+/// (<method>OcuRush.Engine.Turn.NextLot</method>), 200 {"itemId", "asOf", "minDays", "lot"}; public, it takes no turn.</li>
 /// </ul>
 /// A body of the choice route that is not a JSON object with a non-empty string <b>option</b> answers 400 <b>bad-request</b> before any
-/// engine call. A refusal of the engine answers with the status <method>RefusalStatus</method> gives its code (<b>reset-in-progress</b>,
+/// engine call, and so does an item id, <b>asOf</b> or <b>minDays</b> of the lots route that <method>LotQuery</method> refuses. A refusal of the engine answers with the status <method>RefusalStatus</method> gives its code (<b>reset-in-progress</b>,
 /// <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b>, <b>game-moved-on</b>, <b>busy</b>, <b>not-ready</b> or <b>choice-made</b>: 409;
 /// <b>not-found</b>: 404; <b>no-such-option</b>: 400) and its plain words; any other failure answers 500 with the code
 /// <b>server-error</b> and no engine or product text.
@@ -28,6 +32,24 @@ Parameter CHARSET = "utf-8";
 /// The words of every 500 answer.
 Parameter SERVERTEXT = "The server could not answer.";
 
+/// The words of the 400 answer for an item id that <method>LotQuery</method> refuses.
+Parameter ITEMTEXT = "The item id must be 1 to 50 letters, digits, dots, hyphens or underscores.";
+
+/// The words of the 400 answer for an <b>asOf</b> that <method>LotQuery</method> refuses.
+Parameter ASOFTEXT = "The asOf date must be a real date written YYYY-MM-DD, from 2000-01-01 to 2099-12-31.";
+
+/// The words of the 400 answer for a <b>minDays</b> that <method>LotQuery</method> refuses.
+Parameter MINDAYSTEXT = "The minDays value must be a whole number of days from 0 to 365.";
+
+/// The first date <method>LotQuery</method> accepts as <b>asOf</b>.
+Parameter ASOFFIRST = "2000-01-01";
+
+/// The last date <method>LotQuery</method> accepts as <b>asOf</b>.
+Parameter ASOFLAST = "2099-12-31";
+
+/// The largest <b>minDays</b> <method>LotQuery</method> accepts.
+Parameter MINDAYSMOST = 365;
+
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
@@ -36,6 +58,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/day/advance" Method="POST" Call="AdvanceDay"/>
   <Route Url="/state" Method="GET" Call="State"/>
   <Route Url="/scenes/:sceneId/choice" Method="POST" Call="Choose"/>
+  <Route Url="/lots/next/:itemId" Method="GET" Call="NextLot"/>
   <Route Url="/(.*)" Method="GET" Call="NotFound"/>
 </Routes>
 }
@@ -55,6 +78,7 @@ ClassMethod NewGame() As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game)})
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /game", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -67,6 +91,7 @@ ClassMethod AdvanceDay() As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game), "events": (tReply.events)})
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /day/advance", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -79,6 +104,7 @@ ClassMethod State() As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
         Return ..Answer(tSC, tReply, tReply.state)
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("GET /state", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
@@ -101,8 +127,62 @@ ClassMethod Choose(sceneId As %String) As %Status
         Set tSC = ##class(OcuRush.Engine.Turn).Choose(sceneId, tOption, .tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "scene": (tReply.scene), "decision": (tReply.decision)}, ..#HTTP202ACCEPTED)
     } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /scenes/:sceneId/choice", ex.AsStatus())
     }
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
+}
+
+/// GET /lots/next/&lt;itemId&gt;: the lot of the item that expires next, by the rule of <method>OcuRush.Engine.Lots.Good</method>, for the
+/// query parameters <b>asOf</b> and <b>minDays</b> (each optional; see <method>LotQuery</method>). An input that <method>LotQuery</method>
+/// refuses answers 400 <b>bad-request</b> with its words before any engine call. Otherwise 200 with the answer of
+/// <method>OcuRush.Engine.Lots.NextInStock</method>; 404 <b>not-found</b> when no lot is good, 409 for a refusal; 500 for any other failure.
+/// It needs no seat and takes no turn.
+ClassMethod NextLot(itemId As %String) As %Status
+{
+    Try {
+        Set tAsOf = %request.Get("asOf"), tMinDays = %request.Get("minDays")
+        If '..LotQuery(itemId, .tAsOf, .tMinDays, .tText) Return ..Fail(..#HTTP400BADREQUEST, "bad-request", tText)
+        Set tSC = ##class(OcuRush.Engine.Turn).NextLot(itemId, tAsOf, tMinDays, .tReply)
+        Return ..Answer(tSC, tReply, tReply.nextLot)
+    } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("GET /lots/next/:itemId", ex.AsStatus())
+    }
+    Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
+}
+
+/// Checks the input of <method>NextLot</method> in this order and stops at the first fault, with its words in <var>message</var> (the
+/// <b>ITEMTEXT</b>, <b>ASOFTEXT</b> and <b>MINDAYSTEXT</b> parameters): <var>itemId</var> is 1 to 50 letters, digits, dots, hyphens or
+/// underscores (ASCII only); <var>asOf</var> is "" or a real date written <b>YYYY-MM-DD</b> from <b>ASOFFIRST</b> to <b>ASOFLAST</b>; <var>minDays</var>
+/// is "" or 1 to 3 ASCII digits that make a number of at most <b>MINDAYSMOST</b>. Returns 1 when all is well, and then <var>minDays</var> is
+/// the number (<method>OcuRush.Engine.Lots</method>'s <b>MINDAYS</b> for ""). Pure.
+ClassMethod LotQuery(itemId As %String, ByRef asOf As %String, ByRef minDays As %String, Output message As %String) As %Boolean
+{
+    Set message = ""
+    If (itemId '? 1.50(1AN,1"-",1"_",1".")) || ($Length($ZCVT(itemId, "O", "UTF8")) '= $Length(itemId)) {
+        Set message = ..#ITEMTEXT
+        Return 0
+    }
+    If asOf '= "" {
+        Set tValid = (asOf ? 4N1"-"2N1"-"2N)
+        If tValid {
+            Set tDays = $ZDateH(asOf, 3, , , , , , , "")
+            Set tValid = (tDays '= "") && ($ZDate(tDays, 3) = asOf) && '(..#ASOFFIRST ] asOf) && '(asOf ] ..#ASOFLAST)
+        }
+        If 'tValid {
+            Set message = ..#ASOFTEXT
+            Return 0
+        }
+    }
+    If minDays = "" {
+        Set minDays = ##class(OcuRush.Engine.Lots).#MINDAYS
+    } Else {
+        If ($Length(minDays) > 3) || ($Translate(minDays, "0123456789") '= "") || (+minDays > ..#MINDAYSMOST) {
+            Set message = ..#MINDAYSTEXT
+            Return 0
+        }
+        Set minDays = +minDays
+    }
+    Return 1
 }
 
 /// The HTTP status of the refusal <var>code</var> of a route: 404 for <b>not-found</b>, 400 for <b>bad-request</b> and
@@ -144,6 +224,10 @@ ClassMethod Fail(status As %String, code As %String, message As %String) As %Sta
 ClassMethod ReportHttpStatusCode(pHttpStatus, pSC As %Status = {$$$OK}) As %Status
 {
     Set tCode = $Case(+pHttpStatus, 400: "bad-request", 401: "unauthorized", 403: "forbidden", 404: "not-found", 405: "method-not-allowed", 406: "not-acceptable", 415: "unsupported-media-type", : $Select(+pHttpStatus < 500: "bad-request", 1: "server-error"))
+    If +pHttpStatus >= 500 {
+        Set tRoute = $Select($IsObject($Get(%request)): %request.Method _ " " _ $Piece(%request.URL, "?", 1), 1: "")
+        Do ##class(OcuRush.Engine.Turn).Failed(tRoute, $Select($$$ISERR(pSC): pSC, 1: $$$ERROR($$$GeneralError, "The framework reported the HTTP status " _ +pHttpStatus _ ".")))
+    }
     Set tMessage = $Case(tCode, "bad-request": "The request could not be understood.", "unauthorized": "This route needs a sign-in.", "forbidden": "This is not allowed.", "not-found": "There is no such route.", "method-not-allowed": "This route does not take that method.", "not-acceptable": "This route cannot answer in that format.", "unsupported-media-type": "This route does not take that kind of content.", : ..#SERVERTEXT)
     Return ..Fail(pHttpStatus, tCode, tMessage)
 }

@@ -5,10 +5,15 @@
 /// (<class>OcuRush.Store.Decision</class>): <b>confirmed</b> once the issue is <b>closed</b>, <b>actionError</b> once it is in
 /// <b>workflow action error</b> or the time is up. When the product answers the completion that the task was completed before (a re-choice
 /// of a choice that was not carried out, <method>CompletedBefore</method>), it has the product analyze the issue again and completes the new
-/// task with the new letter (<method>Reanalyze</method>). A decision is known by when it was chosen (<b>ChosenAt</b>, read when the request
-/// starts): once it was replaced, its confirmation stops and writes nothing. It takes no lock and opens no transaction. A request for another
+/// task with the new letter (<method>Reanalyze</method>). A decision is known by when it was chosen: the request carries its <b>ChosenAt</b>, and
+/// once the decision was replaced, the request completes nothing (<method>Complete</method>) and its confirmation stops and writes nothing.
+/// Before it completes the workflow, the operation marks the decision as being completed (<method>OcuRush.Store.Decision.MarkCompleting</method>),
+/// so that the scene process can tell the decision's own completion from a late one. It takes no lock and opens no transaction. A request for another
 /// run than the current one, or one that arrives while a reset is in progress, is refused: it ends with OK and sends nothing, and the
-/// confirmation stops without writing anything more (AD-5). Plain ObjectScript.
+/// confirmation stops without writing anything more (AD-5). Each such refusal, and each stop of the new analysis or the confirmation
+/// because the run changed, a reset began or the decision was replaced or is gone (code <b>replaced</b>), is recorded as one refusal row of
+/// <class>OcuRush.Engine.Log</class>; the confirmation's time-out, and a new analysis that stops because its decision (same <b>ChosenAt</b>) is no
+/// longer <b>pending</b>, are not refusals and are not logged. Plain ObjectScript.
 Class OcuRush.Production.ChoiceOperation Extends Ens.BusinessOperation
 {
 
@@ -16,6 +21,15 @@ Parameter INVOCATION = "Queue";
 
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19) that times the confirmation.
 Parameter COUNTER = "OcuRush.Engine.Advance";
+
+/// The <b>Source</b> of the engine log's rows of <method>Complete</method>.
+Parameter COMPLETESOURCE = "OcuRush.Production.ChoiceOperation:Complete";
+
+/// The <b>Source</b> of the engine log's rows of <method>Reanalyze</method>.
+Parameter REANALYZESOURCE = "OcuRush.Production.ChoiceOperation:Reanalyze";
+
+/// The <b>Source</b> of the engine log's rows of <method>Confirm</method>.
+Parameter CONFIRMSOURCE = "OcuRush.Production.ChoiceOperation:Confirm";
 
 /// The seconds between two reads of the issue while the confirmation waits.
 Parameter POLLSECONDS = 0.5;
@@ -39,6 +53,21 @@ ClassMethod Refuses(run As %Integer) As %Boolean
     Return ##class(OcuRush.Engine.Reset).InProgress() || (run '= ##class(OcuRush.Engine.Reset).Run())
 }
 
+/// The code of the refusal of the run <var>run</var> (<method>Refuses</method>): <b>resetting</b> while a reset is in progress, else
+/// <b>stale-run</b>.
+ClassMethod RefusalCode(run As %Integer) As %String [ Private ]
+{
+    Return $Select(##class(OcuRush.Engine.Reset).InProgress(): "resetting", 1: "stale-run")
+}
+
+/// Records in <class>OcuRush.Engine.Log</class> that the work of <var>pRequest</var> was stopped at <var>source</var>, with the code
+/// <var>code</var> (<b>resetting</b>, <b>stale-run</b> or <b>replaced</b>) and the words <var>what</var> for the work. The subject is the
+/// request's scene.
+ClassMethod Stopped(source As %String, code As %String, pRequest As OcuRush.Production.ChoiceRequest, what As %String) As %Status [ Private ]
+{
+    Return ##class(OcuRush.Engine.Log).Refusal(source, code, what _ " of the scene " _ pRequest.SceneId _ " of run " _ pRequest.Run _ " was stopped: " _ $Case(code, "resetting": "a reset is in progress.", "stale-run": "the current run is not " _ pRequest.Run _ ".", : "its decision was replaced or is gone."), pRequest.Run, pRequest.Day, pRequest.SceneId)
+}
+
 /// The product status of the issue status <var>status</var>: <b>confirmed</b> for <b>closed</b>, <b>actionError</b> for <b>workflow action
 /// error</b> (any letter case), and "" for any other status, which is not final. Pure.
 ClassMethod ProductStatusOf(status As %String) As %String
@@ -53,23 +82,31 @@ ClassMethod CompletedBefore(httpStatus As %Integer, errorText As %String) As %Bo
     Return (httpStatus = 400) && (errorText [ ..#NOTINWORKFLOW)
 }
 
-/// In order: ends with OK, sending nothing, when <method>Refuses</method> refuses the run <b>pRequest.Run</b>; reads the <b>ChosenAt</b> of
-/// the request's decision (<method>OcuRush.Store.Decision.ChosenAtOf</method>), which names the decision this request works for; completes
+/// In order: ends with OK, sending nothing, when <method>Refuses</method> refuses the run <b>pRequest.Run</b>; marks the request's decision
+/// (the one whose <b>ChosenAt</b> is <b>pRequest.ChosenAt</b>) as being completed (<method>OcuRush.Store.Decision.MarkCompleting</method>), and
+/// when no row changed (the decision was replaced or is gone) ends with OK, sending nothing, after one <b>replaced</b> refusal row; completes
 /// the workflow of the issue <b>pRequest.IssueId</b> with the option <b>pRequest.Letter</b>, the call logged with the request's run, day and
 /// scene; when the product answered that the task was completed before (<method>CompletedBefore</method>) and the decision is still
-/// <b>pending</b> with that <b>ChosenAt</b>, takes the status of <method>Reanalyze</method> in place of the completion's; and then, whatever
+/// <b>pending</b> with that <b>ChosenAt</b>, unmarks it and takes the status of <method>Reanalyze</method> in place of the completion's; and then, whatever
 /// was answered, runs <method>Confirm</method>. Returns that status, with any error of the confirmation's store writes added.
 Method Complete(pRequest As OcuRush.Production.ChoiceRequest, Output pResponse As Ens.Response) As %Status
 {
     Set tSC = $$$OK
     Try {
-        If ..Refuses(pRequest.Run) Return $$$OK
-        Set tChosenAt = ##class(OcuRush.Store.Decision).ChosenAtOf(pRequest.SceneId, pRequest.Run)
-        Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(pRequest.IssueId, pRequest.Letter, ..ContextOf(pRequest), .tHttp)
-        If $$$ISERR(tSC) && ..CompletedBefore(tHttp, $System.Status.GetErrorText(tSC)) && (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, tChosenAt) = "pending") {
-            Set tSC = ..Reanalyze(pRequest, tChosenAt)
+        If ..Refuses(pRequest.Run) {
+            Do ..Stopped(..#COMPLETESOURCE, ..RefusalCode(pRequest.Run), pRequest, "The completion of the issue " _ pRequest.IssueId)
+            Return $$$OK
         }
-        Set tSC = $$$ADDSC(tSC, ..Confirm(pRequest, tChosenAt))
+        If '##class(OcuRush.Store.Decision).MarkCompleting(pRequest.SceneId, pRequest.Run, pRequest.ChosenAt, 1) {
+            Do ..Stopped(..#COMPLETESOURCE, "replaced", pRequest, "The completion of the issue " _ pRequest.IssueId)
+            Return $$$OK
+        }
+        Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(pRequest.IssueId, pRequest.Letter, ..ContextOf(pRequest), .tHttp)
+        If $$$ISERR(tSC) && ..CompletedBefore(tHttp, $System.Status.GetErrorText(tSC)) && (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, pRequest.ChosenAt) = "pending") {
+            Do ##class(OcuRush.Store.Decision).MarkCompleting(pRequest.SceneId, pRequest.Run, pRequest.ChosenAt, 0)
+            Set tSC = ..Reanalyze(pRequest, pRequest.ChosenAt)
+        }
+        Set tSC = $$$ADDSC(tSC, ..Confirm(pRequest, pRequest.ChosenAt))
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
@@ -92,6 +129,8 @@ ClassMethod ContextOf(pRequest As OcuRush.Production.ChoiceRequest) As %DynamicO
 /// (<method>OcuRush.Product.Analysis.StampAnalyses</method>) and reads the issue (<method>ReadIssue</method>). At <b>workflow</b> it
 /// completes the workflow again and returns that status. When the time is up it returns an error that names the issue. The new analysis runs
 /// <b>OcuRush Scene</b> again, which composes the scene again from the product's data as it then stands and keeps that view in the store.
+/// Just before the second completion it marks the decision as being completed again (<method>OcuRush.Store.Decision.MarkCompleting</method>); when no row
+/// changed (the decision was replaced or is gone) it stops with OK after one <b>replaced</b> refusal row.
 Method Reanalyze(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %String) As %Status [ Private ]
 {
     Set tSC = $$$OK
@@ -104,7 +143,15 @@ Method Reanalyze(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %Stri
         If $$$ISERR(tStarted) && '((tHttp = 400) && ($System.Status.GetErrorText(tStarted) [ ##class(OcuRush.Engine.Advance).#STILLRUNNING)) $$$ThrowStatus(tStarted)
         Set tBegan = $ClassMethod(..#COUNTER, "Now"), tReady = 0
         While 'tReady {
-            If ..Refuses(pRequest.Run) || (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) '= "pending") Return $$$OK
+            If ..Refuses(pRequest.Run) {
+                Do ..Stopped(..#REANALYZESOURCE, ..RefusalCode(pRequest.Run), pRequest, "The new analysis")
+                Return $$$OK
+            }
+            Set tStatus = ##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt)
+            If tStatus '= "pending" {
+                If tStatus = "" Do ..Stopped(..#REANALYZESOURCE, "replaced", pRequest, "The new analysis")
+                Return $$$OK
+            }
             $$$ThrowOnError(##class(OcuRush.Product.Analysis).StampAnalyses())
             Set tReady = ($ZConvert(..ReadIssue(pRequest), "L") = "workflow")
             If tReady Quit
@@ -112,6 +159,10 @@ Method Reanalyze(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %Stri
                 $$$ThrowStatus($$$ERROR($$$GeneralError, "The issue " _ pRequest.IssueId _ " did not reach workflow within " _ ..#ANALYSISSECONDS _ " seconds of its new analysis, so the choice was not completed."))
             }
             Hang ..#STAMPSECONDS
+        }
+        If '##class(OcuRush.Store.Decision).MarkCompleting(pRequest.SceneId, pRequest.Run, chosenAt, 1) {
+            Do ..Stopped(..#REANALYZESOURCE, "replaced", pRequest, "The new analysis")
+            Return $$$OK
         }
         Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(pRequest.IssueId, pRequest.Letter, ..ContextOf(pRequest))
     } Catch ex {
@@ -146,7 +197,14 @@ Method Confirm(pRequest As OcuRush.Production.ChoiceRequest, chosenAt As %String
         Set tBegan = $ClassMethod(..#COUNTER, "Now")
         Set tFinal = ""
         While tFinal = "" {
-            If ..Refuses(pRequest.Run) || (##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) = "") Return $$$OK
+            If ..Refuses(pRequest.Run) {
+                Do ..Stopped(..#CONFIRMSOURCE, ..RefusalCode(pRequest.Run), pRequest, "The confirmation")
+                Return $$$OK
+            }
+            If ##class(OcuRush.Store.Decision).StatusOf(pRequest.SceneId, pRequest.Run, chosenAt) = "" {
+                Do ..Stopped(..#CONFIRMSOURCE, "replaced", pRequest, "The confirmation")
+                Return $$$OK
+            }
             Set tFinal = ..ProductStatusOf(..ReadIssue(pRequest))
             If tFinal '= "" Quit
             If $ClassMethod(..#COUNTER, "Now") - tBegan >= ..#CONFIRMSECONDS Set tFinal = "actionError" Quit

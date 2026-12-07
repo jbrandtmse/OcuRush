@@ -52,17 +52,24 @@ Method OnAfterOneTest(testname As %String) As %Status
 }
 
 /// The rows the tests write: the data API path and the body of each. Two ledger rows and two humidity rows, so
-/// that a sum differs from a maximum and from a count.
+/// that a sum differs from a maximum and from a count. The humidity peaks, 64 and 76, are below the lowest damp-air line a season may set, so no humidity KPI can raise an issue for them.
 ClassMethod Rows() As %DynamicArray
 {
     Set tRows = []
     Set tBase = ", ""run"": " _ ..#RUN _ ", ""day"": 1, ""gameDate"": ""2026-12-15"""
-    Do tRows.%Push({"path": "rushevents", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-event-1"", ""kind"": ""supplier""" _ tBase _ ", ""payload"": ""{}""}"))})
+    Do tRows.%Push({"path": "rushevents", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-event-1"", ""kind"": ""unraised""" _ tBase _ ", ""payload"": ""{}""}"))})
     Do tRows.%Push({"path": "rushledgers", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-ledger-1"", ""account"": ""cash"", ""verb"": ""pay"", ""amount"": 12.5, ""units"": -3, ""sceneId"": ""OCR-9161-D1-supplier-1""" _ tBase _ "}"))})
     Do tRows.%Push({"path": "rushledgers", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-ledger-2"", ""account"": ""cash"", ""verb"": ""refund"", ""amount"": -2.25, ""units"": 1, ""sceneId"": ""OCR-9161-D1-supplier-1""" _ tBase _ "}"))})
     Do tRows.%Push({"path": "humidityreadings", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-humidity-1"", ""peakHumidity"": 64, ""mode"": ""recorded""" _ tBase _ "}"))})
-    Do tRows.%Push({"path": "humidityreadings", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-humidity-2"", ""peakHumidity"": 81, ""mode"": ""recorded""" _ tBase _ "}"))})
+    Do tRows.%Push({"path": "humidityreadings", "body": ({}.%FromJSON("{""uid"": ""OCRTEST-1-6-qa-humidity-2"", ""peakHumidity"": 76, ""mode"": ""recorded""" _ tBase _ "}"))})
     Return tRows
+}
+
+/// The lowest damp-air line a season may set: the <b>MINVAL</b> of the <b>threshold</b> of <class>OcuRush.Content.Humidity</class>, read from the class dictionary; "" when it is not there.
+ClassMethod DampLineFloor() As %String
+{
+    Set tProperty = ##class(%Dictionary.CompiledProperty).%OpenId("OcuRush.Content.Humidity||threshold")
+    Return $Select($IsObject(tProperty): tProperty.Parameters.GetAt("MINVAL"), 1: "")
 }
 
 /// Deletes any row a crashed run left, writes the rows, and builds the three cubes.
@@ -162,14 +169,19 @@ Method TestCubesReadTheirRows()
     Do $$$AssertEquals(..ListingUids("OcuRushLedgerCube"), "OCRTEST-1-6-qa-ledger-1,OCRTEST-1-6-qa-ledger-2", "ledger: the default listing gives the uids")
 
     Set tHumidity = "[OcuRushHumidityCube]" _ tFilter
-    Do $$$AssertEquals(..Cells("SELECT {MEASURES.[PeakHumidity],MEASURES.[%COUNT]} ON 0 FROM " _ tHumidity), "81,2", "humidity: PeakHumidity is the maximum (81, not the sum), the count is 2")
-    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [PeakHumidity].[PeakHumidity].Members ON 1 FROM " _ tHumidity), "64,81", "humidity: the PeakHumidity level holds the peaks")
+    Do $$$AssertEquals(..Cells("SELECT {MEASURES.[PeakHumidity],MEASURES.[%COUNT]} ON 0 FROM " _ tHumidity), "76,2", "humidity: PeakHumidity is the maximum (76, not the sum), the count is 2")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [PeakHumidity].[PeakHumidity].Members ON 1 FROM " _ tHumidity), "64,76", "humidity: the PeakHumidity level holds the peaks")
+    Set tFloor = ..DampLineFloor(), tHighest = 0, tRows = ..Rows().%GetIterator()
+    While tRows.%GetNext(, .tRow) {
+        If (tRow.path = "humidityreadings") && (tRow.body.peakHumidity > tHighest) Set tHighest = tRow.body.peakHumidity
+    }
+    Do $$$AssertTrue((tFloor '= "") && (tHighest > 0) && (tHighest < tFloor), "humidity: every test peak, the highest being " _ tHighest _ ", is below the lowest damp-air line a season may set, so no season's humidity KPI raises an issue for them (the floor is " _ tFloor _ ")")
     Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Mode].[Mode].Members ON 1 FROM " _ tHumidity), "recorded", "humidity: the Mode member")
     Do $$$AssertEquals(..ListingUids("OcuRushHumidityCube"), "OCRTEST-1-6-qa-humidity-1,OCRTEST-1-6-qa-humidity-2", "humidity: the default listing gives the uids")
 
     Set tEvent = "[OcuRushEventCube]" _ tFilter
     Do $$$AssertEquals(..Cells("SELECT MEASURES.[%COUNT] ON 0 FROM " _ tEvent), "1", "event: the count is 1")
-    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Kind].[Kind].Members ON 1 FROM " _ tEvent), "supplier", "event: the Kind member")
+    Do $$$AssertEquals(..RowLabels("SELECT MEASURES.[%COUNT] ON 0, NON EMPTY [Kind].[Kind].Members ON 1 FROM " _ tEvent), "unraised", "event: the Kind member")
     Do $$$AssertEquals(..ListingUids("OcuRushEventCube"), "OCRTEST-1-6-qa-event-1", "event: the default listing gives the uid")
 }
 

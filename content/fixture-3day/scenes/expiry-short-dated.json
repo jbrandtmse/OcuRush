@@ -3,7 +3,7 @@
   "on": {"kind": "expiry"},
   "art": "short-dated-shelf",
   "mood": "tense",
-  "situation": "{units} units of {item} in lot {lot} have {daysLeft} days left.",
+  "situation": "{units} units of {item} in lot {lot} have {daysLeft} days left, too few to ship to customers. Packing now takes the next good lot, {nextLot}, which expires on {nextExpiresOn}.",
   "stakes": "That is {value} at cost if they are not sold.",
   "recommendation": "Clear the lot before it expires.",
   "options": [
@@ -16,7 +16,7 @@
     {
       "id": "short-dated-keep",
       "label": "Keep it on the shelf",
-      "outcome": "The lot stays in stock.",
+      "outcome": "The lot stays in stock, and packing still takes lot {nextLot} first.",
       "effects": []
     }
   ]

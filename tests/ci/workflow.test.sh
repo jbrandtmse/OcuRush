@@ -5,7 +5,7 @@
 # ci-check/** only; top-level permissions are contents: read and no job sets its own; one job
 # on ubuntu-24.04 with a time limit and the bash shell; no secret or token text; every action
 # is pinned to a full commit SHA and the only action is actions/checkout without persisted
-# credentials; the steps are checkout, df, the README's install block (from
+# credentials; the steps are checkout, df, the runner's CPUs (nproc and the model name), the README's install block (from
 # ci/readme-block.sh), the health check, the content gate (bash ci/content-gate.sh . fixture-3day,
 # with no condition) and the failure diagnostics, last; no step continues on
 # error or sets its own shell or folder; the workflow, its job and its steps use only known
@@ -110,17 +110,19 @@ check "readme-block prints a fenced block without its fences" block_prints_unfen
 steps_match() {
   jq -e --arg block "$BLOCK" '
     .jobs | to_entries[0].value.steps as $s
-    | ($s | length) == 6
+    | ($s | length) == 7
       and ($s[0].uses | startswith("actions/checkout@"))
       and ($s[1].run | rtrimstr("\n")) == "df -h /"
-      and ($s[2].run | rtrimstr("\n")) == $block
-      and ($s[3].run | rtrimstr("\n")) == "bash ci/health-check.sh"
-      and ($s[4].run | rtrimstr("\n")) == "bash ci/content-gate.sh . fixture-3day"
-      and $s[5].if == "failure()"
-      and ($s[5].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
-      and ([$s[1], $s[2], $s[3], $s[4]] | all(has("if") | not))' "$J" >/dev/null
+      and $s[2].name == "Show the runner'"'"'s CPUs"
+      and ($s[2].run | rtrimstr("\n")) == "nproc && grep -m1 '"'"'model name'"'"' /proc/cpuinfo"
+      and ($s[3].run | rtrimstr("\n")) == $block
+      and ($s[4].run | rtrimstr("\n")) == "bash ci/health-check.sh"
+      and ($s[5].run | rtrimstr("\n")) == "bash ci/content-gate.sh . fixture-3day"
+      and $s[6].if == "failure()"
+      and ($s[6].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
+      and ([$s[1], $s[2], $s[3], $s[4], $s[5]] | all(has("if") | not))' "$J" >/dev/null
 }
-check "the steps are checkout, df, the README block, the health check, the content gate and the failure diagnostics" steps_match
+check "the steps are checkout, df, the runner's CPUs, the README block, the health check, the content gate and the failure diagnostics" steps_match
 check "no step continues on error or sets its own shell or folder" \
   jq_ok '[.jobs[].steps[] | has("continue-on-error") or has("working-directory") or has("shell")] | any | not'
 # Only known keys at each level, so no env, job-level if, continue-on-error or defaults can let

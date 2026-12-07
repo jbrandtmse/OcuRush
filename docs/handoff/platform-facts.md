@@ -122,6 +122,193 @@ Measured on throwaway stacks built from this repository (2026-12-04 UTC); the de
 1. *`CheckIssueAnalysisStatus` marks an analysis `failed` and returns OK when its caller cannot read `Ens.MessageHeader`.* Filed as InterSystems community sco-bug-reports issue 14. Reproduce: make an issue-raising KPI whose `analysisService` is a business process that writes the analysis and sends an `EnsLib.Workflow.TaskRequest` to a workflow operation; start the issue's analysis; once the process has sent its task, call `SC.Core.Tasks.CheckIssueAnalysisStatus` (`%New()`, then `OnTask()`) as a user that holds no SQL `SELECT` on `Ens.MessageHeader`. Measured on a throwaway stack (2026-12-04 UTC): the calling user was `ocrprobe`, a password user made for the measurement and signed in with `$SYSTEM.Security.Login`, holding exactly the roles `OcuRushEngine` and `OcuRushPlayer` (`$ROLES` = `OcuRushEngine,OcuRushPlayer`), with `SELECT ON Ens.MessageHeader` revoked from `OcuRushEngine`, which keeps `%DB_SC:RW`, `%Ens_Queues:W` and its other listed SQL privileges (`SELECT` on `Ens.BusinessProcess`, `EnsLib_Workflow.TaskResponse` and `EnsLib_Workflow.Worklist` among them). The analysis was `running custom bp` before the call and the process's task existed. `OnTask()` returned `1` (`$$$OK`). After the call the analysis was `failed` with the status message `ERROR #5001: Error getting status of Custom BP run`, and the issue stayed `open`. The same steps with the grant given back (same user and roles) returned `1` and left the analysis and the issue at `workflow`. The game's request path showed the same before the grant was added: under the role `OcuRushEngine` from `POST /ocurush/api/day/advance` the call returned OK and marked the analysis `failed`. Expected: an error status, or no change to the analysis.
 2. *`GET /api/SC/scdata/v1/issues/<uid>` answers 500 `<UNDEFINED>` while the issue's analysis runs a custom process, for a user without `SELECT` on the workflow and message tables.* Reproduce: as above, as a user holding the three product API roles and nothing on the tables named in the list above, `GET` the issue after the process returned and before the status task ran. Observed: HTTP 500, summary `<UNDEFINED>GetIssueById+2^datamodelAPI.impl.1 *statusCode`; after the status task, 200. Expected: the issue, or an answer that names the missing privilege.
 
+## The choice path (measured, Stories 2.6 to 2.6d)
+
+Measured on throwaway stacks built from this repository, all on 2026-12-04 UTC; the dev slot was not used for any run. Classes and methods are cited by name only. The stack of each measurement is named in its item.
+
+**The completion** (`ocr-2-6-measure`, three runs a row unless noted):
+
+- **`completeissueworkflow` answers after 5.0 s.** `POST /api/SC/scbi/v1/completeissueworkflow/<uid>` with `{"selectedOption": "A"}`, as the service user, answered `200` with `{"Status":"Success", ...}` in 5.006 to 5.040 s; on `ocr-2-6c-measure` it answered in 5.006 to 5.046 s in 13 of 13 calls, none of them 10 s. The scene process's `OnResponse` ran 6 to 68 ms after the call started, with a task response whose `%Action` was `A` and the completion key `decision`. The task was `Completed` within milliseconds, and the analysis went to `completed` with the resolution `workflowAction`. The process ended, and its row was gone 0.5 s later. The issue (list read every 0.25 s) was `workflow` until 5.03 to 5.05 s and then `workflow action triggered`. With no action status reported it never became `closed` in 25 s.
+- **Reads during the 5 s.** The single-issue read through `Dataset.GetRecord` waited 4.81 s, and a reset's deletion of the issue's analysis waited too. The list read took 6 to 8 ms, `KpiValue` 7 to 9 ms and `GET /state` 20 to 45 ms; none of them waited.
+- **A second completion.** After the first it answered `400` "Issue with id [<uid>] is not in workflow status." in 6 ms, with `A` or `B`. One sent 1 s into the first waited about 4 s and then got the same `400`; only the first took effect. The letter `Z`, or a lowercase `a`, answered `400` "does not have option ... in its latest analysis." at once, and the task kept waiting.
+- **A new game 100 ms after a choice.** It answered `200` in 4.91 to 4.93 s, because it waits on the issue's analysis lock until the completion returns; started 1 s into a completion it took 4.02 s. Fifteen seconds later `Test.GameCase.Unclean` was "" in 3 of 3 runs.
+- **The action status.** `SC.Core.Util.IssueUtil.WorkflowActionStatus(uid, $$$OK)` inside `OnResponse` blocks 5.0 s, because it waits for `workflow action triggered`; the issue is then `closed` at 5.04 s. With an error status it blocked 5 or 10 s and the issue ended in `workflow action error`. Called from another job after the completion returned, it took under 1 ms and closed the issue. Called on an issue already in `workflow action error`, it took 25 s, returned an error and left the issue in error.
+
+**The polling service** (`ocr-2-6-poll`):
+
+- **The service floors the interval.** With the adapter's `CallInterval` at 0.1 and the default `OnTask`, the service polled 5 times in 5 s: `Ens.BusinessService`'s `OnTask` raises a `CallInterval` under 1 s to 1 s. With the adapter hanging 0.1 s itself and setting `%WaitForNextCallInterval` to 0, it polled 49 times in 5 s.
+- **Latency and cost.** Decision commit to claim: 0.1, 46.3 and 96.5 ms (minimum, mean, maximum, 30 decisions at random offsets); real choices were claimed 22 to 89 ms after the commit. The polling job used 30 ms of CPU and 2,184 global references in 10 s.
+- **Locks and transactions.** The only lock the polling job held was the product's own per-job lock `^Ens.JobLock("sys", <pid>)`, which every host job holds. A decision inserted in an open transaction was claimed exactly at its commit and, after a rollback, never.
+- **Reset and stop.** A new game 100 ms after a polled choice answered `200` in 4.96 to 5.02 s, and 15 s later the start was clean (3 of 3). A decision inserted while the game was `resetting` stayed unsent. A production stop with the poll running took 0.08 s and the start 0.04 s. Every decision of the run before the current one reached `OcuRush Choice` and was refused (30 of 30).
+
+**Carrying the choice out** (`ocr-2-6b-measure`):
+
+- **Click to applied.** Over HTTP, from the `POST` until a `GET /state` polled every 10 ms showed `applied`: 67 to 161 ms warm and 417 ms for the first choice after a production restart. In the engine, from `OnResponse` to the commit took 24 to 26 ms warm (102 ms cold).
+- **The action status after the commit** returned 5.00 to 5.50 s after `OnResponse` started; the issue was then `closed` and the process ended about 0.1 s later. The task stayed `Completed` with its letter.
+- **IRIS SQL reads see uncommitted rows.** In a trial that wrote the decision before the scene, one `GET /state` showed the decision `applied` and the scene still `ready`. So the engine writes the decision `applied` last in its transaction, and that last write is the one readers rely on.
+- **A reset after a choice.** `Analysis.ClearSceneWork` deleting a scene process that is still in `OnResponse` waits until the process ends (about 5 s while the action status waits) and then fails with `ERROR #5810` (object to delete not found); a process that disappeared during the wait counts as cleared. With that handling, new games 62 to 317 ms after the click answered OK in 0.35 to 5.35 s and the fingerprint was the starting one 15 s later (5 of 5).
+- **The next day.** An advance right after `applied`, while the action status still waited, answered day 2 in 385 ms; one after the process ended took 198 to 202 ms.
+- **Privileges.** The scene process (the production's user) wrote `SC_Data.ProductInventory`, `SC_Data.RushLedger` and the store with no grant added. The data API's `rushledgers?sceneId=<id>` lists a scene's rows; `gameDate` reads back as a `$Horolog` number.
+
+**Confirming the choice** (`ocr-2-6c-measure`, built from the repository's head that day):
+
+- **Timing.** In 7 choices the choice read `applied` at 0.28 to 0.61 s. After `completeissueworkflow` returned, a reported issue read `closed` 0.15 to 0.45 s later in 6 of 7 runs and 5.1 s later once, so a 20 s window from the return saw `closed` every time.
+- **A completed task with no report** left, after 25 s, the issue at `workflow action triggered`, the decision `pending` and `awaiting`, the scene `ready`, the task `Completed`, no waiting process and the analysis `completed`.
+- **The report from another job.** On an issue at `workflow action triggered` it returned OK in under 1 ms and closed the issue. On a `closed` issue it blocked 25.0 s and failed with "is not in Workflow action triggered status."; the issue stayed `closed`.
+- **The repair from a player request.** A report inside `POST /day/advance` ran as `UnknownUser` with the roles `OcuRushEngine` and `OcuRushPlayer`, returned OK in 0.37 ms and the route answered `200` for day 2 in 0.345 s with the issue `closed`. No new grant was needed. An advance with an `awaiting` decision answered `200` in 0.128 s.
+- **Closing an issue that is in `workflow action error`.** Two ways were measured, and neither is a re-report: a new analysis (`runissueanalysis` answered `201`; the scene process ran again with a new task; after the status stamp a completion answered `200` in 5.0 s and the issue was `closed`), and `PATCH /api/SC/scdata/v1/issues/<uid>` with `{"status": "closed"}`, which answered `200` in 6 ms, closed the issue and left its analysis as it was.
+
+**Choosing again after a completed task** (`ocr-2-6d-measure`, built from the repository's head that day):
+
+- **Production jobs run as `_Ensemble` with `%All`**, so `Analysis.StampAnalyses` works from `OcuRush Choice`.
+- **The re-choice.** After a choice whose effects failed, the decision stayed `pending` and `awaiting`, `Sent` 1, and the issue at `workflow action triggered` 5.4 s after the click. Measured from the re-choice: the completion with a new letter answered `400` "not in workflow status" in 4.8 ms; `runissueanalysis` with `OcuRush Scene` answered `201` in 4.8 ms; after 3 rounds of the status stamp plus a list read (0.1 s apart) the issue was at `workflow` 0.23 s after the re-choice, with 2 tasks and 1 waiting process; the completion with the new letter carried the choice out (`applied`) 0.295 s after the re-choice, answered `200` in 5.015 s, and the issue was `closed` at 5.37 s. A new game afterwards left 0 options and 0 analyses and the fingerprint matched.
+- **Cross-marking.** The old confirmation, still polling, marked the new choice `confirmed`; had the re-choice come later it would have marked it `actionError`. A decision is therefore known by its `ChosenAt`.
+- **Staging.** A decision marked sent plus a cache row at `workflow`, then the completion sent by the test (5.2 s): `applied`, the cache `closed` (written only by the scene process) and the issue `closed`. With `actionError` set, the advance answered `200` in 0.29 s with the decision `repaired`. With the world lock held for the 5.0 s of a test's own completion, the test's report closed the issue in 0.7 ms and the scene process's own report failed; the process ended at 30.1 s with the decision `applied` and the cache at `workflow`.
+
+## The play-through (measured, Story 2.7)
+
+Measured on the throwaway `ocr-2-7-repro` (2026-12-04 to 05 UTC, built from the repository's head of that day; the dev slot was not used) unless noted.
+
+- **A deleted event row raises a stray issue.** `SC_MasterTask` runs `SynchCube`, then `UpdateKPIIssue`, then `CleanUpIssues` each minute. With day 1 ready, deleting the event row over REST and then running the KPI raise before the event cube is synced (the minute task's `UpdateKPIIssue`, or the documented `kpiissues` call, which answered `{"newIssue":1,"closedIssue":1}`) closes the game issue (resolution `noLongerValid`) and raises a new `open` issue with no `impactedObjectId`. The reset's clearing skips it, because its uid does not start `OCR-`, so after `POST /game` `Unclean` reported "differs in issues 1 (not 0)"; a minute later the product had closed it (`noLongerValid`) and it was still counted. A reset whose restore of the tables falls just before the minute task meets exactly this. `Issues.IsGameIssue` therefore also counts an open issue with no impacted object that one of OcuRush's own KPIs raised, and reset deletes it (not filed with the product; reported to the Planner).
+- **The first advance of a fresh container did not fail.** 16 fresh containers of the built image, each given `POST /game` and `POST /day/advance` at once, answered `200` 16 of 16 (game 0.18 to 0.32 s, advance 0.93 to 1.43 s); 5 of them overlapped the minute task (second 59.2 to 0.2) and also answered `200`.
+- **Full games over HTTP** (a fresh container, then warm; one scene a day; the next day advanced the moment the choice read `applied`): advance to every scene ready 1.57 s for the first advance of a fresh container and 0.31 to 0.95 s after; click to `applied` 0.466 s for the first choice of a fresh container and 0.053 to 0.169 s after; confirmations of a game's last choice 5.6 s, once 10.3 s; a reset right after the last choice 9.46 s (it waits for the completion), 0.085, 0.37 and 0.37 s once every decision was `confirmed` and no process waited (0.49 s through `Turn.NewGame` in the process), and 3.74 s when it waited only for the last day's confirmation, because an earlier day's report still held its job.
+- **Registry rows after a full game:** `SC_Data.ProductInventory` 154 (120 and 34 landed), `RushEvent` 3, `RushLedger` 3 (at most 6 with two-line choices), `HumidityReading` 0.
+- **Timings while implementing** (fresh `ocr-2-7-*` stacks of the story's source, three games): `advanceToReady` at most 1.26 to 1.97 s (the first advance of a fresh container), `clickToApplied` at most 0.49 to 0.55 s (the first choice of a fresh container), `reset` at most 0.50 s after every game's completions returned. The content gate on a fresh stack takes about 37 s.
+
+## Supplier on-time KPI (measured, Story 3.1)
+
+- **The KPI.** A `percentage` Business KPI over `SupplyShipmentCube` is accepted by `POST kpi/definitions` with no thresholds: base condition `[actualTimeOfArrival].[H1].[value].&[Delivered]`, KPI condition `{[actualVsRequestedDelivery].[H1].[status].&[Early],[actualVsRequestedDelivery].[H1].[status].&[OnTime]}`, and `kpiDimensions` `[{"name":"supplier","label":"Supplier","cubeDimension":"[supplier].[H1].[name]"}]`. The definition echoes back exactly, so a second `EnsureKpiDefinition` reads `unchanged`.
+- **The read.** `GET kpi/values/<name>?expandDimension=supplier` answers 200 in 15 to 31 ms with `{kpiName, expandDimension, values: [{label: <supplier name>, value: <whole percent>, details: {rawValue, baseValue}}]}`, names sorted. `rawValue` is the on-time count and `baseValue` the delivered count. The unexpanded read gives one entry labeled `kpi` (1381 of 1667 at day 0, value 83). A KPI with no `kpiDimensions` ignores `expandDimension`. The value is rounded up in every case seen (89.49 gives 90; an inference, so tests compare within 1).
+- **Day 0 equals the kit.** Per supplier, on time over delivered: 247/276, 186/292, 240/259, 287/304, 159/267, 262/269 (values 90, 64, 93, 95, 60, 98), the counts of a computation from `supplyShipments.csv` and `suppliers.csv`: a row with a `DeliveryDate` is delivered, and on time when it arrived no more than 8 hours after `RequestedDeliveryDate`. Against the committed time the kit gives 55.6% to 67.0%, so the requested time is the one the KPI uses.
+- **Product defects.** A condition with `%NOT` answers 500 `<INVALID OREF>`. A zero denominator answers 500 `<DIVIDE>`, expanded or not. For a shipment still in transit the cube's arrival categories are computed from the real clock (`CubeUtil.getHoursLateWithDefaultActual`), so the KPI's base counts delivered shipments only.
+- **Writing a landed truck.** SQL `UPDATE SC_Data.SupplyShipment SET status = 'Delivered', actualTimeOfArrival = '<date> <time>'` gives SQLCODE 0 and 1 row. The data API then reads `actualTimeOfArrival` as `YYYY-MM-DDTHH:MM:SSZ`. After `SynchProductCubes` (11 to 37 ms) the KPI counts move. A `Shipped` record has no `actualTimeOfArrival` key, so a snapshot keeps the column as JSON `null`; `PATCH {"status":"Shipped","actualTimeOfArrival":null}` clears it (SQL reads it null) in 4.3 ms per row.
+- **The fixture's trucks.** (Measured before Story 3.1b's slip rule; with it the days land 89, 7 and 6 and leave 21, 14 and 8, below.) 110 trucks are in transit at day 0 (`status=Shipped`, 40 to 118 ms; listing all 1,777 shipments takes 385 + 247 + 6 ms in pages of 1,000). Days 1 to 3 land 89, 8 and 6, leaving 21, 13 and 7. 56 trucks are overdue at day 0 and arrive on day 1, at the first covered date and the time of day of their estimate. The delivered total goes from 1,667 to 1,756 after day 1.
+- **Privileges.** The engine role needs `SELECT (uid, status)` and `UPDATE (status, actualTimeOfArrival)` on `SC_Data.SupplyShipment`; the route test met no further column. (Story 3.1b adds `updatedEta` to both lists, below.)
+- **Reset timing.** (Measured before Story 3.1b's slip rule; with it the fixture lands 102 trucks, makes 32 lots and leaves 8 trucks in transit.) After the world step landed 103 trucks over days 1 to 3, a reset lists the 7 trucks still in transit (the scope), patches the 103 that landed, deletes the 34 lots the days made, patches the 30 kit lots they lowered and syncs the cubes. With the truck `PATCH`es in sequence it took 0.90 to 0.92 s in four runs on a warm fresh stack, and 0.88 to 0.97 s (0.91 to 0.95 s with the container limited to 2 CPUs) on another. With the truck `PATCH`es run by four `%SYSTEM.WorkMgr` workers it took 0.54 to 0.56 s on that stack (0.67 to 0.71 s with 2 CPUs). A reset with no game to undo takes 0.17 to 0.23 s. A unit of work runs in the caller's namespace with the security context it was queued under (the class documentation of `%SYSTEM.WorkMgr`), and the reset of a `POST /game` from the unprivileged web application patches the trucks back through them. With the `-d` qualifier nothing a worker writes reaches the caller's device, and a refused `PATCH` comes back from `Sync` as an error. After the fixture's game the play-through's `rows` hold `SC_Data.SupplyShipment` 7, the trucks still in transit.
+
+## Supply shipment slips (measured, Story 3.1b)
+
+Measured on a throwaway stack in the plan stage (only codes, counts, keys and supplier names were printed) and again while implementing.
+
+- **Writing `updatedEta`.** SQL `UPDATE SC_Data.SupplyShipment SET updatedEta = ? WHERE uid = ? AND status = ? AND updatedEta IS NULL` gives SQLCODE 0 and 1 row. Repeated on a truck that already has one it gives SQLCODE 100 and 0 rows.
+- **How the data API shows it.** A `status=Shipped` record then carries `updatedEta` as a string in the same form as `estimatedTimeOfArrival` (`2026-12-15T09:00:00Z`). A truck without one has no key, and no kit truck has one (the kit CSV has no such column). `hoursDelayed` is absent.
+- **Clearing it.** `PATCH {"updatedEta": null}` removes the key, and so does `{"status":"Shipped","actualTimeOfArrival":null,"updatedEta":null}`; the reset's restore relies on this.
+- **Suppliers.** `GET suppliers` lists 6 records with `uid`, `name`, `primaryLocationId`, `type` and `status` (`SUP-0001` to `SUP-0006`); it took 89 ms cold and 5 to 9 ms warm. The task-1 KPI read took 8 to 19 ms. A shipment's `supplierId` is the supplier's `uid`, and the KPI's labels are the supplier names.
+- **The cube ignores it.** `SupplyShipmentCube` reads no `updatedEta` (its arrival dimensions use the requested, committed, estimated, predicted and actual times), so a slip moves the on-time KPI only when the truck lands, and a truck that lands a day late is counted late.
+- **Privileges.** The engine role needs `SELECT (uid, status, updatedEta)` and `UPDATE (status, actualTimeOfArrival, updatedEta)` on `SC_Data.SupplyShipment`; the route test met no further column.
+- **The fixture's days with the slip rule** (threshold 89, one day, four named trucks): 89, 7 and 6 trucks land and 21, 14 and 8 stay in transit; the delivered total goes 1,756, 1,763, 1,769. The Cocoa Ridge truck due on day 2 (`822ba292...`) slips that day and lands on day 3 at its new time; the Prairie Crunch truck due on day 3 (`deb80f67...`) slips past the season. A full game ends with 152 lots in the inventory table and 8 trucks in transit.
+- **Reading the KPI only when needed.** The plan reads the KPI and the suppliers (about 15 to 30 ms, an inference from the two reads measured above, not a measurement) only on a day a named truck is due.
+
+## Supplier scenes (measured, Story 3.1c)
+
+Measured on a throwaway stack (`ocr-3-1c-dev`) while implementing; only codes, counts, keys and supplier names were printed.
+
+- **A truck's record carries its lines.** `GET supplyshipments/<uid>` holds `lineItems` with `productId` and `quantityShipped` (and `lineNumber`, `uid`, `purchaseOrderId`, `purchaseOrderLineId`, `supplyShipmentId`), as the list does, plus `supplierId`, `destinationLocationId`, `estimatedTimeOfArrival` and `status`. A truck with no `updatedEta` has no such key. `GET purchaseorderlines` filtered by `productId` took 14 to 17 ms for each of four parts (158 to 193 lines), `GET productinventories` 12 ms (120 lots) and the truck record 5 ms.
+- **Canceling a truck.** SQL `UPDATE SC_Data.SupplyShipment SET status = 'Canceled' WHERE uid = ? AND status = ?` on a `Shipped` truck gives SQLCODE 0 and 1 row; repeated, SQLCODE 100 and 0 rows. The truck then leaves the `status=Shipped` list (110 to 109 trucks); its record reads `Canceled`, has no `actualTimeOfArrival` and keeps its lines. The task-1 KPI's answer is unchanged after a cube sync, because it counts delivered shipments only. A reset patches the truck back (`status` `Shipped`, no `actualTimeOfArrival` or `updatedEta` key) and took 0.18 s with one canceled truck.
+- **The supplier KPI raises one issue per event row.** A `RushEvent` row of kind `supplier` (uid `OCR-<run>-D2-supplier-1`), after the event cube syncs, gets one issue from `kpiissues` for `OcuRushSupplierLate`; the same call for an `expiry` row of the same game raises none, and a reset removes the issue.
+- **The scene's figures on the fixture.** Cocoa Ridge's share is 90 (247 of 276) at day 0 and 87 (254 of 292) after day 1, which decides day 2's slip of `822ba292...`. The day-2 scene is composed after day 2's landings and cube sync, so it quotes 88 (255 of 293); its truck is 250 units of `PART001`, worth $625.00 at cost. The day-3 scene quotes Prairie Crunch at 61 (170 of 282) for `deb80f67...` (`PART008` 370, `PART004` 50, `PART003` 350: 770 units, $2,915.00). The day's issue reads `real.issue.kpi` `OcuRushSupplierLate`.
+- **Cost of a verb.** An expedite, a reorder or a cancel writes up to three lots, one truck row and up to four ledger lines under the world lock; the SQL writes took under 1 ms each. The choice reads the truck, its parts' purchase order lines and the stock (about 70 ms in all) before the lock. Click to `applied` took 0.07 to 0.18 s for a supplier scene when the choice pool had a free job.
+- **Two scenes a day fill the choice pool.** `OcuRush Choice` holds one job for about 5.5 s per choice (the product's completion answers after 5 s, then the confirmation). The pool was `max(3, maxScenesPerDay + 1)`, 4 on the fixture (U-50 changed it to `max(3, 2 * maxScenesPerDay)`, 6 on the fixture). With the supplier scene the fixture has one scene on day 1 and two on days 2 and 3, five choices within about 6 s at the play-through's machine pace, so the second choice of day 3 waits about 1.4 s for a free job: `clickToApplied` reached 1.42 to 1.62 s (limit 1 s) on warm runs and 3.43 s on the content gate's first run on a fresh stack. With the pool of `OcuRush Choice` and `OcuRush Scene` raised to 5 or 6 the maximum was 0.19 to 0.20 s (the content gate passed on a fresh stack: `advanceToReady` 1.92 s, `reset` 0.68 s); with a gap of a second between clicks it was 0.12 s. This is the pool risk of DW-85, which the fixture could not show while it had one scene a day.
+
+## Damp air (measured, Story 3.3b)
+
+Measured on throwaway stacks (`ocr-3-3b-plan`, `ocr-3-3b-dev`, `ocr-3-3b-cg`); only codes, counts, uids and timings were printed.
+
+- **A KPI condition over a custom-object cube is a member set of at most 512 characters.** A KPI over `OcuRushHumidityCube` with `baseObject` `HumidityReading` and the condition `{[PeakHumidity].&[88],…,[PeakHumidity].&[100]}` (13 members, most of them absent from the cube) was accepted, and `kpiissues` raised one issue each for readings that peaked at 93 and at 88 and none for 82, in 130 ms (8 ms warm); the KPI's value was 2. Members that the cube does not hold are ignored. A condition of 512 characters was accepted, and conditions of 513, 535, 1,073 and 2,093 characters were refused at the definition. The member set from 77 to 100 is 506 characters, so a season's damp-air line is 77 to 100.
+- **A member range fails the raise.** `&[88]:&[100]`, bare or in braces, was accepted as a definition, but its raise answered an error status and raised nothing.
+- **Several conditions are ANDed.** Two `kpiConditions` (`&[93]` and `&[88]`) on one KPI raised nothing.
+- **The humidity KPI raises an issue for every reading that meets its condition**, whether or not the reading's day has a humidity scene. The engine asks the KPI only for the kinds of the day's scenes, so on a dry day it is not asked at all. With a season record that bypassed the loader's daily limit (a cap of 1, then 2), a damp reading whose humidity event the cap dropped got an issue at the next raise of the humidity KPI; the reset after it removed that issue (an impacted object that starts `OCR-`), and the starting fingerprint held.
+- **Two scenes on day 1.** The fixture's day 1 now has the expiry and the humidity scene; days 2 and 3 have two scenes each, six choices a game. Advance to every scene ready on day 1 took 1.63 to 2.49 s over HTTP (gate limit 4 s). The second scene is ready about a second after the first (an inference: the product starts one queued analysis for each 1 s poll).
+- **The humidity cube's listing.** As for the event cube (Story 2.4), the raise needs `OcuRushKpiRead` to hold `SELECT` on `OcuRush_BI_Late_HumidityCube.Listing`; activation grants it.
+
+## The board (measured, Story 3.4b)
+
+Measured on throwaway stacks (`ocr-3-4b-plan`, `ocr-3-4b-dev`); only codes, counts, labels, numbers and timings were printed.
+
+- **The ledger KPI.** A business KPI over `OcuRushLedgerCube` (`baseObject` `RushLedger`, measure `Amount`, `valueType` `raw`, dimensions `account` and `day`) was created, and a second ensure read unchanged. With `"kpiConditions": []` the product answered the definition without the key, and a second ensure read `updated`, so the definition has no such key. The service user reads it with no `SELECT` on the ledger cube's listing table.
+- **Empty and filled answers.** An empty ledger answers `[{"label":"kpi","value":0}]` plain and `[{"label":"","value":0}]` expanded by account or day. With five probe lines (day 1: fees -171.60, stock -4,961.00; day 2: sales 1,234.56, stock -625.00, fees -0.05) and a cube sync, the plain read is -4523.09, by account fees -171.65, sales 1234.56, stock -5586, and by day label 1 -5132.6 and label 2 609.51. Raw values keep cents and carry no `details`, and day labels are numbers.
+- **A dimension filter is ignored.** `?expandDimension=account&day=2`, `&day=1`, `&day=9`, `?day=2` and `?expandDimension=day&account=fees` each answered exactly the unfiltered result. A figure for one day and one account is not read; the board shows the day's total and each account so far.
+- **The cube is not current after a choice.** With a day's choices `applied`, the KPI still read 0 until the ledger cube was built. The board builds it first: a ledger cube build alone took 31 to 75 ms, a product sync 19 to 22 ms, and each KPI read 6 to 11 ms.
+- **Task 1 over all suppliers.** The unexpanded read answers one entry, `[{"label":"kpi","value":83,"details":{"rawValue":1381,"baseValue":1667}}]` at day 0.
+- **The issue cube.** The product's issue cube synchronization task ran in 2 to 3 ms with nothing new and about 30 ms after a day's issues, and each run wrote a `synch` row for the cube `ISSUECUBE` with status OK. Inside a reset run by `POST /game` it ran as `UnknownUser` with `OcuRushEngine,OcuRushPlayer`, which was enough. A reset with the sync took 0.10 to 0.14 s over HTTP at day 0 or just after a game, and 0.62 to 0.77 s as the first new game after three played days (0.16 to 0.24 s in process).
+- **The board's path needs no grant.** `GET /state` over HTTP as the unprivileged web user makes and keeps the board (the cube sync, the ledger cube build, the four KPI reads and the insert into `OcuRush_Store.Board`) with the engine role as it was. The state read that first holds the board took 75 to 102 ms against 26 to 31 ms for a read that makes nothing.
+- **A game's figures on the fixture.** With day 1's markdown and drying, the board read fees -343.20, sales 5,953.20, stock -9,922.00 and day 1 -4,312.00 once the cube was built, and the score 95,688.
+
+## Two CPUs (measured, Story 3.5)
+
+Measured on throwaway stacks (`ocr-3-5-plan`, `ocr-3-5-probe`, `ocr-3-5-cg`, `ocr-3-5-dev`, `ocr-3-5-f1`, `ocr-3-5-mut`); only codes, counts, labels, numbers and timings were printed. The runner's CPUs are not read yet: the workflow's "Show the runner's CPUs" step prints them on the next run.
+
+- **A stack capped at 0.75 CPU stands in for the runner.** `OCR_STACK_CPUS=0.75 ci/stack.sh up` runs `docker update --cpus 0.75` on the `iris` container and prints `cpus=0.75 cpu.max=75000 100000`. Content-gate maxima, advance to ready, click to applied, reset, in seconds:
+
+  | Stack | advanceToReady | clickToApplied | reset |
+  | --- | --- | --- | --- |
+  | amd64 runner, two runs (run 47865473391) | 2.658 and 3.288 | 1.351 and 1.516 | 1.768 and 2.333 |
+  | 0.75 CPU, before the story (four runs) | 3.098 to 3.208 | 1.381 to 1.576 | 2.815 to 3.207 |
+  | 2 CPUs, before the story (three runs) | 2.119 to 2.461 | 0.550 to 0.605 | 0.853 to 0.975 |
+
+  Of those runs, the last one before the change, on this Mac: 0.75 CPU read 3.181, 1.534 and 3.207; 2 CPUs read 2.119, 0.605 and 0.944.
+- **Where the time went before the change, step by step** (`ocr-3-5-plan`, `ocr-3-5-probe`; a build of a copy of the code with step probes, never committed).
+  - One call, at 0.75 CPU (30 calls each):
+
+    | Call | ms |
+    | --- | --- |
+    | gateway `ListRecords("suppliers")` | 6.9 |
+    | the same GET, authenticated | 6.3 to 6.5 |
+    | the same GET with no credentials (401) | 0.5 |
+    | a static CSP page | 0.8 |
+    | PBKDF2-SHA512, 10,000 iterations | 3.0 |
+    | `Season.Active.Copy` | 2.4 |
+    | `SynchProductCubes` | 13.5 |
+    | `BuildOwnCubes`, all three cubes | 119 |
+    | the event cube's build alone | 43 |
+    | `SynchIssueCube` | 2.8 |
+    | a statement prepared for the first time | 12 to 33 |
+    | a statement prepared again | 0.1 to 1.4 |
+
+  - A reset after a full game, in ms (rows in brackets):
+
+    | Part | 0.75 CPU | 2 CPUs |
+    | --- | --- | --- |
+    | lots (35 deletes, 31 patches, one after another) | 422 | 336 |
+    | trucks (103 patches, four workers) | 947 | 200 |
+    | event, ledger and reading deletes (5, 4 to 9, 3) | 120 | 98 |
+    | cube sync | 240 | 176 |
+    | issues | 71 | 41 |
+    | the rest | 56 | 32 |
+    | **total** | **1,856** | **886** |
+
+  - The first click of a fresh container, at 0.75 CPU (two clicks of 1,238 and 1,479 ms), from the accept to the state read that shows `applied`:
+
+    | Segment | ms |
+    | --- | --- |
+    | accept | 117 to 119 |
+    | the entry and the choice operation | 213 to 343 |
+    | the product's completion to `OnResponse` | 319 to 387 |
+    | the decision and season read | 99 to 192 |
+    | the facts | 30 to 91 |
+    | the SQL writes | 289 to 383 |
+    | the last state read | 40 to 96 |
+
+    Later clicks at 0.75 CPU took 41 to 507 ms; the day's last click carries the board's close (93 to 131 ms, up to 295 ms on day 3), and a supplier click's facts 100 to 402 ms. At 2 CPUs clicks took 86 to 550 ms, the largest being the first. With one game played and the container restarted (the warm-up's effect, emulated), the first click took 309 and 177 ms.
+  - An advance at 2 CPUs, in ms from its start:
+
+    | Step | ms |
+    | --- | --- |
+    | the advance call itself | 270 to 429 |
+    | the first scene's analysis reaches `OcuRush Scene` | 347 to 1,314 (the next poll of the analysis queue) |
+    | the second scene's analysis reaches it | 1,000 to 1,006 after the first (on all 27 two-scene days measured) |
+    | a scene's compose | 43 to 197 |
+    | the day is ready | 1,467 to 2,394 |
+
+    At 0.75 CPU the advance call took 322 to 1,162 ms and a supplier compose 44 to 596 ms. One game made about 400 state reads through the data API (at 2 CPUs: 242 KPI reads, 97 issue lists, 59 reading reads), each a median of 49 to 57 ms.
+- **Every documented REST call signs in again.** IRIS hashes the service password (PBKDF2-SHA512, 10,000 iterations, about 3 ms of one core) on every request: an authenticated GET of a suppliers list took 5.5 to 6.8 ms, the same GET with no credentials (401) 0.5 ms. A user with a work factor of 1,024 is refused (401) over REST.
+- **The API gives no session to reuse.** The product's `/api/SC/*` web applications have `UseCookies` 2 and password authentication only (`AutheEnabled` 32). A call with Basic credentials answered with no `Set-Cookie`, and a second call on the same `%Net.HttpRequest` with the credentials removed answered 401 (100 calls each, twice). Keeping the connection and the request object alive saved 0.5 to 0.7 ms of 6.2 to 6.8 ms. So the reset cannot share one sign-in, and 190 calls cost 190 hashes.
+- **The reset's cost was its data API calls.** After a full game the reset sent about 190 calls (103 truck patches, 31 lot patches, the deletes). With the registry's truck and lot columns restored by SQL (`Product.World.RestoreShipment` and `SetLotQuantity`, no new grant) and the deletes of game rows queued in four worker jobs, the reset keeps the five table lists, one delete for each game row (the unit test counts them) and the issue calls, and no patch. Reset after a full game, maxima over a gate's three resets: 2 CPUs 0.359, 0.338, 0.335 (four workers) against 0.360 and 0.354 (two workers), so four workers stay; 0.75 CPU 1.105, 1.291 and 1.099, against 3.207 before. An HTTP `POST /game` after day 1 answered 200 in 0.19 s as the unprivileged web user, with the engine role as it was.
+- **A cold container compiles the first click's statements.** The image now holds them: the install plays one warm-up game in recorded weather, then a new game, and sets the run number back, so the first game of a player is run 1. The warm-up took 15.7 to 37.1 s on this Mac and the whole install 68 to 88 s (`ci/install-test.sh`; AD-17's budget is 180 s, the script's own limit 360 s). The click's maximum at 0.75 CPU was 1.534 s before; after, it was 0.693 to 0.800 s on three runs and 0.386 to 0.486 s on three later runs, and one run of eight failed on one click of 2.485 s (one of 18 samples; cause not isolated). An image built without the warm-up read 1.929 s.
+- **Clean start.** After a fresh install the engine log holds no row, the call log no row of a run above 1 or a day above 0, the store only the first game's forecast row, and the fingerprint is the starting one. The call log and engine log rows written while the warm-up ran are deleted by id, above the marks the step took before it began (`OcuRush.Store.CallLog.RemoveAfter`, `OcuRush.Engine.Log.RemoveAfter`).
+- **The production is running before the season is activated.** The install's `Production:` line ends with "running production updated", so the warm-up needs no start of its own.
+- **Advance to ready on two CPUs stays 2.1 to 2.5 s** and at 0.75 CPU 3.08 to 3.12 s. The product's analysis queue starts one analysis per 1 s poll, which sets the floor of the advance (information for the Planner; this story changes neither the poll nor its queuing).
+
 ## Leads not yet verified on our own instance
 
 - A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.

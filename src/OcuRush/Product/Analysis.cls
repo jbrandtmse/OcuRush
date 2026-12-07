@@ -33,8 +33,8 @@ ClassMethod StampAnalyses() As %Status
 }
 
 /// Exception (f), the report of a carried-out choice, called by the scene process and, for a choice whose confirmation ended in
-/// <b>actionError</b>, by the advance's repair (<method>OcuRush.Engine.Advance.Repair</method>, AD-3), which calls it only for an issue the
-/// issue cache shows at <b>workflow action triggered</b>: on a <b>closed</b> issue the product blocks for 25 seconds and fails. Calls the product's
+/// <b>actionError</b>, by the advance's repair (<method>OcuRush.Engine.Advance.RepairOne</method>, AD-3), which calls it only for an issue the
+/// product's list of issues shows at <b>workflow action triggered</b>: on a <b>closed</b> issue the product blocks for 25 seconds and fails. Calls the product's
 /// <b>SC.Core.Util.IssueUtil.WorkflowActionStatus</b> with the issue <var>issueUid</var> and the run status <var>status</var> of the
 /// workflow action (<b>$$$OK</b> closes the issue; an error status puts it in <b>workflow action error</b>), without opening the
 /// issue object. Called outside the world lock, and by the scene process after the choice's effects are committed. The product answers only once its

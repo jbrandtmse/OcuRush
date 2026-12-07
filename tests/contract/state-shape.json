@@ -9,7 +9,9 @@
     "game",
     "scenes",
     "board",
-    "result"
+    "result",
+    "weather",
+    "overnight"
   ],
   "properties": {
     "seat": {
@@ -229,7 +231,8 @@
               "kpi",
               "figures",
               "calls",
-              "dayCalls"
+              "dayCalls",
+              "weather"
             ],
             "properties": {
               "issue": {
@@ -371,6 +374,44 @@
                     }
                   }
                 }
+              },
+              "weather": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The weather block of a humidity scene's reading, null for any other scene and before the humidity scene's view is composed: the reading's own mode, fetch time and source, the hour of its peak, and the code of the fallback when a recorded sample stood in for the live forecast.",
+                "required": [
+                  "mode",
+                  "fetchedAt",
+                  "source",
+                  "peakAt",
+                  "fallback"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "recorded"
+                    ]
+                  },
+                  "fetchedAt": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "peakAt": {
+                    "type": "string"
+                  },
+                  "fallback": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               }
             }
           }
@@ -381,13 +422,269 @@
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "description": "The day's board: null until every scene of the day is settled; its figures come from the product's KPIs and the season's score rule.",
+      "required": [
+        "day",
+        "date",
+        "figures"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "label",
+              "value",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
     },
     "result": {
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "description": "The season's result: null until the season's last day is settled.",
+      "required": [
+        "season",
+        "lines",
+        "figures"
+      ],
+      "properties": {
+        "season": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "value",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "weather": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The game day's weather: the day's humidity reading against the season's damp-air line; null at day 0, while a reset is in progress and when the day has no reading. text is the plain line of a day with no damp air, and null on a damp day and when the season has no damp-air line.",
+      "required": [
+        "date",
+        "peakHumidity",
+        "threshold",
+        "damp",
+        "mode",
+        "source",
+        "fetchedAt",
+        "peakAt",
+        "fallback",
+        "text"
+      ],
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "peakHumidity": {
+          "type": "integer"
+        },
+        "threshold": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "damp": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "recorded"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "fetchedAt": {
+          "type": "string"
+        },
+        "peakAt": {
+          "type": "string"
+        },
+        "fallback": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "overnight": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What earlier choices brought about overnight on the game day: null at day 0 and while a reset is in progress; consequences is [] when nothing came back.",
+      "required": [
+        "day",
+        "date",
+        "consequences"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "consequences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "scene",
+              "option",
+              "verb",
+              "decidedOn",
+              "text",
+              "figures",
+              "ledger"
+            ],
+            "properties": {
+              "scene": {
+                "type": "string"
+              },
+              "option": {
+                "type": "string"
+              },
+              "verb": {
+                "type": "string"
+              },
+              "decidedOn": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "figures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "slot",
+                    "value",
+                    "text",
+                    "source"
+                  ],
+                  "properties": {
+                    "slot": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "ledger": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

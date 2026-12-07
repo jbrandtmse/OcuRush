@@ -21,4 +21,15 @@ Property share As %Integer;
 /// A percentage of the lot's unit price (parameter type <b>percent</b>).
 Property price As %Integer;
 
+/// A fee as a percentage of the cost of the event's truck (parameter type <b>percent</b>).
+Property fee As %Integer;
+
+/// A later effect's delay in game days (parameter type <b>days</b>): the effect is not applied when the choice is carried out, but in the phase 1 of the day this
+/// many days after the decision's day (Story 3.4). Only the verbs of the vocabulary's <b>later</b> entry take it, and then with <b>overnight</b>.
+Property after As %Integer;
+
+/// A later effect's overnight line: the plain words the overnight summary shows when the effect was applied, with <b>{slot}</b> names of the vocabulary's <b>later</b> entry.
+/// It holds no digit, since every figure fills a slot.
+Property overnight As %String(MAXLEN = 1000);
+
 }

@@ -30,6 +30,9 @@ jobs:
       - name: Show free disk before the install
         run: df -h /
 
+      - name: Show the runner's CPUs
+        run: nproc && grep -m1 'model name' /proc/cpuinfo
+
       - name: Install with the README command
         run: docker compose up -d --build --wait
 

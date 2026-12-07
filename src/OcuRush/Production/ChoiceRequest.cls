@@ -1,6 +1,7 @@
 /// The request <b>OcuRush Entry</b> sends to <b>OcuRush Choice</b> for one claimed decision (AD-3): the run, the game day, the scene,
-/// the product's issue of the scene and the letter of the chosen option, the product's <b>selectedOption</b>. The run lets
-/// <b>OcuRush Choice</b> refuse a request of an earlier game (AD-5).
+/// the product's issue of the scene, the letter of the chosen option, the product's <b>selectedOption</b>, and when the decision was
+/// chosen (<b>ChosenAt</b>). The run lets <b>OcuRush Choice</b> refuse a request of an earlier game (AD-5); <b>ChosenAt</b> names the
+/// decision the request works for, so that a request still queued when its decision was replaced completes nothing.
 Class OcuRush.Production.ChoiceRequest Extends Ens.Request
 {
 
@@ -18,6 +19,10 @@ Property IssueId As %String(MAXLEN = 64);
 
 /// The letter of the chosen option.
 Property Letter As %String(MAXLEN = 8);
+
+/// The elapsed-time counter when the decision was chosen (<property>OcuRush.Store.Decision.ChosenAt</property>): the decision this
+/// request works for.
+Property ChosenAt As %Numeric(SCALE = 6);
 
 Storage Default
 {
@@ -37,6 +42,9 @@ Storage Default
 </Value>
 <Value name="5">
 <Value>Letter</Value>
+</Value>
+<Value name="6">
+<Value>ChosenAt</Value>
 </Value>
 </Data>
 <DefaultData>ChoiceRequestDefaultData</DefaultData>

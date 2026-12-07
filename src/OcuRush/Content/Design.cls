@@ -20,4 +20,12 @@ Property idPrefix As %String(MAXLEN = 4) [ Required ];
 /// The designed demand-plan rows, in the order the generator numbers them.
 Property forecasts As list Of OcuRush.Content.Forecast;
 
+/// The in-transit trucks of the kit that may run late, each decided by the slip rule. The generator writes no row
+/// for them.
+Property lateTrucks As list Of OcuRush.Content.LateTruck;
+
+/// The recorded weather sample of each game day (AD-4), by date. A season with no entry makes no weather call and has no humidity
+/// reading.
+Property weather As list Of OcuRush.Content.WeatherDay;
+
 }

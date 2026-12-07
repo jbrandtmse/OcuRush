@@ -1,11 +1,15 @@
 /// OcuRush's install-time settings, kept in <b>^OcuRush.Config</b>: the folder that holds
-/// the installed source and content (<b>root</b>) and the install profile (<b>profile</b>).
+/// the installed source and content (<b>root</b>), the install profile (<b>profile</b>) and the weather settings
+/// (<b>weatherMode</b>, <b>weatherUrl</b>, <b>weatherPoint</b>, set by the installer's weather step, AD-18).
 /// Every path the engine builds starts from <method>Root</method>.
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
 /// The install profiles, in the order they are named in messages.
 Parameter PROFILES = "local,demo,test";
+
+/// The weather modes (AD-14): <b>live</b> asks the forecast service, <b>recorded</b> uses the day's recorded sample.
+Parameter WEATHERMODES = "live,recorded";
 
 /// The version of this OcuRush release; the health route reports it. The IPM module's version
 /// carries the same value.
@@ -59,6 +63,37 @@ ClassMethod ProductCubesBuilt() As %Boolean
 ClassMethod SetProductCubesBuilt(built As %Boolean)
 {
     Do ..Put("productCubesBuilt", ''built)
+}
+
+/// The weather mode, <b>live</b> or <b>recorded</b>; <b>recorded</b> when none is stored.
+ClassMethod WeatherMode() As %String
+{
+    Return ..Get("weatherMode", "recorded")
+}
+
+/// The stored hourly-forecast address of the warehouse, or "" when none is stored.
+ClassMethod WeatherUrl() As %String
+{
+    Return ..Get("weatherUrl")
+}
+
+/// The stored coordinates the forecast is for, rounded to 4 places and written lat,lon, or "" when none is stored.
+ClassMethod WeatherPoint() As %String
+{
+    Return ..Get("weatherPoint")
+}
+
+/// Stores the weather settings: <var>mode</var> (one of <parameter>WEATHERMODES</parameter>), the hourly-forecast address <var>url</var> and
+/// the coordinates <var>point</var>. Returns an error, and stores nothing, for another mode.
+ClassMethod SetWeather(mode As %String, url As %String = "", point As %String = "") As %Status
+{
+    If $ListFind($ListFromString(..#WEATHERMODES), mode) = 0 {
+        Return $$$ERROR($$$GeneralError, "The weather mode '" _ mode _ "' is not one of: " _ $Replace(..#WEATHERMODES, ",", ", ") _ ".")
+    }
+    Do ..Put("weatherMode", mode)
+    Do ..Put("weatherUrl", url)
+    Do ..Put("weatherPoint", point)
+    Return $$$OK
 }
 
 /// 1 when <var>profile</var> is one of <parameter>PROFILES</parameter>.

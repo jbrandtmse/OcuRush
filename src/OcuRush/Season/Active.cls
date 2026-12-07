@@ -5,13 +5,14 @@
 /// <li><b>("id")</b>, <b>("prefix")</b>, <b>("dataset")</b>: the season's id, id prefix and dataset hash;</li>
 /// <li><b>("generated", &lt;table&gt;)</b>: the number of rows the season added to the table;</li>
 /// <li><b>("season")</b>: the season's JSON text (<b>%JSONExportToString</b> of the accepted copy);</li>
-/// <li><b>("scene", n)</b>: the JSON text of each scene, in the season's declared order.</li>
+/// <li><b>("scene", n)</b>: the JSON text of each scene, in the season's declared order;</li>
+/// <li><b>("sample", &lt;name&gt;)</b>: the JSON text of each weather sample the design names.</li>
 /// </ul>
 Class OcuRush.Season.Active Extends %RegisteredObject
 {
 
 /// Keeps <var>season</var> (the accepted <class>OcuRush.Content.Season</class> with its scenes in
-/// <b>sceneObjects</b>) as the active season, with <var>dataset</var> (the dataset hash) and <var>generated</var>
+/// <b>sceneObjects</b>, and its weather samples in <b>sampleObjects</b>) as the active season, with <var>dataset</var> (the dataset hash) and <var>generated</var>
 /// (the generated row count by table name, only the tables that hold season rows). Replaces whatever was kept.
 ClassMethod Keep(season As %RegisteredObject, dataset As %String, ByRef generated) As %Status
 {
@@ -22,6 +23,15 @@ ClassMethod Keep(season As %RegisteredObject, dataset As %String, ByRef generate
         Set tSC = season.sceneObjects.GetAt(i).%JSONExportToString(.tScene)
         If $$$ISERR(tSC) Return tSC
         Set tScenes(i) = tScene
+    }
+    Kill tSamples
+    Set tName = ""
+    For {
+        Set tSample = season.sampleObjects.GetNext(.tName)
+        Quit:tName=""
+        Set tSC = tSample.%JSONExportToString(.tText)
+        If $$$ISERR(tSC) Return tSC
+        Set tSamples(tName) = tText
     }
     Kill ^OcuRush.Season
     Set ^OcuRush.Season("id") = season.id
@@ -39,6 +49,12 @@ ClassMethod Keep(season As %RegisteredObject, dataset As %String, ByRef generate
         Set tN = $Order(tScenes(tN))
         Quit:tN=""
         Set ^OcuRush.Season("scene", tN) = tScenes(tN)
+    }
+    Set tName = ""
+    For {
+        Set tName = $Order(tSamples(tName))
+        Quit:tName=""
+        Set ^OcuRush.Season("sample", tName) = tSamples(tName)
     }
     Return $$$OK
 }
@@ -62,7 +78,7 @@ ClassMethod Dataset() As %String
 }
 
 /// Rebuilds the accepted copy of the active season in <var>season</var>: the <class>OcuRush.Content.Season</class>
-/// with its scenes in <b>sceneObjects</b>, in the declared order. Returns an error when no season is active.
+/// with its scenes in <b>sceneObjects</b>, in the declared order, and its weather samples in <b>sampleObjects</b>. Returns an error when no season is active.
 ClassMethod Copy(Output season As %RegisteredObject) As %Status
 {
     Set season = ""
@@ -78,6 +94,15 @@ ClassMethod Copy(Output season As %RegisteredObject) As %Status
         Set tSC = tScene.%JSONImport(^OcuRush.Season("scene", tN))
         If $$$ISERR(tSC) Return tSC
         Do tSeason.sceneObjects.Insert(tScene)
+    }
+    Set tName = ""
+    For {
+        Set tName = $Order(^OcuRush.Season("sample", tName))
+        Quit:tName=""
+        Set tSample = ##class(OcuRush.Content.WeatherSample).%New()
+        Set tSC = tSample.%JSONImport(^OcuRush.Season("sample", tName))
+        If $$$ISERR(tSC) Return tSC
+        Do tSeason.sampleObjects.SetAt(tSample, tName)
     }
     Set season = tSeason
     Return $$$OK

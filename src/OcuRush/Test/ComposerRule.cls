@@ -73,6 +73,24 @@ Method TestFillFillsEverySlotWithItsText()
     Do $$$AssertEquals($Piece(tHeaded.%ToJSON(), ",", 1, 2), "{""sceneId"":""OCR-1-D1-expiry-1"",""run"":1", "the head's members come first")
 }
 
+/// A negative amount is written with its minus sign before the dollar sign (Story 3.4b): -1234.5 is <b>-$1,234.50</b>, -9922 is <b>-$9,922.00</b>, and an amount that rounds to zero is <b>$0.00</b>. A score is
+/// written with commas and no currency sign, its cents only when it has them: 100000 is <b>100,000</b>, 99123.45 is <b>99,123.45</b>, 99123.5 is <b>99,123.50</b> and a negative score has its sign first.
+Method TestANegativeAmountIsWrittenWithItsSign()
+{
+    Set tClass = "OcuRush.Engine.Composer"
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatDollars", -1234.5), "-$1,234.50", "a negative amount with cents")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatDollars", -9922), "-$9,922.00", "a negative whole amount")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatDollars", -0.5), "-$0.50", "a negative amount under a dollar")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatDollars", -0.001), "$0.00", "an amount that rounds to zero has no sign")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatDollars", 0), "$0.00", "zero")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatDollars", 1234.5), "$1,234.50", "a positive amount is as before")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatScore", 100000), "100,000", "a whole score has commas and no cents")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatScore", 99123.45), "99,123.45", "a score with cents keeps them")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatScore", 99123.5), "99,123.50", "one decimal is padded")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatScore", -1234.5), "-1,234.50", "a negative score has its sign first")
+    Do $$$AssertEquals($ClassMethod(tClass, "FormatScore", 0), "0", "a score of zero")
+}
+
 /// Units and day counts are whole numbers with commas, dollars have a dollar sign, commas and two decimals, and dates are the month's
 /// name, the day without a leading zero, a comma and the year; the days between two dates are whole days and negative backwards.
 Method TestFormsOfUnitsDollarsAndDates()
@@ -156,7 +174,7 @@ Method TestTheFixtureScenesFitTheProductFields()
     Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tSeason, .tFaults)
     Do $$$AssertStatusOK(tSC, "the fixture season is loaded")
     If $$$ISERR(tSC) Return
-    Set tWide = {"date": "September 30, 2027", "item": (..Text(80)), "lot": (..Text(36)), "units": "9,999,999", "expiresOn": "September 30, 2027", "daysLeft": "999", "value": "$99,999,999.99"}
+    Set tWide = {"date": "September 30, 2027", "item": (..Text(80)), "lot": (..Text(36)), "units": "9,999,999", "expiresOn": "September 30, 2027", "daysLeft": "999", "value": "$99,999,999.99", "nextLot": (..Text(50)), "nextUnits": "9,999,999", "nextExpiresOn": "September 30, 2027", "nextDaysLeft": "999", "supplier": (..Text(80)), "onTime": "9,999,999", "delivered": "9,999,999", "worth": "$99,999,999.99", "due": "September 30, 2027", "arrives": "September 30, 2027", "share": "100", "peak": "100%", "threshold": "100%", "forecast": (##class(OcuRush.Engine.Humidity).#STANDINTEXT), "fetchedAt": "September 30, 2027 at 23:59 UTC", "source": (..Text(40))}
     Do $$$AssertTrue(tSeason.sceneObjects.Count() > 1, "the season has scenes: " _ tSeason.sceneObjects.Count())
     For i = 1:1:tSeason.sceneObjects.Count() {
         Set tScene = tSeason.sceneObjects.GetAt(i)

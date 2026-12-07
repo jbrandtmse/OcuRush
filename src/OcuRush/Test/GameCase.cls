@@ -4,7 +4,9 @@
 /// start is clean, and stops the test with the sentence that names every fault otherwise; after each test, also a failed one, it lets go of the locks and
 /// turns the switches off again, puts back the snapshot and
 /// the season record it found and the kit lots the test deleted, deletes the stray lot the test wrote and resets the game
-/// again, so that a test leaves a game at day 0 with the starting fingerprint. A subclass makes and removes its own rows. It
+/// again, so that a test leaves a game at day 0 with the starting fingerprint. A test reads the engine log only through
+/// <method>LogRows</method>, which returns the rows after the mark that <method>MarkEngineLog</method> sets before each test; the rows
+/// after the mark are deleted after the test. A subclass makes and removes its own rows. It
 /// resets, so it runs only on a throwaway stack. Abstract, with no test of its own, so the test manager does not run it.
 Class OcuRush.Test.GameCase Extends OcuRush.Test.ScratchCase [ Abstract ]
 {
@@ -26,6 +28,9 @@ Property DeletedLots As %String(MAXLEN = "");
 
 /// The uid of a lot the running test wrote that is neither a game row nor in the snapshot; deleted after the test.
 Property StrayUid As %String;
+
+/// The highest engine log row id when <method>MarkEngineLog</method> ran; "" when it did not.
+Property EngineLogMark As %Integer;
 
 Method %OnNew(initvalue As %String = "") As %Status
 {
@@ -49,7 +54,8 @@ Method OnBeforeAllTests() As %Status
 /// this process holds and turns the switches of the doubles off; stops the test, after rolling back, when a transaction is open;
 /// resets the game; and stops the test with the sentence of <method>Unclean</method> when the start is not clean, also after a
 /// reset that failed (a world lock held by another process fails the reset, and the sentence names its owner). Then marks the
-/// call log and keeps the starting snapshot and the season record as they are.
+/// call log and keeps the starting snapshot and the season record as they are, and keeps the weather settings and stores the
+/// <b>recorded</b> mode with no address (AD-19: every gating test plays recorded, whatever the stack stored), which the end of the test puts back.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Do ..ReleaseLocks()
@@ -69,11 +75,15 @@ Method OnBeforeOneTest(testname As %String) As %Status
         Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " starts " _ testname _ " from the starting snapshot, and after a reset the start is not clean: " _ tUnclean)
     }
     Do ..MarkCallLog()
+    Kill ^||OcuRush.Engine.Log
+    Do ..MarkEngineLog()
     Kill i%Snap
     Merge i%Snap = ^OcuRush.Snapshot
     Kill i%Season
     Merge i%Season = ^OcuRush.Season
     Set ..DeletedLots = "", ..StrayUid = ""
+    Do ..KeepWeather()
+    Do ##class(OcuRush.Engine.Config).SetWeather("recorded")
     Return $$$OK
 }
 
@@ -101,7 +111,64 @@ Method OnAfterOneTest(testname As %String) As %Status
         Do ##class(OcuRush.Engine.Reset).Reset()
     } Catch ex {
     }
+    Do ..RemoveEngineLogRows()
     Return ##super(testname)
+}
+
+/// Notes the highest engine log row id (0 when there is none); <method>LogRows</method> and the end of the test use it, so that a test
+/// reads only the rows its own work made.
+Method MarkEngineLog()
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
+    Set ..EngineLogMark = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The engine log rows made after <method>MarkEngineLog</method>, in order, as a dynamic array of <b>{kind, code, source, run, day,
+/// subject, text}</b>; only those whose source is <var>source</var> when it is not "", and whose code is <var>code</var> when it is not "".
+/// Entries <class>OcuRush.Engine.Log</class> holds in this process are not rows yet.
+Method LogRows(source As %String = "", code As %String = "") As %DynamicArray
+{
+    Set tRows = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Code, Source, Run, Day, Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? ORDER BY ID", +..EngineLogMark)
+    While tRS.%Next() {
+        If (source '= "") && (tRS.%Get("Source") '= source) Continue
+        If (code '= "") && (tRS.%Get("Code") '= code) Continue
+        Do tRows.%Push({"kind": (tRS.%Get("Kind")), "code": (tRS.%Get("Code")), "source": (tRS.%Get("Source")), "run": (tRS.%Get("Run")), "day": (tRS.%Get("Day")), "subject": (tRS.%Get("Subject")), "text": (tRS.%Get("Text"))})
+    }
+    Return tRows
+}
+
+/// The rows <var>rows</var> (of <method>LogRows</method>) for an assertion's words: their number and each row's <b>kind:code</b>, as
+/// <b>n row(s): kind:code,...</b>. A row's text never goes into an assertion's words, because a failed assertion is printed.
+ClassMethod RowCodes(rows As %DynamicArray) As %String
+{
+    Set tCodes = "", tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
+    }
+    Return rows.%Size() _ " row(s)" _ $Select(tCodes = "": "", 1: ": " _ tCodes)
+}
+
+/// Asserts that no engine log row made after <method>MarkEngineLog</method> holds the service password (AD-13, U-9, the lead's ruling U-41):
+/// <method>OcuRush.Product.Gateway.SecretIn</method> finds nothing in the rows as JSON, and does not answer -1 (the credential could not be
+/// read, so nothing was searched). <var>label</var> starts the assertion's words.
+Method AssertLogHoldsNoPassword(label As %String = "")
+{
+    Set tText = "", tIter = ..LogRows().%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tText = tText _ tRow.%ToJSON() _ $Char(10)
+    }
+    Do $$$AssertEquals(##class(OcuRush.Product.Gateway).SecretIn(tText), 0, label _ "no engine log row of the test holds the service password")
+}
+
+/// Deletes the engine log rows made after <method>MarkEngineLog</method> and forgets the mark. The log does not reuse the id of a deleted row, and
+/// it counts its rows as the span of its ids (<method>OcuRush.Engine.Log.Save</method>), so it also gives the ids of the rows it deleted back: the
+/// log's id counter goes back to the greatest id the log still holds.
+Method RemoveEngineLogRows()
+{
+    If ..EngineLogMark = "" Return
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(..EngineLogMark)
+    Set ..EngineLogMark = ""
 }
 
 /// Gives back every hold of the world lock and of the turn lock that this process has.
@@ -122,12 +189,13 @@ ClassMethod ClearSwitches()
     Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
     Do ##class(OcuRush.Test.AdvanceDouble).SkipEarlyCheck(0)
     Do ##class(OcuRush.Test.ResetDouble).Clear()
+    Do ##class(OcuRush.Test.ResetRowDouble).Clear()
 }
 
 /// What is not clean about the start of a test, as one plain sentence that names every fault it finds, or "" when the start is
 /// clean: a world lock or a turn lock that another process owns (with the owner's job number); a game row that is missing, or is not
 /// at day 0, <b>ready</b>, of the active season and on its <b>dayZero</b> date; any row of <class>OcuRush.Store.Scene</class>,
-/// <class>OcuRush.Store.Decision</class> or <class>OcuRush.Store.IssueCache</class>; any option
+/// <class>OcuRush.Store.Decision</class>, <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Store.WeatherCall</class>, <class>OcuRush.Store.Consequence</class> or <class>OcuRush.Store.Board</class>; any option
 /// the product holds (<method>OcuRush.Product.Issues.OptionCount</method>, which the fingerprint does not count, though the tests count
 /// options from 0); and a
 /// fingerprint other than the starting one (with the keys that differ and, for each issue the product holds, its uid, trigger
@@ -152,7 +220,7 @@ ClassMethod Unclean() As %String
         If tGame.Status '= "ready" Set tWrong = tWrong _ ", status " _ tGame.Status _ " (not ready)"
         If tWrong '= "" Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the game row is wrong:" _ $Extract(tWrong, 2, *)
     }
-    For tTable = "Scene", "Decision", "IssueCache" {
+    For tTable = "Scene", "Decision", "IssueCache", "WeatherCall", "Consequence", "Board" {
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store." _ tTable)
         If tRS.%Next(), tRS.%GetData(1) > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the store holds " _ tRS.%GetData(1) _ " " _ $ZConvert(tTable, "L") _ " row(s)"
     }
@@ -230,14 +298,14 @@ ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As
 
 /// Inserts a pending decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option
 /// <var>optionId</var> with the letter <var>letter</var> and the issue uid <var>issueId</var>, unsent when <var>sent</var> is 0 and
-/// marked sent when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as
+/// marked sent, and as completing (<b>Completing</b> = <var>sent</var>), when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as
 /// fresh as its scene and no clock is read (<method>AgeDecision</method> makes it older), and 0 when the store holds no such scene.
 /// Returns the SQLCODE; <var>id</var> returns the row's id ("" when the insert failed).
 ClassMethod InsertDecision(sceneId As %String, run As %Integer, issueId As %String, letter As %String = "A", Output id As %String, optionId As %String = "test", sent As %Boolean = 0) As %Integer
 {
     Set tScene = ##class(%SQL.Statement).%ExecDirect(, "SELECT RaisedAt FROM OcuRush_Store.Scene WHERE SceneId = ? AND Run = ?", sceneId, run)
     Set tChosenAt = $Select(tScene.%Next(): +tScene.%GetData(1), 1: 0)
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', ?, ?)", sceneId, run, optionId, letter, issueId, tChosenAt, +sent)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Decision (SceneId, Run, Day, OptionId, Letter, IssueId, Status, ProductStatus, ChosenAt, Sent, Completing) VALUES (?, ?, 1, ?, ?, ?, 'pending', 'awaiting', ?, ?, ?)", sceneId, run, optionId, letter, issueId, tChosenAt, +sent, +sent)
     Set id = $Select(tRS.%SQLCODE = 0: tRS.%ROWID, 1: "")
     Return tRS.%SQLCODE
 }

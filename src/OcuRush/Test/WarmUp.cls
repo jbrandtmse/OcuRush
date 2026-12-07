@@ -1,0 +1,153 @@
+/// Pins the install's warm-up game (<method>OcuRush.Install.Installer.StepWarm</method>, AD-15) on an installed instance whose active season is
+/// <b>fixture-3day</b>: the step plays one game and a new game in recorded weather, prints its <b>Warm:</b> line, and leaves nothing of the
+/// warm-up for the first player: the run number is the one before the step, the game is at day 0 and <b>ready</b>, the fingerprint is the starting one
+/// (<method>OcuRush.Test.GameCase.Unclean</method> is ""), the call log and the engine log hold no row the step wrote, and the weather mode is the one
+/// before it, also when the stored mode is <b>live</b> (the address then is one on this machine that nothing listens at, so no request leaves it). It plays a whole game
+/// (about 15 seconds) for each test, resets, and runs only on a throwaway stack.
+Class OcuRush.Test.WarmUp Extends OcuRush.Test.GameCase
+{
+
+/// The source of the engine log row the first test writes.
+Parameter SOURCE = "OcuRush.Test.WarmUp:Test";
+
+/// The line <method>OcuRush.Install.Installer.StepWarm</method> prints, as a regular expression with the warm-up's last run number captured.
+Parameter LINE = "^Warm: one game of fixture-3day played in [0-9]+\.[0-9] s; new game, run ([0-9]+), at the starting fingerprint$";
+
+/// Runs <method>OcuRush.Install.Installer.StepWarm</method> with its output captured into <var>text</var> and returns its status.
+Method Warm(Output text As %String) As %Status
+{
+    Set text = ""
+    Set tFile = ##class(%File).TempFilename("txt"), tIO = $IO
+    Open tFile:"NWS":5
+    If '$Test Return $$$ERROR($$$GeneralError, "The output of the warm-up could not be captured.")
+    Use tFile
+    Try {
+        Set tSC = ##class(OcuRush.Install.Installer).StepWarm(##class(OcuRush.Engine.Config).Root(), "test")
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Use tIO
+    Close tFile
+    Set tStream = ##class(%Stream.FileCharacter).%New()
+    Set tStream.Filename = tFile
+    Set text = $Translate(tStream.Read(32000), $Char(13))
+    Kill tStream
+    Do ##class(%File).Delete(tFile)
+    Return tSC
+}
+
+/// The number of rows the SQL <var>sql</var> counts (a <b>SELECT COUNT(*)</b> of a log table).
+ClassMethod Rows(sql As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, sql)
+    Do tRS.%Next()
+    Return +tRS.%GetData(1)
+}
+
+/// A fault in the warm-up game fails the step (AD-15): with no starting snapshot the game cannot start, and the step returns an error that names <b>StepWarm</b>, the
+/// warm-up game and the play-through's own fault, prints no <b>Warm:</b> line, and gives the weather mode back (the stored <b>live</b>, whose address is one on this machine
+/// that nothing listens at, is the mode again, not the <b>recorded</b> the step set). Nothing was started, so with the snapshot put back the start is clean.
+Method TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack()
+{
+    Do ..KeepWeather()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", ##class(OcuRush.Test.PlayThroughRun).#CLOSED, "40.2641,-76.7954"), "the stored mode is live, with an address nothing listens at")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Kill ^OcuRush.Snapshot
+    Set tSC = ..Warm(.tText)
+    Merge ^OcuRush.Snapshot = i%Snap
+    Do $$$AssertStatusNotOK(tSC, "the warm-up fails with no starting snapshot")
+    Set tWords = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tWords [ "StepWarm stopped on the warm-up game: ", "the error names the step and the warm-up game")
+    Do $$$AssertTrue(tWords [ "Turn.NewGame failed", "and holds the play-through's own fault")
+    Do $$$AssertNotTrue(tText [ "Warm:", "no Warm line is printed")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
+    Do $$$AssertEquals(..Unclean(), "", "with the snapshot back the start is clean")
+}
+
+/// The work of the job <method>TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds</method> starts: waits until the call log has more than 20 rows after
+/// <var>callMark</var> (the warm-up game is under way), writes one engine log row, and notes its id in <b>^OcuRush.Test.WarmUp("wrote")</b>. Gives up after 30 seconds
+/// without writing. Either way it sets <b>^OcuRush.Test.WarmUp("done")</b> last, so that the test waits for it and no row of it lands after the test.
+ClassMethod WriteDuring(callMark As %Integer)
+{
+    For i = 1:1:600 {
+        If ##class(OcuRush.Store.CallLog).LastId() > (callMark + 20) {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#SOURCE, "stale-run", "A row made while the warm-up ran.")
+            Set ^OcuRush.Test.WarmUp("wrote") = ##class(OcuRush.Engine.Log).LastId()
+            Quit
+        }
+        Hang 0.05
+    }
+    Set ^OcuRush.Test.WarmUp("done") = 1
+}
+
+/// The step removes the engine log rows made after it began, as it removes the call log rows (the game writes no engine log row in recorded weather on a quiet instance, so a
+/// job writes one while the game is under way): after the step the row the job wrote is gone and the engine log's greatest id is the one before the step, and the first
+/// row made after the step has the id after it. The test waits until the job has ended before it reads the log, so no row of the job lands after it.
+Method TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds()
+{
+    Kill ^OcuRush.Test.WarmUp
+    Set tCalls = ##class(OcuRush.Store.CallLog).LastId(), tLog = ##class(OcuRush.Engine.Log).LastId()
+    Job ##class(OcuRush.Test.WarmUp).WriteDuring(tCalls)
+    Set tSC = ..Warm(.tText)
+    Set tWrote = $Get(^OcuRush.Test.WarmUp("wrote"))
+    For i = 1:1:700 {
+        Quit:$Get(^OcuRush.Test.WarmUp("done"))
+        Hang 0.05
+    }
+    Do $$$AssertTrue($Get(^OcuRush.Test.WarmUp("done")), "the job has ended")
+    Kill ^OcuRush.Test.WarmUp
+    Do $$$AssertStatusOK(tSC, "the warm-up step returns OK")
+    Do $$$AssertTrue(tWrote > tLog, "the job wrote its engine log row, with an id after the mark, by the time the step ended")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tLog, "no engine log row is left that the step's window held")
+    Do $$$AssertEquals(..LogRows(..#SOURCE).%Size(), 0, "and none of the test's source")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("refusal", ..#SOURCE, "stale-run", "The first row after the warm-up."), "the first row after the warm-up is saved")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tLog + 1, "its id is the greatest id before the step plus 1, with no gap")
+}
+
+/// The step returns OK and prints the <b>Warm:</b> line, whose run is two above the run before it (a game and a new game). Afterwards nothing of the warm-up is left for the first
+/// player (U-70): the run is the one before the step, and the next new game is that run plus 1 (the first game after the install reads as the install's run); the call log and the
+/// engine log hold the rows they held, by their greatest id and by their count, and the next engine log row has the id after the greatest, with no gap; the weather mode is the one
+/// before; and the start is clean (<method>OcuRush.Test.GameCase.Unclean</method>: day 0, <b>ready</b>, the starting fingerprint, so no issue, analysis, ledger row, task or process,
+/// and no scene, decision, issue cache, weather call, consequence or board row, which holds the result and the score).
+Method TestTheWarmUpPlaysAGameAndLeavesTheStart()
+{
+    Set tCallSQL = "SELECT COUNT(*) FROM OcuRush_Store.CallLog", tLogSQL = "SELECT COUNT(*) FROM OcuRush_Engine.Log"
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMode = ##class(OcuRush.Engine.Weather).Mode()
+    Set tCalls = ##class(OcuRush.Store.CallLog).LastId(), tLog = ##class(OcuRush.Engine.Log).LastId()
+    Set tCallRows = ..Rows(tCallSQL), tLogRows = ..Rows(tLogSQL)
+    Set tSC = ..Warm(.tText)
+    Set tCallsAfter = ##class(OcuRush.Store.CallLog).LastId(), tLogAfter = ##class(OcuRush.Engine.Log).LastId()
+    Do $$$AssertStatusOK(tSC, "the warm-up step returns OK")
+    Set tMatcher = ##class(%Regex.Matcher).%New(..#LINE, $ZStrip(tText, "<>W"))
+    Set tFound = tMatcher.Locate()
+    Do $$$AssertTrue(tFound, "the step prints the Warm line")
+    Do $$$AssertEquals($Select(tFound: tMatcher.Group(1), 1: ""), tRun + 2, "the warm-up played a game and a new game: its last run is two above the run before it")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
+    Do $$$AssertEquals(tCallsAfter, tCalls, "the call log's greatest id is the one before the step")
+    Do $$$AssertEquals(..Rows(tCallSQL), tCallRows, "the call log holds the rows it held")
+    Do $$$AssertEquals(tLogAfter, tLog, "the engine log's greatest id is the one before the step")
+    Do $$$AssertEquals(..Rows(tLogSQL), tLogRows, "the engine log holds the rows it held")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("refusal", ..#SOURCE, "stale-run", "The first row after the warm-up."), "the first row after the warm-up is saved")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tLog + 1, "its id is the greatest id before the step plus 1, with no gap")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode(), tMode, "the weather mode is the one before the step")
+    Do $$$AssertEquals(..Unclean(), "", "the game is at day 0, ready, with the starting fingerprint and an empty store")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(.tNext), "the first player's new game starts")
+    Do $$$AssertEquals(tNext, tRun + 1, "it is the run after the one before the warm-up")
+}
+
+/// The step plays in recorded weather whatever mode is stored (AD-19, DW-146): with the stored mode <b>live</b> and an address on this machine that nothing listens at
+/// (<parameter>OcuRush.Test.PlayThroughRun.CLOSED</parameter>, so no request leaves the machine), the step returns OK, the stored mode is <b>live</b> again afterwards, and
+/// the new game that ends the step armed no forecast (a live new game arms one, so the game is not clean otherwise): the start is clean.
+Method TestTheWarmUpPlaysRecordedWhateverModeIsStored()
+{
+    Do ..KeepWeather()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", ##class(OcuRush.Test.PlayThroughRun).#CLOSED, "40.2641,-76.7954"), "the stored mode is live, with an address nothing listens at")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode(), "live", "the game would play live")
+    Set tSC = ..Warm(.tText)
+    Do $$$AssertStatusOK(tSC, "the warm-up step returns OK")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
+    Do $$$AssertEquals(..Unclean(), "", "the new game that ended the step armed no forecast, and the start is clean")
+}
+
+}

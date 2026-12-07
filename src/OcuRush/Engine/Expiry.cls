@@ -1,5 +1,6 @@
-/// The expiry detector (AD-2, AD-16): a first version of the next-good-lot rule, built on
-/// <class>OcuRush.Engine.Lots</class>.<method>Good</method>, the one rule for good stock. It is pure: it reads only the values it
+/// The expiry detector (AD-2, AD-16): finds the lots that cross the line of
+/// <class>OcuRush.Engine.Lots</class>.<method>Good</method>, the one rule for good stock, and names the next good lot of the lead lot's part
+/// through <class>OcuRush.Engine.Lots</class>.<method>Next</method>, the head of the same rule. It is pure: it reads only the values it
 /// is given and no clock.
 Class OcuRush.Engine.Expiry Extends %RegisteredObject
 {
@@ -8,10 +9,12 @@ Class OcuRush.Engine.Expiry Extends %RegisteredObject
 /// step leaves it (a dynamic array of lots as the data API lists them), <var>previous</var> the ISO date of the day before
 /// (the season's <b>dayZero</b> for day 1) and <var>date</var> the ISO date of the day. A lot <b>crosses the line</b> when
 /// <method>OcuRush.Engine.Lots.Good</method> counts it good on <var>previous</var> and not good on <var>date</var>. The result is a
-/// dynamic object <b>{item, lot, location, units, expiresOn, daysLeft, lots}</b> whose top-level facts are those of the lead lot, and
+/// dynamic object <b>{item, lot, location, units, expiresOn, daysLeft, lots, next}</b> whose top-level facts are those of the lead lot, and
 /// whose <b>lots</b> is a dynamic array of <b>{lot, item, location, units, expiresOn, daysLeft}</b>, one for every crossing lot, the
 /// lead first: most <b>units</b>, then earliest <b>expiresOn</b>, then lowest <b>lot</b>. <b>daysLeft</b> is the whole days from
-/// <var>date</var> to <b>expiresOn</b>.
+/// <var>date</var> to <b>expiresOn</b>. <b>next</b> is <b>{lot, location, units, expiresOn, daysLeft}</b> of
+/// <method>OcuRush.Engine.Lots.Next</method> for the lead lot's part on <var>date</var>, and is present only when that part has a good lot
+/// on <var>date</var>.
 ClassMethod Detect(stock As %DynamicArray, previous As %String, date As %String) As %DynamicObject
 {
     Kill tItems, tOrder
@@ -56,7 +59,13 @@ ClassMethod Detect(stock As %DynamicArray, previous As %String, date As %String)
     }
     If tLots.%Size() = 0 Return ""
     Set tLead = tLots.%Get(0)
-    Return {"item": (tLead.item), "lot": (tLead.lot), "location": (tLead.location), "units": (tLead.units), "expiresOn": (tLead.expiresOn), "daysLeft": (tLead.daysLeft), "lots": (tLots)}
+    Set tFacts = {"item": (tLead.item), "lot": (tLead.lot), "location": (tLead.location), "units": (tLead.units), "expiresOn": (tLead.expiresOn), "daysLeft": (tLead.daysLeft), "lots": (tLots)}
+    Set tNext = ##class(OcuRush.Engine.Lots).Next(stock, tLead.item, date)
+    If $IsObject(tNext) {
+        Set tNextExpires = $Extract(tNext.expirationDate, 1, 10)
+        Set tFacts.next = {"lot": (tNext.uid), "location": (tNext.siteLocationId), "units": (+tNext.quantity), "expiresOn": (tNextExpires), "daysLeft": ($ZDateH(tNextExpires, 3) - tToday)}
+    }
+    Return tFacts
 }
 
 }

@@ -11,7 +11,8 @@ Class OcuRush.Content.Vocabulary Extends %RegisteredObject
 /// days from its value on, or up to its value, both included, where game day 1 is the first day after day 0),
 /// <b>slots</b> (kind to slot
 /// names, <b>*</b> for every kind), <b>verbs</b> (name to <b>kinds</b> and <b>params</b>, parameter name to
-/// type) and <b>paramTypes</b> (type to <b>min</b> and <b>max</b>).
+/// type), <b>paramTypes</b> (type to <b>min</b> and <b>max</b>) and <b>later</b> (<b>verbs</b>, the verbs whose effect may be scheduled for a later
+/// day, and <b>slots</b>, the slots of the overnight line of such a later effect; see <method>Later</method>).
 ClassMethod Get() As %DynamicObject
 {
     Set tXData = ##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Vocabulary")
@@ -50,6 +51,14 @@ ClassMethod Slots(kind As %String) As %DynamicArray
     Return tResult
 }
 
+/// The vocabulary's <b>later</b> entry as a dynamic object (Story 3.4): <b>verbs</b>, the names of the verbs an effect may carry <b>after</b> and
+/// <b>overnight</b> for (a later effect), and <b>slots</b>, the slot names the effect's overnight line may use. The effect's <b>after</b> is of the
+/// parameter type <b>days</b>.
+ClassMethod Later() As %DynamicObject
+{
+    Return ..Get().later
+}
+
 XData Vocabulary [ MimeType = application/json ]
 {
 {
@@ -63,16 +72,27 @@ XData Vocabulary [ MimeType = application/json ]
   },
   "slots": {
     "*": ["date"],
-    "expiry": ["item", "lot", "units", "expiresOn", "daysLeft", "value"],
-    "supplier": [],
-    "humidity": []
+    "expiry": ["item", "lot", "units", "expiresOn", "daysLeft", "value", "nextLot", "nextUnits", "nextExpiresOn", "nextDaysLeft"],
+    "supplier": ["supplier", "units", "worth", "due", "arrives", "onTime", "delivered", "share"],
+    "humidity": ["peak", "threshold", "forecast", "fetchedAt", "source", "item", "lot", "units", "value", "expiresOn"]
   },
   "verbs": {
     "sell-lot": {"kinds": ["expiry"], "params": {"share": "percent", "price": "percent"}},
-    "write-off-lot": {"kinds": ["expiry"], "params": {"share": "percent"}}
+    "write-off-lot": {"kinds": ["expiry"], "params": {"share": "percent"}},
+    "donate-lot": {"kinds": ["expiry"], "params": {"share": "percent"}},
+    "expedite-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}},
+    "reorder-elsewhere": {"kinds": ["supplier"], "params": {"fee": "percent"}},
+    "cancel-truck": {"kinds": ["supplier"], "params": {"fee": "percent"}},
+    "dry-lot": {"kinds": ["humidity"], "params": {"fee": "percent"}},
+    "sell-damp-lot": {"kinds": ["humidity"], "params": {"share": "percent", "price": "percent"}}
   },
   "paramTypes": {
-    "percent": {"min": 1, "max": 100}
+    "percent": {"min": 1, "max": 100},
+    "days": {"min": 1, "max": 7}
+  },
+  "later": {
+    "verbs": ["write-off-lot", "dry-lot"],
+    "slots": ["date", "item", "lot", "units", "amount"]
   }
 }
 }

@@ -14,11 +14,15 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: epics 2.2/2.3 vs 3.1/3.2
 - 2026-12-03T08:46:00Z status=routed owner=2-2-season-activation-and-the-generator-s-kit-passthrough by=readiness note=either create the task-1 KPI earlier or limit 2.2/2.3 tests to figures that exist by then and have 3.1/3.2 extend them (tier-1 amendment; same applies to 2.3)
 - 2026-12-04T00:25:54Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=spec_gate note=residual:day-0_on-time_share_check_moved_to_3.1_with_AC_bullet;2.2_tests_inventory_figures_and_next-expiring_lot_through_the_data_API
+- 2026-12-05T08:47:01Z owner=3-1-the-supplier-on-time-kpi-task-1 by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-05T21:49:17Z status=resolved-by:3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=on-time_part:SeasonActivation:TestDayZeroOnTimeSharesEqualTheKit;fingerprint_part:Reset:TestTheFingerprintHoldsTheOnTimeOfEachSupplier+content_gate;lot-rule_part_already_with_3.2_per_U-17
 
 ### DW-3: Weather call order vs the advance lock: phase 1 writes humidity events under the lock and no lock holder may wait on the production, yet OcuRush Weather is a synchronous production call writing readings before phase 2
 - source: readiness-gate 2026-12-03 | severity: high | fix-risk: low | footprint: out-of-footprint
 - evidence: spine Consistency (Concurrency), AD-2, AD-14 vs epics 3.3
 - 2026-12-03T08:46:00Z status=routed owner=3-3-humidity-from-a-weather-source-task-3 by=readiness note=record that the weather call runs before phase 1, outside the lock, run-stamped, and phase 1 detects humidity from readings already written (2.4 design should leave this slot)
+- 2026-12-05T08:47:01Z owner=3-3-humidity-readings-from-the-weather-service-task-3 by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-06T17:02:26Z status=resolved-by:3-3-humidity-readings-from-the-weather-service-task-3 owner=3-3-humidity-readings-from-the-weather-service-task-3 by=adjudication note=call_after_refusal+plan,before_phase1,no_world_lock,run-stamped,Take_rechecks_run_under_lock;pinned_by_Weather:TestTheCallComesBeforePhaseOneOutsideTheLock,Weather:TestAStaleRequestWritesNoReading,Advance:TestARefusedAdvanceMakesNoWeatherCall
 
 ### DW-4: The product raises one issue per KPI and record, so hourly HumidityReading rows would raise one issue per reading; story 3.3 expects one per day and no artifact says which record uid becomes the sceneId
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -50,6 +54,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: spine AD-14 vs AD-4; epics 3.1 vs 6.1
 - 2026-12-03T08:46:00Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=readiness note=record one rule, e.g. the design names the slips and the KPI only flags and quotes the supplier
+- 2026-12-05T08:47:01Z owner=3-1b-trucks-from-late-suppliers-slip by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-06T00:22:38Z status=resolved-by:3-1b-trucks-from-late-suppliers-slip by=adjudication note=one_rule(design_names_candidates;KPI_gate_decides)_in_spine_World_step(U-48);Slip:TestTheDayStep..,Slip:TestAnOverdueNamedTruckSlipsOnDayOne,WorldRule,SupplierOnTimeGame:TestTheSlipTableHolds..;6.1_bullets_written
 
 ### DW-9: Day 0 is Fri Dec 11 and day 1 is Mon Dec 14: nothing says what the first advance does with Sat/Sun Dec 12-13 arrivals, orders and expiries; fixture season dates are not recorded
 - source: readiness-gate 2026-12-03 | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -428,6 +434,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T00:46:08Z occurrence=2-6c-the-product-confirms-the-choice note=OcuRush_Choice_confirmation_stops_silently_on_reset_or_other_run
 - 2026-12-05T05:14:17Z occurrence=2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again note=an_intermittent_advance_500_(DW-97)_could_not_be_diagnosed_without_an_engine_log
 - 2026-12-05T08:23:50Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=unattended note=decision_sheet_veto_U-37;build_Engine.Log_in_Story_3.0(X.0)_re-own_there_at_Epic_3_start
+- 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-05T12:44:51Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=OcuRush.Engine.Log_built;every_AD-5_refusal_and_route_500_logged;Test.EngineLog_and_refusal_tests_pin_rows
+- 2026-12-05T13:04:38Z note=U-41_correction:(a),(d)_met_in_8d668fc;(b)_half_met_row_cap_open_as_DW-116;(c)_purge_open_until_8.2_release_gate;inbox_U-43
 
 ### DW-69: Advance phase 2 (Raise, outside the lock) is not serialized against a second advance or a reset that starts during it
 - source: spec-2-4c-an-advance-raises-the-day-s-issue.md | severity: med | fix-risk: med | footprint: in-epic
@@ -501,6 +510,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Contest Planner relay of tracker issue 15 (2026-12-04) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: today's only KPI (OcuRushExpiry) has a 54-character description; no test enforces the bound
 - 2026-12-04T16:18:37Z status=routed owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=lead note=add a test over every KpiDefinitions entry when 3.1 adds the task-1 KPI
+- 2026-12-05T08:47:01Z owner=3-1c-a-late-truck-is-a-supplier-scene by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-06T05:05:29Z status=resolved-by:3-1c-a-late-truck-is-a-supplier-scene by=adjudication note=Issues:TestEveryIssueKpiDescriptionFitsTheIssueField(1-128_chars;cr_confirmed)
 
 ### DW-81: flake: on a fresh stack's first Test.State run, TestASceneNotYetComposedShowsItsStatusAndNoView got a non-200 advance; three later runs green; the implement stage also saw one stray issue after a reset (possibly the product's once-a-minute task racing a reset)
 - source: spec-2-5b-the-state-shows-the-scene.md | severity: med | fix-risk: med | footprint: in-story
@@ -532,6 +543,24 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: unverified: each applied choice blocks its pool job in WorkflowActionStatus 5-10 s (measured 2.6b); the fixture has one scene a day, so no test fills the pool; settle by choosing every scene of the busiest day, advancing at once and choosing again, timing each applied
 - 2026-12-05T00:09:36Z status=routed owner=2-7-the-play-through-and-the-content-gate by=cr note=maybe-false; 2.7's AD-17 timing test (each decision applied within 2 s) measures it; fix would be the pool size in Install.ProductionItems
 - 2026-12-05T08:19:37Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=adjudication note=fixture_has_one_scene_a_day_so_the_pool_never_fills;play-through_fails_any_choice_past_1s;Rush_Week_content_measures_it
+- 2026-12-05T23:09:08Z occurrence=3-1b-trucks-from-late-suppliers-slip note=fixture-3day_(one_scene_a_day)_clickToApplied_max:2.7=0.471s,2.7_review=0.554s,3.1=0.495s,3.1b=0.575s_vs_0.5s_target(NFR1),1s_gate_limit
+- 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=cr:gate_max_0.509,0.556s(fresh);warm_rerun_0.131s;cold_1st_click_487ms=Choose88+Entry58+wf55+queue31+Apply255
+- 2026-12-06T02:20:07Z note=3.1c measured a choice holding its job about 5.5 s; with pool 4 and two scenes a day the fixture's day-3 second click waited (clickToApplied 3.428 s fresh, 1.42-1.62 s warm); AD-15 pool raised to 2 x maxScenesPerDay (U-50); why a choice holds its job that long is open for 6.2
+- 2026-12-06T05:02:17Z occurrence=3-1c-a-late-truck-is-a-supplier-scene note=cr fresh-stack content gates (pool 6): clickToApplied max 0.487s and 0.484s (15 samples); implement 0.505s
+- 2026-12-06T05:11:33Z note=U-50 conditions (Planner 2026-12-06): 6.2 explains the 5.5 s job hold and shortens it if waiting; 6.2 warms the choice path at ActivateSeason and new game (gate keeps sampling the first click); the Planner records instance memory with the wider pools at the first demo deployment
+- 2026-12-06T06:46:46Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=implement content gate fresh stack: clickToApplied max 0.592 s (cold first click; 6.2 warms the path per U-50)
+- 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: clickToApplied max 0.489 s (15 samples, cold first click)
+- 2026-12-06T09:37:53Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=implement content gates: clickToApplied max 0.577 s and 0.766 s on one run (cold first click; 6.2)
+- 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: clickToApplied max 0.491 s (15 samples, cold first click; 6.2 warms per U-50); no compose on the click path
+- 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: clickToApplied max 0.596 s (15 samples, cold first click; 6.2 warms per U-50)
+- 2026-12-06T20:09:32Z occurrence=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance note=cr content gate fresh ocr-3-3c-cg: clickToApplied max 0.485 s (15 samples, cold first click; limit 1 s)
+- 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate clickToApplied.max run1=0.569s run2=0.203s (target 0.5s, limit 1s); day 1 has two scenes
+- 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.584/0.215 s, ocr-3-4-cg2 0.663/0.212 s (clickToApplied max; cold first run; limit 1 s)
+- 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: clickToApplied max 0.548 s (0.5 s figure, 1 s limit); busiest-day decision applied 0.094-0.228 s
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.648 s, ocr-3-4b-cg4 0.566 s (clickToApplied max; 0.5 s target, 1 s limit)
+- 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: clickToApplied.max 1.351 s (18 samples) past the 1 s gate limit (target 0.5 s) -> content gate FAIL; Epic 2 amd64 0.748 s; local Mac 0.566-0.648 s
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -594,6 +623,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: QA's ChoiceAgain.ChoiceRequests read Ens.MessageHeader through GameCase.Count and Test.Boundary stayed green; Boundary scans only SQL written inside &sql(, %ExecDirect(, Prepare( and $SYSTEM.SQL.Execute( (its own fixture flags the same query written directly).
 - 2026-12-05T04:42:33Z status=routed owner=burndown by=cr note=the 2.6d instance was patched in review (the test now reads only the store); the scanner gap remains
 - 2026-12-05T08:23:49Z owner=3-1-late-suppliers-and-the-on-time-kpi-task-1 by=burndown note=overflow:Epic_3_X.0_takes_it_at_epic_start;Boundary_scanner_gap_SQL_strings_passed_to_test_helpers
+- 2026-12-05T08:47:01Z owner=3-0-epic-2-deferred-cleanup by=x0 note=Epic_3_split_and_X.0_re-own
+- 2026-12-05T12:44:51Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=Test.Boundary_flags_Ens/SC_SQL_in_any_string_literal
 
 ### DW-97: POST /day/advance answered 500 server-error once: the first advance after the first POST /game on a fresh dev stack (2.6d smoke); not reproduced in 4 more fresh stacks and 7 warm game+advance rounds
 - source: spec-2-6d-a-choice-that-was-not-carried-out-can-be-chosen-again.md | severity: med | fix-risk: med | footprint: in-epic
@@ -632,3 +663,322 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-7-the-play-through-and-the-content-gate.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Run: Loader.Hash(contentDir) after the games, which play Season.Active.Copy. Today the stack is built from the hashed files and activated from them, so the two cannot differ; AD-6's ReloadSeason (Story 5.1) changes content in a running instance.
 - 2026-12-05T08:17:39Z status=wontfix-accepted owner=2-7-the-play-through-and-the-content-gate by=cr note=reopen_if=Story 5.1's reload lets a season folder change in a running instance without ActivateSeason before PlayThrough.Run
+
+### DW-104: Reset runs outside the turn lock: Installer.StepNewGame and EnsureSnapshot call Reset directly (latent at docker build; real once a season reloads into a running instance)
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: retro R4: Engine/Turn.cls:72 is the only turn-lock taker; Install/Installer.cls:276,467
+- 2026-12-05T08:47:01Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=retro note=retro action item 8
+- 2026-12-05T18:42:08Z occurrence=3-0c-stale-completions-and-the-repair-hardened-and-pinned
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: Board.Close keeps a board for a run an out-of-turn Reset(1) clears mid-make (stale board shown later)
+
+### DW-105: The turn lock's 5 s wait is shorter than work done under it: a new game during a choice's completion waits 5-10 s, and Repair's report can block 25 s
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: retro R5: Engine/TurnLock.cls:9-10; docs/api.md l.10
+- 2026-12-05T08:47:01Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=retro note=retro action item 8; also measure a quiet-only reset timing
+- 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=3.3: the advance waits for OcuRush Weather under the turn (+3 s live, 6 s unanswered); state reads may answer busy
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: a first board's SyncCubes retries a cube lock under the turn (5x2 s twice, ~16 s worst); requests answer busy
+
+### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: retro R9: Engine/Reset.cls:239; Product/Dataset.cls:76-77
+- 2026-12-05T08:47:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=retro action item 8: page or filter ClearIssues and measure the product's issue count on a long-running instance
+
+### DW-107: No cube sync for issues: AD-1 (a) lists SynchIssueCube and AD-5 step 4 asks reset to sync every cube the board reads, but no OcuRush class calls it
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: retro R10; nothing in Epic 2 reads an issue cube
+- 2026-12-05T08:47:01Z status=routed owner=3-4b-the-day-s-board-and-the-season-s-result by=retro note=retro action item 8
+- 2026-12-07T16:13:29Z status=resolved-by:3-4b-the-day-s-board-and-the-season-s-result owner=3-4b-the-day-s-board-and-the-season-s-result by=lead note=adjudicated: Reset.SyncIssueCube step after the issues are deleted (AD-1 (a) SynchIssueCube); pinned Reset:TestAResetSyncsTheIssueCube, Scene:TestAResetClearsTheWorkAfterTheMarkAndAgainAfterTheIssues, BoardRoles:TestANewGameOverHttpSyncsTheIssueCubeAndLeavesNoBoard, ProductMemberMap
+
+### DW-108: The season score rule is recorded nowhere: which RushLedger accounts, which constants, how they combine
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Epic 3 readiness 2026-12-05: fixture-3day rules hold only maxScenesPerDay
+- 2026-12-05T08:47:01Z status=routed owner=3-4b-the-day-s-board-and-the-season-s-result by=readiness note=decide in 3.4b's plan within AD-6/AD-16; public text is a veto item
+- 2026-12-07T16:13:29Z status=resolved-by:3-4b-the-day-s-board-and-the-season-s-result owner=3-4b-the-day-s-board-and-the-season-s-result by=lead note=adjudicated: score = rules.score.start + sum of every RushLedger line (Content.Score, KPI OcuRushLedger); pinned BoardRule:TestTheScoreIsTheStartPlusEveryLedgerLine (25,000 start), ContentLoader:TestAScoreRuleIsChecked/TestAMalformedScoreRuleIsRefused, BoardScene, BoardContract, PlayThroughRun
+
+### DW-109: How an effect verb schedules a later-day consequence is recorded nowhere: where it is stored, its AD-6 vocabulary term, and the reset registry covering it
+- source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Epic 3 readiness 2026-12-05
+- 2026-12-05T08:47:01Z status=routed owner=3-4-choices-come-back-on-later-days by=readiness note=decide in 3.4's plan; stored-data format is a veto item
+- 2026-12-07T05:22:40Z status=resolved-by:3-4-choices-come-back-on-later-days by=adjudication note=stored in OcuRush_Store.Consequence (LaterRule, LaterScene, LaterNotCarried); AD-6 term 'later effect', vocabulary later entry (ContentVocabulary:TestEveryLaterVerbWritesNoProductRow, ContentLoader:TestALaterEffectIsChecked); reset covers it via the store reset, registry unchanged (LaterScene:TestAResetRemovesEveryScheduledConsequence + mutation, GameCase.Unclean); ruled U-61
+
+### DW-110: Nothing at write time keeps the service password out of an engine-log row's Text: Log.Record writes whatever error text it is given (U-41 condition: no logged Text ever holds the password)
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.0 implement; the password search only finds it after the fact
+- 2026-12-05T10:13:56Z status=open owner=3-0-epic-2-deferred-cleanup by=harvest note=code review patches a write-time guard (redact via Gateway.SecretIn before the row is saved) with a test
+- 2026-12-05T11:20:44Z status=resolved-by:3-0-epic-2-deferred-cleanup by=cr note=Gateway.Rest withholds the password in every error it returns; EngineLog gateway-error test; mutation red
+
+### DW-111: The content gate's withheld branches are pinned by the shape of the generated lines, not by a run whose SecretIn answers 1 or -1
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.0 implement
+- 2026-12-05T10:13:56Z status=open owner=3-0-epic-2-deferred-cleanup by=harvest note=QA pins with a shimmed SecretIn answering 1 and -1
+- 2026-12-05T10:31:19Z status=resolved-by:3-0-epic-2-deferred-cleanup by=adjudication note=QA_session_shim_pins_SecretIn_1,-1,0;4_mutations_red
+
+### DW-112: Test.Boundary's literal rule misses SQL on Ens/SC tables held in a class parameter, split over concatenated literals or with a delimited schema name
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: The rule reads each ObjectScript literal on its own and no parameter value; no such form is in src/OcuRush (review search)
+- 2026-12-05T11:20:47Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a review or rg of src/OcuRush/Test finds Ens/SC SQL in a parameter or a split literal
+
+### DW-113: A production host that stops after a GameCase test's cleanup writes an engine-log row the cleanup misses; a later test's exact row count could see it
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: OnAfterOneTest resets, then deletes rows above the mark; ChoiceOperation polls every 0.5 s and logs its stop after a reset. Seen in no run (gate 384/384)
+- 2026-12-05T11:20:52Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a test fails an engine-log row count with an extra row that names an earlier test's work
+
+### DW-114: The content gate's four capture sessions (their SQL and row format) run only on a real stack whose gate failed; the shell test shims their text
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: tests/ci/content-gate.test.sh runs only the guard lines; the 3.0 review ran them once on ocr-3-0-cg: four captures, the failure row, no withheld, no SQLCODE
+- 2026-12-05T11:20:52Z status=wontfix-accepted owner=3-0-epic-2-deferred-cleanup by=cr note=reopen_if=a content-gate failure prints an SQLCODE or a terminal error in place of a capture
+
+### DW-115: The IPM package would install OcuRush.Test (the probe dispatch class with its echo and credential routes, the unscrubbed gateway double) on a judge's instance: Installer.Run loads every class under src/OcuRush
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: Installer.ClassFiles leaves out only BI/Late and itself; Story 8.1's module.xml calls the same Run; the images are DW-46 (8.2). Seen in the 3.0 rework re-review (probe echo route)
+- 2026-12-05T12:38:43Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 leaves src/OcuRush/Test out of the package, or the installer loads it only for the test profile
+- 2026-12-05T13:03:57Z note=Planner_condition:a_check_fails_if_OcuRush.Test_or_the_probe_app_gets_back_into_the_package
+
+### DW-116: The engine log has no row cap or rate limit: a burst of failing public requests through Turn.Failed can grow OcuRush_Engine.Log without bound (U-41 condition b, half met: Text and Subject are capped)
+- source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Planner check of 8d668fc 2026-12-05: Log.cls caps TEXTMAX 4000 and SUBJECTMAX 200 only; EngineLog.cls has no burst test
+- 2026-12-05T13:04:37Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=lead note=row cap or rate limit on the Turn.Failed write plus a burst test; lands no later than Story 8.2 and before the demo's 24-hour unattended run (release gate)
+- 2026-12-05T19:20:42Z status=resolved-by:3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=10000-row_cap_plus_one_log-full_marker_by_id_span;Routes:TestABurstOfFailingRequestsStopsAtTheLogsRowCap;U-41(b)_met;8.2_purge_oldest_first_and_clears_marker(U-46_c2)
+
+### DW-117: A late completion with the same letter as the current decision counts as an Apply error against the new decision (ApplyErrors), so a stale completion can help fail a scene
+- source: spec-3-0b-every-scene-reaches-a-final-state.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: deferred by 3.0b implement; the stale-completion guard (ChosenAt on ChoiceRequest) is 3.0c's R2
+- 2026-12-05T14:34:10Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c's ChosenAt guard refuses the stale completion before Apply counts it; add the test
+- 2026-12-05T19:20:42Z status=resolved-by:3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=ChosenAt+Completing_ownership;ChoiceStale:TestALateCompletionWithTheSameLetterIsRefusedAndNotCounted;ChoiceApplied:TestALateCompletionWithTheDecisionsLetterIsRefusedBeforeItCounts
+
+### DW-118: RepairOne's branches that stage a failing report or leave a non-final product status have no test; a mutation marking repaired after a failed report passes every ChoiceRepaired test
+- source: spec-3-0c-stale-completions-and-the-repair-hardened-and-pinned.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.0c implement (src/OcuRush/Engine/Advance.cls RepairOne); needs a ReportAction double or an issue at workflow action error
+- 2026-12-05T17:53:58Z status=routed owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=harvest note=3.0c QA adds the pinning test with a demonstrated mutation
+- 2026-12-05T19:20:42Z status=resolved-by:3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=AdvanceRepair(4_tests)+ChoiceRepaired:TestAnIssueInWorkflowActionErrorIsLeftAsItIsByTheAdvance;mutations_red
+
+### DW-119: Two intermittent first-run failures in the 3.0c review gate: Issues:TestAStrayIssueOfAGameKpiIsDeletedByTheReset (one assertion) and Scene:TestARequestForASettledSceneOrAnotherIssueWritesNothing (helper could not hold the product's analysis queue); both batches passed whole on rerun
+- source: spec-3-0c-stale-completions-and-the-repair-hardened-and-pinned.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: 3.0c code review unit gate, fresh stack; both green on rerun; not caused by 3.0c (inference)
+- 2026-12-05T19:20:42Z status=wontfix-accepted owner=3-0c-stale-completions-and-the-repair-hardened-and-pinned by=adjudication note=reopen_if=either test fails again in any gate or the amd64 proof; then route to the epic-3 burn-down with a capture
+
+### DW-120: An in-place code upgrade that changes the reset registry, activating a season after a game on the new code landed trucks, makes Reset(1) skip the shipment table, so the new snapshot keeps those trucks Delivered
+- source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: med | fix-risk: med | footprint: out-of-epic
+- evidence: 3.1 code review (Rejected list): every install is fresh today, so unreachable until a season is reloaded into a running instance
+- 2026-12-05T21:47:20Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=adjudication note=5.1 resets with the current registry before retaking the snapshot, or refuses a reload over a game that landed trucks; test it
+- 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=updatedEta_now_a_registry_column:Reset(1)_over_an_older-registry_snapshot_leaves_a_slip_in_the_new_snapshot
+
+### DW-121: NFR1's 1 s reset has not been measured on the demo host or the amd64 runner; a 2-CPU-limited container stands in (0.672-0.711 s with 4 restore workers)
+- source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: 3.1 code review; content gate reset.max 0.642 s on this Mac
+- 2026-12-05T21:47:20Z status=wontfix-accepted owner=3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=reopen_if=the amd64 CI or demo-host play-through report shows reset.max above 1 s
+- 2026-12-05T22:10:11Z note=Planner_measures_reset_after_a_full_game_on_the_2vCPU_demo_host_at_first_deployment_beside_the_amd64_check(U-47)
+- 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate reset.max run1=0.802s run2=0.704s: first fresh reset under 1s (implement run1 was 1.35s)
+- 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.774/0.715 s, ocr-3-4-cg2 0.801/0.811 s (reset max, 3 samples; limit 2 s)
+- 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.794 s, ocr-3-4b-cg4 0.815 s (reset max, 3 samples; limit 2 s)
+- 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391 (ci-check/epic3-amd64, 864d5c0, 2-vCPU GitHub runner): reset.max 1.768 s (3 samples; target 1 s, limit 2 s), above 1 s: reopen_if met; Epic 2's amd64 run was 0.649 s; rerun pending (Planner rule: repeats on a second fresh run -> route to a story before 8.2)
+- 2026-12-07T16:34:44Z status=routed owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=lead note=reopened: reopen_if met twice on amd64 (1.768 s, 2.333 s); fix-forward Story 3.5 (inbox=U-64); Planner rule: repeats on a second fresh run -> a story before 8.2
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.818 s, cr2 0.752 s (reset max, 3 samples; target 1 s, limit 2 s)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231 attempts 1+2 on 214a3a4 (2-vCPU runner): reset.max 0.667 s, 0.663 s; local 0.75-CPU cr gates 0.818, 0.752 s
+- 2026-12-07T22:07:32Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=reset back under the 1 s target on the amd64 runner twice (0.667/0.663 s) after the SQL restore; demo-host reading stays with the Planner at first deployment (U-47)
+
+### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
+- source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: deferred by 3.1b implement (src/OcuRush/Engine/World.cls Plan): same $$$ThrowOnError shape as the sibling reads
+- 2026-12-05T23:09:08Z status=open owner=3-1b-trucks-from-late-suppliers-slip by=harvest note=3.1b code review: add a seam test for the advance answering an error with nothing written, or dispose with a reopen_if
+- 2026-12-06T00:22:38Z status=resolved-by:3-1b-trucks-from-late-suppliers-slip by=adjudication note=KPI_read_failure:Slip:TestAFailedKpiReadFailsTheDayAndWritesNothing(stored-KPI_seam);supplier_read:empty_list_refused_by_KeyByUid(SupplierOnTime:TestTheSharesByIdNameEverySupplier,mutation_red)
+
+### DW-123: CustomCubes writes OCRTEST- humidity rows; once a humidity issue-raising KPI exists, the product's minute task may raise a non-game issue the reset does not remove, breaking the next test's start check
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: 3.1c plan found the same hazard for supplier rows and moved them to an unraised kind
+- 2026-12-06T00:45:11Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=adjudication note=move CustomCubes' humidity test rows to a kind no KPI raises, as 3.1c did for supplier rows
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=adjudication note=CustomCubes readings peak 64 and 76 below Content.Humidity threshold MINVAL 77 (CustomCubes:TestCubesReadTheirRows reads the floor from the dictionary)
+
+### DW-124: The fixture's advanceToReady max is 2.347 s against the 2 s target (NFR1) since days 2 and 3 carry a second scene; clickToApplied max 0.505 s against 0.5 s
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 3.1c implement: content gate on a fresh stack, pool 6: reset 0.695 s, advanceToReady 2.347 s (9 samples, 3.1b was 1.543 s), clickToApplied 0.505 s (15 samples); the supplier compose adds a KPI read, a truck read and one purchase-order-line read per part to each advance
+- 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: measure where the advance's added time goes and fix in story, or route with evidence (clicks are DW-85's)
+- 2026-12-06T05:02:17Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=cr note=cr: a day's 2nd scene waits +1.0s as the product starts 1 analysis per 1s CallInterval (AD-15); compose<=80ms; spec Verification
+- 2026-12-06T05:12:37Z note=Planner 2026-12-06: 6.2 bullet written (measure Rush Week's busiest day first; a fix to the 1 s poll or the queuing comes to the Planner as a veto item before AD-15 changes; 2 s target stays)
+- 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2 content gate, fresh ocr-3-2-cg: advanceToReady max 2.282 s (9 samples); reset max 0.703 s
+- 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: advanceToReady max 2.353 s (9 samples, limit 4 s); reset max 0.681 s; 3.2b adds one next-lot read per expiry compose
+- 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: advanceToReady max 2.255 s (9 samples, limit 4 s); recorded weather call about 0.1 s
+- 2026-12-06T20:09:32Z occurrence=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance note=cr content gate fresh ocr-3-3c-cg: advanceToReady max 2.365 s (9 samples, limit 4 s); reset max 0.694 s
+- 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate advanceToReady.max run1=2.484s run2=2.361s (target 2s, limit 4s); day 1 has two scenes
+- 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 2.501/2.339 s, ocr-3-4-cg2 2.385/2.175 s (advanceToReady max, 9 samples; limit 4 s)
+- 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: advanceToReady max 2.614 s (limit 4 s); reset max 0.787 s; busiest-day scene ready 1.48-1.72 s (3 s figure)
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 1.887 s, ocr-3-4b-cg4 2.214 s (advanceToReady max; 2 s target, 4 s limit)
+- 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr PlayThroughRun 1st run fresh f1: one advance 10.543 s (limit 4); rerun passed; product analysis queue waited 4.4 s
+- 2026-12-07T16:27:07Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: advanceToReady.max 2.658 s (9 samples; limit 4 s); Epic 2 amd64 1.259 s
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: advanceToReady.max 2.592 s, 2.540 s (target 2 s; P-1 with 6.2)
+
+### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 3.1c implement: batch Production ResetRegistry SeasonActivation ServiceUser on the first fresh gate stack of pass 2; unverified; nothing in 3.1c touches activation
+- 2026-12-06T03:32:26Z status=open owner=3-1c-a-late-truck-is-a-supplier-scene by=harvest note=3.1c code review: rerun the batch on fresh stacks and read the engine log of a failing run; a second active season is a correctness defect if real
+- 2026-12-06T05:02:17Z status=wontfix-accepted owner=3-1c-a-late-truck-is-a-supplier-scene by=cr note=reopen_if=a second SeasonActivation failure; 4 fresh-stack first-batch reruns 46/46 in cr, 6 passes in implement
+- 2026-12-06T05:05:29Z by=adjudication note=lead_accepts_wontfix-accepted:4_fresh_first-batch_reruns_46/46;reopen_if=second_failure
+
+### DW-126: The supplier-late-truck stakes text equates the KPI's rounded-up share with the counts beside it (255 of 293 shown as 88 percent; 87.0)
+- source: spec-3-1c-a-late-truck-is-a-supplier-scene.md (code review) | severity: med | fix-risk: low | footprint: in-story
+- evidence: The stakes text fills {share} with the task-1 KPI value, which the product rounds up (platform-facts: 89.49 gives 90): fixture day 2 shows 255 of 293 (87.0%) as 88, day 3 170 of 282 (60.3%) as 61; the text is ruled word for word (U-49)
+- 2026-12-06T05:02:21Z status=decision-pending owner=burndown by=cr note=public text call; e.g. stakes ends '...{onTime} arrived on time; the product's on-time KPI gives {supplier} {share} percent.'
+- 2026-12-06T05:05:29Z status=routed owner=3-2b-the-expiry-scene-names-the-next-good-lot by=adjudication note=lead ruling U-51: stakes becomes 'Its parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, and its on-time score stands at {share}.' (no ratio claimed; share stays the task-1 KPI value); 3.2b applies it with its scene text work, updates pinning tests and playthrough.json
+- 2026-12-06T10:44:16Z status=resolved-by:3-2b-the-expiry-scene-names-the-next-good-lot by=adjudication note=supplier-late-truck.json carries U-51 sentence; pinned by SupplierScene:TestTheLateTruck... (mutation red) and ExpiryScene stakes assertions
+
+### DW-127: The public GET /lots/next/<itemId> has no rate limit: each answered request writes one call-log row (cleared only by a reset or new game) and reads the whole stock; a flood grows the call log and fills the seated player's 'what is real here' view
+- source: spec-3-2-the-next-expiring-lot-api-task-2.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
+- evidence: plan 3.2 Design Notes 3 'Residual': one product stock read (11-14 ms) and one CallLog row per answered request; refusals write nothing; unauthenticated by design (task 2)
+- 2026-12-06T05:27:06Z status=routed owner=8-2-the-demo-profile-runs-unattended by=plan note=lead ruling U-52: 8.2 owns a rate limit at the proxy or a call-log cap for the public read, with a test; Planner asked before an 8.2 bullet is written
+- 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2: no cap on parallel reads either; view part fixed here (reads log run only); CallLog has no Run/Day index
+- 2026-12-06T08:00:14Z note=3.2 code review: public reads now log with the run only (out of the seated player's day-call lists; the Planner's 'keep public reads out of the view' is met); residuals for 8.2: State.Calls scans the call log (no Run/Day index; an index is a stored-data change), no cap on parallel public reads
+
+### DW-128: An expiry scene whose lead part has no good lot left cannot be composed and fails after 10 s (no next lot to name); unreachable on fixture-3day, reachable in a season with designed shortages
+- source: spec-3-2b-the-expiry-scene-names-the-next-good-lot.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
+- evidence: plan 3.2b Design Notes 7: the event carries no next, the composer refuses, final-state rules fail the scene; every fixture part has a good lot on days 1-3
+- 2026-12-06T08:18:14Z status=routed owner=6-1-the-generator-designs-the-week by=plan note=lead ruling U-53: 6.1's design keeps a good lot of every part whose lot crosses the expiry line, and its content gate shows it; Planner asked before a 6.1 bullet is written
+
+### DW-129: Engine.Weather.Take's branch for an insert that failed while the product already holds the row has no test
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3 implement: deleting the branch keeps every test green (Weather.cls:Take)
+- 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: pin it with a test now if mechanical (LOW, two-way)
+- 2026-12-06T16:59:45Z status=resolved-by:3-3-humidity-readings-from-the-weather-service-task-3 by=cr note=QA Weather:TestATakeOfADayWhoseReadingIsAlreadyHeldIsWritten pins it; mutation recorded; green on fresh ocr-3-3-f2
+- 2026-12-06T17:02:21Z by=adjudication note=lead_accepts_resolved:QA_test_Weather:TestATakeOfADayWhoseReadingIsAlreadyHeldIsWritten+mutation
+
+### DW-130: No test checks that a refused advance leaves no WeatherCall or HumidityReading row
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3 implement: refusal tests assert codes and no lot/event/scene only (Test/Advance.cls)
+- 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: add the weather-row assertion to the refusal tests if mechanical
+- 2026-12-06T16:59:45Z status=resolved-by:3-3-humidity-readings-from-the-weather-service-task-3 by=cr note=QA Advance:TestARefusedAdvanceMakesNoWeatherCall pins it; mutation recorded; green on fresh ocr-3-3-f2
+- 2026-12-06T17:02:21Z by=adjudication note=lead_accepts_resolved:QA_test_Advance:TestARefusedAdvanceMakesNoWeatherCall+mutation
+
+### DW-131: DecisionAdapter.OnTask skips the weather loop of a pass whose decision loop failed
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3 implement: a persistent choice-send error stops weather calls each pass; each advance then waits 6 s and fails with the existing server-error (DecisionAdapter.cls:OnTask)
+- 2026-12-06T15:47:44Z status=open owner=3-3-humidity-readings-from-the-weather-service-task-3 by=harvest note=3.3 code review: decide whether the loops are independent; patch if low fix-risk
+- 2026-12-06T16:59:45Z status=wontfix-theoretical by=cr note=a claim is never undone, so a failed choice send never recurs; real only if Decision.Claim/Unsent throws every pass
+- 2026-12-06T17:02:21Z by=adjudication note=lead_accepts_wontfix-theoretical:claims_never_undone;reopen_if=Decision.Claim/Unsent_throws_every_pass
+
+### DW-132: The installer's Weather: line can state an untrue reason: a failed read of the locations prints 'the product holds 0 warehouses, not one'
+- source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Engine.Weather.Warehouse counts a failed Dataset.ListRecords as 0 rows, and Check's Catch reports any runtime error as 'not-reached' (its point may be empty); StepWeather prints either in the install log a judge reads. Exact texts: 'Weather: recorded (the product holds 0 warehouses, not one)' and 'Weather: recorded (the forecast service did not resolve the warehouse at <point or empty>: not-reached)'
+- 2026-12-06T16:59:50Z status=decision-pending owner=burndown by=cr note=public text beyond U-54 for the lead: rule the wording of a failed locations read and of a check that threw
+- 2026-12-06T17:02:26Z by=adjudication note=lead_ruling_U-55(a)_filed;route_to_3.3c_once_its_key_exists_(story_boundary)
+- 2026-12-06T17:07:59Z status=routed owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=lead note=U-55(a):3.3c_AC_bullet_carries_the_ruled_texts
+- 2026-12-06T20:12:00Z status=resolved-by:3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=adjudication note=U-55 texts word for word in the final tree; pinned by Installer:TestTheWeatherLineStatesOnlyTrueReasons (WeatherListDouble, WeatherThrowDouble); CR verified
+
+### DW-133: Weather.Prefetch and Weather.Ahead error paths have no test of their own (the second Stale check under the world lock, the WorldLock.Take error branch, the Catch that frees both locks, Ahead's Catch that must not fail the advance)
+- source: spec-3-3c-the-live-forecast-is-fetched-ahead-of-the-advance.md | severity: medium | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3c implement: the recorded mutation skips both Stale checks together and goes red through the first only (Weather.cls:Prefetch,Ahead)
+- 2026-12-06T18:57:24Z status=open owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=harvest note=3.3c QA/code review: pin each guard with a test now (a throwing double or a game marked resetting after the fetch); the declared count may grow past 504
+- 2026-12-06T20:12:00Z status=resolved-by:3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=adjudication note=QA WeatherGuard (5 guard tests) + CR Checks/ThrewLate assertions; each red through its own guard; mutations recorded in the spec
+
+### DW-134: Installer.ActivateSeason's last-day clamp (no forecast fetch armed when the game's next day is not a season day) is pinned only on the Advance side
+- source: spec-3-3c-the-live-forecast-is-fetched-ahead-of-the-advance.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3c implement: no test activates a season while the game is on its last day; dropping the clamp arms one wasted live request per re-activation (Installer.cls:ActivateSeason)
+- 2026-12-06T18:57:24Z status=open owner=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=harvest note=3.3c QA/code review: pin it with a test now if mechanical (LOW, two-way)
+- 2026-12-06T20:12:00Z status=resolved-by:3-3c-the-live-forecast-is-fetched-ahead-of-the-advance by=adjudication note=WeatherGuard:TestActivatingASeasonOnTheLastDayArmsNoFetch (day 2 arms one, day 3 none); clamp mutation red
+
+### DW-135: U-57 condition: a new game reuses the newest kept forecast fetched less than 60 minutes ago, so the install makes at most about one forecast request an hour however many games start (demo resets between players)
+- source: inbox U-57 (owner delegation via Contest Planner) | severity: medium | fix-risk: low | footprint: in-epic
+- evidence: U-57 answer 2026-12-06T18:59:05Z#176: 3.3c arms one GET per live new game (Reset.NewGame -> Weather.Ahead); a busy single-seat demo would call the service per player
+- 2026-12-06T20:16:53Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=lead note=3.3b plan: add as a task with a test showing two new games inside the window make one request (no network; stub/doubles); reuse must copy or point at the kept series for the new run without breaking the earlier-run refusal
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=adjudication note=Reset.Finish copies a kept forecast under 60 min old into the new run; WeatherAhead:TestTwoNewGamesInsideTheHourMakeOneRequest, TestAnOldForecastIsNotReused (made deterministic by CR), WeatherRule:TestAKeptForecastIsReusedOnlyWithinTheHour
+
+### DW-136: A season that lists rules.humidity but no humidity scene makes every damp advance fail ('matches no scene'); the loader checks only the opposite direction
+- source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: medium | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.3b implement: Content.Loader faults a humidity scene with no rule but not a rule with no scene; Advance.Events refuses the candidate (Loader.cls CheckSeason; Advance.cls Events); unreachable on the fixture
+- 2026-12-06T23:47:00Z status=open owner=3-3b-damp-weather-is-a-humidity-scene by=harvest note=3.3b code review: patch now with the lead-ruled loader text (U-59): 'A damp-air rule in $.rules.humidity needs at least one humidity scene.' plus a ContentLoader test and a mutation
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=adjudication note=U-59 text word for word; ContentLoader:TestADampAirRuleNeedsAHumidityScene + mutation
+
+### DW-137: When maxScenesPerDay drops the humidity candidate, the reading has no scene while the humidity KPI may still raise an issue on it at a later raise (unverified)
+- source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: medium | fix-risk: med | footprint: in-story
+- evidence: deferred by 3.3b implement: humidity ranks last among candidates so the cap drops it first; whether a later phase 2 raises the dropped day's issue was not measured (Advance.cls Events, Raise)
+- 2026-12-06T23:47:00Z status=open owner=3-3b-damp-weather-is-a-humidity-scene by=harvest note=3.3b QA/code review: measure it (a damp day with a cap of 1, then a second damp day; stub/recorded only); if real, patch in-story if fix-risk <= med, else route to 3-4-choices-come-back-on-later-days with figures
+- 2026-12-07T01:12:45Z status=wontfix-theoretical by=adjudication note=the loader refuses any season whose day can produce more scene kinds than maxScenesPerDay (ContentLoader:TestAHumiditySceneCountsTowardTheDailyLimit), so an accepted season never drops the humidity event; reached only by writing the season record past the loader; a reset removes the stray issue (Unclean empty). Becomes real if a story relaxes that loader check or lets a detector propose two events of one kind a day (pinned by HumidityCap)
+
+### DW-138: The humidity scene's two figure-source rule texts in real.figures (threshold, forecast) are public text that U-58 did not rule
+- source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Humidity.Figures writes the source rules 'the season's damp-air line: the peak humidity at which a day is damp' and 'which forecast the reading came from, by the reading's mode and fallback'; Story 3.2b ruled its figure-source texts as public text (its Design Notes 4); 3.3b's Design Notes 4 lists neither
+- 2026-12-07T00:26:56Z status=escalated owner=burndown by=cr note=veto_window: public text beyond the ruled texts; kept as built (plain US English, digit-free, claims only what the code does)
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=unattended note=veto U-60: texts kept as built (ruled public text); category=veto reversal=reword in 3.4
+
+### DW-139: Test class SupplierOnTimeGame runs 151 s, over the 140 s per-class budget (gate calls near the 180 s harness limit)
+- source: spec-3-4-choices-come-back-on-later-days.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: 3.4 code review gate run on fresh ocr-3-4-f1: SupplierOnTimeGame 151 s (passed); 3.3b gate 125-135 s
+- 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+
+### DW-140: No test asserts every issue KPI names an existing cube with a listing; a bad issue KPI silently stops SC_MasterTask for every later KPI (public tracker #39)
+- source: planner-brief: sco-bug-reports #39 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: triage 2026-12-07: our three issue KPIs sit on OcuRushEventCube/OcuRushHumidityCube, both declare a Records listing (BI/Late/EventCube.cls:33, HumidityCube.cls:40); no assertion ties Install/KpiDefinitions issue KPIs to a cube with a listing
+- 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=add one assertion (KpiDefinitions issue KPIs -> cube exists + listing opens) where the next KPI/cube story lands, or the Epic 3 burn-down
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+
+### DW-141: No test refuses a custom object name that equals a built-in object; BillOfMaterial or ManufacturingOrder would take over the built-in endpoints (public tracker #47)
+- source: planner-brief: sco-bug-reports #47 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: triage 2026-12-07: our names are RushEvent, RushLedger, HumidityReading (Install/CustomObjects.cls); no collision today, no guard
+- 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=one-line test: no CustomObjects name equals a built-in scmodel object
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+
+### DW-142: platform-facts lacks five public tracker facts: Inactive issue KPIs still run (#49; pause with issueKpi:false), a bad issue KPI stops the minute task (#39), SupplyShipmentCube freezes in-transit OnTime until sync (#46), kpiFilter cuts commas/parentheses (#48; never use), import iris only in-process, never bin/irispython on arm64 (#41)
+- source: planner-brief: sco-bug-reports #39 #41 #46 #48 #49 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: triage 2026-12-07: no code touched by any; OcuRush reads delivered shipments only for on-time, never kpiFilter, Python in-process only (WeatherStub irispython script is stdlib only)
+- 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=docs-only: add the five facts to docs/handoff/platform-facts.md
+- 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+
+### DW-143: docs/api.md's ruled result bullet calls the result's figures the board's ledger figures plus four, but the result has no today figure
+- source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: Board.Result lists days, first, last, start, score, sales, stock, fees, purchases, share, onTime, delivered (no today); the api.md board bullet counts today as a ledger figure. U-62 item 4 rules the text word for word.
+- 2026-12-07T16:10:31Z status=decision-pending owner=burndown by=cr note=ruled public text: reword to the board's account, score and supplier figures, or add today to the result (owner)
+- 2026-12-07T16:34:44Z status=routed owner=4-1-the-page-plays-the-season by=unattended note=decision sheet veto (U-65): reword the docs/api.md result bullet to the result's account, score and supplier figures; shape unchanged; Story 4.0 docs fix
+
+### DW-144: 29 committed BMAD artifacts (specs under implementation-artifacts) carry the owner's local username inside absolute /Users/<name>/ repo paths; the repository is private today, every committed file will be public at release
+- source: lead secret scan 3.4b | severity: med | fix-risk: low | footprint: in-epic
+- evidence: git grep -cI on HEAD: 29 files, all under _bmad-output (specs written with absolute working-directory paths); no credential, no email; found 2026-12-07 by a context-line scan
+- 2026-12-07T16:14:24Z status=decision-pending owner=burndown by=lead note=owner/release call: rewrite the paths to repo-relative in a docs-only story before the repository goes public, or exclude _bmad-output from the public release; never rewrite pushed history unattended
+- 2026-12-07T16:34:44Z status=decision-pending owner=burndown by=unattended note=inbox=U-66
+- 2026-12-07T16:36:17Z status=routed owner=4-1-the-page-plays-the-season by=owner note=U-66 (relay): forward fix in Story 4.0 or the next docs commit: repo-relative paths in the committed BMAD artifacts plus a check that fails on any /Users/ path in committed files; no history rewrite (owner at release)
+
+### DW-145: A later effect chosen on the season's last day is never applied (due after the season) and the result leaves it out, so keeping a lot or skipping a cost on the last day is free
+- source: epic-3 retro R3 (bmad-review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Choice.cls:548 Consequence.Schedule has no due-day limit; season-over rows are never applied; Board.cls:194 result omits them; ruled in-story by 3.4 (spec line 55), not revisited by 3.4b's score rule
+- 2026-12-07T16:34:44Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=unattended note=veto ruling: season content gives no later effect among the last day's options (a loader check where 6.2 writes Rush Week); the score rule (U-62) stays
+- 2026-12-07T16:34:44Z note=inbox=U-67
+
+### DW-146: The warm-up's recorded-weather guard (Weather.Recorded(1) in Installer.StepWarm) has no test that can fail
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.5 implement review: WarmUp compares Weather.Mode() before and after, which reads recorded either way in a GameCase test; a red needs a stored live mode, which would reach the real forecast service (forbidden in tests)
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; location Installer.cls:StepWarm
+- 2026-12-07T21:54:22Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=WarmUp:TestTheWarmUpPlaysRecordedWhateverModeIsStored (closed address 127.0.0.1:1; mutation Recorded(1) removed -> red, QA + CR re-run)
+
+### DW-147: Engine.Log.RemoveAfter resets the log's id counter and no assertion pins it (next row id = mark + 1)
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.5 implement review: WarmUp compares Log.LastId() (MAX(ID)) before and after, which holds with or without the counter reset
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=location Engine/Log.cls:RemoveAfter
+- 2026-12-07T21:54:22Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=EngineLog:TestRemoveAfterGivesTheIdsBack (mutation counter reset removed -> red, QA + CR)
+
+### DW-148: ci/stack.sh's removal of a stack whose docker update --cpus fails has no test
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.5 implement review: the failed-update path is || return 1 with STARTED set, the same clean-up as other failed ups; a test needs a second full stack (suite already 90-150 s)
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=location ci/stack.sh:cmd_up
+- 2026-12-07T21:54:22Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=tests/ci/stack-cap.test.sh (docker stand-in; STARTED cleared -> 4 checks red, QA + CR)
+
+### DW-149: At 0.75 CPU one local content gate of eight failed on one click (clickToApplied 2.485 s on 1 of 18 samples; advance 2.614 s, reset 0.747 s same run); cause not isolated
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 3.5 implement review: after the review patches fail 2.614/2.485/0.747 then passes 2.570/0.399/0.664, 2.577/0.386/0.807, 2.576/0.486/0.816; implement pass 3 of 3 passed; plan saw one 0.75-CPU game in three about 1 s slower (product minute task, inference)
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; judged against the amd64 runs (U-64 budget 2)
+- 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr OCR_STACK_CPUS=0.75 fresh gates both pass: cr1 2.718/0.440/0.818, cr2 2.514/0.400/0.752 s (adv/click/reset)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=not reproduced: cr gates 0.75 CPU click max 0.440/0.400 s; amd64 0.442/0.478 s
+- 2026-12-07T22:07:32Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=reopen_if=any content gate's clickToApplied max passes 1 s (amd64, demo host or a 0.75-CPU local gate); single local spike, cause inferred as the product's minute task under 0.75 CPU
+
+### DW-150: ci/stack.sh refuses an OCR_STACK_CPUS outside Docker's range (0.01 to the host's CPUs) only after the image build and the healthy up, then removes the stack
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: cr 3.5 edge layer: the regex accepts 0.001 or 64; docker update refuses after build_bounded and the up; the stack is removed with one line naming the cap
+- 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=a developer reports an image build lost to an out-of-range OCR_STACK_CPUS
+
+### DW-151: Since the reset's truck PATCH count left (renamed test), no test pins that the reset restores only the rows the game changed (the Differs gate)
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: cr 3.5 edge layer: dropping Differs makes every snapshot row a SQL restore; the state stays right and no test goes red
+- 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=gate reset.max rises with no new registry table, or SQL restores after day 1 exceed 89 trucks + lowered lots
+
+### DW-152: ci/install-test.sh checks that nothing of the warm-up is left only after the first install, not after the second Run or the resumed one
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: cr 3.5 blind layer: the second and third runs check only the Warm line; the left= session's expectations are those of run 1
+- 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=a second Installer.Run leaves an engine log row or a store row (the left= session run after it)

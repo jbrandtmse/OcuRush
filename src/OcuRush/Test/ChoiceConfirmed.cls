@@ -159,7 +159,8 @@ Method TestAWorkflowActionErrorOfTheProductIsAnActionErrorAtOnce()
 
 /// The same choice with a staged error, so that the confirmation keeps polling after the completion; about a second after the completion has
 /// answered, with at least one read of the issue made, <b>POST /game</b> starts a new game and answers 200. The confirmation then stops: three seconds
-/// later the call log holds no row of the old run, and the store holds no decision and no cache row, and the start is clean.
+/// later the call log holds no row of the old run, and the store holds no decision and no cache row, and the start is clean. The engine log
+/// holds one refusal row from the confirmation, <b>resetting</b> or <b>stale-run</b>.
 Method TestAResetDuringTheConfirmationStopsIt()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -176,6 +177,11 @@ Method TestAResetDuringTheConfirmationStopsIt()
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 0, "the store holds no decision")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.IssueCache"), 0, "and no cache row")
     Do $$$AssertEquals(..Unclean(), "", "and the start is clean")
+    Set tRows = ..LogRows("OcuRush.Production.ChoiceOperation:Confirm")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from the confirmation: " _ ..RowCodes(tRows))
+    Do $$$AssertTrue((tRows.%Get(0).kind = "refusal") && ((tRows.%Get(0).code = "resetting") || (tRows.%Get(0).code = "stale-run")) && (tRows.%Get(0).subject = tUid) && (tRows.%Get(0).run = tRun), "it is a refusal, resetting or stale-run, that names the scene and the run: " _ ..RowCodes(tRows))
+    Do $$$AssertEquals(tRows.%Get(0).day, 1, "and the day of the request")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 }

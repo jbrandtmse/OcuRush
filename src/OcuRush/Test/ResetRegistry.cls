@@ -79,10 +79,10 @@ Method TestEachEntryIsAReadableTable()
         Do $$$AssertTrue(tEntry.table ? 1"SC_Data."1A.AN, tEntry.table _ " is a table of SC_Data")
         Set tClass = "SC.Data." _ $Piece(tEntry.table, ".", 2)
         Do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId(tClass), tEntry.table _ " is the compiled class " _ tClass)
-        Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tRows), tEntry.api _ " is read")
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords(tEntry.api, .tRows, 1000, "", tEntry.%Get("scope")), tEntry.api _ " is read")
         Do $$$AssertEquals(##class(OcuRush.Engine.ResetRegistry).Entry(tEntry.table).api, tEntry.api, tEntry.table _ " is found by its name")
     }
-    Do $$$AssertEquals(tSeen, 4, "the registry lists four tables")
+    Do $$$AssertEquals(tSeen, 5, "the registry lists five tables")
 }
 
 /// Every custom object of the game (<method>OcuRush.Install.CustomObjects.List</method>) is a table that the engine

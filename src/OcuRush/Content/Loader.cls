@@ -19,7 +19,9 @@
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
-/// later than the date of day 0.</li>
+/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, a scene of the kind
+/// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind; a season that lists scenes needs the score rule
+/// <b>rules.score</b> (<method>CheckScoreRule</method>).</li>
 /// <li>Each scene has two or three options.</li>
 /// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
 /// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
@@ -29,6 +31,11 @@
 /// <li>No day can produce more scenes than <b>maxScenesPerDay</b>, counting one scene per event kind.</li>
 /// <li>On each day, each kind that has a scene has one whose only conditions are day conditions, so no event
 /// can match no scene.</li>
+/// <li>Weather: each entry of <b>design.weather</b> is a day of the season, no day has two, each day has one when the list is not
+/// empty, and each sample name is kebab-case and has a file <b>weather/&lt;name&gt;.json</b>. That file is read once, checked
+/// against the schema classes, and its source, fetch time, coordinates, hourly periods, times and unit are checked
+/// (<method>CheckSample</method>). The samples live in <b>weather/</b>, outside the season folder, and so outside
+/// <method>Hash</method>.</li>
 /// </ol>
 Class OcuRush.Content.Loader Extends %RegisteredObject
 {
@@ -44,6 +51,18 @@ Parameter REPORTFILE = "playthrough.json";
 
 /// The folder of a season's scene files.
 Parameter SCENEDIR = "scenes";
+
+/// The folder of the recorded weather samples, in the content folder.
+Parameter WEATHERDIR = "weather";
+
+/// The start of the address of a weather sample's source.
+Parameter WEATHERHOST = "https://api.weather.gov/";
+
+/// The unit of a weather sample's humidity values.
+Parameter WEATHERUNIT = "wmoUnit:percent";
+
+/// The fewest hourly periods a weather sample holds.
+Parameter SAMPLEHOURS = 24;
 
 /// The package of the schema classes.
 Parameter SCHEMA = "OcuRush.Content.";
@@ -71,6 +90,10 @@ Property SeasonRel As %String;
 
 /// The scenes that parsed, in the season's declared order: objects with <b>id</b>, <b>file</b> and <b>obj</b>.
 Property Parsed As %DynamicArray;
+
+/// The weather samples that parsed, each once, in the order the design first names them: objects with <b>name</b>, <b>file</b>
+/// and <b>obj</b>.
+Property Samples As %DynamicArray;
 
 /// The faults seen, by file, path and message, so that none is reported twice.
 Property Seen As %String [ MultiDimensional ];
@@ -204,7 +227,7 @@ ClassMethod Hex(raw As %String) As %String [ Private ]
 
 Method %OnNew() As %Status
 {
-    Set ..Faults = [], ..Parsed = [], ..ArtIds = "", ..SeasonObj = "", ..Vocab = ##class(OcuRush.Content.Vocabulary).Get()
+    Set ..Faults = [], ..Parsed = [], ..Samples = [], ..ArtIds = "", ..SeasonObj = "", ..Vocab = ##class(OcuRush.Content.Vocabulary).Get()
     Return $$$OK
 }
 
@@ -243,8 +266,31 @@ Method Run() [ Private ]
             Do ..Parsed.%Push({"id": (tId), "file": (tRel), "obj": (tScene)})
         }
     }
+    Do ..CheckDampScenes(tSeason)
+    Do ..CheckScoreRule(tSeason)
+    Do ..ReadSamples(tSeason)
     Do ..CheckFolder(.tListed)
     Do ..CheckDays(tSeason)
+}
+
+/// A damp-air rule needs at least one read scene of the kind <b>humidity</b>, so that a damp day always has a scene to match.
+Method CheckDampScenes(season As %DynamicObject) [ Private ]
+{
+    If '$IsObject(..Obj(..Obj(season, "rules"), "humidity")) Return
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If ..Str(..Obj(tEntry.obj, "on"), "kind") = "humidity" Return
+    }
+    Do ..Fault(..SeasonRel, "$.rules.humidity", "A damp-air rule in $.rules.humidity needs at least one humidity scene.")
+}
+
+/// A season that lists at least one scene needs the score rule in <b>$.rules.score</b>, which the board and the result count up from (Story 3.4b); a season with no scene needs none.
+/// The range of its <b>start</b> is the schema's own check.
+Method CheckScoreRule(season As %DynamicObject) [ Private ]
+{
+    If (season.%GetTypeOf("scenes") '= "array") || 'season.scenes.%Size() Return
+    If $IsObject(..Obj(..Obj(season, "rules"), "score")) Return
+    Do ..Fault(..SeasonRel, "$.rules.score", "A season with scenes needs a score rule in $.rules.score.")
 }
 
 /// Imports the accepted files into the schema classes; an import error is a fault at <b>$</b> of its file.
@@ -264,6 +310,16 @@ Method Import(Output season) [ Private ]
             Continue
         }
         Do tSeason.sceneObjects.Insert(tScene)
+    }
+    Set tIter = ..Samples.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tSample = ##class(OcuRush.Content.WeatherSample).%New()
+        Set tSC = tSample.%JSONImport(tEntry.obj)
+        If $$$ISERR(tSC) {
+            Do ..Fault(tEntry.file, "$", ..StatusText(tSC))
+            Continue
+        }
+        Do tSeason.sampleObjects.SetAt(tSample, tEntry.name)
     }
     If '..Faults.%Size() Set season = tSeason
 }
@@ -590,7 +646,139 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
             Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be later than day 0, " _ tZero _ ".")
         }
     }
+    Set tLate = ..Arr(..Obj(season, "design"), "lateTrucks")
+    If (tLate.%Size() > 0) && ('$IsObject(..Obj(..Obj(season, "rules"), "slip"))) {
+        Do ..Fault(tFile, "$.design.lateTrucks", "Late trucks need a slip rule in $.rules.slip.")
+    }
+    Set tDamp = ..Obj(..Obj(season, "rules"), "humidity")
+    If $IsObject(tDamp) && (tDamp.%GetTypeOf("items") = "array") && ('tDamp.items.%Size()) {
+        Do ..Fault(tFile, "$.rules.humidity.items", "The damp-air rule needs at least one part in $.rules.humidity.items.")
+    }
+    Set tIter = tLate.%GetIterator()
+    While tIter.%GetNext(.tIndex, .tTruck, .tType) {
+        If tType '= "object" Continue
+        Set tShipment = ..Str(tTruck, "shipment")
+        If tShipment = "" Continue
+        If $Data(tSeenTruck(tShipment)) {
+            Do ..Fault(tFile, "$.design.lateTrucks[" _ tIndex _ "].shipment", "The shipment " _ tShipment _ " is listed twice.")
+        }
+        Set tSeenTruck(tShipment) = ""
+    }
+    Do ..CheckWeather(season)
     Do ..CheckText(season, ..#SCHEMA _ "Season", tFile, "$", "")
+}
+
+/// The checks of <b>design.weather</b>, which read the season's values: each entry's date is a day of the season and no day has two
+/// entries; when the list is not empty each day has an entry; each sample name is lowercase kebab-case and has a file
+/// <b>weather/&lt;name&gt;.json</b>. A season with no list has no weather and no fault.
+Method CheckWeather(season As %DynamicObject) [ Private ]
+{
+    Set tFile = ..SeasonRel
+    Set tList = ..Arr(..Obj(season, "design"), "weather")
+    If 'tList.%Size() Return
+    Set tIter = ..Arr(season, "days").%GetIterator()
+    While tIter.%GetNext(, .tDay, .tType) {
+        If tType '= "object" Continue
+        Set tDate = ..Str(tDay, "date")
+        If tDate '= "" Set tDays(tDate) = 0
+    }
+    Set tIter = tList.%GetIterator()
+    While tIter.%GetNext(.tIndex, .tEntry, .tType) {
+        If tType '= "object" Continue
+        Set tPath = "$.design.weather[" _ tIndex _ "]"
+        Set tDate = ..Str(tEntry, "date")
+        If tDate '= "" {
+            If '$Data(tDays(tDate)) {
+                Do ..Fault(tFile, tPath _ ".date", "The date " _ tDate _ " is not a day of the season.")
+            } ElseIf tDays(tDate) {
+                Do ..Fault(tFile, tPath _ ".date", "The day " _ tDate _ " has a sample already.")
+            } Else {
+                Set tDays(tDate) = 1
+            }
+        }
+        Set tSample = ..Str(tEntry, "sample")
+        If tSample = "" Continue
+        If '..IsKebab(tSample) {
+            Do ..Fault(tFile, tPath _ ".sample", "A sample name must be lowercase kebab-case.")
+        } ElseIf '##class(%File).Exists(..FullName(..SampleRel(tSample))) {
+            Do ..Fault(tFile, tPath _ ".sample", "The sample " _ tSample _ " has no file " _ ..SampleRel(tSample) _ ".")
+        }
+    }
+    Set tDate = ""
+    For {
+        Set tDate = $Order(tDays(tDate), 1, tHas)
+        Quit:tDate=""
+        If 'tHas Do ..Fault(tFile, "$.design.weather", "The day " _ tDate _ " has no weather sample.")
+    }
+}
+
+/// The relative name (to the content folder) of the file of the weather sample <var>name</var>.
+ClassMethod SampleRel(name As %String) As %String [ Private ]
+{
+    Return ..#WEATHERDIR _ "/" _ name _ ".json"
+}
+
+/// Reads each distinct sample <b>design.weather</b> names whose name is kebab-case and whose file exists, once: the file must hold an
+/// object, which is walked against the schema (<class>OcuRush.Content.WeatherSample</class>) and then checked
+/// (<method>CheckSample</method>). The samples that were read are in <b>Samples</b>.
+Method ReadSamples(season As %DynamicObject) [ Private ]
+{
+    Kill tRead
+    Set tIter = ..Arr(..Obj(season, "design"), "weather").%GetIterator()
+    While tIter.%GetNext(, .tEntry, .tType) {
+        If tType '= "object" Continue
+        Set tName = ..Str(tEntry, "sample")
+        If (tName = "") || '..IsKebab(tName) || $Data(tRead(tName)) Continue
+        Set tRead(tName) = ""
+        Set tRel = ..SampleRel(tName)
+        If '##class(%File).Exists(..FullName(tRel)) Continue
+        Set tSample = ..ReadObject(tRel)
+        If tSample = "" Continue
+        Do ..WalkObject(tSample, ..#SCHEMA _ "WeatherSample", tRel, "$")
+        Do ..CheckSample(tSample, tRel)
+        Do ..Samples.%Push({"name": (tName), "file": (tRel), "obj": (tSample)})
+    }
+}
+
+/// The checks of one weather sample file that read its values: the source is an api.weather.gov address, the fetch time and the
+/// coordinates are written as the engine reads them, the sample holds at least 24 hourly periods, each period's times carry an offset and
+/// its unit is the percent unit.
+Method CheckSample(sample As %DynamicObject, file As %String) [ Private ]
+{
+    Set tSource = ..Str(sample, "source")
+    If (tSource '= "") && ($Extract(tSource, 1, $Length(..#WEATHERHOST)) '= ..#WEATHERHOST) {
+        Do ..Fault(file, "$.source", "The source must be an api.weather.gov address.")
+    }
+    Set tFetched = ..Str(sample, "fetchedAt")
+    If (tFetched '= "") && ('$Match(tFetched, "\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ") || (..DateH($Extract(tFetched, 1, 10)) < 0)) {
+        Do ..Fault(file, "$.fetchedAt", "The time must be written YYYY-MM-DDTHH:MM:SSZ.")
+    }
+    Set tPoint = ..Str(sample, "coordinates")
+    If (tPoint '= "") && '$Match(tPoint, "-?\d{1,3}(\.\d{1,4})?,-?\d{1,3}(\.\d{1,4})?") {
+        Do ..Fault(file, "$.coordinates", "The coordinates must be two numbers with at most 4 decimal places, written lat,lon.")
+    }
+    Set tPeriods = ..Obj(sample, "properties")
+    If tPeriods = "" Return
+    If tPeriods.%GetTypeOf("periods") '= "array" Return
+    Set tPeriods = tPeriods.periods
+    If tPeriods.%Size() < ..#SAMPLEHOURS {
+        Do ..Fault(file, "$.properties.periods", "A sample needs at least " _ ..#SAMPLEHOURS _ " hourly periods.")
+    }
+    Set tIter = tPeriods.%GetIterator()
+    While tIter.%GetNext(.tIndex, .tPeriod, .tType) {
+        If tType '= "object" Continue
+        Set tPath = "$.properties.periods[" _ tIndex _ "]"
+        For tField = "startTime", "endTime" {
+            Set tTime = ..Str(tPeriod, tField)
+            If (tTime '= "") && ('$Match(tTime, "\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d[+-]([01]\d|2[0-3]):[0-5]\d") || (..DateH($Extract(tTime, 1, 10)) < 0)) {
+                Do ..Fault(file, tPath _ "." _ tField, "The time must be written YYYY-MM-DDTHH:MM:SS+HH:MM.")
+            }
+        }
+        Set tUnit = ..Obj(tPeriod, "relativeHumidity")
+        If (tUnit '= "") && (tUnit.%GetTypeOf("unitCode") = "string") && (tUnit.unitCode '= ..#WEATHERUNIT) {
+            Do ..Fault(file, tPath _ ".relativeHumidity.unitCode", "The unit must be " _ ..#WEATHERUNIT _ ".")
+        }
+    }
 }
 
 /// The checks of one scene file that read its values: ids, the vocabulary, the options and the text.
@@ -609,6 +797,9 @@ Method CheckScene(scene As %DynamicObject, file As %String, expectedId As %Strin
     If (tKind '= "") && '..InList(..Vocab.kinds, tKind) {
         Do ..Fault(file, "$.on.kind", "The event kind " _ tKind _ " is not in the vocabulary.")
         Set tKind = ""
+    }
+    If (tKind = "humidity") && '$IsObject(..Obj(..Obj(..SeasonObj, "rules"), "humidity")) {
+        Do ..Fault(file, "$.on.kind", "Humidity scenes need a damp-air rule in $.rules.humidity.")
     }
     Set tMood = ..Str(scene, "mood")
     If (tMood '= "") && '..InList(..Vocab.moods, tMood) Do ..Fault(file, "$.mood", "The mood " _ tMood _ " is not in the vocabulary.")
@@ -684,11 +875,34 @@ Method CheckEffect(effect As %DynamicObject, kind As %String, file As %String, p
             Do ..Fault(file, path _ "." _ tParam, "The value must be between " _ tLimits.min _ " and " _ tLimits.max _ ".")
         }
     }
+    Set tLater = ..InList(..Vocab.later.verbs, tVerb)
+    If tLater Do ..CheckLater(effect, file, path)
     Set tIter = effect.%GetIterator()
     While tIter.%GetNext(.tKey) {
         If (tKey = "verb") || '..HasField(..#SCHEMA _ "Effect", tKey) || tDef.params.%IsDefined(tKey) Continue
+        If tLater && ((tKey = "after") || (tKey = "overnight")) Continue
         Do ..Fault(file, path _ "." _ tKey, "The verb " _ tVerb _ " does not take the parameter " _ tKey _ ".")
     }
+}
+
+/// The checks of a later effect (Story 3.4), an effect of a verb the vocabulary's <b>later</b> entry lists: <b>after</b> and <b>overnight</b> come
+/// together (the one that is missing is faulted), <b>after</b> lies in the limits of the parameter type <b>days</b>, and <b>overnight</b> uses only
+/// the slots of the <b>later</b> entry and holds no digit and no unbalanced braces.
+Method CheckLater(effect As %DynamicObject, file As %String, path As %String) [ Private ]
+{
+    Set tText = ..Str(effect, "overnight")
+    Set tHasAfter = effect.%IsDefined("after"), tHasText = (tText '= "")
+    If tHasAfter '= tHasText {
+        Do ..Fault(file, path _ "." _ $Select(tHasAfter: "overnight", 1: "after"), "A later effect needs both after and overnight.")
+    }
+    If tHasAfter && (effect.%GetTypeOf("after") = "number") && ..IsInteger(effect.%Get("after")) {
+        Set tLimits = ..Vocab.paramTypes.days
+        Set tValue = effect.%Get("after")
+        If (tValue < tLimits.min) || (tValue > tLimits.max) {
+            Do ..Fault(file, path _ ".after", "The value must be between " _ tLimits.min _ " and " _ tLimits.max _ ".")
+        }
+    }
+    If tHasText Do ..CheckOneText(tText, 1, ..Vocab.later.slots, 0, file, path _ ".overnight")
 }
 
 /// The text checks of the narrative properties that the class <var>class</var> lists in its NARRATIVE

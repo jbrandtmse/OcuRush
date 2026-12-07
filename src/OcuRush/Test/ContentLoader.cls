@@ -27,7 +27,7 @@ XData Faulty [ MimeType = application/json ]
             {"date": "2026-12-15", "label": "Tuesday"}
           ],
           "design": {"seed": 1, "idPrefix": "BD"},
-          "rules": {"maxScenesPerDay": 1},
+          "rules": {"maxScenesPerDay": 1, "score": {"start": 0}},
           "scenes": ["supplier-late", "expiry-first", "broken", "expiry-second", "expiry-missing", ""]
         },
         "bad/scenes/supplier-late.json": {
@@ -119,7 +119,7 @@ XData Shape [ MimeType = application/json ]
               "dayZero": "2026-02-30",
               "days": [{"date": "2026-12-14", "label": "Monday"}],
               "design": {"seed": -1, "idPrefix": "SH"},
-              "rules": {"maxScenesPerDay": 3},
+              "rules": {"maxScenesPerDay": 3, "score": {"start": 0}},
               "scenes": ["sc-one", "sc-two", "sc-three", "sc-four", "sc-one", "Sc_Upper"]
             },
             "shape/notes.txt": "A stray file.",
@@ -255,7 +255,7 @@ XData Shape [ MimeType = application/json ]
         {
           "season": "dates",
           "files": {
-            "dates/season.json": {"id": "dates", "title": "A date test", "dayZero": "2026-12-14", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-13-01", "label": "Tuesday"}], "design": {"seed": 1, "idPrefix": "DT"}, "rules": {"maxScenesPerDay": 1}, "scenes": ["as-list"]},
+            "dates/season.json": {"id": "dates", "title": "A date test", "dayZero": "2026-12-14", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-13-01", "label": "Tuesday"}], "design": {"seed": 1, "idPrefix": "DT"}, "rules": {"maxScenesPerDay": 1, "score": {"start": 0}}, "scenes": ["as-list"]},
             "dates/scenes/as-list.json": ["as-list"]
           },
           "faults": [{"file": "dates/season.json", "path": "$.days[0].date"}, {"file": "dates/season.json", "path": "$.days[1].date"}, {"file": "dates/scenes/as-list.json", "path": "$"}]
@@ -335,7 +335,7 @@ XData Entries [ MimeType = application/json ]
           "dayZero": "2026-12-11",
           "days": [{"date": "2026-12-14", "label": "Monday"}],
           "design": {"seed": 1, "idPrefix": "EN"},
-          "rules": {"maxScenesPerDay": 1},
+          "rules": {"maxScenesPerDay": 1, "score": {"start": 0}},
           "scenes": ["sup-odd", "sup-all"]
         },
         "entries/scenes/sup-odd.json": {
@@ -398,7 +398,7 @@ ClassMethod WindowFiles(case As %DynamicObject) As %DynamicObject
         Do tIds.%Push(tScene.id)
         Do tFiles.%Set("win/scenes/" _ tScene.id _ ".json", {"id": (tScene.id), "on": {"kind": (tScene.kind), "when": (tWhen)}, "art": "late-truck-bay", "mood": "calm", "situation": "Something happened on {date}.", "stakes": "It matters.", "recommendation": "Decide.", "options": [{"id": (tScene.id _ "-a"), "label": "Act", "outcome": "It is done."}, {"id": (tScene.id _ "-b"), "label": "Wait", "outcome": "It is not."}]})
     }
-    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": {"seed": 1, "idPrefix": "WN"}, "rules": {"maxScenesPerDay": (case.max)}, "scenes": (tIds)})
+    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": {"seed": 1, "idPrefix": "WN"}, "rules": {"maxScenesPerDay": (case.max), "score": {"start": 0}}, "scenes": (tIds)})
     Return tFiles
 }
 
@@ -461,8 +461,26 @@ Method TestFixtureIsAccepted()
     Do $$$AssertEquals(tSeason.design.forecasts.Count(), 1, "one designed forecast")
     Set tForecast = tSeason.design.forecasts.GetAt(1)
     Do $$$AssertEquals(tForecast.product _ " " _ tForecast.location _ " " _ tForecast.start _ " " _ tForecast.days _ " " _ tForecast.quantity, "PROD001 LOC-WARE-001 2027-02-01 7 60", "the forecast")
-    Do $$$AssertEquals(tSeason.sceneObjects.Count(), 2, "two scenes")
-    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id, "expiry-whole-lot expiry-short-dated", "the scenes in the declared order")
+    Do $$$AssertEquals(tSeason.rules.slip.threshold _ "|" _ tSeason.rules.slip.days, "89|1", "the slip rule")
+    Set tTrucks = ""
+    For i = 1:1:tSeason.design.lateTrucks.Count() {
+        Set tTrucks = tTrucks _ $Select(tTrucks = "": "", 1: ",") _ tSeason.design.lateTrucks.GetAt(i).shipment
+    }
+    Do $$$AssertEquals(tTrucks, "f4d42743-8302-4e8e-b8ee-ae50ae402518,822ba292-11dc-4e01-a12c-ea9845c23082,70a70c59-a128-498b-b322-008e583038dc,deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde", "the four late trucks, in the declared order")
+    Set tWeather = ""
+    For i = 1:1:tSeason.design.weather.Count() {
+        Set tWeather = tWeather _ $Select(tWeather = "": "", 1: ",") _ tSeason.design.weather.GetAt(i).date _ ":" _ tSeason.design.weather.GetAt(i).sample
+    }
+    Do $$$AssertEquals(tWeather, "2026-12-14:nws-2026-12-07,2026-12-15:nws-2026-12-08,2026-12-16:nws-2026-12-08", "the three weather days name their samples, in the declared order")
+    Do $$$AssertEquals(tSeason.sampleObjects.Count(), 2, "two samples are loaded")
+    Do $$$AssertEquals(tSeason.sampleObjects.GetAt("nws-2026-12-07").properties.periods.Count() _ "|" _ tSeason.sampleObjects.GetAt("nws-2026-12-08").properties.periods.Count(), "24|24", "each sample holds 24 periods")
+    Do $$$AssertEquals(tSeason.sceneObjects.Count(), 4, "four scenes")
+    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(1).id _ " " _ tSeason.sceneObjects.GetAt(2).id _ " " _ tSeason.sceneObjects.GetAt(3).id _ " " _ tSeason.sceneObjects.GetAt(4).id, "expiry-whole-lot expiry-short-dated supplier-late-truck humidity-damp-air", "the scenes in the declared order")
+    Set tParts = ""
+    For i = 1:1:tSeason.rules.humidity.items.Count() {
+        Set tParts = tParts _ $Select(tParts = "": "", 1: ",") _ tSeason.rules.humidity.items.GetAt(i)
+    }
+    Do $$$AssertEquals(tSeason.rules.humidity.threshold _ "|" _ tParts, "88|PART001,PART002", "the damp-air rule")
     For i = 1:1:tSeason.sceneObjects.Count() {
         Set tCount = tSeason.sceneObjects.GetAt(i).options.Count()
         Do $$$AssertTrue((tCount >= 2) && (tCount <= 3), "scene " _ i _ " has two or three options: " _ tCount)
@@ -475,9 +493,12 @@ Method TestFixtureIsAccepted()
     Do $$$AssertEquals(tScene.options.GetAt(1).id _ " " _ tScene.options.GetAt(2).id _ " " _ tScene.options.GetAt(3).id, "whole-lot-markdown whole-lot-donate whole-lot-keep", "scene 1 option ids")
     Set tSell = tScene.options.GetAt(1).effects.GetAt(1)
     Do $$$AssertEquals(tSell.verb _ " " _ tSell.share _ " " _ tSell.price, "sell-lot 100 60", "the markdown effect")
-    Set tWriteOff = tScene.options.GetAt(2).effects.GetAt(1)
-    Do $$$AssertEquals(tWriteOff.verb _ " " _ tWriteOff.share _ "|" _ tWriteOff.price, "write-off-lot 50|", "the write-off effect")
-    Do $$$AssertEquals(tScene.options.GetAt(3).effects.Count(), 0, "the keep option has no effect")
+    Set tDonate = tScene.options.GetAt(2).effects.GetAt(1)
+    Do $$$AssertEquals(tDonate.verb _ " " _ tDonate.share _ "|" _ tDonate.price, "donate-lot 50|", "the donate effect")
+    Do $$$AssertTrue(($Find(tScene.options.GetAt(2).label, "half") > 0) && ($Find(tScene.options.GetAt(2).outcome, "Half of the lot") > 0) && (tDonate.share = 50), "the donate option's label and outcome say half, and its share is 50")
+    Set tKeep = tScene.options.GetAt(3).effects
+    Do $$$AssertEquals(tKeep.Count(), 1, "the keep option has one effect, a later one")
+    Do $$$AssertEquals(tKeep.GetAt(1).verb _ " " _ tKeep.GetAt(1).share _ " " _ tKeep.GetAt(1).after, "write-off-lot 50 1", "the keep option's effect writes half of the lot off the next day")
     Do $$$AssertEquals(tSeason.sceneObjects.GetAt(2).trigger.when.Count(), 0, "scene 2 is the catch-all, with no condition")
 }
 
@@ -523,6 +544,286 @@ Method TestDayWindowsDecideTheLimits()
         Set tWant = tCase.faults.%Get(0)
         Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ tWant.text), tCase.name _ ": the message names the day: " _ tFaults.%ToJSON())
     }
+}
+
+/// The files of a one-scene season whose rules are <var>rules</var> and whose design adds <var>late</var> (a dynamic array of late trucks, or "" for none).
+ClassMethod SlipFiles(rules As %DynamicObject, late As %DynamicArray = "") As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tSeason = tFiles.%Get("win/season.json")
+    Set tSeason.rules = rules
+    If 'rules.%IsDefined("score") Set rules.score = {"start": 0}
+    If $IsObject(late) Set tSeason.design.lateTrucks = late
+    Return tFiles
+}
+
+/// The slip rule and the late trucks of a season are checked: a rule and two different late trucks are accepted; a threshold of 0 or of 101, a
+/// number of days of 0, an empty shipment, a shipment listed twice and late trucks with no slip rule are each refused with exactly
+/// one fault, at the season file and the path of the field.
+Method TestTheSlipRuleAndTheLateTrucksAreChecked()
+{
+    Set tRule = {"maxScenesPerDay": 1, "slip": {"threshold": 89, "days": 1}}
+    Set tTwo = [{"shipment": "SH-1"}, {"shipment": "SH-2"}]
+    Set tSC = ..LoadFiles(..SlipFiles(tRule, tTwo), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a rule with two different late trucks is accepted: " _ tFaults.%ToJSON())
+    Set tSC = ..LoadFiles(..SlipFiles({"maxScenesPerDay": 1}), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season with no slip rule and no late trucks is accepted: " _ tFaults.%ToJSON())
+    Set tCases = [
+        {"name": "threshold 0", "rule": {"maxScenesPerDay": 1, "slip": {"threshold": 0, "days": 1}}, "late": (tTwo), "path": "$.rules.slip.threshold"},
+        {"name": "threshold 101", "rule": {"maxScenesPerDay": 1, "slip": {"threshold": 101, "days": 1}}, "late": (tTwo), "path": "$.rules.slip.threshold"},
+        {"name": "days 0", "rule": {"maxScenesPerDay": 1, "slip": {"threshold": 89, "days": 0}}, "late": (tTwo), "path": "$.rules.slip.days"},
+        {"name": "empty shipment", "rule": (tRule), "late": [{"shipment": ""}], "path": "$.design.lateTrucks[0].shipment"},
+        {"name": "duplicate shipment", "rule": (tRule), "late": [{"shipment": "SH-1"}, {"shipment": "SH-1"}], "path": "$.design.lateTrucks[1].shipment"},
+        {"name": "no slip rule", "rule": {"maxScenesPerDay": 1}, "late": (tTwo), "path": "$.design.lateTrucks"}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..SlipFiles(tCase.rule, tCase.late), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
+    }
+}
+
+/// The files of a one-scene season whose rules are <var>rules</var> and whose one scene is of the event kind <var>kind</var>.
+ClassMethod DampFiles(rules As %DynamicObject, kind As %String) As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tSeason = tFiles.%Get("win/season.json")
+    Set tSeason.rules = rules
+    If 'rules.%IsDefined("score") Set rules.score = {"start": 0}
+    Set tScene = tFiles.%Get("win/scenes/w-a.json")
+    Set tScene.on.kind = kind
+    Return tFiles
+}
+
+/// The damp-air rule of a season is checked: a line of 77 to 100 with parts is accepted; a line of 76 or of 101, and a rule with no
+/// part, are each refused with exactly one fault, at the season file and the path of the field.
+Method TestTheDampAirRuleIsChecked()
+{
+    For tThreshold = 77, 88, 100 {
+        Set tRules = {"maxScenesPerDay": 1, "humidity": {"threshold": (tThreshold), "items": ["PART001", "PART002"]}}
+        Set tSC = ..LoadFiles(..DampFiles(tRules, "humidity"), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusOK(tSC, "a damp-air line of " _ tThreshold _ " with two parts is accepted: " _ tFaults.%ToJSON())
+    }
+    Set tCases = [
+        {"name": "threshold 76", "rule": {"threshold": 76, "items": ["PART001"]}, "path": "$.rules.humidity.threshold"},
+        {"name": "threshold 101", "rule": {"threshold": 101, "items": ["PART001"]}, "path": "$.rules.humidity.threshold"},
+        {"name": "no part", "rule": {"threshold": 88, "items": []}, "path": "$.rules.humidity.items"}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..DampFiles({"maxScenesPerDay": 1, "humidity": (tCase.rule)}, "humidity"), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
+        If tCase.name = "no part" Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "The damp-air rule needs at least one part in $.rules.humidity.items."), tCase.name _ ": the fault says what the rule needs (the ruled words)")
+    }
+}
+
+/// The score rule of a season is checked (Story 3.4b, DW-108): a season that lists scenes and has no <b>rules.score</b> is refused with exactly one fault, at the season file and
+/// <b>$.rules.score</b>, in the ruled words; a starting score below 0 is refused with exactly one fault, the schema's range fault at <b>$.rules.score.start</b>; a starting score of 0 and of 100,000 is
+/// accepted; a season with no scene needs none; a field the rule does not have is refused; and the fixture loads with the starting score 100,000.
+Method TestAScoreRuleIsChecked()
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Do tFiles.%Get("win/season.json").rules.%Remove("score")
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a season with scenes and no score rule is refused")
+    Do $$$AssertNotTrue($IsObject($Get(tSeason)), "nothing is accepted")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.score"}], "no score rule: ")
+    Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "A season with scenes needs a score rule in $.rules.score."), "the fault says what the season needs (the ruled words)")
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles.%Get("win/season.json").rules.score = {"start": -1}
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a starting score below 0 is refused")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.score.start"}], "start -1: ")
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles.%Get("win/season.json").rules.score = {"start": 0, "bonus": 1}
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a field the score rule does not have is refused")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.score.bonus"}], "an unknown field: ")
+    For tStart = 0, 100000 {
+        Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+        Set tFiles.%Get("win/season.json").rules.score = {"start": (tStart)}
+        Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+        Do $$$AssertStatusOK(tSC, "a starting score of " _ tStart _ " is accepted: " _ tFaults.%ToJSON())
+        If $IsObject($Get(tSeason)) Do $$$AssertEquals(tSeason.rules.score.start, tStart, "and kept")
+    }
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": []})
+    Do tFiles.%Get("win/season.json").rules.%Remove("score")
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season with no scene needs no score rule: " _ tFaults.%ToJSON())
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is accepted: " _ tFixtureFaults.%ToJSON())
+    If $IsObject($Get(tFixture)) Do $$$AssertEquals(tFixture.rules.score.start, 100000, "its starting score is 100,000")
+}
+
+/// A score rule that is not a rule is refused (Story 3.4b, QA; DW-108, AD-6): <b>rules.score</b> that is not an object (a number, a string, an array or null) is a fault at <b>$.rules.score</b>, a rule with no <b>start</b>
+/// is a fault at <b>$.rules.score.start</b>, and a <b>start</b> that is not a whole number (1.5, a word, a number in quotes or null) is a fault at <b>$.rules.score.start</b>; nothing is accepted.
+Method TestAMalformedScoreRuleIsRefused()
+{
+    Set tCases = [{"name": "a number", "score": 5, "path": "$.rules.score"}, {"name": "a string", "score": "x", "path": "$.rules.score"}, {"name": "an array", "score": [], "path": "$.rules.score"}, {"name": "null", "score": null, "path": "$.rules.score"}, {"name": "no start", "score": {}, "path": "$.rules.score.start"}, {"name": "a fraction", "score": {"start": 1.5}, "path": "$.rules.score.start"}, {"name": "a word", "score": {"start": "abc"}, "path": "$.rules.score.start"}, {"name": "a number in quotes", "score": {"start": "100"}, "path": "$.rules.score.start"}, {"name": "a null start", "score": {"start": null}, "path": "$.rules.score.start"}]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+        Set tRules = tFiles.%Get("win/season.json").rules
+        If tCase.%GetTypeOf("score") = "null" {
+            Do tRules.%Set("score", "", "null")
+        } Else {
+            Do tRules.%Set("score", tCase.%Get("score"))
+        }
+        Kill tSeason
+        Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Set tAt = 0, tIterFault = tFaults.%GetIterator()
+        While tIterFault.%GetNext(, .tFault) {
+            If (tFault.file = "win/season.json") && (tFault.path = tCase.path) Set tAt = tAt + 1
+        }
+        Do $$$AssertTrue(tAt >= 1, tCase.name _ ": a fault at the season file and " _ tCase.path)
+    }
+}
+
+/// A scene of the kind humidity needs the season's damp-air rule: with none it is refused with exactly one fault, at the scene's file and its kind; with the rule it is
+/// accepted.
+Method TestAHumiditySceneNeedsTheRule()
+{
+    Set tSC = ..LoadFiles(..DampFiles({"maxScenesPerDay": 1}, "humidity"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a humidity scene with no damp-air rule is refused")
+    Do $$$AssertNotTrue($IsObject($Get(tSeason)), "nothing is accepted")
+    Do ..AssertFaults(tFaults, [{"file": "win/scenes/w-a.json", "path": "$.on.kind"}], "no rule: ")
+    Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "Humidity scenes need a damp-air rule in $.rules.humidity."), "the fault says what the season needs")
+    Set tRules = {"maxScenesPerDay": 1, "humidity": {"threshold": 88, "items": ["PART001"]}}
+    Set tSC = ..LoadFiles(..DampFiles(tRules, "humidity"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a humidity scene with the rule is accepted: " _ tFaults.%ToJSON())
+}
+
+/// A damp-air rule needs at least one humidity scene: a season with the rule whose only scene is of another kind is refused with exactly one
+/// fault, at the season file and <b>$.rules.humidity</b>, in the ruled words; the same season with no rule is accepted.
+Method TestADampAirRuleNeedsAHumidityScene()
+{
+    Set tRules = {"maxScenesPerDay": 1, "humidity": {"threshold": 88, "items": ["PART001"]}}
+    Set tSC = ..LoadFiles(..DampFiles(tRules, "expiry"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a damp-air rule with no humidity scene is refused")
+    Do $$$AssertNotTrue($IsObject($Get(tSeason)), "nothing is accepted")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.humidity"}], "no humidity scene: ")
+    Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "A damp-air rule in $.rules.humidity needs at least one humidity scene."), "the fault says what the rule needs (the ruled words)")
+    Set tSC = ..LoadFiles(..DampFiles({"maxScenesPerDay": 1}, "expiry"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "the same season with no damp-air rule is accepted: " _ tFaults.%ToJSON())
+}
+
+/// A humidity scene counts toward <b>maxScenesPerDay</b> like a scene of any kind: a season with the damp-air rule and an expiry and a humidity scene on
+/// every day is refused with a limit of 1, with exactly one fault at the limit that names day 1, and accepted with a limit of 2. So the day's scene cap never
+/// drops the humidity event of a season the loader accepts.
+Method TestAHumiditySceneCountsTowardTheDailyLimit()
+{
+    For tMax = 1, 2 {
+        Set tFiles = ..WindowFiles({"max": (tMax), "scenes": [{"id": "w-a", "kind": "expiry"}, {"id": "w-b", "kind": "humidity"}]})
+        Set tSeasonFile = tFiles.%Get("win/season.json")
+        Set tSeasonFile.rules.humidity = {"threshold": 88, "items": ["PART001"]}
+        Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+        If tMax = 2 {
+            Do $$$AssertStatusOK(tSC, "limit 2: an expiry and a humidity scene are accepted: " _ tFaults.%ToJSON())
+            Continue
+        }
+        Do $$$AssertStatusNotOK(tSC, "limit 1: an expiry and a humidity scene are refused")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.maxScenesPerDay"}], "limit 1: ")
+        Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ "Day 1 "), "limit 1: the fault names day 1")
+    }
+}
+
+/// A valid weather sample as a dynamic object: 24 hourly periods of 2026-12-07 at -05:00, each with a humidity of 80 and the percent unit.
+ClassMethod GoodSample() As %DynamicObject
+{
+    Set tPeriods = []
+    For h = 0:1:23 {
+        Do tPeriods.%Push({"number": (h + 1), "startTime": ("2026-12-07T" _ $Extract(100 + h, 2, 3) _ ":00:00-05:00"), "endTime": ($Select(h < 23: "2026-12-07T" _ $Extract(100 + h + 1, 2, 3), 1: "2026-12-08T00") _ ":00:00-05:00"), "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 80}})
+    }
+    Return {"source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly", "fetchedAt": "2026-12-06T10:57:29Z", "coordinates": "40.2641,-76.7954", "properties": {"updateTime": "2026-12-06T09:35:58+00:00", "generatedAt": "2026-12-06T10:57:29+00:00", "periods": (tPeriods)}}
+}
+
+/// The files of the one-scene season <b>win</b> whose design names the weather entries <var>weather</var> (a dynamic array of
+/// <b>{date, sample}</b>), with the sample file <b>weather/&lt;name&gt;.json</b> holding <var>sample</var> for the name <var>name</var>
+/// ("" writes none).
+ClassMethod WeatherFiles(weather As %DynamicArray, name As %String, sample As %DynamicObject) As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tSeason = tFiles.%Get("win/season.json")
+    Set tSeason.design.weather = weather
+    If name '= "" Do tFiles.%Set("weather/" _ name _ ".json", sample)
+    Return tFiles
+}
+
+/// The weather check of the loader: a season with no weather list, and one whose three days each name a good sample, load with no fault
+/// (the sample is in the loaded copy); and each fault of the check is reported once, with its file and path: a date that is not a day of the
+/// season, a day named twice, a day with no sample, a sample name that is not kebab-case, a sample with no file, and in the sample file an unknown
+/// field, a missing field, a fetch time, source, coordinates, period count, time and unit that are not as the engine reads them, and a humidity
+/// out of range.
+Method TestTheWeatherSamplesAreChecked()
+{
+    Set tSC = ..LoadFiles(..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]}), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season with no weather is accepted: " _ tFaults.%ToJSON())
+    Set tDays = [{"date": "2026-12-14", "sample": "nws-a"}, {"date": "2026-12-15", "sample": "nws-a"}, {"date": "2026-12-16", "sample": "nws-a"}]
+    Set tSC = ..LoadFiles(..WeatherFiles(tDays, "nws-a", ..GoodSample()), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season whose days all name a good sample is accepted: " _ tFaults.%ToJSON())
+    Do $$$AssertEquals($Select($IsObject($Get(tSeason)): tSeason.sampleObjects.Count() _ "|" _ tSeason.sampleObjects.GetAt("nws-a").properties.periods.Count(), 1: "none"), "1|24", "the sample is in the loaded copy, once, with its 24 periods")
+    Set tSeasonFile = "win/season.json", tSampleFile = "weather/nws-a.json"
+    Set tCases = []
+    Do tCases.%Push({"name": "a date that is not a day", "weather": (..Days(tDays, {"date": "2026-12-20", "sample": "nws-a"})), "faults": [{"file": (tSeasonFile), "path": "$.design.weather[3].date"}]})
+    Do tCases.%Push({"name": "a day named twice", "weather": (..Days(tDays, {"date": "2026-12-15", "sample": "nws-a"})), "faults": [{"file": (tSeasonFile), "path": "$.design.weather[3].date"}]})
+    Do tCases.%Push({"name": "a day with no sample", "weather": [{"date": "2026-12-14", "sample": "nws-a"}, {"date": "2026-12-15", "sample": "nws-a"}], "faults": [{"file": (tSeasonFile), "path": "$.design.weather"}]})
+    Do tCases.%Push({"name": "a name that is not kebab-case", "weather": [{"date": "2026-12-14", "sample": "Nws_A"}, {"date": "2026-12-15", "sample": "nws-a"}, {"date": "2026-12-16", "sample": "nws-a"}], "faults": [{"file": (tSeasonFile), "path": "$.design.weather[0].sample"}]})
+    Do tCases.%Push({"name": "a sample with no file", "weather": [{"date": "2026-12-14", "sample": "nws-none"}, {"date": "2026-12-15", "sample": "nws-a"}, {"date": "2026-12-16", "sample": "nws-a"}], "faults": [{"file": (tSeasonFile), "path": "$.design.weather[0].sample"}]})
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..WeatherFiles(tCase.weather, "nws-a", ..GoodSample()), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do ..AssertFaults(tFaults, tCase.faults, tCase.name _ ": ")
+    }
+    Set tBad = []
+    Do tBad.%Push({"name": "an unknown field", "change": "extra", "path": "$.extra"})
+    Do tBad.%Push({"name": "a missing field", "change": "nocoordinates", "path": "$.coordinates"})
+    Do tBad.%Push({"name": "a fetch time with no Z", "change": "fetched", "path": "$.fetchedAt"})
+    Do tBad.%Push({"name": "a source that is not api.weather.gov", "change": "source", "path": "$.source"})
+    Do tBad.%Push({"name": "coordinates of 5 places", "change": "coordinates", "path": "$.coordinates"})
+    Do tBad.%Push({"name": "23 periods", "change": "short", "path": "$.properties.periods"})
+    Do tBad.%Push({"name": "a start time with no offset", "change": "start", "path": "$.properties.periods[2].startTime"})
+    Do tBad.%Push({"name": "an end time with no offset", "change": "end", "path": "$.properties.periods[2].endTime"})
+    Do tBad.%Push({"name": "a unit that is not percent", "change": "unit", "path": "$.properties.periods[3].relativeHumidity.unitCode"})
+    Do tBad.%Push({"name": "a humidity of 101", "change": "value", "path": "$.properties.periods[4].relativeHumidity.value"})
+    Set tIter = tBad.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSample = ..GoodSample()
+        Do ..Spoil(tSample, tCase.change)
+        Set tSC = ..LoadFiles(..WeatherFiles(tDays, "nws-a", tSample), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do ..AssertFaults(tFaults, [{"file": (tSampleFile), "path": (tCase.path)}], tCase.name _ ": ")
+    }
+}
+
+/// <var>entries</var> with <var>extra</var> added at the end, as a new dynamic array.
+ClassMethod Days(entries As %DynamicArray, extra As %DynamicObject) As %DynamicArray
+{
+    Set tList = {}.%FromJSON(entries.%ToJSON())
+    Do tList.%Push(extra)
+    Return tList
+}
+
+/// Plants the fault <var>change</var> in the weather sample <var>sample</var>: <b>extra</b> (an unknown field), <b>nocoordinates</b>, <b>fetched</b>, <b>source</b>,
+/// <b>coordinates</b>, <b>short</b> (23 periods), <b>start</b> and <b>end</b> (a time with no offset in period 2), <b>unit</b> (period 3) and <b>value</b> (101 in period 4).
+ClassMethod Spoil(sample As %DynamicObject, change As %String)
+{
+    If change = "extra" Set sample.extra = 1
+    If change = "nocoordinates" Do sample.%Remove("coordinates")
+    If change = "fetched" Set sample.fetchedAt = "2026-12-06T10:57:29"
+    If change = "source" Set sample.source = "https://example.org/forecast"
+    If change = "coordinates" Set sample.coordinates = "40.12345,-76.7"
+    If change = "short" Do sample.properties.periods.%Pop()
+    If change = "start" Set sample.properties.periods.%Get(2).startTime = "2026-12-07T02:00:00"
+    If change = "end" Set sample.properties.periods.%Get(2).endTime = "2026-12-07T03:00:00"
+    If change = "unit" Set sample.properties.periods.%Get(3).relativeHumidity.unitCode = "wmoUnit:degC"
+    If change = "value" Set sample.properties.periods.%Get(4).relativeHumidity.value = 101
 }
 
 /// A <b>when</b> entry that is not an object (a string, an array whose first element names a condition, a number,
@@ -639,6 +940,74 @@ Method TestTheReportIsWrittenAndReplaced()
     Do $$$AssertEquals(tSecond.%IsDefined("text"), 0, "and nothing of the first")
     Do $$$AssertStatusNotOK(##class(OcuRush.Content.Loader).WriteReport(tContent, "nope", {"result": "pass"}), "a season with no folder is an error")
     Do $$$AssertNotTrue(##class(%File).DirectoryExists(tContent _ "nope"), "and no folder was made")
+}
+
+/// The files of a season with one expiry scene whose first option has the effect <var>effect</var>, for the later-effect checks.
+ClassMethod LaterFiles(effect As %DynamicObject) As %DynamicObject
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles.%Get("win/scenes/w-a.json").options.%Get(0).effects = [(effect)]
+    Return tFiles
+}
+
+/// A later effect is checked (Story 3.4, AD-6): <b>after</b> and <b>overnight</b> come together on a verb the vocabulary's <b>later</b> entry lists, <b>after</b> is 1 to 7, and the
+/// line uses only the later slots, holds no digit and has balanced braces; any other verb keeps the fault of a parameter it does not take, for both keys. A good later effect, and the
+/// fixture's two, are accepted. Each refusal is exactly one fault at the file and the JSON path, with the ruled words where the story ruled them.
+Method TestALaterEffectIsChecked()
+{
+    Set tLine = "Lot {lot} stayed overnight."
+    Set tPath = "$.options[0].effects[0]."
+    Set tCases = [
+        {"name": "after and overnight", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": (tLine)}, "faults": []},
+        {"name": "after 7", "effect": {"verb": "write-off-lot", "share": 50, "after": 7, "overnight": (tLine)}, "faults": []},
+        {"name": "after without overnight", "effect": {"verb": "write-off-lot", "share": 50, "after": 1}, "faults": [{"path": "overnight", "text": "A later effect needs both after and overnight."}]},
+        {"name": "overnight without after", "effect": {"verb": "write-off-lot", "share": 50, "overnight": (tLine)}, "faults": [{"path": "after", "text": "A later effect needs both after and overnight."}]},
+        {"name": "after 0", "effect": {"verb": "write-off-lot", "share": 50, "after": 0, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The value must be between 1 and 7."}]},
+        {"name": "after 8", "effect": {"verb": "write-off-lot", "share": 50, "after": 8, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The value must be between 1 and 7."}]},
+        {"name": "a verb that cannot be scheduled", "effect": {"verb": "sell-lot", "share": 50, "price": 50, "after": 1, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The verb sell-lot does not take the parameter after."}, {"path": "overnight", "text": "The verb sell-lot does not take the parameter overnight."}]},
+        {"name": "an unknown slot", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} is worth {value}."}, "faults": [{"path": "overnight", "text": "The slot value is not a slot of this kind."}]},
+        {"name": "a slot of a scene only", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {nextLot} stayed."}, "faults": [{"path": "overnight", "text": "The slot nextLot is not a slot of this kind."}]},
+        {"name": "unbalanced braces", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot stayed."}, "faults": [{"path": "overnight", "text": "The braces do not balance."}]},
+        {"name": "a digit", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Half of lot {lot} was lost in 1 night."}, "faults": [{"path": "overnight", "text": "The text holds a digit: write a figure as a slot, or mark the object literal."}]}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..LaterFiles(tCase.effect), "win", .tSeason, .tFaults)
+        Set tWant = []
+        Set tFaultIter = tCase.faults.%GetIterator()
+        While tFaultIter.%GetNext(, .tFault) {
+            Do tWant.%Push({"file": "win/scenes/w-a.json", "path": (tPath _ tFault.path)})
+        }
+        If tWant.%Size() = 0 {
+            Do $$$AssertStatusOK(tSC, tCase.name _ ": accepted")
+            Do $$$AssertEquals(tFaults.%Size(), 0, tCase.name _ ": no fault")
+            Continue
+        }
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, tWant, tCase.name _ ": ")
+        Set tFaultIter = tCase.faults.%GetIterator()
+        While tFaultIter.%GetNext(, .tFault) {
+            Set tFound = 0, tGot = tFaults.%GetIterator()
+            While tGot.%GetNext(, .tGotFault) {
+                If (tGotFault.path = (tPath _ tFault.path)) && (tGotFault.message = tFault.text) Set tFound = 1
+            }
+            Do $$$AssertTrue(tFound, tCase.name _ ": the fault at " _ tFault.path _ " says the ruled words")
+        }
+    }
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is accepted")
+    Set tLater = 0, tScenes = 1
+    For tScenes = 1:1:tFixture.sceneObjects.Count() {
+        Set tScene = tFixture.sceneObjects.GetAt(tScenes)
+        For j = 1:1:tScene.options.Count() {
+            Set tEffects = tScene.options.GetAt(j).effects
+            For k = 1:1:tEffects.Count() {
+                If tEffects.GetAt(k).after '= "" Set tLater = tLater + 1
+            }
+        }
+    }
+    Do $$$AssertEquals(tLater, 2, "the fixture has two later effects")
 }
 
 }

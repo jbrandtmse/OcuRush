@@ -1,4 +1,4 @@
-/// The gateway's cube builds (AD-1 exceptions (a), (c) and (d)): the product's cube rebuild and synchronization,
+/// The gateway's cube builds (AD-1 exceptions (a), (c) and (d)): the product's cube rebuild and synchronization (the issue cube's included),
 /// OcuRush's own cubes and the retry on a cube lock that they use.
 Class OcuRush.Product.Cubes Extends OcuRush.Product.Gateway
 {
@@ -8,6 +8,9 @@ Parameter CUBETASK = "SC.Core.Tasks.BuildCubes";
 
 /// The product's on-demand cube synchronization task.
 Parameter SYNCHTASK = "SC.Core.Tasks.SynchCube";
+
+/// The product's on-demand synchronization task for its issue cube.
+Parameter ISSUESYNCHTASK = "SC.Core.Tasks.SynchIssueCube";
 
 /// The product's error number for a cube lock that is held by another process.
 Parameter LOCKERROR = 20005;
@@ -40,16 +43,30 @@ ClassMethod SynchProductCubes() As %Status
     Return tSC
 }
 
+/// Exception (a), on-demand cube synchronization: the product's issue cube. Runs the product's issue cube synchronization task
+/// (<parameter>ISSUESYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once through
+/// <method>SynchAllCubes</method>, which checks every <b>synch</b> row the cube event log gained while the task ran (<method>CheckEventRows</method>:
+/// an error when there is none or one failed). It goes through
+/// <method>RetryOnLock</method>, as <method>SynchProductCubes</method> does (5 attempts, 2 seconds apart). Nothing is written to the current
+/// device: what the task prints is captured and discarded.
+ClassMethod SynchIssueCube() As %Status
+{
+    Set tCapture = ..CaptureStart()
+    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", 5, 2, , ..#ISSUESYNCHTASK)
+    Do ..CaptureStop(tCapture)
+    Return tSC
+}
+
 /// Exception (a), on-demand cube synchronization: runs the product's synchronization task
-/// (<parameter>SYNCHTASK</parameter>, its OnTask method) once and then reads the cube event log, as
+/// (<var>task</var>, its OnTask method; "" is <parameter>SYNCHTASK</parameter>, the task of every product cube) once and then reads the cube event log, as
 /// <method>RebuildAllCubes</method> does for the cube task: <method>CheckEventRows</method> checks every <b>synch</b>
 /// row the task wrote. What the task prints is captured and discarded.
-Method SynchAllCubes() As %Status
+Method SynchAllCubes(task As %String = "") As %Status
 {
     Set tLast = ..LastCubeEventId()
     Set tCapture = ..CaptureStart()
     Try {
-        Set tSC = $Method($ClassMethod(..#SYNCHTASK, "%New"), "OnTask")
+        Set tSC = $Method($ClassMethod($Select(task = "": ..#SYNCHTASK, 1: task), "%New"), "OnTask")
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
@@ -150,7 +167,7 @@ ClassMethod LatestCubeBuild(cube As %String, event As %String = "build") As %Dyn
 /// status says so in plain words and ends with the last attempt's own text, closed with a period so
 /// that a caller can add a sentence. The product call this makes falls under its caller's exception:
 /// (c) when <method>BuildProductCubes</method> calls it, (a) when <method>SynchProductCubes</method> does and (d) when
-/// <method>BuildOwnCubes</method> does.
+/// <method>BuildOwnCubes</method> does, and (a) when <method>SynchIssueCube</method> does.
 ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Integer, Output attempts As %Integer, args...) As %Status
 {
     Set attempts = 0

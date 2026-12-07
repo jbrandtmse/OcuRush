@@ -7,11 +7,15 @@
 /// block the next advance; the season ends after its last day;
 /// two games give the same day-1 event; a day left raising is finished by the next advance; the settle step makes a scene whose issue
 /// reached the workflow ready (also when more than 10 seconds have passed), keeps one whose issue cannot be read and fails one whose issue is gone, closed or whose time is ahead of the
-/// counter; the marks of a scene, phase 1 and the opening of the day read their rows again under the lock, so a row another process
+/// counter, each with one engine log row; the marks of a scene, phase 1 and the opening of the day read their rows again under the lock, so a row another process
 /// changed after this process read it is not overwritten; an advance with no
 /// game, and phase 1
-/// with a plan of another run, are refused; phase 2 refuses a scene with two issues or none, and opening the day does nothing once the
-/// game moved on; and a reset after an advance returns the starting fingerprint within a second. Each test
+/// with a plan of another run, are refused; phase 2 leaves a scene whose issue it cannot find or start (two issues, none, a kind with no KPI) <b>raising</b>,
+/// logs the error and returns OK, and the settle step fails the scene after the scene time and opens the day, also when the advance alone settles it, which then answers that day and plans no other;
+/// on a day of two scenes phase 2 gives the one it found its issue and the day opens only once the other has failed; an advance reads no issue of a
+/// <b>ready</b> scene whose choice is in flight (its product status still <b>awaiting</b>, also once the decision reads <b>failed</b>) and fails one whose
+/// issue is gone; opening the day does nothing once the
+/// game moved on; the game row is read with an error, not an empty row, when its SQL fails; and a reset after an advance returns the starting fingerprint within a second. Each test
 /// starts from a reset game, takes the world lock only through the engine, which releases it on every path, and leaves a game at day
 /// 0. It writes lots, events and issues and resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.Advance Extends OcuRush.Test.GameCase
@@ -82,18 +86,49 @@ ClassMethod State() As %String
     Return tText
 }
 
-/// The number of call log rows made since the mark whose path starts with <var>prefix</var>.
-Method CallsTo(prefix As %String) As %Integer
+/// The product holds the scene's one issue but its analysis cannot be started (<class>OcuRush.Test.AdvanceRaiseDouble</class>): phase 2 returns OK,
+/// takes no issue for the scene, logs one <b>raise-error</b> row of the scene and leaves the scene and the game <b>raising</b>.
+Method TestAnAnalysisThatCannotBeStartedIsLoggedAndTheSceneStaysRaising()
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Path %STARTSWITH ?", +..CallLogMark, prefix)
+    Set tUid = ..CommittedDayOne()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceRaiseDouble).Raise(), "phase 2 returns OK")
+    Set tScene = ..SceneOf(tUid)
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raising||raising", "the scene holds no issue and the day stays raising")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from phase 2")
+    If tRows.%Size() '= 1 Return
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.subject _ "|" _ tRow.day, "failure|raise-error|" _ tUid _ "|1", "it is the failure raise-error of the scene")
+    Do $$$AssertTrue(tRow.text [ ##class(OcuRush.Test.AdvanceRaiseDouble).#FAILURE, "its words hold the error of the analysis start")
+    Do ..AssertLogHoldsNoPassword()
+}
+
+/// The scene time is over when <b>SCENESECONDS</b> (10) have passed or the counter restarted, and not before.
+Method TestTheSceneTimeIsOverAfterTenSecondsOrWhenTheCounterRestarted()
+{
+    Do $$$AssertEquals(##class(OcuRush.Engine.Advance).Overdue(100, 109.9), 0, "9.9 seconds are not enough")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Advance).Overdue(100, 110), 1, "10 seconds are enough")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Advance).Overdue(100, 100), 0, "no time has passed")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Advance).Overdue(100, 99), 1, "a counter below the time stored was restarted")
+}
+
+/// The number of call log rows made since the mark whose path starts with <var>prefix</var>, and, when <var>uid</var> is given, that were
+/// made for the event <var>uid</var>.
+Method CallsTo(prefix As %String, uid As %String = "") As %Integer
+{
+    If uid = "" {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Path %STARTSWITH ?", +..CallLogMark, prefix)
+    } Else {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Path %STARTSWITH ? AND EventUid = ?", +..CallLogMark, prefix, uid)
+    }
     Do tRS.%Next()
     Return +tRS.%GetData(1)
 }
 
-/// Day 1 from a new game: the world step lands 16 lots; one grouped expiry event, <b>OCR-&lt;run&gt;-D1-expiry-1</b>, leads with the lot of
+/// Day 1 from a new game: the world step lands 16 lots; two events, the damp day's <b>OCR-&lt;run&gt;-D1-humidity-1</b> (the reading is the event: it has no event row) after the one grouped expiry event, <b>OCR-&lt;run&gt;-D1-expiry-1</b>, which leads with the lot of
 /// PART010 (1,804 units, 20 days left) and lists the three lots that cross the 21-day line; its scene is <b>expiry-whole-lot</b> and
 /// the product holds one issue for it, raised by the expiry KPI, <b>open</b>, with one analysis, which the KPI's analysis service
-/// started; the game is at day 1, December 14, <b>open</b>. The advance takes at most 2 seconds, and settling at once does not fail the
+/// started, and one more of each for the humidity event; the game is at day 1, December 14, <b>open</b>. The advance takes at most 2 seconds, and settling at once does not fail the
 /// scene: it is <b>raised</b>, or <b>ready</b> when the product already took the issue into its workflow.
 Method TestAnAdvanceRaisesTheDaysIssue()
 {
@@ -103,7 +138,9 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     Do $$$AssertStatusOK(tSC, "the advance succeeds")
     Do $$$AssertTrue(tSeconds <= 2, "the advance takes at most 2 s: " _ tSeconds)
     Do $$$AssertEquals(tSummary.refusal _ "|" _ tSummary.run _ "|" _ tSummary.day _ "|" _ tSummary.date, "|" _ tRun _ "|1|2026-12-14", "the summary names the run, the day and the date and no refusal")
-    Do $$$AssertEquals(tSummary.events.%Size(), 1, "one event")
+    Do $$$AssertEquals(tSummary.events.%Size(), 2, "two events")
+    Set tDamp = tSummary.events.%Get(1)
+    Do $$$AssertEquals(tDamp.uid _ "|" _ tDamp.kind _ "|" _ tDamp.scene, "OCR-" _ tRun _ "-D1-humidity-1|humidity|humidity-damp-air", "the second is the damp day's humidity event, and its scene is chosen by trigger")
     Set tEvent = tSummary.events.%Get(0)
     Do $$$AssertEquals(tEvent.uid _ "|" _ tEvent.kind _ "|" _ tEvent.scene, tUid _ "|expiry|expiry-whole-lot", "the event is the day's grouped expiry event, and its scene is chosen by trigger")
     Set tFacts = tEvent.facts
@@ -121,9 +158,13 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     If '$IsObject(tScene) Return
     Do $$$AssertEquals(tScene.ContentId _ "|" _ tScene.Kind _ "|" _ tScene.Run _ "|" _ tScene.Day _ "|" _ tScene.Status, "expiry-whole-lot|expiry|" _ tRun _ "|1|raised", "the scene is raised with its content id")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("rushevents", .tRows), "the event rows are read")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the product holds one event row")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the product holds one event row: the humidity event has none")
     Set tRow = tRows.%Get(0)
     Do $$$AssertEquals(tRow.uid _ "|" _ tRow.kind _ "|" _ tRow.run _ "|" _ tRow.day, tUid _ "|expiry|" _ tRun _ "|1", "the event row carries the event's uid, kind, run and day")
+    Set tDampScene = ..SceneOf(tDamp.uid)
+    Do $$$AssertEquals($Select($IsObject(tDampScene): tDampScene.ContentId _ "|" _ tDampScene.Kind _ "|" _ tDampScene.Status, 1: "none"), "humidity-damp-air|humidity|raised", "the humidity scene is raised with its content id")
+    Do $$$AssertEquals($Select($IsObject(tDampScene): tDampScene.Facts, 1: ""), tDamp.facts.%ToJSON(), "and the store keeps the event's facts with it")
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tDamp.uid).%Size(), 1, "the product holds one issue for the humidity event")
     Do $$$AssertEquals(tRow.gameDate, $ZDateH("2026-12-14", 3), "the event row carries the game date, December 14, as the data API lists a date")
     Do $$$AssertEquals(tRow.payload, tFacts.%ToJSON(), "its payload is the event's facts")
     Set tIssues = ##class(OcuRush.Test.Issues).IssuesOf(tUid)
@@ -132,8 +173,8 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     Do $$$AssertEquals(tIssues.%Get(0).triggerObjectId _ "|" _ tIssues.%Get(0).status, ..#KPI _ "|open", "it was raised by the expiry KPI and is open")
     Do $$$AssertEquals(tScene.IssueId, tIssues.%Get(0).uid, "the scene holds the product's issue")
     Set tFingerprint = ##class(OcuRush.Test.Issues).Fingerprint()
-    Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "1|1", "one issue and its analysis")
-    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 1, "one analysis was started: the kind names the scene process")
+    Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "2|2", "two issues and their analyses")
+    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 2, "two analyses were started: each kind names the scene process")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
     Set tStatus = ..SceneOf(tUid).Status
     Do $$$AssertTrue((tStatus = "raised") || (tStatus = "ready"), "a scene younger than 10 s is not failed: " _ tStatus)
@@ -158,14 +199,14 @@ Method TestRerunningPhaseTwoChangesNothing()
     Do $$$AssertEquals(tIssues.%Size(), 1, "the product holds one issue")
     If tIssues.%Size() '= 1 Return
     Set tIssue = tIssues.%Get(0).uid
-    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 1, "the double's process started one analysis")
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 2, "the double's process started the two analyses")
     Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
     Do ..MarkCallLog()
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Raise(), "the rerun succeeds")
     Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 0, "the rerun starts no analysis")
     Set tAgain = ##class(OcuRush.Test.Issues).IssuesOf(tUid)
     Do $$$AssertEquals(tAgain.%Size() _ "|" _ tAgain.%Get(0).uid, "1|" _ tIssue, "still one issue, with the same uid")
-    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 1, "still one analysis")
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 2, "still two analyses")
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised and the day open")
     Hang 2
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("issues", tIssue, .tRecord), "the issue is read")
@@ -179,7 +220,9 @@ Method TestRerunningPhaseTwoChangesNothing()
 
 /// A world step that fails on its first quantity write, after its lots were inserted, fails the advance and rolls the whole
 /// transaction back: the game is at day 0, <b>ready</b>, no game lot, event row or scene remains, the transaction level is as it was
-/// and the fingerprint is the starting one. An event write that fails after the world step succeeded rolls the step's lots back too.
+/// and the fingerprint is the starting one but for the day's weather reading, written before phase 1. An event write that fails after the
+/// world step succeeded rolls the step's lots back too. The retried day reads the reading that is there: the day keeps its one weather call,
+/// and the product is asked for the reading only by the two advances' reads.
 Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
 {
     Set tLevel = $TLevel
@@ -191,7 +234,7 @@ Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "0|2026-12-11|ready", "the game is at day 0, ready")
     Do $$$AssertEquals(..GameRows(), "0/0/0", "no game lot, event row or scene remains")
-    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Differences(##class(OcuRush.Test.Issues).Fingerprint(), ##class(OcuRush.Engine.Snapshot).Starting()), "SC_Data.HumidityReading", "the fingerprint is the starting one but for the day's weather reading, which the advance wrote before phase 1 and a retried day reads again")
     Do ..PlanAndEvents(.tPlan, .tEvents)
     Set tEvent = tEvents.%Get(0)
     Set tEvent.uid = "BAD-1"
@@ -204,6 +247,13 @@ Method TestAFailedWorldStepRollsTheWholeAdvanceBack()
     Do $$$AssertEquals(..GameRows(), "0/0/0", "the world step's lots are rolled back with the rest")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is still at day 0, ready")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tUid = "OCR-" _ tRun _ "-D1-humidity-1"
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Day = 1 AND Outcome = 'written'", tRun), 1, "the failed day left its one weather call, written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tRetry), "the retried day advances")
+    Do $$$AssertEquals(tRetry.weather.uid, tUid, "it reads the day's reading that is there")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun), 1, "the day keeps its one weather call row")
+    Set tReads = ..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = 1 AND Method = 'GET' AND EventUid = ? AND Path %STARTSWITH '/api/SC/scdata/v1/humidityreadings/'", tRun, tUid)
+    Do $$$AssertEquals(tReads, 2, "the reading was read back once by each of the two advances, and no request wrote it again")
 }
 
 /// A game left <b>resetting</b>: the advance, and phase 1 with a plan made before, are refused with <b>reset-in-progress</b>. They write no lot,
@@ -278,7 +328,7 @@ Method TestPhaseOneRunsUnderTheLockAndCallsNoProductApi()
 
 /// An advance at once after day 1 is refused as <b>day-in-play</b>. After 10 seconds the product still holds the issue <b>open</b>
 /// (the double's analysis process does not exist, so the issue never reached the workflow), so the next advance settles the scene as
-/// <b>failed</b>, with the plain message, and moves to day 2 and its scene. The seconds are the engine's own.
+/// <b>failed</b>, with the plain message and one engine log row, <b>scene-not-taken-up</b>, and moves to day 2 and its scene. The seconds are the engine's own.
 Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -292,14 +342,21 @@ Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
     Do $$$AssertStatusOK(tSC, "after 10 seconds the advance goes on")
     Set tScene = ..SceneOf("OCR-" _ tRun _ "-D1-expiry-1")
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the first scene failed with the plain message")
+    Set tDamp = ..SceneOf("OCR-" _ tRun _ "-D1-humidity-1")
+    Do $$$AssertEquals(tDamp.Status _ "|" _ tDamp.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "and so did the humidity scene")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE)
+    If '$$$AssertEquals(tRows.%Size(), 2, "the engine log holds one row from the settle step for each scene") Return
+    Do $$$AssertEquals(tRows.%Get(0).code _ "|" _ tRows.%Get(1).code _ "|" _ ..SubjectsOf(tRows), "scene-not-taken-up|scene-not-taken-up|" _ tScene.SceneId _ "," _ tDamp.SceneId, "each is the failure scene-not-taken-up of its scene")
+    Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(1).kind _ "|" _ tRows.%Get(1).run _ "|" _ tRows.%Get(1).day, "failure|" _ tRun _ "|1|failure|" _ tRun _ "|1", "each is a failure of the run, on day 1")
+    Do ..AssertLogHoldsNoPassword()
     Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day, "|2", "the advance moved to day 2")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "2|2026-12-15|open", "the game is at day 2, open")
 }
 
-/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: one call to <method>Advance</method> finishes day 1 first (its
-/// scene holds the product's issue and is no longer <b>raising</b>, and the game is no longer <b>raising</b>), then goes on as the
-/// next call would; the product still holds one issue for day 1's event.
+/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: one call to <method>Advance</method> finishes day 1 and stops there (its
+/// scene holds the product's issue and is no longer <b>raising</b>, the game is no longer <b>raising</b> and stays on day 1, and the answer is day 1);
+/// the next call goes on to day 2; the product still holds one issue for day 1's event.
 Method TestAnAdvanceFinishesADayLeftRaising()
 {
     Set tUid = "OCR-" _ ##class(OcuRush.Engine.Reset).Run() _ "-D1-expiry-1"
@@ -310,12 +367,15 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
     Do $$$AssertStatusOK(tSC, "the next advance succeeds")
     Do $$$AssertEquals(tSummary.refusal, "", "with no refusal")
-    Do $$$AssertEquals(tSummary.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "2|2", "then it goes on to day 2, as the next call would")
+    Do $$$AssertEquals(tSummary.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "1|1", "it finishes day 1 and stops there: the answer and the game are on day 1")
+    Do $$$AssertEquals(tSummary.events.%Size() _ "|" _ tSummary.events.%Get(0).uid _ "|" _ tSummary.events.%Get(0).kind _ "|" _ tSummary.events.%Get(0).facts _ "|" _ tSummary.events.%Get(1).kind _ "|" _ tSummary.events.%Get(1).facts, "2|" _ tUid _ "|expiry||humidity|", "the answer holds the day's two events, with no facts")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertTrue((tScene.Status = "raised") || (tScene.Status = "failed"), "day 1's scene is raised or failed, not raising: " _ tScene.Status)
     Do $$$AssertNotEquals(tScene.IssueId, "", "day 1's scene holds the product's issue, so its phase 2 ran first")
     Do $$$AssertNotEquals(##class(OcuRush.Store.Game).Current().Status, "raising", "the game is not left raising")
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tUid).%Size(), 1, "the product holds one issue for day 1's event")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tNext), "the advance after it succeeds")
+    Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|2|2", "and goes on to day 2")
 }
 
 /// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's
@@ -384,6 +444,7 @@ Method TestASceneWhoseIssueIsGoneFails()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds though the issue is gone")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the scene failed with the plain message")
+    Do ..AssertSettleRow(tUid, ##class(OcuRush.Engine.Reset).Run(), "scene-not-taken-up")
 }
 
 /// A <b>raised</b> scene whose time is more than 10 seconds back and whose issue is at a status other than <b>open</b> and <b>workflow</b>
@@ -399,6 +460,7 @@ Method TestASceneWhoseIssueIsClosedFails()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the scene failed with the plain message")
+    Do ..AssertSettleRow(tUid, ##class(OcuRush.Engine.Reset).Run(), "scene-not-taken-up")
 }
 
 /// Runs the product's status task every 0.1 second, at most 60 times, until the list of issues shows the issue <var>issue</var> at
@@ -458,6 +520,7 @@ Method TestASceneChangedAfterItWasReadIsNotMarkedFailed()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds")
     Kill tHeld
     Do $$$AssertEquals(..StoredStatus(tUid), "ready", "the row keeps the status the other process gave it")
+    Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE).%Size(), 0, "and no engine log row says that the scene failed")
 }
 
 /// A <b>raised</b> scene whose stored time is ahead of the elapsed-time counter (the counter was restarted) and whose issue is still
@@ -471,6 +534,7 @@ Method TestACounterThatWasRestartedFailsAnOpenScene()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling with a time ahead of the counter succeeds")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the scene failed with the plain message")
+    Do ..AssertSettleRow(tUid, ##class(OcuRush.Engine.Reset).Run(), "scene-not-taken-up")
 }
 
 /// A <b>raised</b> scene whose time is more than 10 seconds back and whose issue cannot be read (a read that fails with no 404,
@@ -504,7 +568,8 @@ Method TestTheAdvanceRefusesWhenThereIsNoGame()
 }
 
 /// Phase 1 with a plan of another run whose day is the game's day plus 1 is refused as <b>game-moved-on</b> under the lock: it
-/// writes no lot, event row or scene, leaves the game at day 0, <b>ready</b>, the world lock free and the transaction level as it was.
+/// writes no lot, event row or scene, leaves the game at day 0, <b>ready</b>, the world lock free and the transaction level as it was; the
+/// engine log holds one refusal row, <b>game-moved-on</b>, from <b>Commit</b>, though the refusal was decided inside the rolled-back transaction.
 Method TestPhaseOneRefusesAPlanOfAnotherRun()
 {
     Do ..PlanAndEvents(.tPlan, .tEvents)
@@ -518,6 +583,12 @@ Method TestPhaseOneRefusesAPlanOfAnotherRun()
     Do $$$AssertEquals(..GameRows(), "0/0/0", "no lot, event row or scene was written")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is still at day 0, ready")
+    Set tLog = ..LogRows("OcuRush.Engine.Advance:Commit")
+    Do $$$AssertEquals(tLog.%Size(), 1, "the engine log holds one row from phase 1 once it has returned: " _ ..RowCodes(tLog))
+    Set tRow = tLog.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day, "refusal|game-moved-on|" _ tPlan.run _ "|" _ tPlan.day, "it is the refusal game-moved-on, with the plan's run and day")
+    Do $$$AssertTrue(tRow.text [ "moved on", "with the refusal's words")
+    Do ..AssertLogHoldsNoPassword()
 }
 
 /// Phase 1 reads the game row again under the lock: with the game held by this process as it read it, at day 0, and its row moved to
@@ -557,14 +628,14 @@ Method TestRerunningPhaseTwoWhileTheSceneProcessRunsStartsNoSecondAnalysis()
     }
     Do $$$AssertEquals(tHttp, 500, "the product answers the read of the issue with 500 while the scene process runs its analysis")
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceSceneDouble).Raise(), "the rerun succeeds")
-    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 1, "it starts no second analysis")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 2, "it starts no second analysis of either scene")
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised with its issue and the day is open")
 }
 
-/// With a settle step that is immediate, three days advance in turn, each with one event led by the day's crossing lot (PART010,
+/// With a settle step that is immediate, three days advance in turn (the cubes synchronized after each, as phase 2 does), each with one expiry event led by the day's crossing lot (PART010,
 /// 1,804 units, 20 days left; PART012, 762, 21; PART011, 164, 21) and its scene (<b>expiry-whole-lot</b> on day 1,
-/// <b>expiry-short-dated</b> on days 2 and 3); the next advance is refused as <b>season-over</b> and sends only the settle's issue
-/// read, no read of the world.
+/// <b>expiry-short-dated</b> on days 2 and 3), and, on days 2 and 3, one supplier event with its scene <b>supplier-late-truck</b>; the next advance is refused as <b>season-over</b> and sends only the settle's issue
+/// reads (one for each scene of day 3), no read of the world.
 Method TestTheSeasonEndsAfterItsLastDay()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -574,16 +645,26 @@ Method TestTheSeasonEndsAfterItsLastDay()
         Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
         Do $$$AssertStatusOK(tSC, "day " _ tDay _ " advances")
         If $$$ISERR(tSC) Return
-        Set tFacts = $Select(tSummary.events.%Size() = 1: tSummary.events.%Get(0).facts, 1: {})
-        Do $$$AssertEquals(tSummary.events.%Size() _ "|" _ tFacts.item _ "|" _ tFacts.units _ "|" _ tFacts.daysLeft, "1|" _ $List(tLeads, tDay), "day " _ tDay _ " has one event, led by its crossing lot")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day " _ tDay)
+        Set tFacts = {}, tKinds = ""
+        Set tEvents = tSummary.events.%GetIterator()
+        While tEvents.%GetNext(, .tEvent) {
+            Set tKinds = tKinds _ $Select(tKinds = "": "", 1: ",") _ tEvent.kind
+            If tEvent.kind = "expiry" Set tFacts = {}.%FromJSON(tEvent.facts.%ToJSON())
+        }
+        Do $$$AssertEquals(tKinds _ "|" _ tFacts.item _ "|" _ tFacts.units _ "|" _ tFacts.daysLeft, $Select(tDay = 1: "expiry,humidity", 1: "supplier,expiry") _ "|" _ $List(tLeads, tDay), "day " _ tDay _ " has its events, the expiry event led by its crossing lot, and the humidity event on the damp day 1")
         Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-expiry-1")
         Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $List(tContent, tDay) _ "|raised", "day " _ tDay _ " has its scene, raised")
+        Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-supplier-1")
+        Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $Select(tDay = 1: "none", 1: "supplier-late-truck|raised"), "day " _ tDay _ " has its supplier scene, raised, from day 2 on")
+        Set tScene = ..SceneOf("OCR-" _ tRun _ "-D" _ tDay _ "-humidity-1")
+        Do $$$AssertEquals($Select($IsObject(tScene): tScene.ContentId _ "|" _ tScene.Status, 1: "none"), $Select(tDay = 1: "humidity-damp-air|raised", 1: "none"), "day " _ tDay _ " has its humidity scene, raised, on the damp day 1 only")
     }
     Do ..MarkCallLog()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary)
     Do $$$AssertStatusNotOK(tSC, "the advance after the last day is refused")
     Do $$$AssertEquals(tSummary.refusal, "season-over", "with the code season-over")
-    Do $$$AssertEquals(..CallLogRowsSince().%Size() _ "|" _ ..CallsTo("/api/SC/scdata/v1/issues?"), "1|1", "the only call is the settle's read of the issue")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size() _ "|" _ ..CallsTo("/api/SC/scdata/v1/issues?"), "2|2", "the only calls are the settle's reads of the issues of day 3's two scenes")
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 3, "the game stays at day 3")
 }
 
@@ -616,34 +697,244 @@ Method WriteSecondIssue(uid As %String)
     Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody, , {"run": (##class(OcuRush.Engine.Reset).Run())}), "a second issue for the event is written")
 }
 
-/// The product holds two issues for a scene (one of them raised by the KPI in phase 2, one written before): phase 2 returns an error
-/// that names the scene and the count, takes neither issue as the scene's, and leaves the scene <b>raising</b> and the day
-/// <b>raising</b>, so that the day is not opened on a guess.
-Method TestTwoIssuesForOneSceneAreAnError()
+/// The subjects of <var>rows</var> (of <method>OcuRush.Test.GameCase.LogRows</method>), sorted and comma separated; an empty subject is <b>(none)</b>.
+ClassMethod SubjectsOf(rows As %DynamicArray) As %String
+{
+    Kill tSubject
+    Set tIter = rows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tSubject($Select(tRow.subject = "": "(none)", 1: tRow.subject)) = ""
+    }
+    Set tText = "", tKey = ""
+    For {
+        Set tKey = $Order(tSubject(tKey))
+        Quit:tKey=""
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tKey
+    }
+    Return tText
+}
+
+/// The one engine log row of the scene <var>uid</var> of run <var>run</var> that <method>OcuRush.Engine.Advance.Settle</method> wrote, day 1: a
+/// <b>failure</b> with the code <var>code</var> and no password in it.
+Method AssertSettleRow(uid As %String, run As %Integer, code As %String)
+{
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from the settle step")
+    If tRows.%Size() '= 1 Return
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.run _ "|" _ tRow.day _ "|" _ tRow.subject, "failure|" _ code _ "|" _ run _ "|1|" _ uid, "it is the failure " _ code _ " of the scene, with the run and the day")
+    Do ..AssertLogHoldsNoPassword()
+}
+
+/// What follows a scene that phase 2 could not get going and that stayed <b>raising</b> with the game <b>raising</b>: settling at once changes
+/// nothing; with its time moved 11 seconds back, the scene is <b>failed</b> with <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter> and one
+/// <b>scene-not-raised</b> row names the run, day 1 and the scene, and <method>OcuRush.Engine.Advance.Advance</method> reaches day 2. With
+/// <var>byAdvance</var> 0 a call of <method>OcuRush.Engine.Advance.Settle</method> fails the scene and opens the game before the advance, which reaches day 2; with 1 an
+/// advance within the scene time, which finds the day <b>raising</b> with its scene still live, is refused <b>day-in-play</b> and answers no day, and after the
+/// scene time the advance's own settle step fails the scene, with nothing settled before it, and, as it found the day <b>raising</b>, it stops at day 1
+/// (answers it with no refusal and plans nothing), so a second advance reaches day 2.
+Method AssertFailsAfterTheSceneTime(uid As %String, byAdvance As %Boolean = 0)
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tState = ..State()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
+    Do $$$AssertEquals(..State(), tState, "settling within the scene time changes nothing")
+    Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE).%Size(), 0, "and writes no row")
+    If byAdvance {
+        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Advance).Advance(.tLive), "an advance while the day is raising and its scene is live is refused")
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        Do $$$AssertEquals(tLive.refusal _ "|" _ tLive.day _ "|" _ tGame.Day _ "|" _ tGame.Status, "day-in-play||1|raising", "day-in-play: no day is answered and the game stays on day 1, raising")
+    }
+    Do ..ShiftRaisedAt(uid, -11)
+    If 'byAdvance {
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling after the scene time succeeds")
+        Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "open", "the game is open")
+        Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "the world lock is released")
+    }
+    If byAdvance {
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tFinished), "the advance fails the scene and finishes day 1")
+        Do $$$AssertEquals(tFinished.refusal _ "|" _ tFinished.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|1|1", "it answers day 1 with no refusal, and the game stays on day 1")
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "the advance goes on")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ tSummary.day, "|2", "to day 2")
+    Set tScene = ..SceneOf(uid)
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ tScene.Message, "failed||" _ ##class(OcuRush.Engine.Advance).#NOISSUETEXT, "the scene failed with the plain message and holds no issue")
+    Do ..AssertSettleRow(uid, tRun, "scene-not-raised")
+}
+
+/// A day of two scenes of which phase 2 finds the issue of one only: the second scene, written by SQL beside the first with its phase 1 time, has no event, so the
+/// product holds no issue for it. Phase 2 returns OK, gives the first scene its issue and the status <b>raised</b>, leaves the second <b>raising</b>
+/// and the game <b>raising</b>, and logs one <b>raise-error</b> row of the second. Once the second scene's time has passed, settling fails it alone
+/// with <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>, opens the game and leaves the first scene with its issue, not failed.
+Method TestPhaseTwoGivesTheScenesItFoundTheirIssueAndOpensTheDayOnlyWhenNoneIsLeftRaising()
+{
+    Set tUid = ..CommittedDayOne(), tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tOther = "OCR-" _ tRun _ "-D1-expiry-9"
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Scene (SceneId, ContentId, Kind, Run, Day, Status, RaisedAt) VALUES (?, ?, 'expiry', ?, 1, 'raising', ?)", tOther, ..SceneOf(tUid).ContentId, tRun, ..SceneOf(tUid).RaisedAt)
+    Do $$$AssertEquals(tRS.%SQLCODE, 0, "a second scene of day 1 is written, with no event")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Raise(), "phase 2 returns OK")
+    Set tIssue = ..SceneOf(tUid).IssueId
+    Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ (tIssue '= ""), "raised|1", "the first scene is raised with its issue")
+    Do $$$AssertEquals(..SceneOf(tOther).Status _ "|" _ ..SceneOf(tOther).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raising||raising", "the second scene and the day stay raising")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    Do $$$AssertEquals(tRows.%Size() _ "|" _ $Select(tRows.%Size() = 1: tRows.%Get(0).subject, 1: ""), "1|" _ tOther, "one raise-error row names the second scene")
+    Do ..ShiftRaisedAt(tOther, -11)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling after the second scene's time succeeds")
+    Do $$$AssertEquals(..SceneOf(tOther).Status _ "|" _ ..SceneOf(tOther).Message, "failed|" _ ##class(OcuRush.Engine.Advance).#NOISSUETEXT, "the second scene failed with the plain message")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "open", "the game is open")
+    Set tStatus = ..SceneOf(tUid).Status
+    Do $$$AssertTrue(((tStatus = "raised") || (tStatus = "ready")) && (..SceneOf(tUid).IssueId = tIssue), "the first scene keeps its issue and is not failed: " _ tStatus)
+    Do ..AssertSettleRow(tOther, tRun, "scene-not-raised")
+}
+
+/// The product holds two issues for a scene (one of them raised by the KPI in phase 2, one written before): phase 2 returns OK, takes neither
+/// issue as the scene's, logs one <b>raise-error</b> row that names the scene and the count, and leaves the scene and the game
+/// <b>raising</b>. Once the scene time has passed, the advance alone fails the scene and reaches day 2 (<method>AssertFailsAfterTheSceneTime</method>).
+Method TestTwoIssuesForOneSceneLeaveItRaisingUntilTheSceneTime()
 {
     Set tUid = ..CommittedDayOne()
     Do ..WriteSecondIssue(tUid)
-    Set tSC = ##class(OcuRush.Engine.Advance).Raise()
-    Do $$$AssertStatusNotOK(tSC, "phase 2 fails")
-    Set tText = $System.Status.GetOneStatusText(tSC)
-    Do $$$AssertTrue((tText [ tUid) && (tText [ "holds 2 issues"), "the error names the scene and the count: " _ tText)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Raise(), "phase 2 returns OK")
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tUid).%Size(), 2, "the product holds the two issues")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raising||raising", "the scene holds no issue and the day stays raising")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from phase 2")
+    If tRows.%Size() = 1 {
+        Set tRow = tRows.%Get(0)
+        Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.subject _ "|" _ tRow.day, "failure|raise-error|" _ tUid _ "|1", "it is the failure raise-error of the scene")
+        Do $$$AssertTrue(tRow.text [ "holds 2 issues", "it names the count")
+    }
+    Do ..AssertFailsAfterTheSceneTime(tUid, 1)
 }
 
-/// The product holds no issue for a scene (its event row is gone, so the KPI raises nothing): phase 2 returns an error that names the
-/// scene and the count 0, and leaves the scene and the day <b>raising</b>.
-Method TestNoIssueForOneSceneIsAnError()
+/// The product holds no issue for a scene (its event row is gone, so the KPI raises nothing): phase 2 returns OK, logs one <b>raise-error</b> row
+/// of the scene, and leaves the scene and the game <b>raising</b>, with no issue. Settling changes nothing until the scene time has passed; then the
+/// scene is <b>failed</b> with <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>, the game is open, one <b>scene-not-raised</b> row names the run, day 1
+/// and the scene, and the advance reaches day 2.
+Method TestASceneWithNoIssueFailsAfterTheSceneTimeAndTheDayGoesOn()
 {
     Set tUid = ..CommittedDayOne()
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("rushevents", tUid), "the event row is deleted")
-    Set tSC = ##class(OcuRush.Engine.Advance).Raise()
-    Do $$$AssertStatusNotOK(tSC, "phase 2 fails")
-    Set tText = $System.Status.GetOneStatusText(tSC)
-    Do $$$AssertTrue((tText [ tUid) && (tText [ "holds 0 issues"), "the error names the scene and the count: " _ tText)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Raise(), "phase 2 returns OK")
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raising||raising", "the scene holds no issue and the day stays raising")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from phase 2")
+    If tRows.%Size() = 1 Do $$$AssertEquals(tRows.%Get(0).code _ "|" _ tRows.%Get(0).subject, "raise-error|" _ tUid, "it is the failure raise-error of the scene")
+    Do ..AssertFailsAfterTheSceneTime(tUid)
+}
+
+/// A scene of a kind that no KPI definition names (<b>test-kind</b>, set by SQL after phase 1): phase 2 returns OK, writes one <b>raise-error</b> row that
+/// names the kind and the run and day, and leaves the scene and the game <b>raising</b>, with no issue for it.
+Method TestAProductErrorInPhaseTwoIsLoggedAndNotReturned()
+{
+    Set tUid = ..CommittedDayOne()
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Kind = 'test-kind' WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the scene is of a kind that no KPI names")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Raise(), "phase 2 returns OK")
+    Set tScene = ..SceneOf(tUid)
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raising||raising", "the scene holds no issue and the day stays raising")
+    Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    Do $$$AssertEquals(tRows.%Size(), 1, "the engine log holds one row from phase 2")
+    If tRows.%Size() '= 1 Return
+    Set tRow = tRows.%Get(0)
+    Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code _ "|" _ tRow.subject _ "|" _ tRow.run _ "|" _ tRow.day, "failure|raise-error|test-kind|" _ ##class(OcuRush.Engine.Reset).Run() _ "|1", "it is the failure raise-error, and names the kind")
+    Do $$$AssertTrue(tRow.text [ "test-kind", "its words name the kind")
+    Do ..AssertLogHoldsNoPassword()
+}
+
+/// The count of errors of a scene's decision (<b>ApplyErrors</b>) goes with the store: after a reset, which keeps the run so that the same scene id comes
+/// again, the scene phase 1 writes counts 0 errors, not the old scene's.
+Method TestAResetClearsTheApplyErrorsOfASceneIdThatComesAgain()
+{
+    Set tUid = ..CommittedDayOne()
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET ApplyErrors = 1 WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the scene counts one error")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset, with the same run")
+    Do $$$AssertEquals(..CommittedDayOne(), tUid, "day 1 commits the scene with the same id")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ApplyErrors FROM OcuRush_Store.Scene WHERE SceneId = ?", tUid)
+    Do tRS.%Next()
+    Do $$$AssertEquals(tRS.%GetData(1), 0, "and it counts no error")
+}
+
+/// Day 1 advanced and settled until its expiry scene is <b>ready</b> (the humidity scene is put <b>failed</b>), a decision of the expiry scene stored <b>pending</b> and <b>awaiting</b> the product's confirmation and marked sent,
+/// and the scene's issue deleted from the product. Returns the scene's id.
+Method GoneSceneWithDecision(run As %Integer) As %String
+{
+    Set tUid = ..AdvancedDayOne()
+    For i = 1:1:30 {
+        Hang 0.1
+        Set tSC = ##class(OcuRush.Engine.Advance).Settle()
+        If $$$ISERR(tSC) || (..SceneOf(tUid).Status '= "raised") Quit
+    }
+    Do $$$AssertStatusOK(tSC, "settling succeeds")
+    Set tScene = ..SceneOf(tUid)
+    Do $$$AssertEquals(tScene.Status, "ready", "the scene is ready")
+    Set tIssue = tScene.IssueId
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, $Replace(tUid, "-expiry-", "-humidity-"))
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that only the expiry scene is in play")
+    Do $$$AssertEquals(..InsertDecision(tUid, run, tIssue, "A", .tId, "whole-lot-markdown", 1), 0, "a decision is stored, pending and awaiting the product, marked sent")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue), "the issue is deleted")
+    Return tUid
+}
+
+/// The advance of day 1, whose scene <var>uid</var> is <b>ready</b> with its issue gone: it reads the scene's issue since the call log mark
+/// (<method>AssertInFlight</method> sets it), goes on to day 2, the scene is <b>failed</b> with
+/// <parameter>OcuRush.Engine.Advance.GONETEXT</parameter>, one <b>scene-issue-gone</b> row names it, and the decision is deleted.
+Method AssertGoneSceneFails(uid As %String, run As %Integer)
+{
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tNext)
+    Do $$$AssertStatusOK(tSC, "the advance goes on")
+    Do $$$AssertTrue(..CallsTo("/api/SC/scdata/v1/issues", uid) > 0, "the advance read the scene's issue")
+    Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day, "|2", "to day 2")
+    Set tScene = ..SceneOf(uid)
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#GONETEXT, "the scene failed with the plain message")
+    Do ..AssertSettleRow(uid, run, "scene-issue-gone")
+    Do ..DeleteDecisions(uid)
+}
+
+/// A <b>ready</b> scene whose issue the product no longer holds, with a decision still <b>pending</b> and <b>awaiting</b> the product's confirmation
+/// (a choice in flight, AD-3): the advance is refused <b>day-in-play</b>, reads no issue of the scene and leaves the scene <b>ready</b>. With the decision's
+/// product status <b>actionError</b> (the choice is no longer in flight, though not aged), the advance reads the issue, fails the scene with
+/// <parameter>OcuRush.Engine.Advance.GONETEXT</parameter>, writes one <b>scene-issue-gone</b> row and reaches day 2.
+Method TestAnAdvanceReadsNoIssueOfAChoiceInFlightAndFailsOneWhoseIssueIsGone()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..GoneSceneWithDecision(tRun)
+    Do ..AssertInFlight(tUid)
+    Do $$$AssertEquals(##class(OcuRush.Store.Decision).MarkProduct(tUid, tRun, "awaiting", "actionError"), 1, "the decision's product status becomes actionError, and it is not aged")
+    Do ..AssertGoneSceneFails(tUid, tRun)
+}
+
+/// The advance of day 1, whose <b>ready</b> scene <var>uid</var> has a choice in flight (AD-3): it is refused <b>day-in-play</b>, reads no issue of the
+/// scene since the mark it sets, leaves the scene <b>ready</b> and writes no row of the settle step.
+Method AssertInFlight(uid As %String)
+{
+    Do ..MarkCallLog()
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal, "day-in-play", "with the code day-in-play")
+    Do $$$AssertEquals(..SceneOf(uid).Status, "ready", "the scene stays ready")
+    Do $$$AssertEquals(..CallsTo("/api/SC/scdata/v1/issues", uid), 0, "no issue of the scene was read")
+    Do $$$AssertEquals(..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE).%Size(), 0, "and no row was written")
+}
+
+/// A <b>ready</b> scene whose issue the product no longer holds, whose decision was made 15 seconds ago and so reads <b>failed</b>, while the product's
+/// confirmation of it is still <b>awaiting</b>: the choice is still in flight (AD-3), so the advance is refused <b>day-in-play</b> and reads no issue of the
+/// scene, and so it is once the decision is stored <b>failed</b> (a completion that came after 15 seconds). Once the product's confirmation is
+/// <b>actionError</b>, the advance reads the issue, fails the scene with <parameter>OcuRush.Engine.Advance.GONETEXT</parameter> and reaches day 2.
+Method TestAnAdvanceReadsNoIssueOfAnExpiredChoiceUntilTheProductHasAnswered()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..GoneSceneWithDecision(tRun)
+    Do $$$AssertEquals(..AgeDecision(tUid), 1, "the decision is aged 15 seconds, its product status still awaiting")
+    Do ..AssertInFlight(tUid)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Status = 'failed' WHERE SceneId = ?", tUid)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the decision is stored failed, its product status still awaiting")
+    Do ..AssertInFlight(tUid)
+    Do $$$AssertEquals(##class(OcuRush.Store.Decision).MarkProduct(tUid, tRun, "awaiting", "actionError"), 1, "the product's confirmation becomes actionError")
+    Do ..AssertGoneSceneFails(tUid, tRun)
 }
 
 /// Opening the day (<b>MarkOpen</b>, under the lock) changes nothing when the game is no longer the one phase 2 began in: another run,
@@ -708,6 +999,63 @@ Method TestAResetAfterAnAdvanceGivesTheStartingFingerprint()
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "0|2026-12-11|ready", "the game is at day 0, ready")
     Do $$$AssertEquals(..GameRows(), "0/0/0", "no game lot, event row or scene remains")
+}
+
+/// The game row is read with <method>OcuRush.Store.Game.Row</method>, which fails closed: a statement that cannot run (a table that does not exist)
+/// throws a status whose words name the <b>SQLCODE</b>, in place of an empty row; a statement that names no row gives "", and
+/// <method>OcuRush.Store.Game.Current</method> is the game row.
+Method TestTheGameRowReadFailsClosedOnAnSqlError()
+{
+    Set tGame = "OcuRush.Store.Game", tFailed = 0, tText = ""
+    Try {
+        Do $ClassMethod(tGame, "Row", "SELECT ID FROM OcuRush_Store.NoSuchTable")
+    } Catch ex {
+        Set tFailed = 1, tText = $System.Status.GetErrorText(ex.AsStatus())
+    }
+    Do $$$AssertTrue(tFailed, "a statement that cannot run throws")
+    Do $$$AssertTrue(tText [ "SQLCODE", "the status names the SQLCODE: " _ tText)
+    Do $$$AssertEquals($ClassMethod(tGame, "Row", "SELECT ID FROM OcuRush_Store.Game WHERE 1 = 0"), "", "a statement that names no row gives an empty row")
+    Set tRow = $ClassMethod(tGame, "Current")
+    Do $$$AssertTrue($IsObject(tRow) && (tRow.Day = 0) && (tRow.Status = "ready"), "Current is the game row, at day 0 and ready")
+}
+
+/// The counts of the weather rows of the game, as <b>calls/readings</b>: the store's <b>WeatherCall</b> rows and the product's <b>HumidityReading</b> rows.
+Method WeatherRows() As %String
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("humidityreadings", .tReadings), "the readings are read")
+    Return ..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall") _ "/" _ $Select($IsObject($Get(tReadings)): tReadings.%Size(), 1: -1)
+}
+
+/// DW-130 (AD-14): an advance that is refused before the plan makes no weather call, so it leaves no <b>WeatherCall</b> row and no <b>HumidityReading</b> row: with no game
+/// (<b>no-game</b>), during a reset (<b>reset-in-progress</b>), with the game on the season's last day (<b>season-over</b>), and with day 1 still in play
+/// (<b>day-in-play</b>, where the rows of day 1 are the only ones and stay as they were). Each case starts from a reset game. A refusal after the call, the plan of another
+/// day phase 1 refuses (<b>game-moved-on</b>), is not a case here: the call is made by then.
+Method TestARefusedAdvanceMakesNoWeatherCall()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the season is read")
+    Do $$$AssertEquals(..WeatherRows(), "0/0", "the game starts with no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Store.Game).%DeleteId(##class(OcuRush.Store.Game).Current().%Id()), "the game row is removed")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "no game: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "no-game|0/0", "no game: the code and no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "the double's reset stops")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "resetting: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "reset-in-progress|0/0", "resetting: the code and no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Set tOver = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Day = ?", tSeason.days.Count())
+    Do $$$AssertEquals(tOver.%ROWCOUNT, 1, "the game is put on the last day")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "last day: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "season-over|0/0", "last day: the code and no weather row")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the game is reset")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(), "day 1 advances")
+    Do ##class(OcuRush.Engine.Reset).SyncCubes()
+    Do $$$AssertEquals(..WeatherRows(), "1/1", "day 1 has its one call and its one reading")
+    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+    Do $$$AssertStatusNotOK(tSC, "day 1 in play: the advance is refused")
+    Do $$$AssertEquals(tSummary.refusal _ "|" _ ..WeatherRows(), "day-in-play|1/1", "day 1 in play: the code, and no row of a second day")
 }
 
 }

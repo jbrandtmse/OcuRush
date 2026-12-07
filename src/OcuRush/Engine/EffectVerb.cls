@@ -9,6 +9,16 @@
 /// the lot's uid and part, its quantity when it was read, and the part's purchase order lines summed by
 /// <method>OcuRush.Engine.Composer.PartCost</method> (<b>value</b> over <b>linesQuantity</b> is the unit cost). A line is
 /// <b>{verb, account, amount, units, payload}</b>.</p>
+/// <p>A damp-air event (kind <b>humidity</b>) has the facts of an expiry event, for the lot at stake, and the same lot verbs: <b>sell-damp-lot</b> is <b>sell-lot</b> under its own verb, and <b>dry-lot</b>
+/// takes no units and writes one <b>fees</b> line, of a percent of the lot's worth at cost.</p>
+/// <p>The facts of a late-truck event (kind <b>supplier</b>) are <b>{kind, scene, truck, supplierId, location, eta, date, lines, units, lots}</b>:
+/// the event's kind, the scene's id, the lead truck's uid, its supplier, its destination and its <b>estimatedTimeOfArrival</b>, the game date, the truck's lines
+/// <b>{productId, units, value, linesQuantity}</b> (<method>OcuRush.Engine.LateTrucks.Worth</method> prices them), its units, and the lots its
+/// parts make, <b>{productId, siteLocationId, quantity, expirationDate}</b> in part order. <method>OcuRush.Engine.Choice.Effects</method> also sets
+/// <b>lotsBefore</b>, the lots that the option's earlier effects numbered. The verbs of a truck take no units, so their <method>Lines</method> return units 0. Where a verb also writes product rows,
+/// <method>Writes</method> lists them, and <method>OcuRush.Engine.Choice.Carry</method> performs them, in order, under the world lock, before the
+/// ledger lines. A write is <b>{write: "lot", uid, productId, siteLocationId, quantity, expirationDate}</b> (a new lot),
+/// <b>{write: "land", uid, arrivedAt}</b> (the truck lands) or <b>{write: "cancel", uid}</b> (the truck is canceled).</p>
 Class OcuRush.Engine.EffectVerb Extends %RegisteredObject [ Abstract ]
 {
 
@@ -18,11 +28,43 @@ Parameter VERB As STRING;
 /// The package of the verb classes.
 Parameter PACKAGE = "OcuRush.Engine.Effect.";
 
-/// The units and ledger lines of <var>effect</var> (<b>{verb, share, price}</b>, the parameters the content gave) for the event whose
+/// The units and ledger lines of <var>effect</var> (<b>{verb, share, price, fee}</b>, the parameters the content gave) for the event whose
 /// facts are <var>facts</var>, when <var>left</var> units of the lot are left for it. <var>units</var> returns the units the effect
-/// takes, at most <var>left</var>; <var>lines</var> a dynamic array of its ledger lines, none when <var>units</var> is 0. Pure.
+/// takes, at most <var>left</var>; <var>lines</var> a dynamic array of its ledger lines. A verb of a lot writes no line when its <var>units</var> is 0; a verb of a
+/// truck takes no units and writes its lines from the truck's cost. Pure.
 ClassMethod Lines(effect As %DynamicObject, facts As %DynamicObject, left As %Integer, Output units As %Integer, Output lines As %DynamicArray) As %Status [ Abstract ]
 {
+}
+
+/// The product rows that <var>effect</var> writes for the event whose facts are <var>facts</var>, in <var>writes</var>, a dynamic array of writes
+/// (see the class description); none by default. <var>lot</var> counts the lots that the option's effects have numbered so far: a verb that writes lots
+/// numbers them from <var>lot</var> + 1 and returns the count. Pure.
+ClassMethod Writes(effect As %DynamicObject, facts As %DynamicObject, ByRef lot As %Integer, Output writes As %DynamicArray) As %Status
+{
+    Set writes = []
+    Return $$$OK
+}
+
+/// The lot writes of the facts <var>facts</var> of a late-truck event: one <b>{write: "lot", uid, productId, siteLocationId, quantity, expirationDate}</b> for each
+/// of <b>facts.lots</b>, whose uid is <b>&lt;facts.scene&gt;-lot-&lt;n&gt;</b>, <b>n</b> counting from <var>lot</var> + 1. <var>lot</var> returns the last number used. Pure.
+ClassMethod LotWrites(facts As %DynamicObject, ByRef lot As %Integer) As %DynamicArray
+{
+    Set tWrites = []
+    Set tIter = facts.lots.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set lot = +lot + 1
+        Do tWrites.%Push({"write": "lot", "uid": (facts.scene _ "-lot-" _ lot), "productId": (tLot.productId), "siteLocationId": (tLot.siteLocationId), "quantity": (tLot.quantity), "expirationDate": (tLot.expirationDate)})
+    }
+    Return tWrites
+}
+
+/// The <b>fees</b> line of a truck verb: <b>amount</b> is minus <b>effect.fee</b> percent of the truck's cost
+/// (<method>OcuRush.Engine.LateTrucks.Worth</method>), and it has no units. Returns "" when the amount is 0. Pure.
+ClassMethod Fee(verb As %String, effect As %DynamicObject, facts As %DynamicObject) As %DynamicObject
+{
+    Set tAmount = ##class(OcuRush.Engine.LateTrucks).Worth(facts.lines, effect.fee)
+    If tAmount = 0 Return ""
+    Return ..Line(verb, "fees", -tAmount, "", ..Payload(effect, facts))
 }
 
 /// The units of a share: <var>share</var> percent of <var>quantity</var>, rounded half up exactly, and at most <var>left</var>. Pure.
@@ -56,11 +98,18 @@ ClassMethod ClassOf(verb As %String) As %String
     Return tClass
 }
 
-/// The payload of a ledger line of <var>effect</var> for the facts <var>facts</var>: <b>{lot, item, share}</b>.
+/// The payload of a ledger line of <var>effect</var> for the facts <var>facts</var>: <b>{lot, item}</b> and then the effect's <b>share</b> and its <b>fee</b>, each only when the
+/// effect has one, for an event of a lot (expiry or damp air), and <b>{truck, supplierId, fee}</b> for a late-truck event (facts with a <b>truck</b>).
 ClassMethod Payload(effect As %DynamicObject, facts As %DynamicObject) As %DynamicObject
 {
+    If facts.%IsDefined("truck") {
+        Set tTruck = {"truck": (facts.truck), "supplierId": (facts.supplierId)}
+        Do tTruck.%Set("fee", effect.fee, "number")
+        Return tTruck
+    }
     Set tPayload = {"lot": (facts.lot), "item": (facts.item)}
-    Do tPayload.%Set("share", effect.share, "number")
+    If effect.%IsDefined("share") Do tPayload.%Set("share", effect.share, "number")
+    If effect.%IsDefined("fee") Do tPayload.%Set("fee", effect.fee, "number")
     Return tPayload
 }
 

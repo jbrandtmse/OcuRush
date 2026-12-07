@@ -224,11 +224,11 @@ ClassMethod DriftQueueAnalysisInterval(live As %Boolean = 0) As %Status
 }
 
 /// Exception (h), production configuration, <b>test support</b>: sets the class (when <var>className</var> is not ""), pool size
-/// (when <var>poolSize</var> is not "") and enabled flag (when <var>enabled</var> is not "") of the item <b>OcuRush Scene</b> in the
-/// saved configuration and saves it. Without <var>live</var> the running production keeps its jobs; with <var>live</var> it is
+/// (when <var>poolSize</var> is not "") and enabled flag (when <var>enabled</var> is not "") of the item <var>item</var> (<b>OcuRush Scene</b> by
+/// default) in the saved configuration and saves it. Without <var>live</var> the running production keeps its jobs; with <var>live</var> it is
 /// updated (30 seconds) to the saved configuration. A test shows <method>EnsureProductionItems</method> repairs the drift with
 /// it. Never part of an install.
-ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", enabled As %String = "", live As %Boolean = 0) As %Status
+ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", enabled As %String = "", live As %Boolean = 0, item As %String = "OcuRush Scene") As %Status
 {
     Set tSC = $$$OK
     Set tCapture = ..CaptureStart()
@@ -236,8 +236,8 @@ ClassMethod DriftSceneItem(poolSize As %String = "", className As %String = "", 
         Set tProd = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION, , .tSC)
         $$$ThrowOnError(tSC)
         If '$IsObject(tProd) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " was not found."))
-        Set tItem = ..FindItem(tProd, "OcuRush Scene")
-        If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named 'OcuRush Scene'."))
+        Set tItem = ..FindItem(tProd, item)
+        If '$IsObject(tItem) $$$ThrowStatus($$$ERROR($$$GeneralError, "The production " _ ..#PRODUCTION _ " has no item named '" _ item _ "'."))
         If poolSize '= "" Set tItem.PoolSize = poolSize
         If className '= "" Set tItem.ClassName = className
         If enabled '= "" Set tItem.Enabled = enabled
@@ -270,6 +270,25 @@ ClassMethod HostJobs(name As %String) As %String
         Set tText = tText _ $Select(tText = "": "", 1: ",") _ tJob
     }
     Return tText
+}
+
+/// Exception (h), a read of the production's event log, <b>test support</b>: <var>text</var> returns the <b>Text</b> of the rows of
+/// <b>Ens_Util.Log</b> whose <b>ID</b> is above <var>fromId</var>, in order, joined with line feeds, and <var>lastId</var> the highest
+/// <b>ID</b> of the table (0 when it is empty). With <var>fromId</var> "" only <var>lastId</var> is returned, as a mark for a later
+/// call, and <var>text</var> is "". Reads only.
+ClassMethod EventLogText(fromId As %Integer, Output text As %String, Output lastId As %Integer) As %Status
+{
+    Set text = "", lastId = 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM Ens_Util.Log")
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the event log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    If tRS.%Next() Set lastId = +tRS.%GetData(1)
+    If fromId = "" Return $$$OK
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Text FROM Ens_Util.Log WHERE ID > ? ORDER BY ID", fromId)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the event log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    While tRS.%Next() {
+        Set text = text _ tRS.%GetData(1) _ $Char(10)
+    }
+    Return $$$OK
 }
 
 }

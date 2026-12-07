@@ -1,5 +1,5 @@
-/// Pins the two KPI reads of Story 2.5b, <method>OcuRush.Product.Issues.KpiValue</method> and
-/// <method>OcuRush.Product.Issues.KpiDefinition</method>, over the answers the real product does not give a test (QA): the value is the
+/// Pins the KPI reads of Story 2.5b, <method>OcuRush.Product.Issues.KpiValue</method> and
+/// <method>OcuRush.Product.Issues.KpiDefinition</method>, and the read by dimension of Story 3.1 (<method>OcuRush.Product.Issues.KpiValues</method>), over the answers the real product does not give a test (QA): the value is the
 /// entry of <b>values</b> labeled <b>kpi</b> whatever its place, is "" when the answer has no such entry or no <b>values</b> or no body, and
 /// a status that is not 2xx is an error with "" for the value; the definition and its HTTP status come back as the product gave them. Each
 /// call asks for the documented path with the method <b>GET</b> and hands its context on unchanged. The reads run on
@@ -64,6 +64,21 @@ Method TestAnAnswerThatIsNotSuccessIsAnError()
     }
 }
 
+/// A product that refuses a KPI definition with an answer of 200 and <b>Status</b> <b>Error</b> may echo the request in its message
+/// (U-42): the error <method>OcuRush.Product.Issues.EnsureKpiDefinition</method> builds from that message holds neither the value of an
+/// <b>Authorization</b> header nor the login of a URL, and still holds the rest of the message.
+Method TestAKpiRefusalHoldsNoHeaderValueAndNoUrlLogin()
+{
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""Status"":""Error"",""Message"":""Rejected at http://ocruser:ocrStandIn@127.0.0.1/x\nAuthorization: Basic b2NydXNlcjpwdw==\nbecause of the name.""}")
+    Set tSC = ##class(OcuRush.Test.KpiRestDouble).EnsureKpiDefinition({"name": "OcuRushExpiry"}, .tChange)
+    Do $$$AssertStatusNotOK(tSC, "a refused definition is an error")
+    Set tText = $System.Status.GetErrorText(tSC)
+    Do $$$AssertTrue(tText [ "did not accept the KPI definition OcuRushExpiry", "the error names the definition")
+    Do $$$AssertTrue(tText [ "because of the name.", "it keeps the rest of the product's message")
+    Do $$$AssertEquals(tText [ "b2NydXNlcjpwdw==", 0, "it holds no value of the Authorization header")
+    Do $$$AssertEquals(tText [ "ocrStandIn", 0, "it holds no login of the URL")
+}
+
 /// The definition comes back as the product gave it with its HTTP status, from the documented path, with the context handed on; an answer
 /// that is not 2xx is an error that keeps the status.
 Method TestTheDefinitionComesBackWithItsHttpStatus()
@@ -79,4 +94,28 @@ Method TestTheDefinitionComesBackWithItsHttpStatus()
     Do $$$AssertEquals(tHttp _ "|" _ tDefinition, "404|", "that keeps the status and gives no definition")
 }
 
+
+/// The values by dimension come back as the product lists them, from the path with <b>?expandDimension=</b> and the dimension; with no
+/// dimension the path has no query. A dimension that is not letters is refused with nothing sent, and an answer with no <b>values</b> array gives "".
+Method TestTheValuesByDimensionComeBackAsTheProductListsThem()
+{
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""kpiName"":""OcuRushSupplierOnTime"",""expandDimension"":""supplier"",""values"":[{""label"":""B"",""value"":50},{""label"":""A"",""value"":90}]}")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KpiRestDouble).KpiValues("OcuRushSupplierOnTime", "supplier", .tValues, {"run": 3}), "the read succeeds")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).Sent(), "GET /api/SC/scbi/v1/kpi/values/OcuRushSupplierOnTime?expandDimension=supplier", "the path carries the dimension")
+    Do $$$AssertEquals(tValues.%ToJSON(), "[{""label"":""B"",""value"":50},{""label"":""A"",""value"":90}]", "the array comes back in the product's order")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).SentContext(), "{""run"":3}", "with the context given")
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""values"":[]}")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KpiRestDouble).KpiValues("OcuRushSupplierOnTime", "", .tValues), "a read with no dimension succeeds")
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).Sent(), "GET /api/SC/scbi/v1/kpi/values/OcuRushSupplierOnTime", "its path has no query")
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""kpiName"":""x""}")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.KpiRestDouble).KpiValues("OcuRushSupplierOnTime", "supplier", .tValues), "an answer with no values is no error")
+    Do $$$AssertEquals(tValues, "", "and gives no array")
+    Do ##class(OcuRush.Test.KpiRestDouble).Answer(200, "{""values"":[]}")
+    For tBad = "sup plier", "supplier&x=1", "a-b", "1" {
+        Set tSC = ##class(OcuRush.Test.KpiRestDouble).KpiValues("OcuRushSupplierOnTime", tBad, .tValues)
+        Do $$$AssertStatusNotOK(tSC, "the dimension '" _ tBad _ "' is refused")
+        Do $$$AssertTrue($System.Status.GetErrorText(tSC) [ "Nothing was sent", "and says nothing was sent")
+    }
+    Do $$$AssertEquals(##class(OcuRush.Test.KpiRestDouble).Count(), 0, "the refused dimensions sent nothing")
+}
 }

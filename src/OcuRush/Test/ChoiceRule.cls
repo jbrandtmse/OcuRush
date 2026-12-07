@@ -97,4 +97,15 @@ Method TestTheRefusalStatusOfEachCode()
     }
 }
 
+/// A scene whose kind has no facts (a kind the engine does not carry out) is an error that names the scene and the kind and says that only
+/// the kinds <b>expiry</b>, <b>supplier</b> and <b>humidity</b> have them. The kinds that have facts are not read here: they need the product.
+Method TestASceneOfAKindWithNoFactsIsAnErrorThatNamesTheKindsThatHaveThem()
+{
+    Set tId = "OCR-1-D2-unraised-1"
+    Set tSC = ##class(OcuRush.Test.ChoiceFactsDouble).FactsOf(tId, 1, {"kind": "unraised", "day": 2}, .tFacts)
+    Do $$$AssertStatusNotOK(tSC, "the kind unraised has no facts, so its effects are an error")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue((tText [ tId) && (tText [ "kind unraised") && (tText [ "expiry") && (tText [ "supplier") && (tText [ "humidity"), "the error names the scene, its kind unraised and the three kinds that have facts")
+}
+
 }

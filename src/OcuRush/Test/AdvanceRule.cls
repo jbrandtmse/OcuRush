@@ -3,8 +3,8 @@
 /// lead; the one trigger evaluator (<method>OcuRush.Engine.Scenes.Choose</method>) takes the first scene in declared order whose kind
 /// and conditions match, and knows every condition of the vocabulary; the day's events
 /// (<method>OcuRush.Engine.Advance.Events</method>) are capped, numbered and each given a scene; and the stock after a plan holds the
-/// new lots and the takes (<method>OcuRush.Engine.World.After</method>), and the repair of an earlier choice acts by the status the issue
-/// cache holds (<method>OcuRush.Engine.Advance.RepairOf</method>). It reads only the values it builds, so it runs anywhere the
+/// new lots and the takes (<method>OcuRush.Engine.World.After</method>), and the repair of an earlier choice acts by the status the product
+/// holds for its issue (<method>OcuRush.Engine.Advance.RepairOf</method>). It reads only the values it builds, so it runs anywhere the
 /// classes are compiled.
 Class OcuRush.Test.AdvanceRule Extends %UnitTest.TestCase
 {
@@ -95,6 +95,73 @@ Method TestTheDetectorGroupsTheLotsThatCrossTheLine()
     Set tNone = [(..Lot("lot-d", "PART3", "LOC-A", 500, "2027-01-05T00:00:00Z")), (..Lot("lot-e", "PART3", "LOC-A", 50, "2026-12-20T00:00:00Z")), (..Lot("lot-g", "PART4", "LOC-A", 0, "2027-01-03T00:00:00Z"))]
     Do $$$AssertEquals(##class(OcuRush.Engine.Expiry).Detect(tNone, "2026-12-11", "2026-12-14"), "", "no crossing lot gives no event")
     Do $$$AssertEquals(##class(OcuRush.Engine.Expiry).Detect(tStock, "2026-12-14", "2026-12-14"), "", "a day with no step in time has no crossing lot")
+}
+
+/// The detector names the lead lot's part's next good lot as <method>OcuRush.Engine.Lots.Next</method> gives it on the day, not on the day before:
+/// the part <b>PART6</b> has a crossing lead lot, a lot that crosses with fewer units and was still good on the day before, an empty lot, a
+/// lot short-dated already, a good lot at another location that expires first and a later good lot. The event's <b>next</b> holds that lot's
+/// uid, location, units, expiry date and days left from the day, and the other facts are those of an event with no <b>next</b>; a lead part with no good
+/// lot on the day gives facts with no <b>next</b> key and the same other facts.
+Method TestTheDetectorNamesTheNextGoodLotOfTheLeadPart()
+{
+    Set tStock = [
+        (..Lot("lot-c", "PART6", "LOC-A", 300, "2027-01-03T00:00:00Z")),
+        (..Lot("lot-edge", "PART6", "LOC-A", 50, "2027-01-02T00:00:00Z")),
+        (..Lot("lot-empty", "PART6", "LOC-A", 0, "2027-01-08T00:00:00Z")),
+        (..Lot("lot-short", "PART6", "LOC-A", 70, "2026-12-30T00:00:00Z")),
+        (..Lot("lot-near", "PART6", "LOC-B", 40, "2027-01-10T00:00:00Z")),
+        (..Lot("lot-later", "PART6", "LOC-A", 900, "2027-02-01T00:00:00Z")),
+        (..Lot("lot-other", "PART7", "LOC-A", 10, "2027-01-06T00:00:00Z"))
+    ]
+    Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, "2026-12-11", "2026-12-14")
+    Do $$$AssertEquals(..Crossing(tFacts), "lot-c,lot-edge", "the lot that crosses and the one that crosses with fewer units")
+    Do $$$AssertEquals(tFacts.item _ "|" _ tFacts.lot, "PART6|lot-c", "the lead is the lot with the most units")
+    If '$$$AssertTrue($IsObject(tFacts.%Get("next")), "the lead part has a next good lot") Return
+    Set tWanted = ##class(OcuRush.Engine.Lots).Next(tStock, "PART6", "2026-12-14")
+    Do $$$AssertEquals(tWanted.uid, "lot-near", "the rule's next lot is the good lot that expires first, at another location")
+    Do $$$AssertEquals(tFacts.next.%ToJSON(), {"lot": (tWanted.uid), "location": (tWanted.siteLocationId), "units": (+tWanted.quantity), "expiresOn": ($Extract(tWanted.expirationDate, 1, 10)), "daysLeft": 27}.%ToJSON(), "next holds the rule's lot with its location, units, expiry date and days left from the day")
+    Set tBare = [(..Lot("lot-c", "PART6", "LOC-A", 300, "2027-01-03T00:00:00Z")), (..Lot("lot-empty", "PART6", "LOC-A", 0, "2027-01-08T00:00:00Z")), (..Lot("lot-short", "PART6", "LOC-A", 70, "2026-12-30T00:00:00Z"))]
+    Set tNone = ##class(OcuRush.Engine.Expiry).Detect(tBare, "2026-12-11", "2026-12-14")
+    If '$$$AssertTrue($IsObject(tNone), "a part with no good lot still has its event") Return
+    Do $$$AssertNotTrue(tNone.%IsDefined("next"), "but the facts have no next key")
+    Do $$$AssertEquals(tNone.item _ "|" _ tNone.lot _ "|" _ tNone.location _ "|" _ tNone.units _ "|" _ tNone.expiresOn _ "|" _ tNone.daysLeft _ "|" _ tNone.lots.%Size(), tFacts.item _ "|" _ tFacts.lot _ "|" _ tFacts.location _ "|" _ tFacts.units _ "|" _ tFacts.expiresOn _ "|" _ tFacts.daysLeft _ "|1", "the other facts are the lead lot's as before")
+}
+
+/// A slip as <b>Plan</b> makes it, for the supplier detector: the truck <var>uid</var> of <var>units</var> units due at <var>eta</var>.
+ClassMethod Slip(uid As %String, units As %Integer, eta As %String) As %DynamicObject
+{
+    Return {"uid": (uid), "supplierId": "SUP-A", "supplier": "Alpha", "eta": (eta), "updatedEta": ($Extract(eta, 1, 8) _ ($Extract(eta, 9, 10) + 1) _ $Extract(eta, 11, *)), "units": (units), "value": 60, "onTime": 3, "delivered": 5}
+}
+
+/// The supplier detector turns the day's slips into one event whose lead is the truck with the most at stake: the most units, then the earliest estimate, then the lowest uid. The
+/// event's top-level facts are the lead's (<b>truck</b> for its uid, with the supplier, the estimate and new time, the units and the share that decided it), and <b>trucks</b>
+/// lists every slipped truck in the same order, the lead first, each with the same facts. One slip is the event's lead and only truck; no slip gives "".
+Method TestTheSupplierDetectorLeadsWithTheTruckWithTheMostAtStake()
+{
+    Set tSlips = [
+        (..Slip("T-B", 100, "2026-12-15T09:00:00Z")),
+        (..Slip("T-A", 300, "2026-12-16T09:00:00Z")),
+        (..Slip("T-D", 300, "2026-12-15T09:00:00Z")),
+        (..Slip("T-C", 300, "2026-12-15T09:00:00Z")),
+        (..Slip("T-E", 50, "2026-12-14T09:00:00Z"))
+    ]
+    Set tFacts = ##class(OcuRush.Engine.LateTrucks).Detect(tSlips)
+    If '$$$AssertTrue($IsObject(tFacts), "several slips give an event") Return
+    Set tOrder = "", tIter = tFacts.trucks.%GetIterator()
+    While tIter.%GetNext(, .tTruck) {
+        Set tOrder = tOrder _ $Select(tOrder = "": "", 1: ",") _ tTruck.truck
+    }
+    Do $$$AssertEquals(tOrder, "T-C,T-D,T-A,T-B,T-E", "the trucks are listed with the most units first, then the earliest estimate, then the lowest uid")
+    Do $$$AssertEquals(tFacts.truck _ "|" _ tFacts.units _ "|" _ tFacts.eta _ "|" _ tFacts.updatedEta, "T-C|300|2026-12-15T09:00:00Z|2026-12-16T09:00:00Z", "the top level is the lead's")
+    Do $$$AssertEquals(tFacts.supplierId _ "|" _ tFacts.supplier _ "|" _ tFacts.value _ "|" _ tFacts.onTime _ "|" _ tFacts.delivered, "SUP-A|Alpha|60|3|5", "with its supplier and the share that decided it")
+    Set tDiffer = 0, tIter = tFacts.trucks.%Get(0).%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue) {
+        If tFacts.%Get(tKey) '= tValue Set tDiffer = tDiffer + 1
+    }
+    Do $$$AssertEquals(tDiffer, 0, "every fact of the first truck of the list is a fact of the top level")
+    Set tOne = ##class(OcuRush.Engine.LateTrucks).Detect([(..Slip("T-ONLY", 7, "2026-12-15T09:00:00Z"))])
+    Do $$$AssertEquals(tOne.truck _ "|" _ tOne.trucks.%Size() _ "|" _ tOne.trucks.%Get(0).truck, "T-ONLY|1|T-ONLY", "one slip is the lead and the only truck")
+    Do $$$AssertEquals(##class(OcuRush.Engine.LateTrucks).Detect([]), "", "no slip gives no event")
 }
 
 /// The first scene in declared order whose kind matches and whose conditions all hold is chosen: a condition holds at its value
@@ -210,7 +277,7 @@ Method TestTheStockAfterThePlanHoldsTheNewLotsAndTheTakes()
     Do $$$AssertEquals(tStock.%Get(0).quantity _ "|" _ tStock.%Get(2).quantity, "5|9", "the stock that was read keeps its quantities")
 }
 
-/// What the repair does for a decision in <b>actionError</b>, by the status its issue has in the cache: <b>report</b> for <b>workflow action
+/// What the repair does for a decision in <b>actionError</b>, by the status the product holds for its issue: <b>report</b> for <b>workflow action
 /// triggered</b> (in any letter case), <b>mark</b> for <b>closed</b> (the product is not called: a report on a closed issue blocks for 25 seconds
 /// and fails), and nothing ("") for <b>workflow action error</b>, <b>workflow</b>, <b>open</b> and no status at all.
 Method TestTheRepairOfEachCachedIssueStatus()

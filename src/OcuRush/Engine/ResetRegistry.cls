@@ -3,7 +3,11 @@
 /// <b>table</b> (the SQL name, for example <b>SC_Data.ProductInventory</b>), <b>api</b> (its documented data API
 /// name), <b>columns</b> (the columns the engine changes, which the starting snapshot keeps and reset restores; an
 /// empty list for a table the engine only inserts into) and, where the table's rows enter the starting fingerprint
-/// as sums, <b>units</b> and <b>dollars</b> (the names of the columns summed). A story that writes to the product
+/// as sums, <b>units</b> and <b>dollars</b> (the names of the columns summed), and, for a table whose rows the engine
+/// changes only among those that match a filter at day 0, <b>scope</b>: a dynamic object of data API search
+/// filters (<b>{"status": "Shipped"}</b>). The snapshot, the fingerprint and the restore list only the rows in the scope, so
+/// they never page the whole table; a snapshot row that the scope no longer lists is a row the game changed out of it, and the restore
+/// puts its columns back. A story that writes to the product
 /// adds its table or column here. Every world-write method of the gateway declares what it writes in its doc
 /// comment, and <method>CheckDeclarations</method> checks those lines against this list (AD-1 (e)):
 /// <ul>
@@ -20,7 +24,8 @@ XData Items [ MimeType = application/json ]
     {"table": "SC_Data.ProductInventory", "api": "productinventories", "columns": ["quantity"], "units": "quantity"},
     {"table": "SC_Data.RushEvent", "api": "rushevents", "columns": []},
     {"table": "SC_Data.RushLedger", "api": "rushledgers", "columns": [], "units": "units", "dollars": "amount"},
-    {"table": "SC_Data.HumidityReading", "api": "humidityreadings", "columns": []}
+    {"table": "SC_Data.HumidityReading", "api": "humidityreadings", "columns": []},
+    {"table": "SC_Data.SupplyShipment", "api": "supplyshipments", "columns": ["status", "actualTimeOfArrival", "updatedEta"], "scope": {"status": "Shipped"}}
   ]
 }
 }

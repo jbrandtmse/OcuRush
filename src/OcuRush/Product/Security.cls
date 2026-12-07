@@ -36,9 +36,11 @@ Parameter ENGINECLASS = "OcuRush.Engine.Turn";
 /// The SQL privileges of <parameter>ENGINEROLE</parameter> in the namespace <parameter>APPNAMESPACE</parameter>, the only
 /// place the list is kept: clauses separated by semicolons, each sent as <b>GRANT &lt;clause&gt; TO</b> the role. The engine reads the
 /// event cube's rows, the class dictionary and the issues and analyses, writes its own store, inserts and updates the lots,
-/// inserts the day's event rows, and reads the waiting processes, workflow tasks and worklist rows that reset clears and counts
+/// marks the trucks it lands delivered (reads the status of the shipment it writes and sets its status and arrival time), gives a
+/// slipped truck its <b>updatedEta</b> (reads it and the status, then sets <b>updatedEta</b>),
+/// inserts the day's event rows and the ledger lines of the later effects that phase 1 applies (Story 3.4, U-61), and reads the waiting processes, workflow tasks and worklist rows that reset clears and counts
 /// and the message headers that the product's analysis-status task reads.
-Parameter ENGINEGRANTS = "SELECT ON %DeepSee_CubeManager.CubeEvent;SELECT ON %Dictionary.CompiledClass;SELECT, INSERT, UPDATE, DELETE ON SCHEMA OcuRush_Store;SELECT ON SC_Core_Data_Internal.IssueAnalysis;SELECT ON SC_Data.Issue;INSERT ON SC_Data.ProductInventory;SELECT (uid, quantity) ON SC_Data.ProductInventory;UPDATE (quantity) ON SC_Data.ProductInventory;INSERT ON SC_Data.RushEvent;SELECT ON Ens.BusinessProcess;SELECT ON EnsLib_Workflow.TaskResponse;SELECT ON EnsLib_Workflow.Worklist;SELECT ON Ens.MessageHeader";
+Parameter ENGINEGRANTS = "SELECT ON %DeepSee_CubeManager.CubeEvent;SELECT ON %Dictionary.CompiledClass;SELECT, INSERT, UPDATE, DELETE ON SCHEMA OcuRush_Store;SELECT ON SC_Core_Data_Internal.IssueAnalysis;SELECT ON SC_Data.Issue;INSERT ON SC_Data.ProductInventory;SELECT (uid, quantity) ON SC_Data.ProductInventory;UPDATE (quantity) ON SC_Data.ProductInventory;INSERT ON SC_Data.RushEvent;INSERT ON SC_Data.RushLedger;SELECT ON Ens.BusinessProcess;SELECT ON EnsLib_Workflow.TaskResponse;SELECT ON EnsLib_Workflow.Worklist;SELECT ON Ens.MessageHeader;SELECT (uid, status, updatedEta) ON SC_Data.SupplyShipment;UPDATE (status, actualTimeOfArrival, updatedEta) ON SC_Data.SupplyShipment";
 
 /// The role of the service user that reads the listing tables of OcuRush's cubes: no resource and no granted role.
 /// It holds SQL <b>SELECT</b> on those tables and nothing else (<method>EnsureKpiListingAccess</method>); the product
@@ -296,6 +298,22 @@ ClassMethod EnsureKpiListingAccess(cube As %String) As %Status
         Set tSC = ex.AsStatus()
     }
     Return tSC
+}
+
+/// Exception (i), the service user's credential, <b>test support</b>: opens the credential <parameter>CREDENTIAL</parameter>
+/// (<b>Ens.Config.Credentials</b>) and reads its password in this process with no role added, as a player request that does not use the
+/// privileged routine does. Returns a dynamic object with <b>read</b> (1 when a non-empty password was read, else 0) and <b>error</b> (the
+/// error text when the open or the read failed, else ""). Never returns the password.
+ClassMethod UnprivilegedCredentialRead() As %DynamicObject
+{
+    Set tResult = {"read": 0, "error": ""}
+    Try {
+        Set tCredential = ##class(Ens.Config.Credentials).%OpenId(..#CREDENTIAL)
+        If $IsObject(tCredential) && (tCredential.Password '= "") Set tResult.read = 1
+    } Catch ex {
+        Set tResult.error = $System.Status.GetOneStatusText(ex.AsStatus())
+    }
+    Return tResult
 }
 
 /// Exception (i), a read of the security setup, <b>test support</b>: the role <parameter>KPIROLE</parameter> as a dynamic
