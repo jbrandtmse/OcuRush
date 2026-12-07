@@ -139,6 +139,8 @@ Method AssertTheScene(state As %DynamicObject, scene As %DynamicObject, day As %
     Do $$$AssertEquals(scene.text.stakes, $ClassMethod(tComposer, "FormatUnits", tUnits) _ " units of " _ tProduct.name _ " in lot " _ tLot _ " are in stock, worth " _ $ClassMethod(tComposer, "FormatDollars", tWorth) _ " at cost. Damp air makes soft goods sticky or stale.", tLabel _ "the stakes name the lot, its units and its worth")
     Do $$$AssertEquals(scene.text.recommendation, "Protect the " _ tProduct.name _ " before the damp gets in.", tLabel _ "the recommendation names the part")
     Do $$$AssertEquals(scene.options.%Get(0).id _ "," _ scene.options.%Get(1).id _ "," _ scene.options.%Get(2).id, "damp-air-wait,damp-air-dry,damp-air-sell", tLabel _ "the options are wait, dry and sell, in that order")
+    Do $$$AssertEquals(scene.options.%Get(0).label _ "|" _ scene.options.%Get(1).label _ "|" _ scene.options.%Get(2).label, "Leave the lot where it is|Run the dehumidifiers|Sell half of the lot at a markdown", tLabel _ "the options' labels are the ruled words")
+    Do $$$AssertEquals(scene.art _ "|" _ scene.mood, "damp-dock-door|tense", tLabel _ "the scene's art and mood are the ruled ones")
     Do ..AssertWeatherBlock(scene.real.weather, tReading, fallback, tLabel _ "real.weather: ")
     Do ..AssertWeatherBlock(state.weather, tReading, fallback, tLabel _ "weather: ")
     Do $$$AssertEquals(state.weather.date _ "|" _ state.weather.peakHumidity _ "|" _ state.weather.threshold _ "|" _ state.weather.damp _ "|" _ state.weather.%GetTypeOf("damp") _ "|" _ state.weather.%GetTypeOf("text"), tDate _ "|93|88|1|boolean|null", tLabel _ "the day's weather is damp, with no plain line")
@@ -237,6 +239,10 @@ Method AssertVerbInItsOwnGame(option As %Integer, optionId As %String, label As 
     If '..ChooseDay(tState, 0, "", 2, option) Return 0
     Set tAfter = ..Fingerprint()
     If '$IsObject(tAfter) Return 0
+    Do $$$AssertEquals(..Get("/state", .tChosen), 200, label _ "the state is read after the choice")
+    Set tDecided = $Select($IsObject($Get(tChosen)) && $IsObject(..SceneOf(tChosen, "humidity")): ..SceneOf(tChosen, "humidity").decision, 1: "")
+    Set tWanted = $Case(optionId, "damp-air-wait": "Lot " _ tLot _ " stays where it is, and nothing is spent today.", "damp-air-dry": "The dehumidifiers run all day to keep lot " _ tLot _ " dry. Running them costs a fee.", "damp-air-sell": "Half of lot " _ tLot _ " is sold today at a lower price, before the damp gets to it. The rest stays in stock.", : "")
+    Do $$$AssertEquals($Select($IsObject(tDecided): tDecided.option.id _ "|" _ tDecided.outcome, 1: "none"), optionId _ "|" _ tWanted, label _ "the decision's outcome is the ruled sentence of the option, with the lot's uid")
     Set tSold = (tUnits * 50 + 50) \ 100
     Set tLines = "", tVerbs = "", tTaken = 0, tChanged = ""
     If optionId = "damp-air-dry" {

@@ -465,11 +465,11 @@ Method TestTwoNewGamesInsideTheHourMakeOneRequest()
     Do ..ChooseDay(tState, 0)
 }
 
-/// Puts a kept forecast call of run <var>run</var> into the store, already sent: a series fetched just now for the address <var>url</var> and the warehouse's point, with the 48 hours of Body48.
-/// Returns its id.
-ClassMethod PutKept(run As %Integer, url As %String) As %Integer
+/// Puts a kept forecast call of run <var>run</var> into the store, already sent, so that no background job claims it: a series fetched <var>minutes</var> minutes ago for the address <var>url</var> and the
+/// warehouse's point, with the 48 hours of Body48. Returns its id.
+ClassMethod PutKept(run As %Integer, url As %String, minutes As %Integer = 0) As %Integer
 {
-    Set tSeries = {"source": (url), "fetchedAt": (..MinutesAgo(0)), "fetchMs": 50, "coordinates": (##class(OcuRush.Test.Weather).#POINT), "hours": ([].%FromJSON(..Hours48()))}
+    Set tSeries = {"source": (url), "fetchedAt": (..MinutesAgo(minutes)), "fetchMs": 50, "coordinates": (##class(OcuRush.Test.Weather).#POINT), "hours": ([].%FromJSON(..Hours48()))}
     Set tInsert = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.WeatherCall (Run, Day, Mode, Kind, Sent, Outcome, Series) VALUES (?, 0, 'live', 'forecast', 1, 'kept', ?)", run, tSeries.%ToJSON())
     Return $Select(tInsert.%SQLCODE = 0: tInsert.%ROWID, 1: "")
 }
@@ -498,7 +498,8 @@ Method TestOnlyALiveNewGameCopiesTheForecast()
 }
 
 /// Matrix "No reuse" (AC 7): a kept series that is not good for a new game is not copied, and the new game arms its own fetch, which fails not-reached at the closed address: (a) a series fetched 61 minutes
-/// ago, for the stored address and point; (b) a series fetched just now for another address. Each is a kept forecast call of the run before the new game, put in with <b>Ahead</b> and <b>Keep</b>.
+/// ago, for the stored address and point; (b) a series fetched just now for another address. Each is a kept forecast call of the run before the new game, put in already sent (<method>PutKept</method>),
+/// so that no background job claims it: just before the new game it is still the newest kept series, and it is not reusable.
 /// After the new game the new run has one call, which ends <b>failed</b> with <b>not-reached</b>, and no call of the run before is left.
 Method TestAnOldForecastIsNotReused()
 {
@@ -508,12 +509,11 @@ Method TestAnOldForecastIsNotReused()
         Set tLabel = $Select(tCase = 1: "an old series: ", 1: "a series of another address: ")
         If tCase = 2 Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), tLabel _ "the game is reset, which clears the first case's calls")
         Set tRun = ##class(OcuRush.Engine.Reset).Run()
-        Set tFetched = $Select(tCase = 1: ..MinutesAgo(61), 1: ..MinutesAgo(0))
         Set tSource = $Select(tCase = 1: tClosed, 1: "http://127.0.0.1:1/other/forecast/hourly")
-        Set tSeries = {"source": (tSource), "fetchedAt": (tFetched), "fetchMs": 50, "coordinates": (tPoint), "hours": ([].%FromJSON(..Hours48()))}
-        Do $$$AssertEquals(##class(OcuRush.Store.WeatherCall).Ahead(tRun, 0), 1, tLabel _ "a forecast call of the run is put in")
-        Set tId = ##class(OcuRush.Store.WeatherCall).Forecasts(tRun).%Get(0).id
-        Do $$$AssertEquals(##class(OcuRush.Store.WeatherCall).Keep(tId, tRun, "kept", tSeries.%ToJSON()), 1, tLabel _ "it is kept with its series")
+        Do $$$AssertTrue(..PutKept(tRun, tSource, $Select(tCase = 1: 61, 1: 0)) > 0, tLabel _ "a kept forecast call of the run is put in, already sent")
+        Set tNewest = ##class(OcuRush.Store.WeatherCall).Newest()
+        Do $$$AssertEquals($Select($IsObject(tNewest): tNewest.source, 1: ""), tSource, tLabel _ "it is the newest kept series")
+        Do $$$AssertNotTrue($IsObject(##class(OcuRush.Engine.Weather).Reusable()), tLabel _ "it is not reusable")
         If '$$$AssertEquals(..Post("/game", .tNew), 200, tLabel _ "a new game is answered 200") Return
         Set tNext = ##class(OcuRush.Engine.Reset).Run()
         Do $$$AssertEquals(tNext, tRun + 1, tLabel _ "the run moved on")

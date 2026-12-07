@@ -379,7 +379,7 @@
                   "object",
                   "null"
                 ],
-                "description": "The weather block of a humidity scene's reading, null for any other scene: the reading's own mode, fetch time and source, the hour of its peak, and the code of the fallback when a recorded sample stood in for the live forecast.",
+                "description": "The weather block of a humidity scene's reading, null for any other scene and before the humidity scene's view is composed: the reading's own mode, fetch time and source, the hour of its peak, and the code of the fallback when a recorded sample stood in for the live forecast.",
                 "required": [
                   "mode",
                   "fetchedAt",
@@ -434,7 +434,7 @@
         "object",
         "null"
       ],
-      "description": "The game day's weather: the day's humidity reading against the season's damp-air line; null at day 0 and when the day has no reading. text is the plain line of a day with no damp air, and null on a damp day.",
+      "description": "The game day's weather: the day's humidity reading against the season's damp-air line; null at day 0, while a reset is in progress and when the day has no reading. text is the plain line of a day with no damp air, and null on a damp day and when the season has no damp-air line.",
       "required": [
         "date",
         "peakHumidity",

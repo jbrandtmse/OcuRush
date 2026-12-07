@@ -81,7 +81,7 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 - `game` is `{"season", "day", "date", "phase"}`: the season being played, the game day (0 before the first advance), the game date (`YYYY-MM-DD`) and the phase.
 - `scenes` is an array with one entry for each scene of the game's day, in the order of their ids; `[]` at day 0, while a reset is in progress and when the day has no scene.
 - `board` and `result` are `null` in this version.
-- `weather` is `null` at day 0, while a reset is in progress and when the game day has no reading. Otherwise it is `{"date", "peakHumidity", "threshold", "damp", "mode", "source", "fetchedAt", "peakAt", "fallback", "text"}`: the game date, the day's peak humidity as a whole percent, the season's damp-air line (`null` when the season has none), whether the peak is at or above that line, how the reading was made (`live` or `recorded`), the address of the forecast, when it was fetched (ISO 8601 UTC with `Z`), the hour of the peak, the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise), and `text`, the plain line for a day with no damp air (`null` on a damp day).
+- `weather` is `null` at day 0, while a reset is in progress and when the game day has no reading. Otherwise it is `{"date", "peakHumidity", "threshold", "damp", "mode", "source", "fetchedAt", "peakAt", "fallback", "text"}`: the game date, the day's peak humidity as a whole percent, the season's damp-air line (`null` when the season has none), whether the peak is at or above that line, how the reading was made (`live` or `recorded`), the address of the forecast, when it was fetched (ISO 8601 UTC with `Z`), the hour of the peak, the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise), and `text`, the plain line for a day with no damp air (`null` on a damp day and when the season has no damp-air line).
 
 ### The phase
 
@@ -115,13 +115,13 @@ A scene is `{"id", "kind", "status", "message", "art", "mood", "text", "options"
 - `figures` is an array of `{"slot", "value", "text", "source"}`, the figures the server composed for the scene, one for each slot of its kind, the game date among them (`[]` before the view is written). `value` is a string or a number. `source` says where the figure comes from: a product record read (`{"method", "path", "field"}`) or a rule of the game (`{"rule", "from"}`, the rule in words and the product paths it reads).
 - `calls` is the scene's own calls to the product, in the order they were made: `{"method", "path", "status", "ms"}`, with the HTTP status and the milliseconds the call took.
 - `dayCalls` is the same list for the calls of the day that name no scene, such as the reads of the world step and the raise of the day's KPI issues.
-- `weather` is `null` for a scene that has no weather. For a humidity scene it is `{"mode", "fetchedAt", "source", "peakAt", "fallback"}`: how the day's reading was made (`live` or `recorded`), when its forecast was fetched (ISO 8601 UTC with `Z`), the address of that forecast, the hour of the peak, and the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise).
+- `weather` is `null` for a scene that has no weather, and for a humidity scene until its view is composed. For a humidity scene it is then `{"mode", "fetchedAt", "source", "peakAt", "fallback"}`: how the day's reading was made (`live` or `recorded`), when its forecast was fetched (ISO 8601 UTC with `Z`), the address of that forecast, the hour of the peak, and the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise).
 
 The state's own reads of the product (the issue, the KPI value, the KPI definition and the day's weather reading) are not in either list, so they do not change them. A read of the state first settles the day's scenes, and while a scene is still `raised` that can add the scene's own settling reads to its `calls`. The KPI, and the issue's status except as said next, are read from the product on every request. While a choice's `productStatus` is `awaiting` or `actionError`, `issue` is not read from the product: it is the server's own copy, taken when the choice was made and kept up to date as the server checks for the product's confirmation (for example `workflow`, then `workflow action triggered`, then `closed`). Once `productStatus` is `confirmed` or `repaired`, the issue is read from the product again.
 
 ### Example
 
-The state of day 1 of `fixture-3day` once its scene is ready, trimmed: the texts are cut, the figures and the calls are shortened, the uids are shortened and the day's calls are left empty.
+The state of day 1 of `fixture-3day` once its scenes are ready, trimmed: the day's humidity scene is left out, the texts are cut, the figures and the calls are shortened, the uids are shortened and the day's calls are left empty.
 
 ```json
 {

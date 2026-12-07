@@ -19,8 +19,8 @@
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
-/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, and a scene of the kind
-/// <b>humidity</b> needs the damp-air rule.</li>
+/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, a scene of the kind
+/// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind.</li>
 /// <li>Each scene has two or three options.</li>
 /// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
 /// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
@@ -265,9 +265,21 @@ Method Run() [ Private ]
             Do ..Parsed.%Push({"id": (tId), "file": (tRel), "obj": (tScene)})
         }
     }
+    Do ..CheckDampScenes(tSeason)
     Do ..ReadSamples(tSeason)
     Do ..CheckFolder(.tListed)
     Do ..CheckDays(tSeason)
+}
+
+/// A damp-air rule needs at least one read scene of the kind <b>humidity</b>, so that a damp day always has a scene to match.
+Method CheckDampScenes(season As %DynamicObject) [ Private ]
+{
+    If '$IsObject(..Obj(..Obj(season, "rules"), "humidity")) Return
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If ..Str(..Obj(tEntry.obj, "on"), "kind") = "humidity" Return
+    }
+    Do ..Fault(..SeasonRel, "$.rules.humidity", "A damp-air rule in $.rules.humidity needs at least one humidity scene.")
 }
 
 /// Imports the accepted files into the schema classes; an import error is a fault at <b>$</b> of its file.

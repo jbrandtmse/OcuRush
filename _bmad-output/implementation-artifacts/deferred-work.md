@@ -554,6 +554,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: clickToApplied max 0.491 s (15 samples, cold first click; 6.2 warms per U-50); no compose on the click path
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: clickToApplied max 0.596 s (15 samples, cold first click; 6.2 warms per U-50)
 - 2026-12-06T20:09:32Z occurrence=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance note=cr content gate fresh ocr-3-3c-cg: clickToApplied max 0.485 s (15 samples, cold first click; limit 1 s)
+- 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate clickToApplied.max run1=0.569s run2=0.203s (target 0.5s, limit 1s); day 1 has two scenes
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -756,6 +757,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 3.1 code review; content gate reset.max 0.642 s on this Mac
 - 2026-12-05T21:47:20Z status=wontfix-accepted owner=3-1-the-supplier-on-time-kpi-task-1 by=adjudication note=reopen_if=the amd64 CI or demo-host play-through report shows reset.max above 1 s
 - 2026-12-05T22:10:11Z note=Planner_measures_reset_after_a_full_game_on_the_2vCPU_demo_host_at_first_deployment_beside_the_amd64_check(U-47)
+- 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate reset.max run1=0.802s run2=0.704s: first fresh reset under 1s (implement run1 was 1.35s)
 
 ### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
@@ -767,6 +769,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: 3.1c plan found the same hazard for supplier rows and moved them to an unraised kind
 - 2026-12-06T00:45:11Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=adjudication note=move CustomCubes' humidity test rows to a kind no KPI raises, as 3.1c did for supplier rows
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=adjudication note=CustomCubes readings peak 64 and 76 below Content.Humidity threshold MINVAL 77 (CustomCubes:TestCubesReadTheirRows reads the floor from the dictionary)
 
 ### DW-124: The fixture's advanceToReady max is 2.347 s against the 2 s target (NFR1) since days 2 and 3 carry a second scene; clickToApplied max 0.505 s against 0.5 s
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -778,6 +781,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T10:43:16Z occurrence=3-2b-the-expiry-scene-names-the-next-good-lot note=cr content gate fresh ocr-3-2b-cg: advanceToReady max 2.353 s (9 samples, limit 4 s); reset max 0.681 s; 3.2b adds one next-lot read per expiry compose
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=cr content gate fresh ocr-3-3-cg: advanceToReady max 2.255 s (9 samples, limit 4 s); recorded weather call about 0.1 s
 - 2026-12-06T20:09:32Z occurrence=3-3c-the-live-forecast-is-fetched-ahead-of-the-advance note=cr content gate fresh ocr-3-3c-cg: advanceToReady max 2.365 s (9 samples, limit 4 s); reset max 0.694 s
+- 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate advanceToReady.max run1=2.484s run2=2.361s (target 2s, limit 4s); day 1 has two scenes
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -850,13 +854,22 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: inbox U-57 (owner delegation via Contest Planner) | severity: medium | fix-risk: low | footprint: in-epic
 - evidence: U-57 answer 2026-12-06T18:59:05Z#176: 3.3c arms one GET per live new game (Reset.NewGame -> Weather.Ahead); a busy single-seat demo would call the service per player
 - 2026-12-06T20:16:53Z status=routed owner=3-3b-damp-weather-is-a-humidity-scene by=lead note=3.3b plan: add as a task with a test showing two new games inside the window make one request (no network; stub/doubles); reuse must copy or point at the kept series for the new run without breaking the earlier-run refusal
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=adjudication note=Reset.Finish copies a kept forecast under 60 min old into the new run; WeatherAhead:TestTwoNewGamesInsideTheHourMakeOneRequest, TestAnOldForecastIsNotReused (made deterministic by CR), WeatherRule:TestAKeptForecastIsReusedOnlyWithinTheHour
 
 ### DW-136: A season that lists rules.humidity but no humidity scene makes every damp advance fail ('matches no scene'); the loader checks only the opposite direction
 - source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: medium | fix-risk: low | footprint: in-story
 - evidence: deferred by 3.3b implement: Content.Loader faults a humidity scene with no rule but not a rule with no scene; Advance.Events refuses the candidate (Loader.cls CheckSeason; Advance.cls Events); unreachable on the fixture
 - 2026-12-06T23:47:00Z status=open owner=3-3b-damp-weather-is-a-humidity-scene by=harvest note=3.3b code review: patch now with the lead-ruled loader text (U-59): 'A damp-air rule in $.rules.humidity needs at least one humidity scene.' plus a ContentLoader test and a mutation
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=adjudication note=U-59 text word for word; ContentLoader:TestADampAirRuleNeedsAHumidityScene + mutation
 
 ### DW-137: When maxScenesPerDay drops the humidity candidate, the reading has no scene while the humidity KPI may still raise an issue on it at a later raise (unverified)
 - source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: medium | fix-risk: med | footprint: in-story
 - evidence: deferred by 3.3b implement: humidity ranks last among candidates so the cap drops it first; whether a later phase 2 raises the dropped day's issue was not measured (Advance.cls Events, Raise)
 - 2026-12-06T23:47:00Z status=open owner=3-3b-damp-weather-is-a-humidity-scene by=harvest note=3.3b QA/code review: measure it (a damp day with a cap of 1, then a second damp day; stub/recorded only); if real, patch in-story if fix-risk <= med, else route to 3-4-choices-come-back-on-later-days with figures
+- 2026-12-07T01:12:45Z status=wontfix-theoretical by=adjudication note=the loader refuses any season whose day can produce more scene kinds than maxScenesPerDay (ContentLoader:TestAHumiditySceneCountsTowardTheDailyLimit), so an accepted season never drops the humidity event; reached only by writing the season record past the loader; a reset removes the stray issue (Unclean empty). Becomes real if a story relaxes that loader check or lets a detector propose two events of one kind a day (pinned by HumidityCap)
+
+### DW-138: The humidity scene's two figure-source rule texts in real.figures (threshold, forecast) are public text that U-58 did not rule
+- source: spec-3-3b-damp-weather-is-a-humidity-scene.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Humidity.Figures writes the source rules 'the season's damp-air line: the peak humidity at which a day is damp' and 'which forecast the reading came from, by the reading's mode and fallback'; Story 3.2b ruled its figure-source texts as public text (its Design Notes 4); 3.3b's Design Notes 4 lists neither
+- 2026-12-07T00:26:56Z status=escalated owner=burndown by=cr note=veto_window: public text beyond the ruled texts; kept as built (plain US English, digit-free, claims only what the code does)
+- 2026-12-07T01:12:45Z status=resolved-by:3-3b-damp-weather-is-a-humidity-scene by=unattended note=veto U-60: texts kept as built (ruled public text); category=veto reversal=reword in 3.4

@@ -181,9 +181,9 @@ ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray
 
 /// Phase 1. Under the world lock and in one transaction: the refusal check (the authoritative one, on the game row as it is stored,
 /// read again under the lock), the world step
-/// (<parameter>WORLD</parameter> <b>Apply</b> of <var>plan</var>), one event row for each of <var>events</var> through
-/// <parameter>GATEWAY</parameter> with its facts as JSON text, its <class>OcuRush.Store.Scene</class> row (<b>raising</b>), and the
-/// game row at the plan's day and date, <b>raising</b>; then the commit. Any error or refusal rolls back this method's own
+/// (<parameter>WORLD</parameter> <b>Apply</b> of <var>plan</var>), one event row for each of <var>events</var> but a <b>humidity</b> one (its
+/// event row is the day's reading, AD-2) through <parameter>GATEWAY</parameter> with its facts as JSON text, its <class>OcuRush.Store.Scene</class>
+/// row (<b>raising</b>, with the event's facts as JSON text in <b>Facts</b>), and the game row at the plan's day and date, <b>raising</b>; then the commit. Any error or refusal rolls back this method's own
 /// transaction level, which undoes every write, and the lock is released on every path. <var>refusal</var> returns the refusal's
 /// code, "" when there was none; a refusal is recorded in <class>OcuRush.Engine.Log</class> (a <b>refusal</b> with its code, source
 /// <b>OcuRush.Engine.Advance:Commit</b>), held while the transaction is open and flushed after its commit or rollback. Each scene's

@@ -345,8 +345,9 @@ Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
     Set tDamp = ..SceneOf("OCR-" _ tRun _ "-D1-humidity-1")
     Do $$$AssertEquals(tDamp.Status _ "|" _ tDamp.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "and so did the humidity scene")
     Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE)
-    Do $$$AssertEquals(tRows.%Size(), 2, "the engine log holds one row from the settle step for each scene")
+    If '$$$AssertEquals(tRows.%Size(), 2, "the engine log holds one row from the settle step for each scene") Return
     Do $$$AssertEquals(tRows.%Get(0).code _ "|" _ tRows.%Get(1).code _ "|" _ ..SubjectsOf(tRows), "scene-not-taken-up|scene-not-taken-up|" _ tScene.SceneId _ "," _ tDamp.SceneId, "each is the failure scene-not-taken-up of its scene")
+    Do $$$AssertEquals(tRows.%Get(0).kind _ "|" _ tRows.%Get(0).run _ "|" _ tRows.%Get(0).day _ "|" _ tRows.%Get(1).kind _ "|" _ tRows.%Get(1).run _ "|" _ tRows.%Get(1).day, "failure|" _ tRun _ "|1|failure|" _ tRun _ "|1", "each is a failure of the run, on day 1")
     Do ..AssertLogHoldsNoPassword()
     Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day, "|2", "the advance moved to day 2")
     Set tGame = ##class(OcuRush.Store.Game).Current()
@@ -696,13 +697,13 @@ Method WriteSecondIssue(uid As %String)
     Do $$$AssertStatusOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ "issues", tBody, , {"run": (##class(OcuRush.Engine.Reset).Run())}), "a second issue for the event is written")
 }
 
-/// The subjects of <var>rows</var> (of <method>OcuRush.Test.GameCase.LogRows</method>), sorted and comma separated.
+/// The subjects of <var>rows</var> (of <method>OcuRush.Test.GameCase.LogRows</method>), sorted and comma separated; an empty subject is <b>(none)</b>.
 ClassMethod SubjectsOf(rows As %DynamicArray) As %String
 {
     Kill tSubject
     Set tIter = rows.%GetIterator()
     While tIter.%GetNext(, .tRow) {
-        Set tSubject(tRow.subject) = ""
+        Set tSubject($Select(tRow.subject = "": "(none)", 1: tRow.subject)) = ""
     }
     Set tText = "", tKey = ""
     For {

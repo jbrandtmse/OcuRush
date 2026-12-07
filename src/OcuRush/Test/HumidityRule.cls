@@ -162,6 +162,23 @@ Method TestTheConditionNamesEveryPeakFromTheThreshold()
     Do $$$AssertEquals(##class(OcuRush.Install.KpiDefinitions).ForKind("expiry", tNoRule).name, "OcuRushExpiry", "another kind is returned as the list gives it")
 }
 
+/// The humidity KPI's public words are the ruled ones, word for word (QA, Design Notes item 1(b)): its name, its label "OcuRush damp-air readings" and its description "Raises one issue per daily humidity reading of an OcuRush game that
+/// reaches the season's damp-air line.", and the rest of its definition that the product shows (it raises issues, from the first reading, through the scene process's analysis). The definition is the same for any season's line.
+Method TestTheKpiCarriesItsRuledWords()
+{
+    Set tRules = ##class(OcuRush.Content.Rules).%New()
+    Set tRules.humidity = ..Rule(88, "PART001")
+    For tLine = 88, 95 {
+        Set tRules.humidity.threshold = tLine
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForKind("humidity", tRules)
+        Do $$$AssertEquals(tDefinition.name, "OcuRushHumidity", "a line of " _ tLine _ ": the name")
+        Do $$$AssertEquals(tDefinition.label, "OcuRush damp-air readings", "a line of " _ tLine _ ": the label is the ruled one")
+        Do $$$AssertEquals(tDefinition.description, "Raises one issue per daily humidity reading of an OcuRush game that reaches the season's damp-air line.", "a line of " _ tLine _ ": the description is the ruled one")
+        Do $$$AssertEquals(tDefinition.issueKpi _ "|" _ tDefinition.%GetTypeOf("issueKpi") _ "|" _ tDefinition.analysisService _ "|" _ tDefinition.watchingThreshold _ "|" _ tDefinition.warningThreshold, "1|boolean|OcuRush Scene|0|1", "a line of " _ tLine _ ": it raises issues of the scene process from the first reading")
+        Do $$$AssertEquals(tDefinition.deepseeKpiSpec.kpiMeasure _ "|" _ tDefinition.deepseeKpiSpec.valueType _ "|" _ tDefinition.deepseeKpiSpec.namespace, "%COUNT|raw|SC", "a line of " _ tLine _ ": it counts readings in the SC namespace")
+    }
+}
+
 /// The day's plain line is filled: a reading of 82 under a line of 88 gives <b>damp</b> false and the line "No damp-air issue today: a recorded forecast peaks at 82% humidity, under the 88% line this
 /// season treats as damp."; a sample that stood in is named in it; a reading of 93 gives <b>damp</b> true and no text; a reading at the line is damp; a season with no rule gives no line and a null
 /// line. The block carries the reading's date, peak, mode, source, fetch time, peak hour and fallback.
@@ -173,7 +190,7 @@ Method TestTheDryDayLineIsFilled()
     Do $$$AssertEquals(tWeather.damp _ "|" _ tWeather.peakHumidity _ "|" _ tWeather.threshold _ "|" _ tWeather.date, "0|82|88|2026-12-15", "damp is false, with the peak, the line and the date")
     Do $$$AssertEquals(tWeather.mode _ "|" _ tWeather.source _ "|" _ tWeather.fetchedAt _ "|" _ tWeather.peakAt _ "|" _ tWeather.%GetTypeOf("fallback"), "recorded|" _ ..#SOURCE _ "|2026-12-06T10:57:29Z|2026-12-09T03:00:00Z|null", "the reading's own mode, source, fetch time, peak hour and no fallback")
     Do $$$AssertEquals(tWeather.%GetTypeOf("damp"), "boolean", "damp is a JSON boolean")
-    Do $$$AssertEquals($ClassMethod(tClass, "Day", ..Record(82, "recorded", "no-series"), tRule, .tStood), 1, "a day whose sample stood in is worked out")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Day", ..Record(82, "recorded", "no-series"), tRule, .tStood), "a day whose sample stood in is worked out")
     Do $$$AssertEquals(tStood.text, "No damp-air issue today: a recorded forecast standing in for the live one peaks at 82% humidity, under the 88% line this season treats as damp.", "the line names the sample that stood in")
     Do $$$AssertEquals(tStood.fallback, "no-series", "and the block carries the fallback")
     Do $$$AssertStatusOK($ClassMethod(tClass, "Day", ..Record(93, "recorded"), tRule, .tDamp), "the damp day is worked out")

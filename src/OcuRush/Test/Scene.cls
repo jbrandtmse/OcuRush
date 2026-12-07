@@ -382,12 +382,12 @@ ClassMethod Sorted(one As %String, two As %String) As %String
     Return $Select(one ] two: two _ "," _ one, 1: one _ "," _ two)
 }
 
-/// The subjects of the last <var>count</var> rows of <var>rows</var> (of <method>OcuRush.Test.GameCase.LogRows</method>), sorted and comma separated.
+/// The subjects of the last <var>count</var> rows of <var>rows</var> (of <method>OcuRush.Test.GameCase.LogRows</method>), sorted and comma separated; an empty subject is <b>(none)</b>.
 ClassMethod LastSubjects(rows As %DynamicArray, count As %Integer) As %String
 {
     Kill tSubject
     For i = rows.%Size() - count:1:rows.%Size() - 1 {
-        If i >= 0 Set tSubject(rows.%Get(i).subject) = ""
+        If i >= 0 Set tSubject($Select(rows.%Get(i).subject = "": "(none)", 1: rows.%Get(i).subject)) = ""
     }
     Set tText = "", tKey = ""
     For {

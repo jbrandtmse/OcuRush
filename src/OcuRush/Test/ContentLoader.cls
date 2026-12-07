@@ -613,11 +613,12 @@ Method TestTheDampAirRuleIsChecked()
         Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
         Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
         Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
+        If tCase.name = "no part" Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "The damp-air rule needs at least one part in $.rules.humidity.items."), tCase.name _ ": the fault says what the rule needs (the ruled words)")
     }
 }
 
 /// A scene of the kind humidity needs the season's damp-air rule: with none it is refused with exactly one fault, at the scene's file and its kind; with the rule it is
-/// accepted, and a season with a rule and no humidity scene is accepted too.
+/// accepted.
 Method TestAHumiditySceneNeedsTheRule()
 {
     Set tSC = ..LoadFiles(..DampFiles({"maxScenesPerDay": 1}, "humidity"), "win", .tSeason, .tFaults)
@@ -628,8 +629,40 @@ Method TestAHumiditySceneNeedsTheRule()
     Set tRules = {"maxScenesPerDay": 1, "humidity": {"threshold": 88, "items": ["PART001"]}}
     Set tSC = ..LoadFiles(..DampFiles(tRules, "humidity"), "win", .tSeason, .tFaults)
     Do $$$AssertStatusOK(tSC, "a humidity scene with the rule is accepted: " _ tFaults.%ToJSON())
+}
+
+/// A damp-air rule needs at least one humidity scene: a season with the rule whose only scene is of another kind is refused with exactly one
+/// fault, at the season file and <b>$.rules.humidity</b>, in the ruled words; the same season with no rule is accepted.
+Method TestADampAirRuleNeedsAHumidityScene()
+{
+    Set tRules = {"maxScenesPerDay": 1, "humidity": {"threshold": 88, "items": ["PART001"]}}
     Set tSC = ..LoadFiles(..DampFiles(tRules, "expiry"), "win", .tSeason, .tFaults)
-    Do $$$AssertStatusOK(tSC, "a rule with no humidity scene is accepted: " _ tFaults.%ToJSON())
+    Do $$$AssertStatusNotOK(tSC, "a damp-air rule with no humidity scene is refused")
+    Do $$$AssertNotTrue($IsObject($Get(tSeason)), "nothing is accepted")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.humidity"}], "no humidity scene: ")
+    Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "A damp-air rule in $.rules.humidity needs at least one humidity scene."), "the fault says what the rule needs (the ruled words)")
+    Set tSC = ..LoadFiles(..DampFiles({"maxScenesPerDay": 1}, "expiry"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "the same season with no damp-air rule is accepted: " _ tFaults.%ToJSON())
+}
+
+/// A humidity scene counts toward <b>maxScenesPerDay</b> like a scene of any kind: a season with the damp-air rule and an expiry and a humidity scene on
+/// every day is refused with a limit of 1, with exactly one fault at the limit that names day 1, and accepted with a limit of 2. So the day's scene cap never
+/// drops the humidity event of a season the loader accepts.
+Method TestAHumiditySceneCountsTowardTheDailyLimit()
+{
+    For tMax = 1, 2 {
+        Set tFiles = ..WindowFiles({"max": (tMax), "scenes": [{"id": "w-a", "kind": "expiry"}, {"id": "w-b", "kind": "humidity"}]})
+        Set tSeasonFile = tFiles.%Get("win/season.json")
+        Set tSeasonFile.rules.humidity = {"threshold": 88, "items": ["PART001"]}
+        Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+        If tMax = 2 {
+            Do $$$AssertStatusOK(tSC, "limit 2: an expiry and a humidity scene are accepted: " _ tFaults.%ToJSON())
+            Continue
+        }
+        Do $$$AssertStatusNotOK(tSC, "limit 1: an expiry and a humidity scene are refused")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.maxScenesPerDay"}], "limit 1: ")
+        Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ "Day 1 "), "limit 1: the fault names day 1")
+    }
 }
 
 /// A valid weather sample as a dynamic object: 24 hourly periods of 2026-12-07 at -05:00, each with a humidity of 80 and the percent unit.
