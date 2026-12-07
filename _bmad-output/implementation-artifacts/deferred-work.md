@@ -557,6 +557,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate clickToApplied.max run1=0.569s run2=0.203s (target 0.5s, limit 1s); day 1 has two scenes
 - 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.584/0.215 s, ocr-3-4-cg2 0.663/0.212 s (clickToApplied max; cold first run; limit 1 s)
 - 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: clickToApplied max 0.548 s (0.5 s figure, 1 s limit); busiest-day decision applied 0.094-0.228 s
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.648 s, ocr-3-4b-cg4 0.566 s (clickToApplied max; 0.5 s target, 1 s limit)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -665,12 +666,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: retro R4: Engine/Turn.cls:72 is the only turn-lock taker; Install/Installer.cls:276,467
 - 2026-12-05T08:47:01Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=retro note=retro action item 8
 - 2026-12-05T18:42:08Z occurrence=3-0c-stale-completions-and-the-repair-hardened-and-pinned
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: Board.Close keeps a board for a run an out-of-turn Reset(1) clears mid-make (stale board shown later)
 
 ### DW-105: The turn lock's 5 s wait is shorter than work done under it: a new game during a choice's completion waits 5-10 s, and Repair's report can block 25 s
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: retro R5: Engine/TurnLock.cls:9-10; docs/api.md l.10
 - 2026-12-05T08:47:01Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=retro note=retro action item 8; also measure a quiet-only reset timing
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=3.3: the advance waits for OcuRush Weather under the turn (+3 s live, 6 s unanswered); state reads may answer busy
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: a first board's SyncCubes retries a cube lock under the turn (5x2 s twice, ~16 s worst); requests answer busy
 
 ### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -681,11 +684,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: retro R10; nothing in Epic 2 reads an issue cube
 - 2026-12-05T08:47:01Z status=routed owner=3-4b-the-day-s-board-and-the-season-s-result by=retro note=retro action item 8
+- 2026-12-07T16:13:29Z status=resolved-by:3-4b-the-day-s-board-and-the-season-s-result owner=3-4b-the-day-s-board-and-the-season-s-result by=lead note=adjudicated: Reset.SyncIssueCube step after the issues are deleted (AD-1 (a) SynchIssueCube); pinned Reset:TestAResetSyncsTheIssueCube, Scene:TestAResetClearsTheWorkAfterTheMarkAndAgainAfterTheIssues, BoardRoles:TestANewGameOverHttpSyncsTheIssueCubeAndLeavesNoBoard, ProductMemberMap
 
 ### DW-108: The season score rule is recorded nowhere: which RushLedger accounts, which constants, how they combine
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: Epic 3 readiness 2026-12-05: fixture-3day rules hold only maxScenesPerDay
 - 2026-12-05T08:47:01Z status=routed owner=3-4b-the-day-s-board-and-the-season-s-result by=readiness note=decide in 3.4b's plan within AD-6/AD-16; public text is a veto item
+- 2026-12-07T16:13:29Z status=resolved-by:3-4b-the-day-s-board-and-the-season-s-result owner=3-4b-the-day-s-board-and-the-season-s-result by=lead note=adjudicated: score = rules.score.start + sum of every RushLedger line (Content.Score, KPI OcuRushLedger); pinned BoardRule:TestTheScoreIsTheStartPlusEveryLedgerLine (25,000 start), ContentLoader:TestAScoreRuleIsChecked/TestAMalformedScoreRuleIsRefused, BoardScene, BoardContract, PlayThroughRun
 
 ### DW-109: How an effect verb schedules a later-day consequence is recorded nowhere: where it is stored, its AD-6 vocabulary term, and the reset registry covering it
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -762,6 +767,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T22:10:11Z note=Planner_measures_reset_after_a_full_game_on_the_2vCPU_demo_host_at_first_deployment_beside_the_amd64_check(U-47)
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate reset.max run1=0.802s run2=0.704s: first fresh reset under 1s (implement run1 was 1.35s)
 - 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 0.774/0.715 s, ocr-3-4-cg2 0.801/0.811 s (reset max, 3 samples; limit 2 s)
+- 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.794 s, ocr-3-4b-cg4 0.815 s (reset max, 3 samples; limit 2 s)
 
 ### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
@@ -788,6 +794,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T01:11:21Z occurrence=3-3b-damp-weather-is-a-humidity-scene note=fresh ocr-3-3b-cg gate advanceToReady.max run1=2.484s run2=2.361s (target 2s, limit 4s); day 1 has two scenes
 - 2026-12-07T05:21:29Z occurrence=3-4-choices-come-back-on-later-days note=cr gates fresh ocr-3-4-cg 2.501/2.339 s, ocr-3-4-cg2 2.385/2.175 s (advanceToReady max, 9 samples; limit 4 s)
 - 2026-12-07T14:23:11Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=implement content gate fresh ocr-3-4b-cg: advanceToReady max 2.614 s (limit 4 s); reset max 0.787 s; busiest-day scene ready 1.48-1.72 s (3 s figure)
+- 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 1.887 s, ocr-3-4b-cg4 2.214 s (advanceToReady max; 2 s target, 4 s limit)
+- 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr PlayThroughRun 1st run fresh f1: one advance 10.543 s (limit 4); rerun passed; product analysis queue waited 4.4 s
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -884,3 +892,28 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-4-choices-come-back-on-later-days.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: 3.4 code review gate run on fresh ocr-3-4-f1: SupplierOnTimeGame 151 s (passed); 3.3b gate 125-135 s
 - 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands
+
+### DW-140: No test asserts every issue KPI names an existing cube with a listing; a bad issue KPI silently stops SC_MasterTask for every later KPI (public tracker #39)
+- source: planner-brief: sco-bug-reports #39 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: triage 2026-12-07: our three issue KPIs sit on OcuRushEventCube/OcuRushHumidityCube, both declare a Records listing (BI/Late/EventCube.cls:33, HumidityCube.cls:40); no assertion ties Install/KpiDefinitions issue KPIs to a cube with a listing
+- 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=add one assertion (KpiDefinitions issue KPIs -> cube exists + listing opens) where the next KPI/cube story lands, or the Epic 3 burn-down
+
+### DW-141: No test refuses a custom object name that equals a built-in object; BillOfMaterial or ManufacturingOrder would take over the built-in endpoints (public tracker #47)
+- source: planner-brief: sco-bug-reports #47 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: triage 2026-12-07: our names are RushEvent, RushLedger, HumidityReading (Install/CustomObjects.cls); no collision today, no guard
+- 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=one-line test: no CustomObjects name equals a built-in scmodel object
+
+### DW-142: platform-facts lacks five public tracker facts: Inactive issue KPIs still run (#49; pause with issueKpi:false), a bad issue KPI stops the minute task (#39), SupplyShipmentCube freezes in-transit OnTime until sync (#46), kpiFilter cuts commas/parentheses (#48; never use), import iris only in-process, never bin/irispython on arm64 (#41)
+- source: planner-brief: sco-bug-reports #39 #41 #46 #48 #49 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: triage 2026-12-07: no code touched by any; OcuRush reads delivered shipments only for on-time, never kpiFilter, Python in-process only (WeatherStub irispython script is stdlib only)
+- 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=docs-only: add the five facts to docs/handoff/platform-facts.md
+
+### DW-143: docs/api.md's ruled result bullet calls the result's figures the board's ledger figures plus four, but the result has no today figure
+- source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: Board.Result lists days, first, last, start, score, sales, stock, fees, purchases, share, onTime, delivered (no today); the api.md board bullet counts today as a ledger figure. U-62 item 4 rules the text word for word.
+- 2026-12-07T16:10:31Z status=decision-pending owner=burndown by=cr note=ruled public text: reword to the board's account, score and supplier figures, or add today to the result (owner)
+
+### DW-144: 29 committed BMAD artifacts (specs under implementation-artifacts) carry the owner's local username inside absolute /Users/<name>/ repo paths; the repository is private today, every committed file will be public at release
+- source: lead secret scan 3.4b | severity: med | fix-risk: low | footprint: in-epic
+- evidence: git grep -cI on HEAD: 29 files, all under _bmad-output (specs written with absolute working-directory paths); no credential, no email; found 2026-12-07 by a context-line scan
+- 2026-12-07T16:14:24Z status=decision-pending owner=burndown by=lead note=owner/release call: rewrite the paths to repo-relative in a docs-only story before the repository goes public, or exclude _bmad-output from the public release; never rewrite pushed history unattended

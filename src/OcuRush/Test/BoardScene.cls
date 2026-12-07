@@ -190,7 +190,7 @@ Method TestEachDayEndsWithItsBoardAndTheSeasonWithItsResult()
 }
 
 /// AC 3: the board is made once. After day 1 is settled, two more reads of the state hold the same board, byte for byte; the ledger cube's latest build row and the call log's KPI reads are the same
-/// after the second read as after the first, and the read that made the board added exactly three reads of the ledger KPI and one of the task-1 KPI. A new game (<b>POST /game</b>) leaves no board row,
+/// after the second read as after the first, and the read that made the board added exactly three reads of the ledger KPI and one of the task-1 KPI, each with the run in its call log row. A new game (<b>POST /game</b>) leaves no board row,
 /// <b>board</b> and <b>result</b> are null, and the fingerprint is the starting one. Then (<method>AssertAFailedDayAndAFailedBoard</method>) a day whose scenes all failed has its board, and a board that fails
 /// to be made is answered 500 <b>server-error</b>, keeps nothing and is made by the next read.
 Method TestTheBoardIsMadeOnceAndANewGameClearsIt()
@@ -203,6 +203,7 @@ Method TestTheBoardIsMadeOnceAndANewGameClearsIt()
     Set tMade = ..KpiCalls()
     Do $$$AssertEquals($Piece(tMade, "|", 1) - $Piece(tBefore, "|", 1), 3, "making the board read the ledger KPI three times")
     Do $$$AssertEquals($Piece(tMade, "|", 2) - $Piece(tBefore, "|", 2), 1, "and the task-1 KPI once")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run = ? AND (Path %STARTSWITH ? OR Path = '" _ ..#SUPPLIER _ "')", ##class(OcuRush.Engine.Reset).Run(), ..#LEDGER), 4, "the four reads carry the run, so the reset clears their call log rows")
     Do ..Read(.tSecond)
     Do ..Read(.tThird)
     Do $$$AssertEquals(tSecond.board.%ToJSON(), tFirst.board.%ToJSON(), "a second read holds the same board")

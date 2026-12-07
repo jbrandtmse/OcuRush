@@ -45,7 +45,8 @@ ClassMethod SynchProductCubes() As %Status
 
 /// Exception (a), on-demand cube synchronization: the product's issue cube. Runs the product's issue cube synchronization task
 /// (<parameter>ISSUESYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once through
-/// <method>SynchAllCubes</method>, which checks the <b>synch</b> row the task writes for the cube. It goes through
+/// <method>SynchAllCubes</method>, which checks every <b>synch</b> row the cube event log gained while the task ran (<method>CheckEventRows</method>:
+/// an error when there is none or one failed). It goes through
 /// <method>RetryOnLock</method>, as <method>SynchProductCubes</method> does (5 attempts, 2 seconds apart). Nothing is written to the current
 /// device: what the task prints is captured and discarded.
 ClassMethod SynchIssueCube() As %Status

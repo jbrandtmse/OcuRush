@@ -473,13 +473,13 @@ Method TestAResetPurgesTheQueueOfAnItemThatHoldsAMessage()
 
 /// A reset clears the work the scenes left twice: once right after the game is marked <b>resetting</b>, while the scene's analysis is
 /// still in the product, and again after the issues and analyses are deleted, with the cubes synchronized between the first clearing and the
-/// deletion of the issues, as the double notes them in order.
+/// deletion of the issues and the product's issue cube synchronized after that deletion (DW-107), as the double notes them in order.
 Method TestAResetClearsTheWorkAfterTheMarkAndAgainAfterTheIssues()
 {
     Do ##class(OcuRush.Test.ResetWorkDouble).Clear()
     Do ..ReadyDayOne()
     Do $$$AssertStatusOK(##class(OcuRush.Test.ResetWorkDouble).Reset(), "the reset runs")
-    Do $$$AssertEquals(##class(OcuRush.Test.ResetWorkDouble).Steps(), "work resetting 2 analyses|cubes|issues|work resetting 0 analyses", "the work is cleared while the game is resetting and the analysis is there, the cubes are synchronized before the issues are cleared, and the work is cleared again")
+    Do $$$AssertEquals(##class(OcuRush.Test.ResetWorkDouble).Steps(), "work resetting 2 analyses|cubes|issues|issuecube|work resetting 0 analyses", "the work is cleared while the game is resetting and the analysis is there, the cubes are synchronized before the issues are cleared, the issue cube after, and the work is cleared again")
     Do ##class(OcuRush.Test.ResetWorkDouble).Clear()
     Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }

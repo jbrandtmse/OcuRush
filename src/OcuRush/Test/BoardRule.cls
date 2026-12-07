@@ -56,8 +56,8 @@ ClassMethod Texts(figures As %DynamicArray) As %String
 }
 
 /// The score is the starting score plus the total, to the cent; an empty ledger gives zeros and the starting score; an account the ledger has no line for is $0.00; an account the board has no label for is
-/// an error that names it, and nothing is made; <b>today</b> is the by-day entry whose number is the day, and 0 when there is none; an entry with no number is an error. The figure's value is the number the
-/// text shows.
+/// an error that names it, and nothing is made; <b>today</b> is the by-day entry whose number is the day, and 0 when there is none; an entry with no number is an error; the starting score is the season's own
+/// (<b>rules.score.start</b>). The figure's value is the number the text shows.
 Method TestTheScoreIsTheStartPlusEveryLedgerLine()
 {
     Set tClass = "OcuRush.Engine.Board"
@@ -87,6 +87,8 @@ Method TestTheScoreIsTheStartPlusEveryLedgerLine()
     Set tAnswers = ..Answers()
     Set tAnswers.byDay = [{"label": 2, "value": "x"}]
     Do $$$AssertStatusNotOK($ClassMethod(tClass, "Compose", 2, "2026-12-15", tAnswers, tSeason, .tBoard, .tResult), "an entry with no number is an error")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Compose", 3, "2026-12-16", ..Answers(), ..Season(25000, ..ThreeDays()), .tBoard, .tResult), "a season with another starting score is composed")
+    Do $$$AssertEquals(tBoard.figures.%Get(5).value _ "|" _ tBoard.figures.%Get(5).text _ "|" _ tResult.figures.%Get(3).text, "20476.91|20,476.91|25,000", "the score and the start come from the season's rule")
     Set tSeason.rules.score = ""
     Do $$$AssertStatusNotOK($ClassMethod(tClass, "Compose", 2, "2026-12-15", ..Answers(), tSeason, .tBoard, .tResult), "a season with no score rule is an error")
 }
@@ -138,7 +140,7 @@ Method TestTheBoardFiguresCarryTheirLabelsAndSources()
 
 /// The result is <b>{season, lines, figures}</b>: its figures are <b>days</b>, <b>first</b>, <b>last</b>, <b>start</b>, <b>score</b>, <b>sales</b>, <b>stock</b>, <b>fees</b>, <b>purchases</b>, <b>share</b>, <b>onTime</b> and
 /// <b>delivered</b> without a label, the rules of <b>days</b>, <b>first</b>, <b>last</b> and <b>start</b> read nothing, and its four lines are the ruled texts filled from them, word for word. The labels and lines are
-/// the ruled texts; no template holds an ASCII digit; every line fits its limit with figures far wider than a game gives.
+/// the ruled texts; no template holds an ASCII digit; every line fits its limit with figures far wider than a game gives, and a line longer than the limit is an error that names it.
 Method TestTheResultLinesAreFilledWordForWord()
 {
     Set tSeason = ..Season(100000, ..ThreeDays())
@@ -183,12 +185,11 @@ Method TestTheResultLinesAreFilledWordForWord()
     Do $$$AssertEquals(tDigits, 0, "no label and no line template holds an ASCII digit")
     Set tWide = {"total": -99999999999.99, "byAccount": [{"label": "fees", "value": -99999999999.99}, {"label": "sales", "value": -99999999999.99}, {"label": "stock", "value": -99999999999.99}, {"label": "purchases", "value": -99999999999.99}], "byDay": [{"label": 3, "value": -99999999999.99}], "suppliers": {"value": 100, "onTime": 99999999, "delivered": 99999999}}
     Set tWideSeason = ..Season(99999999999, $ListBuild("2026-12-14", "2026-12-15", "2026-12-16"))
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Board).Compose(3, "2026-12-16", tWide, tWideSeason, .tWideBoard, .tWideResult), "wide figures are composed")
-    Set tLongest = 0, tIter = tWideResult.lines.%GetIterator()
-    While tIter.%GetNext(, .tLine) {
-        If $Length(tLine.text) > tLongest Set tLongest = $Length(tLine.text)
-    }
-    Do $$$AssertTrue(tLongest <= ##class(OcuRush.Engine.Board).#LINEMAX, "every line fits its limit with wide figures: " _ tLongest)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Board).Compose(3, "2026-12-16", tWide, tWideSeason, .tWideBoard, .tWideResult), "wide figures are composed: every line fits its limit")
+    Set tHuge = {"total": 0, "byAccount": [{"label": "fees", "value": -1E100}, {"label": "sales", "value": 1E100}, {"label": "stock", "value": -1E100}, {"label": "purchases", "value": 1E100}], "byDay": [], "suppliers": {"value": 100, "onTime": 1, "delivered": 1}}
+    Set tSC = ##class(OcuRush.Engine.Board).Compose(3, "2026-12-16", tHuge, tWideSeason, .tWideBoard, .tWideResult)
+    Do $$$AssertStatusNotOK(tSC, "a line longer than the limit is an error")
+    Do $$$AssertTrue(($System.Status.GetOneStatusText(tSC) [ "madeOf") && (tWideBoard = "") && (tWideResult = ""), "the error names the line, and nothing is made")
 }
 
 /// The keys of <var>object</var>, comma separated, in the order it holds them.

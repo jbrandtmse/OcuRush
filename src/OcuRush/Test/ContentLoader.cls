@@ -659,6 +659,32 @@ Method TestAScoreRuleIsChecked()
     If $IsObject($Get(tFixture)) Do $$$AssertEquals(tFixture.rules.score.start, 100000, "its starting score is 100,000")
 }
 
+/// A score rule that is not a rule is refused (Story 3.4b, QA; DW-108, AD-6): <b>rules.score</b> that is not an object (a number, a string, an array or null) is a fault at <b>$.rules.score</b>, a rule with no <b>start</b>
+/// is a fault at <b>$.rules.score.start</b>, and a <b>start</b> that is not a whole number (1.5, a word, a number in quotes or null) is a fault at <b>$.rules.score.start</b>; nothing is accepted.
+Method TestAMalformedScoreRuleIsRefused()
+{
+    Set tCases = [{"name": "a number", "score": 5, "path": "$.rules.score"}, {"name": "a string", "score": "x", "path": "$.rules.score"}, {"name": "an array", "score": [], "path": "$.rules.score"}, {"name": "null", "score": null, "path": "$.rules.score"}, {"name": "no start", "score": {}, "path": "$.rules.score.start"}, {"name": "a fraction", "score": {"start": 1.5}, "path": "$.rules.score.start"}, {"name": "a word", "score": {"start": "abc"}, "path": "$.rules.score.start"}, {"name": "a number in quotes", "score": {"start": "100"}, "path": "$.rules.score.start"}, {"name": "a null start", "score": {"start": null}, "path": "$.rules.score.start"}]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+        Set tRules = tFiles.%Get("win/season.json").rules
+        If tCase.%GetTypeOf("score") = "null" {
+            Do tRules.%Set("score", "", "null")
+        } Else {
+            Do tRules.%Set("score", tCase.%Get("score"))
+        }
+        Kill tSeason
+        Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Set tAt = 0, tIterFault = tFaults.%GetIterator()
+        While tIterFault.%GetNext(, .tFault) {
+            If (tFault.file = "win/season.json") && (tFault.path = tCase.path) Set tAt = tAt + 1
+        }
+        Do $$$AssertTrue(tAt >= 1, tCase.name _ ": a fault at the season file and " _ tCase.path)
+    }
+}
+
 /// A scene of the kind humidity needs the season's damp-air rule: with none it is refused with exactly one fault, at the scene's file and its kind; with the rule it is
 /// accepted.
 Method TestAHumiditySceneNeedsTheRule()

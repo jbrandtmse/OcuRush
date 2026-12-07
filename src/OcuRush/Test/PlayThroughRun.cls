@@ -9,7 +9,7 @@ Class OcuRush.Test.PlayThroughRun Extends OcuRush.Test.GameCase
 Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
-/// the report holds one score for each game, a number (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
+/// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
 /// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
@@ -33,8 +33,10 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
     Do $$$AssertEquals(tLater, "whole-lot-keep|write-off-lot|1;damp-air-dry|dry-lot|1", "the report lists the season's two later effects in content order, each applied by at least one game: " _ tReport.later.%ToJSON())
     Do $$$AssertEquals(tReport.%GetTypeOf("scores"), "array", "the report holds the scores")
     Do $$$AssertEquals(tReport.scores.%Size(), tReport.games, "one score for each game")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tActive), "the active season is read")
     For i = 0:1:tReport.scores.%Size() - 1 {
         Do $$$AssertEquals(tReport.scores.%GetTypeOf(i), "number", "the score of game " _ (i + 1) _ " is a number")
+        Do $$$AssertNotEquals(tReport.scores.%Get(i), tActive.rules.score.start, "and not the starting score: the game's choices wrote ledger lines")
     }
     Do $$$AssertEquals(tReport.unreachable.%Size(), 0, "no scene is unreachable")
     Do $$$AssertEquals(tReport.faults.%Size(), 0, "no fault")

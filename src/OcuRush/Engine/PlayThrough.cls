@@ -270,7 +270,7 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
 ClassMethod CheckBoard(day As %Integer, record As %DynamicObject) As %String [ Private ]
 {
     Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
-    If $$$ISERR(tSC) Return "Turn.State after the scenes of day " _ day _ " failed: " _ ..Why(tSC, tReply)
+    If $$$ISERR(tSC) Return "Turn.State on day " _ day _ " failed: " _ ..Why(tSC, tReply)
     Set tState = tReply.state
     If '$IsObject(tState.%Get("board")) || (tState.board.%Get("day") '= day) Return "Day " _ day _ " ended with no board."
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
@@ -412,7 +412,7 @@ ClassMethod Confirmations(record As %DynamicObject) As %String [ Private ]
 /// each registry table in <var>rows</var>, the score of the game's result in <var>scores</var> (when it has one), the games that applied each later effect in <var>later</var> (<b>{&lt;option id&gt;|&lt;seq&gt;: games}</b>) and the played events (<b>{kind, facts, day, contentId}</b>) in <var>events</var>.
 ClassMethod Gather(record As %DynamicObject, advance As %DynamicArray, click As %DynamicArray, rows As %DynamicObject, events As %DynamicArray, later As %DynamicObject, scores As %DynamicArray) [ Private ]
 {
-    If record.score '= "" Do scores.%Push(record.score, "number")
+    If record.score '= "" Do scores.%Push(record.score)
     Set tApplied = record.later.%GetIterator()
     While tApplied.%GetNext(, .tEntry) {
         Set tKey = tEntry.option _ "|" _ tEntry.seq

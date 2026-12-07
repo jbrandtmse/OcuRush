@@ -1,8 +1,8 @@
 /// A double of <class>OcuRush.Engine.Reset</class> that notes each time the reset clears the work the scenes left
-/// (<method>ClearWork</method>), each time it synchronizes the cubes (<method>SyncCubes</method>) and each time it clears the game's issues
-/// (<method>ClearIssues</method>), in the order they happen, and
-/// with each clearing of work whether the game is <b>resetting</b> and how many issue analyses the product holds at that moment. Both
-/// steps still run as the engine's own, so a test uses it only on a throwaway stack. <method>Steps</method> returns the notes since
+/// (<method>ClearWork</method>), each time it synchronizes the cubes (<method>SyncCubes</method>), each time it clears the game's issues
+/// (<method>ClearIssues</method>) and each time it synchronizes the product's issue cube (<method>SyncIssueCube</method>), in the order they happen, and
+/// with each clearing of work whether the game is <b>resetting</b> and how many issue analyses the product holds at that moment. Every
+/// step still runs as the engine's own, so a test uses it only on a throwaway stack. <method>Steps</method> returns the notes since
 /// <method>Clear</method>. This class has no tests of its own.
 Class OcuRush.Test.ResetWorkDouble Extends OcuRush.Engine.Reset
 {
@@ -26,6 +26,13 @@ ClassMethod ClearIssues(context As %DynamicObject) As %Status [ Private ]
 {
     Do ..Note("issues")
     Return ##super(context)
+}
+
+/// Notes the synchronization of the product's issue cube (<b>issuecube</b>), then runs it.
+ClassMethod SyncIssueCube() As %Status [ Private ]
+{
+    Do ..Note("issuecube")
+    Return ##super()
 }
 
 /// Adds <var>text</var> to the notes.

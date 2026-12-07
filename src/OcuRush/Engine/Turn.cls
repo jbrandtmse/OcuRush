@@ -44,9 +44,9 @@ ClassMethod Advance(Output reply As %DynamicObject) As %Status
     Return ..Serve("advance", .reply)
 }
 
-/// Reads the state of the game (<method>OcuRush.Engine.State.Read</method>) after settling the day's scenes
-/// (<method>OcuRush.Engine.Advance.Settle</method>: it also fails a scene the product did not raise within the scene time, which needs no product call, and then opens the day) and, when every
-/// scene of the day is carried out or failed, making the day's board once (<method>OcuRush.Engine.Board.Close</method>), also while a reset is in progress. Returns what <method>Serve</method> returns;
+/// Reads the state of the game (<method>OcuRush.Engine.State.Read</method>), also while a reset is in progress, after settling the day's scenes
+/// (<method>OcuRush.Engine.Advance.Settle</method>: it also fails a scene the product did not raise within the scene time, which needs no product call, and then opens the day) and, when the game
+/// is open and every scene of the day is carried out or failed, making the day's board once (<method>OcuRush.Engine.Board.Close</method>). Returns what <method>Serve</method> returns;
 /// <var>reply</var> is described in the class description.
 ClassMethod State(Output reply As %DynamicObject) As %Status
 {
