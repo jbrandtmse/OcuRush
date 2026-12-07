@@ -300,3 +300,8 @@
 2026-12-07T05:37:24Z	Story 3.4	reverse_order_check	stack=ocr-3-4-rv-unit(fresh) classes=15_reverse_order batches=6(2-6_rerun_alone) result=90/90_pass torn_down=yes
 2026-12-07T05:37:24Z	Story 3.4	secret_scan	review_tree=clean(pem0,tokens0,pw0,email0,owner0)
 2026-12-07T05:37:24Z	Story 3.4	smoke_complete	by=cr_full_gate(548/548,shell,content_gate_2x2_pass)+reverse_order_check
+2026-12-07T05:37:26Z	Story 3.4	committed	sha=1a9eba3 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=spine_Player-request_privileges+Content_files:U-61
+2026-12-07T05:37:26Z	Story 3.4	story_cycle	plan_to_commit_min=241 implement_passes=1 reviews=1 rework=0 first_ci=none plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-07T05:37:35Z	Epic 3	stage_spawned	stage=epic_context spawn_at=2026-12-07T05:37:35Z model=opus reason=planning_artifact_newer(spine_rows_U-61)
+2026-12-07T05:39:46Z	Epic 3	epic_context_compiled	reason=planning_artifact_newer(spine_rows_U-61) model=claude-opus-5-5(agent) lines=89
+2026-12-07T05:39:46Z	Story 3.4b	stage_spawned	stage=plan spawn_at=2026-12-07T05:39:46Z model=opus effort=high prompt=plan-3-4b-prompt.txt ledger_inbox=DW-107,DW-108
