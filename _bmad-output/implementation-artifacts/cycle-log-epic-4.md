@@ -18,3 +18,4 @@
 2026-12-07T22:33:19Z	Story 4.0	ruling	question=split_oversized_4.0 choice=keep_one_story rejected=4.0c(items_5-7) why=spec_complete;items_small;re-plan_cost;implement_stops_blocked_naming_tasks_left_if_needed category=decide policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1
 2026-12-07T22:33:19Z	Story 4.0	spine_updated	dependency_paragraph:+Install_data_lists_readable(six_named);AD-7:+engineHash reason=unattended_ruling lint=ok(0) veto=U-74,U-75 memlog=appended
 2026-12-07T22:33:19Z	Story 4.0	spec_validated	integration=n/a(no_new_service) ads=AD-1,AD-2,AD-3,AD-4,AD-5,AD-6,AD-7,AD-8,AD-12,AD-13,AD-15,AD-16,AD-17,AD-19 sections=ok decision_dependency=none owned_ledger=DW-158..161 addressed=4 declined=0 veto_items=4(U-72..75) paths=repo-relative(1_fixed)
+2026-12-07T22:33:25Z	Story 4.0	stage_spawned	stage=implement spawn_at=2026-12-07T22:33:25Z model=sonnet effort=high agent_name=4-0-implement-1 cycle_iteration=1 story_base=997d839 prompt=impl-4-0-prompt.txt
