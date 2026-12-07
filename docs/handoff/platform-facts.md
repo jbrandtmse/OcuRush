@@ -221,6 +221,19 @@ Measured on throwaway stacks (`ocr-3-3b-plan`, `ocr-3-3b-dev`, `ocr-3-3b-cg`); o
 - **Two scenes on day 1.** The fixture's day 1 now has the expiry and the humidity scene; days 2 and 3 have two scenes each, six choices a game. Advance to every scene ready on day 1 took 1.63 to 2.49 s over HTTP (gate limit 4 s). The second scene is ready about a second after the first (an inference: the product starts one queued analysis for each 1 s poll).
 - **The humidity cube's listing.** As for the event cube (Story 2.4), the raise needs `OcuRushKpiRead` to hold `SELECT` on `OcuRush_BI_Late_HumidityCube.Listing`; activation grants it.
 
+## The board (measured, Story 3.4b)
+
+Measured on throwaway stacks (`ocr-3-4b-plan`, `ocr-3-4b-dev`); only codes, counts, labels, numbers and timings were printed.
+
+- **The ledger KPI.** A business KPI over `OcuRushLedgerCube` (`baseObject` `RushLedger`, measure `Amount`, `valueType` `raw`, dimensions `account` and `day`) was created, and a second ensure read unchanged. With `"kpiConditions": []` the product answered the definition without the key, and a second ensure read `updated`, so the definition has no such key. The service user reads it with no `SELECT` on the ledger cube's listing table.
+- **Empty and filled answers.** An empty ledger answers `[{"label":"kpi","value":0}]` plain and `[{"label":"","value":0}]` expanded by account or day. With five probe lines (day 1: fees -171.60, stock -4,961.00; day 2: sales 1,234.56, stock -625.00, fees -0.05) and a cube sync, the plain read is -4523.09, by account fees -171.65, sales 1234.56, stock -5586, and by day label 1 -5132.6 and label 2 609.51. Raw values keep cents and carry no `details`, and day labels are numbers.
+- **A dimension filter is ignored.** `?expandDimension=account&day=2`, `&day=1`, `&day=9`, `?day=2` and `?expandDimension=day&account=fees` each answered exactly the unfiltered result. A figure for one day and one account is not read; the board shows the day's total and each account so far.
+- **The cube is not current after a choice.** With a day's choices `applied`, the KPI still read 0 until the ledger cube was built. The board builds it first: a ledger cube build alone took 31 to 75 ms, a product sync 19 to 22 ms, and each KPI read 6 to 11 ms.
+- **Task 1 over all suppliers.** The unexpanded read answers one entry, `[{"label":"kpi","value":83,"details":{"rawValue":1381,"baseValue":1667}}]` at day 0.
+- **The issue cube.** The product's issue cube synchronization task ran in 2 to 3 ms with nothing new and about 30 ms after a day's issues, and each run wrote a `synch` row for the cube `ISSUECUBE` with status OK. Inside a reset run by `POST /game` it ran as `UnknownUser` with `OcuRushEngine,OcuRushPlayer`, which was enough. A reset with the sync took 0.10 to 0.62 s over HTTP (0.16 to 0.24 s in process).
+- **The board's path needs no grant.** `GET /state` over HTTP as the unprivileged web user makes and keeps the board (the cube sync, the ledger cube build, the four KPI reads and the insert into `OcuRush_Store.Board`) with the engine role as it was. The state read that first holds the board took 75 to 86 ms against 26 to 31 ms for a read that makes nothing.
+- **A game's figures on the fixture.** With day 1's markdown and drying, the board read fees -343.20, sales 5,953.20, stock -9,922.00 and day 1 -4,312.00 once the cube was built, and the score 95,688.
+
 ## Leads not yet verified on our own instance
 
 - A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.

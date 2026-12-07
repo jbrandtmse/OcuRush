@@ -581,6 +581,23 @@ Method TestAResetPutsTheLandedTrucksBack()
     Do $$$AssertEquals(tAfter.%ToJSON(), tStarting.%ToJSON(), "the fingerprint is the starting one")
 }
 
+/// A reset synchronizes the product's issue cube after it deletes the game's issues (AD-5 step 4, DW-107; <method>OcuRush.Product.Cubes.SynchIssueCube</method>): after day 1 was advanced, the reset
+/// leaves a <b>synch</b> row of the issue cube (<b>ISSUECUBE</b>) newer than the latest one before it, whose status is OK, and answers within the timing gate's limit (the reset target times the limit factor, 2 s).
+Method TestAResetSyncsTheIssueCube()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "day 1 is advanced")
+    Set tBefore = ##class(OcuRush.Product.Cubes).LatestCubeBuild("ISSUECUBE", "synch")
+    Set tBeforeId = $Select(tBefore.found: tBefore.id, 1: 0)
+    Set tSeconds = ..Timed(.tSC)
+    Do $$$AssertStatusOK(tSC, "the reset succeeds")
+    Set tAfter = ##class(OcuRush.Product.Cubes).LatestCubeBuild("ISSUECUBE", "synch")
+    Do $$$AssertTrue(tAfter.found, "the issue cube has a synch row after the reset")
+    Do $$$AssertTrue(tAfter.found && (tAfter.id > tBeforeId), "it is newer than the one before the reset: " _ tBeforeId _ " then " _ tAfter.id)
+    Do $$$AssertTrue(tAfter.found && tAfter.ok, "its status is OK")
+    Set tLimit = ##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR
+    Do $$$AssertTrue(tSeconds <= tLimit, "the reset takes at most " _ tLimit _ " s, the timing gate's limit: " _ tSeconds)
+}
+
 /// A reset sends a data API <b>PATCH</b> only for a row the game changed. At day 0 it patches no truck and no lot: a <b>Shipped</b>
 /// record has no arrival time, which equals the snapshot's null. After day 1 it patches the 89 trucks that landed and none of the 21
 /// still in transit. Each reset runs through <class>OcuRush.Test.ResetDouble</class>, which stops it after the tables are restored, so

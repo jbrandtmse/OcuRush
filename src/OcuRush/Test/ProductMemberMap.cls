@@ -35,8 +35,8 @@ ClassMethod Map() As %List
         "Dataset|P|LOADER",
         "World|M|CancelShipment,InsertEvent,InsertLedger,InsertLot,InsertReading,LandShipment,SetLotQuantity,SlipShipment",
         "World|P|LOTPREFIX,LOTUOM",
-        "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes",
-        "Cubes|P|CUBETASK,LOCKERROR,SYNCHTASK",
+        "Cubes|M|BuildOwnCube,BuildOwnCubes,BuildProductCubes,CheckEventRows,LastCubeEventId,LatestCubeBuild,RebuildAllCubes,RetryOnLock,SynchAllCubes,SynchIssueCube",
+        "Cubes|P|CUBETASK,ISSUESYNCHTASK,LOCKERROR,SYNCHTASK",
         "Analysis|M|ClearSceneWork,ReportAction,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
         "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,IsGameIssue,KpiDefinition,KpiValue,KpiValues,OptionCount,RaiseKpiIssues,StartAnalysis",
@@ -87,8 +87,8 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 78, "this test's map lists the 78 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c and of Story 3.3's reading write (a check of the map itself)")
-    Do $$$AssertEquals(tParams, 21, "this test's map lists the 21 parameters of the split, of Story 2.4, of the world writes and of the scene (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 79, "this test's map lists the 79 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c, of Story 3.3's reading write and of Story 3.4b's issue cube synchronization (a check of the map itself)")
+    Do $$$AssertEquals(tParams, 22, "this test's map lists the 22 parameters of the split, of Story 2.4, of the world writes, of the scene and of Story 3.4b's issue cube task (a check of the map itself)")
 }
 
 /// The declared superclass of a class, "" when the class does not exist.

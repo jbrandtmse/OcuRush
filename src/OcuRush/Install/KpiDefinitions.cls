@@ -6,10 +6,13 @@
 /// <method>OcuRush.Install.Installer.EnsureKpis</method> applies the definitions of the kinds a season's scenes use. The one of the kind <b>humidity</b>, <b>OcuRushHumidity</b>
 /// over <b>OcuRushHumidityCube</b>, lists no condition: <method>ForKind</method> builds it from the season's damp-air line.
 /// <b>business</b> is an array of <b>{"task", "definition"}</b>: the KPIs that raise no issue (<b>issueKpi</b> false), made for every season,
-/// <b>task</b> being the name <method>ForTask</method> finds them by. The one entry, <b>supplier-on-time</b>, is task 1's KPI: the share of each
+/// <b>task</b> being the name <method>ForTask</method> finds them by. The entry <b>supplier-on-time</b> is task 1's KPI: the share of each
 /// supplier's delivered supply shipments that arrived no more than 8 hours after the requested time, over the product's
 /// <b>SupplyShipmentCube</b>, expanded by the <b>supplier</b> dimension. Its base counts delivered shipments only, since the product computes the arrival
 /// category of a shipment still in transit from the real clock. Its condition holds no <b>%NOT</b>, which the product answers with 500.
+/// The entry <b>ledger</b> (Story 3.4b) is the sum of the signed <b>Amount</b> of OcuRush's ledger cube <b>OcuRushLedgerCube</b>, which the season's score and the day's board
+/// read, expandable by the <b>account</b> and <b>day</b> dimensions. It holds no <b>kpiConditions</b> key: the product drops an empty list, so a definition that held one would read as changed on every
+/// activation.
 /// <b>analysisService</b> names the production item that analyzes the KPI's issues (<b>OcuRush Scene</b>); the product starts no analysis for a KPI that names none.
 /// A boolean is a JSON boolean: the product refuses the number 1 for <b>issueKpi</b>. A description holds no
 /// characters the product refuses (a plain sentence is safe).
@@ -110,6 +113,28 @@ XData Items [ MimeType = application/json ]
           "baseConditions": ["[actualTimeOfArrival].[H1].[value].&[Delivered]"],
           "kpiDimensions": [
             {"name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]"}
+          ]
+        }
+      }
+    },
+    {
+      "task": "ledger",
+      "definition": {
+        "name": "OcuRushLedger",
+        "label": "OcuRush ledger",
+        "description": "Sum of the signed dollar amounts of the ledger lines of an OcuRush game, by account and by game day.",
+        "type": "DeepSee",
+        "baseObject": "RushLedger",
+        "status": "Active",
+        "issueKpi": false,
+        "deepseeKpiSpec": {
+          "namespace": "SC",
+          "cube": "OcuRushLedgerCube",
+          "kpiMeasure": "Amount",
+          "valueType": "raw",
+          "kpiDimensions": [
+            {"name": "account", "label": "Account", "cubeDimension": "[Account].[H1].[Account]"},
+            {"name": "day", "label": "Game day", "cubeDimension": "[Day].[H1].[Day]"}
           ]
         }
       }

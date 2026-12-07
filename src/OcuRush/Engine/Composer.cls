@@ -377,10 +377,22 @@ ClassMethod FormatUnits(number As %Integer) As %String
     Return $FNumber(number, ",", 0)
 }
 
-/// The dollar amount <var>amount</var> in text, with commas and two decimals: 7667.24 is <b>$7,667.24</b>.
+/// The dollar amount <var>amount</var> in text, with commas and two decimals: 7667.24 is <b>$7,667.24</b>. A negative amount has its minus sign
+/// before the dollar sign: -9922 is <b>-$9,922.00</b>. An amount that rounds to zero is <b>$0.00</b>.
 ClassMethod FormatDollars(amount As %Numeric) As %String
 {
-    Return "$" _ $FNumber(amount, ",", 2)
+    Set tText = $FNumber(amount, ",", 2)
+    If $Extract(tText) '= "-" Return "$" _ tText
+    If +$Translate(tText, "-,", "") = 0 Return "$" _ $Extract(tText, 2, *)
+    Return "-$" _ $Extract(tText, 2, *)
+}
+
+/// The score <var>score</var> in text, with commas between the thousands and no currency sign: 100000 is <b>100,000</b>, and a score with cents keeps
+/// them: 99123.45 is <b>99,123.45</b> and 99123.5 is <b>99,123.50</b>. A negative score has its minus sign first.
+ClassMethod FormatScore(score As %Numeric) As %String
+{
+    Set tScore = $Number(score, 2)
+    Return $FNumber(tScore, ",", $Select(tScore = (tScore \ 1): 0, 1: 2))
 }
 
 /// The whole percent <var>number</var> in text: 93 is <b>93%</b>.

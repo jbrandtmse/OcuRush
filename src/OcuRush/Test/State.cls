@@ -119,7 +119,7 @@ Method TestEverySceneIsReadyThroughTheStateWithinTwoSeconds()
 
 /// A new game's state is day 0 (<b>dayStart</b>, the season's day-zero date, no scenes) and fits the shape file. While the game is
 /// <b>resetting</b>, with a scene row of the day still held or after a reset that stopped, the state is 200 with the phase <b>resetting</b>
-/// and no scenes, and no call log row is written (no product call is made).
+/// and no scenes, no board and no result (though the store holds a board of the day), and no call log row is written (no product call is made).
 Method TestTheStateAtDayZeroAndDuringAStoppedReset()
 {
     Do ..Read(.tBody)
@@ -130,11 +130,17 @@ Method TestTheStateAtDayZeroAndDuringAStoppedReset()
     Do $$$AssertEquals(tReady.scenes.%Size(), 2, "an advanced day holds its two scenes")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'resetting'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is marked resetting while the day's scene row is still held")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ##class(OcuRush.Store.Board).Keep(tRun, 1, {"day": 1, "date": "2026-12-14", "figures": []}, {"season": (..#SEASON), "lines": [], "figures": []})
+    Do $$$AssertEquals(##class(OcuRush.Store.Board).Has(tRun, 1), 1, "a board and a result of the day are kept")
     Set tLast = ..LastCall()
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.phase, "resetting", "the phase is resetting")
     Do $$$AssertEquals(tBody.scenes.%ToJSON(), "[]", "with no scenes though the scene row is held")
     Do $$$AssertEquals(tBody.%GetTypeOf("weather") _ "|" _ tBody.%GetTypeOf("overnight"), "null|null", "and no weather and no overnight")
+    Do $$$AssertEquals(tBody.%GetTypeOf("board") _ "|" _ tBody.%GetTypeOf("result"), "null|null", "and no board and no result though the store holds them")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Board WHERE Run = ?", tRun)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the kept board is removed")
     Do $$$AssertEquals(..LastCall(), tLast, "and no call log row was written")
     Do $$$AssertStatusNotOK(##class(OcuRush.Test.ResetDouble).Reset(), "a reset stops at the double's failing step")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 1, "the game is left resetting")

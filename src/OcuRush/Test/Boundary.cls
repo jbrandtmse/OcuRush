@@ -706,7 +706,7 @@ Method ScanSceneClasses(classes As %List, pattern As %String, Output scanned As 
 /// <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>, <class>OcuRush.Engine.Choice</class>,
 /// <class>OcuRush.Engine.EffectVerb</class>, <class>OcuRush.Engine.Effect.SellLot</class>, <class>OcuRush.Engine.Effect.WriteOffLot</class>,
 /// <class>OcuRush.Engine.Effect.DryLot</class>, <class>OcuRush.Engine.Effect.SellDampLot</class>, <class>OcuRush.Engine.Humidity</class>,
-/// <class>OcuRush.Engine.Later</class>, <class>OcuRush.Store.Consequence</class>, <class>OcuRush.Product.Analysis</class> or <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>,
+/// <class>OcuRush.Engine.Later</class>, <class>OcuRush.Store.Consequence</class>, <class>OcuRush.Engine.Board</class>, <class>OcuRush.Store.Board</class>, <class>OcuRush.Product.Analysis</class> or <class>OcuRush.Product.Dataset</class> names <b>SC.Data.Issue</b>, <b>uidIndexOpen</b>,
 /// <b>getImpactedObject</b> or <b>syncLatestAnalysisToIssue</b>. The detector is shown on code that does and code that does not, and the scan shows it read the process's
 /// own methods.
 Method TestTheSceneProcessNeverOpensTheIssueObject()
@@ -715,9 +715,9 @@ Method TestTheSceneProcessNeverOpensTheIssueObject()
     While tIter.%GetNext(, .tFixture) {
         Do $$$AssertEquals(..OpensIssueObject(tFixture.source), tFixture.opens, tFixture.name)
     }
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Engine.Effect.DryLot", "OcuRush.Engine.Effect.SellDampLot", "OcuRush.Engine.Humidity", "OcuRush.Engine.Later", "OcuRush.Store.Consequence", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Engine.Choice", "OcuRush.Engine.EffectVerb", "OcuRush.Engine.Effect.SellLot", "OcuRush.Engine.Effect.WriteOffLot", "OcuRush.Engine.Effect.DryLot", "OcuRush.Engine.Effect.SellDampLot", "OcuRush.Engine.Humidity", "OcuRush.Engine.Later", "OcuRush.Store.Consequence", "OcuRush.Engine.Board", "OcuRush.Store.Board", "OcuRush.Product.Analysis", "OcuRush.Product.Dataset"), ..#ISSUEOBJECT, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned > 50, "the scan read the methods of the thirteen classes, more than the four classes before Story 2.6b hold alone: " _ tScanned)
+    Do $$$AssertTrue(tScanned > 50, "the scan read the methods of the fifteen classes, more than the four classes before Story 2.6b hold alone: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens the issue object")
 }
 
@@ -729,7 +729,7 @@ Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 /// they call take no lock of the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
 /// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
 /// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Store.Decision</class>,
-/// <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Production.WeatherOperation</class> or <class>OcuRush.Store.WeatherCall</class>
+/// <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Production.WeatherOperation</class>, <class>OcuRush.Store.WeatherCall</class>, <class>OcuRush.Engine.Board</class> or <class>OcuRush.Store.Board</class>
 /// names the world lock, the turn lock or the lock's global (the weather item takes the world lock only through
 /// <method>OcuRush.Engine.Weather.Take</method>, around its insert, and <method>OcuRush.Engine.Weather.Prefetch</method>, around its keep;
 /// <b>Prefetch</b> also holds the forecast lock around its fetch). The scene process takes the world lock only through
@@ -741,7 +741,7 @@ Method TestTheSceneProcessTakesNoLock()
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall"), ..#LOCKS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall", "OcuRush.Engine.Board", "OcuRush.Store.Board"), ..#LOCKS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
     Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method takes or names a lock")

@@ -25,6 +25,8 @@
 /// (<method>OcuRush.Product.Issues.IsGameIssue</method>: an <b>impactedObjectId</b> that starts <b>OCR-</b>, or none with one of
 /// OcuRush's own KPIs as the raiser) is deleted through the documented data API, with the run in the call
 /// context.</li>
+/// <li>Outside the lock, the product's issue cube is synchronized (<method>OcuRush.Product.Cubes.SynchIssueCube</method>), so that the
+/// board and the dashboard read no issue the reset deleted.</li>
 /// <li>Outside the lock, <method>ClearWork</method> runs a second time, so that work a process started while the reset ran
 /// is taken too.</li>
 /// <li>Under the lock: every <b>OcuRush.Store.*</b> table is cleared except <class>OcuRush.Store.Game</class>
@@ -102,6 +104,8 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..ClearIssues({"run": (run)})
         If $$$ISERR(tSC) Return tSC
+        Set tSC = ##class(OcuRush.Product.Cubes).SynchIssueCube()
+        If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The product's issue cube could not be synchronized: " _ $System.Status.GetOneStatusText(tSC))
         Set tSC = ..ClearWork()
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..Finish(newRun)
@@ -272,13 +276,14 @@ ClassMethod Differs(snap As %DynamicObject, row As %DynamicObject) As %Boolean [
     Return 0
 }
 
-/// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4). The advance's phase 2 calls it too, so the
-/// event cube lists the day's new rows.
-ClassMethod SyncCubes() As %Status
+/// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4): those named in <var>cubes</var> (a dynamic array of cube names),
+/// every one of <class>OcuRush.Install.CustomObjects</class> when <var>cubes</var> is "". The advance's phase 2 calls it too, so the
+/// event cube lists the day's new rows, and <method>OcuRush.Engine.Board.Close</method> calls it with the ledger cube alone.
+ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
 {
     Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The product's cubes could not be synchronized: " _ $System.Status.GetOneStatusText(tSC))
-    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes($Select($IsObject(cubes): cubes, 1: ##class(OcuRush.Install.CustomObjects).List().cubes), 5, 2, .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The cube " _ tFailed _ " could not be rebuilt: " _ $System.Status.GetOneStatusText(tSC))
     Return $$$OK
 }

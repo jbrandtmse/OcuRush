@@ -5,9 +5,11 @@
 /// reason from <class>OcuRush.Engine.Scenes</class> (<method>Unreachable</method>, AD-16), the faults, the literal text fields, the
 /// timings of AD-17 (<method>Timing</method>), the most rows a registry table held at a game's end, and the fingerprint after every
 /// reset. A run with no fault writes <b>playthrough.json</b> into the season folder with the folder's SHA-256
-/// (<method>OcuRush.Content.Loader.Hash</method>), and writes nothing otherwise.
+/// (<method>OcuRush.Content.Loader.Hash</method>), and writes nothing otherwise. After each day's scenes it reads the state once more: the day must hold its board, and on the season's
+/// last day the phase must be <b>seasonEnd</b> and the state must hold the season's result (Story 3.4b).
 /// <p>The report is a dynamic object <b>{season, hash, result, games, scenes: [{id, kind, played, options: [{id, taken}]}], later: [{option, verb,
-/// applied}], unreachable: [{id, reason}], literal: [{file, path}], faults, timings, rows, fingerprint}</b>; <b>later</b> (Story 3.4) lists each later effect of the
+/// applied}], unreachable: [{id, reason}], literal: [{file, path}], faults, timings, rows, scores, fingerprint}</b>; <b>scores</b> (Story 3.4b) holds the score of each game's result, one number per game, in the
+/// order they were played; <b>later</b> (Story 3.4) lists each later effect of the
 /// season's options in content order (<method>LaterReport</method>) with the number of games that applied it, read from the store before each game's reset: information,
 /// not a fault; <b>result</b> is <b>pass</b>, <b>fail</b> or
 /// <b>refused</b> (a refused report holds <b>season</b>, <b>result</b> and <b>faults</b> only). <b>timings</b> holds
@@ -75,7 +77,7 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     }
     If contentDir = "" Set contentDir = ##class(OcuRush.Engine.Config).Root() _ "content/"
     Set tFaults = [], tCoverage = {}, tGames = 0, tFingerprint = "starting"
-    Set tAdvance = [], tClick = [], tResets = [], tRows = {}, tEvents = [], tLater = {}
+    Set tAdvance = [], tClick = [], tResets = [], tRows = {}, tEvents = [], tLater = {}, tScores = []
     Do ##class(OcuRush.Engine.Weather).Recorded(1)
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
     If $$$ISERR(tSC) {
@@ -85,7 +87,7 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
             For {
                 Set tGames = tGames + 1
                 Do ..Game(.tCoverage, .tRecord)
-                Do ..Gather(tRecord, tAdvance, tClick, tRows, tEvents, tLater)
+                Do ..Gather(tRecord, tAdvance, tClick, tRows, tEvents, tLater, tScores)
                 If tGames > 1 Do tResets.%Push(tRecord.resetSeconds)
                 If (tFingerprint = "starting") && (tRecord.differences '= "") Set tFingerprint = tRecord.differences
                 If tRecord.fault '= "" {
@@ -128,7 +130,7 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     }
     Set tSC = ##class(OcuRush.Content.Loader).Hash(contentDir, seasonId, .tHash)
     If $$$ISERR(tSC) Do tFaults.%Push("The season folder could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
-    Set report = {"season": (seasonId), "hash": (tHash), "result": "fail", "games": (tGames), "scenes": (..SceneReport(tSeason, tCoverage)), "later": (..LaterReport(tSeason, tLater)), "unreachable": (tUnreachable), "literal": (..Literal(tSeason)), "faults": (tFaults), "timings": (tTimings), "rows": (tRows), "fingerprint": (tFingerprint)}
+    Set report = {"season": (seasonId), "hash": (tHash), "result": "fail", "games": (tGames), "scenes": (..SceneReport(tSeason, tCoverage)), "later": (..LaterReport(tSeason, tLater)), "unreachable": (tUnreachable), "literal": (..Literal(tSeason)), "faults": (tFaults), "timings": (tTimings), "rows": (tRows), "scores": (tScores), "fingerprint": (tFingerprint)}
     If tFaults.%Size() Return ..Finish(report, tFaults)
     Set report.result = "pass"
     Set tSC = ##class(OcuRush.Content.Loader).WriteReport(contentDir, seasonId, report)
@@ -170,12 +172,12 @@ ClassMethod Refusal(seasonId As %String) As %String [ Private ]
 /// {&lt;option id&gt;: times taken}}</b>, updated in place. <var>record</var> is <b>{run, days: [{day, readySeconds, scenes: [{sceneId,
 /// contentId, kind, facts, issue: {triggerObjectId, impactedObjectId}, option, appliedSeconds, status, productStatus}]}], rows}</b> with
 /// <b>fault</b> (the first fault, or ""), <b>differences</b> (how the fingerprint after the new game differed, or ""),
-/// <b>resetSeconds</b>, the seconds of each advance and each choice in <b>advance</b> and <b>click</b>, and <b>later</b>, the later effects the game's consequences applied
+/// <b>resetSeconds</b>, <b>score</b> (the <b>score</b> figure of the season's result, "" until the last day's board and result were read), the seconds of each advance and each choice in <b>advance</b> and <b>click</b>, and <b>later</b>, the later effects the game's consequences applied
 /// (<b>{option, seq, verb}</b>, once each, read from the store before the next game's reset). It stops at the first fault and
 /// returns it as an error.
 ClassMethod Game(ByRef coverage As %DynamicObject, Output record As %DynamicObject) As %Status
 {
-    Set record = {"run": "", "days": [], "rows": {}, "fault": "", "differences": "", "resetSeconds": "", "advance": [], "click": [], "later": []}
+    Set record = {"run": "", "days": [], "rows": {}, "fault": "", "differences": "", "resetSeconds": "", "advance": [], "click": [], "later": [], "score": ""}
     Set tFault = ""
     Try {
         Set tFault = ..Reset(record)
@@ -260,6 +262,26 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
         Set tFault = ..PlayScene(tScene, day, .coverage, record, tDay)
         If tFault '= "" Return tFault
     }
+    Return ..CheckBoard(day, record)
+}
+
+/// Reads the state once after the scenes of day <var>day</var> were carried out and checks the day's board: it holds <b>board</b> with <b>day</b> equal to <var>day</var>. On the season's last
+/// day the phase must also be <b>seasonEnd</b> and the state must hold a <b>result</b>, whose <b>score</b> figure goes to <var>record</var>'s <b>score</b>. Returns the fault, or "".
+ClassMethod CheckBoard(day As %Integer, record As %DynamicObject) As %String [ Private ]
+{
+    Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
+    If $$$ISERR(tSC) Return "Turn.State after the scenes of day " _ day _ " failed: " _ ..Why(tSC, tReply)
+    Set tState = tReply.state
+    If '$IsObject(tState.%Get("board")) || (tState.board.%Get("day") '= day) Return "Day " _ day _ " ended with no board."
+    Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
+    If $$$ISERR(tSC) Return "The active season could not be read: " _ $System.Status.GetOneStatusText(tSC)
+    If day < tSeason.days.Count() Return ""
+    If (tState.game.phase '= "seasonEnd") || '$IsObject(tState.%Get("result")) Return "The season did not end at seasonEnd with a result."
+    Set tIter = tState.result.figures.%GetIterator()
+    While tIter.%GetNext(, .tFigure) {
+        If tFigure.slot = "score" Set record.score = tFigure.value
+    }
+    If record.score = "" Return "The season did not end at seasonEnd with a result."
     Return ""
 }
 
@@ -387,9 +409,10 @@ ClassMethod Confirmations(record As %DynamicObject) As %String [ Private ]
 }
 
 /// Adds what the game <var>record</var> measured to the run's lists: <var>advance</var> and <var>click</var> (the seconds), the most rows of
-/// each registry table in <var>rows</var>, the games that applied each later effect in <var>later</var> (<b>{&lt;option id&gt;|&lt;seq&gt;: games}</b>) and the played events (<b>{kind, facts, day, contentId}</b>) in <var>events</var>.
-ClassMethod Gather(record As %DynamicObject, advance As %DynamicArray, click As %DynamicArray, rows As %DynamicObject, events As %DynamicArray, later As %DynamicObject) [ Private ]
+/// each registry table in <var>rows</var>, the score of the game's result in <var>scores</var> (when it has one), the games that applied each later effect in <var>later</var> (<b>{&lt;option id&gt;|&lt;seq&gt;: games}</b>) and the played events (<b>{kind, facts, day, contentId}</b>) in <var>events</var>.
+ClassMethod Gather(record As %DynamicObject, advance As %DynamicArray, click As %DynamicArray, rows As %DynamicObject, events As %DynamicArray, later As %DynamicObject, scores As %DynamicArray) [ Private ]
 {
+    If record.score '= "" Do scores.%Push(record.score, "number")
     Set tApplied = record.later.%GetIterator()
     While tApplied.%GetNext(, .tEntry) {
         Set tKey = tEntry.option _ "|" _ tEntry.seq

@@ -27,7 +27,7 @@ XData Faulty [ MimeType = application/json ]
             {"date": "2026-12-15", "label": "Tuesday"}
           ],
           "design": {"seed": 1, "idPrefix": "BD"},
-          "rules": {"maxScenesPerDay": 1},
+          "rules": {"maxScenesPerDay": 1, "score": {"start": 0}},
           "scenes": ["supplier-late", "expiry-first", "broken", "expiry-second", "expiry-missing", ""]
         },
         "bad/scenes/supplier-late.json": {
@@ -119,7 +119,7 @@ XData Shape [ MimeType = application/json ]
               "dayZero": "2026-02-30",
               "days": [{"date": "2026-12-14", "label": "Monday"}],
               "design": {"seed": -1, "idPrefix": "SH"},
-              "rules": {"maxScenesPerDay": 3},
+              "rules": {"maxScenesPerDay": 3, "score": {"start": 0}},
               "scenes": ["sc-one", "sc-two", "sc-three", "sc-four", "sc-one", "Sc_Upper"]
             },
             "shape/notes.txt": "A stray file.",
@@ -255,7 +255,7 @@ XData Shape [ MimeType = application/json ]
         {
           "season": "dates",
           "files": {
-            "dates/season.json": {"id": "dates", "title": "A date test", "dayZero": "2026-12-14", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-13-01", "label": "Tuesday"}], "design": {"seed": 1, "idPrefix": "DT"}, "rules": {"maxScenesPerDay": 1}, "scenes": ["as-list"]},
+            "dates/season.json": {"id": "dates", "title": "A date test", "dayZero": "2026-12-14", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-13-01", "label": "Tuesday"}], "design": {"seed": 1, "idPrefix": "DT"}, "rules": {"maxScenesPerDay": 1, "score": {"start": 0}}, "scenes": ["as-list"]},
             "dates/scenes/as-list.json": ["as-list"]
           },
           "faults": [{"file": "dates/season.json", "path": "$.days[0].date"}, {"file": "dates/season.json", "path": "$.days[1].date"}, {"file": "dates/scenes/as-list.json", "path": "$"}]
@@ -335,7 +335,7 @@ XData Entries [ MimeType = application/json ]
           "dayZero": "2026-12-11",
           "days": [{"date": "2026-12-14", "label": "Monday"}],
           "design": {"seed": 1, "idPrefix": "EN"},
-          "rules": {"maxScenesPerDay": 1},
+          "rules": {"maxScenesPerDay": 1, "score": {"start": 0}},
           "scenes": ["sup-odd", "sup-all"]
         },
         "entries/scenes/sup-odd.json": {
@@ -398,7 +398,7 @@ ClassMethod WindowFiles(case As %DynamicObject) As %DynamicObject
         Do tIds.%Push(tScene.id)
         Do tFiles.%Set("win/scenes/" _ tScene.id _ ".json", {"id": (tScene.id), "on": {"kind": (tScene.kind), "when": (tWhen)}, "art": "late-truck-bay", "mood": "calm", "situation": "Something happened on {date}.", "stakes": "It matters.", "recommendation": "Decide.", "options": [{"id": (tScene.id _ "-a"), "label": "Act", "outcome": "It is done."}, {"id": (tScene.id _ "-b"), "label": "Wait", "outcome": "It is not."}]})
     }
-    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": {"seed": 1, "idPrefix": "WN"}, "rules": {"maxScenesPerDay": (case.max)}, "scenes": (tIds)})
+    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": {"seed": 1, "idPrefix": "WN"}, "rules": {"maxScenesPerDay": (case.max), "score": {"start": 0}}, "scenes": (tIds)})
     Return tFiles
 }
 
@@ -552,6 +552,7 @@ ClassMethod SlipFiles(rules As %DynamicObject, late As %DynamicArray = "") As %D
     Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
     Set tSeason = tFiles.%Get("win/season.json")
     Set tSeason.rules = rules
+    If 'rules.%IsDefined("score") Set rules.score = {"start": 0}
     If $IsObject(late) Set tSeason.design.lateTrucks = late
     Return tFiles
 }
@@ -590,6 +591,7 @@ ClassMethod DampFiles(rules As %DynamicObject, kind As %String) As %DynamicObjec
     Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
     Set tSeason = tFiles.%Get("win/season.json")
     Set tSeason.rules = rules
+    If 'rules.%IsDefined("score") Set rules.score = {"start": 0}
     Set tScene = tFiles.%Get("win/scenes/w-a.json")
     Set tScene.on.kind = kind
     Return tFiles
@@ -617,6 +619,44 @@ Method TestTheDampAirRuleIsChecked()
         Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
         If tCase.name = "no part" Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "The damp-air rule needs at least one part in $.rules.humidity.items."), tCase.name _ ": the fault says what the rule needs (the ruled words)")
     }
+}
+
+/// The score rule of a season is checked (Story 3.4b, DW-108): a season that lists scenes and has no <b>rules.score</b> is refused with exactly one fault, at the season file and
+/// <b>$.rules.score</b>, in the ruled words; a starting score below 0 is refused with exactly one fault, the schema's range fault at <b>$.rules.score.start</b>; a starting score of 0 and of 100,000 is
+/// accepted; a season with no scene needs none; a field the rule does not have is refused; and the fixture loads with the starting score 100,000.
+Method TestAScoreRuleIsChecked()
+{
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Do tFiles.%Get("win/season.json").rules.%Remove("score")
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a season with scenes and no score rule is refused")
+    Do $$$AssertNotTrue($IsObject($Get(tSeason)), "nothing is accepted")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.score"}], "no score rule: ")
+    Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = "A season with scenes needs a score rule in $.rules.score."), "the fault says what the season needs (the ruled words)")
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles.%Get("win/season.json").rules.score = {"start": -1}
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a starting score below 0 is refused")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.score.start"}], "start -1: ")
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles.%Get("win/season.json").rules.score = {"start": 0, "bonus": 1}
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusNotOK(tSC, "a field the score rule does not have is refused")
+    Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": "$.rules.score.bonus"}], "an unknown field: ")
+    For tStart = 0, 100000 {
+        Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+        Set tFiles.%Get("win/season.json").rules.score = {"start": (tStart)}
+        Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+        Do $$$AssertStatusOK(tSC, "a starting score of " _ tStart _ " is accepted: " _ tFaults.%ToJSON())
+        If $IsObject($Get(tSeason)) Do $$$AssertEquals(tSeason.rules.score.start, tStart, "and kept")
+    }
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": []})
+    Do tFiles.%Get("win/season.json").rules.%Remove("score")
+    Set tSC = ..LoadFiles(tFiles, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a season with no scene needs no score rule: " _ tFaults.%ToJSON())
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is accepted: " _ tFixtureFaults.%ToJSON())
+    If $IsObject($Get(tFixture)) Do $$$AssertEquals(tFixture.rules.score.start, 100000, "its starting score is 100,000")
 }
 
 /// A scene of the kind humidity needs the season's damp-air rule: with none it is refused with exactly one fault, at the scene's file and its kind; with the rule it is

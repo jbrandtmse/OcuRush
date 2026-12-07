@@ -45,7 +45,8 @@ ClassMethod Advance(Output reply As %DynamicObject) As %Status
 }
 
 /// Reads the state of the game (<method>OcuRush.Engine.State.Read</method>) after settling the day's scenes
-/// (<method>OcuRush.Engine.Advance.Settle</method>: it also fails a scene the product did not raise within the scene time, which needs no product call, and then opens the day), also while a reset is in progress. Returns what <method>Serve</method> returns;
+/// (<method>OcuRush.Engine.Advance.Settle</method>: it also fails a scene the product did not raise within the scene time, which needs no product call, and then opens the day) and, when every
+/// scene of the day is carried out or failed, making the day's board once (<method>OcuRush.Engine.Board.Close</method>), also while a reset is in progress. Returns what <method>Serve</method> returns;
 /// <var>reply</var> is described in the class description.
 ClassMethod State(Output reply As %DynamicObject) As %Status
 {
@@ -83,7 +84,7 @@ ClassMethod NextLot(itemId As %String, asOf As %String, minDays As %String, Outp
 /// product's database; takes the turn (<class>OcuRush.Engine.TurnLock</class>), and answers <b>busy</b> without running anything when it
 /// is not taken in time (<b>nextlot</b> takes no turn, as <b>failed</b> takes none, and is never answered <b>busy</b>); for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
 /// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which fails a
-/// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open, then reads the state, and no scene's phase 2 is rerun); reads the run and the game row; and
+/// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open; then makes the day's board when the day is settled and has none, and reads the state; no scene's phase 2 is rerun); reads the run and the game row; and
 /// gives the turn back on every path after it was taken. The added role ends when this method returns. For <b>failed</b> it takes no
 /// turn and runs no engine call: it only records the failure, also when reading the run or the game row failed. Every failure with no refusal (an error status of an engine call, or an
 /// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held; its subject is
@@ -113,6 +114,7 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
                 Set tSC = ##class(OcuRush.Engine.Reset).NewGame()
             } ElseIf action = "state" {
                 Set tSC = ##class(OcuRush.Engine.Advance).Settle()
+                If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Board).Close()
                 If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.State).Read(.tState, .tCode, .tText)
                 If $$$ISOK(tSC) {
                     If tCode '= "" {

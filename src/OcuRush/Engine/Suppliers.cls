@@ -4,7 +4,7 @@
 /// shipments of a supplier (its delivered count) and those among them that arrived no more than 8 hours after the requested
 /// time (its on-time count); the share is their ratio in whole percent. The reset fingerprint
 /// (<method>OcuRush.Engine.Snapshot.Fingerprint</method>) reads it here. <method>OnTimeById</method> keys the same answer by the supplier's uid,
-/// which is what a shipment's <b>supplierId</b> holds.
+/// which is what a shipment's <b>supplierId</b> holds. <method>Overall</method> reads the same KPI unexpanded, over all suppliers, which the day's board and the season's result show (Story 3.4b).
 Class OcuRush.Engine.Suppliers Extends %RegisteredObject
 {
 
@@ -61,6 +61,56 @@ ClassMethod Path() As %String
         $$$ThrowStatus($$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ "."))
     }
     Return ##class(OcuRush.Product.Issues).KpiValuesPath(tDefinition.name, tDefinition.deepseeKpiSpec.kpiDimensions.%Get(0).name)
+}
+
+/// The KPI over all suppliers: <var>share</var> returns <b>{value, onTime, delivered}</b> (the share in whole percent, the on-time count, the delivered count) from the
+/// entry the product labels <b>kpi</b> in its unexpanded answer (<b>value</b>, <b>details.rawValue</b> and <b>details.baseValue</b>). <var>context</var> goes to the REST call unchanged. Returns an
+/// error, and "" in <var>share</var>, when the product answers with an error, when its answer holds no entry labeled <b>kpi</b>, or when that entry lacks
+/// <b>details</b>, <b>rawValue</b>, <b>baseValue</b> or <b>value</b>. Reads the product, writes nothing.
+ClassMethod Overall(Output share As %DynamicObject, context As %DynamicObject = "") As %Status
+{
+    Set share = ""
+    Try {
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
+        If '$IsObject(tDefinition) {
+            Return $$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ ", so nothing was read.")
+        }
+        $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiValues(tDefinition.name, "", .tValues, context))
+        If '$IsObject(tValues) || 'tValues.%Size() {
+            Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " holds no entries.")
+        }
+        Set tEntry = ""
+        Set tIter = tValues.%GetIterator()
+        While tIter.%GetNext(, .tCandidate) {
+            If $IsObject(tCandidate) && (tCandidate.%Get("label") = "kpi") {
+                Set tEntry = tCandidate
+                Quit
+            }
+        }
+        If '$IsObject(tEntry) {
+            Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " is expanded: it has no entry labeled 'kpi'.")
+        }
+        Set tDetails = tEntry.%Get("details")
+        If '$IsObject(tDetails) || 'tDetails.%IsDefined("rawValue") || 'tDetails.%IsDefined("baseValue") || 'tEntry.%IsDefined("value") {
+            Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " has no counts for the entry 'kpi'.")
+        }
+        Set share = {"value": (tEntry.value), "onTime": (tDetails.rawValue), "delivered": (tDetails.baseValue)}
+    } Catch ex {
+        Set share = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The REST path of the call that <method>Overall</method> makes (<method>OcuRush.Product.Issues.KpiValuesPath</method> for the task's KPI, unexpanded): the source of the figures a board
+/// and a result quote from the KPI over all suppliers. Makes no call. An error is thrown when <class>OcuRush.Install.KpiDefinitions</class> lists no KPI for the task.
+ClassMethod OverallPath() As %String
+{
+    Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
+    If '$IsObject(tDefinition) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ "."))
+    }
+    Return ##class(OcuRush.Product.Issues).KpiValuesPath(tDefinition.name)
 }
 
 /// The same answer as <method>OnTime</method>, keyed by supplier uid: <var>shares</var> returns a dynamic object in uid order, each value

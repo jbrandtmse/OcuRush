@@ -422,13 +422,118 @@
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "description": "The day's board: null until every scene of the day is settled; its figures come from the product's KPIs and the season's score rule.",
+      "required": [
+        "day",
+        "date",
+        "figures"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "label",
+              "value",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
     },
     "result": {
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "description": "The season's result: null until the season's last day is settled.",
+      "required": [
+        "season",
+        "lines",
+        "figures"
+      ],
+      "properties": {
+        "season": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "value",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
     },
     "weather": {
       "type": [

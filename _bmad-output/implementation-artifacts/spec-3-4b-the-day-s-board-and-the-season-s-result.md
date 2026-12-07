@@ -2,9 +2,10 @@
 title: "Story 3.4b: The day's board and the season's result"
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '5f92a87e8066f38b82a26abc526e49533daa3239'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
@@ -217,6 +218,30 @@ Paths are under `src/OcuRush/`. Line numbers are at HEAD `a4d14f035e0706acd4ed3a
 
 ## Review Triage Log
 
+### 2026-12-07 - Review pass
+- verdicts: 28 findings from the layers (blind-hunter 9, edge-case-hunter 8, verification-gap 11; intent-alignment descriptive, its divergences folded into the gap rows), logged in 21 rows where members share a root cause - high 0, medium 2, low 16, false 3, maybe-false 0. Patched: 2 medium, 2 low. Rejected: 14 low, 3 false. Deferred: none.
+- findings:
+  - `[low]` `reject` BH1 and EC1: a failure of `Board.Close` fails the whole `GET /state` (500) - this is the ruled behavior (Matrix "Unknown account" and "A read fails": 500 `server-error`, nothing kept, the next read tries again; Decided in-stage 2); a change is a spec change.
+  - `[low]` `reject` BH2: a season with no scenes passes the loader without `rules.score` but `Compose` throws - ruled ("a season with no scenes needs none", Design Notes 1(b)); no shipped season lacks scenes, and the fix adds a branch.
+  - `[medium]` `patch` BH3, VG1, VG2 and the intent audit's "Unknown account" / "A read fails" / "Nothing written" gaps: no test made `Close` fail or retry, made a `failed` scene settle a day, or read the real empty-ledger answer - fixed in `Test/BoardScene.cls` (`TestTheBoardIsMadeOnceAndANewGameClearsIt` now sets day 1's scenes `failed` and reads the board of zeros with score text "100,000", writes a ledger line of an unlabeled account, expects 500 `server-error` and no `Board` row, then removes it and expects the board); mutations recorded (Settled without `failed`; Catch returning OK; Catch keeping a board).
+  - `[low]` `patch` BH4: `tKpiCalls >= 4` counted rows the reset and advance already wrote - replaced by exact deltas around the board-making reads (3 ledger reads, 1 task-1 read); mutation recorded (task-1 read twice).
+  - `[low]` `reject` BH5: the reset's comment names "the board" beside the dashboard, and a failed issue-cube sync fails the reset - the spec's own wording (AD-5 step 4, DW-107) and the ruled error text.
+  - `[low]` `reject` BH6: `docs/api.md` omits the day 0 and resetting nulls and format details - the text is ruled word for word (Design Notes 4); "until every scene of the day is settled" covers day 0.
+  - `[low]` `reject` BH7: `state-shape.json` does not enum the slots - Code Map fixes the contract's content (items require `slot`, `label`, `value`, `text`, `source`); `BoardScene` pins the slots and order through `AssertFits` and exact comparisons.
+  - `[low]` `reject` BH8, EC7 and VG4: `PlayThrough.CheckBoard` uses one text for two result faults and its "no board" fault has no double - the two texts are ruled (Design Notes 1(e)); `PlayThroughFault` already runs 128 s of a 140 s limit, and the real play-through exercises every branch it can reach (AC 7 mutations recorded).
+  - `[low]` `reject` BH9 and EC8: last-day `later` effects never enter the score - ruled (Decided in-stage 4: consequences still scheduled after the season are not reported; the score counts lines written, and the line says "every ledger line your choices wrote").
+  - `[false]` `reject` EC5: a game reset during the cube-lock retries could keep a board for a dead run - `Reset` takes the same turn lock (`Engine.TurnLock`) that `Serve` holds around `Close`, so no reset runs while a board is made.
+  - `[low]` `reject` EC2 and EC3: a non-numeric ledger total or a null in the task-1 entry is not checked - the product's raw numeric KPI answers (measured) and `Suppliers.Overall` has `OnTime`'s checks (Design Notes "Extend, don't copy"); theoretical.
+  - `[low]` `reject` EC4: a day advanced without a state read gets no board - ruled (Decided in-stage 1: the first state read that finds the day settled makes it); the page polls, and the season's last day always ends with a read.
+  - `[low]` `reject` EC6: `Sums` reads one page of 1000 ledger rows - a three-day fixture writes about 20; theoretical.
+  - `[low]` `reject` EC8b (claim finding on the doc): same root as BH9; closed with it.
+  - `[medium]` `patch` VG3: no test showed `State.Read` hides a kept board while `resetting` - fixed in `Test/State.cls` (`TestTheStateAtDayZeroAndDuringAStoppedReset` keeps a `Board` row first and asserts null `board` and `result`); mutation recorded.
+  - `[low]` `patch` VG5: mutation lines missing for the U-62 owner condition (`FormatScore`) and the new pins - recorded with demonstrated reds in `## Verification`; the other unnamed mutations (advance limit, `end`/`madeOf`/`suppliers` lines, `today` pick) are sub-claims of ACs that each have a recorded mutation (one per AC, Rule 19).
+  - `[low]` `reject` VG6 and VG7: `Suppliers.Overall` error branches and `Store.Board.Keep` error branches are untested - they are guard branches with the same checks as `OnTime`; the unique-index error is reached by the AC 3 mutation.
+  - `[false]` `reject` VG8: the LINEMAX assertion looks vacuous - `Composer.Filled` truncates at the limit it is given, and the test asserts the longest filled line with wide figures against the same constant after the exact-text assertions, so it pins the contract, not the filler; no defect.
+  - `[low]` `reject` VG9 and VG10: hard-coded fixture values and absolute call-log counts in `BoardScene` - the test is pinned to the fixture on purpose (the matrix names it) and clears with the run; no defect.
+  - `[false]` `reject` VG11 (checked and found sound) and the intent audit's "reset new-game issue-cube row is pinned in-process": AC 6 names `Reset:TestAResetSyncsTheIssueCube` as the pinning test, so no divergence.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -335,6 +360,13 @@ No owner-only item. No number stated as a product target changes. No AC contradi
 7. *Cube work when the board is made:* the product's cubes are synced (the task-1 KPI sees a landed or canceled truck) and only the ledger cube is rebuilt. That is `Reset.SyncCubes` with a list, not a copy.
 8. *No split.* Estimate: about 520 source lines in 15 files (`Engine/Board.cls` about 260, `Store/Board.cls` about 70, the contract about 70 lines of JSON) and about 650 test lines. 3.4, done in one pass, was about 570 and 580. The board, the score rule, the result and the timing test read one KPI pair and one store row, so they are one goal.
 9. *Planning probes:* the throwaway `ocr-3-4b-plan` (`test` profile) was started and removed by this stage. Nothing remains: no container, volume, network or image. The dev slot was not called, and the forecast service was not contacted. Only codes, counts, labels and numbers were printed.
+
+### Measured (implement stage, 2026-12-07, `ocr-3-4b-dev`, `ocr-3-4b-f1`, `ocr-3-4b-f2`, `ocr-3-4b-cg`)
+- **(a) The board's path needs no grant.** `GET /state` over HTTP as the unprivileged web user made and kept the board (cube sync, ledger cube build, four KPI reads, insert into `OcuRush_Store.Board`) on days 1 to 3 of a played game with `OcuRushEngine` and `OcuRushPlayer` as they were; no SQLCODE or privilege error, no role changed. `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` passed.
+- **(b) The closing read's time.** The state read that first held the board took 75, 86 and 81 ms (a first game), then 87 to 102 ms (two more games), against 26 to 31 ms for a read that makes nothing: 50 to 75 ms more, under the 0.1 s forecast. The busiest day (day 2 after day 1's `whole-lot-keep` and `damp-air-dry`, two scenes, two due consequences), played three times over HTTP: every scene ready 1.72, 1.55 and 1.48 s after the advance (AD-17 figure 3 s, gate limit 4 s); each decision applied 0.094 and 0.194, 0.161 and 0.228, and 0.110 and 0.209 s after its click (AD-17 figure 2 s, gate limit 1 s). The content gate's play-through maxima: advance to ready 1.868 s (limit 4), click to applied 0.608 s (limit 1), reset 0.729 s (limit 2); no figure is over 3 s or over 2 s.
+- **(c) Reset with the issue cube sync.** The product's issue cube sync ran in 3 to 6 ms in process. A reset in process took 0.16 to 0.24 s; `POST /game` took 0.10 to 0.14 s at day 0 or just after a game, and 0.62 to 0.77 s as the first new game after three played days (the content gate's reset maximum, 0.729 s). All inside the 2 s gate limit.
+- **KPI definition.** `OcuRushLedger` is 100 characters in its description; the first and second `EnsureKpiDefinition` of the exact definition read `unchanged`.
+- **Figures of a played game** (day 1 markdown or keep and drying, then each day's first supplier option): the day-1 board reads today -$343.20 to -$4,312.00 and the score 95,688 to 99,656.80 by choice; the content gate's three games ended with the scores 88,881.70, 87,509.95 and 84,815.75.
 
 ### Measured (plan stage, 2026-12-06, `ocr-3-4b-plan`)
 - **The ledger KPI.**
@@ -511,13 +543,63 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-pa
   - AC 7: `Close` keeps no result on the last day → `PlayThroughRun` red (the fault "The season did not end at seasonEnd with a result."). `scores` omitted → `PlayThroughRun` red.
   - AC 8: `Close` with `Hang 1.2` → `BusiestDay` red.
 
+**Records (implement stage):**
+- Declared 557 (548 + 9), run 557 counting the per-method runs of `LaterScene` (4), `SupplierOnTimeGame` (4) and `BoardScene` (2). Class and batch times on a fresh `ocr-3-4b-f1` (seconds, each under 140): batch 1 (12 classes) 68; `CustomCubes CustomObjects Gateway` 102; `Generator Installer Issues Kit ProductMemberMap` 31; `Production ResetRegistry SeasonActivation ServiceUser` 12; `WebApps WorldLock WorldPlan WorldRule` 16; `ChoiceHosts ... EngineLog` 87; `LaterNotCarried LaterRoles` 55; `Scene` 67, `SceneFinal` 100, `SceneResponse` 67, `ChoiceConfirmed` 65, `ChoiceRepaired` 122, `PlayThrough` 60, `PlayThroughFault` 125, `HumidityScene` 79, `HumidityCap` 19, `WeatherAhead` 73, `WeatherGuard` 15, `Weather` 25, `Advance` 60, `Routes` 76, `NextLot` 51, `ExpiryScene` 64, `Reset` 31, `World` 19, `Choice` 92, `ChoiceApplied` 34, `ChoiceAgain` 85, `ChoiceStale` 69, `PlayThroughRun` 100, `AdvanceRepair` 3, `SupplierOnTime` 6, `Slip` 8, `SupplierScene` 95, `SupplierSceneGames` 57, `BusiestDay` 11; per method `LaterScene` 47, 47, 9 and 59, `SupplierOnTimeGame` 63, 32, 36 and 0, `BoardScene` 9 and 13.
+- The first run of `Production ResetRegistry SeasonActivation ServiceUser` on `ocr-3-4b-f1` had 6 failed tests (all in `SeasonActivation`, from "SC_Data.DemandPlan holds 0 rows of the season; the generator wrote 1"). It did not repeat: the same batch passed on `f1` (twice) and on a fresh `ocr-3-4b-f2` after batches 1 to 3 in order (46 of 46). Cause not found; no file of this story touches the demand plan or the kit load.
+- Hermeticity on `f1`: `BoardScene` in reverse order, `BusiestDay`, `BoardRule`, `ContentLoader` and `Reset:TestAResetSyncsTheIssueCube` each passed alone; afterwards `Unclean()` was "", the store held no `Board` row and the weather mode was `recorded`.
+- Content gate on a fresh `ocr-3-4b-cg`: `PASS fixture-3day`, `PASS content`; 11 option ids taken, `later` both applied once, `unreachable`, `literal` and `faults` empty, `scores` 3 numbers for 3 games, `RushLedger` 9 and `HumidityReading` 3 rows, fingerprint `starting`; maxima 1.868 s, 0.608 s and 0.729 s. The kept `playthrough.json` changes the season hash (`rules.score`) and adds `scores` (88881.7, 87509.95, 84815.75); the three timing maxima were put back to the committed 2.248, 0.582 and 0.742 byte for byte.
+- mutation: `Board.Compose` takes the account figures from the by-day answer -> `BoardScene:TestEachDayEndsWithItsBoardAndTheSeasonWithItsResult` red.
+- mutation: `State.Read` leaves `board` null -> `BoardScene:TestEachDayEndsWithItsBoardAndTheSeasonWithItsResult` red.
+- mutation: the `score` result line is filled with `{start}` -> `BoardScene:TestEachDayEndsWithItsBoardAndTheSeasonWithItsResult` and `BoardRule:TestTheResultLinesAreFilledWordForWord` red.
+- mutation: `Close` skips the `Has` check -> `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` red.
+- mutation: `Score` drops `start` -> `BoardRule:TestTheScoreIsTheStartPlusEveryLedgerLine` red; an unknown account is skipped -> the same test red; `FormatDollars` as before -> `ComposerRule:TestANegativeAmountIsWrittenWithItsSign` red.
+- mutation: the loader drops `CheckScoreRule` -> `ContentLoader:TestAScoreRuleIsChecked` red.
+- mutation: `Reset.Execute` skips `SynchIssueCube` -> `Reset:TestAResetSyncsTheIssueCube` red, in two runs.
+- mutation: `Compose` makes no result on the last day -> `PlayThroughRun:TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport` red, with the fault "The season did not end at seasonEnd with a result."; `scores` left out of the report -> the same test red.
+- mutation: `Close` with `Hang 1.2` -> `BusiestDay:TestTheBusiestDayIsAnsweredWithinTheGateLimits` red.
+- mutation (review fix, Matrix "Nothing written", "Unknown account", "A read fails"): `Board.Settled` without `'failed'` in its NOT IN list -> `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` red (a day of failed scenes has no board).
+- mutation: `Board.Close`'s Catch returning `$$$OK` (error swallowed) -> `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` red (the state read is not 500 `server-error`).
+- mutation: `Board.Close`'s Catch keeping an empty board before it returns the error -> `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` red (a board is kept after the failed read).
+- mutation: `Board.Read` reading the task-1 KPI twice -> `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` red (the delta of the task-1 reads is 2, not 1).
+- mutation: `State.Read` showing the kept board and result also while the game is `resetting` -> `State:TestTheStateAtDayZeroAndDuringAStoppedReset` red.
+- mutation (U-62 owner condition): `Composer.FormatScore` written without thousands separators (`Return $Number(score, 2)`) -> `BoardScene:TestEachDayEndsWithItsBoardAndTheSeasonWithItsResult` and `ComposerRule:TestANegativeAmountIsWrittenWithItsSign` (it pins `FormatScore`) red.
+- Each of these mutations was loaded from a scratchpad copy on the throwaway `ocr-3-4b-p1`; afterwards the repository file was reloaded (the container file's checksum equals the repository file's), and `git status --short`, `git diff --stat` and the checksums of the changed files were unchanged. `BoardScene` (both methods, in either order) and `State` (12 of 12) pass with the review fixes; the failed-day part of `TestTheBoardIsMadeOnceAndANewGameClearsIt` ends with `Reset.ClearWork()`, so the clean-up does not wait the 40 seconds that processes of scenes set failed by SQL would keep it (the method takes 12 s).
+- `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell`, including the `state-shape.json` contract test; `bash ci/gate.sh content`: `PASS content`.
+- Each mutation was loaded from a scratchpad copy on `ocr-3-4b-dev`; afterwards the repository files were reloaded, and `git status --short`, `git diff --stat` and `git diff` (and the checksums of the new files) were unchanged.
+
+**Records (final gate):**
+- Unit gate on a fresh `ocr-3-4b-f1`: every call exit 0, no failure. Declared 557, run 557 (323 in the 7 batches, 224 in the 29 single classes, 10 in the per-method runs). Seconds: batch 1 (12 classes, 91 tests) 66; `CustomCubes CustomObjects Gateway` (32) 101; `Generator Installer Issues Kit ProductMemberMap` (60) 25; `Production ResetRegistry SeasonActivation ServiceUser` (46) 12; `WebApps WorldLock WorldPlan WorldRule` (32) 16; `ChoiceHosts ... EngineLog` (58) 86; `LaterNotCarried LaterRoles` (4) 55; `Scene` 69, `SceneFinal` 99, `SceneResponse` 66, `ChoiceConfirmed` 62, `ChoiceRepaired` 127, `PlayThrough` 84, `PlayThroughFault` 128, `HumidityScene` 79, `HumidityCap` 23, `WeatherAhead` 66, `WeatherGuard` 15, `Weather` 44, `Advance` 59, `Routes` 77, `NextLot` 51, `ExpiryScene` 55, `Reset` 32, `World` 19, `Choice` 92, `ChoiceApplied` 43, `ChoiceAgain` 89, `ChoiceStale` 69, `PlayThroughRun` 90, `AdvanceRepair` 2, `SupplierOnTime` 6, `Slip` 9, `SupplierScene` 75, `SupplierSceneGames` 56, `BusiestDay` 14; per method `LaterScene` 46, 46, 8 and 55, `SupplierOnTimeGame` 77, 28, 33 and 0, `BoardScene` 15 and 12. The earlier `SeasonActivation` failure did not repeat (46 of 46 on the first run).
+- Hermeticity on `f1`: `BoardScene` in reverse order (12 s, 14 s), `BusiestDay` (1 of 1), `BoardRule` (3 of 3), `ContentLoader` (17 of 17) and `Reset:TestAResetSyncsTheIssueCube` each passed alone; afterwards `Unclean()` was "", the `Board` table held 0 rows and the weather mode was `recorded`. `ocr-3-4b-f1` removed with `ci/stack.sh down`.
+- Content gate on a fresh `ocr-3-4b-cg` (`ci/content-gate.sh` does not start the stack; the first call, made before `stack.sh up 3-4b cg`, exited 1 with "not running" and did nothing): 50 s, `PASS fixture-3day`, `PASS content`; `timings.*.max` advanceToReady 2.614 (limit 4), clickToApplied 0.548 (limit 1), reset 0.787 (limit 2); jq: 11 option ids taken (11 distinct), `later` both applied 1, `unreachable`, `literal` and `faults` empty, `scores` 3 numbers for 3 games (88881.7, 87509.95, 84815.75), `RushLedger` 9 and `HumidityReading` 3 rows, fingerprint `starting`. Only the three timing maxima differed from the pre-gate file (hash, `scores` and rows were equal), so the file was restored byte for byte (`cmp` equal) to the values 2.248, 0.582 and 0.742. `ocr-3-4b-cg` removed.
+- `bash ci/gate.sh shell` with no `ocr-*` project up: `PASS shell`, `gate: 1 passed, 0 failed`, the `state-shape.json` contract test `ok`. The call ran past 180 s, so the harness moved it to the background; it ended by itself with exit 0 and was not re-submitted.
+- `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls`: nothing named `ocr-3-4b-*`.
+
 **Manual checks:**
 - `git diff` touches no spine, `epics.md`, `ci/`, `ASSETS.md`, `Engine/ResetRegistry.cls`, `Install/CustomObjects.cls`, `Install/ProductionItems.cls`, `Product/Security.cls`, `Product/World.cls`, `Product/Gateway.cls` or `BI/`. `Install/KpiDefinitions.cls` changes only by the `ledger` entry and its doc.
 - Every public text matches Design Notes 4 word for word. No ASCII digit appears in a template. No non-ASCII character appears in code.
-- Record the timing test's measured seconds against the 3 s and 2 s figures.
+- Record the timing test's measured seconds against the 3 s and 2 s figures. Recorded (implement stage, busiest day played three times over HTTP): every scene ready 1.72, 1.55 and 1.48 s after the advance against the 3 s figure (gate limit 4 s); each decision applied 0.094 to 0.228 s after its click against the 2 s figure (gate limit 1 s). Content gate maxima (final gate): advance to ready 2.614 s, click to applied 0.548 s, reset 0.787 s. No measured figure is over 3 s or over 2 s, so there is no Rule 5 finding.
 - At the end, `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-3-4b-*`.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** `GET /state` now shows the day's board once every scene of the day is applied or failed, and at the season's end the result with its four lines. The board is made once by the first state read that finds the day settled (`Engine.Board.Close`, called by `Turn` after `Settle`), kept in the new store table `OcuRush_Store.Board`, and cleared with the store. The score rule is the season's `rules.score.start` plus the sum of every ledger line (the new business KPI `OcuRushLedger`); shown scores use thousands separators (U-62 owner condition). The reset now syncs the product's issue cube (`Product.Cubes.SynchIssueCube`, letter (a)). The play-through checks every day's board and every game's result and reports `scores`. No grant was added and no role changed.
+
+**Files changed.**
+- `src/OcuRush/Engine/Board.cls` (new), `src/OcuRush/Store/Board.cls` (new): the board, the result and their store.
+- `src/OcuRush/Content/Score.cls` (new), `Content/Rules.cls`, `Content/Loader.cls`, `content/fixture-3day/season.json`: the score rule and its loader check.
+- `src/OcuRush/Install/KpiDefinitions.cls`: the `ledger` business KPI.
+- `src/OcuRush/Product/Cubes.cls`, `Engine/Reset.cls`: `SynchIssueCube`, the reset's issue-cube sync, `SyncCubes` with an optional cube list.
+- `src/OcuRush/Engine/Suppliers.cls`, `Engine/Composer.cls`, `Engine/Turn.cls`, `Engine/State.cls`, `Engine/PlayThrough.cls`: the supplier overall read, signed dollars and score text, the closing read, the state's board and result, the play-through checks and `scores`.
+- `docs/api.md`, `tests/contract/state-shape.json`, `docs/handoff/platform-facts.md`, `content/fixture-3day/playthrough.json` (hash and `scores`; timings restored): the contract, the facts and the report.
+- Tests: `Test/BoardRule.cls`, `Test/BoardScene.cls`, `Test/BusiestDay.cls` (new); `ComposerRule`, `ContentLoader`, `Reset`, `State`, `GameCase`, `Boundary`, `ProductMemberMap`, `PlayThroughRun`, `ResetWorkDouble` (changed). Declared 548 to 557.
+
+**Review findings.** Patches applied: 4 (2 medium: the failure/retry, failed-scene and empty-ledger pins in `BoardScene`, and the resetting read in `State`; 2 low: the exact call-log deltas, and the `mutation:` lines). Deferred: none. Rejected: 17, each with its reason in the Review Triage Log (spec-bound texts and behaviors, theoretical guards, and three that the code refutes).
+
+**Follow-up review recommended:** true. Two medium patches landed, and the failure-injection assertions (an unlabeled-account ledger line written through `Product.World.InsertLedger`, then removed) were checked only by their own mutation runs and the final gate, with no second review.
+
+**Verification performed.** Unit gate on fresh `ocr-3-4b-f1`: every batch and class green, 557 declared and 557 run, every call under 140 s; hermeticity run green (`Unclean()` empty, no `Board` row, mode `recorded`); content gate on `ocr-3-4b-cg` `PASS fixture-3day` and `PASS content`; `bash ci/gate.sh shell` `PASS shell`; all Rule 19 mutations demonstrated red and reverted. Timings against the AD-17 figures: every scene ready 1.48 to 1.72 s (3 s figure, 4 s gate limit); each decision applied 0.094 to 0.228 s (2 s figure, 1 s gate limit); content gate maxima 2.614 s, 0.548 s and 0.787 s. No figure is over its target, so there is no Rule 5 finding. No stack named `ocr-3-4b-*` remains.
+
+**Residual risks.** A `SeasonActivation` batch failed once on the first run (6 tests, "DemandPlan holds 0 rows") and did not repeat in three later runs; the cause was not found. `ci/gate.sh shell` runs past 180 s, longer than the 150 s per-command limit in this spec's brief. The board is made only on a state read, so a client that advances without reading the state gets no board for that day (ruled).

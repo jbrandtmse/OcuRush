@@ -20,7 +20,8 @@
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
 /// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, a scene of the kind
-/// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind.</li>
+/// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind; a season that lists scenes needs the score rule
+/// <b>rules.score</b> (<method>CheckScoreRule</method>).</li>
 /// <li>Each scene has two or three options.</li>
 /// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
 /// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
@@ -266,6 +267,7 @@ Method Run() [ Private ]
         }
     }
     Do ..CheckDampScenes(tSeason)
+    Do ..CheckScoreRule(tSeason)
     Do ..ReadSamples(tSeason)
     Do ..CheckFolder(.tListed)
     Do ..CheckDays(tSeason)
@@ -280,6 +282,15 @@ Method CheckDampScenes(season As %DynamicObject) [ Private ]
         If ..Str(..Obj(tEntry.obj, "on"), "kind") = "humidity" Return
     }
     Do ..Fault(..SeasonRel, "$.rules.humidity", "A damp-air rule in $.rules.humidity needs at least one humidity scene.")
+}
+
+/// A season that lists at least one scene needs the score rule in <b>$.rules.score</b>, which the board and the result count up from (Story 3.4b); a season with no scene needs none.
+/// The range of its <b>start</b> is the schema's own check.
+Method CheckScoreRule(season As %DynamicObject) [ Private ]
+{
+    If (season.%GetTypeOf("scenes") '= "array") || 'season.scenes.%Size() Return
+    If $IsObject(..Obj(..Obj(season, "rules"), "score")) Return
+    Do ..Fault(..SeasonRel, "$.rules.score", "A season with scenes needs a score rule in $.rules.score.")
 }
 
 /// Imports the accepted files into the schema classes; an import error is a fault at <b>$</b> of its file.
