@@ -4,6 +4,7 @@ type: 'feature'
 created: '2026-12-06'
 status: 'done'
 baseline_revision: '5f92a87e8066f38b82a26abc526e49533daa3239'
+baseline_commit: '5f92a87e8066f38b82a26abc526e49533daa3239'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
