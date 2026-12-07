@@ -386,3 +386,11 @@
 2026-12-07T21:57:48Z	Story 3.5	ledger_adjudicated	DW-146=resolved-by:3-5 DW-147=resolved-by:3-5 DW-148=resolved-by:3-5 DW-150..152=wontfix-accepted(cr) held_for_AC7_amd64=DW-121,DW-149
 2026-12-07T21:57:48Z	Story 3.5	smoke_complete	by=cr_full_gate(577/577,shell_9_suites,install-test_71s,content_gate_0.75cpu_cr1+cr2_PASS_final_tree)
 2026-12-07T21:57:48Z	Story 3.5	fresh_check	stack=ocr-3-5-fc-unit(fresh,final_tree) reverse_order=EngineLog,Installer,World|WarmUp|Reset|ProductMemberMap,Clock,Boundary 91/91 stack-cap.test.sh 14/14 post_install_probe=queued0,pending0,enginelog0,run1 stack_removed=yes
+2026-12-07T21:58:09Z	Story 3.5	committed	sha=214a3a4 build_sha=18e5edc submodules= ci=unavailable reason=no_push_trigger runs=none pushed=yes(verified_origin) amendments=AD-1(e),AD-15,AD-5(veto_U-69,U-70,U-71)
+2026-12-07T21:58:09Z	Story 3.5	amd64_proof_pushed	attempt=1_of_2(U-64_budget) sha=214a3a4 ref=ci-check/epic3-amd64 workflow=amd64-install.yml
+2026-12-07T22:02:56Z	Story 3.5	amd64_proof_result	attempt=1_of_2 run=47928822231 sha=214a3a4 result=success gate=PASS_fixture-3day runner=2vCPU(Xeon_6975P-C) max:advanceToReady=2.592 clickToApplied=0.442 reset=0.667 (targets_2/0.5/1;limits_4/1/2) before_fix=2.658/1.351/1.768
+2026-12-07T22:02:56Z	Story 3.5	amd64_proof_pushed	attempt=2_of_2(U-64_budget) via=gh_run_rerun run=47928822231 sha=214a3a4
+2026-12-07T22:07:32Z	Story 3.5	amd64_proof_result	attempt=2_of_2 run=47928822231 sha=214a3a4 result=success gate=PASS_fixture-3day max:advanceToReady=2.540 clickToApplied=0.478 reset=0.663
+2026-12-07T22:07:32Z	Story 3.5	amd64_proof_complete	AC7=met(2/2_consecutive_PASS) maxima=2.592/0.442/0.667,2.540/0.478/0.663 targets:advance_missed(P-1,6.2),click_met,reset_met budget_used=2_of_2
+2026-12-07T22:07:32Z	Story 3.5	ledger_adjudicated	DW-121=resolved-by:3-5(amd64_0.667/0.663) DW-149=wontfix-accepted(reopen_if_click>1s) occurrences=DW-85,DW-124 slice=empty
+2026-12-07T22:07:48Z	Story 3.5	story_cycle	plan_to_commit_min=~330(16:35Z_plan_spawn->21:58Z_commit;incl_owner_wait) implement_passes=1 reviews=1 rework=0 first_ci=amd64_success(2/2) plan_passes=1 models=plan:opus@high,implement:sonnet@high,qa:sonnet,cr:opus@xhigh resolved=U-69,U-70

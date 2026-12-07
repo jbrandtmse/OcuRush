@@ -560,6 +560,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr final gates fresh ocr-3-4b-cg3 0.648 s, ocr-3-4b-cg4 0.566 s (clickToApplied max; 0.5 s target, 1 s limit)
 - 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: clickToApplied.max 1.351 s (18 samples) past the 1 s gate limit (target 0.5 s) -> content gate FAIL; Epic 2 amd64 0.748 s; local Mac 0.566-0.648 s
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -773,6 +774,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391 (ci-check/epic3-amd64, 864d5c0, 2-vCPU GitHub runner): reset.max 1.768 s (3 samples; target 1 s, limit 2 s), above 1 s: reopen_if met; Epic 2's amd64 run was 0.649 s; rerun pending (Planner rule: repeats on a second fresh run -> route to a story before 8.2)
 - 2026-12-07T16:34:44Z status=routed owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=lead note=reopened: reopen_if met twice on amd64 (1.768 s, 2.333 s); fix-forward Story 3.5 (inbox=U-64); Planner rule: repeats on a second fresh run -> a story before 8.2
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.818 s, cr2 0.752 s (reset max, 3 samples; target 1 s, limit 2 s)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231 attempts 1+2 on 214a3a4 (2-vCPU runner): reset.max 0.667 s, 0.663 s; local 0.75-CPU cr gates 0.818, 0.752 s
+- 2026-12-07T22:07:32Z status=resolved-by:3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=reset back under the 1 s target on the amd64 runner twice (0.667/0.663 s) after the SQL restore; demo-host reading stays with the Planner at first deployment (U-47)
 
 ### DW-122: A failed task-1 KPI or supplier read inside World.Plan has no test (Plan names its REST reader classes directly; its four sibling reads share the gap)
 - source: spec-3-1b-trucks-from-late-suppliers-slip.md | severity: med | fix-risk: med | footprint: in-story
@@ -803,6 +806,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:10:27Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr PlayThroughRun 1st run fresh f1: one advance 10.543 s (limit 4); rerun passed; product analysis queue waited 4.4 s
 - 2026-12-07T16:27:07Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: advanceToReady.max 2.658 s (9 samples; limit 4 s); Epic 2 amd64 1.259 s
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: advanceToReady.max 2.592 s, 2.540 s (target 2 s; P-1 with 6.2)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -961,6 +965,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deferred by 3.5 implement review: after the review patches fail 2.614/2.485/0.747 then passes 2.570/0.399/0.664, 2.577/0.386/0.807, 2.576/0.486/0.816; implement pass 3 of 3 passed; plan saw one 0.75-CPU game in three about 1 s slower (product minute task, inference)
 - 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; judged against the amd64 runs (U-64 budget 2)
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr OCR_STACK_CPUS=0.75 fresh gates both pass: cr1 2.718/0.440/0.818, cr2 2.514/0.400/0.752 s (adv/click/reset)
+- 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=not reproduced: cr gates 0.75 CPU click max 0.440/0.400 s; amd64 0.442/0.478 s
+- 2026-12-07T22:07:32Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=reopen_if=any content gate's clickToApplied max passes 1 s (amd64, demo host or a 0.75-CPU local gate); single local spike, cause inferred as the product's minute task under 0.75 CPU
 
 ### DW-150: ci/stack.sh refuses an OCR_STACK_CPUS outside Docker's range (0.01 to the host's CPUs) only after the image build and the healthy up, then removes the stack
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story

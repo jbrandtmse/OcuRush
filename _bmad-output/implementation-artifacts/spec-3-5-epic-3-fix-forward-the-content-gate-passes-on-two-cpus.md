@@ -721,6 +721,18 @@ The `/api/SC/*` web applications have `UseCookies` 2 and password authentication
   - `content/fixture-3day/playthrough.json` was restored with `git checkout` both times; only `.timings` differed.
 - **Stacks**: every `ocr-3-5-cr*` stack was removed. Nothing named `ocr-3-5-*` remains.
 
+
+### AC 7, the amd64 proof (lead, 2026-12-07)
+
+The story's commit `214a3a4` was pushed to `ci-check/epic3-amd64`; the workflow `amd64-install.yml` ran twice in a row on a 2-vCPU GitHub runner (run 47928822231, attempts 1 and 2). Both content gates passed. Maxima advanceToReady / clickToApplied / reset, against the targets (2 s, 0.5 s, 1 s) and the limits (4 s, 1 s, 2 s):
+
+| Attempt | advanceToReady | clickToApplied | reset |
+| --- | --- | --- | --- |
+| 1 | 2.592 | 0.442 | 0.667 |
+| 2 | 2.540 | 0.478 | 0.663 |
+
+Before this story the same workflow read 2.658 / 1.351 / 1.768 and 3.288 / 1.516 / 2.333 (run 47865473391). The click and reset targets are met on the runner; the advance target is not (P-1, Story 6.2).
+
 ## Auto Run Result
 
 Status: done
