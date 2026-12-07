@@ -287,3 +287,5 @@
 2026-12-07T01:51:42Z	Story 3.4	spec_validated	service_introducing=false integration_ac=present(LaterScene_real_HTTP_overnight) adr_constrained_acs=AD-1,AD-2,AD-5,AD-6,AD-8,AD-13 owned_ledger=DW-109 addressed=1 declined=0 decision_dependency=none
 2026-12-07T01:51:42Z	Story 3.4	ruling	U-61 category=veto choice=accept_as_planned items=grant_OcuRushEngine_INSERT_RushLedger(exact_list_test_updated+mutation;U-47_kept),Store.Consequence,later_effect_term,vocab_later,ledger_uid+decidedDay,state.overnight,report.later,fixture_later_effects,public_text_item4 rejected=RushEvent_new_kind(AD-2),dated-ahead_ledger_row(cube_counts),scene-process_write(AC_phase1) reversal=revoke_grant+reroute(owner_call) policy=d15df50a inbox=U-61
 2026-12-07T01:51:42Z	Story 3.4	spine_updated	Player-request_privileges:+OcuRushEngine_INSERT_RushLedger;Content_files:+later_effect reason=unattended_ruling lint=0 veto=U-61 memlog=appended
+2026-12-07T01:51:44Z	Story 3.4	ci_resolved	previous=3.3b ci=unavailable(no_push_trigger) action=none
+2026-12-07T01:51:44Z	Story 3.4	stage_spawned	stage=implement spawn_at=2026-12-07T01:51:44Z model=sonnet effort=high prompt=impl-3-4-prompt.txt
