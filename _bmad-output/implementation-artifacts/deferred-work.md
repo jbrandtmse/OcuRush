@@ -927,6 +927,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: git grep -cI on HEAD: 29 files, all under _bmad-output (specs written with absolute working-directory paths); no credential, no email; found 2026-12-07 by a context-line scan
 - 2026-12-07T16:14:24Z status=decision-pending owner=burndown by=lead note=owner/release call: rewrite the paths to repo-relative in a docs-only story before the repository goes public, or exclude _bmad-output from the public release; never rewrite pushed history unattended
 - 2026-12-07T16:34:44Z status=decision-pending owner=burndown by=unattended note=inbox=U-66
+- 2026-12-07T16:36:17Z status=routed owner=4-1-the-page-plays-the-season by=owner note=U-66 (relay): forward fix in Story 4.0 or the next docs commit: repo-relative paths in the committed BMAD artifacts plus a check that fails on any /Users/ path in committed files; no history rewrite (owner at release)
 
 ### DW-145: A later effect chosen on the season's last day is never applied (due after the season) and the result leaves it out, so keeping a lot or skipping a cost on the last day is free
 - source: epic-3 retro R3 (bmad-review) | severity: med | fix-risk: low | footprint: in-epic

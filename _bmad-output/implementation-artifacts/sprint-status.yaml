@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-07-2026 16:34
+last_updated: 12-07-2026 08:36
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -125,7 +125,7 @@ action_items:
       user, REST and call log) before Story 2.4 adds AD-1 letters (a), (e), (f) and
       (g), keeping Test.Boundary's package-wide letter test green"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-2-route-dw-29-to-story-2-2-once-activatese"
     epic: 1
@@ -133,7 +133,7 @@ action_items:
       Kit.State reads partial and a repeat Installer.Run stops, so 2.2 must define
       how the installer recognizes a loaded season and keep AD-15's repeat run working"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-3-decide-before-story-2-4-is-planned-wheth"
     epic: 1
@@ -142,7 +142,7 @@ action_items:
       cannot raise issues over a custom-object cube, so 2.4 does not stop on an AD
       amendment as 1.3 did"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-4-decide-dw-40-accept-the-service-password"
     epic: 1
@@ -151,7 +151,7 @@ action_items:
       start; if rotating, have EnsureServiceUser keep the user and the credential
       from ending with different passwords"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-5-add-to-story-2-4-with-dw-39-a-test-that"
     epic: 1
@@ -159,7 +159,7 @@ action_items:
       request (call-log write and output capture under %CSP.REST) and a method-and-path
       allowlist in Gateway.Refusal for the product routes the game sends"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-6-route-to-story-2-5-ensureproductionitems"
     epic: 1
@@ -167,7 +167,7 @@ action_items:
       ClassName, PoolSize and Enabled and calls UpdateProduction whenever the running
       production is out of date, even when the saved configuration already matches"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-7-route-to-story-8-1-the-installer-checks"
     epic: 1
@@ -175,7 +175,7 @@ action_items:
       when UnknownUser holds %All, reads the web port instead of the fixed 52773,
       and reports OcuRush classes no longer under src/"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-8-route-to-story-8-2-leave-src-ocurush-tes"
     epic: 1
@@ -183,7 +183,7 @@ action_items:
       images, and check PROFILE against local, demo and test in the Dockerfile RUN
       step before iris session"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-9-reconcile-epics-md-line-114-epic-1-lists"
     epic: 1
@@ -191,7 +191,7 @@ action_items:
       1 story prepares the viewer account (specs 1.2 and 1.4 send it to 7.1); drop
       it from Epic 1 or name what was prepared"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-12-03.md"
   - id: "epic-1-retro-item-10-after-any-lead-edit-of-epics-md-check-th"
     epic: 1
@@ -214,7 +214,7 @@ action_items:
       before Epic 3 sprint planning, scoped to OcuRush.Engine.Log (U-37) and the Test.Boundary
       string-SQL gap (DW-96), and re-own DW-68 and DW-96 from 3-1 to it"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-13-in-story-3-0-make-every-scene-reach-a-fi"
     epic: 2
@@ -223,7 +223,7 @@ action_items:
       and a ready scene whose issue is gone or whose Apply errors is marked failed,
       so the day can advance (AD-16, Story 2.4c AC)"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-14-in-story-3-0-carry-the-decision-s-chosen"
     epic: 2
@@ -234,7 +234,7 @@ action_items:
       tests for Choice.Record's rollback, reset's cubes-before-issues order, the advance
       retry on a zero-scene day and the content gate's time limit"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-15-make-the-qa-stage-run-test-boundary-and"
     epic: 2
@@ -242,7 +242,7 @@ action_items:
       handing off, and state in the QA prompt that tests get no AD-1 package exemption
       and read no clock (AD-19)"
     owner: "lead"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-16-add-a-commit-time-check-that-fails-when"
     epic: 2
@@ -260,7 +260,7 @@ action_items:
       the spine, and fix the missing sentence breaks in the Product defects, Player-request
       privileges and Concurrency rows"
     owner: "lead"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-18-when-a-ledger-entry-escalated-to-burndow"
     epic: 2
@@ -278,7 +278,7 @@ action_items:
       list and measuring the product's issue count on a long-running instance to 8.2;
       syncing the issue cube in reset to 3.4"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-20-in-each-story-smoke-run-ci-content-gate"
     epic: 2
@@ -286,7 +286,7 @@ action_items:
       Content or Production, and on any non-2xx answer capture the server's error
       record and production log before removing the stack"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-2-retro-item-21-at-epic-3-sprint-planning-split-every-wr"
     epic: 2
@@ -294,7 +294,7 @@ action_items:
       independent goal before its first plan stage, and give split specs file names
       that match their story keys"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-12-05.md"
   - id: "epic-3-retro-item-22-story-4-0-first-measure-on-a-2-cpu-limit"
     epic: 3

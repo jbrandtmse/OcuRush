@@ -359,3 +359,10 @@
 2026-12-07T16:34:44Z	Epic 3	story_parked	unit=DW-144 reason=owner_only(publishing;history) inbox=U-66
 2026-12-07T16:34:44Z	Epic 3	decision_sheet_recorded	decided=2(DW-143 veto,DW-145 veto) parked=1(DW-144:U-66) to_action_items=0 by=unattended
 2026-12-07T16:34:52Z	Epic 3	inbox_retro	item=U-68
+2026-12-07T16:36:16Z	Epic 3	owner_decision	id=U-64 at=2026-12-07T16:35:31Z#206 via=inbox by=Contest_Planner(relay) answer=keep;fix_forward_3.5;merge_after_green_amd64;max_2_more_amd64_runs_on_3.5_then_stop_and_send_measurements;AD-15_poll_change_to_Planner_first quote="Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"
+2026-12-07T16:36:16Z	Epic 3	owner_decision	id=U-65 at=2026-12-07T16:35:31Z#207 via=inbox by=Contest_Planner(relay) answer=keep quote="Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"
+2026-12-07T16:36:16Z	Epic 3	owner_decision	id=U-67 at=2026-12-07T16:35:31Z#208 via=inbox by=Contest_Planner(relay) answer=keep quote="Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"
+2026-12-07T16:36:16Z	Epic 3	owner_decision	id=U-68 at=2026-12-07T16:35:31Z#209 via=inbox by=Contest_Planner(relay) answer=keep_all_items;confirm_15_done;2_in-progress quote="Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"
+2026-12-07T16:36:16Z	Epic 3	owner_decision	id=U-66 at=2026-12-07T16:35:31Z#210 via=inbox by=Contest_Planner(relay) answer=forward_fix:repo-relative_paths_in_Story_4.0_or_next_docs_commit+check_failing_on_/Users/_paths;no_history_rewrite(owner_at_release) quote="Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"
+2026-12-07T16:36:28Z	Epic 3	epic_context_skipped	reason=only_new_fact_is_Story_3.5_block_in_epics.md(read_directly_by_plan);Planner_directive_recompile_only_when_next_plan_needs_a_fact
+2026-12-07T16:36:28Z	Story 3.5	stage_spawned	stage=plan spawn_at=2026-12-07T16:36:28Z model=opus effort=high agent_name=3-5-plan-1 cycle_iteration=1 prompt=plan-3-5-prompt.txt amd64_budget=2_runs(U-64)
