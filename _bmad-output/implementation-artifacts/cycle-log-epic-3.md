@@ -312,3 +312,7 @@
 2026-12-07T05:58:11Z	Story 3.4b	ruling	U-62 category=veto choice=accept_as_planned+condition(measured>3s/2s=Rule5_finding_to_lead) items=OcuRushLedger_KPI(business),rules.score.start,Store.Board(unique_run_day,turn_lock),board/result_shape,report_scores,score_rule(start+sum_ledger),SynchIssueCube_gateway_method(AD-1a),no_grant,public_text_item4,timing_test_gate_limits rejected=KPI_per_account,dimension_filter(measured_ignored) reversal=change_score_rule_before_6.x policy=d15df50a inbox=U-62
 2026-12-07T05:58:11Z	Story 3.4b	spine_updated	Content_files:+score_rule;Product_defects:+KPI_values_ignores_dimension_filter reason=unattended_ruling lint=0 veto=U-62 memlog=appended
 2026-12-07T05:58:12Z	Epic 3	hold_pending	owner_hold_at_07:00Z(Planner) state=stopped_after_3.4b_ruling;no_stage_started;implement_waits_for_resume
+2026-12-07T05:58:35Z	Epic 3	resume_prompt_refreshed	head=5b5faa5 stop_point=after_3.4b_ruling next=3.4b_implement
+2026-12-07T06:59:07Z	Epic 3	hold_ordered	reason=owner:weekly_usage_hold(HOLD_requested_at=2026-12-07T06:58:49Z) by=Planner_relay stage_running=none
+2026-12-07T06:59:07Z	Story 3.4b	hold_saved	story=3-4b-the-day-s-board-and-the-season-s-result stage=plan patch=none tree=clean
+2026-12-07T06:59:07Z	Epic 3	hold_complete	shas=5b5faa5(+this_bookkeeping_commit) unpushed=none runtimes_up=none(dev_slot_c50-rush-a_not_started_by_run) stop_point=after_3.4b_ruling next=3.4b_implement
