@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-07-2026 01:51
+last_updated: 12-07-2026 03:52
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -75,7 +75,7 @@ development_status:
   3-3-humidity-readings-from-the-weather-service-task-3: done
   3-3c-the-live-forecast-is-fetched-ahead-of-the-advance: done
   3-3b-damp-weather-is-a-humidity-scene: done
-  3-4-choices-come-back-on-later-days: in-progress
+  3-4-choices-come-back-on-later-days: review
   3-4b-the-day-s-board-and-the-season-s-result: backlog
   epic-3-retrospective: optional
 

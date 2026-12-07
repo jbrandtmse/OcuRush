@@ -289,3 +289,6 @@
 2026-12-07T01:51:42Z	Story 3.4	spine_updated	Player-request_privileges:+OcuRushEngine_INSERT_RushLedger;Content_files:+later_effect reason=unattended_ruling lint=0 veto=U-61 memlog=appended
 2026-12-07T01:51:44Z	Story 3.4	ci_resolved	previous=3.3b ci=unavailable(no_push_trigger) action=none
 2026-12-07T01:51:44Z	Story 3.4	stage_spawned	stage=implement spawn_at=2026-12-07T01:51:44Z model=sonnet effort=high prompt=impl-3-4-prompt.txt
+2026-12-07T03:52:46Z	Story 3.4	dev_complete	build_sha=0d7cfd9 baseline_revision=fce3245 story_base=fce3245 review_loop_iteration=0 followup_review_recommended=true deferred=0 unit=544/544(fresh_f1) LaterScene=per_method(~160s_class) shell=pass content_gate=pass clickToApplied_max=0.582s(>0.5_target,<1s_limit;DW-85) grant=exactly_INSERT_RushLedger(measured:without_it_500) review=29(high0,med2_patched_tests,low3_patched,24_rejected) playthrough.json=kept(hash,later_key,ledger_8->9) duration_min=120 note=implement_subagent_once_sent_two_unit_runs_in_one_message(both_pass) secret_scan=clean
+2026-12-07T03:52:46Z	Story 3.4	secret_scan	build_commit_0d7cfd9=clean(pem0,tokens0,pw0,email0,owner0)
+2026-12-07T03:53:04Z	Story 3.4	stage_spawned	stage=qa spawn_at=2026-12-07T03:53:04Z model=sonnet effort=high head=0d7cfd9 prompt=qa-3-4-prompt.txt owned=DW-109
