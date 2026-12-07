@@ -934,3 +934,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Choice.cls:548 Consequence.Schedule has no due-day limit; season-over rows are never applied; Board.cls:194 result omits them; ruled in-story by 3.4 (spec line 55), not revisited by 3.4b's score rule
 - 2026-12-07T16:34:44Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=unattended note=veto ruling: season content gives no later effect among the last day's options (a loader check where 6.2 writes Rush Week); the score rule (U-62) stays
 - 2026-12-07T16:34:44Z note=inbox=U-67
+
+### DW-146: The warm-up's recorded-weather guard (Weather.Recorded(1) in Installer.StepWarm) has no test that can fail
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.5 implement review: WarmUp compares Weather.Mode() before and after, which reads recorded either way in a GameCase test; a red needs a stored live mode, which would reach the real forecast service (forbidden in tests)
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; location Installer.cls:StepWarm
+
+### DW-147: Engine.Log.RemoveAfter resets the log's id counter and no assertion pins it (next row id = mark + 1)
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.5 implement review: WarmUp compares Log.LastId() (MAX(ID)) before and after, which holds with or without the counter reset
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=location Engine/Log.cls:RemoveAfter
+
+### DW-148: ci/stack.sh's removal of a stack whose docker update --cpus fails has no test
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deferred by 3.5 implement review: the failed-update path is || return 1 with STARTED set, the same clean-up as other failed ups; a test needs a second full stack (suite already 90-150 s)
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=location ci/stack.sh:cmd_up
+
+### DW-149: At 0.75 CPU one local content gate of eight failed on one click (clickToApplied 2.485 s on 1 of 18 samples; advance 2.614 s, reset 0.747 s same run); cause not isolated
+- source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: deferred by 3.5 implement review: after the review patches fail 2.614/2.485/0.747 then passes 2.570/0.399/0.664, 2.577/0.386/0.807, 2.576/0.486/0.816; implement pass 3 of 3 passed; plan saw one 0.75-CPU game in three about 1 s slower (product minute task, inference)
+- 2026-12-07T20:10:08Z status=open owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=harvest note=unverified; judged against the amd64 runs (U-64 budget 2)

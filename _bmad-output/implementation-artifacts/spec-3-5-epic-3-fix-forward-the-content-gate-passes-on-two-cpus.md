@@ -4,6 +4,7 @@ type: 'bugfix'
 created: '2026-12-07'
 status: 'done'
 baseline_revision: '4c48f0620bee12cdc0d554b9ffd09653b520b731'
+baseline_commit: '4c48f0620bee12cdc0d554b9ffd09653b520b731'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
