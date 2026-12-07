@@ -1,0 +1,56 @@
+# Epic 4 Context: The game in a browser, with the holiday theme
+
+<!-- Generated from planning artifacts. Regenerate with compile-epic-context if planning docs change. -->
+
+## Goal
+
+A visitor plays the season in a themed browser page served by the instance at `/ocurush/`: they take the single seat or wait in a short queue, and every player starts from a clean day 1 because the world is reset between players. The page is a pure renderer of the server's state, so the engine finished in Epic 3 stays the only source of game rules and figures. The holiday frame (tokens, palette, snow, lights) comes first; illustrations follow as time allows, and the game stays fully playable as text. Two cleanup stories open the epic and close Epic 3's engine findings and product guards before any page work. Later epics build on this page: the "What is real here" panel (7.2) and the unattended single-seat demo (8.2).
+
+## Stories
+
+- Story 4.0: Epic 3 Deferred Cleanup
+- Story 4.0b: Product guards, the handoff facts and repo-relative paths
+- Story 4.1: The page plays the season
+- Story 4.2: One seat, a queue and a reset between players
+- Story 4.3: The holiday frame: tokens, palette, snow and motion
+- Story 4.4: The art catalog and the key illustrations
+- Story 4.5: Illustrations for every scene kind and item
+
+## Requirements & Constraints
+
+- **Engine fault bounds (4.0):** a repeating board-close failure must not cost every later request: after a set number of failures for one run and day, the state answers `board: null` with one engine-log row per run and day. A later effect that keeps failing is marked failed so the advance goes on. Overnight lines longer than the composer's maximum are refused at load. Engine texts hold no literal figure, enforced by one check shared with the loader. The committed play-through report is regenerated from the current engine, and the gate notices a stale report.
+- **Guards and hygiene (4.0b):** a test asserts every issue KPI names an existing cube with a listing (a bad one silently stops the product's minute task); a test refuses a custom object named like a built-in one. No committed file carries an absolute local home-directory path, and a check enforces it (no history rewrite). Long game test classes stay within the 140 s per-class budget.
+- **Page:** renders every phase from `GET /ocurush/api/state` only, holds no game rule, and computes or rewords no figure; formatting money and units is the page's job. After a choice it polls until `status` is `applied`, shows the outcome, and shows `productStatus` as a quiet indicator. A decision still `pending` 15 s after the click becomes `failed`, and the page offers to choose again.
+- **Seat and queue:** one game, one player. Queue cap from config (default 20, past it `503` with a plain message). Mutating calls without the seat's token answer `423` with the queue position, and only the seated player reads the game's state. A visible tab sends a heartbeat at most every 30 s, and a hidden tab sends nothing. The seat ends after 3 minutes idle while someone waits, otherwise after 30 minutes (both config values), or when the player gives it up or leaves. The world is reset before the next player is admitted, and a local install's "New game" does the same.
+- **Required tests:** Playwright plays the fixture from new game to the season's result by keyboard only. A contract test checks live replies against `tests/contract/state-shape.json`, and the page's fixtures satisfy it. A game with data-changing choices, then a seat handover, returns the starting fingerprint. 10 simulated visitors keep license use at or below 4 of 8 units. With reduced motion emulated, the snow and every animation stop. A catalog test checks that the catalog lists exactly the ids in `content/art-ids.json`. The suite checks that no scene renders without an illustration or its alt text. Test a tablet viewport, or record why it is not tested (DW-15).
+- **Accessibility:** honors `prefers-reduced-motion`; every illustration has a text equivalent; the game plays without pictures and by keyboard; focus is always visible.
+- **Timing (warm instance):** click to outcome shown ≤ 0.5 s, reset ≤ 1 s (a binding owner condition, so measure what the seat handover adds), advance to every scene ready ≤ 2 s. The gate fails past twice a target.
+- **Licenses and originality:** system fonts only, no font file ships. All art is original SVG drawn in code, and nothing is taken from an existing game. Every asset not written in the repository is listed in `ASSETS.md` with its source and an allowed license. Playwright 1.65.2 (Apache-2.0) is the only new dependency, and it is test-only.
+- **Security:** `/ocurush` and `/ocurush/api` stay unauthenticated under `OcuRushPlayer` only, which is never widened. Every player route gets a real-HTTP test as the unprivileged web user, and a request outside the allowlist is refused with no write. No credential is ever printed.
+- **Public text:** plain US English that names no real company, person or trademarked character, with no religious imagery.
+
+## Technical Decisions
+
+- **Stack:** static HTML, CSS and ES2022 modules with no framework and no build step, under `web/` (`index.html`, `js/` for the state client, the screens and motion, `theme/tokens.css`, and `art/`). `web/` holds only a placeholder `index.html` today, `tests/e2e/` is empty and there is no `package.json` yet, so 4.1 brings the pinned Playwright.
+- **Routes:** `POST /seat` (join, returns the token and the position), `DELETE /seat`, `GET /state`, `POST /game`, `POST /day/advance`, `POST /scenes/<sceneId>/choice`, `GET /lots/next/<itemId>` (public, not seat-gated), `GET /health` (it also reports the seat status). The token travels in the `X-OcuRush-Seat` header and is kept in `sessionStorage`. The API uses no CSP session. Queued visitors poll at most every 5 s, the seated page at most every 250 ms.
+- **State contract:** `{seat, game:{season, day, date, phase}, scenes, board, result, weather, overnight}`. Phases: `queue`, `dayStart`, `scenes`, `outcome`, `seasonEnd`, `resetting`. Today `seat` is always `null` and `queue` is never answered, so 4.2 fills them. `board` and `result` already carry figures as `{slot, (label), value, text, source}` with plain `lines` for the result. A key may be added, but renaming or removing one changes the API, `docs/api.md`, the page and the shape file in one story. Errors are `{"error":{"code","message"}}`. `busy` (state waits its turn) and `reset-in-progress` are possible replies the page must handle. `POST /game` is served even during a reset.
+- **Concurrency:** a seat change takes the world lock (`OcuRush.Engine.WorldLock`), and player engine work goes through the turn lock first. No lock holder waits on the production. A new game started during a choice's completion can wait 5-10 s, so the route either waits long enough or answers busy plainly (DW-105).
+- **Seat timeouts** may read the real clock: they are one of the listed exceptions to the one-clock rule. Business logic still reads only `OcuRush.Engine.Clock.Today()`. Seat timeout and queue cap live in `OcuRush.Engine.Config`, set by the install profile. On instance or production start the engine resets the world and clears the seat and queue.
+- **Engine boundary:** only `OcuRush.Product.*` calls `SC.*`, `Ens*` or `Security.*`, tests included. Request-path writes run through `OcuRushEngine` (`OcuRush.Engine.Turn`), whose grant list is pinned by a test. A new grant updates that list and needs a route test.
+- **Theme:** `web/theme/tokens.css` is the only place for colors, type, spacing and motion durations, and a test searches `web/` for literal colors outside it. 4.3 creates it from `docs/art/tokens-input.css`. All motion goes through one module.
+- **Art:** one SVG module per art id, registered in `web/art/catalog.json` with alt text, source and license. Undrawn art shows its alt text in a framed placeholder.
+- **Gates:** run on throwaway `ocr-<story-key>-<purpose>` stacks (`ci/stack.sh`, at most 2 at once); `ci/gate.sh` runs shell, unit, install, content, contract and browser suites. Rerun `ci/content-gate.sh <stack> fixture-3day` in any story that changes `Engine`, `Content`, `Production` or the fixture. The dev slot is never gate evidence.
+
+## UX & Interaction Patterns
+
+- **Flow:** overnight summary, then the scene, then the instant result, then the day's board, then the next day; the season ends with the result. Queued visitors see only their place in the queue.
+- **Art direction (`docs/art-direction.md`, owner-chosen "flat cut-paper"):** a warehouse on a winter night built from flat shapes with no outlines, textures or gradients. Depth comes from stacked sheets with one soft shadow, and the sky is a paper light box from night navy down to a gold horizon. A cold world (navy, slate, snow) with one warm focus per scene. People are small and unnamed, and the only labels are real warehouse signs. If the direction is missing when 4.3 starts, stop and ask the planner.
+- **Page layout:** navy ground with deep-navy panels. Scene text is white on a wall panel under a warm small-caps day line. Choices are full-width paper cards: hover and focus lift them, the chosen card fills warm and the others dim, and focus shows a 3 px warm ring. A season strip has one tile per game day (five in Rush Week, not the sample's ten), and state is never shown by color alone. Board and result figures use tabular numerals. Red text on paper uses the darker red-text token for contrast.
+- **Motion:** the owner's snow effect (four depths, in front, never at full strength over text), slow twinkle and a breathing light pool, a 150 ms card settle and a 250 ms picture fade, with no bounces. Reduced motion removes all of it.
+- **Illustrations:** scenes use a 16:10 frame (`viewBox 0 0 480 300`) with the focus on a third. Items are 96×96 round navy badges readable at 48 px. The five key scenes come first in 4.4: the late truck at an empty bay, the short-dated shelf, damp air at the dock door, the day's board, and the season's end. In the art direction's list the fourth is the packing line with baskets. Then items (candy cane, gingerbread cookie, chocolate Santa as a plain molded figure, gift basket, and the others listed), then 4.5's variations of key scenes. Alt text is one sentence saying what is shown and what is wrong. The approved sample and its drawing script in `docs/art/reference/` are the owner's own work and may be reused.
+
+## Cross-Story Dependencies
+
+- 4.0 and 4.0b come first, before any page work. 4.0 changes the engine, so it reruns the content gate and regenerates `content/fixture-3day/playthrough.json`.
+- 4.1 builds the page on the state contract as it stands (with `seat` null). 4.2 adds the seat, queue and `queue` phase across the API, the page, `docs/api.md` and the shape file together. 4.3's tokens are what every later component uses, and 4.4/4.5 fill the catalog that 4.1's placeholders already render.
+- Outward: 7.2 adds the "What is real here" panel to each scene from the `real` block. 7.1's dashboard must show the same score as the board. 8.2 runs the seat, queue and reset unattended with the `demo` profile. Rush Week (Epic 6) supplies the five-day art ids that 4.5 may draw or list as cut.

@@ -904,30 +904,35 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 3.4 code review gate run on fresh ocr-3-4-f1: SupplierOnTimeGame 151 s (passed); 3.3b gate 125-135 s
 - 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
 
 ### DW-140: No test asserts every issue KPI names an existing cube with a listing; a bad issue KPI silently stops SC_MasterTask for every later KPI (public tracker #39)
 - source: planner-brief: sco-bug-reports #39 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: our three issue KPIs sit on OcuRushEventCube/OcuRushHumidityCube, both declare a Records listing (BI/Late/EventCube.cls:33, HumidityCube.cls:40); no assertion ties Install/KpiDefinitions issue KPIs to a cube with a listing
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=add one assertion (KpiDefinitions issue KPIs -> cube exists + listing opens) where the next KPI/cube story lands, or the Epic 3 burn-down
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
 
 ### DW-141: No test refuses a custom object name that equals a built-in object; BillOfMaterial or ManufacturingOrder would take over the built-in endpoints (public tracker #47)
 - source: planner-brief: sco-bug-reports #47 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: our names are RushEvent, RushLedger, HumidityReading (Install/CustomObjects.cls); no collision today, no guard
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=one-line test: no CustomObjects name equals a built-in scmodel object
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
 
 ### DW-142: platform-facts lacks five public tracker facts: Inactive issue KPIs still run (#49; pause with issueKpi:false), a bad issue KPI stops the minute task (#39), SupplyShipmentCube freezes in-transit OnTime until sync (#46), kpiFilter cuts commas/parentheses (#48; never use), import iris only in-process, never bin/irispython on arm64 (#41)
 - source: planner-brief: sco-bug-reports #39 #41 #46 #48 #49 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: no code touched by any; OcuRush reads delivered shipments only for on-time, never kpiFilter, Python in-process only (WeatherStub irispython script is stdlib only)
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=docs-only: add the five facts to docs/handoff/platform-facts.md
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
 
 ### DW-143: docs/api.md's ruled result bullet calls the result's figures the board's ledger figures plus four, but the result has no today figure
 - source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story
 - evidence: Board.Result lists days, first, last, start, score, sales, stock, fees, purchases, share, onTime, delivered (no today); the api.md board bullet counts today as a ledger figure. U-62 item 4 rules the text word for word.
 - 2026-12-07T16:10:31Z status=decision-pending owner=burndown by=cr note=ruled public text: reword to the board's account, score and supplier figures, or add today to the result (owner)
 - 2026-12-07T16:34:44Z status=routed owner=4-1-the-page-plays-the-season by=unattended note=decision sheet veto (U-65): reword the docs/api.md result bullet to the result's account, score and supplier figures; shape unchanged; Story 4.0 docs fix
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
 
 ### DW-144: 29 committed BMAD artifacts (specs under implementation-artifacts) carry the owner's local username inside absolute /Users/<name>/ repo paths; the repository is private today, every committed file will be public at release
 - source: lead secret scan 3.4b | severity: med | fix-risk: low | footprint: in-epic
@@ -935,6 +940,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:14:24Z status=decision-pending owner=burndown by=lead note=owner/release call: rewrite the paths to repo-relative in a docs-only story before the repository goes public, or exclude _bmad-output from the public release; never rewrite pushed history unattended
 - 2026-12-07T16:34:44Z status=decision-pending owner=burndown by=unattended note=inbox=U-66
 - 2026-12-07T16:36:17Z status=routed owner=4-1-the-page-plays-the-season by=owner note=U-66 (relay): forward fix in Story 4.0 or the next docs commit: repo-relative paths in the committed BMAD artifacts plus a check that fails on any /Users/ path in committed files; no history rewrite (owner at release)
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
 
 ### DW-145: A later effect chosen on the season's last day is never applied (due after the season) and the result leaves it out, so keeping a lot or skipping a cost on the last day is free
 - source: epic-3 retro R3 (bmad-review) | severity: med | fix-risk: low | footprint: in-epic
@@ -982,3 +988,48 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
 - evidence: cr 3.5 blind layer: the second and third runs check only the Warm line; the left= session's expectations are those of run 1
 - 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=a second Installer.Run leaves an engine log row or a store row (the left= session run after it)
+
+### DW-153: The stale-run/resetting guard is written five times (Choice.cls:640, Weather.cls:209, ChoiceOperation.cls:53,60, Advance.cls:590); the 'was stopped' text twice
+- source: epic-3-retro-2026-12-07.md (A4, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro aggregate view A4
+- 2026-12-07T22:11:35Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a sixth copy of the guard is added or two copies disagree on a run or resetting check
+
+### DW-154: Engine/Weather.cls (661 lines, 28 methods) holds five jobs (HTTP client, cache policy, reading writer, prefetch worker, install probe); Choice.cls mixes four
+- source: epic-3-retro-2026-12-07.md (A9, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro aggregate view A9
+- 2026-12-07T22:11:36Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a story must change Weather.cls's HTTP client or prefetch worker (split it in that story)
+
+### DW-155: SupplierSceneCase is the base of 12 scene-game test classes; tests call helpers on other concrete tests (ChoiceApplied.Text x41, SupplierOnTimeGame.Settle x12)
+- source: epic-3-retro-2026-12-07.md (A12, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro aggregate view A12
+- 2026-12-07T22:11:36Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a new scene test class has to call a helper on another concrete test class
+
+### DW-156: Product reads made by a later effect are logged with the original scene's eventUid on the due day (Later.cls:118,123), so the state's dayCalls miss them (AD-8)
+- source: epic-3-retro-2026-12-07.md (R10, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro diff review R10
+- 2026-12-07T22:11:36Z status=routed owner=7-2-the-what-is-real-here-panel by=x0 note=the panel shows dayCalls; it must count the later effect's reads on their day
+
+### DW-157: A forecast fetch claimed but never finished stops refetching for the run (Weather.cls:252); live play falls back to recorded weather quietly
+- source: epic-3-retro-2026-12-07.md (R11, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro diff review R11
+- 2026-12-07T22:11:36Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=the demo runs live weather unattended; a stuck claim must expire or be visible
+
+### DW-158: Store.WeatherCall.Unsent/Claim copy Store.Decision.Unsent/Claim line for line (Rule 2)
+- source: epic-3-retro-2026-12-07.md (A5, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro aggregate view A5
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: small, low fix-risk
+
+### DW-159: Engine texts hold literal figures: Advance.NOISSUETEXT/FAILEDTEXT hold a literal 10 that repeats SCENESECONDS; the no-digit rule is enforced three ways
+- source: epic-3-retro-2026-12-07.md (A11, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro aggregate view A11; Advance.cls:46,49,52; BoardRule.cls:174
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: small, low fix-risk
+
+### DW-160: Board.Close does not re-check the run between its read (Board.cls:82) and Keep (line 90)
+- source: epic-3-retro-2026-12-07.md (R8, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro diff review R8 (the EnsureSnapshot part is DW-104 at 5.1)
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: next to action item 23's Board.Close work
+
+### DW-161: The committed content/fixture-3day/playthrough.json predates the engine patches in ccfff11; the gate hashes only the content folder
+- source: epic-3-retro-2026-12-07.md (R9, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro diff review R9
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: trivial

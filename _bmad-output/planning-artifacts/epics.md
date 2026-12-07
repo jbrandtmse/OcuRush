@@ -884,6 +884,41 @@ So that the demo host, which has the same core count, plays the season within NF
 
 A visitor plays the season in a themed page, takes the single seat or waits, and every player starts from a clean day 1. Governing decisions: AD-9, AD-10, AD-11.
 
+### Story 4.0: Epic 3 Deferred Cleanup
+
+[ADDED 2026-12-07, Epic 4 start (Story X.0): the Epic 3 retrospective's engine findings (action items 23, 24, 25 and the item-32 deferrals that are small enough to do now). Split from the retro's Story 4.0 scope into 4.0 and 4.0b (unattended ruling, decide: two independent goals, the engine's fault bounds and the product guards with the docs). Action item 22 (the amd64 timing) was delivered by fix-forward Story 3.5.]
+
+As the engine's maintainer,
+I want a failure that repeats to stop costing every later request, and the retrospective's small engine findings closed,
+So that one bad row cannot hold the game or the page hostage.
+
+**Acceptance Criteria:**
+
+- A `Board.Close` failure that repeats is bounded: after a set number of failures for one run and day the state answers with `board` null, one engine-log row is written per run and day, and the cube sync runs outside the turn lock where it can (retro action item 23; R1, R5, R7)
+- The loader refuses an overnight line longer than `Composer.OVERNIGHTMAX`, and a later-effect (`Consequence`) row that keeps failing is marked failed so the advance goes on (retro action item 24; R2)
+- `KpiDefinitions.Require(task)` replaces the five repeated KPI lookups, and the Engine/Install direction of the KPI list is decided and recorded: a spine amendment or the list moved to Content (retro action item 25; A6, A2)
+- DW-158: `Store.WeatherCall.Unsent`/`Claim` and `Store.Decision.Unsent`/`Claim` share one queue implementation (ledger; Epic 3 retro A5, routed by x0 2026-12-07)
+- DW-159: engine texts hold no literal figure: `Advance.NOISSUETEXT`/`FAILEDTEXT` no longer repeat `SCENESECONDS`, and one check enforces the no-digit rule for loader and engine texts (ledger; Epic 3 retro A11, routed by x0 2026-12-07)
+- DW-160: `Board.Close` re-checks the run between its read and `Keep` (ledger; Epic 3 retro R8, routed by x0 2026-12-07)
+- DW-161: the committed `content/fixture-3day/playthrough.json` is regenerated from the current engine, and the gate notices a stale report (ledger; Epic 3 retro R9, routed by x0 2026-12-07)
+
+### Story 4.0b: Product guards, the handoff facts and repo-relative paths
+
+[ADDED 2026-12-07, Epic 4 start (Story X.0, split from 4.0, unattended ruling): the ledger entries Epic 3's close routed to Epic 4's cleanup, with the owner's forward fix for local paths (U-66).]
+
+As the project's maintainer,
+I want the product's known traps guarded by tests, its facts recorded, and no local path in a committed file,
+So that a season or a commit cannot break the product silently or leak the machine it was built on.
+
+**Acceptance Criteria:**
+
+- DW-139: `SupplierOnTimeGame` runs within the 140 s per-class budget, split if needed (ledger; Epic 3 burn-down 2026-12-07)
+- DW-140: a test asserts every issue KPI names an existing cube with a listing, so a bad issue KPI cannot silently stop the product's minute task (ledger; Epic 3 burn-down 2026-12-07)
+- DW-141: a test refuses a custom object name that equals a built-in object (ledger; Epic 3 burn-down 2026-12-07)
+- DW-142: `docs/handoff/platform-facts.md` records the five public tracker facts (ledger; Epic 3 burn-down 2026-12-07)
+- DW-143: `docs/api.md`'s result bullet is reworded: the result's figures are the board's ledger figures without the day's figure, plus the four result lines (ledger; decision sheet 2026-12-07, kept U-65)
+- DW-144: committed BMAD artifacts carry repo-relative paths, and a check fails on any `/Users/` path in a committed file; no history rewrite (ledger; owner forward fix U-66)
+
 ### Story 4.1: The page plays the season
 
 As a seasonal hire,
@@ -1113,6 +1148,7 @@ So that I can see the product is not a prop.
 **Then** it shows the issue uid and status, the raising KPI with its value and thresholds, every figure with its source, the day's raise calls and the scene's own calls (method, path, milliseconds), the weather mode and fetch time for humidity, and the game rules used, labeled as game rules
 **And** a value the product computes from the real clock carries "computed by the product as of <real date>"
 **And** the panel works by keyboard and in reduced motion (Playwright test)
+- DW-156: the panel counts a later effect's product reads on the day they run (they are logged with the original scene's eventUid today, so dayCalls miss them) (ledger; Epic 3 retro R10, routed by x0 2026-12-07)
 
 ## Epic 8: Ship it: IPM, the single-seat demo, the README
 
@@ -1157,6 +1193,7 @@ So that judges always find a working game.
 - The engine log's cap is never silent (owner condition U-46 (1)): `GET /ocurush/api/health` and the demo's outside check report when the log is full (the `log-full` marker of Story 3.0c), so dropped entries never go unnoticed
 - The engine log's purge removes the oldest rows first and clears the `log-full` marker, with tests (owner condition U-46 (2)); Story 3.0c counts the cap by id span, so a purge from the middle would overstate the row count
 - DW-127 (Planner, 2026-12-06): the public lots/next read's call-log rows are capped in the app (oldest first or a log-full marker, as U-46 rules for the engine log), and the demo proxy rate-limits the route per client address; tests show a flood cannot grow the call log past the cap or slow the seated player's turn (DW-127)
+- DW-157: a forecast fetch that is claimed but never finishes expires or is visible, so unattended live play does not fall back to recorded weather quietly (ledger; Epic 3 retro R11, routed by x0 2026-12-07)
 
 ### Story 8.3: The README
 
