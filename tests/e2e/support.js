@@ -20,6 +20,13 @@ export function apiRoute(method, pathname) {
   return null;
 }
 
+// The route a request names when it is one of the four routes on <origin> with no query, else null.
+function ownRoute(origin, method, href) {
+  const url = new URL(href);
+  if (url.origin !== origin || url.search !== '') return null;
+  return apiRoute(method, url.pathname);
+}
+
 // True when a page may request the URL: a page file under /ocurush/ (not the API) by GET, or one of the four routes.
 function allowed(origin, method, href) {
   const url = new URL(href);
@@ -28,13 +35,17 @@ function allowed(origin, method, href) {
   return method === 'GET' && url.pathname.startsWith('/ocurush/');
 }
 
+// The guard's list of violations for each page, so that serveFixtures can add the requests it refuses.
+const violationsOf = new WeakMap();
+
 export const test = base.extend({
-  // Every request of the page that is not a page file or one of the four routes is aborted and recorded;
-  // the test fails after it ends when any was recorded.
+  // Every request of the page that is not a page file or one of the four routes is aborted and recorded, and so is
+  // a request serveFixtures has no answer for; the test fails after it ends when any was recorded.
   guard: [
     async ({ page, baseURL }, use) => {
       const origin = new URL(baseURL).origin;
       const violations = [];
+      violationsOf.set(page, violations);
       await page.route('**/*', (route) => {
         const request = route.request();
         if (allowed(origin, request.method(), request.url())) return route.continue();
@@ -56,10 +67,14 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 //   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
 //   { status, file | body, delayMs }    an answer of that status
 //   'network'                           a request that fails the way a lost connection does
-// serve.dispose() removes the plan's route (the guard stays); serve.unplanned lists routes the plan did not cover.
+// A request that is not one of the four routes on the stack's origin goes on to the network guard, which records it.
+// A route the plan has no entry for is aborted, never sent to the stack, listed in serve.unplanned and recorded by the
+// guard. serve.dispose() removes the plan's route (the guard stays).
 // serve.set(route, entries) replaces a list (the next request takes its first entry); serve.log holds
-// { route, at, body, headers, path } for every request that was answered, in order; serve.count(route) counts them.
+// { route, at, body, headers, path } for every request that was answered, in order, headers as the browser sent them
+// (cookies included); serve.count(route) counts them.
 export async function serveFixtures(page, plan = {}) {
+  const origin = new URL(process.env.OCR_BASE_URL).origin;
   const lists = { state: [], game: [], advance: [], choice: [], ...plan };
   const positions = { state: 0, game: 0, advance: 0, choice: 0 };
   const log = [];
@@ -67,15 +82,17 @@ export async function serveFixtures(page, plan = {}) {
   const pattern = '**/ocurush/api/**';
   const handler = async (route) => {
     const request = route.request();
-    const name = apiRoute(request.method(), new URL(request.url()).pathname);
-    const list = name ? lists[name] : null;
+    const name = ownRoute(origin, request.method(), request.url());
+    if (name === null) return route.fallback();
+    const list = lists[name];
     if (!list || list.length === 0) {
-      unplanned.push(name ?? 'unknown');
+      unplanned.push(name);
+      violationsOf.get(page)?.push(`unplanned ${name}`);
       return route.abort('blockedbyclient');
     }
     const entry = list[Math.min(positions[name], list.length - 1)];
     positions[name] += 1;
-    log.push({ route: name, at: Date.now(), body: request.postData(), headers: request.headers(), path: new URL(request.url()).pathname });
+    log.push({ route: name, at: Date.now(), body: request.postData(), headers: await request.allHeaders(), path: new URL(request.url()).pathname });
     if (entry === 'network') return route.abort('connectionfailed');
     const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
     if (spec.delayMs) await new Promise((resolve) => setTimeout(resolve, spec.delayMs));
@@ -85,7 +102,7 @@ export async function serveFixtures(page, plan = {}) {
   await page.route(pattern, handler);
   return {
     log,
-    // the routes the page called that the plan has no entry for: they are aborted, never sent to the stack
+    // the routes the page called that the plan has no entry for: aborted, never sent to the stack
     unplanned,
     // removes only this plan's route, so the network guard stays in place
     dispose: () => page.unroute(pattern, handler),

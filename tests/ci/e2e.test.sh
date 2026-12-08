@@ -5,6 +5,8 @@
 # tests/node_modules, a @playwright/test that is not 1.65.2, and for browser a missing Chromium headless shell),
 # and what the script does with a stack: one that OCR_E2E_STACK names is neither started nor removed, one it
 # starts is removed on exit, also after a red run, and each suite runs its projects, specs and base URL.
+# A stub sleep (a no-op while SHIM_NO_SLEEP is set) lets the 60-try health wait end at once, and a stub node
+# that hangs lets a one-second time limit expire, so neither branch takes real time.
 # Needs: bash, jq, grep, sed, pgrep. No Docker, no Node.
 
 set -uo pipefail
@@ -38,7 +40,11 @@ echo "node $*" >>"$SHIM_DIR/calls.log"
 case "$*" in
   "-v") echo "${SHIM_NODE_V:-v26.8.1}" ;;
   *"install --dry-run"*) echo "Chrome Headless Shell 1 (playwright chromium-headless-shell v1)"; echo "  Install location:    ${SHIM_SHELL_DIR}" ;;
-  *" test "*) echo "OCR_BASE_URL=$OCR_BASE_URL" >>"$SHIM_DIR/calls.log"; exit "${SHIM_NODE_RC:-0}" ;;
+  *" test "*)
+    echo "OCR_BASE_URL=$OCR_BASE_URL" >>"$SHIM_DIR/calls.log"
+    [ -n "${SHIM_NODE_HANG:-}" ] && exec "$SHIM_REAL_SLEEP" 30
+    exit "${SHIM_NODE_RC:-0}"
+    ;;
 esac
 exit 0
 STUB
@@ -46,6 +52,11 @@ cat >"$SCRATCH/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 echo "curl $*" >>"$SHIM_DIR/calls.log"
 printf '%s' "${SHIM_HEALTH:-200}"
+STUB
+cat >"$SCRATCH/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+[ -n "${SHIM_NO_SLEEP:-}" ] && exit 0
+exec "$SHIM_REAL_SLEEP" "$@"
 STUB
 cat >"$TREE/ci/stack.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -55,7 +66,8 @@ case "$1" in
 esac
 exit "${SHIM_STACK_RC:-0}"
 STUB
-chmod +x "$SCRATCH/bin/docker" "$SCRATCH/bin/node" "$SCRATCH/bin/curl" "$TREE/ci/stack.sh"
+REAL_SLEEP=$(command -v sleep)
+chmod +x "$SCRATCH/bin/docker" "$SCRATCH/bin/node" "$SCRATCH/bin/curl" "$SCRATCH/bin/sleep" "$TREE/ci/stack.sh"
 
 # e2e <env assignments...> -- <args...>: runs the scratch copy from outside the repository with the stubs first on
 # the PATH; output in $OUT, status in $RC, the stubs' record in $SCRATCH/calls.log.
@@ -64,7 +76,7 @@ e2e() {
   while [ "$1" != -- ]; do envs+=("$1"); shift; done
   shift
   : >"$SCRATCH/calls.log"
-  OUT=$(cd "$SCRATCH/elsewhere" && env SHIM_DIR="$SCRATCH" SHIM_SHELL_DIR="$SCRATCH/shell" PATH="$SCRATCH/bin:$PATH" ${envs[@]+"${envs[@]}"} bash "$TREE/ci/e2e.sh" "$@" 2>&1)
+  OUT=$(cd "$SCRATCH/elsewhere" && env SHIM_DIR="$SCRATCH" SHIM_SHELL_DIR="$SCRATCH/shell" SHIM_REAL_SLEEP="$REAL_SLEEP" PATH="$SCRATCH/bin:$PATH" ${envs[@]+"${envs[@]}"} bash "$TREE/ci/e2e.sh" "$@" 2>&1)
   RC=$?
 }
 no_docker_call() { ! grep -qE '^(docker|stack) ' "$SCRATCH/calls.log"; }
@@ -182,5 +194,18 @@ a_stack_not_bound_to_127_runs_nothing() {
   [ "$RC" -eq 1 ] && out_has 'no web address on 127.0.0.1' && no_run && ! grep -q '^curl ' "$SCRATCH/calls.log"
 }
 check "a stack that is not bound to 127.0.0.1 is refused before any request or run" a_stack_not_bound_to_127_runs_nothing
+
+a_stack_whose_health_never_answers_200_runs_nothing() {
+  e2e SHIM_HEALTH=000 SHIM_NO_SLEEP=1 OCR_STORY_KEY=9-9 -- contract
+  [ "$RC" -eq 1 ] && out_has 'api/health did not answer 200' && no_run \
+    && [ "$(grep -c '^curl .*api/health' "$SCRATCH/calls.log")" -eq 60 ] && grep -q '^stack down ocr-9-9-contract$' "$SCRATCH/calls.log"
+}
+check "a stack whose health route never answers 200 is tried 60 times, runs nothing, exits 1 and is still removed" a_stack_whose_health_never_answers_200_runs_nothing
+
+a_run_that_passes_its_time_limit_is_stopped() {
+  e2e SHIM_NODE_HANG=1 OCR_E2E_TIMEOUT=1 OCR_STORY_KEY=9-9 -- contract
+  [ "$RC" -eq 124 ] && out_has 'the contract run passed its time limit of 1 seconds' && grep -q '^stack down ocr-9-9-contract$' "$SCRATCH/calls.log"
+}
+check "a run that passes OCR_E2E_TIMEOUT is stopped, exits 124 with the time-limit message, and still removes the stack" a_run_that_passes_its_time_limit_is_stopped
 
 finish

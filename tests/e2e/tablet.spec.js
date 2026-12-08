@@ -1,5 +1,5 @@
-// DW-15: the page on a tablet viewport (Chromium emulating 820 by 1180 with touch): a new game, the first day, one
-// option and its outcome, all by touch, and the page never scrolls sideways at any step.
+// DW-15: the page on a tablet viewport (Chromium emulating 820 by 1180 with touch): a new game, the first day played
+// option by option to its board, all by touch, and the page never scrolls sideways at any step.
 import { test, expect, R1 } from './support.js';
 
 test('a day is played by touch and the page never scrolls sideways', async ({ page, request }) => {
@@ -33,5 +33,18 @@ test('a day is played by touch and the page never scrolls sideways', async ({ pa
   await expect(section.locator('[data-key="outcome"]')).toBeVisible({ timeout: 30000 });
   await expect(section.locator('[data-key="chosen"]')).toContainText(R1.chosen);
   await expect(section.locator('[data-key="product-status"]')).toBeVisible();
+  await step();
+
+  // the rest of the day by touch, to the day's board
+  const enabled = page.locator('#game button[data-option]:not([aria-disabled="true"])');
+  while (await enabled.count()) {
+    const next = enabled.first();
+    const id = await next.getAttribute('data-scene');
+    await next.tap();
+    await expect(page.locator(`[data-key="scene:${id}"] [data-key="outcome"]`)).toBeVisible({ timeout: 30000 });
+    await step();
+  }
+  await expect(page.locator('[data-key="board"] dd').first()).toBeVisible({ timeout: 30000 });
+  await expect(nextDay).toBeVisible();
   await step();
 });

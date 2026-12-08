@@ -101,6 +101,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: epics UX-DR7
 - 2026-12-03T08:46:00Z status=routed owner=4-1-the-page-plays-the-season by=readiness note=add a tablet viewport to 4.1's browser run, or record why not
+- 2026-12-08T19:45:59Z status=resolved-by:4-1-the-page-plays-the-season owner=4-1-the-page-plays-the-season by=lead note=tablet.spec.js plays New game and day 1 by tap to the board at 820x1180 touch+isMobile, no sideways scroll each step; red on 1500px element and 300-char word mutations
 
 ### DW-16: ci/stack.sh with a build: section: a failed up before any container exists may leave a built image; down --rmi local skips an image that also has an image: tag; OCR_STACK_READY_TIMEOUT does not bound the build
 - source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
@@ -678,6 +679,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T08:47:01Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=retro note=retro action item 8; also measure a quiet-only reset timing
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=3.3: the advance waits for OcuRush Weather under the turn (+3 s live, 6 s unanswered); state reads may answer busy
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: a first board's SyncCubes retries a cube lock under the turn (5x2 s twice, ~16 s worst); requests answer busy
+- 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: contract and season specs expect advance 200 right after a day's last choice; a busy there turns them red (not seen)
 
 ### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -1073,3 +1075,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-1-the-page-plays-the-season.md (plan R-3, lead ruling U-83) | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: 4.1 adds no CSP (adding it changes Api/Page.cls, non-test source, forcing a content-gate rerun); the page has no inline script or style and loads only same-origin files, so default-src 'self' fits without page changes (inference)
 - 2026-12-08T17:13:53Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=8.2 demo hardening: add a default-src 'self' CSP on /ocurush and a test that the page still plays
+- 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: index.html's data: favicon (Task 2) is not 'self'; the policy needs img-src 'self' data: or a same-origin icon (inference)

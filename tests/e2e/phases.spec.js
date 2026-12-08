@@ -68,6 +68,7 @@ test.describe('the rows of the I/O matrix', () => {
     await expect(status(page)).toHaveText(fixture('error-no-game').error.message);
     await expect(newGameButton(page)).toBeFocused();
     await expect(page.locator('#game button')).toHaveCount(0);
+    await expect(game(page)).toBeEmpty();
     await sleep(900);
     expect(serve.count('state')).toBe(1);
   });
@@ -81,6 +82,19 @@ test.describe('the rows of the I/O matrix', () => {
     await sleep(900);
     expect(serve.count('state')).toBe(1);
   });
+
+  for (const date of ['soon', '2026-13-45']) {
+    test(`a date that does not parse (${date}) leaves the day line out, and the page goes on reading`, async ({ page }) => {
+      const state = fixture('state-pending');
+      state.game.date = date;
+      const serve = await open(page, { state: [{ body: state }] });
+      await expect(page.locator('[data-key="pending"]')).toHaveText(R1.pending);
+      await expect(page.locator('[data-key="day"]')).toHaveCount(0);
+      serve.set('state', ['state-outcome']);
+      await expect(page.locator('[data-key="board"]')).toBeVisible();
+      await expect(page.locator('[data-key="day"]')).toHaveText('Tuesday, December 15');
+    });
+  }
 
   test('raising: day line, weather, overnight with a consequence, the raising line, and a read every 250 ms', async ({ page }) => {
     const state = fixture('state-raising');
@@ -189,10 +203,12 @@ test.describe('the rows of the I/O matrix', () => {
     }
   });
 
-  test('an action sends only Content-Type of its own, no credential, and the scene id is encoded in the path', async ({ page }) => {
+  test('an action sends only Content-Type of its own, no credential, and the scene id is encoded in the path', async ({ page, baseURL }) => {
     const state = withScene(fixture('state-scenes'), 0, (scene) => {
       scene.id = 'a b/c';
     });
+    // a same-origin cookie the page could send: it must not
+    await page.context().addCookies([{ name: 'probe', value: 'x', url: baseURL }]);
     const serve = await open(page, { state: [{ body: state }], choice: [{ body: fixture('state-pending').scenes[0].decision, status: 202 }] });
     await page.locator('[data-key="scene:a b/c"] button').first().click();
     await expect.poll(() => serve.count('choice')).toBe(1);
@@ -206,10 +222,13 @@ test.describe('the rows of the I/O matrix', () => {
 
   test('a choice that cannot reach the game shows the action line and enables the options again', async ({ page }) => {
     const first = fixture('state-scenes').scenes[0];
-    await open(page, { state: ['state-scenes'], choice: ['network'] });
+    const serve = await open(page, { state: ['state-scenes'], choice: ['network'] });
     await page.locator(`[data-key="scene:${first.id}"] button`).first().click();
     await expect(status(page)).toHaveText(R1.networkAction);
     await expect(enabledOptions(page)).toHaveCount(5);
+    // the action is not sent again by itself
+    await sleep(1500);
+    expect(serve.count('choice')).toBe(1);
   });
 
   test('applied: the choice, the outcome and the product words for each of the four product statuses', async ({ page }) => {
@@ -318,7 +337,7 @@ test.describe('the rows of the I/O matrix', () => {
     expect(serve.count('state')).toBe(1);
   });
 
-  test('an unknown phase (queue included) shows the waiting line and New game, and reads every 5 s', async ({ page }) => {
+  test('an unknown phase (queue included) shows the waiting line and New game, and reads nothing within a second', async ({ page }) => {
     for (const phase of ['queue', 'elsewhere']) {
       const state = { ...fixture('state-queue') };
       state.game = { ...state.game, phase };
@@ -333,22 +352,28 @@ test.describe('the rows of the I/O matrix', () => {
     }
   });
 
+  // After the failed read the page reads again; that answer (another state) is held back 3 s, so the render the
+  // failed read left is what shows while it is on its way.
   test('a busy answer keeps the last render and is read again after 1 s', async ({ page }) => {
-    const serve = await open(page, { state: ['state-pending', 'error-busy', 'state-pending'] });
+    const serve = await open(page, { state: ['state-pending', 'error-busy', { file: 'state-outcome', delayMs: 3000 }] });
     await expect.poll(() => serve.count('state')).toBeGreaterThanOrEqual(3);
     await expect(page.locator('[data-key="pending"]')).toHaveText(R1.pending);
+    await expect(status(page)).toHaveText('');
     const g = gaps(serve, 0);
     expect(g[0]).toBeGreaterThanOrEqual(200);
     expect(g[1]).toBeGreaterThanOrEqual(900);
     expect(g[1]).toBeLessThan(1800);
-    await expect(status(page)).toHaveText('');
+    await expect(page.locator('[data-key="board"]')).toBeVisible();
   });
 
   test('no network: the last render stays, the network line shows, and the next read comes after 5 s', async ({ page }) => {
-    const serve = await open(page, { state: ['state-pending', 'network', 'state-pending'] });
+    const serve = await open(page, { state: ['state-pending', 'network', { file: 'state-outcome', delayMs: 3000 }] });
     await expect(status(page)).toHaveText(R1.networkRead);
+    await expect.poll(() => serve.count('state'), { timeout: 9000 }).toBeGreaterThanOrEqual(3);
     await expect(page.locator('[data-key="pending"]')).toHaveText(R1.pending);
-    await expect(status(page)).toHaveText('', { timeout: 9000 });
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect(page.locator('[data-key="board"]')).toBeVisible();
+    await expect(status(page)).toHaveText('');
     const g = gaps(serve, 0);
     expect(g[1]).toBeGreaterThanOrEqual(4500);
     expect(g[1]).toBeLessThan(6500);
@@ -362,13 +387,15 @@ test.describe('the rows of the I/O matrix', () => {
 
 test.describe('actions and keys', () => {
   test('New game is the first focusable element: Tab reaches it, and Enter starts a game', async ({ page }) => {
-    const serve = await open(page, { state: ['state-day0'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game } }] });
-    await expect(nextDay(page)).toBeVisible();
+    // the page opens on a day's scenes, and only the read after New game brings day 0
+    const serve = await open(page, { state: ['state-scenes', 'state-day0'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game } }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
     await page.keyboard.press('Tab');
     await expect(newGameButton(page)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect.poll(() => serve.count('game')).toBe(1);
-    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-key="line:day-zero"]')).toHaveText(R1.dayZero);
+    await expect(options(page)).toHaveCount(0);
     await expect(nextDay(page)).toBeFocused();
   });
 
@@ -497,31 +524,67 @@ test.describe('what the page shows and stores', () => {
   });
 });
 
-// The read cadence on a controlled clock: no wait of real seconds, so a 5 s interval is pinned by jumping 4 s (no read)
-// and then 1.5 s more (one read), and a quiet phase by jumping 20 s (no read).
+// The read cadence on a paused clock: the clock is installed and paused before the page loads, so the page's timers
+// fire only when runFor moves it. An interval is pinned by moving the clock just short of it (no read) and then past
+// it (one read): 4 s and 1.5 s more for 5 s, 900 ms and 200 ms more for 1 s, 200 ms and 100 ms more for 250 ms. A
+// quiet state is pinned by moving it 20 s (no read). Each case starts once the first answer is rendered, which is
+// when the page schedules its next read; a check that no read came waits 300 ms for a request already on its way.
 test.describe('the page reads only when the state asks for it', () => {
   const settle = () => sleep(300);
-  for (const file of ['state-day0', 'state-scenes', 'state-resetting', 'error-no-game']) {
-    test(`${file}: no read follows, however long the page waits`, async ({ page }) => {
-      await page.clock.install();
-      const serve = await open(page, { state: [file] });
-      await expect.poll(() => serve.count('state')).toBe(1);
-      await settle();
+  const shown = (key) => (page) => page.locator(`[data-key="${key}"]`).first();
+  const settledOutcome = () => {
+    const state = fixture('state-outcome');
+    for (const scene of state.scenes) scene.decision.productStatus = 'confirmed';
+    return { body: state };
+  };
+  const otherPhase = () => {
+    const state = fixture('state-queue');
+    state.game.phase = 'elsewhere';
+    return { body: state };
+  };
+
+  async function openPaused(page, entry, rendered) {
+    await page.clock.install({ time: 1000000 });
+    await page.clock.pauseAt(1001000);
+    const serve = await open(page, { state: [entry] });
+    await expect(rendered(page)).toBeVisible();
+    expect(serve.count('state')).toBe(1);
+    return serve;
+  }
+
+  const quiet = [
+    ['state-day0', () => 'state-day0', shown('line:day-zero')],
+    ['state-scenes', () => 'state-scenes', (page) => enabledOptions(page).first()],
+    ['state-resetting', () => 'state-resetting', shown('line:resetting')],
+    ['error-no-game', () => 'error-no-game', (page) => page.locator('#status', { hasText: fixture('error-no-game').error.message })],
+    ['state-season-end (board and result)', () => 'state-season-end', shown('result')],
+    ['a settled day with its board, nothing awaiting', settledOutcome, shown('board')],
+  ];
+  for (const [name, entry, rendered] of quiet) {
+    test(`${name}: no read follows, however long the page waits`, async ({ page }) => {
+      const serve = await openPaused(page, entry(), rendered);
       await page.clock.runFor(20000);
       await settle();
       expect(serve.count('state')).toBe(1);
     });
   }
-  for (const file of ['state-queue', 'state-season-end-no-result', 'state-outcome-no-board']) {
-    test(`${file}: the next read comes after 5 s and not before`, async ({ page }) => {
-      await page.clock.install();
-      const serve = await open(page, { state: [file] });
-      await expect.poll(() => serve.count('state')).toBe(1);
-      await settle();
-      await page.clock.runFor(4000);
+
+  const timed = [
+    ['state-queue', () => 'state-queue', shown('line:waiting'), 4000, 1500, '5 s'],
+    ['an unknown phase other than queue', otherPhase, shown('line:waiting'), 4000, 1500, '5 s'],
+    ['state-season-end-no-result', () => 'state-season-end-no-result', shown('line:last-day'), 4000, 1500, '5 s'],
+    ['state-outcome-no-board', () => 'state-outcome-no-board', shown('line:board-missing'), 4000, 1500, '5 s'],
+    ['state-outcome (the product awaits)', () => 'state-outcome', shown('board'), 900, 200, '1 s'],
+    ['state-pending', () => 'state-pending', shown('pending'), 200, 100, '250 ms'],
+    ['state-raising', () => 'state-raising', shown('line:raising'), 200, 100, '250 ms'],
+  ];
+  for (const [name, entry, rendered, before, after, every] of timed) {
+    test(`${name}: the next read comes after ${every} and not before`, async ({ page }) => {
+      const serve = await openPaused(page, entry(), rendered);
+      await page.clock.runFor(before);
       await settle();
       expect(serve.count('state')).toBe(1);
-      await page.clock.runFor(1500);
+      await page.clock.runFor(after);
       await expect.poll(() => serve.count('state')).toBe(2);
     });
   }

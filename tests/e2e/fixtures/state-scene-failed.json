@@ -38,13 +38,36 @@
       "message": "",
       "art": "late-truck-bay",
       "mood": "tense",
-      "text": null,
-      "options": null,
+      "text": {
+        "situation": "A truck from Cocoa Ridge Chocolatiers carrying 250 units of parts was due on December 15, 2026. It is now expected on December 16, 2026.",
+        "stakes": "Its parts are worth $625.00 at cost. Cocoa Ridge Chocolatiers has delivered 293 trucks, 255 of them on time, and its on-time score stands at 88.",
+        "recommendation": "Rush the truck only if the parts cannot wait."
+      },
+      "options": [
+        {
+          "id": "late-truck-wait",
+          "letter": "A",
+          "label": "Wait for the truck"
+        },
+        {
+          "id": "late-truck-rush",
+          "letter": "B",
+          "label": "Pay to rush it in today"
+        },
+        {
+          "id": "late-truck-reorder",
+          "letter": "C",
+          "label": "Cancel it and buy elsewhere"
+        }
+      ],
       "decision": {
-        "status": null,
-        "productStatus": null,
+        "status": "failed",
+        "productStatus": "awaiting",
         "outcome": null,
-        "option": null
+        "option": {
+          "id": "late-truck-rush",
+          "letter": "B"
+        }
       },
       "real": {
         "issue": null,

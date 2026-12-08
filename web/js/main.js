@@ -40,7 +40,7 @@ function render() {
   const hadFocus = before instanceof HTMLElement && before !== document.body;
   const key = stateKey();
   if (key !== lastKey) actionNotice = '';
-  patch(gameEl, reply || noGame ? build(reply, ui) : []);
+  patch(gameEl, reply ? build(reply, ui) : []);
   const newGameBusy = ui.busy.has('new-game');
   if ((newGameEl.getAttribute('aria-disabled') === 'true') !== newGameBusy) {
     if (newGameBusy) newGameEl.setAttribute('aria-disabled', 'true');

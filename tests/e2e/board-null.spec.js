@@ -14,6 +14,7 @@ test('a settled day with no board shows the board line, and Next day goes on to 
       res = await request.get('/ocurush/api/state');
       body = await res.json();
     }
+    expect(res.status()).toBe(200);
     return body;
   };
   async function until(done) {
@@ -40,12 +41,12 @@ test('a settled day with no board shows the board line, and Next day goes on to 
   let reads = 0;
   await page.route('**/ocurush/api/state', async (route) => {
     const response = await route.fetch();
-    const body = await response.json();
+    const body = await response.json().catch(() => null);
     reads += 1;
-    if (body.game.phase === 'outcome') {
-      body.board = null;
-      nulled += 1;
-    }
+    // an answer that is not a settled day (busy, say) passes as it came
+    if (body?.game?.phase !== 'outcome') return route.fulfill({ response });
+    body.board = null;
+    nulled += 1;
     await route.fulfill({ response, json: body });
   });
 

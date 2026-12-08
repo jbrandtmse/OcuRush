@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Static checks of the page under web/ (Story 4.1): the page renders the server's text and keeps nothing.
-#   - no innerHTML, outerHTML, insertAdjacentHTML, document.write, eval or new Function in web/js, and no
+#   - no innerHTML, outerHTML, insertAdjacentHTML, document.write, eval, Function( (with or without new) or a string
+#     given to setTimeout or setInterval in any .js file under web/js (its folders included), and no
 #     localStorage, sessionStorage or cookie access (4.2 relaxes the storage rule for the seat token only);
 #   - fetch( appears only in web/js/api.js;
 #   - no http:// or https:// anywhere in web/;
@@ -24,18 +25,18 @@ trap 'exit 143' TERM
 # scan <web-root>: one line per violation, naming the rule and the file; nothing when the tree is clean.
 scan() {
   local root=$1 f
-  for f in "$root"/js/*.js; do
-    [ -e "$f" ] || continue
-    grep -nE 'innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|DOMParser|createContextualFragment|srcdoc|\bimport[[:space:]]*\(' "$f" | sed "s|^|forbidden-call $(basename "$f"):|"
+  while IFS= read -r f; do
+    grep -nE 'innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|\bFunction\(|DOMParser|createContextualFragment|srcdoc|\bimport[[:space:]]*\(' "$f" | sed "s|^|forbidden-call $(basename "$f"):|"
+    grep -nE "set(Timeout|Interval)\([[:space:]]*[\"'\`]" "$f" | sed "s|^|forbidden-call $(basename "$f"):|"
     grep -nE 'XMLHttpRequest|WebSocket|EventSource|sendBeacon|indexedDB' "$f" | sed "s|^|network-api $(basename "$f"):|"
     grep -nE '\.style\b|setAttribute\([^)]*style|cssText|insertRule|adoptedStyleSheets|createElement\([^)]*style' "$f" | sed "s|^|style-value $(basename "$f"):|"
     grep -nE 'localStorage|sessionStorage|document\.cookie' "$f" | sed "s|^|storage $(basename "$f"):|"
-    case $(basename "$f") in
-      api.js) ;;
+    case ${f#"$root"/} in
+      js/api.js) ;;
       *) grep -nE '\bfetch\(' "$f" | sed "s|^|fetch-outside-api $(basename "$f"):|" ;;
     esac
     LC_ALL=C grep -n "$(printf '[^\t -~]')" "$f" | sed "s|^|non-ascii $(basename "$f"):|"
-  done
+  done < <(find "$root/js" -type f -name '*.js' 2>/dev/null | sort)
   grep -rnE 'https?://' "$root" | sed 's|^|external-url |'
   find "$root/js" -type f ! -name '.*' ! -name '*.js' 2>/dev/null | sed 's|^|non-js-module |'
   if [ -f "$root/js/view.js" ]; then
@@ -77,7 +78,9 @@ breaks() {
 
 rule_forbidden_calls() {
   local call
-  for call in 'el.innerHTML = x;' 'el.outerHTML = x;' 'el.insertAdjacentHTML("beforeend", x);' 'document.write(x);' 'eval(x);' 'new Function(x);'; do
+  for call in 'el.innerHTML = x;' 'el.outerHTML = x;' 'el.insertAdjacentHTML("beforeend", x);' 'document.write(x);' 'eval(x);' 'new Function(x);' \
+    'Function(x)();' 'setTimeout("go()", 9);' "setInterval('go()', 9);" 'new DOMParser().parseFromString(x, "text/html");' \
+    'range.createContextualFragment(x);' 'frame.srcdoc = x;'; do
     make_tree call
     printf '%s\n' "$call" >>"$SCRATCH/call/js/main.js"
     breaks call forbidden-call || { echo "not found: $call"; return 1; }
@@ -85,6 +88,14 @@ rule_forbidden_calls() {
   done
 }
 check "the scan finds each forbidden call" rule_forbidden_calls
+
+rule_scans_the_folders_of_js() {
+  make_tree deep
+  mkdir -p "$SCRATCH/deep/js/lib"
+  printf '%s\n' 'el.innerHTML = x;' 'fetch("/ocurush/api/state");' >"$SCRATCH/deep/js/lib/api.js"
+  breaks deep forbidden-call && breaks deep fetch-outside-api
+}
+check "the scan reads the .js files in the folders of web/js, and only web/js/api.js may fetch" rule_scans_the_folders_of_js
 
 rule_storage() {
   local use
@@ -99,13 +110,14 @@ check "the scan finds each storage API" rule_storage
 
 rule_other_network_and_style() {
   local use
-  for use in 'new XMLHttpRequest();' 'new WebSocket("x");' 'navigator.sendBeacon("x");' 'indexedDB.open("a");'; do
+  for use in 'new XMLHttpRequest();' 'new WebSocket("x");' 'new EventSource("x");' 'navigator.sendBeacon("x");' 'indexedDB.open("a");'; do
     make_tree net
     printf '%s\n' "$use" >>"$SCRATCH/net/js/main.js"
     breaks net network-api || { echo "not found: $use"; return 1; }
     rm -rf "$SCRATCH/net"
   done
-  for use in 'el.style.color = "x";' 'el.setAttribute("style", "x");' 'sheet.insertRule("a{}");' 'import("x");'; do
+  for use in 'el.style.color = "x";' 'el.setAttribute("style", "x");' 'sheet.insertRule("a{}");' 'import("x");' \
+    'el.cssText = "x";' 'document.adoptedStyleSheets = [x];' 'document.createElement("style");'; do
     make_tree sty
     printf '%s\n' "$use" >>"$SCRATCH/sty/js/main.js"
     breaks sty style-value || breaks sty forbidden-call || { echo "not found: $use"; return 1; }

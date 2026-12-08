@@ -170,6 +170,49 @@ Order: the toolchain (Tasks 6-7, 16-17) may be built first so that specs run as 
 - **AC8.** Given any browser spec, when the page runs, then it requests nothing outside the stack's origin and the four routes (network guard), and `web/` passes `tests/ci/web.test.sh`.
 - **AC9.** Given `ci/gate.sh`, when it lists its suites, then it lists `contract` and `browser`, and `ci/e2e.sh` refuses a missing setup, a wrong pin and a non-`ocr-*` stack before touching Docker (`repo.test.sh`, `e2e.test.sh`).
 
+### Review Findings
+
+Code review 2026-12-08 (full mode; layers Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor). Fields: severity | fix-risk | footprint | spec-status.
+
+- [x] [Review][Patch] The no-game state also shows the unknown-phase line "Waiting for the game." although no read follows (AC1, rendering table row `409 no-game`) — med | low | in-story | clear [web/js/main.js:43]
+- [x] [Review][Patch] `serveFixtures` takes every `/ocurush/api/**` request before the network guard, so a fifth route or another origin in a fixture test is never a guard failure (AC8) — med | low | in-story | clear [tests/e2e/support.js:67]
+- [x] [Review][Patch] The "no credential" check cannot fail: `request.headers()` leaves cookie headers out and the context holds no cookie, so `credentials: 'omit'` is unpinned — med | low | in-story | clear [tests/e2e/phases.spec.js:192]
+- [x] [Review][Patch] "Last render kept" on busy and on network failure is never observed: the read after the failure brings the same fixture back before the assertion (I/O matrix row "Busy or no network") — med | low | in-story | clear [tests/e2e/phases.spec.js:336]
+- [x] [Review][Patch] "Actions are never retried by themselves" has no assertion — med | low | in-story | clear [tests/e2e/phases.spec.js:207]
+- [x] [Review][Patch] Nothing checks that reading stops once the board or the result is there (rendering table rows `outcome`, `seasonEnd`) — med | low | in-story | clear [tests/e2e/phases.spec.js:504]
+- [x] [Review][Patch] The clock tests run on a clock that keeps moving and wait a fixed 300 ms instead of the first render; the "not before" margin is a few hundred ms, and the group comment "no wait of real seconds" is wrong — med | low | in-story | clear [tests/e2e/phases.spec.js:500]
+- [x] [Review][Patch] The 250 ms and 1 s read intervals are bounded so loosely (under 900 ms; 800-1600 ms) that a page reading at 800 ms passes AC2 — med | low | in-story | clear [tests/e2e/phases.spec.js:98]
+- [x] [Review][Patch] "If the date does not parse, the day line is empty" has no test — med | low | in-story | clear [web/js/view.js:55]
+- [x] [Review][Patch] "Scene failed: no options" cannot fail: both failed scenes of the fixture have `options: null` — med | low | in-story | clear [tests/e2e/fixtures/state-scene-failed.json]
+- [x] [Review][Patch] The re-read after New game is never observed: every New-game test opens on day 0 and returns to day 0 — med | low | in-story | clear [tests/e2e/phases.spec.js:364]
+- [x] [Review][Patch] `tablet.spec.js` taps one option and stops, so AC7's "a day is played by touch" and the sideways check never reach the board — med | low | in-story | clear [tests/e2e/tablet.spec.js:30]
+- [x] [Review][Patch] `board-null.spec.js`'s route handler throws on a reply that is not a state (`409 busy`), and its `read()` returns a non-200 body unchecked — low | low | in-story | clear [tests/e2e/board-null.spec.js:41]
+- [x] [Review][Patch] `web.test.sh` scans only `web/js/*.js` (not its folders) and misses `Function(` without `new` and a string given to `setTimeout`/`setInterval` — low | low | in-story | clear [tests/ci/web.test.sh:27]
+- [x] [Review][Patch] Seven `web.test.sh` patterns have no negative case (`DOMParser`, `createContextualFragment`, `srcdoc`, `EventSource`, `cssText`, `adoptedStyleSheets`, `createElement(style)`) although the record says each has one — low | low | in-story | clear [tests/ci/web.test.sh:29]
+- [x] [Review][Patch] `tests/ci/e2e.test.sh` and `tests/ci/web.test.sh` are committed 100644; every other `*.test.sh` is 100755 — low | low | in-story | clear [tests/ci/e2e.test.sh]
+- [x] [Review][Patch] The unknown-phase test's title claims a 5 s read it does not check — low | low | in-story | clear [tests/e2e/phases.spec.js:321]
+- [x] [Review][Defer] `contract.spec.js` and `season.spec.js` expect `POST /day/advance` 200 right after a day's last choice; a `409 busy` there (the turn lock's 5 s wait, DW-105) would turn them red [tests/contract/contract.spec.js:127] — deferred: maybe-false (med if real; not seen in this review's or earlier runs); ledgered as a DW-105 occurrence (owner 4-2)
+- [x] [Review][Defer] `index.html`'s `data:` favicon (Task 2) is not `'self'`, so DW-166's later `default-src 'self'` policy needs `img-src 'self' data:` or a same-origin icon [web/index.html:7] — deferred: low, by-design for 4.1 (Task 2 requires it); ledgered as a DW-166 occurrence (owner 8-2), inference
+
+Patched: 17 entries (12 medium, 5 low), each re-run green on a fresh stack and mutation-checked (see `## Verification`, code review block). Deferred: 2 (ledger occurrences on DW-105 and DW-166). Layer findings: 48 (Acceptance Auditor 8, Blind Hunter 11, Edge Case Hunter 14, Verification Gap 15). Rejected: 20 findings in the 15 lines below. High: 0.
+
+Rejected:
+- low (AA) A failed `GET /state` other than busy or no-game is read again every 5 s: the R-1 line the page shows for such an answer says "The page keeps trying", so stopping would make it false.
+- low (AA) `ci/e2e.sh` does not force the `test` profile: it inherits `OCR_STACK_PROFILE` as `ci/unit-test.sh` does, an operator's deliberate choice (8.2 may run the suite on a `demo` stack).
+- low (AA) `tests/ci/local-paths.test.sh` is missing from the Manual checks list; (AA) the rendering table's day-0 row omits the header's New game: the fix edits the spec.
+- false (AA) `tests/contract/*.js` enter the image: R-2 covers Node, `node_modules` and the browser; the Code Map accepts the two files.
+- low, by-design (BH, EC) `resetting` read while a reset is in progress shows the stopped-reset line and schedules no read: the rendering table and R-1 fix both; changing them is public text. Reopen if a playtest sees the line during the page's own New game.
+- low, by-design (BH) focus parks on New game while the day is raised: the spec's focus rule; `POST /day/advance` answers after raising, so the next read shows scenes.
+- low, wontfix-theoretical (BH) `patch()` moving a focused node blurs it: real only if the server reorders a day's scenes between reads.
+- low (BH) a missing `jq` gives the setup advice: `jq` is a stated need of `ci/gate.sh` and `ci/e2e.sh`.
+- low (EC) a `fetch` that never settles; (EC) prototype keys as `scene.kind`: the implement stage's triage rejected both; no new evidence.
+- low, wontfix-theoretical (EC) duplicate `data-key`s: the server's ids are unique per day.
+- false (EC) a decision that turns `failed` makes `contract.spec.js` run out of tries and `season.spec.js` wait until its timeout: a choice not carried out in 15 s is a product fault the live runs must report.
+- low, wontfix-theoretical (EC) TERM sent to `ci/e2e.sh` alone leaves Playwright running until the watchdog; (EC) a Linux host without Chromium's libraries: the host is macOS and CI runs no Playwright (AD-12).
+- low (EC) `shape.js` skips a keyword whose value has the wrong JSON type: `Test.Shape` does the same; changing the twin alone is drift (Rule 2).
+- low, wontfix-accepted (VG) `ci/e2e-setup.sh` has no stub test (its `--ignore-scripts` and Node check): about 25 lines; reopen_if the lockfile gains a package with an install script or the setup's npm or install arguments change.
+- low (VG) a `mutation:` line per AC clause (no-game, not-in-time, "Enter advances"): Rule 19 asks one per AC, as the implement stage's triage ruled; this review adds lines for the tests it changes.
+
 ## Spec Change Log
 - 2026-12-08 (lead, spec validation): added `### Lead rulings` (R-1 U-81, R-2 U-82, R-3 U-83 kept as written; one story; CSP routed to 8.2).
 
@@ -463,6 +506,38 @@ Run from the repository root (the lead passes its absolute path), and check `git
 - mutation: an `X-Seat` header added in `api.js` -> `phases.spec.js` "an action sends only Content-Type" red.
 - mutation: the 127.0.0.1 address check in `ci/e2e.sh` disabled -> `e2e.test.sh` "not bound to 127.0.0.1" red.
 - `web.test.sh` now also scans for `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `indexedDB`, dynamic `import(`, `DOMParser`, `srcdoc`, and style values set from script; each has a negative case.
+
+**QA stage (2026-12-08).** One fresh stack (`ocr-4-1-q1`, removed afterwards). Playwright forward then reverse, one spec per call, all green: `contract` 23 passed (8.7 s, 6.9 s); `phases` 55 passed (51.7 s, 51.7 s); `season` 1 passed (17.7 s, 16.1 s); `board-null` 1 passed (6.5 s, 7.0 s); `tablet` 1 passed (3.8 s, 6.3 s). A last pass on the final tree: 23, 55, 1, 1, 1 passed. No test file was added; `tests/ci/e2e.test.sh` (QA) gains two checks (18 in all): the health route that never answers 200, and a run that passes its time limit. Both use a stub `sleep` (a no-op while `SHIM_NO_SLEEP` is set) and a stub `node` that hangs, so the suite takes about 8 s and `ci/e2e.sh` is unchanged.
+- mutation: `ready=0` becomes `ready=1` in `ci/e2e.sh` (the health wait never fails) -> `e2e.test.sh` "a stack whose health route never answers 200 ..." red (QA)
+- mutation: the time-limit message removed from `ci/e2e.sh` -> `e2e.test.sh` "a run that passes OCR_E2E_TIMEOUT is stopped ..." red (QA)
+- mutation: `encodeURIComponent` dropped from `choose()` in `api.js` -> `phases.spec.js` "an action sends only Content-Type of its own, no credential, and the scene id is encoded in the path" red (QA)
+- mutation: a fifth route in the same origin (`GET /ocurush/api/health`) fetched at load by `main.js` -> `phases.spec.js` "the page asks for page files and the four routes only" and `tablet.spec.js` (network guard) red (QA)
+- mutation: `409 busy` on a read treated as an error (`code === 'busyx'`) -> `phases.spec.js` "a busy answer keeps the last render and is read again after 1 s" red; busy retry at 250 ms instead of 1 s -> the same test red (QA)
+- mutation: server text set with `innerHTML` in `view.js` -> `phases.spec.js` "server text never becomes markup" red (QA)
+- mutation: `view.js` shows a figure's `value` in place of its `text` -> `phases.spec.js` "a figure value is never shown, and its text is" and "day settled" red (QA)
+- mutation: a digit added to the `result` WORDS value -> `phases.spec.js` "WORDS holds the story table byte for byte", "season over" and "no digit ... state-season-end" red; the same digit in `web/js/view.js` -> `web.test.sh` "web/ breaks none of the rules" red (QA)
+- mutation: the U-72 branch never true (`phase === 'outcomeX'`) -> `board-null.spec.js` and `phases.spec.js` "U-72" (2 tests) red (QA)
+- mutation: "Next day" offered on `seasonEnd` -> `phases.spec.js` "season over" (3 tests) red; the board line shown on `seasonEnd` with neither board nor result -> "season over with neither board nor result" red (QA)
+- mutation: focus never moved after a render (`.focus()` dropped in `main.js`) -> `season.spec.js` red at `toBeFocused`; no read scheduled after an action -> `season.spec.js` red (QA)
+- mutation: a 1,500 px element in `index.html` -> `tablet.spec.js` red at the sideways check (QA)
+- mutation: `required` ignored in `shape.js` -> `contract.spec.js` (a) "a missing required key is a fault" red; an extra required `zzz` key added in `loadStateShape()` -> (a), (b) and (c) red; `error-busy.json` with an undocumented code -> (b) "error-busy.json is a well-formed error with a documented code" red (QA)
+- mutation: the 1.65.2 pin check disabled in `ci/e2e.sh` -> `e2e.test.sh` "a @playwright/test version other than 1.65.2 ..." red; `browser` dropped from `SUITES` -> `repo.test.sh` "ci/gate.sh lists the suites ..." red (QA)
+- Not pinned: `ci/e2e-setup.sh` needs the network (npm registry and the browser download), so no test runs it. Reads never overlapping (sequential reads) has no AC or matrix row of its own and no test.
+
+**Code review (2026-12-08).** Final tree, one fresh stack (`ocr-4-1-cr2`, removed afterwards), one call each: `contract` 23 passed (8.6 s); `phases` 63 passed (1.0 min); `season` 1 passed (16.0 s); `board-null` 1 passed (7.7 s); `tablet` 1 passed (5.0 s). Shell, no stack up: `web` 12, `e2e` 18, `repo` 46 passed; `ci/gate.sh paths` and `ci/gate.sh content` PASS. `git diff 7943a8a -- src/OcuRush` is empty. The unit gate was not rerun: no change reaches a file a unit test reads. Page mutations were copied into a separate stack (`ocr-4-1-cr1`, removed) from scratch copies, and the repository's file was copied back and hash-checked after each.
+- mutation: the no-game fix undone (`#game` built from no state on `409 no-game`, as before the review) -> `phases.spec.js` "no game: ..." red at l.71 (`#game` not empty) (CR)
+- mutation: `main.js` asks `/ocurush/api/health` before every state read -> `phases.spec.js` "day 0: ..." red at the network guard (`support.js` l.57); before the review only "the page asks for page files ..." caught it (CR)
+- mutation: `credentials: 'include'` in `api.js` -> `phases.spec.js` "an action sends only Content-Type ..." red at l.219 (a cookie header) (CR)
+- mutation: `reply = null` on a busy read and on a network failure in `main.js` -> "a busy answer keeps the last render ..." (l.360) and "no network: ..." (l.373) red (CR)
+- mutation: a failed action sent again by itself after 1 s -> "a choice that cannot reach the game ..." red at l.231 (CR)
+- mutation: `main.js` reads every 5 s in `outcome` and `seasonEnd` whatever the board and the result -> "state-season-end (board and result): no read follows ..." and "a settled day with its board, nothing awaiting: ..." red at l.568 (CR)
+- mutation: `FAST` 250 -> 400 and `SOON` 1000 -> 1500 -> "state-pending" and "state-raising: the next read comes after 250 ms ..." and "state-outcome (the product awaits): ... after 1 s ..." red at l.588; the four 5 s cases stay green (CR)
+- mutation: `dayLine`'s two parse guards removed -> "a date that does not parse (soon) ..." and "(2026-13-45) ..." red at l.91 (CR)
+- mutation: a failed scene renders its options (its early return dropped, options shown whatever the status) -> "scene failed: ..." red at l.262, now that the fixture's second failed scene holds options as `docs/api.md` describes a second failure (CR)
+- mutation: no read scheduled after an action -> "New game is the first focusable element ..." red at l.397 (the day-0 line never comes) (CR)
+- mutation: a 300-character unbroken word added to each board figure's text in `view.js` -> `tablet.spec.js` red at the sideways check after the day's last scene (l.45); the day had more than one scene, so the board came after the point where the one-option test ended (CR)
+- mutation: `Function("return 1")()` in a new `web/js/lib/x.js` -> `web.test.sh` "web/ breaks none of the rules" red; the new negative cases cover `Function(` without `new`, string timers, `DOMParser`, `createContextualFragment`, `srcdoc`, `EventSource`, `cssText`, `adoptedStyleSheets` and `createElement("style")` (CR)
+- re-demonstrated: QA's `ready=0` -> `ready=1` in `ci/e2e.sh` -> `e2e.test.sh` "a stack whose health route never answers 200 ..." red (CR)
 
 ## Auto Run Result
 
