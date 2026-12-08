@@ -990,6 +990,9 @@ So that I know when I can play and do not lose my turn by reading a scene.
 **Then** the queued player is admitted to a fresh day-0 game
 **And** at the season's end, leaving the page gives the seat up (keepalive `DELETE /seat`)
 
+- DW-167: the page sends no heartbeat while docs/api.md says it reads every 30 s while visible; a seated reader loses the seat after 3 min while someone waits (ledger; routed by harvest 2026-12-08)
+- DW-168: api.js leave(keepalive) has no caller or test; test the DELETE, the keepalive flag, the cleared sessionStorage key, and that a failed leave keeps the token (ledger; routed by harvest 2026-12-08)
+
 ### Story 4.3: The holiday frame: tokens, palette, snow and motion
 
 As a player,

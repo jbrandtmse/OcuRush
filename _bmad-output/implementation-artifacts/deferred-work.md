@@ -1077,3 +1077,18 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 4.1 adds no CSP (adding it changes Api/Page.cls, non-test source, forcing a content-gate rerun); the page has no inline script or style and loads only same-origin files, so default-src 'self' fits without page changes (inference)
 - 2026-12-08T17:13:53Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=8.2 demo hardening: add a default-src 'self' CSP on /ocurush and a test that the page still plays
 - 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: index.html's data: favicon (Task 2) is not 'self'; the policy needs img-src 'self' data: or a same-origin icon (inference)
+
+### DW-167: docs/api.md says the page reads every 30 s while visible, but the Part A page sends no heartbeat: a seated reader loses the seat after 3 min while someone waits
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: web/js/main.js has no heartbeat; R-2 text ruled as written; Part B (T22-27) split to 4.2b; three review layers raised it
+- 2026-12-08T23:41:04Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=harvest note=4.2b Part B heartbeat closes it; its tests must show a reading seated player keeps the seat past 180 s
+
+### DW-168: web/js/api.js leave(keepalive) has no caller or test in Part A; the stale-token path (a tab whose seat ended never rejoins) is Part B's
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: grep finds leave only in api.js and the fixture route list
+- 2026-12-08T23:41:05Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=harvest note=4.2b: test the DELETE, keepalive flag, cleared sessionStorage key, and that leave() keeps the token when the request fails
+
+### DW-169: Content-gate reset time after a played game now includes the DW-163 settle wait: reset max 1.159 s vs target 1 s (limit 2 s); four earlier runs on a loaded host failed a limit
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: med | footprint: in-footprint
+- evidence: report before 4.2: 2.314/0.344/0.308 s; after: 2.958/0.672/1.159 s; failing runs at load avg 10-12; Reset.SettleAnalyses ceiling 3 s
+- 2026-12-08T23:41:05Z status=routed owner=burndown by=harvest note=close or charter at Epic 4 burn-down on the hosted amd64 quiet-host reset max; if over 1 s, shorten the settle ceiling or measure per-analysis
