@@ -193,21 +193,30 @@ Method TestASceneNotYetComposedShowsItsStatusAndNoView()
 
 /// A day whose scenes were set <b>failed</b> with the words of <parameter>OcuRush.Engine.Advance.FAILEDTEXT</parameter> is the phase
 /// <b>outcome</b> and shows the scene <b>failed</b> with those words; with the game row put at the season's last day, the phase is
-/// <b>seasonEnd</b> and there are no scenes.
+/// <b>seasonEnd</b> and there are no scenes; and when a ledger line of an account the board has no label for makes the board of that last day fail, the state
+/// and a close are still answered (200, OK) in the phase <b>seasonEnd</b> with <b>board</b> and <b>result</b> null, and the failures are counted.
 Method TestAFailedSceneMakesTheDayAnOutcomeAndTheLastDayTheSeasonEnd()
 {
     Do ..AdvanceDay(.tAdvance)
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ?", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT))
     Do $$$AssertEquals(tRS.%ROWCOUNT, 2, "the day's two scenes are set failed")
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.phase, "outcome", "the phase is outcome")
     Do $$$AssertEquals(tBody.scenes.%Size(), 2, "the failed scenes are listed")
-    Do $$$AssertEquals(tBody.scenes.%Get(0).status _ "|" _ tBody.scenes.%Get(0).message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "with its status and the words")
+    Do $$$AssertEquals(tBody.scenes.%Get(0).status _ "|" _ tBody.scenes.%Get(0).message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "with its status and the words")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tUid = "OCR-" _ tRun _ "-D1-unlabeled-L1"
+    Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertLedger(tUid, tRun, 1, tBody.game.date, tBody.scenes.%Get(0).id, "unlabeled", "unlabeled", "unlabeled", 1, "", "{}"), "a ledger line of an account the board has no label for is written")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Day = 3")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game row is put at the season's last day")
     Do ..Read(.tBody)
     Do $$$AssertEquals(tBody.game.phase _ "|" _ tBody.game.day, "seasonEnd|3", "the phase is seasonEnd")
     Do $$$AssertEquals(tBody.scenes.%ToJSON(), "[]", "and the last day has no scenes")
+    Do $$$AssertEquals(tBody.%GetTypeOf("board") _ "|" _ tBody.%GetTypeOf("result"), "null|null", "the board and the result of a last day whose board cannot be made are null")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Board).Close(), "a close of that day is OK")
+    Do ..Read(.tBody)
+    Do $$$AssertEquals(tBody.game.phase _ "|" _ tBody.%GetTypeOf("board") _ "|" _ tBody.%GetTypeOf("result"), "seasonEnd|null|null", "and the state is still the season end with no board and no result")
+    Do $$$AssertEquals(##class(OcuRush.Store.BoardFailure).Count(tRun, 3), 3, "three failures are counted for day 3")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("rushledgers", tUid, {"run": (tRun)}), "the line is deleted")
 }
 
 /// When the product no longer holds the ready scene's issue (deleted over the data API), the state keeps the issue's uid with a
@@ -300,7 +309,7 @@ Method TestASceneTheProductNeverTakesUpFailsThroughTheStateAfterTenSeconds()
     Set tScene = tBody.scenes.%Get(0)
     Do $$$AssertEquals(tScene.status, "failed", "the scene is failed through the state after " _ tPolls _ " more reads")
     Do $$$AssertTrue(tSeconds >= 10, "and not before 10 seconds had passed since the advance started: " _ tSeconds)
-    Do $$$AssertEquals(tScene.message, ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "with the plain words")
+    Do $$$AssertEquals(tScene.message, ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "with the plain words")
     Do $$$AssertEquals(tBody.game.phase, "outcome", "and the day is the phase outcome")
     Do $$$AssertEquals(tScene.real.issue.status, "open", "the issue is still open in the product")
     Do $$$AssertTrue(tScene.real.calls.%ToJSON() [ "uid=", "the scene's calls hold the settling reads of its issue: " _ tScene.real.calls.%ToJSON())

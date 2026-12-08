@@ -4,11 +4,17 @@
 # order and on a second run, equals the hash OcuRush.Content.Loader.Hash gives for the same bytes
 # (pinned in OcuRush.Test.ContentLoader), leaves out the top-level playthrough.json and every
 # dot entry, counts a playthrough.json in a subfolder, changes when a byte or a file changes, and
-# fails with a season-hash: line for a folder that does not exist.
+# fails with a season-hash: line for a folder that does not exist; with a second argument it leaves
+# out that top-level entry with everything under it (the engine source is hashed without its Test
+# folder, the same bytes as OcuRush.Content.Loader.TreeHash), and it refuses an entry that is not
+# one plain name.
 # gate.sh content, on copies of gate.sh in scratch trees: a season whose report passes with its
 # current hash passes; a scene file edited after the report, a missing report, a report whose result
 # is fail and an unreadable report each fail with a line that names the season; a folder with no
-# season.json is skipped.
+# season.json is skipped; a report whose engineHash is the source's (src/OcuRush without its Test
+# folder) passes, and a report with another engineHash, with none, and a source file edited after the
+# report each fail with the line "the report's engine hash <x> is not the source's <y>; run
+# ci/content-gate.sh <stack> <season>", while an edit under Test passes.
 # content-gate.sh, on copies of the scripts in a scratch tree, a docker shim that logs each call
 # and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
 # folder exit 2 and call docker never, and so do the dev slot's name and an upper-case ocr- look-alike
@@ -19,8 +25,9 @@
 # each capture for a SecretIn answering 1, -1 and 0 shows that the four captures are withheld with
 # the password line, withheld with the unread-credential line, and printed, and that no capture text
 # reaches the output on 1 or -1 (DW-111); with both
-# POSTs answering 200 and a report that passes with the host's hash the report is copied and the
-# exit is 0; a report with another hash (a stack built from other content, whether its play passed
+# POSTs answering 200 and a report that passes with the host's hash and engine hash the report is copied and the
+# exit is 0; a report with another engine hash, whether its play passed, and a passing report with none each exit 1 and
+# copy nothing; a report with another hash (a stack built from other content, whether its play passed
 # or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
 # running; the compose project of the current folder (.) is refused with exit 2 outside a GitHub
 # Actions runner (also with GITHUB_ACTIONS=1, which is not "true") and, on one, addressed without -f or -p;
@@ -112,6 +119,43 @@ missing_folder_fails() {
 }
 check "a folder that does not exist fails with a season-hash: line and prints no hash" missing_folder_fails
 
+# The engine source is hashed without its Test folder: the files and the hash are those of OcuRush.Test.ContentLoader's source-hash test.
+# Each check builds its own tree (skip_tree <name>), so none depends on another or on the order they run in.
+SKIPHASH=3130706d6561987bdbf374d36e2119cb03e4dfe44d12808b60703d7756580062
+skip_tree() {
+  put "$WORK/$1" a.txt alpha
+  put "$WORK/$1" Sub/b.txt beta
+  put "$WORK/$1" Test/t.txt test
+}
+skip_leaves_the_folder_out() {
+  skip_tree skipleave
+  [ "$(bash "$HASH" "$WORK/skipleave" Test)" = "$SKIPHASH" ] \
+    && [ "$(bash "$HASH" "$WORK/skipleave")" != "$(bash "$HASH" "$WORK/skipleave" Test)" ]
+}
+check "season-hash.sh <dir> Test leaves the top-level Test folder out, and the default does not" skip_leaves_the_folder_out
+skip_ignores_the_tests() {
+  skip_tree skipignore
+  put "$WORK/skipignore" Test/t.txt "another test"
+  put "$WORK/skipignore" Test/u.txt more
+  [ "$(bash "$HASH" "$WORK/skipignore" Test)" = "$SKIPHASH" ]
+}
+check "a changed or added file under the skipped folder leaves the hash as it is" skip_ignores_the_tests
+skip_counts_the_rest() {
+  skip_tree skipcount
+  put "$WORK/skipcount" Sub/b.txt gamma
+  [ "$(bash "$HASH" "$WORK/skipcount" Test)" != "$SKIPHASH" ]
+}
+check "a changed byte outside the skipped folder changes the hash" skip_counts_the_rest
+skip_must_be_a_plain_name() {
+  local rc out
+  skip_tree skipplain
+  bash "$HASH" "$WORK/skipplain" ../x >/dev/null 2>&1
+  rc=$?
+  out=$(bash "$HASH" "$WORK/skipplain" 'a/b' 2>&1)
+  [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q '^season-hash: '
+}
+check "an entry to leave out that is not one plain name fails with a season-hash: line" skip_must_be_a_plain_name
+
 # --- gate.sh content --------------------------------------------------------------------
 # make_gate_tree <tree>: a scratch tree with copies of gate.sh and season-hash.sh and a season fx.
 make_gate_tree() {
@@ -119,11 +163,19 @@ make_gate_tree() {
   cp "$REPO/ci/gate.sh" "$REPO/ci/season-hash.sh" "$WORK/$1/ci/"
   put "$WORK/$1/content/fx" season.json '{"id":"fx"}'
   put "$WORK/$1/content/fx" scenes/a.json '{"a":1}'
+  put "$WORK/$1/src/OcuRush" Engine/A.cls 'Class A {}'
+  put "$WORK/$1/src/OcuRush" Test/T.cls 'Class T {}'
 }
-# report <tree> <result> [hash]: the season's report; the hash defaults to the folder's current one.
+# report <tree> <result> [hash] [engineHash]: the season's report; the hash defaults to the folder's current one and the engineHash
+# to the source's current one (src/OcuRush without Test), and "none" leaves the engineHash out.
 report() {
   local h=${3:-$(bash "$WORK/$1/ci/season-hash.sh" "$WORK/$1/content/fx")}
-  printf '{"season":"fx","hash":"%s","result":"%s"}\n' "$h" "$2" >"$WORK/$1/content/fx/playthrough.json"
+  local e=${4:-$(bash "$WORK/$1/ci/season-hash.sh" "$WORK/$1/src/OcuRush" Test)}
+  if [ "$e" = none ]; then
+    printf '{"season":"fx","hash":"%s","result":"%s"}\n' "$h" "$2" >"$WORK/$1/content/fx/playthrough.json"
+  else
+    printf '{"season":"fx","hash":"%s","engineHash":"%s","result":"%s"}\n' "$h" "$e" "$2" >"$WORK/$1/content/fx/playthrough.json"
+  fi
 }
 run_content() {
   OUT=$(cd "$WORK" && bash "$WORK/$1/ci/gate.sh" content 2>&1)
@@ -143,6 +195,35 @@ content_suite_hash_differs() {
   [ "$RC" -ne 0 ] && out_has "^content: fx: hash [0-9a-f]{64} differs from its report's $OLD\$" && out_has '^FAIL content$'
 }
 check "gate.sh content fails a season file edited after the report, naming the season and both hashes" content_suite_hash_differs
+
+# Each of the two engine checks builds its own tree, with its report made before the edits.
+content_suite_ignores_the_tests() {
+  make_gate_tree gtests
+  report gtests pass
+  put "$WORK/gtests/src/OcuRush" Test/T.cls 'Class T { }'
+  put "$WORK/gtests/src/OcuRush" Test/U.cls 'Class U {}'
+  run_content gtests
+  [ "$RC" -eq 0 ] && out_has '^PASS content$'
+}
+check "gate.sh content passes after a file under src/OcuRush/Test was changed and another added" content_suite_ignores_the_tests
+content_suite_engine_differs() {
+  make_gate_tree gengine
+  report gengine pass
+  local old
+  old=$(jq -r .engineHash "$WORK/gengine/content/fx/playthrough.json")
+  put "$WORK/gengine/src/OcuRush" Engine/A.cls 'Class A { }'
+  run_content gengine
+  [ "$RC" -ne 0 ] && out_has "^content: fx: the report.s engine hash $old is not the source.s [0-9a-f]{64}; run ci/content-gate.sh <stack> fx\$" && out_has '^FAIL content$' && ! out_has 'hash [0-9a-f]{64} differs'
+}
+check "gate.sh content fails a source file edited after the report, with the engine-hash line that names both hashes and the season" content_suite_engine_differs
+
+make_gate_tree gnoengine
+report gnoengine pass "" none
+content_suite_no_engine_hash() {
+  run_content gnoengine
+  [ "$RC" -ne 0 ] && out_has "^content: fx: the report.s engine hash  is not the source.s [0-9a-f]{64}; run ci/content-gate.sh <stack> fx\$" && out_has '^FAIL content$'
+}
+check "gate.sh content fails a report with no engineHash with the same line" content_suite_no_engine_hash
 
 make_gate_tree gnone
 content_suite_no_report() { run_content gnone; [ "$RC" -ne 0 ] && out_has '^content: fx: no playthrough\.json' && out_has '^FAIL content$'; }
@@ -171,7 +252,10 @@ mkdir -p "$TREE/ci"
 cp "$REPO/ci/content-gate.sh" "$REPO/ci/bounded.sh" "$REPO/ci/season-hash.sh" "$TREE/ci/"
 put "$TREE/content/fx" season.json '{"id":"fx"}'
 put "$TREE/content/fx" scenes/a.json '{"a":1}'
+put "$TREE/src/OcuRush" Engine/A.cls 'Class A {}'
+put "$TREE/src/OcuRush" Test/T.cls 'Class T {}'
 HOSTHASH=$(bash "$HASH" "$TREE/content/fx")
+HOSTENGINE=$(bash "$HASH" "$TREE/src/OcuRush" Test)
 
 # The docker shim answers the compose calls the script makes and logs every call.
 SHIM="$WORK/shim"
@@ -322,7 +406,7 @@ refuses_dot_for_any_other_value() { GITHUB_ACTIONS=1 refuses . fx && out_has "re
 check "content-gate.sh refuses . when GITHUB_ACTIONS is 1, not true, with exit 2 and calls nothing" refuses_dot_for_any_other_value
 
 # A report that passes with the host's hash.
-printf '{"season":"fx","hash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" >"$WORK/pass.json"
+printf '{"season":"fx","hash":"%s","engineHash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" "$HOSTENGINE" >"$WORK/pass.json"
 cp "$WORK/pass.json" "$SHIM_COPYSRC"
 cp "$WORK/pass.json" "$SHIM_REPORT"
 
@@ -405,10 +489,11 @@ passes_and_copies() {
   [ "$RC" -eq 0 ] && out_has '^content-gate: PASS fx$' && grep -q 'Run("fx"' "$SHIM_STDIN" \
     && [ "$(jq -r .result "$TREE/content/fx/playthrough.json")" = pass ] \
     && [ "$(jq -r .hash "$TREE/content/fx/playthrough.json")" = "$HOSTHASH" ] \
+    && [ "$(jq -r .engineHash "$TREE/content/fx/playthrough.json")" = "$HOSTENGINE" ] \
     && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ] \
     && grep -q -F -- "-p ocr-9-x" "$SHIM_LOG" && grep -q -F -- "cp iris:/opt/ocurush/content/fx/playthrough.json" "$SHIM_LOG"
 }
-check "two 200 answers and a passing report with the host's hash end with exit 0 and the report copied" passes_and_copies
+check "two 200 answers and a passing report with the host's hash and engine hash end with exit 0 and the report copied" passes_and_copies
 
 prints_each_fault() {
   rm -f "$TREE/content/fx/playthrough.json"
@@ -437,6 +522,31 @@ stale_failed_report_says_rebuild() {
     && [ ! -e "$TREE/content/fx/playthrough.json" ]
 }
 check "a failed report with another hash also says the stack was built from other content" stale_failed_report_says_rebuild
+
+stale_engine_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%s","engineHash":"%064d","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" 7 >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has "the stack was built from other source; rebuild it" && ! out_has 'PASS fx' && [ ! -e "$TREE/content/fx/playthrough.json" ] \
+    && ! grep -q 'cp iris:' "$SHIM_LOG"
+}
+check "a report with another engineHash fails with 'the stack was built from other source; rebuild it' and copies nothing" stale_engine_fails
+
+stale_engine_of_a_failed_report_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%s","engineHash":"%064d","result":"fail","games":1,"faults":["a fault"],"fingerprint":"starting"}' "$HOSTHASH" 7 >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'the stack was built from other source; rebuild it' && ! out_has 'did not pass' && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a failed report with another engineHash also says the stack was built from other source" stale_engine_of_a_failed_report_fails
+
+missing_engine_hash_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has "the stack was built from other source; rebuild it" && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a passing report with no engineHash fails the same way and copies nothing" missing_engine_hash_fails
 
 no_report_fails() {
   rm -f "$SHIM_REPORT" "$TREE/content/fx/playthrough.json"

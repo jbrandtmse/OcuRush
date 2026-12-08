@@ -28,8 +28,12 @@ Property fee As %Integer;
 /// many days after the decision's day (Story 3.4). Only the verbs of the vocabulary's <b>later</b> entry take it, and then with <b>overnight</b>.
 Property after As %Integer;
 
+/// The most characters of a later effect's overnight line, before and after its slots are filled: the loader refuses a longer line, and
+/// <class>OcuRush.Engine.Composer</class> refuses a filled line over it.
+Parameter OVERNIGHTMAX = 512;
+
 /// A later effect's overnight line: the plain words the overnight summary shows when the effect was applied, with <b>{slot}</b> names of the vocabulary's <b>later</b> entry.
-/// It holds no digit, since every figure fills a slot.
+/// It holds no digit, since every figure fills a slot, and at most <parameter>OVERNIGHTMAX</parameter> characters.
 Property overnight As %String(MAXLEN = 1000);
 
 }

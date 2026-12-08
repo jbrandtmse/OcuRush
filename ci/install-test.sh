@@ -263,7 +263,7 @@ echo "game: Clock.Today() 2026-12-11, run 1"
 left=$(printf '%s\n' \
   'Set a=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Engine.Log") Do a.%Next()' \
   'Set b=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run > 1 OR Day > 0") Do b.%Next()' \
-  'Set c=0 For t="Scene","Decision","IssueCache","Consequence","Board" { Set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store."_t) If r.%SQLCODE<0 { Set c="sql"_r.%SQLCODE Quit } Do r.%Next() Set c=c+r.%GetData(1) }' \
+  'Set c=0 For t="Scene","Decision","IssueCache","Consequence","Board","BoardFailure" { Set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store."_t) If r.%SQLCODE<0 { Set c="sql"_r.%SQLCODE Quit } Do r.%Next() Set c=c+r.%GetData(1) }' \
   'Set w=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run <> 1") Do w.%Next()' \
   'Do ##class(OcuRush.Engine.Snapshot).Fingerprint(.f)' \
   'Write "left=",a.%GetData(1),"|",b.%GetData(1),"|",c,"|",w.%GetData(1),"|",(f.%ToJSON()=##class(OcuRush.Engine.Snapshot).Starting().%ToJSON()),!' \

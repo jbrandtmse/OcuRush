@@ -31,8 +31,8 @@ Parameter LABELMAX = 64;
 /// The most characters of an option's outcome (<b>description</b>).
 Parameter OUTCOMEMAX = 512;
 
-/// The most characters of a consequence's overnight line (Story 3.4).
-Parameter OVERNIGHTMAX = 512;
+/// The most characters of a consequence's overnight line (Story 3.4): the figure of <parameter>OcuRush.Content.Effect.OVERNIGHTMAX</parameter>, which the loader checks on the template.
+Parameter OVERNIGHTMAX As COSEXPRESSION = "##class(OcuRush.Content.Effect).#OVERNIGHTMAX";
 
 /// The names of the months, for the text of a date.
 Parameter MONTHS = "January,February,March,April,May,June,July,August,September,October,November,December";

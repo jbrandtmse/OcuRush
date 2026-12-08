@@ -45,11 +45,13 @@ Parameter WEATHER = "OcuRush.Engine.Weather";
 /// into its workflow after phase 2 found it. <method>Overdue</method> decides both waits.
 Parameter SCENESECONDS = 10;
 
-/// The text of a scene that failed because the product did not take up its issue, in plain words.
-Parameter FAILEDTEXT = "The product did not take up this scene's issue within 10 seconds, so the day goes on without it.";
+/// The text of a scene that failed because the product did not take up its issue, in plain words, with the slot <b>{seconds}</b> for the scene time
+/// (<method>Words</method> fills it).
+Parameter FAILEDTEXT = "The product did not take up this scene's issue within {seconds} seconds, so the day goes on without it.";
 
-/// The text of a scene that failed because the product did not raise its issue, in plain words.
-Parameter NOISSUETEXT = "The product did not raise this scene's issue within 10 seconds, so the day goes on without it. Play the day's other scenes, then go on to the next day.";
+/// The text of a scene that failed because the product did not raise its issue, in plain words, with the slot <b>{seconds}</b> for the scene time
+/// (<method>Words</method> fills it).
+Parameter NOISSUETEXT = "The product did not raise this scene's issue within {seconds} seconds, so the day goes on without it. Play the day's other scenes, then go on to the next day.";
 
 /// The text of a scene that failed because the product no longer holds its issue, in plain words.
 Parameter GONETEXT = "The product no longer holds this scene's issue, so the day goes on without it. Play the day's other scenes, then go on to the next day.";
@@ -62,6 +64,13 @@ Parameter SETTLESOURCE = "OcuRush.Engine.Advance:Settle";
 
 /// The <b>Source</b> of the engine log's rows of <method>Repair</method>.
 Parameter REPAIRSOURCE = "OcuRush.Engine.Advance:Repair";
+
+/// The words of the text <var>text</var> (<parameter>FAILEDTEXT</parameter> or <parameter>NOISSUETEXT</parameter>) with <b>{seconds}</b> replaced by this class's
+/// <parameter>SCENESECONDS</parameter>: the words a failed scene's message holds and the state shows. A text without the slot is returned as it is. Pure.
+ClassMethod Words(text As %String) As %String
+{
+    Return $Replace(text, "{seconds}", ##class(OcuRush.Engine.Advance).#SCENESECONDS)
+}
 
 /// The tries of the advance's repair of one decision, after which the decision is left as it is.
 Parameter REPAIRATTEMPTS = 2;
@@ -76,7 +85,9 @@ Parameter STILLRUNNING = "is still running";
 /// planned stock with no lock held (<method>OcuRush.Engine.Later.Work</method>, which writes nothing; an error is returned); the day's events; phase 1; the arming of the forecast fetch for the next
 /// day (<method>OcuRush.Engine.Weather.Ahead</method>, which never throws); phase 2. A refusal is returned as an error in plain words, with its code in
 /// <b>summary.refusal</b>; the refusal writes nothing, though the first three steps may already have written (day <i>d</i> finished, earlier choices repaired). A plan
-/// that went stale before phase 1 fails <b>Apply</b>, rolls phase 1 back and is returned; the plan is not made again. The day's weather reading,
+/// that went stale before phase 1 fails <b>Apply</b>, rolls phase 1 back and is returned; the plan is not made again. An error of the work on one due consequence row (<method>OcuRush.Engine.Later.Work</method>,
+/// or its <b>Apply</b> in phase 1, which rolls back) is counted for that row once the world lock is released (<method>OcuRush.Engine.Later.CountError</method>), and the error is returned: at
+/// <parameter>OcuRush.Engine.Later.LATERATTEMPTS</parameter> errors the row is <b>failed</b> and the next advance goes on without it. The day's weather reading,
 /// written before phase 1, stays, and a retried day reads it again. The
 /// summary's <b>day</b>, <b>date</b>, <b>world</b>, <b>weather</b>, <b>events</b> and <b>overnight</b> (the overnight entries of the consequences that phase 1 applied) are set only once phase 1 has committed the day. A scene whose issue
 /// phase 2 did not find leaves the day <b>raising</b> with the status OK (<method>Raise</method>); the next call finishes it. When the game was
@@ -115,7 +126,8 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         If tSample '= "" {
             $$$ThrowOnError($ClassMethod(..#WEATHER, "Call", tPlan.run, tDay, tPlan.date, tSample, .tWeather))
         }
-        $$$ThrowOnError(##class(OcuRush.Engine.Later).Work(tPlan.run, tDay, tPlan.date, tStock, .tLater, .tStock))
+        Set tSC = ##class(OcuRush.Engine.Later).Work(tPlan.run, tDay, tPlan.date, tStock, .tLater, .tStock, .tLaterFailed)
+        If $$$ISERR(tSC) Return ..CountLater(tSC, tPlan.run, tLaterFailed)
         Set tPrevious = $Select(tDay = 1: tSeason.dayZero, 1: tSeason.days.GetAt(tDay - 1).date)
         Set tCandidates = []
         Set tFacts = ##class(OcuRush.Engine.Expiry).Detect(tStock, tPrevious, tPlan.date)
@@ -125,9 +137,9 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Set tFacts = ##class(OcuRush.Engine.Humidity).Detect(tWeather, tSeason.rules.humidity, tStock, tPlan.date)
         If tFacts '= "" Do tCandidates.%Push({"kind": "humidity", "facts": (tFacts)})
         $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents))
-        Set tSC = ..Commit(tPlan, tEvents, .tRefusal, tLater)
+        Set tSC = ..Commit(tPlan, tEvents, .tRefusal, tLater, .tLaterFailed)
         Set summary.refusal = tRefusal
-        $$$ThrowOnError(tSC)
+        If $$$ISERR(tSC) Return ..CountLater(tSC, tPlan.run, tLaterFailed)
         Set summary.day = tDay, summary.date = tPlan.date, summary.world = tPlan, summary.weather = tWeather, summary.events = tEvents, summary.overnight = []
         Set tEntries = tLater.%GetIterator()
         While tEntries.%GetNext(, .tEntry) {
@@ -139,6 +151,18 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// The error <var>status</var> of the work on a day's due consequences (<method>OcuRush.Engine.Later.Work</method> or the commit of <method>Later.Apply</method>), after the
+/// work was rolled back and the world lock was released: when <var>failed</var> is the id of the row that gave it, the row's failure is counted for run <var>run</var>
+/// (<method>OcuRush.Engine.Later.CountError</method>, which writes the engine-log row when the row became <b>failed</b>). Returns <var>status</var>, with the error of the count added
+/// to it when counting failed.
+ClassMethod CountLater(status As %Status, run As %Integer, failed As %String) As %Status [ Private ]
+{
+    If failed = "" Return status
+    Set tCount = ##class(OcuRush.Engine.Later).CountError(failed, run, ##class(OcuRush.Engine.Log).StatusText(status))
+    If $$$ISERR(tCount) Return $System.Status.AppendStatus(status, tCount)
+    Return status
 }
 
 /// The day's events for day <var>day</var> of run <var>run</var> in <var>events</var>, a dynamic array of
@@ -196,10 +220,10 @@ ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray
 /// code, "" when there was none; a refusal is recorded in <class>OcuRush.Engine.Log</class> (a <b>refusal</b> with its code, source
 /// <b>OcuRush.Engine.Advance:Commit</b>), held while the transaction is open and flushed after its commit or rollback. Each scene's
 /// <b>RaisedAt</b> is the elapsed-time counter (<method>Now</method>) at its write: the scene time of a scene that stays <b>raising</b> counts
-/// from it. Makes no REST, cube or production call.
-ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refusal As %String, later As %DynamicArray = "") As %Status
+/// from it. <var>failed</var> is the id of the consequence row whose <method>OcuRush.Engine.Later.Apply</method> gave the error that failed the phase, "" for any other outcome. Makes no REST, cube or production call.
+ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refusal As %String, later As %DynamicArray = "", Output failed As %String) As %Status
 {
-    Set refusal = ""
+    Set refusal = "", failed = ""
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
     If $$$ISERR(tSC) Return tSC
     TStart
@@ -213,7 +237,7 @@ ClassMethod Commit(plan As %DynamicObject, events As %DynamicArray, Output refus
             $$$ThrowStatus($$$ERROR($$$GeneralError, tMessage))
         }
         $$$ThrowOnError($ClassMethod(..#WORLD, "Apply", plan))
-        If $IsObject(later) $$$ThrowOnError(##class(OcuRush.Engine.Later).Apply(plan.run, plan.day, plan.date, later))
+        If $IsObject(later) $$$ThrowOnError(##class(OcuRush.Engine.Later).Apply(plan.run, plan.day, plan.date, later, .failed))
         Set tIter = events.%GetIterator()
         While tIter.%GetNext(, .tEvent) {
             If tEvent.kind '= "humidity" {
@@ -361,7 +385,7 @@ ClassMethod LogRaise(run As %Integer, day As %Integer, subject As %String, text 
 /// Finishes the scenes of the day, by the game's status:
 /// <ul>
 /// <li><b>raising</b>: marks <b>failed</b> each <b>raising</b> scene whose scene time has passed since phase 1 (<method>Overdue</method>) with the plain
-/// message <parameter>NOISSUETEXT</parameter> and the log code <b>scene-not-raised</b>, then opens the day when no scene is left <b>raising</b>
+/// message <parameter>NOISSUETEXT</parameter> (filled by <method>Words</method>) and the log code <b>scene-not-raised</b>, then opens the day when no scene is left <b>raising</b>
 /// (<method>MarkOpen</method>), and goes on as for an open day. While a scene is still within its scene time it changes nothing and takes no lock.
 /// It makes no product call.</li>
 /// <li><b>open</b>: settles each <b>raised</b> scene by what the product holds for its issue. First the product's status task runs once for the
@@ -370,7 +394,7 @@ ClassMethod LogRaise(run As %Integer, day As %Integer, subject As %String, text 
 /// outside the lock through the data API's list of issues (<method>ReadIssue</method>; an empty list means it is gone). An issue at
 /// <b>workflow</b> makes the scene <b>ready</b> (<method>MarkScene</method>). Otherwise, once <method>Overdue</method> holds for the time phase 2 found
 /// the issue, a scene whose issue is gone or is at any other status is marked <b>failed</b> with the plain message
-/// <parameter>FAILEDTEXT</parameter> and the log code <b>scene-not-taken-up</b>. With <var>readyToo</var> 1 (the advance's call) it also reads the issue of each
+/// <parameter>FAILEDTEXT</parameter> (filled by <method>Words</method>) and the log code <b>scene-not-taken-up</b>. With <var>readyToo</var> 1 (the advance's call) it also reads the issue of each
 /// <b>ready</b> scene that has no choice in flight, and marks <b>failed</b> with <parameter>GONETEXT</parameter> and the code <b>scene-issue-gone</b>
 /// one whose issue the product no longer holds. A choice is in flight (AD-3, <method>InFlight</method>) while the product's confirmation of its
 /// decision is <b>awaiting</b>, whatever the decision's own status.</li></ul>
@@ -391,7 +415,7 @@ ClassMethod Settle(readyToo As %Boolean = 0) As %Status
                     Set tLeft = tLeft + 1
                     Continue
                 }
-                $$$ThrowOnError(..MarkScene(tScene.SceneId, tRun, "failed", ..#NOISSUETEXT, "raising", "scene-not-raised"))
+                $$$ThrowOnError(..MarkScene(tScene.SceneId, tRun, "failed", ..Words(..#NOISSUETEXT), "raising", "scene-not-raised"))
             }
             If tLeft Return $$$OK
             $$$ThrowOnError(..MarkOpen(tRun, tDay, {}))
@@ -420,7 +444,7 @@ ClassMethod Settle(readyToo As %Boolean = 0) As %Status
                     Continue
                 }
                 If '..Overdue($List(tData, 2), ..Tick()) Continue
-                $$$ThrowOnError(..MarkScene(tSceneId, tRun, "failed", ..#FAILEDTEXT, "raised", "scene-not-taken-up"))
+                $$$ThrowOnError(..MarkScene(tSceneId, tRun, "failed", ..Words(..#FAILEDTEXT), "raised", "scene-not-taken-up"))
             }
         }
         Set tSceneId = ""

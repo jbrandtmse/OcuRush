@@ -23,8 +23,10 @@
 #      one line says it was withheld, and why (U-36);
 #   3. OcuRush.Engine.PlayThrough.Run in an iris session in namespace SC, whose report is printed:
 #      each fault, then the report as JSON;
-#   4. the report's hash must equal the host hash, else the stack was built from other content
-#      (checked before the result, so a stale stack says so whether or not its play passed);
+#   4. the report's hash must equal the host hash, else the stack was built from other content, and
+#      its engineHash must equal the host's hash of src/OcuRush without its Test folder
+#      (ci/season-hash.sh src/OcuRush Test), else the stack was built from other source (checked
+#      before the result, so a stale stack says so whether or not its play passed);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 300). Exit 0 only on a pass;
@@ -142,7 +144,7 @@ must_answer_200() {
 }
 
 main() {
-  local hosthash addr port report result hash faults
+  local hosthash hostengine addr port report result hash enginehash faults
   command -v docker >/dev/null || { echo "content-gate: docker is required" >&2; return 1; }
   command -v curl >/dev/null || { echo "content-gate: curl is required" >&2; return 1; }
   command -v jq >/dev/null || { echo "content-gate: jq is required" >&2; return 1; }
@@ -153,6 +155,8 @@ main() {
 
   hosthash=$(bash "$REPO/ci/season-hash.sh" "$REPO/content/$SEASON") || { echo "content-gate: the host hash of content/$SEASON failed" >&2; return 1; }
   say "1. the hash of content/$SEASON is $hosthash"
+  hostengine=$(bash "$REPO/ci/season-hash.sh" "$REPO/src/OcuRush" Test) || { echo "content-gate: the host hash of src/OcuRush failed" >&2; return 1; }
+  say "   the hash of src/OcuRush without Test is $hostengine"
 
   if ! dc exec -T iris true >/dev/null 2>&1; then
     echo "content-gate: the stack $STACK is not running (no running service iris)" >&2
@@ -190,11 +194,16 @@ main() {
     say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"
     return 1
   fi
+  enginehash=$(printf '%s' "$report" | jq -r '.engineHash // ""')
+  if { [ -n "$enginehash" ] || [ "$result" = pass ]; } && [ "$enginehash" != "$hostengine" ]; then
+    say "4. the report's engine hash $enginehash is not the host's $hostengine: the stack was built from other source; rebuild it"
+    return 1
+  fi
   if [ "$result" != pass ]; then
     say "the play-through did not pass ($result); nothing was copied"
     return 1
   fi
-  say "4. the report's hash is the host's"
+  say "4. the report's hash and engine hash are the host's"
 
   if ! dc cp "iris:$REMOTE/$SEASON/playthrough.json" "$REPO/content/$SEASON/playthrough.json" >/dev/null 2>"$ERRFILE"; then
     echo "content-gate: the report could not be copied from the stack: $(head -1 "$ERRFILE")" >&2

@@ -5,9 +5,10 @@
 /// reason from <class>OcuRush.Engine.Scenes</class> (<method>Unreachable</method>, AD-16), the faults, the literal text fields, the
 /// timings of AD-17 (<method>Timing</method>), the most rows a registry table held at a game's end, and the fingerprint after every
 /// reset. A run with no fault writes <b>playthrough.json</b> into the season folder with the folder's SHA-256
-/// (<method>OcuRush.Content.Loader.Hash</method>), and writes nothing otherwise. After each day's scenes it reads the state once more: the day must hold its board, and on the season's
+/// (<method>OcuRush.Content.Loader.Hash</method>) and the SHA-256 of the engine's source (<b>engineHash</b>: <parameter>SOURCEDIR</parameter> without its
+/// <parameter>SOURCESKIP</parameter> folder, <method>OcuRush.Content.Loader.TreeHash</method>), and writes nothing otherwise. After each day's scenes it reads the state once more: the day must hold its board, and on the season's
 /// last day the phase must be <b>seasonEnd</b> and the state must hold the season's result (Story 3.4b).
-/// <p>The report is a dynamic object <b>{season, hash, result, games, scenes: [{id, kind, played, options: [{id, taken}]}], later: [{option, verb,
+/// <p>The report is a dynamic object <b>{season, hash, engineHash, result, games, scenes: [{id, kind, played, options: [{id, taken}]}], later: [{option, verb,
 /// applied}], unreachable: [{id, reason}], literal: [{file, path}], faults, timings, rows, scores, fingerprint}</b>; <b>scores</b> (Story 3.4b) holds the score of each game's result, one number per game, in the
 /// order they were played; <b>later</b> (Story 3.4) lists each later effect of the
 /// season's options in content order (<method>LaterReport</method>) with the number of games that applied it, read from the store before each game's reset: information,
@@ -58,6 +59,12 @@ Parameter RESETTARGET = 1;
 
 /// A timing is over its limit when it passes this many times its target (AD-17).
 Parameter LIMITFACTOR = 2;
+
+/// The folder of the engine's source, relative to the installed root, that <b>engineHash</b> covers (AD-7).
+Parameter SOURCEDIR = "src/OcuRush";
+
+/// The folder of <parameter>SOURCEDIR</parameter> that <b>engineHash</b> leaves out: the tests.
+Parameter SOURCESKIP = "Test";
 
 /// The script that gates the two timings the play-through does not run.
 Parameter ELSEWHERE = "ci/install-test.sh";
@@ -130,7 +137,9 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     }
     Set tSC = ##class(OcuRush.Content.Loader).Hash(contentDir, seasonId, .tHash)
     If $$$ISERR(tSC) Do tFaults.%Push("The season folder could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
-    Set report = {"season": (seasonId), "hash": (tHash), "result": "fail", "games": (tGames), "scenes": (..SceneReport(tSeason, tCoverage)), "later": (..LaterReport(tSeason, tLater)), "unreachable": (tUnreachable), "literal": (..Literal(tSeason)), "faults": (tFaults), "timings": (tTimings), "rows": (tRows), "scores": (tScores), "fingerprint": (tFingerprint)}
+    Set tSC = ##class(OcuRush.Content.Loader).TreeHash(##class(OcuRush.Engine.Config).Root() _ ..#SOURCEDIR, ..#SOURCESKIP, .tEngineHash)
+    If $$$ISERR(tSC) Do tFaults.%Push("The engine source could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
+    Set report = {"season": (seasonId), "hash": (tHash), "engineHash": (tEngineHash), "result": "fail", "games": (tGames), "scenes": (..SceneReport(tSeason, tCoverage)), "later": (..LaterReport(tSeason, tLater)), "unreachable": (tUnreachable), "literal": (..Literal(tSeason)), "faults": (tFaults), "timings": (tTimings), "rows": (tRows), "scores": (tScores), "fingerprint": (tFingerprint)}
     If tFaults.%Size() Return ..Finish(report, tFaults)
     Set report.result = "pass"
     Set tSC = ##class(OcuRush.Content.Loader).WriteReport(contentDir, seasonId, report)

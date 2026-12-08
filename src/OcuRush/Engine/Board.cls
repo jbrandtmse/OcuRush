@@ -5,7 +5,10 @@
 /// <p>Making a board syncs the product's cubes and rebuilds the ledger cube (<method>OcuRush.Engine.Reset.SyncCubes</method>), then reads, through the gateway, the
 /// business KPI <b>OcuRushLedger</b> (the total, expanded by <b>account</b> and expanded by <b>day</b>) and the task-1 KPI over all suppliers
 /// (<method>OcuRush.Engine.Suppliers.Overall</method>), each with the run alone as the call context (<method>Read</method>), and composes the figures with their labels and
-/// sources (<method>Compose</method>, pure). Any failure is returned and nothing is kept, so the next read tries again.</p>
+/// sources (<method>Compose</method>, pure). A failure to make or keep the board is counted for the run and day (<class>OcuRush.Store.BoardFailure</class>) and is not returned: the state then
+/// shows <b>board</b> null, the next read tries again, and after <parameter>ATTEMPTS</parameter> failures the day is not tried again. Only the first failure of a run and day writes an
+/// engine-log row (code <b>board-not-made</b>). Before the board is kept the run is checked again: when the game moved on while the board was made, nothing is kept or counted and
+/// one <b>refusal</b> row says so (AD-5).</p>
 /// <p><b>The board</b> is <b>{day, date, figures}</b>, <b>figures</b> being nine <b>{slot, label, value, text, source}</b> in this order: <b>today</b> (the sum of the day's ledger lines),
 /// <b>sales</b>, <b>stock</b>, <b>fees</b> and <b>purchases</b> (each account's sum so far this game, 0 for an account with no line), <b>score</b>, and <b>share</b>,
 /// <b>onTime</b> and <b>delivered</b> (the task-1 KPI over all suppliers: its value and its counts). <b>The result</b> is <b>{season, lines, figures}</b>: <b>lines</b> are the four
@@ -14,12 +17,18 @@
 /// <p><b>The score rule</b> (<method>Score</method>, DW-108): the score is the season's starting score (<b>rules.score.start</b>, <class>OcuRush.Content.Score</class>) plus the sum of the
 /// amounts of every ledger line of the game, which is the unexpanded value of <b>OcuRushLedger</b>. The class holds no figure of the score. The task-1 KPI is shown and is not part of the score.
 /// A score and a starting score are written with commas between the thousands and no currency sign (<method>OcuRush.Engine.Composer.FormatScore</method>), money with <method>OcuRush.Engine.Composer.FormatDollars</method>.</p>
-/// The class takes no lock of its own (the turn that calls it holds the turn lock, never the world lock), reads no clock and writes nothing to the current device.
+/// The class takes no lock of its own (the turn that calls it holds the turn lock, never the world lock, and a player's reset runs under that turn lock, so the run check before the keep needs none), reads no clock and writes nothing to the current device.
 Class OcuRush.Engine.Board Extends %RegisteredObject
 {
 
 /// The task name of the ledger KPI in <class>OcuRush.Install.KpiDefinitions</class>.
 Parameter TASK = "ledger";
+
+/// The failures to make the board of a run and day after which <method>Close</method> tries no more.
+Parameter ATTEMPTS = 3;
+
+/// The <b>Source</b> of the engine log's rows of <method>Close</method>.
+Parameter LOGSOURCE = "OcuRush.Engine.Board:Close";
 
 /// The most characters of a result line.
 Parameter LINEMAX = 512;
@@ -69,9 +78,12 @@ ClassMethod Score(start As %Numeric, total As %Numeric) As %Numeric
 }
 
 /// Makes the board of the game day, and the result on the season's last day, and keeps them (<class>OcuRush.Store.Board</class>), unless there is nothing to do: it does nothing and
-/// returns OK unless the game is <b>open</b>, the day is at least 1, every scene of the day is <b>applied</b> or <b>failed</b> (a day with no scene counts as settled) and the day has
-/// no board yet. Otherwise it syncs the product's cubes and rebuilds the ledger cube, reads the KPIs (<method>Read</method>), composes (<method>Compose</method>) and keeps the
-/// board. A failure at any step is returned as an error and nothing is kept.
+/// returns OK unless the game is <b>open</b>, the day is at least 1, every scene of the day is <b>applied</b> or <b>failed</b> (a day with no scene counts as settled), the day has
+/// no board yet and fewer than <parameter>ATTEMPTS</parameter> failures are counted for the run and day. Otherwise it makes the board (<method>Compute</method>), checks that the run
+/// is still the current one, and keeps the board. A failure to make or keep it is counted (<method>OcuRush.Store.BoardFailure.Add</method>), writes one <b>failure</b> row of the
+/// engine log, code <b>board-not-made</b>, source <parameter>LOGSOURCE</parameter>, when it is the first of the run and day, and still returns OK. When a reset is under way or the run
+/// changed, nothing is kept or counted, and one <b>refusal</b> row of the same source names the old run. A status of the log calls is dropped. Only an error of the reads before the attempt (the game row, the run, <method>OcuRush.Store.Board.Has</method>, the settled check) or of
+/// <method>OcuRush.Store.BoardFailure.Count</method> or <method>OcuRush.Store.BoardFailure.Add</method> is returned.
 ClassMethod Close() As %Status
 {
     Try {
@@ -83,15 +95,55 @@ ClassMethod Close() As %Status
         Set tRun = ##class(OcuRush.Engine.Reset).Run()
         If ##class(OcuRush.Store.Board).Has(tRun, tDay) Return $$$OK
         If '..Settled(tRun, tDay) Return $$$OK
-        $$$ThrowOnError(##class(OcuRush.Engine.Reset).SyncCubes([(..#CUBE)]))
-        $$$ThrowOnError(..Read({"run": (tRun)}, .tAnswers))
-        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
-        $$$ThrowOnError(..Compose(tDay, tDate, tAnswers, tSeason, .tBoard, .tResult))
-        Do ##class(OcuRush.Store.Board).Keep(tRun, tDay, tBoard, tResult)
+        If ##class(OcuRush.Store.BoardFailure).Count(tRun, tDay) >= ..#ATTEMPTS Return $$$OK
+        Set tSC = ..Compute(tRun, tDay, tDate, .tBoard, .tResult)
+        Set tStale = ..Stale(tRun)
+        If tStale '= "" {
+            Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, tStale, "The game moved on while the board of day " _ tDay _ " was made, so nothing was kept.", tRun, tDay)
+            Return $$$OK
+        }
+        If $$$ISOK(tSC) {
+            Try {
+                Do ##class(OcuRush.Store.Board).Keep(tRun, tDay, tBoard, tResult)
+            } Catch tKeep {
+                Set tSC = tKeep.AsStatus()
+            }
+        }
+        If $$$ISERR(tSC) {
+            If ##class(OcuRush.Store.BoardFailure).Add(tRun, tDay) = 1 {
+                Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "board-not-made", ##class(OcuRush.Engine.Log).StatusText(tSC), tRun, tDay)
+            }
+        }
     } Catch ex {
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// Makes the board of day <var>day</var> (dated <var>date</var>) of run <var>run</var> and, on the season's last day, the result: it synchronizes the product's cubes and rebuilds the ledger cube, reads
+/// the KPIs with the run alone as the call context (<method>Read</method>), copies the active season and composes (<method>Compose</method>). The board and the result are in <var>board</var> and <var>result</var>, "" on an error,
+/// which is returned. Keeps nothing.
+ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output board, Output result) As %Status [ Private ]
+{
+    Set board = "", result = ""
+    Try {
+        $$$ThrowOnError(##class(OcuRush.Engine.Reset).SyncCubes([(..#CUBE)]))
+        $$$ThrowOnError(..Read({"run": (run)}, .tAnswers))
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+        $$$ThrowOnError(..Compose(day, date, tAnswers, tSeason, .board, .result))
+    } Catch ex {
+        Set board = "", result = ""
+        Return ex.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// <b>resetting</b> while a reset or new game is under way, <b>stale-run</b> when the current run is not <var>run</var>, else "". Reads only.
+ClassMethod Stale(run As %Integer) As %String [ Private ]
+{
+    If ##class(OcuRush.Engine.Reset).InProgress() Return "resetting"
+    If ##class(OcuRush.Engine.Reset).Run() '= run Return "stale-run"
+    Return ""
 }
 
 /// 1 when every scene of day <var>day</var> of run <var>run</var> is <b>applied</b> or <b>failed</b>, and when the day has no scene. Reads the store by SQL.
@@ -127,14 +179,10 @@ ClassMethod Read(context As %DynamicObject, Output answers As %DynamicObject) As
     Return $$$OK
 }
 
-/// The name of the ledger KPI, from <class>OcuRush.Install.KpiDefinitions</class>. Throws a status when the list has none.
+/// The name of the ledger KPI, from <class>OcuRush.Install.KpiDefinitions</class> (<method>OcuRush.Install.KpiDefinitions.Require</method>). Throws a status when the list has none.
 ClassMethod LedgerName() As %String [ Private ]
 {
-    Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
-    If '$IsObject(tDefinition) {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ "."))
-    }
-    Return tDefinition.name
+    Return ##class(OcuRush.Install.KpiDefinitions).Require(..#TASK).name
 }
 
 /// The board of day <var>day</var> (dated <var>date</var>) in <var>board</var> and, when <var>day</var> is the season's last day, the result in <var>result</var> ("" otherwise), from

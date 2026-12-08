@@ -3,7 +3,7 @@
 /// <b>ProductStatus</b> the product's (<b>awaiting</b>, then <b>confirmed</b>, or <b>actionError</b> and <b>repaired</b>): <b>awaiting</b> when the
 /// decision is recorded, then changed only by <b>OcuRush Choice</b> and the advance's repair, through <method>MarkProduct</method>. <b>Sent</b>
 /// is 0 until the polling job of <b>OcuRush Entry</b> (<class>OcuRush.Production.DecisionAdapter</class>) claims the row with
-/// <method>Claim</method> to send it to <b>OcuRush Choice</b>. There is one decision per scene: a new choice of a scene whose decision reads
+/// <method>Claim</method> (<class>OcuRush.Store.Queue</class>'s, with this table's columns and row shape) to send it to <b>OcuRush Choice</b>. There is one decision per scene: a new choice of a scene whose decision reads
 /// <b>failed</b> replaces that row in place, with every value recorded anew (<b>awaiting</b>, <b>Sent</b> 0, <b>Completing</b> 0 and a new
 /// <b>ChosenAt</b> among them). <b>ChosenAt</b> tells <b>OcuRush Choice</b> which decision a request works for: the request carries it
 /// (<method>Claim</method>), and <method>StatusOf</method> and <method>MarkCompleting</method> hold only for the decision of that
@@ -12,7 +12,7 @@
 /// completion that follows, and stays 1 until the decision is replaced. Only while it is 1 is a completion with the decision's letter, read against
 /// its <b>ChosenAt</b>, the decision's own (<class>OcuRush.Engine.Choice</class>).
 /// <b>Repairs</b> counts the advance's tries to repair the decision (<method>CountRepair</method>). A reset clears the table.
-Class OcuRush.Store.Decision Extends %Persistent
+Class OcuRush.Store.Decision Extends (%Persistent, OcuRush.Store.Queue)
 {
 
 /// The id of the scene the decision belongs to (<class>OcuRush.Store.Scene</class>); one decision per scene.
@@ -57,39 +57,19 @@ Property Repairs As %Integer [ InitialExpression = 0 ];
 
 Index SceneIdIdx On SceneId [ Unique ];
 
-/// The ids of the rows whose <b>Sent</b> is 0, in id order, as a <b>$List</b>, read by one SQL <b>SELECT</b> that takes no lock. Throws a
-/// status when the statement fails.
-ClassMethod Unsent() As %List
-{
-    Set tIds = ""
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.Decision WHERE Sent = 0 ORDER BY ID")
-    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the unsent decisions failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
-    While tRS.%Next() {
-        Set tIds = tIds _ $ListBuild(tRS.%GetData(1))
-    }
-    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the unsent decisions failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
-    Return tIds
-}
+/// The columns of the row <method>Claim</method> hands out.
+Parameter COLUMNS = "Run, Day, SceneId, IssueId, Letter, ChosenAt";
 
-/// Claims the row <var>id</var> for sending, in one SQL <b>UPDATE</b> that sets <b>Sent</b> to 1 where it is 0, with no transaction
-/// around it. Returns 0 when no row was updated (the row is gone, or was claimed already); otherwise returns 1 and <var>row</var>
-/// holds <b>{run, day, sceneId, issueId, letter, chosenAt}</b>, <b>chosenAt</b> a number. The statement waits for a decision whose transaction has not committed and finds
-/// no row after a rollback. Throws a status when the statement fails.
-ClassMethod Claim(id As %Integer, Output row As %DynamicObject) As %Boolean
+/// The table <method>Unsent</method> and <method>Claim</method> work on.
+Parameter TABLE = "OcuRush_Store.Decision";
+
+/// What <method>Unsent</method> and <method>Claim</method> call a row in an error.
+Parameter NOUN = "decision";
+
+/// The row <method>Claim</method> hands out, <b>{run, day, sceneId, issueId, letter, chosenAt}</b>, <b>chosenAt</b> a number.
+ClassMethod Shape(rs As %SQL.StatementResult, id As %Integer) As %DynamicObject
 {
-    Set row = ""
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET Sent = 1 WHERE ID = ? AND Sent = 0", id)
-    If tRS.%SQLCODE < 0 {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "Claiming the decision " _ id _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
-    }
-    If +tRS.%ROWCOUNT = 0 Return 0
-    Set tRead = ##class(%SQL.Statement).%ExecDirect(, "SELECT Run, Day, SceneId, IssueId, Letter, ChosenAt FROM OcuRush_Store.Decision WHERE ID = ?", id)
-    If tRead.%SQLCODE < 0 {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the decision " _ id _ " failed: SQLCODE " _ tRead.%SQLCODE _ " " _ tRead.%Message))
-    }
-    If 'tRead.%Next() Return 0
-    Set row = {"run": (+tRead.%GetData(1)), "day": (+tRead.%GetData(2)), "sceneId": (tRead.%GetData(3)), "issueId": (tRead.%GetData(4)), "letter": (tRead.%GetData(5)), "chosenAt": (+tRead.%GetData(6))}
-    Return 1
+    Return {"run": (+rs.%GetData(1)), "day": (+rs.%GetData(2)), "sceneId": (rs.%GetData(3)), "issueId": (rs.%GetData(4)), "letter": (rs.%GetData(5)), "chosenAt": (+rs.%GetData(6))}
 }
 
 /// The elapsed-time counter (<b>ChosenAt</b>) of the decision of the scene <var>sceneId</var> in run <var>run</var>, as a number, "" when

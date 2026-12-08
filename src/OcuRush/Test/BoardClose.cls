@@ -52,6 +52,24 @@ Method TestACloseMakesTheBoardOnlyForAnOpenSettledDayAndOnlyOnce()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).ClearWork(), "the work of the scenes set applied by SQL is cleared")
 }
 
+/// AC 2: with day 1 settled, a close through <class>OcuRush.Test.BoardRunDouble</class>, whose reads end with a new game, keeps no board for either run and counts no failure, returns OK, and
+/// writes one <b>refusal</b> row of the source <b>OcuRush.Engine.Board:Close</b> and the code <b>stale-run</b> that names the old run. It ends with the new game's start.
+Method TestACloseKeepsNothingWhenTheRunChangedBeforeItsKeep()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..ReadyScene(.tReady)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'applied' WHERE Run = ? AND Day = 1", tRun)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, tReady.scenes.%Size(), "every scene of day 1 is set applied")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.BoardRunDouble).Close(), "a close during which the game moved on is OK")
+    Do $$$AssertTrue(##class(OcuRush.Engine.Reset).Run() > tRun, "the double started a new game")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Board"), 0, "no board is kept for either run")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.BoardFailure"), 0, "and no failure is counted")
+    Set tRows = ..LogRows("OcuRush.Engine.Board:Close")
+    Do $$$AssertEquals(..RowCodes(tRows), "1 row(s): refusal:stale-run", "one stale-run refusal is logged")
+    Do $$$AssertEquals(tRows.%Get(0).run _ "|" _ tRows.%Get(0).day, tRun _ "|1", "and it names the old run and day 1")
+    Do $$$AssertEquals(..Unclean(), "", "the new game is the starting state")
+}
+
 /// The store keeps the board and the result of a run and a day, as the JSON it was given: <b>Has</b> and <b>Read</b> answer for that run and day alone (another day and another run have none, and read "" and ""), a day
 /// with no result reads "" for it, a second board of the same run and day is refused and the first stays as it was, and a board or a result over 32,000 characters is refused and nothing is kept.
 Method TestTheStoreKeepsOneBoardForEachRunAndDay()

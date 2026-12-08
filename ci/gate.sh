@@ -10,8 +10,9 @@
 #   unit     ci/unit-test.sh: the OcuRush.Test.* classes on a throwaway stack
 #   install  ci/install-test.sh: the README's install command on a throwaway stack
 #   content  every content/<season>/ folder that has a season.json has a playthrough.json
-#            whose result is pass and whose hash is the folder's current hash (ci/season-hash.sh);
-#            no stack; ci/content-gate.sh makes the report
+#            whose result is pass, whose hash is the folder's current hash and whose engineHash is
+#            the hash of src/OcuRush without its Test folder (both by ci/season-hash.sh); no stack;
+#            ci/content-gate.sh makes the report
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
 # Needs: bash, git, jq, curl and docker with the compose plugin.
@@ -42,7 +43,8 @@ suite_install() { bash "$REPO/ci/install-test.sh"; }
 
 # content: a line for each season whose report is missing, failed or stale; the suite fails on any.
 suite_content() {
-  local dir season report want have result rc=0
+  local dir season report want have result rc=0 engine wantengine
+  engine=$(bash "$REPO/ci/season-hash.sh" "$REPO/src/OcuRush" Test) || engine=
   for dir in "$REPO"/content/*/; do
     [ -f "${dir}season.json" ] || continue
     season=$(basename "$dir")
@@ -65,6 +67,14 @@ suite_content() {
       rc=1
     elif [ "$have" != "$want" ]; then
       echo "content: $season: hash $have differs from its report's $want"
+      rc=1
+    fi
+    wantengine=$(jq -r '.engineHash // ""' "$report")
+    if [ -z "$engine" ]; then
+      echo "content: $season: the engine source could not be hashed (ci/season-hash.sh failed)"
+      rc=1
+    elif [ "$wantengine" != "$engine" ]; then
+      echo "content: $season: the report's engine hash $wantengine is not the source's $engine; run ci/content-gate.sh <stack> $season"
       rc=1
     fi
   done

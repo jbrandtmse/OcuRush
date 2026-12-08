@@ -207,7 +207,7 @@ Method ReadUntilApplied(Output body, Output ms As %Numeric, status As %String = 
 Method FailDamp(expiryUid As %String) As %String
 {
     Set tUid = $Replace(expiryUid, "-expiry-", "-humidity-")
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, tUid)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), tUid)
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that the expiry scene alone holds the day")
     Return tUid
 }

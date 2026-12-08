@@ -1,7 +1,7 @@
 /// Pins a whole passing play-through (AD-7, AD-17) on an installed instance whose active season is <b>fixture-3day</b>, in the test's own
 /// process and through <class>OcuRush.Engine.Turn</class>, on a scratch copy of the content folder: <method>OcuRush.Engine.PlayThrough.Run</method>
 /// takes every option, finds no fault, unreachable scene or literal field, measures the three timings within their limits and writes a report
-/// whose hash is the copy's, and plays in recorded weather mode whatever mode is stored. It resets and plays three games, so it runs only on a throwaway stack.
+/// whose hash is the copy's and whose engineHash is the installed engine source's, and plays in recorded weather mode whatever mode is stored. It resets and plays three games, so it runs only on a throwaway stack.
 Class OcuRush.Test.PlayThroughRun Extends OcuRush.Test.GameCase
 {
 
@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -58,6 +58,14 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
     Do $$$AssertEquals(tWritten.%ToJSON(), tReport.%ToJSON(), "the file holds the report")
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tDir, ..#SEASON, .tHash), "the copy is hashed")
     Do $$$AssertEquals(tReport.hash, tHash, "the report's hash is the copy's, with the report left out")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(##class(OcuRush.Engine.Config).Root() _ ##class(OcuRush.Engine.PlayThrough).#SOURCEDIR, ##class(OcuRush.Engine.PlayThrough).#SOURCESKIP, .tEngine), "the installed engine source is hashed without its Test folder")
+    Do $$$AssertEquals($Length(tReport.engineHash), 64, "the report holds an engineHash of 64 hex digits")
+    Do $$$AssertEquals(tReport.engineHash, tEngine, "it is the hash of the installed source, tests left out")
+    Do $$$AssertEquals(tWritten.engineHash, tReport.engineHash, "and the file holds it")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(##class(OcuRush.Engine.Config).Root() _ "src/OcuRush", "Test", .tLeftOut), "the installed source is hashed with the literal folder name Test left out")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(##class(OcuRush.Engine.Config).Root() _ "src/OcuRush", "", .tWhole), "and with nothing left out")
+    Do $$$AssertEquals(tReport.engineHash, tLeftOut, "the report's engineHash is the hash without the Test folder, whatever the class parameters say")
+    Do $$$AssertNotEquals(tReport.engineHash, tWhole, "and it is not the hash with the Test folder in")
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
 }
 

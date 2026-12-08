@@ -30,8 +30,16 @@ ClassMethod PausePoll() As %Boolean
     Return (tRS.%ROWCOUNT = 1)
 }
 
+/// The class that a method of <var>class</var> comes from, as the compiler knows it ("" when the class has no such method).
+ClassMethod Origin(class As %String, method As %String) As %String
+{
+    Set tMethod = ##class(%Dictionary.CompiledMethod).%OpenId(class _ "||" _ method)
+    Return $Select($IsObject(tMethod): tMethod.Origin, 1: "")
+}
+
 /// The unsent decisions are listed in id order and only they; each is claimed once: the claim answers 1 with the run, the day, the scene, the
-/// issue and the letter of the row, then 0 for the same row, 0 for an id with no row, and the claimed row is no longer listed. The rows are deleted.
+/// issue and the letter of the row, then 0 for the same row, 0 for an id with no row, and the claimed row is no longer listed. The rows are deleted. <b>Unsent</b> and <b>Claim</b> are
+/// <class>OcuRush.Store.Queue</class>'s, which the weather calls share.
 Method TestTheUnsentDecisionsAreListedInOrderAndEachIsClaimedOnce()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run(), tPrefix = "OCR-" _ tRun _ "-D1-test-"
@@ -47,8 +55,38 @@ Method TestTheUnsentDecisionsAreListedInOrderAndEachIsClaimedOnce()
     Do $$$AssertEquals(##class(OcuRush.Store.Decision).Claim(tThree + 1000, .tNone), 0, "an id with no row takes nothing")
     Do $$$AssertEquals($ListToString(##class(OcuRush.Store.Decision).Unsent()), tOne _ "," _ tThree, "the claimed row is no longer listed")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision WHERE Sent = 1"), 1, "and it is the only one marked sent")
+    Do $$$AssertEquals(##class(OcuRush.Store.Decision).Claim(tOne, .tFirst) _ ##class(OcuRush.Store.Decision).Claim(tThree, .tLast), 11, "the other two are claimed once each")
+    Do $$$AssertEquals(tFirst.sceneId _ "|" _ tLast.sceneId, tPrefix _ "1|" _ tPrefix _ "3", "each with its own row")
+    Do $$$AssertEquals(##class(OcuRush.Store.Decision).Unsent(), "", "and none is listed any more")
+    Do $$$AssertEquals(..Origin("OcuRush.Store.Decision", "Unsent") _ "|" _ ..Origin("OcuRush.Store.Decision", "Claim"), "OcuRush.Store.Queue|OcuRush.Store.Queue", "the listing and the claim are the queue's, not the decision's own")
     Do ..DeleteDecisions(tPrefix)
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Decision"), 0, "the rows are deleted")
+}
+
+/// The unsent weather calls are listed in id order and only they; each is claimed once: the claim answers 1 with the id, run, day, game date, mode, sample and kind of the row, then 0 for the same
+/// row, 0 for an id with no row, and the claimed row is no longer listed. The rows are deleted. <b>Unsent</b> and <b>Claim</b> are <class>OcuRush.Store.Queue</class>'s, which the decisions share.
+Method TestTheUnsentWeatherCallsAreListedInOrderAndEachIsClaimedOnce()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tClass = "OcuRush.Store.WeatherCall"
+    Do $$$AssertTrue(..PausePoll(), "the game is marked resetting, so the polling job claims nothing")
+    Do $$$AssertEquals($ClassMethod(tClass, "Unsent"), "", "no weather call is unsent to begin with")
+    Set tOne = $ClassMethod(tClass, "Arm", tRun, 1, "2026-12-14", "recorded", "sample-1")
+    Set tTwo = $ClassMethod(tClass, "Arm", tRun, 2, "2026-12-15", "recorded", "sample-2")
+    Set tThree = $ClassMethod(tClass, "Arm", tRun, 3, "2026-12-16", "recorded", "sample-3")
+    Do $$$AssertEquals($ListToString($ClassMethod(tClass, "Unsent")), tOne _ "," _ tTwo _ "," _ tThree, "three unsent weather calls are listed in id order")
+    Do $$$AssertEquals($ClassMethod(tClass, "Claim", tTwo, .tRow), 1, "the second is claimed")
+    Do $$$AssertEquals(tRow.%ToJSON(), {"id": (+tTwo), "run": (tRun), "day": 2, "gameDate": "2026-12-15", "mode": "recorded", "sample": "sample-2", "kind": "reading"}.%ToJSON(), "with the fields of the call")
+    Do $$$AssertEquals($ClassMethod(tClass, "Claim", tTwo, .tAgain), 0, "claiming it again takes nothing")
+    Do $$$AssertEquals(tAgain, "", "and gives no row")
+    Do $$$AssertEquals($ClassMethod(tClass, "Claim", tThree + 1000, .tNone), 0, "an id with no row takes nothing")
+    Do $$$AssertEquals($ListToString($ClassMethod(tClass, "Unsent")), tOne _ "," _ tThree, "the claimed row is no longer listed")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Sent = 1"), 1, "and it is the only one marked sent")
+    Do $$$AssertEquals($ClassMethod(tClass, "Claim", tOne, .tFirst) _ $ClassMethod(tClass, "Claim", tThree, .tLast), 11, "the other two are claimed once each")
+    Do $$$AssertEquals(tFirst.day _ "|" _ tLast.day, "1|3", "each with its own row")
+    Do $$$AssertEquals($ClassMethod(tClass, "Unsent"), "", "and none is listed any more")
+    Do $$$AssertEquals(..Origin(tClass, "Unsent") _ "|" _ ..Origin(tClass, "Claim"), "OcuRush.Store.Queue|OcuRush.Store.Queue", "the listing and the claim are the queue's, not the weather call's own")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.WeatherCall WHERE Run = ?", tRun)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 3, "the three rows are deleted")
 }
 
 /// <b>OcuRush Choice</b> takes a request of the current run while no reset is in progress, and refuses one of the current run while a reset is

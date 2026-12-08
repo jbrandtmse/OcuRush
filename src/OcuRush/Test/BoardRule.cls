@@ -1,7 +1,6 @@
 /// Pins the rules of the day's board and the season's result (Story 3.4b; <class>OcuRush.Engine.Board</class>, AD-8, AD-14, DW-108): the score is the season's starting score plus the sum of every ledger
 /// line, to the cent; an empty ledger gives zeros and the starting score; an account with no line is $0.00 and an account the board has no label for is an error that names it; <b>today</b> is the
-/// by-day entry of the day; the nine figures keep their order, labels and sources; the result is made on the season's last day alone; and every public text equals the ruled one word for word, holds
-/// no ASCII digit before it is filled and fits its limit after. It needs no installed instance and makes no product call: the KPI answers are given in memory, the season is built in memory and
+/// by-day entry of the day; the nine figures keep their order, labels and sources; the result is made on the season's last day alone; and every public text equals the ruled one word for word and fits its limit after it is filled (<class>OcuRush.Test.Boundary</class> checks that none holds a digit). It needs no installed instance and makes no product call: the KPI answers are given in memory, the season is built in memory and
 /// the KPI's name is read from the definitions class.
 Class OcuRush.Test.BoardRule Extends %UnitTest.TestCase
 {
@@ -174,15 +173,6 @@ Method TestTheResultLinesAreFilledWordForWord()
     Set tTexts = ##class(OcuRush.Engine.Board).Texts()
     Do $$$AssertEquals(tTexts.labels.%ToJSON(), "{""today"":""Ledger total today"",""sales"":""Sales so far"",""stock"":""Stock change at cost so far"",""fees"":""Fees so far"",""purchases"":""Purchases so far"",""score"":""Score"",""share"":""Supply shipments on time"",""onTime"":""On-time supply shipments"",""delivered"":""Delivered supply shipments""}", "the labels are the ruled ones")
     Do $$$AssertEquals(tTexts.lines.%ToJSON(), "[{""id"":""end"",""text"":""The season is over after {days} game days, from {first} to {last}.""},{""id"":""score"",""text"":""Your score is {score}.""},{""id"":""madeOf"",""text"":""It started at {start}, and every ledger line your choices wrote moved it: sales {sales}, stock change at cost {stock}, fees {fees} and purchases {purchases}.""},{""id"":""suppliers"",""text"":""By the product's on-time KPI, {share} of delivered supply shipments arrived on time, {onTime} of {delivered}.""}]", "the lines are the ruled ones")
-    Set tDigits = 0, tIter = tTexts.labels.%GetIterator()
-    While tIter.%GetNext(, .tLabel) {
-        If $Match(tLabel, ".*[0-9].*") Set tDigits = tDigits + 1
-    }
-    Set tIter = tTexts.lines.%GetIterator()
-    While tIter.%GetNext(, .tLine) {
-        If $Match(tLine.text, ".*[0-9].*") Set tDigits = tDigits + 1
-    }
-    Do $$$AssertEquals(tDigits, 0, "no label and no line template holds an ASCII digit")
     Set tWide = {"total": -99999999999.99, "byAccount": [{"label": "fees", "value": -99999999999.99}, {"label": "sales", "value": -99999999999.99}, {"label": "stock", "value": -99999999999.99}, {"label": "purchases", "value": -99999999999.99}], "byDay": [{"label": 3, "value": -99999999999.99}], "suppliers": {"value": 100, "onTime": 99999999, "delivered": 99999999}}
     Set tWideSeason = ..Season(99999999999, $ListBuild("2026-12-14", "2026-12-15", "2026-12-16"))
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Board).Compose(3, "2026-12-16", tWide, tWideSeason, .tWideBoard, .tWideResult), "wide figures are composed: every line fits its limit")
@@ -190,6 +180,24 @@ Method TestTheResultLinesAreFilledWordForWord()
     Set tSC = ##class(OcuRush.Engine.Board).Compose(3, "2026-12-16", tHuge, tWideSeason, .tWideBoard, .tWideResult)
     Do $$$AssertStatusNotOK(tSC, "a line longer than the limit is an error")
     Do $$$AssertTrue(($System.Status.GetOneStatusText(tSC) [ "madeOf") && (tWideBoard = "") && (tWideResult = ""), "the error names the line, and nothing is made")
+}
+
+/// <method>OcuRush.Install.KpiDefinitions.Require</method> gives the definition <b>ForTask</b> gives, for the ledger and the supplier on-time tasks, and throws a status whose text names the task for a task the list has none for;
+/// the board's ledger KPI name is the list's.
+Method TestRequireGivesTheTaskKpiOrNamesTheTask()
+{
+    Set tClass = "OcuRush.Install.KpiDefinitions"
+    For tTask = "ledger", "supplier-on-time" {
+        Do $$$AssertEquals($ClassMethod(tClass, "Require", tTask).%ToJSON(), $ClassMethod(tClass, "ForTask", tTask).%ToJSON(), "Require of " _ tTask _ " is the list's definition")
+    }
+    Set tText = ""
+    Try {
+        Do $ClassMethod(tClass, "Require", "nope")
+    } Catch ex {
+        Set tText = $System.Status.GetOneStatusText(ex.AsStatus())
+    }
+    Do $$$AssertEquals(tText, "OcuRush.Install.KpiDefinitions lists no business KPI for the task nope.", "an unknown task is a thrown status that names it")
+    Do $$$AssertEquals(##class(OcuRush.Install.KpiDefinitions).ForTask("nope"), "", "while ForTask answers an empty string")
 }
 
 /// The keys of <var>object</var>, comma separated, in the order it holds them.

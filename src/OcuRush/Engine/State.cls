@@ -1,7 +1,8 @@
 /// The state of the game as the page reads it (AD-8, AD-9): <method>Read</method> builds
 /// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather, overnight}</b> from the store and, for each scene, its <b>real</b> block
 /// from the product through the gateway. <b>seat</b> is <b>null</b>. <b>board</b> is the kept board of the game day (<class>OcuRush.Store.Board</class>, made by <method>OcuRush.Engine.Board.Close</method>
-/// when every scene of the day was settled) and <b>result</b> the kept result of the season's last day; each is <b>null</b> at day 0, while the game is <b>resetting</b> and until it is made. <b>weather</b> is the game day's weather as
+/// when every scene of the day was settled) and <b>result</b> the kept result of the season's last day; each is <b>null</b> at day 0, while the game is <b>resetting</b> and until it is made, and for good when
+/// the board of the day could not be made (<method>OcuRush.Engine.Board.Close</method> counts the failure and tries a limited number of times; the phase of a settled day is still <b>outcome</b> or <b>seasonEnd</b>). <b>weather</b> is the game day's weather as
 /// <method>OcuRush.Engine.Humidity.Day</method> makes it from the day's reading (read through the gateway with the run alone as the context): <b>{date, peakHumidity, threshold, damp,
 /// mode, source, fetchedAt, peakAt, fallback, text}</b>, and <b>null</b> at day 0, when the day has no reading, while the game is <b>resetting</b>. <b>overnight</b> is
 /// <b>null</b> at day 0 and while the game is <b>resetting</b>, else <b>{day, date, consequences}</b> (Story 3.4): the game day and date and the overnight entries of the

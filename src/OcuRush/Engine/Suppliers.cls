@@ -22,10 +22,7 @@ ClassMethod OnTime(Output shares As %DynamicObject, context As %DynamicObject = 
 {
     Set shares = ""
     Try {
-        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
-        If '$IsObject(tDefinition) {
-            Return $$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ ", so nothing was read.")
-        }
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).Require(..#TASK)
         Set tDimension = tDefinition.deepseeKpiSpec.kpiDimensions.%Get(0).name
         $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiValues(tDefinition.name, tDimension, .tValues, context))
         If '$IsObject(tValues) || 'tValues.%Size() {
@@ -56,10 +53,7 @@ ClassMethod OnTime(Output shares As %DynamicObject, context As %DynamicObject = 
 /// figures a scene quotes from the KPI. Makes no call. An error is thrown when <class>OcuRush.Install.KpiDefinitions</class> lists no KPI for the task.
 ClassMethod Path() As %String
 {
-    Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
-    If '$IsObject(tDefinition) {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ "."))
-    }
+    Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).Require(..#TASK)
     Return ##class(OcuRush.Product.Issues).KpiValuesPath(tDefinition.name, tDefinition.deepseeKpiSpec.kpiDimensions.%Get(0).name)
 }
 
@@ -71,10 +65,7 @@ ClassMethod Overall(Output share As %DynamicObject, context As %DynamicObject = 
 {
     Set share = ""
     Try {
-        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
-        If '$IsObject(tDefinition) {
-            Return $$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ ", so nothing was read.")
-        }
+        Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).Require(..#TASK)
         $$$ThrowOnError(##class(OcuRush.Product.Issues).KpiValues(tDefinition.name, "", .tValues, context))
         If '$IsObject(tValues) || 'tValues.%Size() {
             Return $$$ERROR($$$GeneralError, "The product's answer for " _ tDefinition.name _ " holds no entries.")
@@ -106,10 +97,7 @@ ClassMethod Overall(Output share As %DynamicObject, context As %DynamicObject = 
 /// and a result quote from the KPI over all suppliers. Makes no call. An error is thrown when <class>OcuRush.Install.KpiDefinitions</class> lists no KPI for the task.
 ClassMethod OverallPath() As %String
 {
-    Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).ForTask(..#TASK)
-    If '$IsObject(tDefinition) {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "OcuRush.Install.KpiDefinitions lists no business KPI for the task " _ ..#TASK _ "."))
-    }
+    Set tDefinition = ##class(OcuRush.Install.KpiDefinitions).Require(..#TASK)
     Return ##class(OcuRush.Product.Issues).KpiValuesPath(tDefinition.name)
 }
 

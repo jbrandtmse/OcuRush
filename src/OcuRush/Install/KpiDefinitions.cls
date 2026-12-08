@@ -173,4 +173,15 @@ ClassMethod ForTask(task As %String) As %DynamicObject
     Return ""
 }
 
+/// The definition of the business KPI <var>task</var> as <method>ForTask</method> gives it. Throws a status that names the task when the list has none. The engine reads its
+/// business KPIs through this method.
+ClassMethod Require(task As %String) As %DynamicObject
+{
+    Set tDefinition = ..ForTask(task)
+    If '$IsObject(tDefinition) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, $CLASSNAME() _ " lists no business KPI for the task " _ task _ "."))
+    }
+    Return tDefinition
+}
+
 }
