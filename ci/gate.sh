@@ -13,6 +13,7 @@
 #            whose result is pass, whose hash is the folder's current hash and whose engineHash is
 #            the hash of src/OcuRush without its Test folder (both by ci/season-hash.sh); no stack;
 #            ci/content-gate.sh makes the report
+#   paths    ci/local-paths.sh: no tracked file holds an absolute home-directory path; no stack
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
 # Needs: bash, git, jq, curl and docker with the compose plugin.
@@ -20,7 +21,7 @@
 set -uo pipefail
 
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-SUITES="shell unit install content"
+SUITES="shell unit install content paths"
 
 suite_shell() {
   local rc=0 f found=0
@@ -80,6 +81,8 @@ suite_content() {
   done
   return "$rc"
 }
+
+suite_paths() { bash "$REPO/ci/local-paths.sh"; }
 
 list_suites() { echo "suites: $SUITES" >&2; }
 

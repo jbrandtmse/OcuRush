@@ -254,7 +254,7 @@ Code review 2026-12-05 (rework re-review; diff `7a8c4e4` to the working tree plu
 
 ## Verification
 
-Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each command in the foreground with `timeout: 600000`, one test class or batch per call, each sized for under 150 s. At most two `ocr-*` projects at once. State-changing work only on `ocr-3-0-*` stacks, never the dev slot (`c50-rush-a`, read-only). An image build may pass 150 s (inference: the install reruns): give it a call of its own; if the harness moves it to the background, do not start a second copy, and wait with short foreground checks (`docker image ls`), never `Monitor`.
+Run from the repository root, each command in the foreground with `timeout: 600000`, one test class or batch per call, each sized for under 150 s. At most two `ocr-*` projects at once. State-changing work only on `ocr-3-0-*` stacks, never the dev slot (`c50-rush-a`, read-only). An image build may pass 150 s (inference: the install reruns): give it a call of its own; if the harness moves it to the background, do not start a second copy, and wait with short foreground checks (`docker image ls`), never `Monitor`.
 
 **Commands:**
 - (once per source change, before `up`) `OCURUSH_WEB_PORT= OCURUSH_PROFILE=test docker compose -f docker-compose.yml -p ocr-3-0-<purpose> build`, then (loop) `bash ci/stack.sh up 3-0 <purpose>` -- expected: `project=ocr-3-0-<purpose>`.

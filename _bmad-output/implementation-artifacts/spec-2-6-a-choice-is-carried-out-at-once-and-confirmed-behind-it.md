@@ -451,7 +451,7 @@ It is one pass. Splitting the route from the hosts would leave a decision that n
 
 ## Verification
 
-Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and finishes in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-6-*` stacks, never on the dev slot. If the harness moves an image build to the background, do not start a second build: wait for it in short foreground checks (for example `timeout 150 bash -c 'until docker image ls --format "{{.Repository}}" | grep -qx ocr-2-6-<purpose>-iris; do sleep 5; done'`), never with `Monitor`.
+Run every command from the repository root. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and finishes in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-6-*` stacks, never on the dev slot. If the harness moves an image build to the background, do not start a second build: wait for it in short foreground checks (for example `timeout 150 bash -c 'until docker image ls --format "{{.Repository}}" | grep -qx ocr-2-6-<purpose>-iris; do sleep 5; done'`), never with `Monitor`.
 
 **Commands:**
 - (once per source change, before `up`) `OCURUSH_WEB_PORT= OCURUSH_PROFILE=test docker compose -f docker-compose.yml -p ocr-2-6-<purpose> build`, in a call of its own. Then (loop) `bash ci/stack.sh up 2-6 <purpose>`. Expected: `project=ocr-2-6-<purpose>`.

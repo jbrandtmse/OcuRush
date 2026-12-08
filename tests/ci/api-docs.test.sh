@@ -5,7 +5,8 @@
 # same words from the exact bodies that src/OcuRush/Test/NextLot.cls asserts over real HTTP (so the document, the code and
 # the answered text are one text). The limits (21 days, 0 to 365, 2000-01-01 to 2099-12-31, 1 to 50 characters) and the
 # document's example (the season's day-0 date, a daysLeft that follows from its own dates, the keys the text lists) are
-# checked too, and the example is the exact answer NextLot.cls asserts. No Docker and no instance.
+# checked too, and the example is the exact answer NextLot.cls asserts. The `result` bullet of the state names, without `today`, exactly the
+# figure slots that src/OcuRush/Test/BoardScene.cls asserts the result holds (Story 4.0b). No Docker and no instance.
 # Needs: bash, awk, sed, jq.
 
 set -uo pipefail
@@ -19,6 +20,7 @@ LOTS=src/OcuRush/Engine/Lots.cls
 STATE=src/OcuRush/Engine/State.cls
 TURN=src/OcuRush/Engine/Turn.cls
 TEST=src/OcuRush/Test/NextLot.cls
+BOARD=src/OcuRush/Test/BoardScene.cls
 
 # param <file> <NAME>: the text of the class parameter, with the ObjectScript doubled quotes undone.
 param() {
@@ -185,5 +187,24 @@ example_is_tested() {
   [ "$doc" = "$want" ] || { echo "the example of the document is not the answer NextLot.cls asserts"; return 1; }
 }
 check "the example answer is the one NextLot.cls asserts over HTTP" example_is_tested
+
+# The state's `result` bullet: its figure names, `today` aside, are the slots the board scene test asserts the result holds, and it says so without `today`.
+result_bullet() { grep -F -- '- `result` is `null` until' "$DOC"; }
+# bullet_slots: the names in backticks that follow "`figures` are" in the bullet, past its "without `today`" phrase (a `today` listed after it stays), one per line, sorted.
+bullet_slots() { result_bullet | sed -n -E 's/.*`figures` are (.*)/\1/p' | sed -E 's/without `today`//' | grep -o -E '`[A-Za-z]+`' | tr -d '`' | sort; }
+# asserted_slots: the slots BoardScene.cls asserts, one per line, sorted.
+asserted_slots() { sed -n -E 's/.*AssertEquals\(tSlots, "([^"]+)", "the result.s figures are in order".*/\1/p' "$BOARD" | tr ',' '\n' | sort; }
+result_slots_agree() {
+  local doc test
+  doc=$(bullet_slots)
+  test=$(asserted_slots)
+  [ -n "$doc" ] && [ -n "$test" ] || { echo "no slot was read from the bullet or from $BOARD"; return 1; }
+  [ "$doc" = "$test" ] || { echo "the bullet's figure names differ from the slots $BOARD asserts"; return 1; }
+}
+check "the result bullet says its figures are the board's without today" \
+  grep -q -F -- "\`figures\` are the board's figures without \`today\`:" <(result_bullet)
+check "the asserted slots of the result hold no today" \
+  test -n "$(asserted_slots)" -a -z "$(asserted_slots | grep -x today)"
+check "the result bullet's figure names, today aside, are the slots BoardScene.cls asserts" result_slots_agree
 
 finish

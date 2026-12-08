@@ -318,7 +318,7 @@ Conventions: Concurrency (the polling job holds no lock or transaction), Product
 
 ## Verification
 
-Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and finishes in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-6c-*` stacks, never on the dev slot. If the harness moves an image build to the background, do not start a second build: wait for it in short foreground checks, never with `Monitor`.
+Run every command from the repository root. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and finishes in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-6c-*` stacks, never on the dev slot. If the harness moves an image build to the background, do not start a second build: wait for it in short foreground checks, never with `Monitor`.
 
 **Commands:**
 - (once per source change, before `up`) In a call of its own: `OCURUSH_WEB_PORT= OCURUSH_PROFILE=test docker compose -f docker-compose.yml -p ocr-2-6c-<purpose> build`. Then (loop) `bash ci/stack.sh up 2-6c <purpose>`. Expected: `project=ocr-2-6c-<purpose>`.

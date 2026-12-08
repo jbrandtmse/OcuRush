@@ -316,7 +316,7 @@ A first activation that stopped before `Keep` therefore resumes on a re-run.
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each call passes `timeout: 600000` and runs in the foreground. At most two `ocr-*` projects exist at once.
+All commands run from the repository root. Each call passes `timeout: 600000` and runs in the foreground. At most two `ocr-*` projects exist at once.
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-2 dev` -- expected: `project=ocr-2-2-dev`. The build runs the installer, including the season step. After a change, copy the file into that stack and load it with `$SYSTEM.OBJ.Load(<path>,"ck")`, or run `down` and then `up`.

@@ -310,6 +310,16 @@ Measured on throwaway stacks (`ocr-3-5-plan`, `ocr-3-5-probe`, `ocr-3-5-cg`, `oc
 - **The production is running before the season is activated.** The install's `Production:` line ends with "running production updated", so the warm-up needs no start of its own.
 - **Advance to ready on two CPUs stays 2.1 to 2.5 s** and at 0.75 CPU 3.08 to 3.12 s. The product's analysis queue starts one analysis per 1 s poll, which sets the floor of the advance (information for the Planner; this story changes neither the poll nor its queuing).
 
+## Public tracker facts (Story 4.0b)
+
+Five reports from the public bug tracker, as the tracker states them (summarized in the Contest Planner's brief of December 7). "(tracker)" marks what the project takes from the tracker and has not measured on its own instance; "measured" marks what it has.
+
+- **An inactive issue KPI still runs (tracker issue 49).** A KPI whose status is `Inactive` still raises issues; to pause an issue-raising KPI, set `issueKpi` to `false` (tracker). OcuRush's issue KPIs are always `Active`, and it never pauses one.
+- **A bad issue KPI stops the minute task (tracker issue 39).** When one issue-raising KPI fails, `SC_MasterTask` raises no issue for any KPI after it (tracker). Measured: the task runs `SynchCube`, then `UpdateKPIIssue`, then `CleanUpIssues` each minute (Story 2.7), and a raise over one of OcuRush's cubes needs `SELECT` on that cube's listing table (Story 2.4). `OcuRush.Test.CustomCubes` checks that every issue KPI OcuRush defines names a cube that exists and has a listing that opens (Story 4.0b).
+- **`SupplyShipmentCube` keeps an in-transit shipment's on-time category until the cube is synced (tracker issue 46).** (tracker) Measured: for a shipment still in transit the cube computes the arrival categories from the real clock, so task 1's KPI counts delivered shipments only (Story 3.1).
+- **`kpiFilter` cuts a value at a comma or a parenthesis (tracker issue 48).** Never use it (tracker). OcuRush sends no `kpiFilter`; it reads a KPI by expanding one dimension (measured, Story 3.4b).
+- **`import iris` works only in-process; never use it through `bin/irispython` on arm64 (tracker issue 41).** (tracker) Measured: Embedded Python methods run in-process on arm64 (every install of this repository on an arm64 Mac) and on amd64 (the amd64 install workflow, Epic 3), and `bin/irispython` runs a standard-library script on arm64 (`OcuRush.Test.WeatherStub`). OcuRush's Python imports `iris` nowhere outside the instance's own process.
+
 ## Leads not yet verified on our own instance
 
 - A column declared `TIMESTAMP` in SQL DDL stores a PosixTime value, and a comparison with a string literal matches nothing with no error; `DATETIME` or `{ts '...'}` works.

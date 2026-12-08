@@ -274,7 +274,7 @@ Rejected (verdict, then Rule 15 disposition):
 
 ## Verification
 
-Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse --show-toplevel` first.
+Run from the repository root. Check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`. Never `rm` a computed path (Rule 22): restore files with `git checkout -- <file>` or `cp`. Pass all of this, with the working directory and Rule 13's read-once rule, to every subagent.
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and each finishes under 150 s. Never `Monitor` and never `run_in_background`; never `SendMessage`. Every `Agent` call passes `run_in_background: false`.
 - State-changing work runs only on `ocr-3-2b-*` stacks this run starts and removes, at most two at once, bound to 127.0.0.1. The dev slot `c50-rush-a` (profile `ocurush-slot-a`, passed as `server` on every MCP call) is for read-only probing. Touch no other instance.

@@ -396,7 +396,7 @@ Code review 2026-12-04 (follow-up review, full mode, four layers: Blind Hunter, 
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each call passes `timeout: 600000` and runs in the foreground. At most two `ocr-*` projects exist at once. Everything that creates, loads or deletes state runs on the throwaway stacks named here: `ocr-2-3-dev`, and the gates' own `ocr-2-3-unit` and `ocr-2-3-install`. It never runs on the dev slot `c50-rush-a`, which stays read-only.
+All commands run from the repository root. Each call passes `timeout: 600000` and runs in the foreground. At most two `ocr-*` projects exist at once. Everything that creates, loads or deletes state runs on the throwaway stacks named here: `ocr-2-3-dev`, and the gates' own `ocr-2-3-unit` and `ocr-2-3-install`. It never runs on the dev slot `c50-rush-a`, which stays read-only.
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-3 dev` -- expected: `project=ocr-2-3-dev`, with the build log holding the `Snapshot:` and `Game:` lines. After a class change, copy the file into that stack and load it with `$SYSTEM.OBJ.Load(<path>,"ck")`. After an installer change, run `down` and then `up`.

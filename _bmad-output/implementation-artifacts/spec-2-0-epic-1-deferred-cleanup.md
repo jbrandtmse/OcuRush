@@ -166,7 +166,7 @@ Consumes: the existing `OcuRush.Product.Gateway` (Story 1.3) as the base class. 
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. `S` is the session scratchpad, and its files have fixed names and are never removed (Rule 22). Each call passes `timeout: 600000`, and at most two `ocr-*` projects exist at once.
+All commands run from the repository root. `S` is the session scratchpad, and its files have fixed names and are never removed (Rule 22). Each call passes `timeout: 600000`, and at most two `ocr-*` projects exist at once.
 
 **Commands:**
 - (once, before any edit) `OCR_STORY_KEY=2-0-before bash ci/gate.sh install > "$S/install-before.txt" 2>&1` -- expected: `PASS install`.

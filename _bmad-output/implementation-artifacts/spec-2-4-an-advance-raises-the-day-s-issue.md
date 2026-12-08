@@ -380,7 +380,7 @@ Order: 2.4 → 2.4b → 2.4c → 2.4d. Then 2.5 → 2.6 → 2.7 as before (2.5's
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in the foreground with `timeout: 600000`. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-4-dev` and the gates' own `ocr-2-4-unit` and `ocr-2-4-install`, never on the dev slot `c50-rush-a`.
+All commands run from the repository root, each in the foreground with `timeout: 600000`. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-4-dev` and the gates' own `ocr-2-4-unit` and `ocr-2-4-install`, never on the dev slot `c50-rush-a`.
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-4 dev` -- expected: `project=ocr-2-4-dev`. After a class change, copy the file into the stack and load it with `$SYSTEM.OBJ.Load(<path>,"ck")`. After an installer change, run `down` and then `up`.

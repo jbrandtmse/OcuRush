@@ -96,13 +96,21 @@ ClassMethod Records() As %DynamicArray
 /// The problems of the list <var>list</var> (a dynamic object like <method>OcuRush.Install.CustomObjects.List</method>
 /// returns), as a dynamic array of plain-words entries; empty when it is valid. The rules are the product's, as
 /// measured: names, types, lengths, the required flag, the descriptions, no Boolean or DateTime attribute, no
-/// attribute the product adds, and cube names that start OcuRush and keep to 32 characters.
-ClassMethod ListProblems(list As %DynamicObject) As %DynamicArray
+/// attribute the product adds, and cube names that start OcuRush and keep to 32 characters. <var>builtIn</var>, when given, is the dynamic array of the
+/// names of the product's built-in objects; an object whose name equals one of them, ignoring case (the data API's path is the lower-case name), is a problem.
+ClassMethod ListProblems(list As %DynamicObject, builtIn As %DynamicArray = "") As %DynamicArray
 {
     Set tProblems = []
+    If $IsObject(builtIn) {
+        Set tNames = builtIn.%GetIterator()
+        While tNames.%GetNext(, .tBuilt) {
+            Set tBuiltIn($ZConvert(tBuilt, "L")) = tBuilt
+        }
+    }
     Set tObjects = list.objects.%GetIterator()
     While tObjects.%GetNext(, .tObject) {
         Set tName = tObject.objectName
+        If (tName '= "") && $Data(tBuiltIn($ZConvert(tName, "L"))) Do tProblems.%Push("object " _ tName _ " takes the name of the product's built-in object " _ tBuiltIn($ZConvert(tName, "L")))
         If '$Match(tName, "[A-Z][A-Za-z0-9]{1,31}") Do tProblems.%Push("object name " _ tName _ " is not an upper-case letter and then 1 to 31 letters and digits")
         If $Get(tSeenObject(tName)) Do tProblems.%Push("object " _ tName _ " is listed twice")
         Set tSeenObject(tName) = 1
@@ -226,6 +234,35 @@ Method TestListIsValid()
     For tNeedle = "object name Bad_Name", "description with the character :", "adds itself", "not String, Integer, Numeric or Date", "without a maximum length", "has a maximum length but is not a String", "no required flag", "is listed twice", "does not start OcuRush", "longer than 32", "has no description", "maximum length over 32000", "object Bad_Name is listed twice", "cube NotOurs is listed twice" {
         Do $$$AssertTrue(tFound [ tNeedle, "the validator reports '" _ tNeedle _ "'")
     }
+}
+
+/// No object OcuRush lists takes the name of one of the product's built-in objects, ignoring case (tracker issue 47): the product's <b>GET objects</b> answer, read
+/// through the gateway, gives every entry an <b>isCustom</b> flag and at least one built-in name (an entry that is not custom), and
+/// <method>ListProblems</method> finds no problem in the list against those names. A fixture list whose objects are named like the first built-in name, in
+/// its own case and in lower case, has each reported.
+Method TestNoObjectTakesTheNameOfABuiltInObject()
+{
+    Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.DataModel).#MODELPATH _ "objects", , .tAnswer)
+    Do $$$AssertStatusOK(tSC, "the product's objects are read")
+    If $$$ISERR(tSC) || '$IsObject($Get(tAnswer)) Return
+    Set tBuiltIn = [], tUnflagged = 0
+    Set tIter = tAnswer.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If 'tEntry.%IsDefined("isCustom") Set tUnflagged = tUnflagged + 1 Continue
+        If 'tEntry.isCustom Do tBuiltIn.%Push(tEntry.objectName)
+    }
+    Do $$$AssertEquals(tUnflagged, 0, "every entry carries isCustom")
+    Do $$$AssertTrue(tBuiltIn.%Size() > 0, "the product has at least one built-in object")
+    If tBuiltIn.%Size() = 0 Return
+    Set tProblems = ..ListProblems(##class(OcuRush.Install.CustomObjects).List(), tBuiltIn)
+    Do $$$AssertEquals(tProblems.%Size(), 0, "no listed object takes a built-in name: " _ tProblems.%ToJSON())
+    Set tName = tBuiltIn.%Get(0)
+    Set tFixture = {"objects": [{"objectName": (tName), "description": "d", "attributes": []}, {"objectName": ($ZConvert(tName, "L")), "description": "d", "attributes": []}], "cubes": []}
+    Set tReported = 0, tFound = ..ListProblems(tFixture, tBuiltIn).%GetIterator()
+    While tFound.%GetNext(, .tProblem) {
+        If tProblem [ ("takes the name of the product's built-in object " _ tName) Set tReported = tReported + 1
+    }
+    Do $$$AssertEquals(tReported, 2, "the fixture objects named like the built-in name, in its own case and in lower case, are each reported")
 }
 
 /// The plan for each kind of difference between the list and the instance, with no product call.

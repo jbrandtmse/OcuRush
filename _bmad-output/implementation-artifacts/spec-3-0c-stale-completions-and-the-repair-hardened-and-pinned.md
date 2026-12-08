@@ -344,7 +344,7 @@ The response was not lost, so `ChoiceStale:TestALateCompletionWithTheSameLetterâ
 
 ## Verification
 
-Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
+Run from the repository root:
 - Each command runs in the foreground with `timeout: 600000`, one test class or batch per call, and is sized for under 150 s.
 - At most two `ocr-*` projects at once. State-changing work runs only on `ocr-3-0c-*` stacks. The dev slot `c50-rush-a` (profile `ocurush-slot-a`) is read-only.
 - Never print a credential, an engine-log row's text, or a query result that could hold the service password. Print counts, booleans or `Gateway.SecretIn` results.

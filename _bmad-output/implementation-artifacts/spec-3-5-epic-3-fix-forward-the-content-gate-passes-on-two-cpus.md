@@ -478,7 +478,7 @@ Closed at review (Rule 15):
 
 ## Verification
 
-Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check `git rev-parse --show-toplevel` first.
+Run from the repository root, and check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`.
 - Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`.
 - Never `rm` a computed path (Rule 22): restore with `git checkout -- <file>` or `cp`.
