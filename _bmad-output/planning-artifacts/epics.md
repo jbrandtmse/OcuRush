@@ -938,6 +938,7 @@ So that I can learn the three rules in ten minutes.
 **And** a contract test checks live replies against the shape file
 
 - DW-15: a tablet viewport in the browser run (UX-DR7), or the reason it is not tested (ledger; routed by readiness 2026-12-03)
+- U-72 (owner condition, 2026-12-08): when the day is settled but `board` is `null` (the server could not make the board), the page never goes blank or silent: it shows one plain line saying the day's board could not be loaded and that the player can still advance (exact words in this story's spec, under the public-text rules), and a test checks that the line is shown
 
 ### Story 4.2: One seat, a queue and a reset between players
 
