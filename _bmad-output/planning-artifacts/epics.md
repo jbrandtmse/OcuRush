@@ -942,6 +942,8 @@ So that I can learn the three rules in ten minutes.
 
 ### Story 4.2: One seat, a queue and a reset between players
 
+[AMENDED 2026-12-08, Story 4.2 plan, unattended ruling: split. The page's seat experience (the queue view, the give-up, leave and join controls, the visible-only heartbeat, the keepalive leave at the season's end, and the live two-browser and heartbeat tests) moved to Story 4.2b. 4.2 keeps the server's seat, queue, `423`/`503`, idle rules and handover reset, DW-105, DW-163, the license test, `docs/api.md` and the shape file, and the page plumbing (the token in `sessionStorage`, the header on every call) that keeps the 4.1 page working. No AC is dropped.]
+
 As a visitor to the online demo,
 I want to take the seat or see my place in the queue,
 So that I play my own game from a clean day 1.
@@ -964,6 +966,29 @@ So that I play my own game from a clean day 1.
 **And** with 10 simulated visitors, license use stays at or below 4 units (test on a throwaway stack)
 - DW-105: the turn lock's wait covers a new game started during a choice's completion (5-10 s) and the repair's report, or the route answers busy plainly; a quiet-only reset timing is measured (ledger; Epic 2 retro R5)
 - DW-163: a new game about 1 s after a cold stack's first advance left 2 issue analyses at 0.75 CPU (the content gate's fingerprint check failed before play): a reset or new game between players leaves no analysis that arrives late from the previous game (ledger; routed by cr 2026-12-08)
+
+### Story 4.2b: The page's seat, queue and heartbeat
+
+[ADDED 2026-12-08, Story 4.2 plan (split from 4.2, unattended ruling): the page's side of the seat; its plan is Part B of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`, taken as written unless the lead rules otherwise.]
+
+As a visitor to the online demo,
+I want the page to show my seat or my place in the queue and keep my seat while I read,
+So that I know when I can play and do not lose my turn by reading a scene.
+
+**Acceptance Criteria:**
+
+**Given** a seated player whose tab is visible
+**When** they read a scene for several minutes
+**Then** the page's heartbeat (at most every 30 s) keeps the seat; a hidden tab sends nothing
+
+**Given** each seat status the server answers (seated, queued with its position, none)
+**When** the page renders
+**Then** it shows the ruled words, the position as the server sent it, and only the controls that status allows (give up the seat, leave the queue, join the game); `423` and `503` show the server's message
+
+**Given** two browser contexts over real HTTP as the unprivileged web user
+**When** the seated player gives up the seat
+**Then** the queued player is admitted to a fresh day-0 game
+**And** at the season's end, leaving the page gives the seat up (keepalive `DELETE /seat`)
 
 ### Story 4.3: The holiday frame: tokens, palette, snow and motion
 
