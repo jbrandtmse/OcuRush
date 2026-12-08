@@ -1238,6 +1238,8 @@ So that I can play again and see other choices hold up.
 
 [ADDED 2026-12-04, owner decision U-24: runs after Epic 8 and before Epic 9; release does not wait for it.]
 
+[AMENDED 2026-12-08, owner decision U-76 (relayed by the Contest Planner; owner: "We would go with Tableau, but only do the BI work if we have time. I've got a busy week this week."): Epic 10 is a stretch re-scoped to Tableau (Tableau Desktop Free Edition on the owner's Mac, connected live by JDBC to a local SCO stack). It goes last, after every other epic and the README story, and starts only if the Contest Planner says there is margin then. No Superset work. The build supplies the SQL views, the workbook file and the README evidence; the Contest Planner arranges the Tableau steps; nothing in it needs the owner this week. No README bonus claim unless it ships. Its stories below are re-planned for Tableau when it starts; until then they are not dispatched.]
+
 An external BI tool, Apache Superset, connected to the game's SC data, with an interactive report that helps Sam decide. Planning input: the Contest Planner's spike, `contest-50/research/superset-spike-2026-12-04.md` (outside this repository).
 
 ### Story 10.1: A Superset report that helps Sam decide
