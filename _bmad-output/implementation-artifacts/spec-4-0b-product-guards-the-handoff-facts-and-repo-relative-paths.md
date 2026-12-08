@@ -2,7 +2,8 @@
 title: 'Story 4.0b: Product guards, the handoff facts and repo-relative paths'
 type: 'chore'
 created: '2026-12-07'
-status: 'ready-for-dev'
+status: 'in-review'
+baseline_revision: '3082b2c66305f87086e1e55214fff86bd17a4c9d'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -10,7 +11,14 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
   - '{project-root}/docs/handoff/platform-facts.md'
 warnings: [oversized, multiple-goals]
-deferred: []
+deferred:
+  - summary: >-
+      The listing branches of IssueKpiProblems ("has no listing", "its listing does not open") have no negative fixture, so a mutation that removes either check keeps CustomCubes:TestEveryIssueKpiNamesACubeWithAListing green.
+    evidence: |-
+      All 8 product cubes have a listing, so no live cube without one exists (Design Notes decision 3). A negative fixture needs a scratch cube class compiled in the test and removed in its cleanup, which is larger than a fix-pack item and touches shared instance state.
+    location: >-
+      src/OcuRush/Test/CustomCubes.cls IssueKpiProblems
+    severity: medium
 ---
 
 <intent-contract>
@@ -218,9 +226,47 @@ Paths are repo-relative. Lines are at HEAD `903001f70b2803647025b5cbabba422e9a0f
   - `WebApps` passes unchanged.
 
 ## Spec Change Log
+
+- 2026-12-08 (lead, re-dispatch after a TOOLING block): the implement stage returned `blocked` because the host could not start a fresh stack (Docker engine stuck, host overloaded). The engine is back (load 7). The built work is in the tree, uncommitted, on baseline `3082b2c`, so the story re-enters at review (`status: in-review`) per the re-dispatch protocol: review the whole diff from `baseline_revision`, then run every `(once)` line that did not run (the full unit gate on a fresh `ocr-4-0b-*` stack, the three `SupplierOnTime*` classes alone for AC 1's 140 s bound, the hermeticity runs in both orders, `CustomObjects` after the empty-name guard, the `stack` and `stack-cap` shell suites), then finalize. No scope, AC or ruling changed.
 - 2026-12-08 (lead, spec validation): added `### Lead rulings` (R-1 U-79, R-2 U-80 kept as written).
 
 ## Review Triage Log
+
+### 2026-12-08 - Review pass
+- verdicts: 32 findings (rows; duplicates across layers share a row where noted) - high 0, medium 2, low 30, false 0, maybe-false 0. Routed: patch 3, defer 1, reject 28.
+- findings:
+  - intent-alignment, issue-KPI guard reads the source definitions, not the stored KPIs: `[low]` `[reject]` Decided-in-stage 3 sets the scope to OcuRush's own definitions, which are what the install makes. Spec-bound.
+  - intent-alignment, built-in-name guard tests the validator, not the product's refusal: `[low]` `[reject]` AC 3 states exactly this; read-only. Spec-bound.
+  - intent-alignment, nothing wired to run the path check automatically: `[low]` `[reject]` R-2 (veto U-80) says the lead wires `ci/local-paths.sh <sha>` in its own tooling. Spec-bound.
+  - intent-alignment, split time and the platform facts' "measured" clauses are not shown by the diff: `[low]` `[reject]` the timing is a gate run (not a diff matter), and the facts are word for word from the spec.
+  - blind, a home path with no closing slash or with a name outside A-Z a-z 0-9 . _ - is not caught: `[low]` `[reject]` the Matrix names both as let-throughs and R-2 fixes the segment class.
+  - blind and verification-gap, no left boundary so a relative path with a home folder name in it matches: `[low]` `[reject]` R-2 fixes the pattern; a false positive fails loudly and is fixed by renaming. No such path is tracked.
+  - blind, verification-gap and edge-case, nothing but `ci/gate.sh` runs the check: `[low]` `[reject]` R-2, as above.
+  - blind, IssueKpiProblems listing branches untested: `[medium]` `[defer]` see `deferred:`; verification-gap files the same root cause and a negative fixture is bigger than a fix pack.
+  - blind, no check of the service user's SELECT or of Active status: `[low]` `[reject]` AC 2 defines the check; the facts text is spec-given.
+  - blind, issue 47 absent from the facts section: `[low]` `[reject]` the section is word for word, five facts.
+  - blind, facts' OcuRush-side claims have no guard: `[low]` `[reject]` no AC asks for one.
+  - blind, twelve classes still call SupplierOnTimeGame.Settle: `[low]` `[reject]` Decided-in-stage 2 keeps them.
+  - blind, api-docs second check redundant and the sed depends on one message: `[low]` `[reject]` AC 5 lists the second check; the message is unique today.
+  - edge, default mode reads the working tree, not the index: `[low]` `[reject]` the Matrix says working tree.
+  - edge, names with a space or non-ASCII: `[low]` `[reject]` as the blind finding.
+  - edge, empty <rev> scans the working tree and a leading dash is read as an option: `[low]` `[patch]` `ci/local-paths.sh` now exits 2 with its own line for either; `local-paths.test.sh` gains a check (21 checks).
+  - edge, binary attributes and submodules: `[low]` `[reject]` theoretical for this repository.
+  - edge, GET objects answers a non-array: `[low]` `[reject]` wontfix-theoretical; the answer shape is measured (platform-facts).
+  - edge, empty objectName raises a SUBSCRIPT error in the new line: `[low]` `[patch]` `If (tName '= "") && $Data(...)` in `ListProblems`; the empty name is still reported by the existing name rule. Not yet run on a stack (see Auto Run Result).
+  - edge, a null KPI entry: `[low]` `[reject]` wontfix-theoretical.
+  - edge, the test user's privilege on a cube: `[low]` `[reject]` wontfix-theoretical; the tests run as the install's own user.
+  - edge, the doc comment says the table the service user reads: `[low]` `[reject]` it names what the class is, and the code checks the class.
+  - edge, OpenListing has a fourth Output and a default: `[low]` `[reject]` the result must stay alive for the listing; recorded in Auto Run Result.
+  - edge, claim that the check stops the next path: `[low]` `[reject]` as above (R-2).
+  - verification-gap, SupplierOnTime classes and the gate have no clean evidence: `[medium]` `[reject]` not a code finding; it is the (once) gate, which this run could not finish (host).
+  - verification-gap, four let-through inputs cannot fail: `[low]` `[reject]` each is a Matrix row, and a widened pattern (for example both slash kinds) turns the Windows row red.
+  - verification-gap, AC 4 and AC 8 have no mutation: `[low]` `[reject]` the spec marks both n/a (document, gate runs).
+  - verification-gap, a `today` listed after "without `today`:" passes: `[low]` `[patch]` `bullet_slots` now strips only the phrase, so a listed `today` changes the set; mutation: `today` added to the bullet's list -> `tests/ci/api-docs.test.sh` red (1 check).
+  - verification-gap, one-off compares not committed: `[low]` `[reject]` the spec accepts them.
+  - verification-gap, left boundary: duplicate of the blind finding above: `[low]` `[reject]`.
+  - verification-gap, workflow wiring: duplicate: `[low]` `[reject]`.
+  - verification-gap, api-docs weak check: duplicate of the patched row above.
 
 ## Design Notes
 
@@ -441,7 +487,28 @@ Run from the repository root (the lead passes its absolute path), and check `git
 - No non-ASCII character in code. No home-directory path in any changed file (`bash ci/local-paths.sh` exit 0).
 - At the end, `ci/stack.sh names` lists no `ocr-4-0b-*` project, and `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-4-0b-*`.
 
+**Implementation record (implement stage):**
+- Built as written: no non-test source changed; the committed `content/fixture-3day/playthrough.json` is unchanged. The block compare printed `old 14 missing 0 new 14`. `git diff --numstat` of the 29 specs shows `1 1` each, and the AC 7 compare gives no `DIFF` for them (the spec file itself, already modified at spawn, is the only other changed spec). `bash ci/gate.sh paths` prints `PASS paths`.
+- Passed on the dev-purpose stack `ocr-4-0b-dev` (one class per call; seconds are the call's, on a busy host): `SupplierOnTimeGame` 2 declared, 2 passed (57 s); `SupplierOnTimeGames` 1 of 1 (27 s); `SupplierOnTimeSlips` 1 of 1 (32 s); `CustomCubes` 2 of 2; `CustomObjects` 15 of 15 (41 s); `Gateway` 17 of 17 (61 s); `BoardRoles` 2 of 2; `SupplierScene` 3 of 3 (74 s); `LaterScene:TestAResetRemovesEveryScheduledConsequence` passed (53 s); `Boundary` and `ProductMemberMap` 19 of 19. Shell: `api-docs` 27, `local-paths` 20, `repo` 46, `gate` 8, `content-gate` 49, `build` 19, `unit-test` 13, `workflow` 33, all passed.
+- mutation: AC 1 one assertion description in `SupplierOnTimeSlips.cls` changed -> the block compare reports `missing 1`.
+- mutation: AC 2 a scratch `KpiDefinitions` whose expiry KPI names `OcuRushNoSuchCube` -> `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing` red (the no-problem and own-cube assertions).
+- mutation: AC 3 `ListProblems` compares names without lower-casing -> `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` red.
+- mutation: AC 5 `docs/api.md`'s old sentence put back -> `tests/ci/api-docs.test.sh` red (two checks).
+- mutation: AC 6 the name segment in `ci/local-paths.sh` widened to `[^/]+` -> `tests/ci/local-paths.test.sh` red (the `/Users/<name>/` let-through).
+- mutation: AC 7 one spec restored from HEAD -> `bash ci/gate.sh paths` prints `FAIL paths` with that spec's `<file>:<line>`.
+- Not completed by the implement stage: the fresh-stack gate (the seven batches and the other alone classes), the hermeticity runs in both orders, and the shell suites `stack-cap` and `stack`. The host load average rose past 150 (other projects' stacks), so on the fresh stacks `ocr-4-0b-f1` and `ocr-4-0b-f2` the three `SupplierOnTime*` classes timed out in some calls on REST answers and passed in others (fresh `f1`: `SupplierOnTimeSlips` 60 s, `SupplierOnTimeGames` 36 s; `f2`: `SupplierOnTimeSlips` 46 s); no class ran past 140 s except the calls that timed out under load. The lead re-runs the gate on a quiet host.
+
 ## Auto Run Result
 
-Status: ready-for-dev
-Blocking condition: none
+Status: blocked
+Blocking condition: TOOLING: the host is overloaded (load average 300 to 700 from other projects) and Docker could not run an ocr-4-0b stack within one call's cap: `ci/stack.sh up 4-0b dev` timed out at 140 s with no stack created, after the implement stage's own stacks failed the same way. The fresh-stack unit gate, the three `SupplierOnTime*` runs on a fresh stack (AC 1 timing), the hermeticity runs, the `stack` and `stack-cap` shell suites, and one rerun of `CustomObjects` after a review patch (the empty-name guard in `ListProblems`) did not run. No ocr-4-0b-* project, container or image remains.
+
+Summary: the change is built as specified and all of it is in the working tree, uncommitted (no `src/OcuRush` change outside `Test/`; the content report is unchanged). The split classes `SupplierOnTimeGameCase` (abstract), `SupplierOnTimeGame` (2 tests), `SupplierOnTimeGames` (1) and `SupplierOnTimeSlips` (1) are in place: the block compare prints `old 14 missing 0 new 14`. `CustomCubes.IssueKpiProblems` and its test, `CustomObjects.ListProblems(list, builtIn)` and its test, the `platform-facts.md` section, R-1's `docs/api.md` sentence, `ci/local-paths.sh` with the `paths` suite and `tests/ci/local-paths.test.sh` (21 checks), and the 29 specs rewritten (byte-identical to HEAD through the same `perl` substitution, each `1 1`) are done. `bash ci/gate.sh paths` prints `PASS paths` on the final tree.
+
+Review: four layers ran; 3 patches (empty or dash `<rev>` exits 2; `bullet_slots` keeps a listed `today`; empty `objectName` guard), 1 deferred (listing branches of `IssueKpiProblems`, in `deferred:`), the rest rejected with reasons in the triage log. Implement-stage decisions: `OpenListing` has a fourth `Output result` (the drillthrough result must stay alive while its listing is read) and a default for `filter`, unlike the three-argument form in Task 2.
+
+Verification performed: on the implement stage's `ocr-4-0b-dev` (before the host failed), one class per call: `SupplierOnTimeGame` 2 of 2 (57 s), `SupplierOnTimeGames` 1 of 1 (27 s), `SupplierOnTimeSlips` 1 of 1 (32 s), `CustomCubes` 2 of 2, `CustomObjects` 15 of 15 (41 s, before the empty-name patch), `Gateway` 17 of 17 (61 s), `BoardRoles` 2 of 2, `SupplierScene` 3 of 3 (74 s), `LaterScene:TestAResetRemovesEveryScheduledConsequence` (53 s), `Boundary` and `ProductMemberMap` 19 of 19. Shell, run by this stage after the patches: `local-paths` 21, `api-docs` 27; earlier on the pre-patch tree: `repo` 46, `gate` 8, `content-gate` 49, `build` 19, `unit-test` 13, `workflow` 33. Mutation lines for AC 1, 2, 3, 5, 6, 7 are in the implementation record above, plus the api-docs patch's (a `today` added to the bullet -> red).
+
+Residual risks: the 140 s bound of the three `SupplierOnTime*` classes is measured only on a busy dev stack (57 s, 27 s, 32 s), not on a quiet fresh one; the gate totals 592 and 79 classes are not run; the empty-name guard was not run on a stack.
+
+Follow-up review recommended: false.
