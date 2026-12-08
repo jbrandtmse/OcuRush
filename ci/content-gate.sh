@@ -25,8 +25,9 @@
 #      each fault, then the report as JSON;
 #   4. the report's hash must equal the host hash, else the stack was built from other content, and
 #      its engineHash must equal the host's hash of src/OcuRush without its Test folder
-#      (ci/season-hash.sh src/OcuRush Test), else the stack was built from other source (checked
-#      before the result, so a stale stack says so whether or not its play passed);
+#      (ci/season-hash.sh src/OcuRush Test), else the stack was built from other source (both are
+#      checked before the result, so a stale stack says so whether or not its play passed; a failed
+#      report with no engineHash, as an early failure of the play-through writes, is only a failure);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 300). Exit 0 only on a pass;

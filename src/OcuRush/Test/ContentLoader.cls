@@ -926,7 +926,7 @@ Method TestTheSeasonHashCoversEveryFileButTheReport()
 }
 
 /// The source hash (AD-7, DW-161): <method>OcuRush.Content.Loader.TreeHash</method> of a scratch tree of known bytes, leaving out its top-level <b>Test</b> folder, is the hash that
-/// <b>ci/season-hash.sh &lt;tree&gt; Test</b> prints for the same files (written in this test, computed on the host); the same tree with the <b>Test</b> folder deleted hashes the same, and with no entry left out
+/// <b>ci/season-hash.sh &lt;tree&gt; Test</b> prints for the same files (written in this test, computed on the host); a second tree of the same files with no <b>Test</b> folder, hashed with no entry left out, hashes the same, and the first with no entry left out
 /// it differs; a byte changed outside <b>Test</b> and a byte changed inside it behave accordingly (the first changes the hash, the second does not); and a folder that does not exist is an error with no hash.
 Method TestTheSourceHashLeavesOutTheTests()
 {
@@ -934,6 +934,10 @@ Method TestTheSourceHashLeavesOutTheTests()
     Do ..WriteFiles(tDir, {"src/OcuRush/a.txt": "alpha", "src/OcuRush/Sub/b.txt": "beta", "src/OcuRush/Test/t.txt": "test"})
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tTree, "Test", .tHash), "the scratch tree is hashed without its Test folder")
     Do $$$AssertEquals(tHash, "3130706d6561987bdbf374d36e2119cb03e4dfe44d12808b60703d7756580062", "the hash is the one ci/season-hash.sh prints for the same files")
+    Set tBare = ..NewDir()
+    Do ..WriteFiles(tBare, {"src/OcuRush/a.txt": "alpha", "src/OcuRush/Sub/b.txt": "beta"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tBare _ "src/OcuRush", "", .tWithout), "the same tree with no Test folder is hashed with no entry left out")
+    Do $$$AssertEquals(tWithout, tHash, "and hashes the same as the tree with its Test folder left out")
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tTree, "", .tAll), "the tree is hashed with no entry left out")
     Do $$$AssertNotEquals(tAll, tHash, "the Test folder is part of that hash")
     Do ..WriteFiles(tDir, {"src/OcuRush/Test/t.txt": "another test", "src/OcuRush/Test/u.txt": "more"})

@@ -962,6 +962,7 @@ So that I play my own game from a clean day 1.
 **And** a local install's "New game" does the same reset
 **And** with 10 simulated visitors, license use stays at or below 4 units (test on a throwaway stack)
 - DW-105: the turn lock's wait covers a new game started during a choice's completion (5-10 s) and the repair's report, or the route answers busy plainly; a quiet-only reset timing is measured (ledger; Epic 2 retro R5)
+- DW-163: a new game about 1 s after a cold stack's first advance left 2 issue analyses at 0.75 CPU (the content gate's fingerprint check failed before play): a reset or new game between players leaves no analysis that arrives late from the previous game (ledger; routed by cr 2026-12-08)
 
 ### Story 4.3: The holiday frame: tokens, palette, snow and motion
 
@@ -1211,7 +1212,8 @@ So that I can judge the entry, not its setup.
 **Given** the clean-clone install test
 **When** it runs
 **Then** it runs the README's commands verbatim and passes
-- The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. The external-BI row of the bonus table is added by Epic 10, not here.
+- The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. No README text claims the Business Intelligence Visualization bonus unless the owner's BI decision (inbox U-76) delivers something that qualifies.
+- The bonus table follows the contest staff's posted template exactly (lead ruling, veto U-77, 2026-12-08): a three-column table `Bonus Title | Proof | Added` with all 12 rows in this order: Build Your Own Dataset; Business Intelligence Visualization; Embedded Python; Docker Container Usage; IPM Package Deployment; Online Demo; Implement an InterSystems Community Idea; Find a Bug in Supply Chain Orchestrator; Complete the Survey; First Article on Developer Community; Second Article on Developer Community; Video. Proof holds the links or evidence; Added holds a `+` for each claimed bonus; an unclaimed row stays with Proof and Added empty.
 - U-51 (Planner, 2026-12-06): where the README or a tooltip explains a supplier's on-time score, it says the score is the product's on-time KPI value as the product rounds it
 
 ## Epic 9: A second season (if time allows)

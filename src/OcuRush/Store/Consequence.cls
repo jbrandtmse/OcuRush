@@ -2,7 +2,8 @@
 /// the decision <b>applied</b>, for each effect of the chosen option that carries <b>after</b> and <b>overnight</b>, and that the advance of the
 /// <b>DueDay</b> applies in its phase 1 (<class>OcuRush.Engine.Later</class>). The row is <b>scheduled</b> until then and <b>applied</b> after, with
 /// the overnight entry in <b>View</b> (""
-/// for a consequence that came to nothing). A row whose work failed <b>Errors</b> times in the advances that reach its day is <b>failed</b> (Story 4.0), and the advance goes on without it.
+/// for a consequence that came to nothing). <b>Errors</b> counts the advances whose work on the row failed; a row whose count reaches the engine's bound
+/// (<parameter>OcuRush.Engine.Later.LATERATTEMPTS</parameter>) is <b>failed</b> (Story 4.0), and the next advance goes on without it.
 /// Only rows of the current run are applied or counted (AD-5). A row due after the season's last day stays
 /// <b>scheduled</b>. A reset clears the table with the rest of the store (<method>OcuRush.Engine.Reset.ClearStore</method>).
 Class OcuRush.Store.Consequence Extends %Persistent

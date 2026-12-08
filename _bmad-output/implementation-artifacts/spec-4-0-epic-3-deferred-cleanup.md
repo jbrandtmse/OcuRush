@@ -235,6 +235,50 @@ Paths are under `src/OcuRush/` unless they start with `ci/`, `tests/` or `docs/`
   - `git diff` leaves `PlayThrough`'s four timing parameters, `Product/Security.cls` and `tests/contract/` unchanged;
   - `WebApps` passes unchanged.
 
+### Review Findings
+
+Code review, 2026-12-08 (full mode; layers blind-hunter, edge-case-hunter, verification-gap and acceptance-auditor, plus the stage's own gate runs). 37 findings: high 0, medium 4, low 32, false 1. 16 patched, 1 deferred (routed), 20 rejected. Declared unit total 589 → 590 (`BoardClose` +1).
+
+- [x] [Review][Patch] (medium) No test pinned which consequence row an advance error is charged to: without `Later.Apply`'s and `Later.Work`'s reset of `failed`, a phase 1 that fails after the consequences were written would charge the last one, and two such advances would drop a good consequence. `LaterScene:TestAConsequenceIsPartOfPhaseOne` now asserts the named row for a good work, two failed works, a failed event write, a failed mark and a good phase 1 [src/OcuRush/Test/LaterScene.cls:187]
+- [x] [Review][Patch] (medium) A keep that `Board.Close` cannot make was counted by no test (R-1's keep half could go back to a 500 per poll). `BoardFaultDouble` mode `keep` and `BoardClose:TestACloseCountsABoardItCouldNotKeep`: OK, 1 failure, 1 `board-not-made` row, only the double's board kept [src/OcuRush/Test/BoardClose.cls:125, src/OcuRush/Test/BoardFaultDouble.cls:31]
+- [x] [Review][Patch] The Install boundary scan was looser than the amended rule (R-3): `ListData` passed in any position, the package prefixes had no dot, and property types and initial values, method arguments and return types and projections were not read. `ListData` is now allowed in a superclass list only (`INSTALLSUPER`), and those members are scanned [src/OcuRush/Test/Boundary.cls:675]
+- [x] [Review][Patch] The other-run half of the stale-count test pinned neither run guard on its own, and its message named the store's. A direct `Store.Consequence.CountError` call under another run now pins the store's guard; the engine's stays the equivalent mutant QA recorded [src/OcuRush/Test/LaterBound.cls:79]
+- [x] [Review][Patch] QA's forged `RunDayIdx` entry: the `Kill` removed every entry of the run, nothing checked the run was clean first, and an exception in the close would have skipped it (a reset keeps the run and does not remove such an entry: probed). Now checked before, killed exactly, and the call is in a `Try` [src/OcuRush/Test/BoardClose.cls:105]
+- [x] [Review][Patch] The counting-error test's doc says the insert is refused as a duplicate, but it asserted only the prefix all of `Add`'s errors share; it now also asserts `SQLCODE -119` [src/OcuRush/Test/BoardClose.cls:115]
+- [x] [Review][Patch] `BoardBound`'s "no try from read 4 on" assertions had no demonstrated mutation and would pass on an empty build id; read 3 now asserts a build and a ledger-KPI read exist, and the mutation is recorded [src/OcuRush/Test/BoardBound.cls:48]
+- [x] [Review][Patch] `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` (AC 1's transient case) had no `mutation:` line: demonstrated and recorded [Verification, Code review stage]
+- [x] [Review][Patch] `ContentLoader:TestTheSourceHashLeavesOutTheTests` claimed a check its body did not run; it now hashes a second tree of the same files with no `Test` folder and asserts the same hash (the spec's Tests line) [src/OcuRush/Test/ContentLoader.cls:937]
+- [x] [Review][Patch] `Board.Close`'s and `Turn.State`'s docs said no error is returned after the attempt; the run check before the keep reads the game row and can return one. Docs corrected [src/OcuRush/Engine/Board.cls:85, src/OcuRush/Engine/Turn.cls:50]
+- [x] [Review][Patch] `Store.Consequence`'s class doc called `Errors` the bound; corrected to name `Later.LATERATTEMPTS` [src/OcuRush/Store/Consequence.cls:5]
+- [x] [Review][Patch] `ChoiceHosts`'s class doc described only the decision queue; it now names the weather-call queue and `Store.Queue` [src/OcuRush/Test/ChoiceHosts.cls:12]
+- [x] [Review][Patch] `ci/content-gate.sh`'s header said a stale stack is named whether or not its play passed; a failed report with no `engineHash` is only a failure. Header corrected [ci/content-gate.sh:28]
+- [x] [Review][Patch] `ci/season-hash.sh`'s header named one exit-1 case of three; corrected [ci/season-hash.sh:11]
+- [x] [Review][Patch] The `ci/install-test.sh` empty-store line (with `BoardFailure`) had never run: `ci/install-test.sh` ran once and passed (warm-up leaves store 0 rows) [ci/install-test.sh:266]
+- [x] [Review][Patch] QA's new `BoardClose` methods had not run alone or in reverse order: run alone, forward and reverse, with `BoardBound` right after the counting-error test on the same run; no `RunDayIdx` entry left [Verification, Code review stage]
+- [x] [Review][Defer] (medium) A new game about 1 s after a cold stack's first advance left 2 issue analyses at 0.75 CPU: the first capped content gate (`ocr-4-0-cr1`) failed before play with the fingerprint "analyses 2". Not this story's code (the reset and the product's analysis queue); a fresh capped rerun passed and 3 warm repeats left 0 [src/OcuRush/Engine/Reset.cls] — deferred: routed DW-163 owner=4-2-one-seat-a-queue-and-a-reset-between-players
+
+**Rejected** (each with its Rule 15 disposition):
+- (medium) A transient product error counts toward a consequence's failure — `by-design` (R-2; the implement review's Blind 5).
+- Three quick board failures from a short outage lose the day's board and result — `by-design` (R-1, Decided 2).
+- `board: null` cannot tell "not yet" from "given up" — `by-design` (R-1: no new field).
+- `Later.CountError`'s world-lock wait could time out every time, so the bound is never reached — `wontfix-theoretical`: a timeout leaves this advance's count out and the next advance counts again; real only if the world lock is held past 10 s on every advance.
+- (false) An `Effect` that is not JSON fails `Due` before any row is named — `Schedule` writes it from `%ToJSON` and checks its length; only a hand edit can make it invalid.
+- A template under 512 characters can fill past 512 — `by-design` (Decided 5; R-2 bounds the row).
+- `season-hash.sh` and `TreeHash` treat an empty or slashed skip differently — `wontfix-theoretical`: no caller passes either; real if a caller does.
+- Files `.dockerignore` drops (`*.csv`, `*.code-workspace`) under `src/OcuRush` would make `engineHash` never match — `wontfix-theoretical`: none exists; real if one is added.
+- An unclosed `{` before a digit hides it from `HoldsDigit` — `wontfix-theoretical` (the old check's logic; engine texts are source constants).
+- `tRows.%Get(0)` and `tFirst.error.code` throw on an already-failing path in `BoardClose`, `BoardBound` and `LaterBound` — low: the test is red either way and `OnAfterOneTest`'s reset recovers the game; the fix adds guards.
+- `gate.sh`'s "engine source could not be hashed" branch and `content-gate.sh`'s matching exit have no test — low: `src/OcuRush` always exists; the fix is new test code.
+- `content/art-ids.json` and the product image tag are outside both hashes — `by-design` (Decided 6).
+- `engineHash` covers the working tree, so a gate run can certify uncommitted source — low: `gate.sh content` on a clean clone fails such a report; the fix adds a guard.
+- `BoardFailure.Count` and `Consequence.CountError`'s last `SELECT` do not check `%SQLCODE` after `%Next` — `wontfix-theoretical`: real if a fetch on those tables fails; the fix adds guards.
+- A stale `Later.CountError` writes no refusal row — `by-design` (matrix row "Stale count: nothing changes"; R-2 names `Choice.CountError`, which logs none).
+- `ChoiceHosts.PausePoll` waits a fixed 0.4 s rather than for a signal — low: a helper older than this story, and at a clean start the adapter has nothing unsent to claim; a signal needs product code.
+- The counting error `Advance.CountLater` appends is never tested — `wontfix-theoretical`: real if `Later.CountError` fails after a failed advance; the next advance counts again.
+- `BoardFaultDouble.cls` is untracked and `BoardClose` needs it — not a defect: the lead commits it with `BoardClose`.
+- The frontmatter `deferred:` still lists the two branches QA pinned — the fix edits the spec under review; DW-162 is pinned (see the DW dispositions).
+- The previous triage's rejections (Blind 1, 3, 6, 7, 9; Edge 3 to 7, 9, 10) were checked again; nothing new was found against them.
+
 ## Spec Change Log
 
 - 2026-12-07 (lead, spec validation): rulings R-1 to R-4 kept (veto U-72 to U-75); R-5 not authorized; the spine amended for R-3 (dependency paragraph) and R-4 (AD-7); the story kept whole.
@@ -601,6 +645,51 @@ Run from the repository root (the lead passes its absolute path), and check `git
 - Shell suites with no `ocr-*` project up: `api-docs` 24, `build` 19, `content-gate` 49, `gate` 8, `repo` 46, `unit-test` 13, `workflow` 33, `stack-cap` 14 and `stack` 64 checks, all exit 0 (`stack` took 152 s, 2 s past the mark, recorded and not re-submitted).
 - Content gate (`ocr-4-0-cg`, `fixture-3day`): the first two runs failed one limit only, `clickToApplied` 3.45 s and 2.5 s, with the machine under load (load average 5 to 6, another project's stacks running). A pristine `git archive HEAD` copy run under the same load (`ocr-4-0-bs`) also failed it at 3.596 s (advanceToReady 2.05, reset 0.29), so the breach is the machine's, not this story's change. The third run on the story tree passed: rc 0, result pass, advanceToReady max 2.132 s (target 2 s, limit 4 s; 9 samples), clickToApplied max 0.307 s (target 0.5 s, limit 1 s; 18 samples), reset max 0.304 s (target 1 s, limit 2 s; 3 samples). `engineHash` equals `bash ci/season-hash.sh src/OcuRush Test` and `hash` equals `bash ci/season-hash.sh content/fixture-3day`; `bash ci/gate.sh content` prints PASS content (exit 0). `content/fixture-3day/playthrough.json` was regenerated by this third run (`ocr-4-0-cg`, final tree) and is committed.
 - At the end `ci/stack.sh names` lists no `ocr-4-0-*` project, and docker shows nothing named `ocr-4-0-*`.
+
+### QA stage (Story 4.0; DW-162 closed)
+
+**Tests and files added or changed (QA):**
+- `Test/BoardFaultDouble.cls` (QA, new, extends `Engine.Board`, no tests): `CloseWith(mode)` runs `Close` with the engine's own reads, then `fail` returns an error from `Read` or `reset` marks the game `resetting`.
+- `Test/BoardClose.cls` (QA, +2 tests, 3 to 5; declared 587 to 589):
+  - `TestACloseKeepsNothingWhenAResetBeganBeforeItsKeep` (DW-162, `Board.Stale`'s `InProgress` check): OK, no board, no failure counted, one `resetting` refusal row naming the run and day 1.
+  - `TestACloseReturnsTheErrorOfCountingAFailure` (DW-162, the `BoardFailure.Add` error branch): with a stale `RunDayIdx` entry (no row behind it) the count is refused, and `Close` returns that error, with no board, no failure row and no `board-not-made` row.
+- `Test/BoardBound.cls` (QA, changed, no count change): the count of failures is asserted after each of the five reads (1, 2, 3, 3, 3), so a try that repeats inside one read is caught.
+- DW-162: pinned (both branches).
+
+**Mutations (Rule 19), each loaded on `ocr-4-0-dev` from a scratchpad copy (the repository files never edited), observed red, then the repository file reloaded and its md5 compared with the container's; the shell mutations ran in a scratchpad copy of `ci/` and `tests/ci/`:**
+- mutation: `Board.Stale` without its `InProgress` check -> `BoardClose:TestACloseKeepsNothingWhenAResetBeganBeforeItsKeep` red (QA)
+- mutation: `Board.Close` swallows the error of `BoardFailure.Add` (Try/Catch, no return) -> `BoardClose:TestACloseReturnsTheErrorOfCountingAFailure` red (QA)
+- mutation: `Board.Close` counts three failures in one read (three `Add` calls) -> `BoardBound:TestARepeatingBoardFailureEndsWithNoBoardAndTheDayPlaysOn` red (the per-read count; the build's assertions alone stayed green) (QA)
+- mutation: `Later.CountError` without its `InProgress` check (the reset half of the stale count) -> `LaterBound:TestAnApplyErrorIsCountedForItsRowAndAStaleCountIsNot` red (QA)
+- mutation: `Loader.CheckLater` refuses a line of 512 characters (`>=`) -> `ContentLoader:TestALaterEffectIsChecked` red (QA)
+- mutation: `Loader.CheckLater` accepts a line of 513 characters (`> (max + 1)`) -> `ContentLoader:TestALaterEffectIsChecked` red (QA)
+- mutation: `ci/gate.sh` hashes `src/OcuRush` without leaving `Test` out -> `tests/ci/content-gate.test.sh` red: 46 passed, 3 failed (QA)
+- mutation: `ci/content-gate.sh` hashes `src/OcuRush` without leaving `Test` out -> `tests/ci/content-gate.test.sh` red: 47 passed, 2 failed (QA)
+- mutation: `ci/gate.sh` passes a report with no `engineHash` (compares only a present one) -> `tests/ci/content-gate.test.sh` red: 48 passed, 1 failed (QA)
+- mutation: `ci/content-gate.sh` passes a report with no `engineHash` (compares only a present one) -> `tests/ci/content-gate.test.sh` red: 48 passed, 1 failed (QA)
+- Surviving, equivalent: `Later.CountError` without its `Run() = run` half stays green (2 of 2), because `Store.Consequence.CountError`'s statement matches only a row of that run (review Gap 2); the engine's run check is a second guard no test can tell from the store's.
+
+**Runs after the mutations, on the unmutated tree:** `BoardClose` 5 of 5 and `BoardBound` 1 of 1 (one batch), `Boundary` and `Clock` 20 of 20, `BoardScene` per method 2 of 2 All PASSED. The content gate was not rerun and `content/` is unchanged; no source outside `src/OcuRush/Test/` changed.
+
+### Code review stage (Story 4.0)
+
+**Mutations (Rule 19), each loaded on a fresh uncapped `ocr-4-0-crm-dev` from a scratchpad copy (the repository files never edited), observed red, then the repository file reloaded; afterwards the container's `Later.cls`, `Board.cls` and `Consequence.cls` matched the host by md5 and `Boundary` was 17 of 17:**
+- mutation: `Later.Apply` keeps the last entry's id after its loop (no `Set failed = ""`) -> `LaterScene:TestAConsequenceIsPartOfPhaseOne` red (2 assertions: the failed event write and the good phase 1 name a row) (CR)
+- mutation: `Later.Work` keeps each worked row's id (no `Set failed = ""` after a row) -> `LaterScene:TestAConsequenceIsPartOfPhaseOne` red (the good work names a row) (CR)
+- mutation: `Store.Consequence.CountError` without `AND Run = ?` in both statements -> `LaterBound:TestAnApplyErrorIsCountedForItsRowAndAStaleCountIsNot` red (1 passed, 1 failed) (CR)
+- mutation: `Board.Close` keeps with no catch of its own (a refused keep returns its error) -> `BoardClose:TestACloseCountsABoardItCouldNotKeep` red (5 passed, 1 failed) (CR)
+- mutation: `Board.Close` checks the bound after `Compute` (reads 4 and 5 try, the count stays 3) -> `BoardBound:TestARepeatingBoardFailureEndsWithNoBoardAndTheDayPlaysOn` red (the two build and call assertions only) (CR)
+- mutation: `Board.Close`'s failure path returns the status again after logging -> `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt` red (CR)
+- mutation: a scratch class `OcuRush.Engine.ScratchMutant` with `Property P As OcuRush.Install.Kit` -> `Boundary:TestOnlyTheInstallListsAreReadOutsideInstall` red; the same class calling `##class(OcuRush.Install.ListData).%New()` -> the same test red; the class deleted, 17 of 17 (CR)
+
+**Gates (code review stage):**
+- Content gate, 0.75 CPU, on the tree before the review patches: fresh `ocr-4-0-cr1` failed before play (the first new game read "analyses 2"; DW-163); fresh `ocr-4-0-cr2` passed: advanceToReady max 2.690 s, clickToApplied max 0.437 s, reset max 0.762 s (9, 18 and 3 samples; host load about 7.9). Its report differed from the committed one in timings only and was not kept.
+- Content gate, uncapped, on the final tree (`ocr-4-0-crcg`): pass; advanceToReady max 2.314 s (target 2 s, limit 4 s), clickToApplied max 0.344 s (target 0.5 s, limit 1 s), reset max 0.308 s (target 1 s, limit 2 s). Its report is the one kept: `engineHash` `bde66707...` equals `bash ci/season-hash.sh src/OcuRush Test`, `hash` is unchanged, and it differs from the previous report in `engineHash` and timings only; `bash ci/gate.sh content` prints PASS content.
+- Unit gate on a fresh uncapped `ocr-4-0-crf-unit`: batches 1 to 6, 8 (`BoardRoles PlayThroughBoardFault`) and 9: 99, 32, 49, 46, 32, 50, 4 and 15 tests; alone: `BoardClose` 6, `LaterNotCarried` 3, `LaterRoles` 1, `Scene` 12, `SceneFinal` 8, `SceneResponse` 5, `ChoiceConfirmed` 4, `ChoiceRepaired` 4, `PlayThrough` 5, `PlayThroughFault` 9, `PlayThroughRun` 2, `HumidityScene` 4, `HumidityCap` 2, `WeatherAhead` 10, `WeatherGuard` 6, `Weather` 6, `Advance` 35, `Routes` 21, `NextLot` 4, `ExpiryScene` 3, `Reset` 28, `World` 18, `Choice` 12, `ChoiceAgain` 5, `ChoiceStale` 2, `Slip` 5, `SupplierScene` 3, `SupplierSceneGames` 1, `BusiestDay` 1, `WarmUp` 4, `Installer` 11, `EngineLog` 10, `BoardBound` 1, `LaterBound` 2; per method `LaterScene` 4, `SupplierOnTimeGame` 4, `BoardScene` 2. All passed: 590 declared and run. Slowest calls: `PlayThroughFault` 123 s, `ChoiceRepaired` 120 s, batch 2 101 s, `SceneFinal` 99 s.
+- Hermeticity on the same stack, forward and in reverse: `BoardBound`; `BoardClose`'s run-changed, reset-began, counting-error and refused-keep methods; `LaterBound`; the `ChoiceHosts` weather method; `BoardScene:TestTheBoardIsMadeOnceAndANewGameClearsIt`; plus `BoardBound` right after the counting-error method on the same run. All passed; `^OcuRush.Store.BoardFailureI` was empty after each counting-error run; at the end `Unclean()` was "" and the weather mode `recorded`.
+- Shell suites with no `ocr-*` project up: `api-docs` 24, `build` 19, `content-gate` 49, `gate` 8, `repo` 46, `unit-test` 13, `workflow` 33, `stack-cap` 14 and `stack` 64 checks, all exit 0 (`stack` 157 s).
+- `ci/install-test.sh` once (`ocr-4-0-cr-install`): ok, elapsed 77 s; the warm-up leaves the store at 0 rows, `BoardFailure` included.
+- At the end `ci/stack.sh names` lists no `ocr-*` project, and docker shows no container, volume, network or image named `ocr-4-0-*`.
 
 ## Auto Run Result
 

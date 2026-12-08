@@ -1,6 +1,6 @@
 /// Pins the bound on the day's board (Story 4.0, R-1, AD-5) with real HTTP as the unprivileged web user on an installed instance whose active season is <b>fixture-3day</b>, in recorded weather
 /// mode: when a ledger line of an account the board has no label for makes every attempt to make the board fail, each of the first three reads of the state is answered 200 with <b>board</b> null
-/// and tries once (the failure is counted), a fourth and a fifth try nothing (no cube build and no read of the ledger KPI), the engine log holds exactly one <b>board-not-made</b> row and no
+/// and tries once (the failure is counted after each read: 1, 2 and 3), a fourth and a fifth try nothing (no cube build and no read of the ledger KPI), the engine log holds exactly one <b>board-not-made</b> row and no
 /// <b>server-error</b> row, and the day can still be advanced; once the line is gone and the next day is settled, that day has its board. The test plays real days, so it runs only on a throwaway stack.
 Class OcuRush.Test.BoardBound Extends OcuRush.Test.SupplierSceneCase
 {
@@ -42,9 +42,10 @@ Method TestARepeatingBoardFailureEndsWithNoBoardAndTheDayPlaysOn()
     For i = 1:1:5 {
         Set tStatus = ..Get("/state", .tState)
         Do $$$AssertEquals(tStatus _ "|" _ tState.game.phase _ "|" _ tState.%GetTypeOf("board"), "200|outcome|null", "read " _ i _ " is answered 200 in the phase outcome with no board")
+        Do $$$AssertEquals(##class(OcuRush.Store.BoardFailure).Count(tRun, 1), $Select(i < 3: i, 1: 3), "after read " _ i _ " the failures counted are one for each read, up to three")
         If i = 3 {
             Set tBuild = ..LedgerBuild(), tCalls = ..LedgerCalls()
-            Do $$$AssertEquals(##class(OcuRush.Store.BoardFailure).Count(tRun, 1), 3, "three failures are counted after the third read")
+            Do $$$AssertTrue((tBuild '= "") && (tCalls > 0), "the tries of reads 1 to 3 built the ledger cube and read the ledger KPI")
         }
     }
     Do $$$AssertEquals(##class(OcuRush.Store.BoardFailure).Count(tRun, 1), 3, "and three after the fifth: the bound stopped the tries")

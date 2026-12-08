@@ -561,6 +561,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: clickToApplied.max 1.351 s (18 samples) past the 1 s gate limit (target 0.5 s) -> content gate FAIL; Epic 2 amd64 0.748 s; local Mac 0.566-0.648 s
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
+- 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: clickToApplied max 0.437 s (18 samples; target 0.5 s, limit 1 s); host load 7.9
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -807,6 +808,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:27:07Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: advanceToReady.max 2.658 s (9 samples; limit 4 s); Epic 2 amd64 1.259 s
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: advanceToReady.max 2.592 s, 2.540 s (target 2 s; P-1 with 6.2)
+- 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: advanceToReady max 2.690 s (9 samples; target 2 s, limit 4 s); host load 7.9
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1018,23 +1020,33 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-3-retro-2026-12-07.md (A5, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro aggregate view A5
 - 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: small, low fix-risk
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=Store.Queue holds Unsent/Claim once (cda680e); ChoiceHosts asserts both queues use it
 
 ### DW-159: Engine texts hold literal figures: Advance.NOISSUETEXT/FAILEDTEXT hold a literal 10 that repeats SCENESECONDS; the no-digit rule is enforced three ways
 - source: epic-3-retro-2026-12-07.md (A11, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro aggregate view A11; Advance.cls:46,49,52; BoardRule.cls:174
 - 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: small, low fix-risk
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=Advance.Words fills {seconds} from SCENESECONDS; AdvanceRule:TestTheFailedScenesWordsAreTheRuledOnes pins the words; one digit check via Loader.HoldsDigit
 
 ### DW-160: Board.Close does not re-check the run between its read (Board.cls:82) and Keep (line 90)
 - source: epic-3-retro-2026-12-07.md (R8, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro diff review R8 (the EnsureSnapshot part is DW-104 at 5.1)
 - 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: next to action item 23's Board.Close work
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=Board.Close re-checks the run before Keep; BoardClose:TestACloseKeepsNothingWhenTheRunChangedBeforeItsKeep
 
 ### DW-161: The committed content/fixture-3day/playthrough.json predates the engine patches in ccfff11; the gate hashes only the content folder
 - source: epic-3-retro-2026-12-07.md (R9, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro diff review R9
 - 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: trivial
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=engineHash in playthrough.json; ci/gate.sh and ci/content-gate.sh fail on stale or missing (content-gate.test.sh 49/49); report regenerated on final tree, hash bde66707 equals source
 
 ### DW-162: Board.Close's resetting refusal and the BoardFailure.Add error branch have no test
 - source: _bmad-output/implementation-artifacts/spec-4-0-epic-3-deferred-cleanup.md | severity: low | fix-risk: low | footprint: src/OcuRush/Engine/Board.cls (Close, Stale)
 - evidence: BoardRunDouble reaches only stale-run; dropping the InProgress check in Board.Stale or swallowing an Add error passes the suite
 - 2026-12-08T05:30:55Z status=open owner=4-0-epic-3-deferred-cleanup by=harvest note=in-story; QA asked to pin
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=BoardClose:TestACloseKeepsNothingWhenAResetBeganBeforeItsKeep and TestACloseReturnsTheErrorOfCountingAFailure (QA, mutations shown)
+
+### DW-163: A new game about 1 s after a cold stack's first advance left 2 issue analyses at 0.75 CPU (content gate fingerprint fault before play)
+- source: spec-4-0-epic-3-deferred-cleanup.md (code review, capped content gate) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: cr gate on fresh ocr-4-0-cr1 (0.75 CPU, host load 6.3): PlayThrough's first new game after the gate's step-2 advance read analyses 2, not 0; fresh cr2 passed; 3 warm repeats on cr2 left 0 (a queued analysis ran after Reset deleted its issue: inference; cf. DW-73)
+- 2026-12-08T05:55:00Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=cr note=4.2 owns the reset between players: probe a new game within 1 s of a cold first advance; the reset must leave 0 analyses

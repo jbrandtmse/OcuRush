@@ -1,7 +1,7 @@
 /// Pins the guards of <method>OcuRush.Engine.Board.Close</method> and the store <class>OcuRush.Store.Board</class> (Story 3.4b, QA; AD-5, AD-8) on an installed instance whose active season is <b>fixture-3day</b>, in
 /// the test's own process: <b>Close</b> keeps nothing at day 0, while a scene of the day is <b>ready</b> and while the game is <b>resetting</b>, makes the day's board once the scenes read <b>applied</b> and the game is
 /// <b>open</b> (and for a day with no scene), and makes nothing a second time (no new read of the ledger KPI); the store keeps one row for each run and day, answers <b>Has</b> and <b>Read</b> for that run and day alone, refuses a second row for
-/// the same run and day and a board over its limit without keeping either. Each test starts from a reset game and the reset clears what it kept. It resets, so it runs only on a throwaway stack.
+/// the same run and day and a board over its limit without keeping either. Story 4.0 (QA) adds the two guards of <b>Close</b> its run check did not reach: a reset that began while the board was made (<b>resetting</b> refusal), and an error of counting the failure itself (returned); the review adds a keep of <b>Close</b> that is refused (counted as a failure, OK). Each test starts from a reset game and the reset clears what it kept. It resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.BoardClose Extends OcuRush.Test.ApiCase
 {
 
@@ -68,6 +68,71 @@ Method TestACloseKeepsNothingWhenTheRunChangedBeforeItsKeep()
     Do $$$AssertEquals(..RowCodes(tRows), "1 row(s): refusal:stale-run", "one stale-run refusal is logged")
     Do $$$AssertEquals(tRows.%Get(0).run _ "|" _ tRows.%Get(0).day, tRun _ "|1", "and it names the old run and day 1")
     Do $$$AssertEquals(..Unclean(), "", "the new game is the starting state")
+}
+
+/// DW-162 (Story 4.0, QA): with day 1 settled, a close through <class>OcuRush.Test.BoardFaultDouble</class> in the mode <b>reset</b>, whose reads end with the game marked <b>resetting</b> (a reset began while the
+/// board was made, the run unchanged), keeps no board, counts no failure, returns OK, and writes one <b>refusal</b> row of the source <b>OcuRush.Engine.Board:Close</b> and the code <b>resetting</b> that names the run and day 1.
+/// The game is marked <b>open</b> again at the end.
+Method TestACloseKeepsNothingWhenAResetBeganBeforeItsKeep()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..ReadyScene(.tReady)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'applied' WHERE Run = ? AND Day = 1", tRun)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, tReady.scenes.%Size(), "every scene of day 1 is set applied")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.BoardFaultDouble).CloseWith("reset"), "a close during which a reset began is OK")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run() _ "|" _ ##class(OcuRush.Engine.Reset).InProgress(), tRun _ "|1", "the run is the same and the game is marked resetting")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Board"), 0, "no board is kept")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.BoardFailure"), 0, "and no failure is counted")
+    Set tRows = ..LogRows("OcuRush.Engine.Board:Close")
+    Do $$$AssertEquals(..RowCodes(tRows), "1 row(s): refusal:resetting", "one resetting refusal is logged")
+    Do $$$AssertEquals(tRows.%Get(0).run _ "|" _ tRows.%Get(0).day, tRun _ "|1", "and it names the run and day 1")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'open'")
+    Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is open again")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).ClearWork(), "the work of the scenes set applied by SQL is cleared")
+}
+
+/// DW-162 (Story 4.0, QA): with day 1 settled and the reads of its board failing (<class>OcuRush.Test.BoardFaultDouble</class>, mode <b>fail</b>), when counting the failure itself fails
+/// (an entry of the unique index <b>RunDayIdx</b> that points at no row, so the count's update meets nothing and its insert is refused as a duplicate), <b>Close</b> returns the error of the count, keeps no
+/// board, leaves no failure row, and writes no <b>board-not-made</b> row. The test checks that the run has no index entry before it makes its own, and removes exactly that entry right after the close,
+/// also when the close throws.
+Method TestACloseReturnsTheErrorOfCountingAFailure()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..ReadyScene(.tReady)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'applied' WHERE Run = ? AND Day = 1", tRun)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, tReady.scenes.%Size(), "every scene of day 1 is set applied")
+    Do $$$AssertEquals($Data(^OcuRush.Store.BoardFailureI("RunDayIdx", tRun)), 0, "the run has no failure index entry before the test makes one")
+    Set ^OcuRush.Store.BoardFailureI("RunDayIdx", tRun, 1, 9999999) = ""
+    Try {
+        Set tSC = ##class(OcuRush.Test.BoardFaultDouble).CloseWith("fail")
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Kill ^OcuRush.Store.BoardFailureI("RunDayIdx", tRun, 1, 9999999)
+    Do $$$AssertEquals($Data(^OcuRush.Store.BoardFailureI("RunDayIdx", tRun)), 0, "and the run has none after it: the entry the test made is gone and no other was made")
+    Do $$$AssertStatusNotOK(tSC, "a close whose failure cannot be counted returns an error")
+    Set tText = $System.Status.GetErrorText(tSC)
+    Do $$$AssertTrue(($Find(tText, "Counting the board failure of day 1") > 0) && ($Find(tText, "SQLCODE -119") > 0), "and it is the error of the count, whose insert was refused as a duplicate, not the failed reads")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Board"), 0, "no board is kept")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.BoardFailure"), 0, "and no failure row is made")
+    Do $$$AssertEquals(..RowCodes(..LogRows("OcuRush.Engine.Board:Close")), "0 row(s)", "and no board-not-made row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).ClearWork(), "the work of the scenes set applied by SQL is cleared")
+}
+
+/// R-1 (Story 4.0, review): with day 1 settled and a board of the run and day 1 kept while the board was made (<class>OcuRush.Test.BoardFaultDouble</class>, mode <b>keep</b>), the keep of
+/// <b>Close</b> is refused as a second board of the run and day, and <b>Close</b> treats that as a failure to keep the board: it returns OK, counts one failure for the run and day 1, writes one
+/// <b>board-not-made</b> row, and the store holds only the board the double kept.
+Method TestACloseCountsABoardItCouldNotKeep()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..ReadyScene(.tReady)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'applied' WHERE Run = ? AND Day = 1", tRun)
+    Do $$$AssertEquals(tRS.%ROWCOUNT, tReady.scenes.%Size(), "every scene of day 1 is set applied")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.BoardFaultDouble).CloseWith("keep"), "a close whose keep is refused is OK")
+    Do $$$AssertEquals(##class(OcuRush.Store.BoardFailure).Count(tRun, 1), 1, "and counts one failure for the run and day 1")
+    Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Board WHERE Run = ? AND Day = 1", tRun), 1, "the store holds the one board the double kept")
+    Do $$$AssertEquals(..RowCodes(..LogRows("OcuRush.Engine.Board:Close")), "1 row(s): failure:board-not-made", "and one board-not-made row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).ClearWork(), "the work of the scenes set applied by SQL is cleared")
 }
 
 /// The store keeps the board and the result of a run and a day, as the JSON it was given: <b>Has</b> and <b>Read</b> answer for that run and day alone (another day and another run have none, and read "" and ""), a day

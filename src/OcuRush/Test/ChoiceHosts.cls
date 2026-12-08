@@ -9,8 +9,9 @@
 /// <method>OcuRush.Store.IssueCache.Note</method>), the decision known by when it was chosen
 /// (<method>OcuRush.Store.Decision.ChosenAtOf</method> and <method>OcuRush.Store.Decision.StatusOf</method>), the completion mark that holds only for the
 /// decision of its <b>ChosenAt</b> (<method>OcuRush.Store.Decision.MarkCompleting</method>) and the one input <b>OcuRush Entry</b> takes
-/// (<method>OcuRush.Production.EntryService.Takes</method>). It calls those class methods and makes no host
-/// object, so no production code runs in the test's process. A test that reads or claims decision rows marks the game <b>resetting</b> first,
+/// (<method>OcuRush.Production.EntryService.Takes</method>), and the same listing and claim of the weather calls (<method>OcuRush.Store.WeatherCall.Unsent</method> and
+/// <method>OcuRush.Store.WeatherCall.Claim</method>), both queues' methods being <class>OcuRush.Store.Queue</class>'s (Story 4.0). It calls those class methods and makes no host
+/// object, so no production code runs in the test's process. A test that reads or claims decision or weather-call rows marks the game <b>resetting</b> first,
 /// so that the polling job of <b>OcuRush Entry</b> does not claim them, and deletes its rows. It sends no choice and makes no product call. It
 /// resets games, so it runs only on a throwaway stack.
 Class OcuRush.Test.ChoiceHosts Extends OcuRush.Test.GameCase

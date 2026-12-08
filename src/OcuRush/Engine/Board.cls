@@ -82,8 +82,9 @@ ClassMethod Score(start As %Numeric, total As %Numeric) As %Numeric
 /// no board yet and fewer than <parameter>ATTEMPTS</parameter> failures are counted for the run and day. Otherwise it makes the board (<method>Compute</method>), checks that the run
 /// is still the current one, and keeps the board. A failure to make or keep it is counted (<method>OcuRush.Store.BoardFailure.Add</method>), writes one <b>failure</b> row of the
 /// engine log, code <b>board-not-made</b>, source <parameter>LOGSOURCE</parameter>, when it is the first of the run and day, and still returns OK. When a reset is under way or the run
-/// changed, nothing is kept or counted, and one <b>refusal</b> row of the same source names the old run. A status of the log calls is dropped. Only an error of the reads before the attempt (the game row, the run, <method>OcuRush.Store.Board.Has</method>, the settled check) or of
-/// <method>OcuRush.Store.BoardFailure.Count</method> or <method>OcuRush.Store.BoardFailure.Add</method> is returned.
+/// changed, nothing is kept or counted, and one <b>refusal</b> row of the same source names the old run. A status of the log calls is dropped. Only an error of its reads of the game and the store (before the attempt: the game row, the run,
+/// <method>OcuRush.Store.Board.Has</method> and the settled check; after it: the run check before the keep) or of <method>OcuRush.Store.BoardFailure.Count</method> or
+/// <method>OcuRush.Store.BoardFailure.Add</method> is returned.
 ClassMethod Close() As %Status
 {
     Try {

@@ -671,8 +671,11 @@ Method TestEverySourceClassIsScanned()
 }
 
 /// The allowed members of <class>OcuRush.Install</class> for code outside it and the tests (AD-15): the data lists, which run no install step and call no product. An entry is
-/// <b>Class</b> (any use of the class, as a superclass) or <b>Class.Member</b> (a class method, or a parameter written with <b>#</b>).
-Parameter INSTALLLISTS = "ListData,KpiDefinitions.List,KpiDefinitions.ForKind,KpiDefinitions.Require,CustomObjects.List,ProductionItems.List,ProductionItems.SCENEITEM,KitManifest.Get,Kit.Tables";
+/// <b>Class.Member</b> (a class method, or a parameter written with <b>#</b>); the one class allowed as a whole is <parameter>INSTALLSUPER</parameter>, as a superclass only.
+Parameter INSTALLLISTS = "KpiDefinitions.List,KpiDefinitions.ForKind,KpiDefinitions.Require,CustomObjects.List,ProductionItems.List,ProductionItems.SCENEITEM,KitManifest.Get,Kit.Tables";
+
+/// The class of <class>OcuRush.Install</class> that a class outside it and the tests may extend, and use in no other way.
+Parameter INSTALLSUPER = "ListData";
 
 /// The uses of <class>OcuRush.Install</class> in <var>source</var> (code, comments already removed, or a superclass list or a parameter's value), as a $List of <b>Class</b> and
 /// <b>Class.Member</b> entries in the order found: <b>Class.Member</b> for <b>OcuRush.Install.Class).Member</b> and <b>OcuRush.Install.Class).#Member</b> (a call or a parameter), else <b>Class</b>. Pure.
@@ -686,19 +689,21 @@ ClassMethod InstallUses(source As %String) As %List
 }
 
 /// The uses in <var>source</var> (<method>InstallUses</method>) that <parameter>INSTALLLISTS</parameter> does not allow, as one text of entries, each after a space ("" when none).
-ClassMethod InstallBreaches(source As %String) As %String
+/// With <var>super</var> 1, <var>source</var> is a superclass list, where <parameter>INSTALLSUPER</parameter> is allowed too.
+ClassMethod InstallBreaches(source As %String, super As %Boolean = 0) As %String
 {
     Set tText = "", tList = ..InstallUses(source), tPointer = 0
+    Set tAllowed = $ListFromString(..#INSTALLLISTS) _ $Select(super: $ListBuild(..#INSTALLSUPER), 1: "")
     While $ListNext(tList, tPointer, tUse) {
-        If '$ListFind($ListFromString(..#INSTALLLISTS), tUse) Set tText = tText _ " " _ tUse
+        If '$ListFind(tAllowed, tUse) Set tText = tText _ " " _ tUse
     }
     Return tText
 }
 
 /// AD-15 and the dependency direction (Story 4.0, retro A2): code outside <class>OcuRush.Install</class> and the tests reads only Install's data lists, which run no install step and call no
 /// product (<parameter>INSTALLLISTS</parameter>). The detector finds a call of another member (an install step), another class and a use through a parameter, and lets the allowed members and the
-/// allowed superclass pass; then every class of the tree outside <b>OcuRush.Install</b> and <b>OcuRush.Test</b> is scanned, in its superclasses, its parameters' values, its methods' code (comments removed) and its queries,
-/// triggers and compute code, and none uses another member.
+/// allowed superclass pass, in a superclass list only; then every class of the tree outside the packages <b>OcuRush.Install</b> and <b>OcuRush.Test</b> is scanned, in its superclasses, its parameters' values, its
+/// properties' types and initial values, its methods' arguments, return types and code (comments removed), its projections' types and its queries, triggers and compute code, and none uses another member.
 Method TestOnlyTheInstallListsAreReadOutsideInstall()
 {
     Set tFixtures = [
@@ -708,31 +713,41 @@ Method TestOnlyTheInstallListsAreReadOutsideInstall()
         {"name": "a class named by a string", "source": ("Set c = " _ $Char(34) _ "OcuRush.Install.Installer" _ $Char(34)), "breaches": " Installer"},
         {"name": "a parameter that is not allowed", "source": "Set x = ##class(OcuRush.Install.ProductionItems).#OTHER", "breaches": " ProductionItems.OTHER"},
         {"name": "the allowed lists", "source": "Set a = ##class(OcuRush.Install.KpiDefinitions).Require(t) Set b = ##class(OcuRush.Install.KpiDefinitions).ForKind(k) Set c = ##class(OcuRush.Install.CustomObjects).List() Set d = ##class(OcuRush.Install.ProductionItems).#SCENEITEM Set e = ##class(OcuRush.Install.KitManifest).Get() Set f = ##class(OcuRush.Install.Kit).Tables()", "breaches": ""},
-        {"name": "the allowed superclass", "source": "OcuRush.Install.ListData", "breaches": ""},
+        {"name": "the allowed superclass", "source": "OcuRush.Install.ListData", "super": 1, "breaches": ""},
+        {"name": "the allowed superclass used as a class", "source": "Set o = ##class(OcuRush.Install.ListData).%New()", "breaches": " ListData"},
+        {"name": "another superclass", "source": "%RegisteredObject,OcuRush.Install.Kit", "super": 1, "breaches": " Kit"},
         {"name": "no use", "source": "Set x = ##class(OcuRush.Engine.Reset).Run()", "breaches": ""}
     ]
     Set tIter = tFixtures.%GetIterator()
     While tIter.%GetNext(, .tFixture) {
-        Do $$$AssertEquals(..InstallBreaches(tFixture.source), tFixture.breaches, tFixture.name)
+        Do $$$AssertEquals(..InstallBreaches(tFixture.source, +tFixture.%Get("super")), tFixture.breaches, tFixture.name)
     }
     Set tFound = "", tScanned = 0, tNames = ..ClassNames().%GetIterator()
     While tNames.%GetNext(, .tClass) {
-        If ($Extract(tClass, 1, 15) = "OcuRush.Install") || ($Extract(tClass, 1, 12) = "OcuRush.Test") Continue
+        If ($Extract(tClass, 1, 16) = "OcuRush.Install.") || ($Extract(tClass, 1, 13) = "OcuRush.Test.") Continue
         Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
         If '$IsObject(tDef) Continue
         Set tScanned = tScanned + 1
-        Set tSource = tDef.Super
+        Set tSource = ""
         For i = 1:1:tDef.Parameters.Count() {
             Set tSource = tSource _ " " _ tDef.Parameters.GetAt(i).Default
         }
+        For i = 1:1:tDef.Properties.Count() {
+            Set tProperty = tDef.Properties.GetAt(i)
+            Set tSource = tSource _ " " _ tProperty.Type _ " " _ tProperty.InitialExpression
+        }
         For i = 1:1:tDef.Methods.Count() {
-            Set tSource = tSource _ " " _ ..StripComments(..Text(tDef.Methods.GetAt(i).Implementation))
+            Set tMethod = tDef.Methods.GetAt(i)
+            Set tSource = tSource _ " " _ tMethod.FormalSpec _ " " _ tMethod.ReturnType _ " " _ ..StripComments(..Text(tMethod.Implementation))
+        }
+        For i = 1:1:tDef.Projections.Count() {
+            Set tSource = tSource _ " " _ tDef.Projections.GetAt(i).Type
         }
         Set tOthers = ..OtherMembers(tDef).%GetIterator()
         While tOthers.%GetNext(, .tMember) {
             Set tSource = tSource _ " " _ tMember.source
         }
-        Set tBreaches = ..InstallBreaches(tSource)
+        Set tBreaches = ..InstallBreaches(tDef.Super, 1) _ ..InstallBreaches(tSource)
         If tBreaches '= "" Set tFound = tFound _ " " _ tClass _ ":" _ $Translate($Extract(tBreaches, 2, *), " ", ",")
     }
     Do $$$AssertTrue(tScanned > 60, "the scan read the classes outside Install and the tests: " _ tScanned)

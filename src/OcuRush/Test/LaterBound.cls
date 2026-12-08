@@ -63,7 +63,7 @@ Method TestALaterEffectThatKeepsFailingIsMarkedFailedAndTheDayGoesOn()
 }
 
 /// AC 4: with a ledger line already in the product under the uid the consequence would write, the advance reaches phase 1, which fails and rolls back, and the row's <b>Errors</b> rises to 1 after the rollback
-/// (the game stays at day 1 and the row <b>scheduled</b>). <method>OcuRush.Engine.Later.CountError</method> under another run's number (the store's statement matches no row of the run), and while a reset is under way, changes nothing, and
+/// (the game stays at day 1 and the row <b>scheduled</b>). <method>OcuRush.Engine.Later.CountError</method> under another run's number (the engine's run check), <method>OcuRush.Store.Consequence.CountError</method> under it (the store's statement matches no row of that run), and a count while a reset is under way change nothing, and
 /// for the row's own run it adds 1 and, at the bound, marks the row <b>failed</b>.
 Method TestAnApplyErrorIsCountedForItsRowAndAStaleCountIsNot()
 {
@@ -75,7 +75,9 @@ Method TestAnApplyErrorIsCountedForItsRowAndAStaleCountIsNot()
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 1, "the game is still at day 1: phase 1 rolled back")
     Do $$$AssertEquals(..Row(tRun), tId _ "|scheduled|1", "the row's error is counted after the rollback")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Later).CountError(tId, tRun + 1, "another run"), "a count under the run number of another run is OK")
-    Do $$$AssertEquals(..Row(tRun), tId _ "|scheduled|1", "and the row is unchanged: the store's statement matches no row of that run")
+    Do $$$AssertEquals(..Row(tRun), tId _ "|scheduled|1", "and the row is unchanged: the engine counts only for the current run")
+    Do $$$AssertStatusOK(##class(OcuRush.Store.Consequence).CountError(tId, tRun + 1, ##class(OcuRush.Engine.Later).#LATERATTEMPTS, .tStaleFailed), "the store's count under another run's number is OK")
+    Do $$$AssertEquals(..Row(tRun) _ "|" _ tStaleFailed, tId _ "|scheduled|1|", "and changes nothing either: the store's statement matches no row of that run")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Game SET Status = 'resetting'")
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the game is marked resetting")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Later).CountError(tId, tRun, "during a reset"), "a count during a reset is OK")

@@ -8,7 +8,8 @@
 # Usage: ci/season-hash.sh <folder> [<top-level entry to leave out>]
 #   a season folder:   ci/season-hash.sh content/<season>        (the report is left out)
 #   the engine source: ci/season-hash.sh src/OcuRush Test        (the tests are left out)
-# Prints the 64 lowercase hex digits and exits 0. For a folder that does not exist it writes
+# Prints the 64 lowercase hex digits and exits 0. For a folder that does not exist, a wrong
+# number of arguments or an entry to leave out that is not one plain name, it writes
 # "season-hash: <what failed>" to stderr and exits 1.
 # OcuRush.Content.Loader.Hash (a season) and .TreeHash (the source, as the report's engineHash)
 # give the same values inside the container, and ci/content-gate.sh compares them on every run.
