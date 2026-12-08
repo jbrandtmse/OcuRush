@@ -1033,3 +1033,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-3-retro-2026-12-07.md (R9, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro diff review R9
 - 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: trivial
+
+### DW-162: Board.Close's resetting refusal and the BoardFailure.Add error branch have no test
+- source: _bmad-output/implementation-artifacts/spec-4-0-epic-3-deferred-cleanup.md | severity: low | fix-risk: low | footprint: src/OcuRush/Engine/Board.cls (Close, Stale)
+- evidence: BoardRunDouble reaches only stale-run; dropping the InProgress check in Board.Stale or swallowing an Add error passes the suite
+- 2026-12-08T05:30:55Z status=open owner=4-0-epic-3-deferred-cleanup by=harvest note=in-story; QA asked to pin
