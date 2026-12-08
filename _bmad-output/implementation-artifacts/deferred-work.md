@@ -1050,3 +1050,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-0-epic-3-deferred-cleanup.md (code review, capped content gate) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: cr gate on fresh ocr-4-0-cr1 (0.75 CPU, host load 6.3): PlayThrough's first new game after the gate's step-2 advance read analyses 2, not 0; fresh cr2 passed; 3 warm repeats on cr2 left 0 (a queued analysis ran after Reset deleted its issue: inference; cf. DW-73)
 - 2026-12-08T05:55:00Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=cr note=4.2 owns the reset between players: probe a new game within 1 s of a cold first advance; the reset must leave 0 analyses
+
+### DW-164: CustomCubes.IssueKpiProblems' listing branches (no listing; listing does not open) have no negative fixture: a mutation removing either check keeps TestEveryIssueKpiNamesACubeWithAListing green
+- source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto review) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: All 8 product cubes have a listing; a negative fixture needs a scratch cube compiled in the test and removed in cleanup (shared instance state); src/OcuRush/Test/CustomCubes.cls IssueKpiProblems
+- 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=Epic 4 burn-down: add a scratch-cube negative fixture or record why not
+
+### DW-165: SeasonActivation failed once (6 tests, 0 season rows where the generator wrote 1) in its fresh-stack gate batch 3 on a new stack's first run; reruns passed 46/46
+- source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto verification) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: Fresh ocr-4-0b-f1 batch 3 (Production ResetRegistry SeasonActivation ServiceUser); stack removed before isolation; alone and after each earlier batch it passed; no file it reads changed in 4.0b; cause unverified (inference: timing-sensitive first-run step, cf. DW-163)
+- 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=occurrence=1; watch every fresh-stack gate; on a second occurrence keep the stack and isolate
