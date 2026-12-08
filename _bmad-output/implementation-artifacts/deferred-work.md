@@ -1067,3 +1067,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto verification) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: Fresh ocr-4-0b-f1 batch 3 (Production ResetRegistry SeasonActivation ServiceUser); stack removed before isolation; alone and after each earlier batch it passed; no file it reads changed in 4.0b; cause unverified (inference: timing-sensitive first-run step, cf. DW-163)
 - 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=occurrence=1; watch every fresh-stack gate; on a second occurrence keep the stack and isolate
+
+### DW-166: The static page /ocurush is served with no Content-Security-Policy header
+- source: spec-4-1-the-page-plays-the-season.md (plan R-3, lead ruling U-83) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: 4.1 adds no CSP (adding it changes Api/Page.cls, non-test source, forcing a content-gate rerun); the page has no inline script or style and loads only same-origin files, so default-src 'self' fits without page changes (inference)
+- 2026-12-08T17:13:53Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=8.2 demo hardening: add a default-src 'self' CSP on /ocurush and a test that the page still plays
