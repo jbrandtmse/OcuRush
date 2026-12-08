@@ -1,0 +1,447 @@
+---
+title: 'Story 4.0b: Product guards, the handoff facts and repo-relative paths'
+type: 'chore'
+created: '2026-12-07'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
+  - '{project-root}/docs/handoff/platform-facts.md'
+warnings: [oversized, multiple-goals]
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** Six small findings from Epic 3 are still open (ledger DW-139 to DW-144):
+- the test class `SupplierOnTimeGame` takes about 151 s, over the 140 s per-class budget;
+- no test checks that every issue KPI names a cube that exists and has a listing. A bad issue KPI silently stops the product's minute task (public tracker issue 39);
+- no test refuses a custom object named like a built-in object (tracker issue 47);
+- `docs/handoff/platform-facts.md` lacks five public tracker facts;
+- `docs/api.md`'s `result` bullet counts the board's `today` among the result's figures, but the result has no `today`;
+- 29 committed specs carry the owner's local home-directory path, and nothing stops the next one.
+
+**Approach:**
+- Split the test class three ways, keeping every method and assertion byte for byte.
+- Add two read-only guard tests by extending the existing validators.
+- Write the five facts, each labeled as measured or taken from the tracker.
+- Reword one public sentence (lead's ruling R-1).
+- Add `ci/local-paths.sh`, run by a new `ci/gate.sh paths` suite and pinned by a shell test. Rewrite the 29 specs forward. Only the path goes; history is not rewritten.
+
+## Boundaries & Constraints
+
+**Always:**
+- Only tests, docs, `ci/` and the 29 specs change. No non-test source under `src/OcuRush/` changes, so `engineHash` holds and the committed `content/fixture-3day/playthrough.json` is kept as it is.
+- Every moved test method and helper keeps its body byte for byte. Only class doc comments may be rewritten.
+- The new tests are read-only on the product and reach it only through `OcuRush.Product.Gateway` (AD-1). They run on recorded weather (`GameCase`/`ScratchCase` as today).
+- `ci/local-paths.sh` never prints the text it matched, only `<file>:<line>`, because a CI log is public.
+- Every committed file is public: US spelling, no other contest entry or entrant, no reference source pasted, and no real home-directory path anywhere, this spec and the new test fixtures included. Fixture paths are built at run time.
+- Comments state the contract (Rule 14).
+
+**Never:**
+- No change to `src/OcuRush/` outside `src/OcuRush/Test/`. No change to the spine, `epics.md`, `_bmad/`, `.claude/` or any agent instruction file.
+- Four lead-owned files are not edited by this story: `_bmad-output/implementation-artifacts/cycle-log-epic-3.md`, `deferred-work.md`, `unattended-inbox-snapshot.md` and `_bmad-output/planning-artifacts/epics.md`.
+- No history rewrite, force-push or `git filter-*`.
+- No new grant, no stored data, no AD amendment. No change to NFR1's targets or the gate's limits.
+- No public text beyond R-1's sentence.
+- No page work (4.1 to 4.5).
+- No `rm` of a computed path (Rule 22).
+
+## I/O & Edge-Case Matrix
+
+`ci/local-paths.sh [<rev>]`, run on the tracked files of the repository that holds the script.
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| A real macOS path | A tracked file line holds `/Users/` + a name segment + `/`, for example a working directory | `local-paths: <file>:<line>` for each, then `local-paths: <n> absolute home-directory path(s) in tracked files`. The name is never printed. | Exit 1 |
+| A real Linux path | `/home/` + a name segment + `/` | As above | Exit 1 |
+| Clean tree | No match | `local-paths: no absolute home-directory path in tracked files` | Exit 0 |
+| Pattern text | Bare `/Users/`, `` `/Users/` ``, `/Users/<name>/`, `/Users/_paths;...` | Not matched: the segment must be one or more of `A-Z a-z 0-9 . _ -` followed by `/` | Exit 0 |
+| The image's account | `/home/irisowner/...` (the container's own service account) | Let through, exactly this one segment | Exit 0 |
+| Other let-throughs | Lower-case `/users/x/` (URL paths), `/Users/name` with no trailing `/`, `C:\Users\...`, `~/...`, `$HOME/...`, `/private/tmp/...`, binary files (`git grep -I`) | Not matched (stated in the script header) | Exit 0 |
+| Untracked or uncommitted | An untracked file with a path; a tracked file edited in the working tree to add one | The untracked file is ignored. The edited file is reported in the default mode. With `<rev>` only that commit's tree is read. | — |
+| Bad input | `<rev>` unknown, or not a git repository | `local-paths: git grep failed (exit <n>)` | Exit 2 |
+| Gate | `bash ci/gate.sh paths` | `PASS paths` / `FAIL paths`, with the script's lines | Gate exit status |
+
+</intent-contract>
+
+## Code Map
+
+Paths are repo-relative. Lines are at HEAD `903001f70b2803647025b5cbabba422e9a0f2323`.
+
+**DW-139: the split**
+- `src/OcuRush/Test/SupplierOnTimeGame.cls` (353 lines; extends `ApiCase`):
+  - parameters `DAYS` (l.17) and `LANDED` (l.20);
+  - helpers `OnAfterOneTest` (l.24), `Settle` (l.31), `ShippedMap` (l.43), `PlayDay` (l.58), `SceneTexts` (l.96), `PlayGame` (l.120), `Figures` (l.158) and `AssertTable` (l.280);
+  - tests:
+    - T1 `TestAGameOverHttpMovesEachSuppliersFiguresAndANewGameBringsDayZeroBack` (l.175): one game, a new game, day 1 and the probe's day 2;
+    - T2 `TestTwoGamesInARowLandTheSameTrucksAndGiveTheSameFigures` (l.246): two games;
+    - T3 `TestTheSlipTableHoldsOverHttpInEachOfTwoGames` (l.313): two games;
+    - T4 `TestAnAnswerNotBySupplierOrRefusedByTheProductIsAnErrorWithNoShares` (l.327): no game.
+  - About 151 s for about 5.6 games, so about 27 s per game (inference).
+- Precedent: `Test/SupplierSceneCase.cls` (`[ Abstract ]`, l.5) with `SupplierScene` and `SupplierSceneGames`. The test manager runs inherited `Test*` methods, so the shared parts go in an abstract base, never in a concrete parent.
+- `Settle` callers stay as they are, since the class method is inherited: `Test/BoardRoles.cls` l.43, `Test/SupplierScene.cls` l.131, `Test/LaterScene.cls` l.313 and l.332.
+- `ci/unit-test.sh` l.68 declares the count as `^Method Test*` lines in the files, so an abstract base with no test adds nothing.
+
+**DW-140: issue KPIs and their cubes**
+- `src/OcuRush/Install/KpiDefinitions.cls`: `List().kpis` holds 3 issue KPIs (`OcuRushExpiry` and `OcuRushSupplierLate` over `OcuRushEventCube`, `OcuRushHumidity` over `OcuRushHumidityCube`), each with `issueKpi` true and `deepseeKpiSpec.cube`. `ForKind` changes only `kpiConditions` (l.159).
+- `src/OcuRush/Test/CustomCubes.cls`:
+  - `Query` (l.88-95);
+  - `ListingUids` (l.142-155) runs `DRILLTHROUGH SELECT FROM [<cube>] %FILTER ...` and `%GetListingResultSet`, asserting inline;
+  - `OnBeforeAllTests` (l.16-25) needs the cubes built.
+- `src/OcuRush/Product/Security.cls` `EnsureKpiListingAccess` (l.284-303) is the install-time guard: it errors on "no cube" or "no listing class" before `Installer.EnsureKpis` (l.496-525) sends a definition.
+- `%DeepSee.Utils`: `%CubeExists`, `%GetCubeClass` and `%GetCubeListings(cube, .list)` (irislib `%DeepSee/Utils.cls` l.3230, 3270, 6235).
+- Planning probe, read-only on the dev slot: every one of the product's 8 cubes has a compiled `<cubeClass>.Listing` class and exactly 1 listing. So no real cube without a listing exists for a fixture.
+
+**DW-141: built-in object names**
+- `src/OcuRush/Test/CustomObjects.cls`:
+  - `OnBeforeAllTests` (l.32-47) reads `Gateway.Rest("GET", DataModel.#MODELPATH _ "objects")`;
+  - `ListProblems(list)` (l.100-133) is the validator;
+  - `TestListIsValid` (l.210-229) has the fixture pattern.
+- `docs/handoff/platform-facts.md` l.57 (measured, Story 1.6): `GET /objects` lists every object, each with `isCustom`. The API path is the lower-case name plus `s`.
+- Our names (`Install/CustomObjects.cls`): `RushEvent`, `RushLedger`, `HumidityReading`. The product's classes are named differently from its objects (for example `SC.Data.BOM`), so built-in names are read from the live answer, not from the class list.
+
+**DW-142**
+- `docs/handoff/platform-facts.md`:
+  - the new section goes before `## Leads not yet verified on our own instance` (l.313);
+  - related measured lines: l.172 (the minute task's steps, Story 2.7), l.68-75 (listing grant, Story 2.4), l.182 (in-transit categories, Story 3.1), l.228 and the spine's Product defects row (the KPI values call is read by expanding one dimension, Story 3.4b plan).
+- `src/OcuRush/Test/WeatherStub.cls` l.84 runs `bin/irispython` with a standard-library script (no `import iris`).
+- Python methods run in-process: `Install/Kit.cls`, `Season/Generator.cls`, `Engine/Weather.cls`.
+- `git grep kpiFilter -- src` and `git grep Inactive -- src` find nothing.
+
+**DW-143**
+- `docs/api.md` l.90, the `result` bullet; the board bullet is l.83-89.
+- `src/OcuRush/Test/BoardScene.cls` l.126 asserts the result's slots: `days,first,last,start,score,sales,stock,fees,purchases,share,onTime,delivered`.
+- `tests/ci/api-docs.test.sh` already reads class and test files against `docs/api.md` (`DOC`, l.16).
+
+**DW-144**
+- `ci/gate.sh`:
+  - the header (l.1-17);
+  - `SUITES="shell unit install content"` (l.23);
+  - the `suite_*` functions (l.25-80).
+- `tests/ci/repo.test.sh` l.80-93 pins the suite list (`gate_lists_four_suites`) and the suite functions.
+- `tests/ci/gate.test.sh`: the scratch-tree pattern (`make_tree`, `mktemp -d`, `trap cleanup`).
+- `tests/ci/lib.sh`: `check`, `out_has` and `finish`.
+- Measured by this plan:
+  - the pattern `/(Users|home)/[A-Za-z0-9._-]+/` matches 30 tracked files;
+  - 29 specs each hold exactly one `` `/Users/<name>/git/contests/contest-50/OcuRush` `` (in Verification, after the intent block): the specs of 2.0, 2.1, 2.2, 2.3, 2.4, 2.4b, 2.4c, 2.4d, 2.5, 2.5b, 2.6, 2.6b, 2.6c, 2.6d, 2.7, 3.0, 3.0b, 3.0c, 3.1, 3.1b, 3.1c, 3.2, 3.2b, 3.3, 3.3b, 3.3c, 3.4, 3.4b and 3.5;
+  - `spec-1-1-...md` l.235 holds `/home/irisowner/` (a container path, let through);
+  - the four lead-owned files hold only pattern text (`/Users/`, `/Users/<name>/`, `/Users/_paths;...`), which the check lets through. The check therefore passes once the 29 are rewritten, whether or not the lead edits those four.
+
+## Tasks & Acceptance
+
+**Execution** (in order):
+1. `src/OcuRush/Test/SupplierOnTimeGameCase.cls` (new, `Extends OcuRush.Test.ApiCase [ Abstract ]`):
+   - move into it `DAYS`, `LANDED` and the eight helpers, unchanged;
+   - write a class doc after `SupplierSceneCase`'s, naming the three classes.
+
+   `src/OcuRush/Test/SupplierOnTimeGame.cls` extends it and keeps T1 and T4. `src/OcuRush/Test/SupplierOnTimeGames.cls` (new) holds T2, and `src/OcuRush/Test/SupplierOnTimeSlips.cls` (new) holds T3. Each test class has its own class doc. -- AC 1.
+2. `src/OcuRush/Test/CustomCubes.cls`:
+   - a quiet `OpenListing(cube, filter, Output list) As %Status`, which `ListingUids` then uses (Rule 2);
+   - `IssueKpiProblems(kpis As %DynamicArray) As %DynamicArray`, plain-words problems per entry:
+     - "is not issue-raising" unless `issueKpi` is true;
+     - "names no cube" when the cube is empty or `'%CubeExists`;
+     - "has no listing" when `%GetCubeListings` gives none or no compiled `<cubeClass>.Listing` exists;
+     - "its listing does not open" when the unfiltered drillthrough or `%GetListingResultSet` fails;
+   - `TestEveryIssueKpiNamesACubeWithAListing`. -- AC 2.
+3. `src/OcuRush/Test/CustomObjects.cls`:
+   - `ListProblems(list, builtIn As %DynamicArray = "")` adds "object <name> takes the name of the product's built-in object <builtIn>" when the lower-cased names are equal;
+   - `TestNoObjectTakesTheNameOfABuiltInObject`. -- AC 3.
+4. `docs/handoff/platform-facts.md`: the section in Design Notes, word for word. -- AC 4.
+5. `docs/api.md` l.90: R-1's sentence. `tests/ci/api-docs.test.sh`: the check and a header line. -- AC 5.
+6. `ci/local-paths.sh` (new, executable), per the Matrix and its header. In `ci/gate.sh`:
+   - `SUITES="shell unit install content paths"`;
+   - `suite_paths() { bash "$REPO/ci/local-paths.sh"; }`;
+   - a header line.
+
+   `tests/ci/repo.test.sh`: the five suites, and the `paths` suite runs `ci/local-paths.sh`. `tests/ci/local-paths.test.sh` (new). -- AC 6.
+7. The 29 specs: run this exactly once, with no other edit:
+
+   ```
+   git grep -l -E '`/Users/[A-Za-z0-9._-]+/git/contests/contest-50/OcuRush`' -- '_bmad-output/implementation-artifacts/spec-*.md' | xargs perl -pi -e 's#`/Users/[A-Za-z0-9._-]+/git/contests/contest-50/OcuRush`#the repository root#g'
+   ```
+
+   -- AC 7.
+8. Gates (Verification). -- AC 8.
+
+**Acceptance Criteria:**
+- **AC 1 (DW-139).** Given the split, when each block of HEAD's `SupplierOnTimeGame.cls` that starts `Parameter ` or `Method `/`ClassMethod ` and ends at its `;` or column-1 `}` is compared with the four new files, then:
+  - all 14 blocks appear byte for byte, each exactly once, and no other block exists;
+  - `SupplierOnTimeGameCase` is `[ Abstract ]` and declares no `Test*` method.
+
+  Given a fresh, uncapped gate stack, when `SupplierOnTimeGame` (2 methods), `SupplierOnTimeGames` (1) and `SupplierOnTimeSlips` (1) each run alone, then each passes, with its declared count run, and each call ends within 140 s, recorded. `BoardRoles`, `SupplierScene` and `LaterScene`, which call `Settle`, still pass. (the block compare; `ci/unit-test.sh` with `OCR_UNIT_CLASSES` set to each name)
+- **AC 2 (DW-140).** Given an installed instance, when `IssueKpiProblems(KpiDefinitions.List().kpis)` runs, then:
+  - it checks 3 KPIs and finds 0 problems;
+  - every `deepseeKpiSpec.cube` it names is in `CustomObjects.List().cubes`.
+
+  Given fixtures, when it checks them, then it reports each:
+  - one cube `OcuRushNoSuchCube`;
+  - one with no `deepseeKpiSpec`;
+  - one with `issueKpi` false, whose problem text names its KPI.
+
+  (`CustomCubes:TestEveryIssueKpiNamesACubeWithAListing`)
+- **AC 3 (DW-141).** Given the product's `GET objects` answer through the gateway, when its built-in names are taken (entries whose `isCustom` is not true), then:
+  - every entry carries `isCustom`;
+  - there is at least one built-in name;
+  - `ListProblems(CustomObjects.List(), builtIn)` reports no problem.
+
+  Given a fixture list whose objects are named the live built-in name `B` and `$ZConvert(B, "L")`, when it is checked against the live list, then both are reported. (`CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject`)
+- **AC 4 (DW-142).** Given `docs/handoff/platform-facts.md`, when it is read, then:
+  - it holds the section `## Public tracker facts (Story 4.0b)` word for word as Design Notes gives it;
+  - it names tracker issues 49, 39, 46, 48 and 41;
+  - every fact is marked "(tracker)" and/or "measured" as written there;
+  - no other line of the file changed (`git diff` shows only added lines).
+- **AC 5 (DW-143; R-1).** Given `docs/api.md`, when `tests/ci/api-docs.test.sh` runs, then:
+  - the `result` bullet's figure names, `today` aside, equal as a set the slots `BoardScene.cls` l.126 asserts;
+  - the bullet says ``without `today` ``;
+  - that slot list holds no `today`.
+
+  `git diff docs/api.md` changes that one sentence only. (`tests/ci/api-docs.test.sh`)
+- **AC 6 (DW-144 check; Rule 1 integration).** Given scratch git trees holding copies of `ci/local-paths.sh` and `ci/gate.sh`, when `tests/ci/local-paths.test.sh` runs, then every Matrix row holds:
+  - exit codes 1, 0 and 2 as listed;
+  - the reported `<file>:<line>`;
+  - the output never holds the fixture's name segment;
+  - every let-through form exits 0;
+  - default mode against `<rev>` mode;
+  - the consumer `ci/gate.sh paths` prints `FAIL paths` on a tree with a real path and `PASS paths` on a clean one.
+
+  `ci/gate.sh nosuch` lists `suites: shell unit install content paths`. (`tests/ci/local-paths.test.sh`, `tests/ci/repo.test.sh`)
+- **AC 7 (DW-144 repo).** Given the rewrite, when each changed spec is compared with `git show HEAD:<spec>` passed through the same `perl` substitution, then all 29 are byte-identical to it. `git diff --numstat` shows exactly those 29 files, each `1	1`. `bash ci/gate.sh paths` prints `PASS paths` on the final tree. The four lead-owned files are untouched.
+- **AC 8 (gates).** Given fresh stacks, when the unit gate and the shell suites run, then:
+  - all pass, with 592 tests declared and run (590 + 2) in 79 test classes;
+  - `git diff --name-only -- src/OcuRush` lists only `src/OcuRush/Test/` files;
+  - `bash ci/gate.sh content` passes with the committed report unchanged;
+  - `WebApps` passes unchanged.
+
+## Spec Change Log
+- 2026-12-08 (lead, spec validation): added `### Lead rulings` (R-1 U-79, R-2 U-80 kept as written).
+
+## Review Triage Log
+
+## Design Notes
+
+### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
+
+**R-1. DW-143: the reworded `result` sentence (public text; owner decision U-65 kept the rewording).**
+- In `docs/api.md` l.90, replace exactly this sentence:
+  > `figures` are the board's ledger, score and supplier figures, with `days`, `first`, `last` and `start` added, each `{"slot", "value", "text", "source"}`.
+- With this one:
+  > `figures` are the board's figures without `today`: `score`, `sales`, `stock`, `fees`, `purchases`, `share`, `onTime` and `delivered`, with `days`, `first`, `last` and `start` added, each `{"slot", "value", "text", "source"}`.
+- Why: it says only what the product sends (`Board.Result`, l.258-269), it holds no digit, and it names every slot so a shell check can pin it. The rest of `docs/api.md` stays word for word. The shape is unchanged (no change to `tests/contract/`).
+
+**R-2. DW-144: what the check matches (the lead's brief, recorded for confirmation).**
+- It matches `/Users/` or `/home/`, then a name segment (one or more of `A-Z a-z 0-9 . _ -`), then `/`. It is case-sensitive, so URL paths such as `/users/<x>/` pass.
+- `/home/irisowner/` is the one exception: the image's service account inside the container, written in `spec-1-1` as a container path.
+- It lets through everything in the Matrix's let-through rows.
+- It runs as the gate suite `paths` (`bash ci/gate.sh paths`). The lead's pre-push scan calls `bash ci/local-paths.sh <pushed sha>` or `bash ci/gate.sh paths`; the lead wires that in its own tooling, which this story does not edit.
+- epics.md's wording "any `/Users/` path" is read as the brief defines it, a real path. The bare pattern text in the lead's files is not a path.
+
+### Decided in-stage (each reversible inside this story)
+1. **Three classes, not two.** T2 and T3 each play two games (about 54 s each, inference from 151 s for about 5.6 games). Together they would be about 108 s, so separate classes keep a wide margin as later stories add work per day. T1 and T4 stay in `SupplierOnTimeGame` (about 45 s). All three run alone in the gate.
+2. **`Settle`'s callers are unchanged.** `##class(OcuRush.Test.SupplierOnTimeGame).Settle()` resolves to the inherited class method.
+3. **DW-140's scope is OcuRush's own issue KPIs** (`KpiDefinitions.List().kpis`), because those are what the install makes.
+   - "A listing" means three things: `%GetCubeListings` gives at least one, the compiled `<cubeClass>.Listing` class exists (the table `EnsureKpiListingAccess` grants), and the unfiltered drillthrough's listing opens (what the product's raise runs).
+   - The probe found no product cube without a listing, so the "no listing" branch has no live fixture. The AC's mutation pins the cube check, and the listing branch is exercised positively on the real cubes.
+   - The test lives in `CustomCubes`, the class that reads the cubes and their listings.
+4. **DW-141 compares lower-cased names**, since the data API's path is the lower-cased name plus `s`. The built-in names are read live, and every entry must carry `isCustom`, so a changed answer fails loudly. Test-only: `EnsureCustomObjects` is not changed (no non-test source).
+5. **The check reads tracked files only.** In default mode it reads the working tree, so a pre-commit run sees edits. With `<rev>` it reads that commit (pre-push). It never prints matched text. Exit 2 on a git error.
+6. **The specs' replacement text is "the repository root"**, matching how Story 4.0's spec says it. Each sentence still reads the same way, for example "Run from the repository root, and check `git rev-parse --show-toplevel`".
+7. **The facts' section sits before "Leads not yet verified"** and uses the file's own labels. The text is given below, word for word.
+8. **No new unit batch.** `CustomCubes`, `CustomObjects` and `Gateway` (batch 2 took 100 s in Story 4.0) run alone this time.
+9. **Planning probes.** One read-only command on the dev slot (`server` `ocurush-slot-a`, namespace `SC`, identity 2026.1 Build 234U): each product cube's listing count and listing class. No stack was started, nothing was written, and the forecast service was not reached.
+10. **The working tree at spawn** held one uncommitted line in the lead's own `cycle-log-epic-4.md`, written after this spawn. This stage writes only this spec.
+
+### `docs/handoff/platform-facts.md`, the new section (word for word)
+
+```markdown
+## Public tracker facts (Story 4.0b)
+
+Five reports from the public bug tracker, as the tracker states them (summarized in the Contest Planner's brief of December 7). "(tracker)" marks what the project takes from the tracker and has not measured on its own instance; "measured" marks what it has.
+
+- **An inactive issue KPI still runs (tracker issue 49).** A KPI whose status is `Inactive` still raises issues; to pause an issue-raising KPI, set `issueKpi` to `false` (tracker). OcuRush's issue KPIs are always `Active`, and it never pauses one.
+- **A bad issue KPI stops the minute task (tracker issue 39).** When one issue-raising KPI fails, `SC_MasterTask` raises no issue for any KPI after it (tracker). Measured: the task runs `SynchCube`, then `UpdateKPIIssue`, then `CleanUpIssues` each minute (Story 2.7), and a raise over one of OcuRush's cubes needs `SELECT` on that cube's listing table (Story 2.4). `OcuRush.Test.CustomCubes` checks that every issue KPI OcuRush defines names a cube that exists and has a listing that opens (Story 4.0b).
+- **`SupplyShipmentCube` keeps an in-transit shipment's on-time category until the cube is synced (tracker issue 46).** (tracker) Measured: for a shipment still in transit the cube computes the arrival categories from the real clock, so task 1's KPI counts delivered shipments only (Story 3.1).
+- **`kpiFilter` cuts a value at a comma or a parenthesis (tracker issue 48).** Never use it (tracker). OcuRush sends no `kpiFilter`; it reads a KPI by expanding one dimension (measured, Story 3.4b).
+- **`import iris` works only in-process; never use it through `bin/irispython` on arm64 (tracker issue 41).** (tracker) Measured: Embedded Python methods run in-process on arm64 (every install of this repository on an arm64 Mac) and on amd64 (the amd64 install workflow, Epic 3), and `bin/irispython` runs a standard-library script on arm64 (`OcuRush.Test.WeatherStub`). OcuRush's Python imports `iris` nowhere outside the instance's own process.
+```
+
+### Governing ADs (Rule 6)
+- AD-1: tests reach the product only through `Gateway.Rest`. `%DeepSee.*` reads are IRIS BI, not product calls (`Issues` and `CustomCubes` already use them).
+- AD-2: one issue KPI per event kind (DW-140's list).
+- AD-7: `engineHash` is unchanged because no non-test source changes, and the report is kept.
+- AD-12: `ci/gate.sh` gains a static suite and stays the local gate. Tests run on `ocr-4-0b-*` stacks.
+- AD-13: no grant (`WebApps` is unchanged).
+- AD-14: task 1's KPI tests (the split).
+- AD-17: targets and limits unchanged.
+- AD-19: recorded weather.
+- Conventions:
+  - Custom objects: the names are final; DW-141 guards them;
+  - Product defects (the context of DW-142);
+  - Public text (R-1);
+  - the dependency paragraph: tests may read the Install lists.
+
+### Integration (Rules 1-2)
+- **Integration AC:** the consumer `ci/gate.sh paths` runs `ci/local-paths.sh`. It prints `FAIL paths` with `<file>:<line>` on a tree that holds a real path and `PASS paths` on a clean one (AC 6, in scratch trees).
+- **Consumed-by:**
+  - the lead's pre-push scan (`bash ci/local-paths.sh <sha>`);
+  - every later story's gate (`ci/gate.sh` runs every suite);
+  - every later plan stage: specs and logs keep repo-relative paths, or the gate fails.
+
+  `SupplierOnTimeGameCase` is consumed by its three classes in this story.
+- **Consumes:**
+  - `Gateway.Rest` (the object list);
+  - `KpiDefinitions.List`;
+  - `CustomObjects.List`;
+  - `%DeepSee.Utils`;
+  - `tests/ci/lib.sh`.
+- Rule 3: no user-facing behavior changes (tests, docs, a ci check). Exempt.
+
+### Extend, don't copy (Rule 2)
+- `ListProblems` gains `builtIn`.
+- `ListingUids` and `IssueKpiProblems` share `OpenListing`.
+- `SupplierOnTimeGameCase` is a move, on `SupplierSceneCase`'s pattern.
+- `local-paths.test.sh` follows `gate.test.sh`'s scratch trees and uses `lib.sh`.
+- `ci/local-paths.sh` has no sibling to extend: no `ci/` script greps the tracked tree.
+
+### Ledger (Rule 17)
+- DW-139: Task 1, AC 1.
+- DW-140: Task 2, AC 2.
+- DW-141: Task 3, AC 3.
+- DW-142: Task 4, AC 4.
+- DW-143: Task 5, AC 5, R-1.
+- DW-144: Tasks 6 and 7, AC 6 and AC 7, R-2.
+
+None is declined.
+
+### Lead rulings (2026-12-08, unattended; policy d15df50a7e7d856bb74b4e7cd24283e21c1450b1)
+- **R-1 kept as written** (veto U-79): the `docs/api.md` result sentence exactly as planned; nothing else in `docs/api.md` changes.
+- **R-2 kept as written** (veto U-80): `ci/local-paths.sh` matches `/Users/` or `/home/`, a name segment and `/`, case-sensitive, with the `/home/irisowner/` exception and the let-through rows of the Matrix; it prints only `<file>:<line>`. The 29 specs are rewritten forward to "the repository root" (no history rewrite). The lead's four files hold only pattern text and need no edit; the lead calls `bash ci/local-paths.sh <sha>` before every push once this story lands.
+- **No non-test source changes:** if the build finds it must change anything under `src/OcuRush/` outside `Test/`, it reruns the content gate on the final tree and commits the regenerated report (AD-7, `engineHash`).
+- No grant, no stored data, no AD amendment, no target or limit change.
+
+## Verification
+
+Run from the repository root (the lead passes its absolute path), and check `git rev-parse --show-toplevel` first.
+- 🚫 No `git commit`, `git push`, `git reset` or `git rebase`.
+- Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`.
+- Never `rm` a computed path (Rule 22): restore with `git checkout -- <file>` or `cp`.
+- Read each document once (Rule 13).
+- Pass all of this and the working directory to every subagent.
+- Every command runs in the foreground with `timeout: 600000`, one class, batch, suite or gate per call, and each finishes under 150 s. Never use `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once.
+- State-changing work runs only on `ocr-4-0b-*` stacks this run starts and removes, at most two at once, on 127.0.0.1.
+- The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC` on every MCP call) is for read-only probing. Touch no other instance.
+- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans, codes and seconds, or text that `OcuRush.Product.Gateway.SecretIn` has cleared.
+- When a test, gate or probe fails, send its output to a file under the session scratchpad in a folder named `impl-4-0b/` (QA: `qa-4-0b/`, review: `cr-4-0b/`). Print only names, line numbers and codes, for example `grep -oE '^FAIL [A-Za-z.]+'`. Pass this paragraph to any subagent.
+- Never print a matched home-directory path. Every DW-144 command prints `<file>:<line>`, counts or exit codes only.
+- No unit test, shell test or probe reaches `api.weather.gov` (`GameCase` starts every test in recorded mode). Unit tests assert timing only against the gate's limits, never the targets. A test that steps days in-process syncs the cubes after each day (unchanged here).
+- **Shared surfaces:**
+  - the gate's suite list (`repo.test.sh`);
+  - the test class set and declared count (590 → 592, 77 → 79 classes);
+  - `SupplierOnTimeGame`'s members (callers of `Settle`);
+  - `ListProblems`' signature (`TestListIsValid`);
+  - `ListingUids` (`TestCubesReadTheirRows`);
+  - `docs/api.md`'s `result` bullet (`api-docs.test.sh`).
+- Every test added or changed passes on a fresh environment, in either order.
+
+**Tests** (590 → 592 declared; +2):
+- `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing` (AC 2).
+- `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` (AC 3).
+- Moved, with no count change: T1 and T4 stay in `SupplierOnTimeGame`, T2 moves to `SupplierOnTimeGames`, and T3 to `SupplierOnTimeSlips` (AC 1).
+- Shell:
+  - `tests/ci/local-paths.test.sh` (new; AC 6). Fixture paths are built at run time, for example `printf '/%s/%s/x\n' Users sample.name`, so that the file itself passes the check;
+  - `tests/ci/repo.test.sh`: suites and `suite_paths`;
+  - `tests/ci/api-docs.test.sh`: the `result` check (AC 5).
+
+**Commands:**
+- (once) `bash ci/stack.sh up 4-0b dev`. Iterate by copying a test class in with `docker compose -f docker-compose.yml -p ocr-4-0b-dev cp <file> iris:/opt/ocurush/<path>`, then `Do $SYSTEM.OBJ.Load("<path>","ck")` in `iris session IRIS -U SC`, and check `$System.Status.IsOK(sc)`.
+- (loop) One class per call while iterating:
+
+  ```
+  OCR_UNIT_STACK=ocr-4-0b-dev OCR_UNIT_CLASSES='<class>' bash ci/unit-test.sh > <scratch>/impl-4-0b/<class>.txt 2>&1; echo rc=$?
+  ```
+
+  Print the exit code and the `unit:` counts line only.
+- (once) AC 1's block compare:
+
+  ```
+  git show HEAD:src/OcuRush/Test/SupplierOnTimeGame.cls > <scratch>/impl-4-0b/old.cls && python3 -I -c 'import re,sys
+  b=lambda t: re.findall(r"^(?:Parameter .*?;$|(?:Class)?Method .*?^\}$)", t, re.M|re.S)
+  o=b(open(sys.argv[1]).read()); n=[x for f in sys.argv[2:] for x in b(open(f).read())]
+  print("old",len(o),"missing",sum(n.count(x)!=1 for x in o),"new",len(n))' <scratch>/impl-4-0b/old.cls src/OcuRush/Test/SupplierOnTimeGameCase.cls src/OcuRush/Test/SupplierOnTimeGame.cls src/OcuRush/Test/SupplierOnTimeGames.cls src/OcuRush/Test/SupplierOnTimeSlips.cls
+  ```
+
+  Expected: `old 14 missing 0 new 14`.
+- (once) AC 7's compare (prints file names and counts only):
+
+  ```
+  n=0; for f in $(git diff --name-only -- '_bmad-output/implementation-artifacts/spec-*.md'); do n=$((n+1)); git show "HEAD:$f" | perl -pe 's#`/Users/[A-Za-z0-9._-]+/git/contests/contest-50/OcuRush`#the repository root#g' | cmp -s - "$f" || echo "DIFF $f"; done; echo changed=$n; git diff --numstat -- '_bmad-output/implementation-artifacts/spec-*.md' | awk '$1!=1||$2!=1' | wc -l
+  ```
+
+  Expected: no `DIFF` line, `changed=29`, and `0`. Then `bash ci/gate.sh paths; echo rc=$?` gives `PASS paths` and rc 0. `git diff --name-only` lists none of the four lead-owned files.
+- (once) The unit gate on a fresh `ocr-4-0b-f1` (`bash ci/stack.sh up 4-0b f1`, no cap). One call per batch, output to the scratchpad, printing the exit code, the counts and the seconds only. Record each call's seconds.
+  - Batches:
+    1. `AdvanceRule Boundary Clock ComposerRule ContentLoader ContentReaders ContentVocabulary CubeBuild WeatherRule HumidityRule LaterRule BoardRule BoardContract`
+    2. `Generator Issues Kit ProductMemberMap`
+    3. `Production ResetRegistry SeasonActivation ServiceUser`
+    4. `WebApps WorldLock WorldPlan WorldRule`
+    5. `ChoiceHosts ChoiceRule EffectRule KpiRead PlayThroughRule State StateRule`
+    6. `BoardRoles PlayThroughBoardFault`
+    7. `ChoiceApplied AdvanceRepair SupplierOnTime`
+  - Each class alone:
+    - this story's: `CustomCubes`, `CustomObjects`, `Gateway`, `SupplierOnTimeGame`, `SupplierOnTimeGames`, `SupplierOnTimeSlips`;
+    - `Scene`, `SceneFinal`, `SceneResponse`, `ChoiceConfirmed`, `ChoiceRepaired`;
+    - `PlayThrough`, `PlayThroughFault`, `PlayThroughRun`;
+    - `HumidityScene`, `HumidityCap`, `WeatherAhead`, `WeatherGuard`, `Weather`;
+    - `Advance`, `Routes`, `NextLot`, `ExpiryScene`, `Reset`, `World`;
+    - `Choice`, `ChoiceAgain`, `ChoiceStale`, `Slip`, `SupplierScene`, `SupplierSceneGames`;
+    - `BusiestDay`, `WarmUp`, `Installer`, `EngineLog`;
+    - `BoardBound`, `LaterBound`, `BoardClose`, `LaterNotCarried`, `LaterRoles`.
+  - Per method, `LaterScene` (4) and `BoardScene` (2):
+
+    ```
+    printf 'Set ^UnitTestRoot="/opt/ocurush/src/OcuRush"\nDo ##class(%%UnitTest.Manager).RunTest("Test:OcuRush.Test.<Class>:<Method>","/noload/nodelete/run")\nHalt\n' | docker compose -f docker-compose.yml -p ocr-4-0b-f1 exec -T iris iris session IRIS -U SC > <scratch>/impl-4-0b/<Class>-<Method>.txt 2>&1
+    ```
+
+    Then print `grep -c 'All PASSED'` of the file.
+  - Expected: every call passes; 592 declared and run. The three `SupplierOnTime*` calls are each 140 s or less (AC 1); a class past 140 s is recorded, and the implement stage stops `blocked` with its seconds.
+- (once) Hermeticity on `f1`, before it is removed. Run these alone in this order, then in reverse:
+  - `SupplierOnTimeSlips`, `SupplierOnTimeGames`, `SupplierOnTimeGame`;
+  - `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing`;
+  - `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject`.
+
+  Expected: pass, `Unclean()` "", weather mode `recorded`. Then `bash ci/stack.sh down ocr-4-0b-f1`, and `bash ci/stack.sh down ocr-4-0b-dev`.
+- (once) Shell suites with no `ocr-*` project up. One file per call: `bash tests/ci/<name>.test.sh > <scratch>/impl-4-0b/shell-<name>.txt 2>&1; echo rc=$?`, for `api-docs`, `build`, `content-gate`, `gate`, `local-paths`, `repo`, `unit-test`, `workflow`, `stack-cap` and `stack`. Expected: exit 0 each.
+  - `ci/stack.sh` is unchanged, so `stack` (152-157 s in Story 4.0) is regression only. It runs alone and finishes under the harness's 180 s.
+  - If it passes 150 s, record it and do not re-submit.
+- (once) `bash ci/gate.sh content paths; echo rc=$?`. Expected: `PASS content` (the committed report kept; `engineHash` equals `bash ci/season-hash.sh src/OcuRush Test`) and `PASS paths`. No content-gate run: no non-test source changes (AC 8).
+- (once) Mutations (Rule 19). Back each file up to the scratchpad, mutate, observe red, restore with `cp`, then confirm `git status --short` and `git diff --stat` match what they were before. Unit mutations are loaded on `ocr-4-0b-dev` from a scratchpad copy, and the repository file is reloaded afterwards. Record each as `mutation: <change> -> <test red>`:
+  - AC 1: change one assertion's description in `SupplierOnTimeSlips.cls` → the block compare reports `missing 1`.
+  - AC 2: a scratch `KpiDefinitions` whose expiry KPI names `OcuRushNoSuchCube` → `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing` red.
+  - AC 3: `ListProblems` compares names without lower-casing → `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` red.
+  - AC 4: Rule 19 n/a (a document; manual check).
+  - AC 5: `docs/api.md`'s old sentence put back → `tests/ci/api-docs.test.sh` red.
+  - AC 6: the name segment in `ci/local-paths.sh` widened to `[^/]+` → `tests/ci/local-paths.test.sh` red (the `/Users/<name>/` let-through).
+  - AC 7: one spec restored with `git show HEAD:<spec> > <spec>` → `bash ci/gate.sh paths` prints `FAIL paths` with that spec's `<file>:<line>`.
+  - AC 8: Rule 19 n/a (gate runs).
+
+**Manual checks:**
+- `git diff --name-only` holds only these:
+  - six files under `src/OcuRush/Test/`: `SupplierOnTimeGame`, `CustomCubes` and `CustomObjects` changed; `SupplierOnTimeGameCase`, `SupplierOnTimeGames` and `SupplierOnTimeSlips` new;
+  - `docs/api.md`, `docs/handoff/platform-facts.md`;
+  - `ci/gate.sh`, `ci/local-paths.sh`;
+  - `tests/ci/api-docs.test.sh`, `tests/ci/repo.test.sh`, `tests/ci/local-paths.test.sh`;
+  - the 29 specs.
+
+  It holds none of the spine, `epics.md`, `_bmad/`, `.claude/`, `tests/contract/`, `content/` or the four lead-owned files.
+- `docs/api.md` differs by R-1's sentence only, and `platform-facts.md` by the added section only.
+- No non-ASCII character in code. No home-directory path in any changed file (`bash ci/local-paths.sh` exit 0).
+- At the end, `ci/stack.sh names` lists no `ocr-4-0b-*` project, and `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-4-0b-*`.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
