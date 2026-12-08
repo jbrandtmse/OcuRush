@@ -1,0 +1,322 @@
+/// Pins the seat and the queue (<class>OcuRush.Engine.Seat</class>, AD-10) in this process, with no HTTP and no game: the token's format
+/// and length, that the global holds only the hash of a token, the first-in, first-out places, the cap (20 by default), the expiry of a place before the seat's idle
+/// rule is applied, the idle limits on both sides of their boundaries (180 seconds while a live place waits, 1800 seconds alone; the times move through
+/// <method>OcuRush.Engine.Seat.Age</method>), a stored time that is later than now counting as expired, <method>OcuRush.Engine.Seat.Clear</method>, the
+/// defaults and an override of <class>OcuRush.Engine.Config</class>, and that the queue view holds no field of the game's store. Each test empties the
+/// seat first and the end of the run empties it again; the four config keys are put back. It needs an installed instance whose active season is on file and
+/// runs no reset.
+Class OcuRush.Test.SeatRule Extends %UnitTest.TestCase
+{
+
+Method %OnNew(initvalue As %String = "") As %Status
+{
+    Return ##super(initvalue)
+}
+
+/// The four config keys the test found, as one JSON text, put back after the test.
+Property SavedConfig As %String(MAXLEN = "");
+
+/// Empties the seat and keeps the four limits of the config as they are.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Set tSaved = {}
+    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds" {
+        If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
+    }
+    Set ..SavedConfig = tSaved.%ToJSON()
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Return $$$OK
+}
+
+/// Empties the seat and puts the four limits of the config back.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tSaved = {}.%FromJSON(..SavedConfig)
+    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds" {
+        If tSaved.%IsDefined(tKey) {
+            Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
+        } Else {
+            Kill ^OcuRush.Config(tKey)
+        }
+    }
+    Return $$$OK
+}
+
+/// A new token that has joined the queue.
+Method Join() As %String
+{
+    Set tToken = ##class(OcuRush.Engine.Seat).NewToken()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Join(tToken, .tReply), "a token joins")
+    Do $$$AssertEquals(tReply.refusal, "", "the join is not refused")
+    Return tToken
+}
+
+/// A new token that holds the seat: it joined and the head of the queue was admitted.
+Method Seated() As %String
+{
+    Set tToken = ..Join()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.WorldLock).Take(), "the world lock is taken")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Admit(), 1, "the head of the queue is admitted")
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Return tToken
+}
+
+/// The status of the token's view: <b>seated</b>, <b>queued</b> or <b>none</b>, with its position, as <b>status|position</b>.
+ClassMethod Show(token As %String) As %String
+{
+    Set tView = ##class(OcuRush.Engine.Seat).View(token)
+    Return tView.status _ "|" _ tView.position
+}
+
+/// The gate for <var>token</var> ("" for a request that carries none), and whether a handover is due.
+Method Gate(token As %String, Output due As %Boolean) As %String
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Gate(token, .tView, .due), "the gate is passed")
+    Return tView.status _ "|" _ tView.position
+}
+
+/// Every subscript and value of the seat's global, in one text, so that a search finds a token wherever it was written.
+ClassMethod GlobalText() As %String
+{
+    Set tText = "", tRef = "^OcuRush.Seat"
+    For {
+        Set tRef = $Query(@tRef)
+        Quit:tRef=""
+        Set tText = tText _ "|" _ tRef _ "=" _ $Get(@tRef)
+    }
+    Return tText
+}
+
+/// A token is 43 characters of the alphabet <b>A-Z a-z 0-9 - _</b>, two tokens differ, and <b>Valid</b> accepts exactly that format: not 42 or 44 characters, not a
+/// padded or standard base64 character, not the empty string.
+Method TestATokenIsFortyThreeUrlSafeCharacters()
+{
+    Set tToken = ##class(OcuRush.Engine.Seat).NewToken()
+    Do $$$AssertEquals($Length(tToken), 43, "a token has 43 characters")
+    Do $$$AssertEquals($Translate(tToken, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), "", "all of them are letters, digits, - or _")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid(tToken), 1, "it is valid")
+    Do $$$AssertNotEquals(tToken, ##class(OcuRush.Engine.Seat).NewToken(), "a second token differs")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid($Extract(tToken, 1, 42)), 0, "42 characters are not valid")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid(tToken _ "A"), 0, "44 characters are not valid")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid($Extract(tToken, 1, 42) _ "="), 0, "padding is not valid")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid($Extract(tToken, 1, 42) _ "+"), 0, "a plus is not valid")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid($Extract(tToken, 1, 42) _ "/"), 0, "a slash is not valid")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid(""), 0, "the empty string is not valid")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Hash("x"), "", "a string that is not a token has no hash")
+    Do $$$AssertEquals($Length(##class(OcuRush.Engine.Seat).Hash(tToken)), 64, "a hash is 64 hex characters")
+    Do $$$AssertEquals($Translate(##class(OcuRush.Engine.Seat).Hash(tToken), "0123456789abcdef"), "", "all of them are lowercase hex")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Hash($Translate($Justify("", 43), " ", "A")), "0f007385b6f9d4b7eeb2748605afe1a984a0a3bfa3f014d09e2a784ce9e5cd1a", "the hash is the SHA-256 of the token in lowercase hex")
+}
+
+/// The global holds the hash of the seat's token and of a place's token and never the token: not in a subscript, not in a value, whatever the token's
+/// state (queued, seated, ended).
+Method TestOnlyTheHashOfATokenIsStored()
+{
+    Set tSeated = ..Seated(), tQueued = ..Join()
+    Set tText = ..GlobalText()
+    Do $$$AssertEquals(tText [ tSeated, 0, "the seat's token is not in the global")
+    Do $$$AssertEquals(tText [ tQueued, 0, "a place's token is not in the global")
+    Do $$$AssertEquals(tText [ ##class(OcuRush.Engine.Seat).Hash(tSeated), 1, "the seat's hash is in the global")
+    Do $$$AssertEquals(tText [ ##class(OcuRush.Engine.Seat).Hash(tQueued), 1, "a place's hash is in the global")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(tSeated), "the seat is given up")
+    Do $$$AssertEquals(..GlobalText() [ tSeated, 0, "the ended seat's token is not in the global")
+    Do $$$AssertEquals(..GlobalText() [ ##class(OcuRush.Engine.Seat).Hash(tSeated), 0, "its hash is gone too")
+}
+
+/// The places are first in, first out: positions 1 and up in the order of the joins, a place that leaves moves the later ones up, and a token that holds neither is <b>none</b>.
+Method TestPlacesAreFirstInFirstOut()
+{
+    Set tSeated = ..Seated()
+    Set tB = ..Join(), tC = ..Join(), tD = ..Join()
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "the seat's player is seated, with no position")
+    Do $$$AssertEquals(..Show(tB), "queued|1", "the first to join is at 1")
+    Do $$$AssertEquals(..Show(tC), "queued|2", "the second is at 2")
+    Do $$$AssertEquals(..Show(tD), "queued|3", "the third is at 3")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(tB), "the first leaves")
+    Do $$$AssertEquals(..Show(tB), "none|", "it holds nothing now")
+    Do $$$AssertEquals(..Show(tC) _ "," _ ..Show(tD), "queued|1,queued|2", "the others move up")
+    Do $$$AssertEquals(..Show(##class(OcuRush.Engine.Seat).NewToken()), "none|", "a token that never joined is none")
+    Do $$$AssertEquals(..Show("x"), "none|", "a string that is not a token is none")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Join(tC, .tReply), "a token that holds a place joins again")
+    Do $$$AssertEquals(..Show(tC) _ "," _ ..Show(tD), "queued|1,queued|2", "and keeps its place, with no second entry")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 2, "two places wait")
+}
+
+/// With the default cap, 20 places join and the 21st is refused <b>queue-full</b> and stored nowhere; a place that leaves frees one; a cap of 3 refuses the 4th.
+Method TestTheQueueIsCappedAtTwenty()
+{
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueCap(), 20, "the cap is 20")
+    Do ..Seated()
+    For i = 1:1:20 {
+        Do ..Join()
+    }
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 20, "20 places wait")
+    Set tLate = ##class(OcuRush.Engine.Seat).NewToken()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Join(tLate, .tReply), "the 21st asks")
+    Do $$$AssertEquals(tReply.refusal, "queue-full", "and is refused queue-full")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 20, "no 21st place was made")
+    Do $$$AssertEquals(..Show(tLate), "none|", "the refused token holds nothing")
+    Set ^OcuRush.Config("queueCap") = 3
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..Seated()
+    For i = 1:1:3 {
+        Do ..Join()
+    }
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Join(##class(OcuRush.Engine.Seat).NewToken(), .tReply), "the 4th asks")
+    Do $$$AssertEquals(tReply.refusal, "queue-full", "and is refused when the cap is 3")
+}
+
+/// A place that has had no request for more than 120 seconds is dropped, and it is dropped before the seat's idle rule is applied: with only dead places, the seat
+/// keeps the long limit.
+Method TestADeadPlaceIsDroppedBeforeTheIdleRule()
+{
+    Set tSeated = ..Seated(), tDead = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(119)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token is none")
+    Do $$$AssertEquals(..Show(tDead), "queued|1", "a place of 119 seconds is alive")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token is none again")
+    Do $$$AssertEquals(..Show(tDead), "none|", "a place of 121 seconds is dropped")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 0, "no place is left")
+    Do ##class(OcuRush.Engine.Seat).Age(100)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate once more")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "the seat is 221 seconds idle and alone: kept")
+    Do $$$AssertEquals(tDue, 0, "no handover is due")
+}
+
+/// While a live place waits, the seat ends after more than 180 seconds without activity: kept at 179, ended at 181 (the waiter polls, so its own place stays alive).
+Method TestTheSeatEndsAfterThreeMinutesWhileSomeoneWaits()
+{
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(100)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls")
+    Do ##class(OcuRush.Engine.Seat).Age(79)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate")
+    Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "0|seated|", "at 179 seconds the seat is kept and no handover is due")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate again")
+    Do $$$AssertEquals(tDue, 1, "at 181 seconds a handover is due")
+    Do $$$AssertEquals(..Show(tSeated), "none|", "the seat has ended")
+    Do $$$AssertEquals(..Show(tB), "queued|1", "the waiter still waits, now for the handover")
+}
+
+/// Alone, the seat ends after more than 1800 seconds: kept at 1799, ended at 1801, with no handover due (nobody waits).
+Method TestTheSeatEndsAfterThirtyMinutesAlone()
+{
+    Set tSeated = ..Seated()
+    Do ##class(OcuRush.Engine.Seat).Age(1799)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "at 1799 seconds the seat is kept")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate again")
+    Do $$$AssertEquals(..Show(tSeated), "none|", "at 1801 seconds the seat has ended")
+    Do $$$AssertEquals(tDue, 0, "and no handover is due")
+}
+
+/// A request that carries the seat's token is activity: it stamps the seat, so the seat is idle only from that request on; a request that carries a place's token stamps the place.
+Method TestARequestWithTheTokenIsActivity()
+{
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(100)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter's request is answered with its place")
+    Do $$$AssertEquals(..Gate(tSeated, .tDue), "seated|", "the player's request is answered seated")
+    Do ##class(OcuRush.Engine.Seat).Age(100)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate")
+    Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "0|seated|", "the seat is 100 seconds idle, not 200: kept")
+    Do $$$AssertEquals(..Show(tB), "queued|1", "and the waiter's place, stamped 100 seconds ago, is alive")
+    Do ##class(OcuRush.Engine.Seat).Age(81)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate again")
+    Do $$$AssertEquals(..Show(tB), "none|", "the waiter's place of 181 seconds has ended")
+    Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "0|seated|", "so the seat, alone, keeps the long limit")
+}
+
+/// A stored time that is later than now counts as expired: a seat and a place whose times lie in the future end at the next request.
+Method TestATimeInTheFutureCountsAsExpired()
+{
+    Set tSeated = ..Seated()
+    Do ##class(OcuRush.Engine.Seat).Age(-100000)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate")
+    Do $$$AssertEquals(..Show(tSeated), "none|", "the seat with a future time has ended")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tB = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(-100000)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate again")
+    Do $$$AssertEquals(..Show(tB), "none|", "a place with a future time has ended")
+}
+
+/// A header that is not a token is never looked up: the gate gives <b>none</b> and changes nothing.
+Method TestAStringThatIsNotATokenChangesNothing()
+{
+    Do ..Seated()
+    Set tB = ..Join()
+    Set tBefore = ..GlobalText()
+    Do $$$AssertEquals(..Gate("x", .tDue), "none|", "a short string is none")
+    Do $$$AssertEquals(..Gate(tB _ "A", .tDue), "none|", "a 44-character string is none")
+    Do $$$AssertEquals(..GlobalText(), tBefore, "the global is as it was")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave("x"), "leaving with a string that is not a token is fine")
+    Do $$$AssertEquals(..GlobalText(), tBefore, "and changes nothing")
+}
+
+/// <b>Clear</b> empties the seat, the places, the index and the counter.
+Method TestClearEmptiesEverything()
+{
+    Do ..Seated()
+    Do ..Join()
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do $$$AssertEquals(..GlobalText(), "", "nothing is left in the global")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 0, "no place waits")
+}
+
+/// The defaults are 20, 180, 1800 and 120, the installer's step stores them, and a stored value overrides each.
+Method TestTheLimitsAreTheDefaultsAndCanBeOverridden()
+{
+    Kill ^OcuRush.Config("queueCap"), ^OcuRush.Config("seatIdleWaitingSeconds"), ^OcuRush.Config("seatIdleSeconds"), ^OcuRush.Config("queueIdleSeconds")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueCap() _ "|" _ ##class(OcuRush.Engine.Config).SeatIdleWaiting() _ "|" _ ##class(OcuRush.Engine.Config).SeatIdleAlone() _ "|" _ ##class(OcuRush.Engine.Config).QueueIdle(), "20|180|1800|120", "the defaults")
+    Do ##class(OcuRush.Engine.Config).StoreSeat("test")
+    Do $$$AssertEquals(^OcuRush.Config("queueCap") _ "|" _ ^OcuRush.Config("seatIdleWaitingSeconds") _ "|" _ ^OcuRush.Config("seatIdleSeconds") _ "|" _ ^OcuRush.Config("queueIdleSeconds"), "20|180|1800|120", "the store step writes the defaults")
+    Do ##class(OcuRush.Engine.Config).Put("seatIdleWaitingSeconds", 40)
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).SeatIdleWaiting(), 40, "a stored value is used")
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(41)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls")
+    Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "1|none|", "with the limit at 40 the seat of 41 seconds ends")
+}
+
+/// The queue view is the season's start with nothing of the game: the seat as given, the active season at day 0 on its day-0 date, the phase <b>queue</b>, no scenes and
+/// nothing else, and its code reads no table of the game's store.
+Method TestTheQueueViewHoldsNothingOfTheGame()
+{
+    Set tSeat = {"status": "queued", "position": 3}
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).QueueView(tSeat, .tState), "the view is made")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
+    Do $$$AssertEquals(tState.seat.%ToJSON(), tSeat.%ToJSON(), "its seat is the one given")
+    Do $$$AssertEquals(tState.game.%ToJSON(), {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}.%ToJSON(), "its game is the season at day 0 in the phase queue")
+    Do $$$AssertEquals(tState.scenes.%Size(), 0, "it has no scene")
+    For tKey = "board", "result", "weather", "overnight" {
+        Do $$$AssertEquals(tState.%GetTypeOf(tKey), "null", tKey _ " is null")
+    }
+    Set tKeys = ""
+    Set tIter = tState.%GetIterator()
+    While tIter.%GetNext(.tName) {
+        Set tKeys = tKeys _ "," _ tName
+    }
+    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight", "it has exactly the keys of the state")
+    Set tCode = ##class(%Dictionary.MethodDefinition).%OpenId("OcuRush.Engine.Seat||QueueView").Implementation
+    Set tText = ""
+    While 'tCode.AtEnd {
+        Set tText = tText _ tCode.ReadLine()
+    }
+    Do $$$AssertEquals(tText [ "OcuRush.Store", 0, "the view's code names no class of the store")
+}
+
+/// The seat's clock is the elapsed-time counter of <method>OcuRush.Engine.Seat.Now</method>: a reading of <method>OcuRush.Engine.Seat.Clock</method> is not before an earlier reading of
+/// <method>OcuRush.Engine.Seat.Now</method> and within a few seconds of it.
+Method TestTheSeatClockIsTheNowCounter()
+{
+    Set tFirst = $ClassMethod("OcuRush.Engine.Seat", "Now")
+    Set tSecond = ##class(OcuRush.Engine.Seat).Clock()
+    Do $$$AssertTrue((tSecond >= tFirst) && (tSecond - tFirst < 5), "the clock reads the counter of Now")
+}
+
+}

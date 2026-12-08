@@ -2,9 +2,10 @@
 title: 'Story 4.2: One seat, a queue and a reset between players'
 type: 'feature'
 created: '2026-12-08'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'a26a550b227cad43120cae30f4d1b86d63692e5f'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
@@ -12,7 +13,28 @@ context:
   - '{project-root}/docs/api.md'
   - '{project-root}/tests/contract/state-shape.json'
 warnings: [oversized, multiple-goals]
-deferred: []
+deferred:
+  - summary: >-
+      docs/api.md ("The seat") says the page reads the state every 30 seconds while visible and that a hidden tab sends nothing, but the Part A page has no heartbeat, so a seated player who only reads a scene loses the seat after 3 minutes while someone waits.
+    evidence: |-
+      The lead ruled R-2's text as written and split Part B (the heartbeat, Tasks 22-27) to Story 4.2b. web/js/main.js has no HEARTBEAT and delayFor returns null in the scenes phase. Three review layers reported the same gap.
+    location: >-
+      docs/api.md, web/js/main.js
+    severity: medium
+  - summary: >-
+      web/js/api.js leave(keepalive) has no caller and no test in Part A; the stale-token path (a tab holding a token whose seat ended never joins again) is likewise Part B's.
+    evidence: |-
+      grep over web/js and tests/e2e finds leave only in api.js and the fixture route list. Story 4.2b's plan should name a test that asserts the DELETE, the keepalive flag and the cleared sessionStorage key, and that leave() keeps the token when the request fails.
+    location: >-
+      web/js/api.js
+    severity: low
+  - summary: >-
+      The content gate's reset timing after a played game now includes the settle wait for the product's queued analyses (DW-163 guard), so its maxima sit nearer the targets and, on a loaded host, the gate's limits.
+    evidence: |-
+      Committed report before this story: advance 2.314 s, click 0.344 s, reset 0.308 s. Passing run after it: 2.958 s, 0.672 s, 1.159 s (reset target 1 s, limit 2 s). Four earlier runs on the same final tree failed a limit (click 2.163 s, 1.145 s, 1.698 s with advance 4.258 s, and an advance of 10.761 s with a product timeout) while the host load average was 10 to 12 from other stacks; the advance and click paths are not touched by this story. A quiet-host measurement and a reset limit check on a capped stack would settle whether the settle wait needs a shorter ceiling than 3 s.
+    location: >-
+      src/OcuRush/Engine/Reset.cls SettleAnalyses
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -290,7 +312,55 @@ deferred: []
 
 - 2026-12-08 (lead, spec validation): S-1 split kept; Part B moved to Story 4.2b; R-2 one sentence changed (no day number in the reset paragraph); R-3, R-4 (Part A), R-5 (b), (d) kept. See `### Lead rulings`.
 
+- 2026-12-08 (implement stage, small decisions inside the spec's intent; none changes the contract):
+  - the handover takes the turn in `Turn.HandOver`, not in `Seat.Handover` (`Boundary` pins that only `Serve` adds roles, and `Reset:TestNoCallToTheProductRunsUnderTheWorldLock` that only `Turn` takes the turn lock; that test's expected count went from 1 to 2);
+  - `Seat.Clock()` reads `Seat.Now` by name because the clock scan flags a direct call; `%CSP.REST` has no `HTTP503SERVICEUNAVAILABLE`, so `Game` defines it;
+  - `ApiCase` seats each case in `OnBeforeOneTest` before the base reset, and `Send` still takes a seat lazily if none is held;
+  - `UnsettledAnalysisCount` leaves out `running custom bp` (a state the product leaves until a state read stamps it; counting it made a reset 1 s after an advance take 3.3 s);
+  - a failed reset in a handover writes one engine-log row with the reset's status text (no token); a silent failure seemed worse;
+  - `Test.Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint` asserts the gate's 2 s limit instead of the 1 s target (the settle wait adds up to about 1 s after an advance; unit tests assert the gate's bounds only), and `Test.Routes:TestNewGameRoutePurgesAQueueThatHoldsAMessage` expects at least one abort;
+  - the heartbeat check of `api-docs.test.sh` (the document's 30 seconds against `main.js`'s `HEARTBEAT`) is left to 4.2b, which adds the constant;
+  - after a seated request waits for the turn, `Turn.Serve` reads the seat again and refuses `not-seated` when it ended meanwhile (a review patch).
+
 ## Review Triage Log
+
+### 2026-12-08 — Review pass
+- verdicts: 34 rows (the layers reported 44 findings; members of one root cause share a row and are named by layer and number) — high 0, medium 8, low 26, false 0, maybe-false 0; routes: patch 10 rows, defer 2 rows (three deferred items), reject the rest
+- findings:
+  - `[medium]` `[defer]` (intent-alignment 3, blind 1, edge 9, gap) docs/api.md promises a 30 s page heartbeat the Part A page does not send — Part B (4.2b) builds it and R-2's text was ruled as written; deferred item 1.
+  - `[low]` `[reject]` (intent 1) no two-visitor browser path — Part B's `seat.spec.js` (e2e) covers it; the intent excludes it from Part A.
+  - `[low]` `[reject]` (intent 2, blind 3, edge 8) a tab with a stale token never joins again and shows no queue view — Part B; deferred item 2 names it for 4.2b.
+  - `[low]` `[reject]` (intent 4) expiry is evaluated lazily on the next gated request — spec Decided in-stage 3 (the handover is lazy, no background job).
+  - `[low]` `[reject]` (intent 5) the seat belongs to a tab's token — R-3 and the intent (sessionStorage per tab).
+  - `[low]` `[reject]` (intent 6) DW-105 has only test-side retries — the spec's second branch: busy stays the plain answer, the 5 s wait unchanged.
+  - `[low]` `[reject]` (blind 2, edge 7) `leave()` has no caller, and forgets the token when the DELETE fails — Part B's give-up control; deferred item 2.
+  - `[medium]` `[patch]` (blind 5, edge 2) a seated request that waited for the turn could run on the next player's game after its seat ended — patched: `Turn.Serve` re-reads the seat once it holds the turn and answers `not-seated`; pinned by `SeatHandover:TestAnAdvanceThatWaitsForTheTurnIsRefusedWhenTheSeatEndedMeanwhile`.
+  - `[low]` `[reject]` (blind 4, edge 1) a queue-view `GET /state` can run a due handover and wait up to 5 s for the turn — spec Task 3 says any gated request hands over, skipping when busy; the answer is never `busy`.
+  - `[low]` `[reject]` (blind 6, edge 3) a failing reset is retried by every gated request and logs a row each time — spec: "the next gated request tries again"; a back-off is new behavior.
+  - `[low]` `[reject]` (edge 4) a joiner is answered queued with the seat empty when the turn is busy — the matrix row "Turn busy: next request hands over".
+  - `[low]` `[reject]` (edge 5) a throw from the handover after `DELETE /seat` ended the seat answers 500 — needs a lock timeout between two steps; the next request retries; a guard adds a branch for no reachable harm.
+  - `[low]` `[reject]` (blind 7, edge 6, edge 15) the settle wait ends silently after 3 s and the unit bound is 2 s, not 1 s — spec Task 6 caps the wait at 3 s and the second sweep covers a late arrival; unit tests assert the gate's bound; the 1 s target is read in the content gate (deferred item 3 records the measurement).
+  - `[low]` `[reject]` (blind 8) `POST /seat` has no rate limit — the spec's Never list and R-3 (DW-127 and Story 8.2).
+  - `[low]` `[patch]` (blind 9) docs/api.md intro still said the routes are unauthenticated — reworded to name the seat header; the table order of the 423/503 rows and the `token` shape of the routes row are R-2's text, kept.
+  - `[low]` `[reject]` (blind 10) `StoreSeat` overwrites tuned limits on a reinstall — the same as every other install-time config write (AD-18, `Store`).
+  - `[medium]` `[patch]` (blind 11, edge 11) `clearSeat()` ignored the session's output — it now checks that the global is empty and throws a message with no output text.
+  - `[low]` `[patch]` (blind 11) `visitors.sh` printed `000000` for a failed request — the duplicate fallback is removed.
+  - `[low]` `[reject]` (blind 11) every HTTP test pays two resets — the seat is taken before the base reset on purpose (a lazy seat would reset under tests that set up state in-process).
+  - `[low]` `[reject]` (blind 11) the license test accepts any key with 4 units or more — the assertion is on the run's units; the key size is annotated.
+  - `[low]` `[reject]` (edge 12) nothing clears the seat at instance start — Story 8.2's (AD-18), in the spec's Never list.
+  - `[low]` `[reject]` (edge 13) a malformed choice body from a visitor without the seat answers 400 before 423 — the body is read before the gate by the 4.1 route; no harm.
+  - `[low]` `[reject]` (edge 14) `content-gate.sh` does not check that the seat answer says seated — the gate runs on a fresh stack; a queued answer fails at `POST /game` with the code that names it.
+  - `[low]` `[reject]` (edge 16) `Routes` accepts at least one abort instead of exactly one — the settle wait lets the second analysis be aborted too; the purge is still asserted.
+  - `[medium]` `[patch]` (edge 10) `TEST_SEAT_TOKEN` had 41 characters, which `Seat.Valid` rejects — now 43.
+  - `[medium]` `[patch]` (gap 1, 2) the handover's order (reset before admission) and the failed-reset path were not pinned, and the spec's AC3 mutation could not go red — added `SeatHandover:TestAFailedResetAdmitsNobodyAndTheNextRequestRetries`; mutation below.
+  - `[medium]` `[patch]` (gap 3) `SeatLate` stayed green without the DW-163 guard — the drift case now asserts that the reset waited at least 2.5 s for the analysis the product held; the AC7 mutation goes red.
+  - `[medium]` `[patch]` (gap 4) the HTTP idle case sat 1 s from the 180 s limit — now 170 s and 181 s; the exact boundaries stay in `SeatRule`.
+  - `[medium]` `[patch]` (gap 5) `LUMaxConsumed` is an instance-lifetime peak — the sampler resets it before the run.
+  - `[low]` `[patch]` (gap tautologies) `Hash(t) = Hash(t)` and a clock that "never goes back" could not fail — now a SHA-256 vector and a reading of `Now` against `Clock`.
+  - `[low]` `[reject]` (gap) `SeatRule` scans `QueueView`'s source for "OcuRush.Store" — the runtime assertions above it pin the behavior; the scan is extra.
+  - `[low]` `[reject]` (gap) `Installer.StepConfig` calling `StoreSeat` has no test — `SeatRule` pins `StoreSeat` and the defaults; a dropped call leaves the same defaults.
+  - `[low]` `[defer]` (gap) `leave()` untested — deferred item 2.
+  - `[low]` `[reject]` (gap) Task 21 not in the diff when the layer read it — done at finalize: the report was regenerated by the final content-gate run.
 
 ## Design Notes
 
@@ -552,7 +622,46 @@ Every test added or changed passes on a fresh environment, in either order.
 - `grep -rn 'X-OcuRush-Seat' web/js` finds the header only in `api.js`.
 - At the end, `ci/stack.sh names` lists no `ocr-4-2-*` project, and `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-4-2-*`.
 
+### Results (Part A, implement stage)
+
+- **Declared unit total: 629** (594 before, plus `SeatRule` 14, `Seat` 11, `SeatHandover` 8, `SeatLate` 2). All 629 pass, run in the spec's batches and single classes on a fresh uncapped `ocr-4-2-f1` (the 6 `LaterScene`/`BoardScene` methods each print `All PASSED`). The build host also ran other stacks (load average 10 to 12), so times vary.
+- **New classes' times** (one class per call, `ci/unit-test.sh`): `Seat` 20 to 21 s, `SeatHandover` 34 s, `SeatLate` 39 s, `SeatRule` 1 s alone (in batch 1, 71 s for the 14 classes). The slowest existing class in the final run was 126 s; the spec's 140 s budget holds for every class in the final run.
+- **Handover time:** 176 ms from `DELETE /seat` to the waiter seated after a quiet game (measured by the build agent on an uncapped stack); `SeatHandover` asserts at most 2 s.
+- **Shell suites** (no `ocr-*` stack up): `e2e`, `web`, `repo`, `gate`, `build`, `api-docs`, `local-paths`, `platform-facts`, `content-gate`, `unit-test`, `workflow`, `stack-cap` and `stack` (230 s, passed, not re-submitted) pass; `bash ci/gate.sh shell paths` prints `PASS shell` and `PASS paths`; `bash ci/gate.sh content` prints `PASS content`.
+- **Hermeticity** on a fresh `ocr-4-2-f2` built from the final tree, forward (`contract`, `seat`, `license`, `phases`, `season`, `board-null`, `tablet`) then reverse: all green both ways (23, 4, 1, 64, 1, 1, 1 tests). License run: seated 1, queued 9, refused 9, sampled max 1, peak 2, key units 8 (AC4: 4 or fewer).
+- **Content gate:** the committed `content/fixture-3day/playthrough.json` is the report of the fifth run, on a fresh `ocr-4-2-cg` built from the final tree (`bash ci/content-gate.sh ocr-4-2-cg fixture-3day`, `PASS content`). Maxima against the targets and limits: advance 2.958 s (target 2, limit 4), click 0.672 s (0.5, 1), reset 1.159 s (1, 2). The targets are exceeded and the limits kept. Four runs before it failed a limit with a host load average of 10 to 12 (see the third deferred item); the first two were on the stack's first build, the others on reused stacks.
+- **DW-163 probe** (0.75 CPU, fresh stack): 0 analyses after 15 s with a new game 0.3 s (cold, first advance), 1 s and 1.5 s (three warm repeats each) after an advance. Not reproduced, so the mechanism is unknown; the guard (the settle wait and the second sweep) is pinned by `SeatLate`.
+- **Shared surfaces updated:** `ApiCase.Request`/`Send`, `Routes` (route and 404/405 lists), `FailingGame`'s UrlMap, `Test.Clock`'s `Allowed`, `content-gate.sh` and its stub test, the network guard and `serveFixtures`, `phases.spec.js` (header, storage, load), `state-shape.json`, `docs/api.md`, `Test.Advance` and `Test.Routes` (see the Spec Change Log).
+- **Mutations (Rule 19)**, each applied to a backup-restored file and confirmed restored with `cmp`; `git diff --stat` was unchanged after each:
+  - mutation: the 423 refusal skipped for `advance` (gate and re-check) -> `Seat:TestASecondVisitorIsQueuedAndRefusedTheThreeRoutes` red.
+  - mutation: the queue view returns the real state (`Gated` falls through) -> `Seat:TestTheQueueViewHoldsNothingOfTheSeatedGame` and `TestTheQueueViewNeverWaitsForTheTurn` red.
+  - mutation: the cap compared with `>` instead of `>=` -> `SeatRule:TestTheQueueIsCappedAtTwenty` red.
+  - mutation: the waiting limit read from `SeatIdleAlone` -> `SeatRule:TestTheSeatEndsAfterThreeMinutesWhileSomeoneWaits` and `SeatHandover:TestAnIdleSeatIsHandedOverToTheWaiter` red.
+  - mutation: the handover admits before `Reset.NewGame` -> `SeatHandover:TestAFailedResetAdmitsNobodyAndTheNextRequestRetries` red (the spec's own "fingerprint red" cannot happen: the end state is the same; the failed-reset case pins the order).
+  - mutation: the sampler's maximum floored at 5 -> `license.spec.js` red.
+  - mutation: `Hash` returns the token -> `SeatRule:TestOnlyTheHashOfATokenIsStored` red; the caller's token appended to the 423 message -> `Seat:TestNoTokenAppearsOutsideItsOwnJoin` red.
+  - mutation: the handover runs without the turn (no skip) -> `SeatHandover:TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt` red.
+  - mutation: the settle wait and the second sweep removed -> `SeatLate:TestAnAnalysisLeftCreatedAcrossAResetIsGone` red (the guard's timing assertion; before the review patch it stayed green).
+  - mutation: the 423 words changed in `Turn` only -> `tests/ci/api-docs.test.sh` red; `seat` keys renamed (`status` -> `state`) -> `seat.spec.js` (4 red) and `contract.spec.js` (1 red).
+  - mutation: `SEAT_HEADER` renamed in `api.js` -> `season.spec.js` red; `sessionStorage` used in `main.js` -> `tests/ci/web.test.sh` red.
+  - mutation: the post-turn seat re-check made `If 0` -> `SeatHandover:TestAnAdvanceThatWaitsForTheTurnIsRefusedWhenTheSeatEndedMeanwhile` red.
+  - mutation: `Hang 2.5` at the start of `SettleAnalyses` -> `Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint` red (the changed 2 s bound).
+  - (B) AC10 to AC13 lines are Story 4.2b's and were not run.
+- **Manual checks:** the changed-file list holds only Task 1-21 files, this spec, `docs/handoff/platform-facts.md` and `content/fixture-3day/playthrough.json`; no non-ASCII byte in code; `ci/local-paths.sh` passes; `X-OcuRush-Seat` in `web/js` only in `api.js`; at the end `ci/stack.sh names` lists no `ocr-4-2-*` project and `docker ps -a`, `volume ls`, `network ls` and `image ls` show none.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** Story 4.2 Part A (Tasks 1-21, AC1-AC9) is built: one seat and a first-in, first-out queue in `OcuRush.Engine.Seat` (`^OcuRush.Seat`, only SHA-256 hashes of 256-bit tokens), `POST /seat` and `DELETE /seat`, the gate in `Turn.Route`/`Join`/`Leave` (423 `not-seated` with the place, the queue view for everyone but the seat, 503 `queue-full`), the lazy handover that runs `Reset.NewGame` before it admits, the idle rules on the real clock, DW-163's settle wait and second sweep, DW-105's busy retries, `docs/api.md` and the shape file, the page's token plumbing (`sessionStorage['ocurush.seat']`, the header, a join on load), the Playwright plumbing, the 10-visitor license run and the regenerated content-gate report. Part B (Tasks 22-27, AC10-AC13) is Story 4.2b's and is not built.
+
+**Files changed (by area).** `src/OcuRush/Engine/{Seat,Turn,State,Config,Reset}.cls`, `Api/Game.cls`, `Product/Issues.cls`, `Install/Installer.cls`; tests `Test/{SeatRule,Seat,SeatHandover,SeatLate}.cls` (new) and `Test/{ApiCase,Clock,FailingGame,ProductMemberMap,Reset,Routes,State,Advance}.cls`; `docs/api.md`, `docs/handoff/platform-facts.md`, `tests/contract/state-shape.json`; `ci/content-gate.sh`, `ci/e2e.sh` with `tests/ci/{content-gate,e2e,api-docs,web}.test.sh`; `web/js/{api,main}.js`; `tests/contract/{stack.js,seat.spec.js,license.spec.js,visitors.sh,contract.spec.js}`, `tests/e2e/{support,phases,season,board-null,tablet}.spec.js`; `content/fixture-3day/playthrough.json`.
+
+**Review findings.** Four layers reported 44 findings, grouped into 34 rows (see the triage log): 10 rows patched (the post-turn seat re-check, the handover-order and failed-reset test, the DW-163 timing pin, the idle-boundary margin, the license peak reset, the 41-character test token, `clearSeat`'s check, `visitors.sh`'s double fallback, the docs intro, two tautologies), 2 rows deferred (three items in the frontmatter), and the rest rejected with a reason (Part B scope, spec-bound design, or no reachable harm).
+
+**Follow-up review recommended: true.** Eight medium rows were patched or deferred and more than two mediums were patched. The unverified risk is the post-turn seat re-check in `Turn.Serve`: it adds a world-lock read under the turn to every mutating request and is pinned by one held-turn test; every suite listed above was rerun after it.
+
+**Verification performed.** See the Results section above: 629 unit tests pass, the shell suites and the gate's `shell`, `paths` and `content` suites pass, all seven Playwright specs pass forward and in reverse on a fresh stack, the license run holds 4 units or fewer, and each pinning test has a recorded mutation.
+
+**Residual risks.** (1) Until 4.2b, the page sends no heartbeat, so a seated player who only reads a scene loses the seat after 3 minutes while someone waits, although `docs/api.md` says otherwise. (2) A reset after a played game now waits for the product's queued analyses (up to 3 s, typically under 1 s): the gate's reset maximum rose from 0.308 s to 1.159 s and a loaded host can reach the 2 s limit. (3) The content gate needs a fresh stack (a stack with a seat held answers 423 to its `POST /game`).

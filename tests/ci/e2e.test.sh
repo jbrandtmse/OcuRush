@@ -42,6 +42,7 @@ case "$*" in
   *"install --dry-run"*) echo "Chrome Headless Shell 1 (playwright chromium-headless-shell v1)"; echo "  Install location:    ${SHIM_SHELL_DIR}" ;;
   *" test "*)
     echo "OCR_BASE_URL=$OCR_BASE_URL" >>"$SHIM_DIR/calls.log"
+    echo "OCR_E2E_PROJECT=$OCR_E2E_PROJECT" >>"$SHIM_DIR/calls.log"
     [ -n "${SHIM_NODE_HANG:-}" ] && exec "$SHIM_REAL_SLEEP" 30
     exit "${SHIM_NODE_RC:-0}"
     ;;
@@ -145,7 +146,7 @@ external_stack_is_neither_started_nor_removed() {
   [ "$RC" -eq 0 ] || { echo "rc=$RC $OUT"; return 1; }
   ! grep -qE '^docker .* (up|down|rm|stop)( |$)' "$SCRATCH/calls.log" && ! grep -q '^stack ' "$SCRATCH/calls.log" \
     && grep -q '^docker compose .* -p ocr-9-9-shim exec -T iris true' "$SCRATCH/calls.log" \
-    && grep -q '^OCR_BASE_URL=http://127.0.0.1:55555$' "$SCRATCH/calls.log" \
+    && grep -q '^OCR_BASE_URL=http://127.0.0.1:55555$' "$SCRATCH/calls.log" && grep -q '^OCR_E2E_PROJECT=ocr-9-9-shim$' "$SCRATCH/calls.log" \
     && grep -q 'curl .*http://127.0.0.1:55555/ocurush/api/health' "$SCRATCH/calls.log" \
     && grep -qE '^node .*/cli.js test --config tests/playwright.config.js --project=contract contract/contract.spec.js$' "$SCRATCH/calls.log"
 }
@@ -167,7 +168,7 @@ own_stack_is_started_and_removed() {
   e2e OCR_STORY_KEY=9-9 -- browser
   [ "$RC" -eq 0 ] || { echo "rc=$RC $OUT"; return 1; }
   grep -q '^stack up 9-9 browser$' "$SCRATCH/calls.log" && grep -q '^stack down ocr-9-9-browser$' "$SCRATCH/calls.log" \
-    && grep -q '^OCR_BASE_URL=http://127.0.0.1:44444$' "$SCRATCH/calls.log"
+    && grep -q '^OCR_BASE_URL=http://127.0.0.1:44444$' "$SCRATCH/calls.log" && grep -q '^OCR_E2E_PROJECT=ocr-9-9-browser$' "$SCRATCH/calls.log"
 }
 check "without OCR_E2E_STACK it starts ocr-<key>-<suite> and removes it on exit" own_stack_is_started_and_removed
 

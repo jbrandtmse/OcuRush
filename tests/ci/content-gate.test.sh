@@ -18,7 +18,8 @@
 # content-gate.sh, on copies of the scripts in a scratch tree, a docker shim that logs each call
 # and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
 # folder exit 2 and call docker never, and so do the dev slot's name and an upper-case ocr- look-alike
-# with GITHUB_ACTIONS=true; a stub that answers 500 to POST /game ends with exit 1 after the four
+# with GITHUB_ACTIONS=true; a stub that answers 503 to POST /seat ends with exit 1 after the four captures and sends no game or advance;
+# with the seat answered 200 the game and the advance carry its token in X-OcuRush-Seat and the output holds the token nowhere; a stub that answers 500 to POST /game ends with exit 1 after the four
 # captures (application errors, event log, call log, engine log) and runs no play-through, each
 # capture session calling OcuRush.Product.Gateway.SecretIn and writing its text only on 0, and a
 # session that answers "withheld" is printed as it is; a session shim that runs the guard lines of
@@ -337,22 +338,28 @@ for line in sys.stdin.read().splitlines():
 sys.stdout.write("".join(out))
 PYEOF
 
-# The stub web server: the status of each POST is the number in <dir>/game.status and <dir>/advance.status.
+# The stub web server: the status of each POST is the number in <dir>/seat.status, <dir>/game.status and <dir>/advance.status. POST /seat
+# answers a fixed test token; game and advance log a line SEATHEADER when the request carries it.
 SERVE="$WORK/serve"
 mkdir -p "$SERVE"
+SEATTOKEN=Tt0123456789abcdefghijklmnopqrstuvwxyz_-ABC
+printf '200' >"$SERVE/seat.status"
 printf '200' >"$SERVE/game.status"
 printf '200' >"$SERVE/advance.status"
 PORTFILE="$WORK/port"
 python3 -I -c '
 import http.server, os, sys
 root = sys.argv[1]
+token = sys.argv[3]
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        name = "advance" if self.path.endswith("/day/advance") else "game" if self.path.endswith("/game") else None
+        name = "advance" if self.path.endswith("/day/advance") else "game" if self.path.endswith("/game") else "seat" if self.path.endswith("/seat") else None
         code = int(open(os.path.join(root, name + ".status")).read()) if name else 404
         with open(os.path.join(root, "requests.log"), "a") as log:
             log.write("POST " + self.path + "\n")
-        body = b"{\"stub\":true}"
+            if name in ("advance", "game") and self.headers.get("X-OcuRush-Seat") == token:
+                log.write("SEATHEADER " + self.path + "\n")
+        body = ("{\"token\":\"" + token + "\",\"seat\":{\"status\":\"seated\",\"position\":null}}").encode() if name == "seat" and code == 200 else b"{\"stub\":true}"
         self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -362,7 +369,7 @@ class H(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
 open(sys.argv[2], "w").write(str(server.server_address[1]))
 server.serve_forever()
-' "$SERVE" "$PORTFILE" >/dev/null 2>&1 &
+' "$SERVE" "$PORTFILE" "$SEATTOKEN" >/dev/null 2>&1 &
 SERVER_PID=$!
 disown "$SERVER_PID"
 for _ in $(seq 1 50); do
@@ -420,7 +427,7 @@ stops_after_the_captures() {
     && [ "$(printf '%s\n' "$OUT" | grep -c '^  | a capture$')" -eq 4 ] \
     && grep -q 'ERRORS' "$SHIM_STDIN" && grep -q 'Ens_Util.Log' "$SHIM_STDIN" && grep -q 'OcuRush_Store.CallLog' "$SHIM_STDIN" && grep -q 'OcuRush_Engine.Log' "$SHIM_STDIN" \
     && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 4 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
-    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && [ ! -e "$TREE/content/fx/playthrough.json" ]
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ] && [ ! -e "$TREE/content/fx/playthrough.json" ]
 }
 check "a first POST /game that answers 500 ends with exit 1 after the four captures and runs no play-through" stops_after_the_captures
 
@@ -478,9 +485,19 @@ stops_on_a_bad_advance() {
   printf '200' >"$SERVE/advance.status"
   [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/day/advance answered 503' \
     && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 4 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
-    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ]
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 3 ]
 }
 check "a first POST /day/advance that answers 503 ends with exit 1 after the four captures and runs no play-through" stops_on_a_bad_advance
+
+stops_on_a_refused_seat() {
+  printf '503' >"$SERVE/seat.status"
+  gate ocr-9-x fx
+  printf '200' >"$SERVE/seat.status"
+  [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/seat answered 503, not 200 with a seat token' \
+    && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 4 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && ! grep -q '^SEATHEADER' "$SERVE/requests.log"
+}
+check "a POST /seat that answers 503 ends with exit 1 after the four captures, sends no game or advance and runs no play-through" stops_on_a_refused_seat
 
 passes_and_copies() {
   cp "$WORK/pass.json" "$SHIM_REPORT"
@@ -490,10 +507,11 @@ passes_and_copies() {
     && [ "$(jq -r .result "$TREE/content/fx/playthrough.json")" = pass ] \
     && [ "$(jq -r .hash "$TREE/content/fx/playthrough.json")" = "$HOSTHASH" ] \
     && [ "$(jq -r .engineHash "$TREE/content/fx/playthrough.json")" = "$HOSTENGINE" ] \
-    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 2 ] \
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 3 ] \
+    && [ "$(grep -c '^SEATHEADER' "$SERVE/requests.log")" -eq 2 ] && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN" \
     && grep -q -F -- "-p ocr-9-x" "$SHIM_LOG" && grep -q -F -- "cp iris:/opt/ocurush/content/fx/playthrough.json" "$SHIM_LOG"
 }
-check "two 200 answers and a passing report with the host's hash and engine hash end with exit 0 and the report copied" passes_and_copies
+check "a 200 for the seat, the game and the advance, with the seat header on the last two and the token printed nowhere, and a passing report with the host's hash and engine hash end with exit 0 and the report copied" passes_and_copies
 
 prints_each_fault() {
   rm -f "$TREE/content/fx/playthrough.json"

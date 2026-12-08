@@ -250,6 +250,18 @@ ClassMethod AnalysisCount() As %Integer
     Return +tRS.%GetData(1)
 }
 
+/// Exception (g), reset's wait for analyses the product has not started: the number of issue analyses (SQL table
+/// <b>SC_Core_Data_Internal.IssueAnalysis</b>) whose status is <b>created</b>, <b>in progress</b>, <b>awaiting sam run</b> or <b>running sam</b>,
+/// that is, queued in the product or running in its own engine, so that the product may still start or finish them and write options or move the issue.
+/// The status <b>running custom bp</b> is not counted: an analysis that the product handed to OcuRush's scene process stays there until the status stamp
+/// moves it on, and a reset has already stopped the scene processes. Throws a status when the table cannot be read.
+ClassMethod UnsettledAnalysisCount() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM SC_Core_Data_Internal.IssueAnalysis WHERE status IN ('created', 'in progress', 'awaiting sam run', 'running sam')")
+    If (tRS.%SQLCODE < 0) || 'tRS.%Next() $$$ThrowStatus($$$ERROR($$$GeneralError, "Counting the unfinished issue analyses failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Return +tRS.%GetData(1)
+}
+
 /// Exception (g), the check of reset's deletion of options: the number of options the product holds (SQL table
 /// <b>SC_Core_Data_Internal.ActionScenario</b>), every one of them, whatever analysis lists it. Throws a status when the table cannot
 /// be read.

@@ -7,6 +7,8 @@
 # document's example (the season's day-0 date, a daysLeft that follows from its own dates, the keys the text lists) are
 # checked too, and the example is the exact answer NextLot.cls asserts. The `result` bullet of the state names, without `today`, exactly the
 # figure slots that src/OcuRush/Test/BoardScene.cls asserts the result holds (Story 4.0b). No Docker and no instance.
+# The seat (Story 4.2): the 423 and 503 rows carry Turn's words and RefusalStatus's statuses, the document's routes table lists both seat routes, and
+# the numbers of "The seat" (20, 3 minutes, 30 minutes, 2 minutes) are Config's defaults.
 # Needs: bash, awk, sed, jq.
 
 set -uo pipefail
@@ -206,5 +208,43 @@ check "the result bullet says its figures are the board's without today" \
 check "the asserted slots of the result hold no today" \
   test -n "$(asserted_slots)" -a -z "$(asserted_slots | grep -x today)"
 check "the result bullet's figure names, today aside, are the slots BoardScene.cls asserts" result_slots_agree
+
+# The seat (Story 4.2): the two error rows carry the words of Turn's parameters, and RefusalStatus gives their statuses.
+CONFIG=src/OcuRush/Engine/Config.cls
+NOTSEATEDTEXT=$(param "$TURN" NOTSEATEDTEXT)
+QUEUEFULLTEXT=$(param "$TURN" QUEUEFULLTEXT)
+check "the words of the two seat refusals were read from Turn" test -n "$NOTSEATEDTEXT" -a -n "$QUEUEFULLTEXT"
+check "423 not-seated: the document, RefusalStatus and Turn's words" \
+  docs_error 423 not-seated "without the seat's token" "$NOTSEATEDTEXT"
+check "503 queue-full: the document, RefusalStatus and Turn's words" \
+  docs_error 503 queue-full 'while 20 visitors wait' "$QUEUEFULLTEXT"
+check "the routes table lists POST /seat with its answer" \
+  grep -q -F '| `POST /seat` |' "$DOC"
+check "the routes table lists DELETE /seat with its answer" \
+  grep -q -F '| `DELETE /seat` |' "$DOC"
+check "the routes table's seat answers are the token with the seat, and the seat" \
+  grep -q -F -e '`200` `{"token", "seat"}`' -e '`200` `{"seat"}`' "$DOC"
+
+# seat_section: the lines of the document's section "The seat"; numbers_agree reads its four numbers.
+seat_section() { awk '/^## The seat$/ { on = 1; next } /^## / { on = 0 } on' "$DOC"; }
+numbers_agree() {
+  local sec cap wait alone queue
+  sec=$(seat_section)
+  [ -n "$sec" ] || { echo "the document has no section The seat"; return 1; }
+  cap=$(sed -n -E 's/.*The queue holds at most ([0-9]+) visitors.*/\1/p' <<<"$sec")
+  wait=$(sed -n -E 's/.*after ([0-9]+) minutes with no activity while someone waits.*/\1/p' <<<"$sec")
+  alone=$(sed -n -E 's/.*otherwise after ([0-9]+) minutes with no activity.*/\1/p' <<<"$sec")
+  queue=$(sed -n -E 's/.*A place in the queue ends after ([0-9]+) minutes with no request.*/\1/p' <<<"$sec")
+  [ -n "$cap" ] && [ -n "$wait" ] && [ -n "$alone" ] && [ -n "$queue" ] || { echo "a number of The seat was not read: $cap/$wait/$alone/$queue"; return 1; }
+  [ "$cap" = "$(numparam "$CONFIG" QUEUECAP)" ] || { echo "the queue cap is not Config.QUEUECAP"; return 1; }
+  [ $((wait * 60)) = "$(numparam "$CONFIG" SEATIDLEWAITING)" ] || { echo "the waiting limit is not Config.SEATIDLEWAITING"; return 1; }
+  [ $((alone * 60)) = "$(numparam "$CONFIG" SEATIDLEALONE)" ] || { echo "the alone limit is not Config.SEATIDLEALONE"; return 1; }
+  [ $((queue * 60)) = "$(numparam "$CONFIG" QUEUEIDLE)" ] || { echo "the place's limit is not Config.QUEUEIDLE"; return 1; }
+}
+check "the document's 20, 3 minutes, 30 minutes and 2 minutes are Config's defaults" numbers_agree
+check "the phase table lists queue, and the document no longer says it is not answered" \
+  grep -q -F '| `queue` |' "$DOC"
+check "the document does not say the queue phase is unanswered" \
+  test -z "$(grep -F 'The phase `queue` is not answered yet.' "$DOC")"
 
 finish

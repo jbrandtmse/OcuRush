@@ -45,6 +45,7 @@ XData Allowed [ MimeType = application/json ]
       {"member": "OcuRush.Install.Installer:ActivateSeason", "use": "call timing"},
       {"member": "OcuRush.Engine.Advance:Now", "use": "call timing"},
       {"member": "OcuRush.Install.Installer:StepNewGame", "use": "call timing"},
+      {"member": "OcuRush.Engine.Seat:Now", "use": "seat timeout"},
       {"member": "OcuRush.Install.Installer:StepWarm", "use": "call timing"},
       {"member": "OcuRush.Product.Gateway:Rest", "use": "call timing"},
       {"member": "OcuRush.Product.Production:RestartProduction", "use": "call timing"},

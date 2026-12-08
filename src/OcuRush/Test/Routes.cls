@@ -302,7 +302,7 @@ Method TurnLogRows() As %DynamicArray
     Return tRows
 }
 
-/// The <b>Catch</b> block of each of <class>OcuRush.Api.Game</class>'s five engine routes (the lots route among them) records its failure, over real HTTP under an
+/// The <b>Catch</b> block of each of <class>OcuRush.Api.Game</class>'s seven engine routes (the lots route and the two seat routes among them) records its failure, over real HTTP under an
 /// application set up like <b>/ocurush/api</b> whose dispatch class (<class>OcuRush.Test.FailingGame</class>) runs the real routes but
 /// throws when it answers: each answer is the plain <b>server-error</b> body, and the engine log gains one <b>failure</b> row from
 /// <b>OcuRush.Engine.Turn:failed</b> whose subject is the route (method and path pattern), naming the run. Only the rows of that source
@@ -310,9 +310,9 @@ Method TurnLogRows() As %DynamicArray
 Method TestAThrowingRouteIsLoggedWithItsRoute()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Product.Security).EnsureWebApplication(..#PROBEAPP, "OcuRush.Test.FailingGame", .tChanged), "the application is made like /ocurush/api, with the failing dispatch class")
-    Set tRoutes = $ListBuild("GET /state", "POST /scenes/:sceneId/choice", "POST /game", "POST /day/advance", "GET /lots/next/:itemId")
-    Set tLocations = $ListBuild("/state", "/scenes/none/choice", "/game", "/day/advance", "/lots/next/PART010")
-    Set tVerbs = $ListBuild("GET", "POST", "POST", "POST", "GET")
+    Set tRoutes = $ListBuild("GET /state", "POST /scenes/:sceneId/choice", "POST /game", "POST /day/advance", "GET /lots/next/:itemId", "POST /seat", "DELETE /seat")
+    Set tLocations = $ListBuild("/state", "/scenes/none/choice", "/game", "/day/advance", "/lots/next/PART010", "/seat", "/seat")
+    Set tVerbs = $ListBuild("GET", "POST", "POST", "POST", "GET", "POST", "DELETE")
     For i = 1:1:$ListLength(tRoutes) {
         Set tRoute = $List(tRoutes, i)
         Set tEntity = $Select(tRoute [ "choice": "{""option"":""x""}", 1: "")
@@ -437,7 +437,7 @@ Method TestOtherMethodsAndPathsAreRefusedPlainly()
     Set tState = ..State()
     Set tNotFound = "{""error"":{""code"":""not-found"",""message"":""There is no such route.""}}"
     Set tNotAllowed = "{""error"":{""code"":""method-not-allowed"",""message"":""This route does not take that method.""}}"
-    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "GET /scenes/x/choice|404", "GET /lots/next|404", "GET /lots/next/PART010/x|404", "PUT /game|405", "PUT /scenes/x/choice|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405", "POST /lots/next/PART010|405", "DELETE /lots/next/PART010|405")
+    Set tPairs = $ListBuild("GET /game|404", "GET /day/advance|404", "GET /nosuch|404", "GET /scenes/x/choice|404", "GET /lots/next|404", "GET /lots/next/PART010/x|404", "GET /seat|404", "PUT /game|405", "PUT /seat|405", "PUT /scenes/x/choice|405", "DELETE /day/advance|405", "POST /nosuch|405", "POST /health|405", "POST /lots/next/PART010|405", "DELETE /lots/next/PART010|405")
     For i = 1:1:$ListLength(tPairs) {
         Set tPair = $List(tPairs, i), tRequest = $Piece(tPair, "|", 1), tWanted = $Piece(tPair, "|", 2)
         Set tStatus = ..Request($Piece(tRequest, " ", 1), ..#API _ $Piece(tRequest, " ", 2), .tBody)
@@ -520,7 +520,8 @@ Method TestNewGameRouteClearsTheScenesWork()
 }
 
 /// <b>POST /game</b> while a request waits in the queue of the scene item (the item has no job, so the advance's analysis leaves its
-/// request there): 200, and the request is aborted, which the engine's role does for that call (AD-13: the queue's write resource).
+/// request there): 200, and the request is aborted, which the engine's role does for that call (AD-13: the queue's write resource); the
+/// advance's second analysis, which the product delivers while the reset waits for its analyses, is aborted too.
 Method TestNewGameRoutePurgesAQueueThatHoldsAMessage()
 {
     Set tQueued = ##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#QUEUED), tAborted = ##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#ABORTED)
@@ -535,7 +536,7 @@ Method TestNewGameRoutePurgesAQueueThatHoldsAMessage()
     Do $$$AssertEquals(..Post("/game", .tBody), 200, "a new game is answered 200")
     Do $$$AssertEquals(tBody.run, tRun + 1, "with the next run")
     Do $$$AssertEquals(##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#QUEUED), tQueued, "no request waits in the queue after it")
-    Do $$$AssertEquals(##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#ABORTED), tAborted + 1, "the request was aborted")
+    Do $$$AssertTrue(##class(OcuRush.Test.Scene).Requests(##class(OcuRush.Test.Scene).#ABORTED) >= (tAborted + 1), "the request was aborted, and so is a request of the second analysis that the product delivers while the reset waits for its analyses")
     Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
 

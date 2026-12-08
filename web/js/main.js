@@ -1,6 +1,6 @@
 // The read loop and the actions. The page only renders what GET /state answers and sends the
-// player's three actions; which controls show follows the reply's fields (see view.js).
-import { readState, newGame, advance, choose } from './api.js';
+// player's three actions and its seat requests (api.js); which controls show follows the reply's fields (see view.js).
+import { readState, newGame, advance, choose, join, token } from './api.js';
 import { WORDS, build, patch, focusTarget, errorMessage } from './view.js';
 
 const statusEl = document.getElementById('status');
@@ -187,6 +187,18 @@ document.addEventListener('click', (event) => {
   }
 });
 
+// A tab with no seat token asks for a seat first, so that its first read carries one.
+async function start() {
+  if (!token()) {
+    try {
+      await join();
+    } catch {
+      // The read that follows shows what the server says, or the network line.
+    }
+  }
+  readOnce();
+}
+
 setText(newGameEl, WORDS.newGame);
 render();
-readOnce();
+start();

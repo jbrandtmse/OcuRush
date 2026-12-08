@@ -10,9 +10,15 @@ const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 // The parsed fixture tests/e2e/fixtures/<name>.json (a fresh copy on every call).
 export const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
 
-// The route a request to /ocurush/api names: 'state', 'game', 'advance' or 'choice', else null.
+// The seat token serveFixtures gives to POST /seat: 43 characters of the token alphabet, made up for the tests.
+export const TEST_SEAT_TOKEN = 'TestSeatToken0123456789abcdefghijklmnopqrst';
+
+// The route a request to /ocurush/api names: 'seat' (POST /seat), 'leave' (DELETE /seat), 'state', 'game', 'advance' or 'choice',
+// else null.
 export function apiRoute(method, pathname) {
   const rest = pathname.startsWith('/ocurush/api/') ? pathname.slice('/ocurush/api'.length) : '';
+  if (method === 'POST' && rest === '/seat') return 'seat';
+  if (method === 'DELETE' && rest === '/seat') return 'leave';
   if (method === 'GET' && rest === '/state') return 'state';
   if (method === 'POST' && rest === '/game') return 'game';
   if (method === 'POST' && rest === '/day/advance') return 'advance';
@@ -20,14 +26,14 @@ export function apiRoute(method, pathname) {
   return null;
 }
 
-// The route a request names when it is one of the four routes on <origin> with no query, else null.
+// The route a request names when it is one of the six routes on <origin> with no query, else null.
 function ownRoute(origin, method, href) {
   const url = new URL(href);
   if (url.origin !== origin || url.search !== '') return null;
   return apiRoute(method, url.pathname);
 }
 
-// True when a page may request the URL: a page file under /ocurush/ (not the API) by GET, or one of the four routes.
+// True when a page may request the URL: a page file under /ocurush/ (not the API) by GET, or one of the six routes.
 function allowed(origin, method, href) {
   const url = new URL(href);
   if (url.origin !== origin || url.search !== '') return false;
@@ -39,7 +45,7 @@ function allowed(origin, method, href) {
 const violationsOf = new WeakMap();
 
 export const test = base.extend({
-  // Every request of the page that is not a page file or one of the four routes is aborted and recorded, and so is
+  // Every request of the page that is not a page file or one of the six routes is aborted and recorded, and so is
   // a request serveFixtures has no answer for; the test fails after it ends when any was recorded.
   guard: [
     async ({ page, baseURL }, use) => {
@@ -62,12 +68,13 @@ export const test = base.extend({
 
 const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 
-// Answers the page's four routes from fixtures. plan has one list for each of state, game, advance and
-// choice; every request of that route takes the next entry of its list, and the last entry stays. An entry is:
+// Answers the page's six routes from fixtures. plan has one list for each of seat (POST /seat), leave (DELETE /seat), state, game,
+// advance and choice; every request of that route takes the next entry of its list, and the last entry stays. The seat list is, unless
+// the plan gives one, one answer that seats the visitor with TEST_SEAT_TOKEN. An entry is:
 //   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
 //   { status, file | body, delayMs }    an answer of that status
 //   'network'                           a request that fails the way a lost connection does
-// A request that is not one of the four routes on the stack's origin goes on to the network guard, which records it.
+// A request that is not one of the six routes on the stack's origin goes on to the network guard, which records it.
 // A route the plan has no entry for is aborted, never sent to the stack, listed in serve.unplanned and recorded by the
 // guard. serve.dispose() removes the plan's route (the guard stays).
 // serve.set(route, entries) replaces a list (the next request takes its first entry); serve.log holds
@@ -75,8 +82,9 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 // (cookies included); serve.count(route) counts them.
 export async function serveFixtures(page, plan = {}) {
   const origin = new URL(process.env.OCR_BASE_URL).origin;
-  const lists = { state: [], game: [], advance: [], choice: [], ...plan };
-  const positions = { state: 0, game: 0, advance: 0, choice: 0 };
+  const seated = { status: 200, body: { token: TEST_SEAT_TOKEN, seat: { status: 'seated', position: null } } };
+  const lists = { seat: [seated], leave: [], state: [], game: [], advance: [], choice: [], ...plan };
+  const positions = { seat: 0, leave: 0, state: 0, game: 0, advance: 0, choice: 0 };
   const log = [];
   const unplanned = [];
   const pattern = '**/ocurush/api/**';

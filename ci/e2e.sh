@@ -9,7 +9,8 @@
 # tests/node_modules and Chromium, which ci/e2e-setup.sh installs once; it installs and
 # downloads nothing, and it fails before any docker call when they are missing (Node 26 or
 # newer, @playwright/test 1.65.2, and for browser the Chromium headless shell). It waits for
-# GET /ocurush/api/health to answer 200, then runs the suite with OCR_BASE_URL set.
+# GET /ocurush/api/health to answer 200, then runs the suite with OCR_BASE_URL (the stack's web address) and OCR_E2E_PROJECT (the
+# stack's compose project name, which tests/contract/stack.js runs commands in) set.
 # The stack is ocr-<OCR_STORY_KEY|gate>-<suite>, started with ci/stack.sh and removed on exit,
 # also on failure. The stack that OCR_E2E_STACK names (an ocr-* project that is already up) is
 # used as given: it is never started and never removed.
@@ -127,7 +128,7 @@ else
   projects=(--project=desktop --project=tablet)
 fi
 cd "$REPO" || exit 1
-export OCR_BASE_URL=$BASE
+export OCR_BASE_URL=$BASE OCR_E2E_PROJECT=$NAME
 run_bounded "$LIMIT" node "$CLI" test --config tests/playwright.config.js "${projects[@]}" "$@"
 rc=$?
 if [ "$RUN_BOUNDED_EXPIRED" -eq 1 ]; then

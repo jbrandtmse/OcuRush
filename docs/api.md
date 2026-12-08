@@ -1,12 +1,14 @@
 # OcuRush API
 
-The page calls only `/ocurush/api`. The routes are unauthenticated, hold no session and set no cookie, and only `POST /scenes/<sceneId>/choice` reads a request body. Every answer is JSON with camelCase keys. This file lists the routes that exist today; the others the page will need are added with the stories that build them.
+The page calls only `/ocurush/api`. The routes hold no session and set no cookie; the game routes take a seat token in a header (see "The seat"), and only `POST /scenes/<sceneId>/choice` reads a request body. Every answer is JSON with camelCase keys. This file lists the routes that exist today; the others the page will need are added with the stories that build them.
 
 ## Routes
 
 | Method and path | What it does | Answer |
 | --- | --- | --- |
 | `GET /health` | Says the server is up. | `200` `{"status": "ok", "version": "<release version>"}` |
+| `POST /seat` | Joins the game: takes the seat if nobody has it and nobody waits, otherwise a place at the end of the queue. With the token of a seat or place that has not ended, it answers that seat or place and makes no new token. | `200` `{"token", "seat"}` (no `token` for a seat or place that has not ended) |
+| `DELETE /seat` | Gives up the seat, or leaves the queue, for the token in X-OcuRush-Seat. It answers the same when the token names no seat or place. | `200` `{"seat"}` |
 | `POST /game` | Starts a new game: the world goes back to the season's starting state, the run number goes up by one and the game is at day 0. It is also accepted while a reset is in progress, because a new game is the way out of a reset that stopped. Started while the product is still completing a choice's workflow, which takes about 5 seconds and sometimes 10, a new game waits until it has finished. | `200` `{"run", "game"}` |
 | `POST /day/advance` | Moves the game to the next day and raises the day's events. First it repairs each earlier choice that was carried out but whose `productStatus` is `actionError`: the server reads the choice's issue from the product. If the product has closed the issue, the choice reads `repaired`. If the issue still waits for its workflow action, the server asks the product again to close it, and the choice reads `repaired` once the product accepts. A choice whose issue is in workflow action error or at any other status, or whose issue the product no longer holds, is left as it is. A choice still not repaired after two advances is left `actionError`. It does not wait for a choice whose confirmation is still `awaiting`. It also fails a `ready` scene whose issue the product no longer holds, unless a choice of that scene is still in flight, that is, its `productStatus` is still `awaiting`. It answers `200` while a scene of the new day is still being raised: the day is then in play until its scenes are settled. If the day is still being raised because an earlier advance stopped part way, the advance finishes raising that day and does not also play the next one: it answers `200` for that day with its events, unless one of the refusals below applies, such as `day-in-play` while a scene of that day is still in play or `season-over` on the season's last day. Before it raises the new day's events, it carries out what earlier choices set for that day; `GET /state` lists them in `overnight`. | `200` `{"run", "game", "events"}` |
 | `POST /scenes/<sceneId>/choice` | Chooses an option of a scene of today that is ready. The body is `{"option": "<option id>"}`. The choice is recorded at once and sent to the product within a fraction of a second; the answer does not wait for the product. Posting the same option again is accepted and answers with the decision as it then stands; another option is refused. A moment later the server carries the choice out on the warehouse, and the scene and its decision then read `applied` in the state. If the server has not carried a choice out 15 seconds after it was made, its decision reads `failed`, and the scene can be chosen again with any of its options; the new choice replaces the failed one. If the server cannot carry out the choice of a scene a second time, the scene and its decision read `failed`, and the day goes on without the scene. | `202` `{"run", "scene", "decision"}` |
@@ -20,9 +22,27 @@ A `GET` to any path other than `/health`, `/state` and `/lots/next/<itemId>` ans
 - `run` is the run number: a whole number that goes up by one with every new game.
 - `game` is `{"season": "<season id>", "day": <whole number>, "date": "<YYYY-MM-DD>"}`: the season being played, the game day (0 before the first advance) and the game date.
 - `events` is an array of `{"id": "<event uid>", "kind": "<event kind>"}`, one for each event of the day the advance made.
+- `seat` is `{"status", "position"}`: status is `seated` for the visitor who has the seat, `queued` for a visitor in the queue and `none` for a visitor with neither; position is the place in the queue (1 is next) while queued, and `null` otherwise.
+- `token` is the seat token, sent once.
 - `scene` is the id of the scene the choice names, and `decision` is the scene's decision as the state shows it (see "A scene"): `{"status": "pending", "productStatus": "awaiting", "outcome": null, "option": {"id", "letter"}}` for a choice just made.
 
 For example, in `fixture-3day` a new game started when the run number was 2 answers `{"run": 3, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11"}}`. The first advance after it answers day 1, its date and the day's events. New keys may be added to an answer; a key is not renamed or removed without changing this file.
+
+## The seat
+
+One player plays at a time. A visitor joins with POST /seat and gets a seat token, which every later request carries in the header X-OcuRush-Seat; the page keeps it in the tab's sessionStorage. The queue holds at most 20 visitors; one more is answered 503 queue-full.
+
+POST /game, POST /day/advance and POST /scenes/<sceneId>/choice need the seat's token and answer 423 not-seated without it; the error then also holds position, the visitor's place in the queue (1 is next), or null when the token names no place.
+
+GET /state with the seat's token answers the game. Without it, it answers the queue: seat with the visitor's place and the phase queue, and nothing of the game being played. It does not wait its turn and is never answered busy.
+
+Every request that carries a token counts as activity. The seat ends when its player gives it up with DELETE /seat, or after 3 minutes with no activity while someone waits in the queue, otherwise after 30 minutes with no activity. While its tab is visible and the game is quiet, the page reads the state every 30 seconds, so a player reading a scene keeps the seat; a hidden tab sends nothing.
+
+A place in the queue ends after 2 minutes with no request that carries its token, or with DELETE /seat.
+
+Before the next visitor gets the seat, the server starts a new game exactly as POST /game does: the world goes back to the season's starting state, so every player starts a fresh game at the beginning of the season. A visitor who finds the seat free also gets a new game first.
+
+A token is a random string of 43 letters, digits, - and _. The server keeps only a hash of it and never writes it to a log. A header that is not such a string counts as no token. GET /lots/next/<itemId> and GET /health need no seat.
 
 ## Errors
 
@@ -31,6 +51,8 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 | Status | Code | When | Message |
 | --- | --- | --- | --- |
 | `409` | `reset-in-progress` | A reset is running or stopped, and the route is `POST /day/advance`, `POST /scenes/<sceneId>/choice` or `GET /lots/next/<itemId>`. If the reset stopped, `POST /game` starts a new game and ends it. | The game is being reset; try again when the reset has finished. |
+| `423` | `not-seated` | `POST /game`, `POST /day/advance` or `POST /scenes/<sceneId>/choice` without the seat's token. The error also holds `position` (see "The seat"). | You do not have the seat. Join the game to play. |
+| `503` | `queue-full` | `POST /seat` while 20 visitors wait. | The queue is full. Try again later. |
 | `409` | `busy` | Another request is still using the game. The request waited about 5 seconds and changed nothing. | Another change to the game is still running; try again in a moment. |
 | `409` | `day-in-play` | `POST /day/advance` while a scene of the day has neither been carried out (`applied`) nor `failed`. | Today's scenes are not settled yet, so the day cannot advance. |
 | `409` | `no-game` | `POST /day/advance` when there is no game. | There is no game yet, so there is no day to advance. |
@@ -51,7 +73,7 @@ An error is `{"error": {"code": "<kebab-case code>", "message": "<plain words>"}
 | `405` | `method-not-allowed` | A `POST`, `PUT`, `PATCH` or `DELETE` that is not one of the routes. | This route does not take that method. |
 | `500` | `server-error` | Any other failure. No detail of it is sent. | The server could not answer. |
 
-A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. `GET /state` is also served while a reset is in progress: its phase is then `resetting`. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues, settling its scenes and the repair of an earlier choice's `productStatus`. Requests that change or read the game are served one at a time; `GET /state` waits its turn and may answer `busy`. `GET /lots/next/<itemId>` does not wait its turn and is never answered `busy`.
+A `409` never moves the game to a new day. `busy` and `reset-in-progress` run nothing. `GET /state` is also served while a reset is in progress: its phase is then `resetting`. The refusals of `POST /day/advance` (`day-in-play`, `no-game`, `season-over`, `game-moved-on`) may follow the work that finishes the day that was already played, such as raising its issues, settling its scenes and the repair of an earlier choice's `productStatus`. Requests that change or read the game are served one at a time; `GET /state` waits its turn and may answer `busy`. A GET /state without the seat's token does not wait its turn and is never answered busy. `GET /lots/next/<itemId>` does not wait its turn and is never answered `busy`.
 
 A `500` may follow a change that was already made: an advance can fail after the game has moved to the new day, and a new game can stop part way and leave a reset in progress (another `POST /game` ends it). So a `500` does not mean that nothing changed.
 
@@ -77,7 +99,7 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 
 `GET /state` answers `{"seat", "game", "scenes", "board", "result", "weather", "overnight"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
 
-- `seat` is `null` in this version.
+- `seat` is the visitor's seat (see "Answers").
 - `game` is `{"season", "day", "date", "phase"}`: the season being played, the game day (0 before the first advance), the game date (`YYYY-MM-DD`) and the phase.
 - `scenes` is an array with one entry for each scene of the game's day, in the order of their ids; `[]` at day 0, while a reset is in progress and when the day has no scene.
 - `board` is `null` until every scene of the day is settled (carried out or failed). From then on it is the day's board `{"day", "date", "figures"}`, made once and kept until the next advance. If the server cannot make the board, `board` stays `null` and the day can still be advanced. The server tries once on each read of the state, at most three times for the day, and records the first failure in its log. Each figure is `{"slot", "label", "value", "text", "source"}`, in this order:
@@ -97,13 +119,12 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 
 | Phase | When |
 | --- | --- |
+| `queue` | The request does not carry the seat's token. The state is then the queue's: game is the active season at day 0 on its day-0 date, scenes is [], and board, result, weather and overnight are null. |
 | `resetting` | A reset stopped part way and `POST /game` has not ended it yet. The state then has no scenes and the server asks the product nothing. |
 | `dayStart` | The game is at day 0, or the day's issues are still being raised, or a scene of the day is still `raising` or `raised`. |
 | `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready` (waiting for a choice). |
 | `outcome` | The day is open, every scene of it `applied` or `failed`, or it has none, and it is not the season's last day. |
 | `seasonEnd` | The same, on the season's last day. |
-
-The phase `queue` is not answered yet.
 
 ### A scene
 
@@ -133,7 +154,7 @@ The state of day 1 of `fixture-3day` once its scenes are ready, trimmed: the day
 
 ```json
 {
-  "seat": null,
+  "seat": {"status": "seated", "position": null},
   "game": {"season": "fixture-3day", "day": 1, "date": "2026-12-14", "phase": "scenes"},
   "scenes": [
     {

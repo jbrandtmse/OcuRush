@@ -2,15 +2,18 @@
 // result, on a real stack over real HTTP as the unauthenticated web user. Records, for each choice, the time from
 // the key press to the outcome being shown (an annotation; no assertion). Failure messages hold counts and codes only.
 import { test, expect, R1 } from './support.js';
+import { clearSeat } from '../contract/stack.js';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PRODUCT_WORDS = [R1.productConfirmed, R1.productRepaired, R1.productAwaiting, R1.productActionError];
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const anyProductWord = new RegExp(`^(${PRODUCT_WORDS.map(escape).join('|')})$`);
 const confirmedWord = new RegExp(`^(${[R1.productConfirmed, R1.productRepaired].map(escape).join('|')})$`);
 
-test('the season is played by keyboard from New game to the result', async ({ page, request }) => {
-  // The test's own start: a game at day 0, so the page opens on a game and not on "no game".
-  expect((await request.post('/ocurush/api/game')).status()).toBe(200);
+test('the season is played by keyboard from New game to the result', async ({ page }) => {
+  // The test's own start: nobody is seated, so the page's own join takes the seat, and the new game that gives it opens the page on a game at day 0.
+  clearSeat();
 
   const answers = [];
   page.on('response', async (res) => {
@@ -65,9 +68,18 @@ test('the season is played by keyboard from New game to the result', async ({ pa
     // the next day: Tab from New game reaches Next day at day 0; later it is focused already
     if (days === 0) await page.keyboard.press('Tab');
     await expect(nextDay).toBeFocused();
-    const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-    await page.keyboard.press('Enter');
-    expect((await advanced).status()).toBe(200);
+    // The advance right after a day's last choice may be answered busy while the turn is held by the product's confirmation of that
+    // choice; nothing changed then, so Enter is pressed again, at most 10 times, 1 second apart.
+    let answer = null;
+    for (let tries = 0; tries < 10; tries++) {
+      const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
+      await page.keyboard.press('Enter');
+      answer = await advanced;
+      if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') break;
+      await sleep(1000);
+      await expect(nextDay).toBeFocused();
+    }
+    expect(answer.status()).toBe(200);
     days += 1;
     await expect.poll(() => latest((a) => a.game.day === days && a.game.phase !== 'dayStart') !== undefined, { timeout: 30000 }).toBe(true);
 

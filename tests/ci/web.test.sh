@@ -2,7 +2,8 @@
 # Static checks of the page under web/ (Story 4.1): the page renders the server's text and keeps nothing.
 #   - no innerHTML, outerHTML, insertAdjacentHTML, document.write, eval, Function( (with or without new) or a string
 #     given to setTimeout or setInterval in any .js file under web/js (its folders included), and no
-#     localStorage, sessionStorage or cookie access (4.2 relaxes the storage rule for the seat token only);
+#     localStorage or cookie access anywhere, and sessionStorage only in web/js/api.js, only through the constant SEAT_KEY, which holds the
+#     one key 'ocurush.seat' (Story 4.2: the seat token);
 #   - fetch( appears only in web/js/api.js;
 #   - no http:// or https:// anywhere in web/;
 #   - only .js modules (and dot files) under web/js;
@@ -30,10 +31,16 @@ scan() {
     grep -nE "set(Timeout|Interval)\([[:space:]]*[\"'\`]" "$f" | sed "s|^|forbidden-call $(basename "$f"):|"
     grep -nE 'XMLHttpRequest|WebSocket|EventSource|sendBeacon|indexedDB' "$f" | sed "s|^|network-api $(basename "$f"):|"
     grep -nE '\.style\b|setAttribute\([^)]*style|cssText|insertRule|adoptedStyleSheets|createElement\([^)]*style' "$f" | sed "s|^|style-value $(basename "$f"):|"
-    grep -nE 'localStorage|sessionStorage|document\.cookie' "$f" | sed "s|^|storage $(basename "$f"):|"
+    grep -nE 'localStorage|document\.cookie' "$f" | sed "s|^|storage $(basename "$f"):|"
     case ${f#"$root"/} in
-      js/api.js) ;;
-      *) grep -nE '\bfetch\(' "$f" | sed "s|^|fetch-outside-api $(basename "$f"):|" ;;
+      js/api.js)
+        grep -nE 'sessionStorage' "$f" | grep -vE 'sessionStorage\.(getItem|setItem|removeItem)\(SEAT_KEY[,)]' | sed "s|^|storage $(basename "$f"):|"
+        [ "$(grep -cE "^const SEAT_KEY = 'ocurush\.seat';$" "$f")" -eq 1 ] || echo "storage-key $(basename "$f"): SEAT_KEY is not defined once as 'ocurush.seat'"
+        ;;
+      *)
+        grep -nE 'sessionStorage' "$f" | sed "s|^|storage $(basename "$f"):|"
+        grep -nE '\bfetch\(' "$f" | sed "s|^|fetch-outside-api $(basename "$f"):|"
+        ;;
     esac
     LC_ALL=C grep -n "$(printf '[^\t -~]')" "$f" | sed "s|^|non-ascii $(basename "$f"):|"
   done < <(find "$root/js" -type f -name '*.js' 2>/dev/null | sort)
@@ -105,8 +112,23 @@ rule_storage() {
     breaks store storage || { echo "not found: $use"; return 1; }
     rm -rf "$SCRATCH/store"
   done
+  for use in 'localStorage.getItem("a");' 'document.cookie = "a=b";' 'sessionStorage.setItem("other", "b");' 'sessionStorage.clear();' 'window.sessionStorage.length;'; do
+    make_tree store
+    printf '%s\n' "$use" >>"$SCRATCH/store/js/api.js"
+    breaks store storage || { echo "not found in api.js: $use"; return 1; }
+    rm -rf "$SCRATCH/store"
+  done
+  make_tree store
+  sed -i.bak "s/^const SEAT_KEY = 'ocurush.seat';\$/const SEAT_KEY = 'other';/" "$SCRATCH/store/js/api.js"
+  breaks store storage-key || { echo "a changed key is not found"; return 1; }
+  rm -rf "$SCRATCH/store"
+  make_tree store
+  printf '%s\n' "const SEAT_KEY = 'ocurush.seat';" >>"$SCRATCH/store/js/api.js"
+  breaks store storage-key || { echo "a second key definition is not found"; return 1; }
+  rm -rf "$SCRATCH/store"
+  ! grep -q '^storage' <<<"$(scan "$REPO/web")"
 }
-check "the scan finds each storage API" rule_storage
+check "the scan finds localStorage and cookies everywhere, sessionStorage outside api.js and any key but ocurush.seat, and lets api.js keep the seat token" rule_storage
 
 rule_other_network_and_style() {
   local use

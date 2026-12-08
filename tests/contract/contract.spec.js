@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { check, faultPaths, loadStateShape } from './shape.js';
+import { clearSeat, joinSeat, seatHeader } from './stack.js';
 
 const FIXTURES = path.join(import.meta.dirname, '..', 'e2e', 'fixtures');
 const API_DOC = path.join(import.meta.dirname, '..', '..', 'docs', 'api.md');
@@ -93,18 +94,25 @@ test.describe('(c) the live replies', () => {
     const phases = new Set();
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-    const started = await request.post('/ocurush/api/game');
+    // The test's own seat: the join starts the game, and every later request carries the token.
+    clearSeat();
+    const seat = await joinSeat(request);
+    expect(seat.status).toBe(200);
+    expect(check(seat.body.seat, schema.properties.seat).length).toBe(0);
+    const headers = seatHeader(seat.token);
+    const started = await request.post('/ocurush/api/game', { headers });
     expect(started.status()).toBe(200);
 
     async function read() {
-      let res = await request.get('/ocurush/api/state');
+      let res = await request.get('/ocurush/api/state', { headers });
       for (let i = 0; i < 20 && res.status() === 409 && (await res.json()).error?.code === 'busy'; i++) {
         await sleep(250);
-        res = await request.get('/ocurush/api/state');
+        res = await request.get('/ocurush/api/state', { headers });
       }
       expect(res.status()).toBe(200);
       const body = await res.json();
       expect(check(body, schema).length).toBe(0);
+      expect(body.seat).toEqual({ status: 'seated', position: null });
       phases.add(body.game.phase);
       return body;
     }
@@ -124,7 +132,13 @@ test.describe('(c) the live replies', () => {
 
     let over = null;
     for (let day = 1; day <= 10 && over === null; day++) {
-      const advanced = await request.post('/ocurush/api/day/advance');
+      // The advance right after a day's last choice may find the turn held by the product's confirmation of it (DW-105): busy is
+      // answered plainly after about 5 seconds and nothing changed, so it is sent again, at most 10 times, 1 second apart.
+      let advanced = await request.post('/ocurush/api/day/advance', { headers });
+      for (let i = 0; i < 10 && advanced.status() === 409 && (await advanced.json()).error?.code === 'busy'; i++) {
+        await sleep(1000);
+        advanced = await request.post('/ocurush/api/day/advance', { headers });
+      }
       if (advanced.status() === 409) {
         over = await advanced.json();
         break;
@@ -135,6 +149,7 @@ test.describe('(c) the live replies', () => {
       for (const scene of state.scenes.filter((s) => s.status === 'ready')) {
         const chosen = await request.post(`/ocurush/api/scenes/${encodeURIComponent(scene.id)}/choice`, {
           data: { option: scene.options[0].id },
+          headers,
         });
         expect(chosen.status()).toBe(202);
         const answer = await chosen.json();

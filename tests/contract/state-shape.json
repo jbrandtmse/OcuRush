@@ -18,7 +18,27 @@
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "required": [
+        "status",
+        "position"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "seated",
+            "queued",
+            "none"
+          ]
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
     },
     "game": {
       "type": "object",

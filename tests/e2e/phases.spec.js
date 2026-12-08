@@ -1,6 +1,6 @@
 // Every phase and edge state of the page, rendered from fixtures: no live game. The page files come from the
-// stack; the four routes are answered by serveFixtures. Failure messages hold counts and codes only.
-import { test, expect, fixture, serveFixtures, R1 } from './support.js';
+// stack; the six routes are answered by serveFixtures (POST /seat gives the test token unless a plan says otherwise). Failure messages hold counts and codes only.
+import { test, expect, fixture, serveFixtures, R1, TEST_SEAT_TOKEN } from './support.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const game = (page) => page.locator('#game');
@@ -203,7 +203,7 @@ test.describe('the rows of the I/O matrix', () => {
     }
   });
 
-  test('an action sends only Content-Type of its own, no credential, and the scene id is encoded in the path', async ({ page, baseURL }) => {
+  test('an action sends the seat header and Content-Type of its own, no credential, and the scene id is encoded in the path', async ({ page, baseURL }) => {
     const state = withScene(fixture('state-scenes'), 0, (scene) => {
       scene.id = 'a b/c';
     });
@@ -216,7 +216,8 @@ test.describe('the rows of the I/O matrix', () => {
     expect(sent.path).toBe('/ocurush/api/scenes/a%20b%2Fc/choice');
     expect(sent.headers['content-type']).toBe('application/json');
     const names = Object.keys(sent.headers);
-    expect(names.filter((n) => n === 'authorization' || n === 'cookie' || n.startsWith('x-'))).toEqual([]);
+    expect(names.filter((n) => n === 'authorization' || n === 'cookie' || n.startsWith('x-'))).toEqual(['x-ocurush-seat']);
+    expect(sent.headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
     expect(serve.unplanned).toEqual([]);
   });
 
@@ -507,20 +508,32 @@ test.describe('what the page shows and stores', () => {
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   });
 
-  test('the page stores nothing and sets no cookie', async ({ page }) => {
+  test('the page keeps only the seat token, in one sessionStorage key, and sets no cookie', async ({ page }) => {
     await open(page, { state: ['state-scenes'] });
     await expect(enabledOptions(page)).toHaveCount(5);
-    const stored = await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]);
-    expect(stored).toEqual([0, 0, '']);
+    const stored = await page.evaluate(() => [localStorage.length, Object.keys(sessionStorage), sessionStorage.getItem('ocurush.seat'), document.cookie]);
+    expect(stored).toEqual([0, ['ocurush.seat'], TEST_SEAT_TOKEN, '']);
     expect(await page.context().cookies()).toEqual([]);
   });
 
-  test('the page asks for page files and the four routes only', async ({ page }) => {
+  test('the page asks for page files, POST /seat and then GET /state, and sends the seat header on the read only', async ({ page }) => {
     const seen = [];
     page.on('request', (r) => seen.push(`${r.method()} ${new URL(r.url()).pathname}`));
-    await open(page, { state: ['state-scenes'] });
+    const serve = await open(page, { state: ['state-scenes'] });
     await expect(enabledOptions(page)).toHaveCount(5);
-    expect(seen.filter((s) => s !== 'GET /ocurush/' && !s.startsWith('GET /ocurush/js/') && s !== 'GET /ocurush/api/state')).toEqual([]);
+    expect(seen.filter((s) => s !== 'GET /ocurush/' && !s.startsWith('GET /ocurush/js/'))).toEqual(['POST /ocurush/api/seat', 'GET /ocurush/api/state']);
+    expect(serve.log.map((e) => e.route)).toEqual(['seat', 'state']);
+    expect(serve.log[0].headers['x-ocurush-seat']).toBeUndefined();
+    expect(serve.log[1].headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
+  });
+
+  test('a tab that holds a token joins no second time and sends it on its first read', async ({ page }) => {
+    await page.addInitScript((token) => sessionStorage.setItem('ocurush.seat', token), TEST_SEAT_TOKEN);
+    const serve = await open(page, { state: ['state-scenes'] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    expect(serve.count('seat')).toBe(0);
+    expect(serve.log[0].route).toBe('state');
+    expect(serve.log[0].headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
   });
 });
 

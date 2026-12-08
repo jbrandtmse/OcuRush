@@ -1,10 +1,11 @@
 // DW-15: the page on a tablet viewport (Chromium emulating 820 by 1180 with touch): a new game, the first day played
 // option by option to its board, all by touch, and the page never scrolls sideways at any step.
 import { test, expect, R1 } from './support.js';
+import { clearSeat } from '../contract/stack.js';
 
-test('a day is played by touch and the page never scrolls sideways', async ({ page, request }) => {
-  // The test's own start: a game at day 0.
-  expect((await request.post('/ocurush/api/game')).status()).toBe(200);
+test('a day is played by touch and the page never scrolls sideways', async ({ page }) => {
+  // The test's own start: nobody is seated, so the page's own join takes the seat and opens a game at day 0.
+  clearSeat();
 
   const sideways = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth);
   const step = async () => expect(await sideways()).toBeLessThanOrEqual(0);
