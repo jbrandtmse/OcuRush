@@ -1,0 +1,14 @@
+{
+  "seat": null,
+  "game": {
+    "season": "fixture-3day",
+    "day": 0,
+    "date": "2026-12-11",
+    "phase": "dayStart"
+  },
+  "scenes": [],
+  "board": null,
+  "result": null,
+  "weather": null,
+  "overnight": null
+}

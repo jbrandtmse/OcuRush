@@ -1,0 +1,132 @@
+// Shared by the browser specs: the network guard (an automatic fixture) and serveFixtures.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test as base, expect } from '@playwright/test';
+
+export { expect };
+
+const FIXTURES = path.join(import.meta.dirname, 'fixtures');
+
+// The parsed fixture tests/e2e/fixtures/<name>.json (a fresh copy on every call).
+export const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
+
+// The route a request to /ocurush/api names: 'state', 'game', 'advance' or 'choice', else null.
+export function apiRoute(method, pathname) {
+  const rest = pathname.startsWith('/ocurush/api/') ? pathname.slice('/ocurush/api'.length) : '';
+  if (method === 'GET' && rest === '/state') return 'state';
+  if (method === 'POST' && rest === '/game') return 'game';
+  if (method === 'POST' && rest === '/day/advance') return 'advance';
+  if (method === 'POST' && /^\/scenes\/[^/]+\/choice$/.test(rest)) return 'choice';
+  return null;
+}
+
+// True when a page may request the URL: a page file under /ocurush/ (not the API) by GET, or one of the four routes.
+function allowed(origin, method, href) {
+  const url = new URL(href);
+  if (url.origin !== origin || url.search !== '') return false;
+  if (url.pathname.startsWith('/ocurush/api/')) return apiRoute(method, url.pathname) !== null;
+  return method === 'GET' && url.pathname.startsWith('/ocurush/');
+}
+
+export const test = base.extend({
+  // Every request of the page that is not a page file or one of the four routes is aborted and recorded;
+  // the test fails after it ends when any was recorded.
+  guard: [
+    async ({ page, baseURL }, use) => {
+      const origin = new URL(baseURL).origin;
+      const violations = [];
+      await page.route('**/*', (route) => {
+        const request = route.request();
+        if (allowed(origin, request.method(), request.url())) return route.continue();
+        const url = new URL(request.url());
+        violations.push(`${request.method()} ${url.origin === origin ? url.pathname : 'outside-origin'}`);
+        return route.abort('blockedbyclient');
+      });
+      await use(undefined);
+      expect(violations).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
+
+// Answers the page's four routes from fixtures. plan has one list for each of state, game, advance and
+// choice; every request of that route takes the next entry of its list, and the last entry stays. An entry is:
+//   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
+//   { status, file | body, delayMs }    an answer of that status
+//   'network'                           a request that fails the way a lost connection does
+// serve.dispose() removes the plan's route (the guard stays); serve.unplanned lists routes the plan did not cover.
+// serve.set(route, entries) replaces a list (the next request takes its first entry); serve.log holds
+// { route, at, body, headers, path } for every request that was answered, in order; serve.count(route) counts them.
+export async function serveFixtures(page, plan = {}) {
+  const lists = { state: [], game: [], advance: [], choice: [], ...plan };
+  const positions = { state: 0, game: 0, advance: 0, choice: 0 };
+  const log = [];
+  const unplanned = [];
+  const pattern = '**/ocurush/api/**';
+  const handler = async (route) => {
+    const request = route.request();
+    const name = apiRoute(request.method(), new URL(request.url()).pathname);
+    const list = name ? lists[name] : null;
+    if (!list || list.length === 0) {
+      unplanned.push(name ?? 'unknown');
+      return route.abort('blockedbyclient');
+    }
+    const entry = list[Math.min(positions[name], list.length - 1)];
+    positions[name] += 1;
+    log.push({ route: name, at: Date.now(), body: request.postData(), headers: request.headers(), path: new URL(request.url()).pathname });
+    if (entry === 'network') return route.abort('connectionfailed');
+    const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
+    if (spec.delayMs) await new Promise((resolve) => setTimeout(resolve, spec.delayMs));
+    const body = spec.body ?? fixture(spec.file);
+    return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
+  };
+  await page.route(pattern, handler);
+  return {
+    log,
+    // the routes the page called that the plan has no entry for: they are aborted, never sent to the stack
+    unplanned,
+    // removes only this plan's route, so the network guard stays in place
+    dispose: () => page.unroute(pattern, handler),
+    count: (name) => log.filter((e) => e.route === name).length,
+    set(name, entries) {
+      lists[name] = entries;
+      positions[name] = 0;
+    },
+  };
+}
+
+// Every word the page shows that the server does not send, as the story's table gives them.
+export const R1 = Object.freeze({
+  loading: 'Loading the game.',
+  networkRead: 'The game could not be reached. The page keeps trying.',
+  networkAction: 'The game could not be reached. Try again.',
+  newGame: 'New game',
+  nextDay: 'Next day',
+  dayZero: 'The season starts with the next day.',
+  raising: "Getting the day's scenes ready.",
+  overnight: 'Overnight',
+  overnightEmpty: 'Nothing came back from earlier choices overnight.',
+  weather: 'Weather:',
+  kindSupplier: 'Supplier',
+  kindExpiry: 'Expiring stock',
+  kindHumidity: 'Humidity',
+  kindOther: 'Scene',
+  options: 'Choose one',
+  pending: 'Carrying out your choice.',
+  chosen: 'Your choice:',
+  notInTime: 'Your choice was not carried out in time. Choose again.',
+  sceneFailed: 'This scene could not be played.',
+  productAwaiting: 'Waiting for the warehouse system to confirm.',
+  productConfirmed: 'Confirmed by the warehouse system.',
+  productActionError: 'Not confirmed by the warehouse system yet. It is checked again when the next day starts.',
+  productRepaired: 'Confirmed by the warehouse system on a later check.',
+  board: "The day's board",
+  boardMissing: "The day's board could not be loaded, but you can still go on to the next day.",
+  lastDayNoResult: "The season's result could not be loaded. You can start a new game.",
+  result: "The season's result",
+  resetting: 'The last reset did not finish. Start a new game to go on.',
+  waiting: 'Waiting for the game.',
+  noscript: 'This game needs JavaScript to run.',
+});

@@ -238,8 +238,8 @@ check "gate.sh paths prints PASS paths on a clean tree" gate_passes_a_clean_tree
 gate_lists_paths() {
   OUT=$(cd "$SCRATCH/elsewhere" && bash "$SCRATCH/clean/ci/gate.sh" nosuch 2>&1)
   RC=$?
-  [ "$RC" -ne 0 ] && out_has '^suites: shell unit install content paths$'
+  [ "$RC" -ne 0 ] && out_has '^suites: shell unit install content paths contract browser$'
 }
-check "gate.sh nosuch lists the suites shell, unit, install, content and paths" gate_lists_paths
+check "gate.sh nosuch lists the suites shell, unit, install, content, paths, contract and browser" gate_lists_paths
 
 finish

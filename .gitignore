@@ -37,6 +37,8 @@ web/.angular/
 web/src/generated/
 web/test-results/
 web/playwright-report/
+tests/test-results/
+tests/playwright-report/
 __pycache__/
 *.pyc
 /release-tree/

@@ -1,0 +1,96 @@
+{
+  "seat": null,
+  "game": {
+    "season": "fixture-3day",
+    "day": 1,
+    "date": "2026-12-14",
+    "phase": "dayStart"
+  },
+  "scenes": [
+    {
+      "id": "OCR-2-D1-expiry-1",
+      "kind": "expiry",
+      "status": "raised",
+      "message": "",
+      "art": "short-dated-shelf",
+      "mood": "urgent",
+      "text": {
+        "situation": "1,804 units of Roasted Cinnamon Almonds (8 oz) in lot 6742eed0-28ce-41d8-9e13-4f691b079fe2 expire on January 3, 2027, too soon to ship to customers. Packing now takes the next good lot, b8f4f7f6-3bf0-4184-8025-ed74ba0b106d: 367 units with 38 days left.",
+        "stakes": "That is $9,922.00 at cost if it ages out on the shelf.",
+        "recommendation": "Move the whole lot while it can still sell."
+      },
+      "options": [
+        {
+          "id": "whole-lot-markdown",
+          "letter": "A",
+          "label": "Mark the whole lot down"
+        },
+        {
+          "id": "whole-lot-donate",
+          "letter": "B",
+          "label": "Give half of the lot to a food bank"
+        },
+        {
+          "id": "whole-lot-keep",
+          "letter": "C",
+          "label": "Keep it on the shelf"
+        }
+      ],
+      "decision": {
+        "status": null,
+        "productStatus": null,
+        "outcome": null,
+        "option": null
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    }
+  ],
+  "board": null,
+  "result": null,
+  "weather": {
+    "date": "2026-12-14",
+    "peakHumidity": 93,
+    "threshold": 88,
+    "damp": true,
+    "mode": "recorded",
+    "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly",
+    "fetchedAt": "2026-12-06T10:57:29Z",
+    "peakAt": "2026-12-09T03:00:00Z",
+    "fallback": null,
+    "text": null
+  },
+  "overnight": {
+    "day": 1,
+    "date": "2026-12-14",
+    "consequences": [
+      {
+        "scene": "OCR-2-D1-expiry-1",
+        "option": "whole-lot-markdown",
+        "verb": "markdown",
+        "decidedOn": "2026-12-14",
+        "text": "The marked-down lot of Roasted Cinnamon Almonds sold overnight.",
+        "figures": [
+          {
+            "slot": "units",
+            "value": "VALUE-SENTINEL-UNITS",
+            "text": "1,804",
+            "source": {
+              "rule": "a rule",
+              "from": []
+            }
+          }
+        ],
+        "ledger": [
+          "L-1"
+        ]
+      }
+    ]
+  }
+}

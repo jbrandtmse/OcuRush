@@ -1,0 +1,167 @@
+{
+  "seat": null,
+  "game": {
+    "season": "fixture-3day",
+    "day": 3,
+    "date": "2026-12-16",
+    "phase": "seasonEnd"
+  },
+  "scenes": [
+    {
+      "id": "OCR-2-D2-expiry-1",
+      "kind": "expiry",
+      "status": "applied",
+      "message": "",
+      "art": "short-dated-shelf",
+      "mood": "tense",
+      "text": {
+        "situation": "762 units of Mixed Holiday Nuts (16 oz) in lot 8cd72e81-7c4b-453c-bb15-e2a4f21740c0 have 21 days left, too few to ship to customers. Packing now takes the next good lot, f9c2647e-7dd2-4bc8-ae9c-7763279c9b44, which expires on January 9, 2027.",
+        "stakes": "That is $6,858.00 at cost if they are not sold.",
+        "recommendation": "Clear the lot before it expires."
+      },
+      "options": [
+        {
+          "id": "short-dated-write-off",
+          "letter": "A",
+          "label": "Write the lot off"
+        },
+        {
+          "id": "short-dated-keep",
+          "letter": "B",
+          "label": "Keep it on the shelf"
+        }
+      ],
+      "decision": {
+        "status": "applied",
+        "productStatus": "confirmed",
+        "outcome": "The lot is written off, and its cost is booked today.",
+        "option": {
+          "id": "short-dated-write-off",
+          "letter": "A"
+        }
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    }
+  ],
+  "board": {
+    "day": 3,
+    "date": "2026-12-16",
+    "figures": [
+      {
+        "slot": "today",
+        "label": "Ledger total today",
+        "value": "VALUE-SENTINEL-TODAY",
+        "text": "-$3,968.80",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "sales",
+        "label": "Sales so far",
+        "value": 5953.2,
+        "text": "$5,953.20",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "stock",
+        "label": "Stock change at cost so far",
+        "value": -9922,
+        "text": "-$9,922.00",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "fees",
+        "label": "Fees so far",
+        "value": 41.25,
+        "text": "$0.00",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "purchases",
+        "label": "Purchases so far",
+        "value": 8.375,
+        "text": "$0.00",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "score",
+        "label": "Score",
+        "value": "VALUE-SENTINEL-SCORE",
+        "text": "96,031.20",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "share",
+        "label": "Supply shipments on time",
+        "value": 0.82,
+        "text": "82%",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "onTime",
+        "label": "On-time supply shipments",
+        "value": 1437,
+        "text": "1,437",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      },
+      {
+        "slot": "delivered",
+        "label": "Delivered supply shipments",
+        "value": 1756,
+        "text": "1,756",
+        "source": {
+          "rule": "the sentinel rule",
+          "from": []
+        }
+      }
+    ]
+  },
+  "result": null,
+  "weather": {
+    "date": "2026-12-15",
+    "peakHumidity": 82,
+    "threshold": 88,
+    "damp": false,
+    "mode": "recorded",
+    "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly",
+    "fetchedAt": "2026-12-06T10:57:29Z",
+    "peakAt": "2026-12-09T03:00:00Z",
+    "fallback": null,
+    "text": "No damp-air issue today: a recorded forecast peaks at 82% humidity, under the 88% line this season treats as damp."
+  },
+  "overnight": {
+    "day": 3,
+    "date": "2026-12-16",
+    "consequences": []
+  }
+}

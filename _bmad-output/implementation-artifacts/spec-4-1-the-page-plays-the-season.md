@@ -2,7 +2,8 @@
 title: 'Story 4.1: The page plays the season'
 type: 'feature'
 created: '2026-12-08'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '7943a8a5a4b79418229861fd609e503bb34a35f9'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -172,6 +173,38 @@ Order: the toolchain (Tasks 6-7, 16-17) may be built first so that specs run as 
 - 2026-12-08 (lead, spec validation): added `### Lead rulings` (R-1 U-81, R-2 U-82, R-3 U-83 kept as written; one story; CSP routed to 8.2).
 
 ## Review Triage Log
+
+### 2026-12-08 - Review pass
+- verdicts: Blind Hunter 13, Edge Case Hunter 15, Verification Gap 12 (7 main, 5 other), Intent Alignment 0 findings (descriptive); high 0, medium 7 (grouped into 7 entries), low and false as marked per row. Rows below group findings that share a root cause.
+- findings:
+  - `[medium]` `[patch]` (Blind, Edge, Gap) `unrouteAll` removes the network guard for the second half of three phases tests - fixed: `serveFixtures` returns `dispose()` that removes only its own route; the three sites use it.
+  - `[medium]` `[patch]` (Blind, Gap) an unplanned route in a fixture plan fell through to the live stack - fixed: it is aborted and listed in `serve.unplanned`; the refusal test asserts it is empty.
+  - `[medium]` `[patch]` (Blind, Edge, Gap) `season.spec.js` counted options before the page rendered them - fixed: waits for the first enabled option each day.
+  - `[medium]` `[patch]` (Edge) live reads in `contract.spec.js` and `board-null.spec.js` fail on a `409 busy` - fixed: retried up to 20 times at 250 ms.
+  - `[medium]` `[patch]` (Gap) no test pins the headers, credential or `encodeURIComponent` rule - fixed: new test with a scene id `a b/c` asserts the path and the request headers.
+  - `[medium]` `[patch]` (Gap) "no read" and "reads every 5 s" rows were pinned only by a 0.9 s wait - fixed: `page.clock` tests for four quiet states and three 5 s states.
+  - `[medium]` `[patch]` (Gap) the UTC rule of the day line was unpinned on a UTC runner - fixed: `timezoneId: America/Los_Angeles` in the config.
+  - `[low]` `[patch]` (Edge) a `409 busy` left the network line shown - fixed: `main.js` clears the read notice on busy.
+  - `[low]` `[patch]` (Blind, Edge, Intent) `web.test.sh` missed other network APIs and style values set from script - fixed with negative cases.
+  - `[low]` `[patch]` (Gap) `e2e.sh`'s refusal of a stack with no 127.0.0.1 address was untested - fixed with a stub case; the health-never-200 and time-limit branches take 60 s of real waiting and are rejected below.
+  - `[low]` `[reject]` (Gap) health-never-200 and time-limit branches of `e2e.sh` untested; `e2e-setup.sh` untested - the fix needs a 60 s real wait or the network; reopen if a gate run hangs without a message.
+  - `[low]` `[reject]` (Blind) timing assertions could flake on a loaded host - margins are wide and the cadence tests now run on a fake clock; the real-time U-72 gap check (4.5 to 6.5 s) is the one left.
+  - `[low]` `[reject]` (Blind) 100 s per-test timeout - the live tests take 7 to 18 s.
+  - `[false]` `[reject]` (Blind, Edge) the page stalls in `scenes` with nothing pending - `docs/api.md` derives `phase` from the scenes, so the read that shows the last decision `applied` shows `outcome`; the live season passes six times.
+  - `[low]` `[reject]` (Blind, Edge) raising can poll forever at 250 ms, and a hidden tab keeps polling - the spec fixes these intervals; `POST /day/advance` finishes raising.
+  - `[low]` `[reject]` (Blind) no live region for screen readers, 4.3's frame; (Blind) New game has no confirmation - not in the spec, and R-1 allows no other page text.
+  - `[low]` `[reject]` (Blind) a non-JSON error shows the network line - R-1 allows no further text.
+  - `[low]` `[reject]` (Blind) no test ties `shape.js` to `Test.Shape` - by design (decision 9: the negative cases pin the rules).
+  - `[low]` `[reject]` (Blind) the new suites are not in CI - AD-12 keeps Playwright out of the amd64 workflow.
+  - `[low]` `[reject]` (Blind) the Playwright pin is in three places - `e2e.sh` refuses a mismatch with the setup message.
+  - `[low]` `[reject]` (Edge) a `fetch` that never settles stalls reads - a timeout would abort the long `POST /day/advance`; no case shown.
+  - `[low]` `[reject]` (Edge) `scene.kind` such as `constructor` prints a function; options all malformed leave an empty fieldset - the server's shape rules those out (theoretical).
+  - `[low]` `[reject]` (Edge) `STARTED` is set after `stack.sh up` returns; Chromium check reads the install marker, not the executable - Playwright writes the marker after a full install, and `ci/stack.sh` removes its own failed start.
+  - `[low]` `[reject]` (Edge) `cache: 'no-store'` on the state read - the live polling shows fresh state; no intermediary exists.
+  - `[low]` `[reject]` (Gap) mutation lines cover one case per AC, not each row - Rule 19 asks one per AC.
+  - `[low]` `[reject]` (Gap) day-zero line visible before New game is pressed; redundant busy guards; source-text assertions; no test for the Dockerfile layer order - the `started` response status carries the first, the spec accepts the rest.
+  - `[false]` `[reject]` (Gap) AC with no mutation line - all nine ACs have one.
+  - Intent audit: descriptive; its one divergence with a gap (style values set from script, not scanned) is the `web.test.sh` patch above; the rest (fixture versus live surface, hybrid U-72 evidence) is the spec's decisions 5 and 9.
 
 ## Design Notes
 
@@ -407,7 +440,47 @@ Run from the repository root (the lead passes its absolute path), and check `git
 - No non-ASCII byte in code, and no home-directory path (`bash ci/local-paths.sh` exit 0).
 - At the end, `ci/stack.sh names` lists no `ocr-4-1-*` project, and `docker ps -a`, `docker volume ls`, `docker network ls` and `docker image ls` show nothing named `ocr-4-1-*`.
 
+**Recorded results (implement stage, 2026-12-08).**
+- Playwright, each on a fresh `ocr-4-1-f2`, forward then reverse order, all green: `contract` 23 passed (7.5 s, 8.3 s); `phases` 47 passed (46.8 s, 46.9 s); `season` 1 passed (17.2 s, 16.1 s); `board-null` 1 passed (7.4 s, 8.6 s); `tablet` 1 passed (3.8 s, 5.6 s). Every call is far under 140 s. The weather mode on the test profile is recorded (inference from the profile; no probe).
+- Click-to-outcome-shown, six live choices (ms, recorded, not asserted): 321, 347, 317, 340, 308, 325.
+- Shell: `e2e` 15, `web` 10, `repo` 46, `gate` 8, `build` 19, `api-docs` 27, `local-paths` 23, `platform-facts` 7, `content-gate` 49, `unit-test` 13, `workflow` 33, `stack-cap` 14, `stack` 64 (152.5 s, just over 150 s, not re-submitted) all pass. `ci/gate.sh shell paths` gives `PASS shell` and `PASS paths`; `ci/gate.sh content` gives `PASS content` (no change under `src/`, `playthrough.json` and its `engineHash` stay).
+- Unit gate on a fresh `ocr-4-1-f1`: 594 declared, 594 passed (batches 1-7, each class alone, the six `LaterScene`/`BoardScene` methods). One earlier first-time run of batch 3 on a different fresh f1 failed `SeasonActivation` (6 asserts, "0 rows of the season"); it passed alone on a fresh stack and in the spec's batch order 1, 2, 3 on two later fresh stacks. Not reproduced (inference: a warm-up race of that first stack; no source under test changed).
+- `ci/stack.sh up`: 70.6 s (cold, e2e), 8.0 s and 12 s (cached image, f2 and f1); `docker ps` answered in under 0.1 s each time.
+- Mutations (each applied, red observed, restored with `cp`, `git diff` hash identical before and after):
+  - AC1: mutation: `view.js` shows a figure's `value` in place of its `text` -> `phases.spec.js` sentinel and 5 other tests red; mutation: a digit added to the `overnight` WORDS value -> `phases.spec.js` (no digit, 10 fixtures) and the byte-for-byte words test red; mutation: a digit added to `loading` -> `web.test.sh` red.
+  - AC2: mutation: `main.js` no longer schedules a read after a choice's `202` (scene action) -> `season.spec.js` red at the applied wait (line 86).
+  - AC3: mutation: `main.js` never moves focus -> `season.spec.js` red at `toBeFocused` (line 77).
+  - AC4: mutation: `required` ignored in `shape.js` -> `contract.spec.js` (a) "a missing required key is a fault" red; mutation: `overnight` dropped from `state-raising.json` -> (b) red.
+  - AC5: mutation: an extra required `zzz` key at the shape file's root -> `contract.spec.js` (c) red (and (b)).
+  - AC6: mutation: the U-72 branch never true -> `board-null.spec.js` and 2 `phases.spec.js` tests red; mutation: `seasonEnd` with no result shows the U-72 line -> 2 `phases.spec.js` tests red.
+  - AC7: mutation: a 1,500 px element added to `index.html` -> `tablet.spec.js` red.
+  - AC8: mutation: `main.js` fetches an outside URL at load -> the network guard red (`tablet.spec.js`); mutation: `innerHTML` used once in `view.js` -> `web.test.sh` red.
+  - AC9: mutation: `browser` dropped from `SUITES` -> `repo.test.sh` red; mutation: the version check in `e2e.sh` disabled -> `e2e.test.sh` red.
+
+**Recorded results after the review patches (2026-12-08).** Final tree, one fresh stack (`ocr-4-1-f2`, removed afterwards), one call each: `contract` 23 passed (7.6 s); `phases` 55 passed (51.6 s); `season` 1 passed (17.8 s); `board-null` 1 passed (6.5 s); `tablet` 1 passed (4.4 s). Shell: `web` 11, `e2e` 16, `repo`, `local-paths` and `gate` green; `ci/gate.sh paths` gives `PASS paths`. No `ocr-4-1-*` container, volume, network or image remains. Mutations for the patched tests:
+- mutation: `delayFor` reads every 5 s in the `scenes` phase -> `phases.spec.js` "state-scenes: no read follows" red; mutation: the unknown-phase 5 s read removed -> "state-queue: the next read comes after 5 s" red.
+- mutation: an `X-Seat` header added in `api.js` -> `phases.spec.js` "an action sends only Content-Type" red.
+- mutation: the 127.0.0.1 address check in `ci/e2e.sh` disabled -> `e2e.test.sh` "not bound to 127.0.0.1" red.
+- `web.test.sh` now also scans for `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `indexedDB`, dynamic `import(`, `DOMParser`, `srcdoc`, and style values set from script; each has a negative case.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** `/ocurush/` is now a plain renderer of `GET /ocurush/api/state`: `web/index.html`, `web/js/api.js` (the one `fetch` module, four routes), `web/js/view.js` (keyed DOM build and patch, the frozen R-1 `WORDS`) and `web/js/main.js` (sequential reads at 250 ms, 1 s or 5 s, the actions, the focus rules). A pinned test-only Playwright toolchain lives under `tests/` (1.65.2; lockfile holds exactly the three packages). `ci/gate.sh` gains `contract` and `browser`. Nothing under `src/OcuRush/` changed, so `content/fixture-3day/playthrough.json` and its `engineHash` stay as committed. `/ocurush` stays `OcuRush.Api.Page` under `OcuRushPlayer`; no grant, header or stored data.
+
+**Files.**
+- `web/index.html`, `web/js/api.js`, `web/js/view.js`, `web/js/main.js` - the page.
+- `Dockerfile` - `COPY web` after the install step; `.gitignore` - test output folders; `ci/install-test.sh` - message wording.
+- `tests/package.json`, `tests/package-lock.json`, `tests/playwright.config.js` - toolchain (timezone fixed to Los Angeles).
+- `tests/contract/shape.js`, `tests/contract/contract.spec.js` - the JS twin of `Test.Shape` and the contract spec.
+- `tests/e2e/support.js`, `season.spec.js`, `board-null.spec.js`, `phases.spec.js`, `tablet.spec.js`, `fixtures/*` - the browser specs and 13 state fixtures plus 2 error fixtures.
+- `ci/e2e-setup.sh`, `ci/e2e.sh`, `ci/gate.sh` - one-time setup, the runner, the two suites.
+- `tests/ci/e2e.test.sh`, `tests/ci/web.test.sh`, `tests/ci/repo.test.sh`, `tests/ci/local-paths.test.sh` (its suite-list assertion followed the seven suites).
+
+**Review.** Patches applied: 10 (7 medium, 3 low). Deferred: none. Rejected: see the triage log for each reason and the `reopen_if` where one applies. Follow-up review recommended: false (no high; the seven medium patches were in test support, fixture serving and cadence tests plus one one-line page fix, each re-run green and mutation-checked).
+
+**Verification.** Unit gate 594/594 on a fresh stack; all 13 shell suites, `ci/gate.sh shell`, `paths` and `content` pass; five Playwright suites pass forward and in reverse order on a fresh stack; click-to-outcome 308-347 ms (recorded); every mutation red. See `## Verification`.
+
+**Residual risks.** The real-time U-72 gap assertion (4.5 to 6.5 s) and the 800-1600 ms and 250 ms cadence checks in `phases.spec.js` use wide margins but can flake on a very loaded host. `season.spec.js` needs the last choice confirmed or repaired within 25 s, which depends on the product. A first-time batch 3 run of the unit gate once failed `SeasonActivation` and did not reproduce twice (inference: warm-up). The `ci/e2e.sh` health-never-200 and time-limit branches, which need 60 s of real waiting, stay untested.
