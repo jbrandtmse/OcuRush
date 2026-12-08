@@ -112,8 +112,8 @@ ClassMethod ListProblems(list As %DynamicObject, builtIn As %DynamicArray = "") 
         Set tName = tObject.objectName
         If (tName '= "") && $Data(tBuiltIn($ZConvert(tName, "L"))) Do tProblems.%Push("object " _ tName _ " takes the name of the product's built-in object " _ tBuiltIn($ZConvert(tName, "L")))
         If '$Match(tName, "[A-Z][A-Za-z0-9]{1,31}") Do tProblems.%Push("object name " _ tName _ " is not an upper-case letter and then 1 to 31 letters and digits")
-        If $Get(tSeenObject(tName)) Do tProblems.%Push("object " _ tName _ " is listed twice")
-        Set tSeenObject(tName) = 1
+        If (tName '= "") && $Get(tSeenObject(tName)) Do tProblems.%Push("object " _ tName _ " is listed twice")
+        If tName '= "" Set tSeenObject(tName) = 1
         Do ..DescriptionProblems(tObject.description, tName, tProblems)
         Kill tSeen
         Set tAttributes = tObject.attributes.%GetIterator()
@@ -239,7 +239,7 @@ Method TestListIsValid()
 /// No object OcuRush lists takes the name of one of the product's built-in objects, ignoring case (tracker issue 47): the product's <b>GET objects</b> answer, read
 /// through the gateway, gives every entry an <b>isCustom</b> flag and at least one built-in name (an entry that is not custom), and
 /// <method>ListProblems</method> finds no problem in the list against those names. A fixture list whose objects are named like the first built-in name, in
-/// its own case and in lower case, has each reported.
+/// its own case and in lower case, has each reported by its own name; that name has an upper-case letter, so the two spellings differ.
 Method TestNoObjectTakesTheNameOfABuiltInObject()
 {
     Set tSC = ##class(OcuRush.Product.Gateway).Rest("GET", ##class(OcuRush.Product.DataModel).#MODELPATH _ "objects", , .tAnswer)
@@ -257,12 +257,31 @@ Method TestNoObjectTakesTheNameOfABuiltInObject()
     Set tProblems = ..ListProblems(##class(OcuRush.Install.CustomObjects).List(), tBuiltIn)
     Do $$$AssertEquals(tProblems.%Size(), 0, "no listed object takes a built-in name: " _ tProblems.%ToJSON())
     Set tName = tBuiltIn.%Get(0)
+    Do $$$AssertNotEquals(tName, $ZConvert(tName, "L"), "the first built-in name has an upper-case letter, so its lower-case form is another spelling of it")
     Set tFixture = {"objects": [{"objectName": (tName), "description": "d", "attributes": []}, {"objectName": ($ZConvert(tName, "L")), "description": "d", "attributes": []}], "cubes": []}
-    Set tReported = 0, tFound = ..ListProblems(tFixture, tBuiltIn).%GetIterator()
+    Set tReported = "", tFound = ..ListProblems(tFixture, tBuiltIn).%GetIterator()
     While tFound.%GetNext(, .tProblem) {
-        If tProblem [ ("takes the name of the product's built-in object " _ tName) Set tReported = tReported + 1
+        If $Piece(tProblem, " takes the name of the product's built-in object ", 2) = tName Set tReported = tReported _ $Piece(tProblem, " takes the name", 1) _ ";"
     }
-    Do $$$AssertEquals(tReported, 2, "the fixture objects named like the built-in name, in its own case and in lower case, are each reported")
+    Do $$$AssertEquals(tReported, "object " _ tName _ ";object " _ $ZConvert(tName, "L") _ ";", "the fixture objects named like the built-in name, in its own case and in lower case, are each reported by their own names")
+}
+
+/// An object with no name is reported by the name rule, never by the built-in-name rule, and checking it against a list of built-in names raises no error
+/// (an empty name cannot be looked up in the lower-cased names).
+Method TestAnObjectWithNoNameIsReportedWithoutARuntimeError()
+{
+    Set tFixture = {"objects": [{"objectName": "", "description": "d", "attributes": []}], "cubes": []}
+    Set tRaised = 0
+    Try {
+        Set tProblems = ..ListProblems(tFixture, ["Product"])
+    } Catch tException {
+        Set tRaised = 1
+    }
+    Do $$$AssertEquals(tRaised, 0, "an object with no name is checked against built-in names without a runtime error")
+    If tRaised Return
+    Set tText = tProblems.%ToJSON()
+    Do $$$AssertTrue(tText [ "is not an upper-case letter and then 1 to 31 letters and digits", "the empty name is reported by the name rule")
+    Do $$$AssertNotTrue(tText [ "built-in", "the empty name is not reported as a built-in name")
 }
 
 /// The plan for each kind of difference between the list and the instance, with no product call.

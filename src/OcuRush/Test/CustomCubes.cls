@@ -4,8 +4,10 @@
 /// <b>OcuRushHumidityCube</b>. The rows are written and deleted through the product's documented data API
 /// (<method>OcuRush.Test.ScratchCase.DeleteRows</method>), and the cubes are rebuilt after each test; the call log
 /// rows those calls make are removed after each test. Test rows have uids that start <b>OCRTEST-1-6-qa-</b> and the
-/// run number <b>9161</b>, so every query filters on that run and sees no other row. The tests make no custom
-/// object, so they leave nothing behind on the instance.
+/// run number <b>9161</b>, so every query filters on that run and sees no other row. The class also checks that every issue KPI
+/// OcuRush defines names a cube that exists and has a listing that opens (<method>IssueKpiProblems</method>). The tests make no custom
+/// object. The scratch cube classes one test compiles are deleted after every test (<method>DropScratchCubes</method>); IRIS BI keeps
+/// its cached result of the drillthrough on a scratch cube, which nothing reads.
 Class OcuRush.Test.CustomCubes Extends OcuRush.Test.ScratchCase
 {
 
@@ -48,7 +50,56 @@ Method OnAfterOneTest(testname As %String) As %Status
         Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(##class(OcuRush.Install.CustomObjects).List().cubes, 5, 1)
     }
     Set ..Wrote = 0
+    Set tSC = $$$ADDSC(tSC, ..DropScratchCubes())
     Return $$$ADDSC(tSC, ##super(testname))
+}
+
+/// The classes of the scratch cubes a test makes, source class last: <b>ScratchNoListing</b> has no listing and <b>ScratchBadListing</b> has one that names no column.
+Parameter SCRATCHCLASSES = "OcuRush.Test.ScratchNoListingCube,OcuRush.Test.ScratchBadListingCube,OcuRush.Test.ScratchCubeSource";
+
+/// Deletes the scratch cubes' classes, and with them the cubes, when they exist. Runs after every test of this class and before a test makes them, so
+/// that what a stopped run left is removed the next time this class runs. A cube that was never built has no data to remove.
+ClassMethod DropScratchCubes() As %Status
+{
+    Set tSC = $$$OK
+    For tAt = 1:1:$Length(..#SCRATCHCLASSES, ",") {
+        Set tClass = $Piece(..#SCRATCHCLASSES, ",", tAt)
+        If ##class(%Dictionary.ClassDefinition).%ExistsId(tClass) Set tSC = $$$ADDSC(tSC, $System.OBJ.Delete(tClass, "-d"))
+    }
+    Return tSC
+}
+
+/// Makes one scratch cube class named <var>class</var>: the cube <var>cube</var> over the scratch source class, with the one measure <b>Amt</b> and
+/// the XML <var>listing</var> inside it ("" for no listing). The cube is never built, so it holds no data.
+ClassMethod MakeScratchCube(class As %String, cube As %String, listing As %String) As %Status
+{
+    Set tDef = ##class(%Dictionary.ClassDefinition).%New(class)
+    Set tDef.Super = "%DeepSee.CubeDefinition"
+    Set tXData = ##class(%Dictionary.XDataDefinition).%New()
+    Set tXData.Name = "Cube"
+    Do tXData.Data.WriteLine("<cube xmlns=""http://www.intersystems.com/deepsee"" name=""" _ cube _ """ sourceClass=""OcuRush.Test.ScratchCubeSource"" countMeasureName=""Rows""><measure name=""Amt"" sourceProperty=""Amt"" aggregate=""SUM""/>" _ listing _ "</cube>")
+    Do tDef.XDatas.Insert(tXData)
+    Return tDef.%Save()
+}
+
+/// Makes the scratch source class and the cubes <b>ScratchNoListing</b> (no listing) and <b>ScratchBadListing</b> (a listing that names a column the
+/// source does not have), and compiles them. <method>DropScratchCubes</method> removes them.
+ClassMethod MakeScratchCubes() As %Status
+{
+    Set tSC = ..DropScratchCubes()
+    If $$$ISERR(tSC) Return tSC
+    Set tSource = ##class(%Dictionary.ClassDefinition).%New("OcuRush.Test.ScratchCubeSource")
+    Set tSource.Super = "%Persistent"
+    Set tProperty = ##class(%Dictionary.PropertyDefinition).%New()
+    Set tProperty.Name = "Amt", tProperty.Type = "%Numeric"
+    Do tSource.Properties.Insert(tProperty)
+    Set tSC = tSource.%Save()
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ..MakeScratchCube("OcuRush.Test.ScratchNoListingCube", "ScratchNoListing", "")
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ..MakeScratchCube("OcuRush.Test.ScratchBadListingCube", "ScratchBadListing", "<listing name=""Bad"" fieldList=""NoSuchColumn""/>")
+    If $$$ISERR(tSC) Return tSC
+    Return $System.OBJ.Compile(..#SCRATCHCLASSES, "-d")
 }
 
 /// The rows the tests write: the data API path and the body of each. Two ledger rows and two humidity rows, so
@@ -166,7 +217,7 @@ Method ListingUids(cube As %String) As %String
 /// empty when every entry is sound. A bad issue-raising KPI silently stops the product's minute task from raising any issue after it, so an entry
 /// is sound only when it is issue-raising (<b>issueKpi</b> true), names a cube in <b>deepseeKpiSpec.cube</b> that exists, and that cube has a
 /// listing: at least one listing in its metadata, a compiled <b>Listing</b> class (the table the service user reads), and a default listing that
-/// opens for the unfiltered drillthrough (what the raise runs). Reads the cubes; writes nothing.
+/// opens for the unfiltered drillthrough (what the raise runs). Reads the cubes; writes nothing but IRIS BI's own cache of the drillthrough.
 ClassMethod IssueKpiProblems(kpis As %DynamicArray) As %DynamicArray
 {
     Set tProblems = []
@@ -262,6 +313,29 @@ Method TestEveryIssueKpiNamesACubeWithAListing()
     Do $$$AssertTrue(tBad [ "KPI OcuRushFixtureNoSpec names no cube that exists", "a definition with no cube spec is reported with its KPI named")
     Do $$$AssertTrue(tBad [ "KPI OcuRushFixtureNotRaising is not issue-raising", "a KPI that is not issue-raising is reported with its KPI named")
     Do $$$AssertEquals(..IssueKpiProblems([(tNoCube), (tNoSpec), (tQuiet)]).%Size(), 3, "each fixture is reported once")
+}
+
+/// An issue KPI whose cube exists but has no listing, and one whose cube has a listing that does not open, are each reported with the KPI and the cube named
+/// (tracker issue 39). The product has no such cube, so the test makes two scratch cubes over a scratch class, never builds them, and removes them again;
+/// the clean-up after every test removes them too.
+Method TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported()
+{
+    Set tSC = ..MakeScratchCubes()
+    Do $$$AssertStatusOK(tSC, "the scratch cubes are made")
+    If $$$ISERR(tSC) Return
+    Do $$$AssertTrue(##class(%DeepSee.Utils).%CubeExists("ScratchNoListing") && ##class(%DeepSee.Utils).%CubeExists("ScratchBadListing"), "both scratch cubes exist")
+    Set tBase = {"kind": "expiry", "definition": {"name": "OcuRushFixtureNoListing", "issueKpi": true, "deepseeKpiSpec": {"cube": "ScratchNoListing"}}}
+    Set tBad = {}.%FromJSON(tBase.%ToJSON())
+    Set tBad.definition.name = "OcuRushFixtureBadListing"
+    Set tBad.definition.deepseeKpiSpec.cube = "ScratchBadListing"
+    Set tProblems = ..IssueKpiProblems([(tBase), (tBad)])
+    Do $$$AssertEquals(tProblems.%Size(), 2, "each of the two fixtures is reported once")
+    Set tText = tProblems.%ToJSON()
+    Do $$$AssertTrue(tText [ "KPI OcuRushFixtureNoListing names the cube ScratchNoListing, which has no listing", "a cube with no listing is reported with its KPI and cube named")
+    Do $$$AssertTrue(tText [ "KPI OcuRushFixtureBadListing names the cube ScratchBadListing, whose listing does not open", "a cube whose listing does not open is reported with its KPI and cube named")
+    Do $$$AssertStatusOK(..DropScratchCubes(), "the scratch cubes are removed")
+    Do $$$AssertNotTrue(##class(%DeepSee.Utils).%CubeExists("ScratchNoListing") || ##class(%DeepSee.Utils).%CubeExists("ScratchBadListing"), "neither scratch cube exists any more")
+    Do $$$AssertNotTrue(##class(%Dictionary.ClassDefinition).%ExistsId("OcuRush.Test.ScratchCubeSource"), "the scratch source class is gone")
 }
 
 }

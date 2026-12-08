@@ -907,6 +907,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 - 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-140: No test asserts every issue KPI names an existing cube with a listing; a bad issue KPI silently stops SC_MasterTask for every later KPI (public tracker #39)
 - source: planner-brief: sco-bug-reports #39 | severity: low | fix-risk: low | footprint: in-epic
@@ -914,6 +915,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=add one assertion (KpiDefinitions issue KPIs -> cube exists + listing opens) where the next KPI/cube story lands, or the Epic 3 burn-down
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 - 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-141: No test refuses a custom object name that equals a built-in object; BillOfMaterial or ManufacturingOrder would take over the built-in endpoints (public tracker #47)
 - source: planner-brief: sco-bug-reports #47 | severity: low | fix-risk: low | footprint: in-epic
@@ -921,6 +923,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=one-line test: no CustomObjects name equals a built-in scmodel object
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 - 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-142: platform-facts lacks five public tracker facts: Inactive issue KPIs still run (#49; pause with issueKpi:false), a bad issue KPI stops the minute task (#39), SupplyShipmentCube freezes in-transit OnTime until sync (#46), kpiFilter cuts commas/parentheses (#48; never use), import iris only in-process, never bin/irispython on arm64 (#41)
 - source: planner-brief: sco-bug-reports #39 #41 #46 #48 #49 | severity: low | fix-risk: low | footprint: in-epic
@@ -928,6 +931,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=docs-only: add the five facts to docs/handoff/platform-facts.md
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
 - 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-143: docs/api.md's ruled result bullet calls the result's figures the board's ledger figures plus four, but the result has no today figure
 - source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story
@@ -935,6 +939,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:10:31Z status=decision-pending owner=burndown by=cr note=ruled public text: reword to the board's account, score and supplier figures, or add today to the result (owner)
 - 2026-12-07T16:34:44Z status=routed owner=4-1-the-page-plays-the-season by=unattended note=decision sheet veto (U-65): reword the docs/api.md result bullet to the result's account, score and supplier figures; shape unchanged; Story 4.0 docs fix
 - 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-144: 29 committed BMAD artifacts (specs under implementation-artifacts) carry the owner's local username inside absolute /Users/<name>/ repo paths; the repository is private today, every committed file will be public at release
 - source: lead secret scan 3.4b | severity: med | fix-risk: low | footprint: in-epic
@@ -943,6 +948,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:34:44Z status=decision-pending owner=burndown by=unattended note=inbox=U-66
 - 2026-12-07T16:36:17Z status=routed owner=4-1-the-page-plays-the-season by=owner note=U-66 (relay): forward fix in Story 4.0 or the next docs commit: repo-relative paths in the committed BMAD artifacts plus a check that fails on any /Users/ path in committed files; no history rewrite (owner at release)
 - 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-145: A later effect chosen on the season's last day is never applied (due after the season) and the result leaves it out, so keeping a lot or skipping a cost on the last day is free
 - source: epic-3 retro R3 (bmad-review) | severity: med | fix-risk: low | footprint: in-epic
@@ -1055,6 +1061,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto review) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: All 8 product cubes have a listing; a negative fixture needs a scratch cube compiled in the test and removed in cleanup (shared instance state); src/OcuRush/Test/CustomCubes.cls IssueKpiProblems
 - 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=Epic 4 burn-down: add a scratch-cube negative fixture or record why not
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-165: SeasonActivation failed once (6 tests, 0 season rows where the generator wrote 1) in its fresh-stack gate batch 3 on a new stack's first run; reruns passed 46/46
 - source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto verification) | severity: med | fix-risk: med | footprint: in-epic

@@ -6,7 +6,7 @@
 #
 # A path is a leading slash, "Users" or "home", a name segment and a closing slash. The segment is one or more of the
 # characters A-Z a-z 0-9 . _ and -. The match is case-sensitive.
-# Let through: the bare words (a lone "/Users/", "/Users/<name>/"); a lower-case URL path; a segment with no closing slash;
+# Let through: the bare words (a lone "/Users/", "/Users/<name>/"); a lower-case "/users/" path, as in a URL; a segment with no closing slash;
 # a Windows path; "~/" and "$HOME/"; "/private/tmp/"; binary files; untracked files; and the one segment "irisowner" under "/home/",
 # the image's own service account inside the container.
 #
@@ -44,11 +44,12 @@ if [ "$rc" -ne 0 ]; then
   exit 2
 fi
 
-# Each hit is <file>:<line>:<match>, led by "<rev>:" when a revision is read. The text is read here and never printed.
+# Each hit is <file>:<line>:<match>, led by "<rev>:" when a revision is read, whatever the git configuration sets for color or
+# columns. The text is read here and never printed.
 if [ -n "$REV" ]; then
-  hits=$(git grep --no-color -n -I -o -E -e "$PATTERN" "$REV" -- 2>/dev/null)
+  hits=$(git grep --no-color --no-column -n -I -o -E -e "$PATTERN" "$REV" -- 2>/dev/null)
 else
-  hits=$(git grep --no-color -n -I -o -E -e "$PATTERN" -- 2>/dev/null)
+  hits=$(git grep --no-color --no-column -n -I -o -E -e "$PATTERN" -- 2>/dev/null)
 fi
 rc=$?
 if [ "$rc" -gt 1 ]; then

@@ -233,6 +233,35 @@ Paths are repo-relative. Lines are at HEAD `903001f70b2803647025b5cbabba422e9a0f
   - `bash ci/gate.sh content` passes with the committed report unchanged;
   - `WebApps` passes unchanged.
 
+### Review Findings
+
+Code review, 2026-12-08: four layers (blind, edge, verification-gap, acceptance), full mode, on the diff from the baseline to the working tree, QA's changes included. 6 patch, 0 decision-needed, 0 defer, 16 rejected.
+
+- [x] [Review][Patch] `ci/local-paths.sh` prints `<file>:<line>:<column>` when the git configuration sets `grep.column` (reproduced), and `tests/ci/local-paths.test.sh` then goes red with no code defect. Pin the format with `--no-column` and a check that sets `grep.column` [ci/local-paths.sh:49]
+- [x] [Review][Patch] `CustomCubes`' doc comments claim more than the code does: the class "leave[s] nothing behind", a crashed run "leaves nothing behind", and `IssueKpiProblems` "writes nothing" (its drillthrough writes IRIS BI's query cache) [src/OcuRush/Test/CustomCubes.cls:1]
+- [x] [Review][Patch] AC 3's fixture would lose its case check if the product's first built-in name were all lower case, and it matches problems by suffix only. Assert that the name has an upper-case letter, and match each problem's full text [src/OcuRush/Test/CustomObjects.cls:259]
+- [x] [Review][Patch] `platform-facts.test.sh`'s header claims a "test method it cites" that the section does not cite, and the classes it checks are hard-coded. Take the class names from the section [tests/ci/platform-facts.test.sh:5]
+- [x] [Review][Patch] `ci/local-paths.sh`'s header lets through "a lower-case URL path", but a URL path with `/home/<segment>/` matches. Say `/users/` [ci/local-paths.sh:9]
+- [x] [Review][Patch] QA's two new tests are not in the both-orders hermeticity runs. Add them to the review's fresh-stack runs [## Verification]
+
+Rejected:
+- (false) The scratch cubes break "read-only on the product". They write `OcuRush.Test.*` classes and IRIS BI cubes, not the product: AD-1 governs `SC.*`, `Ens*` and `Security.*`, and this spec classes `%DeepSee` as IRIS BI. The lead's DW-164 trailer names a scratch-cube fixture as the fix, and `Boundary` makes and deletes a run-time `OcuRush.Test.Scratch*` class the same way.
+- (false) The bad-listing fixture fails only because its cube is never built. Measured on `ocr-4-0b-dev`: a never-built scratch cube with a valid listing (`fieldList` `Amt`) opens, and `ScratchBadListing` fails with code 5540, its error naming the column.
+- (low, wontfix-theoretical) One IRIS BI results-cache node, `^DeepSee.Cache.Results("ScratchBadListing", <query key>)`, outlives the test. `%KillCube`, `%ClearCache` and the class delete all leave it (measured). There is one key after two runs, and nothing reads it. Removing it would mean writing an IRIS BI internal global. It becomes real if a test or a product step reads that cache, or a cube named `ScratchBadListing` ships.
+- (low, wontfix-theoretical) `IssueKpiProblems`' `%GetCubeListings` error and its missing-`.Listing`-class condition never decide in a test. The compiler generates `<cubeClass>.Listing` for every cube, including a cube with no listing. It becomes real if an issue KPI names a subject area, or a cube whose listing class is missing.
+- (by-design, R-2) 29 commits on the pushed epic branch still hold the path, because R-2 rewrites forward only (veto U-80 is open). Whether `main`'s history carries them depends on the merge method, which is the lead's call at the merge.
+- (low, spec-bound, carried) The default mode reads the working tree, and `<rev>` reads one commit. Nothing runs the check by itself. Segments with no closing slash, Windows paths and segments with a space, `@` or non-ASCII characters pass. "git grep failed" also covers a failed top-level check. All of this is the Matrix, R-2 and Decided-in-stage 5.
+- (low, carried) An empty attribute, cube or built-in name, or a `GET objects` answer that is not an array, raises an error in `ListProblems` or in the test. It fails loudly, the answer's shape is measured, and our names are final.
+- (low) The "listed twice" rule is case-sensitive. The three names are final and differ (Conventions, Custom objects).
+- (false) There is no SELECT-grant check. `ServiceUser` (l.91, l.93) and `Issues` pin the listing grant.
+- (low, spec-bound) The facts section names no tracker address, and its heading summarizes issue 39. The section is word for word from Design Notes.
+- (low, theoretical) A tracked symlink's target is not scanned. The repository tracks no symlink.
+- (low) The script, installed as a symlinked hook, resolves to `.git`. That is not a supported use, and it exits 2 loudly.
+- (maybe-false, theoretical) A listing whose SQL fails at execute or fetch would count as opening. No such listing exists, and the guard would cover a state nobody has shown.
+- (false) `TestEveryIssueKpiNamesACubeWithAListing`'s chained `definition.deepseeKpiSpec.cube` read errors when a KPI has no spec. The test still fails, loudly. No KPI names a subject area.
+- (low, spec-bound) AC 1's 140 s and AC 8 have no automated check, and AC 8 says 592. The review's gate records the seconds and the total, 594 (592 plus QA's 2). A `Test*` method in the abstract base would run three times, which hides no failure.
+- (low, carried) `local-paths.test.sh`'s checks share scratch trees within the file. The file makes and removes its own scratch folder, in a fixed order.
+
 ## Spec Change Log
 
 - 2026-12-08 (lead, re-dispatch after a TOOLING block): the implement stage returned `blocked` because the host could not start a fresh stack (Docker engine stuck, host overloaded). The engine is back (load 7). The built work is in the tree, uncommitted, on baseline `3082b2c`, so the story re-enters at review (`status: in-review`) per the re-dispatch protocol: review the whole diff from `baseline_revision`, then run every `(once)` line that did not run (the full unit gate on a fresh `ocr-4-0b-*` stack, the three `SupplierOnTime*` classes alone for AC 1's 140 s bound, the hermeticity runs in both orders, `CustomObjects` after the empty-name guard, the `stack` and `stack-cap` shell suites), then finalize. No scope, AC or ruling changed.
@@ -507,6 +536,7 @@ Run from the repository root (the lead passes its absolute path), and check `git
   - `docs/api.md`, `docs/handoff/platform-facts.md`;
   - `ci/gate.sh`, `ci/local-paths.sh`;
   - `tests/ci/api-docs.test.sh`, `tests/ci/repo.test.sh`, `tests/ci/local-paths.test.sh`;
+  - `tests/ci/platform-facts.test.sh` (QA, new);
   - the 29 specs.
 
   It holds none of the spine, `epics.md`, `_bmad/`, `.claude/`, `tests/contract/`, `content/` or the four lead-owned files.
@@ -524,6 +554,69 @@ Run from the repository root (the lead passes its absolute path), and check `git
 - mutation: AC 6 the name segment in `ci/local-paths.sh` widened to `[^/]+` -> `tests/ci/local-paths.test.sh` red (the `/Users/<name>/` let-through).
 - mutation: AC 7 one spec restored from HEAD -> `bash ci/gate.sh paths` prints `FAIL paths` with that spec's `<file>:<line>`.
 - Not completed by the implement stage: the fresh-stack gate (the seven batches and the other alone classes), the hermeticity runs in both orders, and the shell suites `stack-cap` and `stack`. The host load average rose past 150 (other projects' stacks), so on the fresh stacks `ocr-4-0b-f1` and `ocr-4-0b-f2` the three `SupplierOnTime*` classes timed out in some calls on REST answers and passed in others (fresh `f1`: `SupplierOnTimeSlips` 60 s, `SupplierOnTimeGames` 36 s; `f2`: `SupplierOnTimeSlips` 46 s); no class ran past 140 s except the calls that timed out under load. The lead re-runs the gate on a quiet host.
+
+**QA stage (Story 4.0b):**
+- Added (QA): `tests/ci/platform-facts.test.sh` (new, 7 checks, AC 4); one check in `tests/ci/local-paths.test.sh` (22 checks: `~/` and `$HOME/` with a segment and a closing slash are let through); `CustomCubes:TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported` with the helpers `DropScratchCubes`, `MakeScratchCube`, `MakeScratchCubes` and a clean-up in `OnAfterOneTest` (DW-164: two scratch cubes, never built, removed again); `CustomObjects:TestAnObjectWithNoNameIsReportedWithoutARuntimeError`, and in `ListProblems` an empty name no longer raises `<SUBSCRIPT>` at the "listed twice" rule (the first review patch guarded only the new line, so the empty name still raised there). Declared tests: 592 + 2 = 594 in 79 classes.
+- mutation: the "has no listing" check of `IssueKpiProblems` replaced by `If 0` -> `CustomCubes:TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported` red (QA)
+- mutation: the "listing does not open" check replaced by `If 0` -> `CustomCubes:TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported` red (QA)
+- mutation: the empty-listings test (`$Order(tListings(""))`) dropped from the "no listing" condition -> `CustomCubes:TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported` red (QA)
+- mutation: the issue-raising check of `IssueKpiProblems` replaced by `If 0` -> `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing` red (QA)
+- mutation: the cube-exists test dropped from the "names no cube" condition -> `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing` red (QA)
+- mutation: the `(tName '= "")` guard of `ListProblems`' built-in line removed -> `CustomObjects:TestAnObjectWithNoNameIsReportedWithoutARuntimeError` red (QA)
+- mutation: the empty-name guard of `ListProblems`' "listed twice" rule removed -> `CustomObjects:TestAnObjectWithNoNameIsReportedWithoutARuntimeError` red (QA)
+- mutation: `ListProblems` looks a name up without lower-casing it -> `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` red (QA)
+- mutation: `ci/local-paths.sh` pattern widened to `(/(Users|home)|~|\$HOME)/` + segment + `/` -> `tests/ci/local-paths.test.sh` red (the new `~/` and `$HOME/` check; the 21 earlier checks stayed green) (QA)
+- mutation: pattern segment widened to `[^/]+` -> `tests/ci/local-paths.test.sh` red (pattern text row) (QA)
+- mutation: pattern made `(home)` only -> `tests/ci/local-paths.test.sh` red (macOS row) (QA)
+- mutation: pattern made `(Users)` only -> `tests/ci/local-paths.test.sh` red (Linux row) (QA)
+- mutation: the closing slash dropped from the pattern -> `tests/ci/local-paths.test.sh` red (pattern text, let-through and account rows) (QA)
+- mutation: pattern made case-insensitive (`-i`) -> `tests/ci/local-paths.test.sh` red (lower-case URL path row) (QA)
+- mutation: pattern made `[/\\](Users|home)[/\\]...[/\\]` -> `tests/ci/local-paths.test.sh` red (Windows path row) (QA)
+- mutation: pattern made to match `/private/` too -> `tests/ci/local-paths.test.sh` red (`/private/tmp/` row) (QA)
+- mutation: `-I` dropped from `git grep` -> `tests/ci/local-paths.test.sh` red (binary file row) (QA)
+- mutation: the `/home/irisowner/` exception removed -> `tests/ci/local-paths.test.sh` red (account row) (QA)
+- mutation: the exception widened to a prefix match (`irisowner2` let through) -> `tests/ci/local-paths.test.sh` red (one-segment row) (QA)
+- mutation: the hit's matched text printed after `<file>:<line>` -> `tests/ci/local-paths.test.sh` red (name never printed) (QA)
+- mutation: exit status 1 on a hit changed to 0 -> `tests/ci/local-paths.test.sh` red (QA)
+- mutation: `<rev>` ignored (the working tree always read) -> `tests/ci/local-paths.test.sh` red (rev rows, unknown rev) (QA)
+- mutation: default mode reads the index (`git grep --cached`) -> `tests/ci/local-paths.test.sh` red (edited-in-tree row) (QA)
+- mutation: the empty-`<rev>` guard removed -> `tests/ci/local-paths.test.sh` red (QA)
+- mutation: the dash-led `<rev>` guard removed -> `tests/ci/local-paths.test.sh` red (QA)
+- mutation: the `git grep` exit-status check (`-gt 1`) disabled -> `tests/ci/local-paths.test.sh` red (unknown rev row) (QA)
+- mutation: the top-level check of the script's own directory disabled -> `tests/ci/local-paths.test.sh` red (nested directory row) (QA)
+- mutation: `paths` dropped from `SUITES` -> `tests/ci/repo.test.sh` red (QA)
+- mutation: `paths` dropped from `SUITES` -> `tests/ci/local-paths.test.sh` red (gate rows, `nosuch` list) (QA)
+- mutation: `suite_paths` made `true` -> `tests/ci/local-paths.test.sh` red (`FAIL paths` row) (QA)
+- mutation: `suite_paths` made `true` -> `tests/ci/repo.test.sh` red (QA)
+- mutation: a `today` listed in the `result` bullet after the phrase -> `tests/ci/api-docs.test.sh` red (QA)
+- mutation: "without `today`" removed from the `result` bullet -> `tests/ci/api-docs.test.sh` red (QA)
+- mutation: `purchases` dropped from the `result` bullet -> `tests/ci/api-docs.test.sh` red (QA)
+- mutation: an extra slot added to the `result` bullet -> `tests/ci/api-docs.test.sh` red (QA)
+- mutation: `today` added to the slot list `BoardScene.cls` asserts (scratch copy, restored) -> `tests/ci/api-docs.test.sh` red (QA)
+- mutation: `delivered` dropped from the slot list `BoardScene.cls` asserts (scratch copy, restored) -> `tests/ci/api-docs.test.sh` red (QA)
+- mutation: "(tracker)" removed from the first fact -> `tests/ci/platform-facts.test.sh` red (QA)
+- mutation: the fifth fact removed -> `tests/ci/platform-facts.test.sh` red (QA)
+- mutation: tracker issue 46 renamed 47 -> `tests/ci/platform-facts.test.sh` red (QA)
+- mutation: the section heading renamed -> `tests/ci/platform-facts.test.sh` red (QA)
+- mutation: the leads heading renamed -> `tests/ci/platform-facts.test.sh` red (the order check) (QA)
+- mutation: a home-directory path added to a fact -> `tests/ci/platform-facts.test.sh` red (QA)
+- mutation: one assertion description in `SupplierOnTimeSlips.cls` changed (scratch copy) -> the block compare reports `missing 1` (QA)
+- mutation: one spec restored from the baseline -> `bash ci/gate.sh paths` prints `FAIL paths` with that spec's `<file>:<line>` (QA)
+- Survivor, not counted: dropping `(tCube = "") ||` from `IssueKpiProblems` stays green, because `%CubeExists("")` is false, so the check is redundant.
+- Run on a fresh `ocr-4-0b-dev` stack (one class per call): `SupplierOnTimeGame` 2 of 2 (61 s), `SupplierOnTimeGames` 1 of 1 (32 s), `SupplierOnTimeSlips` 1 of 1 (49 s), `CustomCubes` 3 of 3 (twice), `CustomObjects` 16 of 16 (41 s), `Boundary` and `Clock` 20 of 20. Both new unit tests also pass alone. After the runs no `Scratch*` cube or class remains and the instance has its 11 cubes.
+
+**Code review (Story 4.0b):**
+- Patched (see `### Review Findings`): `ci/local-paths.sh` passes `--no-column` to both `git grep` calls, and its header names the lower-case `/users/` let-through; `tests/ci/local-paths.test.sh` gains a check that sets `grep.column` (23 checks); `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` asserts that the first built-in name has an upper-case letter and matches each problem's full text; `tests/ci/platform-facts.test.sh` takes the class names from the section; `CustomCubes`' doc comments say what the class leaves behind. No non-test source changed.
+- mutation: `--no-column` dropped from both `git grep` calls of `ci/local-paths.sh` -> `tests/ci/local-paths.test.sh` red (the `grep.column` check; 22 of 23) (review)
+- mutation: `ListProblems` looks a name up without lower-casing it -> `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` red, again after the review's change to it (review)
+- mutation: the built-in-name problem names the built-in name in place of the object's own name -> `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` red (the suffix-only match of QA's version stayed green on this) (review)
+- mutation: the scratch bad listing's `fieldList` set to the valid column `Amt` -> `CustomCubes:TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported` red, so the fixture fails on its listing and not on its cube being unbuilt (review)
+- mutation: `OcuRush.Test.WeatherStub` renamed in the facts section -> `tests/ci/platform-facts.test.sh` red (the class check; 6 of 7) (review)
+- Scratch-cube probes (`ocr-4-0b-dev`, then `ocr-4-0b-f1` after the gate): no `OcuRush.Test.Scratch*` class but the base `ScratchCase`, no SQL table, 11 cubes and none named `Scratch*`, no `^DeepSee.Cubes` entry, 0 `%DeepSee_CubeManager.CubeEvent` rows for a scratch cube. One `^DeepSee.Cache.Results("ScratchBadListing", <query key>)` node remains (one key after every run). A never-built scratch cube with a valid listing opens; `ScratchBadListing` fails with code 5540, its error naming the column.
+- Unit gate on a fresh, uncapped `ocr-4-0b-f1` built from the final tree (one call each): 594 declared, 594 run, 594 passed, 79 classes. Batches 1 to 7: 99 (70 s), 49 (22 s), 46 (12 s), 32 (17 s), 50 (54 s), 4 (39 s), 15 (38 s). Alone: `CustomCubes` 3 (1 s), `CustomObjects` 16 (39 s), `Gateway` 17 (60 s), `SupplierOnTimeGame` 2 (57 s), `SupplierOnTimeGames` 1 (27 s), `SupplierOnTimeSlips` 1 (29 s), and the other 34 alone classes green, the longest `PlayThroughFault` 123 s and `ChoiceRepaired` 121 s; `LaterScene` (4) and `BoardScene` (2) green per method. AC 1: each split class under 140 s.
+- Hermeticity on `ocr-4-0b-f1`: `SupplierOnTimeSlips`, `SupplierOnTimeGames`, `SupplierOnTimeGame`, `CustomCubes:TestEveryIssueKpiNamesACubeWithAListing`, `CustomCubes:TestAnIssueKpiWithNoListingOrOneThatDoesNotOpenIsReported`, `CustomObjects:TestNoObjectTakesTheNameOfABuiltInObject` and `CustomObjects:TestAnObjectWithNoNameIsReportedWithoutARuntimeError` alone in that order, then in reverse: 14 of 14 pass, `Unclean()` "" and weather mode `recorded` after each.
+- Shell suites, one file per call with no `ocr-*` project up, each exit 0: `api-docs` 27, `build` 19, `content-gate` 49, `gate` 8, `local-paths` 23, `platform-facts` 7, `repo` 46, `stack-cap` 14, `stack` 64 (150 s), `unit-test` 13, `workflow` 33. `bash ci/gate.sh paths`: `PASS paths`. `bash ci/gate.sh content`: `PASS content`, the committed report unchanged and its `engineHash` equal to `ci/season-hash.sh src/OcuRush Test`.
+- AC 7 against the baseline: no `DIFF`, 29 specs, 0 numstat outliers. R-1's sentence and the facts section match the spec byte for byte. Both stacks removed; nothing named `ocr-4-0b-*` remains.
 
 ## Auto Run Result
 

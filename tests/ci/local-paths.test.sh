@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ci/local-paths.sh and the gate's paths suite (Story 4.0b), run on copies of the scripts in scratch git trees, from a directory outside
 # them. Every row of the script's table holds: a macOS and a Linux home-directory path is reported as <file>:<line> with the count and
-# exit 1; a clean tree exits 0; pattern text, the container's own account, lower-case URL paths, a segment with no closing slash, a
+# exit 1, whatever grep.column the git configuration sets; a clean tree exits 0; pattern text, the container's own account, lower-case URL paths, a segment with no closing slash, a
 # Windows path, "~/" and "$HOME/", "/private/tmp/" and binary files exit 0; an untracked file is ignored, an edit of a tracked file is
 # reported in the default mode and not in <rev> mode, and a committed path is reported in <rev> mode and not once the file is edited
 # clean; an unknown <rev>, a directory that is no git repository and a directory inside another repository exit 2. The output never
@@ -65,6 +65,14 @@ mac_path_reported() {
     && out_has '^local-paths: 1 absolute home-directory path\(s\) in tracked files$' && no_name
 }
 check "a macOS home-directory path is reported as <file>:<line> with the count, exit 1, and its name is not printed" mac_path_reported
+# The format is the script's, not the git configuration's: grep.column set to true would add the column to each hit.
+mac_path_with_column_config() {
+  OUT=$(cd "$SCRATCH/elsewhere" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.column GIT_CONFIG_VALUE_0=true \
+    bash "$SCRATCH/mac/ci/local-paths.sh" 2>&1)
+  RC=$?
+  [ "$RC" -eq 1 ] && out_has '^local-paths: notes\.txt:2$' && no_name
+}
+check "with grep.column set in the git configuration a hit is still reported as <file>:<line>" mac_path_with_column_config
 
 # A real Linux path.
 make_tree linux
@@ -133,6 +141,16 @@ let_through_forms_pass() {
   [ "$RC" -eq 0 ] && clean_message
 }
 check "lower-case URL paths, a segment with no closing slash, a Windows path, ~/, \$HOME/, /private/tmp/ and a binary file are let through" let_through_forms_pass
+
+# "~/" and "$HOME/" stand for a home directory without naming a person, so a segment and a closing slash after them is still no path.
+# (The row above has no closing slash after its segment, so a pattern widened to "~" or "$HOME" would pass it.)
+make_tree homevars
+put homevars a.md '~/work/x/y' '$HOME/work/x/y' '${HOME}/work/x/y' 'cd ~/work/x/ && ls' 'in $HOME/work/x/ too'
+home_variables_with_a_segment_pass() {
+  run_paths homevars
+  [ "$RC" -eq 0 ] && clean_message
+}
+check "~/ and \$HOME/ followed by a segment and a closing slash are let through" home_variables_with_a_segment_pass
 
 # Untracked and uncommitted files.
 make_tree state
