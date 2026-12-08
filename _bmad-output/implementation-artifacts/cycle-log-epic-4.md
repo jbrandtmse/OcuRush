@@ -119,3 +119,4 @@
 2026-12-08T23:41:37Z	Story 4.2	protocol_violation	stage=implement rule=18 what=full_unit_gate_run_as_background_script(&)_polled_in_foreground severity=low harm=none(classes_ran_one_at_a_time,629_pass) action=reinforce_in_qa_cr_prompts
 2026-12-08T23:41:37Z	Story 4.2	ledger_routed_planned	story=4-2b-the-page-s-seat-queue-and-heartbeat entries=2(DW-167,DW-168) excess=0 by=harvest
 2026-12-08T23:41:37Z	Story 4.2	ruling	q=TEST_SEAT_TOKEN_43char_literal_in_tests/e2e/support.js choice=keep(made-up_fixture_for_mocked_routes;server_issues_and_hashes_its_own_tokens,no_live_credential) rejected=require_obviously_fake_value(cr_may_still_patch_low) category=decide policy=d15df50a7
+2026-12-08T23:42:42Z	Story 4.2	stage_spawned	stage=qa spawn_at=2026-12-08T23:42:42Z model=sonnet effort=high agent_name=4-2-qa-1 cycle_iteration=1 head=39b4b32 prompt=qa-4-2-prompt.txt
