@@ -217,6 +217,20 @@ Run from the repository root, the working directory the spawn prompt names, and 
 - mutation: AC4, `leave(true)` forgets the token after the answer again (`web/js/api.js`) -> `seat-fixtures.spec.js` "pagehide at the season end ... forgets the token before any answer" and "a reload at the season end asks for a new seat" red.
 - mutation: AC5, `WORDS.queued` back to "Another player has the seat. Your place in the queue:" -> `seat-fixtures.spec.js` "the queued view: the place as the server sent it ..." red (the `R1.queued` assertion); the WORDS table test of `phases.spec.js` compares the whole table with `R1` and was not run separately on the mutation.
 - mutation: AC7, `advanceUntilNotBusy` returns after 10 busy answers instead of throwing -> `phases.spec.js` "advanceUntilNotBusy presses Next day 10 times ..." red.
+- mutation: AC1, no stamp check in `Seat.Gate` and none in `Seat.Handover`'s due re-check (loaded on a throwaway stack) → `contract/seat.spec.js` "a failed handover is not tried again for 30 seconds: the polls get the queue and write no row, then one request tries again" (QA)
+- mutation: AC1, `Seat.Handover` writes no stamp when the reset fails → the same `contract/seat.spec.js` test (QA)
+- mutation: AC2, no stamp check in `Seat.Gate` alone → `OcuRush.Test.SeatRule` `TestAFailedHandoversStampDelaysTheNextHandoverByThirtySeconds` (QA)
+- mutation: AC2, no stamp check in `Seat.Handover`'s due re-check alone → `OcuRush.Test.SeatHandover` `TestAHandoverThatFindsAFreshStampRunsNoSecondReset` (QA)
+- mutation: AC2, `Seat.Age` leaves the stamp where it is → `OcuRush.Test.SeatRule` `TestAFailedHandoversStampDelaysTheNextHandoverByThirtySeconds` (QA)
+- mutation: AC2, a stamp later than now no longer counts as expired (`tStamp <= now` removed from `RetryWaiting`) → `OcuRush.Test.SeatRule` `TestAStampLaterThanNowCountsAsExpired` (QA)
+- mutation: AC2, `Seat.Admit` leaves the stamp → `OcuRush.Test.SeatRule` `TestAnAdmissionRemovesTheStamp` (QA)
+- mutation: AC3, no `Seat.Leave` of the new token in `Turn.Gated`'s join `Catch` → `OcuRush.Test.SeatRule` `TestAJoinWhoseHandoverStepThrowsLeavesNoPlaceAndNoToken` (QA)
+- mutation: AC4, `leave(true)` in `web/js/api.js` forgets the token after the answer again (the baseline file loaded into the stack) → `seat-fixtures.spec.js` "pagehide at the season end sends one keepalive DELETE /seat with the header, and forgets the token before any answer" and "a reload at the season end asks for a new seat: its first API request is POST /seat with no seat header" (QA)
+- mutation: AC5 and R-a, `WORDS.queued` in `web/js/view.js` back to the old words → `phases.spec.js` "WORDS holds the story table byte for byte, and index.html holds the static words" (QA)
+- mutation: AC7, `advanceUntilNotBusy` returns instead of throwing after 10 busy answers → `phases.spec.js` "advanceUntilNotBusy presses Next day 10 times when every advance is answered busy, then throws" (QA)
+- mutation: AC7, `advanceUntilNotBusy` presses 11 times → the same `phases.spec.js` test (QA)
+- mutation: R-b, `Seat`'s `RETRYSECONDS` is 31 while `docs/api.md` says 30 → `tests/ci/api-docs.test.sh` "the document's 30 seconds of a failed handover are RETRYSECONDS" (QA)
+- QA record: 29 seat tests moved, none lost (sorted `test(` titles of the old `phases.spec.js` against `phases.spec.js` plus `seat-fixtures.spec.js`: the only differences are the reworded pagehide title and the two new tests). No test file added; no test changed. Each changed unit class and spec passes alone, forward and in reverse, on a fresh `ocr-5-0-q1-e2e` (QA). The mutations ran on a second throwaway stack, with the source files of the repository left as they were.
 - Unit totals: declared 641 (636 + 5: `SeatRule` +4, `SeatHandover` +1); all run per the 4.2 batches, singles and per-method runs on a fresh stack, 635 in the class runs and 6 per method, all passing. Browser 175 tests in 10 files, contract 32 in 3 files; sorted title lists differ only by the moved describe's file name, the changed pagehide title, and the three new tests.
 
 ## Auto Run Result
