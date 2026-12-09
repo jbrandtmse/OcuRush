@@ -59,3 +59,4 @@
 2026-12-09T21:22:13Z	Story 5.1	stage_spawned	stage=implement spawn_at=2026-12-09T21:22:13Z model=sonnet effort=high agent_name=5-1-implement-1 cycle_iteration=1 story_base=pending prompt=impl-5-1-prompt.txt
 2026-12-09T23:22:33Z	Story 5.1	implementation_complete	spawn_at=2026-12-09T21:22:13Z model=sonnet commit=6e6d1cb status=done unit=657/657(2_load_reruns) contract=reload,reload-design,contract_fwd+rev design_reload=4.2s/30s content_gate=PASS(adv2.074,click0.281,reset0.313) review_findings=40(0_high) patches=3 deferred_in_spec=2(med,unverified) followup_review_recommended=true
 2026-12-09T23:22:33Z	Story 5.1	protocol_violation	stage=implement agent=5-1-implement-1 rule=18(5) what=two_unit_runs_chained_in_one_call(self-reported) impact=none(green;rerun_alone)
+2026-12-09T23:22:56Z	Story 5.1	stage_spawned	stage=qa spawn_at=2026-12-09T23:22:56Z model=sonnet effort=high agent_name=5-1-qa-1 cycle_iteration=1 prompt=qa-5-1-prompt.txt
