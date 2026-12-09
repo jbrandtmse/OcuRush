@@ -556,7 +556,7 @@ Method TestTheFingerprintHoldsTheOnTimeOfEachSupplier()
 }
 
 /// After the world step of days 1 to 3 landed 102 trucks and the cubes were synchronized, the fingerprint differs from the starting one in
-/// the shipments and in the suppliers' shares, and a reset puts every truck back in transit within 2 s, the timing gate's limit (twice
+/// the shipments and in the suppliers' shares, and a reset puts every truck back in transit within the timing gate's limit (the reset target times the limit factor, 2 s: twice
 /// AD-17's 1 s target, which the play-through report records), and the fingerprint, the KPI included, back to the start.
 Method TestAResetPutsTheLandedTrucksBack()
 {
@@ -574,7 +574,8 @@ Method TestAResetPutsTheLandedTrucksBack()
     Do $$$AssertTrue(tDiff [ "supplierOnTime", "the shares differ")
     Set tSeconds = ..Timed(.tSC)
     Do $$$AssertStatusOK(tSC, "the reset succeeds")
-    Do $$$AssertTrue(tSeconds <= 2, "the reset after the landed trucks takes at most 2 s: " _ tSeconds)
+    Set tLimit = ##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR
+    Do $$$AssertTrue(tSeconds <= tLimit, "the reset after the landed trucks takes at most " _ tLimit _ " s, the timing gate's limit: " _ tSeconds)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tShipped, 1000, , {"status": "Shipped"}), "the trucks in transit are read")
     Do $$$AssertEquals(tShipped.%Size(), 110, "every truck is in transit again")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tAfter), "the fingerprint is read after the reset")
@@ -582,11 +583,11 @@ Method TestAResetPutsTheLandedTrucksBack()
 }
 
 /// A reset synchronizes the product's issue cube after it deletes the game's issues (AD-5 step 4, DW-107; <method>OcuRush.Product.Cubes.SynchIssueCube</method>): after day 1 was advanced, the reset
-/// leaves a <b>synch</b> row of the issue cube (<b>ISSUECUBE</b>) newer than the latest one before it, whose status is OK, and answers within the timing gate's limit (the reset target times the limit factor, 2 s) once the product has started the day's analyses (the test waits for that, at most 10 s, before the reset: a reset that the product still holds an analysis for waits up to <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds, DW-169).
+/// leaves a <b>synch</b> row of the issue cube (<b>ISSUECUBE</b>) newer than the latest one before it, whose status is OK, and the starting fingerprint, and answers within the timing gate's limit (the reset target times the limit factor, 2 s) once the product holds none of the day's analyses queued or running in its engine (the test waits for that, at most 10 s, before the reset: a reset that the product still holds an analysis for waits up to <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds, DW-169).
 Method TestAResetSyncsTheIssueCube()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "day 1 is advanced")
-    If '$$$AssertTrue(..AnalysesStarted(), "the product started the day's analyses within 10 s") Return
+    If '$$$AssertTrue(..AnalysesStarted(), "within 10 s the product holds none of the day's analyses queued or running") Return
     Set tBefore = ##class(OcuRush.Product.Cubes).LatestCubeBuild("ISSUECUBE", "synch")
     Set tBeforeId = $Select(tBefore.found: tBefore.id, 1: 0)
     Set tSeconds = ..Timed(.tSC)
@@ -597,6 +598,7 @@ Method TestAResetSyncsTheIssueCube()
     Do $$$AssertTrue(tAfter.found && tAfter.ok, "its status is OK")
     Set tLimit = ##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR
     Do $$$AssertTrue(tSeconds <= tLimit, "the reset takes at most " _ tLimit _ " s, the timing gate's limit: " _ tSeconds)
+    Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
 }
 
 /// A reset puts the trucks and the kit lots back by SQL and sends the data API only its deletes (AD-5 step 3). At day 0 a reset sends no <b>PATCH</b> and no

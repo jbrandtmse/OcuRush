@@ -86,6 +86,44 @@ deferred: []
 - AC7: Given the final tree, when `bash ci/gate.sh content` runs, then it gives `PASS content`. `git diff` shows no non-test `src/OcuRush/` file, and `ANALYSISWAIT`, the AD-17 targets and the limits are unchanged.
 - AC8: Given fresh stacks, when the changed classes run forward on `f1` and in reverse on `f2`, then every test passes both ways. The declared total is 634 (631 + 3).
 
+### Review Findings
+
+Code review 2026-12-09 (Tier 1, review mode full, four layers): 40 rows, 13 entries after grouping (high 1, medium 6, low 6), 17 rows rejected.
+
+- [x] [Review][Patch] (high, AD-1) `Precondition` counts `SC_Data.DemandPlan` with its own `%ExecDirect`, so `Boundary:TestRealTreeHasNoFindings` reports a test class reaching into the product; count through `OcuRush.Product.Dataset.KitTableCounts` [src/OcuRush/Test/SeasonActivation.cls:76]
+- [x] [Review][Patch] (medium) the count of other unit-test jobs reads only `%UnitTest` routines (a second session is mostly inside `OcuRush.Test` or product code) and reports 0 when its query fails; count `OcuRush.Test` routines too, `unread` on a failed read [src/OcuRush/Test/SeasonActivation.cls:78]
+- [x] [Review][Patch] (medium, AC1) the pin does not check the counts the refusal names, and its first assertion cannot fail (the hook has run `Precondition` already); assert "holds 0 rows of FX, the generator wrote 1" and drop the redundant assertion [src/OcuRush/Test/SeasonActivation.cls:420]
+- [x] [Review][Patch] (medium, AC2) the probe calls `Claim`, not `OnBeforeAllTests`, so the hook could drop the refusal with AC2 green; the probe starts the class through `OnBeforeAllTests` [src/OcuRush/Test/SeasonActivation.cls:411]
+- [x] [Review][Patch] (medium, AC4) no test reaches the double's `%ROWCOUNT` fault; the mode `no-result-vanished` deletes the board the double found before its UPDATE, and a test expects "The board double cleared 0 boards of day 3, not 1." [src/OcuRush/Test/PlayThroughBoardDouble.cls:51]
+- [x] [Review][Patch] (low) `AnalysesStarted`'s doc and its callers' messages say "started", while the count's 0 means no analysis is queued or running in the product's engine [src/OcuRush/Test/GameCase.cls:283]
+- [x] [Review][Patch] (low) `PlayThroughBoardFault`'s class doc names only the two engine faults, not the not-kept case and the double's own faults [src/OcuRush/Test/PlayThroughBoardFault.cls:1]
+- [x] [Review][Patch] (low, AC5) `Reset:TestAResetSyncsTheIssueCube` does not assert the starting fingerprint after its timed reset [src/OcuRush/Test/Reset.cls:589]
+- [x] [Review][Patch] (low) `Reset:TestAResetPutsTheLandedTrucksBack` bounds its reset with a literal 2, not the limit read from `PlayThrough` [src/OcuRush/Test/Reset.cls:577]
+- [x] [Review][Patch] (low) no recorded seconds for `SeasonActivation` against the 140 s class budget now that every test runs `Precondition` [Verification]
+- [x] [Review][Patch] (low, Rule 19) AC7 has no `mutation:` line; AC3 and AC8 are run records, not pins [Verification]
+- [x] [Review][Defer] (medium) no test times a reset whose wait for the product ends partway (an analysis that settles during `SettleAnalyses`): `Advance` and `Reset` now time a settled reset, and `SeatLate`'s one-second case has no time bound [src/OcuRush/Engine/Reset.cls:382] - deferred: DW-178 escalated (a pin needs a controlled release of the held queue while a reset waits, or a bound under `ANALYSISWAIT` that is not a gate limit)
+- [x] [Review][Defer] (medium) DW-177: `Production:TestADriftedItemIsReconciled` red once in QA's batch 3 [src/OcuRush/Test/Production.cls:159] - deferred: pre-existing, cause not found; re-owned to 5-1 with evidence and a counts-only diagnostic
+- [x] [Review][Defer] (low) `World:TestAResetAfterThreeDaysGivesTheStartingFingerprint` and `SeatHandover.QUIETLIMIT` hold the literal 2 [src/OcuRush/Test/World.cls:366] - deferred: pre-existing, out of footprint, equal to the owner-fixed limit (DW-179 wontfix-accepted)
+
+Rejected:
+- `false` (edge) `AnalysesStarted` may read 0 before the day's analyses exist: `Advance.Raise` starts each analysis through `Issues.StartAnalysis` before `Advance` returns.
+- `false` (edge) `AnalysesStarted` with `rounds` below 1 reads nothing: no caller passes it (100 and 3).
+- `false` (edge) the double's three reads with no sleep leave the DW-171 race open: ruled (R-4); `Choice` marks the scene and the decision applied in one transaction, so a state read after it keeps the board.
+- `low` (edge) a `Turn.State` error inside the double is reported as "no board": the run still ends red; a guard adds a branch for no reachable harm.
+- `false` (edge) a failed setup DELETE or UPDATE in a mode falls back silently: the run's first fault then differs and `CheckFault` asserts the exact text.
+- `false` (edge, auditor) the double hard-codes day 3: it serves the `fixture-3day` season only, as its tests do.
+- `false` (edge) `SeatLate`'s 5 s ceiling flakes over the HTTP round trip: measured 3.25 s (R-3).
+- `low`, by-design (blind, edge) the refusal does not name another table out of line: Task 1(b) fixes the text's fields, and the status text of `CheckSeasonCounts` can carry SQL error text (Output convention).
+- `false` (edge) the season row stays gone if the reload fails: every later test is then refused with the counts, which is the loud stop the guard exists for.
+- `low` (edge) a silent `DeleteRows` failure lets the hook mark the call log mid-test: that run is red already; a guard adds a branch.
+- `low` (edge) `Job` without a timeout could hang if no process can start: real only at the stack's process limit; a guard adds a branch.
+- `false` (edge) the double's doc overclaims a wait: it states "at most `ATTEMPTS` reads, no sleep".
+- `low` (verification-gap) "refused at once" has no time bound: a round bound tight enough to tell `:0` from `:2` would flake under load, and a clock read is ruled out (AD-19).
+- by-design (verification-gap) `SeatLate`'s ceiling moves with `ANALYSISWAIT`: Task 7 and R-3 read it from the parameters; `ANALYSISWAIT` is owner-fixed and any change to it is a non-test change the content gate's `engineHash` catches.
+- `false` (verification-gap) tests depend on the queue polling every second: `ApiCase.OnAfterOneTest` restores it, and a missed restore fails loudly within 10 s.
+- `false` (verification-gap) self-containment: the layer found every added or changed test self-contained.
+- `false` (auditor) `Issues:TestResetDeletesTheGameIssuesAndAnalyses` times a reset after `StartAnalysis`: that analysis names a process the product lacks, so it fails at once and is never unsettled.
+
 ## Spec Change Log
 
 - 2026-12-09 (lead, spec validation): R-1 to R-6 kept (veto U-105). See `### Lead rulings`.
@@ -196,9 +234,20 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: the same `Hang 2.5` in `Reset.Finish` -> `Reset:TestAResetSyncsTheIssueCube` red at the limit (with `TestAResetPutsTheLandedTrucksBack` and `TestResetReturnsTheStartingFingerprint`), 25/28 (QA)
 - mutation: `Hang 4` after the loop of `Reset.SettleAnalyses` (container copy only) -> `SeatLate:TestAnAnalysisLeftCreatedAcrossAResetIsGone` red at its upper-bound assertion, 1/2 (QA)
 - mutation: `GameCase.AnalysesStarted` given `Return 1` before its loop -> `SeatLate:TestAnAnalysisLeftCreatedAcrossAResetIsGone` red (the give-up path), 1/2 (QA)
-- Not pinned by a test, only by the `day + 1` mutation above: the double's "cleared n boards, not 1" fault (reaching it needs an UPDATE that misses after `Has` read true, a race that cannot be forced without a sleep).
+- The double's "cleared n boards, not 1" fault is pinned by `PlayThroughBoardFault:TestANoResultSeasonWhoseBoardVanishesIsTheDoublesFault` (mode `no-result-vanished` deletes the board the double found before its UPDATE, so the miss is forced with no sleep); see the code-review block below.
 - After each mutation the throwaway `ocr-4-6-q2-unit` copy was re-synced from the tree; the working-tree files were not mutated, and `git diff --stat` showed only the two QA files. `q1` and `q2` were removed.
 - After each mutation the file was restored with `cp` and `git status --short` and `git diff --stat` matched the pre-mutation capture.
+
+**Recorded results (code review, 2026-12-09; fresh `ocr-4-6-cr-unit` built from the final tree, then removed):**
+- One class per call, in this order: `SeasonActivation` 17/17 (17 s, inside the 140 s class budget with `Precondition` before every test), `PlayThroughBoardFault` 5/5 (64 s), `Advance` 35/35 (84 s), `Reset` 28/28 (37 s), `SeatLate` 2/2 (39 s), `Production` 10/10, then batch 3 (`Production ResetRegistry SeasonActivation ServiceUser`) 48/48 (16 s), then `Boundary` 17/17. Declared total 636 (634 + QA's 1 + the review's 1).
+- With no stack up: `PASS paths`, `ci/local-paths.sh` rc 0, `PASS content` (no non-test `src/` change since the baseline).
+- AC3 and AC8 are run records (smoke), not pins: batch 3 as a fresh stack's first run passed before the fix too (Diagnoses). DW-165's pins are AC1 and AC2.
+- mutation: the pre-review `SeasonActivation` (its own `%ExecDirect` on `SC_Data.DemandPlan`) -> `Boundary:TestRealTreeHasNoFindings` red, 16/17 (AD-1; the count now goes through `OcuRush.Product.Dataset.KitTableCounts`) (review)
+- mutation: `Precondition` counts `SC_Data.NoSuchTable` in place of `SC_Data.DemandPlan` (the count reads `unread`) -> `SeasonActivation:TestAStartWithTheSeasonRowGoneIsRefused` red, 16/17 (AC1's counts) (review)
+- mutation: `OnBeforeAllTests` given `Do ..Claim()` and `Return $$$OK` in place of `Return ..Claim()` -> `SeasonActivation:TestASecondSessionIsRefused` red, 16/17 (AC2 through the hook; the probe now starts the class with `OnBeforeAllTests`) (review)
+- mutation: the double's `%ROWCOUNT` guard line removed -> `PlayThroughBoardFault:TestANoResultSeasonWhoseBoardVanishesIsTheDoublesFault` red, 4/5 (AC4) (review)
+- mutation: one comment line appended to `src/OcuRush/Engine/Reset.cls` -> `ci/gate.sh content` FAIL on `engineHash` (AC7) (review)
+- Mutations M0 to M3 were made in the container only (the class copied in and compiled, the tree's version synced back after the run); M4 was restored with `cp`. `git status --short` and `git diff --stat` matched the capture taken before them.
 
 **Manual checks:**
 - Ledger adjudication evidence, for the lead: DW-165 is resolved by AC1-AC3 (guard and instrumentation; the cause stays an inference, and the next overlap is named by the refusal); DW-171 by AC4; DW-169 by AC5-AC6, with the planning measurements above.

@@ -1074,6 +1074,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=occurrence=1; watch every fresh-stack gate; on a second occurrence keep the stack and isolate
 - 2026-12-08T18:56:43Z status=routed owner=burndown by=harvest note=occurrence=2 (4.1 implement: first fresh-stack batch 3 run failed SeasonActivation once; two later fresh stacks passed; same signature)
 - 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
+- 2026-12-09T17:36:09Z status=resolved-by:4-6-epic-4-burn-down by=adjudication note=SeasonActivation_no-wait_class_lock+per-test_precondition(counts-only_refusals);AC1/AC2_pins;batch3_48/48_fresh;cause_inference(overlap)_named_on_next_occurrence
 
 ### DW-166: The static page /ocurush is served with no Content-Security-Policy header
 - source: spec-4-1-the-page-plays-the-season.md (plan R-3, lead ruling U-83) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1100,6 +1101,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-08T23:41:05Z status=routed owner=burndown by=harvest note=close or charter at Epic 4 burn-down on the hosted amd64 quiet-host reset max; if over 1 s, shorten the settle ceiling or measure per-analysis
 - 2026-12-09T00:25:21Z occurrence=4-2-one-seat-a-queue-and-a-reset-between-players note=cr: unit Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint asserts 2 s; SettleAnalyses may wait 3 s
 - 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
+- 2026-12-09T17:36:09Z status=resolved-by:4-6-epic-4-burn-down by=adjudication note=Advance/Reset_time_settled_reset_vs_limit_from_PlayThrough;SeatLate_upper_bound_limit+ANALYSISWAIT;residual_DW-178
 
 ### DW-170: docs/api.md's ruled seat text over-claims: a queued GET /state that finds a handover due waits for the turn; lots, health and a 400 choice are not activity
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (code review) | severity: low | fix-risk: low | footprint: in-epic
@@ -1114,6 +1116,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: fresh ocr-4-2-f1 2026-12-09: AssertEquals no-result report-says-fail red 1 of 3 runs, same tree; host load1m ~4
 - 2026-12-09T03:14:16Z status=routed owner=burndown by=lead note=flake: priority for the Epic 4 burn-down; find the race in the no-result fault path
 - 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
+- 2026-12-09T17:36:09Z status=resolved-by:4-6-epic-4-burn-down by=adjudication note=board_double_bounded_reads_no_sleep+UPDATE_guard;4_modes_pinned;PlayThroughBoardFault_5/5
 
 ### DW-172: art direction: a new scene's picture fades in over 250 ms (motion.css under data-motion, --motion-scene); none under reduced motion
 - source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md | severity: med | fix-risk: low | footprint: in-epic
@@ -1146,3 +1149,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: fresh ocr-4-6-q1-unit 2026-12-09: batch 3 47/48 once, then 48/48 twice, Production alone 10/10; no failure text read (output rule)
 - 2026-12-09T17:06:29Z status=routed owner=4-6-epic-4-burn-down by=harvest note=inference: production still settling after SeasonActivation; CR judges: fix, guard, or re-own to an Epic 5 story with evidence
+- 2026-12-09T17:33:55Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=cr note=cause not found: QA red at Production.cls:159 (change list), drift and repair green; counts-only probe added; cr b3 48/48
+
+### DW-178: No unit test times a reset whose wait for the product ends partway (an analysis that settles during SettleAnalyses); since 4.6 Advance and Reset time a settled reset
+- source: spec-4-6-epic-4-burn-down.md (code review) | severity: med | fix-risk: high | footprint: in-story
+- evidence: Before 4.6 Advance timed a reset right after an advance (1.07-1.51 s), which pinned SettleAnalyses' early exit; R-2 moved it after the settle and SeatLate's one-second case has no time bound, so a regression that always waits the full ANALYSISWAIT passes every unit test (verification-gap layer).
+- 2026-12-09T17:23:42Z status=escalated owner=burndown by=cr note=decide: accept, or charter a pin that releases the held analysis queue while POST /game waits
+
+### DW-179: World:TestAResetAfterThreeDaysGivesTheStartingFingerprint and SeatHandover.QUIETLIMIT bound a reset with the literal 2, not the limit read from PlayThrough
+- source: spec-4-6-epic-4-burn-down.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: World.cls:366 asserts a reset <= 2 s and SeatHandover.cls:13 sets QUIETLIMIT = 2 as the gate's reset limit; both equal AD-17's owner-fixed limit today (blind, verification-gap and auditor layers).
+- 2026-12-09T17:23:45Z status=wontfix-accepted owner=4-6-epic-4-burn-down by=cr note=reopen_if=PlayThrough RESETTARGET*LIMITFACTOR differs from 2

@@ -63,8 +63,9 @@ ClassMethod Claim() As %Status
 }
 
 /// An error unless the fixture is intact: the active season is <b>fixture-3day</b> with the prefix <b>FX</b>, its row counts match
-/// the generator's, and the kit reads <b>loaded</b>. The text holds counts and ids only: the rows of the prefix in <b>SC_Data.DemandPlan</b>, the
-/// generated count, the active id and prefix, the kit state word and the number of other jobs in the namespace that run a unit test.
+/// the generator's, and the kit reads <b>loaded</b>. The text holds counts and ids only: the rows of the prefix in <b>SC_Data.DemandPlan</b> (read through
+/// <method>OcuRush.Product.Dataset.KitTableCounts</method>), the generated count, the active id and prefix, the kit state word and the number of other jobs in the
+/// namespace whose current routine is a <b>%UnitTest</b> or <b>OcuRush.Test</b> one. A count that cannot be read is <b>unread</b>.
 ClassMethod Precondition() As %Status
 {
     Set tId = ##class(OcuRush.Season.Active).Id(), tPrefix = ##class(OcuRush.Season.Active).Prefix()
@@ -73,10 +74,11 @@ ClassMethod Precondition() As %Status
     Set tCounts = ##class(OcuRush.Install.Installer).CheckSeasonCounts("FX", .tGen)
     Set tKit = ##class(OcuRush.Install.Kit).State()
     If (tId = ..#SEASON) && (tPrefix = "FX") && $$$ISOK(tCounts) && (tKit = "loaded") Return $$$OK
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM SC_Data.DemandPlan WHERE uid %STARTSWITH ?", "FX-")
-    Set tRows = $Select(tRS.%SQLCODE < 0: "unread", tRS.%Next(): +tRS.%GetData(1), 1: "unread")
-    Set tJobs = 0
-    Set tPS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %SYS.ProcessQuery WHERE Namespace = ? AND Routine [ ? AND Pid <> ?", $NAMESPACE, "UnitTest", $Job)
+    Set tTables = ["SC_Data.DemandPlan"]
+    Set tRead = ##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tFound, "", "FX-")
+    Set tRows = $Select($$$ISOK(tRead): +$Get(tFound("SC_Data.DemandPlan")), 1: "unread")
+    Set tJobs = "unread"
+    Set tPS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %SYS.ProcessQuery WHERE NameSpace = ? AND Pid <> ? AND (Routine [ ? OR Routine [ ?)", $NAMESPACE, $Job, "UnitTest", "OcuRush.Test.")
     If (tPS.%SQLCODE >= 0) && tPS.%Next() Set tJobs = +tPS.%GetData(1)
     Return $$$ERROR($$$GeneralError, "The fixture is not intact: SC_Data.DemandPlan holds " _ tRows _ " rows of FX, the generator wrote " _ +$Get(tGen("SC_Data.DemandPlan")) _ "; the active season is '" _ tId _ "' with the prefix '" _ tPrefix _ "'; the season counts are " _ $Select($$$ISOK(tCounts): "ok", 1: "off") _ "; the kit is " _ tKit _ "; other unit test jobs: " _ tJobs _ ".")
 }
@@ -406,28 +408,30 @@ Method TestResumesAnActivationThatStoppedBeforeKeep()
     Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "the kit counts as loaded again")
 }
 
-/// The probe of <method>TestASecondSessionIsRefused</method>, run in its own job: it claims the class lock and keeps, under the lock's own global name,
-/// only whether the claim was refused and whether its text says another session. The job ends and holds nothing.
+/// The probe of <method>TestASecondSessionIsRefused</method>, run in its own job: it starts the class as a second session would (<method>OnBeforeAllTests</method>,
+/// which claims the class lock) and keeps, under the lock's own global name, only whether the start was refused and whether its text says another session.
+/// The job ends and holds nothing.
 ClassMethod ProbeClaim()
 {
-    Set tSC = ..Claim()
+    Set tCase = ..%New("")
+    Set tSC = tCase.OnBeforeAllTests()
     Set tText = $Select($$$ISERR(tSC): $ZConvert($System.Status.GetOneStatusText(tSC), "L"), 1: "")
     Set ^OcuRush.Test.SeasonActivation("probe", $Job) = ($$$ISERR(tSC) _ "|" _ (tText [ "another session"))
 }
 
-/// A test starts only when the fixture is intact (DW-165): with the season's row <b>FX-DP-001</b> gone, <method>Precondition</method> is an error that
-/// names <b>SC_Data.DemandPlan</b>, and after the season is activated again it is OK.
+/// A test starts only when the fixture is intact (DW-165): with the season's row <b>FX-DP-001</b> gone (the generator wrote one row of the prefix in
+/// <b>SC_Data.DemandPlan</b>), <method>Precondition</method> is an error that names the table with its counts, 0 rows against the generator's 1,
+/// <method>OnBeforeOneTest</method> returns it, and after the season is activated again it is OK.
 Method TestAStartWithTheSeasonRowGoneIsRefused()
 {
-    Do $$$AssertStatusOK(..Precondition(), "the fixture is intact before the row is deleted")
     Do ..DeleteRows([{"path": "demandplans", "body": {"uid": "FX-DP-001"}}])
     Set tSC = ..Precondition()
     Set tStart = ..OnBeforeOneTest("TestAStartWithTheSeasonRowGoneIsRefused")
     Set tText = $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: "")
-    Set tNamed = $$$ISERR(tSC) && (tText [ "SC_Data.DemandPlan") && (tText [ "the season counts are off")
+    Set tNamed = $$$ISERR(tSC) && (tText [ "SC_Data.DemandPlan holds 0 rows of FX, the generator wrote 1;") && (tText [ "the season counts are off")
     Set tReload = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
     Do $$$AssertStatusNotOK(tSC, "a start with the season's row gone is refused")
-    Do $$$AssertTrue(tNamed, "the refusal names SC_Data.DemandPlan and reports the season counts as off")
+    Do $$$AssertTrue(tNamed, "the refusal names SC_Data.DemandPlan with 0 rows of FX against the generator's 1 and reports the season counts as off")
     Do $$$AssertStatusNotOK(tStart, "a test does not start with the season's row gone")
     Do $$$AssertStatusOK(tReload, "the season activates again")
     Do $$$AssertStatusOK(..Precondition(), "the fixture is intact after the activation")

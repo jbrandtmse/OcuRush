@@ -280,7 +280,8 @@ Method Timed(Output status As %Status) As %Numeric
     Return $ZHorolog - tStart
 }
 
-/// Waits until the product has started or finished every issue analysis it holds (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method> reads 0), so that
+/// Waits until the product holds no issue analysis that is queued or running in its own engine (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method> reads 0:
+/// each of the day's analyses has been handed to the scene process or has ended), so that
 /// a reset timed after it does not wait for the product (DW-169). It reads the count, with <b>Hang 0.1</b> between reads, at most <var>rounds</var> times (the default 100 is about 10 seconds), and
 /// reads no clock. Returns 1 when the count read 0, else 0.
 Method AnalysesStarted(rounds As %Integer = 100) As %Boolean
