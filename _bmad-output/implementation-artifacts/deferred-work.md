@@ -680,6 +680,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=3.3: the advance waits for OcuRush Weather under the turn (+3 s live, 6 s unanswered); state reads may answer busy
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: a first board's SyncCubes retries a cube lock under the turn (5x2 s twice, ~16 s worst); requests answer busy
 - 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: contract and season specs expect advance 200 right after a day's last choice; a busy there turns them red (not seen)
+- 2026-12-09T01:48:55Z status=resolved-by:4-2-one-seat-a-queue-and-a-reset-between-players by=adjudication note=busy handover skipped and retried on next poll (SeatHandover TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt, mutation red in QA and CR); live advances retry busy (contract/season specs); 5 s wait unchanged as ruled (R-4); quiet handover 176 ms
 
 ### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -1059,6 +1060,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-0-epic-3-deferred-cleanup.md (code review, capped content gate) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: cr gate on fresh ocr-4-0-cr1 (0.75 CPU, host load 6.3): PlayThrough's first new game after the gate's step-2 advance read analyses 2, not 0; fresh cr2 passed; 3 warm repeats on cr2 left 0 (a queued analysis ran after Reset deleted its issue: inference; cf. DW-73)
 - 2026-12-08T05:55:00Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=cr note=4.2 owns the reset between players: probe a new game within 1 s of a cold first advance; the reset must leave 0 analyses
+- 2026-12-09T01:48:55Z status=resolved-by:4-2-one-seat-a-queue-and-a-reset-between-players by=adjudication note=AC7 outcome pinned by SeatLate (0 analyses 15 s after a new game following an advance; settle-wait mutation red); second sweep kept as a guard, untestable without a src seam; original 0.75-CPU fault never reproduced. reopen_if=a content-gate or fresh-stack fingerprint fault before play recurs
 
 ### DW-164: CustomCubes.IssueKpiProblems' listing branches (no listing; listing does not open) have no negative fixture: a mutation removing either check keeps TestEveryIssueKpiNamesACubeWithAListing green
 - source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto review) | severity: med | fix-risk: med | footprint: in-epic
@@ -1092,3 +1094,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: med | footprint: in-footprint
 - evidence: report before 4.2: 2.314/0.344/0.308 s; after: 2.958/0.672/1.159 s; failing runs at load avg 10-12; Reset.SettleAnalyses ceiling 3 s
 - 2026-12-08T23:41:05Z status=routed owner=burndown by=harvest note=close or charter at Epic 4 burn-down on the hosted amd64 quiet-host reset max; if over 1 s, shorten the settle ceiling or measure per-analysis
+- 2026-12-09T00:25:21Z occurrence=4-2-one-seat-a-queue-and-a-reset-between-players note=cr: unit Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint asserts 2 s; SettleAnalyses may wait 3 s
+
+### DW-170: docs/api.md's ruled seat text over-claims: a queued GET /state that finds a handover due waits for the turn; lots, health and a 400 choice are not activity
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (code review) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Turn.Gated runs HandOver (TurnLock's 5 s wait, then Reset.NewGame) before the queue view; docs/api.md The seat says the read does not wait its turn and that every request with a token is activity (R-2 ruled text)
+- 2026-12-09T00:25:21Z status=decision-pending owner=4-2b-the-page-s-seat-queue-and-heartbeat by=cr note=public text (veto): lead rules a qualifier for both sentences at 4.2b validation; code unchanged (spec Task 3: the usual wait)
