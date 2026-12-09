@@ -2,7 +2,7 @@
 // result, on a real stack over real HTTP as the unauthenticated web user. Records, for each choice, the time from
 // the key press to the outcome being shown (an annotation; no assertion). Failure messages hold counts and codes only.
 import { test, expect, R1 } from './support.js';
-import { clearSeat } from '../contract/stack.js';
+import { clearSeat, seatHeader } from '../contract/stack.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -14,7 +14,7 @@ const confirmedWord = new RegExp(`^(${[R1.productConfirmed, R1.productRepaired].
 // The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
 test.afterEach(() => clearSeat());
 
-test('the season is played by keyboard from New game to the result', async ({ page }) => {
+test('the season is played by keyboard from New game to the result, and leaving the page gives the seat up', async ({ page, request }) => {
   // The test's own start: nobody is seated, so the page's own join takes the seat, and the new game that gives it opens the page on a game at day 0.
   clearSeat();
 
@@ -68,8 +68,12 @@ test('the season is played by keyboard from New game to the result', async ({ pa
   let lastScene = null;
   let days = 0;
   for (;;) {
-    // the next day: Tab from New game reaches Next day at day 0; later it is focused already
-    if (days === 0) await page.keyboard.press('Tab');
+    // the next day: Tab from New game reaches Give up the seat, and the next Tab Next day, at day 0; later it is focused already
+    if (days === 0) {
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#seat button[data-key="give-up"]')).toBeFocused();
+      await page.keyboard.press('Tab');
+    }
     await expect(nextDay).toBeFocused();
     // The advance right after a day's last choice may be answered busy while the turn is held by the product's confirmation of that
     // choice; nothing changed then, so Enter is pressed again, at most 10 times, 1 second apart.
@@ -145,4 +149,15 @@ test('the season is played by keyboard from New game to the result', async ({ pa
   expect(days).toBeGreaterThanOrEqual(1);
   expect(tabbedToB).toBe(true);
   expect(timings.length).toBeGreaterThanOrEqual(1);
+
+  // Leaving the page at the season's end gives the seat up: the page's pagehide sends a keepalive DELETE /seat. The seat is the page's own token,
+  // read here and never printed; a state read with it answers seated before the page goes, and none within 5 s after. The seat being free
+  // is the evidence that the keepalive request, header included, was sent and honored (a request that outlives its page is not reported).
+  const held = await page.evaluate(() => sessionStorage.getItem('ocurush.seat'));
+  expect(typeof held).toBe('string');
+  const headers = seatHeader(held);
+  const seatOf = async () => (await (await request.get('/ocurush/api/state', { headers })).json())?.seat?.status;
+  expect(await seatOf()).toBe('seated');
+  await page.goto('about:blank');
+  await expect.poll(seatOf, { timeout: 5000 }).toBe('none');
 });

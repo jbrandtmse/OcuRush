@@ -24,6 +24,13 @@ function keep(value) {
   }
 }
 
+let lastAt = 0;
+
+// The time (Date.now()) the last request to the API was started, or 0 before any request.
+export function lastCallAt() {
+  return lastAt;
+}
+
 async function call(method, path, body, keepalive) {
   const init = { method, credentials: 'omit' };
   const headers = {};
@@ -36,6 +43,7 @@ async function call(method, path, body, keepalive) {
   if (Object.keys(headers).length > 0) init.headers = headers;
   if (keepalive) init.keepalive = true;
   let res;
+  lastAt = Date.now();
   try {
     res = await fetch(BASE + path, init);
   } catch {
@@ -58,11 +66,11 @@ export async function join() {
   return r;
 }
 
-// Gives up the seat or leaves the queue (DELETE /seat) and forgets the token; keepalive lets the
-// request outlive the page.
+// Gives up the seat or leaves the queue (DELETE /seat); keepalive lets the request outlive the page. The
+// token is forgotten only when the answer is 200: a request that failed leaves the seat or place as it was.
 export async function leave(keepalive) {
   const r = await call('DELETE', '/seat', undefined, keepalive === true);
-  keep('');
+  if (r.ok) keep('');
   return r;
 }
 

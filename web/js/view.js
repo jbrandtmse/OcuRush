@@ -33,6 +33,17 @@ export const WORDS = Object.freeze({
   result: "The season's result",
   resetting: 'The last reset did not finish. Start a new game to go on.',
   waiting: 'Waiting for the game.',
+  joining: 'Asking for a seat at the game.',
+  seated: 'You have the seat.',
+  giveUp: 'Give up the seat',
+  queued: 'Another player has the seat. Your place in the queue:',
+  queueWait: 'The game opens here when your turn comes. Keep this page open.',
+  leaveQueue: 'Leave the queue',
+  seatEnded: 'Your seat has ended.',
+  placeEnded: 'Your place in the queue has ended.',
+  gaveUp: 'You gave up the seat.',
+  leftQueue: 'You left the queue.',
+  join: 'Join the game',
 });
 
 const KIND_WORDS = { supplier: WORDS.kindSupplier, expiry: WORDS.kindExpiry, humidity: WORDS.kindHumidity };
@@ -42,7 +53,7 @@ const PRODUCT_WORDS = {
   actionError: WORDS.productActionError,
   repaired: WORDS.productRepaired,
 };
-const KNOWN_PHASES = ['dayStart', 'scenes', 'outcome', 'seasonEnd'];
+const KNOWN_PHASES = ['queue', 'dayStart', 'scenes', 'outcome', 'seasonEnd'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
@@ -132,6 +143,7 @@ export function build(state, ui = {}) {
   const game = isObject(state) ? state.game : null;
   if (!isObject(game)) return [node('p', 'line:waiting', WORDS.waiting)];
   const phase = game.phase;
+  if (phase === 'queue') return [];
   if (phase === 'resetting') return [node('p', 'line:resetting', WORDS.resetting)];
   if (!KNOWN_PHASES.includes(phase)) return [node('p', 'line:waiting', WORDS.waiting)];
 
@@ -179,6 +191,28 @@ export function build(state, ui = {}) {
   return nodes;
 }
 
+// The nodes of the seat area for the page's seat status { status, position }. status is one of seated, queued,
+// seatEnded, placeEnded, gaveUp, leftQueue, joining, refused or unknown; busy holds the action keys sent and not
+// yet answered ("give-up", "leave-queue", "join"). Each status shows only the controls it allows.
+export function seatNodes(seat, busy = new Set()) {
+  const status = isObject(seat) ? seat.status : 'unknown';
+  const button = (key, text) => {
+    const attrs = { type: 'button' };
+    if (busy.has(key)) attrs['aria-disabled'] = 'true';
+    return node('button', key, text, attrs);
+  };
+  if (status === 'seated') return [node('p', 'seat:line', WORDS.seated), button('give-up', WORDS.giveUp)];
+  if (status === 'queued') {
+    const place = typeof seat.position === 'number' ? ` ${String(seat.position)}` : '';
+    return [node('p', 'seat:line', `${WORDS.queued}${place}`), node('p', 'seat:wait', WORDS.queueWait), button('leave-queue', WORDS.leaveQueue)];
+  }
+  const ended = { seatEnded: WORDS.seatEnded, placeEnded: WORDS.placeEnded, gaveUp: WORDS.gaveUp, leftQueue: WORDS.leftQueue };
+  if (ended[status]) return [node('p', 'seat:line', ended[status]), button('join', WORDS.join)];
+  if (status === 'joining') return [node('p', 'seat:line', WORDS.joining)];
+  if (status === 'refused') return [button('join', WORDS.join)];
+  return [];
+}
+
 function sync(el, v) {
   const want = v.attrs ?? {};
   for (const name of el.getAttributeNames()) {
@@ -216,11 +250,11 @@ export function patch(container, nodes) {
 }
 
 // The control that takes focus after a change: the first enabled option of the first open scene,
-// else "Next day", else "New game".
-export function focusTarget(main, newGameButton) {
+// else "Next day", else "New game" when it is shown, else the first button of the seat area (or null).
+export function focusTarget(main, newGameButton, seatArea) {
   return (
     main.querySelector('button[data-option]:not([aria-disabled="true"])') ??
     main.querySelector('button[data-key="next-day"]') ??
-    newGameButton
+    (newGameButton.hidden ? (seatArea ? seatArea.querySelector('button') : null) : newGameButton)
   );
 }

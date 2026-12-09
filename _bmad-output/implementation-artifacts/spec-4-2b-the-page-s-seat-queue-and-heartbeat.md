@@ -2,9 +2,10 @@
 title: "Story 4.2b: The page's seat, queue and heartbeat"
 type: 'feature'
 created: '2026-12-08'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '696ccea535cc7a26a6a9f1d266cf4b34a9ae75fe'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
@@ -221,197 +222,27 @@ It adds fixture tests (`phases.spec.js`, on a paused clock) and live tests with 
 
 ## Review Triage Log
 
-## Design Notes
+### 2026-12-08 - Review pass
+- verdicts: 27 findings - high 0, medium 4, low 21, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind 1: a queued page admitted while its tab is hidden sends nothing and loses the seat to the idle rule - AD-10 and AC1 say a hidden seated tab sends nothing; it reads at once when visible; the admitting read itself counted as activity.
+  - `[low]` `[reject]` Blind 2: a closed queued tab stays in the queue up to 2 minutes - R-5 (c) (ruled) limits the keepalive leave to `seasonEnd`; the server's queue idle rule ends the place.
+  - `[low]` `[reject]` Blind 3: a 200 state answer with no usable `seat` leaves the page in `unknown` - the shape file and contract spec guarantee a `seat` object on every state answer; theoretical.
+  - `[medium]` `[patch]` Blind 4: the stale-read drop (`seatEpoch`, `again`, `readSoon`) has no test - two `phases.spec.js` tests added (a read in flight at Give up and at Join), and an epoch mutation recorded.
+  - `[low]` `[patch]` Blind 5: the `fails` scratch cases of `api-docs.test.sh` pass for any failure - replaced by `fails_with <text>`, which also matches the message.
+  - `[medium]` `[patch]` Blind 6: `expect(methods).not.toContain('OPTIONS')` in `season.spec.js` cannot fail (the context reports no request that outlives its page) - the listener, the annotation and the assertion are removed; the seat being free is the evidence.
+  - `[low]` `[reject]` Blind 7: a one-element loop is left in the unknown-phase test - R-4 names "with `elsewhere` only"; cosmetic.
+  - `[false]` `[reject]` Blind 8: the spec's `status` and `## Auto Run Result
 
-### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
-
-**R-1. Page-authored words (from the 4.2 spec, unchanged; plain US English, no digit).**
-
-| Key | Exact words |
-|---|---|
-| joining | `Asking for a seat at the game.` |
-| seated | `You have the seat.` |
-| giveUp (button) | `Give up the seat` |
-| queued (followed by a space and the `position` as sent) | `Another player has the seat. Your place in the queue:` |
-| queueWait | `The game opens here when your turn comes. Keep this page open.` |
-| leaveQueue (button) | `Leave the queue` |
-| seatEnded | `Your seat has ended.` |
-| placeEnded | `Your place in the queue has ended.` |
-| gaveUp | `You gave up the seat.` |
-| leftQueue | `You left the queue.` |
-| join (button) | `Join the game` |
-
-- Every 4.1 `WORDS` entry is unchanged. No other new word: a failed join or leave uses 4.1's `networkAction` or the server's message.
-- **If R-5 (a) is reversed**, `queueWait` becomes `The game opens here when your turn comes. Keep this page open and in view.`
-
-**R-5. Behavior choices (from 4.2 Part B).**
-- **(a)** The queued page keeps reading every 5 s while hidden, so a waiter who switches tabs keeps the place (2 minutes without a request ends it). The hidden rule binds the seated tab: the AC's Given is "a seated player". AD-10 says "queued visitors poll at most every 5 s" and, of the heartbeat, "a hidden tab sends nothing". This plan reads that clause as the seated tab's, and complies with AD-10 either way.
-  - **If the lead reads it for every tab:** the queued page also stops while hidden and reads at once on visible, and Task 7's queued-hidden test inverts.
-  - That reading also changes D-1's queue sentence and R-1's `queueWait` (both alternatives are given).
-- **(c)** "Finishes and leaves" is a keepalive `DELETE` on `pagehide` at `seasonEnd` only. A reload mid-game keeps the seat (`sessionStorage`), and a closed tab mid-game ends through the idle rule. A reload at `seasonEnd` gives the seat up. The reloaded page then holds a dead token, joins once (Decided in-stage 2) and starts again.
-- **(e)** The heartbeat is a `GET /state`: no new route, and its answer also shows a seat that has ended.
-
-**D-1. DW-170: corrected `docs/api.md` sentences (public text). Each claims only what the code does.**
-
-What the code does:
-- `Turn.Gated` runs `Seat.Gate` for every gated request, with a token or none, and `HandOver` when the seat is empty and a place waits.
-- `HandOver` takes the turn (about 5 s at most), runs the reset and admits the head, or skips when the turn is busy. A state read whose handover admitted its own token returns 0 and is served with the turn.
-- `Seat.Gate` stamps only a valid token that holds the seat or a place, after the refusal checks it precedes. `Api.Game.Choose` answers `400 bad-request` before `Turn.Route`, and `NextLot`/`Health` never call it.
-
-1. "The seat", third paragraph. It replaces "GET /state with the seat's token answers the game. … It does not wait its turn and is never answered busy.":
-   > GET /state with the seat's token answers the game. Without it, it answers the queue: seat with the visitor's place and the phase queue, and nothing of the game being played; that answer is never busy. If the seat is free and someone waits, the read first hands the seat over (see below): for that it waits its turn, about 5 seconds at most, and when the turn does not come in time it leaves the handover to a later request. A read whose handover gives the seat to the visitor who asked is then answered as a read with the seat's token.
-2. Fourth paragraph. It replaces its first and last sentences and keeps the middle sentence (the 3 and 30 minutes) as it is:
-   > A request to POST /seat, DELETE /seat, GET /state, POST /game, POST /day/advance or POST /scenes/<sceneId>/choice that carries a token counts as activity for that token, also when it is refused or answered busy. GET /lots/next/<itemId> and GET /health do not count, and neither does a choice whose body is answered 400 bad-request, because it is refused before the seat is checked. *(middle sentence unchanged)* While its tab is visible, the page that has the seat reads the state when 30 seconds have passed since its last request, so a player reading a scene keeps the seat; while its tab is hidden, it sends nothing. A page waiting in the queue reads the state every 5 seconds, also while its tab is hidden.
-
-   (If R-5 (a) is reversed, the last sentence becomes: "A page waiting in the queue reads the state every 5 seconds while its tab is visible and sends nothing while it is hidden, so a place whose tab stays hidden for more than 2 minutes ends.")
-3. Fifth paragraph:
-   > A place in the queue ends after 2 minutes with no request that counts as activity for its token, or with DELETE /seat.
-4. The busy paragraph (Errors section). It replaces "A GET /state without the seat's token does not wait its turn and is never answered busy.":
-   > A GET /state answered with the queue is never answered busy; such a read waits its turn only to hand the seat over (see "The seat").
-
-`api-docs.test.sh`'s existing regexes still match (3, 30 and 2 minutes), and Task 13 adds the 30 and 5 seconds.
-
-**R-4. Existing tests and guarantees that change (named, with the reason).**
-- **`phases.spec.js` "an unknown phase (queue included) shows the waiting line and New game…":** the queue phase is now the queue view, and New game shows only while seated. Kept for `elsewhere`.
-- **`phases.spec.js`'s six quiet rows** ("no read follows, however long the page waits"): the seated page now sends a heartbeat at 30 s. They pin "nothing before 30 s, then exactly one".
-- **`phases.spec.js` `otherPhase()`:** it gets a seated seat, so it still tests the unknown-phase rule and not the queued poll.
-- **`phases.spec.js`'s digit tests:** the queued position is the server's field shown as sent, so it is removed like the day line.
-- **`season.spec.js`:** it gains the leave step at its end (live AC4).
-- **All 15 fixtures:** they gain a `seat` object (Task 24).
-- **`serveFixtures`:** it answers `DELETE /seat` by default.
-- **Guarantees:**
-  - 4.1's "New game is always shown" becomes "only while seated";
-  - 4.1's "otherwise the page does not read" now has the 30 s heartbeat while seated and visible;
-  - 4.2's "a failed join at load is followed by a read" becomes "Join and no read";
-  - `leave()` no longer forgets the token on a failed request.
-
-  No server guarantee changes.
-
-### Lead rulings (spec validation, 2026-12-09, unattended run; policy d15df50a7)
-
-- **R-1 page words: kept as planned** (veto U-88). The eleven words are built exactly as listed.
-- **R-5 (a) queued page reads every 5 s, also while hidden: kept** (veto U-89). AD-10's "a hidden tab sends nothing" is the seated heartbeat's clause; AD-10 also caps a queued visitor's poll at 5 s, and its Prevents (queued visitors eating the license) is met: 4.2's license run measured peak 2 units with 9 queued visitors polling. `queueWait` and D-1's queue sentence keep the planned (not the reversed) text.
-- **R-5 (c) keepalive `DELETE` on `pagehide` at `seasonEnd` only, and (e) the heartbeat is a `GET /state`: kept** (decide).
-- **D-1 (DW-170) corrected `docs/api.md` sentences: kept as written** (veto U-90). DW-170 is decided by this ruling and closed at this story's adjudication against the delivered text.
-- **R-4 changed 4.1/4.2 page guarantees and tests: kept** (veto U-91); each follows from a 4.2b AC. No server guarantee changes.
-- **Decided in-stage 2 (a stale token at load joins once): kept** (decide); it is the load's existing join, not a re-join of a tab that saw its seat end.
-
-### Decided in-stage (each reversible inside this story)
-1. **The epic context is reused:** it is valid, because no planning artifact is newer than `epic-4-context.md`. The Story 4.2b block was read from `epics.md`.
-2. **A stale token at load joins once** (DW-168's stale-token path). Task 23's "no automatic join" needs a last status seen, and a fresh load has none. A load means "I want to play", as in a tab with no token.
-3. **A failed join (503, other, network) shows its message and Join, and no read**, because a read with no seat or place shows nothing useful.
-4. **The seat words sit in a new header element `#seat`.** `#game` is empty unless the page is seated, so nothing of a game shows to a queued visitor.
-5. **New game is hidden with the `hidden` attribute.** `web.test.sh` forbids styling from script.
-6. **The quiet rows expect the heartbeat at 30 s** rather than ending before it (both are allowed by Part B Task 25). This pins the heartbeat in every quiet phase.
-7. **Live AC4 evidence comes from `season.spec.js`'s end** (Rule 2: one play-through). Live 423, 503 and stale-token evidence come from `e2e/seat.spec.js` (Rule 1-2 integration on a real instance).
-8. **A read that began before a join or leave does not change the seat status**, so a late `seated` answer cannot undo a give-up.
-9. **A `423` schedules a read at 0 ms** ("read at once"), and its message is kept as a seat notice so the queue view's new phase does not clear it.
-10. **`ci/gate.sh shell` runs every `tests/ci/*.test.sh`**, `stack.test.sh` included (about 150-230 s in 4.2). It is the one Verification call that may exceed 150 s. It runs once, last, with `timeout: 600000`, and is never re-submitted.
-11. **No planning probe ran.** The following are (inference), measured by the implement stage, with the fallback named:
-    - headless Chromium pages are `visible` in two contexts;
-    - `page.goto('about:blank')` fires `pagehide`, and the keepalive `fetch` reaches the server (fallback: `page.close({ runBeforeUnload: true })`);
-    - same-origin keepalive with a custom header needs no preflight.
-
-### Governing ADs (Rule 6)
-- **AD-10:** the heartbeat at most every 30 s while visible, a hidden seated tab silent, the queued poll at most every 5 s, give up and finish-and-leave, only the seated player sees the game. Complied with; R-5 (a)'s reading is for the lead.
-- **AD-9:** the page calls only `/ocurush/api`, holds no game rule, keeps the token in `sessionStorage`, and the fixtures satisfy the shape file. No key changes.
-- **AD-11:** no color, style, token or art (4.3).
-- **AD-12:** `ocr-4-2b-*` stacks only.
-- **AD-13:** no role or grant; `OcuRushPlayer` unchanged.
-- **AD-17:** targets unchanged. The heartbeat adds one `GET /state` per 30 s. 4.2's license run showed polling holds no unit (inference for the heartbeat).
-- **Conventions:**
-  - Output: no page or test prints a token;
-  - API JSON: the errors are read as `{error:{code,message}}`;
-  - Public text;
-  - Product defects: none applies, since the story makes no product call.
-
-### Integration (Rules 1-2)
-- **Integration ACs:** AC3, live AC2 and AC5 (the page, the consumer, over a real stack).
-- **Consumes:**
-  - `POST /seat`, `DELETE /seat`, the `X-OcuRush-Seat` header, `GET /state`'s `seat` object and queue view, `423 not-seated` with `position`, and `503 queue-full` (Story 4.2, AD-10);
-  - 4.1/4.2's `api.js`, `view.js`, `main.js`, `support.js`, `stack.js` and `ci/e2e.sh`.
-- **Consumed-by:**
-  - 4.3 (it styles `#seat`, its lines and buttons);
-  - 7.2 (the panel shows only while seated);
-  - 8.2 (the demo relies on the page's leave and heartbeat behind its proxy).
-
-### Extend, don't copy (Rule 2)
-- `seatNodes` uses `patch` and the node helpers of `view.js`, and `focusTarget` gains a fallback.
-- The heartbeat is one more wait in `delayFor`/`schedule`, not a second timer loop.
-- `leave`/`join` stay in `api.js`.
-- `serveFixtures` gains a default, and `stack.js` is reused.
-- `season.spec.js`'s play-through is extended, not copied.
-- `api-docs.test.sh` is extended.
-
-### Ledger (Rule 17)
-- **DW-167:** Tasks 4 and 13; AC1, AC6.
-- **DW-168:** Tasks 1, 4, 7 and 9 (b); AC5.
-- **DW-170:** D-1, Task 12; AC6 (the lead rules the text at spec validation).
-
-## Verification
-
-Run from the repository root, and check `git rev-parse --show-toplevel` first.
-- 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that mutates a remote or triggers CI.
-- Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never read or grep `deferred-work.md`.
-- Never `rm` a computed path (Rule 22); restore with `git checkout -- <file>` or `cp`. Read each document once (Rule 13).
-- Every command runs in the foreground with `timeout: 600000`, one spec, suite or batch per call, and finishes in under 150 s (the one exception is Decided in-stage 10). Never `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once.
-- Pass all of this, and the working directory, to every subagent.
-- **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes more than 10 s, or an `up` times out, start nothing more and report it, with no retry. A `401` or "OAuth token revoked" means stop and report.
-- State-changing work runs only on `ocr-4-2b-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC`) is read-only probing only.
-- 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password or a token. Print counts, booleans, codes and seconds.
-- When a test or probe fails, send its output to a file under the session scratchpad, in a folder named `impl-4-2b/` (QA: `qa-4-2b/`, review: `cr-4-2b/`), and print only names, line numbers and codes.
-  - Playwright's summary: `grep -E '^ +[0-9]+ (passed|failed|flaky|skipped)'`.
-  - Failing titles: `grep -E '^ +[0-9]+\) '`.
-- No test reaches `api.weather.gov`.
-
-**Shared surfaces:**
-- the stack's one seat and queue: every live test clears and takes its own;
-- `^OcuRush.Config("seatIdleWaitingSeconds")`: `heartbeat.spec.js` saves and restores it;
-- `serveFixtures`'s defaults and `R1`;
-- every state fixture's `seat`;
-- `phases.spec.js`'s quiet, timed and digit rows;
-- `docs/api.md` "The seat" (`api-docs.test.sh`).
-
-Every test added or changed passes on a fresh environment, in either order.
-
-**Commands:**
-- (once) `time docker ps`, then `bash ci/stack.sh up 4-2b e2e`. Iterate on page files with `docker compose -f docker-compose.yml -p ocr-4-2b-e2e cp web/<f> iris:/opt/ocurush/web/<f>`. Evidence comes from a stack built from the final tree.
-- (loop) One spec per call, `OCR_E2E_STACK=ocr-4-2b-e2e bash ci/e2e.sh <suite> <spec> > <scratch>/impl-4-2b/<name>.txt 2>&1; echo rc=$?`:
-  - `browser e2e/phases.spec.js`;
-  - `browser e2e/seat.spec.js`;
-  - `browser e2e/heartbeat.spec.js` (about 110 s);
-  - `browser e2e/season.spec.js`;
-  - `browser e2e/board-null.spec.js`;
-  - `browser e2e/tablet.spec.js`;
-  - `contract contract/contract.spec.js`;
-  - `contract contract/seat.spec.js`.
-
-  `license.spec.js` is not rerun: no server or `visitors.sh` change.
-- (once) Hermeticity on a fresh `ocr-4-2b-f2` built from the final tree, removing `e2e` first if two stacks are up. Run `contract.spec.js`, `phases`, `seat`, `heartbeat` and `season` forward, then in reverse, all green, one call each. Remove `f2`.
-- (once) Unit batch on a fresh `ocr-4-2b-u`: `OCR_UNIT_STACK=ocr-4-2b-u OCR_UNIT_CLASSES='Boundary Clock' bash ci/unit-test.sh > <scratch>/impl-4-2b/u-1.txt 2>&1; echo rc=$?`. Expect `Boundary` 17/17 and `Clock` 3/3, then remove the stack.
-  - The full unit gate and the content gate run only if non-test `src/` changes. They then run in 4.2's batches, followed by a regenerated `content/fixture-3day/playthrough.json`.
-- (once) With no `ocr-*` stack up, one call each:
-  - `bash tests/ci/web.test.sh`;
-  - `bash tests/ci/api-docs.test.sh`;
-  - `bash ci/gate.sh paths` (`PASS paths`);
-  - last, `bash ci/gate.sh shell` (`PASS shell`; Decided in-stage 10).
-- (once) **Mutations (Rule 19).** Back up, mutate, observe red, restore with `cp`, then confirm that `git status --short` and `git diff --stat` are unchanged. Record each as `mutation: <change> -> <test red>`:
-  - AC1: `HEARTBEAT` 20000 -> the quiet rows red; the hidden check in `schedule` removed -> the hidden test red; `delayFor`'s heartbeat removed -> `heartbeat.spec.js` red.
-  - AC2: New game shown while queued -> the queued-view test red; the position written as `position + 1` -> the queued-view test red; a digit in `WORDS.queued` -> `web.test.sh` and the words test red.
-  - AC3: the queued page's poll removed (`delayFor` null for `queue`) -> `e2e/seat.spec.js` (a) red.
-  - AC4: the `pagehide` handler removed -> the `phases.spec.js` pagehide test and `season.spec.js` red.
-  - AC5: `leave()` forgets the token on failure -> the failed-leave test red; the stale-token join at load removed -> the stale-token test red.
-  - AC6: `HEARTBEAT` 25000 in `main.js` only -> `api-docs.test.sh` red.
-
-**Manual checks:**
-- `git diff --name-only` (with untracked files) holds only Task 1-13 files and this spec. It holds no `src/OcuRush/` file, no spine, `epics.md`, `_bmad/` or `irislib/` file.
-- No non-ASCII byte in `web/js` or the specs (Rule 14), and `bash ci/local-paths.sh` exits 0.
-- R-1 and D-1 match byte for byte (`WORDS`, `R1` and `docs/api.md`). `grep -rn 'X-OcuRush-Seat' web/js` finds it only in `api.js`.
-- At the end, `ci/stack.sh names` lists no `ocr-4-2b-*` project, and `docker ps -a`, `volume ls` and `network ls` show none.
-
-## Auto Run Result
-
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (halt after planning). Veto items for the lead at spec validation: R-1 (page words), R-5 (a), (c), (e), D-1 (DW-170's `docs/api.md` sentences), and R-4 (the named changes to 4.1/4.2 tests and guarantees). No new route, role, grant, stored data or dependency, and no non-test `src/OcuRush/` change is planned. No stack was started and the dev slot was not touched.
+- **Summary:** the page shows the seat and keeps it: a seat line with only the controls each status allows (R-1's words), a visible-only 30 s heartbeat for the seated tab, the queued page's 5 s read (also while hidden), Give up, Leave the queue and Join, the server's message for `423` and `503`, a keepalive `DELETE /seat` on `pagehide` at `seasonEnd`, and `leave()` forgetting the token only on `200` (DW-168). `docs/api.md` carries D-1's corrected sentences (DW-170), and `api-docs.test.sh` ties its 30 and 5 seconds to `HEARTBEAT` and `SLOW`. No `src/OcuRush/` file changed.
+- **Files changed:** `web/index.html`, `web/js/api.js`, `web/js/view.js`, `web/js/main.js`; `docs/api.md`; `tests/ci/api-docs.test.sh`; `tests/e2e/support.js`, `phases.spec.js`, `season.spec.js`, new `seat.spec.js` and `heartbeat.spec.js`; 13 `state-*` fixtures (a `seat` object) and the new `state-none`, `seat-seated`, `seat-queued`, `error-not-seated` and `error-queue-full`; this spec.
+- **Review:** 27 findings, high 0, medium 4, low 21, false 2. Patches applied: 2 medium entries (the unpinned stale-read drop: two new `phases.spec.js` tests and a mutation; the vacuous OPTIONS assertion of `season.spec.js`, removed) and 2 low (`fails_with` in `api-docs.test.sh`; five missing mutation lines, each observed red). Deferred: none. Rejected: 23 findings with the reasons in the Review Triage Log.
+- **Follow-up review recommended:** true (two medium entries were patched). Unverified risk: the two new in-flight-read tests use real-time delays of 1.5 s to 4 s inside a paused page clock, so they are the tests most likely to flake under load.
+- **Verification:** see Results (implement stage) and the review-pass mutation lines. After the patches: `phases.spec.js` 85 passed, `season.spec.js` 1 passed, `api-docs.test.sh` 41, `web.test.sh` 12, `ci/gate.sh paths` PASS, `ci/gate.sh shell` PASS (33), `ci/local-paths.sh` 0. The implement stage's runs of `seat`, `heartbeat`, `board-null`, `tablet`, both contract specs and the unit batch (`Boundary` 17, `Clock` 3) ran before the review patches, which touch no page, server or other spec file.
+- **Residual risks:**
+  - The implement subagent issued two Playwright runs in one message three times (all passed), against the stage's one-run rule.
+  - A hidden seated tab loses the seat to the idle rule by design, and a queued tab closed mid-queue holds its place up to 2 minutes (R-5 (c)).
+  - Give up the seat now sits between New game and the game in Tab order.

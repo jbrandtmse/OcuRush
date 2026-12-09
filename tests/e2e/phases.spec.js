@@ -1,6 +1,6 @@
 // Every phase and edge state of the page, rendered from fixtures: no live game. The page files come from the
 // stack; the six routes are answered by serveFixtures (POST /seat gives the test token unless a plan says otherwise). Failure messages hold counts and codes only.
-import { test, expect, fixture, serveFixtures, R1, TEST_SEAT_TOKEN } from './support.js';
+import { test, expect, fixture, serveFixtures, R1, TEST_SEAT_TOKEN, emulateVisibility, setVisibility, recordFetchInit } from './support.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const game = (page) => page.locator('#game');
@@ -338,9 +338,10 @@ test.describe('the rows of the I/O matrix', () => {
     expect(serve.count('state')).toBe(1);
   });
 
-  test('an unknown phase (queue included) shows the waiting line and New game, and reads nothing within a second', async ({ page }) => {
-    for (const phase of ['queue', 'elsewhere']) {
+  test('an unknown phase shows the waiting line and New game, and reads nothing within a second', async ({ page }) => {
+    for (const phase of ['elsewhere']) {
       const state = { ...fixture('state-queue') };
+      state.seat = { status: 'seated', position: null };
       state.game = { ...state.game, phase };
       const serve = await open(page, { state: [{ body: state }] });
       await expect(page.locator('[data-key="line:waiting"]')).toHaveText(R1.waiting);
@@ -474,7 +475,7 @@ test.describe('what the page shows and stores', () => {
 
   const stateFixtures = [
     'state-day0', 'state-raising', 'state-raising-empty', 'state-scenes', 'state-pending', 'state-not-in-time', 'state-scene-failed',
-    'state-outcome', 'state-outcome-no-board', 'state-season-end', 'state-season-end-no-result', 'state-resetting', 'state-queue',
+    'state-outcome', 'state-outcome-no-board', 'state-season-end', 'state-season-end-no-result', 'state-resetting', 'state-queue', 'state-none',
   ];
   for (const name of stateFixtures) {
     test(`no digit appears outside the day line: ${name}`, async ({ page }) => {
@@ -491,6 +492,8 @@ test.describe('what the page shows and stores', () => {
       const day = await page.locator('[data-key="day"]').allInnerTexts();
       let shown = await bodyText(page);
       for (const d of day) shown = shown.replace(d, '');
+      // the queued line ends with the place the server sent, which is shown as sent
+      for (const line of await page.locator('[data-key="seat:line"]').allInnerTexts()) shown = shown.replace(line, line.replace(/ [0-9]+$/, ''));
       expect(/[0-9]/.test(shown)).toBe(false);
     });
   }
@@ -540,8 +543,9 @@ test.describe('what the page shows and stores', () => {
 // The read cadence on a paused clock: the clock is installed and paused before the page loads, so the page's timers
 // fire only when runFor moves it. An interval is pinned by moving the clock just short of it (no read) and then past
 // it (one read): 4 s and 1.5 s more for 5 s, 900 ms and 200 ms more for 1 s, 200 ms and 100 ms more for 250 ms. A
-// quiet state is pinned by moving it 20 s (no read). Each case starts once the first answer is rendered, which is
-// when the page schedules its next read; a check that no read came waits 300 ms for a request already on its way.
+// quiet state of a seated page is pinned by moving it 29.9 s (no read) and then 100 ms more (the heartbeat). Each case
+// starts once the first answer is rendered, which is when the page schedules its next read; a check that no read came
+// waits 300 ms for a request already on its way.
 test.describe('the page reads only when the state asks for it', () => {
   const settle = () => sleep(300);
   const shown = (key) => (page) => page.locator(`[data-key="${key}"]`).first();
@@ -552,6 +556,7 @@ test.describe('the page reads only when the state asks for it', () => {
   };
   const otherPhase = () => {
     const state = fixture('state-queue');
+    state.seat = { status: 'seated', position: null };
     state.game.phase = 'elsewhere';
     return { body: state };
   };
@@ -574,16 +579,18 @@ test.describe('the page reads only when the state asks for it', () => {
     ['a settled day with its board, nothing awaiting', settledOutcome, shown('board')],
   ];
   for (const [name, entry, rendered] of quiet) {
-    test(`${name}: no read follows, however long the page waits`, async ({ page }) => {
+    test(`${name}: no read for 29.9 s, then the heartbeat at 30 s`, async ({ page }) => {
       const serve = await openPaused(page, entry(), rendered);
-      await page.clock.runFor(20000);
+      await page.clock.runFor(29900);
       await settle();
       expect(serve.count('state')).toBe(1);
+      await page.clock.runFor(100);
+      await expect.poll(() => serve.count('state')).toBe(2);
     });
   }
 
   const timed = [
-    ['state-queue', () => 'state-queue', shown('line:waiting'), 4000, 1500, '5 s'],
+    ['state-queue', () => 'state-queue', shown('seat:line'), 4000, 1500, '5 s'],
     ['an unknown phase other than queue', otherPhase, shown('line:waiting'), 4000, 1500, '5 s'],
     ['state-season-end-no-result', () => 'state-season-end-no-result', shown('line:last-day'), 4000, 1500, '5 s'],
     ['state-outcome-no-board', () => 'state-outcome-no-board', shown('line:board-missing'), 4000, 1500, '5 s'],
@@ -601,4 +608,317 @@ test.describe('the page reads only when the state asks for it', () => {
       await expect.poll(() => serve.count('state')).toBe(2);
     });
   }
+});
+
+// The seat, the queue and the heartbeat, from fixtures on a paused clock (the clock is installed and paused before the page
+// loads, so a timer fires only when runFor moves it). Each test answers the six routes itself and calls no live game.
+test.describe('the page shows the seat and keeps it', () => {
+  const settle = () => sleep(300);
+  const token = (page) => page.evaluate(() => sessionStorage.getItem('ocurush.seat'));
+  const seatLine = (page) => page.locator('#seat [data-key="seat:line"]');
+  const seatButtons = (page) => page.locator('#seat button');
+  const joinAnswer = (name) => ({ status: 200, body: { token: TEST_SEAT_TOKEN, ...fixture(name) } });
+
+  // Opens the page on a paused clock and waits for <rendered>; hidden-capable when <visibility> is set.
+  async function openClock(page, plan, rendered, visibility = false) {
+    if (visibility) await emulateVisibility(page);
+    await page.clock.install({ time: 1000000 });
+    await page.clock.pauseAt(1001000);
+    const serve = await open(page, plan);
+    await expect(rendered).toBeVisible();
+    return serve;
+  }
+  const scenesShown = (page) => enabledOptions(page).first();
+
+  test('a seated quiet page sends no read at 29.9 s, a heartbeat at 30 s with its token, and the next one 30 s later', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-scenes'] }, scenesShown(page));
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(29900);
+    await settle();
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    expect(serve.log.filter((e) => e.route === 'state')[1].headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
+    await page.clock.runFor(29900);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(3);
+    expect(serve.unplanned).toEqual([]);
+  });
+
+  test('a hidden seated tab sends no request for five minutes, and one read at once when it is visible', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-scenes'] }, scenesShown(page), true);
+    await setVisibility(page, 'hidden');
+    const before = serve.log.length;
+    await page.clock.runFor(300000);
+    await settle();
+    expect(serve.log.length).toBe(before);
+    await setVisibility(page, 'visible');
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+  });
+
+  test('a hidden seated tab with a choice pending stops its 250 ms polls, and reads at once when it is visible', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-pending'] }, page.locator('[data-key="pending"]'), true);
+    await page.clock.runFor(250);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await setVisibility(page, 'hidden');
+    await settle();
+    const before = serve.log.length;
+    await page.clock.runFor(300000);
+    await settle();
+    expect(serve.log.length).toBe(before);
+    await setVisibility(page, 'visible');
+    await expect.poll(() => serve.count('state')).toBe(before - serve.count('seat') + 1);
+    await settle();
+    expect(serve.count('state')).toBe(before - serve.count('seat') + 1);
+    expect(serve.unplanned).toEqual([]);
+  });
+
+  test('a read on its way when the tab is hidden does not start the next one', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-pending', { file: 'state-pending', delayMs: 1500 }] }, page.locator('[data-key="pending"]'), true);
+    await page.clock.runFor(250);
+    await expect.poll(() => serve.log.length).toBe(3);
+    await setVisibility(page, 'hidden');
+    await sleep(2000);
+    await page.clock.runFor(300000);
+    await settle();
+    expect(serve.log.length).toBe(3);
+    await setVisibility(page, 'visible');
+    await expect.poll(() => serve.log.length).toBe(4);
+  });
+
+  test('a queued page reads every 5 s, also while its tab is hidden', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue'] }, seatLine(page), true);
+    await page.clock.runFor(4900);
+    await settle();
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await setVisibility(page, 'hidden');
+    await page.clock.runFor(4900);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(3);
+  });
+
+  test('the queued view: the place as the server sent it, the waiting line, Leave the queue, no game and no New game', async ({ page }) => {
+    for (const position of [3, 17]) {
+      const state = fixture('state-queue');
+      state.seat.position = position;
+      const serve = await open(page, { seat: [joinAnswer('seat-queued')], state: [{ body: state }] });
+      await expect(seatLine(page)).toHaveText(`${R1.queued} ${position}`);
+      await expect(page.locator('#seat [data-key="seat:wait"]')).toHaveText(R1.queueWait);
+      await expect(seatButtons(page)).toHaveText([R1.leaveQueue]);
+      await expect(game(page)).toBeEmpty();
+      await expect(newGameButton(page)).toBeHidden();
+      await expect(status(page)).toHaveText('');
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#seat button')).toBeFocused();
+      expect(serve.count('seat')).toBe(1);
+      await serve.dispose();
+      await page.evaluate(() => sessionStorage.clear());
+    }
+  });
+
+  test('the seated line and Give up the seat show with New game and the game', async ({ page }) => {
+    await open(page, { state: ['state-scenes'] });
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(seatButtons(page)).toHaveText([R1.giveUp]);
+    await expect(newGameButton(page)).toBeVisible();
+    await expect(enabledOptions(page)).toHaveCount(5);
+  });
+
+  test('Give up sends DELETE /seat with the header, then shows the gave-up line and Join; Join asks again and reads', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-scenes'] }, scenesShown(page));
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(seatLine(page)).toHaveText(R1.gaveUp);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    expect(serve.count('leave')).toBe(1);
+    const sent = serve.log.find((e) => e.route === 'leave');
+    expect(sent.headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
+    expect(await token(page)).toBeNull();
+    await expect(newGameButton(page)).toBeHidden();
+    await expect(game(page)).toBeEmpty();
+    await expect(seatButtons(page).first()).toBeFocused();
+    await page.clock.runFor(60000);
+    await settle();
+    expect(serve.count('state')).toBe(1);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    expect(serve.count('seat')).toBe(2);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await expect(newGameButton(page)).toBeVisible();
+    await expect(enabledOptions(page)).toHaveCount(5);
+  });
+
+  test('Leave the queue sends DELETE /seat, shows the left-queue line and Join, and reads nothing more', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue'] }, seatLine(page));
+    await page.getByRole('button', { name: R1.leaveQueue }).click();
+    await expect(seatLine(page)).toHaveText(R1.leftQueue);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    expect(serve.count('leave')).toBe(1);
+    expect(await token(page)).toBeNull();
+    await expect(page.locator('#seat [data-key="seat:wait"]')).toHaveCount(0);
+    await page.clock.runFor(60000);
+    await settle();
+    expect(serve.count('state')).toBe(1);
+  });
+
+  test('a seat that ended shows its line and Join, and neither joins nor reads again', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-scenes', 'state-none'] }, scenesShown(page));
+    await page.clock.runFor(30000);
+    await expect(seatLine(page)).toHaveText(R1.seatEnded);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(newGameButton(page)).toBeHidden();
+    await expect(game(page)).toBeEmpty();
+    await page.clock.runFor(120000);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+    expect(serve.count('seat')).toBe(1);
+  });
+
+  test('a place that ended shows its line and Join, and neither joins nor reads again', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue', 'state-none'] }, seatLine(page));
+    await page.clock.runFor(5000);
+    await expect(seatLine(page)).toHaveText(R1.placeEnded);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await page.clock.runFor(120000);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+    expect(serve.count('seat')).toBe(1);
+  });
+
+  test('a token the server no longer knows joins once at load, then reads', async ({ page }) => {
+    const stale = `stale-${TEST_SEAT_TOKEN.slice(6)}`;
+    await page.addInitScript((value) => sessionStorage.setItem('ocurush.seat', value), stale);
+    const serve = await open(page, { state: ['state-none', 'state-scenes'] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    expect(serve.log.map((e) => e.route)).toEqual(['state', 'seat', 'state']);
+    expect(serve.log[0].headers['x-ocurush-seat']).toBe(stale);
+    expect(serve.log[2].headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
+    await expect(newGameButton(page)).toBeVisible();
+    await expect(seatLine(page)).toHaveText(R1.seated);
+  });
+
+  test('a 423 on Next day shows the server message, reads within 100 ms, and the seat line follows the read', async ({ page }) => {
+    const refusal = fixture('error-not-seated');
+    const serve = await openClock(page, { state: ['state-day0', 'state-queue'], advance: [{ status: 423, file: 'error-not-seated' }] }, nextDay(page));
+    await nextDay(page).click();
+    await expect(status(page)).toHaveText(refusal.error.message);
+    expect(serve.count('advance')).toBe(1);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(seatLine(page)).toHaveText(`${R1.queued} 3`);
+    await expect(status(page)).toHaveText(refusal.error.message);
+    await expect(game(page)).toBeEmpty();
+    await expect(newGameButton(page)).toBeHidden();
+  });
+
+  test('a 503 at load shows the server message and Join with no read; Join asks again', async ({ page }) => {
+    const full = fixture('error-queue-full');
+    const serve = await open(page, { seat: [{ status: 503, file: 'error-queue-full' }, joinAnswer('seat-seated')], state: ['state-scenes'] });
+    await expect(status(page)).toHaveText(full.error.message);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(newGameButton(page)).toBeHidden();
+    await sleep(900);
+    expect(serve.count('state')).toBe(0);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(enabledOptions(page)).toHaveCount(5);
+    expect(serve.count('seat')).toBe(2);
+    expect(serve.count('state')).toBe(1);
+    await expect(status(page)).toHaveText('');
+    await expect(seatLine(page)).toHaveText(R1.seated);
+  });
+
+  test('a join that cannot reach the game shows the action line and Join, and reads nothing', async ({ page }) => {
+    const serve = await open(page, { seat: ['network'], state: ['state-scenes'] });
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await sleep(900);
+    expect(serve.count('state')).toBe(0);
+  });
+
+  test('a leave that fails keeps the token and the seat and shows the message (network, then 500)', async ({ page }) => {
+    const down = { status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } };
+    const serve = await open(page, { state: ['state-scenes'], leave: ['network', down] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(status(page)).toHaveText(R1.networkAction);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(seatButtons(page)).toHaveText([R1.giveUp]);
+    await expect(newGameButton(page)).toBeVisible();
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(status(page)).toHaveText(down.body.error.message);
+    expect(serve.count('leave')).toBe(2);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(enabledOptions(page)).toHaveCount(5);
+  });
+
+  test('a read on its way when Give up is pressed does not bring the seat back, and none follows', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-scenes', { file: 'state-scenes', delayMs: 1500 }] }, scenesShown(page));
+    await page.clock.runFor(30000);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(seatLine(page)).toHaveText(R1.gaveUp);
+    await sleep(2200);
+    await page.clock.runFor(60000);
+    await settle();
+    await expect(seatLine(page)).toHaveText(R1.gaveUp);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(game(page)).toBeEmpty();
+    await expect(newGameButton(page)).toBeHidden();
+    expect(serve.count('state')).toBe(2);
+  });
+
+  test('a read on its way when Join is pressed is dropped, and one read follows it', async ({ page }) => {
+    const serve = await openClock(
+      page,
+      { state: ['state-scenes', { file: 'state-queue', delayMs: 1500 }, { file: 'state-scenes', delayMs: 4000 }] },
+      scenesShown(page),
+    );
+    await page.clock.runFor(30000);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(seatLine(page)).toHaveText(R1.gaveUp);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await sleep(2200);
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await page.clock.runFor(10);
+    await expect.poll(() => serve.count('state')).toBe(3);
+    await expect(enabledOptions(page)).toHaveCount(5);
+  });
+
+  test('pagehide at the season end sends one keepalive DELETE /seat with the header, and clears the token after the 200', async ({ page }) => {
+    const fetched = await recordFetchInit(page);
+    const serve = await open(page, { state: ['state-season-end'] });
+    await expect(page.locator('[data-key="result"]')).toBeVisible();
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await expect.poll(() => serve.count('leave')).toBe(1);
+    expect(serve.log.find((e) => e.route === 'leave').headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);
+    expect((await fetched()).filter((f) => f.method === 'DELETE')).toEqual([{ method: 'DELETE', path: '/ocurush/api/seat', keepalive: true }]);
+    await expect.poll(() => token(page)).toBeNull();
+  });
+
+  test('pagehide in any other phase sends nothing', async ({ page }) => {
+    const fetched = await recordFetchInit(page);
+    for (const name of ['state-scenes', 'state-day0', 'state-outcome', 'state-queue']) {
+      const serve = await open(page, { state: [name] });
+      await expect(seatLine(page)).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await settle();
+      expect(serve.count('leave')).toBe(0);
+      expect((await fetched()).filter((f) => f.method === 'DELETE')).toEqual([]);
+      await serve.dispose();
+    }
+  });
 });

@@ -70,7 +70,8 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 
 // Answers the page's six routes from fixtures. plan has one list for each of seat (POST /seat), leave (DELETE /seat), state, game,
 // advance and choice; every request of that route takes the next entry of its list, and the last entry stays. The seat list is, unless
-// the plan gives one, one answer that seats the visitor with TEST_SEAT_TOKEN. An entry is:
+// the plan gives one, one answer that seats the visitor with TEST_SEAT_TOKEN, and the leave list is, unless the plan gives one, one
+// answer 200 that says the visitor has no seat. An entry is:
 //   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
 //   { status, file | body, delayMs }    an answer of that status
 //   'network'                           a request that fails the way a lost connection does
@@ -83,7 +84,8 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 export async function serveFixtures(page, plan = {}) {
   const origin = new URL(process.env.OCR_BASE_URL).origin;
   const seated = { status: 200, body: { token: TEST_SEAT_TOKEN, seat: { status: 'seated', position: null } } };
-  const lists = { seat: [seated], leave: [], state: [], game: [], advance: [], choice: [], ...plan };
+  const left = { status: 200, body: { seat: { status: 'none', position: null } } };
+  const lists = { seat: [seated], leave: [left], state: [], game: [], advance: [], choice: [], ...plan };
   const positions = { seat: 0, leave: 0, state: 0, game: 0, advance: 0, choice: 0 };
   const log = [];
   const unplanned = [];
@@ -122,6 +124,39 @@ export async function serveFixtures(page, plan = {}) {
   };
 }
 
+// Makes document.visibilityState and document.hidden follow window.__ocrVisibility ('visible' until a test sets it), so that a test
+// can hide the tab of a page: call it before page.goto, then setVisibility.
+export async function emulateVisibility(page) {
+  await page.addInitScript(() => {
+    window.__ocrVisibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__ocrVisibility });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__ocrVisibility === 'hidden' });
+  });
+}
+
+// Sets the visibility emulateVisibility installed ('hidden' or 'visible') and dispatches visibilitychange.
+export async function setVisibility(page, state) {
+  await page.evaluate((value) => {
+    window.__ocrVisibility = value;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+}
+
+// Records the method, the path and the keepalive flag of every fetch the page makes (no header value, no body), which Playwright's
+// request does not show for keepalive. Call it before page.goto; the returned function reads the list: [{ method, path, keepalive }].
+export async function recordFetchInit(page) {
+  await page.addInitScript(() => {
+    window.__ocrFetches = [];
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      window.__ocrFetches.push({ method: (init && init.method) || 'GET', path: url.pathname, keepalive: !!(init && init.keepalive) });
+      return original(input, init);
+    };
+  });
+  return () => page.evaluate(() => window.__ocrFetches);
+}
+
 // Every word the page shows that the server does not send, as the story's table gives them.
 export const R1 = Object.freeze({
   loading: 'Loading the game.',
@@ -153,5 +188,16 @@ export const R1 = Object.freeze({
   result: "The season's result",
   resetting: 'The last reset did not finish. Start a new game to go on.',
   waiting: 'Waiting for the game.',
+  joining: 'Asking for a seat at the game.',
+  seated: 'You have the seat.',
+  giveUp: 'Give up the seat',
+  queued: 'Another player has the seat. Your place in the queue:',
+  queueWait: 'The game opens here when your turn comes. Keep this page open.',
+  leaveQueue: 'Leave the queue',
+  seatEnded: 'Your seat has ended.',
+  placeEnded: 'Your place in the queue has ended.',
+  gaveUp: 'You gave up the seat.',
+  leftQueue: 'You left the queue.',
+  join: 'Join the game',
   noscript: 'This game needs JavaScript to run.',
 });

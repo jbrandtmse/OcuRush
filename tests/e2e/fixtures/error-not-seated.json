@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "not-seated",
+    "message": "You do not have the seat. Join the game to play.",
+    "position": 1
+  }
+}

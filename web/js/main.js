@@ -1,15 +1,20 @@
 // The read loop and the actions. The page only renders what GET /state answers and sends the
 // player's three actions and its seat requests (api.js); which controls show follows the reply's fields (see view.js).
-import { readState, newGame, advance, choose, join, token } from './api.js';
-import { WORDS, build, patch, focusTarget, errorMessage } from './view.js';
+// The seat status is the seat object of the last answer the page accepted, plus how it ended; only a seated
+// page shows New game and the game, reads while its tab is visible (a heartbeat when nothing else is due), and
+// sends nothing while its tab is hidden.
+import { readState, newGame, advance, choose, join, leave, token, lastCallAt } from './api.js';
+import { WORDS, build, patch, focusTarget, errorMessage, seatNodes } from './view.js';
 
 const statusEl = document.getElementById('status');
 const gameEl = document.getElementById('game');
 const newGameEl = document.getElementById('new-game');
+const seatEl = document.getElementById('seat');
 
 const FAST = 250;
 const SOON = 1000;
 const SLOW = 5000;
+const HEARTBEAT = 30000;
 
 const ui = { busy: new Set() };
 let reply = null; // the last state the server answered
@@ -24,6 +29,10 @@ let readsStarted = 0;
 let justActed = false;
 let timer = null;
 let timerDue = 0;
+const seat = { status: 'unknown', position: null }; // see seatNodes in view.js for the statuses
+let seatNotice = ''; // the server's message of a refused join or a 423, until the next action, join or leave
+let seatEpoch = 0; // counts the starts and ends of a join or leave, so that a read begun before one cannot change the status
+let again = false; // a read was asked for while one was on its way
 const releaseAt = new Map(); // busy key -> the number of the first read that may release it
 
 function setText(el, text) {
@@ -32,7 +41,34 @@ function setText(el, text) {
 
 function stateKey() {
   const game = reply && reply.game;
-  return game ? `${game.phase}|${game.day}` : 'none';
+  return `${game ? `${game.phase}|${game.day}` : 'none'}|${seat.status}`;
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// The statuses in which the page reads: a status that ended, a refused join and a join on its way read nothing.
+const reads = () => !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
+const hiddenSeated = () => seat.status === 'seated' && document.visibilityState === 'hidden';
+
+function clearTimer() {
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+}
+
+// Takes the seat object of an accepted answer. Returns 'stale' when it says none and the page has seen no
+// status yet (a token the server no longer knows), else ''.
+function takeSeat(s) {
+  if (s.status === 'seated' || s.status === 'queued') {
+    seat.status = s.status;
+    seat.position = typeof s.position === 'number' ? s.position : null;
+  } else if (s.status === 'none') {
+    if (seat.status === 'unknown') return 'stale';
+    if (seat.status === 'seated') seat.status = 'seatEnded';
+    else if (seat.status === 'queued') seat.status = 'placeEnded';
+    else return '';
+    seat.position = null;
+    clearTimer();
+  }
+  return '';
 }
 
 function render() {
@@ -40,25 +76,31 @@ function render() {
   const hadFocus = before instanceof HTMLElement && before !== document.body;
   const key = stateKey();
   if (key !== lastKey) actionNotice = '';
-  patch(gameEl, reply ? build(reply, ui) : []);
+  const seated = seat.status === 'seated';
+  patch(seatEl, seatNodes(seat, ui.busy));
+  if (newGameEl.hidden === seated) newGameEl.hidden = !seated;
+  patch(gameEl, reply && (seated || seat.status === 'unknown') ? build(reply, ui) : []);
   const newGameBusy = ui.busy.has('new-game');
   if ((newGameEl.getAttribute('aria-disabled') === 'true') !== newGameBusy) {
     if (newGameBusy) newGameEl.setAttribute('aria-disabled', 'true');
     else newGameEl.removeAttribute('aria-disabled');
   }
-  let line = readNotice || actionNotice;
+  let line = readNotice || actionNotice || seatNotice;
   if (!line && !answered) line = WORDS.loading;
   setText(statusEl, line);
 
   const changed = rendered && key !== lastKey;
   const lost = hadFocus && !document.body.contains(before);
-  if (answered && (changed || lost || (!rendered && noGame))) focusTarget(gameEl, newGameEl).focus();
+  if (answered && (changed || lost || (!rendered && noGame))) {
+    const target = focusTarget(gameEl, newGameEl, seatEl);
+    if (target) target.focus();
+  }
   if (answered) rendered = true;
   lastKey = key;
 }
 
 function schedule(delay) {
-  if (delay === null) return;
+  if (delay === null || hiddenSeated()) return;
   const due = Date.now() + delay;
   if (timer !== null) {
     if (timerDue <= due) return;
@@ -71,15 +113,22 @@ function schedule(delay) {
   }, delay);
 }
 
-// The wait before the next read after an answered one, or null when the page does not read.
+// The wait before the next read after an answered one, or null when the page does not read. A seated page
+// also reads when HEARTBEAT has passed since its last request, whatever the state asks for.
 function delayFor(outcome, fast) {
+  if (!reads()) return null;
   if (outcome === 'busy') return SOON;
   if (outcome === 'network' || outcome === 'error') return SLOW;
-  if (outcome === 'nogame') return fast ? FAST : null;
-  const game = reply && reply.game;
-  const phase = game ? game.phase : null;
   const waits = [];
   if (fast) waits.push(FAST);
+  if (seat.status === 'seated') waits.push(Math.max(0, HEARTBEAT - (Date.now() - lastCallAt())));
+  if (seat.status === 'queued') {
+    waits.push(SLOW);
+    return Math.min(...waits);
+  }
+  if (outcome === 'nogame') return waits.length ? Math.min(...waits) : null;
+  const game = reply && reply.game;
+  const phase = game ? game.phase : null;
   if (phase === 'dayStart') {
     if (game.day !== 0) waits.push(FAST);
   } else if (phase === 'outcome') {
@@ -117,6 +166,7 @@ function handle(r) {
     readNotice = errorMessage(r.body) || WORDS.networkRead;
     return 'error';
   }
+  if (isObject(r.body.seat) && takeSeat(r.body.seat) === 'stale') return 'stale';
   reply = r.body;
   noGame = false;
   readNotice = '';
@@ -124,17 +174,39 @@ function handle(r) {
 }
 
 async function readOnce() {
-  if (reading) return;
+  if (reading || hiddenSeated() || !reads()) return;
   reading = true;
   const number = ++readsStarted;
+  const epoch = seatEpoch;
+  let r;
+  try {
+    r = await readState();
+  } catch {
+    r = { network: true };
+  }
+  reading = false;
+  if (epoch !== seatEpoch) {
+    // A join or leave began after this read did: its answer is about the seat before it and is dropped.
+    if (again) {
+      again = false;
+      schedule(0);
+    } else {
+      schedule(delayFor('ok', false));
+    }
+    return;
+  }
   let outcome;
   try {
-    outcome = handle(await readState());
+    outcome = handle(r);
   } catch {
     readNotice = WORDS.networkRead;
     outcome = 'network';
   }
-  reading = false;
+  if (outcome === 'stale') {
+    // The token the tab held is not known to the server and the page has seen no seat yet: it asks for one, once.
+    await joinSeat();
+    return;
+  }
   for (const [key, from] of releaseAt) {
     if (from <= number && (outcome === 'ok' || outcome === 'nogame' || outcome === 'error')) {
       releaseAt.delete(key);
@@ -145,14 +217,89 @@ async function readOnce() {
   justActed = false;
   render();
   schedule(delayFor(outcome, fast));
+  if (again) {
+    again = false;
+    schedule(0);
+  }
+}
+
+// Asks for a read soon: at once when none is on its way, else right after the one that is.
+function readSoon() {
+  if (reading) again = true;
+  else schedule(0);
+}
+
+// Joins the game (a first visit, the Join button, or a token the server no longer knows) and, when the answer
+// gives a seat or a place, reads. A refused join keeps the server's message and offers Join again.
+async function joinSeat() {
+  seatEpoch += 1;
+  actionNotice = '';
+  readNotice = '';
+  seatNotice = '';
+  clearTimer();
+  seat.status = 'joining';
+  seat.position = null;
+  ui.busy.add('join');
+  render();
+  let r;
+  try {
+    r = await join();
+  } catch {
+    r = { network: true };
+  }
+  seatEpoch += 1;
+  ui.busy.delete('join');
+  const given = r.ok && isObject(r.body) && isObject(r.body.seat) ? r.body.seat : null;
+  if (given && (given.status === 'seated' || given.status === 'queued')) {
+    takeSeat(given);
+    render();
+    if (reading) again = true;
+    else readOnce();
+    return;
+  }
+  seat.status = 'refused';
+  seatNotice = r.network ? WORDS.networkAction : errorMessage(r.body) || WORDS.networkAction;
+  render();
+}
+
+// Gives up the seat or leaves the queue. Only a 200 answer ends it on the page; a failed request keeps the
+// status and shows the network line or the server's message.
+async function leaveSeat(key) {
+  if (ui.busy.has(key)) return;
+  ui.busy.add(key);
+  actionNotice = '';
+  seatNotice = '';
+  seatEpoch += 1;
+  render();
+  let r;
+  try {
+    r = await leave(false);
+  } catch {
+    r = { network: true };
+  }
+  seatEpoch += 1;
+  ui.busy.delete(key);
+  if (r.ok) {
+    seat.status = key === 'give-up' ? 'gaveUp' : 'leftQueue';
+    seat.position = null;
+    readNotice = '';
+    clearTimer();
+    render();
+    return;
+  }
+  actionNotice = r.network ? WORDS.networkAction : errorMessage(r.body) || WORDS.networkAction;
+  render();
+  if (!reading) schedule(delayFor('ok', false));
 }
 
 // Sends one action. Its control stays aria-disabled until the answer and, when the answer is good,
-// until a read that began after it, so a repeat cannot be sent in between.
+// until a read that began after it, so a repeat cannot be sent in between. A 423 keeps the server's message
+// as the seat notice and reads at once, so that the seat line follows the read.
 async function act(key, call) {
   if (ui.busy.has(key)) return;
   ui.busy.add(key);
   actionNotice = '';
+  seatNotice = '';
   render();
   let r;
   try {
@@ -160,7 +307,9 @@ async function act(key, call) {
   } catch {
     r = { network: true };
   }
-  if (r.network) actionNotice = WORDS.networkAction;
+  const notSeated = r.status === 423;
+  if (notSeated) seatNotice = errorMessage(r.body) || WORDS.networkAction;
+  else if (r.network) actionNotice = WORDS.networkAction;
   else if (!r.ok) actionNotice = errorMessage(r.body) || WORDS.networkAction;
   if (r.network || !r.ok) {
     ui.busy.delete(key);
@@ -169,7 +318,8 @@ async function act(key, call) {
   }
   justActed = true;
   render();
-  if (!reading) schedule(FAST);
+  if (notSeated) readSoon();
+  else if (!reading) schedule(FAST);
 }
 
 document.addEventListener('click', (event) => {
@@ -180,6 +330,10 @@ document.addEventListener('click', (event) => {
     act('new-game', newGame);
   } else if (key === 'next-day') {
     act('next-day', advance);
+  } else if (key === 'give-up' || key === 'leave-queue') {
+    leaveSeat(key);
+  } else if (key === 'join') {
+    joinSeat();
   } else if (key.startsWith('option:')) {
     const sceneId = button.getAttribute('data-scene');
     const optionId = button.getAttribute('data-option');
@@ -187,16 +341,22 @@ document.addEventListener('click', (event) => {
   }
 });
 
+// A seated tab that is hidden sends nothing and has no timer; when it is visible again it reads at once.
+document.addEventListener('visibilitychange', () => {
+  if (seat.status !== 'seated') return;
+  if (document.visibilityState === 'hidden') clearTimer();
+  else readOnce();
+});
+
+// Leaving the page at the season's end gives the seat up, so that the next visitor need not wait for the idle rule.
+window.addEventListener('pagehide', () => {
+  if (seat.status === 'seated' && reply && reply.game && reply.game.phase === 'seasonEnd') leave(true);
+});
+
 // A tab with no seat token asks for a seat first, so that its first read carries one.
-async function start() {
-  if (!token()) {
-    try {
-      await join();
-    } catch {
-      // The read that follows shows what the server says, or the network line.
-    }
-  }
-  readOnce();
+function start() {
+  if (token()) readOnce();
+  else joinSeat();
 }
 
 setText(newGameEl, WORDS.newGame);

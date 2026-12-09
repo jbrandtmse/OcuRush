@@ -1,5 +1,5 @@
 {
-  "seat": null,
+  "seat": {"status": "seated", "position": null},
   "game": {
     "season": "fixture-3day",
     "day": 3,
