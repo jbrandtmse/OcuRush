@@ -1141,3 +1141,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
 - 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
+
+### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
+- source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: fresh ocr-4-6-q1-unit 2026-12-09: batch 3 47/48 once, then 48/48 twice, Production alone 10/10; no failure text read (output rule)
+- 2026-12-09T17:06:29Z status=routed owner=4-6-epic-4-burn-down by=harvest note=inference: production still settling after SeasonActivation; CR judges: fix, guard, or re-own to an Epic 5 story with evidence
