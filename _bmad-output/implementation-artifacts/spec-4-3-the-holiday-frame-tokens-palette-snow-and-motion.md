@@ -330,6 +330,22 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation (no script): the `frame.css` link removed from `index.html` -> `frame.spec.js` "without script" red (and the 13 other style-dependent tests).
 - Every restore was checked with `cmp` against a backup in the scratchpad.
 
+**QA evidence (2026-12-09; fresh stack `ocr-4-3-q1` built from the working tree; counts only).** QA added tests to two existing files and created no new test file: `tests/e2e/frame.spec.js` (20 to 26 tests: 4 new tests and 2 more contrast states) and `tests/ci/web.test.sh` (17 to 19 checks: the ASSETS.md listing).
+- Newly pinned: the kinds of text no state showed (a refused join's Join button, the overnight consequence list), and a coverage test that fails when the states stop showing any text role of `view.js`; the announced surfaces (`#seat` polite, `#status` role, the `h1` name "OcuRush", no other live region); no pseudo-element text; the layer order (scenery under snow under every panel, snow `pointer-events: none`, full viewport); the `ASSETS.md` listing of the drawn art.
+- mutation: the `button[data-key="join"]` text set to `var(--color-warm)` (warm on warm) in `frame.css` -> `frame.spec.js` contrast of "a refused join with Join" red, with 9 more contrast tests (the New game button) (QA)
+- mutation: `aria-live="polite"` added to `#frame` in `index.html` -> `frame.spec.js` "the heading reads OcuRush, the seat keeps its polite region, the status its role, and nothing else is live" red (QA)
+- mutation: the option marker's `content: ""` set to `"x"` in `frame.css` -> `frame.spec.js` "no pseudo-element carries text" red (QA)
+- mutation: `#snow` `z-index` raised from 1 to 3 in `frame.css` -> `frame.spec.js` "the snow lies above the scenery and below every text panel" red (QA)
+- mutation: `view.js` renders the product-status line under another key -> `frame.spec.js` "the contrast states cover the text of the page" red (QA)
+- mutation: the `web/js/motion.js` row removed from `ASSETS.md` -> `web.test.sh` "ASSETS.md lists the drawn art" red, 18 passed 1 failed (QA)
+- mutation: the `:root[data-motion="on"]` guard removed from the `#frame .bulb` rule in `motion.css` (a twinkle left running under reduced motion) -> `motion.spec.js` reduced-at-load and mid-run tests red (QA)
+- mutation: `apply()` in `motion.js` also calls `start()` when reduced (the snow runs under reduced motion) -> `motion.spec.js` reduced-at-load test red (QA)
+- mutation: `stop()` in `motion.js` no longer clears the canvas -> `motion.spec.js` mid-run test red (QA)
+- mutation: `#seat { color: #fff; }` appended to `frame.css` -> `web.test.sh` "web/ breaks none of the rules" red, `literal-color theme/frame.css` named 5 times (QA)
+- mutation: `const flake = 'white';` appended to `motion.js` -> `web.test.sh` "web/ breaks none of the rules" red, `literal-color js/motion.js` named 5 times (QA)
+- Every restore was `cp` from a scratchpad backup, checked with `cmp`; `git status --short` held only the two test files after each.
+- Forward then reverse on one fresh stack (counts and seconds): `contract.spec.js` 26 (7.2 s, 8.7 s), `seat.spec.js` (contract) 4 (7.9 s, 4.9 s), `frame` 26 (4.8 s, 4.5 s), `motion` 5 (19.4 s, 19.0 s), `phases` 94 (2.1 min both), `seat` 3 (11.6 s, 11.3 s), `season` 1 (16.2 s, 17.3 s), `board-null` 1 (22.4 s, 7.8 s), `tablet` 1 (4.9 s, 4.8 s), `heartbeat` 1 (1.3 min both). All green; the stack held no seat and no place after the reverse run and after each of two further `motion` runs (5 passed in 19.9 s and 19.2 s).
+
 ## Auto Run Result
 
 Status: done
