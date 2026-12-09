@@ -129,3 +129,14 @@
 2026-12-09T01:50:00Z	Epic 4	hold_ordered	reason=planner_relay(host_memory_74GB_model_server+account_switch) at=4.2_after_cr_complete running_stage=none
 2026-12-09T01:50:10Z	Story 4.2	hold_saved	story=4-2-one-seat-a-queue-and-a-reset-between-players stage=code-review patch=_bmad-output/unattended/patches/epic-4/4-2-code-review.patch(13_files,sha256:2044e2529fab638b,reapply_check_ok) tree=clean resume=apply_patch_then_fresh_check(full_unit_gate_630_incl_CubeBuild,playwright7+license)->content_gate_regen->story_commit
 2026-12-09T01:50:10Z	Epic 4	hold_complete	shas=24c45d5(pushed_before_this_commit),this_commit runtimes=ocr-4-2-cr(this_run,container_Dead,image_left;Planner:_remove_once_on_resume_down_-v_then_rm_-f) dev_slot=c50-rush-a(untouched) answers_pending_apply=U-81,U-82,U-83(cond:8.2_CSP_before_public_demo->DW-166_note),U-84,U-85,U-86(apply_at_next_story_boundary) veto_open=6(answered,unresolved)
+2026-12-09T02:12:14Z	Epic 4	lead_model_gate	model=claude-opus-5-5 action=proceed
+2026-12-09T02:12:14Z	Epic 4	runtime_gate	bmad=6.12.4 uv=0.12.9 ci=gh
+2026-12-09T02:12:14Z	Epic 4	launch_env	depth=default watchdog=0 bash_max_ms=default
+2026-12-09T02:12:14Z	Epic 4	permission_mode_attested	mode=bypassPermissions by=owner via=interactive_launch
+2026-12-09T02:12:14Z	Epic 4	hold_cleared	reason=interactive_re-invocation planner_go=2026-12-09T02:11Z(host_load4,docker_ps_instant,model_unloaded)
+2026-12-09T02:12:14Z	Epic 4	unattended_resumed	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 lock_token=1796782327-19064 visibility=PRIVATE notify=push
+2026-12-09T02:12:18Z	Story 4.2	hold_restored	story=4-2-one-seat-a-queue-and-a-reset-between-players patch=deleted_after_apply(13_files,revcheck_ok)
+2026-12-09T02:12:45Z	Story 4.2	tooling_guard	docker_ps=0.04s load1m=3.7 leftover_image=ocr-4-2-cr_removed_once(rc0)
+2026-12-09T03:14:31Z	Story 4.2	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_ocr-4-2-f2_contract23+seat4+license(seated1,queued9,refused9,sampled_max1,peak2,key8)+content_gate_ocr-4-2-cg(PASS,advance2.201,click0.318,reset0.3;engineHash_ee6b369f) model=claude-opus-5-5
+2026-12-09T03:14:31Z	Story 4.2	fresh_check	env=recipe(fresh_ocr-4-2-f1_uncapped,ocr-4-2-f2) tests=unit630+playwright7 result=pass order=forward,reverse unit=630_declared_629_first_pass+1_flake(PlayThroughBoardFault:TestASeasonWithNoResultIsAFault_green_on_rerun_class+batch;DW-171_routed_burndown) shell=13_suites_pass(stack151s) gates=shell,paths,content_PASS stacks_removed=f1,f2,cg
+2026-12-09T03:14:31Z	Story 4.2	ci_red_classified	run=local_unit_gate class=flake test=PlayThroughBoardFault:TestASeasonWithNoResultIsAFault ledger=DW-171

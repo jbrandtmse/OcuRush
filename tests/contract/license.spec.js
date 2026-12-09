@@ -10,6 +10,9 @@ import { clearSeat, stackShell } from './stack.js';
 const UNITS = 4;
 const SECONDS = 60;
 
+// The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
+test.afterEach(() => clearSeat());
+
 test('ten visitors, one playing and nine queued and polling, keep license use at or below four units', async ({}, testInfo) => {
   test.setTimeout(130000);
   clearSeat();

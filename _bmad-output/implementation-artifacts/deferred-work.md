@@ -1100,3 +1100,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (code review) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Turn.Gated runs HandOver (TurnLock's 5 s wait, then Reset.NewGame) before the queue view; docs/api.md The seat says the read does not wait its turn and that every request with a token is activity (R-2 ruled text)
 - 2026-12-09T00:25:21Z status=decision-pending owner=4-2b-the-page-s-seat-queue-and-heartbeat by=cr note=public text (veto): lead rules a qualifier for both sentences at 4.2b validation; code unchanged (spec Task 3: the usual wait)
+
+### DW-171: flake: PlayThroughBoardFault:TestASeasonWithNoResultIsAFault red once in the unit gate (batch 6 after BoardRoles), green on an unchanged rerun of the class and of the batch
+- source: 4.2 fresh check (lead) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: fresh ocr-4-2-f1 2026-12-09: AssertEquals no-result report-says-fail red 1 of 3 runs, same tree; host load1m ~4
+- 2026-12-09T03:14:16Z status=routed owner=burndown by=lead note=flake: priority for the Epic 4 burn-down; find the race in the no-result fault path

@@ -27,6 +27,8 @@ async function stateOf(request, token) {
 
 test.describe('the seat and the queue', () => {
   test.beforeEach(() => clearSeat());
+  // The stack is left with no seat and no place, whatever the test did (the content gate answers 423 on a stack with a seat held).
+  test.afterEach(() => clearSeat());
 
   test('the first visitor gets a token and the seat, the second a place at 1, and the second is refused the three routes with its place', async ({ request }) => {
     const a = await joinSeat(request);

@@ -88,6 +88,9 @@ test.describe('(b) the fixtures', () => {
 });
 
 test.describe('(c) the live replies', () => {
+  // The stack is left with no seat and no place, whatever the test did (the content gate answers 423 on a stack with a seat held).
+  test.afterEach(() => clearSeat());
+
   test('a fixture-3day season played through the API fits the shape in every phase', async ({ request }) => {
     const schema = loadStateShape();
     const decisionSchema = schema.properties.scenes.items.properties.decision;

@@ -10,8 +10,8 @@ const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 // The parsed fixture tests/e2e/fixtures/<name>.json (a fresh copy on every call).
 export const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
 
-// The seat token serveFixtures gives to POST /seat: 43 characters of the token alphabet, made up for the tests.
-export const TEST_SEAT_TOKEN = 'TestSeatToken0123456789abcdefghijklmnopqrst';
+// The seat token serveFixtures gives to POST /seat: 43 characters of the token alphabet, an obviously fake value that no server ever issued.
+export const TEST_SEAT_TOKEN = 'fake-test-token-xxxxxxxxxxxxxxxxxxxxxxxxxxx';
 
 // The route a request to /ocurush/api names: 'seat' (POST /seat), 'leave' (DELETE /seat), 'state', 'game', 'advance' or 'choice',
 // else null.

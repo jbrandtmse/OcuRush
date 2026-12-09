@@ -3,7 +3,7 @@
 /// rule is applied, the idle limits on both sides of their boundaries (180 seconds while a live place waits, 1800 seconds alone; the times move through
 /// <method>OcuRush.Engine.Seat.Age</method>), a stored time that is later than now counting as expired, <method>OcuRush.Engine.Seat.Clear</method>, the
 /// defaults and an override of <class>OcuRush.Engine.Config</class>, and that the queue view holds no field of the game's store. Each test empties the
-/// seat first and the end of the run empties it again; the four config keys are put back. It needs an installed instance whose active season is on file and
+/// seat first and the end of the run empties it again; each test runs on the config's defaults, and the four config keys it found are put back. It needs an installed instance whose active season is on file and
 /// runs no reset.
 Class OcuRush.Test.SeatRule Extends %UnitTest.TestCase
 {
@@ -16,12 +16,13 @@ Method %OnNew(initvalue As %String = "") As %Status
 /// The four config keys the test found, as one JSON text, put back after the test.
 Property SavedConfig As %String(MAXLEN = "");
 
-/// Empties the seat and keeps the four limits of the config as they are.
+/// Empties the seat, saves the four limits of the config and removes them, so that each test runs on <class>OcuRush.Engine.Config</class>'s defaults whatever the instance stored.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Set tSaved = {}
     For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds" {
         If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
+        Kill ^OcuRush.Config(tKey)
     }
     Set ..SavedConfig = tSaved.%ToJSON()
     Do ##class(OcuRush.Engine.Seat).Clear()
@@ -183,6 +184,13 @@ Method TestADeadPlaceIsDroppedBeforeTheIdleRule()
     Do $$$AssertEquals(..Gate("", .tDue), "none|", "a request with no token passes the gate once more")
     Do $$$AssertEquals(..Show(tSeated), "seated|", "the seat is 221 seconds idle and alone: kept")
     Do $$$AssertEquals(tDue, 0, "no handover is due")
+    // The same request finds the seat and the dead place idle together: the place goes first, so nobody waits and the seat keeps the long limit.
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tSeated = ..Seated(), tDead = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(181)
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "one request meets a seat and a place that are both 181 seconds idle")
+    Do $$$AssertEquals(..Show(tDead), "none|", "the dead place is dropped")
+    Do $$$AssertEquals(..Show(tSeated) _ "|" _ tDue, "seated||0", "and the seat, with nobody waiting, is kept at 181 seconds and no handover is due")
 }
 
 /// While a live place waits, the seat ends after more than 180 seconds without activity: kept at 179, ended at 181 (the waiter polls, so its own place stays alive).

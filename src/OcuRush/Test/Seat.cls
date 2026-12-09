@@ -185,25 +185,27 @@ Method TestGivingUpAnsweredNone()
     Do $$$AssertEquals(..SeatOf(tC), "queued|1", "the other moves up")
     Do $$$AssertEquals(..Request("DELETE", ..#API _ "/seat", .tGone, , , , ..SeatToken), 200, "the seated visitor gives up")
     Do $$$AssertEquals(tGone.seat.status _ "|" _ tGone.seat.position, "none|", "it is answered none")
-    Do $$$AssertEquals(..SeatOf(tC), "seated|", "and the waiter was handed the seat before the answer")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).View(tC).status, "seated", "and the waiter was handed the seat before the answer")
+    Do $$$AssertEquals(..SeatOf(tC), "seated|", "and reads the game as the seated visitor")
     Do $$$AssertEquals(..SeatOf(..SeatToken), "none|", "the one who gave up holds nothing")
 }
 
-/// <b>GET /lots/next/PART010</b> and <b>GET /health</b> need no seat and read none: they are answered 200 with no token, with another visitor's token and with a bad header,
-/// and they do not count as activity (the seat's time does not move).
+/// <b>GET /lots/next/PART010</b> and <b>GET /health</b> need no seat and read none: they are answered 200 with no token, with the seat's token, with a waiting visitor's token and
+/// with a bad header, and they do not count as activity (the stored times of the seat and of the place do not move).
 Method TestTheLotsAndHealthRoutesStayPublic()
 {
     Do ..Visitor(.tB)
-    Set tBefore = $Get(^OcuRush.Seat("seat"))
-    For tHeader = "", tB, "x" {
+    Set tBefore = $Get(^OcuRush.Seat("seat")) _ "|" _ $Get(^OcuRush.Seat("queue", +$Order(^OcuRush.Seat("queue", ""))))
+    For tHeader = "", ..SeatToken, tB, "x" {
         Do $$$AssertEquals(..Get("/lots/next/PART010", .tLot, , tHeader), 200, "the next lot is answered 200 for a header of " _ $Length(tHeader) _ " characters")
         Do $$$AssertEquals($Select($IsObject(tLot.%Get("lot")): tLot.lot.productId, 1: ""), "PART010", "with the lot of the item")
         Do $$$AssertEquals(..Get("/health", .tHealth, , tHeader), 200, "health is answered 200")
     }
-    Do $$$AssertEquals($Get(^OcuRush.Seat("seat")), tBefore, "and the seat's stored times did not move")
+    Do $$$AssertEquals($Get(^OcuRush.Seat("seat")) _ "|" _ $Get(^OcuRush.Seat("queue", +$Order(^OcuRush.Seat("queue", "")))), tBefore, "and the stored times of the seat and of the place did not move")
 }
 
-/// No answer carries a cross-origin header (<b>Access-Control-*</b>) or a cookie: the joins, the 423 and the 503, the state, the give-ups and the game's own routes.
+/// No answer carries a cross-origin header (<b>Access-Control-*</b>) or a cookie: the joins, the 423, the state, the give-up and the game's own routes (the 503's headers are checked
+/// by <b>tests/contract/seat.spec.js</b>).
 Method TestNoAnswerCarriesACrossOriginHeaderOrACookie()
 {
     Do ..Visitor(.tB)

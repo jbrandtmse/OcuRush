@@ -127,8 +127,9 @@ ClassMethod NextLot(itemId As %String, asOf As %String, minDays As %String, Outp
 /// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held; its subject is
 /// the scene id for <b>choose</b>, the item id for <b>nextlot</b> and "" otherwise.
 /// With <var>gated</var> 1 (<method>Route</method>, <method>Join</method> and <method>Leave</method>; <var>token</var> is then the request's token and <var>action</var> may also be <b>join</b> or <b>leave</b>),
-/// the seat's gate runs under the added role before anything else, and the actions the class description names are answered without the turn. A request that changes the game reads the seat again once it
-/// holds the turn, and is refused <b>not-seated</b> when its seat ended while it waited.
+/// the seat's gate runs under the added role before anything else, and the actions the class description names are answered without the turn. A request of the seated token reads the seat again once it
+/// holds the turn: when its seat ended while it waited, a request that changes the game is refused <b>not-seated</b> and a <b>state</b> read is answered with the queue view, so it
+/// reads nothing of the next player's game.
 /// Returns an error for a refusal and for a failure; for <b>failed</b> the status of the log write.
 ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %DynamicObject = "", gated As %Boolean = 0, token As %String = "") As %Status [ Private ]
 {
@@ -151,8 +152,11 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
                 Set reply.refusal = "busy", reply.message = ..#BUSYTEXT
             } Else {
                 Set tTaken = 'tNoTurn
-                Set tHeld = $Select(gated && ((action = "newgame") || (action = "advance") || (action = "choose")): ##class(OcuRush.Engine.Seat).View(token), 1: "")
-                If $IsObject(tHeld) && (tHeld.status '= "seated") {
+                Set tHeld = $Select(gated && ((action = "newgame") || (action = "advance") || (action = "choose") || (action = "state")): ##class(OcuRush.Engine.Seat).View(token), 1: "")
+                If $IsObject(tHeld) && (tHeld.status '= "seated") && (action = "state") {
+                    Set tSC = ##class(OcuRush.Engine.Seat).QueueView(tHeld, .tQueue)
+                    If $$$ISOK(tSC) Set reply.state = tQueue
+                } ElseIf $IsObject(tHeld) && (tHeld.status '= "seated") {
                     Set tSC = ..NotSeated(tHeld, .reply)
                 } ElseIf action = "failed" {
                     Set tSC = $$$OK

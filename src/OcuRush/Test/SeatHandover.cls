@@ -2,7 +2,8 @@
 /// unprivileged web user: after a day with choices that change the warehouse (all applied and confirmed), giving up, an idle seat with a waiter and the seated player's own new game
 /// each leave the starting fingerprint, the next run and the next player at day 0; the seat is idle after more than 180 seconds with a waiter (the times move through
 /// <method>OcuRush.Engine.Seat.Age</method>, and the waiter polls so that its place stays alive) and after more than 1800 seconds alone, and an idle seat
-/// alone is kept and not reset until someone joins; a handover that finds the turn held is skipped plainly and done by the next poll; and a handover after a quiet game takes
+/// alone is kept and not reset until someone joins; a handover that finds the turn held is skipped plainly and done by the next poll; a reset that fails admits nobody and is
+/// retried; a request of the seated visitor that waits for the turn while its seat ends reads and changes nothing of the game; and a handover after a quiet game takes
 /// at most 2 seconds, the gate's limit for a reset (AD-17). The case holds the seat of the visitor <b>A</b> (<property>SeatToken</property>); the visitor
 /// <b>B</b> is made by <method>Visitor</method>.
 Class OcuRush.Test.SeatHandover Extends OcuRush.Test.ApiCase
@@ -64,13 +65,14 @@ Method TestGivingUpAfterADayWithChoicesHandsOverAFreshGame()
     Do $$$AssertEquals(##class(OcuRush.Engine.Seat).View(tB).status, "seated", "the store seats the waiter")
 }
 
-/// An idle seat with a waiter ends at its next request and the waiter gets a fresh game: the seat is 181 seconds idle, the waiter's poll hands over, the world reads the
-/// starting fingerprint, the run is one higher and the waiter is seated at day 0; the old player's requests that change the game are answered 423 with no place.
+/// After a day with choices that changed the warehouse, an idle seat with a waiter ends at its next request and the waiter gets a fresh game: the seat is 181 seconds idle, the waiter's
+/// poll hands over, the world reads the starting fingerprint, the run is one higher and the waiter is seated at day 0; the old player's requests that change the game are answered 423
+/// with no place. The waiter joins after the day is played, so that its place is not older than the queue's limit.
 Method TestAnIdleSeatIsHandedOverToTheWaiter()
 {
-    Do ..Visitor(.tB)
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
-    Do ..AdvanceDay(.tAdvance)
+    Do ..PlayADay()
+    Do ..Visitor(.tB)
     Do ##class(OcuRush.Engine.Seat).Age(100)
     Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "the waiter's poll at 100 seconds is the queue view")
     Do ##class(OcuRush.Engine.Seat).Age(70)
@@ -130,58 +132,85 @@ Method TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt()
     Do ..AssertStarting("after the skipped handover")
 }
 
-/// A reset that fails admits nobody: the handover reports the failure, the waiter keeps its place at the head of the queue, and the waiter's next request, with the reset working again, does the
-/// handover and seats it at day 0 with a new game. (The reset fails because no season is active for the moment of the call.)
+/// A reset that fails admits nobody, over HTTP: with the seat empty, a visitor's join runs the handover, whose reset fails, and is answered 200 with the visitor first in the queue; the failure is
+/// one engine log row of the handover that holds neither the visitor's token nor its hash, and no new game was made. The visitor's next request, with the reset working again, does the
+/// handover and seats it at day 0 with a new game. (The reset fails because no season is active for the moment of the join.)
 Method TestAFailedResetAdmitsNobodyAndTheNextRequestRetries()
 {
-    Do ..Visitor(.tB)
-    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tB = ""
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(..SeatToken), "the seated visitor leaves, so the seat is empty")
+    Do ..MarkEngineLog()
     Set tSeason = ^OcuRush.Season("id")
     Set ^OcuRush.Season("id") = ""
     Try {
-        Set tSC = ##class(OcuRush.Engine.Seat).Handover(.tDone, .tMessage)
+        Set tBody = ..Visitor(.tB)
     } Catch ex {
-        Set tSC = ex.AsStatus()
+        Set tBody = ""
     }
     Set ^OcuRush.Season("id") = tSeason
-    Do $$$AssertStatusOK(tSC, "a reset that fails is not an error of the handover")
-    Do $$$AssertEquals(tDone _ "|" _ (tMessage '= ""), "0|1", "nobody was admitted and the failure is reported")
-    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).View(tB).status _ "|" _ ##class(OcuRush.Engine.Seat).View(tB).position, "queued|1", "the waiter is still first in the queue")
+    Do $$$AssertEquals($Select($IsObject(tBody) && $IsObject(tBody.%Get("seat")): tBody.seat.status _ "|" _ tBody.seat.position, 1: "no answer"), "queued|1", "nobody was admitted: the visitor is answered first in the queue")
+    Set tRows = ..LogRows("OcuRush.Engine.Seat:Handover", "server-error")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the failed reset is one row of the handover: " _ ..RowCodes(tRows))
+    Set tLog = ..LogRows().%ToJSON()
+    Do $$$AssertTrue((tB '= "") && '(tLog [ tB) && '(tLog [ ##class(OcuRush.Engine.Seat).Hash(tB)), "the engine log holds neither the visitor's token nor its hash")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "and no new game was made")
-    Do $$$AssertEquals(..SeatOf(tB), "seated||dayStart|0", "the waiter's next request hands over: it is seated at day 0")
+    Do $$$AssertEquals(..SeatOf(tB), "seated||dayStart|0", "the visitor's next request hands over: it is seated at day 0")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "with a new game")
 }
 
-/// The job of <method>TestAnAdvanceThatWaitsForTheTurnIsRefusedWhenTheSeatEndedMeanwhile</method>: the advance of <var>token</var> through the engine's gated entry; the
-/// refusal code of the answer is left in the global <b>^OcuRush.Test.SeatHandover</b>.
-ClassMethod AdvanceJob(token As %String)
+/// The job of <method>WaitedRequest</method>: <var>action</var> of <var>token</var> through the engine's gated entry (<method>OcuRush.Engine.Turn.Route</method>); the answer is left in the
+/// global <b>^OcuRush.Test.SeatHandover</b> as <b>refusal|seat status|phase|done</b>, the seat status and the phase "" when the answer holds no state.
+ClassMethod RouteJob(action As %String, token As %String)
 {
-    Do ##class(OcuRush.Engine.Turn).Route("advance", token, .tReply)
-    Set ^OcuRush.Test.SeatHandover = tReply.refusal _ "|done"
+    Do ##class(OcuRush.Engine.Turn).Route(action, token, .tReply)
+    Set tState = tReply.state
+    Set ^OcuRush.Test.SeatHandover = tReply.refusal _ "|" _ $Select($IsObject(tState): tState.seat.status _ "|" _ tState.game.phase, 1: "|") _ "|done"
 }
 
-/// An advance that has passed the seat's gate and waits for the turn is refused <b>not-seated</b> when its seat ended while it waited, and changes nothing: the seated visitor's request waits on
-/// the turn that another process holds, the seat is given up, the turn is released, and the waiting request must not run on the world of the next player.
-Method TestAnAdvanceThatWaitsForTheTurnIsRefusedWhenTheSeatEndedMeanwhile()
+/// Runs <var>action</var> of the case's seated visitor in a job (<method>RouteJob</method>) while another process holds the turn; once the job has passed the seat's gate as the seated visitor (the
+/// gate stamped the seat's activity), gives the seat up, releases the turn and returns the job's answer, "" when none came within 6 seconds.
+Method WaitedRequest(action As %String) As %String
 {
     Kill ^OcuRush.Test.SeatHandover
-    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tState = ..State()
     Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn")
-    If $Get(^OcuRush.Test.WorldLock) '= "held" Return
-    Job ##class(OcuRush.Test.SeatHandover).AdvanceJob(..SeatToken)::5
-    Do $$$AssertTrue($Test, "the advance's job started")
-    Hang 1
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(..SeatToken), "the seat is given up while the advance waits")
+    If $Get(^OcuRush.Test.WorldLock) '= "held" Return ""
+    Set tStamp = $ListGet($Get(^OcuRush.Seat("seat")), 3)
+    Job ##class(OcuRush.Test.SeatHandover).RouteJob(action, ..SeatToken)::5
+    Do $$$AssertTrue($Test, "the job of the " _ action _ " started")
+    For tRound = 1:1:50 {
+        If $ListGet($Get(^OcuRush.Seat("seat")), 3) '= tStamp Quit
+        Hang 0.1
+    }
+    Do $$$AssertNotEquals($ListGet($Get(^OcuRush.Seat("seat")), 3), tStamp, "the " _ action _ " passed the seat's gate as the seated visitor before the seat ended")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(..SeatToken), "the seat is given up while the " _ action _ " waits for the turn")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     For tRound = 1:1:60 {
         If $Get(^OcuRush.Test.SeatHandover) '= "" Quit
         Hang 0.1
     }
-    Do $$$AssertEquals($Get(^OcuRush.Test.SeatHandover), "not-seated|done", "the waiting advance is refused not-seated")
+    Set tAnswer = $Get(^OcuRush.Test.SeatHandover)
+    Kill ^OcuRush.Test.SeatHandover
+    Return tAnswer
+}
+
+/// An advance that has passed the seat's gate and waits for the turn is refused <b>not-seated</b> when its seat ended while it waited, and changes nothing: it must not run on the world of the
+/// next player.
+Method TestAnAdvanceThatWaitsForTheTurnIsRefusedWhenTheSeatEndedMeanwhile()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tState = ..State()
+    Do $$$AssertEquals(..WaitedRequest("advance"), "not-seated|||done", "the waiting advance is refused not-seated")
     Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "with no new run")
-    Kill ^OcuRush.Test.SeatHandover
+}
+
+/// A state read that has passed the seat's gate as the seated visitor and waits for the turn is answered with the queue view, seat <b>none</b>, when its seat ended while it waited
+/// (AD-10: only the seated player reads the game's state): the visitor who gave up reads nothing of the game, is not told that it still holds the seat, and changes nothing.
+Method TestAStateReadThatWaitsForTheTurnGetsTheQueueViewWhenTheSeatEndedMeanwhile()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tState = ..State()
+    Do $$$AssertEquals(..WaitedRequest("state"), "|none|queue|done", "the waiting read is answered with the queue view and the seat none")
+    Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "with no new run")
 }
 
 /// After a quiet game, the time from the give-up to the waiter being seated is at most 2 seconds, the gate's limit for a reset; the time is in the assertion's words.

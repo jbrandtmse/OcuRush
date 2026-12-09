@@ -216,14 +216,14 @@ QUEUEFULLTEXT=$(param "$TURN" QUEUEFULLTEXT)
 check "the words of the two seat refusals were read from Turn" test -n "$NOTSEATEDTEXT" -a -n "$QUEUEFULLTEXT"
 check "423 not-seated: the document, RefusalStatus and Turn's words" \
   docs_error 423 not-seated "without the seat's token" "$NOTSEATEDTEXT"
-check "503 queue-full: the document, RefusalStatus and Turn's words" \
-  docs_error 503 queue-full 'while 20 visitors wait' "$QUEUEFULLTEXT"
-check "the routes table lists POST /seat with its answer" \
-  grep -q -F '| `POST /seat` |' "$DOC"
-check "the routes table lists DELETE /seat with its answer" \
-  grep -q -F '| `DELETE /seat` |' "$DOC"
-check "the routes table's seat answers are the token with the seat, and the seat" \
-  grep -q -F -e '`200` `{"token", "seat"}`' -e '`200` `{"seat"}`' "$DOC"
+check "503 queue-full: the document, RefusalStatus, Turn's words and Config.QUEUECAP" \
+  docs_error 503 queue-full "while $(numparam "$CONFIG" QUEUECAP) visitors wait" "$QUEUEFULLTEXT"
+# route_answer <route> <answer>: the routes table's row of <route> holds <answer>.
+route_answer() { grep -F -- "| \`$1\` |" "$DOC" | grep -q -F -- "$2"; }
+check "the routes table's POST /seat row answers the token with the seat" \
+  route_answer 'POST /seat' '`200` `{"token", "seat"}`'
+check "the routes table's DELETE /seat row answers the seat" \
+  route_answer 'DELETE /seat' '`200` `{"seat"}`'
 
 # seat_section: the lines of the document's section "The seat"; numbers_agree reads its four numbers.
 seat_section() { awk '/^## The seat$/ { on = 1; next } /^## / { on = 0 } on' "$DOC"; }

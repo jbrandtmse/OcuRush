@@ -1,7 +1,7 @@
 {
   "season":"fixture-3day",
   "hash":"34e68923f752c15c8393898f58bc0f2fb2586d1232fbd46f4ce090e10df5af22",
-  "engineHash":"ec5f6e4879764df1ca05b1b538aeae61120eb3526aba0f37f83321950ca51056",
+  "engineHash":"ee6b369fbf010eb883c5af8e90babd81c9567cfe8032649905c58e9aeeb8c3fc",
   "result":"pass",
   "games":3,
   "scenes":[
@@ -100,19 +100,19 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.958,
+      "max":2.201,
       "samples":9
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.672,
+      "max":0.318,
       "samples":18
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":1.159,
+      "max":0.3,
       "samples":3
     },
     "elsewhere":{

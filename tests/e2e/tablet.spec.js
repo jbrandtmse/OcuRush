@@ -3,6 +3,9 @@
 import { test, expect, R1 } from './support.js';
 import { clearSeat } from '../contract/stack.js';
 
+// The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
+test.afterEach(() => clearSeat());
+
 test('a day is played by touch and the page never scrolls sideways', async ({ page }) => {
   // The test's own start: nobody is seated, so the page's own join takes the seat and opens a game at day 0.
   clearSeat();

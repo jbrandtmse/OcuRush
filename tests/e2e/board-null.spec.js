@@ -6,6 +6,9 @@ import { clearSeat, joinSeat, seatHeader } from '../contract/stack.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
+test.afterEach(() => clearSeat());
+
 test('a settled day with no board shows the board line, and Next day goes on to the real next day', async ({ page, request }) => {
   // The test's own seat, which the page then uses: it holds the token in its sessionStorage and so sends no join.
   clearSeat();

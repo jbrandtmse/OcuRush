@@ -64,13 +64,13 @@ XData Allowed [ MimeType = application/json ]
 
 /// The uses a member may name, each with the names of the <b>Reads</b> patterns that a member of that use may hold: a
 /// call timing measures an elapsed time, so it reads only the elapsed-time counter; provenance stamps a real time on a
-/// record; a seat timeout compares times.
+/// record; a seat timeout compares elapsed times, so it reads only the elapsed-time counter, as a call timing does.
 XData Uses [ MimeType = application/json ]
 {
     {
       "call timing": ["$ZH"],
       "provenance": ["$H", "$ZTS", "$System.SYS.TimeStamp()", "%UTC.NowUTC()", "%PosixTime.CurrentTimeStamp()", "$$$timeUTC", "datetime.now()", "utcnow()"],
-      "seat timeout": ["$ZH", "$H", "$ZTS"]
+      "seat timeout": ["$ZH"]
     }
 }
 

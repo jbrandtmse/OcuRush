@@ -11,6 +11,9 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const anyProductWord = new RegExp(`^(${PRODUCT_WORDS.map(escape).join('|')})$`);
 const confirmedWord = new RegExp(`^(${[R1.productConfirmed, R1.productRepaired].map(escape).join('|')})$`);
 
+// The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
+test.afterEach(() => clearSeat());
+
 test('the season is played by keyboard from New game to the result', async ({ page }) => {
   // The test's own start: nobody is seated, so the page's own join takes the seat, and the new game that gives it opens the page on a game at day 0.
   clearSeat();
