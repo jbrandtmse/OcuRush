@@ -39,3 +39,4 @@
 2026-12-09T19:56:13Z	Story 5.0	stage_spawned	stage=qa spawn_at=2026-12-09T19:56:13Z model=sonnet effort=high agent_name=5-0-qa-1 cycle_iteration=1 prompt=qa-5-0-prompt.txt
 2026-12-09T20:17:24Z	Story 5.0	qa_complete	spawn_at=2026-12-09T19:56:13Z model=sonnet tests_added=0 files=spec_Verification_only spec_mutation_lines=13 mutations_demonstrated=13 declared_unit_total=641 hermetic=fwd+rev_pass(12_runs) note=mutations_on_throwaway_ocr-5-0-q2-mut;dev_slot_untouched
 2026-12-09T20:17:24Z	Story 5.0	protocol_violation	stage=qa agent=5-0-qa-1 rule=18(5)+22 what=sleep_0_beside_a_test_call;rm_-f_of_own_sed_backup impact=none
+2026-12-09T20:17:55Z	Story 5.0	stage_spawned	stage=code-review spawn_at=2026-12-09T20:17:55Z model=opus effort=xhigh agent_name=5-0-cr-1 cycle_iteration=1 review_layers=full-opus prompt=cr-5-0-prompt.txt
