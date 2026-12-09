@@ -314,3 +314,5 @@
 2026-12-09T17:56:59Z	Epic 4	ruling	q=DW-178_reset_settle_test_and_logging choice=route_to_5.1 rejected=accept_untested why=verification_gap_on_a_guard;AD-17_wording_needs_own_veto category=veto reversal=drop_the_5.1_bullet inbox=U-109 policy=d15df50a7
 2026-12-09T17:56:59Z	Epic 4	story_parked	story=DW-180 unit=retro_R1_max_seat_time inbox=U-107 reason=owner_only(product_number)
 2026-12-09T17:56:59Z	Epic 4	decision_sheet_recorded	decided=2(DW-173->8.2,DW-178->5.1) parked=1(DW-180,U-107) to_action_items=0 to_x0=0 by=unattended
+2026-12-09T17:57:24Z	Epic 4	ci_green_verified	runs=48365568716 head=ea41131 result=success via=ci-check/epic4-amd64(epic_branch_no_push_trigger;without_ci=local_green) note=since_ea41131_bookkeeping_only
+2026-12-09T17:57:24Z	Epic 4	epic_merge_started	head=4f6784a feature=feature/OCR_OcuRush_Build
