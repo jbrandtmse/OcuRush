@@ -149,3 +149,6 @@
 2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-86 at=2026-12-09T01:49:37Z#262 via=inbox by=Contest_Planner(relay;quote=Delegation_stands./Keep_the_builds_running) answer=keep
 2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-83 at=2026-12-09T01:49:37Z#263 via=inbox by=Contest_Planner(relay) answer=keep_condition:8.2_lands_default-src_self_CSP_before_public_demo(not_optional)
 2026-12-09T03:15:01Z	Story 8.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-166) excess=0 by=owner_answer(U-83)
+2026-12-09T03:15:16Z	Story 4.2	ci_check_pushed	branch=ci-check/epic4-amd64 sha=a83c23d purpose=hosted_amd64_proof(DW-169_reset_max,4.2_seat)
+2026-12-09T03:16:59Z	Epic 4	epic_context_compiled	reason=planning_artifact_newer(4.2b_insert,DW-166_8.2_bullet) lines=64 header=ok model=claude-opus-5-5
+2026-12-09T03:16:59Z	Story 4.2b	stage_spawned	stage=plan spawn_at=2026-12-09T03:16:59Z model=opus effort=high agent_name=4-2b-plan-1 cycle_iteration=1 prompt=plan-4-2b-prompt.txt
