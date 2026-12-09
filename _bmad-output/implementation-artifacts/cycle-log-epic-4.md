@@ -172,3 +172,11 @@
 2026-12-09T04:56:55Z	Story 4.2b	hold_saved	story=4-2b-the-page-s-seat-queue-and-heartbeat stage=qa patch=_bmad-output/unattended/patches/epic-4/4-2b-qa.patch(2_files:tests/e2e/phases.spec.js,support.js;sha256:a88f547f23c9f70d;revcheck_ok) tree=clean resume=restore_spec_sections_from_a0a932f->apply_patch->CR(opus_xhigh)
 2026-12-09T04:56:55Z	Epic 4	hold_complete	shas=665a394(4.2b_build),025a0e3,this_commit runtimes=none_up(ocr-4-2b-q1_removed_by_QA) dev_slot=c50-rush-a(untouched) hosted_runs=none_in_flight(48219465915_success_a83c23d) veto_open=U-88..U-91
 2026-12-09T04:57:16Z	Epic 4	unattended_report	stories_done_this_session=4.2 in_progress=4.2b(built+QA) rulings=U-88..U-91(veto,open) flakes=DW-171 ci=amd64_48219465915_success hold=owner_account_switch head=764344c=origin
+2026-12-09T06:31:24Z	Epic 4	lead_model_gate	model=claude-opus-5-5 action=proceed
+2026-12-09T06:31:24Z	Epic 4	runtime_gate	bmad=6.12.4 uv=0.12.9 ci=gh
+2026-12-09T06:31:24Z	Epic 4	launch_env	depth=default watchdog=0 bash_max_ms=default
+2026-12-09T06:31:24Z	Epic 4	telemetry_gate	pending=0 action=none
+2026-12-09T06:31:24Z	Epic 4	permission_mode_attested	mode=bypassPermissions by=owner via=interactive_launch
+2026-12-09T06:31:24Z	Epic 4	unattended_resumed	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 lock_token=1796797876-28532 visibility=PRIVATE notify=push hold_cleared=owner_reinvocation
+2026-12-09T06:31:28Z	Story 4.2b	hold_restored	story=4-2b-the-page-s-seat-queue-and-heartbeat patch=4-2b-qa.patch(sha256:a88f547f23c9f70d,deleted) files=tests/e2e/phases.spec.js,tests/e2e/support.js
+2026-12-09T06:32:07Z	Story 4.2b	protocol_violation	stage=implement depth=1 agent=4-2b-implement-1 violation=finalize_write_truncated_spec(417->248_lines;Design_Notes,plan_Verification,triage_tail,implement_results_lost) consequence=sections_restored_from_a0a932f;implement_results_and_5_review_mutation_lines_unrecoverable(QA_re-demonstrated_37) detected_by=lead_at_hold outcome=restored_by_lead
