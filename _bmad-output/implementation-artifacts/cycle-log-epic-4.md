@@ -223,3 +223,5 @@
 2026-12-09T09:57:27Z	Story 4.4	ruling	q=R-4_art_direction_readings(a-e) choice=keep category=veto reversal=change_named_reading inbox=U-99 policy=d15df50a7
 2026-12-09T09:57:27Z	Story 4.4	ruling	q=R-5/R-6_web.test.sh_namespace_allowance+scope+listing choice=keep rejected=namespace_from_frame(couples_art_to_frame) category=veto reversal=frame_namespace_fallback inbox=U-100 policy=d15df50a7
 2026-12-09T09:57:27Z	Story 4.4	spec_validated	service_introducing=true integration_ac=present(AC4_art.spec_real_stack) adr_constrained_acs=AD-11,AD-9,AD-12,AD-17 decision_dependency=none sections_created=none owned_ledger=DW-172 addressed=1 declined=0 mutates_shared_runtime=false(throwaway_ocr-4-4-*) model=claude-opus-5-5
+2026-12-09T09:57:54Z	Story 4.4	ci_resolved	story=4.3 sha=a765ad0 runs=none result=none resolved_at=next_plan note=epic_branch_no_push_trigger
+2026-12-09T09:57:54Z	Story 4.4	stage_spawned	stage=implement spawn_at=2026-12-09T09:57:54Z model=sonnet effort=high agent_name=4-4-implement-1 cycle_iteration=1 story_base=9aef958 prompt=impl-4-4-prompt.txt
