@@ -46,6 +46,10 @@ export const WORDS = Object.freeze({
   join: 'Join the game',
 });
 
+// The art ids of the day's board and of the season's result: the state names an art id only on a scene.
+const BOARD_ART = 'packing-line';
+const RESULT_ART = 'season-result';
+
 const KIND_WORDS = { supplier: WORDS.kindSupplier, expiry: WORDS.kindExpiry, humidity: WORDS.kindHumidity };
 const PRODUCT_WORDS = {
   awaiting: WORDS.productAwaiting,
@@ -58,9 +62,15 @@ const KNOWN_PHASES = ['queue', 'dayStart', 'scenes', 'outcome', 'seasonEnd'];
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 
-// A node: { tag, key, text } for a leaf, { tag, key, children } for a parent; attrs is optional.
+// A node: { tag, key, text } for a leaf, { tag, key, children } for a parent; attrs is optional. An opaque node is
+// { tag, key, attrs, opaque: true }: patch() sets its attributes only and never reads, writes or removes its children,
+// because another module (js/art.js) fills it.
 const node = (tag, key, text, attrs) => ({ tag, key, text, attrs });
 const parent = (tag, key, children, attrs) => ({ tag, key, children, attrs });
+const slot = (tag, key, attrs) => ({ tag, key, attrs, opaque: true });
+
+// The picture slot for an art id: js/art.js draws into it.
+const artSlot = (id) => slot('figure', 'art', { 'data-art': id });
 
 // The date as "Monday, December 14", or '' when it does not parse.
 export function dayLine(date) {
@@ -112,6 +122,7 @@ function sceneNode(scene, busy) {
     kids.push(node('p', 'failed', isText(scene.message) ? scene.message : WORDS.sceneFailed));
     return parent('section', `scene:${id}`, kids);
   }
+  if (isText(scene.art)) kids.push(artSlot(scene.art));
   if (isObject(scene.text)) {
     for (const part of ['situation', 'stakes', 'recommendation']) {
       if (isText(scene.text[part])) kids.push(node('p', `text:${part}`, scene.text[part]));
@@ -167,7 +178,7 @@ export function build(state, ui = {}) {
   }
   if (phase === 'outcome' || phase === 'seasonEnd') {
     if (isObject(state.board) && Array.isArray(state.board.figures)) {
-      nodes.push(parent('section', 'board', [node('h2', 'heading', WORDS.board), figuresList('figures', state.board.figures)]));
+      nodes.push(parent('section', 'board', [node('h2', 'heading', WORDS.board), artSlot(BOARD_ART), figuresList('figures', state.board.figures)]));
     } else if (phase === 'outcome') {
       nodes.push(node('p', 'line:board-missing', WORDS.boardMissing));
     }
@@ -178,7 +189,7 @@ export function build(state, ui = {}) {
       state.result.lines.forEach((l, i) => {
         if (isObject(l) && isText(l.text)) lines.push(node('li', `line:${i}`, l.text));
       });
-      nodes.push(parent('section', 'result', [node('h2', 'heading', WORDS.result), parent('ul', 'lines', lines)]));
+      nodes.push(parent('section', 'result', [node('h2', 'heading', WORDS.result), artSlot(RESULT_ART), parent('ul', 'lines', lines)]));
     } else {
       nodes.push(node('p', 'line:last-day', WORDS.lastDayNoResult));
     }
@@ -221,6 +232,7 @@ function sync(el, v) {
   for (const [name, value] of Object.entries(want)) {
     if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
+  if (v.opaque) return;
   if (v.children) {
     patch(el, v.children);
   } else {

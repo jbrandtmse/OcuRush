@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Static checks of the page under web/ (Story 4.1): the page renders the server's text and keeps nothing.
 #   - no innerHTML, outerHTML, insertAdjacentHTML, document.write, eval, Function( (with or without new) or a string
-#     given to setTimeout or setInterval in any .js file under web/js (its folders included), and no
+#     given to setTimeout or setInterval in any .js file under web/js and web/art (their folders included), and no
 #     localStorage or cookie access anywhere, and sessionStorage only in web/js/api.js, only through the constant SEAT_KEY, which holds the
 #     one key 'ocurush.seat' (Story 4.2: the seat token);
 #   - fetch( appears only in web/js/api.js;
-#   - no http:// or https:// anywhere in web/;
-#   - only .js modules (and dot files) under web/js;
-#   - no non-ASCII byte in web/js (escape sequences instead);
+#   - no http:// or https:// anywhere in web/, but the one line "const SVG_NS = 'http://www.w3.org/2000/svg';" in web/js/art.js
+#     (Story 4.4: the namespace name that createElementNS needs; it is a name, not a request);
+#   - only .js modules (and dot files) under web/js, and under web/art only .js modules, catalog.json and dot files;
+#   - no non-ASCII byte in web/js and web/art (escape sequences instead);
 #   - every value of the WORDS object in web/js/view.js is free of digits;
 #   - index.html has no inline script, inline style or event-handler attribute, so a default-src 'self' policy fits later;
 #   - literal-color (Story 4.3): outside theme/tokens.css no file under web/ holds a hex color, a color function (rgb, hsl,
@@ -24,6 +25,8 @@
 #   - literal-type and literal-easing: in a CSS file but theme/tokens.css, font-size, font-weight, line-height and
 #     letter-spacing take var(--*), inherit or normal, and no timing function (ease, linear, cubic-bezier() and the
 #     others) appears outside var().
+#   - ASSETS.md lists the drawn art: the frame, the snow, the stylesheets and (Story 4.4) the pictures of web/art, each with
+#     its source and license.
 # Each rule is also tried on a scratch tree that breaks it, so a scan that finds nothing is not taken for a pass.
 # Needs: bash, grep, sed, awk. No Docker, no Node.
 
@@ -171,9 +174,13 @@ scan() {
         ;;
     esac
     LC_ALL=C grep -n "$(printf '[^\t -~]')" "$f" | sed "s|^|non-ascii $(basename "$f"):|"
-  done < <(find "$root/js" -type f -name '*.js' 2>/dev/null | sort)
-  grep -rnE 'https?://' "$root" | sed 's|^|external-url |'
+  done < <(find "$root/js" "$root/art" -type f -name '*.js' 2>/dev/null | sort)
+  grep -rnE 'https?://' "$root" | awk -v allowed="$root/js/art.js" -v line="const SVG_NS = 'http://www.w3.org/2000/svg';" '{
+    i = index($0, ":"); rest = substr($0, i + 1); j = index(rest, ":")
+    if (substr($0, 1, i - 1) == allowed && substr(rest, j + 1) == line && !seen++) next
+    print "external-url " $0 }'
   find "$root/js" -type f ! -name '.*' ! -name '*.js' 2>/dev/null | sed 's|^|non-js-module |'
+  find "$root/art" -type f ! -name '.*' ! -name '*.js' ! -name 'catalog.json' 2>/dev/null | sed 's|^|non-art-file |'
   if [ -f "$root/js/view.js" ]; then
     awk '/^export const WORDS/ { on = 1; next } on && /^}\);/ { exit } on { print }' "$root/js/view.js" \
       | sed -E "s/^ *[A-Za-z]+: *//" | grep -n '[0-9]' | sed 's|^|digit-in-words |'
@@ -299,6 +306,19 @@ rule_only_js_modules() {
   breaks mod non-js-module
 }
 check "the scan finds a module that is not .js" rule_only_js_modules
+
+rule_art_files() {
+  make_tree artfile
+  : >"$SCRATCH/artfile/art/late-truck-bay.svg"
+  breaks artfile non-art-file || return 1
+  rm -rf "$SCRATCH/artfile"
+  make_tree artfile
+  : >"$SCRATCH/artfile/art/extra.mjs"
+  breaks artfile non-art-file || return 1
+  # the catalog, a module and a dot file are the art folder's files
+  ! grep -q '^non-art-file' <<<"$(scan "$REPO/web")"
+}
+check "the scan finds a file under web/art that is not a .js module, catalog.json or a dot file" rule_art_files
 
 rule_ascii_only() {
   make_tree ascii
@@ -454,13 +474,52 @@ rule_literal_type_and_easing() {
 }
 check "the scan finds a literal font size, weight, line height or letter spacing and a literal timing function in a CSS file but the tokens file" rule_literal_type_and_easing
 
+rule_art_modules_are_scanned() {
+  local row
+  while IFS='|' read -r rule file line; do
+    breaks_with "$rule" "$file" "$line" || return 1
+  done <<'LINES'
+forbidden-call|art/x.js|el.innerHTML = x;
+forbidden-call|art/kit.js|el.outerHTML = x;
+forbidden-call|art/x.js|eval(x);
+fetch-outside-api|art/x.js|fetch("/ocurush/api/state");
+style-value|art/x.js|el.style.color = "x";
+storage|art/x.js|localStorage.getItem("a");
+storage|art/x.js|sessionStorage.getItem("a");
+network-api|art/x.js|new WebSocket("x");
+literal-color|art/x.js|const c = 'red';
+motion-outside-module|art/x.js|requestAnimationFrame(go);
+LINES
+  row="var a = '$(printf '\303\251')';"
+  breaks_with non-ascii art/x.js "$row" || return 1
+  breaks_with non-ascii js/art.js "$row" || return 1
+}
+check "the scan reads the modules of web/art as it reads web/js: forbidden calls, fetch, style, storage, network APIs, colors, motion and non-ASCII" rule_art_modules_are_scanned
+
+rule_svg_namespace_allowance() {
+  local ns="const SVG_NS = 'http://www.w3.org/2000/svg';"
+  [ "$(grep -cxF "$ns" "$REPO/web/js/art.js")" -eq 1 ] || { echo "js/art.js does not hold the namespace line once"; return 1; }
+  ! grep -q '^external-url' <<<"$(scan "$REPO/web")" || { echo "the allowed line is found"; return 1; }
+  breaks_with external-url js/main.js "$ns" || return 1
+  breaks_with external-url art/x.js "$ns" || return 1
+  breaks_with external-url js/art.js "$ns" || return 1
+  breaks_with external-url js/art.js "const OTHER = 'http://example.invalid/';" || return 1
+  breaks_with external-url js/art.js "const SVG_NS = 'https://www.w3.org/2000/svg';" || return 1
+  breaks_with external-url index.html '<svg xmlns="http://www.w3.org/2000/svg"></svg>' || return 1
+  make_tree ns
+  sed -i.bak "s|2000/svg|2000/svg-other|" "$SCRATCH/ns/js/art.js"
+  breaks ns external-url || { echo "a changed namespace line is not found"; return 1; }
+}
+check "the scan lets the one SVG namespace line of js/art.js pass and finds that line elsewhere, a second copy of it and any other URL" rule_svg_namespace_allowance
+
 # art_is_listed <assets-file>: its "Art drawn in this repository" section has a row for web/index.html (naming every data-part of
-# #frame), for web/js/motion.js and for web/theme/*.css, each from "original, this repository" under MIT. Prints what is missing.
+# #frame), for web/js/motion.js, for web/theme/*.css and for web/art/ (naming every drawing web/art/<id>.js but kit.js), each from
+# "original, this repository" under MIT. Prints what is missing.
 art_is_listed() {
-  local section name part row
+  local section name part row file
   section=$(awk '/^## Art drawn in this repository/ { on = 1; next } /^## / { on = 0 } on' "$1")
   [ -n "$section" ] || { echo "no section: Art drawn in this repository"; return 1; }
-  for name in 'web/index.html' 'web/js/motion.js' 'web/theme/*.css'; do
+  for name in 'web/index.html' 'web/js/motion.js' 'web/theme/*.css' 'web/art/'; do
     row=$(grep -F "| \`$name" <<<"$section" | head -n 1)
     [ -n "$row" ] || { echo "no row for $name"; return 1; }
     grep -qF 'original, this repository' <<<"$row" && grep -qF 'MIT' <<<"$row" || { echo "row for $name lacks its source or license"; return 1; }
@@ -470,18 +529,25 @@ art_is_listed() {
     grep -qiF "$part" <<<"$row" || { echo "the web/index.html row does not name the $part part"; return 1; }
   done
   [ -n "$(grep -o 'data-part="[a-z0-9-]*"' "$REPO/web/index.html")" ] || { echo "index.html has no data-part"; return 1; }
+  row=$(grep -F '| `web/art/' <<<"$section" | head -n 1)
+  [ -n "$(find "$REPO/web/art" -maxdepth 1 -name '*.js' ! -name kit.js)" ] || { echo "web/art has no drawing"; return 1; }
+  for file in $(find "$REPO/web/art" -maxdepth 1 -name '*.js' ! -name kit.js | sort); do
+    part=$(basename "$file" .js)
+    grep -qF "$part" <<<"$row" || { echo "the web/art/ row does not name the $part drawing"; return 1; }
+  done
 }
-check "ASSETS.md lists the drawn art: the frame, the snow and the stylesheets, each with its source and license" art_is_listed "$REPO/ASSETS.md"
+check "ASSETS.md lists the drawn art: the frame, the snow, the stylesheets and the pictures, each with its source and license" art_is_listed "$REPO/ASSETS.md"
 
 rule_art_listing() {
   local variant
   # each variant of ASSETS.md breaks one thing the listing promises; the listing check must name it
   for variant in 's/^## Art drawn in this repository/## Pictures/' '/^| `web\/js\/motion.js`/d' '/^| `web\/theme\/\*.css`/d' '/^| `web\/index.html`/d' \
-    's/^\(| `web\/js\/motion.js`.*\)original, this repository/\1taken from elsewhere/' '/^| `web\/index.html`/s/ MIT[^|]*/ unknown/' '/^| `web\/index.html`/s/lit bay/lit window/'; do
+    's/^\(| `web\/js\/motion.js`.*\)original, this repository/\1taken from elsewhere/' '/^| `web\/index.html`/s/ MIT[^|]*/ unknown/' '/^| `web\/index.html`/s/lit bay/lit window/' \
+    '/^| `web\/art\/`/d' '/^| `web\/art\/`/s/ MIT[^|]*/ unknown/' '/^| `web\/art\/`/s/original, this repository/taken from elsewhere/' '/^| `web\/art\/`/s/short-dated-shelf//'; do
     sed -e "$variant" "$REPO/ASSETS.md" >"$SCRATCH/assets.md"
     ! art_is_listed "$SCRATCH/assets.md" >/dev/null || { echo "not found: $variant"; return 1; }
   done
 }
-check "the art listing check finds a missing section, a missing row, a source or license that is not stated, and an unnamed part of the frame" rule_art_listing
+check "the art listing check finds a missing section, a missing row, a source or license that is not stated, an unnamed part of the frame and an unnamed drawing" rule_art_listing
 
 finish

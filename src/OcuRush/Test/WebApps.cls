@@ -218,6 +218,19 @@ Method TestServeAnswers404ForAFileOutsideWeb()
     Do $$$AssertEquals(tText, "", "and sends no file text")
 }
 
+/// A .json file of web/ is answered as application/json in UTF-8 (a JSON module needs that type), with its text.
+Method TestServeAnswersAJsonFileAsJson()
+{
+    New %response
+    Set %response = ##class(%CSP.Response).%New()
+    Set tSC = ..CallText("OcuRush.Api.Page", "Serve", .tText, "art/catalog.json")
+    Do $$$AssertStatusOK(tSC, "Serve returns")
+    Do $$$AssertEquals(+%response.Status, 200, "the catalog is answered")
+    Do $$$AssertEquals(%response.ContentType, "application/json", "as application/json")
+    Do $$$AssertEquals($ZConvert(%response.CharSet, "L"), "utf-8", "in UTF-8")
+    Do $$$AssertEquals($Extract($ZStrip(tText, "<W"), 1), "[", "and sends the catalog's JSON text")
+}
+
 /// DW-30: a second install repairs a player role that lost its resources, and reports that it did.
 Method TestEnsurePlayerRoleRepairsDrift()
 {

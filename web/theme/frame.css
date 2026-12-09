@@ -364,39 +364,120 @@ button[aria-disabled="true"] {
 
 /* ---- the frame's drawing: fills by class ---- */
 
-#frame .sky-1 { fill: var(--color-sky-1); }
-#frame .sky-2 { fill: var(--color-sky-2); }
-#frame .sky-3 { fill: var(--color-sky-3); }
-#frame .sky-4 { fill: var(--color-sky-4); }
-#frame .sky-5 { fill: var(--color-sky-5); }
-#frame .sky-6 { fill: var(--color-sky-6); }
-#frame .sky-7 { fill: var(--color-sky-7); }
-#frame .sky-8 { fill: var(--color-sky-8); }
-#frame .sky-9 { fill: var(--color-sky-9); }
-#frame .sky-10 { fill: var(--color-sky-10); }
-#frame .star { fill: var(--color-star); }
-#frame .snow-ground { fill: var(--color-snow); }
-#frame .bank { fill: var(--color-paper); }
-#frame .snow-cap { fill: var(--color-snow); }
-#frame .pine { fill: var(--color-pine); }
-#frame .pine-dark { fill: var(--color-pine-text); }
-#frame .trunk { fill: var(--color-ink); }
-#frame .wall { fill: var(--color-wall); }
-#frame .roof { fill: var(--color-deep); }
-#frame .chimney { fill: var(--color-hairline); }
-#frame .window { fill: var(--color-ink); }
-#frame .door { fill: var(--color-hairline); }
-#frame .slat { fill: var(--color-wall); }
-#frame .apron { fill: var(--color-deep); }
-#frame .bay-frame { fill: var(--color-ink); }
-#frame .warm-fill { fill: var(--color-warm); }
-#frame .gold-fill { fill: var(--color-gold); }
-#frame .red-fill { fill: var(--color-red); }
-#frame .box { fill: var(--color-box); }
-#frame .box-shade { fill: var(--color-box-shade); }
-#frame .wreath { fill: var(--color-pine); }
-#frame .wire { stroke: var(--color-ink); stroke-width: 1.5; }
+#frame .sky-1,
+#game figure[data-key="art"] .sky-1 { fill: var(--color-sky-1); }
+#frame .sky-2,
+#game figure[data-key="art"] .sky-2 { fill: var(--color-sky-2); }
+#frame .sky-3,
+#game figure[data-key="art"] .sky-3 { fill: var(--color-sky-3); }
+#frame .sky-4,
+#game figure[data-key="art"] .sky-4 { fill: var(--color-sky-4); }
+#frame .sky-5,
+#game figure[data-key="art"] .sky-5 { fill: var(--color-sky-5); }
+#frame .sky-6,
+#game figure[data-key="art"] .sky-6 { fill: var(--color-sky-6); }
+#frame .sky-7,
+#game figure[data-key="art"] .sky-7 { fill: var(--color-sky-7); }
+#frame .sky-8,
+#game figure[data-key="art"] .sky-8 { fill: var(--color-sky-8); }
+#frame .sky-9,
+#game figure[data-key="art"] .sky-9 { fill: var(--color-sky-9); }
+#frame .sky-10,
+#game figure[data-key="art"] .sky-10 { fill: var(--color-sky-10); }
+#frame .star,
+#game figure[data-key="art"] .star { fill: var(--color-star); }
+#frame .snow-ground,
+#game figure[data-key="art"] .snow-ground { fill: var(--color-snow); }
+#frame .bank,
+#game figure[data-key="art"] .bank { fill: var(--color-paper); }
+#frame .snow-cap,
+#game figure[data-key="art"] .snow-cap { fill: var(--color-snow); }
+#frame .pine,
+#game figure[data-key="art"] .pine { fill: var(--color-pine); }
+#frame .pine-dark,
+#game figure[data-key="art"] .pine-dark { fill: var(--color-pine-text); }
+#frame .trunk,
+#game figure[data-key="art"] .trunk { fill: var(--color-ink); }
+#frame .wall,
+#game figure[data-key="art"] .wall { fill: var(--color-wall); }
+#frame .roof,
+#game figure[data-key="art"] .roof { fill: var(--color-deep); }
+#frame .chimney,
+#game figure[data-key="art"] .chimney { fill: var(--color-hairline); }
+#frame .window,
+#game figure[data-key="art"] .window { fill: var(--color-ink); }
+#frame .door,
+#game figure[data-key="art"] .door { fill: var(--color-hairline); }
+#frame .slat,
+#game figure[data-key="art"] .slat { fill: var(--color-wall); }
+#frame .apron,
+#game figure[data-key="art"] .apron { fill: var(--color-deep); }
+#frame .bay-frame,
+#game figure[data-key="art"] .bay-frame { fill: var(--color-ink); }
+#frame .warm-fill,
+#game figure[data-key="art"] .warm-fill { fill: var(--color-warm); }
+#frame .gold-fill,
+#game figure[data-key="art"] .gold-fill { fill: var(--color-gold); }
+#frame .red-fill,
+#game figure[data-key="art"] .red-fill { fill: var(--color-red); }
+#frame .box,
+#game figure[data-key="art"] .box { fill: var(--color-box); }
+#frame .box-shade,
+#game figure[data-key="art"] .box-shade { fill: var(--color-box-shade); }
+#frame .wreath,
+#game figure[data-key="art"] .wreath { fill: var(--color-pine); }
+#frame .wire,
+#game figure[data-key="art"] .wire { stroke: var(--color-ink); stroke-width: 1.5; }
 #frame .bulb-warm { fill: var(--color-warm); }
 #frame .bulb-gold { fill: var(--color-gold); }
 #frame .bulb-red { fill: var(--color-red); }
 #frame .shade { flood-color: var(--color-ink); }
+
+
+/* ---- the pictures (web/art, drawn by js/art.js): the tones that only the pictures use ---- */
+
+#game figure[data-key="art"] .road { fill: var(--color-art-road); }
+#game figure[data-key="art"] .skin { fill: var(--color-art-skin); }
+#game figure[data-key="art"] .snow-shade { fill: var(--color-art-snow-shade); }
+#game figure[data-key="art"] .steel { fill: var(--color-art-steel); }
+#game figure[data-key="art"] .rack { fill: var(--color-art-rack); }
+#game figure[data-key="art"] .flake { fill: var(--color-white); }
+#game figure[data-key="art"] .mist { fill: var(--color-snow); }
+#game figure[data-key="art"] .handle { fill: none; stroke: var(--color-art-rack); }
+#game figure[data-key="art"] .wire { fill: none; }
+
+/* ---- the art slot: a framed picture, or its alt text in a frame ---- */
+
+#game figure[data-key="art"] {
+  margin: 0;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-art);
+  background: var(--color-deep);
+  overflow: hidden;
+}
+
+#game figure[data-key="art"]:not(:empty) + * {
+  margin-top: var(--space-3);
+}
+
+#game figure[data-key="art"] > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#game figure[data-key="art"] > p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-soft-on-navy);
+  text-align: center;
+}
+
+#game figure[data-key="art"]:empty {
+  display: none;
+}

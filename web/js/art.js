@@ -1,0 +1,95 @@
+// The art module: fills each picture slot (figure[data-key="art"]) that the view leaves in #game. The drawings are trees from
+// web/art; this module builds the SVG from a tree through an allowlist of tags and attributes, so a drawing cannot bring markup,
+// script, links or style. A slot whose art id has no drawing shows the alt text from the catalog in a framed placeholder, and a slot
+// with an unknown id stays empty (hidden). The module is loaded on its own, so that its failure cannot stop the game. It writes
+// nothing when every slot already matches.
+import catalog from '../art/catalog.json' with { type: 'json' };
+import lateTruckBay from '../art/late-truck-bay.js';
+import shortDatedShelf from '../art/short-dated-shelf.js';
+import dampDockDoor from '../art/damp-dock-door.js';
+import packingLine from '../art/packing-line.js';
+import seasonResult from '../art/season-result.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const DRAWINGS = {
+  'late-truck-bay': lateTruckBay,
+  'short-dated-shelf': shortDatedShelf,
+  'damp-dock-door': dampDockDoor,
+  'packing-line': packingLine,
+  'season-result': seasonResult,
+};
+
+const TAGS = new Set(['svg', 'g', 'rect', 'circle', 'ellipse', 'path', 'polygon']);
+const ATTRIBUTES = new Set([
+  'class', 'x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r', 'd', 'points', 'transform', 'opacity', 'filter',
+  'fill-rule', 'stroke-width', 'stroke-linecap', 'viewBox', 'preserveAspectRatio',
+]);
+const FILTERS = new Set(['url(#shade)', 'url(#soft-blur)', 'url(#pool-blur)']);
+const MAX_DEPTH = 12;
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+const ENTRIES = new Map(Array.isArray(catalog) ? catalog.filter((e) => isObject(e) && typeof e.id === 'string' && typeof e.alt === 'string' && e.alt !== '').map((e) => [e.id, e]) : []);
+
+// The SVG element of a tree node (and its children), or null when the node is not an allowed tag. Attributes and tags that are
+// not allowed are skipped.
+function build(tree, depth = 0) {
+  if (!isObject(tree) || typeof tree.tag !== 'string' || !TAGS.has(tree.tag) || depth > MAX_DEPTH) return null;
+  const el = document.createElementNS(SVG_NS, tree.tag);
+  if (isObject(tree.attrs)) {
+    for (const [name, value] of Object.entries(tree.attrs)) {
+      if (!ATTRIBUTES.has(name) || (typeof value !== 'string' && typeof value !== 'number')) continue;
+      const text = String(value);
+      if (name === 'filter' && !FILTERS.has(text)) continue;
+      el.setAttribute(name, text);
+    }
+  }
+  if (Array.isArray(tree.children)) {
+    for (const child of tree.children) {
+      const made = build(child, depth + 1);
+      if (made) el.appendChild(made);
+    }
+  }
+  return el;
+}
+
+const isPicture = (tree) => isObject(tree) && tree.tag === 'svg';
+
+// True when the slot already holds what its art id calls for.
+function matches(figure, id, kind) {
+  const kids = figure.children;
+  if (kind === '') return kids.length === 0 && figure.textContent === '';
+  return kids.length === 1 && kids[0].getAttribute('data-for') === id && kids[0].localName === kind;
+}
+
+function fill(figure) {
+  const id = figure.getAttribute('data-art') ?? '';
+  const entry = ENTRIES.get(id);
+  const kind = !entry ? '' : isPicture(DRAWINGS[id]) ? 'svg' : 'p';
+  if (matches(figure, id, kind)) return;
+  figure.replaceChildren();
+  if (kind === 'svg') {
+    const svg = build(DRAWINGS[id]);
+    if (!svg) return;
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', entry.alt);
+    svg.setAttribute('data-for', id);
+    figure.appendChild(svg);
+  } else if (kind === 'p') {
+    const note = document.createElement('p');
+    note.setAttribute('data-for', id);
+    note.textContent = entry.alt;
+    figure.appendChild(note);
+  }
+}
+
+function scan(root) {
+  for (const figure of root.querySelectorAll('figure[data-key="art"]')) fill(figure);
+}
+
+const game = document.getElementById('game');
+if (game) {
+  scan(game);
+  new MutationObserver(() => scan(game)).observe(game, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-art'] });
+}

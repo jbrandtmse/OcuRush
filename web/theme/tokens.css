@@ -30,6 +30,13 @@
   --color-box: #D6A265;
   --color-box-shade: #C4874A;
 
+  /* color: tones of the pictures (web/art), from the owner's reference sample */
+  --color-art-road: #B5C7E3;
+  --color-art-skin: #C68A5E;
+  --color-art-snow-shade: #D8E4F3;
+  --color-art-steel: #8497AB;
+  --color-art-rack: #B46A2C;
+
   /* color: the sky's sheets, from the horizon outward to night */
   --color-sky-1: #FDDC9A;
   --color-sky-2: #F9BE84;

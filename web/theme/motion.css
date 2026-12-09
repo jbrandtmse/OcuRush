@@ -19,6 +19,10 @@
   animation: settle var(--motion-choice) var(--motion-ease) both;
 }
 
+:root[data-motion="on"] #game figure[data-key="art"] > svg {
+  animation: scene-in var(--motion-scene) var(--motion-ease) both;
+}
+
 :root[data-motion="on"] #frame .bulb {
   animation: twinkle var(--motion-twinkle) var(--motion-ease-twinkle) infinite;
 }
@@ -53,5 +57,14 @@
   }
   50% {
     opacity: var(--twinkle-low);
+  }
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

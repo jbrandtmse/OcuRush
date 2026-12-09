@@ -2,9 +2,10 @@
 title: 'Story 4.4: The art catalog and the key illustrations'
 type: 'feature'
 created: '2026-12-09'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'd4fa87a130930d63b9eea5bc14cc3ce4fd2c64bc'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/art-direction.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
@@ -129,6 +130,38 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-09 — Review pass
+- verdicts: 28 findings — high 0, medium 2, low 26, false 0, maybe-false 0 (7 rows patched, in 5 root causes; 21 rows rejected)
+- findings:
+  - `[low]` `[reject]` Blind: one bad drawing or the catalog fails and every picture goes — the spec's matrix row "Art module fails" and Task 6 (static imports) ask for exactly this; the figures stay empty and hidden and the game plays (12e, now also with one drawing 404).
+  - `[low]` `[reject]` Blind: JSON import attributes need a current browser — the JSON module is the ruled R-3 design (fetch outside `api.js` is forbidden); the game plays without art.
+  - `[low]` `[reject]` Blind: the filter ids live in the frame and `SHADE` is repeated — R-4(d) reuses the frame's defs by decision; the repeats are one-line constants, no named harm.
+  - `[low]` `[patch]` Blind: no unit test for the `.json` branch of `Page.Serve` — added `WebApps.TestServeAnswersAJsonFileAsJson` (type, charset, body); `WebApps` 16 of 16 pass, and red with the branch removed.
+  - `[low]` `[reject]` Blind: a one-time layout jump when the pictures load — cosmetic, first load only, and the spec fixes the `:empty` hidden rule (Task 9).
+  - `[low]` `[reject]` Blind: the frame's color rules are listed twice by selector — Task 9 asks for this extension by selector, and a shared selector would touch the frame's rules.
+  - `[low]` `[reject]` Blind: ASSETS.md says "key scene pictures" for all five — the row text is Task 13's, word for word.
+  - `[low]` `[reject]` Blind: tests do not check that a picture matches its alt text — composition is a manual check by decision 8 and the Contest Planner directive (no screenshot comparison); the wiring finding below covers the machine-checkable part.
+  - `[low]` `[reject]` Blind: the board and result ids are constants in `view.js` — R-2, ruled; 12g reads them live.
+  - `[low]` `[reject]` Edge: static imports are all-or-nothing — same as the first Blind row.
+  - `[low]` `[reject]` Edge: no fallback for a browser without JSON import attributes — same as the second Blind row.
+  - `[low]` `[reject]` Edge: pictures need the frame's filter defs — same as the third Blind row.
+  - `[low]` `[reject]` Edge: a non-finite number in a tree attribute — a drawing is authored code under test (12c counts shapes); no reachable path.
+  - `[low]` `[reject]` Edge: duplicate or empty-alt catalog entries are dropped silently — 12a fails on a duplicate id or an empty alt, so the catalog cannot ship that way.
+  - `[low]` `[reject]` Edge: `matches()` does not compare the alt — the catalog is a static module of the page; no path changes it while a figure holds its picture.
+  - `[low]` `[patch]` Edge: the `.json` branch has no unit assertion — same as the Blind unit-test row; one patch.
+  - `[low]` `[reject]` Edge: the namespace allowance matches on the literal root path — `scan` is always called with the same root form in the script and its scratch trees, and the rule is red-tested.
+  - `[low]` `[reject]` Edge: `catalog.json` is not scanned for non-ASCII — `alt` is checked ASCII by 12a, and the other two fields are checked against a list and a non-empty text.
+  - `[low]` `[reject]` Edge: 12c checks that a fill is some token, not the class's own token — Task 12c asks for "one of the resolved tokens"; the renamed-class mutation is red.
+  - `[low]` `[reject]` Edge (claim): an empty svg tree shows a blank framed box — Decided 4 counts a tree as present; a drawing here is a repository file with 20+ shapes (12c).
+  - `[medium]` `[patch]` Gap: nothing pins an art id to its own drawing — 12c now imports the id's module in the page and compares its tree (tags and classes, in order) with the svg on the slot; swapping two drawings in `DRAWINGS` goes red.
+  - `[medium]` `[patch]` Gap: the allowlist of `art.js` is never exercised — new test `a drawing is built through the allowlist` routes a drawing with a script, foreignObject, image, `onload`, `onclick`, `style`, `href`, a foreign filter and a nesting of 14; only the allowed parts are drawn.
+  - `[low]` `[patch]` Gap: the unknown-id assertion can pass before `art.js` has run — the test now awaits `import('/ocurush/js/art.js')` and a tick before the negative checks.
+  - `[low]` `[patch]` Gap: `Page.Serve` `.json` has no `WebApps` case — same as the unit-test patch; an upper-case file name cannot be served without a file of that name, so the `$ZConvert` half is carried by reading only (reopen_if: a `.JSON` file ever lands under `web/`).
+  - `[low]` `[patch]` Gap: no case for one failing drawing — added to the 12e table (`damp-dock-door.js` answers 404: no visible figure, the game plays); the `data-art`-attribute path is left unexercised because no game state changes a figure's art in place (reject, negligible).
+  - `[low]` `[reject]` Gap, Rule 19: the quiet-poll half of AC6 and AC8 have no mutation line — mutation lines are recorded in `## Verification`; the first showed that the planned quiet-poll mutation (`opaque` guard) is green on the svg and red only on the placeholder, so a placeholder quiet-poll test was added (`a quiet poll leaves the placeholder as it is`).
+  - `[low]` `[reject]` Gap, other: the content gate must regenerate `playthrough.json` — done as the ruled R-3 condition (see Auto Run Result).
+  - `[low]` `[reject]` Gap, other: the token palette regex of 12c would miss a non-color token — all 37 `--color-*` tokens are colors today.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -171,6 +204,10 @@ deferred: []
 7. **No split.** The five pictures share one kit and each is a variation (the direction's "new pictures are cheap"), and the catalog and wiring are small. This fits one story.
 8. **Tests check structure, labels and token paint, not pixels.** Composition is checked once by eye: the manual check, with images kept only in the scratchpad (Contest Planner directive).
 9. **`web/art/.gitkeep` stays** (4.3 precedent).
+10. **Each built picture node carries `data-for="<id>"`**, which `art.js` reads to know that a slot holds the right picture (`matches()`); the attribute is the module's own, not a drawing attribute.
+11. **`art.spec.js` has a local `playADay` helper** (about 10 lines of `openOnScene`'s loop plus the busy retry) because `support.js` is not in this story's file list; reason for the copy: the story's file list.
+12. **Five tones were added to `tokens.css`** (`--color-art-road`, `-skin`, `-snow-shade`, `-steel`, `-rack`), values from the owner's sample (R-4c).
+13. **Review additions:** `WebApps.TestServeAnswersAJsonFileAsJson` (`src/OcuRush/Test/WebApps.cls`), the wiring check in 12c, the allowlist test, the placeholder quiet-poll test and a drawing-404 row in 12e. They change no product file.
 
 ### Governing ADs (Rule 6)
 - **AD-11:** tokens only; original SVG in code, one module per art id, registered in `web/art/catalog.json` with alt, source and license; a test that the catalog equals `content/art-ids.json`; the framed placeholder; playable as text; motion through the one module; `ASSETS.md`. Complied with.
@@ -230,6 +267,19 @@ Every test added or changed passes on a fresh environment, in either order.
   - AC5: `main.js` imports `art.js` statically -> 12e red.
   - AC6: the `data-motion` guard removed from the `scene-in` rule -> 12f and `motion.spec.js` (a) red.
   - AC7: `innerHTML` added to a drawing -> `web.test.sh` red.
+- mutation (run on the final tree, restored with `cp`, `git status --short` and `git diff --stat` unchanged each time):
+  - AC1: `"id": "packing-line"` renamed in `catalog.json` -> 12a red (also 12c board and 12g).
+  - AC1: the `Page.cls` json branch turned off (`If 0`) on a fresh stack -> 12b, 12c (five pictures) and 12g red, and `WebApps.TestServeAnswersAJsonFileAsJson` red.
+  - AC2: `art.js` gives a catalog entry with no tree an empty slot instead of the `p` -> 12d and the placeholder-does-not-fade test red.
+  - AC2 (unknown id): `ENTRIES.get(id) ?? { alt: id }` in `art.js` -> the unknown-id test red.
+  - AC3: `rect('steel'` renamed to `rect('steelx'` in `late-truck-bay.js` -> 12c (`late-truck-bay`) red.
+  - AC3 (wiring): `'damp-dock-door': packingLine` in `DRAWINGS` -> 12c (`damp-dock-door`) red.
+  - AC3 (allowlist): the `FILTERS` check removed in `art.js` -> the allowlist test red.
+  - AC4: `if (false) kids.push(artSlot(...))` in `view.js` -> 12c scenes, 12d, the unknown-id and allowlist tests and 12g red (13 of 17 red).
+  - AC5: `import './art.js';` added to `main.js` -> the three 12e cases red.
+  - AC6: the `data-motion` guard removed from the `scene-in` rule -> 12f reduced-motion test and `motion.spec.js` (a) red.
+  - AC6 (quiet poll): `if (v.opaque) return;` removed from `sync()` -> `a quiet poll leaves the placeholder as it is` red (the svg-only fade test stays green, since an svg has no text to rewrite).
+  - AC7: `const bad = (el) => el.innerHTML;` added to `damp-dock-door.js` -> `web.test.sh` red (the clean-tree rule and four scratch-tree rules).
 
 **Manual checks:**
 - Each of the five pictures is rendered once to `<scratch>/impl-4-4/` and looked at. Each shows its Task 4 elements, with one warm focus on a third, the ground in the lower third and three planes. Nothing is committed from this check.
@@ -239,7 +289,32 @@ Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (Halt after planning). Veto items for the lead, from Design Notes: R-1 (the five alt texts), R-2 (page-side art for the board and the result; no shape change), R-3 (`Page.cls` serves `.json` as `application/json`, a non-test `src/` change), R-4 (readings of the art direction), R-5 (the SVG namespace allowance in `web.test.sh`), R-6 (the `web.test.sh` and `view.js` extensions). Probes: one read-only slot read (`ocurush-slot-a`, `%SYS`), and no stack was started.
+**Summary.** The art catalog (`web/art/catalog.json`, five ids, alt/source/license), one drawing module per id on a shared kit (`web/art/kit.js`), the art module `web/js/art.js` (its own script tag; allowlisted tree-to-SVG, framed placeholder, one observer, no write on a quiet poll), opaque art slots in `view.js` (scene, board `packing-line`, result `season-result`), five `--color-art-*` tokens, the shared paint classes extended to the slot, the DW-172 `scene-in` fade, the `Page.Serve` `.json` branch (R-3), the `web.test.sh` scope/allowance/listing (R-5, R-6), `art.spec.js` and the `ASSETS.md` row.
+
+**Files changed.**
+- `src/OcuRush/Api/Page.cls`: `.json` answered as `application/json` (UTF-8).
+- `src/OcuRush/Test/WebApps.cls`: `TestServeAnswersAJsonFileAsJson` (review patch).
+- `web/art/catalog.json`, `web/art/kit.js`, `web/art/{late-truck-bay,short-dated-shelf,damp-dock-door,packing-line,season-result}.js`: catalog, kit, drawings.
+- `web/js/art.js`, `web/js/view.js`, `web/index.html`: art module, opaque slots, script tag.
+- `web/theme/tokens.css`, `web/theme/frame.css`, `web/theme/motion.css`: tokens, paint/slot rules, fade.
+- `tests/ci/web.test.sh`, `tests/e2e/art.spec.js`, `ASSETS.md`: guards, tests, listing.
+- `content/fixture-3day/playthrough.json`: regenerated play-through report (R-3 condition).
+
+**Review.** 28 findings from four layers (the intent layer was descriptive and filed none): high 0, medium 2, low 26. Patches applied: 7 rows in 5 root causes (the `.json` unit test; the id-to-drawing wiring check, medium; the allowlist test, medium; the unknown-id readiness wait; one failing-drawing case in 12e) and one test added from the mutation run (the placeholder quiet-poll test). Deferred: none. Rejected: 21 rows, each with its reason in `## Review Triage Log`.
+
+**Follow-up review recommended:** true. Two medium entries were patched, and the specific unverified risk is that those two added tests (the wiring comparison in 12c and the allowlist test) and the placeholder quiet-poll test were reviewed only by the parent and the mutation runs, not by a second review layer.
+
+**Verification (final tree, stack built from it).**
+- `tests/ci/web.test.sh`: 23 passed, 0 failed.
+- `e2e/art.spec.js`: 18 passed (also 18 on a fresh `ocr-4-4-f2`, forward and in reverse with `frame`, `motion`, `phases`).
+- Regression, one spec per call: `frame` 28, `motion` 5, `phases` 94, `seat` 3, `season` 1, `board-null` 1, `tablet` 1, `heartbeat` 1, all passed, no existing assertion changed.
+- Unit: `WebApps` 16 of 16 (the only unit class that exercises `OcuRush.Api.Page`).
+- Mutations (Rule 19): all recorded in `## Verification`, each red then restored byte-identical.
+- Content gate (R-3 condition): `bash ci/content-gate.sh <fresh ocr-4-4-cg> fixture-3day` PASS once; `bash ci/gate.sh content` PASS. Maxima against targets (limits): advance to ready 2.123 s (target 2 s, limit 4 s), click to applied 0.329 s (target 0.5 s, limit 1 s), reset 0.322 s (target 1 s, limit 2 s). The first is 0.123 s over its target and inside its limit, on a loaded host (load average about 9.4); no rerun was needed.
+- `bash ci/local-paths.sh` rc 0; `bash ci/gate.sh paths` PASS; `bash ci/gate.sh shell` PASS (33 passed).
+- Manual: five pictures rendered to the scratchpad and looked at; no non-ASCII byte in `web/` or the changed source files; `ci/stack.sh names` lists no `ocr-4-4-*` project.
+
+**Residual risks.** Composition is checked by eye, not by test (Contest Planner directive). A browser without JSON import attributes shows no pictures (the game plays). The upper-case `.JSON` half of the `Page.Serve` branch has no test (no such file exists under `web/`).
