@@ -1,0 +1,245 @@
+---
+title: 'Story 4.4: The art catalog and the key illustrations'
+type: 'feature'
+created: '2026-12-09'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/docs/art-direction.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
+warnings: [oversized]
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** Every scene, the day's board and the season's result are text only. `web/art/` is empty, so no art id in `GET /state` draws anything, and the art direction's five key pictures do not exist.
+
+**Approach:** Add `web/art/catalog.json`, which lists the five ids of `content/art-ids.json` with alt text, source and license. Add one drawing module per id, built from a shared kit of cut-paper shapes. Add one art module, loaded on its own, that fills each picture slot the view leaves: with the drawing when one exists, else with the alt text in a framed placeholder. A new picture fades in over `--motion-scene` (DW-172). The game stays fully playable when any part of the art fails.
+
+## Boundaries & Constraints
+
+**Always:**
+- Pictures are original inline SVG built in code in the flat cut-paper style of `docs/art-direction.md`: `viewBox="0 0 480 300"`, the ground in the lower third, the focus on a third, three planes, one warm focus, no outlines, texture or gradients, and a few still snowflakes in front.
+- Paint goes only through classes and tokens. No literal color, font, duration or easing anywhere in `web/`; `web.test.sh` scans `web/art/` too.
+- The drawn picture is `<svg role="img" aria-label="<the catalog alt>">`. A placeholder is a `<p>` holding the alt text inside the framed slot. Both are built with `createElementNS`/`createElement` and `textContent`; no markup is parsed.
+- The view stays a renderer. Its art slots are opaque to `patch()`, so a state that does not change changes no DOM node, and the art module does not either.
+- The page's words (`WORDS`), routes, focus moves, keyboard play and the 4.1-4.3 guarantees are unchanged. Nothing loads from outside `/ocurush/`.
+
+**Never:**
+- No visual-regression or screenshot comparison in tests, and no art polish beyond the ACs (Contest Planner directive).
+- No text, `<text>` element, sign or digit inside a picture. No `href`, `style`, `on*`, `<script>`, `<foreignObject>`, `<image>` or `<use>` in a drawing.
+- No third-party asset, font or package. No change to `GET /state`, `state-shape.json` or `docs/api.md`. No game rule in JavaScript.
+- No item pictures and no art for other scene kinds (Story 4.5).
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Drawn scene | a scene with `art` = a catalog id that has a drawing | the scene section shows `figure[data-key="art"][data-art=<id>] > svg[role=img]` whose `aria-label` is the catalog alt | none |
+| Board / result | `board` or `result` is an object | the board section shows `packing-line`, the result section `season-result` | none |
+| Not drawn | a catalog id whose drawing module exports no tree | the figure shows the framed placeholder `p` with the catalog alt; no svg | none |
+| Unknown or no art | `art` is `null`, empty, or not in the catalog | no figure (null or empty), or an empty figure, which is hidden | none |
+| Art module fails | `js/art.js`, `catalog.json` or a drawing fails to load or throws | figures stay empty and hidden; scenes, options, choice, outcome, board and Next day all work | the page shows no art error text |
+| Quiet poll | the same state is read again | 0 DOM mutations | none |
+| Motion | a figure is filled | with motion on, the svg runs `scene-in` over `--motion-scene` (250 ms); under reduced motion, no animation | none |
+
+</intent-contract>
+
+## Code Map
+
+- `content/art-ids.json` -- the five ids: `late-truck-bay`, `short-dated-shelf`, `damp-dock-door`, `packing-line`, `season-result`. The fixture season draws the first three as scene `art`. `packing-line` and `season-result` are named by no scene. `GET /state` carries `art` only on scenes (`docs/api.md` l.131-135, `state-shape.json` l.83/117). `board` and `result` carry no art id (R-2).
+- `docs/art-direction.md` -- the rules (1-7), composition, color anchors, motion ("a new scene's picture fades in over 250 ms"), "What to draw" item 1, and "alt text that says what is in it and what is wrong, in one sentence".
+- `docs/art/reference/reference-style-a-drawing.py` `scene()` l.166-366 and helpers `rings`, `pine`, `swag`, `lights` (l.43-115) -- the owner's approved scene: sky light box, hills, road, pines, the building with bays, the lit bay with rack and boxes, the warm light pool and the dock. Its shapes and code may be reused (art direction, Notes for Epic 4). Its colors are literal; a drawing uses token classes instead.
+- `web/index.html` -- `#frame` holds the filter defs `#soft-blur`, `#pool-blur` and `#shade` (with `feDropShadow.shade`). The frame is always in the page, so the art reuses these by `filter="url(#...)"`. Scripts: `main.js`, then `motion.js` (l.11-12).
+- `web/theme/frame.css` l.367-402 -- the paint classes, each `#frame .<name> { fill|stroke: var(--color-*) }`. Extend their selectors to the art slot; do not copy them. `#game section[data-key^="scene:"]` is at l.215.
+- `web/theme/tokens.css` -- the colors, `--radius-art: 14px`, `--motion-scene: 250ms` (0 ms under reduced motion), `--motion-ease`.
+- `web/theme/motion.css` -- rules only under `:root[data-motion="on"]`. `web/js/motion.js` is the only setter of `data-motion`.
+- `web/js/view.js` -- `node()`/`parent()` l.66-67; `sceneNode()` l.97-125 (failed scenes return early); board and result sections in `build()` l.152-169; `sync()` l.196-212 removes unknown attributes and rewrites `textContent`, and `patch()` l.217-232 removes unkeyed children, so a slot that the art module fills must be opaque to both.
+- `web/js/main.js` l.80-82 -- `patch(gameEl, build(...))` on every read.
+- `src/OcuRush/Api/Page.cls` `Serve` l.37-55 -- the type comes from `%CSP.StreamServer.FileClassify`. Its table (`irislib/%CSP/StreamServer.cls`) has no `json`, so `.json` would be `application/octet-stream`. Measured on the slot (read-only): `^%SYS("CSP","MimeFileClassify","JSON")` is undefined. A JSON module import needs a JSON MIME type (R-3).
+- `tests/ci/web.test.sh` -- `scan()` (the forbidden-call, non-ASCII and fetch checks read only `web/js`; the `https?://` rule reads all of `web/`); `scan_theme` reads every file; `art_is_listed` and `rule_art_listing` check ASSETS.md; scratch trees use `make_tree`/`breaks_with`/`passes_with`.
+- `tests/e2e/support.js` -- `test` (guard: any GET under `/ocurush/` passes), `serveFixtures`, `fixture`, `openOnScene`. `tests/contract/stack.js` has `clearSeat`. Fixtures `state-scenes` (scene art `short-dated-shelf`, `late-truck-bay`), `state-outcome`, `state-season-end`.
+- `tests/e2e/phases.spec.js` l.420-436 -- 0 mutations on a quiet poll; `bodyText` digit checks. `frame.spec.js` l.160 skips `svg` in its text and contrast walk. `motion.spec.js` (a) expects `document.getAnimations().length` 0 under reduced motion on a live scene.
+- `ASSETS.md` -- "Art drawn in this repository" table (4.3 rows).
+
+## Tasks & Acceptance
+
+**Execution:**
+1. `src/OcuRush/Api/Page.cls` -- In `Serve`, answer a `.json` file (extension in any case) as `application/json`, a text type (UTF-8). Every other type stays `FileClassify`'s. No other change (R-3).
+2. `web/theme/tokens.css` -- Add color tokens only if a drawing needs a tone that the anchors lack. Each is named `--color-art-<role>` and takes its value from the owner's reference sample (R-4). Keep the reduced-motion block.
+3. `web/art/kit.js` -- New. Pure functions that return picture trees and touch no DOM. A tree node is `{ tag, attrs, children }`. Tags allowed: `svg g rect circle ellipse path polygon`. Attributes allowed: `class x y width height rx ry cx cy r d points transform opacity filter fill-rule stroke-width stroke-linecap viewBox preserveAspectRatio`. `filter` is one of `url(#shade)`, `url(#soft-blur)` and `url(#pool-blur)`. The kit holds the shared cut-paper parts, adapted from the reference: the sky light box (sheets with round holes), stars, hills, pines, snow ground and bank, warehouse wall and roof with a snow cap, bay door (lit or dark), worker, box, pallet, gift basket, delivery truck, warm light pool and still flakes. Each part paints by class.
+4. `web/art/late-truck-bay.js`, `short-dated-shelf.js`, `damp-dock-door.js`, `packing-line.js`, `season-result.js` -- New. Each module's default export is its picture tree: root `svg` with `viewBox="0 0 480 300"`, composed from the kit. What each picture must show, so that the problem is visible without the text:
+   - late truck: a lit, empty open bay (the warm focus) on untouched snow, with the delivery truck small and far off down the road under the dawn sky;
+   - short-dated shelf: inside the storeroom, a nearly bare shelf with one lot of candy boxes left (the warm focus) and a red tag on it;
+   - damp weather: an open dock door with pale, low-opacity sheets of damp air drifting in, a fogged window, and boxes of cookies near the door in the lamp's pool (the warm focus);
+   - the day's board: the lit packing line with gift baskets, two small workers, a pallet of finished baskets, and one empty place on the line;
+   - the season's end: the warehouse under fresh snow at dawn, a loaded truck pulling away from the lit bay (the warm focus), a few wrapped boxes left on the dock, evergreens and a wreath.
+5. `web/art/catalog.json` -- New. A JSON array with one entry per id of `content/art-ids.json`: `{ "id", "alt", "source": "original, this repository", "license": "MIT" }`, with the alt texts of R-1.
+6. `web/js/art.js` -- New: the art module. It is loaded by its own `<script type="module">`, so that its failure cannot stop `main.js`. It:
+   - statically imports `../art/catalog.json` `with { type: 'json' }` and the five drawings;
+   - declares `const SVG_NS = 'http://www.w3.org/2000/svg';` once (R-5);
+   - watches `#game` with one `MutationObserver` (`childList`, `subtree`, and attribute `data-art`), and scans once at load;
+   - fills each `figure[data-key="art"]` whose content does not match its `data-art`. With a valid tree it builds the svg through allowlisted tags and attributes only; it skips any other tag or attribute, and sets `role="img"` and `aria-label` = the alt. With a catalog entry and no tree it builds the placeholder `<p>` with the alt through `textContent`. Otherwise it leaves the figure empty;
+   - writes nothing when every figure already matches, so a quiet poll causes 0 mutations;
+   - makes no fetch, uses no storage, sets no style and holds no color.
+7. `web/js/view.js` -- Add an opaque node kind, such as `{ tag, key, attrs, opaque: true }`: `sync()` sets its attributes but never its children or text, and `patch()` leaves its children alone (extend `node`/`sync`; no copy). Add `figure` key `art` with `data-art`:
+   - in `sceneNode` right after the `kind` heading, when `scene.art` is non-empty text and the scene has not failed;
+   - in the board section after its heading, with `packing-line`;
+   - in the result section after its heading, with `season-result`.
+   Hold these two ids as named constants outside `WORDS` (R-2). No other change.
+8. `web/index.html` -- Add `<script type="module" src="/ocurush/js/art.js"></script>` after the `motion.js` line. Nothing else changes.
+9. `web/theme/frame.css` -- Style `#game figure[data-key="art"]`:
+   - margin 0, `aspect-ratio: 16 / 10`, `--radius-art`, `overflow: hidden`, on `--color-deep` with a hairline border;
+   - `> svg` as a block at 100% width and height;
+   - `> p`, the placeholder: centered, padded, `--color-text-soft-on-navy`;
+   - `:empty` as `display: none`.
+   Extend the paint-class selectors at l.367-402 so the same classes also paint inside the art slot, for example `#frame .wall, #game figure[data-key="art"] .wall`. Add the new paint classes the kit uses, each set to a token.
+10. `web/theme/motion.css` -- DW-172: `:root[data-motion="on"] #game figure[data-key="art"] > svg { animation: scene-in var(--motion-scene) var(--motion-ease) both; }` and `@keyframes scene-in`, opacity 0 to 1 with no movement.
+11. `tests/ci/web.test.sh` -- Extend, do not copy (R-6), and update the header comment:
+   - (a) `scan()`'s per-file checks (forbidden calls, network APIs, style values, storage, fetch outside `api.js`, non-ASCII) also read `web/art/*.js`, and a `web/art` file other than `.js`, `catalog.json` and `.gitkeep` is a violation;
+   - (b) the `https?://` rule lets exactly one line pass: `const SVG_NS = 'http://www.w3.org/2000/svg';` in `js/art.js`. Scratch trees show that the same line in another file is found, that a second URL in `art.js` is found, and that `innerHTML` in `web/art/x.js` is found;
+   - (c) `art_is_listed` requires a `web/art/` row from "original, this repository" under MIT that names every `web/art/<id>.js` but `kit.js`, plus one `rule_art_listing` variant with an id dropped from the row.
+12. `tests/e2e/art.spec.js` -- New. Failure output holds ids, keys and counts only.
+   - (a) The catalog, read in Node: the ids equal the set in `content/art-ids.json`, with no duplicate. Each entry has non-empty `alt`, `source` and `license`, and the license is in `[MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD]`. Each alt is one ASCII sentence with no digit (`/^[A-Z][^.!?0-9]*\.$/`). `web/art/<id>.js` exists for each id, and no other drawing module does.
+   - (b) Served: `GET /ocurush/art/catalog.json` answers 200, `application/json`, and parses to the same list.
+   - (c) Each id drawn, on fixtures through `serveFixtures`: for each of the five ids, `state-scenes` with `scenes[0].art` set to the id. The figure holds one `svg[role=img]` whose `aria-label` equals the catalog alt and whose `viewBox` is `0 0 480 300`, and no placeholder. It has no `text`, `image`, `use`, `foreignObject` or `script` element. Every shape's computed `fill` and `stroke` is `none` or one of the resolved `--color-*` tokens. The board (`state-outcome`) shows `packing-line` and the result (`state-season-end`) shows `season-result`.
+   - (d) Placeholder: route `/ocurush/art/late-truck-bay.js` to `export default null;`. A `late-truck-bay` scene then shows a visible `figure > p` with the catalog alt and no svg, inside a frame whose radius is `--radius-art`.
+   - (e) Art failing, live: route `/ocurush/js/art.js` to a 404, then play with `openOnScene`, choose an option and see its outcome. There is 0 visible figure, and the options, the outcome and Next day work. A second case routes `catalog.json` to a 500.
+   - (f) Fade: with motion on, a newly drawn svg has an animation `scene-in` whose duration is 250 ms. Under `reducedMotion: 'reduce'` it has none. A quiet poll after the drawing causes 0 mutations.
+   - (g) Integration, live (Rules 1-3): `clearSeat()` before and after. New game, then click through every day of the fixture season to the result. Read each `GET /state` answer. Every scene section whose real state names an art id shows that drawing (aria-label = the catalog alt), each settled day's board shows `packing-line`, and the result shows `season-result`. At least one key scene picture was seen.
+13. `ASSETS.md` -- In "Art drawn in this repository", add the row ``| `web/art/` | The five key scene pictures (late-truck-bay, short-dated-shelf, damp-dock-door, packing-line, season-result), their shared shapes (`kit.js`) and their catalog (`catalog.json`) | original, this repository | MIT (the repository's license) |``, and say that `web/js/art.js` draws them.
+
+**Acceptance Criteria:**
+- AC1 (catalog): Given `web/art/catalog.json` and one module per art id, when `art.spec.js` (a) and (b) run, then the catalog lists exactly the ids in `content/art-ids.json`, each with alt text, source and a license from the allowed list, and the page can load it.
+- AC2 (placeholder): Given a scene whose art id has no drawing, when the page shows it, then its alt text is shown in a framed placeholder (12d), and an unknown id or `null` shows nothing.
+- AC3 (five drawn): Given the art direction's list, when the story closes, then the five key pictures are drawn in code by `web/art/*.js`. They are original, in the token palette, have no text, and are labeled with their alt (12c). Each shows the elements listed in Task 4 (manual check below).
+- AC4 (integration): Given a real stack, when the fixture season is played to its result, then each scene, board and result shows its drawing (12g).
+- AC5 (playable without art): Given the art module, the catalog or a drawing fails, when a player plays a scene to its outcome, then the game plays fully and shows no art (12e). With no picture drawn, the scene text, options and focus are those of 4.1.
+- AC6 (DW-172): Given motion is on, when a new picture appears, then it fades in over `--motion-scene` (250 ms); under reduced motion there is no fade, and `motion.spec.js` (a) stays green (12f).
+- AC7 (guards): Given the final tree, when `web.test.sh` runs, then it passes, its new scratch trees go red as Task 11 lists, and `ASSETS.md` lists the new art.
+- AC8 (regression): Given the final tree on a stack, when `frame`, `motion`, `phases`, `seat`, `season`, `board-null`, `tablet` and `heartbeat` run, then all pass unchanged. If one asserts the old child list of a section, the implement stage changes only that assertion and lists it under R-6.
+
+## Spec Change Log
+
+- 2026-12-09 (lead, spec validation): R-1, R-3 (with the content-gate condition), R-4, R-5/R-6 kept (vetoes U-97..U-100); R-2 decided. See `### Lead rulings`.
+
+## Review Triage Log
+
+## Design Notes
+
+### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
+- **R-1, public text: the five alt texts** (catalog `alt`; read by screen readers, shown in placeholders):
+  - `late-truck-bay`: "A loading bay stands lit and empty at dawn while the truck it waits for is still far off down the snowy road."
+  - `short-dated-shelf`: "A storeroom shelf is nearly bare, and the one lot of candy left on it carries a red tag because it expires soon."
+  - `damp-dock-door`: "Damp air drifts in through an open dock door and fogs the window, right next to boxes of cookies that spoil in the damp."
+  - `packing-line`: "Workers pack holiday gift baskets along a lit packing line at the end of the day, with one place on the line still waiting for its basket."
+  - `season-result`: "The warehouse rests under fresh snow at the end of the week, with a loaded truck pulling away from the lit bay and a few wrapped boxes left on the dock."
+  Each describes the fixed picture and makes no claim about the player's game. There is no other new public text: `WORDS` is unchanged. In `ASSETS.md` there is one new row (Task 13).
+- **R-2, art for the board and the result.** `GET /state` carries an art id only on scenes; `board` and `result` carry none. The plan maps them in the page: the board section shows `packing-line` and the result section shows `season-result`, as fixed constants in `view.js`. This is presentation, not a game rule, and there is no server, shape or `docs/api.md` change. The alternative, `board.art` and `result.art` sent by the server, would be a server and shape change; it is not planned.
+- **R-3, a non-test `src/` change:** `OcuRush.Api.Page.Serve` answers `.json` as `application/json`. The page loads the catalog as a JSON module, a static page file like the `.js` modules, so AD-9's "calls only `/ocurush/api`" holds. Browsers refuse a JSON module served as `application/octet-stream`, `FileClassify`'s answer for `json` (source read; the slot's override global is undefined, measured). Fallback if vetoed: `api.js` fetches the catalog (no `src/` change, but a page `fetch` outside `/ocurush/api`). The regression for this change is the `WebApps` unit class, plus 12b over real HTTP.
+- **R-4, readings of `docs/art-direction.md`:**
+  - (a) No signs or text inside pictures (rule 4 allows signs, it does not require them). Pictures then add no digit to the page and no text to its contrast walk.
+  - (b) The page's falling snow stays behind the panels (4.3 R-4(a)), so each picture draws a few still flakes in front of its three planes.
+  - (c) Tones that the anchors lack are added to `tokens.css` as `--color-art-*`, with values from the owner's sample ("All colors come from `tokens.css`").
+  - (d) Art fills reuse the frame's filter defs and paint classes.
+  - (e) The fade applies to the drawn svg only, not to the placeholder.
+- **R-5, the SVG delivery and a `web.test.sh` rule change.** The drawings are JS modules that return trees, and `art.js` builds the SVG DOM with `createElementNS`. That call needs the SVG namespace string, which the `https?://` rule rejects. The rule therefore lets that one exact line pass in `js/art.js`, and stays red for any other URL or place (Task 11b). The namespace is a name, not a request. Fallback if vetoed: read the namespace from the frame, `document.querySelector('#frame svg').namespaceURI`, which needs no rule change but makes the art depend on the frame.
+- **R-6, changes to 4.1-4.3 tests and guarantees:**
+  - `web.test.sh` gains scope (11a), the one allowance (11b) and the listing (11c). No rule is removed.
+  - The `view.js` `patch()` guarantee "an unchanged state changes no DOM node" is kept, and now includes the opaque art slots.
+  - No other existing test is planned to change (AC8). `phases.spec.js`'s page-file filter already passes `/ocurush/art/` and `/ocurush/js/art.js`.
+  - Third-party assets or dependencies: none.
+
+### Lead rulings (spec validation, 2026-12-09, unattended run; policy d15df50a7)
+- **R-1 the five alt texts: kept as written** (veto U-97).
+- **R-2 board/result art mapped in the page: kept** (decide; presentation, no shape change).
+- **R-3 `Page.Serve` answers `.json` as `application/json`: kept** (veto U-98), **with a condition:** this is a non-test `src/OcuRush/` change, so the play-through report's `engineHash` goes stale. After the last `src/` change, run `bash ci/content-gate.sh <a fresh ocr-4-4-* stack built from the final tree, no seat held> fixture-3day` once, then `bash ci/gate.sh content` (PASS), and leave the regenerated `content/fixture-3day/playthrough.json` in the commit; also run every unit class that exercises `OcuRush.Api.Page` (find them with a search of `src/OcuRush/Test/`), one class per call, besides `WebApps`.
+- **R-4 art-direction readings (a)-(e): kept** (veto U-99).
+- **R-5 and R-6, the one-line namespace allowance in `web.test.sh` and the widened scan/listing: kept** (veto U-100). No rule removed.
+
+### Decided in-stage (each reversible inside this story)
+1. **The epic context is reused.** It is valid: no planning file is newer, and it was recompiled at `8305dce`. Continuity is from 4.3 (`done`).
+2. **The art module loads as its own `<script type="module">`**, like `motion.js`. A static import from `view.js` would let one broken drawing stop the page, and the scan forbids dynamic `import()`.
+3. **Drawings are data (trees), and one module builds DOM.** Only `art.js` touches the DOM, under a tag and attribute allowlist. The drawings stay testable and cannot inject markup.
+4. **The catalog is a JSON array** of `{id, alt, source, license}`. A drawing counts as present when its module's default export is a tree. Story 4.5 can list an id with no module, which then shows the placeholder.
+5. **An unknown id or `null` art shows nothing.** No alt text exists for it, and the loader and the catalog test keep that case out of reach.
+6. **The figure sits after the heading** in the scene, board and result sections.
+7. **No split.** The five pictures share one kit and each is a variation (the direction's "new pictures are cheap"), and the catalog and wiring are small. This fits one story.
+8. **Tests check structure, labels and token paint, not pixels.** Composition is checked once by eye: the manual check, with images kept only in the scratchpad (Contest Planner directive).
+9. **`web/art/.gitkeep` stays** (4.3 precedent).
+
+### Governing ADs (Rule 6)
+- **AD-11:** tokens only; original SVG in code, one module per art id, registered in `web/art/catalog.json` with alt, source and license; a test that the catalog equals `content/art-ids.json`; the framed placeholder; playable as text; motion through the one module; `ASSETS.md`. Complied with.
+- **AD-9:** the page still calls only `/ocurush/api` and holds no rule; there is no shape change (R-2, R-3).
+- **AD-12:** only `ocr-4-4-*` stacks; the slot is read-only.
+- **AD-17:** no added API request; the art loads with the page.
+- **Conventions:** Public text (R-1), Output (tests print counts and ids), External requests (none).
+
+### Integration (Rules 1-2)
+- **Consumes:** 4.3's tokens, paint classes and filter defs, `motion.css`, and `data-motion`; 4.1's `view.js` `patch`/`build` and `#game`; the real `GET /state` scene `art`.
+- **Integration AC:** AC4, `art.spec.js` (g): `view.js` and `art.js` against a real stack show each real scene's drawing.
+- **Consumed-by:** Story 4.5 (the catalog, the kit, `art.js` and the placeholder, for the other art ids and the item pictures); Epic 6 `rush-week` (its scenes' art ids).
+
+### Extend, don't copy (Rule 2)
+- `view.js` `node`/`sync`/`patch` are extended.
+- `frame.css` paint classes are extended by selector.
+- `web.test.sh`'s `scan()`, `art_is_listed` and scratch-tree helpers are extended.
+- The kit adapts the owner's reference shapes; this copy is granted by the art direction.
+- `art.spec.js` reuses `test`, `serveFixtures`, `fixture`, `openOnScene` and `clearSeat`. The live season loop (12g) is written with clicks: `season.spec.js`'s loop is inline, keyboard-only test code with timing records, not a helper.
+
+### Ledger (Rule 17)
+- DW-172 (routed): addressed by Task 10 and AC6.
+
+## Verification
+
+Run from the repository root (the working directory the spawn prompt names), and check that `git rev-parse --show-toplevel` equals it first.
+- 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that mutates a remote or triggers CI. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never read or grep `deferred-work.md`.
+- Never `rm` a computed path (Rule 22); restore with `git checkout -- <file>` or `cp`. Read each document once (Rule 13).
+- Every command runs in the foreground with `timeout: 600000`, one spec, suite or class per call. Never send two test-runner calls in one message. Each call finishes under 150 s; `ci/gate.sh shell` is the one exception (about 150-230 s, once, last, never re-submitted). Never `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once. Pass all of this, and the working directory, to every subagent.
+- **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes more than 10 s, or an `up` times out, start nothing more and report it, with no retry. A `401` or "OAuth token revoked" means stop and report.
+- State-changing work runs only on `ocr-4-4-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC`) is read-only probing only. No other instance.
+- 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text or a product error text. Print counts, booleans, codes and seconds. When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/052536197376/scratchpad/` in a folder named `impl-4-4/` (QA: `qa-4-4/`, review: `cr-4-4/`), and print only names, line numbers and codes:
+  - the Playwright summary: `grep -E '^ +[0-9]+ (passed|failed|flaky|skipped)'`;
+  - failing titles: `grep -E '^ +[0-9]+\) '`.
+
+**Shared surfaces:**
+- the stack's one seat and queue: every live test clears it before and after and takes its own;
+- the child list of the scene, board and result sections (a new `figure`);
+- `index.html`'s scripts;
+- `web.test.sh`'s clean-tree scan and `ASSETS.md` listing.
+
+Every test added or changed passes on a fresh environment, in either order.
+
+**Commands:**
+- (once) `time docker ps`, then `bash ci/stack.sh up 4-4 e2e`. Iterate on page files with `docker compose -f docker-compose.yml -p ocr-4-4-e2e cp web/<f> iris:/opt/ocurush/web/<f>`. `Page.cls` needs a rebuilt stack. Evidence comes from a stack built from the final tree.
+- (loop) `bash tests/ci/web.test.sh > <scratch>/impl-4-4/web.txt 2>&1; echo rc=$?`.
+- (loop) `OCR_E2E_STACK=ocr-4-4-e2e bash ci/e2e.sh browser e2e/art.spec.js > <scratch>/impl-4-4/art.txt 2>&1; echo rc=$?`.
+- (once, final tree) The regression runs, one call each, the same way: `e2e/frame.spec.js`, `e2e/motion.spec.js`, `e2e/phases.spec.js` (about 2.1 min), `e2e/seat.spec.js`, `e2e/season.spec.js`, `e2e/board-null.spec.js`, `e2e/tablet.spec.js`, `e2e/heartbeat.spec.js` (about 1.3 min). The contract specs are not run, because no route or shape changes.
+- (once) The unit regression for R-3: `OCR_STORY_KEY=4-4 OCR_UNIT_STACK=ocr-4-4-e2e OCR_UNIT_CLASSES="WebApps" bash ci/unit-test.sh > <scratch>/impl-4-4/unit.txt 2>&1; echo rc=$?`. Run it when no Playwright run is active.
+- (once) Hermeticity on a fresh `ocr-4-4-f2` built from the final tree; remove `e2e` first if two stacks are up. Run `art`, `frame`, `motion` and `phases` forward, then in reverse, one call each, all green. Then remove `f2`.
+- (once) With no `ocr-*` stack up, one call each: `bash ci/local-paths.sh`; `bash ci/gate.sh paths` (`PASS paths`); last, `bash ci/gate.sh shell` (`PASS shell`).
+- (once) **Mutations (Rule 19).** Back up, mutate, observe red, restore with `cp`, then confirm that `git status --short` and `git diff --stat` are unchanged. Record each as `mutation: <change> -> <test red>`:
+  - AC1: an id dropped from `catalog.json` -> 12a red; the `Page.cls` json branch removed -> 12b and 12c red.
+  - AC2: `art.js` leaves a catalog entry with no tree empty -> 12d red.
+  - AC3: one `class` in a drawing renamed to an unstyled one -> 12c red (fill not a token).
+  - AC4: `view.js` no longer adds the scene figure -> 12g red.
+  - AC5: `main.js` imports `art.js` statically -> 12e red.
+  - AC6: the `data-motion` guard removed from the `scene-in` rule -> 12f and `motion.spec.js` (a) red.
+  - AC7: `innerHTML` added to a drawing -> `web.test.sh` red.
+
+**Manual checks:**
+- Each of the five pictures is rendered once to `<scratch>/impl-4-4/` and looked at. Each shows its Task 4 elements, with one warm focus on a third, the ground in the lower third and three planes. Nothing is committed from this check.
+- `git diff --name-only` (with untracked files) holds only the Task 1-13 files and this spec. It holds no `docs/api.md`, `state-shape.json`, spine, `epics.md`, `_bmad/` or `irislib/` file.
+- There is no non-ASCII byte in `web/` or the new spec (Rule 14).
+- At the end, `ci/stack.sh names` lists no `ocr-4-4-*` project.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
+
+Planned only (Halt after planning). Veto items for the lead, from Design Notes: R-1 (the five alt texts), R-2 (page-side art for the board and the result; no shape change), R-3 (`Page.cls` serves `.json` as `application/json`, a non-test `src/` change), R-4 (readings of the art direction), R-5 (the SVG namespace allowance in `web.test.sh`), R-6 (the `web.test.sh` and `view.js` extensions). Probes: one read-only slot read (`ocurush-slot-a`, `%SYS`), and no stack was started.
