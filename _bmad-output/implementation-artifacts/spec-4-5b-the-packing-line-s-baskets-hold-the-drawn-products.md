@@ -191,6 +191,17 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: the stack's served `catalog.json` `packing-line` alt changed -> the live season red at `expectPicture`
 - mutation: literal color `'#D9483B'` added to `packing-line.js` -> `web.test.sh` red (literal-color rule, 6 failed); all restored with `cp`, `git status --short` and `git diff --stat` unchanged.
 
+**QA-stage results (2026-12-09):**
+- New test: `art.spec.js` "the chocolate Santa badge draws the same shapes through the kit part as it did before" pins the `chocolate-santa` tree, with its one identity wrapper group lifted out, to the tree at `aab29e8` (2008 / `6f02bc9de8d99824522fc59040fa9839f862a9ae943e12d5f86ad5e67543004a`); nothing pinned the badge before (QA).
+- Fresh `ocr-4-5b-q1`, `art.spec.js` forward (`--grep-invert "live"` 33 passed, `the game plays when the art fails` 4 passed, `a live season` 1 passed) and in reverse (1, 4, 33 passed), `frame.spec.js` 29 passed; `web.test.sh` 23 passed, 0 failed. Each mutation was restored with `cp` and `git diff --stat` was unchanged.
+- mutation: one line basket back to `basket(x, 198, 1.9)` (stack copy) -> the day board's baskets test, red at the basket-index check (QA)
+- mutation: the Santa's scale in the basket 0.17 to 0.04 (stack copy) -> the day board's baskets test, red at the 12 px size floor (QA)
+- mutation: one word of the `packing-line` alt in `catalog.json` (repo file) -> the ruled alt test red (QA)
+- mutation: one `packing-line` coordinate (cane x -7.5 to -7.4, repo file) -> the tree pin test red (QA)
+- mutation: the stack's served `catalog.json` `packing-line` alt changed -> the live season test red at the board picture (QA)
+- mutation: literal color `'#D9483B'` added to `packing-line.js` (repo file) -> `web.test.sh` red, 6 failed (QA)
+- mutation: one number of the chocolate Santa's face path in `kit.js` (5.4 to 5.5, repo file) -> the badge shapes test red (QA)
+
 ## Auto Run Result
 
 Status: done
