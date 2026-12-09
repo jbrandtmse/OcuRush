@@ -1114,14 +1114,25 @@ So that I can try a change in seconds, without a reinstall.
 **Then** the loader checks the season; on errors it prints each with file and JSON path and changes nothing
 **And** if only scenes or rules changed, the new copy is loaded and the game reset; if the design changed, `ActivateSeason` regenerates and reloads the dataset (at most 30 s); then the play-through runs and its report is printed
 
-**Given** `docs/content-guide.md`
-**When** the owner reads it
-**Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
 - DW-54: a season reload over a played game resets before taking the new snapshot, so Take and Reset do not refuse each other (ledger; routed by harvest 2026-12-04)
 - DW-104: the installer's NewGame and EnsureSnapshot reset under the turn lock (ledger; Epic 2 retro R4)
 - DW-120: an in-place upgrade that changes the reset registry must not let a reload keep trucks a game landed as Delivered in the new snapshot (reset with the current registry before retaking it, or refuse the reload; test it) (ledger; routed by 3.1 adjudication 2026-12-05)
+- [AMENDED 2026-12-09: the content guide AC and DW-177, DW-178 moved to Story 5.1b (split, Rule 5 tier-2; see spec-5-1 R-b)]
+
+### Story 5.1b: The content guide and the reset's settle wait
+
+As the owner,
+I want a plain-words guide to the content files and the reload command, and a reset whose settle wait is logged when it runs out,
+So that I can write a season without reading code and a slow analysis is never hidden.
+
+**Acceptance Criteria:**
+
+**Given** `docs/content-guide.md`
+**When** the owner reads it
+**Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
 - DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3, green on reruns; find the cause (the next failure's line says whether a running update went unreported) or wait on a product readiness signal, never a sleep (ledger; routed by cr 2026-12-09)
 - DW-178: the reset settle path: log an expired settle wait, test the late-analysis window (the second DeleteGameAnalyses), and propose AD-17 wording that names the settle ceiling (ledger; decided at the Epic 4 decision sheet 2026-12-09)
+- DW-185: the product data API answers at most 1000 rows a page and ListRecords with a larger page size returns a cut list with no error; page through or guard it, and fix the three OcuRush.Test.World reads that ask for 2000 (ledger; found at the 5.1 plan 2026-12-09)
 
 ### Story 5.2: Full coverage and a hard gate
 

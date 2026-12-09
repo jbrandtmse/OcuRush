@@ -48,3 +48,12 @@
 2026-12-09T21:05:58Z	Story 5.0	committed	commits=5934efb,3e7d1d3 pushed=yes ci=unavailable(no_push_trigger) status=done
 2026-12-09T21:05:58Z	Story 5.0	story_cycle	stages=plan,validate,implement,qa,cr,adjudicate,smoke,fresh_check,commit rework=0 vetoes=3(U-110..U-112) parked=1(U-113)
 2026-12-09T21:06:26Z	Story 5.1	stage_spawned	stage=plan spawn_at=2026-12-09T21:06:26Z model=opus effort=high agent_name=5-1-plan-1 cycle_iteration=1 prompt=plan-5-1-prompt.txt
+2026-12-09T21:22:13Z	Story 5.1	story_created	spawn_at=2026-12-09T21:06:26Z model=opus path=_bmad-output/implementation-artifacts/spec-5-1-reload-a-season-into-a-running-instance.md build_status=ready-for-dev epic_context=reused(stale_by_a59cb95_timing_lines_only) lines=167 split=5.1b
+2026-12-09T21:22:13Z	Story 5.1	ruling	q=R-a_reload_while_seated choice=refuse(words_as_written) rejected=end_seat_option category=veto reversal=add_--end-seat inbox=U-114 policy=d15df50a7
+2026-12-09T21:22:13Z	Story 5.1	ruling	q=R-b_split choice=5.1b(content_guide,DW-177,DW-178,+DW-185) category=veto reversal=fold_back inbox=U-115 policy=d15df50a7
+2026-12-09T21:22:13Z	Story 5.1	ruling	q=R-c_lock-scan_three_turn_takers+R-e_DW-120_refuse choice=keep category=veto reversal=other_handling inbox=U-116 policy=d15df50a7
+2026-12-09T21:22:13Z	Story 5.1	ruling	q=R-d_replace_mode_deletes_season-prefixed_generated_rows choice=keep rejected=refuse_design_reload category=veto reversal=refuse_design_reload inbox=U-117 policy=d15df50a7
+2026-12-09T21:22:13Z	Story 5.1	ledger_routed_planned	story=5-1b-the-content-guide-and-the-reset-s-settle-wait entries=3(DW-177,DW-178,DW-185) excess=0 by=lead(split)
+2026-12-09T21:22:13Z	Story 5.1	spec_validated	service_introducing=false integration_ac=present(contract_reload.spec+reload-design.spec_against_real_stack) adr_constrained_acs=AD-4,AD-6,AD-7,AD-5,AD-10,AD-12,AD-17,AD-19 decision_dependency=none owned_ledger=DW-54,DW-104,DW-120 addressed=3 declined=0 moved=2(DW-177,DW-178->5.1b) mutates_shared_runtime=false(throwaway_ocr-5-1-*) amendments=epics.md(5.1b_inserted) model=claude-opus-5-5
+2026-12-09T21:22:13Z	Story 5.1	ci_resolved	story=5.0 result=unavailable(no_push_trigger) without_ci=local_green
+2026-12-09T21:22:13Z	Story 5.1	stage_spawned	stage=implement spawn_at=2026-12-09T21:22:13Z model=sonnet effort=high agent_name=5-1-implement-1 cycle_iteration=1 story_base=pending prompt=impl-5-1-prompt.txt

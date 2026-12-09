@@ -1152,12 +1152,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: fresh ocr-4-6-q1-unit 2026-12-09: batch 3 47/48 once, then 48/48 twice, Production alone 10/10; no failure text read (output rule)
 - 2026-12-09T17:06:29Z status=routed owner=4-6-epic-4-burn-down by=harvest note=inference: production still settling after SeasonActivation; CR judges: fix, guard, or re-own to an Epic 5 story with evidence
 - 2026-12-09T17:33:55Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=cr note=cause not found: QA red at Production.cls:159 (change list), drift and repair green; counts-only probe added; cr b3 48/48
+- 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=split_from_5.1(R-b)
 
 ### DW-178: No unit test times a reset whose wait for the product ends partway (an analysis that settles during SettleAnalyses); since 4.6 Advance and Reset time a settled reset
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: med | fix-risk: high | footprint: in-story
 - evidence: Before 4.6 Advance timed a reset right after an advance (1.07-1.51 s), which pinned SettleAnalyses' early exit; R-2 moved it after the settle and SeatLate's one-second case has no time bound, so a regression that always waits the full ANALYSISWAIT passes every unit test (verification-gap layer).
 - 2026-12-09T17:23:42Z status=escalated owner=burndown by=cr note=decide: accept, or charter a pin that releases the held analysis queue while POST /game waits
 - 2026-12-09T17:57:00Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=unattended note=decided(veto):log_an_expired_settle_wait,test_the_late-analysis_window,propose_AD-17_settle_ceiling_wording(retro_R6,S2)
+- 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=split_from_5.1(R-b)
 
 ### DW-179: World:TestAResetAfterThreeDaysGivesTheStartingFingerprint and SeatHandover.QUIETLIMIT bound a reset with the literal 2, not the limit read from PlayThrough
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1190,3 +1192,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-0-epic-4-deferred-cleanup.md (code review, unit runs) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: ocr-5-0-cr-unit: Advance 34 of 35, then 35 of 35; the failed checks are Advance.cls:532 (stays raised), :536 and the settle row, after AdvancedDayOne saw raised|1. Inference, not measured: the first Settle found the scene past its 10 s window after a slow advance.
 - 2026-12-09T20:47:04Z status=routed owner=burndown by=cr note=flake in a class this story did not touch; seen once in two runs, the run after PlayThroughBoardFault on the same stack
+
+### DW-185: The product data API answers at most 1000 rows a page; ListRecords with a larger page size returns a cut list and no error; OcuRush.Test.World asks for 2000 Delivered shipments three times
+- source: spec-5-1 plan (measured on ocr-5-1-p1) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Product/Dataset.cls ListRecords; src/OcuRush/Test/World.cls:411,435,478; pageSize 20000 returned exactly 1000 rows, status OK, for 8 kit tables
+- 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=page through, or guard ListRecords against a page size above 1000 (a product limit, not ours)
