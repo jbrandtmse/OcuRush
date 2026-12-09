@@ -257,6 +257,15 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: the placeholder's color set to `--color-wall` -> the frame contrast state "an undrawn art id (the placeholder)" red (10)
 - mutation: a literal color added to `candy-cane.js` -> `web.test.sh` red (literal-color rule)
 
+**Mutations run in QA (Rule 19):**
+- `tests/e2e/art.spec.js` (QA): new test "the packing-line and season-result trees are the trees they were before the item pictures" (AC7), which pins the JSON length and sha-256 of both trees as they were at `2b433b0`.
+- mutation: the gift ribbon width 4 -> 5 in `web/art/kit.js` -> "the packing-line and season-result trees are the trees they were before the item pictures" red (QA)
+- mutation: a scene file's art `late-truck-bay` -> an id not in the catalog -> "every scene file of the content names an art id of the catalog" red (QA)
+- mutation: catalog id `damp-dock-door` renamed, so a real scene names an id not in the catalog -> "a live season" red at the strict catalog-id expect, not skipped (QA)
+- mutation: a literal near-token color (`#1B3C5C`) on the `.badge` rule of `frame.css`, copied into the stack -> "the scene art candy-cane" red at the token-only paint assertion (QA)
+- mutation: `'p[]'` removed from `TEXT_KINDS` -> frame "between them the states show every kind of text" red (QA)
+- mutation: the undrawn art id state removed from `CONTRAST_STATES` -> frame "between them the states show every kind of text" red (QA)
+
 **Byte-identity proof (AC7):** the `packing-line` and `season-result` modules at `2b433b0` and in the final tree were imported in Node and their JSON trees compared: both identical (12166 and 13115 bytes).
 
 ## Auto Run Result
