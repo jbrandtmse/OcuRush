@@ -782,8 +782,8 @@ So that damp weather can be caught before the candy canes get sticky.
 **Acceptance Criteria:**
 
 **Given** `OcuRush Weather` (no polling; added to the installer's item list) and a game day
-**When** the day step calls it synchronously with run, day and mode
-**Then** in live mode it fetches the National Weather Service hourly forecast with Embedded Python (generic application `User-Agent`, coordinates rounded to 4 places) and writes that day's `HumidityReading` rows with run uids, the game date, the real fetch time and the source; on any error or after 3 s it falls back to the day's recorded sample and the scene says so
+**When** the day step calls it through the production once per advance with run, day and mode, before phase 1 and outside the world lock [AMENDED 2026-12-09 — see spec-5-0 change log]
+**Then** in live mode it writes that day's `HumidityReading` rows (run uids, the game date, the real fetch time and the source) from the National Weather Service hourly forecast fetched ahead of the advance (Story 3.3c: Embedded Python, generic application `User-Agent`, coordinates rounded to 4 places, a hard 3 s bound on the fetch, never on the advance's path); when no kept forecast covers the day it falls back to the day's recorded sample, and the reading's source says which one it used
 **And** in recorded mode it uses the sample; gating tests use recorded mode
 
 **And** the installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode
@@ -857,7 +857,7 @@ So that I see how the week went.
 **When** `GET /ocurush/api/state` is read at the end of a day and at the season's end
 **Then** the `board` and `result` carry figures read through the gateway from KPIs over the `RushLedger` cube and the task-1 KPI, with the score from the season's rule constants, never computed by the page
 **And** the fixture's three days play to `seasonEnd` with a result (play-through)
-**And** the busiest fixture day answers every scene within 3 s and each decision is `applied` within 2 s of its click (timing test)
+**And** on the busiest fixture day every scene is ready within the advance limit (4 s, twice AD-17's 2 s target) of the advance and each decision is `applied` within the click limit (1 s, twice the 0.5 s target) of its click; the test asserts the limits and records the measured seconds (timing test) [AMENDED 2026-12-09 — see spec-5-0 change log]
 - DW-108: the season's score rule (accounts, constants, how they combine) is decided and recorded in the season's rules (ledger; routed by Epic 3 readiness 2026-12-05)
 - DW-107: reset syncs the issue cube the board reads (AD-1 (a), AD-5 step 4) (ledger; Epic 2 retro R10)
 
