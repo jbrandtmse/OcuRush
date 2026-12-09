@@ -1045,6 +1045,23 @@ So that the whole week looks finished.
 **And** the Playwright suite checks that no scene renders without either an illustration or its alt text
 - DW-174: the art placeholder text is outside frame.spec's contrast check: add a contrast state with an undrawn id and list the placeholder kind in TEXT_KINDS (ledger; routed by cr 2026-12-09)
 
+### Story 4.5b: The packing line's baskets hold the drawn products
+
+[ADDED 2026-12-09, owner decision U-102 (relayed by the Contest Planner; owner: "Go ahead with option 1 and make option 2 a stretch."): option 1, inside Epic 4.]
+
+As a player,
+I want the gift baskets on the packing line to hold the products the season is about,
+So that the day's board shows candy canes, gingerbread cookies and chocolate Santas, not generic filler.
+
+**Acceptance Criteria:**
+
+**Given** the item drawings of Story 4.5 (candy cane, gingerbread cookie, chocolate Santa)
+**When** the `packing-line` picture is drawn
+**Then** its baskets hold small versions of those products through the kit's `basket(..., contents)`, replacing the apple, snowy-cookie and pine filler, simplified where needed but each readable as its product at the board's size
+**And** the `packing-line` alt text in the catalog names what is now shown (public text, ruled by the lead)
+**And** the change is art only: no change to `content/`, `src/`, the `GET /state` shape or any page element
+**And** the existing art checks are extended (the picture is drawn; its alt text matches the catalog; the tree pin of Story 4.5 is updated to the new tree for `packing-line` only), and none is weakened
+
 ## Epic 5: Content sessions toolkit
 
 The owner edits the season in a live session, reloads it with one command, and gets a play-through report before the change is saved. Governing decisions: AD-4, AD-6, AD-7.
@@ -1274,6 +1291,8 @@ So that I can play again and see other choices hold up.
 [AMENDED 2026-12-08, owner decision U-76 (relayed by the Contest Planner; owner: "We would go with Tableau, but only do the BI work if we have time. I've got a busy week this week."): Epic 10 is a stretch re-scoped to Tableau (Tableau Desktop Free Edition on the owner's Mac, connected live by JDBC to a local SCO stack). It goes last, after every other epic and the README story, and starts only if the Contest Planner says there is margin then. No Superset work. The build supplies the SQL views, the workbook file and the README evidence; the Contest Planner arranges the Tableau steps; nothing in it needs the owner this week. No README bonus claim unless it ships. Its stories below are re-planned for Tableau when it starts; until then they are not dispatched.]
 
 An external BI tool, Apache Superset, connected to the game's SC data, with an interactive report that helps Sam decide. Planning input: the Contest Planner's spike, `contest-50/research/superset-spike-2026-12-04.md` (outside this repository).
+
+[ADDED 2026-12-09, owner decision U-102 (relayed by the Contest Planner; owner: "Go ahead with option 1 and make option 2 a stretch."): a second stretch item sits beside this epic, not scheduled and not a story yet: show each scene's or basket's real products on the page (a new `GET /state` field, an item badge beside the scene, and drawings for the products that would then appear). Like the BI work, it starts only on the Contest Planner's margin call after Epic 8.]
 
 ### Story 10.1: A Superset report that helps Sam decide
 
