@@ -1111,3 +1111,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 4.2 fresh check (lead) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: fresh ocr-4-2-f1 2026-12-09: AssertEquals no-result report-says-fail red 1 of 3 runs, same tree; host load1m ~4
 - 2026-12-09T03:14:16Z status=routed owner=burndown by=lead note=flake: priority for the Epic 4 burn-down; find the race in the no-result fault path
+
+### DW-172: art direction: a new scene's picture fades in over 250 ms (motion.css under data-motion, --motion-scene); none under reduced motion
+- source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: docs/art-direction.md Motion 'a new scene's picture fades in over 250 ms'; 4.3 has no pictures yet (R-4 e)
+- 2026-12-09T07:23:38Z status=routed owner=4-4-the-art-catalog-and-the-key-illustrations by=spec_gate note=veto U-96; 4.3 supplies --motion-scene and the data-motion switch

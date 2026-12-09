@@ -1029,6 +1029,7 @@ So that the story reads well for everyone.
 **When** the story closes
 **Then** the illustrations for the five key scenes (late truck, short-dated shelf, damp weather, the day's board, the season's end) are drawn in code, original, in the art direction's style
 **And** `ASSETS.md` lists every asset not written here with its source and license from `licences_allowed`
+- DW-172: art direction: a new scene's picture fades in over 250 ms (motion.css under data-motion, --motion-scene); none under reduced motion (ledger; routed by spec_gate 2026-12-09)
 
 ### Story 4.5: Illustrations for every scene kind and item
 
