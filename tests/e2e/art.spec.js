@@ -5,8 +5,8 @@
 // control in view, and a live season shows each real scene, board and result with its picture. No scene renders without its picture
 // or its alt text: over the fixture states drawn and undrawn, over every scene file of the content, and over a real season. The kit
 // parts the item pictures share leave the packing-line and season-result trees as pinned, the gift basket holds the contents its
-// alt text names, and the day board's baskets hold the three products at a readable size (Story 4.5b). Failure messages hold ids,
-// keys and counts only, never a page text.
+// alt text names, the day board's baskets hold the three products at a readable size, and the chocolate Santa badge draws the same
+// shapes through its kit part (Story 4.5b). Failure messages hold ids, keys and counts only, never a page text.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -264,13 +264,15 @@ test.describe('a picture that is not drawn', () => {
 
   test('holds its whole alt text on a narrow screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await routeUndrawn(page, ['season-result']);
-    const state = sceneWith('season-result');
+    // the id of the longest alt text in the catalog
+    const id = Object.keys(ALT).reduce((a, b) => (ALT[b].length > ALT[a].length ? b : a));
+    await routeUndrawn(page, [id]);
+    const state = sceneWith(id);
     await open(page, { state: [state] });
     const note = page.locator(`${sceneKey(state)} ${FIGURE} p`);
     await expect(note).toBeVisible();
     const fits = await note.evaluate((el) => el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1);
-    expect(fits, 'season-result: the placeholder text stays inside its frame').toBe(true);
+    expect(fits, `${id}: the placeholder text stays inside its frame`).toBe(true);
   });
 
   test('an id that is not in the catalog leaves its slot empty and hidden, and no art leaves no slot', async ({ page }) => {
@@ -397,6 +399,21 @@ test.describe('the kit parts shared with the item pictures', () => {
       if (tree.length !== length || crypto.createHash('sha256').update(tree).digest('hex') !== digest) changed.push(id);
     }
     expect(changed, 'pictures whose tree changed').toEqual([]);
+  });
+
+  // The chocolate Santa badge as it was before the figure moved into the kit (Story 4.5b): its tree's JSON length and sha-256. Any change
+  // to the badge or to the kit's chocolateSanta part turns this red; a story that makes such a change on purpose updates this line.
+  const BADGE = [2008, '6f02bc9de8d99824522fc59040fa9839f862a9ae943e12d5f86ad5e67543004a'];
+  const IDENTITY = 'translate(48 48) scale(1) translate(-48 -48)';
+
+  test('the chocolate Santa badge draws the same shapes through the kit part as it did before', async () => {
+    const tree = await treeOf('chocolate-santa');
+    // the kit part's wrapper group is the identity transform and carries no other attribute: it is lifted out, and what is left is the
+    // badge's own tree
+    const wrappers = tree.children.filter((c) => c.tag === 'g' && JSON.stringify(c.attrs) === JSON.stringify({ transform: IDENTITY }));
+    expect(wrappers.length, 'identity wrapper groups in the badge').toBe(1);
+    const lifted = JSON.stringify({ ...tree, children: tree.children.flatMap((c) => (wrappers.includes(c) ? c.children : [c])) });
+    expect([lifted.length, crypto.createHash('sha256').update(lifted).digest('hex')], 'length and digest of the badge shapes').toEqual(BADGE);
   });
 
   test('the gift basket holds the candy cane, the gingerbread cookie and the wrapped box, not the default contents', async () => {

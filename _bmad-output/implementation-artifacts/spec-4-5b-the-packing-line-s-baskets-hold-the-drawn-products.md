@@ -77,6 +77,20 @@ deferred: []
 - AC5 (integration, live): Given a real `ocr-4-5b-*` stack, when a season is played to its result, then each settled board shows the `packing-line` svg labeled with the new alt (the existing live season test).
 - AC6 (art only, none weakened): Given the final tree, when `git diff --name-only` is read, then it holds only the Task 1-5 files and this spec. `web.test.sh` and the regression specs pass, the chocolate-santa badge test stays green, and no assertion is loosened.
 
+### Review Findings
+
+Code review, 2026-12-09: four layers (blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor), 10 rows, no high and no medium. Each patch below is low, has low fix-risk, is in-story and spec-clear.
+- [x] [Review][Patch] The badge test finds the identity wrapper by its transform alone and lifts it out, so an opacity, filter or class added to the kit part's wrapper would change the badge while the test stays green [tests/e2e/art.spec.js:409]
+- [x] [Review][Patch] The file header and the `BADGE` comment do not name the badge test, and do not say who updates its line [tests/e2e/art.spec.js:1-9, 402]
+- [x] [Review][Patch] The narrow-screen placeholder test still uses `season-result`, which is no longer the longest alt. The new `packing-line` alt (195 characters) fits at 320 px (review probe), but no test holds it [tests/e2e/art.spec.js:265]
+
+Rejected:
+- verification-gap: QA's badge test is uncommitted. `false`: review stages never commit; the lead commits QA's file after this stage.
+- acceptance-auditor: the badge pin test goes beyond R-2. `false`: R-2 rules on changes to the 4.4 and 4.5 tests, and none is weakened. The QA test adds a guarantee, and its `mutation:` line is under the QA-stage results.
+- verification-gap + acceptance-auditor: the spec still says the badge tree is not pinned (R-2, the residual risks line, the implement triage reasons). `low`, rejected because the fix is a spec edit. This note records that QA's test now pins the badge shapes.
+- edge-case-hunter: the 12 px floor is checked at 1280x800 only. `low`, by-design: AC2 and Decided 5 bind the desktop viewport.
+- edge-case-hunter: `basket()`'s default filler has no caller. `low`, by-design: Decided 3 keeps it as documented kit behavior.
+
 ## Spec Change Log
 
 - 2026-12-09 (lead, spec validation): R-1/R-2 kept (veto U-104); R-3 decided. See `### Lead rulings`.
@@ -201,6 +215,13 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: the stack's served `catalog.json` `packing-line` alt changed -> the live season test red at the board picture (QA)
 - mutation: literal color `'#D9483B'` added to `packing-line.js` (repo file) -> `web.test.sh` red, 6 failed (QA)
 - mutation: one number of the chocolate Santa's face path in `kit.js` (5.4 to 5.5, repo file) -> the badge shapes test red (QA)
+
+**Review-stage results (2026-12-09):**
+- Fresh `ocr-4-5b-fin`, built after the last patch: `art.spec.js --grep-invert "live"` 33 passed, `the game plays when the art fails` 4 passed, `a live season` 1 passed, `frame.spec.js` 29 passed, `season.spec.js` 1 passed. With no stack up: `web.test.sh` 23 passed, 0 failed; `gate.sh paths` PASS; `ci/local-paths.sh` rc 0; `gate.sh content` PASS. `ci/stack.sh names` lists no project.
+- Render check: board figure viewed at 1280x800 (scratchpad, not committed). The seven baskets hold a striped cane, a person-shaped cookie and a hooded, belted Santa, each readable. Product heights are 21.5 to 37.7 CSS px.
+- mutation: a direct `circle` added to the basket contents in `packing-line.js` (stack copy) -> the day board's baskets test red at the basket-index check (review)
+- mutation: `opacity: 0.5` added to the wrapper group of `chocolateSanta` in `kit.js` (repo file) -> the badge shapes test red at the wrapper count (review)
+- mutation: the placeholder's `overflow: visible` set to `hidden` in `frame.css` (stack copy) -> the narrow-screen placeholder test red, now on the longest alt (`packing-line`) (review)
 
 ## Auto Run Result
 
