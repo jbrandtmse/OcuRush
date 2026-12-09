@@ -4,8 +4,9 @@
 // --motion-scene (none under reduced motion), a quiet poll changes nothing, a picture drawn above the focused control leaves that
 // control in view, and a live season shows each real scene, board and result with its picture. No scene renders without its picture
 // or its alt text: over the fixture states drawn and undrawn, over every scene file of the content, and over a real season. The kit
-// parts the item pictures share leave the packing-line and season-result trees as pinned, and the gift basket holds the contents its
-// alt text names. Failure messages hold ids, keys and counts only, never a page text.
+// parts the item pictures share leave the packing-line and season-result trees as pinned, the gift basket holds the contents its
+// alt text names, and the day board's baskets hold the three products at a readable size (Story 4.5b). Failure messages hold ids,
+// keys and counts only, never a page text.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -118,7 +119,7 @@ test.describe('the catalog', () => {
       'late-truck-bay': 'A loading bay stands lit and empty at dawn while the truck it waits for is still far off down the snowy road.',
       'short-dated-shelf': 'A storeroom shelf is nearly bare, and the one lot of candy left on it carries a red tag because it expires soon.',
       'damp-dock-door': 'Damp air drifts in through an open dock door and fogs the window, right next to boxes of cookies that spoil in the damp.',
-      'packing-line': 'Workers pack holiday gift baskets along a lit packing line at the end of the day, with one place on the line still waiting for its basket.',
+      'packing-line': 'Workers pack holiday gift baskets of candy canes, gingerbread cookies and chocolate Santas along a lit packing line at the end of the day, with one place on the line still waiting for its basket.',
       'season-result': 'The warehouse rests under fresh snow at the end of the week, with a loaded truck pulling away from the lit bay and a few wrapped boxes left on the dock.',
       'candy-cane': 'A red and white striped candy cane with a sprig of evergreen tied below its crook.',
       'gingerbread-cookie': 'A gingerbread cookie shaped like a person, with white icing at its hands and feet and two candy buttons.',
@@ -203,6 +204,24 @@ test.describe('each picture is drawn', () => {
   test('the day board shows packing-line', async ({ page, request }) => {
     await open(page, { state: ['state-outcome'] });
     await expectDrawn(page, request, '[data-key="board"]', 'packing-line');
+  });
+
+  test("the day board's baskets hold the candy cane, the gingerbread cookie and the chocolate Santa", async ({ page }) => {
+    await open(page, { state: ['state-outcome'] });
+    // a basket is a group with a direct handle path; its contents are its direct groups, each a product at least 12 CSS px tall
+    const baskets = await page.locator(`[data-key="board"] ${FIGURE}[data-art="packing-line"] svg`).evaluate((svg) =>
+      [...svg.querySelectorAll('g')]
+        .filter((g) => g.querySelector(':scope > path.handle'))
+        .map((g) => ({
+          groups: [...g.children].filter((c) => c.localName === 'g').map((c) => ({ classes: ['cane', 'dough', 'choc'].filter((cls) => c.querySelector(`.${cls}`)), height: c.getBoundingClientRect().height })),
+          circles: [...g.children].filter((c) => c.localName === 'circle').length,
+        })),
+    );
+    expect(baskets.length, 'baskets on the board').toBeGreaterThanOrEqual(7);
+    const wrong = baskets.flatMap((b, i) => (b.groups.length === 3 && b.circles === 0 && ['cane', 'dough', 'choc'].every((cls, k) => b.groups[k].classes.join() === cls) ? [] : [i]));
+    expect(wrong, 'basket indexes that do not hold the three products in place of the filler').toEqual([]);
+    const small = baskets.flatMap((b, i) => b.groups.flatMap((g, k) => (g.height >= 12 ? [] : [`${i}:${['cane', 'dough', 'choc'][k]}`])));
+    expect(small, 'basket index and product class under 12 CSS px tall').toEqual([]);
   });
 
   test('the season result shows season-result', async ({ page, request }) => {
@@ -362,15 +381,16 @@ test.describe('the kit parts shared with the item pictures', () => {
     return module.default;
   }
 
-  // The packing-line and season-result trees, each pinned by its JSON length and sha-256: the item parts of the kit (gift, the
-  // basket's contents) leave both pictures as they were. Any change to either tree turns this red, a redraw or a change to any kit part
-  // either picture uses; a story that makes such a change on purpose updates the line of each tree it changes.
+  // The packing-line and season-result trees, each pinned by its JSON length and sha-256: the packing-line with the three products in
+  // its baskets (Story 4.5b), the season-result as it was before the item pictures. Any change to either tree turns this red, a redraw
+  // or a change to any kit part either picture uses; a story that makes such a change on purpose updates the line of each tree it
+  // changes.
   const EARLIER = {
-    'packing-line': [12166, '87d9a4020c443da07baf2f5c43cb02966cacfeb42942033338ca2d416bf149cd'],
+    'packing-line': [39858, '0278d6f4895f7239da0d5809aae8a1ca968a3fa438909c6237ba7f2375d62efe'],
     'season-result': [13115, '3a23ea56205e2c3aafee3ccb5114543c5c8e0c61e62832e8c373e7d858b28aad'],
   };
 
-  test('the packing-line and season-result trees are the trees they were before the item pictures', async () => {
+  test('the packing-line and season-result trees are the trees pinned for them', async () => {
     const changed = [];
     for (const [id, [length, digest]] of Object.entries(EARLIER)) {
       const tree = JSON.stringify(await treeOf(id));

@@ -2,7 +2,8 @@
 title: "Story 4.5b: The packing line's baskets hold the drawn products"
 type: 'feature'
 created: '2026-12-09'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '1d22c30d5112dc778abd61cdb0d4d74f7c768a69'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -81,6 +82,31 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-09 - Review pass
+- verdicts: 21 findings - high 0, medium 0, low 19, false 2, maybe-false 0; 1 patched (comment only), 20 rejected as spec-bound, art polish or theoretical
+- findings:
+  - Blind 1 `[low]` `[reject]` the 12 px floor depends on the viewport; only 1280x800 is checked - the spec fixes the floor at the desktop project (Decided 5); the 820x1180 render was viewed by eye; a narrow-viewport case is beyond the ACs.
+  - Blind 2 `[low]` `[reject]` the chocolate-santa badge tree is not pinned (the new identity wrapper group) - the intent limits the pin to `packing-line` ("the tree pin for `packing-line` only"); the badge look is shown by the recorded Node check against `aab29e8`; adding a pin changes the ruled test surface.
+  - Blind 3 `[low]` `[reject]` the cane overlaps the cookie and the Santa's bobble passes the rim by about 0.2 unit - cut-paper overlap is allowed, no AC bounds it, the render check read each product; further tuning is art polish (planner directive).
+  - Blind 4 `[low]` `[reject]` the pin is a change-detector and loses meaning - the pin and its reworded title are R-2 as ruled (veto U-104); the behavior test is the separate guard.
+  - Blind 5 `[low]` `[reject]` no z-order check of contents against the front band - the pinned tree hash fixes the order; the kit's array branch already draws contents between body and ribbon.
+  - Blind 6 `[low]` `[patch]` the header comment line in `art.spec.js` runs past the wrap width - re-wrapped the sentence in the header (comment only).
+  - Edge 1 `[low]` `[reject]` "at least 7 baskets" and presence-only class check - Task 5c words the test as "at least 7 baskets"; the matrix's "once each" is read as present per group (implement note).
+  - Edge 2 `[false]` `[reject]` no visibility wait before measuring heights - `locator.evaluate` waits for the svg to attach and the test passed in both orders on a fresh stack; the board has only an opacity fade, which does not change the box.
+  - Edge 3 `[low]` `[reject]` the Santa clips the cookie and hangs past the rim - same as Blind 3 (art polish; the render shows the three products side by side).
+  - Edge 4 `[low]` `[reject]` the product bases sit in front of the basket body below the rim - the same placement as `gift-basket.js`; no AC on it; the render reads.
+  - Edge 5 `[low]` `[reject]` narrow viewports are not covered - same as Blind 1.
+  - Edge 6 `[false]` `[reject]` an `svg > .choc` selector would break on the new wrapper group - a grep of `web/theme` and `web/js` finds no `svg >` selector, and `web.test.sh` and the badge wiring test are green.
+  - Gap 1 `[low]` `[reject]` the badge's own call arguments and its shadow are not pinned - same as Blind 2 (spec-bound; the Node check is the stated evidence).
+  - Gap 2 `[low]` `[reject]` the size floor measures bounding boxes only, so overlap or occlusion passes - same as Blind 3; the floor is the automated half of AC2, the render is the other.
+  - Gap 3 `[low]` `[reject]` the pin table is still named `EARLIER` - Task 5b names `EARLIER['packing-line']`; a rename is cosmetic.
+  - Gap 4 `[low]` `[reject]` `basket()`'s default filler branch has no caller and no test - kept by Decided 3.
+  - Intent 1 `[low]` `[reject]` the test asserts at least 7 baskets, not exactly 7 - same as Edge 1.
+  - Intent 2 `[low]` `[reject]` the test fixes the class order cane, dough, choc - stricter than the intent, and the order is the drawn order; no harm.
+  - Intent 3 `[low]` `[reject]` "reads as its product" is covered by the floor and a scratchpad render that is not in the diff - by design (Decided 6).
+  - Intent 4 `[low]` `[reject]` the badge tree gains an identity wrapper group - same as Blind 2; R-2 names this.
+  - Intent 5 `[low]` `[reject]` the alt is checked through the catalog, and the live season checks the figure label - AC3 and AC5 as written.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -152,10 +178,31 @@ Every test added or changed passes on a fresh environment, in either order.
 - `git diff --name-only` (with untracked files) holds only the Task 1-5 files and this spec: no `content/`, `src/`, `docs/`, `ASSETS.md`, `view.js`, `art.js`, `_bmad/` or `irislib/` file. There is no non-ASCII byte in the changed files (Rule 14).
 - At the end, `ci/stack.sh names` lists no `ocr-4-5b-*` project.
 
+**Implement-stage results (2026-12-09):**
+- Final tree: `web.test.sh` 23 passed, 0 failed. `art.spec.js` on `e2e` and again on the fresh `f2`, forward and in reverse: 32 + 4 + 1 passed each way. Regression on `e2e`: frame 29, motion 5, phases 94, seat 3, season 1, board-null 1, tablet 1, heartbeat 1, all passed. `ci/local-paths.sh` and `gate.sh paths` pass. `gate.sh shell` not run (the parent runs it). No non-ASCII byte in the changed files. `ci/stack.sh names` lists no project.
+- New pin: `packing-line` 39858 / `0278d6f4895f7239da0d5809aae8a1ca968a3fa438909c6237ba7f2375d62efe`; `season-result` unchanged (13115, same sha).
+- Render check: board figure viewed at 1280x800 and 820x1180 (scratchpad, not committed); each basket shows a striped cane, a person-shaped cookie and a hooded Santa with belt, each readable. The 5c "Board drawn" row checks each content group holds its class (`.cane`, `.dough`, `.choc` at least once; the Santa's three tones use `.choc` three times).
+- Node check: `chocolate-santa.js` at `aab29e8` and the final one give the same 17 shapes in the same order (tag and attrs equal), and the same filtered groups: true.
+- mutation: one line basket back to `basket(x, 198, 1.9)` (stack copy) -> 5c red (basket index list not empty)
+- mutation: the Santa's scale in the basket x0.25 (stack copy) -> 5c red at the 12 px size floor
+- mutation: one word of the `packing-line` alt (repo file) -> 5a red (ruled alts)
+- mutation: one `packing-line` coordinate (cane x -7.5 to -7.4, repo file) -> 5b red (pin test)
+- mutation: the stack's served `catalog.json` `packing-line` alt changed -> the live season red at `expectPicture`
+- mutation: literal color `'#D9483B'` added to `packing-line.js` -> `web.test.sh` red (literal-color rule, 6 failed); all restored with `cp`, `git status --short` and `git diff --stat` unchanged.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-- Planned only (Halt after planning). Veto items for the lead: R-1 (the new `packing-line` alt), R-2 (pin test reworded, `chocolate-santa.js` drawn through the new kit part, the new 12 px floor), R-3 (no art-direction departure).
-- No stack was started and no runtime was touched in this stage.
+- Summary: every basket on the `packing-line` board (four on the line, three on the pallet) holds a candy cane, a gingerbread cookie and a chocolate Santa through `basket(..., contents)`, replacing the kit's default filler. The chocolate Santa is now the kit part `chocolateSanta(x, y, scale)`, and `chocolate-santa.js` draws through it (same 17 shapes in the same order, shown by the Node check). The `packing-line` alt is R-1's text.
+- Files changed:
+  - `web/art/kit.js`: new `chocolateSanta` part.
+  - `web/art/chocolate-santa.js`: draws through the kit part.
+  - `web/art/packing-line.js`: a local `packed` helper gives all seven baskets the three products.
+  - `web/art/catalog.json`: the `packing-line` alt.
+  - `tests/e2e/art.spec.js`: ruled alt, new `packing-line` pin (the `season-result` pin unchanged), reworded pin title and comment, and the new board test with the 12 CSS px floor.
+- Review: 21 findings from four layers; patches applied 1 (header comment re-wrap, low); deferred 0; rejected 20 (18 low, 2 false), each with its reason in the Review Triage Log.
+- Follow-up review recommended: false (no high, no medium patched).
+- Verification: see the implement-stage results above. After the review patch (a comment only): `ci/local-paths.sh` rc 0, `gate.sh paths` PASS, `gate.sh shell` PASS (once, with no `ocr-*` stack up). No `ocr-4-5b-*` stack remains.
+- Residual risks: the badge tree is not pinned (spec limits the pin to `packing-line`); the 12 px floor is checked at 1280x800 only; the products overlap a little in the baskets (art, accepted at the render check).
