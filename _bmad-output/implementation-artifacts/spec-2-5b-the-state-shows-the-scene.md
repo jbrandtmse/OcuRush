@@ -306,7 +306,7 @@ Conventions: API JSON, Concurrency (turn before world; state takes only the turn
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in the foreground with `timeout: 600000`, one test class or batch per call, and each finishing under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-5b-*` stacks, never on the dev slot.
+All commands run from the repository root, each in the foreground with `timeout: 600000`, one test class or batch per call, and each finishing under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-5b-*` stacks, never on the dev slot.
 
 **Commands:**
 - (once per source change, before `up`) `OCURUSH_WEB_PORT= OCURUSH_PROFILE=test docker compose -f docker-compose.yml -p ocr-2-5b-<purpose> build`. A source change reruns the install layer, so the build gets a call of its own. Then (loop) `bash ci/stack.sh up 2-5b <purpose>`. Expected: `project=ocr-2-5b-<purpose>`.

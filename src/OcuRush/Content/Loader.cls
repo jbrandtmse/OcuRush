@@ -136,23 +136,34 @@ ClassMethod Load(contentDir As %String, seasonId As %String, Output season, Outp
 }
 
 /// The SHA-256 of the season folder <var>seasonId</var> of the content folder <var>contentDir</var> (AD-7), as 64 lowercase hex
-/// digits in <var>hash</var>: the hash of the text made of one line <b>&lt;sha256 of the file's bytes&gt;  &lt;path&gt;</b> and a line feed for every
-/// regular file under the season folder, except the report <b>playthrough.json</b> of the folder's top level and every path that has a
-/// segment starting with a dot. A path is relative to the season folder, written with <b>/</b>, and the lines are in byte order of the
-/// path (the format of <b>sha256sum</b>, so <b>ci/season-hash.sh</b> gives the same value on the host). An error status, and <var>hash</var> "",
+/// digits in <var>hash</var>: <method>TreeHash</method> of the season folder, leaving out the report <b>playthrough.json</b> of its top level
+/// (<parameter>REPORTFILE</parameter>). <b>ci/season-hash.sh</b> gives the same value on the host. An error status, and <var>hash</var> "",
 /// when the season folder is missing or a file cannot be read.
 ClassMethod Hash(contentDir As %String, seasonId As %String, Output hash As %String) As %Status
 {
     Set hash = ""
-    Set tLoader = ..%New()
-    Set tLoader.Dir = ##class(%File).NormalizeDirectory(contentDir)
-    Set tLoader.SeasonId = seasonId
-    If '..IsKebab(seasonId) || '##class(%File).DirectoryExists(tLoader.Dir _ seasonId) {
+    Set tDir = ##class(%File).NormalizeDirectory(contentDir)
+    If '..IsKebab(seasonId) || '##class(%File).DirectoryExists(tDir _ seasonId) {
         Return $$$ERROR($$$GeneralError, "There is no season folder " _ seasonId _ " to hash.")
+    }
+    Return ..TreeHash(tDir _ seasonId, ..#REPORTFILE, .hash)
+}
+
+/// The SHA-256 of the folder <var>dir</var> as 64 lowercase hex digits in <var>hash</var>: the hash of the text made of one line
+/// <b>&lt;sha256 of the file's bytes&gt;  &lt;path&gt;</b> and a line feed for every regular file under the folder, except the entry of the folder's top
+/// level named <var>skip</var> ("" skips none) and every path that has a segment starting with a dot. A path is relative to the folder, written with <b>/</b>,
+/// and the lines are in byte order of the path (the format of <b>sha256sum</b>, so <b>ci/season-hash.sh</b> gives the same value on the host). An error status,
+/// and <var>hash</var> "", when the folder is missing or a file cannot be read.
+ClassMethod TreeHash(dir As %String, skip As %String, Output hash As %String) As %Status
+{
+    Set hash = ""
+    Set tDir = ##class(%File).NormalizeDirectory(dir)
+    If '##class(%File).DirectoryExists(tDir) {
+        Return $$$ERROR($$$GeneralError, "There is no folder " _ dir _ " to hash.")
     }
     Try {
         Kill tFiles
-        Do tLoader.Files(seasonId, "", .tFiles)
+        Do ..Tree(tDir, "", skip, .tFiles)
         Set tManifest = "", tKey = ""
         For {
             Set tKey = $Order(tFiles(tKey), 1, tHex)
@@ -193,22 +204,22 @@ ClassMethod WriteReport(contentDir As %String, seasonId As %String, report As %D
     Return $$$OK
 }
 
-/// Collects the files of the folder <var>rel</var> (relative to the content folder) and below it into <var>files</var>, subscripted by <b>p</b>
-/// and the file's path relative to the season folder (<var>prefix</var> is that path of <var>rel</var>, "" or ending in <b>/</b>), each holding the
-/// hex SHA-256 of the file's bytes. Names that start with a dot and the report of the season folder's top level are left out.
-Method Files(rel As %String, prefix As %String, ByRef files) [ Private ]
+/// Collects the files of the folder <var>root</var> plus <var>prefix</var> and below it into <var>files</var>, subscripted by <b>p</b>
+/// and the file's path relative to <var>root</var> (<var>prefix</var> is that path of the folder being read, "" or ending in <b>/</b>), each holding the
+/// hex SHA-256 of the file's bytes. Names that start with a dot and the top-level entry named <var>skip</var> are left out.
+ClassMethod Tree(root As %String, prefix As %String, skip As %String, ByRef files) [ Private ]
 {
-    Do ..List(rel, .tEntries)
+    Do ..Entries(##class(%File).NormalizeDirectory(prefix, root), .tEntries)
     For i = 1:1:tEntries {
         Set tName = $List(tEntries(i), 1), tType = $List(tEntries(i), 2)
         If $Extract(tName) = "." Continue
+        If (prefix = "") && (skip '= "") && (tName = skip) Continue
         If tType = "D" {
-            Do ..Files(rel _ "/" _ tName, prefix _ tName _ "/", .files)
+            Do ..Tree(root, prefix _ tName _ "/", skip, .files)
             Continue
         }
-        If (prefix = "") && (tName = ..#REPORTFILE) Continue
         Set tStream = ##class(%Stream.FileBinary).%New()
-        $$$ThrowOnError(tStream.LinkToFile(..FullName(rel _ "/" _ tName)))
+        $$$ThrowOnError(tStream.LinkToFile(##class(%File).NormalizeFilename(prefix _ tName, root)))
         Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
         $$$ThrowOnError(tSC)
         Set files("p" _ prefix _ tName) = ..Hex(tRaw)
@@ -887,7 +898,7 @@ Method CheckEffect(effect As %DynamicObject, kind As %String, file As %String, p
 
 /// The checks of a later effect (Story 3.4), an effect of a verb the vocabulary's <b>later</b> entry lists: <b>after</b> and <b>overnight</b> come
 /// together (the one that is missing is faulted), <b>after</b> lies in the limits of the parameter type <b>days</b>, and <b>overnight</b> uses only
-/// the slots of the <b>later</b> entry and holds no digit and no unbalanced braces.
+/// the slots of the <b>later</b> entry, holds no digit and no unbalanced braces, and is at most <parameter>OcuRush.Content.Effect.OVERNIGHTMAX</parameter> characters.
 Method CheckLater(effect As %DynamicObject, file As %String, path As %String) [ Private ]
 {
     Set tText = ..Str(effect, "overnight")
@@ -902,7 +913,11 @@ Method CheckLater(effect As %DynamicObject, file As %String, path As %String) [ 
             Do ..Fault(file, path _ ".after", "The value must be between " _ tLimits.min _ " and " _ tLimits.max _ ".")
         }
     }
-    If tHasText Do ..CheckOneText(tText, 1, ..Vocab.later.slots, 0, file, path _ ".overnight")
+    If tHasText {
+        Set tMax = ##class(OcuRush.Content.Effect).#OVERNIGHTMAX
+        If $Length(tText) > tMax Do ..Fault(file, path _ ".overnight", "The overnight line is longer than " _ tMax _ " characters.")
+        Do ..CheckOneText(tText, 1, ..Vocab.later.slots, 0, file, path _ ".overnight")
+    }
 }
 
 /// The text checks of the narrative properties that the class <var>class</var> lists in its NARRATIVE
@@ -925,11 +940,33 @@ Method CheckText(obj As %DynamicObject, class As %String, file As %String, path 
     }
 }
 
+/// 1 when <var>text</var>, outside its <b>{slot}</b> names, holds a digit, else 0. A slot name is the characters from a <b>{</b> to the next <b>}</b>; a <b>{</b> with no <b>}</b> after it
+/// hides every character after it, and a <b>}</b> outside a slot is dropped. Pure. The loader refuses a digit in a narrative text, and a unit test refuses one in an engine text, by this method.
+ClassMethod HoldsDigit(text As %String) As %Boolean
+{
+    Set tInSlot = 0, tRest = ""
+    For i = 1:1:$Length(text) {
+        Set tChar = $Extract(text, i)
+        If tInSlot {
+            If tChar = "}" {
+                Set tInSlot = 0
+            } ElseIf tChar = "{" {
+                Set tInSlot = 1
+            }
+        } ElseIf tChar = "{" {
+            Set tInSlot = 1
+        } ElseIf tChar '= "}" {
+            Set tRest = tRest _ tChar
+        }
+    }
+    Return $Match(tRest, "(?s).*[0-9].*")
+}
+
 /// The checks of one text: its slots (against <var>slots</var>, a dynamic array, when it is not ""), its braces
 /// and its digits, unless <var>literal</var>. <var>slotted</var> is 1 where slots are allowed.
 Method CheckOneText(text As %String, slotted As %Boolean, slots, literal As %Boolean, file As %String, path As %String) [ Private ]
 {
-    Set tInSlot = 0, tName = "", tRest = "", tUnbalanced = 0, tBraces = 0
+    Set tInSlot = 0, tName = "", tUnbalanced = 0, tBraces = 0
     For i = 1:1:$Length(text) {
         Set tChar = $Extract(text, i)
         If tInSlot {
@@ -949,14 +986,12 @@ Method CheckOneText(text As %String, slotted As %Boolean, slots, literal As %Boo
             Set tInSlot = 1, tName = ""
         } ElseIf tChar = "}" {
             Set tUnbalanced = 1
-        } Else {
-            Set tRest = tRest _ tChar
         }
     }
     If tInSlot Set tUnbalanced = 1
     If tUnbalanced Do ..Fault(file, path, "The braces do not balance.")
     If tBraces Do ..Fault(file, path, "Braces are not allowed in this text.")
-    If 'literal && $Match(tRest, "(?s).*[0-9].*") {
+    If 'literal && ..HoldsDigit(text) {
         Do ..Fault(file, path, "The text holds a digit: write a figure as a slot, or mark the object literal.")
     }
 }
@@ -992,10 +1027,16 @@ Method CheckFolder(ByRef listed) [ Private ]
 /// <var>entries</var>: the count, and each as a $List of name and type (<b>D</b> or <b>F</b>).
 Method List(rel As %String, Output entries) [ Private ]
 {
+    Do ..Entries(##class(%File).NormalizeDirectory(rel, ..Dir), .entries)
+}
+
+/// The entries of the folder <var>path</var>, sorted by name, as <var>entries</var>: the count, and each as a $List of name and type (<b>D</b> or <b>F</b>).
+ClassMethod Entries(path As %String, Output entries) [ Private ]
+{
     Kill entries
     Set entries = 0
     Set tRS = ##class(%ResultSet).%New("%File:FileSet")
-    Do tRS.Execute(##class(%File).NormalizeDirectory(rel, ..Dir), "*", "Name", 1)
+    Do tRS.Execute(path, "*", "Name", 1)
     While tRS.Next() {
         Set entries = entries + 1
         Set entries(entries) = $ListBuild(tRS.Get("ItemName"), tRS.Get("Type"))

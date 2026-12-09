@@ -466,7 +466,7 @@ Order: 2.5 → 2.5b → 2.6 → 2.7. 2.5b needs 2.5's `Store.Scene.View` and `re
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in the foreground with `timeout: 600000` and finishing under 150 s, one test class or batch per call. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-5-*` stacks, never on the dev slot.
+All commands run from the repository root, each in the foreground with `timeout: 600000` and finishing under 150 s, one test class or batch per call. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-5-*` stacks, never on the dev slot.
 
 **Commands:**
 - (once) Before coding, on `ocr-2-5-dev`: for PART010, PART012 and PART011, `ListRecords("purchaseorderlines", …, {"productId": <part>})` returns at least one line with `quantity` above 0, and the field names are confirmed. If one has none, halt `blocked` naming it (the unit cost rule needs an owner's choice).

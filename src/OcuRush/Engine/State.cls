@@ -1,7 +1,8 @@
 /// The state of the game as the page reads it (AD-8, AD-9): <method>Read</method> builds
 /// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather, overnight}</b> from the store and, for each scene, its <b>real</b> block
-/// from the product through the gateway. <b>seat</b> is <b>null</b>. <b>board</b> is the kept board of the game day (<class>OcuRush.Store.Board</class>, made by <method>OcuRush.Engine.Board.Close</method>
-/// when every scene of the day was settled) and <b>result</b> the kept result of the season's last day; each is <b>null</b> at day 0, while the game is <b>resetting</b> and until it is made. <b>weather</b> is the game day's weather as
+/// from the product through the gateway. <b>seat</b> is the visitor's seat view <b>{status, position}</b> that the gate gave (<var>seat</var> of <method>Read</method>), and <b>null</b> for an in-process read that gives none. <b>board</b> is the kept board of the game day (<class>OcuRush.Store.Board</class>, made by <method>OcuRush.Engine.Board.Close</method>
+/// when every scene of the day was settled) and <b>result</b> the kept result of the season's last day; each is <b>null</b> at day 0, while the game is <b>resetting</b> and until it is made, and for good when
+/// the board of the day could not be made (<method>OcuRush.Engine.Board.Close</method> counts the failure and tries a limited number of times; the phase of a settled day is still <b>outcome</b> or <b>seasonEnd</b>). <b>weather</b> is the game day's weather as
 /// <method>OcuRush.Engine.Humidity.Day</method> makes it from the day's reading (read through the gateway with the run alone as the context): <b>{date, peakHumidity, threshold, damp,
 /// mode, source, fetchedAt, peakAt, fallback, text}</b>, and <b>null</b> at day 0, when the day has no reading, while the game is <b>resetting</b>. <b>overnight</b> is
 /// <b>null</b> at day 0 and while the game is <b>resetting</b>, else <b>{day, date, consequences}</b> (Story 3.4): the game day and date and the overnight entries of the
@@ -31,11 +32,11 @@ Parameter NOGAMETEXT = "There is no game yet.";
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19), read once per <method>Read</method>.
 Parameter COUNTER = "OcuRush.Engine.Advance";
 
-/// The state in <var>state</var> (a dynamic object; "" when there is no game row). When there is no game row, <var>code</var> is
+/// The state in <var>state</var> (a dynamic object, whose <b>seat</b> is <var>seat</var> when that is an object; "" when there is no game row). When there is no game row, <var>code</var> is
 /// <b>no-game</b> and <var>message</var> <parameter>NOGAMETEXT</parameter>, and the status is OK. The game row and the scenes are read
 /// by SQL, never through an object this process may hold. While the game is <b>resetting</b>, the scenes are <b>[]</b>, the board and the result are <b>null</b> and no product
 /// call is made. The kept board and result are read from the store, with no product call. Any other failure, including a game status that <method>Phase</method> does not know, is returned as an error.
-ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output message As %String) As %Status
+ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output message As %String, seat As %DynamicObject = "") As %Status
 {
     Set state = "", code = "", message = ""
     Try {
@@ -64,6 +65,7 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
         }
         Set tPhase = ..Phase(tStatus, tDay, +$Get(tDayCount), tStatuses)
         Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null, "weather": null, "overnight": null}
+        If $IsObject(seat) Set state.seat = seat
         If $IsObject(tWeather) Set state.weather = tWeather
         If $IsObject(tOvernight) Set state.overnight = tOvernight
         If $IsObject(tBoard) Set state.board = tBoard

@@ -266,7 +266,7 @@ No AC contradicts an AD. No NFR is unmeasurable (Rule 5).
 
 ## Verification
 
-Run these from `/Users/jbrandt/git/contests/contest-50/OcuRush`:
+Run these from the repository root:
 - Each command runs in the foreground with `timeout: 600000`, one test class or batch per call, and each is sized for under 150 s; a batch past it is split.
 - State-changing work runs only on `ocr-3-0b-*` stacks, at most two at once. The dev slot `c50-rush-a` is read-only.
 - Never print a credential, an engine-log row's text, or a query result that could hold the service password; print counts, booleans or `Gateway.SecretIn` results.

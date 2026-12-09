@@ -1,0 +1,116 @@
+{
+  "seat": {"status": "seated", "position": null},
+  "game": {
+    "season": "fixture-3day",
+    "day": 2,
+    "date": "2026-12-15",
+    "phase": "scenes"
+  },
+  "scenes": [
+    {
+      "id": "OCR-2-D2-expiry-1",
+      "kind": "expiry",
+      "status": "ready",
+      "message": "",
+      "art": "short-dated-shelf",
+      "mood": "tense",
+      "text": {
+        "situation": "762 units of Mixed Holiday Nuts (16 oz) in lot 8cd72e81-7c4b-453c-bb15-e2a4f21740c0 have 21 days left, too few to ship to customers. Packing now takes the next good lot, f9c2647e-7dd2-4bc8-ae9c-7763279c9b44, which expires on January 9, 2027.",
+        "stakes": "That is $6,858.00 at cost if they are not sold.",
+        "recommendation": "Clear the lot before it expires."
+      },
+      "options": [
+        {
+          "id": "short-dated-write-off",
+          "letter": "A",
+          "label": "Write the lot off"
+        },
+        {
+          "id": "short-dated-keep",
+          "letter": "B",
+          "label": "Keep it on the shelf"
+        }
+      ],
+      "decision": {
+        "status": "failed",
+        "productStatus": null,
+        "outcome": null,
+        "option": {
+          "id": "short-dated-keep",
+          "letter": "B"
+        }
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    },
+    {
+      "id": "OCR-2-D2-supplier-1",
+      "kind": "supplier",
+      "status": "ready",
+      "message": "",
+      "art": "late-truck-bay",
+      "mood": "tense",
+      "text": {
+        "situation": "A truck from Cocoa Ridge Chocolatiers carrying 250 units of parts was due on December 15, 2026. It is now expected on December 16, 2026.",
+        "stakes": "Its parts are worth $625.00 at cost. Cocoa Ridge Chocolatiers has delivered 293 trucks, 255 of them on time, and its on-time score stands at 88.",
+        "recommendation": "Rush the truck only if the parts cannot wait."
+      },
+      "options": [
+        {
+          "id": "late-truck-wait",
+          "letter": "A",
+          "label": "Wait for the truck"
+        },
+        {
+          "id": "late-truck-rush",
+          "letter": "B",
+          "label": "Pay to rush it in today"
+        },
+        {
+          "id": "late-truck-reorder",
+          "letter": "C",
+          "label": "Cancel it and buy elsewhere"
+        }
+      ],
+      "decision": {
+        "status": null,
+        "productStatus": null,
+        "outcome": null,
+        "option": null
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    }
+  ],
+  "board": null,
+  "result": null,
+  "weather": {
+    "date": "2026-12-15",
+    "peakHumidity": 82,
+    "threshold": 88,
+    "damp": false,
+    "mode": "recorded",
+    "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly",
+    "fetchedAt": "2026-12-06T10:57:29Z",
+    "peakAt": "2026-12-09T03:00:00Z",
+    "fallback": null,
+    "text": "No damp-air issue today: a recorded forecast peaks at 82% humidity, under the 88% line this season treats as damp."
+  },
+  "overnight": {
+    "day": 2,
+    "date": "2026-12-15",
+    "consequences": []
+  }
+}

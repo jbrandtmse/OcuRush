@@ -39,7 +39,7 @@ ClassMethod Map() As %List
         "Cubes|P|CUBETASK,ISSUESYNCHTASK,LOCKERROR,SYNCHTASK",
         "Analysis|M|ClearSceneWork,ReportAction,SceneRequestCount,StampAnalyses,TaskCount,Tasks,WaitingProcessCount,WriteScene",
         "Analysis|P|ITEMPREFIX,ROLE,STAMPTASK",
-        "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,IsGameIssue,KpiDefinition,KpiValue,KpiValues,OptionCount,RaiseKpiIssues,StartAnalysis",
+        "Issues|M|AnalysisCount,CompleteWorkflow,DeleteGameAnalyses,EnsureKpiDefinition,IsGameIssue,KpiDefinition,KpiValue,KpiValues,OptionCount,RaiseKpiIssues,StartAnalysis,UnsettledAnalysisCount",
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
@@ -87,7 +87,7 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 80, "this test's map lists the 80 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c, of Story 3.3's reading write and of Story 3.4b's issue cube synchronization and of the reset's shipment restore (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 81, "this test's map lists the 81 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c, of Story 3.3's reading write and of Story 3.4b's issue cube synchronization of the reset's shipment restore and of the reset's wait for analyses (a check of the map itself)")
     Do $$$AssertEquals(tParams, 22, "this test's map lists the 22 parameters of the split, of Story 2.4, of the world writes, of the scene and of Story 3.4b's issue cube task (a check of the map itself)")
 }
 

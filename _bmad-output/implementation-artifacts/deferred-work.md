@@ -101,6 +101,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: readiness-gate 2026-12-03 | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: epics UX-DR7
 - 2026-12-03T08:46:00Z status=routed owner=4-1-the-page-plays-the-season by=readiness note=add a tablet viewport to 4.1's browser run, or record why not
+- 2026-12-08T19:45:59Z status=resolved-by:4-1-the-page-plays-the-season owner=4-1-the-page-plays-the-season by=lead note=tablet.spec.js plays New game and day 1 by tap to the board at 820x1180 touch+isMobile, no sideways scroll each step; red on 1500px element and 300-char word mutations
 
 ### DW-16: ci/stack.sh with a build: section: a failed up before any container exists may leave a built image; down --rmi local skips an image that also has an image: tag; OCR_STACK_READY_TIMEOUT does not bound the build
 - source: _bmad-output/implementation-artifacts/spec-1-1-throwaway-stacks-and-the-one-command-form.md | severity: med | fix-risk: low | footprint: in-epic
@@ -561,6 +562,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:27:06Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: clickToApplied.max 1.351 s (18 samples) past the 1 s gate limit (target 0.5 s) -> content gate FAIL; Epic 2 amd64 0.748 s; local Mac 0.566-0.648 s
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
+- 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: clickToApplied max 0.437 s (18 samples; target 0.5 s, limit 1 s); host load 7.9
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -677,6 +679,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T08:47:01Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=retro note=retro action item 8; also measure a quiet-only reset timing
 - 2026-12-06T16:59:45Z occurrence=3-3-humidity-readings-from-the-weather-service-task-3 note=3.3: the advance waits for OcuRush Weather under the turn (+3 s live, 6 s unanswered); state reads may answer busy
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: a first board's SyncCubes retries a cube lock under the turn (5x2 s twice, ~16 s worst); requests answer busy
+- 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: contract and season specs expect advance 200 right after a day's last choice; a busy there turns them red (not seen)
+- 2026-12-09T01:48:55Z status=resolved-by:4-2-one-seat-a-queue-and-a-reset-between-players by=adjudication note=busy handover skipped and retried on next poll (SeatHandover TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt, mutation red in QA and CR); live advances retry busy (contract/season specs); 5 s wait unchanged as ruled (R-4); quiet handover 176 ms
 
 ### DW-106: Reset reads every product issue in one 1000-row page; a long-running instance with 1000+ issues makes every reset fail and leaves the game resetting
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -807,6 +811,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:27:07Z occurrence=epic-3-amd64-proof note=amd64 CI run 47865473391: advanceToReady.max 2.658 s (9 samples; limit 4 s); Epic 2 amd64 1.259 s
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: advanceToReady.max 2.592 s, 2.540 s (target 2 s; P-1 with 6.2)
+- 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: advanceToReady max 2.690 s (9 samples; target 2 s, limit 4 s); host load 7.9
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -828,6 +833,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T05:27:06Z status=routed owner=8-2-the-demo-profile-runs-unattended by=plan note=lead ruling U-52: 8.2 owns a rate limit at the proxy or a call-log cap for the public read, with a test; Planner asked before an 8.2 bullet is written
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2: no cap on parallel reads either; view part fixed here (reads log run only); CallLog has no Run/Day index
 - 2026-12-06T08:00:14Z note=3.2 code review: public reads now log with the run only (out of the seated player's day-call lists; the Planner's 'keep public reads out of the view' is met); residuals for 8.2: State.Calls scans the call log (no Run/Day index; an index is a stored-data change), no cap on parallel public reads
+- 2026-12-08T20:14:57Z occurrence=4-2-one-seat-a-queue-and-a-reset-between-players note=4.2 R-3: a cross-site simple POST /seat can fill queue places (each expires after queueIdleSeconds 120 s); 8.2 proxy per-address limits cover /seat too
 
 ### DW-128: An expiry scene whose lead part has no good lot left cannot be composed and fails after 10 s (no next lot to name); unreachable on fixture-3day, reachable in a season with designed shortages
 - source: spec-3-2b-the-expiry-scene-names-the-next-good-lot.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
@@ -904,30 +910,40 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 3.4 code review gate run on fresh ocr-3-4-f1: SupplierOnTimeGame 151 s (passed); 3.3b gate 125-135 s
 - 2026-12-07T05:22:40Z status=routed owner=burndown by=lead note=Epic 3 burn-down: split the class by method or batch it per method in the gate commands
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-140: No test asserts every issue KPI names an existing cube with a listing; a bad issue KPI silently stops SC_MasterTask for every later KPI (public tracker #39)
 - source: planner-brief: sco-bug-reports #39 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: our three issue KPIs sit on OcuRushEventCube/OcuRushHumidityCube, both declare a Records listing (BI/Late/EventCube.cls:33, HumidityCube.cls:40); no assertion ties Install/KpiDefinitions issue KPIs to a cube with a listing
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=add one assertion (KpiDefinitions issue KPIs -> cube exists + listing opens) where the next KPI/cube story lands, or the Epic 3 burn-down
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-141: No test refuses a custom object name that equals a built-in object; BillOfMaterial or ManufacturingOrder would take over the built-in endpoints (public tracker #47)
 - source: planner-brief: sco-bug-reports #47 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: our names are RushEvent, RushLedger, HumidityReading (Install/CustomObjects.cls); no collision today, no guard
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=one-line test: no CustomObjects name equals a built-in scmodel object
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-142: platform-facts lacks five public tracker facts: Inactive issue KPIs still run (#49; pause with issueKpi:false), a bad issue KPI stops the minute task (#39), SupplyShipmentCube freezes in-transit OnTime until sync (#46), kpiFilter cuts commas/parentheses (#48; never use), import iris only in-process, never bin/irispython on arm64 (#41)
 - source: planner-brief: sco-bug-reports #39 #41 #46 #48 #49 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: triage 2026-12-07: no code touched by any; OcuRush reads delivered shipments only for on-time, never kpiFilter, Python in-process only (WeatherStub irispython script is stdlib only)
 - 2026-12-07T15:27:10Z status=routed owner=burndown by=lead note=docs-only: add the five facts to docs/handoff/platform-facts.md
 - 2026-12-07T16:21:00Z status=routed owner=4-1-the-page-plays-the-season by=burndown note=Epic 3 burn-down overflow: 4 small entries under ledger_cap 8, none with 2+ occurrences, so no burn-down story; for Epic 4's retro review to place in Story 4.0 (X.0), else 4.1
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-143: docs/api.md's ruled result bullet calls the result's figures the board's ledger figures plus four, but the result has no today figure
 - source: spec-3-4b-the-day-s-board-and-the-season-s-result.md (code review) | severity: low | fix-risk: low | footprint: in-story
 - evidence: Board.Result lists days, first, last, start, score, sales, stock, fees, purchases, share, onTime, delivered (no today); the api.md board bullet counts today as a ledger figure. U-62 item 4 rules the text word for word.
 - 2026-12-07T16:10:31Z status=decision-pending owner=burndown by=cr note=ruled public text: reword to the board's account, score and supplier figures, or add today to the result (owner)
 - 2026-12-07T16:34:44Z status=routed owner=4-1-the-page-plays-the-season by=unattended note=decision sheet veto (U-65): reword the docs/api.md result bullet to the result's account, score and supplier figures; shape unchanged; Story 4.0 docs fix
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-144: 29 committed BMAD artifacts (specs under implementation-artifacts) carry the owner's local username inside absolute /Users/<name>/ repo paths; the repository is private today, every committed file will be public at release
 - source: lead secret scan 3.4b | severity: med | fix-risk: low | footprint: in-epic
@@ -935,6 +951,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:14:24Z status=decision-pending owner=burndown by=lead note=owner/release call: rewrite the paths to repo-relative in a docs-only story before the repository goes public, or exclude _bmad-output from the public release; never rewrite pushed history unattended
 - 2026-12-07T16:34:44Z status=decision-pending owner=burndown by=unattended note=inbox=U-66
 - 2026-12-07T16:36:17Z status=routed owner=4-1-the-page-plays-the-season by=owner note=U-66 (relay): forward fix in Story 4.0 or the next docs commit: repo-relative paths in the committed BMAD artifacts plus a check that fails on any /Users/ path in committed files; no history rewrite (owner at release)
+- 2026-12-07T22:12:05Z owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=x0 note=Story 4.0b (Epic 4 X.0 split); was placeholder owner 4-1
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
 
 ### DW-145: A later effect chosen on the season's last day is never applied (due after the season) and the result leaves it out, so keeping a lot or skipping a cost on the last day is free
 - source: epic-3 retro R3 (bmad-review) | severity: med | fix-risk: low | footprint: in-epic
@@ -982,3 +1000,171 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
 - evidence: cr 3.5 blind layer: the second and third runs check only the Warm line; the left= session's expectations are those of run 1
 - 2026-12-07T21:45:47Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=cr note=reopen_if=a second Installer.Run leaves an engine log row or a store row (the left= session run after it)
+
+### DW-153: The stale-run/resetting guard is written five times (Choice.cls:640, Weather.cls:209, ChoiceOperation.cls:53,60, Advance.cls:590); the 'was stopped' text twice
+- source: epic-3-retro-2026-12-07.md (A4, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro aggregate view A4
+- 2026-12-07T22:11:35Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a sixth copy of the guard is added or two copies disagree on a run or resetting check
+
+### DW-154: Engine/Weather.cls (661 lines, 28 methods) holds five jobs (HTTP client, cache policy, reading writer, prefetch worker, install probe); Choice.cls mixes four
+- source: epic-3-retro-2026-12-07.md (A9, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro aggregate view A9
+- 2026-12-07T22:11:36Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a story must change Weather.cls's HTTP client or prefetch worker (split it in that story)
+
+### DW-155: SupplierSceneCase is the base of 12 scene-game test classes; tests call helpers on other concrete tests (ChoiceApplied.Text x41, SupplierOnTimeGame.Settle x12)
+- source: epic-3-retro-2026-12-07.md (A12, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro aggregate view A12
+- 2026-12-07T22:11:36Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a new scene test class has to call a helper on another concrete test class
+
+### DW-156: Product reads made by a later effect are logged with the original scene's eventUid on the due day (Later.cls:118,123), so the state's dayCalls miss them (AD-8)
+- source: epic-3-retro-2026-12-07.md (R10, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro diff review R10
+- 2026-12-07T22:11:36Z status=routed owner=7-2-the-what-is-real-here-panel by=x0 note=the panel shows dayCalls; it must count the later effect's reads on their day
+
+### DW-157: A forecast fetch claimed but never finished stops refetching for the run (Weather.cls:252); live play falls back to recorded weather quietly
+- source: epic-3-retro-2026-12-07.md (R11, item 32) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: retro diff review R11
+- 2026-12-07T22:11:36Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=the demo runs live weather unattended; a stuck claim must expire or be visible
+
+### DW-158: Store.WeatherCall.Unsent/Claim copy Store.Decision.Unsent/Claim line for line (Rule 2)
+- source: epic-3-retro-2026-12-07.md (A5, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro aggregate view A5
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: small, low fix-risk
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=Store.Queue holds Unsent/Claim once (cda680e); ChoiceHosts asserts both queues use it
+
+### DW-159: Engine texts hold literal figures: Advance.NOISSUETEXT/FAILEDTEXT hold a literal 10 that repeats SCENESECONDS; the no-digit rule is enforced three ways
+- source: epic-3-retro-2026-12-07.md (A11, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro aggregate view A11; Advance.cls:46,49,52; BoardRule.cls:174
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: small, low fix-risk
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=Advance.Words fills {seconds} from SCENESECONDS; AdvanceRule:TestTheFailedScenesWordsAreTheRuledOnes pins the words; one digit check via Loader.HoldsDigit
+
+### DW-160: Board.Close does not re-check the run between its read (Board.cls:82) and Keep (line 90)
+- source: epic-3-retro-2026-12-07.md (R8, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro diff review R8 (the EnsureSnapshot part is DW-104 at 5.1)
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: next to action item 23's Board.Close work
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=Board.Close re-checks the run before Keep; BoardClose:TestACloseKeepsNothingWhenTheRunChangedBeforeItsKeep
+
+### DW-161: The committed content/fixture-3day/playthrough.json predates the engine patches in ccfff11; the gate hashes only the content folder
+- source: epic-3-retro-2026-12-07.md (R9, item 32) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: retro diff review R9
+- 2026-12-07T22:12:05Z status=routed owner=4-0-epic-3-deferred-cleanup by=x0 note=default-include: trivial
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=engineHash in playthrough.json; ci/gate.sh and ci/content-gate.sh fail on stale or missing (content-gate.test.sh 49/49); report regenerated on final tree, hash bde66707 equals source
+
+### DW-162: Board.Close's resetting refusal and the BoardFailure.Add error branch have no test
+- source: _bmad-output/implementation-artifacts/spec-4-0-epic-3-deferred-cleanup.md | severity: low | fix-risk: low | footprint: src/OcuRush/Engine/Board.cls (Close, Stale)
+- evidence: BoardRunDouble reaches only stale-run; dropping the InProgress check in Board.Stale or swallowing an Add error passes the suite
+- 2026-12-08T05:30:55Z status=open owner=4-0-epic-3-deferred-cleanup by=harvest note=in-story; QA asked to pin
+- 2026-12-08T07:06:26Z status=resolved-by:4-0-epic-3-deferred-cleanup by=adjudication note=BoardClose:TestACloseKeepsNothingWhenAResetBeganBeforeItsKeep and TestACloseReturnsTheErrorOfCountingAFailure (QA, mutations shown)
+
+### DW-163: A new game about 1 s after a cold stack's first advance left 2 issue analyses at 0.75 CPU (content gate fingerprint fault before play)
+- source: spec-4-0-epic-3-deferred-cleanup.md (code review, capped content gate) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: cr gate on fresh ocr-4-0-cr1 (0.75 CPU, host load 6.3): PlayThrough's first new game after the gate's step-2 advance read analyses 2, not 0; fresh cr2 passed; 3 warm repeats on cr2 left 0 (a queued analysis ran after Reset deleted its issue: inference; cf. DW-73)
+- 2026-12-08T05:55:00Z status=routed owner=4-2-one-seat-a-queue-and-a-reset-between-players by=cr note=4.2 owns the reset between players: probe a new game within 1 s of a cold first advance; the reset must leave 0 analyses
+- 2026-12-09T01:48:55Z status=resolved-by:4-2-one-seat-a-queue-and-a-reset-between-players by=adjudication note=AC7 outcome pinned by SeatLate (0 analyses 15 s after a new game following an advance; settle-wait mutation red); second sweep kept as a guard, untestable without a src seam; original 0.75-CPU fault never reproduced. reopen_if=a content-gate or fresh-stack fingerprint fault before play recurs
+
+### DW-164: CustomCubes.IssueKpiProblems' listing branches (no listing; listing does not open) have no negative fixture: a mutation removing either check keeps TestEveryIssueKpiNamesACubeWithAListing green
+- source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto review) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: All 8 product cubes have a listing; a negative fixture needs a scratch cube compiled in the test and removed in cleanup (shared instance state); src/OcuRush/Test/CustomCubes.cls IssueKpiProblems
+- 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=Epic 4 burn-down: add a scratch-cube negative fixture or record why not
+- 2026-12-08T16:54:20Z status=resolved-by:4-0b-product-guards-the-handoff-facts-and-repo-relative-paths owner=4-0b-product-guards-the-handoff-facts-and-repo-relative-paths by=lead note=cr_evidence(c0bdad8+uncommitted_qa_cr)
+
+### DW-165: SeasonActivation failed once (6 tests, 0 season rows where the generator wrote 1) in its fresh-stack gate batch 3 on a new stack's first run; reruns passed 46/46
+- source: spec-4-0b-product-guards-the-handoff-facts-and-repo-relative-paths.md (build-auto verification) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: Fresh ocr-4-0b-f1 batch 3 (Production ResetRegistry SeasonActivation ServiceUser); stack removed before isolation; alone and after each earlier batch it passed; no file it reads changed in 4.0b; cause unverified (inference: timing-sensitive first-run step, cf. DW-163)
+- 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=occurrence=1; watch every fresh-stack gate; on a second occurrence keep the stack and isolate
+- 2026-12-08T18:56:43Z status=routed owner=burndown by=harvest note=occurrence=2 (4.1 implement: first fresh-stack batch 3 run failed SeasonActivation once; two later fresh stacks passed; same signature)
+- 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
+- 2026-12-09T17:36:09Z status=resolved-by:4-6-epic-4-burn-down by=adjudication note=SeasonActivation_no-wait_class_lock+per-test_precondition(counts-only_refusals);AC1/AC2_pins;batch3_48/48_fresh;cause_inference(overlap)_named_on_next_occurrence
+
+### DW-166: The static page /ocurush is served with no Content-Security-Policy header
+- source: spec-4-1-the-page-plays-the-season.md (plan R-3, lead ruling U-83) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: 4.1 adds no CSP (adding it changes Api/Page.cls, non-test source, forcing a content-gate rerun); the page has no inline script or style and loads only same-origin files, so default-src 'self' fits without page changes (inference)
+- 2026-12-08T17:13:53Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=8.2 demo hardening: add a default-src 'self' CSP on /ocurush and a test that the page still plays
+- 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: index.html's data: favicon (Task 2) is not 'self'; the policy needs img-src 'self' data: or a same-origin icon (inference)
+- 2026-12-09T03:14:50Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=mandatory before the public demo (U-83): 8.2 lands the default-src 'self' CSP; not optional
+
+### DW-167: docs/api.md says the page reads every 30 s while visible, but the Part A page sends no heartbeat: a seated reader loses the seat after 3 min while someone waits
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: web/js/main.js has no heartbeat; R-2 text ruled as written; Part B (T22-27) split to 4.2b; three review layers raised it
+- 2026-12-08T23:41:04Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=harvest note=4.2b Part B heartbeat closes it; its tests must show a reading seated player keeps the seat past 180 s
+- 2026-12-09T07:04:45Z status=resolved-by:4-2b-the-page-s-seat-queue-and-heartbeat by=adjudication note=heartbeat_in_delayFor_visible_only;phases_quiet_rows_29.9s/30s;heartbeat.spec_live_limit40s_keeps_seat_75s(red_without_heartbeat);api-docs_ties_30/5_to_HEARTBEAT/SLOW
+
+### DW-168: web/js/api.js leave(keepalive) has no caller or test in Part A; the stale-token path (a tab whose seat ended never rejoins) is Part B's
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: grep finds leave only in api.js and the fixture route list
+- 2026-12-08T23:41:05Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=harvest note=4.2b: test the DELETE, keepalive flag, cleared sessionStorage key, and that leave() keeps the token when the request fails
+- 2026-12-09T07:04:45Z status=resolved-by:4-2b-the-page-s-seat-queue-and-heartbeat by=adjudication note=leave_forgets_token_only_on_ok(failed_leave_tests);pagehide_keepalive_DELETE_at_seasonEnd(phases+season.spec_live);stale_token_joins_once(test)
+
+### DW-169: Content-gate reset time after a played game now includes the DW-163 settle wait: reset max 1.159 s vs target 1 s (limit 2 s); four earlier runs on a loaded host failed a limit
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: med | footprint: in-footprint
+- evidence: report before 4.2: 2.314/0.344/0.308 s; after: 2.958/0.672/1.159 s; failing runs at load avg 10-12; Reset.SettleAnalyses ceiling 3 s
+- 2026-12-08T23:41:05Z status=routed owner=burndown by=harvest note=close or charter at Epic 4 burn-down on the hosted amd64 quiet-host reset max; if over 1 s, shorten the settle ceiling or measure per-analysis
+- 2026-12-09T00:25:21Z occurrence=4-2-one-seat-a-queue-and-a-reset-between-players note=cr: unit Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint asserts 2 s; SettleAnalyses may wait 3 s
+- 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
+- 2026-12-09T17:36:09Z status=resolved-by:4-6-epic-4-burn-down by=adjudication note=Advance/Reset_time_settled_reset_vs_limit_from_PlayThrough;SeatLate_upper_bound_limit+ANALYSISWAIT;residual_DW-178
+
+### DW-170: docs/api.md's ruled seat text over-claims: a queued GET /state that finds a handover due waits for the turn; lots, health and a 400 choice are not activity
+- source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (code review) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Turn.Gated runs HandOver (TurnLock's 5 s wait, then Reset.NewGame) before the queue view; docs/api.md The seat says the read does not wait its turn and that every request with a token is activity (R-2 ruled text)
+- 2026-12-09T00:25:21Z status=decision-pending owner=4-2b-the-page-s-seat-queue-and-heartbeat by=cr note=public text (veto): lead rules a qualifier for both sentences at 4.2b validation; code unchanged (spec Task 3: the usual wait)
+- 2026-12-09T03:27:32Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=spec_gate note=decided: D-1 corrected docs/api.md sentences (veto U-90); closed at 4.2b adjudication against the delivered text
+- 2026-12-09T07:02:32Z occurrence=4-2b-the-page-s-seat-queue-and-heartbeat
+- 2026-12-09T07:04:45Z status=resolved-by:4-2b-the-page-s-seat-queue-and-heartbeat by=adjudication note=D-1_text_delivered_byte_for_byte(U-90);residual_busy_sentence_qualified_in_docs/api.md(veto_U-93)
+
+### DW-171: flake: PlayThroughBoardFault:TestASeasonWithNoResultIsAFault red once in the unit gate (batch 6 after BoardRoles), green on an unchanged rerun of the class and of the batch
+- source: 4.2 fresh check (lead) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: fresh ocr-4-2-f1 2026-12-09: AssertEquals no-result report-says-fail red 1 of 3 runs, same tree; host load1m ~4
+- 2026-12-09T03:14:16Z status=routed owner=burndown by=lead note=flake: priority for the Epic 4 burn-down; find the race in the no-result fault path
+- 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
+- 2026-12-09T17:36:09Z status=resolved-by:4-6-epic-4-burn-down by=adjudication note=board_double_bounded_reads_no_sleep+UPDATE_guard;4_modes_pinned;PlayThroughBoardFault_5/5
+
+### DW-172: art direction: a new scene's picture fades in over 250 ms (motion.css under data-motion, --motion-scene); none under reduced motion
+- source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: docs/art-direction.md Motion 'a new scene's picture fades in over 250 ms'; 4.3 has no pictures yet (R-4 e)
+- 2026-12-09T07:23:38Z status=routed owner=4-4-the-art-catalog-and-the-key-illustrations by=spec_gate note=veto U-96; 4.3 supplies --motion-scene and the data-motion switch
+- 2026-12-09T12:22:40Z status=resolved-by:4-4-the-art-catalog-and-the-key-illustrations by=adjudication note=motion.css_scene-in_over_--motion-scene_under_data-motion=on;art.spec_fade/placeholder-no-fade/reduced-no-animation+motion.spec(a);AC6_mutation_red
+
+### DW-173: No control on the page pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); only the system's reduced-motion preference stops them
+- source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md (code review) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: web/js/motion.js starts the snow and web/theme/motion.css the twinkle at load; both loop without end beside the text panels, and the page offers no pause, stop or hide control. prefers-reduced-motion is the technique for 2.3.3, not 2.2.2
+- 2026-12-09T09:13:21Z status=decision-pending owner=burndown by=cr note=public text (veto): a labeled pause control needs new WORDS; AD-11 names prefers-reduced-motion; the owner decides
+- 2026-12-09T17:57:00Z status=routed owner=8-2-the-demo-profile-runs-unattended by=unattended note=decided(veto):a_pause_control_for_snow_and_twinkle_in_8.2;its_words_ruled_there
+
+### DW-174: The art placeholder text is outside frame.spec's contrast check: no contrast state shows a placeholder p and TEXT_KINDS does not list it
+- source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: art.js shows an undrawn id's alt in a p (frame.css: --color-text-soft-on-navy on --color-deep, about 11:1 today); frame.spec.js CONTRAST_STATES never show one, since every 4.4 catalog id is drawn; 4.5 ships the first undrawn ids
+- 2026-12-09T12:10:47Z status=routed owner=4-5-illustrations-for-every-scene-kind-and-item by=cr note=4.5: add a contrast state with an undrawn id and list the placeholder kind in frame.spec TEXT_KINDS
+- 2026-12-09T14:09:49Z status=resolved-by:4-5-illustrations-for-every-scene-kind-and-item by=adjudication note=frame.spec_contrast_state_undrawn_art_id(placeholder);p[]_in_TEXT_KINDS;QA_mutations_red(TEXT_KINDS,CONTRAST_STATES)
+
+### DW-175: scene text prints a lot's raw UUID (for example 'in lot 6742eed0-...'), hard to read for a player
+- source: lead smoke 4.4 (fixture-3day short-dated scene) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: fresh ocr-4-4-fc stack, day 1 short-dated-shelf scene body shows two 36-character lot ids; screenshot in session only
+- 2026-12-09T12:23:19Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=the release text should name a lot by something a person can read (its expiry date, or a short label), or omit it; check the slot that fills it
+
+### DW-176: Epic 6 scene files must each name an art id from web/art/catalog.json (4.5's strict Playwright content check fails otherwise)
+- source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
+- 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
+
+### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
+- source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: fresh ocr-4-6-q1-unit 2026-12-09: batch 3 47/48 once, then 48/48 twice, Production alone 10/10; no failure text read (output rule)
+- 2026-12-09T17:06:29Z status=routed owner=4-6-epic-4-burn-down by=harvest note=inference: production still settling after SeasonActivation; CR judges: fix, guard, or re-own to an Epic 5 story with evidence
+- 2026-12-09T17:33:55Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=cr note=cause not found: QA red at Production.cls:159 (change list), drift and repair green; counts-only probe added; cr b3 48/48
+
+### DW-178: No unit test times a reset whose wait for the product ends partway (an analysis that settles during SettleAnalyses); since 4.6 Advance and Reset time a settled reset
+- source: spec-4-6-epic-4-burn-down.md (code review) | severity: med | fix-risk: high | footprint: in-story
+- evidence: Before 4.6 Advance timed a reset right after an advance (1.07-1.51 s), which pinned SettleAnalyses' early exit; R-2 moved it after the settle and SeatLate's one-second case has no time bound, so a regression that always waits the full ANALYSISWAIT passes every unit test (verification-gap layer).
+- 2026-12-09T17:23:42Z status=escalated owner=burndown by=cr note=decide: accept, or charter a pin that releases the held analysis queue while POST /game waits
+- 2026-12-09T17:57:00Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=unattended note=decided(veto):log_an_expired_settle_wait,test_the_late-analysis_window,propose_AD-17_settle_ceiling_wording(retro_R6,S2)
+
+### DW-179: World:TestAResetAfterThreeDaysGivesTheStartingFingerprint and SeatHandover.QUIETLIMIT bound a reset with the literal 2, not the limit read from PlayThrough
+- source: spec-4-6-epic-4-burn-down.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: World.cls:366 asserts a reset <= 2 s and SeatHandover.cls:13 sets QUIETLIMIT = 2 as the gate's reset limit; both equal AD-17's owner-fixed limit today (blind, verification-gap and auditor layers).
+- 2026-12-09T17:23:45Z status=wontfix-accepted owner=4-6-epic-4-burn-down by=cr note=reopen_if=PlayThrough RESETTARGET*LIMITFACTOR differs from 2
+
+### DW-180: A visible tab holds the seat with no maximum time while others wait: the heartbeat stamps activity, admittedAt is stored but never read
+- source: epic-4-retro-2026-12-09.md (R1) | severity: high | fix-risk: med | footprint: in-epic
+- evidence: Engine/Seat.cls:103-116 (token request stamps lastActive); web/js/main.js heartbeat 30 s; AD-10 heartbeat keeps the seat
+- 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=retro note=owner: a maximum seat time is a product number; if chosen, Story 8.2 builds it
+- 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-107

@@ -422,7 +422,7 @@ No owner-only item. No number stated as a product target changes. No AC contradi
 
 ## Verification
 
-Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Check `git rev-parse --show-toplevel` first.
+Run from the repository root. Check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never `rm` a computed path (Rule 22).
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and finishes under 150 s. Never `Monitor` and never `run_in_background`. Every `Agent` call passes `run_in_background: false`.
 - State-changing work runs only on `ocr-3-1c-*` stacks this run starts and removes, at most two at once, bound to 127.0.0.1. The dev slot `c50-rush-a` (profile `ocurush-slot-a`) is read-only. Touch no other instance.

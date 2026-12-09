@@ -125,10 +125,11 @@ ClassMethod LoadClasses(root As %String, late As %Boolean = 0, Output count As %
     Return $$$OK
 }
 
-/// Stores the root and the profile in the engine's config.
+/// Stores the root, the profile and the seat's limits (<method>OcuRush.Engine.Config.StoreSeat</method>) in the engine's config.
 ClassMethod StepConfig(root As %String, profile As %String) As %Status
 {
     Do ##class(OcuRush.Engine.Config).Store(root, profile)
+    Do ##class(OcuRush.Engine.Config).StoreSeat(profile)
     Return $$$OK
 }
 

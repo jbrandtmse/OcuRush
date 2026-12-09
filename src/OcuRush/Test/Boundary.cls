@@ -670,6 +670,142 @@ Method TestEverySourceClassIsScanned()
     Do $$$AssertEquals(tMissing, "", "every source class is scanned")
 }
 
+/// The allowed members of <class>OcuRush.Install</class> for code outside it and the tests (AD-15): the data lists, which run no install step and call no product. An entry is
+/// <b>Class.Member</b> (a class method, or a parameter written with <b>#</b>); the one class allowed as a whole is <parameter>INSTALLSUPER</parameter>, as a superclass only.
+Parameter INSTALLLISTS = "KpiDefinitions.List,KpiDefinitions.ForKind,KpiDefinitions.Require,CustomObjects.List,ProductionItems.List,ProductionItems.SCENEITEM,KitManifest.Get,Kit.Tables";
+
+/// The class of <class>OcuRush.Install</class> that a class outside it and the tests may extend, and use in no other way.
+Parameter INSTALLSUPER = "ListData";
+
+/// The uses of <class>OcuRush.Install</class> in <var>source</var> (code, comments already removed, or a superclass list or a parameter's value), as a $List of <b>Class</b> and
+/// <b>Class.Member</b> entries in the order found: <b>Class.Member</b> for <b>OcuRush.Install.Class).Member</b> and <b>OcuRush.Install.Class).#Member</b> (a call or a parameter), else <b>Class</b>. Pure.
+ClassMethod InstallUses(source As %String) As %List
+{
+    Set tUses = "", tMatcher = ##class(%Regex.Matcher).%New("OcuRush\.Install\.([A-Za-z0-9]+)(\)\.#?([A-Za-z0-9]+))?", source)
+    While tMatcher.Locate() {
+        Set tUses = tUses _ $ListBuild(tMatcher.Group(1) _ $Select(tMatcher.Group(3) '= "": "." _ tMatcher.Group(3), 1: ""))
+    }
+    Return tUses
+}
+
+/// The uses in <var>source</var> (<method>InstallUses</method>) that <parameter>INSTALLLISTS</parameter> does not allow, as one text of entries, each after a space ("" when none).
+/// With <var>super</var> 1, <var>source</var> is a superclass list, where <parameter>INSTALLSUPER</parameter> is allowed too.
+ClassMethod InstallBreaches(source As %String, super As %Boolean = 0) As %String
+{
+    Set tText = "", tList = ..InstallUses(source), tPointer = 0
+    Set tAllowed = $ListFromString(..#INSTALLLISTS) _ $Select(super: $ListBuild(..#INSTALLSUPER), 1: "")
+    While $ListNext(tList, tPointer, tUse) {
+        If '$ListFind(tAllowed, tUse) Set tText = tText _ " " _ tUse
+    }
+    Return tText
+}
+
+/// AD-15 and the dependency direction (Story 4.0, retro A2): code outside <class>OcuRush.Install</class> and the tests reads only Install's data lists, which run no install step and call no
+/// product (<parameter>INSTALLLISTS</parameter>). The detector finds a call of another member (an install step), another class and a use through a parameter, and lets the allowed members and the
+/// allowed superclass pass, in a superclass list only; then every class of the tree outside the packages <b>OcuRush.Install</b> and <b>OcuRush.Test</b> is scanned, in its superclasses, its parameters' values, its
+/// properties' types and initial values, its methods' arguments, return types and code (comments removed), its projections' types and its queries, triggers and compute code, and none uses another member.
+Method TestOnlyTheInstallListsAreReadOutsideInstall()
+{
+    Set tFixtures = [
+        {"name": "an install step", "source": "Set sc = ##class(OcuRush.Install.Installer).Check()", "breaches": " Installer.Check"},
+        {"name": "a kit step", "source": "Set s = ##class(OcuRush.Install.Kit).State()", "breaches": " Kit.State"},
+        {"name": "the task lookup that returns nothing", "source": "Set d = ##class(OcuRush.Install.KpiDefinitions).ForTask(task)", "breaches": " KpiDefinitions.ForTask"},
+        {"name": "a class named by a string", "source": ("Set c = " _ $Char(34) _ "OcuRush.Install.Installer" _ $Char(34)), "breaches": " Installer"},
+        {"name": "a parameter that is not allowed", "source": "Set x = ##class(OcuRush.Install.ProductionItems).#OTHER", "breaches": " ProductionItems.OTHER"},
+        {"name": "the allowed lists", "source": "Set a = ##class(OcuRush.Install.KpiDefinitions).Require(t) Set b = ##class(OcuRush.Install.KpiDefinitions).ForKind(k) Set c = ##class(OcuRush.Install.CustomObjects).List() Set d = ##class(OcuRush.Install.ProductionItems).#SCENEITEM Set e = ##class(OcuRush.Install.KitManifest).Get() Set f = ##class(OcuRush.Install.Kit).Tables()", "breaches": ""},
+        {"name": "the allowed superclass", "source": "OcuRush.Install.ListData", "super": 1, "breaches": ""},
+        {"name": "the allowed superclass used as a class", "source": "Set o = ##class(OcuRush.Install.ListData).%New()", "breaches": " ListData"},
+        {"name": "another superclass", "source": "%RegisteredObject,OcuRush.Install.Kit", "super": 1, "breaches": " Kit"},
+        {"name": "no use", "source": "Set x = ##class(OcuRush.Engine.Reset).Run()", "breaches": ""}
+    ]
+    Set tIter = tFixtures.%GetIterator()
+    While tIter.%GetNext(, .tFixture) {
+        Do $$$AssertEquals(..InstallBreaches(tFixture.source, +tFixture.%Get("super")), tFixture.breaches, tFixture.name)
+    }
+    Set tFound = "", tScanned = 0, tNames = ..ClassNames().%GetIterator()
+    While tNames.%GetNext(, .tClass) {
+        If ($Extract(tClass, 1, 16) = "OcuRush.Install.") || ($Extract(tClass, 1, 13) = "OcuRush.Test.") Continue
+        Set tDef = ##class(%Dictionary.ClassDefinition).%OpenId(tClass)
+        If '$IsObject(tDef) Continue
+        Set tScanned = tScanned + 1
+        Set tSource = ""
+        For i = 1:1:tDef.Parameters.Count() {
+            Set tSource = tSource _ " " _ tDef.Parameters.GetAt(i).Default
+        }
+        For i = 1:1:tDef.Properties.Count() {
+            Set tProperty = tDef.Properties.GetAt(i)
+            Set tSource = tSource _ " " _ tProperty.Type _ " " _ tProperty.InitialExpression
+        }
+        For i = 1:1:tDef.Methods.Count() {
+            Set tMethod = tDef.Methods.GetAt(i)
+            Set tSource = tSource _ " " _ tMethod.FormalSpec _ " " _ tMethod.ReturnType _ " " _ ..StripComments(..Text(tMethod.Implementation))
+        }
+        For i = 1:1:tDef.Projections.Count() {
+            Set tSource = tSource _ " " _ tDef.Projections.GetAt(i).Type
+        }
+        Set tOthers = ..OtherMembers(tDef).%GetIterator()
+        While tOthers.%GetNext(, .tMember) {
+            Set tSource = tSource _ " " _ tMember.source
+        }
+        Set tBreaches = ..InstallBreaches(tDef.Super, 1) _ ..InstallBreaches(tSource)
+        If tBreaches '= "" Set tFound = tFound _ " " _ tClass _ ":" _ $Translate($Extract(tBreaches, 2, *), " ", ",")
+    }
+    Do $$$AssertTrue(tScanned > 60, "the scan read the classes outside Install and the tests: " _ tScanned)
+    Do $$$AssertEquals(tFound, "", "no class outside Install and the tests uses more than its data lists")
+}
+
+/// The texts that a class parameter whose name ends in <b>TEXT</b> holds, in every class of <b>OcuRush.Engine</b>, and the labels and lines of <class>OcuRush.Engine.Board</class>'s <b>Texts</b>,
+/// as a dynamic array of <b>{name, text}</b>.
+ClassMethod EngineTexts() As %DynamicArray
+{
+    Set tTexts = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH 'OcuRush.Engine.' ORDER BY Name")
+    While tRS.%Next() {
+        Set tClass = ##class(%Dictionary.CompiledClass).%OpenId(tRS.%GetData(1))
+        For i = 1:1:tClass.Parameters.Count() {
+            Set tParam = tClass.Parameters.GetAt(i)
+            If $Extract(tParam.Name, *-3, *) = "TEXT" Do tTexts.%Push({"name": (tClass.Name _ "." _ tParam.Name), "text": (tParam.Default)})
+        }
+    }
+    Set tBoard = ##class(OcuRush.Engine.Board).Texts()
+    Set tIter = tBoard.labels.%GetIterator()
+    While tIter.%GetNext(.tSlot, .tLabel) {
+        Do tTexts.%Push({"name": ("OcuRush.Engine.Board.Texts.labels." _ tSlot), "text": (tLabel)})
+    }
+    Set tIter = tBoard.lines.%GetIterator()
+    While tIter.%GetNext(, .tLine) {
+        Do tTexts.%Push({"name": ("OcuRush.Engine.Board.Texts.lines." _ tLine.id), "text": (tLine.text)})
+    }
+    Return tTexts
+}
+
+/// The names of the texts of <var>texts</var> (<method>EngineTexts</method>) that hold a digit outside a <b>{slot}</b> (<method>OcuRush.Content.Loader.HoldsDigit</method>), each after a space ("" when none).
+ClassMethod DigitTexts(texts As %DynamicArray) As %String
+{
+    Set tFound = "", tIter = texts.%GetIterator()
+    While tIter.%GetNext(, .tText) {
+        If ##class(OcuRush.Content.Loader).HoldsDigit(tText.text) Set tFound = tFound _ " " _ tText.name
+    }
+    Return tFound
+}
+
+/// AD-8 and the digit rule (Story 4.0, DW-159): no text of the engine holds a figure. The check is the loader's (<method>OcuRush.Content.Loader.HoldsDigit</method>), shown on a text with a digit, a text
+/// whose only digit is in a slot's name, and a text with none; then every <b>*TEXT</b> parameter of every class of <b>OcuRush.Engine</b> and the labels and lines of the board's texts are checked, and none holds a digit
+/// outside a slot. The texts of <class>OcuRush.Api.Game</class> state input limits and are not in the scope.
+Method TestNoEngineTextHoldsADigit()
+{
+    Set tFixture = [
+        {"name": "OcuRush.Fixture.WITHDIGIT", "text": "The product did not take up this scene's issue within 10 seconds."},
+        {"name": "OcuRush.Fixture.INSLOT", "text": "The product did not take up this scene's issue within {seconds} seconds."},
+        {"name": "OcuRush.Fixture.SLOTNAME", "text": "Lot {lot1} stayed."},
+        {"name": "OcuRush.Fixture.OUTSIDE", "text": "Lot {lot1} stayed 2 days."}
+    ]
+    Do $$$AssertEquals(..DigitTexts(tFixture), " OcuRush.Fixture.WITHDIGIT OcuRush.Fixture.OUTSIDE", "a digit outside a slot is found, and a digit in a slot's name is not")
+    Set tTexts = ..EngineTexts()
+    Do $$$AssertTrue(tTexts.%Size() > 15, "the engine's texts were read: " _ tTexts.%Size())
+    Do $$$AssertEquals(..DigitTexts(tTexts), "", "no engine text holds a digit outside a slot")
+}
+
 /// The patterns, as one regular expression, of code that opens the product's issue object (<b>SC.Data.Issue</b>) or calls the
 /// methods that open it for its impacted object or its latest analysis.
 Parameter ISSUEOBJECT = "(?i)SC\.Data\.Issue\b|\buidIndexOpen\b|\bgetImpactedObject\b|\bsyncLatestAnalysisToIssue\b";
@@ -729,7 +865,7 @@ Parameter LOCKS = "(?i)\bWorldLock\b|\bTurnLock\b|\^OcuRush\.Lock\b";
 /// they call take no lock of the engine: no method of <class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Engine.Composer</class>,
 /// <class>OcuRush.Product.Analysis</class>, <class>OcuRush.Engine.State</class>, <class>OcuRush.Production.ChoiceOperation</class>,
 /// <class>OcuRush.Production.EntryService</class>, <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Store.Decision</class>,
-/// <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Production.WeatherOperation</class>, <class>OcuRush.Store.WeatherCall</class>, <class>OcuRush.Engine.Board</class> or <class>OcuRush.Store.Board</class>
+/// <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Production.WeatherOperation</class>, <class>OcuRush.Store.WeatherCall</class>, <class>OcuRush.Store.Queue</class>, <class>OcuRush.Engine.Board</class>, <class>OcuRush.Store.Board</class> or <class>OcuRush.Store.BoardFailure</class>
 /// names the world lock, the turn lock or the lock's global (the weather item takes the world lock only through
 /// <method>OcuRush.Engine.Weather.Take</method>, around its insert, and <method>OcuRush.Engine.Weather.Prefetch</method>, around its keep;
 /// <b>Prefetch</b> also holds the forecast lock around its fetch). The scene process takes the world lock only through
@@ -741,7 +877,7 @@ Method TestTheSceneProcessTakesNoLock()
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tSC = ##class(OcuRush.Engine.TurnLock).Take()").Locate(), "the turn lock is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Lock +^OcuRush.Lock(""world"")").Locate(), "the lock's global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#LOCKS, "Set tRun = ##class(OcuRush.Engine.Reset).Run()").Locate(), "a call of another class is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall", "OcuRush.Engine.Board", "OcuRush.Store.Board"), ..#LOCKS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Engine.Composer", "OcuRush.Product.Analysis", "OcuRush.Engine.State", "OcuRush.Production.ChoiceOperation", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall", "OcuRush.Engine.Board", "OcuRush.Store.Board", "OcuRush.Store.BoardFailure", "OcuRush.Store.Queue"), ..#LOCKS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
     Do $$$AssertTrue(tScanned > 15, "the scan read the methods of the classes: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method takes or names a lock")
@@ -754,9 +890,9 @@ Parameter TRANSACTIONS = "(?i)\bTSTART\b|\bLock\s+\+?\^";
 /// The five hosts of the production (<class>OcuRush.Production.SceneProcess</class>, <class>OcuRush.Production.EntryService</class>,
 /// <class>OcuRush.Production.DecisionAdapter</class>, <class>OcuRush.Production.ChoiceOperation</class> and
 /// <class>OcuRush.Production.WeatherOperation</class>), the claim and the product
-/// status writes of <class>OcuRush.Store.Decision</class> (its <b>Unsent</b>, <b>Claim</b> and <b>MarkProduct</b>), the status write of
+/// status writes of <class>OcuRush.Store.Decision</class> (its <b>MarkProduct</b>), the claim both queues share (<class>OcuRush.Store.Queue</class>: <b>Unsent</b> and <b>Claim</b>), the status write of
 /// <class>OcuRush.Store.IssueCache</class> (<b>Note</b>) and every method of the weather calls (<class>OcuRush.Store.WeatherCall</class>: <b>Arm</b>,
-/// <b>Unsent</b>, <b>Claim</b>, <b>Finish</b>, <b>Ahead</b>, <b>Unclaim</b>, <b>Keep</b>, <b>Forecasts</b>) open no transaction and take no lock on a global: the polling
+/// <b>Finish</b>, <b>Ahead</b>, <b>Unclaim</b>, <b>Keep</b>, <b>Forecasts</b>) open no transaction and take no lock on a global: the polling
 /// job holds nothing a reset or a turn needs (AD-3, AD-5). The scene process's transaction for a carried-out choice is
 /// <method>OcuRush.Engine.Choice.Carry</method>'s, reached through <b>Apply</b>: no method of the process opens one. The detector is shown on
 /// code that opens a transaction and on code that takes a lock, and not on code that does neither.
@@ -765,9 +901,9 @@ Method TestTheProductionHostsOpenNoTransaction()
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "TStart").Locate(), "a transaction is found")
     Do $$$AssertTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Lock +^X(1)").Locate(), "a lock on a global is found")
     Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(..#TRANSACTIONS, "    Set x = 1").Locate(), "code that does neither is not")
-    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Production.ChoiceOperation", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall"), ..#TRANSACTIONS, .tScanned, .tProcess)
+    Set tFound = ..ScanSceneClasses($ListBuild("OcuRush.Production.SceneProcess", "OcuRush.Production.EntryService", "OcuRush.Production.DecisionAdapter", "OcuRush.Production.ChoiceOperation", "OcuRush.Store.Decision", "OcuRush.Store.IssueCache", "OcuRush.Production.WeatherOperation", "OcuRush.Store.WeatherCall", "OcuRush.Store.Queue"), ..#TRANSACTIONS, .tScanned, .tProcess)
     Do $$$AssertTrue(tProcess, "the scan read the process's OnRequest")
-    Do $$$AssertTrue(tScanned >= 7, "the scan read the methods of the hosts and the claim: " _ tScanned)
+    Do $$$AssertTrue(tScanned >= 8, "the scan read the methods of the hosts and the claim: " _ tScanned)
     Do $$$AssertEquals(tFound, "", "no method opens a transaction or takes a lock on a global")
 }
 

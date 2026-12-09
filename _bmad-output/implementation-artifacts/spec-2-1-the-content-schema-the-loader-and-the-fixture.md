@@ -340,7 +340,7 @@ The text example below is the golden one. Every text uses only slots and claims 
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each call passes `timeout: 600000`. At most two `ocr-*` projects exist at once. `S` is the session scratchpad: fixed file names, never removed (Rule 22).
+All commands run from the repository root. Each call passes `timeout: 600000`. At most two `ocr-*` projects exist at once. `S` is the session scratchpad: fixed file names, never removed (Rule 22).
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-1 dev` -- expected: `project=ocr-2-1-dev`. After a change, either run `bash ci/stack.sh down ocr-2-1-dev` and `up` again, or copy the changed file into that stack only (`docker compose -f docker-compose.yml -p ocr-2-1-dev cp <file> iris:/opt/ocurush/<file>`) and load it there with `$SYSTEM.OBJ.Load(<path>,"ck")`.

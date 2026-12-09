@@ -21,7 +21,9 @@
 /// (<method>PatchBack</method>), and any call or write that fails stops the reset; a row that is neither a game row nor in the snapshot also
 /// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
-/// <li>Outside the lock, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
+/// <li>Outside the lock, first the wait for the analyses the product has queued or is running in its own engine (<method>SettleAnalyses</method>: at most
+/// <parameter>ANALYSISWAIT</parameter> seconds, none when none is unfinished), so that an analysis the product starts a moment later cannot
+/// write into the next game. Then, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
 /// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
 /// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every game issue
 /// (<method>OcuRush.Product.Issues.IsGameIssue</method>: an <b>impactedObjectId</b> that starts <b>OCR-</b>, or none with one of
@@ -30,7 +32,8 @@
 /// <li>Outside the lock, the product's issue cube is synchronized (<method>SyncIssueCube</method>), so that the
 /// issue cube, which the dashboard reads, lists no issue the reset deleted.</li>
 /// <li>Outside the lock, <method>ClearWork</method> runs a second time, so that work a process started while the reset ran
-/// is taken too.</li>
+/// is taken too, and the game's analyses and options are deleted once more
+/// (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), so that an analysis the product finished meanwhile is gone.</li>
 /// <li>Under the lock: every <b>OcuRush.Store.*</b> table is cleared except <class>OcuRush.Store.Game</class>
 /// (and, in the call log, the rows that carry no run), and the game row becomes day 0 of the active season, on the
 /// season's <b>dayZero</b> date, with the status <b>ready</b>.</li>
@@ -49,6 +52,9 @@ Parameter GAME = "OcuRush.Store.Game";
 
 /// The store class whose rows that carry no run are kept: the calls of the installer and of tests.
 Parameter CALLLOG = "OcuRush.Store.CallLog";
+
+/// The most seconds <method>SettleAnalyses</method> waits for analyses the product has not finished.
+Parameter ANALYSISWAIT = 3;
 
 /// The most worker jobs that delete and patch a table's rows at once (<method>PatchBack</method>).
 Parameter WORKERS = 4;
@@ -118,11 +124,15 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..SyncCubes()
         If $$$ISERR(tSC) Return tSC
+        Set tSC = ..SettleAnalyses()
+        If $$$ISERR(tSC) Return tSC
         Set tSC = ..ClearIssues({"run": (run)})
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..SyncIssueCube()
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..ClearWork()
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ##class(OcuRush.Product.Issues).DeleteGameAnalyses(, ..KpiNames())
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..Finish(newRun)
         If $$$ISERR(tSC) Return tSC
@@ -360,6 +370,23 @@ ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
 ClassMethod ClearWork() As %Status
 {
     Return ##class(OcuRush.Product.Analysis).ClearSceneWork()
+}
+
+/// Waits, outside every lock, while the product holds an analysis that is queued or running in its own engine
+/// (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method>), reading it every 0.1 second for at most <parameter>ANALYSISWAIT</parameter> seconds: the
+/// product's queue starts an analysis a moment after it is created, and one that starts after the game's analyses were deleted would write into the next game. One
+/// read when none is unfinished, so a quiet reset waits for nothing. Returns an error only when the count cannot be read.
+ClassMethod SettleAnalyses() As %Status
+{
+    Try {
+        For tRound = 1:1:(..#ANALYSISWAIT * 10) {
+            If '##class(OcuRush.Product.Issues).UnsettledAnalysisCount() Quit
+            Hang 0.1
+        }
+    } Catch ex {
+        Return ex.AsStatus()
+    }
+    Return $$$OK
 }
 
 /// Deletes the game's issue analyses and options and then the game's issues (step 5), with <var>context</var> on every

@@ -5,19 +5,24 @@
 /// answer never holds the logged text.
 /// <ul>
 /// <li>GET /health: the release version.</li>
-/// <li>POST /game: a new game (<method>OcuRush.Engine.Turn.NewGame</method>), 200 {"run", "game": {"season", "day", "date"}}.</li>
-/// <li>POST /day/advance: the next day (<method>OcuRush.Engine.Turn.Advance</method>), 200 {"run", "game", "events": [{"id", "kind"}]}.</li>
-/// <li>GET /state: the game and the day's scenes (<method>OcuRush.Engine.Turn.State</method>), 200 with the state
-/// (<class>OcuRush.Engine.State</class>).</li>
+/// <li>POST /seat: joins the game (<method>OcuRush.Engine.Turn.Join</method>), 200 {"token", "seat": {"status", "position"}}; no <b>token</b> for a seat or place that has not ended.</li>
+/// <li>DELETE /seat: gives up the seat or leaves the queue (<method>OcuRush.Engine.Turn.Leave</method>), 200 {"seat"}.</li>
+/// <li>POST /game: a new game (<method>OcuRush.Engine.Turn.Route</method>), 200 {"run", "game": {"season", "day", "date"}}.</li>
+/// <li>POST /day/advance: the next day (<method>OcuRush.Engine.Turn.Route</method>), 200 {"run", "game", "events": [{"id", "kind"}]}.</li>
+/// <li>GET /state: the game and the day's scenes (<method>OcuRush.Engine.Turn.Route</method>), 200 with the state
+/// (<class>OcuRush.Engine.State</class>), or the queue view for a visitor who does not hold the seat.</li>
 /// <li>POST /scenes/&lt;sceneId&gt;/choice: the choice of the option the JSON body <b>{"option": "&lt;option id&gt;"}</b> names
-/// (<method>OcuRush.Engine.Turn.Choose</method>), 202 {"run", "scene", "decision"}.</li>
+/// (<method>OcuRush.Engine.Turn.Route</method>), 202 {"run", "scene", "decision"}.</li>
 /// <li>GET /lots/next/&lt;itemId&gt;?asOf=&lt;date&gt;&amp;minDays=&lt;days&gt;: the lot of the item that expires next
 /// (<method>OcuRush.Engine.Turn.NextLot</method>), 200 {"itemId", "asOf", "minDays", "lot"}; public, it takes no turn.</li>
 /// </ul>
+/// The seat token of a request is the header <b>X-OcuRush-Seat</b> (<method>Token</method>), and a value that is not a token counts as none. The three routes that change the game need
+/// the seated token and answer 423 <b>not-seated</b> with <b>position</b> (the place in the queue, or null) otherwise; a queue with 20 places answers <b>POST /seat</b> 503 <b>queue-full</b>.
+/// No answer carries a cross-origin header or a cookie, and no answer holds a token but the one of <b>POST /seat</b>.
 /// A body of the choice route that is not a JSON object with a non-empty string <b>option</b> answers 400 <b>bad-request</b> before any
 /// engine call, and so does an item id, <b>asOf</b> or <b>minDays</b> of the lots route that <method>LotQuery</method> refuses. A refusal of the engine answers with the status <method>RefusalStatus</method> gives its code (<b>reset-in-progress</b>,
 /// <b>no-game</b>, <b>season-over</b>, <b>day-in-play</b>, <b>game-moved-on</b>, <b>busy</b>, <b>not-ready</b> or <b>choice-made</b>: 409;
-/// <b>not-found</b>: 404; <b>no-such-option</b>: 400) and its plain words; any other failure answers 500 with the code
+/// <b>not-found</b>: 404; <b>no-such-option</b>: 400; <b>not-seated</b>: 423; <b>queue-full</b>: 503) and its plain words; any other failure answers 500 with the code
 /// <b>server-error</b> and no engine or product text.
 Class OcuRush.Api.Game Extends %CSP.REST
 {
@@ -28,6 +33,9 @@ Parameter UseSession = 0;
 Parameter CONTENTTYPE = "application/json";
 
 Parameter CHARSET = "utf-8";
+
+/// The status line of the 503 answer of <b>queue-full</b>; the web framework has no parameter for it.
+Parameter HTTP503SERVICEUNAVAILABLE = "503 Service Unavailable";
 
 /// The words of every 500 answer.
 Parameter SERVERTEXT = "The server could not answer.";
@@ -54,6 +62,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
   <Route Url="/health" Method="GET" Call="Health"/>
+  <Route Url="/seat" Method="POST" Call="Join"/>
+  <Route Url="/seat" Method="DELETE" Call="Leave"/>
   <Route Url="/game" Method="POST" Call="NewGame"/>
   <Route Url="/day/advance" Method="POST" Call="AdvanceDay"/>
   <Route Url="/state" Method="GET" Call="State"/>
@@ -71,11 +81,45 @@ ClassMethod Health() As %Status
     Return $$$OK
 }
 
-/// POST /game: starts a new game. 200 with <b>run</b> and <b>game</b>; 409 for a refusal; 500 for any other failure.
+/// The seat token of the request: the header <b>X-OcuRush-Seat</b> when it is exactly 43 characters of the token alphabet (<method>OcuRush.Engine.Seat.Valid</method>), else "".
+ClassMethod Token() As %String
+{
+    Set tToken = %request.GetCgiEnv("HTTP_X_OCURUSH_SEAT")
+    Return $Select(##class(OcuRush.Engine.Seat).Valid(tToken): tToken, 1: "")
+}
+
+/// POST /seat: joins the game. 200 with <b>seat</b> and, for a visitor with no live seat or place, the new <b>token</b>; 503 <b>queue-full</b>; 500 for any other failure.
+ClassMethod Join() As %Status
+{
+    Try {
+        Set tSC = ##class(OcuRush.Engine.Turn).Join(..Token(), .tReply)
+        Set tBody = {}
+        If tReply.token '= "" Do tBody.%Set("token", tReply.token)
+        Do tBody.%Set("seat", tReply.seat)
+        Return ..Answer(tSC, tReply, tBody)
+    } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("POST /seat", ex.AsStatus())
+    }
+    Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
+}
+
+/// DELETE /seat: gives up the seat or leaves the queue, and answers 200 with <b>seat</b> <b>none</b> also for a token that holds neither; 500 for a failure.
+ClassMethod Leave() As %Status
+{
+    Try {
+        Set tSC = ##class(OcuRush.Engine.Turn).Leave(..Token(), .tReply)
+        Return ..Answer(tSC, tReply, {"seat": (tReply.seat)})
+    } Catch ex {
+        Do ##class(OcuRush.Engine.Turn).Failed("DELETE /seat", ex.AsStatus())
+    }
+    Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
+}
+
+/// POST /game: starts a new game. 200 with <b>run</b> and <b>game</b>; 423 without the seat's token; 409 for a refusal; 500 for any other failure.
 ClassMethod NewGame() As %Status
 {
     Try {
-        Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
+        Set tSC = ##class(OcuRush.Engine.Turn).Route("newgame", ..Token(), .tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game)})
     } Catch ex {
         Do ##class(OcuRush.Engine.Turn).Failed("POST /game", ex.AsStatus())
@@ -83,12 +127,12 @@ ClassMethod NewGame() As %Status
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
 
-/// POST /day/advance: moves the game to the next day. 200 with <b>run</b>, <b>game</b> and <b>events</b>; 409 for a refusal; 500
+/// POST /day/advance: moves the game to the next day. 200 with <b>run</b>, <b>game</b> and <b>events</b>; 423 without the seat's token; 409 for a refusal; 500
 /// for any other failure.
 ClassMethod AdvanceDay() As %Status
 {
     Try {
-        Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
+        Set tSC = ##class(OcuRush.Engine.Turn).Route("advance", ..Token(), .tReply)
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "game": (tReply.game), "events": (tReply.events)})
     } Catch ex {
         Do ##class(OcuRush.Engine.Turn).Failed("POST /day/advance", ex.AsStatus())
@@ -96,12 +140,12 @@ ClassMethod AdvanceDay() As %Status
     Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
 }
 
-/// GET /state: reads the game and the day's scenes. 200 with the state; 409 for a refusal (<b>busy</b> or <b>no-game</b>); 500 for any
+/// GET /state: reads the game and the day's scenes for the seated token, else the queue view. 200 with the state; 409 for a refusal (<b>busy</b> or <b>no-game</b>, for the seated token only); 500 for any
 /// other failure.
 ClassMethod State() As %Status
 {
     Try {
-        Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
+        Set tSC = ##class(OcuRush.Engine.Turn).Route("state", ..Token(), .tReply)
         Return ..Answer(tSC, tReply, tReply.state)
     } Catch ex {
         Do ##class(OcuRush.Engine.Turn).Failed("GET /state", ex.AsStatus())
@@ -110,7 +154,7 @@ ClassMethod State() As %Status
 }
 
 /// POST /scenes/&lt;sceneId&gt;/choice: chooses an option of a scene. The body is read as JSON; one that does not parse to an object, or
-/// has no <b>option</b> that is a non-empty string, answers 400 <b>bad-request</b> before the engine is called. Otherwise 202 with
+/// has no <b>option</b> that is a non-empty string, answers 400 <b>bad-request</b> before the engine is called. Otherwise 423 without the seat's token, else 202 with
 /// <b>run</b>, <b>scene</b> and <b>decision</b>; a refusal answers with its status (<method>RefusalStatus</method>); 500 for any other
 /// failure. The route sets no cookie.
 ClassMethod Choose(sceneId As %String) As %Status
@@ -124,7 +168,7 @@ ClassMethod Choose(sceneId As %String) As %Status
             Set tOption = ""
         }
         If tOption = "" Return ..ReportHttpStatusCode(..#HTTP400BADREQUEST)
-        Set tSC = ##class(OcuRush.Engine.Turn).Choose(sceneId, tOption, .tReply)
+        Set tSC = ##class(OcuRush.Engine.Turn).Route("choose", ..Token(), .tReply, {"sceneId": (sceneId), "optionId": (tOption)})
         Return ..Answer(tSC, tReply, {"run": (tReply.run), "scene": (tReply.scene), "decision": (tReply.decision)}, ..#HTTP202ACCEPTED)
     } Catch ex {
         Do ##class(OcuRush.Engine.Turn).Failed("POST /scenes/:sceneId/choice", ex.AsStatus())
@@ -186,10 +230,10 @@ ClassMethod LotQuery(itemId As %String, ByRef asOf As %String, ByRef minDays As 
 }
 
 /// The HTTP status of the refusal <var>code</var> of a route: 404 for <b>not-found</b>, 400 for <b>bad-request</b> and
-/// <b>no-such-option</b>, and 409 for every other code. Pure.
+/// <b>no-such-option</b>, 423 for <b>not-seated</b>, 503 for <b>queue-full</b>, and 409 for every other code. Pure.
 ClassMethod RefusalStatus(code As %String) As %String
 {
-    Return $Case(code, "not-found": ..#HTTP404NOTFOUND, "bad-request": ..#HTTP400BADREQUEST, "no-such-option": ..#HTTP400BADREQUEST, : ..#HTTP409CONFLICT)
+    Return $Case(code, "not-found": ..#HTTP404NOTFOUND, "bad-request": ..#HTTP400BADREQUEST, "no-such-option": ..#HTTP400BADREQUEST, "not-seated": ..#HTTP423LOCKED, "queue-full": ..#HTTP503SERVICEUNAVAILABLE, : ..#HTTP409CONFLICT)
 }
 
 /// Answers the status <var>status</var> of a turn: the status <method>RefusalStatus</method> gives with the refusal code and words of
@@ -197,7 +241,7 @@ ClassMethod RefusalStatus(code As %String) As %String
 /// <var>status</var> is an error (no engine or product text), else <var>okStatus</var> (200 when it is "") with <var>body</var>.
 ClassMethod Answer(status As %Status, reply As %DynamicObject, body As %DynamicObject, okStatus As %String = "") As %Status [ Private ]
 {
-    If reply.refusal '= "" Return ..Fail(..RefusalStatus(reply.refusal), reply.refusal, reply.message)
+    If reply.refusal '= "" Return ..Fail(..RefusalStatus(reply.refusal), reply.refusal, reply.message, $Select(reply.refusal '= "not-seated": -1, reply.%GetTypeOf("position") = "null": "", 1: reply.position))
     If $$$ISERR(status) Return ..Fail(..#HTTP500INTERNALSERVERERROR, "server-error", ..#SERVERTEXT)
     Set %response.Status = $Select(okStatus = "": ..#HTTP200OK, 1: okStatus)
     Write body.%ToJSON()
@@ -211,12 +255,21 @@ ClassMethod NotFound(path As %String = "") As %Status
 }
 
 /// Answers with status <var>status</var> (for example <parameter>HTTP404NOTFOUND</parameter>) and the
-/// error body with <var>code</var> (kebab-case) and <var>message</var> (plain words).
-ClassMethod Fail(status As %String, code As %String, message As %String) As %Status
+/// error body with <var>code</var> (kebab-case) and <var>message</var> (plain words); a <var>position</var> other than -1 adds the member
+/// <b>position</b> to the error: the number, or null for "".
+ClassMethod Fail(status As %String, code As %String, message As %String, position As %String = -1) As %Status
 {
     Set %response.Status = status
     Set %response.ContentType = ..#CONTENTTYPE
-    Write {"error": {"code": (code), "message": (message)}}.%ToJSON()
+    Set tError = {"code": (code), "message": (message)}
+    If position '= -1 {
+        If position = "" {
+            Do tError.%Set("position", "", "null")
+        } Else {
+            Do tError.%Set("position", +position, "number")
+        }
+    }
+    Write {"error": (tError)}.%ToJSON()
     Return $$$OK
 }
 

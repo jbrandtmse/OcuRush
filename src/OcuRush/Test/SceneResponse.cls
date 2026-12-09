@@ -163,7 +163,7 @@ Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
     Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
     Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
     Do $$$AssertEquals(..InsertCache(tIssue, tRun, "workflow"), 0, "a cache row of its issue at workflow is stored")
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, $Replace(tUid, "-expiry-", "-humidity-"))
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), $Replace(tUid, "-expiry-", "-humidity-"))
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that the expiry scene alone holds the day")
     Do $$$AssertTrue(..Complete(tUid, "A"), "the product's completion has answered and the scene process has ended")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")

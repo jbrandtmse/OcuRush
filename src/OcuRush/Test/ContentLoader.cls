@@ -925,6 +925,31 @@ Method TestTheSeasonHashCoversEveryFileButTheReport()
     Do $$$AssertEquals(tNone, "", "and has no hash")
 }
 
+/// The source hash (AD-7, DW-161): <method>OcuRush.Content.Loader.TreeHash</method> of a scratch tree of known bytes, leaving out its top-level <b>Test</b> folder, is the hash that
+/// <b>ci/season-hash.sh &lt;tree&gt; Test</b> prints for the same files (written in this test, computed on the host); a second tree of the same files with no <b>Test</b> folder, hashed with no entry left out, hashes the same, and the first with no entry left out
+/// it differs; a byte changed outside <b>Test</b> and a byte changed inside it behave accordingly (the first changes the hash, the second does not); and a folder that does not exist is an error with no hash.
+Method TestTheSourceHashLeavesOutTheTests()
+{
+    Set tDir = ..NewDir(), tTree = tDir _ "src/OcuRush"
+    Do ..WriteFiles(tDir, {"src/OcuRush/a.txt": "alpha", "src/OcuRush/Sub/b.txt": "beta", "src/OcuRush/Test/t.txt": "test"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tTree, "Test", .tHash), "the scratch tree is hashed without its Test folder")
+    Do $$$AssertEquals(tHash, "3130706d6561987bdbf374d36e2119cb03e4dfe44d12808b60703d7756580062", "the hash is the one ci/season-hash.sh prints for the same files")
+    Set tBare = ..NewDir()
+    Do ..WriteFiles(tBare, {"src/OcuRush/a.txt": "alpha", "src/OcuRush/Sub/b.txt": "beta"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tBare _ "src/OcuRush", "", .tWithout), "the same tree with no Test folder is hashed with no entry left out")
+    Do $$$AssertEquals(tWithout, tHash, "and hashes the same as the tree with its Test folder left out")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tTree, "", .tAll), "the tree is hashed with no entry left out")
+    Do $$$AssertNotEquals(tAll, tHash, "the Test folder is part of that hash")
+    Do ..WriteFiles(tDir, {"src/OcuRush/Test/t.txt": "another test", "src/OcuRush/Test/u.txt": "more"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tTree, "Test", .tTests), "the tree is hashed after its tests changed")
+    Do $$$AssertEquals(tTests, tHash, "a changed or added file under Test leaves the hash as it is")
+    Do ..WriteFiles(tDir, {"src/OcuRush/Sub/b.txt": "gamma"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(tTree, "Test", .tChanged), "the tree is hashed after a byte outside Test changed")
+    Do $$$AssertNotEquals(tChanged, tHash, "a changed byte outside Test changes the hash")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Content.Loader).TreeHash(tDir _ "nope", "Test", .tNone), "a folder that does not exist is an error")
+    Do $$$AssertEquals(tNone, "", "and has no hash")
+}
+
 /// <method>OcuRush.Content.Loader.WriteReport</method> writes the report as UTF-8 JSON into the season folder, replaces a report that is already
 /// there (the second write leaves only the second report), and is an error, writing nothing, for a season that has no folder.
 Method TestTheReportIsWrittenAndReplaced()
@@ -951,15 +976,19 @@ ClassMethod LaterFiles(effect As %DynamicObject) As %DynamicObject
 }
 
 /// A later effect is checked (Story 3.4, AD-6): <b>after</b> and <b>overnight</b> come together on a verb the vocabulary's <b>later</b> entry lists, <b>after</b> is 1 to 7, and the
-/// line uses only the later slots, holds no digit and has balanced braces; any other verb keeps the fault of a parameter it does not take, for both keys. A good later effect, and the
+/// line uses only the later slots, holds no digit, has balanced braces and is at most 512 characters; any other verb keeps the fault of a parameter it does not take, for both keys. A good later effect, and the
 /// fixture's two, are accepted. Each refusal is exactly one fault at the file and the JSON path, with the ruled words where the story ruled them.
 Method TestALaterEffectIsChecked()
 {
     Set tLine = "Lot {lot} stayed overnight."
+    Set tMax = $Translate($Justify("", ##class(OcuRush.Content.Effect).#OVERNIGHTMAX), " ", "x")
+    Do $$$AssertEquals(##class(OcuRush.Content.Effect).#OVERNIGHTMAX _ "|" _ ##class(OcuRush.Engine.Composer).#OVERNIGHTMAX, "512|512", "the one bound is 512 characters, and the composer reads it from the content's effect")
     Set tPath = "$.options[0].effects[0]."
     Set tCases = [
         {"name": "after and overnight", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": (tLine)}, "faults": []},
         {"name": "after 7", "effect": {"verb": "write-off-lot", "share": 50, "after": 7, "overnight": (tLine)}, "faults": []},
+        {"name": "an overnight line of 512 characters", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": (tMax)}, "faults": []},
+        {"name": "an overnight line of 513 characters", "effect": {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": (tMax _ "x")}, "faults": [{"path": "overnight", "text": "The overnight line is longer than 512 characters."}]},
         {"name": "after without overnight", "effect": {"verb": "write-off-lot", "share": 50, "after": 1}, "faults": [{"path": "overnight", "text": "A later effect needs both after and overnight."}]},
         {"name": "overnight without after", "effect": {"verb": "write-off-lot", "share": 50, "overnight": (tLine)}, "faults": [{"path": "after", "text": "A later effect needs both after and overnight."}]},
         {"name": "after 0", "effect": {"verb": "write-off-lot", "share": 50, "after": 0, "overnight": (tLine)}, "faults": [{"path": "after", "text": "The value must be between 1 and 7."}]},

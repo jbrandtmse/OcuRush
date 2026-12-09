@@ -14,6 +14,18 @@ Method %OnNew(initvalue As %String = "") As %Status
     Return ##super(initvalue)
 }
 
+/// The words of the two failed-scene texts (<parameter>OcuRush.Engine.Advance.FAILEDTEXT</parameter> and <parameter>NOISSUETEXT</parameter>) are the ruled ones word for word once
+/// <method>OcuRush.Engine.Advance.Words</method> has filled their <b>{seconds}</b> slot from the scene time, which is 10 seconds; the texts themselves hold the slot and no digit; a text without the slot is returned as it is.
+Method TestTheFailedScenesWordsAreTheRuledOnes()
+{
+    Set tClass = "OcuRush.Engine.Advance"
+    Do $$$AssertEquals($ClassMethod(tClass, "Words", $Parameter(tClass, "FAILEDTEXT")), "The product did not take up this scene's issue within 10 seconds, so the day goes on without it.", "the taken-up text is the ruled one")
+    Do $$$AssertEquals($ClassMethod(tClass, "Words", $Parameter(tClass, "NOISSUETEXT")), "The product did not raise this scene's issue within 10 seconds, so the day goes on without it. Play the day's other scenes, then go on to the next day.", "the raise text is the ruled one")
+    Do $$$AssertEquals($Parameter(tClass, "SCENESECONDS"), 10, "the scene time is 10 seconds")
+    Do $$$AssertTrue(($Parameter(tClass, "FAILEDTEXT") [ "{seconds}") && ($Parameter(tClass, "NOISSUETEXT") [ "{seconds}"), "both texts hold the slot")
+    Do $$$AssertEquals($ClassMethod(tClass, "Words", $Parameter(tClass, "GONETEXT")), $Parameter(tClass, "GONETEXT"), "a text with no slot is returned as it is")
+}
+
 /// A lot as the data API lists it.
 ClassMethod Lot(uid As %String, item As %String, location As %String, quantity As %Integer, expires As %String) As %DynamicObject
 {

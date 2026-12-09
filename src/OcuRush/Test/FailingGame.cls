@@ -9,6 +9,8 @@ Class OcuRush.Test.FailingGame Extends OcuRush.Api.Game
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
+  <Route Url="/seat" Method="POST" Call="Join"/>
+  <Route Url="/seat" Method="DELETE" Call="Leave"/>
   <Route Url="/game" Method="POST" Call="NewGame"/>
   <Route Url="/day/advance" Method="POST" Call="AdvanceDay"/>
   <Route Url="/state" Method="GET" Call="State"/>

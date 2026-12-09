@@ -5,7 +5,12 @@
 # same words from the exact bodies that src/OcuRush/Test/NextLot.cls asserts over real HTTP (so the document, the code and
 # the answered text are one text). The limits (21 days, 0 to 365, 2000-01-01 to 2099-12-31, 1 to 50 characters) and the
 # document's example (the season's day-0 date, a daysLeft that follows from its own dates, the keys the text lists) are
-# checked too, and the example is the exact answer NextLot.cls asserts. No Docker and no instance.
+# checked too, and the example is the exact answer NextLot.cls asserts. The `result` bullet of the state names, without `today`, exactly the
+# figure slots that src/OcuRush/Test/BoardScene.cls asserts the result holds (Story 4.0b). No Docker and no instance.
+# The seat (Story 4.2): the 423 and 503 rows carry Turn's words and RefusalStatus's statuses, the document's routes table lists both seat routes, and
+# the numbers of "The seat" (20, 3 minutes, 30 minutes, 2 minutes) are Config's defaults. Story 4.2b: the 30 seconds of the page's heartbeat and the
+# 5 seconds of the queued page's read, in "The seat", are the constants HEARTBEAT and SLOW of web/js/main.js, and each is also tried on a
+# scratch copy that breaks it.
 # Needs: bash, awk, sed, jq.
 
 set -uo pipefail
@@ -19,6 +24,7 @@ LOTS=src/OcuRush/Engine/Lots.cls
 STATE=src/OcuRush/Engine/State.cls
 TURN=src/OcuRush/Engine/Turn.cls
 TEST=src/OcuRush/Test/NextLot.cls
+BOARD=src/OcuRush/Test/BoardScene.cls
 
 # param <file> <NAME>: the text of the class parameter, with the ObjectScript doubled quotes undone.
 param() {
@@ -185,5 +191,99 @@ example_is_tested() {
   [ "$doc" = "$want" ] || { echo "the example of the document is not the answer NextLot.cls asserts"; return 1; }
 }
 check "the example answer is the one NextLot.cls asserts over HTTP" example_is_tested
+
+# The state's `result` bullet: its figure names, `today` aside, are the slots the board scene test asserts the result holds, and it says so without `today`.
+result_bullet() { grep -F -- '- `result` is `null` until' "$DOC"; }
+# bullet_slots: the names in backticks that follow "`figures` are" in the bullet, past its "without `today`" phrase (a `today` listed after it stays), one per line, sorted.
+bullet_slots() { result_bullet | sed -n -E 's/.*`figures` are (.*)/\1/p' | sed -E 's/without `today`//' | grep -o -E '`[A-Za-z]+`' | tr -d '`' | sort; }
+# asserted_slots: the slots BoardScene.cls asserts, one per line, sorted.
+asserted_slots() { sed -n -E 's/.*AssertEquals\(tSlots, "([^"]+)", "the result.s figures are in order".*/\1/p' "$BOARD" | tr ',' '\n' | sort; }
+result_slots_agree() {
+  local doc test
+  doc=$(bullet_slots)
+  test=$(asserted_slots)
+  [ -n "$doc" ] && [ -n "$test" ] || { echo "no slot was read from the bullet or from $BOARD"; return 1; }
+  [ "$doc" = "$test" ] || { echo "the bullet's figure names differ from the slots $BOARD asserts"; return 1; }
+}
+check "the result bullet says its figures are the board's without today" \
+  grep -q -F -- "\`figures\` are the board's figures without \`today\`:" <(result_bullet)
+check "the asserted slots of the result hold no today" \
+  test -n "$(asserted_slots)" -a -z "$(asserted_slots | grep -x today)"
+check "the result bullet's figure names, today aside, are the slots BoardScene.cls asserts" result_slots_agree
+
+# The seat (Story 4.2): the two error rows carry the words of Turn's parameters, and RefusalStatus gives their statuses.
+CONFIG=src/OcuRush/Engine/Config.cls
+NOTSEATEDTEXT=$(param "$TURN" NOTSEATEDTEXT)
+QUEUEFULLTEXT=$(param "$TURN" QUEUEFULLTEXT)
+check "the words of the two seat refusals were read from Turn" test -n "$NOTSEATEDTEXT" -a -n "$QUEUEFULLTEXT"
+check "423 not-seated: the document, RefusalStatus and Turn's words" \
+  docs_error 423 not-seated "without the seat's token" "$NOTSEATEDTEXT"
+check "503 queue-full: the document, RefusalStatus, Turn's words and Config.QUEUECAP" \
+  docs_error 503 queue-full "while $(numparam "$CONFIG" QUEUECAP) visitors wait" "$QUEUEFULLTEXT"
+# route_answer <route> <answer>: the routes table's row of <route> holds <answer>.
+route_answer() { grep -F -- "| \`$1\` |" "$DOC" | grep -q -F -- "$2"; }
+check "the routes table's POST /seat row answers the token with the seat" \
+  route_answer 'POST /seat' '`200` `{"token", "seat"}`'
+check "the routes table's DELETE /seat row answers the seat" \
+  route_answer 'DELETE /seat' '`200` `{"seat"}`'
+
+# seat_section: the lines of the document's section "The seat"; numbers_agree reads its four numbers.
+seat_section() { awk '/^## The seat$/ { on = 1; next } /^## / { on = 0 } on' "${1:-$DOC}"; }
+numbers_agree() {
+  local sec cap wait alone queue
+  sec=$(seat_section)
+  [ -n "$sec" ] || { echo "the document has no section The seat"; return 1; }
+  cap=$(sed -n -E 's/.*The queue holds at most ([0-9]+) visitors.*/\1/p' <<<"$sec")
+  wait=$(sed -n -E 's/.*after ([0-9]+) minutes with no activity while someone waits.*/\1/p' <<<"$sec")
+  alone=$(sed -n -E 's/.*otherwise after ([0-9]+) minutes with no activity.*/\1/p' <<<"$sec")
+  queue=$(sed -n -E 's/.*A place in the queue ends after ([0-9]+) minutes with no request.*/\1/p' <<<"$sec")
+  [ -n "$cap" ] && [ -n "$wait" ] && [ -n "$alone" ] && [ -n "$queue" ] || { echo "a number of The seat was not read: $cap/$wait/$alone/$queue"; return 1; }
+  [ "$cap" = "$(numparam "$CONFIG" QUEUECAP)" ] || { echo "the queue cap is not Config.QUEUECAP"; return 1; }
+  [ $((wait * 60)) = "$(numparam "$CONFIG" SEATIDLEWAITING)" ] || { echo "the waiting limit is not Config.SEATIDLEWAITING"; return 1; }
+  [ $((alone * 60)) = "$(numparam "$CONFIG" SEATIDLEALONE)" ] || { echo "the alone limit is not Config.SEATIDLEALONE"; return 1; }
+  [ $((queue * 60)) = "$(numparam "$CONFIG" QUEUEIDLE)" ] || { echo "the place's limit is not Config.QUEUEIDLE"; return 1; }
+}
+check "the document's 20, 3 minutes, 30 minutes and 2 minutes are Config's defaults" numbers_agree
+
+# jsconst <file> <NAME>: the number of the top-level `const NAME = <n>;` of a page module.
+jsconst() { sed -n -E "s/^const $2 = ([0-9]+);\$/\1/p" "$1"; }
+# page_numbers_agree <doc> <main.js>: the seconds "The seat" gives for the page's heartbeat and for the queued page's read, in milliseconds,
+# are HEARTBEAT and SLOW.
+page_numbers_agree() {
+  local sec beat poll
+  sec=$(seat_section "$1")
+  beat=$(sed -n -E 's/.*when ([0-9]+) seconds have passed since its last request.*/\1/p' <<<"$sec")
+  poll=$(sed -n -E 's/.*waiting in the queue reads the state every ([0-9]+) seconds.*/\1/p' <<<"$sec")
+  [ -n "$beat" ] && [ -n "$poll" ] || { echo "a number of the page's reads was not read from The seat: $beat/$poll"; return 1; }
+  [ $((beat * 1000)) = "$(jsconst "$2" HEARTBEAT)" ] || { echo "the document's heartbeat is not HEARTBEAT"; return 1; }
+  [ $((poll * 1000)) = "$(jsconst "$2" SLOW)" ] || { echo "the document's queued read is not SLOW"; return 1; }
+}
+# fails_with <text> <command...>: true when the command fails and its output holds <text>.
+fails_with() {
+  local want=$1 out
+  shift
+  out=$("$@" 2>&1) && return 1
+  grep -q -F "$want" <<<"$out"
+}
+SCRATCH=$(mktemp -d) || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+MAIN=web/js/main.js
+sed -E 's/^const HEARTBEAT = [0-9]+;/const HEARTBEAT = 25000;/' "$MAIN" >"$SCRATCH/main-heartbeat.js"
+sed -E 's/^const SLOW = [0-9]+;/const SLOW = 4000;/' "$MAIN" >"$SCRATCH/main-slow.js"
+sed -E 's/when 30 seconds have passed since its last request/when 40 seconds have passed since its last request/' "$DOC" >"$SCRATCH/doc-heartbeat.md"
+sed -E 's/waiting in the queue reads the state every 5 seconds/waiting in the queue reads the state every 6 seconds/' "$DOC" >"$SCRATCH/doc-slow.md"
+sed -E 's/when 30 seconds have passed since its last request//' "$DOC" >"$SCRATCH/doc-missing.md"
+check "the document's 30 seconds are HEARTBEAT and its 5 seconds are SLOW" page_numbers_agree "$DOC" "$MAIN"
+check "a HEARTBEAT that is not the document's 30 seconds is found" fails_with "is not HEARTBEAT" page_numbers_agree "$DOC" "$SCRATCH/main-heartbeat.js"
+check "a SLOW that is not the document's 5 seconds is found" fails_with "is not SLOW" page_numbers_agree "$DOC" "$SCRATCH/main-slow.js"
+check "a document whose heartbeat is not HEARTBEAT is found" fails_with "is not HEARTBEAT" page_numbers_agree "$SCRATCH/doc-heartbeat.md" "$MAIN"
+check "a document whose queued read is not SLOW is found" fails_with "is not SLOW" page_numbers_agree "$SCRATCH/doc-slow.md" "$MAIN"
+check "a document that names no heartbeat is found" fails_with "was not read from The seat" page_numbers_agree "$SCRATCH/doc-missing.md" "$MAIN"
+check "the phase table lists queue, and the document no longer says it is not answered" \
+  grep -q -F '| `queue` |' "$DOC"
+check "the document does not say the queue phase is unanswered" \
+  test -z "$(grep -F 'The phase `queue` is not answered yet.' "$DOC")"
 
 finish

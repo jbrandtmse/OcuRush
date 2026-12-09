@@ -172,7 +172,8 @@ Method TestAKeptLotIsWrittenOffTheNextMorning()
 /// AC 3, phase 1 in-process: with the keep and the dry choices of day 1 applied, the day-2 plan and its consequences are worked out (<method>OcuRush.Engine.Later.Work</method>: two entries, the lot's
 /// quantity taken from the plan's after-step stock). A phase 1 that is refused (the plan of another run) and one that fails after the world step and the consequences were written (an event whose uid is
 /// not a game uid, and a consequence whose row cannot be marked applied, after the world step and the first consequence's writes) each write nothing: the lot, the ledger and the rows are as they were, and the rows stay <b>scheduled</b>. A good phase 1 commits the lot and ledger writes with the game row at
-/// <b>raising</b>, and the rows <b>applied</b>; <b>Reset.SyncCubes</b> follows, as after any in-process day.
+/// <b>raising</b>, and the rows <b>applied</b>; <b>Reset.SyncCubes</b> follows, as after any in-process day. The row a failure is charged to (Story 4.0): a failed work names the row whose work failed, a phase 1
+/// that fails in a consequence's write names that consequence's row, and a phase 1 that fails after the consequences were written, a good work and a good phase 1 name none.
 Method TestAConsequenceIsPartOfPhaseOne()
 {
     If '..Advance(.tOne) Return
@@ -183,7 +184,8 @@ Method TestAConsequenceIsPartOfPhaseOne()
     If '..ChooseDay(tOne, 0, "", ..#KEEP, ..#DRY) Return
     Do $$$AssertStatusOK(##class(OcuRush.Engine.World).Plan(2, .tPlan, .tStock), "day 2 is planned")
     If '$IsObject($Get(tPlan)) Return
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tEntries, .tAfter), "the day's consequences are worked out before the lock")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tEntries, .tAfter, .tWorkFailed), "the day's consequences are worked out before the lock")
+    Do $$$AssertEquals(tWorkFailed, "", "and the work names no failed row")
     If '$$$AssertEquals(tEntries.%Size(), 2, "two consequences are due on day 2") Return
     Set tFirst = tEntries.%Get(0), tSecond = tEntries.%Get(1)
     Do $$$AssertEquals(tFirst.sceneId _ "|" _ tFirst.take.uid _ "|" _ tFirst.take.before _ "|" _ tFirst.take.after _ "|" _ tFirst.lines.%Size() _ "|" _ $IsObject(tFirst.view), tKeep.id _ "|" _ tLot _ "|1804|902|1|1", "the write-off takes 902 of the 1,804 units the plan's stock holds")
@@ -235,8 +237,9 @@ Method TestAConsequenceIsPartOfPhaseOne()
     TStart
     Try {
         Do ##class(OcuRush.Store.Consequence).Schedule(tKeep.id, 4, tRun, 1, "expiry", "whole-lot-keep", {"verb": "give-away", "share": 50, "after": 1, "overnight": "Lot {lot} lost {units}."})
-        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tFailed, .tFailedAfter), "a due consequence of a verb with no class fails the day's work")
+        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tFailed, .tFailedAfter, .tFailedRow), "a due consequence of a verb with no class fails the day's work")
         Do $$$AssertEquals(tFailed.%Size(), 0, "and leaves no entry")
+        Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Consequence WHERE ID = ? AND SceneId = ? AND Seq = 4", tFailedRow, tKeep.id), 1, "and names that row as the failed one, not a row worked out before it")
     } Catch ex {
         Do $$$AssertEquals($System.Status.GetOneStatusText(ex.AsStatus()), "", "the row of an unknown verb is stored")
     }
@@ -244,8 +247,9 @@ Method TestAConsequenceIsPartOfPhaseOne()
     TStart
     Try {
         Do ##class(OcuRush.Store.Consequence).Schedule("OCR-" _ tRun _ "-D1-zzz-1", 1, tRun, 1, "expiry", "whole-lot-keep", {"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} lost {units}."})
-        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tUnread, .tUnreadAfter), "a due consequence whose scene's facts cannot be read fails the day's work")
+        Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Later).Work(tRun, 2, tPlan.date, tStock, .tUnread, .tUnreadAfter, .tUnreadRow), "a due consequence whose scene's facts cannot be read fails the day's work")
         Do $$$AssertEquals(tUnread.%Size(), 0, "and leaves no entry, though the two rows before it were worked out")
+        Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Consequence WHERE ID = ? AND SceneId = ?", tUnreadRow, "OCR-" _ tRun _ "-D1-zzz-1"), 1, "and names that row as the failed one")
     } Catch ex {
         Do $$$AssertEquals($System.Status.GetOneStatusText(ex.AsStatus()), "", "the row of an unknown scene is stored")
     }
@@ -258,18 +262,21 @@ Method TestAConsequenceIsPartOfPhaseOne()
     Do $$$AssertStatusNotOK(tSC, "phase 1 of another run's plan is refused")
     Do $$$AssertEquals(tRefusal, "game-moved-on", "with the code game-moved-on")
     Do ..AssertUntouched(tRun, tLot, tKeep.id, tDry.id, tLevel, "after the refusal: ")
-    Set tSC = ##class(OcuRush.Engine.Advance).Commit(tPlan, [{"uid": "BAD-1", "kind": "expiry", "scene": "expiry-whole-lot", "facts": {}}], .tRefusal, tEntries)
+    Set tSC = ##class(OcuRush.Engine.Advance).Commit(tPlan, [{"uid": "BAD-1", "kind": "expiry", "scene": "expiry-whole-lot", "facts": {}}], .tRefusal, tEntries, .tCommitFailed)
     Do $$$AssertStatusNotOK(tSC, "phase 1 fails when the event write fails after the world step and the consequences were written")
     Do $$$AssertEquals(tRefusal, "", "the failure is not a refusal")
+    Do $$$AssertEquals(tCommitFailed, "", "and no consequence row is named for it: the consequences' writes had succeeded")
     Do ..AssertUntouched(tRun, tLot, tKeep.id, tDry.id, tLevel, "after the failure: ")
     Set tBad = [].%FromJSON(tEntries.%ToJSON())
     Do tBad.%Get(1).%Set("id", "999999")
-    Set tSC = ##class(OcuRush.Engine.Advance).Commit(tPlan, [], .tRefusal, tBad)
+    Set tSC = ##class(OcuRush.Engine.Advance).Commit(tPlan, [], .tRefusal, tBad, .tBadFailed)
     Do $$$AssertStatusNotOK(tSC, "phase 1 fails when the second consequence's row cannot be marked applied, after the world step, the first consequence's writes and the lot were written")
     Do $$$AssertEquals(tRefusal, "", "the failure is not a refusal either")
+    Do $$$AssertEquals(tBadFailed, "999999", "and the row named for it is the second consequence's")
     Do ..AssertUntouched(tRun, tLot, tKeep.id, tDry.id, tLevel, "after the failed consequence: ")
-    Set tSC = ##class(OcuRush.Engine.Advance).Commit(tPlan, [], .tRefusal, tEntries)
+    Set tSC = ##class(OcuRush.Engine.Advance).Commit(tPlan, [], .tRefusal, tEntries, .tGoodFailed)
     Do $$$AssertStatusOK(tSC, "phase 1 commits")
+    Do $$$AssertEquals(tGoodFailed, "", "and names no failed row")
     Do $$$AssertEquals(tRefusal, "", "with no refusal")
     Do $$$AssertEquals($TLevel _ "|" _ ##class(OcuRush.Engine.WorldLock).Held(), tLevel _ "|0", "the transaction level is as it was and the lock is released")
     Set tGame = ##class(OcuRush.Store.Game).Current()

@@ -1,7 +1,15 @@
-/// The engine's entry for a player request (Conventions, Concurrency and Player-request privileges; AD-13): a new game
+/// The engine's entry for a player request (Conventions, Concurrency and Player-request privileges; AD-13): the seat's gate
+/// (<method>Route</method>, <method>Join</method> and <method>Leave</method>, AD-10) and, for a visitor who holds the seat, a new game
 /// (<method>NewGame</method>), an advance (<method>Advance</method>), a read of the state (<method>State</method>) and the choice of an
 /// option (<method>Choose</method>) of one request, each served one at a time by <method>Serve</method>, and the public read of the next
-/// lot to pack (<method>NextLot</method>), which <method>Serve</method> serves without the turn. The class is the only one that the privileged routine application
+/// lot to pack (<method>NextLot</method>), which <method>Serve</method> serves without the turn. The player routes call <method>Route</method>,
+/// <method>Join</method> and <method>Leave</method>, which take the seat token of the request: under the engine role, before any turn, the gate
+/// (<method>OcuRush.Engine.Seat.Gate</method>) drops expired places, applies the seat's idle rule, stamps the token's activity and, when the seat is empty and a place
+/// waits, runs the handover (<method>OcuRush.Engine.Seat.Handover</method>: the turn, then the reset, then the admission; it is skipped when the turn is busy and tried again by the next
+/// request). Then a request that changes the game (<b>newgame</b>, <b>advance</b>, <b>choose</b>) of a token that does not hold the seat is refused <b>not-seated</b> with its place and takes no turn; a
+/// <b>state</b> read of such a token is answered with the queue view (<method>OcuRush.Engine.Seat.QueueView</method>), takes no turn, calls no product and is never
+/// <b>busy</b>; and the seated token is served as below. <b>NewGame</b>, <b>Advance</b>, <b>State</b> and <b>Choose</b> stay ungated for in-process callers. A token and its hash
+/// never reach <class>OcuRush.Engine.Log</class> or an error text. The class is the only one that the privileged routine application
 /// <parameter>OcuRush.Product.Security.ENGINEAPP</parameter> lists, and <method>Serve</method> is the only code besides
 /// the gateway's credential read that adds a role: it adds <parameter>OcuRush.Product.Security.ENGINEROLE</parameter> for
 /// its own run only, so that the roles of the caller are the same after the call as before it, on every path.
@@ -29,6 +37,12 @@ Parameter FAILEDSOURCE = "OcuRush.Engine.Turn:failed";
 /// The words of the refusal <b>reset-in-progress</b>.
 Parameter RESETTEXT = "The game is being reset; try again when the reset has finished.";
 
+/// The words of the refusal <b>not-seated</b>: the request changes the game and its token does not hold the seat.
+Parameter NOTSEATEDTEXT = "You do not have the seat. Join the game to play.";
+
+/// The words of the refusal <b>queue-full</b>: <method>OcuRush.Engine.Config.QueueCap</method> places already wait.
+Parameter QUEUEFULLTEXT = "The queue is full. Try again later.";
+
 /// Starts a new game (<method>OcuRush.Engine.Reset.NewGame</method>), also while a reset is in progress, because a new game is
 /// the way out of a reset that stopped. Returns what <method>Serve</method> returns; <var>reply</var> is described in the class
 /// description.
@@ -46,7 +60,8 @@ ClassMethod Advance(Output reply As %DynamicObject) As %Status
 
 /// Reads the state of the game (<method>OcuRush.Engine.State.Read</method>), also while a reset is in progress, after settling the day's scenes
 /// (<method>OcuRush.Engine.Advance.Settle</method>: it also fails a scene the product did not raise within the scene time, which needs no product call, and then opens the day) and, when the game
-/// is open and every scene of the day is carried out or failed, making the day's board once (<method>OcuRush.Engine.Board.Close</method>). Returns what <method>Serve</method> returns;
+/// is open and every scene of the day is carried out or failed, making the day's board once (<method>OcuRush.Engine.Board.Close</method>, which returns OK for a board it could not make or keep, counts the failure and
+/// leaves the state's board null, so the state is never a failure for that reason; it returns an error only of its reads of the game and the store, before the attempt and in the run check before the keep, or of the failure count). Returns what <method>Serve</method> returns;
 /// <var>reply</var> is described in the class description.
 ClassMethod State(Output reply As %DynamicObject) As %Status
 {
@@ -58,6 +73,28 @@ ClassMethod State(Output reply As %DynamicObject) As %Status
 ClassMethod Choose(sceneId As %String, optionId As %String, Output reply As %DynamicObject) As %Status
 {
     Return ..Serve("choose", .reply, {"sceneId": (sceneId), "optionId": (optionId)})
+}
+
+/// The gated entry of a player route: <var>action</var> is <b>newgame</b>, <b>advance</b>, <b>state</b> or <b>choose</b> (<var>args</var> as for <method>Serve</method>) and <var>token</var> the
+/// seat token of the request ("" for none; a string that is not a <method>OcuRush.Engine.Seat.Valid</method> token counts as none). See the class description. Returns what <method>Serve</method> returns.
+ClassMethod Route(action As %String, token As %String, Output reply As %DynamicObject, args As %DynamicObject = "") As %Status
+{
+    Return ..Serve(action, .reply, args, 1, token)
+}
+
+/// <b>POST /seat</b>: a visitor whose <var>token</var> holds the seat or a place gets that back in <b>reply.seat</b> and no new token; any other visitor gets a new token
+/// (<b>reply.token</b>) and a place at the end of the queue, or the refusal <b>queue-full</b>; the handover runs when it is due, so a visitor who finds the seat free is seated before
+/// the answer, after a new game. <b>reply.seat</b> is the visitor's <b>{status, position}</b> after that. Returns what <method>Serve</method> returns (an error for a refusal).
+ClassMethod Join(token As %String, Output reply As %DynamicObject) As %Status
+{
+    Return ..Serve("join", .reply, "", 1, token)
+}
+
+/// <b>DELETE /seat</b>: ends the seat or the place that <var>token</var> holds, and does nothing for a token that holds neither (<b>reply.seat</b> is <b>none</b> either way); when the seat
+/// ended and a place waits, the handover runs before the answer. Returns what <method>Serve</method> returns.
+ClassMethod Leave(token As %String, Output reply As %DynamicObject) As %Status
+{
+    Return ..Serve("leave", .reply, "", 1, token)
 }
 
 /// Records that the route <var>route</var> (for example <b>POST /game</b>) failed with the status <var>status</var> outside
@@ -84,79 +121,96 @@ ClassMethod NextLot(itemId As %String, asOf As %String, minDays As %String, Outp
 /// product's database; takes the turn (<class>OcuRush.Engine.TurnLock</class>), and answers <b>busy</b> without running anything when it
 /// is not taken in time (<b>nextlot</b> takes no turn, as <b>failed</b> takes none, and is never answered <b>busy</b>); for every action but <b>newgame</b> and <b>state</b>, answers <b>reset-in-progress</b> while a reset is in progress; runs
 /// the engine call, whose refusal code and status text become <b>refusal</b> and <b>message</b> (for <b>state</b>: settles the day, which fails a
-/// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open; then makes the day's board when the day is settled and has none, and reads the state; no scene's phase 2 is rerun); reads the run and the game row; and
+/// <b>raising</b> scene whose scene time has passed and opens the day with no product call, and otherwise does nothing unless the day is open; then makes the day's board when the day is settled, has none and has not failed to be made <parameter>OcuRush.Engine.Board.ATTEMPTS</parameter> times, and reads the state; no scene's phase 2 is rerun); reads the run and the game row; and
 /// gives the turn back on every path after it was taken. The added role ends when this method returns. For <b>failed</b> it takes no
 /// turn and runs no engine call: it only records the failure, also when reading the run or the game row failed. Every failure with no refusal (an error status of an engine call, or an
 /// exception) is recorded in <class>OcuRush.Engine.Log</class> and the log flushed before the turn is given back, with the role still held; its subject is
 /// the scene id for <b>choose</b>, the item id for <b>nextlot</b> and "" otherwise.
+/// With <var>gated</var> 1 (<method>Route</method>, <method>Join</method> and <method>Leave</method>; <var>token</var> is then the request's token and <var>action</var> may also be <b>join</b> or <b>leave</b>),
+/// the seat's gate runs under the added role before anything else, and the actions the class description names are answered without the turn. A request of the seated token reads the seat again once it
+/// holds the turn: when its seat ended while it waited, a request that changes the game is refused <b>not-seated</b> and a <b>state</b> read is answered with the queue view, so it
+/// reads nothing of the next player's game.
 /// Returns an error for a refusal and for a failure; for <b>failed</b> the status of the log write.
-ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %DynamicObject = "") As %Status [ Private ]
+ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %DynamicObject = "", gated As %Boolean = 0, token As %String = "") As %Status [ Private ]
 {
-    Set reply = {"refusal": "", "message": "", "run": "", "game": "", "events": [], "state": "", "scene": "", "decision": "", "nextLot": ""}
+    Set reply = {"refusal": "", "message": "", "run": "", "game": "", "events": [], "state": "", "scene": "", "decision": "", "nextLot": "", "position": null, "seat": "", "token": ""}
     New $ROLES
-    Set tTaken = 0, tSC = $$$OK
+    Set tTaken = 0, tSC = $$$OK, tSeatView = ""
     Try {
         If '$System.Security.Check($Piece(##class(OcuRush.Product.Security).#ENGINERESOURCES, ":", 1), "WRITE") {
             $$$ThrowOnError($SYSTEM.Security.AddRoles(##class(OcuRush.Product.Security).#ENGINEAPP))
         }
+        Set tHandled = 0
+        If gated {
+            Set tHandled = ..Gated(action, token, .reply, .tSeatView, .tSC)
+            If 'tHandled && (action = "state") Set args = {"seat": (tSeatView)}
+        }
         Set tNoTurn = (action = "failed") || (action = "nextlot")
-        Set tSC = $Select(tNoTurn: $$$OK, 1: ##class(OcuRush.Engine.TurnLock).Take())
-        If $$$ISERR(tSC) {
-            Set reply.refusal = "busy", reply.message = ..#BUSYTEXT
-        } Else {
-            Set tTaken = 'tNoTurn
-            If action = "failed" {
-                Set tSC = $$$OK
-            } ElseIf (action '= "newgame") && (action '= "state") && ##class(OcuRush.Engine.Reset).InProgress() {
-                Set reply.refusal = "reset-in-progress", reply.message = ..#RESETTEXT
-                Set tSC = $$$ERROR($$$GeneralError, ..#RESETTEXT)
-            } ElseIf action = "newgame" {
-                Set tSC = ##class(OcuRush.Engine.Reset).NewGame()
-            } ElseIf action = "state" {
-                Set tSC = ##class(OcuRush.Engine.Advance).Settle()
-                If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Board).Close()
-                If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.State).Read(.tState, .tCode, .tText)
-                If $$$ISOK(tSC) {
-                    If tCode '= "" {
-                        Set reply.refusal = tCode, reply.message = tText
-                        Set tSC = $$$ERROR($$$GeneralError, tText)
-                    } Else {
-                        Set reply.state = tState
-                    }
-                }
-            } ElseIf action = "nextlot" {
-                Set tSC = ##class(OcuRush.Engine.Lots).NextInStock(args.itemId, args.asOf, args.minDays, .tAnswer, .tCode, .tText)
-                If $$$ISOK(tSC) {
-                    If tCode '= "" {
-                        Set reply.refusal = tCode, reply.message = tText
-                        Set tSC = $$$ERROR($$$GeneralError, tText)
-                    } Else {
-                        Set reply.nextLot = tAnswer
-                    }
-                }
-            } ElseIf action = "choose" {
-                Set tSC = ##class(OcuRush.Engine.Choice).Accept(args.sceneId, args.optionId, .tResult)
-                If $$$ISOK(tSC) {
-                    If tResult.refusal '= "" {
-                        Set reply.refusal = tResult.refusal, reply.message = tResult.message
-                        Set tSC = $$$ERROR($$$GeneralError, tResult.message)
-                    } Else {
-                        Set reply.scene = args.sceneId, reply.decision = tResult.decision
-                    }
-                }
+        If 'tHandled {
+            Set tSC = $Select(tNoTurn: $$$OK, 1: ##class(OcuRush.Engine.TurnLock).Take())
+            If $$$ISERR(tSC) {
+                Set reply.refusal = "busy", reply.message = ..#BUSYTEXT
             } Else {
-                Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
-                If tSummary.refusal '= "" {
-                    Set reply.refusal = tSummary.refusal, reply.message = $System.Status.GetOneStatusText(tSC)
+                Set tTaken = 'tNoTurn
+                Set tHeld = $Select(gated && ((action = "newgame") || (action = "advance") || (action = "choose") || (action = "state")): ##class(OcuRush.Engine.Seat).View(token), 1: "")
+                If $IsObject(tHeld) && (tHeld.status '= "seated") && (action = "state") {
+                    Set tSC = ##class(OcuRush.Engine.Seat).QueueView(tHeld, .tQueue)
+                    If $$$ISOK(tSC) Set reply.state = tQueue
+                } ElseIf $IsObject(tHeld) && (tHeld.status '= "seated") {
+                    Set tSC = ..NotSeated(tHeld, .reply)
+                } ElseIf action = "failed" {
+                    Set tSC = $$$OK
+                } ElseIf (action '= "newgame") && (action '= "state") && ##class(OcuRush.Engine.Reset).InProgress() {
+                    Set reply.refusal = "reset-in-progress", reply.message = ..#RESETTEXT
+                    Set tSC = $$$ERROR($$$GeneralError, ..#RESETTEXT)
+                } ElseIf action = "newgame" {
+                    Set tSC = ##class(OcuRush.Engine.Reset).NewGame()
+                } ElseIf action = "state" {
+                    Set tSC = ##class(OcuRush.Engine.Advance).Settle()
+                    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Board).Close()
+                    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.State).Read(.tState, .tCode, .tText, $Select($IsObject(args): args.%Get("seat"), 1: ""))
+                    If $$$ISOK(tSC) {
+                        If tCode '= "" {
+                            Set reply.refusal = tCode, reply.message = tText
+                            Set tSC = $$$ERROR($$$GeneralError, tText)
+                        } Else {
+                            Set reply.state = tState
+                        }
+                    }
+                } ElseIf action = "nextlot" {
+                    Set tSC = ##class(OcuRush.Engine.Lots).NextInStock(args.itemId, args.asOf, args.minDays, .tAnswer, .tCode, .tText)
+                    If $$$ISOK(tSC) {
+                        If tCode '= "" {
+                            Set reply.refusal = tCode, reply.message = tText
+                            Set tSC = $$$ERROR($$$GeneralError, tText)
+                        } Else {
+                            Set reply.nextLot = tAnswer
+                        }
+                    }
+                } ElseIf action = "choose" {
+                    Set tSC = ##class(OcuRush.Engine.Choice).Accept(args.sceneId, args.optionId, .tResult)
+                    If $$$ISOK(tSC) {
+                        If tResult.refusal '= "" {
+                            Set reply.refusal = tResult.refusal, reply.message = tResult.message
+                            Set tSC = $$$ERROR($$$GeneralError, tResult.message)
+                        } Else {
+                            Set reply.scene = args.sceneId, reply.decision = tResult.decision
+                        }
+                    }
+                } Else {
+                    Set tSC = ##class(OcuRush.Engine.Advance).Advance(.tSummary)
+                    If tSummary.refusal '= "" {
+                        Set reply.refusal = tSummary.refusal, reply.message = $System.Status.GetOneStatusText(tSC)
+                    }
+                    Set tIter = tSummary.events.%GetIterator()
+                    While tIter.%GetNext(, .tEvent) {
+                        Do reply.events.%Push({"id": (tEvent.uid), "kind": (tEvent.kind)})
+                    }
                 }
-                Set tIter = tSummary.events.%GetIterator()
-                While tIter.%GetNext(, .tEvent) {
-                    Do reply.events.%Push({"id": (tEvent.uid), "kind": (tEvent.kind)})
-                }
+                Set reply.run = ##class(OcuRush.Engine.Reset).Run()
+                Set tGame = ##class(OcuRush.Store.Game).Current()
+                If $IsObject(tGame) Set reply.game = {"season": (tGame.Season), "day": (tGame.Day), "date": (tGame.Date)}
             }
-            Set reply.run = ##class(OcuRush.Engine.Reset).Run()
-            Set tGame = ##class(OcuRush.Store.Game).Current()
-            If $IsObject(tGame) Set reply.game = {"season": (tGame.Season), "day": (tGame.Day), "date": (tGame.Date)}
         }
     } Catch ex {
         Set tSC = ex.AsStatus()
@@ -169,6 +223,84 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
     Do ##class(OcuRush.Engine.Log).Flush()
     If tTaken Do ##class(OcuRush.Engine.TurnLock).Release()
     Return tSC
+}
+
+/// The seat's part of a gated request, in the engine role and before any turn (see the class description): runs <method>OcuRush.Engine.Seat.Gate</method> and the handover when it is due,
+/// then answers what needs no turn. Returns 1 when the request is answered: <b>join</b>, <b>leave</b>, a <b>not-seated</b> refusal of a request that changes the game, the <b>queue-full</b> refusal
+/// and the queue view for a <b>state</b> read of a token that does not hold the seat; <var>status</var> is then the status to return, an error for a refusal. Returns 0 for a request of the seated token,
+/// which the caller serves with the turn; <var>view</var> is the token's <b>{status, position}</b> in both cases. Throws a status when a lock was not taken or a read failed.
+ClassMethod Gated(action As %String, token As %String, reply As %DynamicObject, ByRef view As %DynamicObject, ByRef status As %Status) As %Boolean [ Private ]
+{
+    If '##class(OcuRush.Engine.Seat).Valid(token) Set token = ""
+    $$$ThrowOnError(##class(OcuRush.Engine.Seat).Gate(token, .view, .tDue))
+    If tDue Set view = ..HandOver(token)
+    If action = "join" {
+        Set status = $$$OK
+        If view.status '= "none" {
+            Set reply.seat = view
+            Return 1
+        }
+        Set tNew = ##class(OcuRush.Engine.Seat).NewToken()
+        $$$ThrowOnError(##class(OcuRush.Engine.Seat).Join(tNew, .tJoin))
+        If tJoin.refusal '= "" {
+            Set reply.refusal = tJoin.refusal, reply.message = ..#QUEUEFULLTEXT
+            Set status = $$$ERROR($$$GeneralError, ..#QUEUEFULLTEXT)
+            Return 1
+        }
+        $$$ThrowOnError(##class(OcuRush.Engine.Seat).Gate(tNew, .tView, .tDue))
+        If tDue Set tView = ..HandOver(tNew)
+        Set reply.token = tNew, reply.seat = tView
+        Return 1
+    }
+    If action = "leave" {
+        $$$ThrowOnError(##class(OcuRush.Engine.Seat).Leave(token))
+        $$$ThrowOnError(##class(OcuRush.Engine.Seat).Gate("", .tNone, .tDue))
+        If tDue Do ..HandOver("")
+        Set reply.seat = {"status": "none", "position": null}, status = $$$OK
+        Return 1
+    }
+    If view.status = "seated" Return 0
+    If (action = "newgame") || (action = "advance") || (action = "choose") {
+        Set status = ..NotSeated(view, .reply)
+        Return 1
+    }
+    If action = "state" {
+        $$$ThrowOnError(##class(OcuRush.Engine.Seat).QueueView(view, .tState))
+        Set reply.state = tState, status = $$$OK
+        Return 1
+    }
+    Return 0
+}
+
+/// The refusal <b>not-seated</b> of a request that changes the game: fills <var>reply</var> with the refusal, its words and the place of <var>view</var> (the token's <b>{status, position}</b>; null
+/// unless it is a place in the queue) and returns the error status for it.
+ClassMethod NotSeated(view As %DynamicObject, ByRef reply As %DynamicObject) As %Status [ Private ]
+{
+    Set reply.refusal = "not-seated", reply.message = ..#NOTSEATEDTEXT
+    If view.status = "queued" {
+        Set reply.position = view.position
+    } Else {
+        Do reply.%Set("position", "", "null")
+    }
+    Return $$$ERROR($$$GeneralError, ..#NOTSEATEDTEXT)
+}
+
+/// Takes the turn (the usual wait), runs the handover (<method>OcuRush.Engine.Seat.Handover</method>) with it held and gives it back, and returns the view of <var>token</var> after it. A
+/// handover that finds the turn busy is skipped without a row, and the next gated request tries again. A reset that failed is recorded as one <b>failure</b> row of
+/// <class>OcuRush.Engine.Log</class> with the reset's status text (no token), and nobody is admitted.
+ClassMethod HandOver(token As %String) As %DynamicObject [ Private ]
+{
+    If $$$ISOK(##class(OcuRush.Engine.TurnLock).Take()) {
+        Try {
+            Set tSC = ##class(OcuRush.Engine.Seat).Handover(.tDone, .tMessage)
+            If (tMessage '= "") Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Seat:Handover", "server-error", tMessage, ##class(OcuRush.Engine.Reset).Run())
+        } Catch ex {
+            Set tSC = ex.AsStatus()
+        }
+        Do ##class(OcuRush.Engine.TurnLock).Release()
+        $$$ThrowOnError(tSC)
+    }
+    Return ##class(OcuRush.Engine.Seat).View(token)
 }
 
 }

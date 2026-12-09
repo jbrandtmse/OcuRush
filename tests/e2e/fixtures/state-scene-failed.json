@@ -1,0 +1,145 @@
+{
+  "seat": {"status": "seated", "position": null},
+  "game": {
+    "season": "fixture-3day",
+    "day": 2,
+    "date": "2026-12-15",
+    "phase": "scenes"
+  },
+  "scenes": [
+    {
+      "id": "OCR-2-D2-expiry-1",
+      "kind": "expiry",
+      "status": "failed",
+      "message": "The product no longer holds this scene's issue.",
+      "art": "short-dated-shelf",
+      "mood": "tense",
+      "text": null,
+      "options": null,
+      "decision": {
+        "status": null,
+        "productStatus": null,
+        "outcome": null,
+        "option": null
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    },
+    {
+      "id": "OCR-2-D2-supplier-2",
+      "kind": "supplier",
+      "status": "failed",
+      "message": "",
+      "art": "late-truck-bay",
+      "mood": "tense",
+      "text": {
+        "situation": "A truck from Cocoa Ridge Chocolatiers carrying 250 units of parts was due on December 15, 2026. It is now expected on December 16, 2026.",
+        "stakes": "Its parts are worth $625.00 at cost. Cocoa Ridge Chocolatiers has delivered 293 trucks, 255 of them on time, and its on-time score stands at 88.",
+        "recommendation": "Rush the truck only if the parts cannot wait."
+      },
+      "options": [
+        {
+          "id": "late-truck-wait",
+          "letter": "A",
+          "label": "Wait for the truck"
+        },
+        {
+          "id": "late-truck-rush",
+          "letter": "B",
+          "label": "Pay to rush it in today"
+        },
+        {
+          "id": "late-truck-reorder",
+          "letter": "C",
+          "label": "Cancel it and buy elsewhere"
+        }
+      ],
+      "decision": {
+        "status": "failed",
+        "productStatus": "awaiting",
+        "outcome": null,
+        "option": {
+          "id": "late-truck-rush",
+          "letter": "B"
+        }
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    },
+    {
+      "id": "OCR-2-D2-humidity-1",
+      "kind": "humidity",
+      "status": "ready",
+      "message": "",
+      "art": "damp-dock-door",
+      "mood": "tense",
+      "text": {
+        "situation": "Damp air is on the way. This reading comes from a recorded forecast, fetched on December 6, 2026 at 10:57 UTC from api.weather.gov: humidity peaks at 93%, at or above the 88% line this season treats as damp.",
+        "stakes": "2,860 units of Peppermint Bark (8 oz) in lot OCR-2-D1-lot-2 are in stock, worth $17,160.00 at cost. Damp air makes soft goods sticky or stale.",
+        "recommendation": "Protect the Peppermint Bark (8 oz) before the damp gets in."
+      },
+      "options": [
+        {
+          "id": "damp-air-wait",
+          "letter": "A",
+          "label": "Leave the lot where it is"
+        },
+        {
+          "id": "damp-air-dry",
+          "letter": "B",
+          "label": "Run the dehumidifiers"
+        },
+        {
+          "id": "damp-air-sell",
+          "letter": "C",
+          "label": "Sell half of the lot at a markdown"
+        }
+      ],
+      "decision": {
+        "status": null,
+        "productStatus": null,
+        "outcome": null,
+        "option": null
+      },
+      "real": {
+        "issue": null,
+        "kpi": null,
+        "figures": [],
+        "calls": [],
+        "dayCalls": [],
+        "weather": null
+      }
+    }
+  ],
+  "board": null,
+  "result": null,
+  "weather": {
+    "date": "2026-12-15",
+    "peakHumidity": 82,
+    "threshold": 88,
+    "damp": false,
+    "mode": "recorded",
+    "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly",
+    "fetchedAt": "2026-12-06T10:57:29Z",
+    "peakAt": "2026-12-09T03:00:00Z",
+    "fallback": null,
+    "text": "No damp-air issue today: a recorded forecast peaks at 82% humidity, under the 88% line this season treats as damp."
+  },
+  "overnight": {
+    "day": 2,
+    "date": "2026-12-15",
+    "consequences": []
+  }
+}

@@ -195,7 +195,7 @@ ClassMethod ClearSwitches()
 /// What is not clean about the start of a test, as one plain sentence that names every fault it finds, or "" when the start is
 /// clean: a world lock or a turn lock that another process owns (with the owner's job number); a game row that is missing, or is not
 /// at day 0, <b>ready</b>, of the active season and on its <b>dayZero</b> date; any row of <class>OcuRush.Store.Scene</class>,
-/// <class>OcuRush.Store.Decision</class>, <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Store.WeatherCall</class>, <class>OcuRush.Store.Consequence</class> or <class>OcuRush.Store.Board</class>; any option
+/// <class>OcuRush.Store.Decision</class>, <class>OcuRush.Store.IssueCache</class>, <class>OcuRush.Store.WeatherCall</class>, <class>OcuRush.Store.Consequence</class>, <class>OcuRush.Store.Board</class> or <class>OcuRush.Store.BoardFailure</class>; any option
 /// the product holds (<method>OcuRush.Product.Issues.OptionCount</method>, which the fingerprint does not count, though the tests count
 /// options from 0); and a
 /// fingerprint other than the starting one (with the keys that differ and, for each issue the product holds, its uid, trigger
@@ -220,7 +220,7 @@ ClassMethod Unclean() As %String
         If tGame.Status '= "ready" Set tWrong = tWrong _ ", status " _ tGame.Status _ " (not ready)"
         If tWrong '= "" Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the game row is wrong:" _ $Extract(tWrong, 2, *)
     }
-    For tTable = "Scene", "Decision", "IssueCache", "WeatherCall", "Consequence", "Board" {
+    For tTable = "Scene", "Decision", "IssueCache", "WeatherCall", "Consequence", "Board", "BoardFailure" {
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store." _ tTable)
         If tRS.%Next(), tRS.%GetData(1) > 0 Set tFaults = tFaults _ $Select(tFaults = "": "", 1: "; ") _ "the store holds " _ tRS.%GetData(1) _ " " _ $ZConvert(tTable, "L") _ " row(s)"
     }
@@ -278,6 +278,19 @@ Method Timed(Output status As %Status) As %Numeric
     Set tStart = $ZHorolog
     Set status = ##class(OcuRush.Engine.Reset).Reset()
     Return $ZHorolog - tStart
+}
+
+/// Waits until the product holds no issue analysis that is queued or running in its own engine (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method> reads 0:
+/// each of the day's analyses has been handed to the scene process or has ended), so that
+/// a reset timed after it does not wait for the product (DW-169). It reads the count, with <b>Hang 0.1</b> between reads, at most <var>rounds</var> times (the default 100 is about 10 seconds), and
+/// reads no clock. Returns 1 when the count read 0, else 0.
+Method AnalysesStarted(rounds As %Integer = 100) As %Boolean
+{
+    For i = 1:1:rounds {
+        If ##class(OcuRush.Product.Issues).UnsettledAnalysisCount() = 0 Return 1
+        Hang 0.1
+    }
+    Return 0
 }
 
 /// The number of call log rows that carry no run.

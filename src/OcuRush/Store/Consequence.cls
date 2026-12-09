@@ -2,7 +2,9 @@
 /// the decision <b>applied</b>, for each effect of the chosen option that carries <b>after</b> and <b>overnight</b>, and that the advance of the
 /// <b>DueDay</b> applies in its phase 1 (<class>OcuRush.Engine.Later</class>). The row is <b>scheduled</b> until then and <b>applied</b> after, with
 /// the overnight entry in <b>View</b> (""
-/// for a consequence that came to nothing). Only rows of the current run are applied (AD-5). A row due after the season's last day stays
+/// for a consequence that came to nothing). <b>Errors</b> counts the advances whose work on the row failed; a row whose count reaches the engine's bound
+/// (<parameter>OcuRush.Engine.Later.LATERATTEMPTS</parameter>) is <b>failed</b> (Story 4.0), and the next advance goes on without it.
+/// Only rows of the current run are applied or counted (AD-5). A row due after the season's last day stays
 /// <b>scheduled</b>. A reset clears the table with the rest of the store (<method>OcuRush.Engine.Reset.ClearStore</method>).
 Class OcuRush.Store.Consequence Extends %Persistent
 {
@@ -31,8 +33,12 @@ Property DueDay As %Integer;
 /// The effect as JSON text, <b>{verb[, share][, price][, fee], after, overnight}</b>, as the season's option gave it.
 Property Effect As %String(MAXLEN = 4000);
 
-/// <b>scheduled</b>, then <b>applied</b>.
+/// <b>scheduled</b>, then <b>applied</b>, or <b>failed</b> once <b>Errors</b> reaches the bound the engine counts to
+/// (<parameter>OcuRush.Engine.Later.LATERATTEMPTS</parameter>).
 Property Status As %String(MAXLEN = 16);
+
+/// The number of advances whose work on this row failed while it was <b>scheduled</b> (<method>CountError</method>).
+Property Errors As %Integer [ InitialExpression = 0 ];
 
 /// The overnight entry as JSON text (<method>OcuRush.Engine.Later.Work</method>); "" until the consequence is applied, and "" when it came to nothing.
 Property View As %String(MAXLEN = 32000);
@@ -49,7 +55,7 @@ ClassMethod Schedule(sceneId As %String, seq As %Integer, run As %Integer, day A
     If $Length(tText) > 4000 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "The later effect " _ seq _ " of the scene " _ sceneId _ " is " _ $Length(tText) _ " characters, over the 4,000 the store keeps."))
     }
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Consequence (SceneId, Seq, OptionId, Kind, Run, Day, DueDay, Effect, Status, ""View"") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '')", sceneId, seq, optionId, kind, run, day, day + effect.after, tText)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO OcuRush_Store.Consequence (SceneId, Seq, OptionId, Kind, Run, Day, DueDay, Effect, Status, Errors, ""View"") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', 0, '')", sceneId, seq, optionId, kind, run, day, day + effect.after, tText)
     If tRS.%SQLCODE < 0 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "Scheduling the later effect " _ seq _ " of the scene " _ sceneId _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     }
@@ -87,6 +93,24 @@ ClassMethod MarkApplied(id As %String, run As %Integer, view As %String) As %Sta
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Consequence SET Status = 'applied', ""View"" = ? WHERE ID = ? AND Run = ? AND Status = 'scheduled'", view, id, run)
     If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The consequence " _ id _ " was not marked applied: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     If tRS.%ROWCOUNT '= 1 Return $$$ERROR($$$GeneralError, "The consequence " _ id _ " was not marked applied: the statement changed " _ tRS.%ROWCOUNT _ " rows, not 1.")
+    Return $$$OK
+}
+
+/// Counts one error of the work on the consequence <var>id</var> of run <var>run</var>, by SQL, only while the row is <b>scheduled</b> and of the run: it adds 1 to <b>Errors</b>, and when
+/// <b>Errors</b> is then <var>max</var> or more it sets <b>Status</b> to <b>failed</b>, in which case <var>failed</var> holds <b>{sceneId, dueDay}</b> of the row and is "" otherwise. A row that
+/// is not <b>scheduled</b>, is gone or belongs to another run changes nothing and leaves <var>failed</var> "". Returns an error when a statement fails.
+ClassMethod CountError(id As %String, run As %Integer, max As %Integer, Output failed) As %Status
+{
+    Set failed = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Consequence SET Errors = COALESCE(Errors, 0) + 1 WHERE ID = ? AND Run = ? AND Status = 'scheduled'", id, run)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The error of the consequence " _ id _ " was not counted: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    If +tRS.%ROWCOUNT = 0 Return $$$OK
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Consequence SET Status = 'failed' WHERE ID = ? AND Run = ? AND Status = 'scheduled' AND Errors >= ?", id, run, max)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "The consequence " _ id _ " was not marked failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    If +tRS.%ROWCOUNT = 0 Return $$$OK
+    Set tRead = ##class(%SQL.Statement).%ExecDirect(, "SELECT SceneId, DueDay FROM OcuRush_Store.Consequence WHERE ID = ?", id)
+    If tRead.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the consequence " _ id _ " failed: SQLCODE " _ tRead.%SQLCODE _ " " _ tRead.%Message)
+    If tRead.%Next() Set failed = {"sceneId": (tRead.%GetData(1)), "dueDay": (+tRead.%GetData(2))}
     Return $$$OK
 }
 
@@ -143,6 +167,9 @@ Storage Default
 </Value>
 <Value name="11">
 <Value>View</Value>
+</Value>
+<Value name="12">
+<Value>Errors</Value>
 </Value>
 </Data>
 <DataLocation>^OcuRush.Store.ConsequenceD</DataLocation>

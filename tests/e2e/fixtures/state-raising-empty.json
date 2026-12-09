@@ -1,0 +1,29 @@
+{
+  "seat": {"status": "seated", "position": null},
+  "game": {
+    "season": "fixture-3day",
+    "day": 2,
+    "date": "2026-12-15",
+    "phase": "dayStart"
+  },
+  "scenes": [],
+  "board": null,
+  "result": null,
+  "weather": {
+    "date": "2026-12-15",
+    "peakHumidity": 82,
+    "threshold": 88,
+    "damp": false,
+    "mode": "recorded",
+    "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly",
+    "fetchedAt": "2026-12-06T10:57:29Z",
+    "peakAt": "2026-12-09T03:00:00Z",
+    "fallback": null,
+    "text": "No damp-air issue today: a recorded forecast peaks at 82% humidity, under the 88% line this season treats as damp."
+  },
+  "overnight": {
+    "day": 2,
+    "date": "2026-12-15",
+    "consequences": []
+  }
+}

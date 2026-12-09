@@ -348,7 +348,7 @@ Rejected:
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in the foreground with `timeout: 600000`, one test class per call. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-4c-dev` and the gates' own stacks, never on the dev slot `c50-rush-a`.
+All commands run from the repository root, each in the foreground with `timeout: 600000`, one test class per call. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-4c-dev` and the gates' own stacks, never on the dev slot `c50-rush-a`.
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-4c dev`. Expected: `project=ocr-2-4c-dev`. After a class change, copy the file into the stack and load it with `$SYSTEM.OBJ.Load(<path>,"ck")`.

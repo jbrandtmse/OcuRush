@@ -10,16 +10,21 @@
 #   unit     ci/unit-test.sh: the OcuRush.Test.* classes on a throwaway stack
 #   install  ci/install-test.sh: the README's install command on a throwaway stack
 #   content  every content/<season>/ folder that has a season.json has a playthrough.json
-#            whose result is pass and whose hash is the folder's current hash (ci/season-hash.sh);
-#            no stack; ci/content-gate.sh makes the report
+#            whose result is pass, whose hash is the folder's current hash and whose engineHash is
+#            the hash of src/OcuRush without its Test folder (both by ci/season-hash.sh); no stack;
+#            ci/content-gate.sh makes the report
+#   paths    ci/local-paths.sh: no tracked file holds an absolute home-directory path; no stack
+#   contract ci/e2e.sh contract: the state's shape checked from outside the container, on its own throwaway stack
+#   browser  ci/e2e.sh browser: the page played by keyboard and by touch in Chromium, on its own throwaway stack
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
-# Needs: bash, git, jq, curl and docker with the compose plugin.
+# Needs: bash, git, jq, curl and docker with the compose plugin; for contract and browser also
+# Node 26 or newer and the one-time host setup, ci/e2e-setup.sh (it needs the network; the gate never runs it).
 
 set -uo pipefail
 
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-SUITES="shell unit install content"
+SUITES="shell unit install content paths contract browser"
 
 suite_shell() {
   local rc=0 f found=0
@@ -42,7 +47,8 @@ suite_install() { bash "$REPO/ci/install-test.sh"; }
 
 # content: a line for each season whose report is missing, failed or stale; the suite fails on any.
 suite_content() {
-  local dir season report want have result rc=0
+  local dir season report want have result rc=0 engine wantengine
+  engine=$(bash "$REPO/ci/season-hash.sh" "$REPO/src/OcuRush" Test) || engine=
   for dir in "$REPO"/content/*/; do
     [ -f "${dir}season.json" ] || continue
     season=$(basename "$dir")
@@ -67,9 +73,23 @@ suite_content() {
       echo "content: $season: hash $have differs from its report's $want"
       rc=1
     fi
+    wantengine=$(jq -r '.engineHash // ""' "$report")
+    if [ -z "$engine" ]; then
+      echo "content: $season: the engine source could not be hashed (ci/season-hash.sh failed)"
+      rc=1
+    elif [ "$wantengine" != "$engine" ]; then
+      echo "content: $season: the report's engine hash $wantengine is not the source's $engine; run ci/content-gate.sh <stack> $season"
+      rc=1
+    fi
   done
   return "$rc"
 }
+
+suite_paths() { bash "$REPO/ci/local-paths.sh"; }
+
+suite_contract() { bash "$REPO/ci/e2e.sh" contract; }
+
+suite_browser() { bash "$REPO/ci/e2e.sh" browser; }
 
 list_suites() { echo "suites: $SUITES" >&2; }
 

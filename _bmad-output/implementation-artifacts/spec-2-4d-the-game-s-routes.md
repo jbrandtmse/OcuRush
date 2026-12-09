@@ -364,7 +364,7 @@ Conventions: API JSON, Concurrency, Public text, Output.
 
 ## Verification
 
-All commands run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, each in the foreground with `timeout: 600000`, one test class or batch per call. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-4d-*` stacks, never on the dev slot. A call this harness moves to the background is not left running: the batches below keep each call under 150 s.
+All commands run from the repository root, each in the foreground with `timeout: 600000`, one test class or batch per call. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-4d-*` stacks, never on the dev slot. A call this harness moves to the background is not left running: the batches below keep each call under 150 s.
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 2-4d dev`. Expected: `project=ocr-2-4d-dev`. After a class change, `docker cp` the file and `$SYSTEM.OBJ.Load(<path>,"ck")`. After a `Product.Security` or `Installer` change, also run `##class(OcuRush.Install.Installer).StepWebApps("/opt/ocurush/","test")`.

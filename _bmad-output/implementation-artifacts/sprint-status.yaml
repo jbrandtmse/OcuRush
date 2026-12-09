@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-07-2026 21:52
+last_updated: 12-09-2026 09:56
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -80,13 +80,18 @@ development_status:
   3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus: done
   epic-3-retrospective: done
 
-  epic-4: backlog
-  4-1-the-page-plays-the-season: backlog
-  4-2-one-seat-a-queue-and-a-reset-between-players: backlog
-  4-3-the-holiday-frame-tokens-palette-snow-and-motion: backlog
-  4-4-the-art-catalog-and-the-key-illustrations: backlog
-  4-5-illustrations-for-every-scene-kind-and-item: backlog
-  epic-4-retrospective: optional
+  epic-4: done
+  4-0-epic-3-deferred-cleanup: done
+  4-0b-product-guards-the-handoff-facts-and-repo-relative-paths: done
+  4-1-the-page-plays-the-season: done
+  4-2-one-seat-a-queue-and-a-reset-between-players: done
+  4-2b-the-page-s-seat-queue-and-heartbeat: done
+  4-3-the-holiday-frame-tokens-palette-snow-and-motion: done
+  4-4-the-art-catalog-and-the-key-illustrations: done
+  4-5-illustrations-for-every-scene-kind-and-item: done
+  4-5b-the-packing-line-s-baskets-hold-the-drawn-products: done
+  4-6-epic-4-burn-down: done
+  epic-4-retrospective: done
 
   epic-5: backlog
   5-1-reload-a-season-into-a-running-instance: backlog
@@ -380,3 +385,89 @@ action_items:
     owner: "Story 4.0"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-07.md"
+  - id: "epic-4-retro-item-33-handover-reset-failure-add-a-backoff-so"
+    epic: 4
+    action: "Handover reset failure: add a backoff so a failed reset is not re-run
+      by every gated request (retro R2, high)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-34-seat-join-idempotency-place-stored-befor"
+    epic: 4
+    action: "Seat join idempotency (place stored before the token returns) and the
+      season-end pagehide token kept in sessionStorage (retro R3, R4)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-35-correct-engine-seat-cls-doc-on-clear-at"
+    epic: 4
+    action: "Correct Engine/Seat.cls doc on Clear at instance start and the clock
+      (retro S3)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-36-decide-a-maximum-seat-time-for-the-publi"
+    epic: 4
+    action: "Decide a maximum seat time for the public demo, or accept that a visible
+      tab holds the seat (retro R1, high)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-37-decide-the-reset-settle-path-with-dw-178"
+    epic: 4
+    action: "Decide the reset settle path with DW-178: log an expired settle wait,
+      test the late-analysis window, amend AD-17 to name the settle ceiling (retro
+      R6, S2)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-38-public-demo-hardening-into-story-8-2-tur"
+    epic: 4
+    action: "Public-demo hardening into Story 8.2: turn-lock zero wait for queued
+      handovers, hidden-seated cue, per-address limits on /seat, config range checks,
+      no data: favicon, a second Playwright browser (retro R5)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-39-record-art-direction-items-not-built-sea"
+    epic: 4
+    action: "Record art-direction items not built (season strip, card dimming, day
+      line day number and time, five items) as cut by schedule in epics.md, or name
+      a story (retro S1)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-40-amend-ad-10-wording-for-the-queue-place"
+    epic: 4
+    action: "Amend AD-10 wording for the queue-place expiry and the meaning of activity
+      (retro S4)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-41-test-cleanup-one-shared-advance-until-no"
+    epic: 4
+    action: "Test cleanup: one shared advance-until-not-busy helper, shared open/sleep/clone,
+      split the seat tests out of phases.spec.js (retro A1, A2)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-42-process-log-the-reason-for-every-cleared"
+    epic: 4
+    action: "Process: log the reason for every cleared or skipped follow-up review
+      recommendation (carries epic-3-retro-item-29)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-43-process-keep-the-spec-line-count-check-i"
+    epic: 4
+    action: "Process: keep the spec line-count check in implement prompts and keep
+      reporting one-test-runner-per-message slips (retro process)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-4-retro-item-44-carry-epic-3-retro-item-28-reconcile-epi"
+    epic: 4
+    action: "Carry epic-3-retro-item-28: reconcile epics.md 3.3 and 3.4b timing lines"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"

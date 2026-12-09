@@ -1,7 +1,9 @@
 /// OcuRush's install-time settings, kept in <b>^OcuRush.Config</b>: the folder that holds
 /// the installed source and content (<b>root</b>), the install profile (<b>profile</b>) and the weather settings
 /// (<b>weatherMode</b>, <b>weatherUrl</b>, <b>weatherPoint</b>, set by the installer's weather step, AD-18).
-/// Every path the engine builds starts from <method>Root</method>.
+/// Every path the engine builds starts from <method>Root</method>. The seat's limits (<method>QueueCap</method>,
+/// <method>SeatIdleWaiting</method>, <method>SeatIdleAlone</method>, <method>QueueIdle</method>) are stored under
+/// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18).
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
@@ -14,6 +16,18 @@ Parameter WEATHERMODES = "live,recorded";
 /// The version of this OcuRush release; the health route reports it. The IPM module's version
 /// carries the same value.
 Parameter VERSION = "0.1.0";
+
+/// The most visitors that may wait in the queue; one more is refused (AD-10).
+Parameter QUEUECAP = 20;
+
+/// The seconds without activity after which the seat ends while someone waits in the queue.
+Parameter SEATIDLEWAITING = 180;
+
+/// The seconds without activity after which the seat ends when nobody waits.
+Parameter SEATIDLEALONE = 1800;
+
+/// The seconds without a request that carries its token after which a place in the queue ends.
+Parameter QUEUEIDLE = 120;
 
 /// The value stored under <var>key</var>, or <var>default</var> when there is none.
 ClassMethod Get(key As %String, default As %String = "") As %String
@@ -31,6 +45,39 @@ ClassMethod Put(key As %String, value As %String)
 ClassMethod Version() As %String
 {
     Return ..#VERSION
+}
+
+/// The queue's cap: <b>queueCap</b>, <parameter>QUEUECAP</parameter> when none is stored.
+ClassMethod QueueCap() As %Integer
+{
+    Return +..Get("queueCap", ..#QUEUECAP)
+}
+
+/// The seconds of idleness that end the seat while someone waits: <b>seatIdleWaitingSeconds</b>, <parameter>SEATIDLEWAITING</parameter> when none is stored.
+ClassMethod SeatIdleWaiting() As %Integer
+{
+    Return +..Get("seatIdleWaitingSeconds", ..#SEATIDLEWAITING)
+}
+
+/// The seconds of idleness that end the seat when nobody waits: <b>seatIdleSeconds</b>, <parameter>SEATIDLEALONE</parameter> when none is stored.
+ClassMethod SeatIdleAlone() As %Integer
+{
+    Return +..Get("seatIdleSeconds", ..#SEATIDLEALONE)
+}
+
+/// The seconds without a request that end a place in the queue: <b>queueIdleSeconds</b>, <parameter>QUEUEIDLE</parameter> when none is stored.
+ClassMethod QueueIdle() As %Integer
+{
+    Return +..Get("queueIdleSeconds", ..#QUEUEIDLE)
+}
+
+/// Stores the seat's four limits for the install profile <var>profile</var>. Every profile stores the defaults today (AD-18).
+ClassMethod StoreSeat(profile As %String)
+{
+    Do ..Put("queueCap", ..#QUEUECAP)
+    Do ..Put("seatIdleWaitingSeconds", ..#SEATIDLEWAITING)
+    Do ..Put("seatIdleSeconds", ..#SEATIDLEALONE)
+    Do ..Put("queueIdleSeconds", ..#QUEUEIDLE)
 }
 
 /// The installed root folder, with its trailing separator; empty before the first install.

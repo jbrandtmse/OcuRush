@@ -7,6 +7,10 @@
 /// of the state (<method>Read</method>, <method>ReadUntilScenes</method>, <method>ReadUntilApplied</method> and <method>ReadyScene</method>, with <method>AssertFits</method>) and
 /// the reads of the call log (<method>CallRows</method>, <method>LastCall</method> and <method>CallsAfter</method>). Abstract, with no test of
 /// its own, so the test manager does not run it.
+/// <p>Every request carries the seat token the case holds (<property>SeatToken</property>, the header <b>X-OcuRush-Seat</b>): <method>OnBeforeOneTest</method> takes the seat before the
+/// base class resets the game (<method>TakeSeat</method>: the seat and the queue are emptied in this process, then <b>POST /seat</b> over HTTP seats this case after the new
+/// game its handover runs), and <method>OnAfterOneTest</method> empties them again. A test that needs no token, another token or an empty seat passes <var>seat</var> to
+/// <method>Request</method> or <method>Send</method>, or calls <method>ForgetSeat</method>; <method>Send</method> then takes a seat again for the next call that carries the default.</p>
 Class OcuRush.Test.ApiCase Extends OcuRush.Test.GameCase [ Abstract ]
 {
 
@@ -16,24 +20,59 @@ Parameter PROBEAPP = "/ocurush-test-probe";
 /// The path of the game's routes on the instance's web server.
 Parameter API = "/ocurush/api";
 
-/// Stops the holder job a test may have started, deletes the probe application and puts the production's items back as the list gives
+/// The seat token this case sends with every request; "" when it holds none.
+Property SeatToken As %String;
+
+/// Empties the seat and the queue and takes the seat for this case (<method>TakeSeat</method>), then the base class's start, which resets the game.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    Set tSC = ..TakeSeat()
+    If $$$ISERR(tSC) Return tSC
+    Return ##super(testname)
+}
+
+/// Empties this process's view of the seat in the store and the case's token, stops the holder job a test may have started, deletes the probe application and puts the production's items back as the list gives
 /// them for the active season (a test may have disabled the scene item), then the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
 {
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..ForgetSeat()
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     Set tSC = ##class(OcuRush.Product.Security).DeleteTestApplication(..#PROBEAPP)
     Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges))
     Return $$$ADDSC(tSC, ##super(testname))
 }
 
-/// Sends the request <var>verb</var> <var>location</var> to the instance's web server with no credentials, with the text
-/// <var>entity</var> as its JSON body when that is not ""; <var>body</var> returns the parsed JSON answer ("" when it is not JSON)
-/// and <var>cookie</var> the answer's <b>Set-Cookie</b> header ("" when it has none). It waits at most <var>timeout</var> seconds for
-/// the answer. Returns the HTTP status, 0 when no answer came.
-Method Request(verb As %String, location As %String, Output body, entity As %String = "", Output cookie As %String, timeout As %Integer = 30) As %Integer
+/// Empties the seat, the queue and the token index in this process, then joins over HTTP with no token (<b>POST /seat</b>): the case gets the seat after
+/// the new game the handover runs, and <property>SeatToken</property> holds the token the answer gave. Returns an error when the join was not answered 200 with a seated visitor and a token.
+Method TakeSeat() As %Status
 {
-    Set body = "", cookie = ""
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set ..SeatToken = ""
+    Set tStatus = ..Request("POST", ..#API _ "/seat", .tBody, , , 90, "")
+    If (tStatus '= 200) || '$IsObject(tBody) || (tBody.%Get("token") = "") || '$IsObject(tBody.%Get("seat")) || (tBody.seat.status '= "seated") {
+        Return $$$ERROR($$$GeneralError, ..%ClassName(1) _ " could not take the seat: POST /seat answered " _ tStatus _ ".")
+    }
+    Set ..SeatToken = tBody.token
+    Return $$$OK
+}
+
+/// Lets go of the token the case holds, without ending the seat in the store: the next request that carries the default sends none and <method>Send</method> takes a seat again for it.
+Method ForgetSeat()
+{
+    Set ..SeatToken = ""
+}
+
+/// Sends the request <var>verb</var> <var>location</var> to the instance's web server with no credentials, with the text
+/// <var>entity</var> as its JSON body when that is not ""; <var>response</var> returns the whole answer (<class>%Net.HttpResponse</class>). It waits at most <var>timeout</var> seconds for
+/// the answer. <var>seat</var> is the seat token to send in <b>X-OcuRush-Seat</b>: "*" (the default) sends the token the case holds (<property>SeatToken</property>) when it holds one, any other
+/// string is sent as it is, and "" sends no header. Returns the status of the send, asserted OK.
+Method Exchange(verb As %String, location As %String, Output response As %Net.HttpResponse, entity As %String = "", timeout As %Integer = 30, seat As %String = "*") As %Status
+{
+    Set response = ""
+    Set tToken = $Select(seat = "*": ..SeatToken, 1: seat)
     Set tRequest = ##class(%Net.HttpRequest).%New()
+    If tToken '= "" Do tRequest.SetHeader("X-OcuRush-Seat", tToken)
     Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
     Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
     Set tRequest.Timeout = timeout
@@ -43,23 +82,33 @@ Method Request(verb As %String, location As %String, Output body, entity As %Str
     }
     Set tSC = tRequest.Send(verb, location)
     Do $$$AssertStatusOK(tSC, verb _ " " _ location _ " is answered")
-    If $$$ISERR(tSC) Return 0
-    Set cookie = tRequest.HttpResponse.GetHeader("SET-COOKIE")
+    If $$$ISOK(tSC) Set response = tRequest.HttpResponse
+    Return tSC
+}
+
+/// Sends the request <var>verb</var> <var>location</var> as <method>Exchange</method> does; <var>body</var> returns the parsed JSON answer ("" when it is not JSON)
+/// and <var>cookie</var> the answer's <b>Set-Cookie</b> header ("" when it has none). <var>seat</var> is as for <method>Exchange</method>. Returns the HTTP status, 0 when no answer came.
+Method Request(verb As %String, location As %String, Output body, entity As %String = "", Output cookie As %String, timeout As %Integer = 30, seat As %String = "*") As %Integer
+{
+    Set body = "", cookie = ""
+    If $$$ISERR(..Exchange(verb, location, .tResponse, entity, timeout, seat)) Return 0
+    Set cookie = tResponse.GetHeader("SET-COOKIE")
     Try {
-        Set body = {}.%FromJSON(tRequest.HttpResponse.Data)
+        Set body = {}.%FromJSON(tResponse.Data)
     } Catch ex {
         Set body = ""
     }
-    Return tRequest.HttpResponse.StatusCode
+    Return tResponse.StatusCode
 }
 
 /// Sends <var>verb</var> <var>path</var> under <b>/ocurush/api</b> with no credentials and with the text <var>entity</var> as its JSON body
 /// when that is not ""; <var>body</var> returns the parsed answer and <var>ms</var> the milliseconds the request took (a call timing).
-/// It waits at most <var>timeout</var> seconds for the answer. Returns the HTTP status. The only clock read of the route tests.
-Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric, entity As %String = "", timeout As %Integer = 30) As %Integer
+/// It waits at most <var>timeout</var> seconds for the answer. <var>seat</var> is as for <method>Request</method>; with the default "*" and no token held, a seat is taken first (<method>TakeSeat</method>), outside the timing. Returns the HTTP status. The only clock read of the route tests.
+Method Send(verb As %String, path As %String, Output body, Output ms As %Numeric, entity As %String = "", timeout As %Integer = 30, seat As %String = "*") As %Integer
 {
+    If (seat = "*") && (..SeatToken = "") && (path '[ "/seat") && (path '[ "/lots/") && (path '[ "/health") Do $$$AssertStatusOK(..TakeSeat(), "a seat is taken for the call")
     Set tStart = $ZHorolog
-    Set tStatus = ..Request(verb, ..#API _ path, .body, entity, , timeout)
+    Set tStatus = ..Request(verb, ..#API _ path, .body, entity, , timeout, seat)
     Set ms = ($ZHorolog - tStart) * 1000
     Return tStatus
 }
@@ -72,9 +121,9 @@ ClassMethod TurnFree() As %Boolean
 }
 
 /// <b>POST</b> <var>path</var> under <b>/ocurush/api</b>, with the JSON body <var>entity</var> when that is not ""; see <method>Send</method>.
-Method Post(path As %String, Output body, Output ms As %Numeric, entity As %String = "", timeout As %Integer = 30) As %Integer
+Method Post(path As %String, Output body, Output ms As %Numeric, entity As %String = "", timeout As %Integer = 30, seat As %String = "*") As %Integer
 {
-    Return ..Send("POST", path, .body, .ms, entity, timeout)
+    Return ..Send("POST", path, .body, .ms, entity, timeout, seat)
 }
 
 /// <b>POST /scenes/&lt;sceneId&gt;/choice</b> with the body <b>{"option": <var>option</var>}</b>; <var>body</var> returns the parsed answer and
@@ -94,9 +143,9 @@ Method ChooseDamp(day As %Integer = 1) As %String
 }
 
 /// <b>GET</b> <var>path</var> under <b>/ocurush/api</b>; see <method>Send</method>.
-Method Get(path As %String, Output body, Output ms As %Numeric) As %Integer
+Method Get(path As %String, Output body, Output ms As %Numeric, seat As %String = "*") As %Integer
 {
-    Return ..Send("GET", path, .body, .ms)
+    Return ..Send("GET", path, .body, .ms, , , seat)
 }
 
 /// <b>POST /day/advance</b> as <method>Post</method> sends it, with the answer checked to be 200. When it is not, the description of the
@@ -207,7 +256,7 @@ Method ReadUntilApplied(Output body, Output ms As %Numeric, status As %String = 
 Method FailDamp(expiryUid As %String) As %String
 {
     Set tUid = $Replace(expiryUid, "-expiry-", "-humidity-")
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, tUid)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), tUid)
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that the expiry scene alone holds the day")
     Return tUid
 }

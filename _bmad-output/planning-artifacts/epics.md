@@ -884,6 +884,41 @@ So that the demo host, which has the same core count, plays the season within NF
 
 A visitor plays the season in a themed page, takes the single seat or waits, and every player starts from a clean day 1. Governing decisions: AD-9, AD-10, AD-11.
 
+### Story 4.0: Epic 3 Deferred Cleanup
+
+[ADDED 2026-12-07, Epic 4 start (Story X.0): the Epic 3 retrospective's engine findings (action items 23, 24, 25 and the item-32 deferrals that are small enough to do now). Split from the retro's Story 4.0 scope into 4.0 and 4.0b (unattended ruling, decide: two independent goals, the engine's fault bounds and the product guards with the docs). Action item 22 (the amd64 timing) was delivered by fix-forward Story 3.5.]
+
+As the engine's maintainer,
+I want a failure that repeats to stop costing every later request, and the retrospective's small engine findings closed,
+So that one bad row cannot hold the game or the page hostage.
+
+**Acceptance Criteria:**
+
+- A `Board.Close` failure that repeats is bounded: after a set number of failures for one run and day the state answers with `board` null, one engine-log row is written per run and day, and the cube sync runs outside the turn lock where it can (retro action item 23; R1, R5, R7)
+- The loader refuses an overnight line longer than `Composer.OVERNIGHTMAX`, and a later-effect (`Consequence`) row that keeps failing is marked failed so the advance goes on (retro action item 24; R2)
+- `KpiDefinitions.Require(task)` replaces the five repeated KPI lookups, and the Engine/Install direction of the KPI list is decided and recorded: a spine amendment or the list moved to Content (retro action item 25; A6, A2)
+- DW-158: `Store.WeatherCall.Unsent`/`Claim` and `Store.Decision.Unsent`/`Claim` share one queue implementation (ledger; Epic 3 retro A5, routed by x0 2026-12-07)
+- DW-159: engine texts hold no literal figure: `Advance.NOISSUETEXT`/`FAILEDTEXT` no longer repeat `SCENESECONDS`, and one check enforces the no-digit rule for loader and engine texts (ledger; Epic 3 retro A11, routed by x0 2026-12-07)
+- DW-160: `Board.Close` re-checks the run between its read and `Keep` (ledger; Epic 3 retro R8, routed by x0 2026-12-07)
+- DW-161: the committed `content/fixture-3day/playthrough.json` is regenerated from the current engine, and the gate notices a stale report (ledger; Epic 3 retro R9, routed by x0 2026-12-07)
+
+### Story 4.0b: Product guards, the handoff facts and repo-relative paths
+
+[ADDED 2026-12-07, Epic 4 start (Story X.0, split from 4.0, unattended ruling): the ledger entries Epic 3's close routed to Epic 4's cleanup, with the owner's forward fix for local paths (U-66).]
+
+As the project's maintainer,
+I want the product's known traps guarded by tests, its facts recorded, and no local path in a committed file,
+So that a season or a commit cannot break the product silently or leak the machine it was built on.
+
+**Acceptance Criteria:**
+
+- DW-139: `SupplierOnTimeGame` runs within the 140 s per-class budget, split if needed (ledger; Epic 3 burn-down 2026-12-07)
+- DW-140: a test asserts every issue KPI names an existing cube with a listing, so a bad issue KPI cannot silently stop the product's minute task (ledger; Epic 3 burn-down 2026-12-07)
+- DW-141: a test refuses a custom object name that equals a built-in object (ledger; Epic 3 burn-down 2026-12-07)
+- DW-142: `docs/handoff/platform-facts.md` records the five public tracker facts (ledger; Epic 3 burn-down 2026-12-07)
+- DW-143: `docs/api.md`'s result bullet is reworded: the result's figures are the board's ledger figures without the day's figure, plus the four result lines (ledger; decision sheet 2026-12-07, kept U-65)
+- DW-144: committed BMAD artifacts carry repo-relative paths, and a check fails on any `/Users/` path in a committed file; no history rewrite (ledger; owner forward fix U-66)
+
 ### Story 4.1: The page plays the season
 
 As a seasonal hire,
@@ -903,8 +938,11 @@ So that I can learn the three rules in ten minutes.
 **And** a contract test checks live replies against the shape file
 
 - DW-15: a tablet viewport in the browser run (UX-DR7), or the reason it is not tested (ledger; routed by readiness 2026-12-03)
+- U-72 (owner condition, 2026-12-08): when the day is settled but `board` is `null` (the server could not make the board), the page never goes blank or silent: it shows one plain line saying the day's board could not be loaded and that the player can still advance (exact words in this story's spec, under the public-text rules), and a test checks that the line is shown
 
 ### Story 4.2: One seat, a queue and a reset between players
+
+[AMENDED 2026-12-08, Story 4.2 plan, unattended ruling: split. The page's seat experience (the queue view, the give-up, leave and join controls, the visible-only heartbeat, the keepalive leave at the season's end, and the live two-browser and heartbeat tests) moved to Story 4.2b. 4.2 keeps the server's seat, queue, `423`/`503`, idle rules and handover reset, DW-105, DW-163, the license test, `docs/api.md` and the shape file, and the page plumbing (the token in `sessionStorage`, the header on every call) that keeps the 4.1 page working. No AC is dropped.]
 
 As a visitor to the online demo,
 I want to take the seat or see my place in the queue,
@@ -927,6 +965,33 @@ So that I play my own game from a clean day 1.
 **And** a local install's "New game" does the same reset
 **And** with 10 simulated visitors, license use stays at or below 4 units (test on a throwaway stack)
 - DW-105: the turn lock's wait covers a new game started during a choice's completion (5-10 s) and the repair's report, or the route answers busy plainly; a quiet-only reset timing is measured (ledger; Epic 2 retro R5)
+- DW-163: a new game about 1 s after a cold stack's first advance left 2 issue analyses at 0.75 CPU (the content gate's fingerprint check failed before play): a reset or new game between players leaves no analysis that arrives late from the previous game (ledger; routed by cr 2026-12-08)
+
+### Story 4.2b: The page's seat, queue and heartbeat
+
+[ADDED 2026-12-08, Story 4.2 plan (split from 4.2, unattended ruling): the page's side of the seat; its plan is Part B of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`, taken as written unless the lead rules otherwise.]
+
+As a visitor to the online demo,
+I want the page to show my seat or my place in the queue and keep my seat while I read,
+So that I know when I can play and do not lose my turn by reading a scene.
+
+**Acceptance Criteria:**
+
+**Given** a seated player whose tab is visible
+**When** they read a scene for several minutes
+**Then** the page's heartbeat (at most every 30 s) keeps the seat; a hidden tab sends nothing
+
+**Given** each seat status the server answers (seated, queued with its position, none)
+**When** the page renders
+**Then** it shows the ruled words, the position as the server sent it, and only the controls that status allows (give up the seat, leave the queue, join the game); `423` and `503` show the server's message
+
+**Given** two browser contexts over real HTTP as the unprivileged web user
+**When** the seated player gives up the seat
+**Then** the queued player is admitted to a fresh day-0 game
+**And** at the season's end, leaving the page gives the seat up (keepalive `DELETE /seat`)
+
+- DW-167: the page sends no heartbeat while docs/api.md says it reads every 30 s while visible; a seated reader loses the seat after 3 min while someone waits (ledger; routed by harvest 2026-12-08)
+- DW-168: api.js leave(keepalive) has no caller or test; test the DELETE, the keepalive flag, the cleared sessionStorage key, and that a failed leave keeps the token (ledger; routed by harvest 2026-12-08)
 
 ### Story 4.3: The holiday frame: tokens, palette, snow and motion
 
@@ -964,6 +1029,7 @@ So that the story reads well for everyone.
 **When** the story closes
 **Then** the illustrations for the five key scenes (late truck, short-dated shelf, damp weather, the day's board, the season's end) are drawn in code, original, in the art direction's style
 **And** `ASSETS.md` lists every asset not written here with its source and license from `licences_allowed`
+- DW-172: art direction: a new scene's picture fades in over 250 ms (motion.css under data-motion, --motion-scene); none under reduced motion (ledger; routed by spec_gate 2026-12-09)
 
 ### Story 4.5: Illustrations for every scene kind and item
 
@@ -977,6 +1043,40 @@ So that the whole week looks finished.
 **When** the story closes
 **Then** each has an original illustration in the catalog with alt text, or remains a framed placeholder listed in the story as cut by schedule
 **And** the Playwright suite checks that no scene renders without either an illustration or its alt text
+- DW-174: the art placeholder text is outside frame.spec's contrast check: add a contrast state with an undrawn id and list the placeholder kind in TEXT_KINDS (ledger; routed by cr 2026-12-09)
+
+### Story 4.5b: The packing line's baskets hold the drawn products
+
+[ADDED 2026-12-09, owner decision U-102 (relayed by the Contest Planner; owner: "Go ahead with option 1 and make option 2 a stretch."): option 1, inside Epic 4.]
+
+As a player,
+I want the gift baskets on the packing line to hold the products the season is about,
+So that the day's board shows candy canes, gingerbread cookies and chocolate Santas, not generic filler.
+
+**Acceptance Criteria:**
+
+**Given** the item drawings of Story 4.5 (candy cane, gingerbread cookie, chocolate Santa)
+**When** the `packing-line` picture is drawn
+**Then** its baskets hold small versions of those products through the kit's `basket(..., contents)`, replacing the apple, snowy-cookie and pine filler, simplified where needed but each readable as its product at the board's size
+**And** the `packing-line` alt text in the catalog names what is now shown (public text, ruled by the lead)
+**And** the change is art only: no change to `content/`, `src/`, the `GET /state` shape or any page element
+**And** the existing art checks are extended (the picture is drawn; its alt text matches the catalog; the tree pin of Story 4.5 is updated to the new tree for `packing-line` only), and none is weakened
+
+### Story 4.6: Epic 4 burn-down
+
+As the project,
+I want Epic 4's open ledger entries closed before the epic merges,
+So that no known flake or timing gap rides into the next epic.
+
+**Acceptance Criteria:**
+
+**Given** the Epic 4 burn-down gate's charter (ledger entries owned by `burndown`, one with two occurrences)
+**When** the story closes
+**Then** each entry below is fixed with a test that pins it, or closed with evidence, at its ledger adjudication
+- DW-165: SeasonActivation failed once (6 tests, 0 season rows where the generator wrote 1) in its fresh-stack gate batch 3 on a new stack's first run, twice now (4.0b, 4.1); reruns passed. Find the first-run cause on a fresh stack and fix it, or prove it is a test-order artifact and make the test hermetic (ledger; chartered by burndown 2026-12-09)
+- DW-169: the content-gate reset after a played game includes the DW-163 settle wait (reset max 1.159 s once; 0.322 s and 0.937 s since). The unit test `Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint` asserts 2 s while `Reset.SettleAnalyses` may wait 3 s: make the bound and the ceiling agree, measured (ledger; chartered by burndown 2026-12-09)
+- DW-171: flake: `PlayThroughBoardFault:TestASeasonWithNoResultIsAFault` red once in the unit gate, green on an unchanged rerun. Find the race in the no-result fault path and fix it or make the test hermetic (ledger; chartered by burndown 2026-12-09)
+**And** the product targets (advance 2 s, click 0.5 s, reset 1 s) and limits (4 s, 1 s, 2 s) are unchanged
 
 ## Epic 5: Content sessions toolkit
 
@@ -1001,6 +1101,8 @@ So that I can try a change in seconds, without a reinstall.
 - DW-54: a season reload over a played game resets before taking the new snapshot, so Take and Reset do not refuse each other (ledger; routed by harvest 2026-12-04)
 - DW-104: the installer's NewGame and EnsureSnapshot reset under the turn lock (ledger; Epic 2 retro R4)
 - DW-120: an in-place upgrade that changes the reset registry must not let a reload keep trucks a game landed as Delivered in the new snapshot (reset with the current registry before retaking it, or refuse the reload; test it) (ledger; routed by 3.1 adjudication 2026-12-05)
+- DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3, green on reruns; find the cause (the next failure's line says whether a running update went unreported) or wait on a product readiness signal, never a sleep (ledger; routed by cr 2026-12-09)
+- DW-178: the reset settle path: log an expired settle wait, test the late-analysis window (the second DeleteGameAnalyses), and propose AD-17 wording that names the settle ceiling (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 
 ### Story 5.2: Full coverage and a hard gate
 
@@ -1063,6 +1165,8 @@ So that my content sessions rewrite a working season instead of starting from no
 - U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
 - U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
 - DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
+- DW-175: scene text prints a lot's raw UUID; name a lot by something a person can read (its expiry date or a short label) or omit it (ledger; routed by lead smoke 2026-12-09)
+- DW-176: every scene file names an art id from `web/art/catalog.json` (4.5's strict content check in `art.spec.js`; ruled U-103); 6.3's scenes likewise (ledger; routed by lead 2026-12-09)
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 
@@ -1113,6 +1217,7 @@ So that I can see the product is not a prop.
 **Then** it shows the issue uid and status, the raising KPI with its value and thresholds, every figure with its source, the day's raise calls and the scene's own calls (method, path, milliseconds), the weather mode and fetch time for humidity, and the game rules used, labeled as game rules
 **And** a value the product computes from the real clock carries "computed by the product as of <real date>"
 **And** the panel works by keyboard and in reduced motion (Playwright test)
+- DW-156: the panel counts a later effect's product reads on the day they run (they are logged with the original scene's eventUid today, so dayCalls miss them) (ledger; Epic 3 retro R10, routed by x0 2026-12-07)
 
 ## Epic 8: Ship it: IPM, the single-seat demo, the README
 
@@ -1157,6 +1262,9 @@ So that judges always find a working game.
 - The engine log's cap is never silent (owner condition U-46 (1)): `GET /ocurush/api/health` and the demo's outside check report when the log is full (the `log-full` marker of Story 3.0c), so dropped entries never go unnoticed
 - The engine log's purge removes the oldest rows first and clears the `log-full` marker, with tests (owner condition U-46 (2)); Story 3.0c counts the cap by id span, so a purge from the middle would overstate the row count
 - DW-127 (Planner, 2026-12-06): the public lots/next read's call-log rows are capped in the app (oldest first or a log-full marker, as U-46 rules for the engine log), and the demo proxy rate-limits the route per client address; tests show a flood cannot grow the call log past the cap or slow the seated player's turn (DW-127)
+- DW-157: a forecast fetch that is claimed but never finishes expires or is visible, so unattended live play does not fall back to recorded weather quietly (ledger; Epic 3 retro R11, routed by x0 2026-12-07)
+- DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
+- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 
 ### Story 8.3: The README
 
@@ -1174,7 +1282,8 @@ So that I can judge the entry, not its setup.
 **Given** the clean-clone install test
 **When** it runs
 **Then** it runs the README's commands verbatim and passes
-- The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. The external-BI row of the bonus table is added by Epic 10, not here.
+- The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. No README text claims the Business Intelligence Visualization bonus unless the owner's BI decision (inbox U-76) delivers something that qualifies.
+- The bonus table follows the contest staff's posted template exactly (lead ruling, veto U-77, 2026-12-08): a three-column table `Bonus Title | Proof | Added` with all 12 rows in this order: Build Your Own Dataset; Business Intelligence Visualization; Embedded Python; Docker Container Usage; IPM Package Deployment; Online Demo; Implement an InterSystems Community Idea; Find a Bug in Supply Chain Orchestrator; Complete the Survey; First Article on Developer Community; Second Article on Developer Community; Video. Proof holds the links or evidence; Added holds a `+` for each claimed bonus; an unclaimed row stays with Proof and Added empty.
 - U-51 (Planner, 2026-12-06): where the README or a tooltip explains a supplier's on-time score, it says the score is the product's on-time KPI value as the product rounds it
 
 ## Epic 9: A second season (if time allows)
@@ -1198,7 +1307,11 @@ So that I can play again and see other choices hold up.
 
 [ADDED 2026-12-04, owner decision U-24: runs after Epic 8 and before Epic 9; release does not wait for it.]
 
+[AMENDED 2026-12-08, owner decision U-76 (relayed by the Contest Planner; owner: "We would go with Tableau, but only do the BI work if we have time. I've got a busy week this week."): Epic 10 is a stretch re-scoped to Tableau (Tableau Desktop Free Edition on the owner's Mac, connected live by JDBC to a local SCO stack). It goes last, after every other epic and the README story, and starts only if the Contest Planner says there is margin then. No Superset work. The build supplies the SQL views, the workbook file and the README evidence; the Contest Planner arranges the Tableau steps; nothing in it needs the owner this week. No README bonus claim unless it ships. Its stories below are re-planned for Tableau when it starts; until then they are not dispatched.]
+
 An external BI tool, Apache Superset, connected to the game's SC data, with an interactive report that helps Sam decide. Planning input: the Contest Planner's spike, `contest-50/research/superset-spike-2026-12-04.md` (outside this repository).
+
+[ADDED 2026-12-09, owner decision U-102 (relayed by the Contest Planner; owner: "Go ahead with option 1 and make option 2 a stretch."): a second stretch item sits beside this epic, not scheduled and not a story yet: show each scene's or basket's real products on the page (a new `GET /state` field, an item badge beside the scene, and drawings for the products that would then appear). Like the BI work, it starts only on the Contest Planner's margin call after Epic 8.]
 
 ### Story 10.1: A Superset report that helps Sam decide
 

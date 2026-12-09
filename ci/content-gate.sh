@@ -13,8 +13,9 @@
 #
 # In order, one line each:
 #   1. the hash of content/<season> on the host (ci/season-hash.sh);
-#   2. POST /ocurush/api/game and POST /ocurush/api/day/advance over HTTP, each of which must
-#      answer 200; on anything else the script prints the application errors of the day, the last
+#   2. POST /ocurush/api/seat, then POST /ocurush/api/game and POST /ocurush/api/day/advance over HTTP, each of which must
+#      answer 200 (the seat's token is read with jq into a temporary header file that the next two requests send as
+#      X-OcuRush-Seat, and it is printed nowhere); on anything else the script prints the application errors of the day, the last
 #      40 rows of the production's event log, the last 40 rows of the call log and the last 40
 #      rows of the engine log (OcuRush.Engine.Log: refusals and route failures), read in an iris
 #      session, and fails before the play-through (the first advance once answered a 500 that was
@@ -23,8 +24,11 @@
 #      one line says it was withheld, and why (U-36);
 #   3. OcuRush.Engine.PlayThrough.Run in an iris session in namespace SC, whose report is printed:
 #      each fault, then the report as JSON;
-#   4. the report's hash must equal the host hash, else the stack was built from other content
-#      (checked before the result, so a stale stack says so whether or not its play passed);
+#   4. the report's hash must equal the host hash, else the stack was built from other content, and
+#      its engineHash must equal the host's hash of src/OcuRush without its Test folder
+#      (ci/season-hash.sh src/OcuRush Test), else the stack was built from other source (both are
+#      checked before the result, so a stale stack says so whether or not its play passed; a failed
+#      report with no engineHash, as an early failure of the play-through writes, is only a failure);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 300). Exit 0 only on a pass;
@@ -122,11 +126,27 @@ capture() {
     'While rs.%Next() { Set t=t_rs.%GetData(1)_" "_rs.%GetData(2)_" "_rs.%GetData(3)_" "_rs.%GetData(4)_" "_rs.%GetData(5)_" run "_rs.%GetData(6)_" day "_rs.%GetData(7)_" "_rs.%GetData(8)_" "_rs.%GetData(9)_$Char(10) }'
 }
 
-# post <path>: POST to the stack's web port; CODE is the HTTP status (000 when no answer came).
+# post <path>: POST to the stack's web port, with the seat header once join_seat has taken the seat; CODE is the HTTP
+# status (000 when no answer came).
 post() {
   : >"$BODYFILE"
   : >"$ERRFILE"
-  CODE=$(curl -sS --noproxy '*' --max-time 120 -X POST -d '' -o "$BODYFILE" -w '%{http_code}' "$BASE$1" 2>"$ERRFILE") || CODE=000
+  CODE=$(curl -sS --noproxy '*' --max-time 120 -X POST -d '' -H "@$HDRFILE" -o "$BODYFILE" -w '%{http_code}' "$BASE$1" 2>"$ERRFILE") || CODE=000
+}
+
+# join_seat: POST /seat and keep the token only in the header file the later posts read. The token is printed nowhere, and the
+# body that holds it is emptied at once. Fails the gate, after the captures, unless the answer is 200 with a token.
+join_seat() {
+  post /ocurush/api/seat
+  if [ "$CODE" = 200 ] && jq -e '.token | type == "string"' "$BODYFILE" >/dev/null 2>&1; then
+    jq -r '"X-OcuRush-Seat: " + .token' "$BODYFILE" >"$HDRFILE"
+    : >"$BODYFILE"
+    say "POST /ocurush/api/seat answered 200 with a seat"
+    return 0
+  fi
+  say "POST /ocurush/api/seat answered $CODE, not 200 with a seat token"
+  capture
+  return 1
 }
 
 # must_answer_200 <path>: fails the gate, after the captures, unless the POST answers 200.
@@ -142,17 +162,20 @@ must_answer_200() {
 }
 
 main() {
-  local hosthash addr port report result hash faults
+  local hosthash hostengine addr port report result hash enginehash faults
   command -v docker >/dev/null || { echo "content-gate: docker is required" >&2; return 1; }
   command -v curl >/dev/null || { echo "content-gate: curl is required" >&2; return 1; }
   command -v jq >/dev/null || { echo "content-gate: jq is required" >&2; return 1; }
   BODYFILE=$(mktemp) || return 1
   ERRFILE=$(mktemp) || return 1
   OUTFILE=$(mktemp) || return 1
-  trap 'rm -f "$BODYFILE" "$ERRFILE" "$OUTFILE"' RETURN
+  HDRFILE=$(mktemp) || return 1
+  trap 'rm -f "$BODYFILE" "$ERRFILE" "$OUTFILE" "$HDRFILE"' RETURN
 
   hosthash=$(bash "$REPO/ci/season-hash.sh" "$REPO/content/$SEASON") || { echo "content-gate: the host hash of content/$SEASON failed" >&2; return 1; }
   say "1. the hash of content/$SEASON is $hosthash"
+  hostengine=$(bash "$REPO/ci/season-hash.sh" "$REPO/src/OcuRush" Test) || { echo "content-gate: the host hash of src/OcuRush failed" >&2; return 1; }
+  say "   the hash of src/OcuRush without Test is $hostengine"
 
   if ! dc exec -T iris true >/dev/null 2>&1; then
     echo "content-gate: the stack $STACK is not running (no running service iris)" >&2
@@ -165,9 +188,10 @@ main() {
     return 1
   fi
   BASE=http://127.0.0.1:$port
+  join_seat || return 1
   must_answer_200 /ocurush/api/game || return 1
   must_answer_200 /ocurush/api/day/advance || return 1
-  say "2. the first game and the first advance answered 200"
+  say "2. the seat, the first game and the first advance answered 200"
 
   say "3. playing $SEASON through the engine"
   printf '%s\n' \
@@ -190,11 +214,16 @@ main() {
     say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"
     return 1
   fi
+  enginehash=$(printf '%s' "$report" | jq -r '.engineHash // ""')
+  if { [ -n "$enginehash" ] || [ "$result" = pass ]; } && [ "$enginehash" != "$hostengine" ]; then
+    say "4. the report's engine hash $enginehash is not the host's $hostengine: the stack was built from other source; rebuild it"
+    return 1
+  fi
   if [ "$result" != pass ]; then
     say "the play-through did not pass ($result); nothing was copied"
     return 1
   fi
-  say "4. the report's hash is the host's"
+  say "4. the report's hash and engine hash are the host's"
 
   if ! dc cp "iris:$REMOTE/$SEASON/playthrough.json" "$REPO/content/$SEASON/playthrough.json" >/dev/null 2>"$ERRFILE"; then
     echo "content-gate: the report could not be copied from the stack: $(head -1 "$ERRFILE")" >&2

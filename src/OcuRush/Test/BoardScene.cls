@@ -192,7 +192,7 @@ Method TestEachDayEndsWithItsBoardAndTheSeasonWithItsResult()
 /// AC 3: the board is made once. After day 1 is settled, two more reads of the state hold the same board, byte for byte; the ledger cube's latest build row and the call log's KPI reads are the same
 /// after the second read as after the first, and the read that made the board added exactly three reads of the ledger KPI and one of the task-1 KPI, each with the run in its call log row. A new game (<b>POST /game</b>) leaves no board row,
 /// <b>board</b> and <b>result</b> are null, and the fingerprint is the starting one. Then (<method>AssertAFailedDayAndAFailedBoard</method>) a day whose scenes all failed has its board, and a board that fails
-/// to be made is answered 500 <b>server-error</b>, keeps nothing and is made by the next read.
+/// to be made is answered 200 with <b>board</b> null, keeps nothing, writes one <b>board-not-made</b> row and is made by the next read once the cause is gone.
 Method TestTheBoardIsMadeOnceAndANewGameClearsIt()
 {
     If '..PlayDay(1, .tFirst, .tBefore) Return
@@ -222,13 +222,13 @@ Method TestTheBoardIsMadeOnceAndANewGameClearsIt()
 
 /// On a new game's day 1 advanced over HTTP, every scene set <b>failed</b> by SQL counts as settled: the state is the phase <b>outcome</b> and holds the day's board, with <b>today</b> and the four
 /// accounts at 0 ($0.00) and the <b>score</b> the fixture's starting score written 100,000 (the product's answer for an empty ledger). Then, with that board deleted, a ledger line of the run with
-/// an account the board has no label for is written through <method>OcuRush.Product.World.InsertLedger</method> and the cubes are synchronized: the state read is answered 500
-/// <b>server-error</b> and the store holds no board for the run and day; once the line is deleted the next read is answered 200 with the day's board, kept, the same as the first.
+/// an account the board has no label for is written through <method>OcuRush.Product.World.InsertLedger</method> and the cubes are synchronized: the state read is answered 200 with <b>board</b>
+/// null, the store holds no board for the run and day, one failure is counted and one <b>board-not-made</b> row is logged (no <b>server-error</b> row); once the line is deleted the next read is answered 200 with the day's board, kept, the same as the first.
 Method AssertAFailedDayAndAFailedBoard()
 {
     If '..Advance(.tReady) Return
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE Run = ? AND Day = 1", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, tRun)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE Run = ? AND Day = 1", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), tRun)
     Do $$$AssertEquals(tRS.%ROWCOUNT, tReady.scenes.%Size(), "every scene of day 1 is set failed")
     Do ..Read(.tFailed)
     Do $$$AssertEquals(tFailed.game.day _ "|" _ tFailed.game.phase, "1|outcome", "the day of failed scenes is an outcome")
@@ -245,12 +245,17 @@ Method AssertAFailedDayAndAFailedBoard()
     Do $$$AssertStatusOK(##class(OcuRush.Product.World).InsertLedger(tUid, tRun, 1, tFailed.game.date, tReady.scenes.%Get(0).id, "unlabeled", "unlabeled", "unlabeled", 1, "", "{}"), "a ledger line of an account the board has no label for is written")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized")
     Set tStatus = ..Get("/state", .tBody)
-    Do $$$AssertEquals(tStatus _ "|" _ $Select($IsObject(tBody) && $IsObject(tBody.%Get("error")): tBody.error.code, 1: ""), "500|server-error", "the state read is answered 500 server-error")
+    Do $$$AssertEquals(tStatus _ "|" _ $Select($IsObject(tBody): tBody.%GetTypeOf("board"), 1: ""), "200|null", "the first read after the failure is answered 200 with no board")
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Board WHERE Run = ? AND Day = ?", tRun, 1), 0, "and no board is kept")
+    Do $$$AssertEquals(##class(OcuRush.Store.BoardFailure).Count(tRun, 1), 1, "one failure is counted for the run and day")
+    Set tRows = ..LogRows("OcuRush.Engine.Board:Close")
+    Do $$$AssertEquals(..RowCodes(tRows), "1 row(s): failure:board-not-made", "and the engine log holds one board-not-made row of it")
+    Do $$$AssertEquals(..RowCodes(..LogRows("", "server-error")), "0 row(s)", "and no server-error row")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("rushledgers", tUid, {"run": (tRun)}), "the line is deleted")
     Do ..Read(.tRetry)
     Do $$$AssertEquals(..Count("SELECT COUNT(*) FROM OcuRush_Store.Board WHERE Run = ? AND Day = ?", tRun, 1), 1, "the next read keeps the board")
     Do $$$AssertEquals($Select($IsObject(tRetry.board): tRetry.board.%ToJSON(), 1: ""), tFailed.board.%ToJSON(), "and it is the board of the day as it was")
+    Do $$$AssertEquals(..RowCodes(..LogRows("OcuRush.Engine.Board:Close")), "1 row(s): failure:board-not-made", "the engine log still holds the one row")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).ClearWork(), "the processes of the scenes set failed no longer wait, so the clean-up waits on nothing")
 }
 

@@ -1,0 +1,245 @@
+// Shared by the browser specs: the network guard (an automatic fixture), serveFixtures, routeUndrawn for the art placeholder, and
+// openOnScene for the live specs.
+import fs from 'node:fs';
+import path from 'node:path';
+import { test as base, expect } from '@playwright/test';
+
+export { expect };
+
+const FIXTURES = path.join(import.meta.dirname, 'fixtures');
+
+// The parsed fixture tests/e2e/fixtures/<name>.json (a fresh copy on every call).
+export const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8'));
+
+// The seat token serveFixtures gives to POST /seat: 43 characters of the token alphabet, an obviously fake value that no server ever issued.
+export const TEST_SEAT_TOKEN = 'fake-test-token-xxxxxxxxxxxxxxxxxxxxxxxxxxx';
+
+// The route a request to /ocurush/api names: 'seat' (POST /seat), 'leave' (DELETE /seat), 'state', 'game', 'advance' or 'choice',
+// else null.
+export function apiRoute(method, pathname) {
+  const rest = pathname.startsWith('/ocurush/api/') ? pathname.slice('/ocurush/api'.length) : '';
+  if (method === 'POST' && rest === '/seat') return 'seat';
+  if (method === 'DELETE' && rest === '/seat') return 'leave';
+  if (method === 'GET' && rest === '/state') return 'state';
+  if (method === 'POST' && rest === '/game') return 'game';
+  if (method === 'POST' && rest === '/day/advance') return 'advance';
+  if (method === 'POST' && /^\/scenes\/[^/]+\/choice$/.test(rest)) return 'choice';
+  return null;
+}
+
+// The route a request names when it is one of the six routes on <origin> with no query, else null.
+function ownRoute(origin, method, href) {
+  const url = new URL(href);
+  if (url.origin !== origin || url.search !== '') return null;
+  return apiRoute(method, url.pathname);
+}
+
+// True when a page may request the URL: a page file under /ocurush/ (not the API) by GET, or one of the six routes.
+function allowed(origin, method, href) {
+  const url = new URL(href);
+  if (url.origin !== origin || url.search !== '') return false;
+  if (url.pathname.startsWith('/ocurush/api/')) return apiRoute(method, url.pathname) !== null;
+  return method === 'GET' && url.pathname.startsWith('/ocurush/');
+}
+
+// The guard's list of violations for each page, so that serveFixtures can add the requests it refuses.
+const violationsOf = new WeakMap();
+
+export const test = base.extend({
+  // Every request of the page that is not a page file or one of the six routes is aborted and recorded, and so is
+  // a request serveFixtures has no answer for; the test fails after it ends when any was recorded.
+  guard: [
+    async ({ page, baseURL }, use) => {
+      const origin = new URL(baseURL).origin;
+      const violations = [];
+      violationsOf.set(page, violations);
+      await page.route('**/*', (route) => {
+        const request = route.request();
+        if (allowed(origin, request.method(), request.url())) return route.continue();
+        const url = new URL(request.url());
+        violations.push(`${request.method()} ${url.origin === origin ? url.pathname : 'outside-origin'}`);
+        return route.abort('blockedbyclient');
+      });
+      await use(undefined);
+      expect(violations).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
+
+// Answers the page's six routes from fixtures. plan has one list for each of seat (POST /seat), leave (DELETE /seat), state, game,
+// advance and choice; every request of that route takes the next entry of its list, and the last entry stays. The seat list is, unless
+// the plan gives one, one answer that seats the visitor with TEST_SEAT_TOKEN, and the leave list is, unless the plan gives one, one
+// answer 200 that says the visitor has no seat. An entry is:
+//   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
+//   { status, file | body, delayMs }    an answer of that status (after delayMs, and after the promise `until` is settled, when given)
+//   'network'                           a request that fails the way a lost connection does
+// A request that is not one of the six routes on the stack's origin goes on to the network guard, which records it.
+// A route the plan has no entry for is aborted, never sent to the stack, listed in serve.unplanned and recorded by the
+// guard. serve.dispose() removes the plan's route (the guard stays).
+// serve.set(route, entries) replaces a list (the next request takes its first entry); serve.log holds
+// { route, at, body, headers, path } for every request that was answered, in order, headers as the browser sent them
+// (cookies included); serve.count(route) counts them.
+export async function serveFixtures(page, plan = {}) {
+  const origin = new URL(process.env.OCR_BASE_URL).origin;
+  const seated = { status: 200, body: { token: TEST_SEAT_TOKEN, seat: { status: 'seated', position: null } } };
+  const left = { status: 200, body: { seat: { status: 'none', position: null } } };
+  const lists = { seat: [seated], leave: [left], state: [], game: [], advance: [], choice: [], ...plan };
+  const positions = { seat: 0, leave: 0, state: 0, game: 0, advance: 0, choice: 0 };
+  const log = [];
+  const unplanned = [];
+  const pattern = '**/ocurush/api/**';
+  const handler = async (route) => {
+    const request = route.request();
+    const name = ownRoute(origin, request.method(), request.url());
+    if (name === null) return route.fallback();
+    const list = lists[name];
+    if (!list || list.length === 0) {
+      unplanned.push(name);
+      violationsOf.get(page)?.push(`unplanned ${name}`);
+      return route.abort('blockedbyclient');
+    }
+    const entry = list[Math.min(positions[name], list.length - 1)];
+    positions[name] += 1;
+    log.push({ route: name, at: Date.now(), body: request.postData(), headers: await request.allHeaders(), path: new URL(request.url()).pathname });
+    if (entry === 'network') return route.abort('connectionfailed');
+    const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
+    if (spec.delayMs) await new Promise((resolve) => setTimeout(resolve, spec.delayMs));
+    if (spec.until) await spec.until;
+    const body = spec.body ?? fixture(spec.file);
+    return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
+  };
+  await page.route(pattern, handler);
+  return {
+    log,
+    // the routes the page called that the plan has no entry for: aborted, never sent to the stack
+    unplanned,
+    // removes only this plan's route, so the network guard stays in place
+    dispose: () => page.unroute(pattern, handler),
+    count: (name) => log.filter((e) => e.route === name).length,
+    set(name, entries) {
+      lists[name] = entries;
+      positions[name] = 0;
+    },
+  };
+}
+
+// On a live stack: opens the page (its own join takes the seat when nobody holds it), presses Next day until the advance is not
+// answered busy (at most 10 times, 1 second apart) and waits until an option of the new day can be chosen.
+export async function openOnScene(page) {
+  const nextDay = page.locator('#game button[data-key="next-day"]');
+  await page.goto('/ocurush/');
+  await expect(nextDay).toBeVisible();
+  for (let tries = 0; tries < 10; tries++) {
+    const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
+    await nextDay.click();
+    const answer = await advanced;
+    if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
+      expect(answer.status()).toBe(200);
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  await expect(page.locator('#game button[data-option]:not([aria-disabled="true"])').first()).toBeVisible({ timeout: 30000 });
+}
+
+// Answers the drawing module of each art id in <ids> as a picture that is not drawn (export default null), so that its slot shows the
+// alt text in the placeholder. Call it before page.goto. Returns a function that removes those routes.
+export async function routeUndrawn(page, ids) {
+  const handler = (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' });
+  const patterns = ids.map((id) => `**/ocurush/art/${id}.js`);
+  for (const pattern of patterns) await page.route(pattern, handler);
+  return async () => {
+    for (const pattern of patterns) await page.unroute(pattern, handler);
+  };
+}
+
+// A hold for one answer: give the answer's entry `until: hold.until`, and call hold.release() to let it go. It orders a test's steps
+// without a real-time delay on a paused page clock.
+export function hold() {
+  let release;
+  const until = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { until, release };
+}
+
+// Makes document.visibilityState and document.hidden follow window.__ocrVisibility ('visible' until a test sets it), so that a test
+// can hide the tab of a page: call it before page.goto, then setVisibility.
+export async function emulateVisibility(page) {
+  await page.addInitScript(() => {
+    window.__ocrVisibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__ocrVisibility });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__ocrVisibility === 'hidden' });
+  });
+}
+
+// Sets the visibility emulateVisibility installed ('hidden' or 'visible') and dispatches visibilitychange.
+export async function setVisibility(page, state) {
+  await page.evaluate((value) => {
+    window.__ocrVisibility = value;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+}
+
+// Records the method, the path and the keepalive flag of every fetch the page makes (no header value, no body), which Playwright's
+// request does not show for keepalive. Call it before page.goto; the returned function reads the list: [{ method, path, keepalive }].
+export async function recordFetchInit(page) {
+  await page.addInitScript(() => {
+    window.__ocrFetches = [];
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      window.__ocrFetches.push({ method: (init && init.method) || 'GET', path: url.pathname, keepalive: !!(init && init.keepalive) });
+      return original(input, init);
+    };
+  });
+  return () => page.evaluate(() => window.__ocrFetches);
+}
+
+// Every word the page shows that the server does not send, as the story's table gives them.
+export const R1 = Object.freeze({
+  loading: 'Loading the game.',
+  networkRead: 'The game could not be reached. The page keeps trying.',
+  networkAction: 'The game could not be reached. Try again.',
+  newGame: 'New game',
+  nextDay: 'Next day',
+  dayZero: 'The season starts with the next day.',
+  raising: "Getting the day's scenes ready.",
+  overnight: 'Overnight',
+  overnightEmpty: 'Nothing came back from earlier choices overnight.',
+  weather: 'Weather:',
+  kindSupplier: 'Supplier',
+  kindExpiry: 'Expiring stock',
+  kindHumidity: 'Humidity',
+  kindOther: 'Scene',
+  options: 'Choose one',
+  pending: 'Carrying out your choice.',
+  chosen: 'Your choice:',
+  notInTime: 'Your choice was not carried out in time. Choose again.',
+  sceneFailed: 'This scene could not be played.',
+  productAwaiting: 'Waiting for the warehouse system to confirm.',
+  productConfirmed: 'Confirmed by the warehouse system.',
+  productActionError: 'Not confirmed by the warehouse system yet. It is checked again when the next day starts.',
+  productRepaired: 'Confirmed by the warehouse system on a later check.',
+  board: "The day's board",
+  boardMissing: "The day's board could not be loaded, but you can still go on to the next day.",
+  lastDayNoResult: "The season's result could not be loaded. You can start a new game.",
+  result: "The season's result",
+  resetting: 'The last reset did not finish. Start a new game to go on.',
+  waiting: 'Waiting for the game.',
+  joining: 'Asking for a seat at the game.',
+  seated: 'You have the seat.',
+  giveUp: 'Give up the seat',
+  queued: 'Another player has the seat. Your place in the queue:',
+  queueWait: 'The game opens here when your turn comes. Keep this page open.',
+  leaveQueue: 'Leave the queue',
+  seatEnded: 'Your seat has ended.',
+  placeEnded: 'Your place in the queue has ended.',
+  gaveUp: 'You gave up the seat.',
+  leftQueue: 'You left the queue.',
+  join: 'Join the game',
+  noscript: 'This game needs JavaScript to run.',
+});

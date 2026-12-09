@@ -10,6 +10,9 @@
 /// (<parameter>GATEWAY</parameter>) and marks the rows <b>applied</b> with their entries. A later effect applies only a verb whose effect writes no product row
 /// beyond the lot's quantity and the ledger: the loader admits only the verbs of the vocabulary's <b>later</b> entry, and <method>Resolve</method> refuses a verb
 /// whose effect writes a product row with an error that names it.
+/// A row whose work fails stops the advance that reaches its day (<method>Work</method> and <method>Apply</method> return the failing row's id in <var>failed</var>), and
+/// <method>CountError</method> counts the failure for the row after the advance has rolled back: at <parameter>LATERATTEMPTS</parameter> failures the row is <b>failed</b>, one
+/// <b>failure</b> row of the engine log says so (code <b>later-not-applied</b>), and the next advance goes on without it.
 /// An entry that came to nothing (a lot with no units left, a fee of nothing) writes no line and has no overnight entry (its <b>view</b> is ""); its row is still marked <b>applied</b>.
 /// <p>An <b>entry</b> of <method>Work</method> is <b>{id, sceneId, seq, optionId, take, lines, view}</b>: the row's id, the scene that caused it, the
 /// effect's place, the option chosen, the lot's <b>{uid, before, after}</b> or "", the ledger lines <b>{uid, verb, account, amount, units, payload}</b> and the
@@ -19,6 +22,13 @@ Class OcuRush.Engine.Later Extends %RegisteredObject
 
 /// The class whose methods write the lot's quantity and the ledger lines; a test double may name another.
 Parameter GATEWAY = "OcuRush.Product.World";
+
+/// The <b>Source</b> of the engine log's row of <method>CountError</method>.
+Parameter LOGSOURCE = "OcuRush.Engine.Later:CountError";
+
+/// The failures of the work on one consequence row after which the row is marked <b>failed</b> and the advance goes on without it: the first may be passing, and the
+/// next advance is the second attempt (as <parameter>OcuRush.Engine.Choice.APPLYATTEMPTS</parameter> and <parameter>OcuRush.Engine.Advance.REPAIRATTEMPTS</parameter> are).
+Parameter LATERATTEMPTS = 2;
 
 /// The effects <var>effects</var> (a dynamic array of effects as <method>OcuRush.Engine.Choice.Seen</method> gives them) apart: <var>today</var> holds those
 /// without <b>after</b> and <var>later</var> those with it, each in the order given. Pure.
@@ -99,10 +109,11 @@ ClassMethod Fill(sceneId As %String, text As %String, figures As %DynamicArray) 
 /// (<method>OcuRush.Engine.World.Plan</method>); the quantity of each lot is the one it gives, chained across the entries on one lot, and <var>after</var> is
 /// a copy of <var>stock</var> with each take applied, which the day's detectors read. Each due row is read again from the product, with the context
 /// <b>{run, day, eventUid}</b> of the scene that caused it. Returns the first error (a read of the product, a verb that writes, a line too long) and then
-/// leaves <var>entries</var> empty; nothing is written. Makes product reads through the gateway and takes no lock.
-ClassMethod Work(run As %Integer, day As %Integer, date As %String, stock As %DynamicArray, Output entries As %DynamicArray, Output after As %DynamicArray) As %Status
+/// leaves <var>entries</var> empty; nothing is written. <var>failed</var> is the id of the row whose work gave the error, "" when the error is none row's (the list of the due rows or
+/// the season could not be read) and when there was no error. Makes product reads through the gateway and takes no lock.
+ClassMethod Work(run As %Integer, day As %Integer, date As %String, stock As %DynamicArray, Output entries As %DynamicArray, Output after As %DynamicArray, Output failed As %String) As %Status
 {
-    Set entries = [], after = stock
+    Set entries = [], after = stock, failed = ""
     Try {
         Set tDue = ##class(OcuRush.Store.Consequence).Due(run, day)
         If 'tDue.%Size() Return $$$OK
@@ -115,6 +126,7 @@ ClassMethod Work(run As %Integer, day As %Integer, date As %String, stock As %Dy
         }
         Set tRows = tDue.%GetIterator()
         While tRows.%GetNext(, .tRow) {
+            Set failed = tRow.id
             $$$ThrowOnError(##class(OcuRush.Engine.Choice).Facts(tRow.sceneId, run, {"kind": (tRow.kind), "day": (day)}, .tFacts))
             Set tLotId = tFacts.lot
             $$$ThrowOnError(..Resolve(tRow, tFacts, $Get(tQuantity(tLotId), 0), .tTake, .tLines))
@@ -132,6 +144,7 @@ ClassMethod Work(run As %Integer, day As %Integer, date As %String, stock As %Dy
             }
             If tTake '= "" Set tQuantity(tLotId) = tTake.after
             Do entries.%Push({"id": (tRow.id), "sceneId": (tRow.sceneId), "seq": (tRow.seq), "optionId": (tRow.optionId), "take": (tTake), "lines": (tLines), "view": (tView)})
+            Set failed = ""
         }
         Set tIter = tAfter.%GetIterator()
         While tIter.%GetNext(, .tLot) {
@@ -150,12 +163,15 @@ ClassMethod Work(run As %Integer, day As %Integer, date As %String, stock As %Dy
 /// (<var>take</var>, through <b>SetLotQuantity</b>, which fails when the lot changed since it was read), each ledger line (<b>InsertLedger</b>: the line's uid, the run, the due
 /// day, its date, the scene and option that caused it), then the consequence row <b>applied</b> with its entry
 /// (<method>OcuRush.Store.Consequence.MarkApplied</method>, which fails unless the row is still <b>scheduled</b> and of the run). The writes go through
-/// <parameter>GATEWAY</parameter>. No product, REST, cube or production call is made. The first error is returned and the caller's transaction undoes everything.
-ClassMethod Apply(run As %Integer, day As %Integer, date As %String, entries As %DynamicArray) As %Status
+/// <parameter>GATEWAY</parameter>. No product, REST, cube or production call is made. The first error is returned and the caller's transaction undoes everything;
+/// <var>failed</var> is the id of the entry whose write gave it, "" when there was no error.
+ClassMethod Apply(run As %Integer, day As %Integer, date As %String, entries As %DynamicArray, Output failed As %String) As %Status
 {
+    Set failed = ""
     Try {
         Set tIter = entries.%GetIterator()
         While tIter.%GetNext(, .tEntry) {
+            Set failed = tEntry.id
             If tEntry.take '= "" $$$ThrowOnError($ClassMethod(..#GATEWAY, "SetLotQuantity", tEntry.take.uid, tEntry.take.before, tEntry.take.after))
             Set tLines = tEntry.lines.%GetIterator()
             While tLines.%GetNext(, .tLine) {
@@ -163,10 +179,40 @@ ClassMethod Apply(run As %Integer, day As %Integer, date As %String, entries As 
             }
             $$$ThrowOnError(##class(OcuRush.Store.Consequence).MarkApplied(tEntry.id, run, $Select($IsObject(tEntry.view): tEntry.view.%ToJSON(), 1: "")))
         }
+        Set failed = ""
     } Catch ex {
         Return ex.AsStatus()
     }
     Return $$$OK
+}
+
+/// Counts one failure of the work on the consequence row <var>id</var> of run <var>run</var> (<var>id</var> is what <method>Work</method> or <method>Apply</method> returned in <var>failed</var>),
+/// under the world lock and in one transaction, only when no reset is under way and the current run is <var>run</var>
+/// (<method>OcuRush.Store.Consequence.CountError</method>, which also counts only a row of the run that is still <b>scheduled</b>): the row's <b>Errors</b> rises by 1, and at
+/// <parameter>LATERATTEMPTS</parameter> the row is marked <b>failed</b>, which is one <b>failure</b> row of the engine log, code <b>later-not-applied</b>, source <parameter>LOGSOURCE</parameter>,
+/// with the run, the row's due day, the scene's id as subject and <var>text</var> (the error of the work) as words, written after the commit. A count that meets no condition changes
+/// nothing. The lock is released on every path, and an error rolls the transaction back and is returned. Makes no product call. The caller holds no world lock.
+ClassMethod CountError(id As %String, run As %Integer, text As %String = "") As %Status
+{
+    Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
+    If $$$ISERR(tSC) Return tSC
+    Set tStarted = 0, tFailed = ""
+    Try {
+        TStart
+        Set tStarted = 1
+        If '##class(OcuRush.Engine.Reset).InProgress() && (##class(OcuRush.Engine.Reset).Run() = run) {
+            $$$ThrowOnError(##class(OcuRush.Store.Consequence).CountError(id, run, ..#LATERATTEMPTS, .tFailed))
+        }
+        TCommit
+        Set tStarted = 0
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+        Set tFailed = ""
+        If tStarted TRollback 1
+    }
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    If $IsObject(tFailed) Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "later-not-applied", text, run, tFailed.dueDay, tFailed.sceneId)
+    Return tSC
 }
 
 }

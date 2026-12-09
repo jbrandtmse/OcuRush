@@ -296,7 +296,7 @@ Rejected (each closed at emission):
 
 ## Verification
 
-Run every command from `/Users/jbrandt/git/contests/contest-50/OcuRush`. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and is sized to finish in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-7-*` stacks, never on the dev slot. If the harness moves a command to the background (an image build that reruns the install, or the install test), do not start a second copy: wait in short foreground checks of its output, never with `Monitor`.
+Run every command from the repository root. Each runs in the foreground with `timeout: 600000`, one test class or batch per call, and is sized to finish in under 150 s. At most two `ocr-*` projects exist at once. State-changing work runs only on `ocr-2-7-*` stacks, never on the dev slot. If the harness moves a command to the background (an image build that reruns the install, or the install test), do not start a second copy: wait in short foreground checks of its output, never with `Monitor`.
 
 **Commands:**
 - (once per source change, before `up`) In a call of its own: `OCURUSH_WEB_PORT= OCURUSH_PROFILE=test docker compose -f docker-compose.yml -p ocr-2-7-<purpose> build`; then (loop) `bash ci/stack.sh up 2-7 <purpose>`. Expected: `project=ocr-2-7-<purpose>`.

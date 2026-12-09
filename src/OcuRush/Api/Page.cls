@@ -41,7 +41,12 @@ ClassMethod Serve(path As %String = "") As %Status
     If (tRel = "") || (tRoot = "") Return ..NotFound()
     Set tFile = ##class(%File).NormalizeFilename(tRel, tRoot _ "web/")
     If '##class(%File).Exists(tFile) || ##class(%File).DirectoryExists(tFile) Return ..NotFound()
-    Do ##class(%CSP.StreamServer).FileClassify($Piece(tRel, ".", *), .tType, .tBinary)
+    Set tExt = $Piece(tRel, ".", *)
+    If $ZConvert(tExt, "L") = "json" {
+        Set tType = "application/json", tBinary = 0
+    } Else {
+        Do ##class(%CSP.StreamServer).FileClassify(tExt, .tType, .tBinary)
+    }
     Set tStream = ##class(%Stream.FileBinary).%New()
     Set tSC = tStream.LinkToFile(tFile)
     If $$$ISERR(tSC) Return ..NotFound()

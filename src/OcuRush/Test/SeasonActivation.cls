@@ -4,7 +4,10 @@
 /// loads a season row that is gone, the count check after a load, the product's loader leaving a loaded row as it
 /// is, a game row that is not a kit row, the refusals that change nothing, and the repeat kit step. The active fixture is the installed environment's starting state, like the
 /// loaded kit: no test leaves it changed. The content file names the refusal tests write are in the XData block
-/// <b>Names</b>.
+/// <b>Names</b>. Two guards keep a first run on a fresh stack from failing in a cascade (DW-165): the class takes a lock
+/// that a second session on the same instance cannot get (<method>Claim</method>, no wait), because this class deletes the
+/// season's row, and every test starts only when the fixture is intact (<method>Precondition</method>), so that a missing
+/// row is named with its counts and no refusal test can leave another season active.
 Class OcuRush.Test.SeasonActivation Extends OcuRush.Test.ScratchCase
 {
 
@@ -30,19 +33,61 @@ Method %OnNew(initvalue As %String = "") As %Status
     Return ##super(initvalue)
 }
 
-/// The tests need the installed instance with the fixture active; any other instance stops here with a message
-/// that says what is missing.
+/// The tests need the installed instance with the fixture active, and no other session running this class on it; any other
+/// instance stops here with a message that says what is missing.
 Method OnBeforeAllTests() As %Status
 {
     If ##class(OcuRush.Season.Active).Id() '= ..#SEASON {
         Return $$$ERROR($$$GeneralError, "OcuRush.Test.SeasonActivation needs an installed instance whose active season is " _ ..#SEASON _ "; the active season is '" _ ##class(OcuRush.Season.Active).Id() _ "'.")
     }
+    Return ..Claim()
+}
+
+/// Releases the class lock <method>Claim</method> took.
+Method OnAfterAllTests() As %Status
+{
+    Lock -^OcuRush.Test.SeasonActivation
+    Return ##super()
+}
+
+/// Takes the class lock, without waiting: this class deletes the season's row, so a second session that runs it on the
+/// same instance at the same time can fail on a row that is gone (DW-165). A lock that is not granted is an error that
+/// says another session is running this class on this instance. The lock is held until <method>OnAfterAllTests</method>.
+ClassMethod Claim() As %Status
+{
+    Lock +^OcuRush.Test.SeasonActivation:0
+    If '$TEST {
+        Return $$$ERROR($$$GeneralError, "Another session is running OcuRush.Test.SeasonActivation on this instance; run one batch at a time.")
+    }
     Return $$$OK
 }
 
-/// Marks the call log, so that the rows the test's product calls make are removed after it.
+/// An error unless the fixture is intact: the active season is <b>fixture-3day</b> with the prefix <b>FX</b>, its row counts match
+/// the generator's, and the kit reads <b>loaded</b>. The text holds counts and ids only: the rows of the prefix in <b>SC_Data.DemandPlan</b> (read through
+/// <method>OcuRush.Product.Dataset.KitTableCounts</method>), the generated count, the active id and prefix, the kit state word and the number of other jobs in the
+/// namespace whose current routine is a <b>%UnitTest</b> or <b>OcuRush.Test</b> one. A count that cannot be read is <b>unread</b>.
+ClassMethod Precondition() As %Status
+{
+    Set tId = ##class(OcuRush.Season.Active).Id(), tPrefix = ##class(OcuRush.Season.Active).Prefix()
+    Kill tGen
+    Merge tGen = ^OcuRush.Season("generated")
+    Set tCounts = ##class(OcuRush.Install.Installer).CheckSeasonCounts("FX", .tGen)
+    Set tKit = ##class(OcuRush.Install.Kit).State()
+    If (tId = ..#SEASON) && (tPrefix = "FX") && $$$ISOK(tCounts) && (tKit = "loaded") Return $$$OK
+    Set tTables = ["SC_Data.DemandPlan"]
+    Set tRead = ##class(OcuRush.Product.Dataset).KitTableCounts(tTables, .tFound, "", "FX-")
+    Set tRows = $Select($$$ISOK(tRead): +$Get(tFound("SC_Data.DemandPlan")), 1: "unread")
+    Set tJobs = "unread"
+    Set tPS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %SYS.ProcessQuery WHERE NameSpace = ? AND Pid <> ? AND (Routine [ ? OR Routine [ ?)", $NAMESPACE, $Job, "UnitTest", "OcuRush.Test.")
+    If (tPS.%SQLCODE >= 0) && tPS.%Next() Set tJobs = +tPS.%GetData(1)
+    Return $$$ERROR($$$GeneralError, "The fixture is not intact: SC_Data.DemandPlan holds " _ tRows _ " rows of FX, the generator wrote " _ +$Get(tGen("SC_Data.DemandPlan")) _ "; the active season is '" _ tId _ "' with the prefix '" _ tPrefix _ "'; the season counts are " _ $Select($$$ISOK(tCounts): "ok", 1: "off") _ "; the kit is " _ tKit _ "; other unit test jobs: " _ tJobs _ ".")
+}
+
+/// Stops the test, with the counts, when the fixture is not intact; marks the call log, so that the rows the test's product calls make are removed after it.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
+    Set tSC = ..Precondition()
+    If $$$ISERR(tSC) Return tSC
     Do ..MarkCallLog()
     Set ..Wrote = ""
     Kill i%Saved
@@ -361,6 +406,53 @@ Method TestResumesAnActivationThatStoppedBeforeKeep()
     Do $$$AssertEquals(..Snapshot(), tSnapshot, "the same record is kept again")
     Do $$$AssertTrue(..CubeBuildId() > tBuild, "the product cubes were rebuilt")
     Do $$$AssertEquals(##class(OcuRush.Install.Kit).State(), "loaded", "the kit counts as loaded again")
+}
+
+/// The probe of <method>TestASecondSessionIsRefused</method>, run in its own job: it starts the class as a second session would (<method>OnBeforeAllTests</method>,
+/// which claims the class lock) and keeps, under the lock's own global name, only whether the start was refused and whether its text says another session.
+/// The job ends and holds nothing.
+ClassMethod ProbeClaim()
+{
+    Set tCase = ..%New("")
+    Set tSC = tCase.OnBeforeAllTests()
+    Set tText = $Select($$$ISERR(tSC): $ZConvert($System.Status.GetOneStatusText(tSC), "L"), 1: "")
+    Set ^OcuRush.Test.SeasonActivation("probe", $Job) = ($$$ISERR(tSC) _ "|" _ (tText [ "another session"))
+}
+
+/// A test starts only when the fixture is intact (DW-165): with the season's row <b>FX-DP-001</b> gone (the generator wrote one row of the prefix in
+/// <b>SC_Data.DemandPlan</b>), <method>Precondition</method> is an error that names the table with its counts, 0 rows against the generator's 1,
+/// <method>OnBeforeOneTest</method> returns it, and after the season is activated again it is OK.
+Method TestAStartWithTheSeasonRowGoneIsRefused()
+{
+    Do ..DeleteRows([{"path": "demandplans", "body": {"uid": "FX-DP-001"}}])
+    Set tSC = ..Precondition()
+    Set tStart = ..OnBeforeOneTest("TestAStartWithTheSeasonRowGoneIsRefused")
+    Set tText = $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: "")
+    Set tNamed = $$$ISERR(tSC) && (tText [ "SC_Data.DemandPlan holds 0 rows of FX, the generator wrote 1;") && (tText [ "the season counts are off")
+    Set tReload = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
+    Do $$$AssertStatusNotOK(tSC, "a start with the season's row gone is refused")
+    Do $$$AssertTrue(tNamed, "the refusal names SC_Data.DemandPlan with 0 rows of FX against the generator's 1 and reports the season counts as off")
+    Do $$$AssertStatusNotOK(tStart, "a test does not start with the season's row gone")
+    Do $$$AssertStatusOK(tReload, "the season activates again")
+    Do $$$AssertStatusOK(..Precondition(), "the fixture is intact after the activation")
+}
+
+/// A second session is refused at once (DW-165): while this session holds the class lock, a job that claims it gets an error that says another session
+/// runs the class. The job's result is read from the node it stores (at most 10 seconds), and the node is removed.
+Method TestASecondSessionIsRefused()
+{
+    Kill ^OcuRush.Test.SeasonActivation("probe")
+    Job ##class(OcuRush.Test.SeasonActivation).ProbeClaim()
+    Set tResult = ""
+    For i = 1:1:100 {
+        Set tJob = $Order(^OcuRush.Test.SeasonActivation("probe", ""))
+        If tJob '= "" Set tResult = ^OcuRush.Test.SeasonActivation("probe", tJob) Quit
+        Hang 0.1
+    }
+    Kill ^OcuRush.Test.SeasonActivation("probe")
+    Do $$$AssertTrue(tResult '= "", "the second session answered within 10 s")
+    Do $$$AssertEquals($Piece(tResult, "|", 1), 1, "the second session's claim is refused")
+    Do $$$AssertEquals($Piece(tResult, "|", 2), 1, "the refusal says another session")
 }
 
 /// With the record kept and the season's row gone, an activation loads the row again and rebuilds the product

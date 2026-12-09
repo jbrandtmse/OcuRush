@@ -341,9 +341,9 @@ Method TestAnIssueNotAtWorkflowAfterTenSecondsFailsItsScene()
     Set tSC = ##class(OcuRush.Test.AdvanceNoSceneDouble).Advance(.tNext)
     Do $$$AssertStatusOK(tSC, "after 10 seconds the advance goes on")
     Set tScene = ..SceneOf("OCR-" _ tRun _ "-D1-expiry-1")
-    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the first scene failed with the plain message")
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "the first scene failed with the plain message")
     Set tDamp = ..SceneOf("OCR-" _ tRun _ "-D1-humidity-1")
-    Do $$$AssertEquals(tDamp.Status _ "|" _ tDamp.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "and so did the humidity scene")
+    Do $$$AssertEquals(tDamp.Status _ "|" _ tDamp.Message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "and so did the humidity scene")
     Set tRows = ..LogRows(##class(OcuRush.Engine.Advance).#SETTLESOURCE)
     If '$$$AssertEquals(tRows.%Size(), 2, "the engine log holds one row from the settle step for each scene") Return
     Do $$$AssertEquals(tRows.%Get(0).code _ "|" _ tRows.%Get(1).code _ "|" _ ..SubjectsOf(tRows), "scene-not-taken-up|scene-not-taken-up|" _ tScene.SceneId _ "," _ tDamp.SceneId, "each is the failure scene-not-taken-up of its scene")
@@ -443,7 +443,7 @@ Method TestASceneWhoseIssueIsGoneFails()
     Do ..ShiftRaisedAt(tUid, -11)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds though the issue is gone")
     Set tScene = ..SceneOf(tUid)
-    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the scene failed with the plain message")
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "the scene failed with the plain message")
     Do ..AssertSettleRow(tUid, ##class(OcuRush.Engine.Reset).Run(), "scene-not-taken-up")
 }
 
@@ -459,7 +459,7 @@ Method TestASceneWhoseIssueIsClosedFails()
     Do ..ShiftRaisedAt(tUid, -11)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling succeeds")
     Set tScene = ..SceneOf(tUid)
-    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the scene failed with the plain message")
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "the scene failed with the plain message")
     Do ..AssertSettleRow(tUid, ##class(OcuRush.Engine.Reset).Run(), "scene-not-taken-up")
 }
 
@@ -533,7 +533,7 @@ Method TestACounterThatWasRestartedFailsAnOpenScene()
     Do ..ShiftRaisedAt(tUid, 100000)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling with a time ahead of the counter succeeds")
     Set tScene = ..SceneOf(tUid)
-    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).#FAILEDTEXT, "the scene failed with the plain message")
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.Message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), "the scene failed with the plain message")
     Do ..AssertSettleRow(tUid, ##class(OcuRush.Engine.Reset).Run(), "scene-not-taken-up")
 }
 
@@ -758,7 +758,7 @@ Method AssertFailsAfterTheSceneTime(uid As %String, byAdvance As %Boolean = 0)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "the advance goes on")
     Do $$$AssertEquals(tSummary.refusal _ "|" _ tSummary.day, "|2", "to day 2")
     Set tScene = ..SceneOf(uid)
-    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ tScene.Message, "failed||" _ ##class(OcuRush.Engine.Advance).#NOISSUETEXT, "the scene failed with the plain message and holds no issue")
+    Do $$$AssertEquals(tScene.Status _ "|" _ tScene.IssueId _ "|" _ tScene.Message, "failed||" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT), "the scene failed with the plain message and holds no issue")
     Do ..AssertSettleRow(uid, tRun, "scene-not-raised")
 }
 
@@ -780,7 +780,7 @@ Method TestPhaseTwoGivesTheScenesItFoundTheirIssueAndOpensTheDayOnlyWhenNoneIsLe
     Do $$$AssertEquals(tRows.%Size() _ "|" _ $Select(tRows.%Size() = 1: tRows.%Get(0).subject, 1: ""), "1|" _ tOther, "one raise-error row names the second scene")
     Do ..ShiftRaisedAt(tOther, -11)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling after the second scene's time succeeds")
-    Do $$$AssertEquals(..SceneOf(tOther).Status _ "|" _ ..SceneOf(tOther).Message, "failed|" _ ##class(OcuRush.Engine.Advance).#NOISSUETEXT, "the second scene failed with the plain message")
+    Do $$$AssertEquals(..SceneOf(tOther).Status _ "|" _ ..SceneOf(tOther).Message, "failed|" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT), "the second scene failed with the plain message")
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "open", "the game is open")
     Set tStatus = ..SceneOf(tUid).Status
     Do $$$AssertTrue(((tStatus = "raised") || (tStatus = "ready")) && (..SceneOf(tUid).IssueId = tIssue), "the first scene keeps its issue and is not failed: " _ tStatus)
@@ -872,7 +872,7 @@ Method GoneSceneWithDecision(run As %Integer) As %String
     Set tScene = ..SceneOf(tUid)
     Do $$$AssertEquals(tScene.Status, "ready", "the scene is ready")
     Set tIssue = tScene.IssueId
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).#FAILEDTEXT, $Replace(tUid, "-expiry-", "-humidity-"))
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), $Replace(tUid, "-expiry-", "-humidity-"))
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that only the expiry scene is in play")
     Do $$$AssertEquals(..InsertDecision(tUid, run, tIssue, "A", .tId, "whole-lot-markdown", 1), 0, "a decision is stored, pending and awaiting the product, marked sent")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue), "the issue is deleted")
@@ -986,15 +986,18 @@ Method DayOne() As %String
     Return $Replace(tText, tPrefix, "OCR-X-")
 }
 
-/// After day 1 a reset takes at most a second and returns the starting fingerprint: no game lot, event row, issue, analysis or scene
-/// remains, and the game is at day 0, <b>ready</b>.
+/// After day 1, once the product holds none of the day's analyses queued or running in its engine (the test waits for that, at most 10 s), a reset takes at most the gate's limit (the reset target times the limit factor, 2 s) and returns the
+/// starting fingerprint: no game lot, event row, issue, analysis or scene remains, and the game is at day 0, <b>ready</b>. A reset that
+/// the product still holds an analysis for waits up to <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds, so the bound for that case is in <class>OcuRush.Test.SeatLate</class>, and the 1 s target is read in the content gate (DW-169).
 Method TestAResetAfterAnAdvanceGivesTheStartingFingerprint()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(), "day 1 advances")
     Do $$$AssertNotEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the advance changed the fingerprint")
+    If '$$$AssertTrue(..AnalysesStarted(), "within 10 s the product holds none of the day's analyses queued or running") Return
+    Set tLimit = ##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR
     Set tSeconds = ..Timed(.tSC)
     Do $$$AssertStatusOK(tSC, "the reset succeeds")
-    Do $$$AssertTrue(tSeconds <= 1, "the reset takes at most 1 s: " _ tSeconds)
+    Do $$$AssertTrue(tSeconds <= tLimit, "the reset takes at most " _ tLimit _ " s, the timing gate's limit: " _ tSeconds)
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "0|2026-12-11|ready", "the game is at day 0, ready")
