@@ -2,36 +2,122 @@
 
 Answer an item with `bash _bmad/scripts/unattended-inbox.sh <this directory> answer U-<n> "<answer>" --by owner`, or run `/epic-cycle --review`. This file is generated: a hand edit is saved aside and never applied.
 
-**Hold requested 2026-12-09T04:47:32Z: Owner: account switch. 'Okay, go ahead and order the hold at the next safe step for the account switch' (2026-12-08 20:47 PST). Stop at the next stage boundary, save uncommitted work as a patch outside git, push bookkeeping, release the lock and report.**
+## Parked
+
+### U-107 | parked | DW-180 | 2026-12-09T17:57:00Z
+question: Public demo: should a seat have a maximum time when someone is waiting, even with the tab visible? Today the 30 s heartbeat keeps the seat for as long as the tab stays open (AD-10, Story 4.2b), so an abandoned visible tab holds the only seat. Options: (a) no cap, as built; (b) a cap (for example 15 minutes when someone waits; the number is yours) with a notice, built in Story 8.2.
+options: a: no cap | b: cap of N minutes when someone waits, built in 8.2
+recommendation: b, with a number you choose; until then the demo is as built
+blocks: Story 8.2 scope only
+answer: (none yet -- answer with the script or --review)
 
 ## Veto window
 
-### U-88 | veto | Story 4.2b | 2026-12-09T03:27:13Z
-question: R-1: the eleven page-authored seat words (joining, seated, Give up the seat, queued + position as sent, queueWait 'Keep this page open.', Leave the queue, seatEnded, placeEnded, gaveUp, leftQueue, Join the game) - kept as planned
-options: keep | reverse: give replacement words (plain US English, no digit); a fix story or 4.3 changes WORDS
+### U-93 | veto | Story 4.2b | 2026-12-09T07:04:35Z
+question: DW-170 residual (4.2b code review): docs/api.md's busy paragraph said a queued GET /state waits its turn only to hand the seat over; in one race a read that held the seat when it arrived waits its turn and, if the seat ended meanwhile, gets the queue answer. Lead added the qualifier: '..., or when it still held the seat as it arrived'. Doc only, no code or test change.
+options: keep | reverse: give replacement words
 recommendation: keep
-blocks: nothing; built as written
+blocks: none
 answer: (none yet -- answer with the script or --review)
 
-### U-89 | veto | Story 4.2b | 2026-12-09T03:27:13Z
-question: R-5(a): a queued page keeps reading every 5 s while its tab is hidden, reading AD-10's 'a hidden tab sends nothing' as the seated heartbeat's clause (AD-10 also says queued visitors poll at most every 5 s). A waiter who switches tabs keeps the place; license measured at peak 2 units with 9 polling
-options: keep | reverse: hidden queued tab sends nothing and reads at once on visible (a place hidden over 2 min ends); queueWait gains 'and in view'; D-1 queue sentence alternative
+### U-94 | veto | Story 4.3 | 2026-12-09T07:23:33Z
+question: R-1 public text: the frame adds no visible or announced text (decorative aria-hidden SVG, WORDS unchanged). Two committed texts change: ASSETS.md's intro reworded plus a new 'Art drawn in this repository' section (frame, snow, stylesheets); the h1 becomes two spans so 'Rush' shows gold (text stays 'OcuRush').
+options: keep | reverse: keep the old ASSETS.md intro / one-color h1
 recommendation: keep
-blocks: nothing; built as written
+blocks: none
 answer: (none yet -- answer with the script or --review)
 
-### U-90 | veto | Story 4.2b | 2026-12-09T03:27:13Z
-question: D-1 (DW-170): corrected docs/api.md seat sentences - a queued GET /state that finds a handover due waits its turn (about 5 s) to hand over; lots, health and a 400 choice are not activity; the seated page's 30 s heartbeat while visible; queued page reads every 5 s, also hidden; a place ends after 2 minutes
-options: keep | reverse: give replacement sentences
+### U-95 | veto | Story 4.3 | 2026-12-09T07:23:33Z
+question: R-2 changes to 4.1/4.2b tests: phases.spec.js l.50 expects the new h1 markup; l.528's filter skips every page-file request (the stylesheets) and still requires exactly POST /seat then GET /state. Guarantees unchanged; web.test.sh only gains rules.
+options: keep | reverse: one-color h1 and a filter for /ocurush/theme/ only
 recommendation: keep
-blocks: nothing; built as written
+blocks: none
 answer: (none yet -- answer with the script or --review)
 
-### U-91 | veto | Story 4.2b | 2026-12-09T03:27:13Z
-question: R-4: 4.1/4.2 page guarantees changed by the 4.2b ACs - New game only while seated (was always shown); the seated visible page sends a 30 s heartbeat (was: no read while quiet); a failed join at load shows Join and no read; leave() keeps the token when the request fails. No server guarantee changes
-options: keep | reverse any one (a fix story)
+### U-96 | veto | Story 4.3 | 2026-12-09T07:23:33Z
+question: R-4 readings of docs/art-direction.md: (a) snow in front of scenery, behind every text panel; (b) no snow at all under reduced motion (as the direction says); (c) the warm pool does not breathe ('may'), only lights twinkle; (d) no signs in the frame; (e) NOT built in 4.3: the season strip, the 250 ms picture fade-in, 'the others dim' (they need new page markup/words; no story's ACs name them). Fade-in routed to 4.4 (ledger + AC bullet). The season strip and the card dimming are in no story: say if one should gain them (recommend: leave out; the day line already shows the day).
+options: keep | reverse: name the elements to build, and the story
 recommendation: keep
-blocks: nothing; built as written
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-97 | veto | Story 4.4 | 2026-12-09T09:57:11Z
+question: R-1 public text: the five alt texts for late-truck-bay, short-dated-shelf, damp-dock-door, packing-line, season-result (one sentence each, no digit, describe the picture, not the player's game); one ASSETS.md row. Text in spec-4-4 Design Notes.
+options: keep | reverse: give replacement alt texts
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-98 | veto | Story 4.4 | 2026-12-09T09:57:11Z
+question: R-3 non-test src change: OcuRush.Api.Page.Serve answers .json as application/json so the page can load web/art/catalog.json as a JSON module (FileClassify answers octet-stream, which browsers refuse). Condition: content gate rerun on a fresh stack and playthrough.json regenerated (engineHash covers src). Rejected fallback: the page fetching the catalog outside /ocurush/api (AD-9).
+options: keep | reverse: the fallback fetch, or a catalog.js module instead of catalog.json
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-99 | veto | Story 4.4 | 2026-12-09T09:57:11Z
+question: R-4 art-direction readings: no signs or text inside pictures; a few still snowflakes drawn in front of each picture; extra tones as --color-art-* tokens from the owner's sample; frame filters/paint classes reused; the 250 ms fade (DW-172) on drawn pictures only, not the placeholder.
+options: keep | reverse: name the reading to change
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-100 | veto | Story 4.4 | 2026-12-09T09:57:11Z
+question: R-5/R-6 tests: web.test.sh's URL rule lets exactly one line pass (the SVG namespace constant in js/art.js; any other URL still fails); web.test.sh scope widened to web/art and an ASSETS.md listing check; view.js patch() keeps 'an unchanged state changes no DOM node' with the art slot opaque. No rule removed, no other existing test changed.
+options: keep | reverse: read the namespace from the frame's SVG instead (no rule change)
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-101 | veto | Story 4.5 | 2026-12-09T12:48:40Z
+question: R-1 public text: four item alt texts (candy-cane, gingerbread-cookie, chocolate-santa, gift-basket), each says only what is shown; one ASSETS.md row. Text in spec-4-5 Design Notes.
+options: keep | reverse: give replacement alt texts
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-103 | veto | Story 4.5 | 2026-12-09T12:48:41Z
+question: R-4/R-5/R-6: content/art-ids.json gains the four item ids (AD-11; outside every season hash, reports stay valid); 4.4 tests widened (nine ruled alt texts; per-kind viewBox/shape minimum); the live season test becomes strict and a new guarantee binds Epic 6: every scene file must name a catalog art id (Playwright-checked); readings: flat paper stripes, badge uses existing tokens plus three chocolate tones, failed scenes still show no picture.
+options: keep | reverse: name the reading or guarantee to change
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-104 | veto | Story 4.5b | 2026-12-09T14:32:16Z
+question: R-1/R-2: new packing-line alt: 'Workers pack holiday gift baskets of candy canes, gingerbread cookies and chocolate Santas along a lit packing line at the end of the day, with one place on the line still waiting for its basket.' Tests: packing-line tree pin updated (season-result pin untouched), pin test title/comment reworded, chocolate-santa badge drawn through a new kit part (same look, one wrapper group), new board test: each basket holds exactly the three products, each at least 12 CSS px tall at 1280x800. Nothing weakened.
+options: keep | reverse: give replacement alt text or name the test change to drop
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-105 | veto | Story 4.6 | 2026-12-09T15:50:37Z
+question: Burn-down rulings R-1..R-6: no product timing value or ceiling changes (ANALYSISWAIT stays 3 s: any ceiling under 1.3 s would cut the measured 1.49 s natural settle); Advance and Reset:TestAResetSyncsTheIssueCube wait (max 10 s) until the day's analyses have started, then hold the reset to the 2 s limit read from PlayThrough (old 2 s-right-after-advance bound contradicted the 3 s ceiling); SeatLate gains an upper bound 2 + ANALYSISWAIT s for a reset that waits on a held analysis (new, stricter); the PlayThroughBoardFault double waits (<=3 reads, no sleep) for the day-3 board, fail|1 and the fault text unchanged; SeasonActivation gains a per-test precondition and a no-wait session lock (stricter). Test classes only; no non-test src change.
+options: keep | reverse: name the ruling to change
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-108 | veto | DW-173 | 2026-12-09T17:57:00Z
+question: Decision sheet: the snow and twinkle pause control (WCAG 2.2.2, level A) is routed to Story 8.2 (the public demo), where its visible words get ruled; reduced motion keeps stopping them meanwhile.
+options: keep | reverse: no control (accept reduced motion only) or another story
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+### U-109 | veto | DW-178 | 2026-12-09T17:57:00Z
+question: Decision sheet: the reset settle path (no test times a reset whose wait ends partway; SettleAnalyses returns OK silently when its 3 s wait expires) is routed to Epic 5's first story (5.1): log an expired wait, test the late-analysis window, and propose AD-17 wording naming the settle ceiling (an AD amendment goes through its own veto).
+options: keep | reverse: name another story or accept as is
+recommendation: keep
+blocks: none
+answer: (none yet -- answer with the script or --review)
+
+## Retrospectives to review
+
+### U-106 | retro | Epic 4 | 2026-12-09T17:56:42Z
+question: Headless retrospective: verdict accepted-with-open-items; 17 findings (2 high: R1 a visible tab holds the seat with no maximum time while others wait; R2 a failed handover reset is re-run by every gated request); 12 new action items (sprint-status epic-4-retro-item-*); 7 Epic 3 items argue done (22-25, 30-32), 29 in-progress. Doc: _bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md
+options: keep all items | drop named items | confirm the proposed Epic 3 transitions
+recommendation: keep all; confirm the 7 done and 1 in-progress transitions
+blocks: none
 answer: (none yet -- answer with the script or --review)
 
 ## Resolved
@@ -122,5 +208,11 @@ answer: (none yet -- answer with the script or --review)
 - U-85 | veto | Story 4.2: R-3 seat security and stored data: a 256-bit random seat token sent in X-OcuRush-Seat, kept in the tab's sessionStorage; the server stores only its SHA-256 hash in a new global ^OcuRush.Seat (outside the game store); no new grant, role, web app or CORS header; a cross-site POST /seat can take queue places that expire after 2 minutes (accepted; rate limits stay with 8.2's proxy, DW-127). -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#261; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
 - U-86 | veto | Story 4.2: R-4/R-5 guarantees and open choices: 4.1's 'four routes only' becomes six (POST/DELETE /seat) and the page now keeps one sessionStorage key; the turn lock's 5 s wait stays and a busy handover is retried on the next poll (DW-105); a queue place ends after 120 s without a request (a new config value, not a product target); every admission resets the world first. Also: S-1 split, the page's seat screens moved to new Story 4.2b (decided). -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#262; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
 - U-87 | hold | Epic 4: Run held at Story 4.2 after code review (Planner relay: host memory pressure from the local model server, about 74 GB, plus the account switch). Head b057af1 pushed. 4.2's review fix and tests are saved in the hold patch _bmad-output/unattended/patches/epic-4/4-2-code-review.patch, and the tree is clean. Dead container ocr-4-2-cr is left for removal on resume. -> (no answer); resolved by lead, 2026-12-09T03:27:32Z -- resumed 2026-12-09T02:11Z (owner re-invocation, Planner go); hold patch restored, 4.2 committed aff1af7
+- U-88 | veto | Story 4.2b: R-1: the eleven page-authored seat words (joining, seated, Give up the seat, queued + position as sent, queueWait 'Keep this page open.', Leave the queue, seatEnded, placeEnded, gaveUp, leftQueue, Join the game) - kept as planned -> keep (by Contest Planner via inbox, 2026-12-09T04:57:31Z#283; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T07:14:11Z -- kept; built as ruled, 4.2b committed a0b1955
+- U-89 | veto | Story 4.2b: R-5(a): a queued page keeps reading every 5 s while its tab is hidden, reading AD-10's 'a hidden tab sends nothing' as the seated heartbeat's clause (AD-10 also says queued visitors poll at most every 5 s). A waiter who switches tabs keeps the place; license measured at peak 2 units with 9 polling -> keep (by Contest Planner via inbox, 2026-12-09T04:57:31Z#284; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T07:14:11Z -- kept; built as ruled, 4.2b committed a0b1955
+- U-90 | veto | Story 4.2b: D-1 (DW-170): corrected docs/api.md seat sentences - a queued GET /state that finds a handover due waits its turn (about 5 s) to hand over; lots, health and a 400 choice are not activity; the seated page's 30 s heartbeat while visible; queued page reads every 5 s, also hidden; a place ends after 2 minutes -> keep (by Contest Planner via inbox, 2026-12-09T04:57:31Z#285; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T07:14:11Z -- kept; built as ruled, 4.2b committed a0b1955
+- U-91 | veto | Story 4.2b: R-4: 4.1/4.2 page guarantees changed by the 4.2b ACs - New game only while seated (was always shown); the seated visible page sends a 30 s heartbeat (was: no read while quiet); a failed join at load shows Join and no read; leave() keeps the token when the request fails. No server guarantee changes -> keep (by Contest Planner via inbox, 2026-12-09T04:57:31Z#286; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T07:14:11Z -- kept; built as ruled, 4.2b committed a0b1955
+- U-92 | hold | Epic 4: Run held at Story 4.2b after QA (owner via Planner: account switch, 04:47Z). Head 764344c = origin, nothing unpushed. 4.2b built 665a394; QA tests saved in hold patch patches/epic-4/4-2b-qa.patch. On resume: restore the patch, repair spec-4-2b (finalize truncated it; sections recoverable from a0a932f), then code review. -> (no answer); resolved by lead, 2026-12-09T06:32:07Z -- resumed 2026-12-09T06:32:07Z (owner re-invocation); hold patch restored, spec sections restored
+- U-102 | veto | Story 4.5: R-2/R-3 scope: the four product kinds the AC names are drawn as 96x96 item badges kept in the catalog; NO page element shows products (GET /state names a product only in the unrendered 'real' block; showing them later needs a new state field). Cut by schedule, recorded in the spec: the other 13 parts, the art direction's other items (butter sugar cookie, nuts, pallet of boxes, delivery truck, damp-air warning) and per-outcome picture variants; the eight baskets share one picture. All scene art ids in use are drawn. -> KEEP R-3 (no product page element in 4.5), PLUS an owner change: (1) NOW, inside Epic 4: the packing-line picture's baskets hold small versions of the drawn products (candy cane, gingerbread cookie, chocolate Santa) via basket(..., contents) instead of the apple/snowy-cookie/pine filler; update the packing-line alt text to match. Art-only: no content/, src/ or state-shape change. Fold into 4.5 if its implement stage is still open, else a small follow-on story 4.5b before Epic 4 closes. (2) STRETCH, not scheduled: show each scene's/basket's actual products (new state field + item badge beside the scene, plus drawing the products that then appear). Started only on the Contest Planner's margin call after Epic 8, ordered alongside the BI stretch. (by Contest Planner via inbox, 2026-12-09T13:11:17Z#305; quoting the owner: "Go ahead with option 1 and make option 2 a stretch. (2026-12-09)"); resolved by lead, 2026-12-09T14:26:05Z -- applied 2707351: Story 4.5b inserted (packing-line baskets hold the drawn products; alt updated); option 2 stretch note beside Epic 10
 
-<!-- journal: 280 lines -->
+<!-- journal: 312 lines -->

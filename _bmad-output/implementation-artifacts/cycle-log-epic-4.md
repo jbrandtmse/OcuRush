@@ -316,3 +316,4 @@
 2026-12-09T17:56:59Z	Epic 4	decision_sheet_recorded	decided=2(DW-173->8.2,DW-178->5.1) parked=1(DW-180,U-107) to_action_items=0 to_x0=0 by=unattended
 2026-12-09T17:57:24Z	Epic 4	ci_green_verified	runs=48365568716 head=ea41131 result=success via=ci-check/epic4-amd64(epic_branch_no_push_trigger;without_ci=local_green) note=since_ea41131_bookkeeping_only
 2026-12-09T17:57:24Z	Epic 4	epic_merge_started	head=4f6784a feature=feature/OCR_OcuRush_Build
+2026-12-09T17:57:34Z	Epic 4	epic_merged_to_feature	repos=. feature_sha=d17d316 merge_sha=d17d316 epic_head=20a23aa submodules= branch_deleted=OCR-epic4(local+origin) inbox_snapshot=yes
