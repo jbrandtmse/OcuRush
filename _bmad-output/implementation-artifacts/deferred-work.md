@@ -1116,3 +1116,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: docs/art-direction.md Motion 'a new scene's picture fades in over 250 ms'; 4.3 has no pictures yet (R-4 e)
 - 2026-12-09T07:23:38Z status=routed owner=4-4-the-art-catalog-and-the-key-illustrations by=spec_gate note=veto U-96; 4.3 supplies --motion-scene and the data-motion switch
+
+### DW-173: No control on the page pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); only the system's reduced-motion preference stops them
+- source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md (code review) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: web/js/motion.js starts the snow and web/theme/motion.css the twinkle at load; both loop without end beside the text panels, and the page offers no pause, stop or hide control. prefers-reduced-motion is the technique for 2.3.3, not 2.2.2
+- 2026-12-09T09:13:21Z status=decision-pending owner=burndown by=cr note=public text (veto): a labeled pause control needs new WORDS; AD-11 names prefers-reduced-motion; the owner decides

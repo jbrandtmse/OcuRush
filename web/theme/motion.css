@@ -20,7 +20,7 @@
 }
 
 :root[data-motion="on"] #frame .bulb {
-  animation: twinkle var(--motion-twinkle) ease-in-out infinite;
+  animation: twinkle var(--motion-twinkle) var(--motion-ease-twinkle) infinite;
 }
 
 :root[data-motion="on"] #frame .bulb:nth-child(3n + 1) {

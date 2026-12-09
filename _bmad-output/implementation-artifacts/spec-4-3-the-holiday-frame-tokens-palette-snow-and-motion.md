@@ -6,7 +6,7 @@ status: 'done'
 baseline_revision: '16c913c97e87abafd3102a619cb625c6ca9b2779'
 baseline_commit: '16c913c97e87abafd3102a619cb625c6ca9b2779'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/docs/art-direction.md'
   - '{project-root}/docs/art/tokens-input.css'
@@ -154,6 +154,47 @@ deferred: []
 - AC4: Given every fixture state above, when the contrast and focus checks run, then all text meets WCAG AA and every focused control shows the 3 px warm ring.
 - AC5 (integration, Rules 1-2): Given the styled page on a real stack, when `phases`, `seat`, `season`, `board-null`, `heartbeat` and `tablet` run, then all pass, with only the two `phases.spec.js` edits of Task 9. The page announces the same text, keeps the same focus moves, never scrolls sideways on the tablet, and requests nothing outside `/ocurush/`.
 - AC6: Given the art direction had arrived when the story started, when the frame is planned and built, then it follows `docs/art-direction.md` and `tokens-input.css`, the snow reads `--color-snow`, and every departure or reading is listed under R-4 for the lead.
+
+### Review Findings
+
+Code review 2026-12-09 (Tier 1, full; four layers; 41 rows, 22 entries: high 1, med 5, low 16; 12 rows rejected).
+
+- [x] [Review][Decision] No control on the page pauses the snow or the twinkle (WCAG 2.2.2, level A) - a labeled control is new public text (veto class), and AD-11's mechanism is `prefers-reduced-motion`. Resolved (unattended): escalated as DW-173 (decision-pending, owner burndown) for the decision sheet; does not block.
+- [x] [Review][Patch] (high, AD-11) Literal type and motion values outside the tokens: the wordmark's `line-height: 1`, the twinkle's `ease-in-out` (now `--leading-tight`, `--motion-ease-twinkle`; pinned by the new `web.test.sh` rules `literal-type` and `literal-easing`) [web/theme/frame.css:88, web/theme/motion.css:22]
+- [x] [Review][Patch] (med) `ASSETS.md`'s intro claims every asset, but `docs/art/` (the owner's reference sample, its drawing script, the starting tokens) has no row [ASSETS.md:3]
+- [x] [Review][Patch] (med) The focus ring is never tested under reduced motion (where only `frame.css` draws it on buttons) nor on the control `main.js` focuses after a click; AC4's mutation line is stale [tests/e2e/frame.spec.js 'focus is always visible']
+- [x] [Review][Patch] (med) `contrastReport` accepts `body`, which lies under the snow, as a text's background [tests/e2e/frame.spec.js contrastReport]
+- [x] [Review][Patch] (med) The coverage and pseudo-element loops switch plans while the previous page still polls (unplanned reads, or reads sent to the stack) [tests/e2e/frame.spec.js]
+- [x] [Review][Patch] (low) The forced-colors focus outline borrows the 2 px marker token [web/theme/frame.css:29]
+- [x] [Review][Patch] (low) `web.test.sh`: the color-call, font, `@font-face` and motion greps are case-sensitive [tests/ci/web.test.sh scan_theme]
+- [x] [Review][Patch] (low) `web.test.sh`: the font filter drops a whole line, so a second declaration on it passes [tests/ci/web.test.sh scan_theme]
+- [x] [Review][Patch] (low) `web.test.sh`: a name next to a hyphen (`snow-drift`) is reported as a color [tests/ci/web.test.sh scan_theme]
+- [x] [Review][Patch] (low) `web.test.sh`: `dataset.motion` and `webkitRequestAnimationFrame` pass `motion-outside-module` [tests/ci/web.test.sh scan_theme]
+- [x] [Review][Patch] (low) `web.test.sh`: `new FontFace` and an SVG `font-family` attribute pass the `font` rule [tests/ci/web.test.sh scan_theme]
+- [x] [Review][Patch] (low) `web.test.sh`: a named color in a `var()` fallback passes (a regex, not a parser, fixes it) [tests/ci/web.test.sh css_values]
+- [x] [Review][Patch] (low) `web.test.sh`: a stray `}` in `motion.css` turns the guard check off for every later rule [tests/ci/web.test.sh css_unguarded_rules]
+- [x] [Review][Patch] (low) `web.test.sh`: `lighting-color` is not scanned [tests/ci/web.test.sh scan_theme]
+- [x] [Review][Patch] (low) `web.test.sh`: `art_is_listed` reads only `data-part` names of a-z [tests/ci/web.test.sh art_is_listed]
+- [x] [Review][Patch] (low) `contrastReport` takes an unparsed background as transparent [tests/e2e/frame.spec.js contrastReport]
+- [x] [Review][Patch] (low) A busy New game keeps its warm fill: `button#new-game` outranks the `aria-disabled` rule [web/theme/frame.css:136]
+- [x] [Review][Patch] (low) The result's tabular figures have no test [tests/e2e/frame.spec.js 'the tokens apply']
+- [x] [Review][Patch] (low) `build()`'s comment says a height-only change keeps the flakes "where they are"; wrapped flakes still shift [web/js/motion.js:75]
+- [x] [Review][Patch] (low) The no-script test's "nothing moves" checks only the attribute [tests/e2e/frame.spec.js 'without script']
+- [x] [Review][Patch] (low) The first tokens test names board figures it does not check, and reads `body` twice [tests/e2e/frame.spec.js 'the tokens apply']
+
+Rejected:
+- Install-test's one-string edit (low, by-design): it follows R-1's ruled two-span `h1` and keeps the same check; not a third R-2 edit. The install suite was not run (spawn prompt).
+- Two art readings not under R-4 (low; fix edits the spec): the scene `h2` at 800, not small caps (the direction sets scene titles at 800), and the wordmark on the deep header panel, not the dawn glow (all text on an opaque token background). Listed here for the lead.
+- The warm ring on the warm and gold buttons (low, by-design): AC4 and the direction name a warm 3 px ring; its pixels change from deep to warm (11.6:1), so focus stays visible.
+- Wide desktops crop the band's top (low, wontfix-accepted, owner directive: no art polish beyond the ACs): reopen_if the owner reports the band cropped at 1920 px or wider.
+- SMIL and `scroll-behavior` (low): prior rejection (Task 6 scope; none in the tree).
+- `/*` inside a CSS string (low): pseudo-element content is only `""` and the theme has no `url()`; the fix needs quote tracking.
+- Empty `--color-snow` (false): prior rejection; a renamed token turns `motion.spec.js`'s color check red.
+- A pixel-ratio change without a resize (low, wontfix-accepted): blurry snow until the next resize; reopen_if the snow is blurry after the window moves to a display of another pixel ratio.
+- Stroke and `flood-color` not checked by the frame test (low): the static scan already rejects literal colors in SVG attributes and CSS.
+- The `phases.spec.js` page-file filter is wide (low): ruled (R-2, veto U-95).
+- `--motion-snow-pace` has no test (low, wontfix-accepted): a residual risk; reopen_if a change of the token does not change the snow's speed.
+- Literal values in tests (low, by-design): the no-script colors are the owner's navy and deep, and `0.15s` is the matrix's 150 ms; a token change fails them loudly. Kept in the same rows: `font: var(--font-sans)` passing (the browser drops it), the whole-file `tokens.css` exemption (needs a parser; reopen_if a component rule lands in `tokens.css`), the `motion.js` row's wording (both columns true), `art_is_listed`'s fixed list (4.4's catalog lists its art), `100vh` (a viewport percentage) and the height-only shift itself (reopen_if the snow jumps when a phone's address bar moves).
 
 ## Spec Change Log
 
@@ -318,7 +359,7 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation (AC1): `#seat { color: #fff; }` added to `frame.css` -> `web.test.sh` `literal-color` red.
 - mutation (AC2): `body` background set to `var(--color-deep)` -> `frame.spec.js` "the tokens apply" red; the `lights` group removed from `index.html` -> `frame.spec.js` "the frame" red.
 - mutation (AC3): `motion.js` forced to "never reduced" -> `motion.spec.js` reduced-at-load and mid-run tests red; the `change` listener removed -> the mid-run test red.
-- mutation (AC4): option text set to `var(--color-red)` on paper -> `frame.spec.js` contrast tests red (4 states, and the tokens test); the `:focus` rule removed from `frame.css` -> the 3 focus tests red.
+- mutation (AC4): option text set to `var(--color-red)` on paper -> `frame.spec.js` contrast tests red (4 states, and the tokens test); the `:focus` rule removed from `frame.css` -> "a focused control that is not a button" and the reduced-motion focus test red; with motion on, `motion.css` rings a focused button itself, so the two button tests stay green (re-run at code review).
 - Each restore was checked with `cmp` (byte-identical); the final `git status --short` holds only the story's files.
 
 **Evidence after the review patches (final tree; stack `ocr-4-3-e2e`, then `ocr-4-3-f2` for the fresh forward and reverse runs; counts only):**
@@ -345,6 +386,16 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: `const flake = 'white';` appended to `motion.js` -> `web.test.sh` "web/ breaks none of the rules" red, `literal-color js/motion.js` named 5 times (QA)
 - Every restore was `cp` from a scratchpad backup, checked with `cmp`; `git status --short` held only the two test files after each.
 - Forward then reverse on one fresh stack (counts and seconds): `contract.spec.js` 26 (7.2 s, 8.7 s), `seat.spec.js` (contract) 4 (7.9 s, 4.9 s), `frame` 26 (4.8 s, 4.5 s), `motion` 5 (19.4 s, 19.0 s), `phases` 94 (2.1 min both), `seat` 3 (11.6 s, 11.3 s), `season` 1 (16.2 s, 17.3 s), `board-null` 1 (22.4 s, 7.8 s), `tablet` 1 (4.9 s, 4.8 s), `heartbeat` 1 (1.3 min both). All green; the stack held no seat and no place after the reverse run and after each of two further `motion` runs (5 passed in 19.9 s and 19.2 s).
+
+**Code review evidence (2026-12-09; mutations on `ocr-4-3-m1`, final runs on a fresh `ocr-4-3-f1` built from the final tree; counts only).**
+- Final, one spec per call: `frame.spec.js` 28, `motion` 5, `phases` 94, `seat` 3, `season` 1, `board-null` 1, `tablet` 1, `heartbeat` 1 (1.3 min), `contract.spec.js` 26, all green; the stack then held no seat and no place, and was removed. With no stack up: `web.test.sh` 20 passed, `ci/gate.sh paths` PASS, `ci/local-paths.sh` rc 0. No non-ASCII byte in `web/`, the specs, `web.test.sh` or `ASSETS.md`.
+- mutation (AC4, script focus): the `:focus` rule of `frame.css` made `:focus-visible` -> `frame.spec.js` "the control the page focuses after a click, and each button reached by Tab, show the ring" red (before the review, all 26 tests stayed green).
+- mutation (contrast over the snow): `#game > p` and `#game > section` dropped from the panel rule of `frame.css` -> 8 contrast tests red (before the review, all stayed green).
+- mutation (result figures): the `section[data-key="result"]` rule removed from `frame.css` -> "the result figures use tabular numerals" red.
+- mutation (no script): the `data-motion` guard removed from the bulb rule of `motion.css` -> "without script" red (`getAnimations()`).
+- mutation (AD-11 type and easing): `line-height: 1` and `ease-in-out` written back into `frame.css` and `motion.css` -> `web.test.sh` "web/ breaks none of the rules" red, naming `literal-type theme/frame.css` and `literal-easing theme/motion.css`.
+- mutation (scan holes): the scan functions of `web.test.sh` set back to QA's version, the new breaks kept -> the literal-color, font and motion-outside-module checks red (16 passed, 3 failed).
+- Page-file mutations went into the stack only and were restored by copy (sha-256 checked); repository mutations were restored with `cp`, checked with `cmp` and an unchanged `git diff --stat`.
 
 ## Auto Run Result
 

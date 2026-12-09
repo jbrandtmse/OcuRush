@@ -11,6 +11,7 @@ Every picture on the page is drawn here, in code, and nothing is traced from or 
 | `web/index.html` (`#frame`) | The winter frame: the sky, the ground, the trees, the warehouse, the lit bay and the string lights | original, this repository | MIT (the repository's license) |
 | `web/js/motion.js` | The snow, adapted from the owner's snow in `docs/art/reference/reference-style-a.html` | original, this repository | MIT (the repository's license) |
 | `web/theme/*.css` | The palette and the component shapes | original, this repository | MIT (the repository's license) |
+| `docs/art/` | The owner's approved style sample (`reference/reference-style-a.html`, its picture `reference-style-a.png` and the script that drew it, `reference-style-a-drawing.py`) and its starting tokens (`tokens-input.css`), the owner's own work for this product | original, this repository | MIT (the repository's license) |
 
 ## Recorded weather forecasts
 

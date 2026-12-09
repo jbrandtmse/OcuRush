@@ -27,7 +27,7 @@ async function resolved(page, prop, token) {
 }
 
 test.describe('the tokens apply', () => {
-  test('the page ground, the type, the scene wall, a choice card and the board figures come from the tokens', async ({ page }) => {
+  test('the page ground, the type, the scene wall and a choice card come from the tokens', async ({ page }) => {
     await open(page, { state: ['state-scenes'] });
     await expect(page.locator('#game button[data-option]').first()).toBeVisible();
     const navy = await resolved(page, 'background-color', '--color-navy');
@@ -39,10 +39,11 @@ test.describe('the tokens apply', () => {
     const read = (selector) =>
       page.locator(selector).first().evaluate((el) => {
         const cs = getComputedStyle(el);
-        return { bg: cs.backgroundColor, color: cs.color, family: cs.fontFamily, numeric: cs.fontVariantNumeric };
+        return { bg: cs.backgroundColor, color: cs.color, family: cs.fontFamily };
       });
-    expect((await read('body')).bg).toBe(navy);
-    expect((await read('body')).family).toBe(sans);
+    const body = await read('body');
+    expect(body.bg).toBe(navy);
+    expect(body.family).toBe(sans);
     expect((await read('#game section[data-key^="scene:"]')).bg).toBe(wall);
     const option = await read('#game button[data-option]');
     expect(option.bg).toBe(paper);
@@ -53,6 +54,14 @@ test.describe('the tokens apply', () => {
     await open(page, { state: ['state-outcome'] });
     await expect(page.locator('#game [data-key="board"] dd').first()).toBeVisible();
     const numerics = await page.locator('#game [data-key="board"] dd').evaluateAll((all) => all.map((el) => getComputedStyle(el).fontVariantNumeric));
+    expect(numerics.length).toBeGreaterThan(0);
+    expect(numerics.filter((n) => !n.includes('tabular-nums'))).toEqual([]);
+  });
+
+  test('the result figures use tabular numerals', async ({ page }) => {
+    await open(page, { state: ['state-season-end'] });
+    await expect(page.locator('#game [data-key="result"] li').first()).toBeVisible();
+    const numerics = await page.locator('#game [data-key="result"] li').evaluateAll((all) => all.map((el) => getComputedStyle(el).fontVariantNumeric));
     expect(numerics.length).toBeGreaterThan(0);
     expect(numerics.filter((n) => !n.includes('tabular-nums'))).toEqual([]);
   });
@@ -75,6 +84,7 @@ test.describe('without script', () => {
     await expect(page.locator('#frame')).toBeVisible();
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 44, 68)');
     await expect(page.locator('html')).not.toHaveAttribute('data-motion', /.*/);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     await expect(page.locator('noscript p')).toHaveCSS('background-color', 'rgb(12, 32, 52)');
   });
 });
@@ -125,7 +135,10 @@ test.describe('the frame', () => {
   });
 });
 
-// The WCAG AA check of every visible element with text of its own. Returns { checked, failures: [[key, ratio-or-reason]] }.
+// The WCAG AA check of every visible element with text of its own. Returns { checked, roles, failures: [[key, ratio-or-reason]] },
+// roles being the sorted kinds of text it checked: the tag and the data-key before its first colon (or the id), and "!disabled" for
+// an element with aria-disabled="true".
+
 function contrastReport() {
   const parse = (value) => {
     const m = /^rgba?\(([^)]+)\)$/.exec(value);
@@ -141,6 +154,7 @@ function contrastReport() {
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
   };
   const failures = [];
+  const roles = new Set();
   let checked = 0;
   for (const el of document.querySelectorAll('body *')) {
     if (el.closest('svg, canvas, noscript, script, style')) continue;
@@ -158,12 +172,20 @@ function contrastReport() {
     let reason = 'no opaque background';
     for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
       const c = parse(getComputedStyle(node).backgroundColor);
-      if (!c || c.a === 0) continue;
-      if (c.a === 1) bg = c;
+      if (!c) {
+        reason = 'unparsed background';
+        break;
+      }
+      if (c.a === 0) continue;
+      // the page ground lies under the snow canvas, so a text whose first opaque background is body or html is not on a panel
+      if (node === document.body || node === document.documentElement) reason = 'over the snow';
+      else if (c.a === 1) bg = c;
       else reason = 'background alpha';
       break;
     }
     checked += 1;
+    const kind = (el.getAttribute('data-key') ?? (el.id ? `#${el.id}` : '')).split(':')[0];
+    roles.add(`${el.tagName.toLowerCase()}[${kind}]${el.getAttribute('aria-disabled') === 'true' ? '!disabled' : ''}`);
     if (!bg) {
       failures.push([key, reason]);
       continue;
@@ -174,7 +196,7 @@ function contrastReport() {
     const large = px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700);
     if (ratio < (large ? 3 : 4.5)) failures.push([key, Math.round(ratio * 100) / 100]);
   }
-  return { checked, failures };
+  return { checked, roles: [...roles].sort(), failures };
 }
 
 const CONTRAST_STATES = [
@@ -187,6 +209,8 @@ const CONTRAST_STATES = [
   ['state-not-in-time', { state: ['state-not-in-time'] }, '#game [data-key="not-in-time"]', 6],
   ['state-scene-failed', { state: ['state-scene-failed'] }, '#game [data-key="failed"]', 4],
   ['a network-failed read', { state: ['network'] }, '#status:not(:empty)', 3],
+  ['state-raising (overnight consequences)', { state: ['state-raising'] }, '#game [data-key="consequence:0"]', 6],
+  ['a refused join with Join', { seat: ['error-queue-full'] }, '#seat button[data-key="join"]', 3],
 ];
 
 test.describe('WCAG AA text contrast', () => {
@@ -200,6 +224,132 @@ test.describe('WCAG AA text contrast', () => {
       expect(report.failures).toEqual([]);
     });
   }
+});
+
+// Every kind of text the page renders, as contrastReport names them. A kind that no state below shows is a text whose contrast no test checks.
+const TEXT_KINDS = [
+  'button[give-up]',
+  'button[join]',
+  'button[leave-queue]',
+  'button[new-game]',
+  'button[next-day]',
+  'button[option]',
+  'button[option]!disabled',
+  'dd[text]',
+  'dt[label]',
+  'h2[heading]',
+  'h2[kind]',
+  'h2[overnight-heading]',
+  'legend[legend]',
+  'li[consequence]',
+  'li[line]',
+  'p[#status]',
+  'p[chosen]',
+  'p[day]',
+  'p[failed]',
+  'p[line]',
+  'p[not-in-time]',
+  'p[outcome]',
+  'p[overnight-empty]',
+  'p[pending]',
+  'p[product-status]',
+  'p[seat]',
+  'p[text]',
+  'p[weather]',
+  'span[]',
+];
+
+test.describe('the contrast states cover the text of the page', () => {
+  test('between them the states show every kind of text, a dimmed option and the seat lines and buttons included', async ({ page }) => {
+    const seen = new Set();
+    // each state starts as a new visitor: the seat token of the page before it is not kept (about:blank has no storage)
+    await page.addInitScript(() => {
+      try {
+        sessionStorage.clear();
+      } catch {}
+    });
+    for (const [, plan, ready] of CONTRAST_STATES) {
+      const serve = await open(page, plan);
+      await expect(page.locator(ready).first()).toBeVisible();
+      for (const role of (await page.evaluate(contrastReport)).roles) seen.add(role);
+      // the page is left before its plan goes, so none of its reads reaches the next plan or the stack
+      await page.goto('about:blank');
+      await serve.dispose();
+    }
+    expect(TEXT_KINDS.filter((kind) => !seen.has(kind))).toEqual([]);
+    expect([...seen].filter((kind) => !TEXT_KINDS.includes(kind))).toEqual([]);
+  });
+});
+
+test.describe('the frame changes nothing the page announces and adds no words', () => {
+  test('the heading reads OcuRush, the seat keeps its polite region, the status its role, and nothing else is live', async ({ page }) => {
+    await open(page, { state: ['state-scenes'] });
+    await expect(page.locator('#game button[data-option]').first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'OcuRush', exact: true })).toHaveCount(1);
+    expect(await page.locator('h1').evaluate((el) => el.innerText)).toBe('OcuRush');
+    const live = await page.evaluate(() =>
+      [...document.querySelectorAll('[aria-live], [role="status"], [role="alert"], [role="log"], output')].map(
+        (el) => `${el.tagName.toLowerCase()}#${el.id}:${el.getAttribute('aria-live') ?? ''}:${el.getAttribute('role') ?? ''}`,
+      ),
+    );
+    expect(live).toEqual(['div#seat:polite:', 'p#status::status']);
+  });
+
+  test('no pseudo-element carries text: its content is empty or none, and the choice markers are drawn', async ({ page }) => {
+    await page.addInitScript(() => {
+      try {
+        sessionStorage.clear();
+      } catch {}
+    });
+    let markers = 0;
+    for (const name of ['state-scenes', 'state-outcome']) {
+      const serve = await open(page, { state: [name] });
+      await expect(page.locator('#game section').first()).toBeVisible();
+      const got = await page.evaluate(() => {
+        const text = [];
+        let empty = 0;
+        for (const el of document.querySelectorAll('body, body *')) {
+          for (const pseudo of ['::before', '::after']) {
+            const content = getComputedStyle(el, pseudo).content;
+            if (content === '""') empty += 1;
+            else if (content !== 'none' && content !== 'normal') text.push(`${el.tagName.toLowerCase()}${pseudo}`);
+          }
+        }
+        return { text, empty };
+      });
+      expect(got.text).toEqual([]);
+      markers += got.empty;
+      await page.goto('about:blank');
+      await serve.dispose();
+    }
+    expect(markers).toBeGreaterThan(0);
+  });
+});
+
+test.describe('the layers', () => {
+  test('the snow lies above the scenery and below every text panel, never takes a click, and covers the viewport', async ({ page }) => {
+    await open(page, { state: ['state-scenes'] });
+    await expect(page.locator('#game button[data-option]').first()).toBeVisible();
+    const layer = (selector) =>
+      page.locator(selector).first().evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { position: cs.position, z: Number(cs.zIndex), events: cs.pointerEvents };
+      });
+    const frame = await layer('#frame');
+    const snow = await layer('#snow');
+    expect(snow.position).toBe('fixed');
+    expect(snow.events).toBe('none');
+    expect(frame.position).not.toBe('static');
+    expect(snow.z).toBeGreaterThan(frame.z);
+    for (const panel of ['body > header', '#status', '#game']) {
+      const got = await layer(panel);
+      expect(got.position, panel).not.toBe('static');
+      expect(got.z, panel).toBeGreaterThan(snow.z);
+    }
+    const box = await page.locator('#snow').boundingBox();
+    const view = page.viewportSize();
+    expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, view.width, view.height]);
+  });
 });
 
 // True when the shadow list <list> (a computed box-shadow) holds a ring of <color> of at least 3 px of spread.
@@ -268,6 +418,36 @@ test.describe('focus is always visible', () => {
       probe.focus();
     });
     await expect.poll(() => shows(page)).toBe(true);
+  });
+
+  // With reduced motion theme/motion.css does not apply, so the ring on a button comes from the :focus rule of frame.css alone.
+  test.describe('with reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('the control the page focuses after a click, and each button reached by Tab, show the ring', async ({ page }) => {
+      const serve = await open(page, { state: ['state-raising'] });
+      await expect(page.locator('[data-key="line:raising"]')).toBeVisible();
+      await expect(page.locator('html')).not.toHaveAttribute('data-motion', /.*/);
+      // a button focused by a click does not match :focus-visible, so neither does the control script focuses next: only a
+      // :focus rule rings it
+      await page.evaluate(() => {
+        const probe = document.createElement('button');
+        probe.type = 'button';
+        probe.id = 'probe';
+        probe.textContent = 'x';
+        document.body.append(probe);
+      });
+      await page.locator('#probe').click();
+      await expect(page.locator('#probe')).toBeFocused();
+      serve.set('state', ['state-scenes']);
+      await expect(page.locator('#game button[data-option]:not([aria-disabled="true"])').first()).toBeFocused();
+      await expect.poll(() => shows(page), { message: 'ring on the option the page focused' }).toBe(true);
+      for (const selector of ['#new-game', '#seat button[data-key="give-up"]', '#game button[data-option]']) {
+        await page.evaluate(() => document.activeElement && document.activeElement.blur());
+        await tabTo(page, selector);
+        await expect.poll(() => shows(page), { message: `ring on ${selector}` }).toBe(true);
+      }
+    });
   });
 });
 

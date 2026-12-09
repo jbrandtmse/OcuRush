@@ -73,7 +73,7 @@ function readTokens() {
 
 // Sizes the canvas to the viewport (DPR capped at 2) and scatters the flakes, with counts scaled to the area.
 // The canvas attributes are written only when the size changed, and a change of height alone (a mobile address
-// bar) keeps the flakes where they are.
+// bar) keeps the same flakes instead of scattering new ones; a flake that has wrapped may shift with the new height.
 function build() {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
