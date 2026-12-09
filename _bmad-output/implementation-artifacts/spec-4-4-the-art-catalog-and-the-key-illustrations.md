@@ -281,6 +281,11 @@ Every test added or changed passes on a fresh environment, in either order.
   - AC6: the `data-motion` guard removed from the `scene-in` rule -> 12f reduced-motion test and `motion.spec.js` (a) red.
   - AC6 (quiet poll): `if (v.opaque) return;` removed from `sync()` -> `a quiet poll leaves the placeholder as it is` red (the svg-only fade test stays green, since an svg has no text to rewrite).
   - AC7: `const bad = (el) => el.innerHTML;` added to `damp-dock-door.js` -> `web.test.sh` red (the clean-tree rule and four scratch-tree rules).
+  - QA, files: `tests/e2e/art.spec.js` (QA) gained three tests, 18 to 21 in all: `holds the five alt texts of the lead ruling byte for byte, each from this repository under MIT` (R-1; the other tests read the alt from the catalog itself), `a picture on a slot stays the same node, and is not drawn again, when the state changes around it` (AC6 and the opaque slot over a state change, not a quiet poll), and the case `one drawing throws when it loads` in the 12e table (AC5; the matrix says a drawing that throws). No new test file.
+  - mutation: `nearly bare` changed to `nearly empty` in the `short-dated-shelf` alt of `catalog.json` -> `holds the five alt texts of the lead ruling byte for byte` red (QA)
+  - mutation: `view.js` `patch()` empties every `figure[data-key="art"]` of `#game` once the board section is on the page -> `stays the same node, and is not drawn again, when the state changes around it` red (QA); the quiet-poll tests stay green on it, since their state has no board
+  - mutation: `import './art.js';` added to `main.js` -> `one drawing throws when it loads` red (QA)
+  - QA note: `matches()` made always false in `art.js` is not a usable mutation, because the observer then redraws on its own writes without end and every test times out; the persistence test is pinned with the `patch()` mutation above.
 
 **Manual checks:**
 - Each of the five pictures is rendered once to `<scratch>/impl-4-4/` and looked at. Each shows its Task 4 elements, with one warm focus on a third, the ground in the lower third and three planes. Nothing is committed from this check.
