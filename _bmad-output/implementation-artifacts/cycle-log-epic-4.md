@@ -288,3 +288,4 @@
 2026-12-09T15:26:38Z	Story 4.6	ledger_routed_planned	story=4-6-epic-4-burn-down entries=3(DW-165,DW-169,DW-171) excess=0 by=burndown
 2026-12-09T15:26:38Z	Epic 4	ledger_burndown_progress	step=chartered story=4-6-epic-4-burn-down chartered_size=3 to_decision_sheet=1(DW-173) reason=DW-165_two_occurrences
 2026-12-09T15:27:58Z	Epic 4	epic_context_compiled	reason=planning_artifact_newer(4.6_burn-down_chartered) lines=48 header=ok model=claude-opus-5-5
+2026-12-09T15:28:04Z	Story 4.6	stage_spawned	stage=plan spawn_at=2026-12-09T15:28:04Z model=opus effort=high agent_name=4-6-plan-1 cycle_iteration=1 prompt=plan-4-6-prompt.txt
