@@ -152,3 +152,11 @@
 2026-12-09T03:15:16Z	Story 4.2	ci_check_pushed	branch=ci-check/epic4-amd64 sha=a83c23d purpose=hosted_amd64_proof(DW-169_reset_max,4.2_seat)
 2026-12-09T03:16:59Z	Epic 4	epic_context_compiled	reason=planning_artifact_newer(4.2b_insert,DW-166_8.2_bullet) lines=64 header=ok model=claude-opus-5-5
 2026-12-09T03:16:59Z	Story 4.2b	stage_spawned	stage=plan spawn_at=2026-12-09T03:16:59Z model=opus effort=high agent_name=4-2b-plan-1 cycle_iteration=1 prompt=plan-4-2b-prompt.txt
+2026-12-09T03:19:55Z	Story 4.2	ci_resolved	story=4.2 sha=a83c23d runs=48219465915 failed=none via=none result=success resolved_at=next_plan branch=ci-check/epic4-amd64 amd64=health200,content_gate_PASS(advance2.549,click0.903,reset0.937;DW-169_reset_max<2s_limit)
+2026-12-09T03:27:32Z	Story 4.2b	story_created	spawn_at=2026-12-09T03:2xZ model=opus path=_bmad-output/implementation-artifacts/spec-4-2b-the-page-s-seat-queue-and-heartbeat.md build_status=ready-for-dev epic_context=reused tasks=13 acs=6 src_change=none
+2026-12-09T03:27:32Z	Story 4.2b	ruling	q=R-1_page_words keep U-88 choice= rejected=reverse category=veto inbox= policy=d15df50a7
+2026-12-09T03:27:32Z	Story 4.2b	ruling	q=R-5a_queued_hidden_poll keep(AD-10_heartbeat_clause_reading) U-89 choice= rejected=reverse category=veto inbox= policy=d15df50a7
+2026-12-09T03:27:32Z	Story 4.2b	ruling	q=D-1_DW-170_docs_api keep U-90 choice= rejected=reverse category=veto inbox= policy=d15df50a7
+2026-12-09T03:27:32Z	Story 4.2b	ruling	q=R-4_page_guarantees keep U-91 choice= rejected=reverse category=veto inbox= policy=d15df50a7
+2026-12-09T03:27:32Z	Story 4.2b	ruling	q=R-5c,e+in-stage2_stale_token_joins_once choice=keep rejected=none category=decide policy=d15df50a7
+2026-12-09T03:27:32Z	Story 4.2b	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-9,AD-10,AD-11 decision_dependency=DW-170(ruled_U-90) sections_created=none owned_ledger=DW-167,DW-168,DW-170 addressed=3 declined=0 mutates_shared_runtime=false(throwaway_ocr-4-2b-*) model=claude-opus-5-5

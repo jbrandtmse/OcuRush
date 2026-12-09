@@ -1101,6 +1101,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (code review) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Turn.Gated runs HandOver (TurnLock's 5 s wait, then Reset.NewGame) before the queue view; docs/api.md The seat says the read does not wait its turn and that every request with a token is activity (R-2 ruled text)
 - 2026-12-09T00:25:21Z status=decision-pending owner=4-2b-the-page-s-seat-queue-and-heartbeat by=cr note=public text (veto): lead rules a qualifier for both sentences at 4.2b validation; code unchanged (spec Task 3: the usual wait)
+- 2026-12-09T03:27:32Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=spec_gate note=decided: D-1 corrected docs/api.md sentences (veto U-90); closed at 4.2b adjudication against the delivered text
 
 ### DW-171: flake: PlayThroughBoardFault:TestASeasonWithNoResultIsAFault red once in the unit gate (batch 6 after BoardRoles), green on an unchanged rerun of the class and of the batch
 - source: 4.2 fresh check (lead) | severity: med | fix-risk: med | footprint: out-of-footprint
