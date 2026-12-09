@@ -439,6 +439,15 @@ test.describe('actions and keys', () => {
     await expect(advanceUntilNotBusy(page)).rejects.toThrow('Next day was always answered busy');
     expect(serve.count('advance')).toBe(10);
   });
+
+  test('advanceUntilNotBusy presses Next day again after each busy answer and returns the first answer that is not busy', async ({ page }) => {
+    const advanced = { status: 200, body: { run: 4, game: fixture('state-raising').game, events: [] } };
+    const serve = await open(page, { state: ['state-day0'], advance: ['error-busy', 'error-busy', advanced] });
+    await expect(nextDay(page)).toBeVisible();
+    const answer = await advanceUntilNotBusy(page);
+    expect(answer.status()).toBe(200);
+    expect(serve.count('advance')).toBe(3);
+  });
 });
 
 test.describe('what the page shows and stores', () => {

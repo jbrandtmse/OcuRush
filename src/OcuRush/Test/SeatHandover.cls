@@ -226,6 +226,8 @@ Method TestAHandoverThatFindsAFreshStampRunsNoSecondReset()
         } Catch ex {
         }
         Do $$$AssertEquals(..HandoverFailures(), 1, "the join's handover failed once")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 1, "the visitor's place still waits")
+        Do $$$AssertEquals($Data(^OcuRush.Seat("retry")), 1, "and the stamp of the failure is there")
         Do $$$AssertStatusOK(##class(OcuRush.Engine.TurnLock).Take(), "the turn is taken")
         Set tSC = ##class(OcuRush.Engine.Seat).Handover(.tDone, .tMessage)
         Do ##class(OcuRush.Engine.TurnLock).Release()

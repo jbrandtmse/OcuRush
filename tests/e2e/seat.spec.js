@@ -2,7 +2,7 @@
 // queued one is admitted to a fresh game; a 423 and a 503 show the server's words. Each test clears the stack's seat before and after.
 // Failure messages hold counts and codes only: a seat token is read with page.evaluate and never printed.
 import { test, expect, fixture, R1, openOnScene, sleep } from './support.js';
-import { clearSeat, joinSeat, seatHeader, stackExec, runNumber } from '../contract/stack.js';
+import { clearSeat, joinSeat, seatHeader, runNumber } from '../contract/stack.js';
 
 // The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
 test.afterEach(() => clearSeat());

@@ -106,7 +106,7 @@ export async function serveFixtures(page, plan = {}) {
     log.push({ route: name, at: Date.now(), body: request.postData(), headers: await request.allHeaders(), path: new URL(request.url()).pathname });
     if (entry === 'network') return route.abort('connectionfailed');
     const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
-    if (spec.delayMs) await new Promise((resolve) => setTimeout(resolve, spec.delayMs));
+    if (spec.delayMs) await sleep(spec.delayMs);
     if (spec.until) await spec.until;
     const body = spec.body ?? fixture(spec.file);
     return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -237,7 +237,7 @@ export async function recordFetchInit(page) {
   return () => page.evaluate(() => window.__ocrFetches);
 }
 
-// Every word the page shows that the server does not send, as the story's table gives them.
+// Every word the page shows that the server does not send, byte for byte as the stories' specs set them.
 export const R1 = Object.freeze({
   loading: 'Loading the game.',
   networkRead: 'The game could not be reached. The page keeps trying.',

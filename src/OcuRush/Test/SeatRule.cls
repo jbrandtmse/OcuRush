@@ -321,8 +321,7 @@ Method TestAnAdmissionRemovesTheStamp()
 /// join holds neither the token nor its hash.
 Method TestAJoinWhoseHandoverStepThrowsLeavesNoPlaceAndNoToken()
 {
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
-    Set tMark = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+    Set tMark = ##class(OcuRush.Engine.Log).LastId()
     Do ##class(OcuRush.Test.TurnHandOverDouble).Clear()
     Set tSC = ##class(OcuRush.Test.TurnHandOverDouble).Join("", .tReply)
     Set tToken = ##class(OcuRush.Test.TurnHandOverDouble).Seen()

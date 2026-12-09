@@ -99,6 +99,38 @@ deferred:
 - AC8 (items 40 and 44): Given this spec, when the lead rules at spec validation, then the Design Notes hold the AD-10 wording and the exact old and new `epics.md` lines for the lead's ruling. No planning file is edited by this story's stages.
 - AC9: Given the final tree, when the unit gate and the content gate run on fresh stacks, then everything passes, the seat numbers and AD-17's targets and limits are unchanged, `playthrough.json` carries the new `engineHash`, and `ci/gate.sh content` passes.
 
+### Review Findings
+
+Code review 2026-12-09 (epic-cycle stage; layers blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor; tier full-opus): 32 raw rows, verdicts high 0, medium 1, low 26, false 5; 10 entries kept (7 patch, 3 defer), the rest rejected below.
+
+- [x] [Review][Patch] `runNumber` passes vacuously when the session gives no run number: `NaN` is `NaN` under `toBe`, so the contract test's "run unchanged" and "run + 1" checks cannot fail then (edge-case-hunter+verification-gap) [tests/contract/stack.js:45]
+- [x] [Review][Patch] `advanceUntilNotBusy`'s busy-then-200 path has no deterministic test, though five live specs rely on it (verification-gap) [tests/e2e/support.js:163]
+- [x] [Review][Patch] The fresh-stamp `Handover` test does not show that a place waits and that the stamp is there before it calls `Seat.Handover`, the only unit pin of the re-check (verification-gap) [src/OcuRush/Test/SeatHandover.cls:228]
+- [x] [Review][Patch] `stackExec` imported and unused after `runNumber` moved to `stack.js` (blind-hunter) [tests/e2e/seat.spec.js:5]
+- [x] [Review][Patch] `serveFixtures` keeps an inline timer where the module exports `sleep` (blind-hunter) [tests/e2e/support.js:109]
+- [x] [Review][Patch] Rule 2 copy: the join-rollback test copies the body of `OcuRush.Engine.Log.LastId` for its log mark instead of calling it (`Test/SeatRule.cls` `TestAJoinWhoseHandoverStepThrowsLeavesNoPlaceAndNoToken` and `Engine/Log.cls` `LastId`) (blind-hunter) [src/OcuRush/Test/SeatRule.cls:324]
+- [x] [Review][Patch] The comment above `R1` says the words are "as the story's table gives them", which one story table no longer does for `queued` (acceptance-auditor) [tests/e2e/support.js:240]
+- [x] [Review][Defer] AC7's "no busy loop of its own" is not met by the contract specs' request-level retries (the build's deferred row 2) [tests/contract/contract.spec.js:109] — deferred: pre-existing loops over the request API that fail loudly; DW-182 `wontfix-accepted`
+- [x] [Review][Defer] `Seat.Age`'s doc says the page specs call it; only the contract spec does [src/OcuRush/Engine/Seat.cls:318] — deferred: a doc-only change in a non-test class changes `engineHash`, which this review was told not to make; DW-183 `wontfix-accepted`
+- [x] [Review][Defer] The report's advance-to-ready maximum is 2.392 s against AD-17's 2 s target (the 4 s limit holds) [content/fixture-3day/playthrough.json] — deferred: pre-existing, not caused by the seat code; occurrence on DW-124
+
+Rejected:
+- `low` The retry stamp is not written when the world lock times out right after a failed reset, so that request answers 500 and the next retries at once (blind-hunter+edge-case-hunter+acceptance-auditor; the build's deferred row 1): Gate then cannot take the lock either, so every gated request already answers 500; `Reset.Execute` turns runtime errors into a status. Filed DW-181 `wontfix-theoretical`.
+- `low` A stamp later than now is never removed, so after a restart the counter can reach it and delay one handover up to 30 s (edge-case-hunter): needs a failed handover, a restart and no admission until the uptime reaches the old stamp; restart clearing is Story 8.2's, and the fix adds a write to a read check.
+- `low` If the rollback's `Leave` also fails, the orphan place may be admitted before it expires (edge-case-hunter): a world-lock timeout in which Gate already fails every request; before this story the place was never removed.
+- `low` The reload test cannot see its own unload `DELETE`, which may reach the stack with the fixture token (blind-hunter+verification-gap): the spec asks only to record it; one worker runs, the fixture token names no seat or place on the stack, and the assertion filters `leave` entries either way.
+- `low` `SeatHandover` repeats the snapshot restore that `GameCase` already does (blind-hunter): the spec requires the restore in a `Try` and in `OnAfterOneTest`.
+- `low` The join-rollback test cleans up only when nothing throws (blind-hunter): no other test reads engine-log rows it did not mark, and the stack is thrown away.
+- `false` The join-rollback test would pass a join that fails for another reason (blind-hunter): `Seen()` holding a valid token proves the double ran, and it always throws; nothing after it can replace the error.
+- `false` The `docs/api.md` sentence comes before what it depends on, and "a visitor who finds the seat free also gets a new game first" is untrue in the window (blind-hunter): R-b places it after the handover sentence, and that later sentence speaks of a visitor given the seat; nobody is given it in the window, as the R-b sentence says.
+- `low` A bfcache `pagehide` at the season end forgets the token (edge-case-hunter): decided in the spec (the token is never kept past the page); a restored page reads with no token and shows the seat ended.
+- `low` A failed `MAX(ID)` query would make the mark 0 and `RemoveAfter(0)` empty the log (edge-case-hunter): the query is `Log.LastId`'s own and fails only without the table, on a stack where nothing else works.
+- `false` The `Age(29)` check could flake when more than 1 s passes (edge-case-hunter): three in-process `Gate` calls and one `Age` take milliseconds on a unit stack where nothing else holds the world lock.
+- `low` A `press()` that throws leaves the armed `waitForResponse` dangling (edge-case-hunter): the test is already red then; the promise only adds noise.
+- `false` AC6, AC8, AC9 and AC2's `Clear` clause have no `mutation:` line (verification-gap): Rule 19 asks one demonstrated mutation per AC with a pinning test; AC6, AC8 and AC9 are a review read, a ruling and gates, and AC2 has five.
+- `low` `Seat.Age` moves the stamp without the world lock (acceptance-auditor): test support no route reaches, called between sequential requests, as it already moves the seat and place times.
+- `false` The 30 s boundary test uses `Age(1)` where the task said `Age(2)` (acceptance-auditor): it checks exactly 30 s, which meets AC2's "due at 30 s or later".
+
 ## Spec Change Log
 
 - 2026-12-09 (lead, spec validation): R-a, R-b kept (vetoes U-110, U-111); R-c parked (U-113); R-d applied to epics.md (veto U-112); R-e decided. See `### Lead rulings`.
@@ -230,6 +262,7 @@ Run from the repository root, the working directory the spawn prompt names, and 
 - mutation: AC7, `advanceUntilNotBusy` returns instead of throwing after 10 busy answers → `phases.spec.js` "advanceUntilNotBusy presses Next day 10 times when every advance is answered busy, then throws" (QA)
 - mutation: AC7, `advanceUntilNotBusy` presses 11 times → the same `phases.spec.js` test (QA)
 - mutation: R-b, `Seat`'s `RETRYSECONDS` is 31 while `docs/api.md` says 30 → `tests/ci/api-docs.test.sh` "the document's 30 seconds of a failed handover are RETRYSECONDS" (QA)
+- mutation: AC7, `advanceUntilNotBusy` arms its `waitForResponse` once, outside the retry loop (`tests/e2e/support.js`, on a fresh `ocr-5-0-cr-e2e`, then restored byte for byte) → `phases.spec.js` "advanceUntilNotBusy presses Next day again after each busy answer and returns the first answer that is not busy" red, 1 failed and 66 passed; the all-busy test stays green on it (CR)
 - QA record: 29 seat tests moved, none lost (sorted `test(` titles of the old `phases.spec.js` against `phases.spec.js` plus `seat-fixtures.spec.js`: the only differences are the reworded pagehide title and the two new tests). No test file added; no test changed. Each changed unit class and spec passes alone, forward and in reverse, on a fresh `ocr-5-0-q1-e2e` (QA). The mutations ran on a second throwaway stack, with the source files of the repository left as they were.
 - Unit totals: declared 641 (636 + 5: `SeatRule` +4, `SeatHandover` +1); all run per the 4.2 batches, singles and per-method runs on a fresh stack, 635 in the class runs and 6 per method, all passing. Browser 175 tests in 10 files, contract 32 in 3 files; sorted title lists differ only by the moved describe's file name, the changed pagehide title, and the three new tests.
 

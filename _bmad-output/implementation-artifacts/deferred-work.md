@@ -812,6 +812,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: advanceToReady.max 2.592 s, 2.540 s (target 2 s; P-1 with 6.2)
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: advanceToReady max 2.690 s (9 samples; target 2 s, limit 4 s); host load 7.9
+- 2026-12-09T20:33:23Z occurrence=5-0-epic-4-deferred-cleanup
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1169,3 +1170,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=retro note=owner: a maximum seat time is a product number; if chosen, Story 8.2 builds it
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-107
 - 2026-12-09T17:59:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-107(b):idle_limit_while_someone_waits:5min_no_game_action->notice;seat_passes_60s_later;heartbeats_do_not_count;no_limit_alone;words_ruled_in_8.2
+
+### DW-181: A failed handover's retry stamp is not written when the world lock cannot be taken right after the failed reset; that request answers 500 and the next one retries at once
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: Seat.Handover takes the world lock with ThrowOnError before it writes the retry stamp; a timeout returns an error and Turn.HandOver writes its row and throws. Reset.Execute turns runtime errors into a status, so a throwing NewGame is not reachable (build deferred row 1; blind, edge, auditor).
+- 2026-12-09T20:33:23Z status=wontfix-theoretical owner=5-0-epic-4-deferred-cleanup by=cr note=real only if the world lock is held over 10 s right after a failed reset, when Gate already fails every gated request
+
+### DW-182: Contract specs keep their own request-level 409-busy retry loops, so AC7's no-busy-loop clause holds only for the page helpers
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: tests/contract/contract.spec.js:109 and :139 and tests/contract/seat.spec.js:21 retry GET /state and POST /day/advance over the request API; they pre-date the story and fail loudly, and board-null.spec.js keeps the same retry by the spec's own exclusion (build deferred row 2; auditor).
+- 2026-12-09T20:33:23Z status=wontfix-accepted owner=5-0-epic-4-deferred-cleanup by=cr note=reopen_if=a contract or page spec adds another request-level busy retry, or one of these three loops is changed
+
+### DW-183: Seat.Age's doc comment says the page specs call it; only tests/contract/seat.spec.js does (the page specs reach Seat.Clear only)
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: src/OcuRush/Engine/Seat.cls Age doc; Age( is called only by OcuRush.Test classes and tests/contract/seat.spec.js. A doc-only fix in a non-test class changes engineHash, which this review was told not to do (auditor).
+- 2026-12-09T20:33:23Z status=wontfix-accepted owner=5-0-epic-4-deferred-cleanup by=cr note=reopen_if=Seat.cls is edited again (Story 8.2 restart clearing): correct the Age doc in that change
+
+### DW-184: Flake: Advance:TestACounterThatWasRestartedFailsAnOpenScene went red once (the scene had left raised at the first settle) and green on the rerun, on a fresh unit stack right after PlayThroughBoardFault
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review, unit runs) | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: ocr-5-0-cr-unit: Advance 34 of 35, then 35 of 35; the failed checks are Advance.cls:532 (stays raised), :536 and the settle row, after AdvancedDayOne saw raised|1. Inference, not measured: the first Settle found the scene past its 10 s window after a slow advance.
+- 2026-12-09T20:47:04Z status=routed owner=burndown by=cr note=flake in a class this story did not touch; seen once in two runs, the run after PlayThroughBoardFault on the same stack
