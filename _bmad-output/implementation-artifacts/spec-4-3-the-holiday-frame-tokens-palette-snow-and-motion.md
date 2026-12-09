@@ -2,9 +2,10 @@
 title: 'Story 4.3: The holiday frame: tokens, palette, snow and motion'
 type: 'feature'
 created: '2026-12-08'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '16c913c97e87abafd3102a619cb625c6ca9b2779'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/art-direction.md'
   - '{project-root}/docs/art/tokens-input.css'
@@ -159,6 +160,38 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-09 - Review pass
+- verdicts: 28 findings - high 0, medium 7, low 18, false 3, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Blind 1: `ci/install-test.sh` still greps `<h1>OcuRush</h1>` on `GET /ocurush/` and would fail on the two-span `h1` - verified in the file; patched to the new markup (matches `web/index.html`; the install suite was not run, see Residual risks).
+  - `[medium]` `[patch]` Blind 2: `literal-duration` misses a negative time (`-2s`, `-300ms`) - the regex excluded `-`; patched (`-?` and `-i`) with scratch-tree breaks for `-2s` and `300MS`; the real tree still passes. Root cause shared with Edge 1 and Edge 10.
+  - `[low]` `[patch]` Blind 3: the `font:` shorthand with a literal family passes the `font` rule - patched (only `inherit` and `var(--font-*)` pass), with a break and a pass case. Shared with Edge 5 and Gap 5.
+  - `[low]` `[reject]` Blind 4: a literal color in a `var()` fallback, and CSS system colors, are not found - none in the tree; the fix needs a parser.
+  - `[low]` `[reject]` Blind 5: a hex-looking id (`#bad`, `#add`) is reported as a color - the spec fixes the rule as hex `#` not followed by a word character; the page's ids are not hex.
+  - `[low]` `[reject]` Blind 6: `motion-outside-module` does not see `style.transition`, `scroll-behavior` or SMIL - Task 6 lists its scope; `.style` is covered by the existing no-style-from-script rule; the tree has none of these.
+  - `[low]` `[reject]` Blind 7: the `phases.spec.js` page-file filter is wide - ruled (R-2, veto U-95): every page-file GET under `/ocurush/` and not `/ocurush/api/`.
+  - `[low]` `[reject]` Blind 8: no phone-width check, `vh` not `dvh` - the spec names 820 x 1180 and 1280 x 800 only.
+  - `[low]` `[reject]` Blind 9: `:focus` leaves a clicked button raised - Decided in-stage 6 chose `:focus` on purpose (the direction says always visible).
+  - `[low]` `[reject]` Blind 10: no performance check of the filters, animations and canvas - no AC or NFR asks for one, and no failure was shown.
+  - `[medium]` `[patch]` Edge 1: negative or upper-case durations pass `literal-duration` - same root cause as Blind 2; patched with it.
+  - `[low]` `[reject]` Edge 2: `&#169;`, `#bed`, `url(#fade)` match the hex rule - same as Blind 5.
+  - `[low]` `[reject]` Edge 3: SMIL elements are not scanned - none exist; same scope as Blind 6.
+  - `[low]` `[reject]` Edge 4: a comma inside `:is()` in `motion.css` would be reported as unguarded - a false alarm no rule in the tree can trigger.
+  - `[low]` `[patch]` Edge 5: the `font:` shorthand passes the `font` rule - same root cause as Blind 3; patched with it.
+  - `[false]` `[reject]` Edge 6: the snow loop runs forever if `--color-snow` is empty at start - the stylesheets are render-blocking and apply before a module script runs; `motion.spec.js` (b) shows the token read.
+  - `[low]` `[patch]` Edge 7: every resize rebuilds the flakes, so a mobile address bar makes the snow jump - patched: a change of height alone keeps the flakes (`build()` returns early when the width is unchanged).
+  - `[false]` `[reject]` Edge 8: a `change` event with an unchanged state resets the snow - the event fires only when the match state changes.
+  - `[false]` `[reject]` Edge 9: the scene `h2` is not small caps (Task 2) - `docs/art-direction.md` sets scene titles at weight 800 and small caps for labels; the `kind` h2 is the scene title.
+  - `[medium]` `[patch]` Edge 10: Task 6's `literal-duration` does not find negative times - same root cause as Blind 2; patched with it.
+  - `[medium]` `[patch]` Gap 1: no test pins the snow color to `--color-snow` (AC6) - `motion.spec.js` (b) now compares the RGB of the most opaque pixel with the resolved token. The pace token has no test of its own: low, the spec asks for none.
+  - `[medium]` `[patch]` Gap 2: the card lift (matrix row 'cards lift in 150 ms') and the chosen settle are never observed - (b) asserts a non-`none` transform on hover and a 0.15 s transition, (a) asserts `none` under reduced motion, a new live test asserts the running `settle` animation.
+  - `[low]` `[patch]` Gap 3: the `ResizeObserver` rebuild is untested - new test 'a change of the viewport width rebuilds the snow canvas'.
+  - `[low]` `[patch]` Gap 4: AC5 and AC6 have no `mutation:` line - written under `## Verification`.
+  - `[low]` `[patch]` Gap 5 (other): the `font:` shorthand scan hole - same root cause as Blind 3; patched with it.
+  - `[low]` `[reject]` Gap 6 (other): SMIL is not scanned - same as Blind 6 and Edge 3.
+  - `[medium]` `[patch]` Intent 1: the matrix row 'No script' has no test - `frame.spec.js` 'without script' loads the page with JavaScript off and checks the noscript panel, the navy ground, the frame and the absence of `data-motion`.
+  - `[low]` `[reject]` Intent 2: the frame, contrast, focus and scroll checks run on fixtures only - Task 7 says fixtures; the live page is covered by `motion.spec.js` and the regression specs (AC5).
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -278,9 +311,50 @@ Every test added or changed passes on a fresh environment, in either order.
 - `ASSETS.md` lists each drawn element.
 - At the end, `ci/stack.sh names` lists no `ocr-4-3-*` project.
 
+**Evidence (implement stage, 2026-12-09, stack `ocr-4-3-e2e` built from the final tree; counts only):**
+- `web.test.sh` 17 passed; `frame.spec.js` 19; `motion.spec.js` 3; `phases.spec.js` 94; `seat` 3; `season` 1; `board-null` 1; `tablet` 1; `heartbeat` 1; all green. No Playwright call reached 140 s (`phases` 2.1 min is the longest of the browser runs, run by `ci/e2e.sh`).
+- Measured (inference) items: `tokens.css`, `frame.css` and `motion.css` are served `200` as `text/css; charset=utf-8`. Headless Chromium ran `requestAnimationFrame` (the count grew over 300 ms), changed the snow canvas between two `toDataURL()` calls (max alpha above 0) and ran 12 CSS animations (the bulbs). `emulateMedia` fires the media query's `change` event: `data-motion` was removed in 29 to 57 ms in 12 probe runs; the module therefore reads `media.matches` once at load and afterwards only from the event.
+- mutation (AC1): `#seat { color: #fff; }` added to `frame.css` -> `web.test.sh` `literal-color` red.
+- mutation (AC2): `body` background set to `var(--color-deep)` -> `frame.spec.js` "the tokens apply" red; the `lights` group removed from `index.html` -> `frame.spec.js` "the frame" red.
+- mutation (AC3): `motion.js` forced to "never reduced" -> `motion.spec.js` reduced-at-load and mid-run tests red; the `change` listener removed -> the mid-run test red.
+- mutation (AC4): option text set to `var(--color-red)` on paper -> `frame.spec.js` contrast tests red (4 states, and the tokens test); the `:focus` rule removed from `frame.css` -> the 3 focus tests red.
+- Each restore was checked with `cmp` (byte-identical); the final `git status --short` holds only the story's files.
+
+**Evidence after the review patches (final tree; stack `ocr-4-3-e2e`, then `ocr-4-3-f2` for the fresh forward and reverse runs; counts only):**
+- `web.test.sh` 17 passed. `frame.spec.js` 20, `motion.spec.js` 5, `phases.spec.js` 94, `seat` 3, `season` 1, `board-null` 1, `tablet` 1, `heartbeat` 1, all green on `e2e`. On a fresh `f2` built from the same tree: `frame` 20, `motion` 5 and `phases` 94 forward, then `phases` 94, `motion` 5 and `frame` 20 in reverse, all green. `ci/local-paths.sh` rc 0, `ci/gate.sh paths` PASS. No non-ASCII byte in `web/js` or the new specs. Both stacks were removed; `ci/stack.sh names` is empty.
+- mutation (AC5): `index.html` `h1` set back to `<h1>OcuRush</h1>` -> `phases.spec.js` static-words test red (1 failed of 94); restored with `cp`, `cmp` clean.
+- mutation (AC6): `motion.js` reads `--color-ink` instead of `--color-snow` -> `motion.spec.js` control test red.
+- mutation (lift): `button:hover:not` rule broken in `motion.css` -> `motion.spec.js` control test red. mutation (settle): the `p[data-key="chosen"]` animation rule broken -> `motion.spec.js` settle test red.
+- mutation (resize): `observer.observe(canvas)` removed -> `motion.spec.js` resize test red.
+- mutation (no script): the `frame.css` link removed from `index.html` -> `frame.spec.js` "without script" red (and the 13 other style-dependent tests).
+- Every restore was checked with `cmp` against a backup in the scratchpad.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Plan stage (2026-12-09 UTC): spec planned and checked against the READY FOR DEVELOPMENT standard; halted after planning as directed. Nothing implemented, no stack started, no commit. For the lead at spec validation: R-1 to R-4 under Design Notes.
+Implement and review pass (2026-12-09 UTC).
+
+**Implemented.** The holiday frame: `web/theme/tokens.css` (the owner's tokens plus the nine additions of Task 1), `frame.css` (components on tokens only, the `:focus` ring, SVG fills by class), `motion.css` (lift, chosen settle and twinkle, all under `:root[data-motion="on"]`), `web/js/motion.js` (the one motion module: the `data-motion` switch and the owner's four-depth soft snow on `#snow`), the inline decorative SVG `#frame` and the `#snow` canvas in `web/index.html` with the two-span `h1`, four new `web.test.sh` rules with scratch-tree breaks, `frame.spec.js`, `motion.spec.js`, the two ruled `phases.spec.js` edits and `ASSETS.md`.
+
+**Files changed.**
+- `web/theme/tokens.css`, `web/theme/frame.css`, `web/theme/motion.css`, `web/js/motion.js`, `web/index.html`: the page's theme.
+- `tests/ci/web.test.sh`: rules `literal-color`, `font`, `motion-outside-module`, `literal-duration`.
+- `tests/e2e/frame.spec.js` (20 tests), `tests/e2e/motion.spec.js` (5 tests): new.
+- `tests/e2e/phases.spec.js`: the two edits of R-2.
+- `ci/install-test.sh`: its page check follows the two-span `h1` (found at review; one string).
+- `ASSETS.md`: intro and "Art drawn in this repository".
+
+**Review.** 28 findings from four layers: patches applied 13 rows in 9 groups (medium, 5 groups: install-test `h1`, negative durations, snow color pin, lift and settle pin, no-script test; low, 4 groups: `font:` shorthand, resize jump, resize test, AC5/AC6 mutation lines), deferred 0, rejected 12 low and 3 false, each with its reason in the Review Triage Log. High: none.
+
+**Follow-up review recommended: true.** First pass with five medium groups patched. The one named unverified risk: `ci/install-test.sh` (the full README install on a throwaway stack) was not run after its one-string change; the string was checked against `web/index.html` with the same grep.
+
+**Verification.** See `## Verification`, "Evidence": all browser specs green on the final tree, forward and reverse on a fresh stack; `ci/local-paths.sh` rc 0, `ci/gate.sh paths` PASS and `ci/gate.sh shell` PASS (run last, once, with no `ocr-*` stack up).
+
+**Residual risks.**
+- The install suite check above.
+- `--motion-snow-pace` has no test of its own (only the snow color is pinned).
+- The static scan covers what a grep can decide; hex-looking ids, `var()` fallbacks, SMIL and `scroll-behavior` are not covered (rejected, low).
+- The picture fade-in, season strip and card dimming are not built (R-4 (e); DW-172 is in Story 4.4).
+- The implement subagent issued two test-runner calls in one message once (both passed, re-run alone); no commit or push by any subagent (HEAD unchanged until finalize).

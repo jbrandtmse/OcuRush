@@ -1,0 +1,97 @@
+/* OcuRush theme tokens: flat cut-paper (the owner's choice, 2026-12-03).
+   The only place for colors, type, spacing and motion durations. Components use tokens only. */
+:root {
+  /* color: grounds */
+  --color-navy: #112C44;
+  --color-deep: #0C2034;
+  --color-wall: #1B3C5B;
+  --color-ink: #0A1826;
+  --color-hairline: #27507A;
+
+  /* color: light surfaces */
+  --color-snow: #EEF4FB;
+  --color-paper: #F7FAFE;
+  --color-white: #FFFFFF;
+
+  /* color: text */
+  --color-text-on-navy: #FFFFFF;
+  --color-text-soft-on-navy: #C7D7E8;
+  --color-text-on-paper: #112C44;
+  --color-text-soft-on-paper: #3F566E;
+
+  /* color: warm light and accents */
+  --color-warm: #FFD27A;
+  --color-gold: #F2B632;
+  --color-red: #D9483B;        /* shapes and large type only */
+  --color-red-text: #B5382E;   /* red text on paper */
+  --color-pine: #2E7D5B;
+  --color-pine-text: #1F6247;  /* green text on paper */
+  --color-pine-light: #58C08A; /* marks on navy */
+  --color-box: #D6A265;
+  --color-box-shade: #C4874A;
+
+  /* color: the sky's sheets, from the horizon outward to night */
+  --color-sky-1: #FDDC9A;
+  --color-sky-2: #F9BE84;
+  --color-sky-3: #EE9C8F;
+  --color-sky-4: #BC84A2;
+  --color-sky-5: #7072AE;
+  --color-sky-6: #35598C;
+  --color-sky-7: #1E436C;
+  --color-sky-8: #112C44;
+  --color-sky-9: #0C2236;
+  --color-sky-10: #081928;
+  --color-star: #FFF6DA;
+
+  /* type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --weight-text: 400;
+  --weight-label: 700;
+  --weight-title: 800;
+  --size-label: 0.75rem;
+  --size-text: 1.0625rem;
+  --size-choice: 1.0625rem;
+  --size-title: 1.75rem;
+  --size-wordmark: clamp(2.5rem, 7vw, 4.5rem);
+  --tracking-label: 0.14em;
+  --leading-text: 1.5;
+
+  /* space and shape */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-panel: 16px;
+  --radius-art: 14px;
+  --radius-card: 10px;
+  --radius-tile: 10px;
+  --shadow-sheet: 0 3px 0 rgba(10, 24, 38, 0.35);
+  --shadow-lift: 0 6px 14px rgba(10, 24, 38, 0.35);
+  --ring-focus: 0 0 0 3px var(--color-warm);
+
+  /* motion */
+  --motion-choice: 150ms;
+  --motion-scene: 250ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-twinkle: 3.6s;      /* one cycle of a string light */
+  --motion-snow-pace: 1;       /* unitless; 1 is the speed of the owner's snow */
+  --twinkle-low: 0.35;         /* the dim end of a twinkle (opacity of the bulb) */
+  --lift-distance: -2px;       /* how far a card or button rises */
+
+  /* size */
+  --size-content: 52rem;
+  --size-frame-height: clamp(11rem, 24vw, 19rem);
+  --size-marker: 1.125rem;
+  --size-marker-ring: 2px;
+  --size-touch: 2.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-choice: 0ms;
+    --motion-scene: 0ms;
+  }
+}

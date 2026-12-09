@@ -1,0 +1,402 @@
+/* The holiday frame: components on tokens only (theme/tokens.css). No motion here (theme/motion.css).
+   Layers, bottom to top: page ground, #frame (the scenery band), #snow (fixed canvas), then the text panels.
+   Every text sits on an opaque token background. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-navy);
+  color: var(--color-text-on-navy);
+  font-family: var(--font-sans);
+  font-size: var(--size-text);
+  font-weight: var(--weight-text);
+  line-height: var(--leading-text);
+  overflow-wrap: anywhere;
+}
+
+/* focus is always visible: the warm ring on anything that takes focus */
+:focus {
+  outline: var(--size-marker-ring) solid transparent;
+  box-shadow: var(--ring-focus);
+}
+
+/* ---- the scenery and the snow ---- */
+
+#frame {
+  position: relative;
+  z-index: 0;
+  height: var(--size-frame-height);
+  overflow: hidden;
+  background: var(--color-sky-10);
+}
+
+#frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#snow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---- the text panels (above the snow) ---- */
+
+body > header,
+#status,
+#game,
+noscript p {
+  position: relative;
+  z-index: 2;
+  width: min(100% - 2 * var(--space-4), var(--size-content));
+  margin: var(--space-4) auto 0;
+}
+
+body > header,
+#status:not(:empty),
+#game > p,
+#game > section,
+noscript p {
+  background: var(--color-deep);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-panel);
+  padding: var(--space-5);
+}
+
+body > header {
+  margin-top: calc(-1 * var(--space-5));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+body > header h1 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--size-wordmark);
+  font-weight: var(--weight-title);
+  line-height: 1;
+}
+
+body > header h1 span:first-child {
+  color: var(--color-snow);
+}
+
+body > header h1 span:last-child {
+  color: var(--color-gold);
+}
+
+#seat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--color-text-soft-on-navy);
+}
+
+#seat p {
+  margin: 0;
+}
+
+#status {
+  margin-bottom: 0;
+  color: var(--color-text-soft-on-navy);
+}
+
+#status:empty {
+  padding: 0;
+  border: 0;
+  margin-top: 0;
+}
+
+/* ---- buttons ---- */
+
+button {
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-wall);
+  color: var(--color-text-on-navy);
+  box-shadow: var(--shadow-sheet);
+  font: inherit;
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+
+button#new-game,
+button[data-key="join"] {
+  border-color: var(--color-warm);
+  background: var(--color-warm);
+  color: var(--color-text-on-paper);
+}
+
+button[data-key="next-day"] {
+  border-color: var(--color-gold);
+  background: var(--color-gold);
+  color: var(--color-text-on-paper);
+}
+
+button[aria-disabled="true"] {
+  border-color: var(--color-hairline);
+  background: var(--color-paper);
+  color: var(--color-text-soft-on-paper);
+  cursor: not-allowed;
+}
+
+/* ---- the game ---- */
+
+#game {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  min-width: 0;
+}
+
+#game:empty {
+  margin-bottom: 0;
+}
+
+#game > p {
+  margin-block: 0;
+}
+
+#game h2 {
+  margin: 0 0 var(--space-3);
+  color: var(--color-warm);
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+#game section p {
+  margin: 0 0 var(--space-3);
+}
+
+#game section > :last-child {
+  margin-bottom: 0;
+}
+
+/* the day line, in warm small caps */
+#game p[data-key="day"] {
+  color: var(--color-warm);
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+#game p[data-key="weather"],
+#game p[data-key="line:day-zero"],
+#game p[data-key="line:raising"] {
+  color: var(--color-text-soft-on-navy);
+}
+
+/* a scene: white text on the wall panel */
+#game section[data-key^="scene:"] {
+  background: var(--color-wall);
+  color: var(--color-text-on-navy);
+}
+
+#game section[data-key^="scene:"] h2[data-key="kind"] {
+  font-size: var(--size-title);
+  font-weight: var(--weight-title);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#game ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+#game li + li {
+  margin-top: var(--space-2);
+}
+
+#game fieldset {
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+#game legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  color: var(--color-text-soft-on-navy);
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+/* a choice: a paper card with a round marker */
+#game button[data-option] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-color: var(--color-paper);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  color: var(--color-text-on-paper);
+  font-size: var(--size-choice);
+  text-align: left;
+}
+
+#game button[data-option]::before {
+  content: "";
+  flex: none;
+  width: var(--size-marker);
+  height: var(--size-marker);
+  border: var(--size-marker-ring) solid var(--color-text-on-paper);
+  border-radius: 50%;
+}
+
+#game button[data-option][aria-disabled="true"] {
+  color: var(--color-text-soft-on-paper);
+}
+
+#game button[data-option][aria-disabled="true"]::before {
+  border-color: var(--color-text-soft-on-paper);
+}
+
+/* the chosen card is warm with a filled marker; the status lines are quiet */
+#game p[data-key="chosen"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-warm);
+  color: var(--color-text-on-paper);
+  box-shadow: var(--shadow-sheet);
+  font-size: var(--size-choice);
+  font-weight: var(--weight-label);
+}
+
+#game p[data-key="chosen"]::before {
+  content: "";
+  flex: none;
+  width: var(--size-marker);
+  height: var(--size-marker);
+  border-radius: 50%;
+  background: var(--color-text-on-paper);
+}
+
+#game p[data-key="outcome"] {
+  margin-top: var(--space-3);
+}
+
+#game p[data-key="product-status"],
+#game p[data-key="pending"] {
+  color: var(--color-text-soft-on-navy);
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+#game p[data-key="not-in-time"],
+#game p[data-key="failed"] {
+  color: var(--color-warm);
+  font-weight: var(--weight-label);
+}
+
+#game div[data-key="actions"] {
+  margin-top: 0;
+}
+
+/* the board and the result: tabular figures */
+#game dl {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+#game dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-hairline);
+}
+
+#game dl > div:first-child {
+  border-top: 0;
+}
+
+#game dt {
+  color: var(--color-text-soft-on-navy);
+}
+
+#game dd {
+  margin: 0;
+  font-weight: var(--weight-label);
+  font-variant-numeric: tabular-nums;
+}
+
+#game section[data-key="result"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the frame's drawing: fills by class ---- */
+
+#frame .sky-1 { fill: var(--color-sky-1); }
+#frame .sky-2 { fill: var(--color-sky-2); }
+#frame .sky-3 { fill: var(--color-sky-3); }
+#frame .sky-4 { fill: var(--color-sky-4); }
+#frame .sky-5 { fill: var(--color-sky-5); }
+#frame .sky-6 { fill: var(--color-sky-6); }
+#frame .sky-7 { fill: var(--color-sky-7); }
+#frame .sky-8 { fill: var(--color-sky-8); }
+#frame .sky-9 { fill: var(--color-sky-9); }
+#frame .sky-10 { fill: var(--color-sky-10); }
+#frame .star { fill: var(--color-star); }
+#frame .snow-ground { fill: var(--color-snow); }
+#frame .bank { fill: var(--color-paper); }
+#frame .snow-cap { fill: var(--color-snow); }
+#frame .pine { fill: var(--color-pine); }
+#frame .pine-dark { fill: var(--color-pine-text); }
+#frame .trunk { fill: var(--color-ink); }
+#frame .wall { fill: var(--color-wall); }
+#frame .roof { fill: var(--color-deep); }
+#frame .chimney { fill: var(--color-hairline); }
+#frame .window { fill: var(--color-ink); }
+#frame .door { fill: var(--color-hairline); }
+#frame .slat { fill: var(--color-wall); }
+#frame .apron { fill: var(--color-deep); }
+#frame .bay-frame { fill: var(--color-ink); }
+#frame .warm-fill { fill: var(--color-warm); }
+#frame .gold-fill { fill: var(--color-gold); }
+#frame .red-fill { fill: var(--color-red); }
+#frame .box { fill: var(--color-box); }
+#frame .box-shade { fill: var(--color-box-shade); }
+#frame .wreath { fill: var(--color-pine); }
+#frame .wire { stroke: var(--color-ink); stroke-width: 1.5; }
+#frame .bulb-warm { fill: var(--color-warm); }
+#frame .bulb-gold { fill: var(--color-gold); }
+#frame .bulb-red { fill: var(--color-red); }
+#frame .shade { flood-color: var(--color-ink); }

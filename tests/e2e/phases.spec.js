@@ -47,7 +47,7 @@ test.describe('the words of the page', () => {
     delete expected.noscript;
     expect(words).toEqual(expected);
     const html = await (await request.get('/ocurush/')).text();
-    expect(html).toContain('<h1>OcuRush</h1>');
+    expect(html).toContain('<h1><span>Ocu</span><span>Rush</span></h1>');
     expect(html).toContain(`<noscript><p>${R1.noscript}</p></noscript>`);
     expect(html).toContain(`>${R1.newGame}</button>`);
     expect(html).toContain('<div id="seat" aria-live="polite"></div>');
@@ -525,7 +525,7 @@ test.describe('what the page shows and stores', () => {
     page.on('request', (r) => seen.push(`${r.method()} ${new URL(r.url()).pathname}`));
     const serve = await open(page, { state: ['state-scenes'] });
     await expect(enabledOptions(page)).toHaveCount(5);
-    expect(seen.filter((s) => s !== 'GET /ocurush/' && !s.startsWith('GET /ocurush/js/'))).toEqual(['POST /ocurush/api/seat', 'GET /ocurush/api/state']);
+    expect(seen.filter((s) => !(s.startsWith('GET /ocurush/') && !s.startsWith('GET /ocurush/api/')))).toEqual(['POST /ocurush/api/seat', 'GET /ocurush/api/state']);
     expect(serve.log.map((e) => e.route)).toEqual(['seat', 'state']);
     expect(serve.log[0].headers['x-ocurush-seat']).toBeUndefined();
     expect(serve.log[1].headers['x-ocurush-seat']).toBe(TEST_SEAT_TOKEN);

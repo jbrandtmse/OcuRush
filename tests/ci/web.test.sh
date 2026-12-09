@@ -9,7 +9,15 @@
 #   - only .js modules (and dot files) under web/js;
 #   - no non-ASCII byte in web/js (escape sequences instead);
 #   - every value of the WORDS object in web/js/view.js is free of digits;
-#   - index.html has no inline script, inline style or event-handler attribute, so a default-src 'self' policy fits later.
+#   - index.html has no inline script, inline style or event-handler attribute, so a default-src 'self' policy fits later;
+#   - literal-color (Story 4.3): outside theme/tokens.css no file under web/ holds a hex color, a color function (rgb, hsl,
+#     oklch and the others) or a CSS named color (in a CSS declaration value outside var(), in an SVG fill, stroke,
+#     stop-color, flood-color or color attribute, or as a whole JS string); CSS comments are ignored; transparent and
+#     currentColor pass;
+#   - font: no @font-face anywhere, no font-family outside tokens.css but var(--font-*) or inherit, no font file;
+#   - motion-outside-module: animation, transition and @keyframes only in theme/motion.css, every rule there under
+#     :root[data-motion="on"] (keyframes aside), and requestAnimationFrame, .animate( and data-motion only in js/motion.js;
+#   - literal-duration: no <number>ms or <number>s in a CSS file but theme/tokens.css.
 # Each rule is also tried on a scratch tree that breaks it, so a scan that finds nothing is not taken for a pass.
 # Needs: bash, grep, sed, awk. No Docker, no Node.
 
@@ -22,6 +30,115 @@ cleanup() { rm -rf "$SCRATCH"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# The CSS Color 4 named colors; transparent and currentColor are not palette colors and are allowed.
+NAMED_COLORS='aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgray|darkgreen|darkgrey|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategray|darkslategrey|darkturquoise|darkviolet|deeppink|deepskyblue|dimgray|dimgrey|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gray|green|greenyellow|grey|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgray|lightgreen|lightgrey|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategray|lightslategrey|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray|slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen'
+HEX_COLOR='#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{3})([^0-9A-Za-z_-]|$)'
+COLOR_CALL='\b(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\('
+
+# css_clean <file>: the CSS with every /* ... */ comment removed, the line numbers kept.
+css_clean() {
+  awk '{ line = $0; out = ""
+    while (length(line)) {
+      if (c) { i = index(line, "*/"); if (i) { line = substr(line, i + 2); c = 0 } else line = "" }
+      else { i = index(line, "/*"); if (i) { out = out substr(line, 1, i - 1); line = substr(line, i + 2); c = 1 } else { out = out line; line = "" } }
+    }
+    print out }' "$1"
+}
+
+# css_values <file>: one line per declaration of a CSS file, the value only, with every var(...) taken out.
+css_values() {
+  css_clean "$1" | awk '{ text = text " " $0 }
+    END {
+      gsub(/\{/, "{\n", text); gsub(/\}/, "\n}\n", text); gsub(/;/, ";\n", text)
+      n = split(text, lines, "\n")
+      for (i = 1; i <= n; i++) {
+        l = lines[i]; sub(/^[ \t]+/, "", l); sub(/[ \t;]+$/, "", l)
+        if (l == "" || l ~ /\{$/ || l == "}") continue
+        sub(/^[^:]*:/, "", l)
+        while (gsub(/var\([^()]*\)/, "", l)) ;
+        print l
+      }
+    }'
+}
+
+# css_unguarded_rules <file>: the selectors of motion.css that are not under :root[data-motion="on"] (keyframes blocks excepted).
+css_unguarded_rules() {
+  css_clean "$1" | awk '{ text = text "\n" $0 }
+    END {
+      depth = 0; kf = 0; buf = ""
+      for (i = 1; i <= length(text); i++) {
+        ch = substr(text, i, 1)
+        if (ch == "{") {
+          sel = buf; gsub(/^[ \t\n]+|[ \t\n]+$/, "", sel); buf = ""
+          if (depth == 0) {
+            if (sel ~ /^@keyframes/) kf = 1
+            else {
+              n = split(sel, parts, ",")
+              for (j = 1; j <= n; j++) {
+                p = parts[j]; gsub(/^[ \t\n]+/, "", p)
+                if (p == "") continue
+                if (index(p, ":root[data-motion=\"on\"]") != 1) print "selector " p
+              }
+            }
+          }
+          depth++
+        } else if (ch == "}") { depth--; buf = ""; if (depth == 0) kf = 0 }
+        else if (ch == ";") buf = ""
+        else buf = buf ch
+      }
+    }'
+}
+
+# scan_theme <web-root>: the rules about colors, fonts, motion and durations (Story 4.3).
+scan_theme() {
+  local root=$1 f rel
+  while IFS= read -r f; do
+    rel=${f#"$root"/}
+    if [ "$rel" != theme/tokens.css ]; then
+      case $rel in
+        *.css)
+          css_clean "$f" | grep -nE "$HEX_COLOR" | sed "s|^|literal-color $rel:|"
+          css_clean "$f" | grep -nE "$COLOR_CALL" | sed "s|^|literal-color $rel:|"
+          css_values "$f" | grep -iwE "$NAMED_COLORS" | sed "s|^|literal-color $rel: |"
+          css_clean "$f" | grep -nE 'font-family[[:space:]]*:' \
+            | grep -vE 'font-family[[:space:]]*:[[:space:]]*(var\(--font-[a-z-]+\)|inherit)[[:space:]]*(;|\}|$)' | sed "s|^|font $rel:|"
+          css_clean "$f" | grep -nE '(^|[;{[:space:]])font[[:space:]]*:' \
+            | grep -vE 'font[[:space:]]*:[[:space:]]*(var\(--font-[a-z-]+\)|inherit)[[:space:]]*(;|\}|$)' | sed "s|^|font $rel:|"
+          css_clean "$f" | grep -niE '(^|[^A-Za-z0-9_.-])-?([0-9]+\.?[0-9]*|\.[0-9]+)(ms|s)([^A-Za-z0-9_-]|$)' | sed "s|^|literal-duration $rel:|"
+          ;;
+        *)
+          grep -nE "$HEX_COLOR" "$f" | sed "s|^|literal-color $rel:|"
+          grep -nE "$COLOR_CALL" "$f" | sed "s|^|literal-color $rel:|"
+          ;;
+      esac
+      case $rel in
+        *.js) grep -niE "[\"'\`]($NAMED_COLORS)[\"'\`]" "$f" | sed "s|^|literal-color $rel:|" ;;
+        *.html | *.svg)
+          grep -noiE "(^|[[:space:]])(fill|stroke|stop-color|flood-color|color)=[\"'][^\"']*[\"']" "$f" \
+            | grep -iE "[\"'[:space:](]($NAMED_COLORS)[\"'[:space:])]" | sed "s|^|literal-color $rel:|"
+          ;;
+      esac
+    fi
+    case $rel in
+      *.css) css_clean "$f" | grep -nE '@font-face' | sed "s|^|font $rel:|" ;;
+      *) grep -nE '@font-face' "$f" | sed "s|^|font $rel:|" ;;
+    esac
+    case $rel in
+      theme/motion.css)
+        css_unguarded_rules "$f" | sed "s|^|motion-outside-module $rel: |"
+        ;;
+      *.css)
+        css_clean "$f" | grep -nE 'animation|transition|@keyframes' | sed "s|^|motion-outside-module $rel:|"
+        ;;
+      js/motion.js) ;;
+      *.js)
+        grep -nE 'requestAnimationFrame|\.animate\(|data-motion' "$f" | sed "s|^|motion-outside-module $rel:|"
+        ;;
+    esac
+  done < <(find "$root" -type f ! -name '.*' | sort)
+  find "$root" -type f \( -iname '*.woff' -o -iname '*.woff2' -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.eot' \) | sed 's|^|font |'
+}
 
 # scan <web-root>: one line per violation, naming the rule and the file; nothing when the tree is clean.
 scan() {
@@ -54,6 +171,7 @@ scan() {
     grep -nE '<style|[[:space:]]style=|[[:space:]]on[a-z]+=' "$root/index.html" | sed 's|^|inline-style-or-handler index.html:|'
     grep -nE '<script([^>]*)>' "$root/index.html" | grep -v 'src=' | sed 's|^|inline-script index.html:|'
   fi
+  scan_theme "$root"
 }
 
 # make_tree <name>: a scratch copy of web/ that the rule checks below break one rule at a time.
@@ -195,5 +313,107 @@ rule_no_inline_code() {
   done
 }
 check "the scan finds inline script, inline style and event-handler attributes" rule_no_inline_code
+
+web_has_the_theme_files() {
+  [ -f "$REPO/web/theme/tokens.css" ] && [ -f "$REPO/web/theme/frame.css" ] && [ -f "$REPO/web/theme/motion.css" ] && [ -f "$REPO/web/js/motion.js" ]
+}
+check "web/ holds the tokens, the frame and motion stylesheets and the motion module" web_has_the_theme_files
+
+# breaks_with <rule> <file> <line>: a scratch tree with <line> added to <file> (a path under web/), and the scan names <rule> for it.
+breaks_with() {
+  local rule=$1 file=$2 line=$3 ok=0
+  make_tree add
+  printf '%s\n' "$line" >>"$SCRATCH/add/$file"
+  breaks add "$rule" && ok=1
+  rm -rf "$SCRATCH/add"
+  [ "$ok" -eq 1 ] || { echo "not found in $file: $line"; return 1; }
+}
+
+# passes_with <file> <line>: a scratch tree with <line> added to <file>, and the scan finds nothing.
+passes_with() {
+  local file=$1 line=$2 out
+  make_tree add
+  printf '%s\n' "$line" >>"$SCRATCH/add/$file"
+  out=$(scan "$SCRATCH/add")
+  rm -rf "$SCRATCH/add"
+  [ -z "$out" ] || { echo "found for $file: $line"; printf '%s\n' "$out"; return 1; }
+}
+
+rule_literal_color() {
+  local line
+  for line in '#seat { color: #fff; }' '#seat { color: #FFD27A; }' '#seat { color: #fffc; }' '#seat { color: #FFD27Acc; }' \
+    '#seat { color: rgb(1, 2, 3); }' '#seat { color: rgba(1, 2, 3, 0.5); }' '#seat { color: hsl(10 20% 30%); }' '#seat { color: oklch(0.5 0.1 20); }' \
+    '#seat { color: white; }' '#seat { background: RED; }' '#seat { border: 1px solid snow; }' '#seat { color: color(display-p3 1 0 0); }'; do
+    breaks_with literal-color theme/frame.css "$line" || return 1
+  done
+  breaks_with literal-color theme/motion.css ':root[data-motion="on"] #seat { color: red; }' || return 1
+  breaks_with literal-color index.html '<svg><circle fill="red" r="1"/></svg>' || return 1
+  breaks_with literal-color index.html '<svg><circle fill="#fff" r="1"/></svg>' || return 1
+  breaks_with literal-color index.html '<svg><path stroke="Tomato" d="M0 0"/></svg>' || return 1
+  breaks_with literal-color index.html '<svg><stop stop-color="rgb(1,2,3)"/></svg>' || return 1
+  breaks_with literal-color js/main.js "const c = 'red';" || return 1
+  breaks_with literal-color js/main.js 'ctx.fillStyle = "#fff";' || return 1
+  breaks_with literal-color js/motion.js 'ctx.fillStyle = `white`;' || return 1
+  # the tokens file is the one place for colors, and a color in a CSS comment is not a color
+  passes_with theme/tokens.css ':root { --color-extra: #ABCDEF; --color-more: rgb(1, 2, 3); }' || return 1
+  passes_with theme/frame.css '/* a comment may say red, #fff and rgb(1, 2, 3) */' || return 1
+  passes_with theme/frame.css '#seat { color: var(--color-red); background: transparent; border-color: currentColor; fill: var(--color-snow); }' || return 1
+  passes_with theme/frame.css '#seat {
+  color: var(--color-red-text);
+}' || return 1
+  passes_with index.html '<svg><circle fill="none" stroke="currentColor" r="1" filter="url(#soft-blur)"/></svg>' || return 1
+  passes_with js/main.js "const sel = '#snow'; const key = 'color-scheme';" || return 1
+}
+check "the scan finds a literal color (hex, a color function, a named color) outside the tokens file, and lets var(), transparent, currentColor, id selectors and comments pass" rule_literal_color
+
+rule_font() {
+  breaks_with font theme/frame.css '@font-face { src: local(x); }' || return 1
+  breaks_with font theme/tokens.css '@font-face { src: local(x); }' || return 1
+  breaks_with font theme/frame.css '#seat { font-family: Arial, sans-serif; }' || return 1
+  breaks_with font theme/frame.css '#seat { font-family: var(--other); }' || return 1
+  breaks_with font theme/frame.css '#seat { font: 14px Georgia, serif; }' || return 1
+  passes_with theme/frame.css '#seat { font: inherit; } #status { font: var(--font-sans); }' || return 1
+  make_tree face
+  : >"$SCRATCH/face/theme/x.woff2"
+  breaks face font || return 1
+  rm -rf "$SCRATCH/face"
+  make_tree face
+  : >"$SCRATCH/face/theme/x.ttf"
+  breaks face font || return 1
+  passes_with theme/frame.css '#seat { font-family: var(--font-sans); } #status { font-family: inherit; }' || return 1
+  passes_with theme/tokens.css ':root { --font-extra: "Some Face", serif; }' || return 1
+}
+check "the scan finds a font face, a font-family that is not a font token, and a font file" rule_font
+
+rule_motion_outside_module() {
+  breaks_with motion-outside-module theme/frame.css '#seat { animation: x var(--motion-twinkle); }' || return 1
+  breaks_with motion-outside-module theme/frame.css '#seat { transition: opacity var(--motion-choice); }' || return 1
+  breaks_with motion-outside-module theme/frame.css '@keyframes x { from { opacity: 0; } to { opacity: 1; } }' || return 1
+  breaks_with motion-outside-module theme/tokens.css '#seat { animation-name: x; }' || return 1
+  breaks_with motion-outside-module theme/motion.css '#seat { opacity: 0; }' || return 1
+  breaks_with motion-outside-module theme/motion.css ':root[data-motion="on"] #seat { opacity: 0; }
+#status { opacity: 0; }' || return 1
+  breaks_with motion-outside-module theme/motion.css ':root[data-motion="on"] #seat, #status { opacity: 0; }' || return 1
+  breaks_with motion-outside-module theme/motion.css '@media (min-width: 1px) { #seat { opacity: 0; } }' || return 1
+  breaks_with motion-outside-module js/main.js 'requestAnimationFrame(go);' || return 1
+  breaks_with motion-outside-module js/main.js 'el.animate([], 9);' || return 1
+  breaks_with motion-outside-module js/view.js "document.documentElement.setAttribute('data-motion', 'on');" || return 1
+  passes_with theme/motion.css ':root[data-motion="on"] #seat { opacity: var(--twinkle-low); }
+@keyframes extra { from { opacity: 0; } to { opacity: 1; } }' || return 1
+  passes_with theme/frame.css '/* animation and transition are said in a comment only */' || return 1
+}
+check "the scan finds motion outside theme/motion.css, a motion.css rule outside :root[data-motion=\"on\"], and a frame request or data-motion outside js/motion.js" rule_motion_outside_module
+
+rule_literal_duration() {
+  breaks_with literal-duration theme/frame.css '#seat { width: 300ms; }' || return 1
+  breaks_with literal-duration theme/frame.css '#seat { width: 0.5s; }' || return 1
+  breaks_with literal-duration theme/frame.css '#seat { width: .5s; }' || return 1
+  breaks_with literal-duration theme/motion.css ':root[data-motion="on"] #seat { animation-delay: -2s; }' || return 1
+  breaks_with literal-duration theme/frame.css '#seat { width: 300MS; }' || return 1
+  breaks_with literal-duration theme/motion.css ':root[data-motion="on"] #seat { animation-duration: 2s; }' || return 1
+  passes_with theme/tokens.css ':root { --motion-extra: 5s; --motion-more: 90ms; }' || return 1
+  passes_with theme/frame.css '#seat { width: var(--size-content); margin: 0 1px 0 0; z-index: 2; order: 3; }' || return 1
+}
+check "the scan finds a time (ms or s) in a CSS file but the tokens file" rule_literal_duration
 
 finish

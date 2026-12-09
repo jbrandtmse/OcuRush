@@ -1,0 +1,57 @@
+/* Every motion of the page, and only when js/motion.js has set data-motion="on" on the root.
+   With reduced motion the attribute is absent, so nothing here applies: no lift, no settle, no twinkle. */
+
+:root[data-motion="on"] button {
+  transition: transform var(--motion-choice) var(--motion-ease), box-shadow var(--motion-choice) var(--motion-ease);
+}
+
+:root[data-motion="on"] button:hover:not([aria-disabled="true"]) {
+  transform: translateY(var(--lift-distance));
+  box-shadow: var(--shadow-lift);
+}
+
+:root[data-motion="on"] button:focus:not([aria-disabled="true"]) {
+  transform: translateY(var(--lift-distance));
+  box-shadow: var(--ring-focus), var(--shadow-lift);
+}
+
+:root[data-motion="on"] #game p[data-key="chosen"] {
+  animation: settle var(--motion-choice) var(--motion-ease) both;
+}
+
+:root[data-motion="on"] #frame .bulb {
+  animation: twinkle var(--motion-twinkle) ease-in-out infinite;
+}
+
+:root[data-motion="on"] #frame .bulb:nth-child(3n + 1) {
+  animation-delay: calc(var(--motion-twinkle) * -0.31);
+}
+
+:root[data-motion="on"] #frame .bulb:nth-child(3n + 2) {
+  animation-delay: calc(var(--motion-twinkle) * -0.64);
+}
+
+:root[data-motion="on"] #frame .bulb:nth-child(5n) {
+  animation-delay: calc(var(--motion-twinkle) * -0.87);
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(var(--lift-distance));
+    box-shadow: var(--shadow-lift);
+  }
+  to {
+    transform: translateY(0);
+    box-shadow: var(--shadow-sheet);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: var(--twinkle-low);
+  }
+}

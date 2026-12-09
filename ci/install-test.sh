@@ -380,7 +380,7 @@ for path in /ocurush/ /ocurush/index.html; do
   [ "$CODE" = 200 ] || fail "GET $path answered $CODE; expected 200 with no credentials"
   case $CTYPE in text/html*) ;; *) fail "GET $path answered the content type '$CTYPE'";; esac
   [ "$COOKIES" -eq 0 ] || fail "GET $path set a cookie"
-  printf '%s' "$BODY" | grep -q '<h1>OcuRush</h1>' || fail "GET $path did not answer the page"
+  printf '%s' "$BODY" | grep -q '<h1><span>Ocu</span><span>Rush</span></h1>' || fail "GET $path did not answer the page"
   echo "http: $path 200 $CTYPE"
 done
 
