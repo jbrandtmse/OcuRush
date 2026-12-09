@@ -445,6 +445,14 @@ button[aria-disabled="true"] {
 #game figure[data-key="art"] .mist { fill: var(--color-snow); }
 #game figure[data-key="art"] .handle { fill: none; stroke: var(--color-art-rack); }
 #game figure[data-key="art"] .wire { fill: none; }
+#game figure[data-key="art"] .badge { fill: var(--color-wall); }
+#game figure[data-key="art"] .badge-ring { fill: none; stroke: var(--color-hairline); }
+#game figure[data-key="art"] .cane { fill: none; stroke: var(--color-paper); }
+#game figure[data-key="art"] .icing { fill: none; stroke: var(--color-paper); }
+#game figure[data-key="art"] .dough { fill: none; stroke: var(--color-art-rack); }
+#game figure[data-key="art"] .choc { fill: var(--color-art-chocolate); }
+#game figure[data-key="art"] .choc-light { fill: var(--color-art-chocolate-light); }
+#game figure[data-key="art"] .choc-dark { fill: var(--color-art-chocolate-dark); }
 
 /* ---- the art slot: a framed picture, or its alt text in a frame ---- */
 

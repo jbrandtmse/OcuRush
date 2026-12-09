@@ -2,8 +2,8 @@
 title: 'Story 4.5: Illustrations for every scene kind and item'
 type: 'feature'
 created: '2026-12-09'
-status: 'ready-for-dev'
-baseline_revision: 'a3afe0e9b67a86257228632d51f3f335841aac68'
+status: 'done'
+baseline_revision: '2b433b02354f7811f59aebff3c706f7ac7f027d0'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -124,6 +124,24 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-09 - Review pass
+- verdicts: 14 findings - high 0, medium 0, low 11, false 0, maybe-false 3 (the intent-alignment layer is descriptive and filed no findings)
+- findings:
+  - `[low]` `reject` Blind: the live season passes a placeholder as well as a picture - AC5 and Task 9d say `shownWithAlt` (an svg or the alt text); 4.4's "the game plays when the art fails" guarantee needs a placeholder to count; spec-bound.
+  - `[maybe-false]` `reject` Blind: Santa chocolate tones have low contrast against the navy badge - the lead's manual render check read one centered, recognizable object; the tones are the owner's reference browns (Task 2); polish is outside the Contest Planner directive.
+  - `[low]` `reject` Blind: the square badge is letterboxed in the 16:10 slot - no page element shows an item (R-3); sizing belongs to the later story that adds one.
+  - `[low]` `reject` Blind: no content or UI uses the four ids - R-3, ruled and kept (veto U-102).
+  - `[low]` `reject` Blind: the content check is thin and the 14 floor is a magic number - the floor is the spec's own AC3 number, and a reverse check (every id used) contradicts R-3.
+  - `[low]` `reject` Blind: the gingerbread head crescent uses the `skin` class - Decided 3 maps the reference's tones to existing tokens; cosmetic.
+  - `[low]` `reject` Blind: the undrawn contrast state assumes two ids - the state's own `undrawn` list names them and the test requires at least 8 text nodes.
+  - `[low]` `reject` Edge: the Santa bobble reaches 0.9 unit past r=41 - inside the ring's own 1.5 stroke; art polish is outside the directive.
+  - `[low]` `reject` Edge: `ITEM_IDS` is hard-coded - Decided 4, a test constant by ruling.
+  - `[low]` `reject` Edge: dispose not in `finally` in `checkStates` - each test gets its own page, so the routes die with it; no leak across tests.
+  - `[maybe-false]` `patch` Gap: the `packing-line` and `season-result` trees are not pinned byte-identical - resolved by proof, not by a new test: the old (`2b433b0`) and new modules were imported in Node and their JSON trees compared; both are identical (12166 and 13115 bytes). Recorded in `## Verification`.
+  - `[low]` `reject` Gap: more mutation lines for AC1, AC3, AC6, AC7 sub-parts - Rule 19 asks one demonstrated mutation per AC, and each of AC1, AC2, AC3, AC4, AC5, AC6 and AC7 has one; AC8 is prose.
+  - `[maybe-false]` `reject` Gap: the undrawn fixtures test has no `expected >= 14` guard - `expected` is the same fixture count the drawn test guards at 14 in the same describe; a zero count cannot occur there without the drawn test going red.
+  - `[low]` `reject` Gap (other): `art in ALT` accepts prototype names - an `art` of `constructor` is not a catalog id and the loader refuses an unlisted id; unrealistic content.
+
 ## Design Notes
 
 ### For the lead's ruling (veto window; planned in full, built as written unless vetoed)
@@ -228,7 +246,26 @@ Every test added or changed passes on a fresh environment, in either order.
 - There is no non-ASCII byte in `web/` or the tests (Rule 14).
 - At the end, `ci/stack.sh names` lists no `ocr-4-5-*` project.
 
+**Mutations run (Rule 19):**
+- mutation: an item alt word changed in `catalog.json` -> `art.spec.js` "holds the nine alt texts" red (9a)
+- mutation: `'chocolate-santa': candyCane` in `DRAWINGS` -> "the scene art chocolate-santa" red at the wiring assertion (9b)
+- mutation: `item()` viewBox set to `0 0 480 300` -> "the scene art gift-basket" red at the viewBox assertion (9b)
+- mutation: `art.js` leaves a catalog entry with no tree empty instead of the `p` -> "every non-failed scene of the fixture states shows its alt text" red (9c undrawn)
+- mutation: `art` removed from `supplier-late-truck.json` -> "every scene file of the content names an art id" red (9c content)
+- mutation: `view.js` adds no slot to a `supplier` scene -> "a live season" red (9d)
+- mutation: the placeholder's color set to `--color-wall` -> the frame contrast state "an undrawn art id (the placeholder)" red (10)
+- mutation: a literal color added to `candy-cane.js` -> `web.test.sh` red (literal-color rule)
+
+**Byte-identity proof (AC7):** the `packing-line` and `season-result` modules at `2b433b0` and in the final tree were imported in Node and their JSON trees compared: both identical (12166 and 13115 bytes).
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+- Summary: four item badges (candy-cane, gingerbread-cookie, chocolate-santa, gift-basket) drawn from new kit parts, registered in the catalog, `art.js`, `content/art-ids.json` and `ASSETS.md`; Playwright checks that no non-failed scene renders without its picture or alt text (fixtures drawn and undrawn, every scene file, the live season); DW-174 undrawn-id contrast state with `p[]` in `TEXT_KINDS`.
+- Files: `content/art-ids.json` (four ids); `web/art/catalog.json` (four entries); `web/art/kit.js` (`item`, `candyCane`, `gingerbread`, `sprig`, `bow`, `gift`; `basket` takes contents); `web/art/season-result.js` (imports `gift`); `web/art/candy-cane.js`, `gingerbread-cookie.js`, `chocolate-santa.js`, `gift-basket.js` (new); `web/js/art.js` (registration); `web/theme/tokens.css` (three chocolate tokens); `web/theme/frame.css` (eight paint classes); `ASSETS.md`; `tests/e2e/art.spec.js`; `tests/e2e/frame.spec.js`.
+- Review: 14 findings, 0 high, 0 medium; patches applied 0 (one gap resolved by a byte-identity proof), deferred 0, rejected 13 with reasons in `## Review Triage Log`.
+- Follow-up review recommended: false (no patched high, fewer than two patched mediums).
+- Verification: `web.test.sh` 23 passed; art.spec.js in three calls (29, 4, 1) and frame.spec.js (29) green on `ocr-4-5-e2e` and on a fresh `ocr-4-5-f2`, forward and reversed; motion 5, phases 94, seat 3, season 1, board-null 1, tablet 1, heartbeat 1; `gate.sh paths`, `content` and `shell` PASS; `local-paths.sh` exit 0; no non-ASCII in `web/` or the two specs; eight mutations observed red and restored; no `ocr-4-5-*` stack remains.
+- Residual risks: the item pictures have no consumer yet (R-3); the gift basket is dense at 48 px; the new content check binds Epic 6's scene files to catalog art ids.

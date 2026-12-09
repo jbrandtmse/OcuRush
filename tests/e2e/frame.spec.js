@@ -3,10 +3,20 @@
 // ratios only, never a page text.
 import { test, expect, serveFixtures, R1 } from './support.js';
 
-async function open(page, plan) {
+// Opens the page on <plan>. Each id of <undrawn> has its drawing module answered as an undrawn picture (export default null), so the
+// slot shows its alt text in the placeholder. The returned dispose also removes those routes.
+async function open(page, plan, undrawn = []) {
+  const handlers = undrawn.map((id) => [`**/ocurush/art/${id}.js`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' })]);
+  for (const [pattern, handler] of handlers) await page.route(pattern, handler);
   const serve = await serveFixtures(page, plan);
   await page.goto('/ocurush/');
-  return serve;
+  return {
+    ...serve,
+    dispose: async () => {
+      await serve.dispose();
+      for (const [pattern, handler] of handlers) await page.unroute(pattern, handler);
+    },
+  };
 }
 
 // The value of <token> as the CSS property <prop> computes it (a color becomes rgb(...)), through a probe element.
@@ -211,12 +221,13 @@ const CONTRAST_STATES = [
   ['a network-failed read', { state: ['network'] }, '#status:not(:empty)', 3],
   ['state-raising (overnight consequences)', { state: ['state-raising'] }, '#game [data-key="consequence:0"]', 6],
   ['a refused join with Join', { seat: ['error-queue-full'] }, '#seat button[data-key="join"]', 3],
+  ['an undrawn art id (the placeholder)', { state: ['state-scenes'] }, '#game figure[data-key="art"] > p', 8, ['short-dated-shelf', 'late-truck-bay']],
 ];
 
 test.describe('WCAG AA text contrast', () => {
-  for (const [name, plan, ready, least] of CONTRAST_STATES) {
+  for (const [name, plan, ready, least, undrawn] of CONTRAST_STATES) {
     test(`every text of ${name} is checkable and has a ratio of 4.5 (3 when large)`, async ({ page }) => {
-      await open(page, plan);
+      await open(page, plan, undrawn);
       await expect(page.locator(ready).first()).toBeVisible();
       if (name === 'a network-failed read') await expect(page.locator('#status')).toHaveText(R1.networkRead);
       const report = await page.evaluate(contrastReport);
@@ -256,6 +267,8 @@ const TEXT_KINDS = [
   'p[seat]',
   'p[text]',
   'p[weather]',
+  // the art placeholder: the alt text of an undrawn picture
+  'p[]',
   'span[]',
 ];
 
@@ -268,8 +281,8 @@ test.describe('the contrast states cover the text of the page', () => {
         sessionStorage.clear();
       } catch {}
     });
-    for (const [, plan, ready] of CONTRAST_STATES) {
-      const serve = await open(page, plan);
+    for (const [, plan, ready, , undrawn] of CONTRAST_STATES) {
+      const serve = await open(page, plan, undrawn);
       await expect(page.locator(ready).first()).toBeVisible();
       for (const role of (await page.evaluate(contrastReport)).roles) seen.add(role);
       // the page is left before its plan goes, so none of its reads reaches the next plan or the stack

@@ -1,9 +1,10 @@
-// Story 4.4, the art catalog and the key pictures: the catalog lists exactly the art ids of the content and is served as JSON, each
-// picture is drawn on its slot with its alt text and token paint only, an undrawn id shows its alt in a framed placeholder, the game
+// Stories 4.4 and 4.5, the art catalog, the key pictures and the four item pictures: the catalog lists exactly the art ids of the
+// content and is served as JSON, each picture is drawn on its slot with its alt text and token paint only, an undrawn id shows its alt in a framed placeholder, the game
 // plays when any part of the art fails, a failed scene shows no picture, a new picture fades in over --motion-scene (none under
 // reduced motion), a quiet poll changes nothing, a picture drawn above the focused control leaves that control in view, and a live
-// season shows each real scene, board and result with its picture. Failure messages hold ids, keys and counts only, never a page
-// text.
+// season shows each real scene, board and result with its picture. No scene renders without its picture or its alt text: over the
+// fixture states drawn and undrawn, over every scene file of the content, and over a real season. Failure messages hold ids, keys and
+// counts only, never a page text.
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, serveFixtures, fixture, openOnScene, hold } from './support.js';
@@ -16,6 +17,8 @@ const IDS = JSON.parse(fs.readFileSync(path.join(REPO, 'content', 'art-ids.json'
 const ALT = Object.fromEntries(readCatalog().map((e) => [e.id, e.alt]));
 const LICENSES = ['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'ISC', '0BSD'];
 const FIGURE = 'figure[data-key="art"]';
+// the item pictures: a 96 by 96 badge each; every other id is a 480 by 300 scene picture
+const ITEM_IDS = ['candy-cane', 'gingerbread-cookie', 'chocolate-santa', 'gift-basket'];
 const NEXT_DAY = '#game button[data-key="next-day"]';
 const ENABLED = '#game button[data-option]:not([aria-disabled="true"])';
 
@@ -79,6 +82,17 @@ function sceneWith(id) {
 
 const sceneKey = (state) => `[data-key="scene:${state.body.scenes[0].id}"]`;
 
+// True when the figure of <scope> holds exactly one svg[role=img] whose aria-label is the catalog alt of <id>, or a visible p whose text
+// is that alt (compared here, so no alt text is printed).
+async function shownWithAlt(page, scope, id) {
+  const figure = page.locator(`${scope} ${FIGURE}`);
+  const svg = figure.locator('svg[role="img"]');
+  const note = figure.locator('p');
+  const drawn = (await svg.count()) === 1 && (await note.count()) === 0 && (await svg.getAttribute('aria-label')) === ALT[id];
+  const placed = (await svg.count()) === 0 && (await note.count()) === 1 && (await note.isVisible()) && (await note.textContent()) === ALT[id];
+  return drawn || placed;
+}
+
 test.describe('the catalog', () => {
   test('lists exactly the art ids of the content, each with alt text, source and an allowed license, and a drawing module', () => {
     const catalog = readCatalog();
@@ -96,13 +110,17 @@ test.describe('the catalog', () => {
     expect(drawings.sort()).toEqual([...IDS].sort());
   });
 
-  test('holds the five alt texts of the lead ruling byte for byte, each from this repository under MIT', () => {
+  test('holds the nine alt texts of the lead rulings byte for byte, each from this repository under MIT', () => {
     const ruled = {
       'late-truck-bay': 'A loading bay stands lit and empty at dawn while the truck it waits for is still far off down the snowy road.',
       'short-dated-shelf': 'A storeroom shelf is nearly bare, and the one lot of candy left on it carries a red tag because it expires soon.',
       'damp-dock-door': 'Damp air drifts in through an open dock door and fogs the window, right next to boxes of cookies that spoil in the damp.',
       'packing-line': 'Workers pack holiday gift baskets along a lit packing line at the end of the day, with one place on the line still waiting for its basket.',
       'season-result': 'The warehouse rests under fresh snow at the end of the week, with a loaded truck pulling away from the lit bay and a few wrapped boxes left on the dock.',
+      'candy-cane': 'A red and white striped candy cane with a sprig of evergreen tied below its crook.',
+      'gingerbread-cookie': 'A gingerbread cookie shaped like a person, with white icing at its hands and feet and two candy buttons.',
+      'chocolate-santa': 'A plain molded dark chocolate Santa figure with a round belly, a belt and a pointed hood.',
+      'gift-basket': 'A woven gift basket under a red bow, filled with a candy cane, a gingerbread cookie and a small wrapped box.',
     };
     const entries = Object.fromEntries(readCatalog().map((e) => [e.id, e]));
     expect(Object.keys(ruled).filter((id) => entries[id]?.alt !== ruled[id]), 'ids whose alt text is not the ruled text').toEqual([]);
@@ -119,14 +137,17 @@ test.describe('the catalog', () => {
 
 test.describe('each picture is drawn', () => {
   async function expectDrawn(page, request, scope, id) {
+    const item = ITEM_IDS.includes(id);
     const figure = page.locator(`${scope} ${FIGURE}[data-art="${id}"]`);
     const svg = figure.locator('svg[role="img"]');
     expect(await labeled(svg, id), `${id}: the aria-label is the catalog alt`).toBe(true);
-    await expect(svg).toHaveAttribute('viewBox', '0 0 480 300');
+    await expect(svg).toHaveAttribute('viewBox', item ? '0 0 96 96' : '0 0 480 300');
     await expect(figure.locator('p')).toHaveCount(0);
     expect(await figure.locator('text, image, use, foreignObject, script').count(), `${id}: forbidden elements`).toBe(0);
     expect(await figure.locator('[style], [href], [onload]').count(), `${id}: style, link or handler attributes`).toBe(0);
-    expect(await svg.locator('rect, circle, ellipse, path, polygon').count(), `${id}: shapes`).toBeGreaterThan(20);
+    const shapes = await svg.locator('rect, circle, ellipse, path, polygon').count();
+    if (item) expect(shapes, `${id}: shapes`).toBeGreaterThanOrEqual(8);
+    else expect(shapes, `${id}: shapes`).toBeGreaterThan(20);
     const tokens = [...new Set((await (await request.get('/ocurush/theme/tokens.css')).text()).match(/--color-[a-z0-9-]+(?=:)/g))];
     const stray = await figure.evaluate((el, names) => {
       const probe = document.createElement('div');
@@ -256,6 +277,64 @@ test.describe('a picture that is not drawn', () => {
       await expect(page.locator(`[data-key="scene:${s.id}"] [data-key="failed"]`)).toBeVisible();
       await expect(page.locator(`[data-key="scene:${s.id}"] ${FIGURE}`), `${s.id}: a picture slot`).toHaveCount(0);
     }
+  });
+});
+
+test.describe('no scene renders without its picture or its alt text', () => {
+  // the fixture states that show scenes
+  const SCENE_STATES = ['state-scenes', 'state-pending', 'state-not-in-time', 'state-scene-failed', 'state-outcome', 'state-outcome-no-board', 'state-season-end', 'state-season-end-no-result'];
+
+  // Opens each state; for each non-failed scene of it, expects its slot to hold its fixture art id and shownWithAlt to hold. Returns the
+  // number of scenes checked.
+  async function checkStates(page, undrawn) {
+    let checked = 0;
+    for (const name of SCENE_STATES) {
+      const state = fixture(name);
+      const serve = await open(page, { state: [name] });
+      const live = state.scenes.filter((s) => s.status !== 'failed');
+      for (const scene of live) {
+        const scope = `[data-key="scene:${scene.id}"]`;
+        await expect(page.locator(`${scope} h2[data-key="kind"]`), `${name}: the scene ${scene.id}`).toBeVisible();
+        await expect(page.locator(`${scope} ${FIGURE}[data-art="${scene.art}"]`), `${name}: ${scene.id} has a slot of its art id`).toHaveCount(1);
+        const id = scene.art;
+        if (undrawn) await expect(page.locator(`${scope} ${FIGURE} p`), `${name}: ${scene.id} shows a placeholder`).toHaveCount(1);
+        else await expect(page.locator(`${scope} ${FIGURE} svg[role="img"]`), `${name}: ${scene.id} shows its picture`).toHaveCount(1);
+        expect(await shownWithAlt(page, scope, id), `${name}: ${scene.id} shows its picture or its alt text`).toBe(true);
+        checked += 1;
+      }
+      await page.goto('about:blank');
+      await serve.dispose();
+    }
+    return checked;
+  }
+
+  test('every non-failed scene of the fixture states shows its picture and its alt text', async ({ page }) => {
+    const expected = SCENE_STATES.reduce((n, name) => n + fixture(name).scenes.filter((s) => s.status !== 'failed').length, 0);
+    expect(expected, 'non-failed scenes in the fixtures').toBeGreaterThanOrEqual(14);
+    expect(await checkStates(page, false), 'scenes checked').toBe(expected);
+  });
+
+  test('every non-failed scene of the fixture states shows its alt text when none of the pictures is drawn', async ({ page }) => {
+    for (const id of IDS) await page.route(`**/ocurush/art/${id}.js`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    const expected = SCENE_STATES.reduce((n, name) => n + fixture(name).scenes.filter((s) => s.status !== 'failed').length, 0);
+    expect(await checkStates(page, true), 'scenes checked').toBe(expected);
+  });
+
+  test('every scene file of the content names an art id of the catalog', () => {
+    const root = path.join(REPO, 'content');
+    const files = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .flatMap((d) => {
+        const dir = path.join(root, d.name, 'scenes');
+        return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => path.join(dir, f)) : [];
+      });
+    expect(files.length, 'scene files checked').toBeGreaterThanOrEqual(4);
+    const missing = files.filter((file) => {
+      const art = JSON.parse(fs.readFileSync(file, 'utf8')).art;
+      return typeof art !== 'string' || !(art in ALT);
+    });
+    expect(missing.map((file) => path.relative(REPO, file)), 'scene files whose art is not a catalog id').toEqual([]);
   });
 });
 
@@ -412,11 +491,12 @@ test.describe('a live season', () => {
       await expect.poll(() => latest((a) => a.game.day === days && a.game.phase === 'scenes') !== undefined, { timeout: 30000 }).toBe(true);
       await expect(page.locator(ENABLED).first()).toBeVisible({ timeout: 30000 });
 
-      // every real scene of the day that names a catalog id and has not failed shows that drawing (a failed scene has no slot)
+      // every real scene of the day that has not failed names a catalog id and shows its picture or its alt text (a failed scene has no slot)
       const scenes = latest((a) => a.game.day === days && a.game.phase === 'scenes').scenes;
       for (const scene of scenes) {
-        if (scene.status === 'failed' || typeof scene.art !== 'string' || !ALT[scene.art]) continue;
-        await expectPicture(`[data-key="scene:${scene.id}"]`, scene.art);
+        if (scene.status === 'failed') continue;
+        expect(typeof scene.art === 'string' && scene.art in ALT, `${scene.id}: the scene names a catalog art id`).toBe(true);
+        expect(await shownWithAlt(page, `[data-key="scene:${scene.id}"]`, scene.art), `${scene.id}: the scene shows its picture or its alt text`).toBe(true);
         keyPictures += 1;
       }
 

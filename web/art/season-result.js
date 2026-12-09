@@ -1,8 +1,6 @@
 // The season's end: the warehouse under fresh snow at dawn, a loaded truck pulling away from the lit bay, wrapped boxes on the dock,
 // evergreens and a wreath.
-import { picture, sky, stars, hill, pine, snow, bank, wallAndRoof, bay, pool, truck, wreath, flakes, rect, path, polygon, group, SHADE } from './kit.js';
-
-const gift = (x, y, w, h) => group({}, rect('box', x, y, w, h), rect('red-fill', x + w / 2 - 2, y, 4, h), rect('red-fill', x, y + h / 2 - 2, w, 4));
+import { picture, sky, stars, hill, pine, snow, bank, wallAndRoof, bay, pool, truck, wreath, flakes, gift, rect, path, polygon, group, SHADE } from './kit.js';
 
 export default picture(
   sky(54, 206),

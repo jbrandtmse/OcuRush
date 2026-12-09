@@ -10,6 +10,10 @@ import shortDatedShelf from '../art/short-dated-shelf.js';
 import dampDockDoor from '../art/damp-dock-door.js';
 import packingLine from '../art/packing-line.js';
 import seasonResult from '../art/season-result.js';
+import candyCane from '../art/candy-cane.js';
+import gingerbreadCookie from '../art/gingerbread-cookie.js';
+import chocolateSanta from '../art/chocolate-santa.js';
+import giftBasket from '../art/gift-basket.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -19,6 +23,10 @@ const DRAWINGS = {
   'damp-dock-door': dampDockDoor,
   'packing-line': packingLine,
   'season-result': seasonResult,
+  'candy-cane': candyCane,
+  'gingerbread-cookie': gingerbreadCookie,
+  'chocolate-santa': chocolateSanta,
+  'gift-basket': giftBasket,
 };
 
 const TAGS = new Set(['svg', 'g', 'rect', 'circle', 'ellipse', 'path', 'polygon']);

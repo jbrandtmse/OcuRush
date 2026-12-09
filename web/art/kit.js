@@ -24,6 +24,9 @@ export const sheet = (cls, d) => path(cls, d, SHADE);
 // The picture: the root svg of a 480 by 300 frame.
 export const picture = (...layers) => node('svg', { viewBox: `0 0 ${WIDTH} ${HEIGHT}` }, ...layers);
 
+// An item picture: the root svg of a 96 by 96 frame, a round navy badge with a thin lighter ring, then the object, centered.
+export const item = (...kids) => node('svg', { viewBox: '0 0 96 96' }, circle('badge', 48, 48, 41), circle('badge-ring', 48, 48, 41, { 'stroke-width': 1.5 }), ...kids);
+
 // The sky as a paper light box: a gold horizon, a soft glow, and nine darker sheets with a round hole cut over the lighter one.
 const SHEET_RADII = [21, 41, 65, 93, 127, 167, 215, 273, 337];
 export function sky(cx, cy) {
@@ -105,6 +108,9 @@ export const pool = (cx, cy, rx, ry, opacity = 0.7) => ellipse('warm-fill', cx, 
 // A box of cardboard with a strip of tape.
 export const box = (x, y, width, height) => group({}, rect('box', x, y, width, height), rect('box-shade', x, y + height * 0.28, width, Math.max(2, height * 0.12)));
 
+// A wrapped gift: a box with a red ribbon across and down.
+export const gift = (x, y, w, h) => group({}, rect('box', x, y, w, h), rect('red-fill', x + w / 2 - 2, y, 4, h), rect('red-fill', x, y + h / 2 - 2, w, 4));
+
 // A pallet of boards, x to x + width, resting on y.
 export const pallet = (x, y, width) => group({}, rect('rack', x, y - 5, width, 3), rect('rack', x + 2, y - 2, 6, 2), rect('rack', x + width / 2 - 3, y - 2, 6, 2), rect('rack', x + width - 8, y - 2, 6, 2));
 
@@ -125,18 +131,78 @@ export function worker(x, y, scale, coat) {
 }
 
 // A gift basket, its foot at (x, y): a woven basket with a handle and a red ribbon and, when filled, a red apple, a snowy cookie and a
-// pine sprig; filled = false draws the basket empty.
+// pine sprig; filled = false draws the basket empty, and filled = an array of trees draws them in place of the apple, the cookie and the
+// sprig (in the basket's units: its width is 19 and its rim is at -10).
 export function basket(x, y, scale, filled = true) {
+  const contents = Array.isArray(filled)
+    ? filled
+    : filled && [
+        circle('red-fill', -4.4, -12.4, 3),
+        circle('snow-cap', 0.4, -13.4, 3),
+        circle('pine', 4.6, -12.2, 2.8),
+      ];
   return group(
     { transform: `translate(${x} ${y}) scale(${scale})` },
     path('handle', 'M-7 -9a7 9 0 0 1 14 0', { 'stroke-width': 1.6, 'stroke-linecap': 'round' }),
     path('rack', 'M-9.5 -10H9.5L7.2 0H-7.2Z'),
-    filled && [
-      circle('red-fill', -4.4, -12.4, 3),
-      circle('snow-cap', 0.4, -13.4, 3),
-      circle('pine', 4.6, -12.2, 2.8),
-    ],
+    contents,
     rect('red-fill', -8.7, -6.2, 17.4, 2.4),
+  );
+}
+
+// A candy cane, its foot at (x, y), 61 units tall at scale 1: a thick white crook cut from one sheet and red stripe sheets over it.
+export function candyCane(x, y, scale) {
+  const wide = 12.5;
+  const half = wide / 2;
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const shaft = [3, 12, 21, 30].map((up) => polygon('red-fill', [[-half, -up], [half, -up - 4], [half, -up - 8.5], [-half, -up - 4.5]]));
+  const crook = [190, 224, 258, 292, 326].map((from) => {
+    const at = (deg, r) => [13 + r * Math.cos(rad(deg)), -42 + r * Math.sin(rad(deg))];
+    return polygon('red-fill', [at(from, 13 - half), at(from, 13 + half), at(from + 16, 13 + half), at(from + 16, 13 - half)]);
+  });
+  return group(
+    { transform: `translate(${x} ${y}) scale(${scale})` },
+    path('cane', 'M0 0V-42a13 13 0 0 1 26 0v6', { 'stroke-width': wide, 'stroke-linecap': 'round' }),
+    shaft,
+    crook,
+  );
+}
+
+// A gingerbread cookie shaped like a person, its middle at (x, y): round ends, white icing at the hands and feet, a red and a green
+// candy button and dot eyes. About 70 units tall and 56 wide at scale 1.
+export function gingerbread(x, y, scale) {
+  return group(
+    { transform: `translate(${x} ${y}) scale(${scale}) translate(-48 -47)` },
+    group(
+      SHADE,
+      circle('rack', 48, 28, 13),
+      rect('rack', 37, 38, 22, 28, { rx: 9 }),
+      path('dough', 'M44 47L26 42M52 47L70 42M43 62L36 78M53 62L60 78', { 'stroke-width': 12, 'stroke-linecap': 'round' }),
+    ),
+    path('skin', 'M38 22a13 13 0 0 1 20 0a16 16 0 0 0-20 0z'),
+    path('icing', 'M42 31.5q6 5.5 12 0M24.6 37.6l2.6 3.6 1-4.6 2.8 3.8M71.4 37.6l-2.6 3.6-1-4.6-2.8 3.8M31.2 72.6l3.8-1.6-.6 4.4 4-1.6M64.8 72.6l-3.8-1.6.6 4.4-4-1.6', { 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
+    circle('choc-dark', 43, 25.6, 1.9),
+    circle('choc-dark', 53, 25.6, 1.9),
+    circle('red-fill', 48, 47, 2.9),
+    circle('pine', 48, 57, 2.9),
+  );
+}
+
+// A sprig of evergreen tied with a red knot at (x, y): two lobes of needles and two tails.
+export function sprig(x, y, scale) {
+  return group(
+    { transform: `translate(${x} ${y}) scale(${scale})` },
+    group(SHADE, path('pine', 'M0 0c-10-9-18-4-14 3c3 5 9 2 14-3zM0 0c10-9 18-4 14 3c-3 5-9 2-14-3z'), path('pine-dark', 'M-2 0l-7 13 6-2 3 5 2-15zM2 0l7 13-6-2-3 5z')),
+    circle('red-fill', 0, 0, 3.6),
+  );
+}
+
+// A red bow at (x, y): two loops, two tails and a gold knot, about 28 units wide at scale 1.
+export function bow(x, y, scale) {
+  return group(
+    { transform: `translate(${x} ${y}) scale(${scale})` },
+    group(SHADE, path('red-fill', 'M0 0c-8-9-17-6-14 1c2 5 9 3 14-1zM0 0c8-9 17-6 14 1c-2 5-9 3-14-1z'), polygon('red-fill', [[-1.6, 0], [-6.6, 9], [-1.6, 7.6], [0, 11]]), polygon('red-fill', [[1.6, 0], [6.6, 9], [1.6, 7.6], [0, 11]])),
+    circle('gold-fill', 0, 0, 3.4),
   );
 }
 
