@@ -986,16 +986,18 @@ Method DayOne() As %String
     Return $Replace(tText, tPrefix, "OCR-X-")
 }
 
-/// After day 1 a reset takes at most the gate's limit of 2 seconds (it may wait up to 3 s for the product to start an analysis it has queued, so
-/// the 1 s target is read in the content gate, not asserted here) and returns the starting fingerprint: no game lot, event row, issue, analysis or scene
-/// remains, and the game is at day 0, <b>ready</b>.
+/// After day 1, once the product has started the day's analyses (the test waits for that, at most 10 s), a reset takes at most the gate's limit (the reset target times the limit factor, 2 s) and returns the
+/// starting fingerprint: no game lot, event row, issue, analysis or scene remains, and the game is at day 0, <b>ready</b>. A reset that
+/// the product still holds an analysis for waits up to <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds, so the bound for that case is in <class>OcuRush.Test.SeatLate</class>, and the 1 s target is read in the content gate (DW-169).
 Method TestAResetAfterAnAdvanceGivesTheStartingFingerprint()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(), "day 1 advances")
     Do $$$AssertNotEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the advance changed the fingerprint")
+    If '$$$AssertTrue(..AnalysesStarted(), "the product started the day's analyses within 10 s") Return
+    Set tLimit = ##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR
     Set tSeconds = ..Timed(.tSC)
     Do $$$AssertStatusOK(tSC, "the reset succeeds")
-    Do $$$AssertTrue(tSeconds <= 2, "the reset takes at most 2 s: " _ tSeconds)
+    Do $$$AssertTrue(tSeconds <= tLimit, "the reset takes at most " _ tLimit _ " s, the timing gate's limit: " _ tSeconds)
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().%ToJSON(), ##class(OcuRush.Engine.Snapshot).Starting().%ToJSON(), "the fingerprint is the starting one")
     Set tGame = ##class(OcuRush.Store.Game).Current()
     Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Date _ "|" _ tGame.Status, "0|2026-12-11|ready", "the game is at day 0, ready")

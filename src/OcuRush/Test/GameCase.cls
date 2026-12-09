@@ -280,6 +280,18 @@ Method Timed(Output status As %Status) As %Numeric
     Return $ZHorolog - tStart
 }
 
+/// Waits until the product has started or finished every issue analysis it holds (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method> reads 0), so that
+/// a reset timed after it does not wait for the product (DW-169). It reads the count, with <b>Hang 0.1</b> between reads, at most <var>rounds</var> times (the default 100 is about 10 seconds), and
+/// reads no clock. Returns 1 when the count read 0, else 0.
+Method AnalysesStarted(rounds As %Integer = 100) As %Boolean
+{
+    For i = 1:1:rounds {
+        If ##class(OcuRush.Product.Issues).UnsettledAnalysisCount() = 0 Return 1
+        Hang 0.1
+    }
+    Return 0
+}
+
 /// The number of call log rows that carry no run.
 ClassMethod RunlessRows() As %Integer
 {

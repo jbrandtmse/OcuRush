@@ -2,7 +2,8 @@
 title: 'Story 4.6: Epic 4 burn-down'
 type: 'bugfix'
 created: '2026-12-09'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '01a4658af280d060e7a0b7b50695f2584a60978b'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -87,8 +88,28 @@ deferred: []
 ## Spec Change Log
 
 - 2026-12-09 (lead, spec validation): R-1 to R-6 kept (veto U-105). See `### Lead rulings`.
+- 2026-12-09 (implement): the AC6 mutation as planned (`ANALYSISWAIT` 3 -> 6) is green, because `SeatLate` reads the bound from the same parameter and the product starts the held analysis inside the longer window (inference). The mutation was changed to `Hang 4` in `SettleAnalyses`, which goes red at the upper bound. Decided small ambiguities: `Precondition` reads the kit state as `Kit.State()` with no arguments (it works and is enough); the test `TestAStartWithTheSeasonRowGoneIsRefused` also drives `OnBeforeOneTest`.
 
 ## Review Triage Log
+
+### 2026-12-09 — Review pass
+- verdicts: 14 findings (the four layers' points, grouped by shared root cause; members keep their rows) — high 0, medium 1, low 5, false 7, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` (blind, verification-gap, edge-case) `TestAStartWithTheSeasonRowGoneIsRefused` asserted text every `Precondition` error carries, and no test went through `OnBeforeOneTest` — verified: the literal opens every refusal text. Patched: the test calls `OnBeforeOneTest` with the row gone and asserts it is an error, and the text assertion also requires "the season counts are off". Mutations: counts check skipped and hook return removed, both red.
+  - `[low]` `[patch]` (verification-gap) `AnalysesStarted` has no test of its give-up path — patched: `SeatLate:TestAnAnalysisLeftCreatedAcrossAResetIsGone` asserts `AnalysesStarted(3)` is 0 while the product holds an analysis; mutation `Return 1` red.
+  - `[false]` `[reject]` (blind, edge-case, verification-gap) the double's wait has no sleep and 3 reads, so the race stays open — the spec rules it (R-4: at most 3 reads, no sleep, "that is a precondition, not tolerance"); the failure is the double's own loud fault, not `fail|2`.
+  - `[low]` `[reject]` (blind, edge-case) the double drops the `State` status and does not check the `unkept` DELETE's result — loud failure follows anyway (no board fault); a guard adds branches for no reachable harm.
+  - `[low]` `[reject]` (verification-gap) the double's `'tKept` return has no test — reaching it needs a board that never appears; recorded under the mutation notes, not worth a seam.
+  - `[false]` `[reject]` (blind, edge-case) `AnalysesStarted` returns early when the count reads 0 before the analyses exist, and has an off-by-one at the last round — `Advance` asserts the fingerprint changed (issue rows exist) first; a reset that sees a later analysis still waits for it, and the 2 s case in the spec is measured after the settle. `rounds < 1` is not a call the code makes.
+  - `[false]` `[reject]` (blind) name "started" vs count 0 (finished too) — the count's 0 means no analysis is queued or running, which is what the reset's wait reads; the doc says so.
+  - `[maybe-false]` `[reject]` (blind) the `SeatLate` 5 s ceiling over HTTP round trip may flake — measured 0.25 s + 3.0 s; a ruled bound (R-3). Low if true.
+  - `[low]` `[reject]` (blind) the `SETTLEMIN` comment mixes minimum and maximum — it says what the parameter is (the fewest) and where the most comes from; no named harm.
+  - `[false]` `[reject]` (blind) the lock covers only this class, `Precondition` costs per test, the cascade is named not stopped — by design (spec Task 1: the class is the only deleter; a refused start is the stop).
+  - `[false]` `[reject]` (edge-case) a stale probe node can be read by a later run — the test kills the node before it starts the job.
+  - `[false]` `[reject]` (edge-case) `OnAfterAllTests` releases a lock it may not hold — `Lock -` releases only the caller's own lock.
+  - `[by-design]` `[reject]` (intent-alignment) the timed reset in `Advance`/`Reset` runs after the analyses started, and only `SeatLate` bounds the held case — the planned and ruled reading (R-2, R-3; veto U-105 kept).
+  - `[low]` `[reject]` (intent-alignment, verification-gap) DW-165 pins are unit-level and its cause stays inference; the mutation lines are written by the lead after the layers — AC3/AC8 are the stack runs, recorded under Verification.
+
 
 ## Design Notes
 
@@ -151,10 +172,34 @@ Every test added or changed passes on a fresh environment, in either order.
   - AC6: `Reset.ANALYSISWAIT` 3 -> 6 -> `SeatLate` held case red at the new upper bound.
 - At the end, `ci/stack.sh names` lists no `ocr-4-6-*` project, and `git diff --name-only` holds only the seven Task files and this spec.
 
+**Recorded results (implement stage, 2026-12-09; fresh `ocr-4-6-f1`, `ocr-4-6-f2`, `ocr-4-6-e2e`, all removed):**
+- Forward on `f1`: batch 3 as the first unit run 48/48 (46 + 2), `BoardRoles PlayThroughBoardFault` 5/5 (58 s), `Advance` 35/35 (83 s), `Reset` 28/28 (38 s), `SeatLate` 2/2 (39 s). Reverse on `f2`: `SeatLate` 2/2, `Reset` 28/28, `Advance` 35/35, `PlayThroughBoardFault BoardRoles` 5/5, `ServiceUser SeasonActivation ResetRegistry Production` 48/48. Declared total 634.
+- Browser regression on `e2e`: frame 29, motion 5, phases 94, seat 3, season 1, board-null 1, tablet 1, heartbeat 1, all passed. `tests/ci/web.test.sh` 23/23, `ci/local-paths.sh` rc 0, `PASS paths`, `PASS content`, `PASS shell`.
+- mutation: `Precondition` given `Set tCounts = $$$OK` (no `CheckSeasonCounts`) -> `TestAStartWithTheSeasonRowGoneIsRefused` red.
+- mutation: `OnBeforeOneTest` without `If $$$ISERR(tSC) Return tSC` -> `TestAStartWithTheSeasonRowGoneIsRefused` red (the refusal is pinned through the hook, not only `Precondition`).
+- mutation: `Claim` given `Set $TEST = 1` in place of the `Lock` -> `TestASecondSessionIsRefused` red.
+- mutation: the double's wait loop reads 0 times and its no-board return removed -> `TestANoResultSeasonWhoseBoardIsNotKeptYetIsAFault` red (`TestASeasonWithNoResultIsAFault` stays green, since its board is kept).
+- mutation: the double's UPDATE given `day + 1` -> `TestASeasonWithNoResultIsAFault` and `TestANoResultSeasonWhoseBoardIsNotKeptYetIsAFault` red (the `%ROWCOUNT` fault).
+- mutation: `Hang 2.5` added at the start of `Reset.Finish` -> `Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint` red at the limit.
+- mutation: `Hang 4` added in `Reset.SettleAnalyses` (the planned `ANALYSISWAIT` 3 -> 6 stayed green: the bound is read from the same parameter, and the product's queue started the held analysis inside the longer window (inference), so the reset ended before 5 s) -> `SeatLate:TestAnAnalysisLeftCreatedAcrossAResetIsGone` red at the upper bound.
+- mutation: `AnalysesStarted` given `Return 1` before its loop -> `SeatLate:TestAnAnalysisLeftCreatedAcrossAResetIsGone` red (the helper's give-up path is pinned there). `Reset:TestAResetSyncsTheIssueCube` carries the same guard as `Advance`; it has no mutation of its own.
+- Not pinned, by decision: the double's `'tKept` fault return (no test makes `Has` stay false; the code path is a loud fault by construction).
+- After each mutation the file was restored with `cp` and `git status --short` and `git diff --stat` matched the pre-mutation capture.
+
 **Manual checks:**
 - Ledger adjudication evidence, for the lead: DW-165 is resolved by AC1-AC3 (guard and instrumentation; the cause stays an inference, and the next overlap is named by the refusal); DW-171 by AC4; DW-169 by AC5-AC6, with the planning measurements above.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** Test-side fixes for DW-165, DW-171 and DW-169. `SeasonActivation` takes a no-wait class lock (`Claim`, released in `OnAfterAllTests`) and checks its fixture before every test (`Precondition`, counts and ids only, other `%UnitTest` jobs counted). The board double waits for the day-3 board with at most `Board.#ATTEMPTS` state reads and fails loudly on a missed UPDATE, with a new `no-result-unkept` mode. `GameCase.AnalysesStarted` waits (bounded, no clock) for the product's analyses; `Advance` and `Reset` time the reset after it, `Advance` against `#RESETTARGET * #LIMITFACTOR`; `SeatLate` bounds the held case by the limit plus `ANALYSISWAIT`. No non-test file changed; `ANALYSISWAIT`, the AD-17 targets and limits are unchanged.
+
+**Files changed** (all `src/OcuRush/Test/`): `SeasonActivation.cls` (Claim, Precondition, hooks, 2 tests), `PlayThroughBoardDouble.cls` (wait, ROWCOUNT guard, new mode), `PlayThroughBoardFault.cls` (1 test), `GameCase.cls` (`AnalysesStarted`), `Advance.cls`, `Reset.cls`, `SeatLate.cls` (bounds and one helper pin).
+
+**Review.** Four layers, 14 findings: 2 patched (the vacuous refusal-text assertion with the unpinned `OnBeforeOneTest` hook, medium; the unpinned give-up path of `AnalysesStarted`, low), 0 deferred, 12 rejected with reasons in the Review Triage Log. Follow-up review recommended: false (one medium patched, no high; both patches were re-run in the final unit runs).
+
+**Verification.** See `## Verification`, recorded results: 634 declared; forward and reverse fresh-stack runs green; batch 3 was the first unit run on `f1` (48/48); browser regression, `web.test.sh`, `local-paths`, `paths`, `content` and `shell` green; nine mutations observed red and restored.
+
+**Residual risks.** DW-165's cause stays an inference; the guard names the next overlap. The planned AC6 mutation does not go red (see Spec Change Log). The double's `'tKept` fault is unpinned. Two static checks (`ci/local-paths.sh`, `ci/gate.sh paths`) were submitted in one message by mistake; neither touches a stack.

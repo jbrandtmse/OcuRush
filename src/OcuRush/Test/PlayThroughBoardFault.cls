@@ -45,4 +45,11 @@ Method TestASeasonWithNoResultIsAFault()
     Do ..CheckFault("no-result", "The season did not end at seasonEnd with a result.")
 }
 
+/// A last day whose board is not kept yet when the double runs (its board deleted, as when the engine has not kept it) is the same fault: the double reads the state until the board is kept, then clears
+/// the result, and the run ends <b>fail</b> after one game, never <b>fail</b> after two (DW-171).
+Method TestANoResultSeasonWhoseBoardIsNotKeptYetIsAFault()
+{
+    Do ..CheckFault("no-result-unkept", "The season did not end at seasonEnd with a result.")
+}
+
 }

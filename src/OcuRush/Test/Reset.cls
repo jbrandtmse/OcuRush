@@ -582,10 +582,11 @@ Method TestAResetPutsTheLandedTrucksBack()
 }
 
 /// A reset synchronizes the product's issue cube after it deletes the game's issues (AD-5 step 4, DW-107; <method>OcuRush.Product.Cubes.SynchIssueCube</method>): after day 1 was advanced, the reset
-/// leaves a <b>synch</b> row of the issue cube (<b>ISSUECUBE</b>) newer than the latest one before it, whose status is OK, and answers within the timing gate's limit (the reset target times the limit factor, 2 s).
+/// leaves a <b>synch</b> row of the issue cube (<b>ISSUECUBE</b>) newer than the latest one before it, whose status is OK, and answers within the timing gate's limit (the reset target times the limit factor, 2 s) once the product has started the day's analyses (the test waits for that, at most 10 s, before the reset: a reset that the product still holds an analysis for waits up to <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds, DW-169).
 Method TestAResetSyncsTheIssueCube()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Advance(.tSummary), "day 1 is advanced")
+    If '$$$AssertTrue(..AnalysesStarted(), "the product started the day's analyses within 10 s") Return
     Set tBefore = ##class(OcuRush.Product.Cubes).LatestCubeBuild("ISSUECUBE", "synch")
     Set tBeforeId = $Select(tBefore.found: tBefore.id, 1: 0)
     Set tSeconds = ..Timed(.tSC)
