@@ -1073,6 +1073,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Fresh ocr-4-0b-f1 batch 3 (Production ResetRegistry SeasonActivation ServiceUser); stack removed before isolation; alone and after each earlier batch it passed; no file it reads changed in 4.0b; cause unverified (inference: timing-sensitive first-run step, cf. DW-163)
 - 2026-12-08T15:19:52Z status=routed owner=burndown by=build note=occurrence=1; watch every fresh-stack gate; on a second occurrence keep the stack and isolate
 - 2026-12-08T18:56:43Z status=routed owner=burndown by=harvest note=occurrence=2 (4.1 implement: first fresh-stack batch 3 run failed SeasonActivation once; two later fresh stacks passed; same signature)
+- 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
 
 ### DW-166: The static page /ocurush is served with no Content-Security-Policy header
 - source: spec-4-1-the-page-plays-the-season.md (plan R-3, lead ruling U-83) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1098,6 +1099,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: report before 4.2: 2.314/0.344/0.308 s; after: 2.958/0.672/1.159 s; failing runs at load avg 10-12; Reset.SettleAnalyses ceiling 3 s
 - 2026-12-08T23:41:05Z status=routed owner=burndown by=harvest note=close or charter at Epic 4 burn-down on the hosted amd64 quiet-host reset max; if over 1 s, shorten the settle ceiling or measure per-analysis
 - 2026-12-09T00:25:21Z occurrence=4-2-one-seat-a-queue-and-a-reset-between-players note=cr: unit Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint asserts 2 s; SettleAnalyses may wait 3 s
+- 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
 
 ### DW-170: docs/api.md's ruled seat text over-claims: a queued GET /state that finds a handover due waits for the turn; lots, health and a 400 choice are not activity
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (code review) | severity: low | fix-risk: low | footprint: in-epic
@@ -1111,6 +1113,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 4.2 fresh check (lead) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: fresh ocr-4-2-f1 2026-12-09: AssertEquals no-result report-says-fail red 1 of 3 runs, same tree; host load1m ~4
 - 2026-12-09T03:14:16Z status=routed owner=burndown by=lead note=flake: priority for the Epic 4 burn-down; find the race in the no-result fault path
+- 2026-12-09T15:26:37Z status=routed owner=4-6-epic-4-burn-down by=burndown note=chartered_into_Story_4.6(Epic_4_burn-down)
 
 ### DW-172: art direction: a new scene's picture fades in over 250 ms (motion.css under data-motion, --motion-scene); none under reduced motion
 - source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md | severity: med | fix-risk: low | footprint: in-epic

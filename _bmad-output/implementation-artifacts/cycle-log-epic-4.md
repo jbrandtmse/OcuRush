@@ -284,3 +284,6 @@
 2026-12-09T15:26:14Z	Story 4.5b	fresh_check	env=recipe(fresh_ocr-4-5b-fc-e2e) tests=art.spec(33+4+1;the_changed_test_file) result=pass order=forward,reverse shell=paths_PASS,local-paths0 stacks_removed=fc(names_empty,containers0,volumes0)
 2026-12-09T15:26:14Z	Story 4.5b	committed	sha=9797329 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none verified_on_origin=yes
 2026-12-09T15:26:14Z	Story 4.5b	story_cycle	plan_to_commit_min=58 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-09T15:26:31Z	Epic 4	ci_resolved	story=4.5b sha=9797329 runs=none result=none resolved_at=burndown note=epic_branch_no_push_trigger
+2026-12-09T15:26:38Z	Story 4.6	ledger_routed_planned	story=4-6-epic-4-burn-down entries=3(DW-165,DW-169,DW-171) excess=0 by=burndown
+2026-12-09T15:26:38Z	Epic 4	ledger_burndown_progress	step=chartered story=4-6-epic-4-burn-down chartered_size=3 to_decision_sheet=1(DW-173) reason=DW-165_two_occurrences

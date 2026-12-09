@@ -1062,6 +1062,22 @@ So that the day's board shows candy canes, gingerbread cookies and chocolate San
 **And** the change is art only: no change to `content/`, `src/`, the `GET /state` shape or any page element
 **And** the existing art checks are extended (the picture is drawn; its alt text matches the catalog; the tree pin of Story 4.5 is updated to the new tree for `packing-line` only), and none is weakened
 
+### Story 4.6: Epic 4 burn-down
+
+As the project,
+I want Epic 4's open ledger entries closed before the epic merges,
+So that no known flake or timing gap rides into the next epic.
+
+**Acceptance Criteria:**
+
+**Given** the Epic 4 burn-down gate's charter (ledger entries owned by `burndown`, one with two occurrences)
+**When** the story closes
+**Then** each entry below is fixed with a test that pins it, or closed with evidence, at its ledger adjudication
+- DW-165: SeasonActivation failed once (6 tests, 0 season rows where the generator wrote 1) in its fresh-stack gate batch 3 on a new stack's first run, twice now (4.0b, 4.1); reruns passed. Find the first-run cause on a fresh stack and fix it, or prove it is a test-order artifact and make the test hermetic (ledger; chartered by burndown 2026-12-09)
+- DW-169: the content-gate reset after a played game includes the DW-163 settle wait (reset max 1.159 s once; 0.322 s and 0.937 s since). The unit test `Advance:TestAResetAfterAnAdvanceGivesTheStartingFingerprint` asserts 2 s while `Reset.SettleAnalyses` may wait 3 s: make the bound and the ceiling agree, measured (ledger; chartered by burndown 2026-12-09)
+- DW-171: flake: `PlayThroughBoardFault:TestASeasonWithNoResultIsAFault` red once in the unit gate, green on an unchanged rerun. Find the race in the no-result fault path and fix it or make the test hermetic (ledger; chartered by burndown 2026-12-09)
+**And** the product targets (advance 2 s, click 0.5 s, reset 1 s) and limits (4 s, 1 s, 2 s) are unchanged
+
 ## Epic 5: Content sessions toolkit
 
 The owner edits the season in a live session, reloads it with one command, and gets a play-through report before the change is saved. Governing decisions: AD-4, AD-6, AD-7.
