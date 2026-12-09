@@ -265,3 +265,4 @@
 2026-12-09T14:25:57Z	Epic 4	owner_decision	id=U-102 at=2026-12-09T13:11:17Z#305 via=inbox by=Contest_Planner(relay) answer=keep_R-3+option1_now(packing-line_baskets_hold_drawn_products;alt_updated;art_only)+option2_stretch quote=Go_ahead_with_option_1_and_make_option_2_a_stretch.(2026-12-09)
 2026-12-09T14:25:57Z	Epic 4	ruling	q=U-102_option1_placement choice=new_Story_4.5b_after_4.5 rejected=fold_into_4.5 why=4.5_implement_was_running_when_the_answer_arrived(no_mid-stage_change) category=decide policy=d15df50a7
 2026-12-09T14:26:04Z	Epic 4	deps_hash_rerecorded	reason=owner_decision(U-102:4.5b_inserted_inside_Epic_4,stretch_note_Epic_10) note=sequential_run_no_dependency_graph
+2026-12-09T14:26:54Z	Epic 4	epic_context_compiled	reason=planning_artifact_newer(4.5b_inserted_U-102) lines=60 header=ok model=claude-opus-5-5
