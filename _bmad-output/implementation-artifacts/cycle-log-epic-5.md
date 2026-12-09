@@ -21,3 +21,5 @@
 2026-12-09T17:59:07Z	Story 8.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-180) excess=1(8.2_over_routed_story_max;owner_decision_bullet_kept) by=owner_answer(U-107)
 2026-12-09T17:59:33Z	Epic 5	sprint_planning_complete	gate=PASS model=claude-opus-5-5
 2026-12-09T17:59:33Z	Epic 5	retro_review_complete	source_retro=_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md resolved=0 owned=0 terminal=0 dropped=0 load_before=1 load_after=0 cap=8 x0=5-0-epic-4-deferred-cleanup(retro_items_33,34,35,40,41,44;HIGH_R2_per_pace_ruling) routed=item38->8.2_AC,item37->DW-178_in_5.1,item36->DW-180_in_8.2(U-107) open_for_owner=item39 lead_process=items42,43
+2026-12-09T18:01:21Z	Epic 5	epic_context_compiled	reason=initial lines=46 header=ok model=claude-opus-5-5
+2026-12-09T18:01:21Z	Story 5.0	stage_spawned	stage=plan spawn_at=2026-12-09T18:01:21Z model=opus effort=high agent_name=5-0-plan-1 cycle_iteration=1 prompt=plan-5-0-prompt.txt
