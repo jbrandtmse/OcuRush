@@ -171,6 +171,36 @@ Method RemoveEngineLogRows()
     Set ..EngineLogMark = ""
 }
 
+/// Moves the game to day 1 through <method>OcuRush.Engine.Turn.Advance</method> (the day's rows and the trucks that land are written) and asserts that it
+/// opened and that the game row says day 1.
+Method PlayDayOne()
+{
+    Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
+    Do $$$AssertStatusOK(tSC, "day 1 is advanced to")
+    Do $$$AssertEquals(tReply.refusal, "", "the advance is not refused")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 1, "the game is at day 1")
+}
+
+/// A new token that has joined the queue as a place (<method>OcuRush.Engine.Seat.Join</method>), or "" when the join failed or was refused.
+ClassMethod Queued() As %String
+{
+    Set tToken = ##class(OcuRush.Engine.Seat).NewToken()
+    If $$$ISERR(##class(OcuRush.Engine.Seat).Join(tToken, .tReply)) || (tReply.refusal '= "") Return ""
+    Return tToken
+}
+
+/// A new token that holds the seat: it joined and the head of the queue was admitted (<method>OcuRush.Engine.Seat.Admit</method>, under the world lock), or ""
+/// when that did not happen. The queue must be empty, or the head is another place.
+ClassMethod Seated() As %String
+{
+    Set tToken = ..Queued()
+    If tToken = "" Return ""
+    If $$$ISERR(##class(OcuRush.Engine.WorldLock).Take()) Return ""
+    Set tAdmitted = ##class(OcuRush.Engine.Seat).Admit()
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Return $Select(tAdmitted: tToken, 1: "")
+}
+
 /// Gives back every hold of the world lock and of the turn lock that this process has.
 ClassMethod ReleaseLocks()
 {

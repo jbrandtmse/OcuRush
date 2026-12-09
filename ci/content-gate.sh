@@ -40,6 +40,8 @@ set -uo pipefail
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=ci/bounded.sh
 . "$REPO/ci/bounded.sh"
+# shellcheck source=ci/playthrough-report.sh
+. "$REPO/ci/playthrough-report.sh"
 NAME_RE='^ocr-[a-z0-9][a-z0-9-]*-[a-z0-9][a-z0-9-]*$'
 SEASON_RE='^[a-z][a-z0-9-]*$'
 TIMEOUT=${OCR_CONTENT_GATE_TIMEOUT:-300}
@@ -162,7 +164,7 @@ must_answer_200() {
 }
 
 main() {
-  local hosthash hostengine addr port report result hash enginehash faults
+  local hosthash hostengine addr port report result hash enginehash
   command -v docker >/dev/null || { echo "content-gate: docker is required" >&2; return 1; }
   command -v curl >/dev/null || { echo "content-gate: curl is required" >&2; return 1; }
   command -v jq >/dev/null || { echo "content-gate: jq is required" >&2; return 1; }
@@ -198,17 +200,14 @@ main() {
     "Set sc=##class(OcuRush.Engine.PlayThrough).Run(\"$SEASON\",.r)" \
     'Write "REPORT=",r.%ToJSON(),!' \
     'Halt' | session >"$OUTFILE"
-  report=$(grep '^REPORT=' "$OUTFILE" | tail -1 | cut -c8-)
-  if [ -z "$report" ] || ! printf '%s' "$report" | jq -e . >/dev/null 2>&1; then
+  PRINT_REPORT_PREFIX=content-gate
+  if ! print_report "$OUTFILE"; then
     echo "content-gate: the play-through gave no report; the session said:" >&2
     sed 's/^/  | /' "$OUTFILE" >&2
     return 1
   fi
-  result=$(printf '%s' "$report" | jq -r '.result')
-  faults=$(printf '%s' "$report" | jq -r '.faults[]?')
-  say "   result $result, games $(printf '%s' "$report" | jq -r '.games // 0'), fingerprint $(printf '%s' "$report" | jq -r '.fingerprint // "n/a"')"
-  [ -z "$faults" ] || printf '%s\n' "$faults" | sed 's/^/content-gate: fault: /'
-  printf '%s' "$report" | jq . | sed 's/^/  | /'
+  report=$REPORT_JSON
+  result=$REPORT_RESULT
   hash=$(printf '%s' "$report" | jq -r '.hash // ""')
   if { [ -n "$hash" ] || [ "$result" = pass ]; } && [ "$hash" != "$hosthash" ]; then
     say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"

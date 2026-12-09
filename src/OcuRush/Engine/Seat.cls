@@ -92,6 +92,13 @@ ClassMethod View(token As %String) As %DynamicObject
     Return tView
 }
 
+/// 1 while the seat holds a player, 0 when it is empty. It reads the seat as it is and applies no rule: <method>Gate</method> applies the idle rule, so a caller
+/// that needs the answer of a request runs <method>Gate</method> with no token first (the installer's reload does, so that a seat past its idle time does not refuse it).
+ClassMethod Held() As %Boolean
+{
+    Return $Get(^OcuRush.Seat("seat")) '= ""
+}
+
 /// The step of every gated request, under the world lock (10 seconds): drops the places that have expired (no request that carried their token for more than
 /// <method>OcuRush.Engine.Config.QueueIdle</method> seconds), then applies the seat's idle rule (it ends after more than <method>OcuRush.Engine.Config.SeatIdleWaiting</method>
 /// seconds without activity while a live place waits, otherwise after more than <method>OcuRush.Engine.Config.SeatIdleAlone</method>), then stamps the activity of <var>token</var> (a

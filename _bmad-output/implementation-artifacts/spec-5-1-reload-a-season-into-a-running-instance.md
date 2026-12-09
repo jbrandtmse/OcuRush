@@ -2,9 +2,10 @@
 title: 'Story 5.1: Reload a season into a running instance'
 type: 'feature'
 created: '2026-12-09'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '8d52637d46c31f91324ce8afe521b179278a2149'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context: []
 warnings: ['multiple-goals', 'oversized']
 owned_ledger: ['DW-54', 'DW-104', 'DW-120', 'DW-177', 'DW-178']
@@ -16,6 +17,20 @@ deferred:
     location: >-
       src/OcuRush/Product/Dataset.cls ListRecords; src/OcuRush/Test/World.cls:411,435,478
     severity: medium
+  - summary: >-
+      A reload over a played game whose snapshot is for another dataset than the active one may still end in the refuse-refuse circle: ActivateSeason resets only when the snapshot is for the active dataset, so the game rows stay and Snapshot.Take refuses after the removal.
+    evidence: |-
+      Edge Case Hunter finding, not reproduced. It needs an activation that stopped after Season.Active.Keep and before the snapshot, and then play. Settled by a probe that stops an activation there, plays a day and reloads.
+    location: >-
+      src/OcuRush/Install/Installer.cls ActivateSeason (the tReset condition)
+    severity: medium (unverified)
+  - summary: >-
+      Replace-mode row removal is tested for one table and one prefix only (the fixture's single DemandPlan row), so the children-first order and a second prefix are not shown.
+    evidence: |-
+      Verification Gap Reviewer finding. Settled by a scratch season whose generated rows fill a parent and a child table, reloaded over another prefix. The generator emits only DemandPlan rows today (inference), so a real multi-table season arrives with Epic 6 content.
+    location: >-
+      src/OcuRush/Install/Installer.cls RemoveSeasonRows; src/OcuRush/Test/SeasonReload.cls
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -105,6 +120,50 @@ deferred:
 
 ## Review Triage Log
 
+### 2026-12-09 — Review pass
+- verdicts: 40 findings — high 0, medium 5, low 33, false 2, maybe-false 0 (the two deferred mediums are unverified, marked in their rows)
+- findings:
+  - `[low]` `[reject]` Blind: staging folder `/tmp/ocurush-reload` is shared and left behind — the fixed path is the spec's decision (Design Notes); two reloads on one container at once is not an everyday case and the turn lock serializes the session; a per-run folder adds a cleanup step
+  - `[low]` `[reject]` Blind: a failure after the refusals leaves a half-applied reload (Keep before EnsureKpis; reset and removal before a failed load) — the refusals are decided first as specced; a failure inside a later step is a fault, not a refusal, and the next reload takes the design path and finishes (`TestAStaleSnapshotIsTakenAgain`)
+  - `[low]` `[reject]` Blind: a runtime failure is reported as `refused` — the report's shape is the spec's (`refused` for any refusal before the play); the status text in `faults` tells which
+  - `[low]` `[patch]` Blind: the turn hold leaks if `Reset.Reset(1)` throws between `Hold` and `Free` — patched: `Installer.ActivateSeason` wraps the reset in Try/Catch so `Free` always runs
+  - `[low]` `[reject]` Blind: `ActivateSeason` is public with `replace` 1 and deletes outside the turn — its only caller is `ReloadContent`, which holds the turn throughout; the doc says so; a guard adds behavior for a call nobody makes
+  - `[false]` `[reject]` Blind: `Seat.Gate` can end a seat before a later refusal, so "changes nothing" is untrue — the spec's Always names this as the one exception (the seat's own idle rule)
+  - `[low]` `[reject]` Blind: `PatchBack`'s failure text says reset for a removal — wording only; fixing it adds a parameter to a shared method
+  - `[low]` `[reject]` Blind: `ReloadGuards` claims no class lock — every test call runs one class at a time (Rule 18); the lock only guards a second session
+  - `[low]` `[reject]` Blind: `OnAfterOneTest` swallows a failed restore — the next test's `OnBeforeOneTest` stops on the fixture precondition with counts, so the failure shows there
+  - `[low]` `[reject]` Blind: weak `$Length` check in reload.spec and no multi-row removal coverage — the state string also hashes the record and the copy (`stack.js reloadState`); multi-table removal is filed below
+  - `[low]` `[reject]` Edge: `replace` 1 callable without the turn (same as the blind finding) — as above
+  - `[low]` `[reject]` Edge: removal succeeds, then load/Keep/counts fail, so record and rows disagree — a fault after the guarded refusals; the next reload takes the design path (the stale-snapshot test) and completes
+  - `[low]` `[patch]` Edge: `Free` not reached when `Reset.Reset(1)` throws — same patch as the blind finding
+  - `[medium]` `[defer]` Edge: a snapshot for another dataset than the active one with a played game is not reset, so `Take` refuses after the removal (DW-54's circle) — maybe-false: it needs an activation that stopped after `Keep` and before the snapshot, followed by play; filed in `deferred:` as unverified, settled by a probe that stops an activation there
+  - `[low]` `[reject]` Edge: `ReloadSeason` report after a play-through throw — the Catch pushes the status text into the report's faults; the play-through writes its own report on a normal run
+  - `[low]` `[reject]` Edge: Keep before EnsureKpis/EnsureProductionItems in the fast path — as the second blind finding; the spec fixes the order
+  - `[low]` `[reject]` Edge: the fast path with season rows deleted since activation — the path is chosen by id, design and a matching snapshot (Design Notes, decided in-stage); a hand-deleted row is a repair for the next design reload
+  - `[low]` `[reject]` Edge: day-0 game not `ready` gets the played-day wording — wording of a rare state
+  - `[low]` `[reject]` Edge: two runs share the staging folder (same as the first blind finding) — as above
+  - `[low]` `[reject]` Edge: a timeout leaves the session running — the 300 s default is far above the 43 s run; the next run meets the busy words
+  - `[low]` `[reject]` Edge: a timeout skips the temp file's RETURN trap — a small output file in the host temp folder
+  - `[low]` `[reject]` Edge: `print_report` on a non-object JSON line — the line is written by `ReloadSeason` from a dynamic object
+  - `[low]` `[reject]` Edge: `SHAHash` over text with characters above 255 — the fixture's text is ASCII
+  - `[false]` `[reject]` Edge (claim): a refused reload changes nothing but `Gate` runs first — the spec's own exception (the seat's idle rule)
+  - `[low]` `[reject]` Edge (claim): a failed replace leaves the game reset and rows removed — as the second edge finding
+  - `[medium]` `[patch]` Verification gap: nothing shows the turn given back, or `ReloadSeason`'s refused report — patched: `AssertTurnFree` after each reload test and the new `TestReloadSeasonRefusesFaultyContentWithARefusedReport`; mutation: no `Free` in `ReloadContent` turns 4 assertions red
+  - `[medium]` `[defer]` Verification gap: replace-mode removal is shown for one table and one prefix only — maybe-false: the fixture generates one `DemandPlan` row (inference: the generator emits only that table today); filed in `deferred:` with what settles it, a scratch season with rows in a parent and a child table
+  - `[medium]` `[patch]` Verification gap: the scenes-and-rules path's production items and generated record are unasserted — patched: `TestScenesAndRulesAreLoadedAndTheDatasetIsKept` edits `maxScenesPerDay` 3 to 4 and asserts the scene pool 6 to 8 and the generated rows unchanged; mutation: no `EnsureProductionItems` turns the pool assertion red
+  - `[low]` `[reject]` Verification gap: no mutation line for AC9, the contract specs or every clause — the eight AC lines exist; AC9 is a gate; the clauses named are covered by the same tests
+  - `[low]` `[reject]` Verification gap: two assertions weaker than their wording — a sibling assertion covers each, as the reviewer notes
+  - `[low]` `[reject]` Verification gap: contract specs have no precondition check — `afterEach` restores the fixture and throws on failure
+  - `[low]` `[reject]` Verification gap: the `edited:0` probe is only proven by test (c) — the reviewer checked that `Keep` writes the probed key
+  - `[low]` `[reject]` Verification gap: shell test checks read the shim's leftovers — one shim run per file, in a fixed order
+  - `[low]` `[reject]` Verification gap: no game row skips the gap check — no game row means nothing was played
+  - `[low]` `[reject]` Verification gap: `RegistryGap` refuses a column reorder — the safe direction
+  - `[low]` `[reject]` Verification gap: the content-gate result line is not asserted in content-gate.test.sh — `content-reload.test.sh` asserts the shared printer's line
+  - `[medium]` `[patch]` Intent: `ReloadSeason` is not run by a unit test, only the script and specs are — same patch as the verification gap on the turn hold and report
+  - `[low]` `[reject]` Intent: "new content stays after a play fault" is not exercised — forcing a play fault costs the 43 s play-through; the shell test covers the exit code and the code keeps the reload
+  - `[low]` `[reject]` Intent: the no-season-active refusal has no test — a guard that cannot be reached on an installed instance
+  - `[low]` `[reject]` Intent: refusal tests do not compare the queue — `TestAHeldSeatRefusesTheReloadAndAnIdleOneDoesNot` asserts the place keeps its position
+
 ## Design Notes
 
 ### Lead rulings (spec validation, 2026-12-09, unattended run; policy d15df50a7)
@@ -173,10 +232,31 @@ Run from the repository root, the working directory the spawn prompt names. Firs
   - Leaving the faults unprinted turns AC1 red.
   - A design compare that always says "changed" turns AC2 red (`Season:` line present).
   - An exit 0 on a refused report turns AC8 red.
+- Recorded by the implement pass (each applied on `ocr-5-1-u1` or to the script, observed red, reverted; the tree digest was the same before and after):
+  - mutation: `Installer.ActivateSeason` with `If tReset {` made `If 0 {` (no reset before the take) → `SeasonReload.TestAChangedDesignReplacesTheSeasonRowOverAPlayedGame` red (AC3, DW-54).
+  - mutation: `Installer.ReloadHeld` with `If ..Seat.Held() {` made `If 0 {` → `SeasonReload.TestAHeldSeatRefusesTheReloadAndAnIdleOneDoesNot` red (AC5).
+  - mutation: `Reset.Precondition` with `Set tGap = ..RegistryGap()` made `Set tGap = ""` → `ReloadGuards.TestAPlayedGameRefusesAnOldRegistryThatLackedATable` red (AC6).
+  - mutation: `Installer.StepNewGame` calling `Reset.NewGame` again → `ReloadGuards.TestTheTurnHeldElsewhereRefusesTheNewGameAndARegistryChange` red (AC7).
+  - mutation: the fault line of `Installer.ReloadHeld` not written → `SeasonReload.TestFaultyContentChangesNothing` red (AC1).
+  - mutation: the scenes-and-rules condition of `Installer.ReloadHeld` made never true (design always "changed") → `SeasonReload.TestScenesAndRulesAreLoadedAndTheDatasetIsKept` red (AC2).
+  - mutation: `ActivateSeason` with `tRemove` made `0` (no removal in replace mode) → `SeasonReload.TestAnotherSeasonReplacesTheRowsAndTheFixtureComesBack` and `TestAChangedDesignReplacesTheSeasonRowOverAPlayedGame` red (AC4).
+  - mutation: `ci/content-reload.sh` with both failure tests (`STATUS` not 1, result not `pass`) made never true (exit 0 on a refused report) → `tests/ci/content-reload.test.sh` red in 4 checks (AC8).
+- Recorded timings (`ocr-5-1-e2e`): the design reload's `Season:` line 4.2 s; the whole `ci/content-reload.sh` run for it 47 s (the play-through's 3 games included); `contract/reload.spec.js` 3 passed in 48-64 s, `contract/reload-design.spec.js` 1 passed in 55 s; the content gate's maxima 2.062 / 0.259 / 0.288 s against the targets 2 / 0.5 / 1 s and the limits 4 / 1 / 2 s. Declared unit total: 641 + 8 (`SeasonReload`) + 7 (`ReloadGuards`) = 656.
+- Review-pass additions (`ocr-5-1-f1`, mutated on `ocr-5-1-m1`, reverted by `cp`, `git diff --stat` identical):
+  - mutation: `ReloadContent` without its `Turn.Free`, and the scenes-and-rules path without `EnsureProductionItems` → `SeasonReload` 5 red (`a reload`, `a design reload`, `a faulty reload`, `a refusal for a held seat` and `a refused ReloadSeason`: the turn is not held afterwards; and the scene pool follows the new maximum).
+- Final runs on the final tree: declared unit total 657 (641 + `SeasonReload` 9 + `ReloadGuards` 7), all passed on `ocr-5-1-f1` in the batches and single classes of Story 4.2's Verification and 6 per-method runs. Two timing flakes under host load 5-8, each green on one rerun alone: `ChoiceApplied` in batch 7 (the day-1 process still there) and `Reset.TestResetReturnsTheStartingFingerprint` (the cube synch). Hermeticity on a fresh `ocr-5-1-f2`: `reload.spec.js` 3, `reload-design.spec.js` 1, `contract.spec.js` 26, forward then reverse, all green; then the browser specs `frame` 29, `motion` 5, `phases` 67, `seat` 3, `season` 1, `board-null` 1, `tablet` 1, `heartbeat` 1, all green. Content gate on a fresh `ocr-5-1-cg` after the last `src/` change: `PASS fixture-3day`, maxima 2.074 / 0.281 / 0.313 s against the targets 2 / 0.5 / 1 s (the first is 0.074 s over its target on a host at load 8, within its limit of 4 s) and the limits 4 / 1 / 2 s; `ci/gate.sh content` PASS; `playthrough.json` regenerated. With no stack up: `content-reload.test.sh` 25, `content-gate.test.sh` 50, `web.test.sh` 23, `ci/gate.sh paths` PASS, `ci/local-paths.sh` rc 0, `ci/gate.sh shell` PASS (33).
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (Halt after planning). Veto-window rulings R-a to R-e are marked under Design Notes for the lead. R-b splits the content guide, DW-177 and DW-178 into a sibling Story 5.1b, with proposed `epics.md` wording. The plan-stage probes ran on the throwaway `ocr-5-1-p1`, which was started and removed in this stage: data API names, the delete and reload of the `FX-` row, a 43.4 s play-through and tar staging as `irisowner`. No other instance was touched, and the dev slot was not used.
+Summary: `ci/content-reload.sh <container> <season>` stages a season into a running instance and runs `Installer.ReloadSeason`: it holds the turn, refuses while a player holds the seat, prints loader faults with file and path and changes nothing, keeps the dataset when only scenes and rules changed, and otherwise activates in replace mode (reset to the old snapshot, season-prefixed rows removed through the data API, load, snapshot, new game). The play-through report is printed by a printer shared with the content gate. DW-54, DW-104 and DW-120 are fixed (DW-120 by refusing after a played day). The content guide, DW-177, DW-178 and DW-185 are Story 5.1b's.
+
+Files changed: `src/OcuRush/Engine/Turn.cls` (Hold, Free), `Seat.cls` (Held), `Reset.cls` (signature gap refusal, public PatchBack), `TurnLock.cls` (doc); `src/OcuRush/Install/Installer.cls` (ReloadSeason, ReloadContent, replace mode, StepNewGame through the turn), `KitManifest.cls` (`api` names); `src/OcuRush/Product/Dataset.cls` (KitTableUids); `src/OcuRush/Season/Active.cls` (Generated); `ci/content-reload.sh` and `ci/playthrough-report.sh` (new), `ci/content-gate.sh` (shared printer); tests: `Test/SeasonReload.cls` and `Test/ReloadGuards.cls` (new), `GameCase`, `ScratchCase`, `SeasonActivation`, `Reset`, `Kit`, `tests/ci/content-reload.test.sh` (new), `content-gate.test.sh`, `tests/contract/reload.spec.js` and `reload-design.spec.js` (new), `stack.js`; `content/fixture-3day/playthrough.json` (new engineHash).
+
+Review: 40 findings from four layers, none high. Patches applied: 3 entries (medium 2, low 1): the turn hold is freed when the reset throws; `AssertTurnFree` after each reload test with a new `ReloadSeason` refusal test; `maxScenesPerDay` and generated-rows assertions on the scenes-and-rules path. Deferred: 2 (a stale snapshot for another dataset over a played game; multi-table removal), both unverified mediums in `deferred:`. Rejected: 33 lows and 2 false, each with its reason in the Review Triage Log. Follow-up review recommended: true. Named risk: `RemoveSeasonRows` is shown for one table and one prefix only, so the children-first order is unverified on a multi-table season (inference). Patched counts: medium 2, low 1.
+
+Decisions made in-stage: the container's `tar` gets `--warning=no-unknown-keyword` (a macOS tar header warning); `RemoveSeasonRows` reads uids per table without the per-table count first (same behavior); `OcuRush.Test.ScratchCase` gained `WriteContent` and `ContentNames`, and `GameCase` gained `Queued`, `Seated` and `PlayDayOne`.
+
+Verification: see `## Verification`. Residual risks: the two deferred items; the content gate's first maximum was 2.074 s against a 2 s target (limit 4 s) on a loaded host; the ReloadSeason play-through-failure path ("new content stays") is shown by code and the shell exit code only.

@@ -72,6 +72,27 @@ ClassMethod KitTableCounts(tables As %DynamicArray, Output counts, exclude As %L
     Return $$$OK
 }
 
+/// Exception (c), the removal of a season's rows: returns in <var>uids</var>, a dynamic array, the <b>uid</b> of every row of the table
+/// <var>table</var> (a name such as "SC_Data.DemandPlan") whose <b>uid</b> starts <var>prefix</var>, by one SQL read, in uid order. The data API answers at
+/// most 1000 rows a page (<method>ListRecords</method>), so it cannot list the uids of a large table. Refuses a table name that is not in SC_Data, as
+/// <method>KitTableCounts</method> does, and an empty <var>prefix</var>, so that no call can list a whole table.
+ClassMethod KitTableUids(table As %String, prefix As %String, Output uids As %DynamicArray) As %Status
+{
+    Set uids = []
+    If table '? 1"SC_Data."1A.AN {
+        Return $$$ERROR($$$GeneralError, "The table name '" _ table _ "' is not a table in SC_Data.")
+    }
+    If prefix = "" Return $$$ERROR($$$GeneralError, "Listing the uids of " _ table _ " needs a uid prefix.")
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM " _ table _ " WHERE uid %STARTSWITH ? ORDER BY uid", prefix)
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "Listing the uids of " _ table _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
+    }
+    While tRS.%Next() {
+        Do uids.%Push(tRS.%GetData(1))
+    }
+    Return $$$OK
+}
+
 /// Reads the records of the documented data API <var>apiName</var> (for example "productinventories"): sends
 /// <b>GET /api/SC/scdata/v1/&lt;apiName&gt;?pageSize=&lt;pageSize&gt;</b> through <method>Rest</method> and returns
 /// the answer's array in <var>rows</var>. Returns an error when the answer holds <var>pageSize</var> rows, because

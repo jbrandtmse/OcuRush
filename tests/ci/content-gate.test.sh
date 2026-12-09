@@ -15,7 +15,7 @@
 # folder) passes, and a report with another engineHash, with none, and a source file edited after the
 # report each fail with the line "the report's engine hash <x> is not the source's <y>; run
 # ci/content-gate.sh <stack> <season>", while an edit under Test passes.
-# content-gate.sh, on copies of the scripts in a scratch tree, a docker shim that logs each call
+# content-gate.sh, on copies of the scripts (and of ci/playthrough-report.sh, the report printer it shares with ci/content-reload.sh) in a scratch tree, a docker shim that logs each call
 # and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
 # folder exit 2 and call docker never, and so do the dev slot's name and an upper-case ocr- look-alike
 # with GITHUB_ACTIONS=true; a stub that answers 503 to POST /seat ends with exit 1 after the four captures and sends no game or advance;
@@ -250,7 +250,7 @@ check "gate.sh content skips a content folder that holds no season.json" content
 # --- content-gate.sh --------------------------------------------------------------------
 TREE="$WORK/cg"
 mkdir -p "$TREE/ci"
-cp "$REPO/ci/content-gate.sh" "$REPO/ci/bounded.sh" "$REPO/ci/season-hash.sh" "$TREE/ci/"
+cp "$REPO/ci/content-gate.sh" "$REPO/ci/bounded.sh" "$REPO/ci/playthrough-report.sh" "$REPO/ci/season-hash.sh" "$TREE/ci/"
 put "$TREE/content/fx" season.json '{"id":"fx"}'
 put "$TREE/content/fx" scenes/a.json '{"a":1}'
 put "$TREE/src/OcuRush" Engine/A.cls 'Class A {}'

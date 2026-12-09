@@ -3,8 +3,8 @@
 /// reference computed from the kit's file, an activation that finds its rows loaded and loads nothing, one that
 /// loads a season row that is gone, the count check after a load, the product's loader leaving a loaded row as it
 /// is, a game row that is not a kit row, the refusals that change nothing, and the repeat kit step. The active fixture is the installed environment's starting state, like the
-/// loaded kit: no test leaves it changed. The content file names the refusal tests write are in the XData block
-/// <b>Names</b>. Two guards keep a first run on a fresh stack from failing in a cascade (DW-165): the class takes a lock
+/// loaded kit: no test leaves it changed. The content file names the refusal tests write are in
+/// <method>OcuRush.Test.ScratchCase.ContentNames</method>. Two guards keep a first run on a fresh stack from failing in a cascade (DW-165): the class takes a lock
 /// that a second session on the same instance cannot get (<method>Claim</method>, no wait), because this class deletes the
 /// season's row, and every test starts only when the fixture is intact (<method>Precondition</method>), so that a missing
 /// row is named with its counts and no refusal test can leave another season active.
@@ -16,11 +16,6 @@ Parameter SEASON = "fixture-3day";
 
 /// The uid of the game row the test <method>TestGameRowsAreNotKitRows</method> writes.
 Parameter GAMEUID = "OCR-0-T-1";
-
-XData Names [ MimeType = application/json ]
-{
-    {"art": "art-ids.json", "season": "season.json"}
-}
 
 /// The uid of the row the running test may have written to the inventory table, or "".
 Property Wrote As %String;
@@ -576,38 +571,6 @@ Method TestGameRowsAreNotKitRows()
     Do $$$AssertEquals(tAfter.%Size(), 120, "the game row is gone")
 }
 
-/// The content folder of a scratch copy of the active season written to <var>dir</var>: its art id list, its
-/// season file with <var>id</var> and the design change <var>quantity</var> (when not "") and <var>prefix</var>
-/// (when not ""), and its scenes. The file names come from the XData block <b>Names</b>.
-Method WriteContent(dir As %String, id As %String, quantity As %Integer = "", prefix As %String = "")
-{
-    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
-    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
-    Do $$$AssertStatusOK(tSeason.%JSONExportToString(.tJSON), "the season is exported")
-    Set tObject = {}.%FromJSON(tJSON)
-    Do tObject.%Set("id", id)
-    If quantity '= "" Do tObject.design.forecasts.%Get(0).%Set("quantity", quantity)
-    If prefix '= "" Do tObject.design.%Set("idPrefix", prefix)
-    Set tFiles = {}, tArt = []
-    Do tFiles.%Set(id _ "/" _ tNames.season, tObject)
-    For i = 1:1:tSeason.sceneObjects.Count() {
-        Set tScene = tSeason.sceneObjects.GetAt(i)
-        Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "scene " _ tScene.id _ " is exported")
-        Do tFiles.%Set(id _ "/scenes/" _ tScene.id _ ".json", {}.%FromJSON(tSceneJSON))
-        If '$Data(tSeen(tScene.art)) Do tArt.%Push(tScene.art)
-        Set tSeen(tScene.art) = ""
-    }
-    Do tFiles.%Set(tNames.art, tArt)
-    Set tName = ""
-    For {
-        Set tSample = tSeason.sampleObjects.GetNext(.tName)
-        Quit:tName=""
-        Do $$$AssertStatusOK(tSample.%JSONExportToString(.tSampleJSON), "the sample " _ tName _ " is exported")
-        Do tFiles.%Set("weather/" _ tName _ ".json", {}.%FromJSON(tSampleJSON))
-    }
-    Do ..WriteFiles(dir, tFiles)
-}
-
 /// A refused activation changes nothing: after each refusal the row counts, the record and the copy are as they
 /// were. A changed design (a quantity, or the id prefix) is refused because its rows are loaded, a prefix that a
 /// kit uid starts with by the generator, another season because the active one's rows are loaded, and content that
@@ -651,7 +614,7 @@ Method TestRefusalsChangeNothing()
     Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason("no-such-season", tDir)
     Do $$$AssertStatusNotOK(tSC, "content that is not there is refused")
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
+    Set tNames = ..ContentNames()
     Do $$$AssertTrue(tText [ ("no-such-season/" _ tNames.season _ " $: There is no season folder"), "the message names the fault's file, path and message: " _ tText)
     Do $$$AssertEquals(..Counts(), tCounts, "faulty content: every row count is unchanged")
     Do $$$AssertEquals(..Snapshot(), tSnapshot, "faulty content: the record and the copy are unchanged")

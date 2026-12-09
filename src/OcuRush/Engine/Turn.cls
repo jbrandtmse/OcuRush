@@ -51,6 +51,23 @@ ClassMethod NewGame(Output reply As %DynamicObject) As %Status
     Return ..Serve("newgame", .reply)
 }
 
+/// Takes the turn (<class>OcuRush.Engine.TurnLock</class>, the usual wait of 5 seconds) and keeps it until the matching <method>Free</method>, so that
+/// the installer can run a reload or a reset with no player request between its steps (AD-15). The turn is taken here and in <method>Serve</method>
+/// and <method>HandOver</method> only. A holder may call <method>Serve</method>'s actions (the lock is taken again and given back by each) and
+/// takes the world lock second, never first. When the turn is not taken in time the status is an error whose text is <parameter>BUSYTEXT</parameter>,
+/// and nothing is held.
+ClassMethod Hold() As %Status
+{
+    If $$$ISERR(##class(OcuRush.Engine.TurnLock).Take()) Return $$$ERROR($$$GeneralError, ..#BUSYTEXT)
+    Return $$$OK
+}
+
+/// Gives back one hold that <method>Hold</method> took.
+ClassMethod Free()
+{
+    Do ##class(OcuRush.Engine.TurnLock).Release()
+}
+
 /// Moves the game to the next day (<method>OcuRush.Engine.Advance.Advance</method>), refused while a reset is in progress.
 /// Returns what <method>Serve</method> returns; <var>reply</var> is described in the class description.
 ClassMethod Advance(Output reply As %DynamicObject) As %Status

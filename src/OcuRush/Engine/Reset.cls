@@ -4,7 +4,8 @@
 /// otherwise only by the installer's warm-up game, which sets it back to its value before the warm-up (<method>RestoreRun</method>). The steps, in order:
 /// <ol>
 /// <li>The precondition, which changes nothing when it fails: a season is active, and the snapshot is the one to
-/// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>).</li>
+/// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>); for the installer's reset to the snapshot of an older registry, one that lacks a table
+/// the registry now lists is refused after a played day (<method>Precondition</method>).</li>
 /// <li>Under the world lock, <class>OcuRush.Engine.WorldLock</class> (10 seconds): the game row's status becomes <b>resetting</b> (the row
 /// is made when there is none), and <method>NewGame</method> adds one to the run.</li>
 /// <li>Outside the lock, the work the scenes left is cleared (<method>ClearWork</method>) right after the game is marked: the
@@ -18,7 +19,7 @@
 /// through the data API. Each row whose uid starts <b>OCR-</b> is deleted through the data API. A snapshot row the table no longer holds
 /// stops the reset with an error naming the table and the uid, except in a scoped table, where the snapshot rows that are no longer in
 /// the scope are put back with their snapshot columns; the data API's deletes and patches of a table run in parallel worker jobs
-/// (<method>PatchBack</method>), and any call or write that fails stops the reset; a row that is neither a game row nor in the snapshot also
+/// (<method>PatchBack</method>, which the installer's removal of a season's rows calls too), and any call or write that fails stops the reset; a row that is neither a game row nor in the snapshot also
 /// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, first the wait for the analyses the product has queued or is running in its own engine (<method>SettleAnalyses</method>: at most
@@ -142,8 +143,12 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
     Return $$$OK
 }
 
-/// An error, changing nothing, unless a season is active and the snapshot is the one to reset to.
-ClassMethod Precondition(oldRegistry As %Boolean) As %Status [ Private ]
+/// An error, changing nothing, unless a season is active and the snapshot is the one to reset to. With <var>oldRegistry</var> 1 the snapshot
+/// must be for the active dataset and may have been taken for another registry, but not one that lacked a table the registry now lists with
+/// columns or listed other columns or another scope for it (<method>RegistryGap</method>): a reset cannot put back what the snapshot never kept, so
+/// the reset is refused, naming the table, unless the game is at day 0 and <b>ready</b> (no game has changed the world since the last reset). The
+/// installer calls it before it changes anything, so that an activation or a reload is refused whole.
+ClassMethod Precondition(oldRegistry As %Boolean) As %Status
 {
     If ##class(OcuRush.Season.Active).Id() = "" {
         Return $$$ERROR($$$GeneralError, "No season is active, so there is no game to reset; run the installer again.")
@@ -153,11 +158,48 @@ ClassMethod Precondition(oldRegistry As %Boolean) As %Status [ Private ]
         If (##class(OcuRush.Engine.Snapshot).Dataset() = "") || (##class(OcuRush.Engine.Snapshot).Dataset() '= tDataset) {
             Return $$$ERROR($$$GeneralError, "The starting snapshot is not for the active season's dataset, so the game was not reset; run the installer again.")
         }
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        If $IsObject(tGame) && ((tGame.Day '= 0) || (tGame.Status '= "ready")) {
+            Set tGap = ..RegistryGap()
+            If tGap '= "" {
+                Return $$$ERROR($$$GeneralError, "The starting snapshot was taken for a reset registry that did not list " _ tGap _ ", and a day has been played since the last reset, so that table cannot be put back. Nothing was changed. Install a fresh instance to activate the season.")
+            }
+        }
         Return $$$OK
     }
     Set tProblem = ##class(OcuRush.Engine.Snapshot).Problem(tDataset)
     If tProblem '= "" Return $$$ERROR($$$GeneralError, tProblem _ ", so the game was not reset; run the installer again.")
     Return $$$OK
+}
+
+/// The first table of the current registry that lists columns and that the starting snapshot's registry signature does not cover, as
+/// <b>&lt;table&gt; (&lt;columns&gt;)</b>, or "": the signature has no entry for the table, or its entry holds other columns or another scope. A
+/// signature that cannot be read covers nothing.
+ClassMethod RegistryGap() As %String
+{
+    Kill tOld
+    Try {
+        Set tSignature = {}.%FromJSON($Get(^OcuRush.Snapshot("signature")))
+        Set tIter = tSignature.%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            Set tOld(tEntry.table) = tEntry.columns.%ToJSON() _ "|" _ $Select(tEntry.%IsDefined("scope"): tEntry.scope.%ToJSON(), 1: "")
+        }
+    } Catch ex {
+        Kill tOld
+    }
+    Set tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If 'tEntry.columns.%Size() Continue
+        Set tNow = tEntry.columns.%ToJSON() _ "|" _ $Select(tEntry.%IsDefined("scope"): tEntry.scope.%ToJSON(), 1: "")
+        If $Get(tOld(tEntry.table)) '= tNow {
+            Set tNames = "", tColumns = tEntry.columns.%GetIterator()
+            While tColumns.%GetNext(, .tColumn) {
+                Set tNames = tNames _ $Select(tNames = "": "", 1: ", ") _ tColumn
+            }
+            Return tEntry.table _ " (" _ tNames _ ")"
+        }
+    }
+    Return ""
 }
 
 /// Under the world lock: marks the game <b>resetting</b>, and adds one to the run for a new game; <var>run</var>
@@ -281,11 +323,11 @@ ClassMethod RestoreBySQL(entry As %DynamicObject, uid As %String, snap, row, Out
 }
 
 /// Runs the data API calls <var>calls</var> (a dynamic array of <b>{action, uid}</b>, <b>action</b> <b>patch</b> or <b>delete</b>) of the registry entry
-/// <var>entry</var>'s table, with <var>context</var> on every call. They run in parallel, in at most <parameter>WORKERS</parameter> worker jobs of
+/// <var>entry</var>'s table (any object with <b>api</b> and <b>table</b>: the installer's removal of a season's rows passes a kit manifest entry), with <var>context</var> on every call. They run in parallel, in at most <parameter>WORKERS</parameter> worker jobs of
 /// <class>%SYSTEM.WorkMgr</class>, each through <method>RestoreRow</method>; a worker runs in this namespace with this process's
 /// security context, and nothing a worker does is written to the current device. Returns when every call has finished: OK when
 /// each succeeded, otherwise an error that names the table and holds the first failure. Makes no call when <var>calls</var> is empty.
-ClassMethod PatchBack(entry As %DynamicObject, calls As %DynamicArray, context As %DynamicObject) As %Status [ Private ]
+ClassMethod PatchBack(entry As %DynamicObject, calls As %DynamicArray, context As %DynamicObject) As %Status
 {
     If calls.%Size() = 0 Return $$$OK
     Set tContext = $Select($IsObject(context): context.%ToJSON(), 1: "")

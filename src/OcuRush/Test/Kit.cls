@@ -102,6 +102,7 @@ Method TestManifestShape()
         Do $$$AssertTrue(tEntry.rows > 0, tEntry.file _ " has a row count")
         Do $$$AssertTrue(tEntry.table ? 1"SC_Data."1A.AN, tEntry.file _ " names a table in SC_Data")
         Do $$$AssertTrue(tEntry.loader ? 1"Load".A, tEntry.file _ " names a loader")
+        Do $$$AssertTrue(tEntry.api ? 1.L, tEntry.file _ " names its data API")
         If tEntry.%IsDefined("loadAs") Set tLoadAs = tLoadAs + 1
     }
     Do $$$AssertEquals(tLoadAs, 1, "one file is loaded under another name")
