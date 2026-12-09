@@ -215,3 +215,4 @@
 2026-12-09T09:46:02Z	Story 4.3	committed	sha=a765ad0 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none verified_on_origin=yes
 2026-12-09T09:46:02Z	Story 4.3	story_cycle	plan_to_commit_min=150 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
 2026-12-09T09:47:09Z	Epic 4	epic_context_compiled	reason=planning_artifact_newer(DW-172_4.4_bullet) lines=60 header=ok model=claude-opus-5-5
+2026-12-09T09:47:44Z	Story 4.4	stage_spawned	stage=plan spawn_at=2026-12-09T09:47:44Z model=opus effort=high agent_name=4-4-plan-1 cycle_iteration=1 prompt=plan-4-4-prompt.txt
