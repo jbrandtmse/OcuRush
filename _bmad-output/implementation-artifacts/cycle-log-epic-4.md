@@ -140,3 +140,12 @@
 2026-12-09T03:14:31Z	Story 4.2	smoke_complete	method=api result=pass iterations=1 defects_caught=0 evidence=fresh_ocr-4-2-f2_contract23+seat4+license(seated1,queued9,refused9,sampled_max1,peak2,key8)+content_gate_ocr-4-2-cg(PASS,advance2.201,click0.318,reset0.3;engineHash_ee6b369f) model=claude-opus-5-5
 2026-12-09T03:14:31Z	Story 4.2	fresh_check	env=recipe(fresh_ocr-4-2-f1_uncapped,ocr-4-2-f2) tests=unit630+playwright7 result=pass order=forward,reverse unit=630_declared_629_first_pass+1_flake(PlayThroughBoardFault:TestASeasonWithNoResultIsAFault_green_on_rerun_class+batch;DW-171_routed_burndown) shell=13_suites_pass(stack151s) gates=shell,paths,content_PASS stacks_removed=f1,f2,cg
 2026-12-09T03:14:31Z	Story 4.2	ci_red_classified	run=local_unit_gate class=flake test=PlayThroughBoardFault:TestASeasonWithNoResultIsAFault ledger=DW-171
+2026-12-09T03:14:47Z	Story 4.2	committed	sha=aff1af7 submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none verified_on_origin=yes
+2026-12-09T03:14:47Z	Story 4.2	story_cycle	plan_to_commit_min=444 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh note=includes_hold_01:50-02:11Z
+2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-81 at=2026-12-09T01:49:37Z#258 via=inbox by=Contest_Planner(relay;quote=Delegation_stands./Keep_the_builds_running) answer=keep
+2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-82 at=2026-12-09T01:49:37Z#259 via=inbox by=Contest_Planner(relay;quote=Delegation_stands./Keep_the_builds_running) answer=keep
+2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-84 at=2026-12-09T01:49:37Z#260 via=inbox by=Contest_Planner(relay;quote=Delegation_stands./Keep_the_builds_running) answer=keep
+2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-85 at=2026-12-09T01:49:37Z#261 via=inbox by=Contest_Planner(relay;quote=Delegation_stands./Keep_the_builds_running) answer=keep
+2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-86 at=2026-12-09T01:49:37Z#262 via=inbox by=Contest_Planner(relay;quote=Delegation_stands./Keep_the_builds_running) answer=keep
+2026-12-09T03:14:47Z	Epic 4	owner_decision	id=U-83 at=2026-12-09T01:49:37Z#263 via=inbox by=Contest_Planner(relay) answer=keep_condition:8.2_lands_default-src_self_CSP_before_public_demo(not_optional)
+2026-12-09T03:15:01Z	Story 8.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-166) excess=0 by=owner_answer(U-83)

@@ -1079,6 +1079,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 4.1 adds no CSP (adding it changes Api/Page.cls, non-test source, forcing a content-gate rerun); the page has no inline script or style and loads only same-origin files, so default-src 'self' fits without page changes (inference)
 - 2026-12-08T17:13:53Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=8.2 demo hardening: add a default-src 'self' CSP on /ocurush and a test that the page still plays
 - 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: index.html's data: favicon (Task 2) is not 'self'; the policy needs img-src 'self' data: or a same-origin icon (inference)
+- 2026-12-09T03:14:50Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=mandatory before the public demo (U-83): 8.2 lands the default-src 'self' CSP; not optional
 
 ### DW-167: docs/api.md says the page reads every 30 s while visible, but the Part A page sends no heartbeat: a seated reader loses the seat after 3 min while someone waits
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: low | footprint: in-epic

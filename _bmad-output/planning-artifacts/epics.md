@@ -1224,6 +1224,7 @@ So that judges always find a working game.
 - The engine log's purge removes the oldest rows first and clears the `log-full` marker, with tests (owner condition U-46 (2)); Story 3.0c counts the cap by id span, so a purge from the middle would overstate the row count
 - DW-127 (Planner, 2026-12-06): the public lots/next read's call-log rows are capped in the app (oldest first or a log-full marker, as U-46 rules for the engine log), and the demo proxy rate-limits the route per client address; tests show a flood cannot grow the call log past the cap or slow the seated player's turn (DW-127)
 - DW-157: a forecast fetch that is claimed but never finishes expires or is visible, so unattended live play does not fall back to recorded weather quietly (ledger; Epic 3 retro R11, routed by x0 2026-12-07)
+- DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
 
 ### Story 8.3: The README
 
