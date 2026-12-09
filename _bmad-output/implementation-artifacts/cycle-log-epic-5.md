@@ -1,0 +1,23 @@
+2026-12-09T17:58:33Z	Epic 5	epic_branch_created	repos=. from=173f470 feature=feature/OCR_OcuRush_Build
+2026-12-09T17:58:33Z	Epic 5	epic_branch_checked_out	repos=. head=173f470 ci=unavailable reason=no_push_trigger without_ci=local_green
+2026-12-09T17:58:33Z	Epic 5	spine_resolved	path=_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md ads=19 status=final
+2026-12-09T17:58:33Z	Epic 5	ledger_load	total=180 open=0 routed=21 escalated=0 decision_pending=1 terminal=158 owner_unknown=0 burndown=1(DW-180_inbox=U-107) reowned_none=0 owner:5-1=5
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-93 at=2026-12-09T17:58:33Z#313 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-94 at=2026-12-09T17:58:33Z#314 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-95 at=2026-12-09T17:58:33Z#315 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-96 at=2026-12-09T17:58:34Z#316 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-97 at=2026-12-09T17:58:34Z#317 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-98 at=2026-12-09T17:58:34Z#318 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-99 at=2026-12-09T17:58:34Z#319 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-100 at=2026-12-09T17:58:34Z#320 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-101 at=2026-12-09T17:58:34Z#321 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-103 at=2026-12-09T17:58:34Z#322 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-104 at=2026-12-09T17:58:34Z#323 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:57Z	Epic 5	owner_decision	id=U-105 at=2026-12-09T17:58:34Z#324 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:58Z	Epic 5	owner_decision	id=U-108 at=2026-12-09T17:58:34Z#325 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:58:58Z	Epic 5	owner_decision	id=U-109 at=2026-12-09T17:58:34Z#326 via=inbox by=Contest_Planner(relay) answer=keep quote=Delegation_stands(2026-11-27)/Keep_the_builds_running_while_Im_out(2026-12-04)
+2026-12-09T17:59:07Z	Epic 5	owner_decision	id=U-106 at=2026-12-09T17:58:34Z#327 via=inbox by=Contest_Planner(relay) answer=retro_accepted;R2_to_Epic5_first_story;other_items_as_filed
+2026-12-09T17:59:07Z	Epic 5	owner_decision	id=U-107 at=2026-12-09T17:58:34Z#328 via=inbox by=Contest_Planner(relay) answer=b:idle_limit_only_while_someone_waits;no_game_action_5min->visible_notice;passes_60s_later_unless_holder_acts;no_limit_alone;build_in_8.2;notice_words_ruled_there
+2026-12-09T17:59:07Z	Story 8.2	ledger_routed_planned	story=8-2-the-demo-profile-runs-unattended entries=1(DW-180) excess=1(8.2_over_routed_story_max;owner_decision_bullet_kept) by=owner_answer(U-107)
+2026-12-09T17:59:33Z	Epic 5	sprint_planning_complete	gate=PASS model=claude-opus-5-5
+2026-12-09T17:59:33Z	Epic 5	retro_review_complete	source_retro=_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md resolved=0 owned=0 terminal=0 dropped=0 load_before=1 load_after=0 cap=8 x0=5-0-epic-4-deferred-cleanup(retro_items_33,34,35,40,41,44;HIGH_R2_per_pace_ruling) routed=item38->8.2_AC,item37->DW-178_in_5.1,item36->DW-180_in_8.2(U-107) open_for_owner=item39 lead_process=items42,43

@@ -1168,3 +1168,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Engine/Seat.cls:103-116 (token request stamps lastActive); web/js/main.js heartbeat 30 s; AD-10 heartbeat keeps the seat
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=retro note=owner: a maximum seat time is a product number; if chosen, Story 8.2 builds it
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-107
+- 2026-12-09T17:59:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-107(b):idle_limit_while_someone_waits:5min_no_game_action->notice;seat_passes_60s_later;heartbeats_do_not_count;no_limit_alone;words_ruled_in_8.2

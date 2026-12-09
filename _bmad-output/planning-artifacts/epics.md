@@ -1082,6 +1082,25 @@ So that no known flake or timing gap rides into the next epic.
 
 The owner edits the season in a live session, reloads it with one command, and gets a play-through report before the change is saved. Governing decisions: AD-4, AD-6, AD-7.
 
+### Story 5.0: Epic 4 deferred cleanup
+
+As the project,
+I want the Epic 4 retrospective's fix-now findings closed before content sessions start,
+So that the seat and queue behave safely when a reset fails or an answer is lost, and the page tests share one set of helpers.
+
+**Acceptance Criteria:**
+
+**Given** the Epic 4 retrospective (`_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md`) and its action items
+**When** the story closes
+**Then** each item below is fixed with a test that pins it, or closed with evidence
+- epic-4-retro-item-33 (retro R2, high): a handover whose reset failed is not re-run by every later gated request; a backoff (for example a stamp in `^OcuRush.Seat`) bounds the retries and the failure rows, and a queued visitor still sees an honest view (retro)
+- epic-4-retro-item-34 (retro R3, R4): `POST /seat` leaves no place behind when the request fails after the place is stored; the season-end `pagehide` leave clears the page's stored token, and a reload after it is tested (retro)
+- epic-4-retro-item-35 (retro S3): `Engine/Seat.cls`'s doc says truthfully when the seat state is cleared and what clock it reads (retro)
+- epic-4-retro-item-40 (retro S4): proposed AD-10 wording that names the 120 s queue-place expiry and what counts as activity, for the lead's ruling (retro)
+- epic-4-retro-item-41 (retro A1, A2): one shared "advance until not busy" helper in `tests/e2e/support.js`, shared `open`/`sleep`/`clone`, and the seat tests moved out of `phases.spec.js` into their own spec, with no test lost (retro)
+- epic-4-retro-item-44 (carries epic-3-retro-item-28): `epics.md`'s Story 3.3 and 3.4b timing lines reconciled to the as-built values (retro)
+**And** the product targets and limits (AD-17) and the seat rules' numbers (AD-10) are unchanged
+
 ### Story 5.1: Reload a season into a running instance
 
 As the owner in a content session,
@@ -1265,6 +1284,8 @@ So that judges always find a working game.
 - DW-157: a forecast fetch that is claimed but never finishes expires or is visible, so unattended live play does not fall back to recorded weather quietly (ledger; Epic 3 retro R11, routed by x0 2026-12-07)
 - DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
 - DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
+- DW-180 (owner decision U-107): while someone is waiting, a seat whose holder has made no game action (no advance, choice or reset request; heartbeats do not count) for 5 minutes shows a visible notice and passes to the next in queue 60 seconds later unless the holder acts; no limit while nobody waits; an active player is never cut off; the notice words are ruled in this story (ledger; owner decision 2026-12-09)
+- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
 
 ### Story 8.3: The README
 
