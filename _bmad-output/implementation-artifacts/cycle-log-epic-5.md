@@ -47,3 +47,4 @@
 2026-12-09T21:05:50Z	Story 5.0	fresh_check	stack=ocr-5-0-fc-e2e(fresh) scope=added+changed_tests order=fwd+rev result=pass runs=26 units=SeatRule18,SeatHandover10 contract=seat5,contract26 browser=phases67,seat-fixtures30,seat3,art38,frame29,season1,board-null1,heartbeat1 shell=api-docs45 gates=paths,local-paths,content_PASS
 2026-12-09T21:05:58Z	Story 5.0	committed	commits=5934efb,3e7d1d3 pushed=yes ci=unavailable(no_push_trigger) status=done
 2026-12-09T21:05:58Z	Story 5.0	story_cycle	stages=plan,validate,implement,qa,cr,adjudicate,smoke,fresh_check,commit rework=0 vetoes=3(U-110..U-112) parked=1(U-113)
+2026-12-09T21:06:26Z	Story 5.1	stage_spawned	stage=plan spawn_at=2026-12-09T21:06:26Z model=opus effort=high agent_name=5-1-plan-1 cycle_iteration=1 prompt=plan-5-1-prompt.txt
