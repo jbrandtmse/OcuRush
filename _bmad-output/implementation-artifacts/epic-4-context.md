@@ -4,7 +4,7 @@
 
 ## Goal
 
-A visitor plays the season in a themed browser page served by the instance: they take the single seat or wait in a short queue, and every player starts from a clean day 1 (a game at day 0 that has not advanced). The page is a pure renderer of server state, so the engine finished in Epics 2 and 3 becomes playable by judges and demo visitors without any game rule moving into JavaScript. The cleanup, the page, the seat and queue, the holiday frame, the art catalog with the five key illustrations and the four product drawings (Story 4.5) are done. What remains is Story 4.5b: the day's board picture (`packing-line`) shows its gift baskets filled with the drawn products (candy canes, gingerbread cookies, chocolate Santas) instead of generic filler, so the board shows what the season is about. The change is art only.
+A visitor plays the season in a themed browser page served by the instance: they take the single seat or wait in a short queue, and every player starts from a clean day 1. The page is a pure renderer of server state, so the engine finished in Epics 2 and 3 becomes playable by judges and demo visitors without any game rule moving into JavaScript. The cleanup, the page, the seat and queue, the holiday frame, the art catalog and every drawn scene and item (through 4.5b) are done. What remains is Story 4.6, the epic's burn-down: close the open ledger entries (a first-run test failure on fresh stacks, a reset timing bound that disagrees with the settle ceiling, and a flaky unit test) before the epic merges, so no known flake or timing gap rides into the next epic.
 
 ## Stories
 
@@ -17,44 +17,32 @@ A visitor plays the season in a themed browser page served by the instance: they
 - Story 4.4: The art catalog and the key illustrations
 - Story 4.5: Illustrations for every scene kind and item
 - Story 4.5b: The packing line's baskets hold the drawn products
+- Story 4.6: Epic 4 burn-down
 
 ## Requirements & Constraints
 
-- The page plays in a browser served by the instance, with a holiday theme and original vector art drawn in code.
-- Single seat: one player at a time, a FIFO queue capped by config (default 20; past it `503` with a plain message), idle rules, and a world reset before the next player is admitted. License use stays at or below 4 of 8 units with 10 simulated visitors.
-- Accessibility: motion honors `prefers-reduced-motion`; every illustration has a text equivalent and the game plays without pictures; the game plays by keyboard; tablet use is supported.
-- Every non-failed scene renders its illustration or its alt text; a scene whose id is drawn must show the drawing (the live check fails a placeholder for a drawn id). Every scene file names a catalog art id. Placeholder text passes the frame's contrast check.
-- Licenses: every asset not written in the repository is listed in `ASSETS.md` with source and a license from `licences_allowed`; system fonts only; no third-party asset, font or package.
-- Timing on a warm instance: advance to every scene ready at most 2 s; click to outcome shown at most 0.5 s; reset at most 1 s. Art adds no API request.
-- Security: `/ocurush` and `/ocurush/api` are unauthenticated and run with the one role `OcuRushPlayer` (never widened to fix a failure).
-- Public text (alt text included): US English, plain words, one sentence saying what is shown (scenes also say what is wrong), no claim about the player's game; it claims only what the product does. A changed alt text is ruled by the lead.
-- Committed files carry repo-relative paths only; a check fails on any local home-folder path.
-- Nothing is taken from an existing game, film or brand. No AI model anywhere.
-- 4.5b is art only: no change to `content/`, `src/`, the `GET /state` shape or any page element. (A non-test `src/OcuRush/` change would make the committed play-through report stale and force a regenerate plus content gate.)
-- Existing art checks are extended, never weakened.
+- Burn-down rule: each chartered entry is either fixed with a test that pins it or closed with evidence at its ledger adjudication. A flake or first-run failure is fixed at its cause or its test is made hermetic; an unchanged rerun passing is not a fix.
+- Timing on a warm instance: advance to every scene ready at most 2 s; click to outcome shown at most 0.5 s; reset at most 1 s; season activation at most 30 s. The gate fails past twice the target (limits 4 s, 1 s, 2 s for advance, click, reset). These targets and limits do not change; a test bound and the code's wait ceiling must agree, by measurement.
+- Reset is real: after a game with data-changing choices, a reset or new game returns the starting fingerprint exactly (row counts and totals per registry table, task-1 KPI per supplier, ledger cube fact count, zero issues, analyses, tasks, waiting processes and ledger rows), and no analysis from the previous game arrives late.
+- Single seat: one player at a time, a FIFO queue capped by config (default 20; past it `503`), idle rules, and a world reset before the next player is admitted. License use stays at or below 4 of 8 units with 10 simulated visitors.
+- Accessibility: motion honors `prefers-reduced-motion`; every illustration has a text equivalent and the game plays without pictures; keyboard and tablet use.
+- Security: `/ocurush` and `/ocurush/api` are unauthenticated and run with the one role `OcuRushPlayer`, never widened to fix a failure.
+- A non-test change under `src/OcuRush/` makes the committed play-through report stale (its engine hash): regenerate the report and pass the content gate in the same story.
+- A unit class stays within the 140 s per-class budget.
+- Public text: US English, plain words; committed files carry repo-relative paths only (a check fails on any home-folder path).
 
 ## Technical Decisions
 
-- **Page stack:** static HTML, CSS and ES2022 modules at `/ocurush/`; no framework, no build step, no dynamic `import()`. Files under `web/` (`index.html`, `js/`, `theme/`, `art/`). The catalog loads as a JSON module; the page calls only `/ocurush/api` for data.
-- **State contract:** the page holds no game rule and never computes or rewords a figure. `GET /state` gives each scene an `art` id; `board` and `result` carry none, so the page maps them to fixed art ids (`packing-line`, `season-result`) as presentation. The page shows no product; product names in state are data the page must not map to art.
-- **Theme:** `web/theme/tokens.css` is the only place for colors, type, spacing and motion values; art paints through classes and tokens only (new tones as `--color-art-*` only where no existing token is near), and the web scan covers `web/art/`.
-- **Motion:** all motion goes through the one motion module; a drawn picture fades in over `--motion-scene` (none under reduced motion, none on a placeholder).
-- **Art pipeline:** `web/art/catalog.json` is an array of `{id, alt, source, license}` listing exactly the ids in `content/art-ids.json`. One drawing module per id exports a picture tree built from the shared cut-paper parts in `web/art/kit.js` (pure functions, no DOM, no color). The kit now has item parts (`item()`, `candyCane()`, `gingerbread()`, `gift()`, and `basket()` taking an array of content trees; `true` keeps the old filler). Extend these parts; do not copy them. `web/js/art.js` registers each drawing and renders trees to SVG under a tag and attribute allowlist; a catalog id without a drawing shows its alt in the framed placeholder.
-- **Drawing rules:** `<svg role="img" aria-label>` with the catalog alt; no text, sign or digit in a picture; no `href`, `style`, event handlers, `<script>`, `<foreignObject>`, `<image>` or `<use>`; built with `createElementNS` and `textContent`, never parsed markup.
-- **Tests:** Playwright `@playwright/test` 1.65.2 in `tests/e2e`, on throwaway `ocr-<story-key>-<purpose>` stacks via the `ci/` scripts, never on the dev slot as gate evidence. Structure, labels and token paint only; no screenshot comparison; composition is checked once by eye with images kept out of the repo. `art.spec.js` pins the `packing-line` and `season-result` trees (JSON length and sha-256); 4.5b updates the pin for `packing-line` only and leaves `season-result` pinned.
-
-## UX & Interaction Patterns
-
-- **Style (flat cut-paper, owner-approved):** a warehouse on a winter night. Each object is a few solid shapes with no outlines, texture or gradients; depth from stacked sheets and one soft low-opacity shadow.
-- **Cold world, warm work:** navy, slate and snow carry the picture; one warm focus per scene marks where the story is.
-- **People and holiday:** workers small and simple, no named characters or mascots; no religious imagery or trademarked characters (a chocolate Santa is a plain molded figure).
-- **Composition:** scenes in a 16:10 frame (`viewBox="0 0 480 300"`); items are 96x96 in a round navy badge with a thin lighter ring.
-- **Basket contents (4.5b):** small versions of the candy cane, gingerbread cookie and chocolate Santa, simplified where needed but each readable as its product at the board's size, replacing the apple, snowy-cookie and pine filler.
-- The owner's approved sample and drawing script under `docs/art/reference/` may be reused.
+- **Throwaway stacks:** gating suites (unit classes `OcuRush.Test.*`, content gate, contract test, Playwright) run on `ocr-<story-key>-<purpose>` compose projects via the committed `ci/` scripts, at most two at once, removed on failure too; `ci/gate.sh` is the local gate. The dev slot is for loading, compiling and trying; a single unit class may run there while iterating, never as gate evidence. A first-run failure is investigated on a fresh stack, where it occurred.
+- **Run-scoped work:** every inserted row has a `uid` starting `OCR-<run>-`, and every asynchronous unit (scene process, choice and weather requests, effects) carries its run; under the engine lock, work for a stale run is refused and logged. Reset purges the production's queues, aborts waiting scene processes, deletes the game's issues, analyses, options, tasks and `OCR-` rows, restores registry columns from the season snapshot, and syncs the cubes.
+- **Season activation** takes the starting snapshot that resets return to; the play-through refuses unless its season is active and the dataset matches the snapshot.
+- **Determinism:** one clock (`Clock.Today()`); no wall-clock reads in business logic except provenance, call timings and the seat timeout; gating tests use recorded weather. Same season, seed and choices give the same days.
+- **Play-through report:** records the timings and a reset that misses the fingerprint; it is committed with the content, and the gate fails if the season's or the engine's hash differs from it.
+- **Page stack:** static HTML, CSS and ES2022 modules under `web/` at `/ocurush/`, no framework or build step; the page holds no game rule and calls only `/ocurush/api`. Colors, type, spacing and motion live only in `web/theme/tokens.css`; one motion module; art through `web/art/catalog.json` and one drawing module per art id built from `web/art/kit.js`. Playwright `@playwright/test` 1.65.2 in `tests/e2e`, structure and labels only, no screenshot comparison.
 
 ## Cross-Story Dependencies
 
-- 4.5b builds on 4.5's item drawings and kit parts and on 4.4's `packing-line` picture, catalog and art checks.
-- Cut by schedule in 4.5 (kept by lead ruling): the other products of the data, the art direction's other items and per-kind variation pictures; Epic 6 picks from that list. Epic 6's `rush-week` scenes must each name a catalog art id.
-- Stretch, not scheduled (beside Epic 10, after Epic 8 on the Contest Planner's margin call): show real products on the page via a new `GET /state` field and an item badge. Not part of this epic.
-- Epic 7 owns the "What is real here" panel; Epic 8's unattended demo relies on this epic's seat and reset.
+- 4.6 works on the engine and tests from earlier stories: the reset's settle wait came from 4.2 (DW-163, analyses arriving late after a new game), the reset fingerprint test from the Epic 2 engine, and the `SeasonActivation` and `PlayThroughBoardFault` test classes from earlier epics.
+- 4.6 closes Epic 4; the epic merges after it. Epic 5 (content sessions) opens after Epic 4.
+- Epic 6's `rush-week` scenes must each name a catalog art id; items cut by schedule in 4.5 are Epic 6's to pick from. Epic 7 owns the "What is real here" panel; Epic 8's unattended demo relies on this epic's seat and reset.
+- Stretch, not scheduled: real products on the page via a new `GET /state` field and an item badge. Not part of this epic.
