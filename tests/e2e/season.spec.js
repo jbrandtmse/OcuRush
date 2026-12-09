@@ -1,10 +1,8 @@
 // The live play-through: a fresh fixture-3day game, played by keyboard only, from "New game" to the season's
 // result, on a real stack over real HTTP as the unauthenticated web user. Records, for each choice, the time from
 // the key press to the outcome being shown (an annotation; no assertion). Failure messages hold counts and codes only.
-import { test, expect, R1 } from './support.js';
+import { test, expect, R1, advanceUntilNotBusy } from './support.js';
 import { clearSeat, seatHeader } from '../contract/stack.js';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PRODUCT_WORDS = [R1.productConfirmed, R1.productRepaired, R1.productAwaiting, R1.productActionError];
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -76,17 +74,11 @@ test('the season is played by keyboard from New game to the result, and leaving 
     }
     await expect(nextDay).toBeFocused();
     // The advance right after a day's last choice may be answered busy while the turn is held by the product's confirmation of that
-    // choice; nothing changed then, so Enter is pressed again, at most 10 times, 1 second apart.
-    let answer = null;
-    for (let tries = 0; tries < 10; tries++) {
-      const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-      await page.keyboard.press('Enter');
-      answer = await advanced;
-      if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') break;
-      await sleep(1000);
+    // choice; nothing changed then, so Enter is pressed again (advanceUntilNotBusy), with Next day still focused each time.
+    await advanceUntilNotBusy(page, async () => {
       await expect(nextDay).toBeFocused();
-    }
-    expect(answer.status()).toBe(200);
+      await page.keyboard.press('Enter');
+    });
     days += 1;
     await expect.poll(() => latest((a) => a.game.day === days && a.game.phase !== 'dayStart') !== undefined, { timeout: 30000 }).toBe(true);
 

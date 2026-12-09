@@ -10,7 +10,7 @@
 # The seat (Story 4.2): the 423 and 503 rows carry Turn's words and RefusalStatus's statuses, the document's routes table lists both seat routes, and
 # the numbers of "The seat" (20, 3 minutes, 30 minutes, 2 minutes) are Config's defaults. Story 4.2b: the 30 seconds of the page's heartbeat and the
 # 5 seconds of the queued page's read, in "The seat", are the constants HEARTBEAT and SLOW of web/js/main.js, and each is also tried on a
-# scratch copy that breaks it.
+# scratch copy that breaks it. Story 5.0: the 30 seconds a failed handover waits, in "The seat", are Seat's parameter RETRYSECONDS, tried the same way.
 # Needs: bash, awk, sed, jq.
 
 set -uo pipefail
@@ -281,6 +281,22 @@ check "a SLOW that is not the document's 5 seconds is found" fails_with "is not 
 check "a document whose heartbeat is not HEARTBEAT is found" fails_with "is not HEARTBEAT" page_numbers_agree "$SCRATCH/doc-heartbeat.md" "$MAIN"
 check "a document whose queued read is not SLOW is found" fails_with "is not SLOW" page_numbers_agree "$SCRATCH/doc-slow.md" "$MAIN"
 check "a document that names no heartbeat is found" fails_with "was not read from The seat" page_numbers_agree "$SCRATCH/doc-missing.md" "$MAIN"
+
+# retry_agrees <doc> <Seat.cls>: the seconds "The seat" gives for the wait before a failed handover is tried again are RETRYSECONDS.
+SEAT=src/OcuRush/Engine/Seat.cls
+retry_agrees() {
+  local retry
+  retry=$(sed -n -E 's/.*the handover is not tried again for ([0-9]+) seconds.*/\1/p' <<<"$(seat_section "$1")")
+  [ -n "$retry" ] || { echo "the retry wait was not read from The seat"; return 1; }
+  [ "$retry" = "$(numparam "$2" RETRYSECONDS)" ] || { echo "the document's retry wait is not RETRYSECONDS"; return 1; }
+}
+sed -E 's/^Parameter RETRYSECONDS = [0-9]+;/Parameter RETRYSECONDS = 20;/' "$SEAT" >"$SCRATCH/seat-retry.cls"
+sed -E 's/the handover is not tried again for 30 seconds/the handover is not tried again for 40 seconds/' "$DOC" >"$SCRATCH/doc-retry.md"
+sed -E 's/the handover is not tried again for 30 seconds//' "$DOC" >"$SCRATCH/doc-noretry.md"
+check "the document's 30 seconds of a failed handover are RETRYSECONDS" retry_agrees "$DOC" "$SEAT"
+check "a RETRYSECONDS that is not the document's 30 seconds is found" fails_with "is not RETRYSECONDS" retry_agrees "$DOC" "$SCRATCH/seat-retry.cls"
+check "a document whose retry wait is not RETRYSECONDS is found" fails_with "is not RETRYSECONDS" retry_agrees "$SCRATCH/doc-retry.md" "$SEAT"
+check "a document that names no retry wait is found" fails_with "was not read from The seat" retry_agrees "$SCRATCH/doc-noretry.md" "$SEAT"
 check "the phase table lists queue, and the document no longer says it is not answered" \
   grep -q -F '| `queue` |' "$DOC"
 check "the document does not say the queue phase is unanswered" \

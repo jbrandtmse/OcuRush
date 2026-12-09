@@ -2,6 +2,9 @@
 /// and length, that the global holds only the hash of a token, the first-in, first-out places, the cap (20 by default), the expiry of a place before the seat's idle
 /// rule is applied, the idle limits on both sides of their boundaries (180 seconds while a live place waits, 1800 seconds alone; the times move through
 /// <method>OcuRush.Engine.Seat.Age</method>), a stored time that is later than now counting as expired, <method>OcuRush.Engine.Seat.Clear</method>, the
+/// wait of 30 seconds that a failed handover's stamp puts on <method>OcuRush.Engine.Seat.Gate</method> (a stamp later than now counting as expired, <b>Age</b> moving it,
+/// an admission and <b>Clear</b> removing it), that a join whose handover step throws leaves no place and logs no token
+/// (<class>OcuRush.Test.TurnHandOverDouble</class>), the
 /// defaults and an override of <class>OcuRush.Engine.Config</class>, and that the queue view holds no field of the game's store. Each test empties the
 /// seat first and the end of the run empties it again; each test runs on the config's defaults, and the four config keys it found are put back. It needs an installed instance whose active season is on file and
 /// runs no reset.
@@ -266,14 +269,80 @@ Method TestAStringThatIsNotATokenChangesNothing()
     Do $$$AssertEquals(..GlobalText(), tBefore, "and changes nothing")
 }
 
-/// <b>Clear</b> empties the seat, the places, the index and the counter.
+/// <b>Clear</b> empties the seat, the places, the index, the counter and the stamp of a failed handover.
 Method TestClearEmptiesEverything()
 {
     Do ..Seated()
     Do ..Join()
+    Set ^OcuRush.Seat("retry") = ##class(OcuRush.Engine.Seat).Clock()
+    Do $$$AssertEquals(..GlobalText() [ "retry", 1, "the stamp is in the global before the clear")
     Do ##class(OcuRush.Engine.Seat).Clear()
     Do $$$AssertEquals(..GlobalText(), "", "nothing is left in the global")
+    Do $$$AssertEquals($Data(^OcuRush.Seat("retry")), 0, "the stamp is gone")
     Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 0, "no place waits")
+}
+
+/// With the seat empty and a place waiting, a handover is due with no stamp; with a stamp of now it is not due, still not due after 29 seconds, and due at 30 seconds, the stamp
+/// being moved back by <b>Age</b>.
+Method TestAFailedHandoversStampDelaysTheNextHandoverByThirtySeconds()
+{
+    Do ..Join()
+    Do $$$AssertEquals(..Gate("", .tDue), "none|", "the gate is passed with no token")
+    Do $$$AssertEquals(tDue, 1, "with no stamp the handover is due")
+    Set ^OcuRush.Seat("retry") = ##class(OcuRush.Engine.Seat).Clock()
+    Do ..Gate("", .tDue)
+    Do $$$AssertEquals(tDue, 0, "with a stamp of now it is not due")
+    Do ##class(OcuRush.Engine.Seat).Age(29)
+    Do ..Gate("", .tDue)
+    Do $$$AssertEquals(tDue, 0, "29 seconds later it is still not due")
+    Do ##class(OcuRush.Engine.Seat).Age(1)
+    Do ..Gate("", .tDue)
+    Do $$$AssertEquals(tDue, 1, "at 30 seconds it is due")
+}
+
+/// A stamp later than now (the counter started again) counts as expired, like every other seat time: the handover is due.
+Method TestAStampLaterThanNowCountsAsExpired()
+{
+    Do ..Join()
+    Set ^OcuRush.Seat("retry") = ##class(OcuRush.Engine.Seat).Clock() + 1000
+    Do ..Gate("", .tDue)
+    Do $$$AssertEquals(tDue, 1, "the handover is due")
+}
+
+/// An admission removes the stamp of a failed handover.
+Method TestAnAdmissionRemovesTheStamp()
+{
+    Set ^OcuRush.Seat("retry") = ##class(OcuRush.Engine.Seat).Clock()
+    Do ..Seated()
+    Do $$$AssertEquals($Data(^OcuRush.Seat("retry")), 0, "the admission removed the stamp")
+}
+
+/// <b>Join</b> of the engine's entry, with a handover step that throws after the place was stored, returns an error, leaves no place and no index entry, and the one failure row of the
+/// join holds neither the token nor its hash.
+Method TestAJoinWhoseHandoverStepThrowsLeavesNoPlaceAndNoToken()
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Engine.Log")
+    Set tMark = $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+    Do ##class(OcuRush.Test.TurnHandOverDouble).Clear()
+    Set tSC = ##class(OcuRush.Test.TurnHandOverDouble).Join("", .tReply)
+    Set tToken = ##class(OcuRush.Test.TurnHandOverDouble).Seen()
+    Do $$$AssertStatusNotOK(tSC, "the join returns an error")
+    Do $$$AssertEquals(tReply.token, "", "the reply gives no token")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Valid(tToken), 1, "the failing step ran with a new token")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 0, "no place waits")
+    Do $$$AssertEquals($Data(^OcuRush.Seat("token")), 0, "the token index is empty")
+    Do $$$AssertEquals($Data(^OcuRush.Seat("queue")), 0, "the queue is empty")
+    Set tRows = 0, tFound = 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Source, Code, Text, Subject FROM OcuRush_Engine.Log WHERE ID > ?", tMark)
+    While tRS.%Next() {
+        If (tRS.%Get("Source") = "OcuRush.Engine.Turn:join") && (tRS.%Get("Code") = "server-error") Set tRows = tRows + 1
+        Set tAll = tRS.%Get("Source") _ "|" _ tRS.%Get("Code") _ "|" _ tRS.%Get("Text") _ "|" _ tRS.%Get("Subject")
+        If (tAll [ tToken) || (tAll [ ##class(OcuRush.Engine.Seat).Hash(tToken)) Set tFound = 1
+    }
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(tMark)
+    Do ##class(OcuRush.Test.TurnHandOverDouble).Clear()
+    Do $$$AssertEquals(tRows, 1, "the failure is one row of the join")
+    Do $$$AssertEquals(tFound, 0, "no log row holds the token or its hash")
 }
 
 /// The defaults are 20, 180, 1800 and 120, the installer's step stores them, and a stored value overrides each.

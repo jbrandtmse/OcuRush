@@ -1,10 +1,11 @@
 // The seat and the queue over real HTTP as the unauthenticated web user (AD-10): the join, the queue, the 423 and its place, the queue
-// view and its shape, the 503 at the 21st, and the hand over after a give-up: the next player reads day 0 of a new run. Needs a stack at
+// view and its shape, the 503 at the 21st, the hand over after a give-up (the next player reads day 0 of a new run), and the 30 seconds a failed handover waits before it is tried again. Needs a stack at
 // OCR_BASE_URL and OCR_E2E_PROJECT (ci/e2e.sh sets both). Every test empties the seat first. A token is never printed: a failure message
 // holds counts and codes only.
 import { test, expect } from '@playwright/test';
 import { check, loadStateShape } from './shape.js';
-import { clearSeat, joinSeat, seatHeader } from './stack.js';
+import { clearSeat, joinSeat, seatHeader, stackExec, runNumber } from './stack.js';
+import { sleep } from '../e2e/support.js';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const MUTATING = [
@@ -13,7 +14,6 @@ const MUTATING = [
   ['POST', '/ocurush/api/scenes/OCR-1-D1-expiry-1/choice', { option: 'x' }],
 ];
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hasCrossOriginHeader = (res) => Object.keys(res.headers()).some((name) => name.startsWith('access-control-') || name === 'set-cookie');
 
 async function stateOf(request, token) {
@@ -25,9 +25,36 @@ async function stateOf(request, token) {
   return { status: res.status(), body: await res.json() };
 }
 
+// A reset whose starting snapshot holds another registry signature fails before it changes anything, which is how a test makes a handover
+// fail and then work again. breakSignature appends BROKEN to the stored signature; restoreSignature removes it, so the value that comes
+// back is the exact one that was there, and it does nothing when the signature is not broken.
+const BROKEN = '-broken';
+
+function breakSignature() {
+  const out = stackExec(`Set ^OcuRush.Snapshot("signature") = ^OcuRush.Snapshot("signature") _ "${BROKEN}"\nWrite "sig-broken:", ($Extract(^OcuRush.Snapshot("signature"), *-${BROKEN.length - 1}, *) = "${BROKEN}"), !`);
+  if (!out.includes('sig-broken:1')) throw new Error('the snapshot signature was not broken');
+}
+
+function restoreSignature() {
+  const out = stackExec(
+    `Set sig = $Get(^OcuRush.Snapshot("signature"))\nIf $Extract(sig, *-${BROKEN.length - 1}, *) = "${BROKEN}" Set ^OcuRush.Snapshot("signature") = $Extract(sig, 1, $Length(sig) - ${BROKEN.length})\nWrite "sig-restored:", ($Extract($Get(^OcuRush.Snapshot("signature")), *-${BROKEN.length - 1}, *) '= "${BROKEN}"), !`,
+  );
+  if (!out.includes('sig-restored:1')) throw new Error('the snapshot signature was not put back');
+}
+
+// The number of engine log rows whose source is the handover.
+function handoverRows() {
+  const out = stackExec('Set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Engine.Log WHERE Source = ?", "OcuRush.Engine.Seat:Handover")\nDo rs.%Next()\nWrite "rows:", rs.%GetData(1), !');
+  return Number(/rows:([0-9]+)/.exec(out)?.[1]);
+}
+
+// Moves the times of the seat, the places and the retry stamp of the stack back by <seconds>.
+const ageSeat = (seconds) => stackExec(`Do ##class(OcuRush.Engine.Seat).Age(${seconds})`);
+
 test.describe('the seat and the queue', () => {
   test.beforeEach(() => clearSeat());
-  // The stack is left with no seat and no place, whatever the test did (the content gate answers 423 on a stack with a seat held).
+  // The stack is left with its signature put back and with no seat and no place, whatever the test did (the content gate answers 423 on a stack with a seat held).
+  test.afterEach(() => restoreSignature());
   test.afterEach(() => clearSeat());
 
   test('the first visitor gets a token and the seat, the second a place at 1, and the second is refused the three routes with its place', async ({ request }) => {
@@ -157,5 +184,43 @@ test.describe('the seat and the queue', () => {
     const gone = await stateOf(request, a.token);
     expect(gone.body.seat).toEqual({ status: 'none', position: null });
     expect((await request.post('/ocurush/api/day/advance', { headers: headersA })).status()).toBe(423);
+  });
+
+  test('a failed handover is not tried again for 30 seconds: the polls get the queue and write no row, then one request tries again', async ({ request }) => {
+    const queued = { status: 'queued', position: 1 };
+    const run = runNumber();
+    const base = handoverRows();
+    breakSignature();
+    const b = await joinSeat(request);
+    expect(b.status).toBe(200);
+    expect(b.body.seat).toEqual(queued);
+    expect(handoverRows() - base).toBe(1);
+
+    for (let i = 0; i < 3; i++) {
+      const view = await stateOf(request, b.token);
+      expect(view.status).toBe(200);
+      expect(view.body.seat).toEqual(queued);
+      expect(view.body.game.phase).toBe('queue');
+      expect(view.body.game.day).toBe(0);
+    }
+    expect(handoverRows() - base).toBe(1);
+    expect(runNumber()).toBe(run);
+
+    ageSeat(31);
+    expect((await stateOf(request, b.token)).body.seat).toEqual(queued);
+    expect(handoverRows() - base).toBe(2);
+
+    restoreSignature();
+    expect((await stateOf(request, b.token)).body.seat).toEqual(queued);
+    expect(handoverRows() - base).toBe(2);
+    expect(runNumber()).toBe(run);
+
+    ageSeat(31);
+    const seated = await stateOf(request, b.token);
+    expect(seated.body.seat).toEqual({ status: 'seated', position: null });
+    expect(seated.body.game.day).toBe(0);
+    expect(seated.body.game.phase).toBe('dayStart');
+    expect(runNumber()).toBe(run + 1);
+    expect(handoverRows() - base).toBe(2);
   });
 });

@@ -4,15 +4,18 @@
 /// finds a token only by <method>Hash</method>, the SHA-256 of the token in hex, and no token or hash is written to a log, an error
 /// text or a reply: the one place a token is ever given out is the answer of <b>POST /seat</b> (<method>OcuRush.Engine.Turn.Join</method>).
 /// <p>Storage: <b>("seat")</b> holds <b>$ListBuild(hash, admittedAt, lastActive)</b>; <b>("queue", seq)</b> holds <b>$ListBuild(hash, joinedAt,
-/// lastSeen)</b>, with <b>seq</b> from <b>("next")</b>; <b>("token", hash)</b> holds <b>"seat"</b> or the <b>seq</b> of the place. Times are the
-/// seconds of <method>Now</method>, the real clock (AD-19's seat timeout); a stored time later than now counts as expired. Every change runs
+/// lastSeen)</b>, with <b>seq</b> from <b>("next")</b>; <b>("token", hash)</b> holds <b>"seat"</b> or the <b>seq</b> of the place; <b>("retry")</b> holds the second of
+/// <method>Now</method> at which the last handover's reset failed (the stamp that makes <method>Gate</method> and <method>Handover</method> wait
+/// <parameter>RETRYSECONDS</parameter> before they try again). Times are the seconds of <method>Now</method>, which reads <b>$ZHorolog</b>, the instance's elapsed-time counter (AD-19's
+/// listed exception for the seat timeout). The counter starts again when the instance starts, so a stored time later than now counts as expired. Every change runs
 /// under the world lock (<class>OcuRush.Engine.WorldLock</class>) and no product call runs under it. <method>Handover</method> runs with the turn held by its caller
 /// and takes the world lock second, as the lock order says, and runs the reset outside the world lock.</p>
 /// <p>The limits come from <class>OcuRush.Engine.Config</class>: <method>OcuRush.Engine.Config.QueueCap</method> (default 20),
 /// <method>OcuRush.Engine.Config.SeatIdleWaiting</method> (180 seconds, while a live place waits), <method>OcuRush.Engine.Config.SeatIdleAlone</method>
 /// (1800 seconds) and <method>OcuRush.Engine.Config.QueueIdle</method> (120 seconds). The callers are the engine's routes
-/// (<method>OcuRush.Engine.Turn.Route</method>), which run in the privileged routine application's role, and tests. <method>Age</method> and
-/// <method>Clear</method> are for tests and for the instance's start: no route and no <b>Turn.Route</b> action reaches either. The class writes nothing to the current device
+/// (<method>OcuRush.Engine.Turn.Route</method>), which run in the privileged routine application's role, and tests. Only tests clear the seat: nothing clears it when the
+/// instance starts, and clearing at a restart is Story 8.2's. <method>Age</method> and <method>Clear</method> are called by the unit classes, and by the contract and page specs
+/// through an iris session on a throwaway stack; no route and no <b>Turn.Route</b> action reaches either. The class writes nothing to the current device
 /// and no seat row to <class>OcuRush.Engine.Log</class>.</p>
 Class OcuRush.Engine.Seat Extends %RegisteredObject
 {
@@ -22,6 +25,10 @@ Parameter ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345
 
 /// The length of a token: 32 bytes in base64url without padding.
 Parameter TOKENLENGTH = 43;
+
+/// The seconds a failed handover waits before it is tried again: while the stamp <b>("retry")</b> is no later than now and less than this old,
+/// <method>Gate</method> says no handover is due and <method>Handover</method> runs no reset.
+Parameter RETRYSECONDS = 30;
 
 /// The seconds of the seat clock, an elapsed-time counter (the seat timeout, AD-19's listed exception).
 ClassMethod Now() As %Numeric
@@ -89,7 +96,8 @@ ClassMethod View(token As %String) As %DynamicObject
 /// <method>OcuRush.Engine.Config.QueueIdle</method> seconds), then applies the seat's idle rule (it ends after more than <method>OcuRush.Engine.Config.SeatIdleWaiting</method>
 /// seconds without activity while a live place waits, otherwise after more than <method>OcuRush.Engine.Config.SeatIdleAlone</method>), then stamps the activity of <var>token</var> (a
 /// <method>Valid</method> token that holds the seat or a place), so a refused or busy request counts too. <var>view</var> returns the token's view
-/// (<method>ViewOf</method>) after that and <var>handover</var> is 1 when the seat is empty and a place waits, so that a handover is due. Returns an error, changing
+/// (<method>ViewOf</method>) after that and <var>handover</var> is 1 when the seat is empty, a place waits and no failed handover is waiting out its
+/// <parameter>RETRYSECONDS</parameter> (<method>RetryWaiting</method>), so that a handover is due. Returns an error, changing
 /// nothing, when the world lock was not taken.
 ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handover As %Boolean) As %Status
 {
@@ -116,12 +124,21 @@ ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handove
             }
         }
         Set view = ..ViewOf(tHash)
-        Set handover = ($Get(^OcuRush.Seat("seat")) = "") && ($Order(^OcuRush.Seat("queue", "")) '= "")
+        Set handover = ($Get(^OcuRush.Seat("seat")) = "") && ($Order(^OcuRush.Seat("queue", "")) '= "") && '..RetryWaiting(tNow)
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
     Do ##class(OcuRush.Engine.WorldLock).Release()
     Return tSC
+}
+
+/// 1 while the stamp <b>("retry")</b> of a failed handover is no later than <var>now</var> and less than <parameter>RETRYSECONDS</parameter> old; 0 when there is no stamp, it is
+/// that old or older, or it is later than <var>now</var> (the counter started again), which counts as expired like every other seat time. Under the world lock the caller holds.
+ClassMethod RetryWaiting(now As %Numeric) As %Boolean [ Private ]
+{
+    Set tStamp = $Get(^OcuRush.Seat("retry"))
+    If tStamp = "" Return 0
+    Return (tStamp <= now) && ((now - tStamp) < ..#RETRYSECONDS)
 }
 
 /// Joins <var>token</var> (a <method>Valid</method> token that holds no seat or place) as a place at the end of the queue, under the world lock. <var>reply</var> is
@@ -179,7 +196,9 @@ ClassMethod Leave(token As %String) As %Status
 /// The handover (AD-10), run by <method>OcuRush.Engine.Turn.HandOver</method> while it holds the turn (<class>OcuRush.Engine.TurnLock</class>, taken first, as the lock order says, and by
 /// <class>OcuRush.Engine.Turn</class> only): under the world lock it checks again that the seat is empty and that a place waits; outside the world lock it runs
 /// <method>OcuRush.Engine.Reset.NewGame</method>; then, under the world lock, it admits the head of the queue. <var>done</var> is 1 when a visitor was admitted.
-/// When the reset fails, nobody is admitted and the next gated request tries again; <var>message</var> then holds the status text of the reset, which holds no token.
+/// The due check applies <method>Gate</method>'s rule again, including the wait after a failed reset (<method>RetryWaiting</method>), so a request that waited for the turn behind a
+/// failed handover runs no second reset. When the reset fails, nobody is admitted, the stamp <b>("retry")</b> is written under the world lock, and the first request
+/// at least <parameter>RETRYSECONDS</parameter> later tries again; <var>message</var> then holds the status text of the reset, which holds no token.
 /// Returns OK for that and for a handover that was no longer due, and an error for a world lock that was not taken. The caller holds the engine role.
 ClassMethod Handover(Output done As %Boolean, Output message As %String) As %Status
 {
@@ -189,8 +208,9 @@ ClassMethod Handover(Output done As %Boolean, Output message As %String) As %Sta
         Set tDue = 0
         $$$ThrowOnError(##class(OcuRush.Engine.WorldLock).Take())
         Try {
-            Do ..Expire(..Clock())
-            Set tDue = ($Get(^OcuRush.Seat("seat")) = "") && ($Order(^OcuRush.Seat("queue", "")) '= "")
+            Set tNow = ..Clock()
+            Do ..Expire(tNow)
+            Set tDue = ($Get(^OcuRush.Seat("seat")) = "") && ($Order(^OcuRush.Seat("queue", "")) '= "") && '..RetryWaiting(tNow)
         } Catch exDue {
             Set tSC = exDue.AsStatus()
         }
@@ -200,6 +220,13 @@ ClassMethod Handover(Output done As %Boolean, Output message As %String) As %Sta
             Set tReset = ##class(OcuRush.Engine.Reset).NewGame()
             If $$$ISERR(tReset) {
                 Set message = ##class(OcuRush.Engine.Log).StatusText(tReset)
+                $$$ThrowOnError(##class(OcuRush.Engine.WorldLock).Take())
+                Try {
+                    Set ^OcuRush.Seat("retry") = ..Clock()
+                } Catch exStamp {
+                    Set tSC = exStamp.AsStatus()
+                }
+                Do ##class(OcuRush.Engine.WorldLock).Release()
             } Else {
                 $$$ThrowOnError(##class(OcuRush.Engine.WorldLock).Take())
                 Try {
@@ -217,7 +244,7 @@ ClassMethod Handover(Output done As %Boolean, Output message As %String) As %Sta
     Return tSC
 }
 
-/// Admits the head of the queue as the seat when the seat is empty, under the world lock the caller holds. Returns 1 when one was admitted.
+/// Admits the head of the queue as the seat when the seat is empty, under the world lock the caller holds, and removes the stamp <b>("retry")</b> of a failed handover. Returns 1 when one was admitted.
 ClassMethod Admit() As %Boolean
 {
     If $Get(^OcuRush.Seat("seat")) '= "" Return 0
@@ -227,6 +254,7 @@ ClassMethod Admit() As %Boolean
     Kill ^OcuRush.Seat("queue", tSeq)
     Set ^OcuRush.Seat("seat") = $ListBuild($List(tPlace, 1), tNow, tNow)
     Set ^OcuRush.Seat("token", $List(tPlace, 1)) = "seat"
+    Kill ^OcuRush.Seat("retry")
     Return 1
 }
 
@@ -276,7 +304,8 @@ ClassMethod QueueView(seat As %DynamicObject, Output state As %DynamicObject) As
     Return $$$OK
 }
 
-/// Empties the seat, the queue and the token index, under the world lock when it can be taken. For tests and for the instance's start; no route reaches it.
+/// Empties the seat, the queue, the token index and the stamp of a failed handover, under the world lock when it can be taken. For tests only: nothing calls it when the
+/// instance starts, and no route reaches it.
 ClassMethod Clear()
 {
     Set tTaken = $$$ISOK(##class(OcuRush.Engine.WorldLock).Take())
@@ -284,10 +313,11 @@ ClassMethod Clear()
     If tTaken Do ##class(OcuRush.Engine.WorldLock).Release()
 }
 
-/// Test support, called only by <b>OcuRush.Test.*</b> classes in the same process: moves the times of the seat and of every place back by <var>seconds</var>, as if
-/// that long had passed without a request. No route and no <b>Turn.Route</b> action reaches it.
+/// Test support, called by <b>OcuRush.Test.*</b> classes and by the contract and page specs through an iris session on a throwaway stack: moves the times of the seat, of every place
+/// and the stamp of a failed handover back by <var>seconds</var>, as if that long had passed without a request. No route and no <b>Turn.Route</b> action reaches it.
 ClassMethod Age(seconds As %Numeric)
 {
+    If $Get(^OcuRush.Seat("retry")) '= "" Set ^OcuRush.Seat("retry") = ^OcuRush.Seat("retry") - seconds
     If $Get(^OcuRush.Seat("seat")) '= "" {
         Set tSeat = ^OcuRush.Seat("seat")
         Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2) - seconds, $List(tSeat, 3) - seconds)

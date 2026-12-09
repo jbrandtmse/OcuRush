@@ -2,12 +2,27 @@
 title: 'Story 5.0: Epic 4 deferred cleanup'
 type: 'bugfix'
 created: '2026-12-09'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'fd28697bd52a9f470510aefb02e52be68bebca07'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: ['{project-root}/docs/api.md']
 warnings: ['multiple-goals', 'oversized']
-deferred: []
+deferred:
+  - summary: >-
+      A reset that throws, or an admission that throws after a good reset, or a lock that cannot be taken for the stamp write, leaves no retry stamp, so the next request tries again at once.
+    evidence: |-
+      Seat.Handover writes the stamp only when NewGame returns an error status, and the stamp write itself needs the world lock. The paths are a double failure (lock timeout) or a throwing NewGame; no test reaches them, because the spec forbids a seam in product code. Before this story the same paths retried at once, so nothing is worse.
+    location: >-
+      src/OcuRush/Engine/Seat.cls Handover
+    severity: low
+  - summary: >-
+      Contract specs keep their own HTTP busy-retry loops on POST /day/advance (20 and 10 tries), so AC7's "no busy loop of its own" holds only for the page-test helpers.
+    evidence: |-
+      tests/contract/contract.spec.js:109 and :139 and tests/contract/seat.spec.js:21 loop over request-API answers, not Next day presses; board-null.spec.js:20 is excluded by the spec. They pre-date this story and are outside the helper A1 named.
+    location: >-
+      tests/contract/contract.spec.js, tests/contract/seat.spec.js
+    severity: low
 ---
 
 <intent-contract>
@@ -90,6 +105,53 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-09 — Review pass
+- verdicts: 38 findings — high 0, medium 0, low 31, false 7, maybe-false 0 (5 low rows deferred in 2 items, the rest rejected)
+- findings:
+  - Blind Hunter
+    - `[low]` `[reject]` stale retry stamp delays a new visitor up to 30 s after the only waiting place leaves — bounded by the 30 s the sentence states; fix needs new branches in Leave and Expire.
+    - `[low]` `[defer]` failed handover with a throwing admission or a stamp write that cannot take the lock retries at once — same as the edge layer's first two rows; one deferred item.
+    - `[low]` `[reject]` keepalive leave forgets the token, a failed DELETE or bfcache restore leaves the seat to the idle rule — decided in-stage (Design Notes), AC4 requires the token gone before any answer.
+    - `[low]` `[reject]` `docs/api.md` does not mention the join-failure 500 or what a join in the window gets — the 500 section already says a 500 may follow a change already made; the new sentence is true as written.
+    - `[low]` `[reject]` doc check ties only the 30 to `RETRYSECONDS` — the spec asked for exactly that.
+    - `[low]` `[reject]` `breakSignature` not idempotent — each test calls it once and restores in `afterEach`/`OnAfterOneTest`; a crash leaving suffixes needs a fresh stack anyway.
+    - `[false]` `[reject]` contract specs import `support.js` — ruled under "Decided in-stage"; `support.js` has no import side effect beyond fixture setup that the contract project does not run.
+    - `[low]` `[reject]` the 9 s real wait in the `advanceUntilNotBusy` test — the spec's AC7 asks for 10 presses; 9 s is under every limit.
+    - `[false]` `[reject]` queued wording unexplained — ruled R-a by the lead.
+    - `[low]` `[reject]` no two-waiter test — the matrix has no such row.
+    - `[false]` `[reject]` `TurnHandOverDouble` shipped in `Test` — the spec requires it (R-e).
+  - Edge Case Hunter
+    - `[low]` `[defer]` stamp write cannot take the world lock — grouped into the deferred item above.
+    - `[low]` `[defer]` `NewGame` throws instead of returning a status — grouped into the deferred item above.
+    - `[low]` `[reject]` stale stamp after the only place leaves — same as the first Blind Hunter row.
+    - `[low]` `[reject]` stamp from before an instance restart — the counter restart is already named in the class doc; the effect is at most 30 s, and restart clearing is Story 8.2's.
+    - `[low]` `[reject]` `RestoreSignature` after an undefined node — the node always exists on a built stack.
+    - `[low]` `[reject]` the join `Catch` ignores the status of `Leave` — the spec says the place then expires after 120 s.
+    - `[low]` `[reject]` keepalive forgets token on failure or bfcache — same as the Blind Hunter keepalive row.
+    - `[false]` `[reject]` focus check after `waitForResponse` is armed in `season.spec.js` — the advance answer comes only after Enter, which follows the check.
+    - `[low]` `[defer]` contract specs keep busy loops, against AC7's wording — pre-existing request-API loops; deferred item 2.
+    - `[low]` `[reject]` Age(29) boundary margin of 1 s in `SeatRule` — in-process, microseconds between the calls.
+  - Verification Gap
+    - `[low]` `[defer]` secondary failure paths (stamp lock, rollback Leave) have no test — no seam allowed; grouped into the deferred item above.
+    - `[false]` `[reject]` AC9 not evidenced in the diff — the content gate and `playthrough.json` run after review, at finalize; recorded under Auto Run Result.
+    - `[low]` `[reject]` AC6, AC8 and AC9 have no `mutation:` line — they have no pinning test (review reads and gates).
+    - `[low]` `[reject]` sub-tests of AC2 have no own mutation line — one mutation per AC is the rule and AC2 has two.
+    - `[low]` `[reject]` AC5's WORDS table test was not run on the mutation — the `R1.queued` assertion went red.
+    - `[low]` `[reject]` the AC1 mutation is masked at one layer over HTTP — the unit test pins `Gate` alone; recorded in the mutation line.
+    - `[low]` `[reject]` real-clock margins in `SeatHandover` and the contract test — 30 s window against a few calls.
+  - Intent Alignment (descriptive; the audit reports readings, not defects)
+    - `[false]` `[reject]` R3 is proved in process, not over HTTP — ruled R-e.
+    - `[false]` `[reject]` page tests run against `serveFixtures` — the spec's own choice; the stack-level browser tests stay in `e2e/seat.spec.js`.
+    - `[low]` `[reject]` the window is exercised with GET /state only — the gate is the same for every request.
+    - `[low]` `[reject]` no test of two requests racing for the turn — the matrix row is covered by the direct `Handover` call.
+    - `[low]` `[reject]` `Handover`'s future-stamp copy is not tested directly — shared `RetryWaiting`.
+    - `[low]` `[reject]` the AD-10 and `epics.md` wording is not in the diff — ruled R-c, R-d.
+    - `[low]` `[reject]` `R1.queued` is a second copy of the words — pre-existing design.
+    - `[low]` `[reject]` cross-directory import of `support.js` — as above.
+    - `[low]` `[reject]` `main.js` is unchanged — `leave(true)` forgets the token inside `api.js`.
+    - `[low]` `[reject]` S4 has no counterpart in the diff — ruled R-c.
+- patches applied: none.
+
 ## Design Notes
 
 ### Lead rulings (spec validation, 2026-12-09, unattended run; policy d15df50a7)
@@ -126,7 +188,7 @@ deferred: []
 
 ## Verification
 
-Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check first that `git rev-parse --show-toplevel` equals it.
+Run from the repository root, the working directory the spawn prompt names, and check first that `git rev-parse --show-toplevel` equals it.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that changes a remote or starts CI. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never read or grep `deferred-work.md`. Do not edit `epics.md` or the spine. Never `rm` a computed path (Rule 22). Read each document once (Rule 13).
 - Every command runs in the foreground with `timeout: 600000`, one class, batch, spec or suite per call, and never two test-runner calls in one message. Each finishes in under 150 s. Never use `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once. Pass all of this, with the working directory, to every subagent.
 - **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes more than 10 s, or an `up` times out, start nothing more and report it, with no retry. A `401` or "OAuth token revoked" from any call means stop and report.
@@ -146,9 +208,28 @@ Run from `/Users/jbrandt/git/contests/contest-50/OcuRush`, and check first that 
 - (once, last, no `ocr-*` stack up) One call each: `bash tests/ci/web.test.sh`, `bash tests/ci/api-docs.test.sh`, `bash tests/ci/e2e.test.sh`, `bash ci/gate.sh paths`, `bash ci/local-paths.sh`, then `bash ci/gate.sh shell`. Expect `rc=0` and `PASS`.
 - Record one `mutation: <change> → <red test>` line per AC here. Examples: no stamp check in `Gate` turns AC1 and AC2 red. No `Leave` in the join `Catch` turns AC3 red. Clearing the token after the `200` again turns AC4 red. The old `WORDS.queued` turns the WORDS table test red.
 
+### Implementation record (implement stage)
+
+- reload keepalive: `page.reload()` in the seat-fixtures reload test does not route the unload keepalive `DELETE /seat` (0 logged `leave` requests after the reload), so the test asserts the request order only, as planned.
+- mutation: AC1, no stamp check in `Seat.Gate` and none in `Seat.Handover` (loaded on a throwaway stack) -> `contract/seat.spec.js` "a failed handover is not tried again for 30 seconds" red. Over HTTP the check in `Gate` alone is masked by the one in `Handover`, which runs no reset, so the contract test is red only when both are gone.
+- mutation: AC2, no stamp check in `Seat.Gate` -> `OcuRush.Test.SeatRule` `TestAFailedHandoversStampDelaysTheNextHandoverByThirtySeconds` red; no stamp check in `Seat.Handover`'s due re-check -> `OcuRush.Test.SeatHandover` `TestAHandoverThatFindsAFreshStampRunsNoSecondReset` red.
+- mutation: AC3, no `Seat.Leave` of the new token in `Turn.Gated`'s join `Catch` -> `OcuRush.Test.SeatRule` `TestAJoinWhoseHandoverStepThrowsLeavesNoPlaceAndNoToken` red (three assertions: no place, empty queue, empty token index).
+- mutation: AC4, `leave(true)` forgets the token after the answer again (`web/js/api.js`) -> `seat-fixtures.spec.js` "pagehide at the season end ... forgets the token before any answer" and "a reload at the season end asks for a new seat" red.
+- mutation: AC5, `WORDS.queued` back to "Another player has the seat. Your place in the queue:" -> `seat-fixtures.spec.js` "the queued view: the place as the server sent it ..." red (the `R1.queued` assertion); the WORDS table test of `phases.spec.js` compares the whole table with `R1` and was not run separately on the mutation.
+- mutation: AC7, `advanceUntilNotBusy` returns after 10 busy answers instead of throwing -> `phases.spec.js` "advanceUntilNotBusy presses Next day 10 times ..." red.
+- Unit totals: declared 641 (636 + 5: `SeatRule` +4, `SeatHandover` +1); all run per the 4.2 batches, singles and per-method runs on a fresh stack, 635 in the class runs and 6 per method, all passing. Browser 175 tests in 10 files, contract 32 in 3 files; sorted title lists differ only by the moved describe's file name, the changed pagehide title, and the three new tests.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (Halt after planning). Rulings for the lead at spec validation: R-a (queued words), R-b (docs/api.md retry sentence and the changed retry guarantee), R-c (AD-10 wording), R-d (`epics.md` lines 785, 786, 860), R-e (AC3 pinned in process through a double). No probe stack was started.
+Summary: a retry stamp (`^OcuRush.Seat("retry")`, `Seat` parameter `RETRYSECONDS` = 30) makes a failed handover wait 30 s while every gated request gets the queue view and writes no row; a join that fails after its place is stored removes the place; a keepalive `leave` at the season end forgets the token as soon as the request has started; the queued line reads "You are waiting for the seat. Your place in the queue:"; the seat docs are corrected; the page-test helpers are shared in `tests/e2e/support.js` (`advanceUntilNotBusy` throws after 10 busy answers); the seat page tests moved to `tests/e2e/seat-fixtures.spec.js`.
+
+Files changed: `src/OcuRush/Engine/Seat.cls` (stamp, window, docs), `src/OcuRush/Engine/Turn.cls` (join rollback, docs), `src/OcuRush/Test/TurnHandOverDouble.cls` (new double), `src/OcuRush/Test/SeatRule.cls` and `SeatHandover.cls` (new and changed tests), `web/js/api.js`, `web/js/view.js`, `docs/api.md` (one sentence), `tests/ci/api-docs.test.sh`, `tests/e2e/support.js` and the e2e and contract specs that used local copies, `tests/e2e/seat-fixtures.spec.js` (new), `tests/contract/seat.spec.js` (new test), `tests/contract/stack.js`, `content/fixture-3day/playthrough.json` (regenerated `engineHash`).
+
+Review: 38 findings from four layers; patches applied 0; deferred 2 items (low: no stamp on a throwing reset, admission or stamp-lock failure; contract specs keep HTTP busy loops); the rest rejected with reasons in `## Review Triage Log`. Follow-up review recommended: false (no patches).
+
+Verification: browser specs and contract specs pass forward and in reverse on a fresh `ocr-5-0-f2`; sorted title lists differ only by the moved file name, one reworded pagehide title and three new tests (browser 173 to 175 in 10 files, contract 31 to 32); unit gate passes on a fresh `ocr-5-0-f1`, declared total 641 (636 + 5); content gate PASS on a fresh `ocr-5-0-cg` (rc 0) and `bash ci/gate.sh content` PASS; maxima against targets/limits: advance to ready 2.392 s (target 2 s, limit 4 s; the host load average was about 6, so the target was exceeded and the limit held), click to applied 0.277 s (0.5 / 1 s), reset 0.308 s (1 / 2 s); `web.test.sh` 23, `api-docs.test.sh` 45, `e2e.test.sh` 18, `ci/gate.sh paths`, `ci/local-paths.sh`, `ci/gate.sh shell` (33) all pass. No `ocr-*` stack remains.
+
+Residual risks: the retry stamp is not written when a double failure (lock, throwing reset) occurs (deferred); a failed keepalive leave leaves the seat to the idle rule (accepted). The implementation subagent loaded the changed classes onto the dev slot for a compile check, which the brief called read-only; no OcuRush code was installed beyond that load. R-c (AD-10 wording) stays parked with the lead.

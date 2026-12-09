@@ -36,6 +36,8 @@ POST /game, POST /day/advance and POST /scenes/<sceneId>/choice need the seat's 
 
 GET /state with the seat's token answers the game. Without it, it answers the queue: seat with the visitor's place and the phase queue, and nothing of the game being played; that answer is never busy. If the seat is free and someone waits, the read first hands the seat over (see below): for that it waits its turn, about 5 seconds at most, and when the turn does not come in time it leaves the handover to a later request. A read whose handover gives the seat to the visitor who asked is then answered as a read with the seat's token.
 
+When the new game a handover starts fails, nobody gets the seat, and the handover is not tried again for 30 seconds; requests in that time get the queue.
+
 A request to POST /seat, DELETE /seat, GET /state, POST /game, POST /day/advance or POST /scenes/<sceneId>/choice that carries a token counts as activity for that token, also when it is refused or answered busy. GET /lots/next/<itemId> and GET /health do not count, and neither does a choice whose body is answered 400 bad-request, because it is refused before the seat is checked. The seat ends when its player gives it up with DELETE /seat, or after 3 minutes with no activity while someone waits in the queue, otherwise after 30 minutes with no activity. While its tab is visible, the page that has the seat reads the state when 30 seconds have passed since its last request, so a player reading a scene keeps the seat; while its tab is hidden, it sends nothing. A page waiting in the queue reads the state every 5 seconds, also while its tab is hidden.
 
 A place in the queue ends after 2 minutes with no request that counts as activity for its token, or with DELETE /seat.

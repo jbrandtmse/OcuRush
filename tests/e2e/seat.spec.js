@@ -1,16 +1,13 @@
 // The page's seat, live: two browser contexts over real HTTP as the unauthenticated web user (AD-10). The first player gives up and the
 // queued one is admitted to a fresh game; a 423 and a 503 show the server's words. Each test clears the stack's seat before and after.
 // Failure messages hold counts and codes only: a seat token is read with page.evaluate and never printed.
-import { test, expect, fixture, R1, openOnScene } from './support.js';
-import { clearSeat, joinSeat, seatHeader, stackExec } from '../contract/stack.js';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+import { test, expect, fixture, R1, openOnScene, sleep } from './support.js';
+import { clearSeat, joinSeat, seatHeader, stackExec, runNumber } from '../contract/stack.js';
 
 // The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
 test.afterEach(() => clearSeat());
 
 const heldToken = (page) => page.evaluate(() => sessionStorage.getItem('ocurush.seat'));
-const runNumber = () => Number(/run:([0-9]+)/.exec(stackExec('Write "run:", ##class(OcuRush.Engine.Reset).Run(), !'))?.[1]);
 
 test('Give up hands the seat to the queued visitor, who is admitted to a fresh game at day 0', async ({ page, browser, baseURL }) => {
   clearSeat();

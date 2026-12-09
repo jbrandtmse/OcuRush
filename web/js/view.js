@@ -36,7 +36,7 @@ export const WORDS = Object.freeze({
   joining: 'Asking for a seat at the game.',
   seated: 'You have the seat.',
   giveUp: 'Give up the seat',
-  queued: 'Another player has the seat. Your place in the queue:',
+  queued: 'You are waiting for the seat. Your place in the queue:',
   queueWait: 'The game opens here when your turn comes. Keep this page open.',
   leaveQueue: 'Leave the queue',
   seatEnded: 'Your seat has ended.',

@@ -1,10 +1,8 @@
 // U-72, live: a settled day whose board the server could not make. No route can make the product fail a board, so
 // the page's own answer for GET /state is fetched from the real server and its board is nulled in transit when the
 // phase is outcome; the page, its files and every other answer are real. Failure messages hold counts and codes only.
-import { test, expect, R1 } from './support.js';
+import { test, expect, R1, sleep } from './support.js';
 import { clearSeat, joinSeat, seatHeader } from '../contract/stack.js';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The stack is left with no seat and no place (the content gate answers 423 on a stack with a seat held).
 test.afterEach(() => clearSeat());

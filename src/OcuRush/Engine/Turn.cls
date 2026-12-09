@@ -6,7 +6,7 @@
 /// <method>Join</method> and <method>Leave</method>, which take the seat token of the request: under the engine role, before any turn, the gate
 /// (<method>OcuRush.Engine.Seat.Gate</method>) drops expired places, applies the seat's idle rule, stamps the token's activity and, when the seat is empty and a place
 /// waits, runs the handover (<method>OcuRush.Engine.Seat.Handover</method>: the turn, then the reset, then the admission; it is skipped when the turn is busy and tried again by the next
-/// request). Then a request that changes the game (<b>newgame</b>, <b>advance</b>, <b>choose</b>) of a token that does not hold the seat is refused <b>not-seated</b> with its place and takes no turn; a
+/// request, and after a reset that failed it is tried again by the first request at least <parameter>OcuRush.Engine.Seat.RETRYSECONDS</parameter> later, the requests in between being answered as the queue). Then a request that changes the game (<b>newgame</b>, <b>advance</b>, <b>choose</b>) of a token that does not hold the seat is refused <b>not-seated</b> with its place and takes no turn; a
 /// <b>state</b> read of such a token is answered with the queue view (<method>OcuRush.Engine.Seat.QueueView</method>), takes no turn, calls no product and is never
 /// <b>busy</b>; and the seated token is served as below. <b>NewGame</b>, <b>Advance</b>, <b>State</b> and <b>Choose</b> stay ungated for in-process callers. A token and its hash
 /// never reach <class>OcuRush.Engine.Log</class> or an error text. The class is the only one that the privileged routine application
@@ -84,7 +84,9 @@ ClassMethod Route(action As %String, token As %String, Output reply As %DynamicO
 
 /// <b>POST /seat</b>: a visitor whose <var>token</var> holds the seat or a place gets that back in <b>reply.seat</b> and no new token; any other visitor gets a new token
 /// (<b>reply.token</b>) and a place at the end of the queue, or the refusal <b>queue-full</b>; the handover runs when it is due, so a visitor who finds the seat free is seated before
-/// the answer, after a new game. <b>reply.seat</b> is the visitor's <b>{status, position}</b> after that. Returns what <method>Serve</method> returns (an error for a refusal).
+/// the answer, after a new game. <b>reply.seat</b> is the visitor's <b>{status, position}</b> after that. When a step after the place was stored fails, the place is removed
+/// again (<method>OcuRush.Engine.Seat.Leave</method> of the new token, so no token is left that no page holds) and the failure is returned and recorded with no token; if that
+/// removal fails too, the place expires by its idle rule. Returns what <method>Serve</method> returns (an error for a refusal).
 ClassMethod Join(token As %String, Output reply As %DynamicObject) As %Status
 {
     Return ..Serve("join", .reply, "", 1, token)
@@ -247,8 +249,13 @@ ClassMethod Gated(action As %String, token As %String, reply As %DynamicObject, 
             Set status = $$$ERROR($$$GeneralError, ..#QUEUEFULLTEXT)
             Return 1
         }
-        $$$ThrowOnError(##class(OcuRush.Engine.Seat).Gate(tNew, .tView, .tDue))
-        If tDue Set tView = ..HandOver(tNew)
+        Try {
+            $$$ThrowOnError(##class(OcuRush.Engine.Seat).Gate(tNew, .tView, .tDue))
+            If tDue Set tView = ..HandOver(tNew)
+        } Catch exJoin {
+            Do ##class(OcuRush.Engine.Seat).Leave(tNew)
+            Throw exJoin
+        }
         Set reply.token = tNew, reply.seat = tView
         Return 1
     }
@@ -287,7 +294,8 @@ ClassMethod NotSeated(view As %DynamicObject, ByRef reply As %DynamicObject) As 
 
 /// Takes the turn (the usual wait), runs the handover (<method>OcuRush.Engine.Seat.Handover</method>) with it held and gives it back, and returns the view of <var>token</var> after it. A
 /// handover that finds the turn busy is skipped without a row, and the next gated request tries again. A reset that failed is recorded as one <b>failure</b> row of
-/// <class>OcuRush.Engine.Log</class> with the reset's status text (no token), and nobody is admitted.
+/// <class>OcuRush.Engine.Log</class> with the reset's status text (no token), and nobody is admitted; the handover is tried again by the first gated request at least
+/// <parameter>OcuRush.Engine.Seat.RETRYSECONDS</parameter> later, and the requests in between run no reset and write no row.
 ClassMethod HandOver(token As %String) As %DynamicObject [ Private ]
 {
     If $$$ISOK(##class(OcuRush.Engine.TurnLock).Take()) {

@@ -41,6 +41,9 @@ export function clearSeat() {
   if (!out.includes('seat-cleared:1')) throw new Error('the seat of the stack was not cleared');
 }
 
+// The run number of the stack's game.
+export const runNumber = () => Number(/run:([0-9]+)/.exec(stackExec('Write "run:", ##class(OcuRush.Engine.Reset).Run(), !'))?.[1]);
+
 // Joins the game over <request> (a Playwright APIRequestContext) with no token; returns { status, token, body }, token '' when none came.
 export async function joinSeat(request) {
   const res = await request.post('/ocurush/api/seat');
