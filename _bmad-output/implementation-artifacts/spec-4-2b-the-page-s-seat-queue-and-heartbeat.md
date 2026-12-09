@@ -247,3 +247,54 @@ Blocking condition: none
   - The implement subagent issued two Playwright runs in one message three times (all passed), against the stage's one-run rule.
   - A hidden seated tab loses the seat to the idle rule by design, and a queued tab closed mid-queue holds its place up to 2 minutes (R-5 (c)).
   - Give up the seat now sits between New game and the game in Tab order.
+
+## Verification
+
+### QA mutations (Rule 19)
+
+Each line was applied to the page file on the throwaway stack `ocr-4-2b-q1`, observed red, and restored with `cp` (the diff stat unchanged). Titles are shortened; every test is in `tests/e2e/phases.spec.js` unless named.
+
+- mutation: `HEARTBEAT` 30000 → 20000 → the six quiet rows ("no read for 29.9 s, then the heartbeat at 30 s") and "a seated quiet page sends no read at 29.9 s…" (QA)
+- mutation: the heartbeat wait removed from `delayFor` → the same seven tests (QA)
+- mutation: the heartbeat wait removed from `delayFor` → `tests/e2e/heartbeat.spec.js` "the heartbeat keeps the seat for 75 s…" (QA)
+- mutation: `hiddenSeated` always false and the hidden branch of the `visibilitychange` listener removed → "a hidden seated tab sends no request for five minutes…", "…with a choice pending…", "a read on its way when the tab is hidden…" (QA)
+- mutation: `hiddenSeated` always false (listener kept) → "a read on its way when the tab is hidden does not start the next one" (QA; the listener's `clearTimer` and the `readOnce` guard each cover the other for a timer that is armed, so only the in-flight read tells them apart)
+- mutation: no read on `visibilitychange` to visible → the three hidden-tab tests (QA)
+- mutation: `delayFor` answers null for `queued` → "a queued page reads every 5 s, also while its tab is hidden" and "state-queue: the next read comes after 5 s and not before" (QA)
+- mutation: `delayFor` answers null for `queued` → `tests/e2e/seat.spec.js` "Give up hands the seat to the queued visitor…" (QA)
+- mutation: `hiddenSeated` also true for `queued` → "a queued page reads every 5 s, also while its tab is hidden" (QA)
+- mutation: New game shown while queued → "the queued view: the place as the server sent it…" (QA)
+- mutation: the place written as `position + 1` → "the queued view: the place as the server sent it…" (QA)
+- mutation: a digit in `WORDS.queued` → "WORDS holds the story table byte for byte…" and "no digit appears outside the day line: state-queue" (QA)
+- mutation: a digit in `WORDS.queued` → `tests/ci/web.test.sh` "web/ breaks none of the rules" (QA)
+- mutation: a 423's message not kept as the seat notice → "a 423 on Next day shows the server message, reads within 100 ms…" and `tests/e2e/seat.spec.js` "a 423 on Next day shows the server message, then the ended seat and Join…" (QA)
+- mutation: a 423 read scheduled at 5 s instead of at once → "a 423 on Next day shows the server message, reads within 100 ms…" (QA)
+- mutation: a refused join shows the network line, not the server's message → "a 503 at load shows the server message and Join with no read…" (QA)
+- mutation: a refused join followed by a read (and `refused` readable) → `tests/e2e/seat.spec.js` "a full queue shows the 503 words and Join, and the page sends no state read" (QA)
+- mutation: `leave()` forgets the token whatever the answer → "a leave that fails keeps the token and the seat and shows the message" (QA)
+- mutation: a failed leave ends the status as gave up → "a leave that fails keeps the token and the seat and shows the message" (QA)
+- mutation: the `pagehide` handler sends in every phase → "pagehide in any other phase sends nothing" (QA)
+- mutation: the `pagehide` handler sends without `keepalive` → "pagehide at the season end sends one keepalive DELETE /seat…" (QA)
+- mutation: the `pagehide` handler removed → `tests/e2e/season.spec.js` "…and leaving the page gives the seat up" (QA)
+- mutation: the stale-token join at load removed → "a token the server no longer knows joins once at load, then reads" (QA)
+- mutation: `seatEnded` read again → "a seat that ended shows its line and Join, and neither joins nor reads again" (QA)
+- mutation: `placeEnded` read again → "a place that ended shows its line and Join, and neither joins nor reads again" (QA)
+- mutation: the game shown whatever the seat status → "Give up sends DELETE /seat with the header, then shows the gave-up line and Join…" (QA)
+- mutation: `focusTarget` ignores the seat area → "Give up sends DELETE /seat with the header, then shows the gave-up line and Join…" (QA)
+- mutation: `HEARTBEAT` 25000 in `main.js` only → `tests/ci/api-docs.test.sh` "the document's 30 seconds are HEARTBEAT and its 5 seconds are SLOW" (QA)
+- mutation: `SLOW` 4000 in `main.js` only → `tests/ci/api-docs.test.sh` "the document's 30 seconds are HEARTBEAT and its 5 seconds are SLOW" (QA)
+- mutation: the epoch check of a read in flight removed → "a read on its way when Give up is pressed does not bring the seat back…" and "a read on its way when Join is pressed is dropped…" (QA; both now wait on a held answer, not on a real-time delay)
+- mutation: the queued line always writes the place (`null` shown) → "a queued place that is not a number is shown with no place" (QA, new)
+- mutation: an earlier refusal's message kept when Join is refused again → "a Join the server refuses again shows its new message and Join, and reads nothing" (QA, new)
+- mutation: `act` keeps the seat notice → "the 423 message stays through the read that follows and goes with the next action" (QA, new)
+- mutation: `leaveSeat` keeps the seat notice → "the 423 message goes when the queued player leaves the queue" (QA, new)
+- mutation: Give up not `aria-disabled` while in flight → "Give up is aria-disabled while its request is on its way, and a second press sends nothing" (QA, new)
+- mutation: both busy guards of a seat action removed → "Give up is aria-disabled while its request is on its way, and a second press sends nothing" (QA, new)
+- mutation: a digit in the Join button after an ended status → "no digit appears after the player gave up the seat", "…left the queue" and "no digit appears after a queued place ended" (QA, new)
+
+Equivalent, not counted: the `visibilitychange` listener's `clearTimer` removed alone, and a read started in `joinSeat` after a refusal alone (`reads()` stops both).
+
+### QA files
+
+- `tests/e2e/phases.spec.js` (QA): eight tests added in "the page shows the seat and keeps it" (place not a number, a second refused Join, the 423 notice stays and goes at the next action and at Leave the queue, the busy Give up, no digit after gave up, left the queue and a place that ended); three in-flight tests rewritten on a held answer.
+- `tests/e2e/support.js` (QA): `hold()` and the `until` member of a `serveFixtures` entry.

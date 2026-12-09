@@ -2,51 +2,37 @@
 
 Answer an item with `bash _bmad/scripts/unattended-inbox.sh <this directory> answer U-<n> "<answer>" --by owner`, or run `/epic-cycle --review`. This file is generated: a hand edit is saved aside and never applied.
 
-**Hold requested 2026-12-09T01:50:00Z: planner (owner delegation): host memory pressure (local model server ~74 GB) + account switch due this evening; hold at 4.2 post-CR, start no stack until the Planner messages**
+**Hold requested 2026-12-09T04:47:32Z: Owner: account switch. 'Okay, go ahead and order the hold at the next safe step for the account switch' (2026-12-08 20:47 PST). Stop at the next stage boundary, save uncommitted work as a patch outside git, push bookkeeping, release the lock and report.**
 
 ## Veto window
 
-### U-81 | veto | Story 4.1 | 2026-12-08T17:13:40Z
-question: R-1 page-authored text: every word the page shows that the server does not send is fixed in spec-4-1 (Design Notes R-1 table), no digit. U-72 line: 'The day's board could not be loaded, but you can still go on to the next day.' Added last-day variant (the U-72 line would be false there): 'The season's result could not be loaded. You can start a new game.' The product's confirmation is worded 'the warehouse system' (e.g. 'Waiting for the warehouse system to confirm.').
-options: keep as written | reverse: give replacement wording (any string)
+### U-88 | veto | Story 4.2b | 2026-12-09T03:27:13Z
+question: R-1: the eleven page-authored seat words (joining, seated, Give up the seat, queued + position as sent, queueWait 'Keep this page open.', Leave the queue, seatEnded, placeEnded, gaveUp, leftQueue, Join the game) - kept as planned
+options: keep | reverse: give replacement words (plain US English, no digit); a fix story or 4.3 changes WORDS
 recommendation: keep
-blocks: nothing now; reversal is a text edit in web/js/view.js and its tests
-answer: keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#258; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)")
+blocks: nothing; built as written
+answer: (none yet -- answer with the script or --review)
 
-### U-82 | veto | Story 4.1 | 2026-12-08T17:13:40Z
-question: R-2 new test-only dependency: tests/package.json + package-lock.json committed with @playwright/test, playwright and playwright-core 1.65.2 (all Apache-2.0). Node 26 and Playwright's Chromium headless shell stay on the host, downloaded once by ci/e2e-setup.sh; nothing is shipped in the image; the amd64 workflow is unchanged.
-options: keep | reverse: drop the browser suite (epic AC needs Playwright) or pin differently
+### U-89 | veto | Story 4.2b | 2026-12-09T03:27:13Z
+question: R-5(a): a queued page keeps reading every 5 s while its tab is hidden, reading AD-10's 'a hidden tab sends nothing' as the seated heartbeat's clause (AD-10 also says queued visitors poll at most every 5 s). A waiter who switches tabs keeps the place; license measured at peak 2 units with 9 polling
+options: keep | reverse: hidden queued tab sends nothing and reads at once on visible (a place hidden over 2 min ends); queueWait gains 'and in view'; D-1 queue sentence alternative
 recommendation: keep
-blocks: nothing now
-answer: keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#259; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)")
+blocks: nothing; built as written
+answer: (none yet -- answer with the script or --review)
 
-### U-83 | veto | Story 4.1 | 2026-12-08T17:13:40Z
-question: R-3 security posture: /ocurush stays the existing unauthenticated OcuRush.Api.Page app under OcuRushPlayer; nothing new granted. No Content-Security-Policy header in 4.1 (adding it changes ObjectScript and forces a content-gate rerun); the page has no inline script/style and loads only same-origin files, server text goes in through textContent only, and every browser test fails on off-stack requests. A default-src 'self' CSP is routed to Story 8.2 (demo hardening) in the ledger.
-options: keep (CSP at 8.2) | reverse: add the CSP header in 4.1
+### U-90 | veto | Story 4.2b | 2026-12-09T03:27:13Z
+question: D-1 (DW-170): corrected docs/api.md seat sentences - a queued GET /state that finds a handover due waits its turn (about 5 s) to hand over; lots, health and a 400 choice are not activity; the seated page's 30 s heartbeat while visible; queued page reads every 5 s, also hidden; a place ends after 2 minutes
+options: keep | reverse: give replacement sentences
 recommendation: keep
-blocks: nothing now
-answer: keep, on the condition that Story 8.2 lands the default-src 'self' CSP before the public demo; it is not optional there (by Contest Planner via inbox, 2026-12-09T01:49:37Z#263; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)")
+blocks: nothing; built as written
+answer: (none yet -- answer with the script or --review)
 
-### U-84 | veto | Story 4.2 | 2026-12-08T20:14:57Z
-question: R-2 server words and docs/api.md for the seat: 423 not-seated 'You do not have the seat. Join the game to play.', 503 queue-full 'The queue is full. Try again later.', a new 'The seat' section and route rows (spec-4-2 Design Notes R-2), with one lead change: the reset paragraph ends 'so every player starts a fresh game at the beginning of the season' (no day number, per the owner's 'clean day 1').
-options: keep | reword (give the words)
+### U-91 | veto | Story 4.2b | 2026-12-09T03:27:13Z
+question: R-4: 4.1/4.2 page guarantees changed by the 4.2b ACs - New game only while seated (was always shown); the seated visible page sends a 30 s heartbeat (was: no read while quiet); a failed join at load shows Join and no read; leave() keeps the token when the request fails. No server guarantee changes
+options: keep | reverse any one (a fix story)
 recommendation: keep
-blocks: Story 4.2 text; reversal = a docs and message edit before release
-answer: keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#260; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)")
-
-### U-85 | veto | Story 4.2 | 2026-12-08T20:14:57Z
-question: R-3 seat security and stored data: a 256-bit random seat token sent in X-OcuRush-Seat, kept in the tab's sessionStorage; the server stores only its SHA-256 hash in a new global ^OcuRush.Seat (outside the game store); no new grant, role, web app or CORS header; a cross-site POST /seat can take queue places that expire after 2 minutes (accepted; rate limits stay with 8.2's proxy, DW-127).
-options: keep | require a change (say which)
-recommendation: keep
-blocks: Story 4.2 build; reversal = a rework story
-answer: keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#261; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)")
-
-### U-86 | veto | Story 4.2 | 2026-12-08T20:14:57Z
-question: R-4/R-5 guarantees and open choices: 4.1's 'four routes only' becomes six (POST/DELETE /seat) and the page now keeps one sessionStorage key; the turn lock's 5 s wait stays and a busy handover is retried on the next poll (DW-105); a queue place ends after 120 s without a request (a new config value, not a product target); every admission resets the world first. Also: S-1 split, the page's seat screens moved to new Story 4.2b (decided).
-options: keep | change (say which)
-recommendation: keep
-blocks: Story 4.2 build; reversal = a config or rework change
-answer: keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#262; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)")
+blocks: nothing; built as written
+answer: (none yet -- answer with the script or --review)
 
 ## Resolved
 - U-1 | veto | DW-27: README port override for sudo users: adopt 'sudo OCURUSH_WEB_PORT=52774 docker compose up -d --build --wait' (sudo drops a variable set before it), fixed in Story 1.5? -> keep (by owner via Contest Planner, 2026-12-03T16:20:23Z#12; quoting the owner: "U-2 (a) with the condition; keep on U-1, U-3, U-4, U-44"); resolved by lead, 2026-12-03T16:23:45Z -- veto kept; 69391df
@@ -129,5 +115,12 @@ answer: keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#262; quoting th
 - U-78 | veto | Epics 5-8: Contest Planner ruling on the pace alert (2026-12-08, under the delegation; quoted): "Lever 1, APPROVED: merge 6.2 and 6.3 into one Rush Week drafting story, with all ACs kept. Lever 2, APPROVED: merge 7.1 and 7.2 into one story, with all ACs kept. Lever 3, APPROVED as run practice for Epics 5-8: skip X.0 when the ledger carry-over is 3 items or fewer, route those items to the epic's first story as ACs, and log each skip with its item list. Don't edit _bmad or .claude files for this; a permanent rule is the owner's call later. Anything HIGH, or any security item, still gets X.0 or goes first in story 1. Lever 4: NOT approved. Keep 5.1. Only check the reinstall dependency, and report it with your next re-forecast." Also: the Dec 12 12Z line is the Planner's alert line (alert only if the margin goes negative); Epic 4 page stories keep Playwright to the ACs and no art polish beyond them. -> keep (the Planner's own ruling) (by Contest Planner via inbox, 2026-12-08T07:10:24Z#242; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-08T16:59:01Z -- kept; pace levers stand (log 2026-12-08T16:59:01Z)
 - U-79 | veto | Story 4.0b: R-1 (DW-143, owner decision U-65 kept the rewording): docs/api.md's result sentence becomes: "`figures` are the board's figures without `today`: `score`, `sales`, `stock`, `fees`, `purchases`, `share`, `onTime` and `delivered`, with `days`, `first`, `last` and `start` added, each {"slot", "value", "text", "source"}." Public text; no digit; the rest of docs/api.md unchanged. Keep? -> keep (by Contest Planner via inbox, 2026-12-08T16:59:34Z#248; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-08T19:49:42Z -- kept; no change
 - U-80 | veto | Story 4.0b: R-2 (DW-144, owner forward fix U-66: 'a check fails on any /Users/ path in a committed file'): the new ci/local-paths.sh (gate suite 'paths') fails on /Users/ or /home/ followed by a name segment and another '/', case-sensitive, except the container's /home/irisowner/. It deliberately lets through the bare pattern text (as in epics.md and the ledger), lower-case URL paths, a home folder without a trailing '/', '~/' and Windows paths. It prints only file:line, never the name. The 29 specs are rewritten forward to 'the repository root'; no history rewrite. The lead calls it before every push. Keep this reading of 'any /Users/ path'? -> keep. The old home path in pushed history stays on the owner's pre-public list (history clean-up or merge method at release), not this run's. (by Contest Planner via inbox, 2026-12-08T16:59:34Z#249; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-08T19:49:42Z -- kept; history path on owner's pre-public list, recorded for release
+- U-81 | veto | Story 4.1: R-1 page-authored text: every word the page shows that the server does not send is fixed in spec-4-1 (Design Notes R-1 table), no digit. U-72 line: 'The day's board could not be loaded, but you can still go on to the next day.' Added last-day variant (the U-72 line would be false there): 'The season's result could not be loaded. You can start a new game.' The product's confirmation is worded 'the warehouse system' (e.g. 'Waiting for the warehouse system to confirm.'). -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#258; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
+- U-82 | veto | Story 4.1: R-2 new test-only dependency: tests/package.json + package-lock.json committed with @playwright/test, playwright and playwright-core 1.65.2 (all Apache-2.0). Node 26 and Playwright's Chromium headless shell stay on the host, downloaded once by ci/e2e-setup.sh; nothing is shipped in the image; the amd64 workflow is unchanged. -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#259; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
+- U-83 | veto | Story 4.1: R-3 security posture: /ocurush stays the existing unauthenticated OcuRush.Api.Page app under OcuRushPlayer; nothing new granted. No Content-Security-Policy header in 4.1 (adding it changes ObjectScript and forces a content-gate rerun); the page has no inline script/style and loads only same-origin files, server text goes in through textContent only, and every browser test fails on off-stack requests. A default-src 'self' CSP is routed to Story 8.2 (demo hardening) in the ledger. -> keep, on the condition that Story 8.2 lands the default-src 'self' CSP before the public demo; it is not optional there (by Contest Planner via inbox, 2026-12-09T01:49:37Z#263; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7); DW-166 note + 8.2 AC bullet
+- U-84 | veto | Story 4.2: R-2 server words and docs/api.md for the seat: 423 not-seated 'You do not have the seat. Join the game to play.', 503 queue-full 'The queue is full. Try again later.', a new 'The seat' section and route rows (spec-4-2 Design Notes R-2), with one lead change: the reset paragraph ends 'so every player starts a fresh game at the beginning of the season' (no day number, per the owner's 'clean day 1'). -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#260; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
+- U-85 | veto | Story 4.2: R-3 seat security and stored data: a 256-bit random seat token sent in X-OcuRush-Seat, kept in the tab's sessionStorage; the server stores only its SHA-256 hash in a new global ^OcuRush.Seat (outside the game store); no new grant, role, web app or CORS header; a cross-site POST /seat can take queue places that expire after 2 minutes (accepted; rate limits stay with 8.2's proxy, DW-127). -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#261; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
+- U-86 | veto | Story 4.2: R-4/R-5 guarantees and open choices: 4.1's 'four routes only' becomes six (POST/DELETE /seat) and the page now keeps one sessionStorage key; the turn lock's 5 s wait stays and a busy handover is retried on the next poll (DW-105); a queue place ends after 120 s without a request (a new config value, not a product target); every admission resets the world first. Also: S-1 split, the page's seat screens moved to new Story 4.2b (decided). -> keep (by Contest Planner via inbox, 2026-12-09T01:49:37Z#262; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-09T03:15:01Z -- kept; applied at the 4.2 boundary (aff1af7)
+- U-87 | hold | Epic 4: Run held at Story 4.2 after code review (Planner relay: host memory pressure from the local model server, about 74 GB, plus the account switch). Head b057af1 pushed. 4.2's review fix and tests are saved in the hold patch _bmad-output/unattended/patches/epic-4/4-2-code-review.patch, and the tree is clean. Dead container ocr-4-2-cr is left for removal on resume. -> (no answer); resolved by lead, 2026-12-09T03:27:32Z -- resumed 2026-12-09T02:11Z (owner re-invocation, Planner go); hold patch restored, 4.2 committed aff1af7
 
-<!-- journal: 264 lines -->
+<!-- journal: 280 lines -->
