@@ -93,8 +93,8 @@ development_status:
   4-6-epic-4-burn-down: done
   epic-4-retrospective: done
 
-  epic-5: backlog
-  5-0-epic-4-deferred-cleanup: ready-for-dev
+  epic-5: in-progress
+  5-0-epic-4-deferred-cleanup: in-progress
   5-1-reload-a-season-into-a-running-instance: backlog
   5-2-full-coverage-and-a-hard-gate: backlog
   epic-5-retrospective: optional

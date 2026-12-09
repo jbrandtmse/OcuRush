@@ -30,3 +30,5 @@
 2026-12-09T18:12:29Z	Story 5.0	ruling	q=R-d_epics.md_3.3/3.4b_timing_lines choice=applied_by_lead rejected=leave_stale category=veto reversal=restore_old_lines inbox=U-112 policy=d15df50a7
 2026-12-09T18:12:29Z	Story 5.0	ruling	q=R-e_AC3_proof_in_IRIS_via_Turn_subclass choice=accept rejected=HTTP_race(flaky) category=decide policy=d15df50a7
 2026-12-09T18:12:29Z	Story 5.0	spec_validated	service_introducing=false integration_ac=present(contract/seat.spec_backoff_over_HTTP;Playwright_reload) adr_constrained_acs=AD-10,AD-9,AD-1,AD-12,AD-17,AD-19 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false(throwaway_ocr-5-0-*) amendments=epics.md:785,786,860 model=claude-opus-5-5
+2026-12-09T18:12:55Z	Story 5.0	ci_resolved	story=none(first_story_of_epic) result=none resolved_at=next_plan note=epic_branch_no_push_trigger
+2026-12-09T18:12:55Z	Story 5.0	stage_spawned	stage=implement spawn_at=2026-12-09T18:12:55Z model=sonnet effort=high agent_name=5-0-implement-1 cycle_iteration=1 story_base=a59cb95 prompt=impl-5-0-prompt.txt
