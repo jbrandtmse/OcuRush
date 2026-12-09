@@ -1128,6 +1128,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md (code review) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: web/js/motion.js starts the snow and web/theme/motion.css the twinkle at load; both loop without end beside the text panels, and the page offers no pause, stop or hide control. prefers-reduced-motion is the technique for 2.3.3, not 2.2.2
 - 2026-12-09T09:13:21Z status=decision-pending owner=burndown by=cr note=public text (veto): a labeled pause control needs new WORDS; AD-11 names prefers-reduced-motion; the owner decides
+- 2026-12-09T17:57:00Z status=routed owner=8-2-the-demo-profile-runs-unattended by=unattended note=decided(veto):a_pause_control_for_snow_and_twinkle_in_8.2;its_words_ruled_there
 
 ### DW-174: The art placeholder text is outside frame.spec's contrast check: no contrast state shows a placeholder p and TEXT_KINDS does not list it
 - source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
@@ -1155,8 +1156,15 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: med | fix-risk: high | footprint: in-story
 - evidence: Before 4.6 Advance timed a reset right after an advance (1.07-1.51 s), which pinned SettleAnalyses' early exit; R-2 moved it after the settle and SeatLate's one-second case has no time bound, so a regression that always waits the full ANALYSISWAIT passes every unit test (verification-gap layer).
 - 2026-12-09T17:23:42Z status=escalated owner=burndown by=cr note=decide: accept, or charter a pin that releases the held analysis queue while POST /game waits
+- 2026-12-09T17:57:00Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=unattended note=decided(veto):log_an_expired_settle_wait,test_the_late-analysis_window,propose_AD-17_settle_ceiling_wording(retro_R6,S2)
 
 ### DW-179: World:TestAResetAfterThreeDaysGivesTheStartingFingerprint and SeatHandover.QUIETLIMIT bound a reset with the literal 2, not the limit read from PlayThrough
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: World.cls:366 asserts a reset <= 2 s and SeatHandover.cls:13 sets QUIETLIMIT = 2 as the gate's reset limit; both equal AD-17's owner-fixed limit today (blind, verification-gap and auditor layers).
 - 2026-12-09T17:23:45Z status=wontfix-accepted owner=4-6-epic-4-burn-down by=cr note=reopen_if=PlayThrough RESETTARGET*LIMITFACTOR differs from 2
+
+### DW-180: A visible tab holds the seat with no maximum time while others wait: the heartbeat stamps activity, admittedAt is stored but never read
+- source: epic-4-retro-2026-12-09.md (R1) | severity: high | fix-risk: med | footprint: in-epic
+- evidence: Engine/Seat.cls:103-116 (token request stamps lastActive); web/js/main.js heartbeat 30 s; AD-10 heartbeat keeps the seat
+- 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=retro note=owner: a maximum seat time is a product number; if chosen, Story 8.2 builds it
+- 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-107
