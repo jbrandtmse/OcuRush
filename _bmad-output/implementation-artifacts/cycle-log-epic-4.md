@@ -240,3 +240,4 @@
 2026-12-09T12:38:13Z	Story 6.2	ledger_routed_planned	story=6-2-a-first-draft-of-rush-week-monday-to-wednesday entries=1(DW-175) excess=0 by=lead_smoke
 2026-12-09T12:38:21Z	Story 4.4	committed	sha=1d91ccb submodules= ci=unavailable reason=no_push_trigger runs=none amendments=none verified_on_origin=yes
 2026-12-09T12:38:21Z	Story 4.4	story_cycle	plan_to_commit_min=170 implement_passes=1 reviews=1 rework=0 first_ci=none models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh
+2026-12-09T12:39:20Z	Epic 4	epic_context_compiled	reason=planning_artifact_newer(DW-174_4.5,DW-175_6.2_bullets) lines=57 header=ok model=claude-opus-5-5
