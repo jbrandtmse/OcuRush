@@ -1,20 +1,19 @@
 // Story 4.3, the holiday frame, on fixtures (no live game): the tokens apply, the frame and the snow canvas are decorative, text meets
-// WCAG AA on every fixture state, focus shows the warm ring, and the page never scrolls sideways. Failure messages hold counts, keys and
-// ratios only, never a page text.
-import { test, expect, serveFixtures, R1 } from './support.js';
+// WCAG AA on every fixture state (the art placeholder of an undrawn picture included), focus shows the warm ring, and the page never
+// scrolls sideways. Failure messages hold counts, keys and ratios only, never a page text.
+import { test, expect, serveFixtures, routeUndrawn, R1 } from './support.js';
 
-// Opens the page on <plan>. Each id of <undrawn> has its drawing module answered as an undrawn picture (export default null), so the
-// slot shows its alt text in the placeholder. The returned dispose also removes those routes.
+// Opens the page on <plan>. Each id of <undrawn> has its drawing module answered as an undrawn picture, so the slot shows its alt text
+// in the placeholder. The returned dispose also removes those routes.
 async function open(page, plan, undrawn = []) {
-  const handlers = undrawn.map((id) => [`**/ocurush/art/${id}.js`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' })]);
-  for (const [pattern, handler] of handlers) await page.route(pattern, handler);
+  const drawAgain = await routeUndrawn(page, undrawn);
   const serve = await serveFixtures(page, plan);
   await page.goto('/ocurush/');
   return {
     ...serve,
     dispose: async () => {
       await serve.dispose();
-      for (const [pattern, handler] of handlers) await page.unroute(pattern, handler);
+      await drawAgain();
     },
   };
 }

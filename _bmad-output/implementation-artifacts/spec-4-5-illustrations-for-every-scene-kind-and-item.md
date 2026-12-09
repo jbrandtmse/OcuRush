@@ -119,6 +119,31 @@ deferred: []
 - AC7 (guards and regression): Given the final tree, when `web.test.sh`, `frame` and `motion`, `phases`, `seat`, `season`, `board-null`, `tablet` and `heartbeat` run, then all pass; no existing assertion changes beyond Tasks 9 and 10. `ASSETS.md` names the four items, and the `packing-line` and `season-result` trees are byte-identical.
 - AC8 (cut list): Given this spec, when the story closes, then every product of the data and every picture of the art direction's list that has no drawing appears under "Cut by schedule" (Design Notes).
 
+### Review Findings
+
+Code review, 2026-12-09: full mode, four layers (blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor), 23 raw findings, 12 entries after grouping (0 high, 1 medium, 11 low), 6 rejected.
+
+- [x] [Review][Patch] (med) The live season accepts the placeholder for a drawn id, so a broken drawing passes where 4.4 required the picture (R-5, none weakened) [tests/e2e/art.spec.js:518]
+- [x] [Review][Patch] (low) The tree pin's comment states less than it pins: a change to any kit part either picture uses also turns it red [tests/e2e/art.spec.js:343]
+- [x] [Review][Patch] (low) The content check can quote a malformed scene file's text in its failure, and a file holding `null` fails without its name [tests/e2e/art.spec.js:336]
+- [x] [Review][Patch] (low) `art in ALT` accepts inherited keys such as `constructor`, in the content check and the live check [tests/e2e/art.spec.js:337, 521]
+- [x] [Review][Patch] (low) The fixture-state count equals the fixtures' own count by construction, nothing counts the scenes on the page, and the undrawn test has no floor of its own [tests/e2e/art.spec.js:291-323]
+- [x] [Review][Patch] (low) `shownWithAlt`'s drawn branch does not check that the picture is visible [tests/e2e/art.spec.js:89]
+- [x] [Review][Patch] (low) No test covers `basket()`'s array branch: the gift basket could draw the default apple, cookie and sprig under an alt that names a cane, a cookie and a box [web/art/kit.js:136; tests/e2e/art.spec.js:343]
+- [x] [Review][Patch] (low) The `art.spec.js` header omits the kit-part tests and has a 169-character line; the `frame.spec.js` header names Story 4.3 only and not the placeholder state [tests/e2e/art.spec.js:1; tests/e2e/frame.spec.js:1]
+- [x] [Review][Patch] (low) The undrawn-module route is written out six times (four from 4.4, two new) instead of one shared helper (Rule 2) [tests/e2e/art.spec.js:215, 235, 247, 320, 461; tests/e2e/frame.spec.js:223]
+- [x] [Review][Patch] (low) The content check's failure does not state the rule it binds on Epic 6's scene files or the remedy [tests/e2e/art.spec.js:339]
+- [x] [Review][Patch] (low) The content check skips a season folder that is a symlink, which the loader reads [tests/e2e/art.spec.js:328]
+- [x] [Review][Patch] (low) The changed AC3 and AC5 pinning tests need fresh `mutation:` lines (Rule 19) [spec `## Verification`]
+
+Rejected:
+- `false` Blind: the QA test is not committed - QA may not commit; the lead commits the reviewed tree.
+- `low` Blind: `SCENE_STATES` is a hand-kept list - Task 9c names the eight states; a new fixture is test data, and the live season covers real scenes.
+- `low` Edge: `basket()` given one tree instead of an array draws the defaults - no caller passes one, and the doc comment says an array.
+- `false` Edge: a scene file with no art passes the loader and renders neither picture nor alt - the content check fails every committed scene file without a catalog id and the live check fails a real one (R-5: checked by Playwright, not the loader).
+- `false` Gap: `checkStates` depends on run order through the seat token in sessionStorage - every route either path calls is planned, the guard fails the test on any unplanned request, and no assertion reads the seat path.
+- `false` Auditor: the content check breaks AD-6's one reader - AD-6 binds the product's content path (Content, Season, Engine, content sessions); AD-11 itself requires a test that reads `content/art-ids.json`, and R-5 (veto U-103) puts this rule in Playwright.
+
 ## Spec Change Log
 
 - 2026-12-09 (lead, spec validation): R-1 to R-6 kept (vetoes U-101..U-103). See `### Lead rulings`.
@@ -265,6 +290,11 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: a literal near-token color (`#1B3C5C`) on the `.badge` rule of `frame.css`, copied into the stack -> "the scene art candy-cane" red at the token-only paint assertion (QA)
 - mutation: `'p[]'` removed from `TEXT_KINDS` -> frame "between them the states show every kind of text" red (QA)
 - mutation: the undrawn art id state removed from `CONTRAST_STATES` -> frame "between them the states show every kind of text" red (QA)
+
+**Mutations run in code review (Rule 19; each on `ocr-4-5-cr-e2e`, the page file mutated in the stack's copy only and restored byte for byte, the tree unchanged after each):**
+- mutation: `art.js` maps the drawn `late-truck-bay` to no drawing (`'late-truck-bay': null` in `DRAWINGS`), so a real supplier scene shows the placeholder -> "a live season" red at "the scene shows its picture when its id is drawn" (9d, AC5; the version before review passed it)
+- mutation: `view.js` gives a failed scene its art slot -> "every non-failed scene of the fixture states shows its picture and its alt text" red at "the scenes shown with a slot" (9c, AC3)
+- mutation: `basket()` draws its default contents when given an array -> "the gift basket holds the candy cane, the gingerbread cookie and the wrapped box, not the default contents" red (AC2, the gift basket's contents)
 
 **Byte-identity proof (AC7):** the `packing-line` and `season-result` modules at `2b433b0` and in the final tree were imported in Node and their JSON trees compared: both identical (12166 and 13115 bytes).
 

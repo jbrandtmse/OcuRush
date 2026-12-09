@@ -1,13 +1,16 @@
 // Stories 4.4 and 4.5, the art catalog, the key pictures and the four item pictures: the catalog lists exactly the art ids of the
-// content and is served as JSON, each picture is drawn on its slot with its alt text and token paint only, an undrawn id shows its alt in a framed placeholder, the game
-// plays when any part of the art fails, a failed scene shows no picture, a new picture fades in over --motion-scene (none under
-// reduced motion), a quiet poll changes nothing, a picture drawn above the focused control leaves that control in view, and a live
-// season shows each real scene, board and result with its picture. No scene renders without its picture or its alt text: over the
-// fixture states drawn and undrawn, over every scene file of the content, and over a real season. Failure messages hold ids, keys and
-// counts only, never a page text.
+// content and is served as JSON, each picture is drawn on its slot with its alt text and token paint only, an undrawn id shows its alt
+// in a framed placeholder, the game plays when any part of the art fails, a failed scene shows no picture, a new picture fades in over
+// --motion-scene (none under reduced motion), a quiet poll changes nothing, a picture drawn above the focused control leaves that
+// control in view, and a live season shows each real scene, board and result with its picture. No scene renders without its picture
+// or its alt text: over the fixture states drawn and undrawn, over every scene file of the content, and over a real season. The kit
+// parts the item pictures share leave the packing-line and season-result trees as pinned, and the gift basket holds the contents its
+// alt text names. Failure messages hold ids, keys and counts only, never a page text.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { test, expect, serveFixtures, fixture, openOnScene, hold } from './support.js';
+import { test, expect, serveFixtures, fixture, openOnScene, hold, routeUndrawn } from './support.js';
 import { clearSeat } from '../contract/stack.js';
 
 const REPO = path.join(import.meta.dirname, '..', '..');
@@ -82,13 +85,13 @@ function sceneWith(id) {
 
 const sceneKey = (state) => `[data-key="scene:${state.body.scenes[0].id}"]`;
 
-// True when the figure of <scope> holds exactly one svg[role=img] whose aria-label is the catalog alt of <id>, or a visible p whose text
-// is that alt (compared here, so no alt text is printed).
+// True when the figure of <scope> holds exactly one visible svg[role=img] whose aria-label is the catalog alt of <id>, or a visible p
+// whose text is that alt (compared here, so no alt text is printed).
 async function shownWithAlt(page, scope, id) {
   const figure = page.locator(`${scope} ${FIGURE}`);
   const svg = figure.locator('svg[role="img"]');
   const note = figure.locator('p');
-  const drawn = (await svg.count()) === 1 && (await note.count()) === 0 && (await svg.getAttribute('aria-label')) === ALT[id];
+  const drawn = (await svg.count()) === 1 && (await note.count()) === 0 && (await svg.isVisible()) && (await svg.getAttribute('aria-label')) === ALT[id];
   const placed = (await svg.count()) === 0 && (await note.count()) === 1 && (await note.isVisible()) && (await note.textContent()) === ALT[id];
   return drawn || placed;
 }
@@ -210,7 +213,7 @@ test.describe('each picture is drawn', () => {
 
 test.describe('a picture that is not drawn', () => {
   test('shows its alt text in a framed placeholder, and an unknown id or no art shows nothing', async ({ page }) => {
-    await page.route('**/ocurush/art/late-truck-bay.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    await routeUndrawn(page, ['late-truck-bay']);
     const state = sceneWith('late-truck-bay');
     await open(page, { state: [state] });
     const figure = page.locator(`${sceneKey(state)} ${FIGURE}`);
@@ -230,7 +233,7 @@ test.describe('a picture that is not drawn', () => {
   });
 
   test('a quiet poll leaves the placeholder as it is', async ({ page }) => {
-    await page.route('**/ocurush/art/late-truck-bay.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    await routeUndrawn(page, ['late-truck-bay']);
     const serve = await open(page, { state: ['state-pending'] });
     await expect(page.locator(`${FIGURE} p`)).toBeVisible();
     await expect(page.locator(`${FIGURE} svg`)).toBeVisible();
@@ -242,7 +245,7 @@ test.describe('a picture that is not drawn', () => {
 
   test('holds its whole alt text on a narrow screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.route('**/ocurush/art/season-result.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    await routeUndrawn(page, ['season-result']);
     const state = sceneWith('season-result');
     await open(page, { state: [state] });
     const note = page.locator(`${sceneKey(state)} ${FIGURE} p`);
@@ -284,14 +287,16 @@ test.describe('no scene renders without its picture or its alt text', () => {
   // the fixture states that show scenes
   const SCENE_STATES = ['state-scenes', 'state-pending', 'state-not-in-time', 'state-scene-failed', 'state-outcome', 'state-outcome-no-board', 'state-season-end', 'state-season-end-no-result'];
 
-  // Opens each state; for each non-failed scene of it, expects its slot to hold its fixture art id and shownWithAlt to hold. Returns the
-  // number of scenes checked.
+  // Opens each state; expects the page to show exactly its scenes, a slot in each one that has not failed, and, for each of those, the
+  // slot to hold its fixture art id and shownWithAlt to hold. Returns the number of scenes checked, at least 14.
   async function checkStates(page, undrawn) {
     let checked = 0;
     for (const name of SCENE_STATES) {
       const state = fixture(name);
       const serve = await open(page, { state: [name] });
       const live = state.scenes.filter((s) => s.status !== 'failed');
+      await expect(page.locator('#game section[data-key^="scene:"]'), `${name}: the scenes shown`).toHaveCount(state.scenes.length);
+      await expect(page.locator(`#game section[data-key^="scene:"]:has(${FIGURE})`), `${name}: the scenes shown with a slot`).toHaveCount(live.length);
       for (const scene of live) {
         const scope = `[data-key="scene:${scene.id}"]`;
         await expect(page.locator(`${scope} h2[data-key="kind"]`), `${name}: the scene ${scene.id}`).toBeVisible();
@@ -305,17 +310,17 @@ test.describe('no scene renders without its picture or its alt text', () => {
       await page.goto('about:blank');
       await serve.dispose();
     }
+    expect(checked, 'non-failed scenes checked').toBeGreaterThanOrEqual(14);
     return checked;
   }
 
   test('every non-failed scene of the fixture states shows its picture and its alt text', async ({ page }) => {
     const expected = SCENE_STATES.reduce((n, name) => n + fixture(name).scenes.filter((s) => s.status !== 'failed').length, 0);
-    expect(expected, 'non-failed scenes in the fixtures').toBeGreaterThanOrEqual(14);
     expect(await checkStates(page, false), 'scenes checked').toBe(expected);
   });
 
   test('every non-failed scene of the fixture states shows its alt text when none of the pictures is drawn', async ({ page }) => {
-    for (const id of IDS) await page.route(`**/ocurush/art/${id}.js`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    await routeUndrawn(page, IDS);
     const expected = SCENE_STATES.reduce((n, name) => n + fixture(name).scenes.filter((s) => s.status !== 'failed').length, 0);
     expect(await checkStates(page, true), 'scenes checked').toBe(expected);
   });
@@ -323,18 +328,66 @@ test.describe('no scene renders without its picture or its alt text', () => {
   test('every scene file of the content names an art id of the catalog', () => {
     const root = path.join(REPO, 'content');
     const files = fs
-      .readdirSync(root, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .flatMap((d) => {
-        const dir = path.join(root, d.name, 'scenes');
+      .readdirSync(root)
+      .filter((name) => fs.statSync(path.join(root, name)).isDirectory())
+      .flatMap((name) => {
+        const dir = path.join(root, name, 'scenes');
         return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => path.join(dir, f)) : [];
       });
     expect(files.length, 'scene files checked').toBeGreaterThanOrEqual(4);
+    // a file that does not parse as a JSON object names no art id (only its name is reported, never its text)
+    const artOf = (file) => {
+      try {
+        return JSON.parse(fs.readFileSync(file, 'utf8'))?.art;
+      } catch {
+        return undefined;
+      }
+    };
     const missing = files.filter((file) => {
-      const art = JSON.parse(fs.readFileSync(file, 'utf8')).art;
-      return typeof art !== 'string' || !(art in ALT);
+      const art = artOf(file);
+      return typeof art !== 'string' || !Object.hasOwn(ALT, art);
     });
+    // every season's scene files, rush-week's included, name an id of web/art/catalog.json: an existing one, or a new id added to
+    // content/art-ids.json and the catalog with its drawing
     expect(missing.map((file) => path.relative(REPO, file)), 'scene files whose art is not a catalog id').toEqual([]);
+  });
+});
+
+test.describe('the kit parts shared with the item pictures', () => {
+  // The tree a drawing module exports, read in Node: the test runner may hand back the module namespace as the default export of a
+  // wrapper, so the tree is the innermost default.
+  async function treeOf(id) {
+    let module = await import(pathToFileURL(path.join(REPO, 'web', 'art', `${id}.js`)).href);
+    while (module.default?.default !== undefined) module = module.default;
+    return module.default;
+  }
+
+  // The packing-line and season-result trees, each pinned by its JSON length and sha-256: the item parts of the kit (gift, the
+  // basket's contents) leave both pictures as they were. Any change to either tree turns this red, a redraw or a change to any kit part
+  // either picture uses; a story that makes such a change on purpose updates the line of each tree it changes.
+  const EARLIER = {
+    'packing-line': [12166, '87d9a4020c443da07baf2f5c43cb02966cacfeb42942033338ca2d416bf149cd'],
+    'season-result': [13115, '3a23ea56205e2c3aafee3ccb5114543c5c8e0c61e62832e8c373e7d858b28aad'],
+  };
+
+  test('the packing-line and season-result trees are the trees they were before the item pictures', async () => {
+    const changed = [];
+    for (const [id, [length, digest]] of Object.entries(EARLIER)) {
+      const tree = JSON.stringify(await treeOf(id));
+      if (tree.length !== length || crypto.createHash('sha256').update(tree).digest('hex') !== digest) changed.push(id);
+    }
+    expect(changed, 'pictures whose tree changed').toEqual([]);
+  });
+
+  test('the gift basket holds the candy cane, the gingerbread cookie and the wrapped box, not the default contents', async () => {
+    const classes = new Set();
+    const walk = (n) => {
+      classes.add(n.attrs.class);
+      n.children.forEach(walk);
+    };
+    walk(await treeOf('gift-basket'));
+    expect(['cane', 'dough', 'box'].filter((cls) => !classes.has(cls)), 'parts the gift basket lacks').toEqual([]);
+    expect(classes.has('snow-cap'), 'the gift basket holds the default snowy cookie').toBe(false);
   });
 });
 
@@ -435,7 +488,7 @@ test.describe('motion allowed', () => {
   });
 
   test('the placeholder does not fade', async ({ page }) => {
-    await page.route('**/ocurush/art/late-truck-bay.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    await routeUndrawn(page, ['late-truck-bay']);
     const state = sceneWith('late-truck-bay');
     await open(page, { state: [state] });
     const note = page.locator(`${sceneKey(state)} ${FIGURE} p`);
@@ -475,6 +528,8 @@ test.describe('a live season', () => {
     const expectPicture = async (scope, id) => {
       expect(await labeled(page.locator(`${scope} ${FIGURE}[data-art="${id}"] svg[role="img"]`), id), `${scope}: the ${id} picture with its catalog alt`).toBe(true);
     };
+    // true when the drawing module of <id> answers a picture tree, as art.js decides between the picture and the placeholder
+    const drawn = (id) => page.evaluate(async (name) => (await import(`/ocurush/art/${name}.js`)).default?.tag === 'svg', id);
 
     await page.goto('/ocurush/');
     await expect(page.locator(NEXT_DAY)).toBeVisible();
@@ -491,12 +546,16 @@ test.describe('a live season', () => {
       await expect.poll(() => latest((a) => a.game.day === days && a.game.phase === 'scenes') !== undefined, { timeout: 30000 }).toBe(true);
       await expect(page.locator(ENABLED).first()).toBeVisible({ timeout: 30000 });
 
-      // every real scene of the day that has not failed names a catalog id and shows its picture or its alt text (a failed scene has no slot)
+      // every real scene of the day that has not failed names a catalog id and shows its picture, or its alt text when the id has no
+      // drawing (a failed scene has no slot)
       const scenes = latest((a) => a.game.day === days && a.game.phase === 'scenes').scenes;
       for (const scene of scenes) {
         if (scene.status === 'failed') continue;
-        expect(typeof scene.art === 'string' && scene.art in ALT, `${scene.id}: the scene names a catalog art id`).toBe(true);
-        expect(await shownWithAlt(page, `[data-key="scene:${scene.id}"]`, scene.art), `${scene.id}: the scene shows its picture or its alt text`).toBe(true);
+        expect(typeof scene.art === 'string' && Object.hasOwn(ALT, scene.art), `${scene.id}: the scene names a catalog art id`).toBe(true);
+        const scope = `[data-key="scene:${scene.id}"]`;
+        const shown = (await drawn(scene.art)) ? 'svg[role="img"]' : 'p';
+        await expect(page.locator(`${scope} ${FIGURE} > ${shown}`), `${scene.id}: the scene shows its picture when its id is drawn`).toHaveCount(1);
+        expect(await shownWithAlt(page, scope, scene.art), `${scene.id}: the scene shows its picture or its alt text`).toBe(true);
         keyPictures += 1;
       }
 

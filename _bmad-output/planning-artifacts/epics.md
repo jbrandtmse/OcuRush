@@ -1131,6 +1131,7 @@ So that my content sessions rewrite a working season instead of starting from no
 - U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
 - DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 - DW-175: scene text prints a lot's raw UUID; name a lot by something a person can read (its expiry date or a short label) or omit it (ledger; routed by lead smoke 2026-12-09)
+- DW-176: every scene file names an art id from `web/art/catalog.json` (4.5's strict content check in `art.spec.js`; ruled U-103); 6.3's scenes likewise (ledger; routed by lead 2026-12-09)
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 

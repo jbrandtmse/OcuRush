@@ -1,4 +1,5 @@
-// Shared by the browser specs: the network guard (an automatic fixture), serveFixtures, and openOnScene for the live specs.
+// Shared by the browser specs: the network guard (an automatic fixture), serveFixtures, routeUndrawn for the art placeholder, and
+// openOnScene for the live specs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect } from '@playwright/test';
@@ -142,6 +143,17 @@ export async function openOnScene(page) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   await expect(page.locator('#game button[data-option]:not([aria-disabled="true"])').first()).toBeVisible({ timeout: 30000 });
+}
+
+// Answers the drawing module of each art id in <ids> as a picture that is not drawn (export default null), so that its slot shows the
+// alt text in the placeholder. Call it before page.goto. Returns a function that removes those routes.
+export async function routeUndrawn(page, ids) {
+  const handler = (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' });
+  const patterns = ids.map((id) => `**/ocurush/art/${id}.js`);
+  for (const pattern of patterns) await page.route(pattern, handler);
+  return async () => {
+    for (const pattern of patterns) await page.unroute(pattern, handler);
+  };
 }
 
 // A hold for one answer: give the answer's entry `until: hold.until`, and call hold.release() to let it go. It orders a test's steps

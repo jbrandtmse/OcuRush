@@ -1127,8 +1127,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: art.js shows an undrawn id's alt in a p (frame.css: --color-text-soft-on-navy on --color-deep, about 11:1 today); frame.spec.js CONTRAST_STATES never show one, since every 4.4 catalog id is drawn; 4.5 ships the first undrawn ids
 - 2026-12-09T12:10:47Z status=routed owner=4-5-illustrations-for-every-scene-kind-and-item by=cr note=4.5: add a contrast state with an undrawn id and list the placeholder kind in frame.spec TEXT_KINDS
+- 2026-12-09T14:09:49Z status=resolved-by:4-5-illustrations-for-every-scene-kind-and-item by=adjudication note=frame.spec_contrast_state_undrawn_art_id(placeholder);p[]_in_TEXT_KINDS;QA_mutations_red(TEXT_KINDS,CONTRAST_STATES)
 
 ### DW-175: scene text prints a lot's raw UUID (for example 'in lot 6742eed0-...'), hard to read for a player
 - source: lead smoke 4.4 (fixture-3day short-dated scene) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: fresh ocr-4-4-fc stack, day 1 short-dated-shelf scene body shows two 36-character lot ids; screenshot in session only
 - 2026-12-09T12:23:19Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=the release text should name a lot by something a person can read (its expiry date, or a short label), or omit it; check the slot that fills it
+
+### DW-176: Epic 6 scene files must each name an art id from web/art/catalog.json (4.5's strict Playwright content check fails otherwise)
+- source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
+- 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
