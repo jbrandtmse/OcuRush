@@ -200,3 +200,5 @@
 2026-12-09T07:24:01Z	Story 4.3	ruling	q=R-4_art_direction_readings(a-f) choice=keep;fade-in_routed_to_4.4(DW-172);season_strip+card_dim_not_in_any_AC rejected=build_now(needs_new_markup/words) why=smaller_is_better;no_AC category=veto reversal=build_named_elements_in_a_named_story inbox=U-96 policy=d15df50a7
 2026-12-09T07:24:01Z	Story 4.4	ledger_routed_planned	story=4-4-the-art-catalog-and-the-key-illustrations entries=1(DW-172) excess=0 by=spec_gate
 2026-12-09T07:24:01Z	Story 4.3	spec_validated	service_introducing=false integration_ac=present(AC5_styled_page_vs_4.1/4.2b_browser_specs_live;AC3_live) adr_constrained_acs=AD-11,AD-9,AD-12,AD-17 decision_dependency=none sections_created=none owned_ledger=none addressed=0 declined=0 mutates_shared_runtime=false(throwaway_ocr-4-3-*) model=claude-opus-5-5
+2026-12-09T07:24:31Z	Story 4.3	ci_resolved	story=4.2b sha=a0b1955 runs=none result=none resolved_at=next_plan note=epic_branch_no_push_trigger
+2026-12-09T07:24:31Z	Story 4.3	stage_spawned	stage=implement spawn_at=2026-12-09T07:24:31Z model=sonnet effort=high agent_name=4-3-implement-1 cycle_iteration=1 story_base=15c9f99 prompt=impl-4-3-prompt.txt
