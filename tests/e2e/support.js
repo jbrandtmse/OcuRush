@@ -1,4 +1,4 @@
-// Shared by the browser specs: the network guard (an automatic fixture) and serveFixtures.
+// Shared by the browser specs: the network guard (an automatic fixture), serveFixtures, and openOnScene for the live specs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect } from '@playwright/test';
@@ -73,7 +73,7 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 // the plan gives one, one answer that seats the visitor with TEST_SEAT_TOKEN, and the leave list is, unless the plan gives one, one
 // answer 200 that says the visitor has no seat. An entry is:
 //   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
-//   { status, file | body, delayMs }    an answer of that status
+//   { status, file | body, delayMs }    an answer of that status (after delayMs, and after the promise `until` is settled, when given)
 //   'network'                           a request that fails the way a lost connection does
 // A request that is not one of the six routes on the stack's origin goes on to the network guard, which records it.
 // A route the plan has no entry for is aborted, never sent to the stack, listed in serve.unplanned and recorded by the
@@ -106,6 +106,7 @@ export async function serveFixtures(page, plan = {}) {
     if (entry === 'network') return route.abort('connectionfailed');
     const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
     if (spec.delayMs) await new Promise((resolve) => setTimeout(resolve, spec.delayMs));
+    if (spec.until) await spec.until;
     const body = spec.body ?? fixture(spec.file);
     return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
   };
@@ -122,6 +123,35 @@ export async function serveFixtures(page, plan = {}) {
       positions[name] = 0;
     },
   };
+}
+
+// On a live stack: opens the page (its own join takes the seat when nobody holds it), presses Next day until the advance is not
+// answered busy (at most 10 times, 1 second apart) and waits until an option of the new day can be chosen.
+export async function openOnScene(page) {
+  const nextDay = page.locator('#game button[data-key="next-day"]');
+  await page.goto('/ocurush/');
+  await expect(nextDay).toBeVisible();
+  for (let tries = 0; tries < 10; tries++) {
+    const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
+    await nextDay.click();
+    const answer = await advanced;
+    if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
+      expect(answer.status()).toBe(200);
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  await expect(page.locator('#game button[data-option]:not([aria-disabled="true"])').first()).toBeVisible({ timeout: 30000 });
+}
+
+// A hold for one answer: give the answer's entry `until: hold.until`, and call hold.release() to let it go. It orders a test's steps
+// without a real-time delay on a paused page clock.
+export function hold() {
+  let release;
+  const until = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { until, release };
 }
 
 // Makes document.visibilityState and document.hidden follow window.__ocrVisibility ('visible' until a test sets it), so that a test

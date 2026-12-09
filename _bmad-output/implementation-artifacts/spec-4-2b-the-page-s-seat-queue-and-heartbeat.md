@@ -6,7 +6,7 @@ status: 'done'
 baseline_revision: '696ccea535cc7a26a6a9f1d266cf4b34a9ae75fe'
 baseline_commit: '696ccea535cc7a26a6a9f1d266cf4b34a9ae75fe'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
@@ -216,6 +216,40 @@ It adds fixture tests (`phases.spec.js`, on a paused clock) and live tests with 
 - **AC4 (AC13).** Given the season's end, when the player leaves the page, then the page sends `DELETE /seat` with the header and `keepalive`, and the seat is free afterwards. No other phase's `pagehide` sends anything (`phases.spec.js`, live `season.spec.js`).
 - **AC5 (DW-168).** Given `leave()`, when it answers `200`, then the token is gone. When it fails, the token and the status stay and the message shows. A page whose seat ended while open shows the ended line and does not join until Join is pressed; a stale token at load joins once (`phases.spec.js`, `e2e/seat.spec.js` (b)).
 - **AC6 (DW-167, DW-170).** Given `docs/api.md` and `main.js`, when `api-docs.test.sh` runs, then the document's 30 seconds equal `HEARTBEAT` and its 5 seconds equal `SLOW`. "The seat" claims only what `Turn.Gated`, `Seat.Gate` and `Api.Game` do (D-1, as ruled).
+
+### Review Findings
+
+Code review 2026-12-09 (four layers: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor; 36 raw findings). Fields: severity | fix-risk | footprint | spec-status.
+
+- [x] [Review][Decision] (resolved in the unattended run as a defer: ledger occurrence on DW-170, 2026-12-09T07:02:32Z) The busy paragraph's "such a read waits its turn only to hand the seat over" over-claims in one race — a `GET /state` with the seat's token waits its turn to read, and when the seat ended meanwhile it is answered with the queue (`Turn.Serve`). low | low | in-story | spec-bound (D-1, ruled U-90). Correcting it is public text beyond the ruled texts, so it is not patched here: filed as an occurrence of DW-170 (same root cause) for the lead's adjudication.
+- [x] [Review][Patch] A queued page reads again 250 ms after a read that follows an action (a 423's read, or a Join answered queued after Give up pressed within 250 ms of an action), against AD-10's "queued visitors poll at most every 5 s" (Rule 6) [web/js/main.js:118-128] high | low | in-story | clear
+- [x] [Review][Patch] Join after Give up renders the given-up game, with its options enabled and focused, until the read after the join answers [web/js/main.js:234-258] med | low | in-story | clear
+- [x] [Review][Patch] The queued paused-clock tests start the clock on the joining line, before the queued answer arms the 5 s timer (a race; Rule 19 readiness) [tests/e2e/phases.spec.js:593,702,795,995] med | low | in-story | clear
+- [x] [Review][Patch] "pagehide in any other phase sends nothing" dispatches `pagehide` before the state answer is handled, so a handler that drops only its phase clause could pass [tests/e2e/phases.spec.js:1014-1025] med | low | in-story | clear
+- [x] [Review][Patch] `heartbeat.spec.js` never reads back the 40 s limit, and its seat assertions come after the read count, so "the heartbeat keeps the seat" (AC1, DW-167) was never shown red [tests/e2e/heartbeat.spec.js:17-20,56-66] med | low | in-story | clear
+- [x] [Review][Patch] `heartbeat.spec.js` restores the limit only in `finally` after `other.close()`: a test timeout or a throw leaves 40 s on the stack (Rule 19 hermeticity) [tests/e2e/heartbeat.spec.js:67-70] med | low | in-story | clear
+- [x] [Review][Patch] A failing assertion in `seat.spec.js` (b) would print a live seat token [tests/e2e/seat.spec.js:96] med | low | in-story | clear
+- [x] [Review][Patch] The take-the-seat-and-advance-until-not-busy block is copied in `seat.spec.js` and `heartbeat.spec.js` (Rule 2) [tests/e2e/seat.spec.js:21-36, tests/e2e/heartbeat.spec.js:31-45] med | low | in-story | clear
+- [x] [Review][Patch] The `joining` status's line (AC2, "each seat status") has no test [web/js/view.js:211] med | low | in-story | clear
+- [x] [Review][Patch] The focus move on a seat change (Task 4: `stateKey` includes the seat status) is not pinned [web/js/main.js:42-45] low | low | in-story | clear
+- [x] [Review][Patch] Seat-line changes are not announced: `#seat` is not a live region [web/index.html:14] low | low | in-story | clear
+- [x] [Review][Defer] The whole browser gate (`ci/gate.sh browser`, one Playwright call capped at 600 s) was never run with the new specs together [ci/e2e.sh:34] — settled false by measurement: the gate runs the six `tests/e2e` specs, whose final runs took 78 + 12 + 79 + 18 + 8 + 6 = 201 s in all, well under 600 s; not filed.
+
+Rejected:
+- low (by-design): the 423 words stay beside a seat line that a later read shows as seated or queued — the matrix row keeps the message until the next action, join or leave, and the server answers `none`, not `queued` or `seated`, to a token that lost the seat.
+- low (wontfix-accepted, reopen_if=a supported browser setting is shown to throw on sessionStorage while the page loads): a tab whose sessionStorage throws takes a seat it cannot keep; rare setting, and the fix is an in-memory token store (credential handling).
+- low (by-design): Give up the seat sits between New game and Next day in Tab order with no confirmation — Task 2 places `#seat` after `#new-game`; a confirmation is new public text.
+- low (wontfix-theoretical, real if a game row can disappear while a seat is held): a reload answered `409 no-game` stays `unknown` with no control — every admission runs `Reset.NewGame` first (`Seat.Handover`).
+- low (by-design): "while its tab is hidden, it sends nothing" leaves out the season-end keepalive leave and a hidden-loaded tab's first read — D-1's ruled text follows AD-10's own wording, and the page is not seated before its first answer.
+- low (wontfix-theoretical, real if the wall clock steps back inside one read's round trip): the heartbeat wait is computed from `Date.now()`; the armed `setTimeout` itself is monotonic.
+- low (wontfix-theoretical, real if a GET /state can stay unanswered for over 2.5 minutes): a read that never settles stops the heartbeat; 4.1's read loop, and the gateway ends such a request (inference).
+- low (wontfix-theoretical, real if two presses within one round trip are common): an action pressed while Give up's DELETE is on its way can show the 423 words beside the gave-up line; the words agree with the status.
+- low (wontfix-accepted, reopen_if=leaveSeat handles a failure differently for give-up and leave-queue): the failed Leave the queue path has no test of its own; it is the same `leaveSeat(key)` code that the failed Give up test pins.
+- low (rejected, its fix edits the ruled Design Notes): R-4 does not name `season.spec.js`'s extra Tab to Give up or the `state-queue` timed row's new marker; both follow from Task 2 and AC2 and are named here.
+- low (wontfix-theoretical): after a failed Give up the earlier heartbeat timer stays armed, so the next read can come under 30 s after the DELETE; the read rate stays one per 30 s.
+- false: "B's admission waits for B's next 5 s poll" — `Turn.Gated`'s leave path runs `HandOver` when it is due, so A's DELETE itself resets and admits B.
+- low (rejected): the heartbeat test's 140 s budget and the real-time no-read windows of a refused join — both runs fit (see the results), and a refused join's no-read is guarded twice.
+- false: AC6's D-1 sentences have no `mutation:` line — documentation text; its numbers are pinned by `api-docs.test.sh`.
 
 ## Spec Change Log
 
@@ -477,6 +511,30 @@ Equivalent, not counted: the `visibilitychange` listener's `clearTimer` removed 
 
 - `tests/e2e/phases.spec.js` (QA): eight tests added in "the page shows the seat and keeps it" (place not a number, a second refused Join, the 423 notice stays and goes at the next action and at Leave the queue, the busy Give up, no digit after gave up, left the queue and a place that ended); three in-flight tests rewritten on a held answer.
 - `tests/e2e/support.js` (QA): `hold()` and the `until` member of a `serveFixtures` entry.
+
+### Code review mutations and results (Rule 19)
+
+Each mutation was applied to a copy of the page file served by the throwaway stack `ocr-4-2b-cr` (the repository file untouched), observed red at the named assertion, and the stack's file restored and compared byte for byte.
+
+- mutation: the queued page keeps `FAST` after a read that follows an action (the pre-review `delayFor`) → "a 423 on Next day shows the server message, reads within 100 ms, and the seat line follows the read; queued, it reads again after 5 s and not before" (CR; red at the count after 4.8 s)
+- mutation: `joinSeat` keeps the last state (no `reply = null`) → "Give up sends DELETE /seat with the header, … Join asks again, shows no game until its read answers, and reads" (CR; red at no option while the read is held)
+- mutation: the `pagehide` handler without its phase clause (`seated` and a game, any phase) → "pagehide in any other phase sends nothing" (CR; red at the leave count, now that each page waits for its own state answer)
+- mutation: the heartbeat wait removed from `delayFor` → `tests/e2e/heartbeat.spec.js` "the heartbeat keeps the seat for 75 s…" (CR; red at A's own read answering seated, with the limit read back as 40; the `afterEach` then put the limit back and cleared the seat)
+- mutation: `seatNodes` shows nothing while joining → "a join on its way shows the joining line and no control, and nothing is read before its answer" (CR, new)
+- mutation: `stateKey` without the seat status → "a place that ended shows its line and Join, takes focus to Join, and neither joins nor reads again" (CR)
+- mutation: `#seat` without `aria-live="polite"` → "WORDS holds the story table byte for byte, and index.html holds the static words" (CR)
+- re-demonstrated (QA line): the epoch check of a read in flight removed → both "a read on its way when Give up / Join is pressed…" tests red, the hidden-tab in-flight test green.
+
+Results on the fresh stack `ocr-4-2b-fin`, built from the final tree (its page files compared byte for byte with the tree), one spec per call: `contract/contract.spec.js` 26 passed, `contract/seat.spec.js` 4, `e2e/phases.spec.js` 94 (78 s), `e2e/seat.spec.js` 3, `e2e/heartbeat.spec.js` 1 (79 s), `e2e/season.spec.js` 1, `e2e/board-null.spec.js` 1, `e2e/tablet.spec.js` 1. With no stack up: `tests/ci/web.test.sh` 12 passed, `tests/ci/api-docs.test.sh` 41, `ci/gate.sh paths` PASS, `ci/local-paths.sh` exit 0. No `src/` file changed, so the unit and content gates did not run. Every `ocr-4-2b-*` stack, volume and network was removed.
+
+### Code review files
+
+- `web/js/main.js`: a queued page reads every `SLOW` whatever the answer; `joinSeat` forgets the last state before it joins.
+- `web/index.html`: `#seat` is a polite live region.
+- `tests/e2e/support.js`: `openOnScene(page)`, the live take-the-seat-and-advance step `seat.spec.js` and `heartbeat.spec.js` shared as a copy.
+- `tests/e2e/seat.spec.js`: uses `openOnScene`; the new-token check compares without printing a token.
+- `tests/e2e/heartbeat.spec.js`: uses `openOnScene`; reads back the limit in force (40); asserts the seat before the read count; saves the limit in the test and puts it back in `afterEach`.
+- `tests/e2e/phases.spec.js`: the queued ready signal is the waiting line (`seat:wait`); the 423 test pins the next read at 5 s; the Give up test holds the read after Join and expects no game meanwhile; the pagehide test waits for each page's own answer; a new joining-line test; the place-ended test expects focus on Join; the words test expects the live region.
 
 ## Auto Run Result
 

@@ -1,7 +1,7 @@
 // The page's seat, live: two browser contexts over real HTTP as the unauthenticated web user (AD-10). The first player gives up and the
 // queued one is admitted to a fresh game; a 423 and a 503 show the server's words. Each test clears the stack's seat before and after.
 // Failure messages hold counts and codes only: a seat token is read with page.evaluate and never printed.
-import { test, expect, fixture, R1 } from './support.js';
+import { test, expect, fixture, R1, openOnScene } from './support.js';
 import { clearSeat, joinSeat, seatHeader, stackExec } from '../contract/stack.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -18,22 +18,9 @@ test('Give up hands the seat to the queued visitor, who is admitted to a fresh g
   try {
     const a = page;
     const b = await other.newPage();
-    const nextDay = a.locator('#game button[data-key="next-day"]');
 
     // A takes the seat, presses Next day and has an open scene.
-    await a.goto('/ocurush/');
-    await expect(nextDay).toBeVisible();
-    for (let tries = 0; tries < 10; tries++) {
-      const advanced = a.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-      await nextDay.click();
-      const answer = await advanced;
-      if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
-        expect(answer.status()).toBe(200);
-        break;
-      }
-      await sleep(1000);
-    }
-    await expect(a.locator('#game button[data-option]:not([aria-disabled="true"])').first()).toBeVisible({ timeout: 30000 });
+    await openOnScene(a);
 
     // B is queued: the place, no game and no New game; the two tabs are visible, so the heartbeat rules of the page apply.
     await b.goto('/ocurush/');
@@ -93,7 +80,8 @@ test('a 423 on Next day shows the server message, then the ended seat and Join; 
   await expect(page.locator('#new-game')).toBeVisible();
   await expect(page.locator('[data-key="line:day-zero"]')).toBeVisible();
   await expect(page.locator('#status')).toHaveText('');
-  expect(await heldToken(page)).not.toBe(old);
+  const fresh = await heldToken(page);
+  expect(typeof fresh === 'string' && fresh !== old).toBe(true);
 });
 
 test('a full queue shows the 503 words and Join, and the page sends no state read', async ({ page, request }) => {

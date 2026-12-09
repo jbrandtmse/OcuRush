@@ -1085,11 +1085,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: web/js/main.js has no heartbeat; R-2 text ruled as written; Part B (T22-27) split to 4.2b; three review layers raised it
 - 2026-12-08T23:41:04Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=harvest note=4.2b Part B heartbeat closes it; its tests must show a reading seated player keeps the seat past 180 s
+- 2026-12-09T07:04:45Z status=resolved-by:4-2b-the-page-s-seat-queue-and-heartbeat by=adjudication note=heartbeat_in_delayFor_visible_only;phases_quiet_rows_29.9s/30s;heartbeat.spec_live_limit40s_keeps_seat_75s(red_without_heartbeat);api-docs_ties_30/5_to_HEARTBEAT/SLOW
 
 ### DW-168: web/js/api.js leave(keepalive) has no caller or test in Part A; the stale-token path (a tab whose seat ended never rejoins) is Part B's
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: grep finds leave only in api.js and the fixture route list
 - 2026-12-08T23:41:05Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=harvest note=4.2b: test the DELETE, keepalive flag, cleared sessionStorage key, and that leave() keeps the token when the request fails
+- 2026-12-09T07:04:45Z status=resolved-by:4-2b-the-page-s-seat-queue-and-heartbeat by=adjudication note=leave_forgets_token_only_on_ok(failed_leave_tests);pagehide_keepalive_DELETE_at_seasonEnd(phases+season.spec_live);stale_token_joins_once(test)
 
 ### DW-169: Content-gate reset time after a played game now includes the DW-163 settle wait: reset max 1.159 s vs target 1 s (limit 2 s); four earlier runs on a loaded host failed a limit
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: med | footprint: in-footprint
@@ -1102,6 +1104,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Turn.Gated runs HandOver (TurnLock's 5 s wait, then Reset.NewGame) before the queue view; docs/api.md The seat says the read does not wait its turn and that every request with a token is activity (R-2 ruled text)
 - 2026-12-09T00:25:21Z status=decision-pending owner=4-2b-the-page-s-seat-queue-and-heartbeat by=cr note=public text (veto): lead rules a qualifier for both sentences at 4.2b validation; code unchanged (spec Task 3: the usual wait)
 - 2026-12-09T03:27:32Z status=routed owner=4-2b-the-page-s-seat-queue-and-heartbeat by=spec_gate note=decided: D-1 corrected docs/api.md sentences (veto U-90); closed at 4.2b adjudication against the delivered text
+- 2026-12-09T07:02:32Z occurrence=4-2b-the-page-s-seat-queue-and-heartbeat
+- 2026-12-09T07:04:45Z status=resolved-by:4-2b-the-page-s-seat-queue-and-heartbeat by=adjudication note=D-1_text_delivered_byte_for_byte(U-90);residual_busy_sentence_qualified_in_docs/api.md(veto_U-93)
 
 ### DW-171: flake: PlayThroughBoardFault:TestASeasonWithNoResultIsAFault red once in the unit gate (batch 6 after BoardRoles), green on an unchanged rerun of the class and of the batch
 - source: 4.2 fresh check (lead) | severity: med | fix-risk: med | footprint: out-of-footprint

@@ -113,19 +113,17 @@ function schedule(delay) {
   }, delay);
 }
 
-// The wait before the next read after an answered one, or null when the page does not read. A seated page
-// also reads when HEARTBEAT has passed since its last request, whatever the state asks for.
+// The wait before the next read after an answered one, or null when the page does not read. A queued page reads
+// every SLOW, whatever the answer. A seated page also reads when HEARTBEAT has passed since its last request,
+// whatever the state asks for.
 function delayFor(outcome, fast) {
   if (!reads()) return null;
+  if (seat.status === 'queued') return SLOW;
   if (outcome === 'busy') return SOON;
   if (outcome === 'network' || outcome === 'error') return SLOW;
   const waits = [];
   if (fast) waits.push(FAST);
   if (seat.status === 'seated') waits.push(Math.max(0, HEARTBEAT - (Date.now() - lastCallAt())));
-  if (seat.status === 'queued') {
-    waits.push(SLOW);
-    return Math.min(...waits);
-  }
   if (outcome === 'nogame') return waits.length ? Math.min(...waits) : null;
   const game = reply && reply.game;
   const phase = game ? game.phase : null;
@@ -230,9 +228,12 @@ function readSoon() {
 }
 
 // Joins the game (a first visit, the Join button, or a token the server no longer knows) and, when the answer
-// gives a seat or a place, reads. A refused join keeps the server's message and offers Join again.
+// gives a seat or a place, reads. The last state is forgotten first, so no game shows until that read answers.
+// A refused join keeps the server's message and offers Join again.
 async function joinSeat() {
   seatEpoch += 1;
+  reply = null;
+  noGame = false;
   actionNotice = '';
   readNotice = '';
   seatNotice = '';
