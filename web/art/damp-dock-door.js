@@ -1,13 +1,9 @@
 // The damp weather: an open dock door with pale sheets of damp air drifting in, a fogged window, and boxes of cookies in the lamp's pool.
-import { picture, rect, ellipse, path, polygon, group, circle, pool, box, pallet, pine, flakes } from './kit.js';
-
-const SHADE = { filter: 'url(#shade)' };
+import { picture, rect, ellipse, path, group, circle, pool, box, pallet, pine, flakes, interior, floor, lamp, SHADE } from './kit.js';
 
 export default picture(
   // the back wall and the ceiling
-  rect('wall', 0, 0, 480, 300),
-  group({}, [0, 60, 120, 180, 240, 300, 360, 420].map((x) => rect('apron', x + 10, 30, 2, 210, { opacity: 0.35 }))),
-  rect('roof', 0, 0, 480, 30),
+  interior(),
   // the open door: the cold dawn outside
   rect('sky-7', 200, 70, 180, 168),
   rect('sky-5', 200, 150, 180, 88),
@@ -16,8 +12,7 @@ export default picture(
   rect('snow-ground', 200, 216, 180, 22),
   group(SHADE, rect('bay-frame', 192, 62, 8, 178), rect('bay-frame', 380, 62, 8, 178), rect('bay-frame', 192, 62, 196, 8), rect('door', 200, 70, 180, 14), [1, 2, 3].map((i) => rect('slat', 200, 70 + i * 3.5, 180, 1.5))),
   // the floor, and the damp that has come in under the door
-  rect('apron', 0, 238, 480, 62),
-  rect('door', 0, 238, 480, 3),
+  floor(238),
   ellipse('sky-6', 252, 252, 54, 6),
   // the fogged window
   group(
@@ -37,10 +32,7 @@ export default picture(
   path('mist', 'M70 232C112 220 152 240 198 228C244 216 286 238 330 226V250C290 262 246 242 200 252C154 262 112 244 70 254Z', { opacity: 0.26 }),
   path('mist', 'M232 150C262 142 296 158 330 150V166C296 176 264 162 232 170Z', { opacity: 0.22 }),
   // the lamp and the boxes of cookies in its pool
-  rect('trunk', 329, 30, 2, 40),
-  polygon('apron', [[316, 70], [344, 70], [353, 84], [307, 84]]),
-  ellipse('warm-fill', 330, 86, 8, 3.4),
-  polygon('warm-fill', [[318, 86], [342, 86], [392, 244], [268, 244]], { opacity: 0.13 }),
+  lamp(330, 30, 70, 244, 62),
   pool(330, 256, 92, 15, 0.8),
   group(
     SHADE,

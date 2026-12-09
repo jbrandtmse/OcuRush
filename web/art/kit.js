@@ -5,7 +5,8 @@
 export const WIDTH = 480;
 export const HEIGHT = 300;
 
-const SHADE = { filter: 'url(#shade)' };
+// The soft shadow under a sheet of paper (the frame's filter #shade), for a group's attrs.
+export const SHADE = { filter: 'url(#shade)' };
 const round = (v) => Math.round(v * 100) / 100;
 const flat = (list) => list.flat(Infinity).filter(Boolean);
 
@@ -73,9 +74,30 @@ export function wallAndRoof(x, y, width, height, roofHeight = 22) {
 
 // A bay door in its frame, on the wall at (x, y): lit (warm inside, with a light over it) or dark (a shut door with slats).
 export function bay(x, y, width, height, lit) {
-  const inner = lit ? [rect('warm-fill', x + 6, y + 6, width - 12, height - 6)] : [rect('door', x + 4, y + 4, width - 8, height - 4), [1, 2, 3, 4].map((i) => rect('slat', x + 4, y + 4 + (i * (height - 8)) / 5, width - 8, 1.5))];
-  return group({}, rect('bay-frame', x, y, width, height), inner, path('gold-fill', `M${x} ${y}H${x + width}L${x + width - 8} ${y + 6}H${x + 8}Z`));
+  const inner = lit
+    ? [rect('warm-fill', x + 6, y + 6, width - 12, height - 6), path('gold-fill', `M${x} ${y}H${x + width}L${x + width - 8} ${y + 6}H${x + 8}Z`)]
+    : [rect('door', x + 4, y + 4, width - 8, height - 4), [1, 2, 3, 4].map((i) => rect('slat', x + 4, y + 4 + (i * (height - 8)) / 5, width - 8, 1.5))];
+  return group({}, rect('bay-frame', x, y, width, height), inner);
 }
+
+// The inside of the warehouse: the back wall with its panel lines, and the ceiling, `ceiling` units tall.
+export const interior = (ceiling = 30) => [
+  rect('wall', 0, 0, WIDTH, HEIGHT),
+  group({}, [0, 60, 120, 180, 240, 300, 360, 420].map((x) => rect('apron', x + 10, 30, 2, 210, { opacity: 0.35 }))),
+  rect('roof', 0, 0, WIDTH, ceiling),
+];
+
+// The floor of a room from y down, with a strip along its edge.
+export const floor = (y) => [rect('apron', 0, y, WIDTH, HEIGHT - y), rect('door', 0, y, WIDTH, 3)];
+
+// A lamp hanging over x: a cord from top, the shade at shadeTop, the bulb, and a soft cone of light that spreads to x +/- spread at
+// floorY.
+export const lamp = (x, top, shadeTop, floorY, spread) => [
+  rect('trunk', x - 1, top, 2, shadeTop - top),
+  polygon('apron', [[x - 14, shadeTop], [x + 14, shadeTop], [x + 23, shadeTop + 14], [x - 23, shadeTop + 14]]),
+  ellipse('warm-fill', x, shadeTop + 16, 8, 3.4),
+  polygon('warm-fill', [[x - 12, shadeTop + 16], [x + 12, shadeTop + 16], [x + spread, floorY], [x - spread, floorY]], { opacity: 0.13 }),
+];
 
 // A pool of warm light on snow or floor: a soft blurred ellipse.
 export const pool = (cx, cy, rx, ry, opacity = 0.7) => ellipse('warm-fill', cx, cy, rx, ry, { opacity, filter: 'url(#pool-blur)' });
@@ -103,7 +125,7 @@ export function worker(x, y, scale, coat) {
 }
 
 // A gift basket, its foot at (x, y): a woven basket with a handle and a red ribbon and, when filled, a red apple, a snowy cookie and a
-// pine sprig. An unfilled basket is the empty place on a line.
+// pine sprig; filled = false draws the basket empty.
 export function basket(x, y, scale, filled = true) {
   return group(
     { transform: `translate(${x} ${y}) scale(${scale})` },

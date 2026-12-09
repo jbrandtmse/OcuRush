@@ -2,7 +2,8 @@
 // web/art; this module builds the SVG from a tree through an allowlist of tags and attributes, so a drawing cannot bring markup,
 // script, links or style. A slot whose art id has no drawing shows the alt text from the catalog in a framed placeholder, and a slot
 // with an unknown id stays empty (hidden). The module is loaded on its own, so that its failure cannot stop the game. It writes
-// nothing when every slot already matches.
+// nothing when every slot already matches. A picture it draws above the focused control can push that control out of view; it
+// then scrolls the control back into view (it never moves focus).
 import catalog from '../art/catalog.json' with { type: 'json' };
 import lateTruckBay from '../art/late-truck-bay.js';
 import shortDatedShelf from '../art/short-dated-shelf.js';
@@ -63,15 +64,16 @@ function matches(figure, id, kind) {
   return kids.length === 1 && kids[0].getAttribute('data-for') === id && kids[0].localName === kind;
 }
 
+// Brings the slot to what its art id calls for. True when it wrote to the slot.
 function fill(figure) {
   const id = figure.getAttribute('data-art') ?? '';
   const entry = ENTRIES.get(id);
   const kind = !entry ? '' : isPicture(DRAWINGS[id]) ? 'svg' : 'p';
-  if (matches(figure, id, kind)) return;
+  if (matches(figure, id, kind)) return false;
   figure.replaceChildren();
   if (kind === 'svg') {
     const svg = build(DRAWINGS[id]);
-    if (!svg) return;
+    if (!svg) return true;
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', entry.alt);
     svg.setAttribute('data-for', id);
@@ -82,10 +84,23 @@ function fill(figure) {
     note.textContent = entry.alt;
     figure.appendChild(note);
   }
+  return true;
 }
 
+// True when the element's box lies wholly inside the viewport.
+function inView(el) {
+  const box = el.getBoundingClientRect();
+  return box.top >= 0 && box.bottom <= document.documentElement.clientHeight;
+}
+
+// Fills every slot under root. When the focused control under root was in view before and a slot it filled pushed the control
+// out of view, scrolls the control back into view by the least distance.
 function scan(root) {
-  for (const figure of root.querySelectorAll('figure[data-key="art"]')) fill(figure);
+  const active = document.activeElement;
+  const focused = active instanceof HTMLElement && root.contains(active) && inView(active) ? active : null;
+  let wrote = false;
+  for (const figure of root.querySelectorAll('figure[data-key="art"]')) wrote = fill(figure) || wrote;
+  if (wrote && focused && !inView(focused)) focused.scrollIntoView({ block: 'nearest' });
 }
 
 const game = document.getElementById('game');

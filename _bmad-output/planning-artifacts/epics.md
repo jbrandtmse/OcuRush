@@ -1043,6 +1043,7 @@ So that the whole week looks finished.
 **When** the story closes
 **Then** each has an original illustration in the catalog with alt text, or remains a framed placeholder listed in the story as cut by schedule
 **And** the Playwright suite checks that no scene renders without either an illustration or its alt text
+- DW-174: the art placeholder text is outside frame.spec's contrast check: add a contrast state with an undrawn id and list the placeholder kind in TEXT_KINDS (ledger; routed by cr 2026-12-09)
 
 ## Epic 5: Content sessions toolkit
 
@@ -1129,6 +1130,7 @@ So that my content sessions rewrite a working season instead of starting from no
 - U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
 - U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
 - DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
+- DW-175: scene text prints a lot's raw UUID; name a lot by something a person can read (its expiry date or a short label) or omit it (ledger; routed by lead smoke 2026-12-09)
 
 ### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
 

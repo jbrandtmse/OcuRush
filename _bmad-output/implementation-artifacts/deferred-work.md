@@ -1116,8 +1116,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: docs/art-direction.md Motion 'a new scene's picture fades in over 250 ms'; 4.3 has no pictures yet (R-4 e)
 - 2026-12-09T07:23:38Z status=routed owner=4-4-the-art-catalog-and-the-key-illustrations by=spec_gate note=veto U-96; 4.3 supplies --motion-scene and the data-motion switch
+- 2026-12-09T12:22:40Z status=resolved-by:4-4-the-art-catalog-and-the-key-illustrations by=adjudication note=motion.css_scene-in_over_--motion-scene_under_data-motion=on;art.spec_fade/placeholder-no-fade/reduced-no-animation+motion.spec(a);AC6_mutation_red
 
 ### DW-173: No control on the page pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); only the system's reduced-motion preference stops them
 - source: spec-4-3-the-holiday-frame-tokens-palette-snow-and-motion.md (code review) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: web/js/motion.js starts the snow and web/theme/motion.css the twinkle at load; both loop without end beside the text panels, and the page offers no pause, stop or hide control. prefers-reduced-motion is the technique for 2.3.3, not 2.2.2
 - 2026-12-09T09:13:21Z status=decision-pending owner=burndown by=cr note=public text (veto): a labeled pause control needs new WORDS; AD-11 names prefers-reduced-motion; the owner decides
+
+### DW-174: The art placeholder text is outside frame.spec's contrast check: no contrast state shows a placeholder p and TEXT_KINDS does not list it
+- source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: art.js shows an undrawn id's alt in a p (frame.css: --color-text-soft-on-navy on --color-deep, about 11:1 today); frame.spec.js CONTRAST_STATES never show one, since every 4.4 catalog id is drawn; 4.5 ships the first undrawn ids
+- 2026-12-09T12:10:47Z status=routed owner=4-5-illustrations-for-every-scene-kind-and-item by=cr note=4.5: add a contrast state with an undrawn id and list the placeholder kind in frame.spec TEXT_KINDS
+
+### DW-175: scene text prints a lot's raw UUID (for example 'in lot 6742eed0-...'), hard to read for a player
+- source: lead smoke 4.4 (fixture-3day short-dated scene) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: fresh ocr-4-4-fc stack, day 1 short-dated-shelf scene body shows two 36-character lot ids; screenshot in session only
+- 2026-12-09T12:23:19Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=the release text should name a lot by something a person can read (its expiry date, or a short label), or omit it; check the slot that fills it

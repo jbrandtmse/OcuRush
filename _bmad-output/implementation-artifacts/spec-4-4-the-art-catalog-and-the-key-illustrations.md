@@ -125,6 +125,34 @@ deferred: []
 - AC7 (guards): Given the final tree, when `web.test.sh` runs, then it passes, its new scratch trees go red as Task 11 lists, and `ASSETS.md` lists the new art.
 - AC8 (regression): Given the final tree on a stack, when `frame`, `motion`, `phases`, `seat`, `season`, `board-null`, `tablet` and `heartbeat` run, then all pass unchanged. If one asserts the old child list of a section, the implement stage changes only that assertion and lists it under R-6.
 
+### Review Findings
+
+Code review, 2026-12-09: Tier 1, review_mode full, baseline `d4fa87a`; layers blind-hunter, edge-case-hunter, verification-gap and acceptance-auditor (none failed). 29 raw rows, 21 root causes: high 0, medium 7, low 13, false 1. 18 patched, 1 deferred (routed), 2 rejected.
+
+- [x] [Review][Patch] (medium) A picture drawn above the focused control pushes it out of view [web/js/art.js:98] -- blind. Measured on desktop (1280 by 800): a new day's first option at top 874 px and Next day after an outcome at top 2226 px, both off-screen, because `art.js` fills the slot after `main.js` has focused and scrolled. Fix: `scan()` scrolls a focused control that was in view back into view by the least distance when a fill pushed it out; focus never moves. Tests: `the focused control` (two).
+- [x] [Review][Patch] (medium) The namespace self-check of `web.test.sh` could not fail [tests/ci/web.test.sh:503] -- edge, gap, blind. `sed -i.bak` left `js/art.js.bak`, with the original URL, in the scanned tree; dropping the allowance's line-content compare left the old suite 23 of 23 green (measured). Fix: the changed file is written with no backup, and the hit must be on `js/art.js` itself.
+- [x] [Review][Patch] (medium) `stays the same node` raced the 250 ms poll, and its `count >= 2` could not fail [tests/e2e/art.spec.js:263] -- gap, auditor. Fix: the second state is held (`hold()`) until the svg is marked; the count assertion is removed.
+- [x] [Review][Patch] (medium) No test pinned that a failed scene has no picture slot (Task 7) [tests/e2e/art.spec.js:250] -- gap. Fix: a fixture test on `state-scene-failed`.
+- [x] [Review][Patch] (medium) The 12c wiring check compared tags and classes only, so an allowlist that dropped `transform`, `opacity`, `d` or `points` left every picture test green [tests/e2e/art.spec.js:151] -- gap. Fix: each element's attributes must equal its tree node's.
+- [x] [Review][Patch] (medium) Rule 2: the room (wall, panel lines, ceiling), the floor, the hanging lamp and `SHADE` were copied across the drawings [web/art/kit.js:84] -- auditor, blind. Fix: kit `interior()`, `floor()`, `lamp()` and an exported `SHADE`; the `damp-dock-door` tree is byte-identical, and the other two lamps move by one or two units (looked at).
+- [x] [Review][Patch] (low) The packing line showed an empty basket where Task 4 and the R-1 alt have one place still waiting for its basket [web/art/packing-line.js:15] -- auditor, blind. Fix: that place is left empty, a gap in the row (looked at).
+- [x] [Review][Patch] (low) `bay()` put the gold light strip over dark bays too, against its own comment and one warm focus [web/art/kit.js:76] -- auditor. Fix: the strip is drawn over a lit bay only (looked at).
+- [x] [Review][Patch] (low) The placeholder cut off its alt text on a narrow screen (at 320 px, 163 px of text in a 147 px box) [web/theme/frame.css:482] -- edge, blind. Fix: a slot that holds a placeholder is not clipped, and the placeholder takes at least the 16:10 height, so the slot grows to fit. Test: `holds its whole alt text on a narrow screen`.
+- [x] [Review][Patch] (low) 12g would time out on a live scene that failed, since `view.js` gives it no slot [tests/e2e/art.spec.js:418] -- edge. Fix: failed scenes are skipped.
+- [x] [Review][Patch] (low) `art_is_listed` matched a drawing id as a substring [tests/ci/web.test.sh:523] -- edge. Fix: a whole-word match, and a `packing-lines` variant in `rule_art_listing`.
+- [x] [Review][Patch] (low) `art_is_listed` split the drawing paths on spaces [tests/ci/web.test.sh:523] -- edge. Fix: a `while read` loop.
+- [x] [Review][Patch] (low) `catalog.json` was outside the non-ASCII check while the header claimed all of `web/art` [tests/ci/web.test.sh:178] -- edge, blind. Fix: the catalog is checked, with a scratch case, and the header says so.
+- [x] [Review][Patch] (low) `expect(boards).toBe(days)` in 12g could not fail [tests/e2e/art.spec.js:384] -- gap. Removed; the board check inside the loop is the pin.
+- [x] [Review][Patch] (low) AC8 had no `mutation:` line [this spec, Verification] -- gap. Recorded below.
+- [x] [Review][Patch] (low) 12c drew only three ids as scene art, where Task 12c asks for all five [tests/e2e/art.spec.js:171] -- auditor.
+- [x] [Review][Patch] (low) A failure could print an alt text or the catalog body, against Task 12 [tests/e2e/art.spec.js:40] -- auditor, blind. Fix: compared in the test, with id-only messages.
+- [x] [Review][Patch] (low) The Next day busy retry, the option loop and the mutation counter were copied within `art.spec.js` [tests/e2e/art.spec.js:29] -- auditor. Fix: `advanceDay`, `playScenes` and `countMutations`.
+- [x] [Review][Defer] (medium) The placeholder text is outside `frame.spec.js`'s contrast check [tests/e2e/frame.spec.js] -- gap. Deferred: DW-174, routed to `4-5-illustrations-for-every-scene-kind-and-item` (`frame.spec.js` is 4.3's, and no player sees a placeholder until 4.5 lists an undrawn id).
+
+Rejected:
+- (low) edge: a `.js` file under `web/` outside `js/` and `art/` escapes the per-file scans. Pre-existing (4.1), no such file exists, and the fix is a new rule; wontfix-theoretical, real once a module lands outside `web/js` and `web/art`.
+- (false) edge, claim: one missing drawing blanks every slot. The matrix row "Art module fails" and Decided 2 ask for exactly this (static imports, all or nothing), and the game plays (12e).
+
 ## Spec Change Log
 
 - 2026-12-09 (lead, spec validation): R-1, R-3 (with the content-gate condition), R-4, R-5/R-6 kept (vetoes U-97..U-100); R-2 decided. See `### Lead rulings`.
@@ -286,6 +314,17 @@ Every test added or changed passes on a fresh environment, in either order.
   - mutation: `view.js` `patch()` empties every `figure[data-key="art"]` of `#game` once the board section is on the page -> `stays the same node, and is not drawn again, when the state changes around it` red (QA); the quiet-poll tests stay green on it, since their state has no board
   - mutation: `import './art.js';` added to `main.js` -> `one drawing throws when it loads` red (QA)
   - QA note: `matches()` made always false in `art.js` is not a usable mutation, because the observer then redraws on its own writes without end and every test times out; the persistence test is pinned with the `patch()` mutation above.
+  - Review (cr), files: `web/js/art.js`, `web/art/kit.js`, `web/art/{packing-line,short-dated-shelf,damp-dock-door,season-result}.js`, `web/theme/frame.css`, `tests/ci/web.test.sh` and `tests/e2e/art.spec.js` (21 to 27 tests). Each mutation below was applied to a copy that the stack served (or to a copy of the script), observed red, and the tree was left byte-identical.
+  - mutation: the keep-in-view `scrollIntoView` removed from `art.js` `scan()` -> both `the focused control` tests red (cr)
+  - mutation: `'transform'` removed from `ATTRIBUTES` in `art.js` -> 12c red for the five slots whose drawing has a transform (cr)
+  - mutation: `aria-label` set to the id in `art.js` -> all seven 12c tests red, through the id-only label check (cr)
+  - mutation: the art slot moved above the failed-scene return in `view.js` -> `a failed scene shows no picture` red (cr)
+  - mutation: `view.js` `patch()` empties every art slot of `#game` once the board is on the page -> `stays the same node` red, with the second state held (cr)
+  - mutation: the placeholder `p` at `height: 100%` (the slot rule kept) -> `holds its whole alt text on a narrow screen` red (cr)
+  - mutation: the URL allowance's line-content compare dropped -> `web.test.sh` red (`rule_svg_namespace_allowance`); the same change left the old check 23 of 23 green (cr)
+  - mutation: `art_is_listed` back to a substring match -> `web.test.sh` red (`rule_art_listing`, the `packing-lines` variant) (cr)
+  - mutation: the `catalog.json` non-ASCII check removed -> `web.test.sh` red (`rule_art_modules_are_scanned`) (cr)
+  - mutation (AC8): `art.js` shows the placeholder for every catalog id -> `frame.spec.js` `between them the states show every kind of text` red, 27 passed and 1 failed (cr)
 
 **Manual checks:**
 - Each of the five pictures is rendered once to `<scratch>/impl-4-4/` and looked at. Each shows its Task 4 elements, with one warm focus on a third, the ground in the lower third and three planes. Nothing is committed from this check.

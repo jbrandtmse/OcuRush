@@ -1,11 +1,12 @@
 // Story 4.4, the art catalog and the key pictures: the catalog lists exactly the art ids of the content and is served as JSON, each
 // picture is drawn on its slot with its alt text and token paint only, an undrawn id shows its alt in a framed placeholder, the game
-// plays when any part of the art fails, a new picture fades in over --motion-scene (none under reduced motion) and a quiet poll
-// changes nothing, and a live season shows each real scene, board and result with its picture. Failure messages hold ids, keys and
-// counts only, never a page text.
+// plays when any part of the art fails, a failed scene shows no picture, a new picture fades in over --motion-scene (none under
+// reduced motion), a quiet poll changes nothing, a picture drawn above the focused control leaves that control in view, and a live
+// season shows each real scene, board and result with its picture. Failure messages hold ids, keys and counts only, never a page
+// text.
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect, serveFixtures, fixture, openOnScene } from './support.js';
+import { test, expect, serveFixtures, fixture, openOnScene, hold } from './support.js';
 import { clearSeat } from '../contract/stack.js';
 
 const REPO = path.join(import.meta.dirname, '..', '..');
@@ -13,14 +14,60 @@ const CATALOG_FILE = path.join(REPO, 'web', 'art', 'catalog.json');
 const readCatalog = () => JSON.parse(fs.readFileSync(CATALOG_FILE, 'utf8'));
 const IDS = JSON.parse(fs.readFileSync(path.join(REPO, 'content', 'art-ids.json'), 'utf8'));
 const ALT = Object.fromEntries(readCatalog().map((e) => [e.id, e.alt]));
-const SCENE_IDS = IDS.filter((id) => id !== 'packing-line' && id !== 'season-result');
 const LICENSES = ['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'ISC', '0BSD'];
 const FIGURE = 'figure[data-key="art"]';
+const NEXT_DAY = '#game button[data-key="next-day"]';
+const ENABLED = '#game button[data-option]:not([aria-disabled="true"])';
 
 async function open(page, plan) {
   const serve = await serveFixtures(page, plan);
   await page.goto('/ocurush/');
   return serve;
+}
+
+// Counts the DOM mutations under body from now on; the returned function reads the count.
+async function countMutations(page) {
+  await page.evaluate(() => {
+    window.__mutations = 0;
+    new MutationObserver((list) => {
+      window.__mutations += list.length;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  return () => page.evaluate(() => window.__mutations);
+}
+
+// True when the svg on the locator has the catalog alt of <id> as its aria-label (compared here, so no alt text is printed).
+async function labeled(svg, id) {
+  await expect(svg).toHaveCount(1);
+  return (await svg.getAttribute('aria-label')) === ALT[id];
+}
+
+// On a live stack: chooses the first enabled option until none is left (at most 10), each time waiting for that scene's outcome.
+async function playScenes(page) {
+  const enabled = page.locator(ENABLED);
+  for (let i = 0; i < 10 && (await enabled.count()) > 0; i++) {
+    const first = enabled.first();
+    const scene = await first.getAttribute('data-scene');
+    await first.click();
+    await expect(page.locator(`[data-key="scene:${scene}"] [data-key="outcome"]`)).toBeVisible({ timeout: 30000 });
+  }
+}
+
+// On a live stack: presses Next day until the advance is not answered busy (at most 10 times, 1 second apart); expects a 200.
+async function advanceDay(page) {
+  const nextDay = page.locator(NEXT_DAY);
+  await expect(nextDay).toBeVisible({ timeout: 30000 });
+  for (let tries = 0; tries < 10; tries++) {
+    const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
+    await nextDay.click();
+    const answer = await advanced;
+    if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
+      expect(answer.status(), 'the Next day answer').toBe(200);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('Next day was always answered busy');
 }
 
 // The fixture state-scenes with its first scene's art id set to <id> (null for none).
@@ -49,11 +96,24 @@ test.describe('the catalog', () => {
     expect(drawings.sort()).toEqual([...IDS].sort());
   });
 
+  test('holds the five alt texts of the lead ruling byte for byte, each from this repository under MIT', () => {
+    const ruled = {
+      'late-truck-bay': 'A loading bay stands lit and empty at dawn while the truck it waits for is still far off down the snowy road.',
+      'short-dated-shelf': 'A storeroom shelf is nearly bare, and the one lot of candy left on it carries a red tag because it expires soon.',
+      'damp-dock-door': 'Damp air drifts in through an open dock door and fogs the window, right next to boxes of cookies that spoil in the damp.',
+      'packing-line': 'Workers pack holiday gift baskets along a lit packing line at the end of the day, with one place on the line still waiting for its basket.',
+      'season-result': 'The warehouse rests under fresh snow at the end of the week, with a loaded truck pulling away from the lit bay and a few wrapped boxes left on the dock.',
+    };
+    const entries = Object.fromEntries(readCatalog().map((e) => [e.id, e]));
+    expect(Object.keys(ruled).filter((id) => entries[id]?.alt !== ruled[id]), 'ids whose alt text is not the ruled text').toEqual([]);
+    expect(Object.keys(ruled).filter((id) => entries[id]?.source !== 'original, this repository' || entries[id]?.license !== 'MIT'), 'ids whose source or license is not stated').toEqual([]);
+  });
+
   test('is served as JSON, and the page can load it', async ({ request }) => {
     const res = await request.get('/ocurush/art/catalog.json');
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toMatch(/^application\/json/);
-    expect(await res.json()).toEqual(readCatalog());
+    expect(JSON.stringify(await res.json()) === JSON.stringify(readCatalog()), 'the served catalog is the file').toBe(true);
   });
 });
 
@@ -61,8 +121,7 @@ test.describe('each picture is drawn', () => {
   async function expectDrawn(page, request, scope, id) {
     const figure = page.locator(`${scope} ${FIGURE}[data-art="${id}"]`);
     const svg = figure.locator('svg[role="img"]');
-    await expect(svg).toHaveCount(1);
-    await expect(svg).toHaveAttribute('aria-label', ALT[id]);
+    expect(await labeled(svg, id), `${id}: the aria-label is the catalog alt`).toBe(true);
     await expect(svg).toHaveAttribute('viewBox', '0 0 480 300');
     await expect(figure.locator('p')).toHaveCount(0);
     expect(await figure.locator('text, image, use, foreignObject, script').count(), `${id}: forbidden elements`).toBe(0);
@@ -87,25 +146,29 @@ test.describe('each picture is drawn', () => {
       return found;
     }, tokens);
     expect(stray, `${id}: classes with a fill or stroke that is not a token`).toEqual([]);
-    // the svg on the slot is the drawing of its id: the same elements with the same classes as the module's tree
+    // the svg on the slot is the drawing of its id: the same elements, in order, each with exactly the attributes of its tree node
+    // (geometry, transform, opacity and filter included), beside the label the art module adds to the root
     const wired = await page.evaluate(
       async ({ drawing, selector }) => {
         const tree = (await import(`/ocurush/art/${drawing}.js`)).default;
+        const added = new Set(['role', 'aria-label', 'data-for']);
         const want = [];
         const walk = (n) => {
-          want.push(`${n.tag}.${n.attrs.class ?? ''}`);
+          want.push(`${n.tag} ${Object.entries(n.attrs).map(([k, v]) => `${k}=${v}`).sort().join(' ')}`);
           n.children.forEach(walk);
         };
         walk(tree);
-        const have = [...document.querySelector(selector).querySelectorAll('svg, svg *')].map((el) => `${el.localName}.${el.getAttribute('class') ?? ''}`);
+        const have = [...document.querySelector(selector).querySelectorAll('svg, svg *')].map(
+          (el) => `${el.localName} ${el.getAttributeNames().filter((k) => !added.has(k)).map((k) => `${k}=${el.getAttribute(k)}`).sort().join(' ')}`,
+        );
         return want.length === have.length && want.every((v, i) => v === have[i]);
       },
       { drawing: id, selector: `${scope} ${FIGURE}[data-art="${id}"]` },
     );
-    expect(wired, `${id}: the svg on its slot is not its drawing`).toBe(true);
+    expect(wired, `${id}: the svg on its slot is its drawing, attributes included`).toBe(true);
   }
 
-  for (const id of SCENE_IDS) {
+  for (const id of IDS) {
     test(`the scene art ${id} is an svg labeled with its alt text, painted with tokens only`, async ({ page, request }) => {
       const state = sceneWith(id);
       await open(page, { state: [state] });
@@ -130,8 +193,8 @@ test.describe('a picture that is not drawn', () => {
     const state = sceneWith('late-truck-bay');
     await open(page, { state: [state] });
     const figure = page.locator(`${sceneKey(state)} ${FIGURE}`);
-    await expect(figure.locator('p')).toHaveText(ALT['late-truck-bay']);
     await expect(figure.locator('p')).toBeVisible();
+    expect((await figure.locator('p').textContent()) === ALT['late-truck-bay'], 'late-truck-bay: the placeholder holds the catalog alt').toBe(true);
     await expect(figure.locator('svg')).toHaveCount(0);
     const radius = await page.evaluate(() => {
       const probe = document.createElement('div');
@@ -150,15 +213,21 @@ test.describe('a picture that is not drawn', () => {
     const serve = await open(page, { state: ['state-pending'] });
     await expect(page.locator(`${FIGURE} p`)).toBeVisible();
     await expect(page.locator(`${FIGURE} svg`)).toBeVisible();
-    await page.evaluate(() => {
-      window.__mutations = 0;
-      new MutationObserver((list) => {
-        window.__mutations += list.length;
-      }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-    });
+    const mutations = await countMutations(page);
     const before = serve.count('state');
     await expect.poll(() => serve.count('state')).toBeGreaterThanOrEqual(before + 3);
-    expect(await page.evaluate(() => window.__mutations)).toBe(0);
+    expect(await mutations()).toBe(0);
+  });
+
+  test('holds its whole alt text on a narrow screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.route('**/ocurush/art/season-result.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export default null;' }));
+    const state = sceneWith('season-result');
+    await open(page, { state: [state] });
+    const note = page.locator(`${sceneKey(state)} ${FIGURE} p`);
+    await expect(note).toBeVisible();
+    const fits = await note.evaluate((el) => el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1);
+    expect(fits, 'season-result: the placeholder text stays inside its frame').toBe(true);
   });
 
   test('an id that is not in the catalog leaves its slot empty and hidden, and no art leaves no slot', async ({ page }) => {
@@ -176,6 +245,37 @@ test.describe('a picture that is not drawn', () => {
     expect(await slot.evaluate((el) => el.childNodes.length)).toBe(0);
     await expect(slot).toBeHidden();
     await expect(page.locator(`[data-key="scene:${unknown.body.scenes[1].id}"] ${FIGURE}`)).toHaveCount(0);
+  });
+
+  test('a failed scene shows no picture, though its state names an art id', async ({ page }) => {
+    const state = fixture('state-scene-failed');
+    const failed = state.scenes.filter((s) => s.status === 'failed' && typeof s.art === 'string' && ALT[s.art]);
+    expect(failed.length, 'failed scenes of the fixture that name a catalog id').toBeGreaterThan(0);
+    await open(page, { state: [{ status: 200, body: state }] });
+    for (const s of failed) {
+      await expect(page.locator(`[data-key="scene:${s.id}"] [data-key="failed"]`)).toBeVisible();
+      await expect(page.locator(`[data-key="scene:${s.id}"] ${FIGURE}`), `${s.id}: a picture slot`).toHaveCount(0);
+    }
+  });
+});
+
+test.describe('a picture on a slot', () => {
+  test('stays the same node, and is not drawn again, when the state changes around it', async ({ page }) => {
+    // the second state is held until the first state's picture is marked, so the mark is always made before the change
+    const gate = hold();
+    await open(page, { state: ['state-pending', { file: 'state-outcome', until: gate.until }] });
+    const scene = '[data-key="scene:OCR-2-D2-expiry-1"]';
+    const svg = page.locator(`${scene} ${FIGURE} svg`);
+    await expect(svg).toHaveCount(1);
+    await expect(page.locator('[data-key="board"]')).toHaveCount(0);
+    await svg.evaluate((el) => {
+      el.__mine = true;
+    });
+    gate.release();
+    // the second state adds the day board (and its picture) around the same scene
+    await expect(page.locator(`[data-key="board"] ${FIGURE}[data-art="packing-line"] svg`)).toHaveCount(1, { timeout: 20000 });
+    await expect(svg).toHaveCount(1);
+    expect(await svg.evaluate((el) => el.__mine === true), 'the svg on the scene slot is the node that was first drawn').toBe(true);
   });
 });
 
@@ -215,42 +315,20 @@ test.describe('the game plays when the art fails (live)', () => {
   test.beforeEach(() => clearSeat());
   test.afterEach(() => clearSeat());
 
-  // Plays the day's scenes to their outcomes and goes on with Next day.
-  async function playADay(page) {
-    const enabled = page.locator('#game button[data-option]:not([aria-disabled="true"])');
-    for (let i = 0; i < 10 && (await enabled.count()) > 0; i++) {
-      const first = enabled.first();
-      const scene = await first.getAttribute('data-scene');
-      await first.click();
-      await expect(page.locator(`[data-key="scene:${scene}"] [data-key="outcome"]`)).toBeVisible({ timeout: 30000 });
-    }
-    const nextDay = page.locator('#game button[data-key="next-day"]');
-    await expect(nextDay).toBeVisible({ timeout: 30000 });
-    for (let tries = 0; tries < 10; tries++) {
-      const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-      await nextDay.click();
-      const answer = await advanced;
-      if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
-        expect(answer.status()).toBe(200);
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-    throw new Error('Next day was always answered busy');
-  }
-
   const cases = [
     ['the art module is not found', '**/ocurush/js/art.js', 404],
     ['the catalog answers 500', '**/ocurush/art/catalog.json', 500],
     ['one drawing is not found', '**/ocurush/art/damp-dock-door.js', 404],
+    ['one drawing throws when it loads', '**/ocurush/art/packing-line.js', 200, 'throw new Error("drawing failed");'],
   ];
-  for (const [title, pattern, status] of cases) {
+  for (const [title, pattern, status, body = ''] of cases) {
     test(`${title}: no picture is shown, and a scene is played to its outcome and the next day`, async ({ page }) => {
-      await page.route(pattern, (route) => route.fulfill({ status, body: '' }));
+      await page.route(pattern, (route) => route.fulfill({ status, body, contentType: body === '' ? undefined : 'text/javascript' }));
       await openOnScene(page);
       await expect(page.locator(`#game ${FIGURE}`).first()).toBeAttached();
       await expect(page.locator(`#game ${FIGURE}:visible`)).toHaveCount(0);
-      await playADay(page);
+      await playScenes(page);
+      await advanceDay(page);
       await expect(page.locator(`#game ${FIGURE}:visible`)).toHaveCount(0);
       expect(await page.locator('#game figure svg, #game figure p').count()).toBe(0);
     });
@@ -271,15 +349,10 @@ test.describe('motion allowed', () => {
     expect(seen.name).toBe('scene-in');
     expect(seen.duration).toBe('0.25s');
     expect(seen.running).toBe(true);
-    await page.evaluate(() => {
-      window.__mutations = 0;
-      new MutationObserver((list) => {
-        window.__mutations += list.length;
-      }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-    });
+    const mutations = await countMutations(page);
     const before = serve.count('state');
     await expect.poll(() => serve.count('state')).toBeGreaterThanOrEqual(before + 3);
-    expect(await page.evaluate(() => window.__mutations)).toBe(0);
+    expect(await mutations()).toBe(0);
   });
 
   test('the placeholder does not fade', async ({ page }) => {
@@ -320,60 +393,63 @@ test.describe('a live season', () => {
       }
     });
     const latest = (pred) => answers.findLast((a) => a && a.game && pred(a));
-    const nextDay = page.locator('#game button[data-key="next-day"]');
-    const enabled = page.locator('#game button[data-option]:not([aria-disabled="true"])');
     const expectPicture = async (scope, id) => {
-      await expect(page.locator(`${scope} ${FIGURE}[data-art="${id}"] svg[role="img"]`)).toHaveAttribute('aria-label', ALT[id]);
+      expect(await labeled(page.locator(`${scope} ${FIGURE}[data-art="${id}"] svg[role="img"]`), id), `${scope}: the ${id} picture with its catalog alt`).toBe(true);
     };
 
     await page.goto('/ocurush/');
-    await expect(nextDay).toBeVisible();
+    await expect(page.locator(NEXT_DAY)).toBeVisible();
     const started = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/game');
     await page.locator('#new-game').click();
     expect((await started).status()).toBe(200);
     await expect(page.locator('[data-key="line:day-zero"]')).toBeVisible();
 
     let keyPictures = 0;
-    let boards = 0;
     let days = 0;
     for (;;) {
-      let answer = null;
-      for (let tries = 0; tries < 10; tries++) {
-        const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-        await nextDay.click();
-        answer = await advanced;
-        if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') break;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
-      expect(answer.status()).toBe(200);
+      await advanceDay(page);
       days += 1;
       await expect.poll(() => latest((a) => a.game.day === days && a.game.phase === 'scenes') !== undefined, { timeout: 30000 }).toBe(true);
-      await expect(enabled.first()).toBeVisible({ timeout: 30000 });
+      await expect(page.locator(ENABLED).first()).toBeVisible({ timeout: 30000 });
 
-      // every real scene of the day that names a catalog id shows that drawing
+      // every real scene of the day that names a catalog id and has not failed shows that drawing (a failed scene has no slot)
       const scenes = latest((a) => a.game.day === days && a.game.phase === 'scenes').scenes;
       for (const scene of scenes) {
-        if (typeof scene.art !== 'string' || !ALT[scene.art]) continue;
+        if (scene.status === 'failed' || typeof scene.art !== 'string' || !ALT[scene.art]) continue;
         await expectPicture(`[data-key="scene:${scene.id}"]`, scene.art);
         keyPictures += 1;
       }
 
-      for (let i = 0; i < 10 && (await enabled.count()) > 0; i++) {
-        const first = enabled.first();
-        const scene = await first.getAttribute('data-scene');
-        await first.click();
-        await expect(page.locator(`[data-key="scene:${scene}"] [data-key="outcome"]`)).toBeVisible({ timeout: 30000 });
-      }
+      await playScenes(page);
 
+      // each settled day's board shows its picture
       await expect.poll(() => latest((a) => a.game.day === days && a.board !== null && a.game.phase !== 'scenes') !== undefined, { timeout: 30000 }).toBe(true);
       await expectPicture('[data-key="board"]', 'packing-line');
-      boards += 1;
       if (latest((a) => a.game.day === days && a.board !== null && a.game.phase !== 'scenes').game.phase === 'seasonEnd') break;
       expect(days).toBeLessThan(10);
     }
     await expect.poll(() => latest((a) => a.game.phase === 'seasonEnd' && a.result !== null) !== undefined, { timeout: 30000 }).toBe(true);
     await expectPicture('[data-key="result"]', 'season-result');
     expect(keyPictures, 'key scene pictures seen').toBeGreaterThanOrEqual(1);
-    expect(boards, 'day boards with a picture').toBe(days);
+  });
+});
+
+test.describe('the focused control', () => {
+  test('stays in view when a new day draws its scene picture above the first option', async ({ page }) => {
+    const serve = await open(page, { state: ['state-raising'] });
+    await expect(page.locator('[data-key="line:raising"]')).toBeVisible();
+    serve.set('state', ['state-scenes']);
+    const first = page.locator(ENABLED).first();
+    await expect(first).toBeFocused();
+    await expect(page.locator(`${FIGURE} svg`).first()).toBeVisible();
+    await expect(first).toBeInViewport({ ratio: 1 });
+  });
+
+  test('stays in view when an outcome draws the board picture above Next day', async ({ page }) => {
+    await open(page, { state: ['state-pending', 'state-outcome'] });
+    await expect(page.locator(`[data-key="board"] ${FIGURE} svg`)).toHaveCount(1);
+    const nextDay = page.locator(NEXT_DAY);
+    await expect(nextDay).toBeFocused();
+    await expect(nextDay).toBeInViewport({ ratio: 1 });
   });
 });

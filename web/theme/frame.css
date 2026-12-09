@@ -471,11 +471,16 @@ button[aria-disabled="true"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  min-height: 100%;
   margin: 0;
   padding: var(--space-4);
   color: var(--color-text-soft-on-navy);
   text-align: center;
+}
+
+/* a placeholder grows past 16:10 when its alt text needs the room, so no line of it is cut off */
+#game figure[data-key="art"]:has(> p) {
+  overflow: visible;
 }
 
 #game figure[data-key="art"]:empty {

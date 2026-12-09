@@ -1,13 +1,9 @@
 // The short-dated shelf: inside the storeroom, a nearly bare shelf with one lot of candy boxes left under a lamp, and a red tag on it.
-import { picture, rect, ellipse, path, polygon, group, circle, pool, box, pallet, flakes } from './kit.js';
-
-const SHADE = { filter: 'url(#shade)' };
+import { picture, rect, path, polygon, group, circle, pool, box, pallet, flakes, interior, floor, lamp, SHADE } from './kit.js';
 
 export default picture(
   // the back wall, its night window and its panel lines
-  rect('wall', 0, 0, 480, 300),
-  group({}, [0, 60, 120, 180, 240, 300, 360, 420].map((x) => rect('apron', x + 10, 30, 2, 210, { opacity: 0.35 }))),
-  rect('roof', 0, 0, 480, 32),
+  interior(32),
   group(
     SHADE,
     rect('bay-frame', 30, 50, 96, 80),
@@ -19,8 +15,7 @@ export default picture(
     rect('snow-cap', 28, 128, 100, 6, { rx: 3 }),
   ),
   // the floor
-  rect('apron', 0, 238, 480, 62),
-  rect('door', 0, 238, 480, 3),
+  floor(238),
   // the shelf: steel uprights and beams, mostly bare
   rect('apron', 156, 62, 288, 176, { opacity: 0.35 }),
   group(
@@ -32,10 +27,7 @@ export default picture(
   group({}, rect('door', 188, 190, 46, 22, { rx: 2 }), rect('apron', 192, 194, 38, 18, { rx: 1 })),
   rect('box-shade', 250, 207, 36, 5),
   // the lamp over the one lot that is left
-  rect('trunk', 344, 32, 2, 26),
-  polygon('apron', [[331, 58], [359, 58], [368, 72], [322, 72]]),
-  polygon('warm-fill', [[334, 72], [356, 72], [398, 156], [292, 156]], { opacity: 0.14 }),
-  ellipse('warm-fill', 345, 74, 8, 3.4),
+  lamp(345, 32, 58, 156, 53),
   pool(345, 140, 66, 40, 0.55),
   // the lot of candy, on the middle shelf, with its red tag
   group(
