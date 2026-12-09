@@ -56,7 +56,7 @@ test.describe('ci/content-reload.sh', () => {
     const { status, out } = reloadScript(SEASON, content);
 
     expect(status).toBe(1);
-    expect(out).toContain('The seat is held by a player, so the season fixture-3day was not reloaded and nothing was changed.');
+    expect(out).toContain('The seat is held by a player, so the season fixture-3day was not reloaded and nothing was changed. The player can give up the seat, or it ends after its idle time; then run the reload again.');
     expect(reloadState()).toBe(before);
     const read = await request.get('/ocurush/api/state', { headers: seatHeader(token) });
     expect(read.status()).toBe(200);
