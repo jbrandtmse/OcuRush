@@ -160,3 +160,5 @@
 2026-12-09T03:27:32Z	Story 4.2b	ruling	q=R-4_page_guarantees keep U-91 choice= rejected=reverse category=veto inbox= policy=d15df50a7
 2026-12-09T03:27:32Z	Story 4.2b	ruling	q=R-5c,e+in-stage2_stale_token_joins_once choice=keep rejected=none category=decide policy=d15df50a7
 2026-12-09T03:27:32Z	Story 4.2b	spec_validated	service_introducing=false integration_ac=present adr_constrained_acs=AD-9,AD-10,AD-11 decision_dependency=DW-170(ruled_U-90) sections_created=none owned_ledger=DW-167,DW-168,DW-170 addressed=3 declined=0 mutates_shared_runtime=false(throwaway_ocr-4-2b-*) model=claude-opus-5-5
+2026-12-09T03:28:10Z	Story 4.2b	ci_resolved	story=4.2 sha=aff1af7 runs=none result=none resolved_at=next_plan note=epic_branch_no_push_trigger;amd64_proof_48219465915_success_on_a83c23d
+2026-12-09T03:28:10Z	Story 4.2b	stage_spawned	stage=implement spawn_at=2026-12-09T03:28:10Z model=sonnet effort=high agent_name=4-2b-implement-1 cycle_iteration=1 story_base=a0a932f prompt=impl-4-2b-prompt.txt
