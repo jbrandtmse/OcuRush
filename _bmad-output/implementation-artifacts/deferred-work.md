@@ -1234,3 +1234,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (implement run; cr verdict) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: Not caused by 5.1b: the test counts only rows of source SceneProcess:OnRequest, and the new settle-wait-expired row's source is Reset:SettleAnalyses; DeleteIssues makes the same calls in the same order; RunStale's EnsureProductionItems saves a changed item and updates before and after the story. A third scene request in one mode, source unknown.
 - 2026-12-10T08:50:49Z status=routed owner=burndown by=cr note=the next red needs its row codes and subjects (kind:code) kept to name where the 7th request came from
+
+### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
+- source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
+- evidence: ocr-5-2-v1 2026-12-10T15:07Z, load avg ~5.5; same symptom class as DW-186 (resolved-by 5.1b); 5.2 moved RestoreFixture from SeasonReload to GameCase
+- 2026-12-10T15:13:55Z status=open owner=5-2-full-coverage-and-a-hard-gate by=harvest note=QA and CR to probe PlayThrough->SeasonReload order; keep the failing run's codes (not text) on the next red
