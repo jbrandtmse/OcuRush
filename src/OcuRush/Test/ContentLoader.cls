@@ -950,6 +950,42 @@ Method TestTheSourceHashLeavesOutTheTests()
     Do $$$AssertEquals(tNone, "", "and has no hash")
 }
 
+/// The inputs hash (AD-7, DW-188): for a scratch content folder with <b>art-ids.json</b> and the samples <b>a</b>, <b>b</b> and <b>c</b> and a season that names <b>a</b>, <b>b</b> and <b>a</b>,
+/// <method>OcuRush.Content.Loader.Inputs</method> lists the art ids and the two distinct samples in the order first named, and <method>OcuRush.Content.Loader.FilesHash</method> of them is the
+/// hash that <b>ci/season-hash.sh --inputs</b> prints for the same files (written in this test and in <b>tests/ci/content-gate.test.sh</b>). An edit of the sample no season names leaves it,
+/// an edit of a named sample or of the art ids changes it, and a named file that is missing is an error that names it, with no hash.
+Method TestTheInputsHashCoversTheArtIdsAndTheNamedSamples()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Do ..WriteFiles(tDir, {"content/art-ids.json": ["a", "b"], "content/weather/a.json": "sample a", "content/weather/b.json": "sample b", "content/weather/c.json": "sample c"})
+    Set tSeason = ##class(OcuRush.Content.Season).%New()
+    Set tSeason.design = ##class(OcuRush.Content.Design).%New()
+    For tName = "a", "b", "a" {
+        Set tDay = ##class(OcuRush.Content.WeatherDay).%New()
+        Set tDay.sample = tName
+        Do tSeason.design.weather.Insert(tDay)
+    }
+    Set tInputs = ##class(OcuRush.Content.Loader).Inputs(tSeason)
+    Do $$$AssertEquals(tInputs.%ToJSON(), "[""" _ ##class(OcuRush.Content.Loader).#ARTFILE _ """,""weather/a.json"",""weather/b.json""]", "the art ids, then each named sample once, in the order first named")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tHash), "the inputs are hashed")
+    Do $$$AssertEquals(tHash, "376fa98b531cab77efe9ab7dbb2c61f9d8f3d86a0e3f1eee3cdc643933199f7d", "the hash is the one ci/season-hash.sh --inputs prints for the same files")
+    Do ..WriteFiles(tDir, {"content/weather/c.json": "another sample"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tUnnamed), "the inputs are hashed after the unnamed sample changed")
+    Do $$$AssertEquals(tUnnamed, tHash, "a sample no season names leaves the hash as it is")
+    Do ..WriteFiles(tDir, {"content/weather/b.json": "changed"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tSample), "the inputs are hashed after a named sample changed")
+    Do $$$AssertNotEquals(tSample, tHash, "a named sample changes the hash")
+    Do ..WriteFiles(tDir, {"content/weather/b.json": "sample b", "content/art-ids.json": ["a"]})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tArt), "the inputs are hashed after the art ids changed")
+    Do $$$AssertNotEquals(tArt, tHash, "the art ids change the hash")
+    Do $$$AssertNotEquals(tArt, tSample, "and differently from the sample")
+    Do ##class(%File).Delete(tContent _ "weather/b.json")
+    Set tSC = ##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tNone)
+    Do $$$AssertStatusNotOK(tSC, "a named file that is missing is an error")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "weather/b.json", "that names the file")
+    Do $$$AssertEquals(tNone, "", "and has no hash")
+}
+
 /// <method>OcuRush.Content.Loader.WriteReport</method> writes the report as UTF-8 JSON into the season folder, replaces a report that is already
 /// there (the second write leaves only the second report), and is an error, writing nothing, for a season that has no folder.
 Method TestTheReportIsWrittenAndReplaced()

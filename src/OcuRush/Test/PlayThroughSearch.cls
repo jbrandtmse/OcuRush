@@ -96,6 +96,18 @@ Method TestAGateGreedyMissesIsTargeted()
         }
     }
     Do $$$AssertEquals(##class(OcuRush.Test.PlayThroughTreeDouble).Unreached(..Season(tScenes), tTally).%Size(), 0, "no scene is unreachable")
+    Do $$$AssertEquals(..Games(tTally.steps.advanceToReady), "1,1,1,2,2,2,3,3,3", "each game's three days are recorded under that game")
+    Do $$$AssertEquals(..Games(tTally.steps.reset), "1,2", "the reset after a game is named by the game it ended, and the last game's is left to the run")
+}
+
+/// The <b>game</b> of each entry of <var>list</var> (a dynamic array of objects), comma separated.
+ClassMethod Games(list As %DynamicArray) As %String [ Private ]
+{
+    Set tText = "", tIter = list.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tEntry.game
+    }
+    Return tText
 }
 
 /// A scene gated on an option of a gated scene is sought through both gates: <b>h</b> (needs <b>g-second</b>) is declared before <b>g</b> (needs <b>x-second</b>), so the search

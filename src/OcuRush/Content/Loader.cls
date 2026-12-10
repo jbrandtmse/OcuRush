@@ -4,9 +4,10 @@
 /// <b>%JSONImport</b> stops at the first error and gives no path. It returns the loaded copy only when there is
 /// no fault. It reads no clock, writes no persistent global and nothing to the current device, and <method>Load</method> changes no
 /// file. Content depends on nothing of ours, so this class reads no engine setting: the caller names the folder.
-/// <method>Hash</method> gives a season folder's SHA-256 (AD-7) and <method>WriteReport</method> writes the play-through report into
+/// <method>Hash</method> gives a season folder's SHA-256 (AD-7), <method>Inputs</method> and <method>FilesHash</method> give the SHA-256 of the
+/// content files outside the folder that the season is played with, and <method>WriteReport</method> writes the play-through report into
 /// the season folder, so the loader stays the one class that touches content files. Every method but <method>Load</method>,
-/// <method>Hash</method> and <method>WriteReport</method> is private, so no other class reads a content file through it.
+/// <method>Hash</method>, <method>TreeHash</method>, <method>Inputs</method>, <method>FilesHash</method> and <method>WriteReport</method> is private, so no other class reads a content file through it.
 /// <p>The checks, each fault reported once, in a fixed order:</p>
 /// <ol>
 /// <li>Files: the season folder and its season file; each listed scene has its file; every file of the scene
@@ -165,18 +166,79 @@ ClassMethod TreeHash(dir As %String, skip As %String, Output hash As %String) As
     Try {
         Kill tFiles
         Do ..Tree(tDir, "", skip, .tFiles)
-        Set tManifest = "", tKey = ""
-        For {
-            Set tKey = $Order(tFiles(tKey), 1, tHex)
-            Quit:tKey=""
-            Set tManifest = tManifest _ tHex _ "  " _ $Extract(tKey, 2, *) _ $Char(10)
-        }
-        Set hash = ..Hex($System.Encryption.SHAHash(256, $ZConvert(tManifest, "O", "UTF8")))
+        Do ..ManifestHash(.tFiles, .hash)
     } Catch tEx {
         Set hash = ""
         Return tEx.AsStatus()
     }
     Return $$$OK
+}
+
+/// The paths, relative to the content folder, of the files outside the season folder that <var>season</var> is played with, as a dynamic array of
+/// strings: the art id list <b>art-ids.json</b>, then <b>weather/&lt;name&gt;.json</b> for each distinct sample <b>design.weather</b> names, in the order first named.
+/// Pure: it reads no file.
+ClassMethod Inputs(season As OcuRush.Content.Season) As %DynamicArray
+{
+    Set tPaths = [], tName = ""
+    Do tPaths.%Push(..#ARTFILE)
+    For i = 1:1:season.design.weather.Count() {
+        Set tName = season.design.weather.GetAt(i).sample
+        If $Data(tSeen(tName)) Continue
+        Set tSeen(tName) = ""
+        Do tPaths.%Push(..SampleRel(tName))
+    }
+    Return tPaths
+}
+
+/// The SHA-256 of the files <var>files</var> (a dynamic array of paths relative to the content folder <var>contentDir</var>, as <method>Inputs</method> gives them)
+/// as 64 lowercase hex digits in <var>hash</var>: the manifest hash of <method>TreeHash</method> (one line <b>&lt;sha256&gt;  &lt;path&gt;</b> per file, in byte order of
+/// the path), so <b>ci/season-hash.sh --inputs</b> gives the same value on the host. An error status naming the first file that is missing or cannot be read, and
+/// <var>hash</var> "".
+ClassMethod FilesHash(contentDir As %String, files As %DynamicArray, Output hash As %String) As %Status
+{
+    Set hash = ""
+    Set tDir = ##class(%File).NormalizeDirectory(contentDir)
+    Try {
+        Kill tFiles
+        For i = 0:1:files.%Size() - 1 {
+            Set tPath = files.%Get(i)
+            Set tName = ##class(%File).NormalizeFilename(tPath, tDir)
+            If '##class(%File).Exists(tName) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The input file " _ tPath _ " is missing."))
+            }
+            Set tFiles("p" _ tPath) = ..FileHex(tName, tPath)
+        }
+        Do ..ManifestHash(.tFiles, .hash)
+    } Catch tEx {
+        Set hash = ""
+        Return tEx.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// The hex SHA-256 of the bytes of the file <var>name</var>; an exception that names <var>path</var> when it cannot be read.
+ClassMethod FileHex(name As %String, path As %String) As %String [ Private ]
+{
+    Set tStream = ##class(%Stream.FileBinary).%New()
+    $$$ThrowOnError(tStream.LinkToFile(name))
+    Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
+    If $$$ISERR(tSC) {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "The input file " _ path _ " cannot be read."))
+    }
+    Return ..Hex(tRaw)
+}
+
+/// The hex SHA-256 in <var>hash</var> of the manifest of <var>files</var>, each subscripted by <b>p</b> and its path and holding the hex SHA-256 of the file: one line
+/// <b>&lt;hex&gt;  &lt;path&gt;</b> and a line feed in the order of the subscripts.
+ClassMethod ManifestHash(ByRef files, Output hash As %String) [ Private ]
+{
+    Set tManifest = "", tKey = ""
+    For {
+        Set tKey = $Order(files(tKey), 1, tHex)
+        Quit:tKey=""
+        Set tManifest = tManifest _ tHex _ "  " _ $Extract(tKey, 2, *) _ $Char(10)
+    }
+    Set hash = ..Hex($System.Encryption.SHAHash(256, $ZConvert(tManifest, "O", "UTF8")))
 }
 
 /// Writes <var>report</var> (a dynamic object) as indented UTF-8 JSON with line feeds to <b>playthrough.json</b> in the season folder
@@ -219,11 +281,7 @@ ClassMethod Tree(root As %String, prefix As %String, skip As %String, ByRef file
             Do ..Tree(root, prefix _ tName _ "/", skip, .files)
             Continue
         }
-        Set tStream = ##class(%Stream.FileBinary).%New()
-        $$$ThrowOnError(tStream.LinkToFile(##class(%File).NormalizeFilename(prefix _ tName, root)))
-        Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
-        $$$ThrowOnError(tSC)
-        Set files("p" _ prefix _ tName) = ..Hex(tRaw)
+        Set files("p" _ prefix _ tName) = ..FileHex(##class(%File).NormalizeFilename(prefix _ tName, root), prefix _ tName)
     }
 }
 

@@ -12,7 +12,9 @@
 #   - the numbers the guide gives, every time it gives them (an option count, an overnight line's limit, the id prefix's length, the weather
 #     sample's hours and address), read from Loader.cls and Effect.cls;
 #   - the example scene, which is jq-equal to content/fixture-3day/scenes/supplier-late-truck.json;
-#   - the reload's usage line, its timeout default and its exit codes, read from ci/content-reload.sh, which is also run with no argument.
+#   - the reload's usage line, its timeout default and its exit codes, read from ci/content-reload.sh, which is also run with no argument;
+#   - what "Before you save" says the content gate covers: it names content/art-ids.json and the weather samples, it gives no sentence that the
+#     season's hash covers its own folder only, and every number of slowest steps the guide gives is PlayThrough's SLOWEST.
 # Each comparison is also tried on scratch copies that break it, on the code's side and on the guide's (a verb removed, an art id added, a slot
 # renamed, a guide row deleted, a number or a limit changed), and must fail naming the list. No Docker and no instance.
 # Needs: bash, awk, sed, jq.
@@ -32,6 +34,7 @@ LOADER=$CONTENT/Loader.cls
 EFFECT=$CONTENT/Effect.cls
 RELOAD=ci/content-reload.sh
 EXAMPLE=content/fixture-3day/scenes/supplier-late-truck.json
+PLAYTHROUGH=src/OcuRush/Engine/PlayThrough.cls
 
 # vocab_json <Vocabulary.cls>: the JSON of the class's XData Vocabulary.
 vocab_json() {
@@ -233,6 +236,22 @@ example_agrees() {
   grep -q -F -- "$2" "$1" || { echo "example: the guide does not name $2"; return 1; }
 }
 
+# gate_agrees <guide> <PlayThrough.cls>: "Before you save" says that content/art-ids.json and a weather sample also make a report stale, the guide has no sentence that the
+# season's hash covers its own folder only, and every "<number> slowest steps" in the guide (a number word up to ten, or digits) is the class's SLOWEST.
+gate_agrees() {
+  local guide=$1 class=$2 rc=0 section want have
+  section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$guide")
+  [ -n "$section" ] || { echo "gate: the guide has no section 'Before you save'"; return 1; }
+  grep -q -F -- 'content/art-ids.json' <<<"$section" || { echo "gate: 'Before you save' does not name content/art-ids.json"; rc=1; }
+  grep -q -i -F -- 'weather sample' <<<"$section" || { echo "gate: 'Before you save' does not name the weather samples"; rc=1; }
+  ! grep -q -F -- 'covers its own folder only' "$guide" || { echo "gate: the guide still says the season's hash covers its own folder only"; rc=1; }
+  want=$(sed -n -E 's/^Parameter SLOWEST = ([0-9]+);$/\1/p' "$class")
+  have=$(grep -o -i -E '\b(one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+) slowest steps' "$guide" | sed -E 's/ slowest steps$//' | tr 'A-Z' 'a-z' \
+    | sed -E 's/^one$/1/; s/^two$/2/; s/^three$/3/; s/^four$/4/; s/^five$/5/; s/^six$/6/; s/^seven$/7/; s/^eight$/8/; s/^nine$/9/; s/^ten$/10/' | sort -u)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "gate: the guide's count of slowest steps '$have' is not SLOWEST '$want'"; rc=1; }
+  return "$rc"
+}
+
 # reload_agrees <guide> <script>: the usage line, the timeout default and the exit codes.
 reload_agrees() {
   local guide=$1 script=$2 usage want have rc=0
@@ -293,6 +312,7 @@ check "the guide's text fields and slot rule are the schema classes' NARRATIVE a
 check "the guide's option count, overnight limit, id prefix length and weather numbers are the loader's" numbers_agree "$GUIDE" "$LOADER" "$EFFECT"
 check "the guide's example scene is the fixture's supplier-late-truck.json" example_agrees "$GUIDE" "$EXAMPLE"
 check "the guide's usage line, timeout default and exit codes are ci/content-reload.sh's" reload_agrees "$GUIDE" "$RELOAD"
+check "the guide's \"Before you save\" names the art ids and the weather samples, and its count of slowest steps is PlayThrough's SLOWEST" gate_agrees "$GUIDE" "$PLAYTHROUGH"
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 
@@ -413,5 +433,17 @@ check "a weather address the guide changed is found" fails_with "weather source'
 check "a content folder setting the guide renamed is found" fails_with "OCR_CONTENT_DIR" reload_agrees "$SCRATCH/guide-content-dir.md" "$RELOAD"
 check "a later verb row deleted from the guide is found" fails_with "later verbs" later_verbs_agree "$SCRATCH/guide-later-verb-deleted.md" "$VOCAB" "$ART"
 check "a timeout default the script changed is found" fails_with "timeout default" reload_agrees "$GUIDE" "$SCRATCH/reload-timeout.sh"
+
+# The gate's coverage: the sentence the guide used to carry, a count of slowest steps the guide changed, and one the class changed.
+sed -E 's/^or to a weather sample the season names also makes its report stale/covers its own folder only, not content\/weather\/ or content\/art-ids.json. Or a weather sample the season names makes its report stale/' "$GUIDE" >"$SCRATCH/guide-old-sentence.md"
+sed -E 's/its three slowest steps of each timing/its two slowest steps of each timing/' "$GUIDE" >"$SCRATCH/guide-slowest-count.md"
+sed -E 's/with its three slowest steps\./with its four slowest steps./' "$GUIDE" >"$SCRATCH/guide-slowest-count-reload.md"
+sed -E 's/A change to `content\/art-ids.json`/A change to the art id list/' "$GUIDE" >"$SCRATCH/guide-no-art-ids.md"
+sed -E 's/^Parameter SLOWEST = 3;/Parameter SLOWEST = 5;/' "$PLAYTHROUGH" >"$SCRATCH/playthrough-slowest.cls"
+check "a guide that says the hash covers its own folder only is found" fails_with "own folder only" gate_agrees "$SCRATCH/guide-old-sentence.md" "$PLAYTHROUGH"
+check "a count of slowest steps the guide changed in 'Before you save' is found" fails_with "count of slowest steps" gate_agrees "$SCRATCH/guide-slowest-count.md" "$PLAYTHROUGH"
+check "a count of slowest steps the guide changed in the reload's text is found" fails_with "count of slowest steps" gate_agrees "$SCRATCH/guide-slowest-count-reload.md" "$PLAYTHROUGH"
+check "a guide that no longer names content/art-ids.json is found" fails_with "content/art-ids.json" gate_agrees "$SCRATCH/guide-no-art-ids.md" "$PLAYTHROUGH"
+check "a SLOWEST the class changed is found" fails_with "count of slowest steps" gate_agrees "$GUIDE" "$SCRATCH/playthrough-slowest.cls"
 
 finish

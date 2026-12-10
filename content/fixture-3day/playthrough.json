@@ -1,9 +1,10 @@
 {
   "season":"fixture-3day",
   "hash":"34e68923f752c15c8393898f58bc0f2fb2586d1232fbd46f4ce090e10df5af22",
-  "engineHash":"3c309b44fd166dcb9a505f82ccd7ddb627e64578a58d4c622899068560437bbe",
+  "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
+  "engineHash":"7d3cffc335694a0f28b8107842ec80eab6785bd132e7e751767b752e3fd0859a",
   "result":"pass",
-  "seconds":44.6,
+  "seconds":67.5,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -102,20 +103,74 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.111,
-      "samples":9
+      "max":2.177,
+      "samples":9,
+      "slowest":[
+        {
+          "seconds":2.177,
+          "game":2,
+          "day":1
+        },
+        {
+          "seconds":2.039,
+          "game":3,
+          "day":1
+        },
+        {
+          "seconds":1.987,
+          "game":1,
+          "day":1
+        }
+      ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.243,
-      "samples":18
+      "max":0.333,
+      "samples":18,
+      "slowest":[
+        {
+          "seconds":0.333,
+          "game":2,
+          "day":2,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-reorder"
+        },
+        {
+          "seconds":0.268,
+          "game":2,
+          "day":1,
+          "scene":"humidity-damp-air",
+          "option":"damp-air-dry"
+        },
+        {
+          "seconds":0.267,
+          "game":1,
+          "day":3,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-rush"
+        }
+      ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.305,
-      "samples":3
+      "max":0.329,
+      "samples":3,
+      "slowest":[
+        {
+          "seconds":0.329,
+          "game":3
+        },
+        {
+          "seconds":0.318,
+          "game":1
+        },
+        {
+          "seconds":0.308,
+          "game":2
+        }
+      ]
     },
     "elsewhere":{
       "activation":"ci/install-test.sh",

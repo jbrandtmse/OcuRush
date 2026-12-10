@@ -16,7 +16,7 @@
 #   3. one iris session in SC runs OcuRush.Install.Installer.ReloadSeason("<seasonId>", "/tmp/ocurush-reload/content/", .report): it holds the turn,
 #      refuses while a player holds the seat, checks the staged copy, loads it, starts a new game and plays the season through;
 #   4. the script prints the session's Reload:, Season:, Snapshot: and Game: lines, then the report as ci/playthrough-report.sh prints it
-#      (result line, one "content-reload: fault: <text>" line for each fault, the report as JSON). It prints nothing else of the session's output
+#      (result line, one "content-reload: fault: <text>" line for each fault, the literal fields, each timing with its slowest steps, the report as JSON). It prints nothing else of the session's output
 #      and no credential.
 # Exit 0 only when the reload succeeded (STATUS=1) and the play-through's result is pass; 1 for anything else, also when the session gives no
 # REPORT= line (the instance gave no answer: OcuRush may not be installed in namespace SC) and when the run passes its time limit.

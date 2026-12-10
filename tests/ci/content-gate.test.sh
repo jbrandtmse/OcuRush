@@ -7,14 +7,21 @@
 # fails with a season-hash: line for a folder that does not exist; with a second argument it leaves
 # out that top-level entry with everything under it (the engine source is hashed without its Test
 # folder, the same bytes as OcuRush.Content.Loader.TreeHash), and it refuses an entry that is not
-# one plain name.
+# one plain name. With --inputs it hashes art-ids.json and the weather samples a season names, relative to the season folder's
+# parent: the value pinned in OcuRush.Test.ContentLoader's inputs test for the same files, unchanged by a sample no season names,
+# changed by a named sample or the art ids, and refused with a season-hash: line for a missing named file, a name that is not kebab-case
+# and a folder with no season.json.
 # gate.sh content, on copies of gate.sh in scratch trees: a season whose report passes with its
 # current hash passes; a scene file edited after the report, a missing report, a report whose result
 # is fail and an unreadable report each fail with a line that names the season; a folder with no
 # season.json is skipped; a report whose engineHash is the source's (src/OcuRush without its Test
 # folder) passes, and a report with another engineHash, with none, and a source file edited after the
 # report each fail with the line "the report's engine hash <x> is not the source's <y>; run
-# ci/content-gate.sh <stack> <season>", while an edit under Test passes.
+# ci/content-gate.sh <stack> <season>", while an edit under Test passes; a report whose inputsHash is the inputs' (art-ids.json and the
+# samples the season names) passes, and an edit of a named sample or of art-ids.json, a named sample that is missing or not kebab-case
+# and a report with no inputsHash each fail with the inputs line or the "could not be hashed" line, while an edit of a sample no season
+# names passes; a timing whose max is past its limit fails with a line naming the season, the timing, its seconds and its limit, a timing
+# with no samples does not; a passing season prints its literal fields and each timing with its slowest steps.
 # content-gate.sh, on copies of the scripts (and of ci/playthrough-report.sh, the report printer it shares with ci/content-reload.sh) in a scratch tree, a docker shim that logs each call
 # and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
 # folder exit 2 and call docker never, and so do the dev slot's name and an upper-case ocr- look-alike
@@ -27,7 +34,8 @@
 # the password line, withheld with the unread-credential line, and printed, and that no capture text
 # reaches the output on 1 or -1 (DW-111); with both
 # POSTs answering 200 and a report that passes with the host's hash and engine hash the report is copied and the
-# exit is 0; a report with another engine hash, whether its play passed, and a passing report with none each exit 1 and
+# exit is 0, and the output holds the host's inputs hash and the summary lines (literal fields, timings, slowest steps); a report with another inputs hash,
+# whether its play passed or not, exits 1 with the inputs line and copies nothing; a report with another engine hash, whether its play passed, and a passing report with none each exit 1 and
 # copy nothing; a report with another hash (a stack built from other content, whether its play passed
 # or failed), a failed report and no report each exit 1 and copy nothing; the stack must be
 # running; the compose project of the current folder (.) is refused with exit 2 outside a GitHub
@@ -157,26 +165,122 @@ skip_must_be_a_plain_name() {
 }
 check "an entry to leave out that is not one plain name fails with a season-hash: line" skip_must_be_a_plain_name
 
+# --inputs: art-ids.json and the weather samples the season names, relative to the season folder's parent; the files and the hash are those
+# of OcuRush.Test.ContentLoader's inputs test.
+INPUTSHASH=376fa98b531cab77efe9ab7dbb2c61f9d8f3d86a0e3f1eee3cdc643933199f7d
+SEASONNAMING='{"design":{"weather":[{"date":"2026-01-01","sample":"a"},{"date":"2026-01-02","sample":"b"},{"date":"2026-01-03","sample":"a"}]}}'
+inputs_tree() {
+  put "$WORK/$1/content" art-ids.json '["a","b"]'
+  put "$WORK/$1/content" weather/a.json 'sample a'
+  put "$WORK/$1/content" weather/b.json 'sample b'
+  put "$WORK/$1/content" weather/c.json 'sample c'
+  put "$WORK/$1/content/x" season.json "${2:-$SEASONNAMING}"
+}
+inputs_match_the_loader() {
+  inputs_tree inone
+  [ "$(bash "$HASH" --inputs "$WORK/inone/content/x")" = "$INPUTSHASH" ]
+}
+check "season-hash.sh --inputs gives the hash that OcuRush.Content.Loader.FilesHash gives for the art ids and the two named samples" inputs_match_the_loader
+inputs_ignore_an_unnamed_sample() {
+  inputs_tree intwo
+  put "$WORK/intwo/content" weather/c.json 'another sample'
+  put "$WORK/intwo/content" weather/d.json 'added'
+  [ "$(bash "$HASH" --inputs "$WORK/intwo/content/x")" = "$INPUTSHASH" ]
+}
+check "season-hash.sh --inputs is not changed by a sample the season does not name, edited or added" inputs_ignore_an_unnamed_sample
+inputs_follow_a_named_sample() {
+  inputs_tree inthree
+  put "$WORK/inthree/content" weather/b.json changed
+  local got
+  got=$(bash "$HASH" --inputs "$WORK/inthree/content/x")
+  [ -n "$got" ] && [ "$got" != "$INPUTSHASH" ]
+}
+check "season-hash.sh --inputs changes with a named sample" inputs_follow_a_named_sample
+inputs_follow_the_art_ids() {
+  inputs_tree infour
+  put "$WORK/infour/content" art-ids.json '["a"]'
+  local got
+  got=$(bash "$HASH" --inputs "$WORK/infour/content/x")
+  [ -n "$got" ] && [ "$got" != "$INPUTSHASH" ]
+}
+check "season-hash.sh --inputs changes with the art ids" inputs_follow_the_art_ids
+inputs_refuse() {
+  local out rc
+  out=$(bash "$HASH" --inputs "$1" 2>&1 >/dev/null)
+  rc=$?
+  [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q '^season-hash: ' && [ -z "$(bash "$HASH" --inputs "$1" 2>/dev/null)" ]
+}
+inputs_missing_file() {
+  inputs_tree infive
+  rm "$WORK/infive/content/weather/b.json"
+  inputs_refuse "$WORK/infive/content/x"
+}
+check "season-hash.sh --inputs refuses a named sample whose file is missing with a season-hash: line and no hash" inputs_missing_file
+inputs_missing_art_ids() {
+  inputs_tree insix
+  rm "$WORK/insix/content/art-ids.json"
+  inputs_refuse "$WORK/insix/content/x"
+}
+check "season-hash.sh --inputs refuses a content folder with no art-ids.json" inputs_missing_art_ids
+inputs_bad_name() {
+  inputs_tree inseven '{"design":{"weather":[{"date":"2026-01-01","sample":"../a"}]}}'
+  inputs_refuse "$WORK/inseven/content/x"
+}
+check "season-hash.sh --inputs refuses a sample name that is not kebab-case" inputs_bad_name
+inputs_no_season_file() {
+  inputs_tree ineight
+  rm "$WORK/ineight/content/x/season.json"
+  inputs_refuse "$WORK/ineight/content/x"
+}
+check "season-hash.sh --inputs refuses a folder with no season.json" inputs_no_season_file
+inputs_no_weather() {
+  inputs_tree innine '{"id":"x"}'
+  local got
+  got=$(bash "$HASH" --inputs "$WORK/innine/content/x")
+  [ -n "$got" ] && [ "$got" != "$INPUTSHASH" ]
+}
+check "season-hash.sh --inputs hashes the art ids alone for a season that names no sample" inputs_no_weather
+
 # --- gate.sh content --------------------------------------------------------------------
-# make_gate_tree <tree>: a scratch tree with copies of gate.sh and season-hash.sh and a season fx.
+# make_gate_tree <tree> [weather]: a scratch tree with copies of gate.sh, season-hash.sh and playthrough-report.sh, the art ids and a season fx; with a second
+# argument the season names the samples a and b (b twice), and the content folder holds the samples a, b and c.
 make_gate_tree() {
   mkdir -p "$WORK/$1/ci" "$WORK/$1/tests/ci"
-  cp "$REPO/ci/gate.sh" "$REPO/ci/season-hash.sh" "$WORK/$1/ci/"
-  put "$WORK/$1/content/fx" season.json '{"id":"fx"}'
+  cp "$REPO/ci/gate.sh" "$REPO/ci/season-hash.sh" "$REPO/ci/playthrough-report.sh" "$WORK/$1/ci/"
+  if [ -n "${2:-}" ]; then
+    put "$WORK/$1/content/fx" season.json '{"id":"fx","design":{"weather":[{"date":"2026-01-01","sample":"a"},{"date":"2026-01-02","sample":"b"},{"date":"2026-01-03","sample":"b"}]}}'
+    put "$WORK/$1/content" weather/a.json 'sample a'
+    put "$WORK/$1/content" weather/b.json 'sample b'
+    put "$WORK/$1/content" weather/c.json 'sample c'
+  else
+    put "$WORK/$1/content/fx" season.json '{"id":"fx"}'
+  fi
+  put "$WORK/$1/content" art-ids.json '["a","b"]'
   put "$WORK/$1/content/fx" scenes/a.json '{"a":1}'
   put "$WORK/$1/src/OcuRush" Engine/A.cls 'Class A {}'
   put "$WORK/$1/src/OcuRush" Test/T.cls 'Class T {}'
 }
-# report <tree> <result> [hash] [engineHash]: the season's report; the hash defaults to the folder's current one and the engineHash
-# to the source's current one (src/OcuRush without Test), and "none" leaves the engineHash out.
+# report_json <result> <hash> <inputsHash> <engineHash>: a report with a literal field and the three timings, each with its slowest steps; an empty hash leaves the key out.
+report_json() {
+  jq -nc --arg r "$1" --arg h "$2" --arg i "$3" --arg e "$4" '
+    {season: "fx", hash: $h, inputsHash: $i, engineHash: $e, result: $r, games: 3, faults: [], fingerprint: "starting",
+     literal: [{file: "fx/season.json", path: "$"}],
+     timings: {
+       advanceToReady: {target: 2, limit: 4, max: 1.5, samples: 3, slowest: [{seconds: 1.5, game: 2, day: 3}, {seconds: 1.1, game: 1, day: 2}]},
+       clickToApplied: {target: 0.5, limit: 1, max: 0.4, samples: 6, slowest: [{seconds: 0.4, game: 1, day: 1, scene: "late-truck", option: "wait"}]},
+       reset: {target: 1, limit: 2, max: 0.3, samples: 2, slowest: [{seconds: 0.3, game: 2}]},
+       elsewhere: {activation: "ci/install-test.sh", install: "ci/install-test.sh"}}}
+    | with_entries(select(.value != ""))'
+}
+# report <tree> <result> [hash] [engineHash] [inputsHash]: the season's report; the hash defaults to the folder's current one, the engineHash
+# to the source's current one (src/OcuRush without Test) and the inputsHash to the inputs' current one, and "none" leaves the engineHash or the inputsHash out.
 report() {
   local h=${3:-$(bash "$WORK/$1/ci/season-hash.sh" "$WORK/$1/content/fx")}
   local e=${4:-$(bash "$WORK/$1/ci/season-hash.sh" "$WORK/$1/src/OcuRush" Test)}
-  if [ "$e" = none ]; then
-    printf '{"season":"fx","hash":"%s","result":"%s"}\n' "$h" "$2" >"$WORK/$1/content/fx/playthrough.json"
-  else
-    printf '{"season":"fx","hash":"%s","engineHash":"%s","result":"%s"}\n' "$h" "$e" "$2" >"$WORK/$1/content/fx/playthrough.json"
-  fi
+  local i=${5:-$(bash "$WORK/$1/ci/season-hash.sh" --inputs "$WORK/$1/content/fx")}
+  [ "$e" = none ] && e=
+  [ "$i" = none ] && i=
+  report_json "$2" "$h" "$i" "$e" >"$WORK/$1/content/fx/playthrough.json"
 }
 run_content() {
   OUT=$(cd "$WORK" && bash "$WORK/$1/ci/gate.sh" content 2>&1)
@@ -247,16 +351,119 @@ printf '[]' >"$WORK/gskip/content/weather/sample.json"
 content_suite_skips_other_folders() { run_content gskip; [ "$RC" -eq 0 ] && out_has '^PASS content$'; }
 check "gate.sh content skips a content folder that holds no season.json" content_suite_skips_other_folders
 
+content_suite_prints_the_summary() {
+  run_content gpass
+  [ "$RC" -eq 0 ] && out_has '^content: fx: literal: fx/season\.json \$$' \
+    && out_has '^content: fx: timing advanceToReady: max 1\.5 s, target 2 s, limit 4 s$' \
+    && out_has '^content: fx:   slowest 1\.5 s: game 2, day 3$' && out_has '^content: fx:   slowest 1\.1 s: game 1, day 2$' \
+    && out_has '^content: fx: timing clickToApplied: max 0\.4 s, target 0\.5 s, limit 1 s$' \
+    && out_has '^content: fx:   slowest 0\.4 s: game 1, day 1, scene late-truck, option wait$' \
+    && out_has '^content: fx: timing reset: max 0\.3 s, target 1 s, limit 2 s$' && out_has '^content: fx:   slowest 0\.3 s: after game 2$' \
+    && ! out_has 'elsewhere'
+}
+check "gate.sh content prints a passing season's literal fields and each timing with its slowest steps" content_suite_prints_the_summary
+content_suite_prints_no_summary_for_a_failure() {
+  run_content gedit
+  [ "$RC" -ne 0 ] && ! out_has 'literal:' && ! out_has 'timing '
+}
+check "gate.sh content prints no summary for a season that fails" content_suite_prints_no_summary_for_a_failure
+
+# The inputs: art-ids.json and the samples the season names; each check builds its own tree, with its report made before the edit.
+content_suite_inputs_line() {
+  out_has "^content: fx: the report.s inputs hash $1 is not the inputs. [0-9a-f]{64}; run ci/content-gate.sh <stack> fx\$" && out_has '^FAIL content$' && ! out_has 'hash [0-9a-f]{64} differs' && ! out_has 'engine hash'
+}
+content_suite_sample_edited() {
+  make_gate_tree gsample weather
+  report gsample pass
+  local old
+  old=$(jq -r .inputsHash "$WORK/gsample/content/fx/playthrough.json")
+  put "$WORK/gsample/content" weather/b.json 'another sample'
+  run_content gsample
+  [ "$RC" -ne 0 ] && content_suite_inputs_line "$old"
+}
+check "gate.sh content fails a weather sample the season names edited after the report, with the inputs line that names the season and both hashes" content_suite_sample_edited
+content_suite_art_ids_edited() {
+  make_gate_tree gart
+  report gart pass
+  local old
+  old=$(jq -r .inputsHash "$WORK/gart/content/fx/playthrough.json")
+  put "$WORK/gart/content" art-ids.json '["a","b","c"]'
+  run_content gart
+  [ "$RC" -ne 0 ] && content_suite_inputs_line "$old"
+}
+check "gate.sh content fails art-ids.json edited after the report, with the same line" content_suite_art_ids_edited
+content_suite_unnamed_sample() {
+  make_gate_tree gunnamed weather
+  report gunnamed pass
+  put "$WORK/gunnamed/content" weather/c.json 'another sample'
+  put "$WORK/gunnamed/content" weather/d.json 'a new sample'
+  run_content gunnamed
+  [ "$RC" -eq 0 ] && out_has '^PASS content$'
+}
+check "gate.sh content passes after a sample no season names was edited and another added" content_suite_unnamed_sample
+content_suite_missing_sample() {
+  make_gate_tree gmissing weather
+  report gmissing pass
+  rm "$WORK/gmissing/content/weather/a.json"
+  run_content gmissing
+  [ "$RC" -ne 0 ] && out_has '^content: fx: the season.s inputs could not be hashed \(ci/season-hash\.sh failed\)$' && out_has '^FAIL content$'
+}
+check "gate.sh content fails a named sample whose file is missing with the could-not-be-hashed line that names the season" content_suite_missing_sample
+content_suite_bad_sample_name() {
+  make_gate_tree gbadname weather
+  report gbadname pass
+  put "$WORK/gbadname/content/fx" season.json '{"id":"fx","design":{"weather":[{"date":"2026-01-01","sample":"Bad_Name"}]}}'
+  run_content gbadname
+  [ "$RC" -ne 0 ] && out_has '^content: fx: the season.s inputs could not be hashed \(ci/season-hash\.sh failed\)$'
+}
+check "gate.sh content fails a sample name that is not kebab-case with the same line" content_suite_bad_sample_name
+content_suite_old_report() {
+  make_gate_tree gold
+  report gold pass "" "" none
+  run_content gold
+  [ "$RC" -ne 0 ] && content_suite_inputs_line ""
+}
+check "gate.sh content fails a passing report with no inputsHash with the inputs line, its first hash empty" content_suite_old_report
+
+# AD-17: a committed timing past its limit.
+content_suite_timing_over() {
+  make_gate_tree gover
+  report gover pass
+  jq '.timings.clickToApplied.max = 1.2' "$WORK/gover/content/fx/playthrough.json" >"$WORK/gover.json" && cp "$WORK/gover.json" "$WORK/gover/content/fx/playthrough.json"
+  run_content gover
+  [ "$RC" -ne 0 ] && out_has "^content: fx: the report.s timing clickToApplied reached 1\.2 s, past its limit of 1 s\$" && out_has '^FAIL content$' \
+    && ! out_has 'timing advanceToReady' && ! out_has 'hash'
+}
+check "gate.sh content fails a passing report whose clickToApplied max is 1.2 s against its limit of 1 s, naming the season, the timing, its seconds and its limit" content_suite_timing_over
+content_suite_timing_at_the_limit() {
+  make_gate_tree glimit
+  report glimit pass
+  jq '.timings.clickToApplied.max = 1' "$WORK/glimit/content/fx/playthrough.json" >"$WORK/glimit.json" && cp "$WORK/glimit.json" "$WORK/glimit/content/fx/playthrough.json"
+  run_content glimit
+  [ "$RC" -eq 0 ] && out_has '^PASS content$'
+}
+check "gate.sh content passes a timing whose max equals its limit" content_suite_timing_at_the_limit
+content_suite_no_samples() {
+  make_gate_tree gsamples
+  report gsamples pass
+  jq '.timings.reset.max = "" | .timings.reset.samples = 0 | .timings.reset.slowest = []' "$WORK/gsamples/content/fx/playthrough.json" >"$WORK/gsamples.json" && cp "$WORK/gsamples.json" "$WORK/gsamples/content/fx/playthrough.json"
+  run_content gsamples
+  [ "$RC" -eq 0 ] && out_has '^content: fx: timing reset: no samples, target 1 s, limit 2 s$' && out_has '^PASS content$' && ! out_has 'past its limit'
+}
+check "gate.sh content prints a timing with no samples as such and does not count it past its limit" content_suite_no_samples
+
 # --- content-gate.sh --------------------------------------------------------------------
 TREE="$WORK/cg"
 mkdir -p "$TREE/ci"
 cp "$REPO/ci/content-gate.sh" "$REPO/ci/bounded.sh" "$REPO/ci/playthrough-report.sh" "$REPO/ci/season-hash.sh" "$TREE/ci/"
+put "$TREE/content" art-ids.json '["a","b"]'
 put "$TREE/content/fx" season.json '{"id":"fx"}'
 put "$TREE/content/fx" scenes/a.json '{"a":1}'
 put "$TREE/src/OcuRush" Engine/A.cls 'Class A {}'
 put "$TREE/src/OcuRush" Test/T.cls 'Class T {}'
 HOSTHASH=$(bash "$HASH" "$TREE/content/fx")
 HOSTENGINE=$(bash "$HASH" "$TREE/src/OcuRush" Test)
+HOSTINPUTS=$(bash "$HASH" --inputs "$TREE/content/fx")
 
 # The docker shim answers the compose calls the script makes and logs every call.
 SHIM="$WORK/shim"
@@ -413,7 +620,7 @@ refuses_dot_for_any_other_value() { GITHUB_ACTIONS=1 refuses . fx && out_has "re
 check "content-gate.sh refuses . when GITHUB_ACTIONS is 1, not true, with exit 2 and calls nothing" refuses_dot_for_any_other_value
 
 # A report that passes with the host's hash.
-printf '{"season":"fx","hash":"%s","engineHash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" "$HOSTENGINE" >"$WORK/pass.json"
+report_json pass "$HOSTHASH" "$HOSTINPUTS" "$HOSTENGINE" >"$WORK/pass.json"
 cp "$WORK/pass.json" "$SHIM_COPYSRC"
 cp "$WORK/pass.json" "$SHIM_REPORT"
 
@@ -507,11 +714,16 @@ passes_and_copies() {
     && [ "$(jq -r .result "$TREE/content/fx/playthrough.json")" = pass ] \
     && [ "$(jq -r .hash "$TREE/content/fx/playthrough.json")" = "$HOSTHASH" ] \
     && [ "$(jq -r .engineHash "$TREE/content/fx/playthrough.json")" = "$HOSTENGINE" ] \
+    && [ "$(jq -r .inputsHash "$TREE/content/fx/playthrough.json")" = "$HOSTINPUTS" ] \
+    && out_has "^content-gate: .*the hash of its inputs .* is $HOSTINPUTS\$" \
+    && out_has '^content-gate: 4\. the report.s hash, inputs hash and engine hash are the host.s$' \
+    && out_has '^content-gate: literal: fx/season\.json \$$' && out_has '^content-gate: timing advanceToReady: max 1\.5 s, target 2 s, limit 4 s$' \
+    && out_has '^content-gate:   slowest 1\.5 s: game 2, day 3$' && out_has '^content-gate:   slowest 0\.3 s: after game 2$' \
     && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 3 ] \
     && [ "$(grep -c '^SEATHEADER' "$SERVE/requests.log")" -eq 2 ] && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN" \
     && grep -q -F -- "-p ocr-9-x" "$SHIM_LOG" && grep -q -F -- "cp iris:/opt/ocurush/content/fx/playthrough.json" "$SHIM_LOG"
 }
-check "a 200 for the seat, the game and the advance, with the seat header on the last two and the token printed nowhere, and a passing report with the host's hash and engine hash end with exit 0 and the report copied" passes_and_copies
+check "a 200 for the seat, the game and the advance, with the seat header on the last two and the token printed nowhere, and a passing report with the host's hash, inputs hash and engine hash end with exit 0, the host's inputs hash and the summary printed and the report copied" passes_and_copies
 
 prints_each_fault() {
   rm -f "$TREE/content/fx/playthrough.json"
@@ -543,7 +755,7 @@ check "a failed report with another hash also says the stack was built from othe
 
 stale_engine_fails() {
   rm -f "$TREE/content/fx/playthrough.json"
-  printf '{"season":"fx","hash":"%s","engineHash":"%064d","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" 7 >"$SHIM_REPORT"
+  report_json pass "$HOSTHASH" "$HOSTINPUTS" "$(printf '%064d' 7)" >"$SHIM_REPORT"
   gate ocr-9-x fx
   [ "$RC" -eq 1 ] && out_has "the stack was built from other source; rebuild it" && ! out_has 'PASS fx' && [ ! -e "$TREE/content/fx/playthrough.json" ] \
     && ! grep -q 'cp iris:' "$SHIM_LOG"
@@ -560,11 +772,36 @@ check "a failed report with another engineHash also says the stack was built fro
 
 missing_engine_hash_fails() {
   rm -f "$TREE/content/fx/playthrough.json"
-  printf '{"season":"fx","hash":"%s","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' "$HOSTHASH" >"$SHIM_REPORT"
+  report_json pass "$HOSTHASH" "$HOSTINPUTS" "" >"$SHIM_REPORT"
   gate ocr-9-x fx
   [ "$RC" -eq 1 ] && out_has "the stack was built from other source; rebuild it" && [ ! -e "$TREE/content/fx/playthrough.json" ]
 }
 check "a passing report with no engineHash fails the same way and copies nothing" missing_engine_hash_fails
+
+stale_inputs_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  report_json pass "$HOSTHASH" "$(printf '%064d' 7)" "$HOSTENGINE" >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has "^content-gate: 4\. the report.s inputs hash 0{63}7 is not the host.s $HOSTINPUTS: the stack was built from other content; rebuild it\$" \
+    && ! out_has 'PASS fx' && [ ! -e "$TREE/content/fx/playthrough.json" ] && ! grep -q 'cp iris:' "$SHIM_LOG"
+}
+check "a passing report with another inputsHash fails with the inputs line and copies nothing" stale_inputs_fails
+
+stale_inputs_of_a_failed_report_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  report_json fail "$HOSTHASH" "$(printf '%064d' 7)" "$HOSTENGINE" >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has "the report.s inputs hash 0{63}7 is not the host.s" && ! out_has 'did not pass' && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a failed report with another inputsHash also says the stack was built from other content" stale_inputs_of_a_failed_report_fails
+
+missing_inputs_hash_fails() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  report_json pass "$HOSTHASH" "" "$HOSTENGINE" >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has "the report.s inputs hash  is not the host.s $HOSTINPUTS" && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a passing report with no inputsHash fails the same way and copies nothing" missing_inputs_hash_fails
 
 no_report_fails() {
   rm -f "$SHIM_REPORT" "$TREE/content/fx/playthrough.json"

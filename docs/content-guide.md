@@ -30,8 +30,8 @@ content/
 - Every file in `scenes/`, also one whose name starts with a dot (such as `.DS_Store`), must be the JSON file of a scene the season lists, and
   every listed scene must have its file.
 - `playthrough.json` is the report of the last time the season was played through. You do not write it. The content gate
-  (`ci/content-gate.sh`, see "Before you save") writes it when the play-through passes, and it carries the hash of the season and of the
-  engine it was played on.
+  (`ci/content-gate.sh`, see "Before you save") writes it when the play-through passes, and it carries the hash of the season, the hash of the
+  art ids and the weather samples the season was played with, and the hash of the engine it was played on.
 - The recorded weather of the days lives in `content/weather/`, outside the season folder, so that two seasons can use the same sample.
   Each sample is a recorded hourly forecast. A season names the sample it uses for each day in its `design.weather` list.
 
@@ -405,7 +405,7 @@ What the reload does depends on what you changed:
 - A change to the `design` object makes the game generate the season's rows again and load them, which is the slower path. The game's target for loading a season (`ActivateSeason`, without the play-through) is 30 seconds.
 - The play-through runs after either, and the reload passes only when it passes.
 
-The report of the play-through stays in the container. The play-through's result and one line for each fault are printed. Writing
+The report of the play-through stays in the container. The play-through's result and one line for each fault are printed, then the literal fields and each timing with its three slowest steps. Writing
 `content/<season>/playthrough.json` in the repository is the content gate's job, not the reload's.
 
 ## Before you save
@@ -417,8 +417,10 @@ ci/content-gate.sh <stack> <season>
 ```
 
 It plays the season through the real product and, on a pass, writes `content/<season>/playthrough.json`. Then `ci/gate.sh content` checks that each
-season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. The season's hash
-covers its own folder only, not `content/weather/` or `content/art-ids.json`. Run `ci/gate.sh content` before you save.
+season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. A change to `content/art-ids.json`
+or to a weather sample the season names also makes its report stale, and a change to a sample no season names does not. `ci/gate.sh content` lists
+each season's literal fields and its three slowest steps of each timing against its target, and fails a timing past twice its target. Run
+`ci/gate.sh content` before you save.
 
 The play-through plays the season in at most 20 games and at most 5 minutes. The first game takes, in each scene, the option taken least so far. A scene behind
 `option-chosen` can occur only in a game that took the named option on an earlier day, so the play-through then plays a game that takes the named options at their

@@ -29,6 +29,7 @@ make_tree() {
          next
        }
        { print }' "$REPO/ci/gate.sh" >"$SCRATCH/$1/ci/gate.sh"
+  cp "$REPO/ci/playthrough-report.sh" "$SCRATCH/$1/ci/"
   [ "$2" = none ] || printf '%s\n' "$2" >"$SCRATCH/$1/tests/ci/x.test.sh"
 }
 # The passing shell suite file leaves the marker marker-ran.

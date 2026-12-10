@@ -289,7 +289,8 @@ ClassMethod Unclean() As %String
 }
 
 /// A scratch content folder (removed after the test, with its trailing separator) that holds the active season's files as the installed
-/// <b>content/</b> folder has them: the art id list, the season file and each scene file the season lists, and no report. A test runs the
+/// <b>content/</b> folder has them: the art id list, the season file, each scene file the season lists and each weather sample it names
+/// (<method>OcuRush.Content.Loader.Inputs</method>), and no report. A test runs the
 /// play-through on it, so that a report is written to the copy and never to the installed folder.
 Method ContentCopy() As %String
 {
@@ -297,11 +298,13 @@ Method ContentCopy() As %String
     Set tRoot = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
     Set tId = ##class(OcuRush.Season.Active).Id()
     Set tFiles = {}
-    Set tArt = ##class(OcuRush.Content.Loader).#ARTFILE
     Set tSeasonFile = tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE
-    Do tFiles.%Set(tArt, ..Bytes(tRoot _ tArt))
     Do tFiles.%Set(tSeasonFile, ..Bytes(tRoot _ tSeasonFile))
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
+    Set tInputs = ##class(OcuRush.Content.Loader).Inputs(tSeason).%GetIterator()
+    While tInputs.%GetNext(, .tInput) {
+        Do tFiles.%Set(tInput, ..Bytes(tRoot _ tInput))
+    }
     For i = 1:1:tSeason.scenes.Count() {
         Set tScene = tId _ "/" _ ##class(OcuRush.Content.Loader).#SCENEDIR _ "/" _ tSeason.scenes.GetAt(i) _ ".json"
         Do tFiles.%Set(tScene, ..Bytes(tRoot _ tScene))

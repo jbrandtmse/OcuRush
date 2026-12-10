@@ -203,6 +203,48 @@ Method TestATimingPastTwiceItsTargetIsOverItsLimit()
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Over(tNone), 0, "and is not over")
 }
 
+/// <method>OcuRush.Engine.PlayThrough.Steps</method> adds, for the game it is given, each day's <b>readySeconds</b> as <b>{seconds, game, day}</b> to <b>advanceToReady</b> and each scene's
+/// <b>appliedSeconds</b> as <b>{seconds, game, day, scene, option}</b> to <b>clickToApplied</b> (the scene being the content scene id), in the order played; a day or a scene with no
+/// seconds adds nothing; a second game's steps follow the first's under its own game number. It adds no reset step: <method>OcuRush.Engine.PlayThrough.Search</method> and
+/// <method>OcuRush.Engine.PlayThrough.Run</method> add those, each named by the game it ended.
+Method TestEachTimedStepIsRecordedWithItsGameDayAndScene()
+{
+    Set tTally = ##class(OcuRush.Engine.PlayThrough).Tally()
+    Do $$$AssertEquals(tTally.steps.%ToJSON(), "{""advanceToReady"":[],""clickToApplied"":[],""reset"":[]}", "a new tally holds no step")
+    Set tRecord = {"days": [{"day": 1, "readySeconds": 0.4, "scenes": [{"contentId": "late-a", "option": "wait", "appliedSeconds": 0.1}, {"contentId": "late-b", "option": "go", "appliedSeconds": ""}]}, {"day": 2, "readySeconds": "", "scenes": [{"contentId": "late-c", "option": "wait", "appliedSeconds": 0.3}]}]}
+    Do ##class(OcuRush.Engine.PlayThrough).Steps(tRecord, 1, tTally.steps)
+    Do $$$AssertEquals(tTally.steps.advanceToReady.%ToJSON(), "[{""seconds"":0.4,""game"":1,""day"":1}]", "the day with seconds is recorded with its game and day")
+    Do $$$AssertEquals(tTally.steps.clickToApplied.%ToJSON(), "[{""seconds"":0.1,""game"":1,""day"":1,""scene"":""late-a"",""option"":""wait""},{""seconds"":0.3,""game"":1,""day"":2,""scene"":""late-c"",""option"":""wait""}]", "each applied scene is recorded with its game, day, content scene and option")
+    Do ##class(OcuRush.Engine.PlayThrough).Steps({"days": [{"day": 1, "readySeconds": 0.2, "scenes": []}]}, 2, tTally.steps)
+    Do $$$AssertEquals(tTally.steps.advanceToReady.%Size(), 2, "a second game adds its own")
+    Do $$$AssertEquals(tTally.steps.advanceToReady.%Get(1).game, 2, "under its own game number")
+    Do $$$AssertEquals(tTally.steps.reset.%Size(), 0, "no reset step comes from a game's record")
+}
+
+/// <method>OcuRush.Engine.PlayThrough.Slowest</method> gives the <var>n</var> slowest entries, slowest first; entries of equal seconds keep the order they were played in; fewer than
+/// <var>n</var> entries give them all; none gives none; and the list it is given is left as it was.
+Method TestTheSlowestStepsComeFirstAtMostN()
+{
+    Set tSteps = [{"seconds": 0.2, "game": 1}, {"seconds": 0.9, "game": 2}, {"seconds": 0.5, "game": 3}, {"seconds": 0.9, "game": 4}, {"seconds": 0.5, "game": 5}]
+    Set tSlowest = ##class(OcuRush.Engine.PlayThrough).Slowest(tSteps, 3)
+    Do $$$AssertEquals(tSlowest.%Size(), 3, "at most n entries")
+    Do $$$AssertEquals($Piece(..Games(tSlowest), ",", 1, 3), "2,4,3", "slowest first; equal seconds in the order they were played")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Slowest(tSteps, 4).%Get(3).game, 5, "the next fourth is the later of the equal 0.5 s steps")
+    Do $$$AssertEquals(..Games(##class(OcuRush.Engine.PlayThrough).Slowest(tSteps, 9)), "2,4,3,5,1", "fewer than n gives them all, in that order")
+    Do $$$AssertEquals(tSteps.%Size(), 5, "the list given is not shortened")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Slowest([], 3).%Size(), 0, "no step gives none")
+}
+
+/// The <b>game</b> of each entry of <var>list</var> (a dynamic array of objects), comma separated.
+ClassMethod Games(list As %DynamicArray) As %String [ Private ]
+{
+    Set tText = "", tIter = list.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tEntry.game
+    }
+    Return tText
+}
+
 /// A season, scene, day and option marked <b>literal</b> is listed as <b>{file, path}</b> in the loader's form (the file relative to the content
 /// folder, the JSON path from <b>$</b> with 0-based indexes); a season with no such mark lists nothing. The season is a copy of the active one,
 /// so the test changes no installed state.

@@ -6,7 +6,8 @@
 /// reason from <class>OcuRush.Engine.Scenes</class> (<method>Unreachable</method>, AD-16), the faults, the literal text fields, the
 /// timings of AD-17 (<method>Timing</method>), the most rows a registry table held at a game's end, and the fingerprint after every
 /// reset. A run with no fault writes <b>playthrough.json</b> into the season folder with the folder's SHA-256
-/// (<method>OcuRush.Content.Loader.Hash</method>) and the SHA-256 of the engine's source (<b>engineHash</b>: <parameter>SOURCEDIR</parameter> without its
+/// (<method>OcuRush.Content.Loader.Hash</method>), the SHA-256 of the content files outside it that the season is played with (<b>inputsHash</b>:
+/// <method>OcuRush.Content.Loader.Inputs</method> and <method>OcuRush.Content.Loader.FilesHash</method>) and the SHA-256 of the engine's source (<b>engineHash</b>: <parameter>SOURCEDIR</parameter> without its
 /// <parameter>SOURCESKIP</parameter> folder, <method>OcuRush.Content.Loader.TreeHash</method>), and writes nothing otherwise. After each day's scenes it reads the state once more: the day must hold its board, and on the season's
 /// last day the phase must be <b>seasonEnd</b> and the state must hold the season's result (Story 3.4b).
 /// <p>The search. The first game is greedy: in each scene it takes the option taken least so far. A scene whose trigger holds an <b>option-chosen</b> condition can occur only in a
@@ -16,7 +17,7 @@
 /// is unseen, and, once seen, again for each option it still lacks. The search ends <b>covered</b> when every option of every scene seen was taken and no scene is left to
 /// target, <b>games</b> at <parameter>MAXGAMES</parameter>, <b>seconds</b> when the time used, the slowest game so far and the final new game would pass <parameter>SEARCHSECONDS</parameter>, and
 /// <b>fault</b> at the first fault of a game. The games are deterministic: the same season and the same choices play the same games; only the time limit depends on the host's speed.</p>
-/// <p>The report is a dynamic object <b>{season, hash, engineHash, result, seconds, stopped, games, scenes: [{id, kind, played, options: [{id, taken}]}], later: [{option, verb,
+/// <p>The report is a dynamic object <b>{season, hash, inputsHash, engineHash, result, seconds, stopped, games, scenes: [{id, kind, played, options: [{id, taken}]}], later: [{option, verb,
 /// applied}], unreachable: [{id, reason}], literal: [{file, path}], faults, timings, rows, scores, fingerprint}</b>; <b>scores</b> (Story 3.4b) holds the score of each game's result, one number per game, in the
 /// order they were played; <b>later</b> (Story 3.4) lists each later effect of the
 /// season's options in content order (<method>LaterReport</method>) with the number of games that applied it, read from the store before each game's reset: information,
@@ -24,7 +25,9 @@
 /// <b>refused</b> (a refused report holds <b>season</b>, <b>result</b> and <b>faults</b> only); <b>seconds</b> is the time of the whole run, to 0.1 s, and <b>stopped</b> the end of the
 /// search: <b>covered</b>, <b>games</b>, <b>seconds</b> or <b>fault</b>. When a limit ended the search, the reason of each unreachable scene ends with
 /// <method>StopNote</method>. <b>timings</b> holds
-/// <b>advanceToReady</b>, <b>clickToApplied</b> and <b>reset</b>, each <b>{target, limit, max, samples}</b>, and <b>elsewhere</b>, which names the
+/// <b>advanceToReady</b>, <b>clickToApplied</b> and <b>reset</b>, each <b>{target, limit, max, samples, slowest}</b> where <b>slowest</b> lists the
+/// <parameter>SLOWEST</parameter> slowest steps, slowest first, as <b>{seconds, game, day}</b> (an advance), <b>{seconds, game, day, scene, option}</b> (a click, <b>scene</b> being the
+/// content scene id) or <b>{seconds, game}</b> (a reset, <b>game</b> the game it ended; <method>Slowest</method>), and <b>elsewhere</b>, which names the
 /// script that gates activation and install, because the play-through runs neither. <b>fingerprint</b> is <b>starting</b>, or the keys
 /// in which a fingerprint after a reset differed.</p>
 /// <p>The play-through plays in recorded weather mode (AD-7): <method>Run</method> sets this process's override
@@ -73,6 +76,9 @@ Parameter RESETTARGET = 1;
 /// A timing is over its limit when it passes this many times its target (AD-17).
 Parameter LIMITFACTOR = 2;
 
+/// The slowest steps of each timing that the report names.
+Parameter SLOWEST = 3;
+
 /// The folder of the engine's source, relative to the installed root, that <b>engineHash</b> covers (AD-7).
 Parameter SOURCEDIR = "src/OcuRush";
 
@@ -110,7 +116,10 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     Try {
         Set tFinal = {"resetSeconds": "", "differences": ""}
         Set tFault = ..Reset(tFinal)
-        If tGames > 0 Do tResets.%Push(tFinal.resetSeconds)
+        If tGames > 0 {
+            Do tResets.%Push(tFinal.resetSeconds)
+            If tFinal.resetSeconds '= "" Do tTally.steps.reset.%Push({"seconds": (tFinal.resetSeconds), "game": (tGames)})
+        }
         If (tFingerprint = "starting") && (tFinal.differences '= "") Set tFingerprint = tFinal.differences
         If tFault '= "" Do tFaults.%Push(tFault)
     } Catch tEx {
@@ -131,13 +140,16 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     Set tTimings = {"advanceToReady": (..Timing(tAdvance, ..#ADVANCETARGET)), "clickToApplied": (..Timing(tClick, ..#CLICKTARGET)), "reset": (..Timing(tResets, ..#RESETTARGET)), "elsewhere": {"activation": (..#ELSEWHERE), "install": (..#ELSEWHERE)}}
     For tName = "advanceToReady", "clickToApplied", "reset" {
         Set tTiming = tTimings.%Get(tName)
+        Set tTiming.slowest = ..Slowest(tTally.steps.%Get(tName), ..#SLOWEST)
         If ..Over(tTiming) Do tFaults.%Push("The timing " _ tName _ " reached " _ tTiming.max _ " s, past its limit of " _ tTiming.limit _ " s.")
     }
     Set tSC = ##class(OcuRush.Content.Loader).Hash(contentDir, seasonId, .tHash)
     If $$$ISERR(tSC) Do tFaults.%Push("The season folder could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
+    Set tSC = ##class(OcuRush.Content.Loader).FilesHash(contentDir, ##class(OcuRush.Content.Loader).Inputs(tSeason), .tInputsHash)
+    If $$$ISERR(tSC) Do tFaults.%Push("The season's inputs could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
     Set tSC = ##class(OcuRush.Content.Loader).TreeHash(##class(OcuRush.Engine.Config).Root() _ ..#SOURCEDIR, ..#SOURCESKIP, .tEngineHash)
     If $$$ISERR(tSC) Do tFaults.%Push("The engine source could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
-    Set report = {"season": (seasonId), "hash": (tHash), "engineHash": (tEngineHash), "result": "fail", "seconds": (+$FNumber(..Seconds(tBegun), "", 1)), "stopped": (tTally.stopped), "games": (tGames), "scenes": (..SceneReport(tSeason, tCoverage)), "later": (..LaterReport(tSeason, tLater)), "unreachable": (tUnreachable), "literal": (..Literal(tSeason)), "faults": (tFaults), "timings": (tTimings), "rows": (tRows), "scores": (tScores), "fingerprint": (tFingerprint)}
+    Set report = {"season": (seasonId), "hash": (tHash), "inputsHash": (tInputsHash), "engineHash": (tEngineHash), "result": "fail", "seconds": (+$FNumber(..Seconds(tBegun), "", 1)), "stopped": (tTally.stopped), "games": (tGames), "scenes": (..SceneReport(tSeason, tCoverage)), "later": (..LaterReport(tSeason, tLater)), "unreachable": (tUnreachable), "literal": (..Literal(tSeason)), "faults": (tFaults), "timings": (tTimings), "rows": (tRows), "scores": (tScores), "fingerprint": (tFingerprint)}
     If tFaults.%Size() Return ..Finish(report, tFaults)
     Set report.result = "pass"
     Set tSC = ##class(OcuRush.Content.Loader).WriteReport(contentDir, seasonId, report)
@@ -150,10 +162,49 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
 
 /// A new tally for <method>Search</method>, a dynamic object: <b>coverage</b> (<method>Game</method>'s), <b>games</b> (played), <b>stopped</b> ("" until the search ends),
 /// <b>elapsed</b> (the search's seconds, to 0.1 s, when it ended), <b>faults</b>, <b>fingerprint</b> and the lists <method>Gather</method> fills: <b>advance</b>, <b>click</b>,
-/// <b>resets</b>, <b>rows</b>, <b>events</b>, <b>later</b> and <b>scores</b>.
+/// <b>resets</b>, <b>rows</b>, <b>events</b>, <b>later</b> and <b>scores</b>; and <b>steps</b>, <b>{advanceToReady: [], clickToApplied: [], reset: []}</b>, each timed step with its game,
+/// day and scene (<method>Steps</method>).
 ClassMethod Tally() As %DynamicObject
 {
-    Return {"coverage": {}, "games": 0, "stopped": "", "elapsed": 0, "faults": [], "fingerprint": "starting", "advance": [], "click": [], "resets": [], "rows": {}, "events": [], "later": {}, "scores": []}
+    Return {"coverage": {}, "games": 0, "stopped": "", "elapsed": 0, "faults": [], "fingerprint": "starting", "advance": [], "click": [], "resets": [], "rows": {}, "events": [], "later": {}, "scores": [], "steps": {"advanceToReady": [], "clickToApplied": [], "reset": []}}
+}
+
+/// Adds the timed steps of the game <var>record</var> (<method>Game</method>'s), the game number <var>game</var>, to <var>steps</var> (<method>Tally</method>'s <b>steps</b>): for each
+/// day with a <b>readySeconds</b>, <b>{seconds, game, day}</b> to <b>advanceToReady</b>; for each scene of it with an <b>appliedSeconds</b>, <b>{seconds, game, day, scene, option}</b>
+/// to <b>clickToApplied</b>, <b>scene</b> being the content scene id. Pure.
+ClassMethod Steps(record As %DynamicObject, game As %Integer, steps As %DynamicObject)
+{
+    Set tDays = record.days.%GetIterator()
+    While tDays.%GetNext(, .tDay) {
+        If tDay.readySeconds '= "" Do steps.advanceToReady.%Push({"seconds": (tDay.readySeconds), "game": (game), "day": (tDay.day)})
+        Set tScenes = tDay.scenes.%GetIterator()
+        While tScenes.%GetNext(, .tScene) {
+            If tScene.appliedSeconds '= "" Do steps.clickToApplied.%Push({"seconds": (tScene.appliedSeconds), "game": (game), "day": (tDay.day), "scene": (tScene.contentId), "option": (tScene.option)})
+        }
+    }
+}
+
+/// The at most <var>n</var> slowest entries of <var>steps</var> (a dynamic array of objects with <b>seconds</b>), slowest first, entries of equal seconds in the order they are in
+/// <var>steps</var> (the order they were played). Fewer than <var>n</var> when <var>steps</var> holds fewer. Pure.
+ClassMethod Slowest(steps As %DynamicArray, n As %Integer) As %DynamicArray
+{
+    Set tResult = []
+    Kill tStep
+    Set tCount = steps.%Size()
+    For i = 1:1:tCount {
+        Set tStep(i) = steps.%Get(i - 1)
+    }
+    For tTaken = 1:1:n {
+        Set tBest = ""
+        For i = 1:1:tCount {
+            If '$Data(tStep(i)) Continue
+            If (tBest = "") || (tStep(i).seconds > tStep(tBest).seconds) Set tBest = i
+        }
+        If tBest = "" Quit
+        Do tResult.%Push(tStep(tBest))
+        Kill tStep(tBest)
+    }
+    Return tResult
 }
 
 /// Plays the games of the search for the season <var>season</var> (<class>OcuRush.Content.Season</class> with its scenes) and records them in <var>tally</var>
@@ -178,7 +229,11 @@ ClassMethod Search(season As %RegisteredObject, tally As %DynamicObject)
             If tTook > tSlowest Set tSlowest = tTook
             Set tally.games = tally.games + 1
             Do ..Gather(tRecord, tally.advance, tally.click, tally.rows, tally.events, tally.later, tally.scores)
-            If tally.games > 1 Do tally.resets.%Push(tRecord.resetSeconds)
+            Do ..Steps(tRecord, tally.games, tally.steps)
+            If tally.games > 1 {
+                Do tally.resets.%Push(tRecord.resetSeconds)
+                If tRecord.resetSeconds '= "" Do tally.steps.reset.%Push({"seconds": (tRecord.resetSeconds), "game": (tally.games - 1)})
+            }
             If (tally.fingerprint = "starting") && (tRecord.differences '= "") Set tally.fingerprint = tRecord.differences
             If tRecord.fault '= "" {
                 Do tally.faults.%Push(tRecord.fault)

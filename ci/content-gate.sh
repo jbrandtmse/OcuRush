@@ -12,7 +12,8 @@
 # anything runs, the dev slots included. <season> is a folder of content/ with a season.json.
 #
 # In order, one line each:
-#   1. the hash of content/<season> on the host (ci/season-hash.sh);
+#   1. the hash of content/<season> on the host (ci/season-hash.sh), the hash of its inputs (content/art-ids.json and the weather samples it
+#      names, ci/season-hash.sh --inputs) and the hash of src/OcuRush without its Test folder;
 #   2. POST /ocurush/api/seat, then POST /ocurush/api/game and POST /ocurush/api/day/advance over HTTP, each of which must
 #      answer 200 (the seat's token is read with jq into a temporary header file that the next two requests send as
 #      X-OcuRush-Seat, and it is printed nowhere); on anything else the script prints the application errors of the day, the last
@@ -23,12 +24,14 @@
 #      when OcuRush.Product.Gateway.SecretIn finds the service password in none of it; otherwise
 #      one line says it was withheld, and why (U-36);
 #   3. OcuRush.Engine.PlayThrough.Run in an iris session in namespace SC, whose report is printed:
-#      each fault, then the report as JSON;
-#   4. the report's hash must equal the host hash, else the stack was built from other content, and
-#      its engineHash must equal the host's hash of src/OcuRush without its Test folder
-#      (ci/season-hash.sh src/OcuRush Test), else the stack was built from other source (both are
+#      each fault, the summary (the literal fields and each timing with its slowest steps, as
+#      ci/playthrough-report.sh prints it), then the report as JSON;
+#   4. the report's hash must equal the host hash, else the stack was built from other content, its
+#      inputsHash must equal the host's inputs hash, else the stack was built from other art ids or
+#      weather samples, and its engineHash must equal the host's hash of src/OcuRush without its Test folder
+#      (ci/season-hash.sh src/OcuRush Test), else the stack was built from other source (all are
 #      checked before the result, so a stale stack says so whether or not its play passed; a failed
-#      report with no engineHash, as an early failure of the play-through writes, is only a failure);
+#      report with no inputsHash or engineHash, as an early failure of the play-through writes, is only a failure);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 420: the play-through's 300 s
@@ -165,7 +168,7 @@ must_answer_200() {
 }
 
 main() {
-  local hosthash hostengine addr port report result hash enginehash
+  local hosthash hostinputs hostengine addr port report result hash inputshash enginehash
   command -v docker >/dev/null || { echo "content-gate: docker is required" >&2; return 1; }
   command -v curl >/dev/null || { echo "content-gate: curl is required" >&2; return 1; }
   command -v jq >/dev/null || { echo "content-gate: jq is required" >&2; return 1; }
@@ -177,6 +180,8 @@ main() {
 
   hosthash=$(bash "$REPO/ci/season-hash.sh" "$REPO/content/$SEASON") || { echo "content-gate: the host hash of content/$SEASON failed" >&2; return 1; }
   say "1. the hash of content/$SEASON is $hosthash"
+  hostinputs=$(bash "$REPO/ci/season-hash.sh" --inputs "$REPO/content/$SEASON") || { echo "content-gate: the host hash of the inputs of content/$SEASON failed" >&2; return 1; }
+  say "   the hash of its inputs (content/art-ids.json and the weather samples it names) is $hostinputs"
   hostengine=$(bash "$REPO/ci/season-hash.sh" "$REPO/src/OcuRush" Test) || { echo "content-gate: the host hash of src/OcuRush failed" >&2; return 1; }
   say "   the hash of src/OcuRush without Test is $hostengine"
 
@@ -214,6 +219,11 @@ main() {
     say "4. the report's hash $hash is not the host's $hosthash: the stack was built from other content; rebuild it"
     return 1
   fi
+  inputshash=$(printf '%s' "$report" | jq -r '.inputsHash // ""')
+  if { [ -n "$inputshash" ] || [ "$result" = pass ]; } && [ "$inputshash" != "$hostinputs" ]; then
+    say "4. the report's inputs hash $inputshash is not the host's $hostinputs: the stack was built from other content; rebuild it"
+    return 1
+  fi
   enginehash=$(printf '%s' "$report" | jq -r '.engineHash // ""')
   if { [ -n "$enginehash" ] || [ "$result" = pass ]; } && [ "$enginehash" != "$hostengine" ]; then
     say "4. the report's engine hash $enginehash is not the host's $hostengine: the stack was built from other source; rebuild it"
@@ -223,7 +233,7 @@ main() {
     say "the play-through did not pass ($result); nothing was copied"
     return 1
   fi
-  say "4. the report's hash and engine hash are the host's"
+  say "4. the report's hash, inputs hash and engine hash are the host's"
 
   if ! dc cp "iris:$REMOTE/$SEASON/playthrough.json" "$REPO/content/$SEASON/playthrough.json" >/dev/null 2>"$ERRFILE"; then
     echo "content-gate: the report could not be copied from the stack: $(head -1 "$ERRFILE")" >&2
