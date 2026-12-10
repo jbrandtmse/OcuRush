@@ -80,3 +80,4 @@
 2026-12-10T05:35:53Z	Epic 5	owner_decision	id=U-117 at=2026-12-09T23:00:30Z#359 via=inbox by=Contest_Planner(relay) answer=keep
 2026-12-10T05:35:53Z	Epic 5	owner_decision	id=U-113 at=2026-12-09T23:00:30Z#360 via=inbox by=Contest_Planner(relay) answer=b:adopt_AD-10_activity_list+120s_queue_expiry+DW-180_sentence(lands_8.2;game_actions=POST/game,advance,choice,reset;GET/state_heartbeat_polls_do_not_count),AD-17_last_sentence_to_NFR1_and_limits applied=spine_amended(lint_ok)+8.2_DW-180_bullet
 2026-12-10T05:35:53Z	Epic 5	spine_amended	ads=AD-10,AD-17 by=owner(U-113) marker=[AMENDED_2026-12-09] lint=ok note=epic-4-retro-item-40_closed_by_this
+2026-12-10T05:36:22Z	Story 5.1b	stage_spawned	stage=plan spawn_at=2026-12-10T05:36:22Z model=opus effort=high agent_name=5-1b-plan-1 cycle_iteration=1 prompt=plan-5-1b-prompt.txt
