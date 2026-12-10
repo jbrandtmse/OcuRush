@@ -61,15 +61,18 @@ Method RestoreFixture() As %Status
     Return tCheck
 }
 
-/// Empties the seat and stops the stale lock holder; when the fixture is not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) it restores it
-/// (<method>RestoreFixture</method>) and stops the test, with the status of the restore or the counts of the check, only when the fixture is still not intact. Then the base class's start; keeps
-/// what the test starts from.
+/// Empties the seat and stops the stale lock holder; when the fixture is not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) it writes a message to the
+/// test's log and restores it (<method>RestoreFixture</method>), and it stops the test when the restore fails: with the reload's error, or with the counts of the check when the
+/// fixture is still not intact. Then the base class's start; keeps what the test starts from.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     Do ##class(OcuRush.Engine.Seat).Clear()
     Set tSC = ##class(OcuRush.Test.SeasonActivation).Precondition()
-    If $$$ISERR(tSC) Set tSC = ..RestoreFixture()
+    If $$$ISERR(tSC) {
+        Do $$$LogMessage("The fixture was not intact when " _ testname _ " started; the installed fixture-3day is loaded again.")
+        Set tSC = ..RestoreFixture()
+    }
     If $$$ISERR(tSC) Return tSC
     Set tSC = ##super(testname)
     If $$$ISERR(tSC) Return tSC
@@ -78,7 +81,8 @@ Method OnBeforeOneTest(testname As %String) As %Status
 }
 
 /// Stops the lock holder, empties the seat, drops the planted rows and, when the fixture's rows are not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) or the active id,
-/// prefix, dataset or copy differs from the start of the test, restores the fixture (<method>RestoreFixture</method>), also when the test did not start (<property>Baseline</property> is ""); then the base class puts the
+/// prefix, dataset or copy differs from the start of the test, restores the fixture (<method>RestoreFixture</method>); the check of the rows does not need <property>Baseline</property>, so
+/// it also runs when <property>Baseline</property> is "" (as when the hook is called by a test itself); then the base class puts the
 /// snapshot and the record back and resets. A restore that fails is returned as the error of the test, after the base class's steps.
 Method OnAfterOneTest(testname As %String) As %Status
 {
@@ -429,14 +433,16 @@ Method TestABrokenFixtureIsRepairedBeforeTheNextTest()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("demandplans", "FX-DP-001"), "the season's row is deleted through the data API")
     Do $$$AssertStatusNotOK(##class(OcuRush.Test.SeasonActivation).Precondition(), "the fixture is broken")
+    Set tCallMark = ..CallLogMark, tLogMark = ..EngineLogMark
     Do $$$AssertStatusOK(..OnBeforeOneTest("TestABrokenFixtureIsRepairedBeforeTheNextTest"), "the hook that starts the next test repairs the fixture and lets it run")
+    Set ..CallLogMark = tCallMark, ..EngineLogMark = tLogMark
     Do $$$AssertStatusOK(##class(OcuRush.Test.SeasonActivation).Precondition(), "the fixture is intact")
     Do $$$AssertEquals(..Rows("FX"), 1, "the season holds its one row")
 }
 
-/// A fixture that a test that never started left broken (<property>Baseline</property> is "", because <method>OnBeforeOneTest</method> returned before it was set) is repaired by
-/// <method>OnAfterOneTest</method>, so that the failure of one test does not refuse every test after it. The hooks of this test are armed again after the call, so that the
-/// hook that really ends the test puts back what the test started from.
+/// <method>OnAfterOneTest</method> repairs a broken fixture (the season's row <b>FX-DP-001</b> gone) whatever <property>Baseline</property> holds, also "", because its check of the rows
+/// comes first. %UnitTest.Manager calls it only after a start that set <property>Baseline</property>, so here the test calls it itself with <property>Baseline</property> "". The hooks of this
+/// test are armed again after the call, so that the hook that really ends the test puts back what the test started from.
 Method TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted()
 {
     Set ..Baseline = ""

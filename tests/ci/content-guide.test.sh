@@ -4,16 +4,17 @@
 #   - the closed vocabularies (event kinds, moods, conditions with their kinds and day bounds, slots of each kind, verbs with their kinds and
 #     parameters, parameter ranges, the later verbs and later slots), read from the XData Vocabulary of src/OcuRush/Content/Vocabulary.cls;
 #   - the art ids, read from content/art-ids.json;
-#   - the fields of each object of the season and scene files (name and whether it is required, and its limit), read from the Property lines
-#     of the schema classes in src/OcuRush/Content (a JSON field name is the property's %JSONFIELDNAME, and a property that is not in the JSON
-#     file is left out);
+#   - the fields of each object of the season and scene files (name, whether it is required, and its limit, which must be the code's exactly
+#     and absent where the code gives none), read from the Property lines of the schema classes in src/OcuRush/Content (a JSON field name is
+#     the property's %JSONFIELDNAME, and a property that is not in the JSON file is left out); every schema class (a %JSON.Adaptor class of
+#     that folder) has a field table, except the recorded weather sample's classes, which NOTDOCUMENTED names;
 #   - the text fields of each object that has narrative text and whether it may hold slots (the NARRATIVE and SLOTTED parameters);
-#   - the numbers the guide gives (an option count, an overnight line's limit, the id prefix's length, the weather sample's hours), read from
-#     Loader.cls and Effect.cls;
+#   - the numbers the guide gives, every time it gives them (an option count, an overnight line's limit, the id prefix's length, the weather
+#     sample's hours and address), read from Loader.cls and Effect.cls;
 #   - the example scene, which is jq-equal to content/fixture-3day/scenes/supplier-late-truck.json;
 #   - the reload's usage line, its timeout default and its exit codes, read from ci/content-reload.sh, which is also run with no argument.
-# Each comparison is also tried on a scratch copy that breaks it (a verb removed, an art id added, a slot renamed, a guide row deleted, a
-# number or a limit changed) and must fail naming the list. No Docker and no instance.
+# Each comparison is also tried on scratch copies that break it, on the code's side and on the guide's (a verb removed, an art id added, a slot
+# renamed, a guide row deleted, a number or a limit changed), and must fail naming the list. No Docker and no instance.
 # Needs: bash, awk, sed, jq.
 
 set -uo pipefail
@@ -131,7 +132,7 @@ Option|An option
 Effect|An effect'
 
 # class_fields <class file>: one line for each field of the JSON file the class reads: its JSON name, yes or no for required, and the limit
-# the class gives it ("at least n", "n to m", "up to n characters", "up to n characters each", or nothing), separated by tabs.
+# the class gives it ("at least n", "at most n", "n to m", "up to n characters", "up to n characters each", or nothing), separated by tabs.
 class_fields() {
   awk '
     /^Property / {
@@ -151,28 +152,43 @@ class_fields() {
       lim = ""
       if (mn != "" && mx != "") lim = mn " to " mx
       else if (mn != "") lim = "at least " mn
+      else if (mx != "") lim = "at most " mx
       else if (ml != "") lim = "up to " ml " characters" ((line ~ / As list Of /) ? " each" : "")
       print name "\t" req "\t" lim
     }' "$1"
 }
 
-# fields_agree <guide> <class> <heading>: the guide's table of the object has the class's fields and each one's required flag, and the limit of
-# a field that the class limits appears in the guide's Limit cell.
+# fields_agree <guide> <class> <heading>: the guide's table of the object has the class's fields and each one's required flag, and the first
+# limit phrase of each field's Limit cell ("at least n", "at most n", "n to m", "up to n characters", with " each" for a list) is the class's
+# limit exactly, or there is none where the class gives none.
 fields_agree() {
-  local guide=$1 class=$2 head=$3 want have rc=0 name limit cell
+  local guide=$1 class=$2 head=$3 want have rc=0 name limit cell given
   want=$(class_fields "$CONTENT/$class.cls")
   have=$(table "$guide" "### $head")
   [ -n "$want" ] || { echo "fields of $class: no property was read from $CONTENT/$class.cls"; return 1; }
   same "fields of $class (the guide's table '$head')" "$(cut -f1,2 <<<"$want")" "$(cut -f1,3 <<<"$have")" || rc=1
   while IFS=$'\t' read -r name _ limit; do
-    [ -n "$limit" ] || continue
     cell=$(awk -F'\t' -v n="$name" '$1 == n { print $4 }' <<<"$have")
-    case $cell in
-      *"$limit"*) ;;
-      *) echo "fields of $class: the guide's limit of '$name' does not hold '$limit'"; rc=1 ;;
-    esac
+    given=$(grep -o -E '(at least|at most) [0-9]+|[0-9]+ to [0-9]+|up to [0-9]+ characters( each)?' <<<"$cell" | head -1)
+    [ "$given" = "$limit" ] || { echo "fields of $class: the guide's limit of '$name' is '${given:-none}', not the code's '${limit:-none}'"; rc=1; }
   done <<<"$want"
   return "$rc"
+}
+
+# The schema classes the guide gives no field table on purpose: the recorded weather sample's objects (a sample is recorded, not written).
+NOTDOCUMENTED='WeatherPeriod WeatherProperties WeatherSample WeatherValue'
+
+# objects_listed <content dir>: every schema class of the folder (a class that extends %JSON.Adaptor) has a field table in OBJECTS or is
+# named in NOTDOCUMENTED.
+objects_listed() {
+  local dir=$1 f class missing=""
+  for f in "$dir"/*.cls; do
+    grep -q -E '^Class .*%JSON\.Adaptor' "$f" || continue
+    class=$(basename "$f" .cls)
+    case " $NOTDOCUMENTED " in *" $class "*) continue ;; esac
+    cut -d'|' -f1 <<<"$OBJECTS" | grep -q -x -F -- "$class" || missing="$missing $class"
+  done
+  [ -z "$missing" ] || { echo "schema classes: the guide has no field table for$missing"; return 1; }
 }
 
 # narrative_agree <guide>: the text-field table has one row for each schema class with narrative text: its fields and whether it takes slots.
@@ -192,10 +208,10 @@ narrative_agree() {
 numbers_agree() {
   local guide=$1 loader=$2 effect=$3 rc=0 want have
   want=$(sed -n -E 's/^Parameter OVERNIGHTMAX = ([0-9]+);$/\1/p' "$effect")
-  have=$(sed -n -E 's/.*overnight line is at most ([0-9]+) characters.*/\1/p' "$guide" | sort -u)
+  have=$({ sed -n -E 's/.*overnight line is at most ([0-9]+) characters.*/\1/p' "$guide"; sed -n -E 's/.*the loader holds it to ([0-9]+).*/\1/p' "$guide"; } | sort -u)
   [ -n "$want" ] && [ "$want" = "$have" ] || { echo "numbers: the guide's overnight limit '$have' is not OVERNIGHTMAX '$want'"; rc=1; }
   want=$(sed -n -E 's/.*\(tCount < ([0-9]+)\) \|\| \(tCount > ([0-9]+)\).*/\1 or \2/p' "$loader" | head -1)
-  have=$(sed -n -E 's/.*A scene has ([0-9]+ or [0-9]+) options.*/\1/p' "$guide" | sort -u)
+  have=$(grep -o -E '[0-9]+ or [0-9]+ options' "$guide" | sed -E 's/ options$//' | sort -u)
   [ -n "$want" ] && [ "$want" = "$have" ] || { echo "numbers: the guide's option count '$have' is not the loader's '$want'"; rc=1; }
   want=$(sed -n -E 's/.*\$Match\(tPrefix, "\[A-Z\]\{([0-9]+),([0-9]+)\}"\).*/\1 to \2/p' "$loader" | head -1)
   have=$(sed -n -E 's/.*prefix[^.]* is ([0-9]+ to [0-9]+) capital letters.*/\1/p' "$guide" | sort -u)
@@ -272,6 +288,7 @@ check "the guide's later verbs are the vocabulary's" later_verbs_agree "$GUIDE" 
 check "the guide's later slots are the vocabulary's" later_slots_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's art ids are content/art-ids.json" art_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's field tables hold the fields, the required flags and the limits of the schema classes" all_fields_agree "$GUIDE"
+check "every schema class of the season and scene files has a field table in the guide, but the weather sample's" objects_listed "$CONTENT"
 check "the guide's text fields and slot rule are the schema classes' NARRATIVE and SLOTTED" narrative_agree "$GUIDE"
 check "the guide's option count, overnight limit, id prefix length and weather numbers are the loader's" numbers_agree "$GUIDE" "$LOADER" "$EFFECT"
 check "the guide's example scene is the fixture's supplier-late-truck.json" example_agrees "$GUIDE" "$EXAMPLE"
@@ -300,6 +317,7 @@ sed -E 's/overnight line is at most 512 characters/overnight line is at most 500
 sed -E 's/"mood": "tense"/"mood": "calm"/' "$GUIDE" >"$SCRATCH/guide-example.md"
 sed -E 's/\(default 300\)/(default 200)/' "$GUIDE" >"$SCRATCH/guide-timeout.md"
 sed -E '/^\| `calm` \|$/d' "$GUIDE" >"$SCRATCH/guide-mood-row-deleted.md"
+awk '/^#/ { skip = ($0 == "### Event kinds") } skip && /^\|/ { next } { print }' "$GUIDE" >"$SCRATCH/guide-kinds-table-removed.md"
 
 check "a verb removed from the vocabulary is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$GUIDE" "$SCRATCH/vocab-verb-removed.cls" "$ART"
 check "a slot renamed in the vocabulary is found" fails_with "slots of each event kind" slots_agree "$GUIDE" "$SCRATCH/vocab-slot-renamed.cls" "$ART"
@@ -316,7 +334,7 @@ check "a text field row the guide changed is found" fails_with "text fields of e
 check "an overnight limit the guide changed is found" fails_with "overnight limit" numbers_agree "$SCRATCH/guide-overnight.md" "$LOADER" "$EFFECT"
 check "an example scene the guide changed is found" fails_with "example scene" example_agrees "$SCRATCH/guide-example.md" "$EXAMPLE"
 check "a timeout default the guide changed is found" fails_with "timeout default" reload_agrees "$SCRATCH/guide-timeout.md" "$RELOAD"
-check "a guide with no table under a heading is found" fails_with "nothing was read from the guide" kinds_agree "$SCRATCH/no-such-guide.md" "$VOCAB" "$ART"
+check "a guide with no table under a heading is found" fails_with "nothing was read from the guide" kinds_agree "$SCRATCH/guide-kinds-table-removed.md" "$VOCAB" "$ART"
 
 # One more scratch copy for each list or number the copies above leave out, on the code side and on the guide's side.
 sed -E 's/"kinds": \["supplier", "expiry", "humidity"\]/"kinds": ["supplier", "expiry"]/' "$VOCAB" >"$SCRATCH/vocab-kind-removed.cls"
@@ -359,5 +377,35 @@ check "an id prefix length the loader changed is found" fails_with "id prefix le
 check "an overnight limit the code changed is found" fails_with "overnight limit" numbers_agree "$GUIDE" "$LOADER" "$SCRATCH/effect-overnight.cls"
 check "a usage line the script changed is found" fails_with "usage line" reload_agrees "$GUIDE" "$SCRATCH/reload-usage.sh"
 check "an exit code the script changed is found" fails_with "exit codes" reload_agrees "$GUIDE" "$SCRATCH/reload-exit.sh"
+
+# The limits both ways, the list of schema classes, a number the guide gives twice, and the numbers and names the copies above leave out.
+sed -E 's/^(\| `maxScenesPerDay` \|.*\| )at least 1 \|$/\1at least 10 |/' "$GUIDE" >"$SCRATCH/guide-limit-widened.md"
+sed -E 's/^(\| `after` \|.*\| no \| )\|$/\1at least 1 |/' "$GUIDE" >"$SCRATCH/guide-limit-added.md"
+sed -E 's/^6\. Each scene has 2 or 3 options\.$/6. Each scene has 2 or 4 options./' "$GUIDE" >"$SCRATCH/guide-options-twice.md"
+sed -E 's/the loader holds it to 512/the loader holds it to 500/' "$GUIDE" >"$SCRATCH/guide-overnight-cell.md"
+sed -E 's#https://api\.weather\.gov/#https://api.example.gov/#g' "$GUIDE" >"$SCRATCH/guide-host.md"
+sed -E 's/OCR_CONTENT_DIR/OCR_CONTENT_FOLDER/g' "$GUIDE" >"$SCRATCH/guide-content-dir.md"
+sed -E '/^\| `dry-lot` \|$/d' "$GUIDE" >"$SCRATCH/guide-later-verb-deleted.md"
+sed -E 's/^Parameter SAMPLEHOURS = [0-9]+;/Parameter SAMPLEHOURS = 999;/' "$LOADER" >"$SCRATCH/loader-hours.cls"
+sed -E 's/^TIMEOUT=\$\{OCR_CONTENT_RELOAD_TIMEOUT:-300\}$/TIMEOUT=${OCR_CONTENT_RELOAD_TIMEOUT:-200}/' "$RELOAD" >"$SCRATCH/reload-timeout.sh"
+mkdir "$SCRATCH/schema-limit" "$SCRATCH/schema-class"
+cp "$CONTENT"/*.cls "$SCRATCH/schema-limit/"
+cp "$CONTENT"/*.cls "$SCRATCH/schema-class/"
+sed -E 's/^Property days As %Integer\(MINVAL = 1\)/Property days As %Integer/' "$CONTENT/Forecast.cls" >"$SCRATCH/schema-limit/Forecast.cls"
+printf '%s\n' 'Class OcuRush.Content.Bonus Extends (%RegisteredObject, %JSON.Adaptor)' '{' '' 'Property points As %Integer [ Required ];' '' '}' >"$SCRATCH/schema-class/Bonus.cls"
+# schema_forecast <dir> <guide>: the fields of a forecast, read from the schema classes in <dir>.
+schema_forecast() { local CONTENT=$1; fields_agree "$2" Forecast "A forecast"; }
+
+check "a limit the guide widened is found" fails_with "limit of 'maxScenesPerDay'" all_fields_agree "$SCRATCH/guide-limit-widened.md"
+check "a limit the guide gives a field the code does not limit is found" fails_with "limit of 'after'" all_fields_agree "$SCRATCH/guide-limit-added.md"
+check "a limit a schema class dropped is found" fails_with "limit of 'days'" schema_forecast "$SCRATCH/schema-limit" "$GUIDE"
+check "a schema class with no field table is found" fails_with "no field table for Bonus" objects_listed "$SCRATCH/schema-class"
+check "an option count the guide changed where it gives it a second time is found" fails_with "option count" numbers_agree "$SCRATCH/guide-options-twice.md" "$LOADER" "$EFFECT"
+check "an overnight limit the guide changed in the effect table is found" fails_with "overnight limit" numbers_agree "$SCRATCH/guide-overnight-cell.md" "$LOADER" "$EFFECT"
+check "weather hours the loader changed are found" fails_with "weather hours" numbers_agree "$GUIDE" "$SCRATCH/loader-hours.cls" "$EFFECT"
+check "a weather address the guide changed is found" fails_with "weather source's address" numbers_agree "$SCRATCH/guide-host.md" "$LOADER" "$EFFECT"
+check "a content folder setting the guide renamed is found" fails_with "OCR_CONTENT_DIR" reload_agrees "$SCRATCH/guide-content-dir.md" "$RELOAD"
+check "a later verb row deleted from the guide is found" fails_with "later verbs" later_verbs_agree "$SCRATCH/guide-later-verb-deleted.md" "$VOCAB" "$ART"
+check "a timeout default the script changed is found" fails_with "timeout default" reload_agrees "$GUIDE" "$SCRATCH/reload-timeout.sh"
 
 finish

@@ -3,7 +3,8 @@
 /// setting, of a drifted scene item (class, pool size and enabled flag) and of a running production that differs from the saved
 /// one, the season's activation, a second run and a production restart. A drift is made in the saved configuration only, so no
 /// running host is restarted, except in the tests of the scene item, which drift the running production on purpose (the drifted item,
-/// the out-of-date running production and the season's activation restart the scene item's jobs). Every product call goes through
+/// the out-of-date running production and the season's activation restart the scene item's jobs), and in the test of a job that has died, which
+/// ends a job of Queue Issue Analysis. Every product call goes through
 /// <class>OcuRush.Product.Production</class>. After each test the listed configuration is put back and applied to the running
 /// production.
 Class OcuRush.Test.Production Extends OcuRush.Test.ScratchCase
@@ -159,9 +160,9 @@ Method TestADriftedItemIsReconciled()
     Do $$$AssertTrue(##class(OcuRush.Product.Production).RunningSettled(), "within 10 s the production is running and needs no update after the live drift, before the jobs are read")
     Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs(tWanted.name), "", "the drifted item has no alive job in the running production")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tChanges), "the list is applied")
-    Do $$$AssertTrue(tChanges.%ToJSON() [ """running production updated""", "the update of the running production is reported, so the running production was behind the saved repair: " _ tChanges.%Size() _ " changes")
+    Do $$$AssertTrue(tChanges.%ToJSON() [ """running production updated""", "the update of the running production is reported: " _ tChanges.%Size() _ " changes")
     Do $$$AssertEquals(tChanges.%ToJSON(), "[""" _ tWanted.name _ " ClassName EnsLib.Workflow.Operation -> " _ tWanted.className _ """,""" _ tWanted.name _ " PoolSize 1 -> " _ tWanted.poolSize _ """,""" _ tWanted.name _ " Enabled 0 -> 1"",""running production updated""]", "each change is reported with the item, the property and both values, then the update of the running production: " _ tChanges.%Size() _ " changes")
-    Do ..CheckListedConfiguration("after the repair")
+    Do ..CheckListedConfiguration("after a repair of " _ tChanges.%Size() _ " changes")
     Do $$$AssertEquals(..AliveJobs(tWanted.name, tWanted.poolSize), tWanted.poolSize, "the running item has the listed number of alive jobs again after a repair of " _ tChanges.%Size() _ " changes")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tAgain), "the list is applied again after a repair of " _ tChanges.%Size() _ " changes")
     Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing, after a repair of " _ tChanges.%Size() _ " changes")
@@ -188,6 +189,30 @@ Method TestARunningProductionBehindTheSavedOneIsUpdatedWhenNothingIsSavedToChang
     Do $$$AssertEquals($Length(##class(OcuRush.Product.Production).HostJobs(tName), ","), 1, "the host has its job again")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tAgain), "the list is applied again")
     Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing: " _ tAgain.%Size() _ " changes")
+}
+
+/// The running production answers that it needs no update and gives a reason, so it cannot say whether it differs from the saved one (the product
+/// could not take its runtime lock, or found the production no longer running): <b>EnsureProductionItems</b> returns an error that says so and reports no
+/// update (DW-177, R4). An answer that it is behind, with no reason, is updated and reported. <class>OcuRush.Test.ProductionReasonDouble</class> gives the answers,
+/// because a real one needs the runtime lock held by another process; nothing is saved, since the saved configuration is the list's.
+Method TestAProductionThatCannotSayWhetherItIsBehindIsAnErrorAndIsNotUpdated()
+{
+    Set tList = ##class(OcuRush.Install.ProductionItems).ForActiveSeason()
+    Do $$$AssertTrue(##class(OcuRush.Product.Production).RunningSettled(), "within 10 s the production is running and needs no update")
+    For tReason = "ERROR <Ens>ErrCanNotAcquireRuntimeLock: the runtime lock was not taken", "No Production is running." {
+        Set tCase = $Select(tReason [ "<Ens>": "a lock failure", 1: "a production no longer running")
+        Do ##class(OcuRush.Test.ProductionReasonDouble).Script(0, tReason)
+        Set tSC = ##class(OcuRush.Test.ProductionReasonDouble).EnsureProductionItems(tList, .tChanges)
+        Do ##class(OcuRush.Test.ProductionReasonDouble).Clear()
+        Do $$$AssertStatusNotOK(tSC, tCase _ ": the call is an error")
+        Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "could not say whether it differs from the saved one", tCase _ ": the error says the production could not say whether it differs")
+        Do $$$AssertNotTrue(tChanges.%ToJSON() [ "running production updated", tCase _ ": no update is reported: " _ tChanges.%Size() _ " changes")
+    }
+    Do ##class(OcuRush.Test.ProductionReasonDouble).Script(1, "")
+    Set tSC = ##class(OcuRush.Test.ProductionReasonDouble).EnsureProductionItems(tList, .tChanges)
+    Do ##class(OcuRush.Test.ProductionReasonDouble).Clear()
+    Do $$$AssertStatusOK(tSC, "a production that answers it is behind is updated")
+    Do $$$AssertEquals(tChanges.%ToJSON(), "[""running production updated""]", "and the update is the one entry: " _ tChanges.%Size() _ " changes")
 }
 
 /// Activating the season puts the scene item's pool back as the season's rule gives it: with the pool at 1, saved and in the running

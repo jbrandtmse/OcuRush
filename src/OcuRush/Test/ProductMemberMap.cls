@@ -43,8 +43,8 @@ ClassMethod Map() As %List
         "Issues|P|BIPATH,GAMEPREFIX",
         "DataModel|M|AttributeText,CustomObjectPlan,EnsureCustomObjects,ProductAttribute",
         "DataModel|P|MODELPATH,PRODUCTATTRIBUTES",
-        "Production|M|DriftQueueAnalysisInterval,DriftSceneItem,EnsureProductionItems,EventLogText,FindItem,HostJobs,ProductionItems,ProductionStartedAt,RestartProduction,RunningSettled,SetItemSetting,WorkflowRoleExists",
-        "Production|P|PRODUCTION",
+        "Production|M|DriftQueueAnalysisInterval,DriftSceneItem,EnsureProductionItems,EventLogText,FindItem,HostJobs,NeedsUpdate,ProductionItems,ProductionStartedAt,RestartProduction,RunningSettled,SetItemSetting,WorkflowRoleExists",
+        "Production|P|PRODUCTION,STATERUNNING",
         "Security|M|AccountFingerprint,DeleteTestApplication,DriftPlayerRole,DriftProductBI,DriftWebApplication,EnableProductBI,EnsureApplicationInSys,EnsureKpiListingAccess,EnsurePlayerRole,EnsureRoleInSys,EnsureWebApplication,KpiRoleState,ModifyInSys,PlayerRoleDiffers,RoleDiffers,RoleResources,UnprivilegedCredentialRead,WebApplication",
         "Security|P|APPNAMESPACE,BIAPP,KPIROLE,PLAYERRESOURCES,PLAYERROLE",
         "ServiceUser|M|CredentialAccessState,DriftCredentialAccess,DriftServiceUser,EnsureCredentialAccess,EnsureServiceUser,EnsureUserInSys,ServiceUserState",
@@ -87,8 +87,8 @@ Method TestEveryMovedMemberLivesInItsConcernClass()
         }
         Do $$$AssertEquals(tMissing, "", tClass _ " defines every " _ $Select(tKind = "M": "method", 1: "parameter") _ " the Code Map gives it")
     }
-    Do $$$AssertEquals(tMethods, 82, "this test's map lists the 82 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c, of Story 3.3's reading write and of Story 3.4b's issue cube synchronization of the reset's shipment restore of the reset's wait for analyses and of the production's readiness wait (a check of the map itself)")
-    Do $$$AssertEquals(tParams, 22, "this test's map lists the 22 parameters of the split, of Story 2.4, of the world writes, of the scene and of Story 3.4b's issue cube task (a check of the map itself)")
+    Do $$$AssertEquals(tMethods, 83, "this test's map lists the 83 methods of the split, of Story 2.4, of the world writes, of the analysis start, of the scene, of the state, of the choice, of the game issue rule, of Story 3.0's test support, of Story 3.1, of Story 3.1b, of Story 3.1c, of Story 3.3's reading write and of Story 3.4b's issue cube synchronization of the reset's shipment restore of the reset's wait for analyses, of the production's readiness wait and of its needs-update read (a check of the map itself)")
+    Do $$$AssertEquals(tParams, 23, "this test's map lists the 23 parameters of the split, of Story 2.4, of the world writes, of the scene, of Story 3.4b's issue cube task and of the production's running state (a check of the map itself)")
 }
 
 /// The declared superclass of a class, "" when the class does not exist.

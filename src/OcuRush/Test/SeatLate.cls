@@ -71,8 +71,10 @@ Method TestAnAnalysisLeftCreatedAcrossAResetIsGone()
         Set tSeconds = $Piece($Piece(tText, "The reset waited ", 2), " s, its limit", 1)
         Set tLeft = $Piece($Piece(tText, "to settle, and ", 2), " were still", 1)
         Do $$$AssertEquals(tRow.kind _ "|" _ tRow.run _ "|" _ tRow.day _ "|" _ tRow.subject, "failure|" _ ##class(OcuRush.Engine.Reset).Run() _ "||", "the row is a failure of the new run, with no day and no subject")
-        Do $$$AssertTrue((tSeconds >= ##class(OcuRush.Engine.Reset).#ANALYSISWAIT) && (tSeconds <= (tMaxMs / 1000)), "the row gives the seconds waited, from the limit to the limit plus the gate's reset limit: " _ tSeconds)
-        Do $$$AssertTrue((tLeft ? 1.N) && (tLeft >= 1), "the row gives the number of analyses still unfinished: " _ tLeft)
+        Set tSecondsRead = (tSeconds ? 1.N1"."1N), tLeftRead = (tLeft ? 1.N)
+        Do $$$AssertTrue(tSecondsRead, "the row gives the seconds waited as a number with one decimal")
+        Do $$$AssertTrue(tSecondsRead && (tSeconds >= ##class(OcuRush.Engine.Reset).#ANALYSISWAIT) && (tSeconds <= (tMaxMs / 1000)), "the row gives the seconds waited, from the limit to the limit plus the gate's reset limit: " _ $Select(tSecondsRead: tSeconds, 1: "not a number"))
+        Do $$$AssertTrue(tLeftRead && (tLeft >= 1), "the row gives the number of analyses still unfinished: " _ $Select(tLeftRead: tLeft, 1: "not a number"))
         Set tWanted = "The reset waited " _ tSeconds _ " s, its limit, for the product's issue analyses to settle, and " _ tLeft _ " were still queued or running. It went on and deleted the game's analyses without them."
         Do $$$AssertTrue(tText = tWanted, "the row's text is the sentence built from those seconds and that count")
     }
@@ -112,9 +114,9 @@ Method TestASettleWaitThatEndsPartwayIsNotLogged()
     Do $$$AssertEquals(..Leftovers(), "", "the world reads the starting fingerprint and the product holds no analysis and no option")
 }
 
-/// The partway wait, shown without a clock and on a host of any speed: <class>OcuRush.Test.ResetSettleDouble</class> starts the analysis right before the engine's wait, so the product holds
-/// it unfinished when the wait begins, and the wait ends because the analysis settled (none is unfinished when it ends), not because its limit ran out. No <b>settle-wait-expired</b> row is written, no analysis is left
-/// and the world reads the starting fingerprint.
+/// The partway wait, shown however long the reset's earlier steps take: <class>OcuRush.Test.ResetSettleDouble</class> starts the analysis right before the engine's wait, so the product holds
+/// it unfinished when the wait begins, and the wait ends early, before <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds, because the analysis settled (none is unfinished when it ends),
+/// not because its limit ran out. No <b>settle-wait-expired</b> row is written, no analysis is left and the world reads the starting fingerprint.
 Method TestAWaitThatEndsPartwayRanItsLoopUntilTheAnalysisSettled()
 {
     Do ..PlayDayAndClearAnalyses()
@@ -123,11 +125,13 @@ Method TestAWaitThatEndsPartwayRanItsLoopUntilTheAnalysisSettled()
     Set tStarted = ##class(OcuRush.Test.ResetSettleDouble).Started()
     Set tBefore = ##class(OcuRush.Test.ResetSettleDouble).Before()
     Set tAfter = ##class(OcuRush.Test.ResetSettleDouble).After()
+    Set tWait = ##class(OcuRush.Test.ResetSettleDouble).Seconds()
     Do ##class(OcuRush.Test.ResetSettleDouble).Clear()
     Do $$$AssertStatusOK(tSC, "the new game starts")
     Do $$$AssertEquals(tStarted, 201, "the analysis with a process that does not exist was started on a game issue and accepted by the product")
     Do $$$AssertTrue(tBefore > 0, "the product held it unfinished when the engine's wait began: " _ tBefore)
     Do $$$AssertEquals(tAfter, 0, "none was unfinished when the engine's wait ended, so the wait ran until the analysis settled: " _ tAfter)
+    Do $$$AssertTrue((tWait >= 0) && (tWait < ##class(OcuRush.Engine.Reset).#ANALYSISWAIT), "the engine's wait ended early, before its limit of " _ ##class(OcuRush.Engine.Reset).#ANALYSISWAIT _ " s: " _ $FNumber(tWait, "", 2) _ " s")
     Set tRows = ..LogRows("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired")
     Do $$$AssertEquals(tRows.%Size(), 0, "the wait ended with the analysis, so no settle-wait-expired row was written: " _ ..RowCodes(tRows))
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 0, "the reset left no analysis")

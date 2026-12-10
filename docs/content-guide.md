@@ -4,8 +4,9 @@ A season is the story one game plays: the days, the rules, and the scenes the pl
 folder, the game loads it, and a play-through checks that the whole season can be played. This guide says what goes in the files,
 which words the game knows, how to keep figures out of the text, and how to put an edited season into a running game.
 
-Everything in the tables below is read from the code that enforces it, and `tests/ci/content-guide.test.sh` fails when the lists, tables
-and numbers of the guide and the code disagree. If you want a word the lists do not have (a new verb, slot, condition or event kind), that is a change to the
+The lists below, the fields of each table with whether they are required and their limits, and the numbers this guide gives are read from
+the code that enforces them, and `tests/ci/content-guide.test.sh` fails when they and the code disagree. The plain-word descriptions beside
+them are not compared by that test. If you want a word the lists do not have (a new verb, slot, condition or event kind), that is a change to the
 engine, never an edit to the content.
 
 ## A season is a folder
@@ -24,9 +25,10 @@ content/
     playthrough.json        the play-through's report; the gate writes it, never you
 ```
 
-- `season.json` and one file in `scenes/` for each scene the season lists are the whole season. The folder holds nothing else except
-  `playthrough.json`, and a file or folder whose name starts with a dot is ignored. Any other file is a fault.
-- Every file in `scenes/` must be listed by the season, and every listed scene must have its file.
+- `season.json` and one file in `scenes/` for each scene the season lists are the whole season. The season folder holds nothing else except
+  `playthrough.json`; there, and only there, a file or folder whose name starts with a dot is ignored. Any other file is a fault.
+- Every file in `scenes/`, also one whose name starts with a dot (such as `.DS_Store`), must be the JSON file of a scene the season lists, and
+  every listed scene must have its file.
 - `playthrough.json` is the report of the last time the season was played through. You do not write it. The content gate
   (`ci/content-gate.sh`, see "Before you save") writes it when the play-through passes, and it carries the hash of the season and of the
   engine it was played on.
@@ -75,7 +77,7 @@ The design's id prefix (`idPrefix`) is 2 to 4 capital letters, and it is not `OC
 | `idPrefix` | The prefix of the ids the generator makes. | yes | up to 4 characters |
 | `forecasts` | The demand-plan rows the season adds, in the order the generator numbers them. | no | |
 | `lateTrucks` | The trucks in transit that may run late. | no | |
-| `weather` | The recorded weather sample of each game day. A season with no entry makes no weather call and has no humidity reading. | no | |
+| `weather` | The recorded weather sample of each game day. A season with no entry has no humidity reading. | no | |
 
 ### A forecast
 
@@ -93,7 +95,7 @@ The generator writes each forecast to the product's demand plan as `<idPrefix>-D
 
 | Field | Holds | Required | Limit |
 |---|---|---|---|
-| `shipment` | The uid of a kit shipment that is in transit. The slip rule decides each day whether it slips. A truck is listed once. | yes | up to 64 characters |
+| `shipment` | The uid of a kit shipment that is in transit. On the day it would land, the slip rule decides whether it slips, and it slips at most once. A truck is listed once. | yes | up to 64 characters |
 
 ### A weather day
 
@@ -142,7 +144,7 @@ The score starts at `start` and moves by what the player's choices make or cost.
 ## A scene file
 
 `scenes/<scene-id>.json` is one JSON object, and the file's name is the scene's id plus `.json`. A scene says when it happens (`on`), what
-the player reads, and two or three options. A scene has 2 or 3 options.
+the player reads, and the options the player chooses from. A scene has 2 or 3 options.
 
 ### The scene
 
@@ -190,7 +192,7 @@ An effect is a verb and the parameters that verb takes, and no others. The verbs
 |---|---|---|---|
 | `verb` | The verb, one of the verbs below that the scene's event kind allows. | yes | up to 64 characters |
 | `share` | A percentage of the event's lot (parameter type `percent`). | no | |
-| `price` | A percentage of the lot's unit price (parameter type `percent`). | no | |
+| `price` | A percentage of the lot's unit cost (parameter type `percent`). | no | |
 | `fee` | A fee as a percentage of the cost of the event's truck or lot (parameter type `percent`). | no | |
 | `after` | A later effect's delay in game days (parameter type `days`). | no | |
 | `overnight` | A later effect's overnight line. | no | up to 1000 characters; the loader holds it to 512 (see the digit rule) |
@@ -333,7 +335,7 @@ A scene's `art` is one of these ids. The list is `content/art-ids.json`.
 
 ## Numbers in text: the digit rule and `literal`
 
-The text a player reads holds no digit. Figures, dates and counts come from slots, so that the text stays true when the game's numbers
+The text you write holds no digit. Figures, dates and counts come from slots, so that the text stays true when the game's numbers
 change, and the game writes the number in its own format. A digit outside a slot is a fault: write a slot, or mark the object `"literal": true`.
 
 The loader checks these texts. The slot form `{name}` is allowed only where the table says so. Text inside `{...}` is not searched for digits.
@@ -409,4 +411,5 @@ ci/content-gate.sh <stack> <season>
 ```
 
 It plays the season through the real product and, on a pass, writes `content/<season>/playthrough.json`. Then `ci/gate.sh content` checks that each
-season's report exists, passed, and was played on the season as it is now and on the engine as it is now. Run `ci/gate.sh content` before you save.
+season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. The season's hash
+covers its own folder only, not `content/weather/` or `content/art-ids.json`. Run `ci/gate.sh content` before you save.

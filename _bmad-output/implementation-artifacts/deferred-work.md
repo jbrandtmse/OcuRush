@@ -688,6 +688,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: retro R9: Engine/Reset.cls:239; Product/Dataset.cls:76-77
 - 2026-12-05T08:47:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=retro action item 8: page or filter ClearIssues and measure the product's issue count on a long-running instance
+- 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
 
 ### DW-107: No cube sync for issues: AD-1 (a) lists SynchIssueCube and AD-5 step 4 asks reset to sync every cube the board reads, but no OcuRush class calls it
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -1150,6 +1151,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
 - 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
+- 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
 
 ### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
 - source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
@@ -1206,3 +1208,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Story 5.1 lead fresh check (ocr-5-1-fc-e2e) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: f-SeasonReload: unit 1 passed 11 failed; 10 x 'holds 0 rows of FX, the generator wrote 1'; busy and seat words twice; rerun on ocr-5-1-fd-e2e: 12/12 forward, reverse, after a plain reload and after a refused reload
 - 2026-12-10T05:35:09Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=make a failed test's cleanup restore the fixture (OnAfterOneTest) whatever failed; find what was busy (inference: the reload's play-through or its analyses still settling)
+
+### DW-187: docs/content-guide.md leaves out what a season writer needs beyond R1's sections: each slot's meaning, an example season.json and the JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, the reload paths in full
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: high | footprint: in-story
+- evidence: Blind Hunter, cr 5.1b: the slot tables give names only; no season.json example or JSON types; the Weather* sample classes are undocumented; Engine.Scenes' first-match order and PlayThrough's failure causes are absent; content-gate.sh's stack naming is absent. R1 ruled the sections, so more text is public text beyond the ruled texts.
+- 2026-12-10T08:50:39Z status=escalated owner=burndown by=cr note=owner rules the guide's scope (public text beyond R1); the candidates are in the evidence
+
+### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: Loader's class doc: the samples live in weather/, outside the season folder, and so outside Hash; AD-7 hashes the season folder and src/OcuRush without Test, and ci/gate.sh content compares only those (Blind Hunter, cr 5.1b).
+- 2026-12-10T08:50:45Z status=escalated owner=burndown by=cr note=AD-7 scope is the owner's: hash the samples a season names and art-ids.json into its report, or rule a manual re-gate
+
+### DW-189: EnsureProductionItems saves a changed item and neither updates nor reports it when the production is Suspended or Troubled; only a Running production is updated
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: low | fix-risk: low | footprint: in-story
+- evidence: Pre-existing: the old code also updated only a running production (the build's deferred row; Edge Case Hunter, cr 5.1b). A Running production is updated or the call errors; its doc now limits 'never skipped without a word' to a running production.
+- 2026-12-10T08:50:45Z status=wontfix-accepted owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=cr note=reopen_if=an install or reload prints its Production: line while the production is not Running and a host keeps its old pool or setting
+
+### DW-190: Flake: Scene:TestAStaleOrResettingRequestWritesNothing went red once (7 scene-process log rows, not 6) at host load 9.7 and green on the rerun alone, on a fresh unit stack in 5.1b's implement
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (implement run; cr verdict) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: Not caused by 5.1b: the test counts only rows of source SceneProcess:OnRequest, and the new settle-wait-expired row's source is Reset:SettleAnalyses; DeleteIssues makes the same calls in the same order; RunStale's EnsureProductionItems saves a changed item and updates before and after the story. A third scene request in one mode, source unknown.
+- 2026-12-10T08:50:49Z status=routed owner=burndown by=cr note=the next red needs its row codes and subjects (kind:code) kept to name where the 7th request came from

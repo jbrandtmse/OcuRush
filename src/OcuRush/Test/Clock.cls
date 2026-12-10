@@ -56,6 +56,7 @@ XData Allowed [ MimeType = application/json ]
       {"member": "OcuRush.Test.ApiCase:Send", "use": "call timing"},
       {"member": "OcuRush.Test.CubeTaskDouble:WriteBuild", "use": "provenance"},
       {"member": "OcuRush.Test.GameCase:Timed", "use": "call timing"},
+      {"member": "OcuRush.Test.ResetSettleDouble:SettleAnalyses", "use": "call timing"},
       {"member": "OcuRush.Test.SeatLate:TestASettleWaitThatEndsPartwayIsNotLogged", "use": "call timing"},
       {"member": "OcuRush.Test.Scene:Seconds", "use": "call timing"},
       {"member": "OcuRush.Test.SynchDouble:Hold", "use": "call timing"},

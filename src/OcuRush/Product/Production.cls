@@ -19,12 +19,12 @@ Parameter STATERUNNING = 1;
 /// is not edited. <var>changes</var> returns a dynamic array of plain-words entries, one per item
 /// added ("added OcuRush Workflow"), property of an item changed ("OcuRush Scene PoolSize 1 -> 4") or setting changed
 /// ("Queue Issue Analysis Adapter CallInterval 30 -> 1"), empty when nothing changed; a last entry,
-/// "running production updated", says the running production differed from the saved one and was updated. Saves only when something
+/// "running production updated", says the running production was updated. Saves only when something
 /// changed. It reads the production's state with <method>Ens.Director.GetProductionStatus</method> (which takes the runtime lock, so it is reliable while the
 /// production changes state) and, while the production is running, updates it (30 seconds) when something changed or when
-/// <method>Ens.Director.ProductionNeedsUpdate</method> says the running production differs from the saved one; the entry "running production updated" is pushed
-/// whenever the update ran. It returns an error, and updates nothing, when the state cannot be read or when the running production answers that it needs no update and gives
-/// a status as its reason (it could not take its lock or read itself); a reason that is not a status (a job that has died) is updated like a difference. An update is never skipped without a word. Output of
+/// <method>NeedsUpdate</method> says the running production differs from the saved one (a job that has died is such a difference). It returns an error, and
+/// updates nothing, when the state cannot be read or when the running production answers that it needs no update and gives a reason, because then it could not
+/// say (it could not take its lock or read itself, or it was no longer running). So while the production runs, an update is never skipped without a word. Output of
 /// the product's calls is captured and discarded. A compile of
 /// the production class reloads its configuration from the class and drops these changes; calling
 /// this again puts them back.
@@ -80,11 +80,11 @@ ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %Dyn
             $$$ThrowStatus($$$ERROR($$$GeneralError, "The state of the production " _ ..#PRODUCTION _ " could not be read, so it is not known whether the saved configuration reached the running production: " _ $System.Status.GetOneStatusText(tRead)))
         }
         If tState = ..#STATERUNNING {
-            Set tBehind = ##class(Ens.Director).ProductionNeedsUpdate(.tReason)
-            If 'tBehind && ($Extract(tReason, 1, 7) = "ERROR #") {
+            Set tBehind = ..NeedsUpdate(.tReason)
+            If 'tBehind && (tReason '= "") {
                 $$$ThrowStatus($$$ERROR($$$GeneralError, "The running production " _ ..#PRODUCTION _ " could not say whether it differs from the saved one, so it was not updated: " _ tReason))
             }
-            If tChanged || tBehind || (tReason '= "") {
+            If tChanged || tBehind {
                 $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
                 Do changes.%Push("running production updated")
             }
@@ -94,6 +94,15 @@ ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %Dyn
     }
     Do ..CaptureStop(tCapture)
     Return tSC
+}
+
+/// Exception (h), a read of the running production: 1 when it differs from the saved one (<method>Ens.Director.ProductionNeedsUpdate</method>, which also
+/// counts a job that has died), else 0, with the product's reason in <var>reason</var>, "" when it gave none. With 0, a reason means the product could not say.
+/// <method>EnsureProductionItems</method> reads it.
+ClassMethod NeedsUpdate(Output reason As %String) As %Boolean [ Private ]
+{
+    Set reason = ""
+    Return ##class(Ens.Director).ProductionNeedsUpdate(.reason)
 }
 
 /// Exception (h), production configuration: sets the class, pool size and enabled flag of <var>item</var> (an
