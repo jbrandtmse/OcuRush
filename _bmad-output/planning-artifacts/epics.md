@@ -1344,6 +1344,7 @@ So that I can play again and see other choices hold up.
 **When** `ActivateSeason` or `ReloadSeason` selects it
 **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
 **And** the installer's profile or the README names how to choose it
+- DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
 
 ## Epic 10: External BI report (Superset)
 

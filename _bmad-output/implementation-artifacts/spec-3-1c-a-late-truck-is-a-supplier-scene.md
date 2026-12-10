@@ -418,7 +418,7 @@ No owner-only item. No number stated as a product target changes. No AC contradi
 - **AD-15 amended:** `Install.ProductionItems.List` gives `OcuRush Scene` and `OcuRush Choice` the pool `max(3, 2 * maxScenesPerDay)` (6 for the fixture). Update the class's doc comment and the tests that pin the old figure (`Production` and any other), keeping each test's intent.
 - Continue from the working tree: the first pass's source, tests and content are kept. Do not revert them.
 - Then rerun the unit gate batches that failed or that the pool touches, the shell suite and `ci/content-gate.sh <stack> fixture-3day` on a fresh `ocr-3-1c-*` stack, and keep the new `playthrough.json` it writes (the real change). Record the `reset`, `advanceToReady` and `clickToApplied` maxima under Verification. If `clickToApplied` still passes the 1 s gate limit with pool 6, stop `blocked` with the figures; do not change how the gate samples.
-- Failing test output goes to a scratch file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-1c/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
+- Failing test output goes to a scratch file under `<scratch>/impl-3-1c/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
 
 ## Verification
 
@@ -426,7 +426,7 @@ Run from the repository root. Check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never `rm` a computed path (Rule 22).
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and finishes under 150 s. Never `Monitor` and never `run_in_background`. Every `Agent` call passes `run_in_background: false`.
 - State-changing work runs only on `ocr-3-1c-*` stacks this run starts and removes, at most two at once, bound to 127.0.0.1. The dev slot `c50-rush-a` (profile `ocurush-slot-a`) is read-only. Touch no other instance.
-- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans, codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/plan-3-1c/`, and print only names, line numbers and codes. Pass this paragraph to any subagent.
+- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans, codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `<scratch>/plan-3-1c/`, and print only names, line numbers and codes. Pass this paragraph to any subagent.
 - Unit tests assert timing only against the gate's bounds, never the targets. A test that steps days in-process calls `Reset.SyncCubes()` after each day.
 - **Shared surfaces:**
   - the fixture's scene list and season hash (`ContentLoader`, `playthrough.json`);

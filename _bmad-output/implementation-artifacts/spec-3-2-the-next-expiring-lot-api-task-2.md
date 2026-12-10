@@ -362,7 +362,7 @@ None routed: the inbox for `3-2-the-next-expiring-lot-api-task-2` is empty.
 - **Residual:** the missing rate limit is DW-127, routed to 8.2. Do not add a limit here.
 - Measure the two labelled unknowns first (Task 1: the product's `expirationDate` and `quantity` forms; how `%20` in an item id reaches the route) and record them in `## Design Notes` before writing the tests that depend on them. If a measurement contradicts the plan, stop with `blocked` and the figures.
 - The engine role gains no grant: `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` holds its list unchanged (owner condition U-47). `Test.Clock` and `Test.Boundary` stay green.
-- Failing test output goes to a scratch file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-2/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
+- Failing test output goes to a scratch file under `<scratch>/impl-3-2/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
 
 ## Verification
 
@@ -370,7 +370,7 @@ Run from the repository root. Check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`. Never `rm` a computed path (Rule 22): restore files with `git checkout -- <file>` or `cp`. Pass all of this, with the working directory, to every subagent.
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and each finishes under 150 s. Never `Monitor` and never `run_in_background`. Every `Agent` call passes `run_in_background: false`.
 - State-changing work runs only on `ocr-3-2-*` stacks this run starts and removes, at most two at once, bound to 127.0.0.1. The dev slot `c50-rush-a` (profile `ocurush-slot-a`, passed as `server` on every MCP call) is read-only probing. Touch no other instance.
-- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/plan-3-2/` (or the stage's own scratchpad folder), and print only names, line numbers and codes. Pass this paragraph to any subagent.
+- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `<scratch>/plan-3-2/` (or the stage's own scratchpad folder), and print only names, line numbers and codes. Pass this paragraph to any subagent.
 - Unit tests assert timing only against the gate's bounds, never the targets. The one timing assertion here (`< 4500` ms while the turn is held) only tells "did not wait for the lock" from the existing 5 s `busy` wait. A test that steps days in-process calls `Reset.SyncCubes()` after each day (the tests here step through HTTP, whose advance syncs).
 - **Shared surfaces:**
   - `Api.Game`'s routes (the `Routes` 404/405 pairs, `FailingGame`'s route list, `TestAThrowingRoute…`'s count 4 → 5);

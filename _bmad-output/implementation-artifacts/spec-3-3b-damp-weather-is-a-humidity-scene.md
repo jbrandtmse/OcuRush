@@ -400,7 +400,7 @@ Accepted as planned: Design Notes "For the lead's ruling" items 1 to 6, built ex
 
 **No network in tests:** no unit test, shell test, content-gate run or probe may reach the real forecast service; live-mode tests use `OcuRush.Test.WeatherStub` or the test doubles only. No real request is planned or allowed in this story.
 
-**Print rule (every stage):** when a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-3b/` (QA: `qa-3-3b/`; review: `cr-3-3b/`) and print only the failing test's name, the assertion's line number and codes.
+**Print rule (every stage):** when a test or probe fails, send its output to a file under `<scratch>/impl-3-3b/` (QA: `qa-3-3b/`; review: `cr-3-3b/`) and print only the failing test's name, the assertion's line number and codes.
 
 ## Verification
 
@@ -408,7 +408,7 @@ Run from the repository root, and check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`. Never `rm` a computed path (Rule 22): restore with `git checkout -- <file>` or `cp`. Pass all of this, the working directory and Rule 13's read-once rule to every subagent.
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and each finishes under 150 s. Never use `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once.
 - State-changing work runs only on `ocr-3-3b-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a` on every MCP call) is for read-only probing. Touch no other instance.
-- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/<stage>-3-3b/` (for example `impl-3-3b/`), and print only names, line numbers and codes. Pass this paragraph to any subagent.
+- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `<scratch>/<stage>-3-3b/` (for example `impl-3-3b/`), and print only names, line numbers and codes. Pass this paragraph to any subagent.
 - No unit test, shell test, content gate or probe reaches `api.weather.gov`. Live tests use `Test.WeatherStub`, and `GameCase` keeps starting every test in recorded mode. This story plans no real request.
 - Unit tests assert timing only against the gate's bounds (4 s advance-to-ready), never the targets. A test that steps days in-process calls `Reset.SyncCubes()` after each day. Any test that plays day 1 to its end must choose the humidity scene too.
 - **Shared surfaces:**

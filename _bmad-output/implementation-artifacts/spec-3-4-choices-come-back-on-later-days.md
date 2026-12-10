@@ -384,7 +384,7 @@ Accepted as planned: Design Notes "For the lead's ruling" items 1 to 6, built ex
 
 **No network in tests:** no unit test, shell test, content-gate run or probe may reach the real forecast service (`GameCase` starts every test in recorded mode).
 
-**Print rule (every stage):** when a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-4/` (QA: `qa-3-4/`; review: `cr-3-4/`) and print only the failing test's name, the assertion's line number and codes.
+**Print rule (every stage):** when a test or probe fails, send its output to a file under `<scratch>/impl-3-4/` (QA: `qa-3-4/`; review: `cr-3-4/`) and print only the failing test's name, the assertion's line number and codes.
 
 ## Verification
 
@@ -392,7 +392,7 @@ Run from the repository root, and check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`. Never `rm` a computed path (Rule 22): restore with `git checkout -- <file>` or `cp`. Pass all of this, the working directory and Rule 13's read-once rule to every subagent.
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and each finishes under 150 s. Never use `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once.
 - State-changing work runs only on `ocr-3-4-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a` on every MCP call) is for read-only probing. Touch no other instance.
-- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/<stage>-3-4/` (`impl-3-4/`, `qa-3-4/`, `cr-3-4/`), and print only names, line numbers and codes (for example `grep -oE '^FAIL [A-Za-z.]+'`). Pass this paragraph to any subagent.
+- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `<scratch>/<stage>-3-4/` (`impl-3-4/`, `qa-3-4/`, `cr-3-4/`), and print only names, line numbers and codes (for example `grep -oE '^FAIL [A-Za-z.]+'`). Pass this paragraph to any subagent.
 - No unit test, shell test, content gate or probe reaches `api.weather.gov`. `GameCase` keeps starting every test in recorded mode.
 - Unit tests assert timing only against the gate's bounds, never the targets. A test that steps days in-process calls `Reset.SyncCubes()` after each day. A test that plays day 1 to its end chooses the humidity scene too, and days 2 and 3 the supplier scene.
 - **Shared surfaces:**
@@ -430,7 +430,7 @@ Run from the repository root, and check `git rev-parse --show-toplevel` first.
   - After a content or `ENGINEGRANTS` change: `Do ##class(OcuRush.Install.Installer).ActivateSeason("fixture-3day")` (and `EnsureEngineAccess` for the grant), then `Reset`.
   - After a host changes, restart the production.
 - (once) Task 1 (a) to (c) on `ocr-3-4-dev`, printing only uids, counts, booleans, SQLCODEs and ms.
-- (loop) One class per call among `LaterRule`, `LaterScene`, `ContentLoader`, `ContentVocabulary`, `EffectRule`, `ChoiceRule`, `State`, `WebApps`, `Boundary`, `Clock`, `ExpiryScene` and `HumidityScene`: `OCR_UNIT_STACK=ocr-3-4-dev OCR_UNIT_CLASSES='<class>' bash ci/unit-test.sh > /private/tmp/claude-501/s/409686680537/scratchpad/impl-3-4/<class>.txt 2>&1`. Print the exit code and the `unit:` counts line only. Expected: no failed method. Record each class's time.
+- (loop) One class per call among `LaterRule`, `LaterScene`, `ContentLoader`, `ContentVocabulary`, `EffectRule`, `ChoiceRule`, `State`, `WebApps`, `Boundary`, `Clock`, `ExpiryScene` and `HumidityScene`: `OCR_UNIT_STACK=ocr-3-4-dev OCR_UNIT_CLASSES='<class>' bash ci/unit-test.sh > <scratch>/impl-3-4/<class>.txt 2>&1`. Print the exit code and the `unit:` counts line only. Expected: no failed method. Record each class's time.
 - (once) Unit gate on a fresh `ocr-3-4-f1` (`bash ci/stack.sh up 3-4 f1`), one call per batch, with output to the scratchpad, printing the exit code and counts only. The batches:
   - `AdvanceRule Boundary Clock ComposerRule ContentLoader ContentReaders ContentVocabulary CubeBuild WeatherRule HumidityRule LaterRule`
   - `CustomCubes CustomObjects Gateway`
@@ -443,7 +443,7 @@ Run from the repository root, and check `git rev-parse --show-toplevel` first.
   A class or batch past 140 s is split (a class by its methods, as 3.3b's gate did). Expected: every call passes, with 544 declared and run.
 - (once) Hermeticity on `ocr-3-4-f1` before it is removed: each `LaterScene` method alone in reverse order, then `LaterRule`, `ContentLoader` and `WebApps`. Expected: pass; `Unclean()` ""; no `Consequence` row; mode `recorded`. Then `bash ci/stack.sh down ocr-3-4-f1`.
 - (once) Content gate on a fresh `ocr-3-4-cg`:
-  - `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-4-cg fixture-3day > /private/tmp/claude-501/s/409686680537/scratchpad/impl-3-4/content-gate.txt 2>&1`, then `bash ci/gate.sh content`. Expected: `PASS fixture-3day`, `PASS content`.
+  - `OCR_CONTENT_GATE_TIMEOUT=140 bash ci/content-gate.sh ocr-3-4-cg fixture-3day > <scratch>/impl-3-4/content-gate.txt 2>&1`, then `bash ci/gate.sh content`. Expected: `PASS fixture-3day`, `PASS content`.
   - With `jq`, print only booleans, counts and `timings.*.max`:
     - 11 option ids taken;
     - `later` lists `whole-lot-keep`/`write-off-lot` and `damp-air-dry`/`dry-lot`, each with `applied` ≥ 1;

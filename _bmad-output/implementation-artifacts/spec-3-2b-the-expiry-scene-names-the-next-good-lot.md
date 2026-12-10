@@ -270,7 +270,7 @@ Rejected (verdict, then Rule 15 disposition):
 - **Residual:** a part with no good lot left is DW-128, routed to 6.1. Add no trigger condition here and do not change `docs/api.md`.
 - Measure the labelled unknown first (Task 1: the inherited class method reading the subclass's `VERB`; and that every fixture part has a good lot on days 1 to 3) and record it in `## Design Notes`; if a measurement contradicts the plan, take the spec's fallback or stop with `blocked` and the figures.
 - The engine role gains no grant: `WebApps:TestTheEngineRoleHoldsOnlyItsListedAccess` holds its list unchanged (owner condition U-47). `Test.Clock` and `Test.Boundary` stay green. `Lots.Good` stays the one rule.
-- Failing test output goes to a scratch file under `/private/tmp/claude-501/s/409686680537/scratchpad/impl-3-2b/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
+- Failing test output goes to a scratch file under `<scratch>/impl-3-2b/`; print only the test name, line and status codes, never assertion text, engine-log text or product error text.
 
 ## Verification
 
@@ -278,7 +278,7 @@ Run from the repository root. Check `git rev-parse --show-toplevel` first.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`. Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`. Never `rm` a computed path (Rule 22): restore files with `git checkout -- <file>` or `cp`. Pass all of this, with the working directory and Rule 13's read-once rule, to every subagent.
 - Every command runs in the foreground with `timeout: 600000`, one class or batch per call, and each finishes under 150 s. Never `Monitor` and never `run_in_background`; never `SendMessage`. Every `Agent` call passes `run_in_background: false`.
 - State-changing work runs only on `ocr-3-2b-*` stacks this run starts and removes, at most two at once, bound to 127.0.0.1. The dev slot `c50-rush-a` (profile `ocurush-slot-a`, passed as `server` on every MCP call) is for read-only probing. Touch no other instance.
-- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/409686680537/scratchpad/plan-3-2b/` (or the stage's own scratchpad folder, such as `.../scratchpad/impl-3-2b/`), and print only names, line numbers and codes. Pass this paragraph to any subagent.
+- 🔒 Never print a credential value, an engine-log row's text, a capture's text, a failed assertion's text, a product error text, or any query result that could hold the service password. Print counts, booleans and codes, or text that `OcuRush.Product.Gateway.SecretIn` has cleared. When a test or probe fails, send its output to a file under `<scratch>/plan-3-2b/` (or the stage's own scratchpad folder, such as `.../scratchpad/impl-3-2b/`), and print only names, line numbers and codes. Pass this paragraph to any subagent.
 - Unit tests assert timing only against the gate's bounds, never the targets; the tests added here assert none. A test that steps days in-process calls `Reset.SyncCubes()` after each day (the tests here step through HTTP, whose advance syncs).
 - **Shared surfaces:**
   - the expiry slots of the vocabulary (`Scene:TestTheViewHolds…` counts one figure per slot; `ComposerRule`'s `tWide`);

@@ -1200,6 +1200,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-0-epic-4-deferred-cleanup.md (code review, unit runs) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: ocr-5-0-cr-unit: Advance 34 of 35, then 35 of 35; the failed checks are Advance.cls:532 (stays raised), :536 and the settle row, after AdvancedDayOne saw raised|1. Inference, not measured: the first Settle found the scene past its 10 s window after a slow advance.
 - 2026-12-09T20:47:04Z status=routed owner=burndown by=cr note=flake in a class this story did not touch; seen once in two runs, the run after PlayThroughBoardFault on the same stack
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=one red in many runs (green on rerun; not seen in 5.1-5.2b fresh checks incl. PlayThroughBoardFault->Advance orders); Planner: no new scope before Epic 8; reopen_if=a second red of Advance:TestACounterThatWasRestartedFailsAnOpenScene on any stack or CI run (keep its output file)
 
 ### DW-185: The product data API answers at most 1000 rows a page; ListRecords with a larger page size returns a cut list and no error; OcuRush.Test.World asks for 2000 Delivered shipments three times
 - source: spec-5-1 plan (measured on ocr-5-1-p1) | severity: med | fix-risk: low | footprint: in-epic
@@ -1217,6 +1218,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: high | footprint: in-story
 - evidence: Blind Hunter, cr 5.1b: the slot tables give names only; no season.json example or JSON types; the Weather* sample classes are undocumented; Engine.Scenes' first-match order and PlayThrough's failure causes are absent; content-gate.sh's stack naming is absent. R1 ruled the sections, so more text is public text beyond the ruled texts.
 - 2026-12-10T08:50:39Z status=escalated owner=burndown by=cr note=owner rules the guide's scope (public text beyond R1); the candidates are in the evidence
+- 2026-12-10T21:16:19Z status=routed owner=9-1-a-second-season by=unattended note=decision sheet Epic 5 (veto, public text): the guide's fuller writer reference is built where a second season is written, after Epic 8 (Planner: no new scope before Epic 8); DW-187 bullet under Story 9.1
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1235,6 +1237,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (implement run; cr verdict) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: Not caused by 5.1b: the test counts only rows of source SceneProcess:OnRequest, and the new settle-wait-expired row's source is Reset:SettleAnalyses; DeleteIssues makes the same calls in the same order; RunStale's EnsureProductionItems saves a changed item and updates before and after the story. A third scene request in one mode, source unknown.
 - 2026-12-10T08:50:49Z status=routed owner=burndown by=cr note=the next red needs its row codes and subjects (kind:code) kept to name where the 7th request came from
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=one red at host load 9.7, green alone; not seen since across 5.2/5.2b fresh checks and CI; reopen_if=a second red of Scene:TestAStaleOrResettingRequestWritesNothing (keep row codes and sources, kind:code, to name the 7th request)
 
 ### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
@@ -1256,11 +1259,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Verified on the build host only (container reads 53274). amd64-install.yml runs docker compose up --build --wait on ubuntu, so Epic 5's close proof settles the runner; the 8.2 deploy settles the demo host
 - 2026-12-10T17:26:14Z status=open owner=burndown by=harvest note=resolve at Epic 5's burn-down with the amd64 proof run id; tell the Planner in the 8.2 deploy note
 - 2026-12-10T17:59:07Z status=open owner=burndown by=lead note=runner_verified:amd64_run_48608620007_compose_up_with_sysctl_green;demo_host_remains(8.2_deploy)
+- 2026-12-10T21:16:03Z owner=8-2-the-demo-profile-runs-unattended by=burndown note=runner part verified twice (amd64 runs 48608620007, 48648391010 green with the sysctl); demo host remains: the 8.2 deploy verifies it (docker compose up accepts the sysctl and ReservedPort passes or /proc/sys/net/ipv4/ip_local_reserved_ports lists 53274); named in the Planner's 8.2 deploy note; ledger-only (8.2 holds 8 DW bullets > routed_story_max 6)
+- 2026-12-10T21:16:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=burndown note=status set with the re-own above
 
 ### DW-194: PlayThrough.Run's 'inputs could not be hashed' fault has no unit test (its two sibling hash faults have none either)
 - source: spec-5-2b-the-hard-gate.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Engine/PlayThrough.cls (Run); the content gate's inputs comparison catches the same case after the report is written
 - 2026-12-10T19:49:34Z status=open owner=burndown by=harvest note=candidate for Epic 5 burn-down with its two siblings
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=LOW test gap, no burn-down story chartered (remainder 5 < cap 8, no repeat occurrences); the content gate's inputs comparison catches the case after the report is written; reopen_if=the inputs-hash fault text changes or FilesHash gains a new error path
 
 ### DW-195: The ReservedPort platform facts (Config.Gateways.Get in %SYS gives the %Java Server port; %File reads /proc/sys files that %Stream.FileCharacter reads as empty) are not in docs/handoff/platform-facts.md
 - source: spec-5-2b-the-hard-gate.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1271,3 +1277,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-2b-the-hard-gate.md (code review; Issues Encountered) | severity: low | fix-risk: low | footprint: out-of-epic
 - evidence: git grep -l /private/tmp/claude lists 19 tracked files (no user name in them); 5.2b's own spec was fixed by the lead
 - 2026-12-10T20:53:40Z status=open owner=burndown by=lead note=release cleanup candidate: replace with <scratch>/ and widen local-paths.sh to /private/tmp, before the repo goes public
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=content fixed by the lead at Epic 5 burn-down: every /private/tmp/claude-501/s/<n>/scratchpad/ in tracked specs replaced with <scratch>/ (git grep finds only this ledger's own two mentions); ci/local-paths.sh not widened (no new scope); reopen_if=git grep -n /private/tmp/claude-501/s/ finds a tracked file before the repo goes public

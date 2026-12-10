@@ -310,7 +310,7 @@ Run from the repository root, and check `git rev-parse --show-toplevel` first.
 - **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes more than 10 s, or an `up` times out, start nothing more and report it, with no retry. A `401` or "OAuth token revoked" means stop and report.
 - State-changing work runs only on `ocr-4-3-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC`) is read-only probing only.
 - 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text or a product error text. Print counts, booleans, codes and seconds.
-- When a test or probe fails, send its output to a file under `/private/tmp/claude-501/s/052536197376/scratchpad/` in a folder named `impl-4-3/` (QA: `qa-4-3/`, review: `cr-4-3/`), and print only names, line numbers and codes.
+- When a test or probe fails, send its output to a file under `<scratch>/` in a folder named `impl-4-3/` (QA: `qa-4-3/`, review: `cr-4-3/`), and print only names, line numbers and codes.
   - Playwright's summary: `grep -E '^ +[0-9]+ (passed|failed|flaky|skipped)'`.
   - Failing titles: `grep -E '^ +[0-9]+\) '`.
 
