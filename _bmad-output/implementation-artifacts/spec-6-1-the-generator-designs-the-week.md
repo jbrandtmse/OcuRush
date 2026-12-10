@@ -1,0 +1,228 @@
+---
+title: "Story 6.1: The generator designs the week"
+type: 'feature'
+created: '2026-12-10'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context: []
+warnings: ['oversized']
+owned_ledger: ['DW-128']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** `content/rush-week/` is empty. On the kit alone the week does not bite: nothing falls short, no lot crosses the 21-day line on Thursday or Friday, and no truck slips unless the design names it. The generator writes only forecasts and checks late trucks against kit trucks only. Every profile activates `fixture-3day`. The content gate cannot check a day's slips or a crossing part's good lot. Two retro holes stay open: a reload from another folder followed by the gate writes a passing report for files that were not played (R2), and `ci/content-gate.sh` keeps its seat and takes a queue place for a seat (R3).
+
+**Approach:** The design gains designed trucks (each with its purchase order), designed lots, day-0 exceptions and a slips-per-day range. The generator writes them in the kit's files with `RW-` ids and accepts its own trucks as late trucks. `content/rush-week/` gets the design, the rules, three catch-all scenes copied from the fixture and a passing report, and `local` and `demo` activate it. The play-through checks each day's slips against the range and each crossing part's good lot, and refuses a copy whose source hashes differ from the folder it hashes. The content gate gives up its seat and stops when it is only queued.
+
+## Boundaries & Constraints
+
+**Always:**
+- Every kit row stays byte for byte. Generated rows follow the kit rows in design order: trucks `<prefix>-SS-<nnn>` with line `<prefix>-SS-<nnn>-10`, their order `<prefix>-PO-<nnn>` with line `<prefix>-PO-<nnn>-10`, lots `<prefix>-LOT-<nnn>`, forecasts `<prefix>-DP-<nnn>` as today. There is no clock, no unseeded randomness and no new dependency. The same kit, design and seed give the same bytes, and a changed design field changes them.
+- Day 0 equals the kit except the figures `design.exceptions` names. A figure that moves and is not listed fails the day-0 test. So does a listed figure that does not move.
+- AD-17 numbers stay as they are (`ActivateSeason` ≤ 30 s; 2 / 0.5 / 1 s targets). So do AD-7's hashes, the 300 s / 20-game bounds, the seat rules and every route. The `test` profile stays `fixture-3day`.
+- A slip is counted from the day's `supplier` scene (`facts.trucks`, 0 with no such scene). A crossing part comes from the day's `expiry` scene (`facts.lots[].item`). Its good lot is `Lots.Next` over the stock read the way `World.Plan` reads it, before the day's choices.
+
+**Never:**
+- Write new scene text: the rush-week scenes are byte copies of fixture scenes, and 6.2 writes the week.
+- Change `World`'s rules (shelf life, packing, the slip rule), `state-shape.json`, `docs/api.md`, the spine or `epics.md`.
+- Make a test more tolerant beyond the listed-exception rule.
+- Reach `api.weather.gov`. Touch the dev slot except read-only, or any instance other than `ocr-6-1-*` stacks.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Rush Week activates | `ActivateSeason("rush-week")` on the installed kit | 4 trucks, 4 truck lines, 4 orders, 4 order lines, 2 lots and 2 demand rows, all `RW-`, loaded; counts check passes; ≤ 30 s | none |
+| Designed late truck | `lateTrucks` names `RW-SS-002` | accepted (a designed truck is in transit) | none |
+| Unknown designed truck | `lateTrucks` names `RW-SS-009` with 4 trucks | loader fault naming `design.lateTrucks[n].shipment` | season refused |
+| Bad designed row | a truck's supplier, carrier, part or location, or a lot's part or location, is not a kit uid | generator refuses, naming `design.trucks[n].<field>` / `design.lots[n].<field>` | nothing written |
+| Unlisted exception | a lot added, `exceptions` empty | day-0 test red, naming `units`, `lots` and `expiringShare` | test fails |
+| Stale exception | `exceptions` lists `onTime`, which does not move | day-0 test red, naming `onTime` | test fails |
+| Slips out of range | a played day has 1 slip, range 2 to 4 | play-through fault `Day <d> of game <g> (<date>) had <n> slips; the design asks for <min> to <max>.` | report `fail` |
+| No range | the fixture (no `slipsPerDayMin`/`Max`) | no slip check | none |
+| Crossing part with no good lot | a part in the day's `facts.lots` has no good lot | fault `Day <d> of game <g> (<date>): the part <item> has a lot crossing the expiry line and no good lot left.` | report `fail` |
+| Copy from another folder | active copy reloaded from a scratch folder; `Run` hashes the installed folder | `Run` refuses: `The active season '<id>' was loaded from other files than <folder> holds, so the play-through refused to run. Nothing was played or written.` | refused, no report written |
+| Seat queued | `POST /seat` answers 200 with `seat.status` `queued` | `3. the stack's seat is taken: queued at position <n>; free it and run again`, place given up, no `/game` call | exit 1 |
+| Gate ends | pass, fail or timeout after a token was received | `DELETE /ocurush/api/seat` with the token header, once | release failure printed, exit code unchanged |
+
+</intent-contract>
+
+## Code Map
+
+- `src/OcuRush/Season/Generator.cls` -- `Write` (Python): forecasts loop, the `lateTrucks` in-transit check against kit `Shipped` rows (`status_column`), `encode`/output loop. `kit_tables` lists products and locations only.
+- `src/OcuRush/Content/Design.cls`, `LateTruck.cls`, `Forecast.cls`, `Vocabulary.cls` (kinds order: supplier, expiry, humidity) -- the schema; `%JSONIGNOREINVALIDFIELD = 0`, `NARRATIVE`/`SLOTTED` params.
+- `src/OcuRush/Content/Loader.cls` -- `CheckSeason` :728-767 (prefix, forecast dates after `dayZero`, `lateTrucks` need `rules.slip` and no duplicate), `CheckWeather` :774, `CheckDays` :1138-1171; `Hash` :144, `Inputs`, `FilesHash`.
+- `src/OcuRush/Install/Installer.cls` -- `SEASONS` :22; `StepActivateSeason` :288; `ActivateSeason` :405-533 (timer :408, `Generate` :424, `Keep` :500, `CheckSeasonCounts` :502/:755, the `Season:` line :527); `ReloadContent` :572 (`Keep` :613), `ReloadHeld` :582/:599, `ReloadSeason` :635; `StepWarm` :316.
+- `src/OcuRush/Season/Active.cls` -- `Keep(season, dataset, .generated)` :17, `^OcuRush.Season` subscripts :36-58. No source record yet.
+- `src/OcuRush/Engine/PlayThrough.cls` -- `Run` :96 (recorded mode :107, copy :108, hashes :146-150, report write :155); `Refusal` :355; `PlayDays` :431, `PlayDay` :444 (scene entries carry parsed `facts` :511). Faults follow its existing fault helper.
+- `src/OcuRush/Engine/World.cls` -- `Plan` :50 (stock via `Dataset.ListRecords("productinventories", …)` :79), `Build` :118 (`plan.slips`, `plan.packing[].shortfall`), `Need` :402, `ShelfLife` :373. `Expiry.Detect` and `Lots.Good`/`Next` use one stock array, so a drained lot never crosses.
+- `src/OcuRush/Engine/Advance.cls` -- `Events` :177 (no matching scene is an error, so a season needs a scene per kind it raises); `summary.world`/`summary.events` :144.
+- `ci/content-gate.sh` -- `post` :137, `join_seat` :145-156 (token only), `trap … RETURN` :179, steps :181-238; `tests/ci/content-gate.test.sh` -- docker shim :486-524, stub server :566-608 (`do_POST` only, always `seated`), `gate()` :612, `stops_on_a_refused_seat` :725, `passes_and_copies` :735.
+- `src/OcuRush/Test/SeasonActivation.cls` -- `Reference` :162 (Python over the kit CSVs), `TestDayZeroEqualsTheKit` :315 (literal `122783|120|8|5091|54|64569|16`), `TestDayZeroOnTimeSharesEqualTheKit` :333 (`OnTimeReference`). `Test/Generator.cls` -- 12 tests (fixture `FX`). `Test/SupplierOnTime.cls` `TestTheSharesMoveAsTrucksLandOverTheFixture` :143 -- the in-process five-day pattern with a scene-settling double. `SeasonReload.cls` :341 -- activating another season and restoring the fixture. `ScratchCase` `NewDir`/`WriteFiles`/`WriteContent`/`CallText`; `GameCase.ContentCopy` :295, `RestoreFixture` :218.
+- `ci/install-test.sh` -- local profile (compose default); fixture pins :13-29, :152-156, :186, :249, :417, :446; seconds ≤ 30 check :150.
+- `docs/content-guide.md` -- design table :72-80, forecast id sentence :84, late truck :94, gate text :362/:411. `tests/ci/content-guide.test.sh` -- `OBJECTS` :121-135 (each schema class needs a field table).
+- Kit facts (host copy checked against the manifest's 17 SHA-256s): 110 trucks in transit. Day-0 on-time shares: SUP-0002 63.7, SUP-0003 89.5, SUP-0005 59.6. In a no-slip simulation SUP-0003 drops to 88.0 after day 1 and SUP-0002/0005 stay at or below 65. Kit lots cross the line on Mon (PART002, PART004, PART010), Tue (PART012) and Wed (PART011), and none on Thu or Fri. With the kit alone no part falls short all week. PART008 has the thinnest stock. Samples: `nws-2026-12-07` peaks 93 %, `nws-2026-12-08` 82 %.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `src/OcuRush/Content/Truck.cls`, `Lot.cls`, `DayZeroException.cls` (new, `%JSON.Adaptor`, refuse unknown fields) -- Truck `{supplier, carrier, location, eta (YYYY-MM-DD), part, quantity ≥ 1}`. Lot `{part, location, quantity ≥ 1, expires}`. DayZeroException `{figure, because}`, where `because` is narrative (digit rule) and `figure` is in a new closed vocabulary `figures` in `Vocabulary.cls`: `units, lots, expiredLots, expiredUnits, expiringLots, expiringUnits, expiringShare, items, nextLots, onTime`. -- AC1, AC2.
+- `src/OcuRush/Content/Design.cls`, `LateTruck.cls` -- add `trucks`, `lots`, `exceptions`, `slipsPerDayMin`, `slipsPerDayMax` (optional integers ≥ 0); docs. A late truck is a kit truck in transit or a designed truck. -- AC1, AC4.
+- `src/OcuRush/Content/Loader.cls` -- In `CheckSeason`: `eta` and `expires` are real dates after `dayZero`; a `lateTrucks` uid of the form `<prefix>-SS-<nnn>` must number a designed truck; exception figures are unique and in the vocabulary; min ≤ max, and both or neither are given. Each fault names its JSON path. -- AC4.
+- `src/OcuRush/Season/Generator.cls` -- write trucks, orders and lots. The rows are in the Design Notes' layout. Values are cents at the kit's unit cost for the part: the sum of `Value` over the sum of `Quantity` of the part's kit order lines. Ids are checked against the kit's suppliers, carriers, products and locations. The in-transit check accepts designed truck uids. Class doc: what each design element writes; the seed is kept for the design and changes no row yet. -- AC1, AC3.
+- `src/OcuRush/Season/Active.cls` + `src/OcuRush/Install/Installer.cls` -- `Keep` also stores `source` = `$ListBuild(Loader.Hash(contentDir, id), FilesHash(contentDir, Inputs(copy)))` of the folder it loaded from. `ActivateSeason` and `ReloadContent` pass it. New `Active.Source()`. `SEASONS` = `local:rush-week,demo:rush-week,test:fixture-3day`. -- AC5, AC6.
+- `src/OcuRush/Engine/PlayThrough.cls` -- `Refusal(seasonId, contentDir)`: a missing or different source refuses with the Matrix text. This replaces nothing and runs after the two existing checks. In `PlayDay`, right after the advance and before the ready wait, run the pure `SlipFault(design, game, day, date, count)` and `GoodLotFaults(lots, stock, game, day, date)`, then record faults as today. Stock is read once a day, only when there is an expiry scene. Class doc. -- AC4, AC6, DW-128.
+- `ci/content-gate.sh` -- after `join_seat`, require `.seat.status == "seated"` (Matrix line). Once a token is held, release the seat with `DELETE /ocurush/api/seat` on every exit: extend the trap, with the token never printed. On a pass, print `5. the seat was given up`. On a failed release, print `the seat could not be given up (HTTP <code>)` and keep the exit code. Header. -- AC7.
+- `content/rush-week/season.json` -- the season (Design Notes); `scenes/` = byte copies of the fixture's `supplier-late-truck`, `expiry-short-dated` and `humidity-damp-air`; `git rm content/rush-week/.gitkeep`; `playthrough.json` from `ci/content-gate.sh` on a fresh stack. -- AC1, AC5.
+- `src/OcuRush/Test/Generator.cls` -- `TestWritesDesignedTrucksOrdersAndLots` (rows, headers, ids, additions only those files, value at kit cost); `TestALateTruckMayNameADesignedTruck` (accepted; one past the count refused); `TestRefusesADesignedRowOfAnUnknownId` (each field); extend byte-identical and changed-field tests with a truck quantity and a lot expiry; `TestRushWeekIsByteIdentical` (its design from `Loader.Load`, generated twice, same `dataset` hash and bytes). -- AC1, AC3.
+- `src/OcuRush/Test/ContentLoader.cls` -- `TestTheDesignedRowsAreChecked` (dates, numbering, quantities), `TestExceptionsAndTheSlipRangeAreChecked`. -- AC4.
+- `src/OcuRush/Test/SeasonActivation.cls` -- extract `DayZeroFigures()` (keyed by the vocabulary) and the pure `Unlisted(reference, figures, exceptions) As %String` (moved-unlisted and listed-unmoved names). `TestDayZeroEqualsTheKit` asserts `Unlisted` = "" and keeps its literals. New `TestAnUnlistedOrStaleExceptionFails` (table). -- AC2.
+- `src/OcuRush/Test/RushWeek.cls` (new, run alone) -- `OnBeforeAllTests` runs `ActivateSeason("rush-week", "", 1)` timed. `OnAfterAllTests` restores the fixture (the `SeasonReload` :341 way) on every path.
+  - `TestRushWeekActivatesItsGeneratedRows`: ≤ 30 s, prefix `RW`, the generated counts, every generated uid `RW-`.
+  - `TestDayZeroEqualsTheKitButTheListedExceptions`: `Unlisted` = "", and units 123333, lots 122 and expiring share 52.4 pinned.
+  - `TestTheWeekBites`: one game in-process (the `SupplierOnTime` :143 pattern). Each day: `summary.world.slips` has 2 to 4 entries, at least one lot crosses and each crossing part has a good lot, and the reading peaks at or above the threshold. Over the week at least two parts have a shortfall above 0.
+  -- AC1, AC2, AC3, AC4.
+- `src/OcuRush/Test/PlayThroughRule.cls` -- `TestSlipFault` and `TestGoodLotFaults` (pure tables: in range, below, above, no range, none crossing, one part without). `src/OcuRush/Test/PlayThrough.cls` -- `TestACopyFromAnotherFolderIsRefused`: `ReloadContent` from a scratch copy with one scene's text changed; `Run` with the default folder is refused and writes nothing; `Run` with the scratch folder is not refused. Grep `PlayThrough).Run(` in `src/OcuRush/Test`; keep every consumer green. -- AC4, AC6.
+- `tests/ci/content-gate.test.sh` -- the stub gains `do_DELETE` (logs `DELETE <path>` and `SEATHEADER`) and a `seat.queued` switch. Checks: released on pass and on a failed play-through; queued stops before `/game` and is released; the token is never printed. -- AC7.
+- `ci/install-test.sh` -- re-pin the local profile's lines to `rush-week`/`RW`: the generated counts, the snapshot row counts (measured) and the warm game. Keep the seconds ≤ 30 check. Header. -- AC5.
+- `docs/season-dataset.md` (new) + `tests/ci/season-dataset.test.sh` (new) -- in plain words: what Rush Week adds (trucks and their orders, two lots, two firm orders, the late trucks by day, a damp sample each day), the three day-0 exceptions and why, and how to reproduce it (the kit commit, `ActivateSeason("rush-week")`, where the files are written in the container, same inputs same bytes). Checks: the commit equals `KitManifest`'s; the counts and the exception figures equal `season.json`'s; the prefix is `RW`. -- AC3.
+- `docs/content-guide.md` + `tests/ci/content-guide.test.sh` -- design rows for the five fields, and tables "A designed truck", "A designed lot", "A day-0 exception" (`OBJECTS` entries). The id sentence names `-SS-`, `-PO-`, `-LOT-`. A late truck may name a designed truck. "What the loader checks" and "Before you save" gain the two new play-through faults, the provenance refusal and the seat release. New check: the guide's id patterns are the generator's.
+- `content/fixture-3day/playthrough.json` -- regenerated on a fresh stack from the final tree (`engineHash` changes).
+
+**Acceptance Criteria:**
+- AC1: Given `content/rush-week/season.json`, when `ActivateSeason("rush-week")` runs, then every kit row is kept, the designed rows load unchanged with `RW-` ids in the kit's names and headers, and the counts check passes.
+- AC2: Given Rush Week active, when the day-0 test runs, then every figure equals the kit's reference except the listed `units`, `lots` and `expiringShare`; an unlisted moved figure or a listed unmoved one fails it.
+- AC3: Given the same design and seed, when the generator runs twice, then the bytes are identical, a changed design field changes them, and `ActivateSeason` takes ≤ 30 s (measured); `docs/season-dataset.md` states what the season adds and how to reproduce it.
+- AC4: Given Rush Week's design, when a game plays its five days, then each day slips 2 to 4 named trucks of suppliers under the threshold, lots cross the line and each crossing part keeps a good lot, and two key parts fall short; the play-through fails a day outside the range or a crossing part without a good lot.
+- AC5: Given a `local` or `demo` install, when it runs, then `rush-week` is active and the warm game plays it; `test` still activates `fixture-3day`.
+- AC6: Given an active copy loaded from another folder, when the play-through runs on the folder it hashes, then it refuses, naming the season, and writes nothing.
+- AC7: Given the content gate, when it ends (pass, fail or timeout), then it has given up the seat; when `POST /seat` only queues it, it stops before the game.
+- AC8: Given the final tree, when the unit batches, both content gates, the install test and the shell suites run on fresh stacks, then all pass and `ci/gate.sh content` passes for both seasons.
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+### Lead rulings (spec validation, 2026-12-10, unattended run; policy d15df50a7)
+- **V1 stored data and V2 the profile switch: kept** (veto U-133). Build the design fields, schema classes, generated rows and the active-season source record as planned; `local` and `demo` install `rush-week`, `test` stays `fixture-3day`. Measure the install against AD-17's 3 minutes and record it; update `ci/install-test.sh`'s pinned lines only where the profile change moves them, never to make it more tolerant.
+- **V3 the three copied fixture scenes: kept** (veto U-134). Copy them unchanged; Story 6.2 rewrites them. Write no new scene text.
+- **V4 guarantees: decided.** Day 0 equals the kit except the listed figures (AD-4's exception path); the new checks only tighten the gate.
+- **V5:** no AD amendment; if implementation finds one is needed, stop with `## Clarification Needed` (comply first).
+- **V6 size: decided, one pass** (release pace; R2 and R3 are small and in the same files the gate already touches). If implement cannot converge, it reports, and the lead splits R2/R3 into 6.1b.
+- **Measure first:** the Rush Week numbers come from a host simulation; measure them on a stack and retune within the AC's ranges only. Whether the product's loader accepts the designed trucks' empty columns is unmeasured: measure it before building on it.
+
+**Governing decisions:** AD-4 (the design, the generator, day 0 and exceptions, `RW-`, determinism, `ActivateSeason`), AD-6 (schema and loader, closed vocabularies), AD-7 (the gate, the refusal), AD-15 (installer steps, warm game), AD-16 (a scene per raised kind), AD-17 (30 s; targets untouched), AD-19 (no clock), AD-5 (snapshot rows; designed trucks are in the shipment registry's day-0 transit set), AD-12. Conventions: World step, Season load and kit check, Ids, Content files, Output, Public text.
+
+**Measured gap:** the generator writes forecasts only, and `lateTrucks` must be kit trucks. No exception concept exists. `Active` stores no source. The gate never releases its seat and accepts a queue token (`join_seat`). `ci/gate.sh content` fails a season folder with no report, so Rush Week needs a passing report and scenes for every kind it raises (`Advance.Events`).
+
+**The Rush Week season (content; numbers are design choices within the AC's ranges):**
+- Days Mon-Fri 2026-12-14 to 18, `dayZero` 2026-12-11. Rules as the fixture's: `maxScenesPerDay` 3, slip 89 / 1 day, humidity 88 on PART001 and PART002, score start 100000. Weather is `nws-2026-12-07` (damp) on every day.
+- The design: seed 1218, prefix `RW`, `slipsPerDayMin` 2 and `slipsPerDayMax` 4, all at `LOC-WARE-001`.
+  - Firm orders: PROD008, 150 on 12-15 and 450 on 12-17, one day each.
+  - Trucks: `RW-SS-001` SUP-0002/CAR001 12-15 PART008 300; `-002` SUP-0005/CAR002 12-15 PART004 250; `-003` SUP-0002/CAR001 12-18 PART008 240; `-004` SUP-0005/CAR002 12-18 PART004 180.
+  - Lots: `RW-LOT-001` PART011 300 expiring 2027-01-07 (crosses Thu); `-002` PART012 250 expiring 2027-01-08 (crosses Fri).
+- Late trucks by day, all from SUP-0002/0005:
+  - Mon: `edfb787c-8f6c-40d4-b024-dbcf19349821`, `460f6db3-9b81-45dd-860a-d4a97f3da18a`, `83cec37e-62fb-4075-854b-37ca435dac44`.
+  - Tue: `RW-SS-001`, `RW-SS-002`, `26bf8cbf-13f4-4a16-b39c-dccc47304b4d`.
+  - Wed: `deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde`, `33c6541d-2dec-482a-91db-e9a2901f1ccd`.
+  - Thu: `10596417-dd97-4670-b28b-33cf6ec09863`, `39871243-8948-4337-b61f-3e991f78ceb7`.
+  - Fri: `RW-SS-003`, `RW-SS-004`.
+- Exceptions: `units`, `lots` and `expiringShare` move because the two lots stand in stock on the snapshot date, since no kit lot crosses on Thursday or Friday.
+- Predicted by a host simulation of `World`'s rules over the kit (inference until measured):
+  - slips 3/3/2/2/2;
+  - PART008 short Tue, Thu and Fri, and PART004 short Thu;
+  - crossings on Mon PART002/PART004/PART010, Tue PART012, Wed PART011, Thu PART011 and Fri PART012, each with good stock.
+- The implement stage measures each day on a stack (`TestTheWeekBites`). It may retune quantities or swap a named truck within the ranges, and records the final numbers here and in `docs/season-dataset.md`.
+
+**Generated row layout** (kit headers; `<z>` = `dayZero`):
+- shipment `RW-SS-n,<supplier>,Shipped,<carrier>,<supplier>,<location>,<z> 09:00:00,<eta> 09:00:00,,<eta> 09:00:00,<eta> 09:00:00,,`;
+- its line `RW-SS-n-10,RW-SS-n,10,RW-PO-n-10,RW-PO-n,10,<part>,<qty>,Each`;
+- order `RW-PO-n,<supplier>,FullShip,<z>,<location>,<value>,USD,<z>,<eta>`, with line `RW-PO-n-10,RW-PO-n,10,<part>,<qty>,Each,Active,<value>,USD`;
+- lot `RW-LOT-n,<location>,<part>,<qty>,Each,<expires> 09:00:00`.
+- The product loader's acceptance of empty coordinate/mode columns is measured in implement. If it refuses them, use the supplier's location coordinates from `locations.csv` and record it.
+
+**Lead rulings (veto window, fully planned):**
+- **V1 stored data:**
+  - The design schema gains five fields and three classes.
+  - The dataset gains rows in five more kit files.
+  - `^OcuRush.Season("source")` is new. A record kept before this story has no source and is refused by the play-through until reactivated (fresh stacks always have one).
+  - No report field changes.
+- **V2 profile mapping:** `local` and `demo` activate `rush-week`.
+  - The install loads 20 generated rows instead of the fixture's 1 and its warm game plays five days, so the install takes longer. It is measured against AD-17's 3 minutes and recorded.
+  - `ci/install-test.sh` re-pins its lines.
+  - The demo host gets Rush Week at its next install.
+  - Every unit, contract and e2e test uses `test`, which stays the fixture.
+- **V3 public text:**
+  - `docs/season-dataset.md` is new.
+  - The guide changes.
+  - New lines: the two play-through faults, the refusal and the content gate's lines (Matrix).
+  - The three Rush Week scenes are existing fixture text, copied. This is "what the loader requires to activate" read as what the install's warm game and `ci/gate.sh content` require: an empty `scenes` list activates, but its first advance fails (no scene for an event). The alternative is to keep `rush-week` out of `SEASONS` and out of `content/` until 6.2, which moves an AC.
+- **V4 guarantees:**
+  - Day 0 equals the kit except three listed figures, which is AD-4's exception path. Units go 122,783 → 123,333, lots 120 → 122, and the expiring share 52.6 % → 52.4 % (computed). The 54 lots / 64,569 units, the expired figures, the next lots and the on-time shares are unchanged.
+  - Tightened: the provenance refusal, the slip range and the good-lot check.
+  - No test is made more tolerant except the listed-exception rule.
+- **V5 AD:** comply. No amendment.
+- **V6 size:** one pass. If the lead prefers a smaller story, R2 (Active source, refusal, its test) and R3 (content-gate seat, its checks) split cleanly into 6.1b; both have no dependency on the rest.
+
+**Decided in-stage:**
+- One part per designed truck, to keep the schema small.
+- Orders are `FullShip` like the kit's in-transit orders. "Purchase orders to act on" are the designed trucks' orders, which the supplier scenes' expedite, cancel and reorder act on (inference).
+- The slip range lives in the design, because AD-4 forbids season facts in classes.
+- Slips are counted from the `supplier` scene: with `maxScenesPerDay` ≥ the three kinds, no event is dropped. A season with fewer scene slots must not set a range (noted in the guide).
+- The seed stays unused, since every row is designed. The doc says so.
+- The source covers the inputs too, because the same false pass exists for a sample.
+- The rules copy the fixture's, and 6.2 may tune them.
+
+**What 6.2 inherits:**
+- `season.json` (days, design, rules) and the three copied catch-all scenes to rewrite and extend.
+- The report to regenerate.
+- The gate checks bind every choice path: an expedite or reorder must not move a day out of 2 to 4 slips or leave a crossing part without a good lot.
+- DW-124, DW-85, U-50, R1, R4, R12 stay 6.2's.
+
+**Ledger (Rule 17):** DW-128 addressed: the design keeps a good lot of every crossing part, and `GoodLotFaults` makes the gate fail otherwise (Tasks: PlayThrough, PlayThroughRule, RushWeek; AC4).
+
+**Consumes / Consumed-by (Rule 1/2):**
+- Extends `Generator.Write` (no copy), `Active.Keep` (consumers: `ActivateSeason`, `ReloadContent`, the `SeasonActivation`/`SeasonReload` tests), `PlayThrough.Refusal`/`PlayDay` (consumers: `ReloadSeason`, `content-gate.sh`, every `PlayThrough*` test and double), `join_seat` (the content gate only), and `SeasonActivation.Reference` (reused by `RushWeek`).
+- The scenes are a copy, because a season is a self-contained folder (AD-6).
+- Consumed by Story 6.2 (scenes on this design), Epic 7 (dashboard figures on Rush Week), Epic 8 (README from `docs/season-dataset.md`) and Epic 9 (the generator for a second season).
+
+## Verification
+
+Run from the repository root; first check that `git rev-parse --show-toplevel` equals the working directory in your brief.
+- 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that changes a remote or starts CI. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, never read or grep `deferred-work.md`. Do not edit `epics.md` or the spine. Never paste InterSystems reference source. Never `rm` a computed path (Rule 22); restore with `git checkout -- <file>` or `cp`. Read each document once (Rule 13).
+- Every command runs in the foreground with `timeout: 600000`, one class, batch, spec or suite per call, never two test-runner calls in one message. Each finishes in under 150 s except those marked (may pass 150 s): the content gates, `install-test.sh`, `RushWeek` and `PlayThroughFault`. Never `Monitor`, `run_in_background` or `SendMessage`; every `Agent` call passes `run_in_background: false`; return exactly once. Pass all of this, with the working directory, to every subagent.
+- **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes over 10 s, or an `up` times out, start nothing more and report; no retry. A `401` or "OAuth token revoked": stop and report.
+- Anything that writes runs only on `ocr-6-1-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC`) is read-only.
+- 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text or a product error text; print counts, booleans, codes and seconds. When a test, gate or probe fails, send its output to a file under `<scratch>/impl-6-1/` (QA: `<scratch>/qa-6-1/`, review: `<scratch>/cr-6-1/`) and print only names, line numbers and codes. In `ci/unit-test.sh` output select the totals line by pattern `^unit:`, never `tail -1`. Pass this paragraph to any subagent.
+- No test reaches `api.weather.gov` (recorded mode only).
+
+**Shared surfaces:** the active season (`RushWeek` and `PlayThrough`'s new test change it and restore the fixture on every path); the stack's one seat and queue (every test takes and clears its own); `^OcuRush.Season`; the generator's output files; `ContentCopy`; the install log lines `install-test.sh` pins; `content/*/playthrough.json`; the unit total (696 before; planned 709). Every test added or changed passes on a fresh environment, in either order.
+
+**Commands:**
+- (once) `time docker ps`, then `bash ci/stack.sh up 6-1 u1`.
+- (loop) Unit gate on `ocr-6-1-u1`, one call per batch: `OCR_UNIT_STACK=ocr-6-1-u1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh > <scratch>/impl-6-1/u-<n>.txt 2>&1; echo rc=$?`. Use the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus as in 5.2b: `SeasonReload`, `ReloadGuards`, `DatasetPaging`, `DecisionChosen` and `PlayThroughFiveDay` alone, `PlayThroughSearch` in batch 5 and `ReservedPort` in batch 1. Add `RushWeek` alone (may pass 150 s). Expect the declared total, all passed. Remove `u1`.
+- (once) Hermeticity on a fresh `ocr-6-1-f2`, one per call, forward then reverse: `Generator`, `ContentLoader`, `SeasonActivation`, `RushWeek`, `PlayThroughRule`, `PlayThrough`, `PlayThroughRun`, `SeasonReload`. All green. Remove `f2`.
+- (once, may pass 150 s) Content gates on a fresh test-profile `ocr-6-1-cg` from the final tree. First `bash ci/content-gate.sh ocr-6-1-cg fixture-3day > <scratch>/impl-6-1/cg-fx.txt 2>&1; echo rc=$?`. Then `bash ci/content-reload.sh "$(docker compose -p ocr-6-1-cg ps -q iris)" rush-week > <scratch>/impl-6-1/rl-rw.txt 2>&1; echo rc=$?`. Then `bash ci/content-gate.sh ocr-6-1-cg rush-week > <scratch>/impl-6-1/cg-rw.txt 2>&1; echo rc=$?`. Remove `cg`. Then `bash ci/gate.sh content` gives `PASS content`. Record games, seconds and the maxima against 2 / 0.5 / 1 s for both seasons.
+- (once, may pass 150 s) `bash ci/install-test.sh > <scratch>/impl-6-1/install.txt 2>&1; echo rc=$?`. Record the `Season:` seconds (≤ 30) and the install's total time.
+- (once, last, no `ocr-*` stack up) one call each: `bash tests/ci/content-gate.test.sh`, `bash tests/ci/content-guide.test.sh`, `bash tests/ci/season-dataset.test.sh`, `bash tests/ci/content-reload.test.sh`, `bash ci/gate.sh paths`, `bash ci/local-paths.sh`, then `bash ci/gate.sh shell`. Expect `rc=0` and `PASS`.
+- Record one `mutation: <change> → <red test>` line per AC. Planned:
+  - AC1: the generator drops the lot rows → `RushWeek.TestRushWeekActivatesItsGeneratedRows` red.
+  - AC2: one exception removed from `season.json` → `RushWeek.TestDayZeroEqualsTheKitButTheListedExceptions` red.
+  - AC3: the generator orders trucks by a `set` → `TestRushWeekIsByteIdentical` red, or a changed-field case unchanged; the doc's truck count edited → `season-dataset.test.sh` red.
+  - AC4: `SlipFault` ignores `slipsPerDayMax` → `PlayThroughRule.TestSlipFault` red; `GoodLotFaults` checks only the lead part → `TestGoodLotFaults` red.
+  - AC5: `SEASONS` back to the fixture for `local` → `install-test.sh` red.
+  - AC6: `Refusal` skips the source → `PlayThrough.TestACopyFromAnotherFolderIsRefused` red.
+  - AC7: the trap's `DELETE` removed → `content-gate.test.sh` release checks red.
+  - AC8: HEAD's fixture report put back → `ci/gate.sh content` FAIL.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
