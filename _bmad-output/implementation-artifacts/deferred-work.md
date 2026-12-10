@@ -1241,3 +1241,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T15:13:55Z status=open owner=5-2-full-coverage-and-a-hard-gate by=harvest note=QA and CR to probe PlayThrough->SeasonReload order; keep the failing run's codes (not text) on the next red
 - 2026-12-10T17:02:29Z status=escalated owner=burndown by=cr note=pre-existing: %Java Server port 53274 is in the ephemeral range; PT TIME_WAIT holds it, LOAD DATA spawn fails
 - 2026-12-10T17:05:24Z status=open owner=5-2-full-coverage-and-a-hard-gate by=lead note=rework_iteration_1:reserve_53274_in_docker-compose(veto_U-128)
+
+### DW-192: No repository check asserts the port 53274 reservation is present in docker-compose.yml: a dropped sysctls line or a changed port brings the DW-191 flake back silently
+- source: spec-5-2-full-coverage-and-a-hard-gate.md (rework 1 implement; deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Only docker-compose.yml names 53274; the red does not reproduce on demand; a deterministic read of /proc/sys/net/ipv4/ip_local_reserved_ports (e.g. in ci/stack.sh up) or a gate check would pin it
+- 2026-12-10T17:26:14Z status=routed owner=5-2b-the-hard-gate by=harvest note=5.2b owns ci/gate.sh: add a check that the compose reservation exists (and a stack reads it)
+
+### DW-193: The docker-compose.yml sysctls net.ipv4.ip_local_reserved_ports=53274 is unverified on the CI runner and the demo host; a runtime that refuses it fails the container start
+- source: spec-5-2-full-coverage-and-a-hard-gate.md (rework 1 implement; deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Verified on the build host only (container reads 53274). amd64-install.yml runs docker compose up --build --wait on ubuntu, so Epic 5's close proof settles the runner; the 8.2 deploy settles the demo host
+- 2026-12-10T17:26:14Z status=open owner=burndown by=harvest note=resolve at Epic 5's burn-down with the amd64 proof run id; tell the Planner in the 8.2 deploy note

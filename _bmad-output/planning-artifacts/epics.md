@@ -1159,6 +1159,7 @@ So that content can never break the build. [Split from Story 5.2 by lead ruling 
 **Then** it fails and names the season
 **And** the report lists literal text fields and the slowest steps against the AD-17 targets
 - DW-188: The content gate's season hash covers the season folder only: an edit to a weather sample the season names or to `content/art-ids.json` leaves its `playthrough.json` current, so the gate passes content the season was never played with (ledger; routed by lead 2026-12-10; moved from 5.2 with the gate AC by ruling R6)
+- DW-192: No repository check asserts the docker-compose.yml port 53274 reservation (DW-191's fix); add one to the gate (ledger; routed by harvest 2026-12-10)
 
 ## Epic 6: Rush Week
 
