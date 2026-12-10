@@ -1,5 +1,5 @@
-// Shared by the browser specs: the network guard (an automatic fixture), serveFixtures, routeUndrawn for the art placeholder, and
-// openOnScene for the live specs.
+// Shared by the browser specs, and by the contract specs for sleep and clone: the network guard (an automatic fixture), serveFixtures,
+// routeUndrawn for the art placeholder, open, the locators of the game, advanceUntilNotBusy and openOnScene for the live specs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect } from '@playwright/test';
@@ -106,7 +106,7 @@ export async function serveFixtures(page, plan = {}) {
     log.push({ route: name, at: Date.now(), body: request.postData(), headers: await request.allHeaders(), path: new URL(request.url()).pathname });
     if (entry === 'network') return route.abort('connectionfailed');
     const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
-    if (spec.delayMs) await new Promise((resolve) => setTimeout(resolve, spec.delayMs));
+    if (spec.delayMs) await sleep(spec.delayMs);
     if (spec.until) await spec.until;
     const body = spec.body ?? fixture(spec.file);
     return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -126,23 +126,61 @@ export async function serveFixtures(page, plan = {}) {
   };
 }
 
-// On a live stack: opens the page (its own join takes the seat when nobody holds it), presses Next day until the advance is not
-// answered busy (at most 10 times, 1 second apart) and waits until an option of the new day can be chosen.
-export async function openOnScene(page) {
-  const nextDay = page.locator('#game button[data-key="next-day"]');
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A deep copy of a JSON value.
+export const clone = (v) => JSON.parse(JSON.stringify(v));
+
+// The locators the specs of the page share.
+export const game = (page) => page.locator('#game');
+export const status = (page) => page.locator('#status');
+export const newGameButton = (page) => page.locator('#new-game');
+export const nextDay = (page) => page.locator('#game button[data-key="next-day"]');
+export const options = (page) => page.locator('#game button[data-option]');
+export const enabledOptions = (page) => page.locator('#game button[data-option]:not([aria-disabled="true"])');
+export const bodyText = (page) => page.locator('body').innerText();
+
+// Opens the page on <plan> (see serveFixtures). Each id of <undrawn> has its drawing module answered as an undrawn picture, so the slot
+// shows its alt text in the placeholder. The returned dispose also removes those routes.
+export async function open(page, plan, undrawn = []) {
+  const drawAgain = await routeUndrawn(page, undrawn);
+  const serve = await serveFixtures(page, plan);
   await page.goto('/ocurush/');
-  await expect(nextDay).toBeVisible();
+  return {
+    ...serve,
+    dispose: async () => {
+      await serve.dispose();
+      await drawAgain();
+    },
+  };
+}
+
+const isAdvance = (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance';
+
+// Presses Next day (<press> does it; by default a click) until the advance is not answered busy: a busy answer changed nothing, so the
+// press is repeated 1 second later, at most 10 times in all. Expects the answer to be 200 and returns it. Throws 'Next day was always
+// answered busy' when every answer was busy.
+export async function advanceUntilNotBusy(page, press = () => nextDay(page).click()) {
   for (let tries = 0; tries < 10; tries++) {
-    const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-    await nextDay.click();
+    const advanced = page.waitForResponse(isAdvance);
+    await press();
     const answer = await advanced;
     if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
-      expect(answer.status()).toBe(200);
-      break;
+      expect(answer.status(), 'the Next day answer').toBe(200);
+      return answer;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (tries < 9) await sleep(1000);
   }
-  await expect(page.locator('#game button[data-option]:not([aria-disabled="true"])').first()).toBeVisible({ timeout: 30000 });
+  throw new Error('Next day was always answered busy');
+}
+
+// On a live stack: opens the page (its own join takes the seat when nobody holds it), presses Next day until the advance is not
+// answered busy (advanceUntilNotBusy) and waits until an option of the new day can be chosen.
+export async function openOnScene(page) {
+  await page.goto('/ocurush/');
+  await expect(nextDay(page)).toBeVisible();
+  await advanceUntilNotBusy(page);
+  await expect(enabledOptions(page).first()).toBeVisible({ timeout: 30000 });
 }
 
 // Answers the drawing module of each art id in <ids> as a picture that is not drawn (export default null), so that its slot shows the
@@ -199,7 +237,7 @@ export async function recordFetchInit(page) {
   return () => page.evaluate(() => window.__ocrFetches);
 }
 
-// Every word the page shows that the server does not send, as the story's table gives them.
+// Every word the page shows that the server does not send, byte for byte as the stories' specs set them.
 export const R1 = Object.freeze({
   loading: 'Loading the game.',
   networkRead: 'The game could not be reached. The page keeps trying.',
@@ -233,7 +271,7 @@ export const R1 = Object.freeze({
   joining: 'Asking for a seat at the game.',
   seated: 'You have the seat.',
   giveUp: 'Give up the seat',
-  queued: 'Another player has the seat. Your place in the queue:',
+  queued: 'You are waiting for the seat. Your place in the queue:',
   queueWait: 'The game opens here when your turn comes. Keep this page open.',
   leaveQueue: 'Leave the queue',
   seatEnded: 'Your seat has ended.',

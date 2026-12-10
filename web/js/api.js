@@ -1,7 +1,8 @@
 // The state client: the only module that calls fetch, and the only one that holds the seat token.
 // Each function returns { ok, status, body } (body is the parsed JSON, or null when the answer holds
 // none), or { network: true } when fetch throws. The token the server gives to POST /seat is kept in
-// the tab's session storage under one key and sent in the header X-OcuRush-Seat on every call.
+// the tab's session storage under one key and sent in the header X-OcuRush-Seat on every call. It is forgotten
+// after a 200 answer to a leave, and at once for a keepalive leave, whose answer the page is gone before it reads.
 const BASE = '/ocurush/api';
 const SEAT_KEY = 'ocurush.seat';
 const SEAT_HEADER = 'X-OcuRush-Seat';
@@ -66,10 +67,17 @@ export async function join() {
   return r;
 }
 
-// Gives up the seat or leaves the queue (DELETE /seat); keepalive lets the request outlive the page. The
-// token is forgotten only when the answer is 200: a request that failed leaves the seat or place as it was.
+// Gives up the seat or leaves the queue (DELETE /seat). A request that is not keepalive forgets the token only
+// when the answer is 200: a request that failed leaves the seat or place as it was. A keepalive request (the
+// page is going away, so no answer will be read) forgets the token as soon as the request has started, after
+// call() has built its header, so that a reloaded page asks for a new seat; a failed one leaves the seat to the idle rule.
 export async function leave(keepalive) {
-  const r = await call('DELETE', '/seat', undefined, keepalive === true);
+  if (keepalive === true) {
+    const sent = call('DELETE', '/seat', undefined, true);
+    keep('');
+    return sent;
+  }
+  const r = await call('DELETE', '/seat');
   if (r.ok) keep('');
   return r;
 }

@@ -4,7 +4,8 @@
 /// otherwise only by the installer's warm-up game, which sets it back to its value before the warm-up (<method>RestoreRun</method>). The steps, in order:
 /// <ol>
 /// <li>The precondition, which changes nothing when it fails: a season is active, and the snapshot is the one to
-/// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>).</li>
+/// reset to (<method>OcuRush.Engine.Snapshot.Problem</method>); for the installer's reset to the snapshot of an older registry, one that lacks a table
+/// the registry now lists is refused after a played day (<method>Precondition</method>).</li>
 /// <li>Under the world lock, <class>OcuRush.Engine.WorldLock</class> (10 seconds): the game row's status becomes <b>resetting</b> (the row
 /// is made when there is none), and <method>NewGame</method> adds one to the run.</li>
 /// <li>Outside the lock, the work the scenes left is cleared (<method>ClearWork</method>) right after the game is marked: the
@@ -18,17 +19,18 @@
 /// through the data API. Each row whose uid starts <b>OCR-</b> is deleted through the data API. A snapshot row the table no longer holds
 /// stops the reset with an error naming the table and the uid, except in a scoped table, where the snapshot rows that are no longer in
 /// the scope are put back with their snapshot columns; the data API's deletes and patches of a table run in parallel worker jobs
-/// (<method>PatchBack</method>), and any call or write that fails stops the reset; a row that is neither a game row nor in the snapshot also
+/// (<method>PatchBack</method>, which the installer's removal of a season's rows calls too), and any call or write that fails stops the reset; a row that is neither a game row nor in the snapshot also
 /// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, first the wait for the analyses the product has queued or is running in its own engine (<method>SettleAnalyses</method>: at most
 /// <parameter>ANALYSISWAIT</parameter> seconds, none when none is unfinished), so that an analysis the product starts a moment later cannot
-/// write into the next game. Then, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
+/// write into the next game; a wait that runs out is written to the engine log as one <b>failure</b> row, code <b>settle-wait-expired</b>
+/// (<class>OcuRush.Engine.Log</class>), and the reset goes on. Then, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
 /// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
 /// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every game issue
 /// (<method>OcuRush.Product.Issues.IsGameIssue</method>: an <b>impactedObjectId</b> that starts <b>OCR-</b>, or none with one of
 /// OcuRush's own KPIs as the raiser) is deleted through the documented data API, with the run in the call
-/// context.</li>
+/// context (<method>ClearIssues</method> deletes the analyses, <method>DeleteIssues</method> lists and deletes the issues).</li>
 /// <li>Outside the lock, the product's issue cube is synchronized (<method>SyncIssueCube</method>), so that the
 /// issue cube, which the dashboard reads, lists no issue the reset deleted.</li>
 /// <li>Outside the lock, <method>ClearWork</method> runs a second time, so that work a process started while the reset ran
@@ -142,8 +144,12 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
     Return $$$OK
 }
 
-/// An error, changing nothing, unless a season is active and the snapshot is the one to reset to.
-ClassMethod Precondition(oldRegistry As %Boolean) As %Status [ Private ]
+/// An error, changing nothing, unless a season is active and the snapshot is the one to reset to. With <var>oldRegistry</var> 1 the snapshot
+/// must be for the active dataset and may have been taken for another registry, but not one that lacked a table the registry now lists with
+/// columns or listed other columns or another scope for it (<method>RegistryGap</method>): a reset cannot put back what the snapshot never kept, so
+/// the reset is refused, naming the table, unless the game is at day 0 and <b>ready</b> (no game has changed the world since the last reset). The
+/// installer calls it before it changes anything, so that an activation or a reload is refused whole.
+ClassMethod Precondition(oldRegistry As %Boolean) As %Status
 {
     If ##class(OcuRush.Season.Active).Id() = "" {
         Return $$$ERROR($$$GeneralError, "No season is active, so there is no game to reset; run the installer again.")
@@ -153,11 +159,48 @@ ClassMethod Precondition(oldRegistry As %Boolean) As %Status [ Private ]
         If (##class(OcuRush.Engine.Snapshot).Dataset() = "") || (##class(OcuRush.Engine.Snapshot).Dataset() '= tDataset) {
             Return $$$ERROR($$$GeneralError, "The starting snapshot is not for the active season's dataset, so the game was not reset; run the installer again.")
         }
+        Set tGame = ##class(OcuRush.Store.Game).Current()
+        If $IsObject(tGame) && ((tGame.Day '= 0) || (tGame.Status '= "ready")) {
+            Set tGap = ..RegistryGap()
+            If tGap '= "" {
+                Return $$$ERROR($$$GeneralError, "The starting snapshot was taken for a reset registry that did not list " _ tGap _ ", and a day has been played since the last reset, so that table cannot be put back. Nothing was changed. Install a fresh instance to activate the season.")
+            }
+        }
         Return $$$OK
     }
     Set tProblem = ##class(OcuRush.Engine.Snapshot).Problem(tDataset)
     If tProblem '= "" Return $$$ERROR($$$GeneralError, tProblem _ ", so the game was not reset; run the installer again.")
     Return $$$OK
+}
+
+/// The first table of the current registry that lists columns and that the starting snapshot's registry signature does not cover, as
+/// <b>&lt;table&gt; (&lt;columns&gt;)</b>, or "": the signature has no entry for the table, or its entry holds other columns or another scope. A
+/// signature that cannot be read covers nothing.
+ClassMethod RegistryGap() As %String
+{
+    Kill tOld
+    Try {
+        Set tSignature = {}.%FromJSON($Get(^OcuRush.Snapshot("signature")))
+        Set tIter = tSignature.%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            Set tOld(tEntry.table) = tEntry.columns.%ToJSON() _ "|" _ $Select(tEntry.%IsDefined("scope"): tEntry.scope.%ToJSON(), 1: "")
+        }
+    } Catch ex {
+        Kill tOld
+    }
+    Set tIter = ##class(OcuRush.Engine.ResetRegistry).Tables().%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        If 'tEntry.columns.%Size() Continue
+        Set tNow = tEntry.columns.%ToJSON() _ "|" _ $Select(tEntry.%IsDefined("scope"): tEntry.scope.%ToJSON(), 1: "")
+        If $Get(tOld(tEntry.table)) '= tNow {
+            Set tNames = "", tColumns = tEntry.columns.%GetIterator()
+            While tColumns.%GetNext(, .tColumn) {
+                Set tNames = tNames _ $Select(tNames = "": "", 1: ", ") _ tColumn
+            }
+            Return tEntry.table _ " (" _ tNames _ ")"
+        }
+    }
+    Return ""
 }
 
 /// Under the world lock: marks the game <b>resetting</b>, and adds one to the run for a new game; <var>run</var>
@@ -281,11 +324,11 @@ ClassMethod RestoreBySQL(entry As %DynamicObject, uid As %String, snap, row, Out
 }
 
 /// Runs the data API calls <var>calls</var> (a dynamic array of <b>{action, uid}</b>, <b>action</b> <b>patch</b> or <b>delete</b>) of the registry entry
-/// <var>entry</var>'s table, with <var>context</var> on every call. They run in parallel, in at most <parameter>WORKERS</parameter> worker jobs of
+/// <var>entry</var>'s table (any object with <b>api</b> and <b>table</b>: the installer's removal of a season's rows passes a kit manifest entry), with <var>context</var> on every call. They run in parallel, in at most <parameter>WORKERS</parameter> worker jobs of
 /// <class>%SYSTEM.WorkMgr</class>, each through <method>RestoreRow</method>; a worker runs in this namespace with this process's
 /// security context, and nothing a worker does is written to the current device. Returns when every call has finished: OK when
 /// each succeeded, otherwise an error that names the table and holds the first failure. Makes no call when <var>calls</var> is empty.
-ClassMethod PatchBack(entry As %DynamicObject, calls As %DynamicArray, context As %DynamicObject) As %Status [ Private ]
+ClassMethod PatchBack(entry As %DynamicObject, calls As %DynamicArray, context As %DynamicObject) As %Status
 {
     If calls.%Size() = 0 Return $$$OK
     Set tContext = $Select($IsObject(context): context.%ToJSON(), 1: "")
@@ -375,13 +418,22 @@ ClassMethod ClearWork() As %Status
 /// Waits, outside every lock, while the product holds an analysis that is queued or running in its own engine
 /// (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method>), reading it every 0.1 second for at most <parameter>ANALYSISWAIT</parameter> seconds: the
 /// product's queue starts an analysis a moment after it is created, and one that starts after the game's analyses were deleted would write into the next game. One
-/// read when none is unfinished, so a quiet reset waits for nothing. Returns an error only when the count cannot be read.
+/// read when none is unfinished, so a quiet reset waits for nothing. When the wait runs out with an analysis still unfinished (one last read after the wait), it writes one engine log
+/// row (<method>OcuRush.Engine.Log.Failure</method>, source <b>OcuRush.Engine.Reset:SettleAnalyses</b>, code <b>settle-wait-expired</b>, the run of the reset) whose text holds
+/// the seconds waited, to one decimal, and the number still unfinished, and goes on. Returns an error only when the count cannot be read.
 ClassMethod SettleAnalyses() As %Status
 {
     Try {
+        Set tStart = $ZHorolog, tLeft = 0
         For tRound = 1:1:(..#ANALYSISWAIT * 10) {
-            If '##class(OcuRush.Product.Issues).UnsettledAnalysisCount() Quit
+            Set tLeft = ##class(OcuRush.Product.Issues).UnsettledAnalysisCount()
+            If 'tLeft Quit
             Hang 0.1
+        }
+        If tLeft Set tLeft = ##class(OcuRush.Product.Issues).UnsettledAnalysisCount()
+        If tLeft {
+            Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
+            Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired", "The reset waited " _ tSeconds _ " s, its limit, for the product's issue analyses to settle, and " _ tLeft _ " were still queued or running. It went on and deleted the game's analyses without them.", ..Run())
         }
     } Catch ex {
         Return ex.AsStatus()
@@ -389,20 +441,26 @@ ClassMethod SettleAnalyses() As %Status
     Return $$$OK
 }
 
-/// Deletes the game's issue analyses and options and then the game's issues (step 5), with <var>context</var> on every
-/// REST call. A game issue is one that <method>OcuRush.Product.Issues.IsGameIssue</method> names: its impacted object starts
-/// <b>OCR-</b>, or it has none and one of OcuRush's own KPIs (<class>OcuRush.Install.KpiDefinitions</class>) raised it. The analyses go first, while their issues still say which are the game's;
-/// an analysis whose issue was deleted earlier goes too.
+/// Deletes the game's issue analyses and options (step 5, while their issues still say which are the game's; an analysis whose issue was deleted earlier goes too,
+/// <method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), then the game's issues (<method>DeleteIssues</method>), with <var>context</var> on every REST call.
 ClassMethod ClearIssues(context As %DynamicObject) As %Status [ Private ]
 {
     Set tKpis = ..KpiNames()
     Set tSC = ##class(OcuRush.Product.Issues).DeleteGameAnalyses(, tKpis)
     If $$$ISERR(tSC) Return tSC
+    Return ..DeleteIssues(context, tKpis)
+}
+
+/// Lists the product's issues through the documented data API and deletes each game issue, with <var>context</var> on every REST call. A game issue is one that
+/// <method>OcuRush.Product.Issues.IsGameIssue</method> names: its impacted object starts
+/// <b>OCR-</b>, or it has none and one of OcuRush's own KPIs (<class>OcuRush.Install.KpiDefinitions</class>, <var>kpis</var> as a <b>$List</b> of their names) raised it.
+ClassMethod DeleteIssues(context As %DynamicObject, kpis As %List) As %Status [ Private ]
+{
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, context)
     If $$$ISERR(tSC) Return tSC
     Set tIter = tIssues.%GetIterator()
     While tIter.%GetNext(, .tIssue) {
-        If '##class(OcuRush.Product.Issues).IsGameIssue(tIssue.impactedObjectId, tIssue.triggerObjectId, tKpis) Continue
+        If '##class(OcuRush.Product.Issues).IsGameIssue(tIssue.impactedObjectId, tIssue.triggerObjectId, kpis) Continue
         Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue.uid, context)
         If $$$ISERR(tSC) Return tSC
     }

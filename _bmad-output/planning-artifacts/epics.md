@@ -782,8 +782,8 @@ So that damp weather can be caught before the candy canes get sticky.
 **Acceptance Criteria:**
 
 **Given** `OcuRush Weather` (no polling; added to the installer's item list) and a game day
-**When** the day step calls it synchronously with run, day and mode
-**Then** in live mode it fetches the National Weather Service hourly forecast with Embedded Python (generic application `User-Agent`, coordinates rounded to 4 places) and writes that day's `HumidityReading` rows with run uids, the game date, the real fetch time and the source; on any error or after 3 s it falls back to the day's recorded sample and the scene says so
+**When** the day step calls it through the production once per advance with run, day and mode, before phase 1 and outside the world lock [AMENDED 2026-12-09 — see spec-5-0 change log]
+**Then** in live mode it writes that day's `HumidityReading` rows (run uids, the game date, the real fetch time and the source) from the National Weather Service hourly forecast fetched ahead of the advance (Story 3.3c: Embedded Python, generic application `User-Agent`, coordinates rounded to 4 places, a hard 3 s bound on the fetch, never on the advance's path); when no kept forecast covers the day it falls back to the day's recorded sample, and the reading's source says which one it used
 **And** in recorded mode it uses the sample; gating tests use recorded mode
 
 **And** the installer checks that the warehouse's coordinates resolve at the forecast service and otherwise sets recorded mode
@@ -857,7 +857,7 @@ So that I see how the week went.
 **When** `GET /ocurush/api/state` is read at the end of a day and at the season's end
 **Then** the `board` and `result` carry figures read through the gateway from KPIs over the `RushLedger` cube and the task-1 KPI, with the score from the season's rule constants, never computed by the page
 **And** the fixture's three days play to `seasonEnd` with a result (play-through)
-**And** the busiest fixture day answers every scene within 3 s and each decision is `applied` within 2 s of its click (timing test)
+**And** on the busiest fixture day every scene is ready within the advance limit (4 s, twice AD-17's 2 s target) of the advance and each decision is `applied` within the click limit (1 s, twice the 0.5 s target) of its click; the test asserts the limits and records the measured seconds (timing test) [AMENDED 2026-12-09 — see spec-5-0 change log]
 - DW-108: the season's score rule (accounts, constants, how they combine) is decided and recorded in the season's rules (ledger; routed by Epic 3 readiness 2026-12-05)
 - DW-107: reset syncs the issue cube the board reads (AD-1 (a), AD-5 step 4) (ledger; Epic 2 retro R10)
 
@@ -1082,6 +1082,25 @@ So that no known flake or timing gap rides into the next epic.
 
 The owner edits the season in a live session, reloads it with one command, and gets a play-through report before the change is saved. Governing decisions: AD-4, AD-6, AD-7.
 
+### Story 5.0: Epic 4 deferred cleanup
+
+As the project,
+I want the Epic 4 retrospective's fix-now findings closed before content sessions start,
+So that the seat and queue behave safely when a reset fails or an answer is lost, and the page tests share one set of helpers.
+
+**Acceptance Criteria:**
+
+**Given** the Epic 4 retrospective (`_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md`) and its action items
+**When** the story closes
+**Then** each item below is fixed with a test that pins it, or closed with evidence
+- epic-4-retro-item-33 (retro R2, high): a handover whose reset failed is not re-run by every later gated request; a backoff (for example a stamp in `^OcuRush.Seat`) bounds the retries and the failure rows, and a queued visitor still sees an honest view (retro)
+- epic-4-retro-item-34 (retro R3, R4): `POST /seat` leaves no place behind when the request fails after the place is stored; the season-end `pagehide` leave clears the page's stored token, and a reload after it is tested (retro)
+- epic-4-retro-item-35 (retro S3): `Engine/Seat.cls`'s doc says truthfully when the seat state is cleared and what clock it reads (retro)
+- epic-4-retro-item-40 (retro S4): proposed AD-10 wording that names the 120 s queue-place expiry and what counts as activity, for the lead's ruling (retro)
+- epic-4-retro-item-41 (retro A1, A2): one shared "advance until not busy" helper in `tests/e2e/support.js`, shared `open`/`sleep`/`clone`, and the seat tests moved out of `phases.spec.js` into their own spec, with no test lost (retro)
+- epic-4-retro-item-44 (carries epic-3-retro-item-28): `epics.md`'s Story 3.3 and 3.4b timing lines reconciled to the as-built values (retro)
+**And** the product targets and limits (AD-17) and the seat rules' numbers (AD-10) are unchanged
+
 ### Story 5.1: Reload a season into a running instance
 
 As the owner in a content session,
@@ -1095,14 +1114,25 @@ So that I can try a change in seconds, without a reinstall.
 **Then** the loader checks the season; on errors it prints each with file and JSON path and changes nothing
 **And** if only scenes or rules changed, the new copy is loaded and the game reset; if the design changed, `ActivateSeason` regenerates and reloads the dataset (at most 30 s); then the play-through runs and its report is printed
 
-**Given** `docs/content-guide.md`
-**When** the owner reads it
-**Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
 - DW-54: a season reload over a played game resets before taking the new snapshot, so Take and Reset do not refuse each other (ledger; routed by harvest 2026-12-04)
 - DW-104: the installer's NewGame and EnsureSnapshot reset under the turn lock (ledger; Epic 2 retro R4)
 - DW-120: an in-place upgrade that changes the reset registry must not let a reload keep trucks a game landed as Delivered in the new snapshot (reset with the current registry before retaking it, or refuse the reload; test it) (ledger; routed by 3.1 adjudication 2026-12-05)
+- [AMENDED 2026-12-09: the content guide AC and DW-177, DW-178 moved to Story 5.1b (split, Rule 5 tier-2; see spec-5-1 R-b)]
+
+### Story 5.1b: The content guide and the reset's settle wait
+
+As the owner,
+I want a plain-words guide to the content files and the reload command, and a reset whose settle wait is logged when it runs out,
+So that I can write a season without reading code and a slow analysis is never hidden.
+
+**Acceptance Criteria:**
+
+**Given** `docs/content-guide.md`
+**When** the owner reads it
+**Then** it explains the season and scene files, the vocabularies (verbs, slots, conditions, art ids), the digit rule and `literal`, and the reload command, in plain words
 - DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3, green on reruns; find the cause (the next failure's line says whether a running update went unreported) or wait on a product readiness signal, never a sleep (ledger; routed by cr 2026-12-09)
 - DW-178: the reset settle path: log an expired settle wait, test the late-analysis window (the second DeleteGameAnalyses), and propose AD-17 wording that names the settle ceiling (ledger; decided at the Epic 4 decision sheet 2026-12-09)
+- DW-185: the product data API answers at most 1000 rows a page and ListRecords with a larger page size returns a cut list with no error; page through or guard it, and fix the three OcuRush.Test.World reads that ask for 2000 (ledger; found at the 5.1 plan 2026-12-09)
 
 ### Story 5.2: Full coverage and a hard gate
 
@@ -1116,10 +1146,20 @@ So that content can never break the build.
 **When** the play-through runs
 **Then** it searches paths until every reachable (scene, option) pair is covered, reports each unreachable scene with the reason, and finishes a five-day season within 5 minutes on a warm instance
 
+### Story 5.2b: The hard gate
+
+As the owner,
+I want the gate to refuse a season whose play-through is missing, failed or stale, and to show the slowest steps,
+So that content can never break the build. [Split from Story 5.2 by lead ruling R6, 2026-12-10, unattended run: the second acceptance criterion and DW-188 moved here.]
+
+**Acceptance Criteria:**
+
 **Given** a commit that changes `content/<season>/` without a matching passing `playthrough.json`
 **When** `ci/gate.sh` runs
 **Then** it fails and names the season
 **And** the report lists literal text fields and the slowest steps against the AD-17 targets
+- DW-188: The content gate's season hash covers the season folder only: an edit to a weather sample the season names or to `content/art-ids.json` leaves its `playthrough.json` current, so the gate passes content the season was never played with (ledger; routed by lead 2026-12-10; moved from 5.2 with the gate AC by ruling R6)
+- DW-192: No repository check asserts the docker-compose.yml port 53274 reservation (DW-191's fix); add one to the gate (ledger; routed by harvest 2026-12-10)
 
 ## Epic 6: Rush Week
 
@@ -1265,6 +1305,8 @@ So that judges always find a working game.
 - DW-157: a forecast fetch that is claimed but never finishes expires or is visible, so unattended live play does not fall back to recorded weather quietly (ledger; Epic 3 retro R11, routed by x0 2026-12-07)
 - DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
 - DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
+- DW-180 (owner decision U-107): while someone is waiting, a seat whose holder has made no game action (`POST /game`, `POST /day/advance`, `POST /scenes/<sceneId>/choice` or a reset; `GET /state`, the heartbeat and other polls do not count — they keep the seat alive as AD-10 activity but do not reset this idle clock) for 5 minutes shows a visible notice and passes to the next in queue 60 seconds later unless the holder acts; no limit while nobody waits; an active player is never cut off; the notice words are ruled in this story; AD-10 carries the same rule [AMENDED 2026-12-09: U-113] (ledger; owner decision 2026-12-09)
+- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
 
 ### Story 8.3: The README
 
@@ -1302,6 +1344,7 @@ So that I can play again and see other choices hold up.
 **When** `ActivateSeason` or `ReloadSeason` selects it
 **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
 **And** the installer's profile or the README names how to choose it
+- DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
 
 ## Epic 10: External BI report (Superset)
 

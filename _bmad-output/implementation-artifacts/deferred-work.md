@@ -351,6 +351,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: EnsureSnapshot calls Reset(1) only for equal datasets; path needs ReloadSeason (5.1) (unverified)
 - 2026-12-04T03:17:22Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=harvest note=ReloadSeason must reset before taking the new snapshot
+- 2026-12-10T05:35:21Z status=resolved-by:5-1-reload-a-season-into-a-running-instance owner=5-1-reload-a-season-into-a-running-instance by=lead note=5.1:ReloadSeason/StepActivateSeason_turn_hold/refuse_after_played_day;tests_SeasonReload,ReloadGuards,Reset_lock_scan;cr_verified
 
 ### DW-55: Cubes.SynchProductCubes trusts the product sync task's status without reading new synch rows, so a cube that silently lost its lock stays stale after Reset
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
@@ -672,6 +673,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T08:47:01Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=retro note=retro action item 8
 - 2026-12-05T18:42:08Z occurrence=3-0c-stale-completions-and-the-repair-hardened-and-pinned
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: Board.Close keeps a board for a run an out-of-turn Reset(1) clears mid-make (stale board shown later)
+- 2026-12-10T05:35:22Z status=resolved-by:5-1-reload-a-season-into-a-running-instance owner=5-1-reload-a-season-into-a-running-instance by=lead note=5.1:ReloadSeason/StepActivateSeason_turn_hold/refuse_after_played_day;tests_SeasonReload,ReloadGuards,Reset_lock_scan;cr_verified
 
 ### DW-105: The turn lock's 5 s wait is shorter than work done under it: a new game during a choice's completion waits 5-10 s, and Repair's report can block 25 s
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
@@ -686,6 +688,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: retro R9: Engine/Reset.cls:239; Product/Dataset.cls:76-77
 - 2026-12-05T08:47:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=retro action item 8: page or filter ClearIssues and measure the product's issue count on a long-running instance
+- 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
 
 ### DW-107: No cube sync for issues: AD-1 (a) lists SynchIssueCube and AD-5 step 4 asks reset to sync every cube the board reads, but no OcuRush class calls it
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -766,6 +769,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 3.1 code review (Rejected list): every install is fresh today, so unreachable until a season is reloaded into a running instance
 - 2026-12-05T21:47:20Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=adjudication note=5.1 resets with the current registry before retaking the snapshot, or refuses a reload over a game that landed trucks; test it
 - 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=updatedEta_now_a_registry_column:Reset(1)_over_an_older-registry_snapshot_leaves_a_slip_in_the_new_snapshot
+- 2026-12-10T05:35:22Z status=resolved-by:5-1-reload-a-season-into-a-running-instance owner=5-1-reload-a-season-into-a-running-instance by=lead note=5.1:ReloadSeason/StepActivateSeason_turn_hold/refuse_after_played_day;tests_SeasonReload,ReloadGuards,Reset_lock_scan;cr_verified
 
 ### DW-121: NFR1's 1 s reset has not been measured on the demo host or the amd64 runner; a 2-CPU-limited container stands in (0.672-0.711 s with 4 restore workers)
 - source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: low | fix-risk: low | footprint: in-epic
@@ -812,6 +816,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 2.718 s, cr2 2.514 s (advanceToReady max, 9 samples; target 2 s, limit 4 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: advanceToReady.max 2.592 s, 2.540 s (target 2 s; P-1 with 6.2)
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: advanceToReady max 2.690 s (9 samples; target 2 s, limit 4 s); host load 7.9
+- 2026-12-09T20:33:23Z occurrence=5-0-epic-4-deferred-cleanup
+- 2026-12-10T05:50:23Z occurrence=epic5-amd64_48480677902@59f617c:adv2.648,click0.601,reset1.081(all_over_target,inside_limits;reset_was_0.632_at_epic4_head) by=lead
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1145,18 +1151,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
 - 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
+- 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
 
 ### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
 - source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: fresh ocr-4-6-q1-unit 2026-12-09: batch 3 47/48 once, then 48/48 twice, Production alone 10/10; no failure text read (output rule)
 - 2026-12-09T17:06:29Z status=routed owner=4-6-epic-4-burn-down by=harvest note=inference: production still settling after SeasonActivation; CR judges: fix, guard, or re-own to an Epic 5 story with evidence
 - 2026-12-09T17:33:55Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=cr note=cause not found: QA red at Production.cls:159 (change list), drift and repair green; counts-only probe added; cr b3 48/48
+- 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=split_from_5.1(R-b)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=EnsureProductionItems reads the reliable state, errors on any reason, bounded RunningSettled wait; Production 12/12 fwd+rev fresh ocr-5-1b-fd
 
 ### DW-178: No unit test times a reset whose wait for the product ends partway (an analysis that settles during SettleAnalyses); since 4.6 Advance and Reset time a settled reset
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: med | fix-risk: high | footprint: in-story
 - evidence: Before 4.6 Advance timed a reset right after an advance (1.07-1.51 s), which pinned SettleAnalyses' early exit; R-2 moved it after the settle and SeatLate's one-second case has no time bound, so a regression that always waits the full ANALYSISWAIT passes every unit test (verification-gap layer).
 - 2026-12-09T17:23:42Z status=escalated owner=burndown by=cr note=decide: accept, or charter a pin that releases the held analysis queue while POST /game waits
 - 2026-12-09T17:57:00Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=unattended note=decided(veto):log_an_expired_settle_wait,test_the_late-analysis_window,propose_AD-17_settle_ceiling_wording(retro_R6,S2)
+- 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=split_from_5.1(R-b)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=settle-wait-expired row once per expired wait, quiet reset none (smoke: 0 rows after a reload, run 6), partway loop and late window pinned; SeatLate 6/6 fwd+rev; AD-17 sentence parked U-121
 
 ### DW-179: World:TestAResetAfterThreeDaysGivesTheStartingFingerprint and SeatHandover.QUIETLIMIT bound a reset with the literal 2, not the limit read from PlayThrough
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1168,3 +1179,102 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Engine/Seat.cls:103-116 (token request stamps lastActive); web/js/main.js heartbeat 30 s; AD-10 heartbeat keeps the seat
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=retro note=owner: a maximum seat time is a product number; if chosen, Story 8.2 builds it
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-107
+- 2026-12-09T17:59:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-107(b):idle_limit_while_someone_waits:5min_no_game_action->notice;seat_passes_60s_later;heartbeats_do_not_count;no_limit_alone;words_ruled_in_8.2
+
+### DW-181: A failed handover's retry stamp is not written when the world lock cannot be taken right after the failed reset; that request answers 500 and the next one retries at once
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: Seat.Handover takes the world lock with ThrowOnError before it writes the retry stamp; a timeout returns an error and Turn.HandOver writes its row and throws. Reset.Execute turns runtime errors into a status, so a throwing NewGame is not reachable (build deferred row 1; blind, edge, auditor).
+- 2026-12-09T20:33:23Z status=wontfix-theoretical owner=5-0-epic-4-deferred-cleanup by=cr note=real only if the world lock is held over 10 s right after a failed reset, when Gate already fails every gated request
+
+### DW-182: Contract specs keep their own request-level 409-busy retry loops, so AC7's no-busy-loop clause holds only for the page helpers
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: tests/contract/contract.spec.js:109 and :139 and tests/contract/seat.spec.js:21 retry GET /state and POST /day/advance over the request API; they pre-date the story and fail loudly, and board-null.spec.js keeps the same retry by the spec's own exclusion (build deferred row 2; auditor).
+- 2026-12-09T20:33:23Z status=wontfix-accepted owner=5-0-epic-4-deferred-cleanup by=cr note=reopen_if=a contract or page spec adds another request-level busy retry, or one of these three loops is changed
+
+### DW-183: Seat.Age's doc comment says the page specs call it; only tests/contract/seat.spec.js does (the page specs reach Seat.Clear only)
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: src/OcuRush/Engine/Seat.cls Age doc; Age( is called only by OcuRush.Test classes and tests/contract/seat.spec.js. A doc-only fix in a non-test class changes engineHash, which this review was told not to do (auditor).
+- 2026-12-09T20:33:23Z status=wontfix-accepted owner=5-0-epic-4-deferred-cleanup by=cr note=reopen_if=Seat.cls is edited again (Story 8.2 restart clearing): correct the Age doc in that change
+
+### DW-184: Flake: Advance:TestACounterThatWasRestartedFailsAnOpenScene went red once (the scene had left raised at the first settle) and green on the rerun, on a fresh unit stack right after PlayThroughBoardFault
+- source: spec-5-0-epic-4-deferred-cleanup.md (code review, unit runs) | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: ocr-5-0-cr-unit: Advance 34 of 35, then 35 of 35; the failed checks are Advance.cls:532 (stays raised), :536 and the settle row, after AdvancedDayOne saw raised|1. Inference, not measured: the first Settle found the scene past its 10 s window after a slow advance.
+- 2026-12-09T20:47:04Z status=routed owner=burndown by=cr note=flake in a class this story did not touch; seen once in two runs, the run after PlayThroughBoardFault on the same stack
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=one red in many runs (green on rerun; not seen in 5.1-5.2b fresh checks incl. PlayThroughBoardFault->Advance orders); Planner: no new scope before Epic 8; reopen_if=a second red of Advance:TestACounterThatWasRestartedFailsAnOpenScene on any stack or CI run (keep its output file)
+
+### DW-185: The product data API answers at most 1000 rows a page; ListRecords with a larger page size returns a cut list and no error; OcuRush.Test.World asks for 2000 Delivered shipments three times
+- source: spec-5-1 plan (measured on ocr-5-1-p1) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Product/Dataset.cls ListRecords; src/OcuRush/Test/World.cls:411,435,478; pageSize 20000 returned exactly 1000 rows, status OK, for 8 kit tables
+- 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=page through, or guard ListRecords against a page size above 1000 (a product limit, not ours)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=ListRecords refuses above 1000, ListAllRecords pages; DatasetPaging 6/6, World 18/18 fwd+rev; Reset's own issue page stays on DW-106
+
+### DW-186: SeasonReload can leave the fixture broken for the rest of the class: on a fresh stack after a CLI reload (and a refused one), its first test failed and left FX DemandPlan at 0 of 1 rows, so the next ten refused their precondition (not intact); not reproduced on a second fresh stack after the same steps
+- source: Story 5.1 lead fresh check (ocr-5-1-fc-e2e) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: f-SeasonReload: unit 1 passed 11 failed; 10 x 'holds 0 rows of FX, the generator wrote 1'; busy and seat words twice; rerun on ocr-5-1-fd-e2e: 12/12 forward, reverse, after a plain reload and after a refused reload
+- 2026-12-10T05:35:09Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=make a failed test's cleanup restore the fixture (OnAfterOneTest) whatever failed; find what was busy (inference: the reload's play-through or its analyses still settling)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=repair in both hooks, before-hook repair logged; SeasonReload 14/14 fwd+rev on fresh ocr-5-1b-fd after the reload smoke on a separate stack
+
+### DW-187: docs/content-guide.md leaves out what a season writer needs beyond R1's sections: each slot's meaning, an example season.json and the JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, the reload paths in full
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: high | footprint: in-story
+- evidence: Blind Hunter, cr 5.1b: the slot tables give names only; no season.json example or JSON types; the Weather* sample classes are undocumented; Engine.Scenes' first-match order and PlayThrough's failure causes are absent; content-gate.sh's stack naming is absent. R1 ruled the sections, so more text is public text beyond the ruled texts.
+- 2026-12-10T08:50:39Z status=escalated owner=burndown by=cr note=owner rules the guide's scope (public text beyond R1); the candidates are in the evidence
+- 2026-12-10T21:16:19Z status=routed owner=9-1-a-second-season by=unattended note=decision sheet Epic 5 (veto, public text): the guide's fuller writer reference is built where a second season is written, after Epic 8 (Planner: no new scope before Epic 8); DW-187 bullet under Story 9.1
+
+### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: Loader's class doc: the samples live in weather/, outside the season folder, and so outside Hash; AD-7 hashes the season folder and src/OcuRush without Test, and ci/gate.sh content compares only those (Blind Hunter, cr 5.1b).
+- 2026-12-10T08:50:45Z status=escalated owner=burndown by=cr note=AD-7 scope is the owner's: hash the samples a season names and art-ids.json into its report, or rule a manual re-gate
+- 2026-12-10T09:25:02Z status=routed owner=5-2-full-coverage-and-a-hard-gate by=lead note=gate scope belongs with 5.2's hard gate; 5.2's plan proposes the hash scope and the lead rules any AD-7 change at spec validation (veto window)
+- 2026-12-10T09:43:48Z status=routed owner=5-2b-the-hard-gate by=lead note=moved with the gate AC by 5.2 ruling R6; 5.2's spec proposes inputsHash and an AD-7 wording, ruled at 5.2b validation
+- 2026-12-10T20:50:21Z status=resolved-by:5-2b-the-hard-gate owner=5-2b-the-hard-gate by=cr note=inputsHash via Loader.Inputs/FilesHash+season-hash --inputs, gated; ContentLoader 21/21 fresh c2, content-gate.test 75/75
+
+### DW-189: EnsureProductionItems saves a changed item and neither updates nor reports it when the production is Suspended or Troubled; only a Running production is updated
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: low | fix-risk: low | footprint: in-story
+- evidence: Pre-existing: the old code also updated only a running production (the build's deferred row; Edge Case Hunter, cr 5.1b). A Running production is updated or the call errors; its doc now limits 'never skipped without a word' to a running production.
+- 2026-12-10T08:50:45Z status=wontfix-accepted owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=cr note=reopen_if=an install or reload prints its Production: line while the production is not Running and a host keeps its old pool or setting
+
+### DW-190: Flake: Scene:TestAStaleOrResettingRequestWritesNothing went red once (7 scene-process log rows, not 6) at host load 9.7 and green on the rerun alone, on a fresh unit stack in 5.1b's implement
+- source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (implement run; cr verdict) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: Not caused by 5.1b: the test counts only rows of source SceneProcess:OnRequest, and the new settle-wait-expired row's source is Reset:SettleAnalyses; DeleteIssues makes the same calls in the same order; RunStale's EnsureProductionItems saves a changed item and updates before and after the story. A third scene request in one mode, source unknown.
+- 2026-12-10T08:50:49Z status=routed owner=burndown by=cr note=the next red needs its row codes and subjects (kind:code) kept to name where the 7th request came from
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=one red at host load 9.7, green alone; not seen since across 5.2/5.2b fresh checks and CI; reopen_if=a second red of Scene:TestAStaleOrResettingRequestWritesNothing (keep row codes and sources, kind:code, to name the 7th request)
+
+### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
+- source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
+- evidence: ocr-5-2-v1 2026-12-10T15:07Z, load avg ~5.5; same symptom class as DW-186 (resolved-by 5.1b); 5.2 moved RestoreFixture from SeasonReload to GameCase
+- 2026-12-10T15:13:55Z status=open owner=5-2-full-coverage-and-a-hard-gate by=harvest note=QA and CR to probe PlayThrough->SeasonReload order; keep the failing run's codes (not text) on the next red
+- 2026-12-10T17:02:29Z status=escalated owner=burndown by=cr note=pre-existing: %Java Server port 53274 is in the ephemeral range; PT TIME_WAIT holds it, LOAD DATA spawn fails
+- 2026-12-10T17:05:24Z status=open owner=5-2-full-coverage-and-a-hard-gate by=lead note=rework_iteration_1:reserve_53274_in_docker-compose(veto_U-128)
+- 2026-12-10T17:39:52Z status=resolved-by:5-2-full-coverage-and-a-hard-gate by=adjudication note=a7e0b31_reserves_53274_in_docker-compose;re-review_fresh_ocr-5-2-d1:PlayThrough5/5_then_SeasonReload14/14;implement_r1-r3_x3_green;residual_DW-192(5.2b)+DW-193(burndown)
+
+### DW-192: No repository check asserts the port 53274 reservation is present in docker-compose.yml: a dropped sysctls line or a changed port brings the DW-191 flake back silently
+- source: spec-5-2-full-coverage-and-a-hard-gate.md (rework 1 implement; deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Only docker-compose.yml names 53274; the red does not reproduce on demand; a deterministic read of /proc/sys/net/ipv4/ip_local_reserved_ports (e.g. in ci/stack.sh up) or a gate check would pin it
+- 2026-12-10T17:26:14Z status=routed owner=5-2b-the-hard-gate by=harvest note=5.2b owns ci/gate.sh: add a check that the compose reservation exists (and a stack reads it)
+- 2026-12-10T17:38:50Z status=routed owner=5-2b-the-hard-gate by=cr note=pin: reserved port = image's %Java Server port (Config.Gateways), in config and a running container; a held-port test cannot
+- 2026-12-10T20:50:21Z status=resolved-by:5-2b-the-hard-gate owner=5-2b-the-hard-gate by=cr note=ReservedPort 2/2 on fresh ocr-5-2b-c2; red with the sysctls line absent (QA mutation, fresh q2)
+
+### DW-193: The docker-compose.yml sysctls net.ipv4.ip_local_reserved_ports=53274 is unverified on the CI runner and the demo host; a runtime that refuses it fails the container start
+- source: spec-5-2-full-coverage-and-a-hard-gate.md (rework 1 implement; deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: Verified on the build host only (container reads 53274). amd64-install.yml runs docker compose up --build --wait on ubuntu, so Epic 5's close proof settles the runner; the 8.2 deploy settles the demo host
+- 2026-12-10T17:26:14Z status=open owner=burndown by=harvest note=resolve at Epic 5's burn-down with the amd64 proof run id; tell the Planner in the 8.2 deploy note
+- 2026-12-10T17:59:07Z status=open owner=burndown by=lead note=runner_verified:amd64_run_48608620007_compose_up_with_sysctl_green;demo_host_remains(8.2_deploy)
+- 2026-12-10T21:16:03Z owner=8-2-the-demo-profile-runs-unattended by=burndown note=runner part verified twice (amd64 runs 48608620007, 48648391010 green with the sysctl); demo host remains: the 8.2 deploy verifies it (docker compose up accepts the sysctl and ReservedPort passes or /proc/sys/net/ipv4/ip_local_reserved_ports lists 53274); named in the Planner's 8.2 deploy note; ledger-only (8.2 holds 8 DW bullets > routed_story_max 6)
+- 2026-12-10T21:16:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=burndown note=status set with the re-own above
+
+### DW-194: PlayThrough.Run's 'inputs could not be hashed' fault has no unit test (its two sibling hash faults have none either)
+- source: spec-5-2b-the-hard-gate.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Engine/PlayThrough.cls (Run); the content gate's inputs comparison catches the same case after the report is written
+- 2026-12-10T19:49:34Z status=open owner=burndown by=harvest note=candidate for Epic 5 burn-down with its two siblings
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=LOW test gap, no burn-down story chartered (remainder 5 < cap 8, no repeat occurrences); the content gate's inputs comparison catches the case after the report is written; reopen_if=the inputs-hash fault text changes or FilesHash gains a new error path
+
+### DW-195: The ReservedPort platform facts (Config.Gateways.Get in %SYS gives the %Java Server port; %File reads /proc/sys files that %Stream.FileCharacter reads as empty) are not in docs/handoff/platform-facts.md
+- source: spec-5-2b-the-hard-gate.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: Measured on ocr-5-2b-p1 and recorded only in the spec's Code Map and OcuRush.Test.ReservedPort's class doc; CLAUDE.md sends builders to docs/handoff for what was tested about deployed classes
+- 2026-12-10T20:50:17Z status=wontfix-accepted owner=5-2b-the-hard-gate by=cr note=reopen_if=a later story calls Config.Gateways or reads a /proc file from ObjectScript
+
+### DW-196: Committed spec files under _bmad-output/implementation-artifacts carry absolute scratchpad paths (/private/tmp/claude-501/...) in their Verification sections, against the repo-relative-paths rule; ci/local-paths.sh only catches home-directory paths
+- source: spec-5-2b-the-hard-gate.md (code review; Issues Encountered) | severity: low | fix-risk: low | footprint: out-of-epic
+- evidence: git grep -l /private/tmp/claude lists 19 tracked files (no user name in them); 5.2b's own spec was fixed by the lead
+- 2026-12-10T20:53:40Z status=open owner=burndown by=lead note=release cleanup candidate: replace with <scratch>/ and widen local-paths.sh to /private/tmp, before the repo goes public
+- 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=content fixed by the lead at Epic 5 burn-down: every /private/tmp/claude-501/s/<n>/scratchpad/ in tracked specs replaced with <scratch>/ (git grep finds only this ledger's own two mentions); ci/local-paths.sh not widened (no new scope); reopen_if=git grep -n /private/tmp/claude-501/s/ finds a tracked file before the repo goes public

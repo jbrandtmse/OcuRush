@@ -72,6 +72,22 @@ ClassMethod Shape(rs As %SQL.StatementResult, id As %Integer) As %DynamicObject
     Return {"run": (+rs.%GetData(1)), "day": (+rs.%GetData(2)), "sceneId": (rs.%GetData(3)), "issueId": (rs.%GetData(4)), "letter": (rs.%GetData(5)), "chosenAt": (+rs.%GetData(6))}
 }
 
+/// The options the applied decisions of run <var>run</var> took on days before <var>day</var>, as <var>chosen</var>, <b>{&lt;option id&gt;: 1}</b> (an empty object
+/// for none). Only a decision whose <b>Status</b> is <b>applied</b> counts: a <b>pending</b> or <b>failed</b> one took nothing. One SQL <b>SELECT</b> with no lock and no
+/// transaction. An error status that names the SQLCODE when the statement fails.
+ClassMethod Chosen(run As %Integer, day As %Integer, Output chosen As %DynamicObject) As %Status
+{
+    Set chosen = {}
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT OptionId FROM OcuRush_Store.Decision WHERE Run = ? AND Status = 'applied' AND Day < ?", run, day)
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the options chosen before day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE)
+    While tRS.%Next() {
+        Set tOption = tRS.%GetData(1)
+        If tOption '= "" Do chosen.%Set(tOption, 1, "number")
+    }
+    If tRS.%SQLCODE < 0 Return $$$ERROR($$$GeneralError, "Reading the options chosen before day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE)
+    Return $$$OK
+}
+
 /// The elapsed-time counter (<b>ChosenAt</b>) of the decision of the scene <var>sceneId</var> in run <var>run</var>, as a number, "" when
 /// there is no such row. One SQL <b>SELECT</b> with no lock and no transaction. Throws a status when the statement fails.
 ClassMethod ChosenAtOf(sceneId As %String, run As %Integer) As %String

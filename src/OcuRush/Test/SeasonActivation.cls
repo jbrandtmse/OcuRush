@@ -3,8 +3,8 @@
 /// reference computed from the kit's file, an activation that finds its rows loaded and loads nothing, one that
 /// loads a season row that is gone, the count check after a load, the product's loader leaving a loaded row as it
 /// is, a game row that is not a kit row, the refusals that change nothing, and the repeat kit step. The active fixture is the installed environment's starting state, like the
-/// loaded kit: no test leaves it changed. The content file names the refusal tests write are in the XData block
-/// <b>Names</b>. Two guards keep a first run on a fresh stack from failing in a cascade (DW-165): the class takes a lock
+/// loaded kit: no test leaves it changed. The content file names the refusal tests write are in
+/// <method>OcuRush.Test.ScratchCase.ContentNames</method>. Two guards keep a first run on a fresh stack from failing in a cascade (DW-165): the class takes a lock
 /// that a second session on the same instance cannot get (<method>Claim</method>, no wait), because this class deletes the
 /// season's row, and every test starts only when the fixture is intact (<method>Precondition</method>), so that a missing
 /// row is named with its counts and no refusal test can leave another season active.
@@ -16,11 +16,6 @@ Parameter SEASON = "fixture-3day";
 
 /// The uid of the game row the test <method>TestGameRowsAreNotKitRows</method> writes.
 Parameter GAMEUID = "OCR-0-T-1";
-
-XData Names [ MimeType = application/json ]
-{
-    {"art": "art-ids.json", "season": "season.json"}
-}
 
 /// The uid of the row the running test may have written to the inventory table, or "".
 Property Wrote As %String;
@@ -547,6 +542,34 @@ Method TestListRecordsRefusesAFullPageAndABadName()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), tSent, "nothing was sent")
 }
 
+/// A page size above the data API's 1000 rows is refused with nothing sent, and <b>ListAllRecords</b> reads every page: the 1667 delivered trucks of the kit at day 0 come back
+/// as 1667 rows with 1667 different uids, in pages of 1000 and 667.
+Method TestListAllRecordsReadsEveryPageAndAPageAbove1000IsRefused()
+{
+    Set tSent = ..CallLogRowsSince().%Size()
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tCut, 1001, , {"status": "Delivered"})
+    Do $$$AssertStatusNotOK(tSC, "a page of 1001 rows is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "1000", "the message names the 1000-row page of the data API")
+    Do $$$AssertEquals(tCut, "", "no rows are returned for the refused page")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), tSent, "nothing was sent")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tRows, , {"status": "Delivered"}), "every delivered truck is read")
+    Do $$$AssertEquals(tRows.%Size(), 1667, "the read holds all 1667 delivered trucks")
+    Set tIter = tRows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tUids(tRow.uid) = ""
+    }
+    Set tUnique = 0, tUid = ""
+    For {
+        Set tUid = $Order(tUids(tUid))
+        Quit:tUid=""
+        Set tUnique = tUnique + 1
+    }
+    Do $$$AssertEquals(tUnique, 1667, "their uids are all different, so no page overlapped")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size() - tSent, 2, "the read took two pages")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tFew, , {"status": "Delivered"}, 1), "a read that is still on a full page after the pages it may read is an error")
+    Do $$$AssertEquals(tFew, "", "and returns no rows")
+}
+
 /// The record of <var>rows</var> (a dynamic array of data API records) whose <b>uid</b> is <var>uid</var>, or "".
 ClassMethod Find(rows As %DynamicArray, uid As %String) As %DynamicObject
 {
@@ -574,38 +597,6 @@ Method TestGameRowsAreNotKitRows()
     Set ..Wrote = ""
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tAfter), "the inventory is read after the delete")
     Do $$$AssertEquals(tAfter.%Size(), 120, "the game row is gone")
-}
-
-/// The content folder of a scratch copy of the active season written to <var>dir</var>: its art id list, its
-/// season file with <var>id</var> and the design change <var>quantity</var> (when not "") and <var>prefix</var>
-/// (when not ""), and its scenes. The file names come from the XData block <b>Names</b>.
-Method WriteContent(dir As %String, id As %String, quantity As %Integer = "", prefix As %String = "")
-{
-    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
-    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
-    Do $$$AssertStatusOK(tSeason.%JSONExportToString(.tJSON), "the season is exported")
-    Set tObject = {}.%FromJSON(tJSON)
-    Do tObject.%Set("id", id)
-    If quantity '= "" Do tObject.design.forecasts.%Get(0).%Set("quantity", quantity)
-    If prefix '= "" Do tObject.design.%Set("idPrefix", prefix)
-    Set tFiles = {}, tArt = []
-    Do tFiles.%Set(id _ "/" _ tNames.season, tObject)
-    For i = 1:1:tSeason.sceneObjects.Count() {
-        Set tScene = tSeason.sceneObjects.GetAt(i)
-        Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "scene " _ tScene.id _ " is exported")
-        Do tFiles.%Set(id _ "/scenes/" _ tScene.id _ ".json", {}.%FromJSON(tSceneJSON))
-        If '$Data(tSeen(tScene.art)) Do tArt.%Push(tScene.art)
-        Set tSeen(tScene.art) = ""
-    }
-    Do tFiles.%Set(tNames.art, tArt)
-    Set tName = ""
-    For {
-        Set tSample = tSeason.sampleObjects.GetNext(.tName)
-        Quit:tName=""
-        Do $$$AssertStatusOK(tSample.%JSONExportToString(.tSampleJSON), "the sample " _ tName _ " is exported")
-        Do tFiles.%Set("weather/" _ tName _ ".json", {}.%FromJSON(tSampleJSON))
-    }
-    Do ..WriteFiles(dir, tFiles)
 }
 
 /// A refused activation changes nothing: after each refusal the row counts, the record and the copy are as they
@@ -651,7 +642,7 @@ Method TestRefusalsChangeNothing()
     Set tSC = ##class(OcuRush.Install.Installer).ActivateSeason("no-such-season", tDir)
     Do $$$AssertStatusNotOK(tSC, "content that is not there is refused")
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Set tNames = {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Names").Data)
+    Set tNames = ..ContentNames()
     Do $$$AssertTrue(tText [ ("no-such-season/" _ tNames.season _ " $: There is no season folder"), "the message names the fault's file, path and message: " _ tText)
     Do $$$AssertEquals(..Counts(), tCounts, "faulty content: every row count is unchanged")
     Do $$$AssertEquals(..Snapshot(), tSnapshot, "faulty content: the record and the copy are unchanged")

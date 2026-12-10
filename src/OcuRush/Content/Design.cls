@@ -24,8 +24,7 @@ Property forecasts As list Of OcuRush.Content.Forecast;
 /// for them.
 Property lateTrucks As list Of OcuRush.Content.LateTruck;
 
-/// The recorded weather sample of each game day (AD-4), by date. A season with no entry makes no weather call and has no humidity
-/// reading.
+/// The recorded weather sample of each game day (AD-4), by date. A season with no entry has no humidity reading.
 Property weather As list Of OcuRush.Content.WeatherDay;
 
 }

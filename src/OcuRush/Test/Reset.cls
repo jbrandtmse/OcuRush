@@ -421,7 +421,8 @@ Method TestWithNoActiveSeasonAResetIsRefused()
 /// <b>OcuRush.Product</b> class, no <class>OcuRush.Engine.Snapshot</class> call (its take and fingerprint read through the data
 /// API), neither <class>OcuRush.Engine.Turn</class> nor <class>OcuRush.Engine.TurnLock</class>, and none of the REST and cube steps of
 /// <class>OcuRush.Engine.Reset</class>.
-/// The turn lock is taken by <class>OcuRush.Engine.Turn</class> only (its <b>Serve</b> and its <b>HandOver</b>), and no other non-test class calls its <b>Take</b>.
+/// The turn lock is taken by <class>OcuRush.Engine.Turn</class> only, in three places (its <b>Serve</b>, its <b>HandOver</b> and its <b>Hold</b>, which the installer's reload
+/// and reset use), and no other non-test class calls its <b>Take</b>.
 Method TestNoCallToTheProductRunsUnderTheWorldLock()
 {
     Set tRawLock = "\^OcuRush\.Lock\("
@@ -463,7 +464,7 @@ Method TestNoCallToTheProductRunsUnderTheWorldLock()
         }
     }
     Do $$$AssertTrue(tRegions >= 5, "the scan found the locked steps of the reset (Mark, Finish) and of the advance (Commit, MarkOpen, MarkScene): " _ tRegions)
-    Do $$$AssertEquals(tTurnTakers, 2, "the scan found the two places that take the turn, Serve and HandOver of OcuRush.Engine.Turn")
+    Do $$$AssertEquals(tTurnTakers, 3, "the scan found the three places that take the turn, Serve, HandOver and Hold of OcuRush.Engine.Turn")
 }
 
 /// <var>code</var> followed by the code of each method of the same class that it calls as <b>..Name(</b>, and of the

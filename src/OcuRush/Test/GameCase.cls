@@ -171,6 +171,36 @@ Method RemoveEngineLogRows()
     Set ..EngineLogMark = ""
 }
 
+/// Moves the game to day 1 through <method>OcuRush.Engine.Turn.Advance</method> (the day's rows and the trucks that land are written) and asserts that it
+/// opened and that the game row says day 1.
+Method PlayDayOne()
+{
+    Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
+    Do $$$AssertStatusOK(tSC, "day 1 is advanced to")
+    Do $$$AssertEquals(tReply.refusal, "", "the advance is not refused")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 1, "the game is at day 1")
+}
+
+/// A new token that has joined the queue as a place (<method>OcuRush.Engine.Seat.Join</method>), or "" when the join failed or was refused.
+ClassMethod Queued() As %String
+{
+    Set tToken = ##class(OcuRush.Engine.Seat).NewToken()
+    If $$$ISERR(##class(OcuRush.Engine.Seat).Join(tToken, .tReply)) || (tReply.refusal '= "") Return ""
+    Return tToken
+}
+
+/// A new token that holds the seat: it joined and the head of the queue was admitted (<method>OcuRush.Engine.Seat.Admit</method>, under the world lock), or ""
+/// when that did not happen. The queue must be empty, or the head is another place.
+ClassMethod Seated() As %String
+{
+    Set tToken = ..Queued()
+    If tToken = "" Return ""
+    If $$$ISERR(##class(OcuRush.Engine.WorldLock).Take()) Return ""
+    Set tAdmitted = ##class(OcuRush.Engine.Seat).Admit()
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Return $Select(tAdmitted: tToken, 1: "")
+}
+
 /// Gives back every hold of the world lock and of the turn lock that this process has.
 ClassMethod ReleaseLocks()
 {
@@ -180,6 +210,24 @@ ClassMethod ReleaseLocks()
             Do $ClassMethod(tClass, "Release")
         }
     }
+}
+
+/// Stops the lock holder, empties the seat and lets go of the locks of this process, loads the installed season <parameter>SEASON</parameter> (<b>fixture-3day</b>) again
+/// (<method>OcuRush.Install.Installer.ReloadContent</method>, from the installed folder) and checks that the fixture is intact
+/// (<method>OcuRush.Test.SeasonActivation.Precondition</method>). Returns the load's error when it failed, else the check's status.
+Method RestoreFixture() As %Status
+{
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..ReleaseLocks()
+    Try {
+        Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Set tCheck = ##class(OcuRush.Test.SeasonActivation).Precondition()
+    If $$$ISERR(tSC) Return tSC
+    Return tCheck
 }
 
 /// Turns off the switches of this process that the doubles of the game tests have: the failure of the day opening and the skip of
@@ -241,7 +289,8 @@ ClassMethod Unclean() As %String
 }
 
 /// A scratch content folder (removed after the test, with its trailing separator) that holds the active season's files as the installed
-/// <b>content/</b> folder has them: the art id list, the season file and each scene file the season lists, and no report. A test runs the
+/// <b>content/</b> folder has them: the art id list, the season file, each scene file the season lists and each weather sample it names
+/// (<method>OcuRush.Content.Loader.Inputs</method>), and no report. A test runs the
 /// play-through on it, so that a report is written to the copy and never to the installed folder.
 Method ContentCopy() As %String
 {
@@ -249,11 +298,13 @@ Method ContentCopy() As %String
     Set tRoot = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
     Set tId = ##class(OcuRush.Season.Active).Id()
     Set tFiles = {}
-    Set tArt = ##class(OcuRush.Content.Loader).#ARTFILE
     Set tSeasonFile = tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE
-    Do tFiles.%Set(tArt, ..Bytes(tRoot _ tArt))
     Do tFiles.%Set(tSeasonFile, ..Bytes(tRoot _ tSeasonFile))
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
+    Set tInputs = ##class(OcuRush.Content.Loader).Inputs(tSeason).%GetIterator()
+    While tInputs.%GetNext(, .tInput) {
+        Do tFiles.%Set(tInput, ..Bytes(tRoot _ tInput))
+    }
     For i = 1:1:tSeason.scenes.Count() {
         Set tScene = tId _ "/" _ ##class(OcuRush.Content.Loader).#SCENEDIR _ "/" _ tSeason.scenes.GetAt(i) _ ".json"
         Do tFiles.%Set(tScene, ..Bytes(tRoot _ tScene))

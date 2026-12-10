@@ -408,7 +408,7 @@ Method TestALandedTruckIsWrittenDeliveredOnItsArrival()
 /// <b>Shipped</b>.
 Method TestLandingATruckNotInTransitWritesNothing()
 {
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tDelivered, 2000, , {"status": "Delivered"}), "the delivered kit trucks are read")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tDelivered, , {"status": "Delivered"}), "the delivered kit trucks are read")
     Set tKit = tDelivered.%Get(0)
     Set tStatus = tKit.status, tAt = tKit.actualTimeOfArrival
     Set tSC = ##class(OcuRush.Product.World).LandShipment(tKit.uid, "2026-12-14T09:00:00Z")
@@ -432,7 +432,7 @@ Method TestLandingATruckNotInTransitWritesNothing()
 /// truck due on day 1 slipped, no named truck is due on day 1 (the other three are due on later days, still with no <b>updatedEta</b>), and the plan of day 1 reads no KPI and no suppliers.
 Method TestASlipIsWrittenOnceAndOnlyToATruckInTransit()
 {
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tDelivered, 2000, , {"status": "Delivered"}), "the delivered kit trucks are read")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tDelivered, , {"status": "Delivered"}), "the delivered kit trucks are read")
     Set tKit = tDelivered.%Get(0)
     Set tSC = ##class(OcuRush.Product.World).SlipShipment(tKit.uid, "2026-12-16T09:00:00Z")
     Do $$$AssertStatusNotOK(tSC, "a delivered truck is refused")
@@ -475,7 +475,7 @@ Method TestASlipIsWrittenOnceAndOnlyToATruckInTransit()
 /// and it leaves the list of trucks in transit. A second cancel of it is refused. A reset puts the truck back.
 Method TestACancelIsWrittenOnlyToATruckInTransit()
 {
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tDelivered, 2000, , {"status": "Delivered"}), "the delivered kit trucks are read")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tDelivered, , {"status": "Delivered"}), "the delivered kit trucks are read")
     Set tKit = tDelivered.%Get(0)
     Set tSC = ##class(OcuRush.Product.World).CancelShipment(tKit.uid)
     Do $$$AssertStatusNotOK(tSC, "a delivered truck is refused")

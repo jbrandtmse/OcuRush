@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { test, expect, serveFixtures, fixture, openOnScene, hold, routeUndrawn } from './support.js';
+import { test, expect, fixture, openOnScene, hold, routeUndrawn, open, advanceUntilNotBusy } from './support.js';
 import { clearSeat } from '../contract/stack.js';
 
 const REPO = path.join(import.meta.dirname, '..', '..');
@@ -25,12 +25,6 @@ const FIGURE = 'figure[data-key="art"]';
 const ITEM_IDS = ['candy-cane', 'gingerbread-cookie', 'chocolate-santa', 'gift-basket'];
 const NEXT_DAY = '#game button[data-key="next-day"]';
 const ENABLED = '#game button[data-option]:not([aria-disabled="true"])';
-
-async function open(page, plan) {
-  const serve = await serveFixtures(page, plan);
-  await page.goto('/ocurush/');
-  return serve;
-}
 
 // Counts the DOM mutations under body from now on; the returned function reads the count.
 async function countMutations(page) {
@@ -60,21 +54,10 @@ async function playScenes(page) {
   }
 }
 
-// On a live stack: presses Next day until the advance is not answered busy (at most 10 times, 1 second apart); expects a 200.
+// On a live stack: presses Next day until the advance is not answered busy (advanceUntilNotBusy); expects a 200.
 async function advanceDay(page) {
-  const nextDay = page.locator(NEXT_DAY);
-  await expect(nextDay).toBeVisible({ timeout: 30000 });
-  for (let tries = 0; tries < 10; tries++) {
-    const advanced = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/ocurush/api/day/advance');
-    await nextDay.click();
-    const answer = await advanced;
-    if (answer.status() !== 409 || (await answer.json().catch(() => null))?.error?.code !== 'busy') {
-      expect(answer.status(), 'the Next day answer').toBe(200);
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  throw new Error('Next day was always answered busy');
+  await expect(page.locator(NEXT_DAY)).toBeVisible({ timeout: 30000 });
+  await advanceUntilNotBusy(page);
 }
 
 // The fixture state-scenes with its first scene's art id set to <id> (null for none).

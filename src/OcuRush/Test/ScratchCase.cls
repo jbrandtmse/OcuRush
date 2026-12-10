@@ -141,6 +141,49 @@ ClassMethod Bytes(path As %String) As %String
     Return tStream.Read(3000000)
 }
 
+XData Names [ MimeType = application/json ]
+{
+    {"art": "art-ids.json", "season": "season.json"}
+}
+
+/// The names of the content files that <method>WriteContent</method> writes, as <b>{art, season}</b>.
+ClassMethod ContentNames() As %DynamicObject
+{
+    Return {}.%FromJSON(##class(%Dictionary.CompiledXData).%OpenId("OcuRush.Test.ScratchCase||Names").Data)
+}
+
+/// The content folder of a scratch copy of the active season written to <var>dir</var>: its art id list, its
+/// season file with <var>id</var> and the design change <var>quantity</var> (when not "") and <var>prefix</var>
+/// (when not ""), and its scenes. The file names come from <method>ContentNames</method>.
+Method WriteContent(dir As %String, id As %String, quantity As %Integer = "", prefix As %String = "")
+{
+    Set tNames = ..ContentNames()
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Do $$$AssertStatusOK(tSeason.%JSONExportToString(.tJSON), "the season is exported")
+    Set tObject = {}.%FromJSON(tJSON)
+    Do tObject.%Set("id", id)
+    If quantity '= "" Do tObject.design.forecasts.%Get(0).%Set("quantity", quantity)
+    If prefix '= "" Do tObject.design.%Set("idPrefix", prefix)
+    Set tFiles = {}, tArt = []
+    Do tFiles.%Set(id _ "/" _ tNames.season, tObject)
+    For i = 1:1:tSeason.sceneObjects.Count() {
+        Set tScene = tSeason.sceneObjects.GetAt(i)
+        Do $$$AssertStatusOK(tScene.%JSONExportToString(.tSceneJSON), "scene " _ tScene.id _ " is exported")
+        Do tFiles.%Set(id _ "/scenes/" _ tScene.id _ ".json", {}.%FromJSON(tSceneJSON))
+        If '$Data(tSeen(tScene.art)) Do tArt.%Push(tScene.art)
+        Set tSeen(tScene.art) = ""
+    }
+    Do tFiles.%Set(tNames.art, tArt)
+    Set tName = ""
+    For {
+        Set tSample = tSeason.sampleObjects.GetNext(.tName)
+        Quit:tName=""
+        Do $$$AssertStatusOK(tSample.%JSONExportToString(.tSampleJSON), "the sample " _ tName _ " is exported")
+        Do tFiles.%Set("weather/" _ tName _ ".json", {}.%FromJSON(tSampleJSON))
+    }
+    Do ..WriteFiles(dir, tFiles)
+}
+
 /// Calls the class method <var>method</var> of <var>class</var> with <var>args</var> while the
 /// current device points at a temporary file; returns the call's status and, in <var>text</var>,
 /// what the call wrote to the device (up to 100000 characters).

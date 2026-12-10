@@ -950,6 +950,49 @@ Method TestTheSourceHashLeavesOutTheTests()
     Do $$$AssertEquals(tNone, "", "and has no hash")
 }
 
+/// The inputs hash (AD-7, DW-188): for a scratch content folder with <b>art-ids.json</b> and the samples <b>a</b>, <b>b</b> and <b>c</b> and a season that names <b>a</b>, <b>b</b> and <b>a</b>,
+/// <method>OcuRush.Content.Loader.Inputs</method> lists the art ids and the two distinct samples in the order first named, and <method>OcuRush.Content.Loader.FilesHash</method> of them is the
+/// hash that <b>ci/season-hash.sh --inputs</b> prints for the same files (written in this test and in <b>tests/ci/content-gate.test.sh</b>), as is the hash of the art ids alone for a
+/// season that names no sample. An edit of the sample no season names leaves it,
+/// an edit of a named sample or of the art ids changes it, and a named file that is missing is an error that names it, with no hash.
+Method TestTheInputsHashCoversTheArtIdsAndTheNamedSamples()
+{
+    Set tDir = ..NewDir(), tContent = tDir _ "content/"
+    Do ..WriteFiles(tDir, {"content/art-ids.json": ["a", "b"], "content/weather/a.json": "sample a", "content/weather/b.json": "sample b", "content/weather/c.json": "sample c"})
+    Set tSeason = ##class(OcuRush.Content.Season).%New()
+    Set tSeason.design = ##class(OcuRush.Content.Design).%New()
+    For tName = "a", "b", "a" {
+        Set tDay = ##class(OcuRush.Content.WeatherDay).%New()
+        Set tDay.sample = tName
+        Do tSeason.design.weather.Insert(tDay)
+    }
+    Set tInputs = ##class(OcuRush.Content.Loader).Inputs(tSeason)
+    Do $$$AssertEquals(tInputs.%ToJSON(), "[""" _ ##class(OcuRush.Content.Loader).#ARTFILE _ """,""weather/a.json"",""weather/b.json""]", "the art ids, then each named sample once, in the order first named")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tHash), "the inputs are hashed")
+    Do $$$AssertEquals(tHash, "376fa98b531cab77efe9ab7dbb2c61f9d8f3d86a0e3f1eee3cdc643933199f7d", "the hash is the one ci/season-hash.sh --inputs prints for the same files")
+    Set tNoWeather = ##class(OcuRush.Content.Season).%New()
+    Set tNoWeather.design = ##class(OcuRush.Content.Design).%New()
+    Set tArtOnly = ##class(OcuRush.Content.Loader).Inputs(tNoWeather)
+    Do $$$AssertEquals(tArtOnly.%ToJSON(), "[""" _ ##class(OcuRush.Content.Loader).#ARTFILE _ """]", "a season that names no sample has the art ids alone")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tArtOnly, .tArtOnlyHash), "the art ids alone are hashed")
+    Do $$$AssertEquals(tArtOnlyHash, "6e9f63b9c51a7537cc71e77afc6999df48e8a40d46764e3dd329f630f95aa390", "the hash is the one ci/season-hash.sh --inputs prints for a season that names no sample")
+    Do ..WriteFiles(tDir, {"content/weather/c.json": "another sample"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tUnnamed), "the inputs are hashed after the unnamed sample changed")
+    Do $$$AssertEquals(tUnnamed, tHash, "a sample no season names leaves the hash as it is")
+    Do ..WriteFiles(tDir, {"content/weather/b.json": "changed"})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tSample), "the inputs are hashed after a named sample changed")
+    Do $$$AssertNotEquals(tSample, tHash, "a named sample changes the hash")
+    Do ..WriteFiles(tDir, {"content/weather/b.json": "sample b", "content/art-ids.json": ["a"]})
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tArt), "the inputs are hashed after the art ids changed")
+    Do $$$AssertNotEquals(tArt, tHash, "the art ids change the hash")
+    Do $$$AssertNotEquals(tArt, tSample, "and differently from the sample")
+    Do ##class(%File).Delete(tContent _ "weather/b.json")
+    Set tSC = ##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tNone)
+    Do $$$AssertStatusNotOK(tSC, "a named file that is missing is an error")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "weather/b.json", "that names the file")
+    Do $$$AssertEquals(tNone, "", "and has no hash")
+}
+
 /// <method>OcuRush.Content.Loader.WriteReport</method> writes the report as UTF-8 JSON into the season folder, replaces a report that is already
 /// there (the second write leaves only the second report), and is an error, writing nothing, for a season that has no folder.
 Method TestTheReportIsWrittenAndReplaced()
@@ -1037,6 +1080,57 @@ Method TestALaterEffectIsChecked()
         }
     }
     Do $$$AssertEquals(tLater, 2, "the fixture has two later effects")
+}
+
+/// The files of a season of the scenes <b>w-a</b> and <b>w-b</b> (both of the kind expiry, <b>w-a</b> with no condition, so every day has a scene) and the scene <b>w-g</b> with
+/// the trigger conditions <var>when</var>, declared at the place <var>place</var> (<b>last</b> or <b>first</b>).
+ClassMethod GatedFiles(when As %DynamicArray, place As %String = "last") As %DynamicObject
+{
+    Set tScenes = [{"id": "w-a", "kind": "expiry"}, {"id": "w-b", "kind": "expiry"}]
+    Set tGated = {"id": "w-g", "kind": "expiry", "when": (when)}
+    If place = "first" {
+        Set tScenes = [(tGated), {"id": "w-a", "kind": "expiry"}, {"id": "w-b", "kind": "expiry"}]
+    } Else {
+        Do tScenes.%Push(tGated)
+    }
+    Return ..WindowFiles({"max": 1, "scenes": (tScenes)})
+}
+
+/// A condition that takes an option is checked (AD-6, Story 5.2): an option id of the season, whichever scene declares it and wherever the gated scene is declared, is accepted;
+/// an option that is missing or empty, one the season does not have and a value given with the option are each refused with exactly one fault, at the scene file and the path of the field, in the
+/// ruled words (an option that is not a string is the shape check's one fault at the same path); a condition that takes a value is refused for an option it was given and for a value it lacks; and the fixture is still accepted.
+Method TestAnOptionChosenConditionIsChecked()
+{
+    Set tFile = "win/scenes/w-g.json"
+    Set tGood = [{"condition": "option-chosen", "option": "w-a-b"}, {"condition": "day-at-least", "value": 2}]
+    Set tSC = ..LoadFiles(..GatedFiles(tGood), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a known option of an earlier scene is accepted: " _ tFaults.%ToJSON())
+    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(3).trigger.when.GetAt(1).option, "w-a-b", "the loaded condition holds its option")
+    Set tSC = ..LoadFiles(..GatedFiles([{"condition": "option-chosen", "option": "w-g-a"}]), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "an option of the gated scene itself is an option of the season: " _ tFaults.%ToJSON())
+    Set tSC = ..LoadFiles(..GatedFiles([{"condition": "option-chosen", "option": "w-b-a"}], "first"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "an option of a scene declared later is accepted: " _ tFaults.%ToJSON())
+    Set tCases = [
+        {"name": "no option", "when": [{"condition": "option-chosen"}], "path": "$.on.when[0].option", "text": "The condition option-chosen needs an option."},
+        {"name": "unknown option", "when": [{"condition": "option-chosen", "option": "no-such-option"}], "path": "$.on.when[0].option", "text": "The option no-such-option is not an option of this season."},
+        {"name": "empty option", "when": [{"condition": "option-chosen", "option": ""}], "path": "$.on.when[0].option", "text": "The condition option-chosen needs an option."},
+        {"name": "null option", "when": [{"condition": "option-chosen", "option": null}], "path": "$.on.when[0].option", "text": ""},
+        {"name": "number option", "when": [{"condition": "option-chosen", "option": 5}], "path": "$.on.when[0].option", "text": ""},
+        {"name": "option with a value", "when": [{"condition": "option-chosen", "option": "w-a-b", "value": 1}], "path": "$.on.when[0].value", "text": "The condition option-chosen takes an option, not a value."},
+        {"name": "option on a day condition", "when": [{"condition": "day-at-least", "value": 1, "option": "w-a-b"}], "path": "$.on.when[0].option", "text": "The condition day-at-least takes a value, not an option."},
+        {"name": "no value", "when": [{"condition": "units-at-least"}], "path": "$.on.when[0].value", "text": "The condition units-at-least needs a value."},
+        {"name": "second condition", "when": [{"condition": "day-at-most", "value": 3}, {"condition": "option-chosen", "option": "nowhere"}], "path": "$.on.when[1].option", "text": "The option nowhere is not an option of this season."}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..GatedFiles(tCase.when), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": (tFile), "path": (tCase.path)}], tCase.name _ ": ")
+        If tCase.text '= "" Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = tCase.text), tCase.name _ ": the fault says the ruled words")
+    }
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is still accepted")
 }
 
 }

@@ -7,8 +7,10 @@ Class OcuRush.Content.Vocabulary Extends %RegisteredObject
 {
 
 /// The vocabulary as a dynamic object: <b>kinds</b>, <b>moods</b>, <b>conditions</b> (name to
-/// <b>kinds</b> and, for a day condition, <b>day</b> as <b>from</b> or <b>to</b>: the condition holds on the game
-/// days from its value on, or up to its value, both included, where game day 1 is the first day after day 0),
+/// <b>kinds</b>; for a day condition, <b>day</b> as <b>from</b> or <b>to</b>: the condition holds on the game
+/// days from its value on, or up to its value, both included, where game day 1 is the first day after day 0; and <b>takes</b>, what the
+/// condition's object holds besides its name: <b>value</b> (the default, an integer) or <b>option</b> (the id of an option of the season: the condition holds when
+/// an applied decision on an earlier day of the same game took it)),
 /// <b>slots</b> (kind to slot
 /// names, <b>*</b> for every kind), <b>verbs</b> (name to <b>kinds</b> and <b>params</b>, parameter name to
 /// type), <b>paramTypes</b> (type to <b>min</b> and <b>max</b>) and <b>later</b> (<b>verbs</b>, the verbs whose effect may be scheduled for a later
@@ -68,7 +70,8 @@ XData Vocabulary [ MimeType = application/json ]
     "day-at-least": {"kinds": ["*"], "day": "from"},
     "day-at-most": {"kinds": ["*"], "day": "to"},
     "units-at-least": {"kinds": ["expiry"]},
-    "days-left-at-most": {"kinds": ["expiry"]}
+    "days-left-at-most": {"kinds": ["expiry"]},
+    "option-chosen": {"kinds": ["*"], "takes": "option"}
   },
   "slots": {
     "*": ["date"],

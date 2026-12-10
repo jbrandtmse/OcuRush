@@ -1,8 +1,11 @@
 {
   "season":"fixture-3day",
   "hash":"34e68923f752c15c8393898f58bc0f2fb2586d1232fbd46f4ce090e10df5af22",
-  "engineHash":"c11693e374b73afe825356c163334b7da18589a1cfa50548373ffbb36841807b",
+  "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
+  "engineHash":"59fc3d811ceb70ea427e7955b9e488489bd97e3585cb6dea15232db34c970b83",
   "result":"pass",
+  "seconds":44,
+  "stopped":"covered",
   "games":3,
   "scenes":[
     {
@@ -100,20 +103,74 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.123,
-      "samples":9
+      "max":2.403,
+      "samples":9,
+      "slowest":[
+        {
+          "seconds":2.403,
+          "game":1,
+          "day":2
+        },
+        {
+          "seconds":2.241,
+          "game":2,
+          "day":1
+        },
+        {
+          "seconds":2.08,
+          "game":3,
+          "day":1
+        }
+      ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.329,
-      "samples":18
+      "max":0.283,
+      "samples":18,
+      "slowest":[
+        {
+          "seconds":0.283,
+          "game":1,
+          "day":3,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-rush"
+        },
+        {
+          "seconds":0.278,
+          "game":3,
+          "day":1,
+          "scene":"humidity-damp-air",
+          "option":"damp-air-sell"
+        },
+        {
+          "seconds":0.274,
+          "game":1,
+          "day":1,
+          "scene":"humidity-damp-air",
+          "option":"damp-air-wait"
+        }
+      ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.322,
-      "samples":3
+      "max":0.348,
+      "samples":3,
+      "slowest":[
+        {
+          "seconds":0.348,
+          "game":3
+        },
+        {
+          "seconds":0.319,
+          "game":2
+        },
+        {
+          "seconds":0.306,
+          "game":1
+        }
+      ]
     },
     "elsewhere":{
       "activation":"ci/install-test.sh",

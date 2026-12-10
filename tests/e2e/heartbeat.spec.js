@@ -2,11 +2,10 @@
 // only reads a scene keeps the seat for 75 s, because it reads the state when 30 s have passed since its last request. The limit is read
 // back before the wait, and put back after the test whatever happens (afterEach). Failure messages hold counts and codes only: a seat
 // token is read with page.evaluate and never printed.
-import { test, expect, R1, openOnScene } from './support.js';
+import { test, expect, R1, openOnScene, sleep } from './support.js';
 import { clearSeat, seatHeader, stackExec } from '../contract/stack.js';
 
 const KEY = 'seatIdleWaitingSeconds';
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The value stored under the key on the stack, or null when there is none.
 function stored() {

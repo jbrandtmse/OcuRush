@@ -7,7 +7,7 @@
 /// phase 1 has committed the day. It then works out the consequences that earlier choices set for the day (<method>OcuRush.Engine.Later.Work</method>, Story 3.4), still
 /// with no lock held, and detects the day's events on the stock those consequences leave
 /// (<class>OcuRush.Engine.Expiry</class> for the lots that cross the line, <class>OcuRush.Engine.LateTrucks</class> for the day's slipped trucks,
-/// <class>OcuRush.Engine.Humidity</class> for a reading at or above the season's damp-air line), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>) and runs
+/// <class>OcuRush.Engine.Humidity</class> for a reading at or above the season's damp-air line), chooses each event's scene (<class>OcuRush.Engine.Scenes</class>, given the options the run's applied decisions took on earlier days, <method>OcuRush.Store.Decision.Chosen</method>) and runs
 /// <method>Commit</method> (phase 1) and <method>Raise</method> (phase 2). Once the day is committed, and before phase 2, it asks
 /// <method>OcuRush.Engine.Weather.Ahead</method> to arm the forecast fetch for the next day, which the weather item runs in the background and never on the
 /// advance's path.
@@ -136,7 +136,8 @@ ClassMethod Advance(Output summary As %DynamicObject) As %Status
         If tFacts '= "" Do tCandidates.%Push({"kind": "supplier", "facts": (tFacts)})
         Set tFacts = ##class(OcuRush.Engine.Humidity).Detect(tWeather, tSeason.rules.humidity, tStock, tPlan.date)
         If tFacts '= "" Do tCandidates.%Push({"kind": "humidity", "facts": (tFacts)})
-        $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents))
+        $$$ThrowOnError(##class(OcuRush.Store.Decision).Chosen(tPlan.run, tDay, .tChosen))
+        $$$ThrowOnError(..Events(tPlan.run, tDay, tCandidates, tSeason, .tEvents, tChosen))
         Set tSC = ..Commit(tPlan, tEvents, .tRefusal, tLater, .tLaterFailed)
         Set summary.refusal = tRefusal
         If $$$ISERR(tSC) Return ..CountLater(tSC, tPlan.run, tLaterFailed)
@@ -171,8 +172,9 @@ ClassMethod CountLater(status As %Status, run As %Integer, failed As %String) As
 /// <b>season.rules.maxScenesPerDay</b> candidates are kept, in the order of the vocabulary's event kinds. Each event's uid is
 /// <b>OCR-&lt;run&gt;-D&lt;day&gt;-&lt;kind&gt;-&lt;n&gt;</b>, <b>n</b> counting from 1 in each kind, and its <b>scene</b> is the scene
 /// <method>OcuRush.Engine.Scenes.Choose</method> picks. Returns an error that names the event's uid when no scene matches one: a
-/// play-through error (AD-16). Pure.
-ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray, season, Output events As %DynamicArray) As %Status
+/// play-through error (AD-16). <var>chosen</var> is the options the run's applied decisions took on days before <var>day</var>
+/// (<method>OcuRush.Store.Decision.Chosen</method>), "" for none, and goes to <method>OcuRush.Engine.Scenes.Choose</method> unchanged. Pure.
+ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray, season, Output events As %DynamicArray, chosen = "") As %Status
 {
     Set events = []
     Kill tByKind
@@ -200,7 +202,7 @@ ClassMethod Events(run As %Integer, day As %Integer, candidates As %DynamicArray
             Set tKept = tKept + 1
             Set tSeq(tCandidate.kind) = $Get(tSeq(tCandidate.kind)) + 1
             Set tUid = ##class(OcuRush.Engine.Snapshot).#GAMEPREFIX _ run _ "-D" _ day _ "-" _ tCandidate.kind _ "-" _ tSeq(tCandidate.kind)
-            Set tScene = ##class(OcuRush.Engine.Scenes).Choose(tCandidate.kind, tCandidate.facts, day, season.sceneObjects)
+            Set tScene = ##class(OcuRush.Engine.Scenes).Choose(tCandidate.kind, tCandidate.facts, day, season.sceneObjects, chosen)
             If tScene = "" {
                 Return $$$ERROR($$$GeneralError, "The event " _ tUid _ " matches no scene of the season " _ season.id _ ", so the day was not advanced.")
             }

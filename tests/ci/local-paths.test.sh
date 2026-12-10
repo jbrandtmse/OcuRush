@@ -25,10 +25,10 @@ NAME=sample.name
 # path_of <Users|home> [segment]: a path built at run time.
 path_of() { printf '/%s/%s/work' "$1" "${2:-$NAME}"; }
 
-# make_tree <tree> [git|nogit]: a scratch tree holding copies of the two scripts, a git repository unless nogit.
+# make_tree <tree> [git|nogit]: a scratch tree holding copies of the two scripts and of the report printer gate.sh sources, a git repository unless nogit.
 make_tree() {
   mkdir -p "$SCRATCH/$1/ci"
-  cp "$REPO/ci/local-paths.sh" "$REPO/ci/gate.sh" "$SCRATCH/$1/ci/"
+  cp "$REPO/ci/local-paths.sh" "$REPO/ci/gate.sh" "$REPO/ci/playthrough-report.sh" "$SCRATCH/$1/ci/"
   [ "${2:-git}" = nogit ] || git -C "$SCRATCH/$1" init -q
 }
 # put <tree> <file> <line>...: writes the file, one argument a line, and tracks it.

@@ -47,10 +47,10 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
 }
 
 /// <b>choose</b>: the pick is an option no scene has.
-ClassMethod Pick(optionIds As %DynamicArray, taken As %DynamicObject) As %String
+ClassMethod Pick(optionIds As %DynamicArray, taken As %DynamicObject, wanted As %DynamicObject = "", used As %DynamicObject = "") As %String
 {
     If ..Mode() = "choose" Return "no-such-option"
-    Return ##super(optionIds, taken)
+    Return ##super(optionIds, taken, wanted, used)
 }
 
 /// <b>failed-decision</b>: the decision reads <b>failed</b>.

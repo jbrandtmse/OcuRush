@@ -77,6 +77,14 @@ ClassMethod Dataset() As %String
     Return $Get(^OcuRush.Season("dataset"))
 }
 
+/// <var>byTable</var>, subscripted by table name, returns the number of rows the active season added to each table that holds season rows, as
+/// <method>Keep</method> recorded them (empty when none is active).
+ClassMethod Generated(Output byTable)
+{
+    Kill byTable
+    Merge byTable = ^OcuRush.Season("generated")
+}
+
 /// Rebuilds the accepted copy of the active season in <var>season</var>: the <class>OcuRush.Content.Season</class>
 /// with its scenes in <b>sceneObjects</b>, in the declared order, and its weather samples in <b>sampleObjects</b>. Returns an error when no season is active.
 ClassMethod Copy(Output season As %RegisteredObject) As %Status

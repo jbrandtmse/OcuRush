@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { check, faultPaths, loadStateShape } from './shape.js';
 import { clearSeat, joinSeat, seatHeader } from './stack.js';
+import { sleep, clone } from '../e2e/support.js';
 
 const FIXTURES = path.join(import.meta.dirname, '..', 'e2e', 'fixtures');
 const API_DOC = path.join(import.meta.dirname, '..', '..', 'docs', 'api.md');
@@ -15,8 +16,6 @@ const documentedCodes = () => new Set([...fs.readFileSync(API_DOC, 'utf8').match
 const wellFormedError = (body) =>
   typeof body === 'object' && body !== null && typeof body.error === 'object' && body.error !== null &&
   typeof body.error.code === 'string' && body.error.code !== '' && typeof body.error.message === 'string' && body.error.message !== '';
-
-const clone = (v) => JSON.parse(JSON.stringify(v));
 
 test.describe('(a) the checker', () => {
   const schema = loadStateShape();
@@ -95,7 +94,6 @@ test.describe('(c) the live replies', () => {
     const schema = loadStateShape();
     const decisionSchema = schema.properties.scenes.items.properties.decision;
     const phases = new Set();
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
     // The test's own seat: the join starts the game, and every later request carries the token.
     clearSeat();

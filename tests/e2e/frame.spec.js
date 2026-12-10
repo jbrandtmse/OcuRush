@@ -1,22 +1,7 @@
 // Story 4.3, the holiday frame, on fixtures (no live game): the tokens apply, the frame and the snow canvas are decorative, text meets
 // WCAG AA on every fixture state (the art placeholder of an undrawn picture included), focus shows the warm ring, and the page never
 // scrolls sideways. Failure messages hold counts, keys and ratios only, never a page text.
-import { test, expect, serveFixtures, routeUndrawn, R1 } from './support.js';
-
-// Opens the page on <plan>. Each id of <undrawn> has its drawing module answered as an undrawn picture, so the slot shows its alt text
-// in the placeholder. The returned dispose also removes those routes.
-async function open(page, plan, undrawn = []) {
-  const drawAgain = await routeUndrawn(page, undrawn);
-  const serve = await serveFixtures(page, plan);
-  await page.goto('/ocurush/');
-  return {
-    ...serve,
-    dispose: async () => {
-      await serve.dispose();
-      await drawAgain();
-    },
-  };
-}
+import { test, expect, open, R1 } from './support.js';
 
 // The value of <token> as the CSS property <prop> computes it (a color becomes rgb(...)), through a probe element.
 async function resolved(page, prop, token) {

@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy and the engine source's hash.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -48,6 +48,42 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
         Set tTiming = tTimings.%Get(tName)
         Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Over(tTiming), 0, tName _ " is within its limit: max " _ tTiming.max _ " of " _ tTiming.limit)
     }
+    Set tSceneIds = ",", tSceneIter = tReport.scenes.%GetIterator()
+    While tSceneIter.%GetNext(, .tSceneEntry) {
+        Set tSceneIds = tSceneIds _ tSceneEntry.id _ ","
+    }
+    For tName = "advanceToReady", "clickToApplied", "reset" {
+        Set tSlowest = tTimings.%Get(tName).slowest
+        Do $$$AssertEquals(tSlowest.%Size(), 3, tName _ " names its three slowest steps")
+        Do $$$AssertEquals(tSlowest.%Get(0).seconds, tTimings.%Get(tName).max, tName _ ": the slowest step is the max")
+        For i = 0:1:tSlowest.%Size() - 1 {
+            Set tStep = tSlowest.%Get(i)
+            Do $$$AssertTrue(tStep.game >= 1, tName _ " step " _ i _ " has its game")
+            Do $$$AssertTrue(tStep.game <= tReport.games, tName _ " step " _ i _ " names a game that was played")
+            If i > 0 Do $$$AssertTrue(tStep.seconds <= tSlowest.%Get(i - 1).seconds, tName _ " step " _ i _ " is not slower than the one before")
+            If tName = "reset" {
+                Do $$$AssertNotTrue(tStep.%IsDefined("day"), "a reset step has no day")
+                Continue
+            }
+            Do $$$AssertTrue(tStep.day >= 1, tName _ " step " _ i _ " has its day")
+            If tName = "clickToApplied" {
+                Do $$$AssertTrue(tSceneIds [ ("," _ tStep.scene _ ","), "the click step " _ i _ " names a scene of the season")
+                Do $$$AssertTrue(tStep.option '= "", "and its option")
+            }
+        }
+    }
+    Kill tResetGame
+    Set tResetIter = tTimings.reset.slowest.%GetIterator()
+    While tResetIter.%GetNext(, .tResetStep) {
+        Set tResetGame(tResetStep.game) = ""
+    }
+    Set tResetGames = "", tGame = ""
+    For {
+        Set tGame = $Order(tResetGame(tGame))
+        Quit:tGame=""
+        Set tResetGames = tResetGames _ $Select(tResetGames = "": "", 1: ",") _ tGame
+    }
+    Do $$$AssertEquals(tResetGames, "1,2,3", "the three resets are named by the games they ended, each game once, the last by the run's final new game")
     Do $$$AssertTrue(tReport.rows.%Get("SC_Data.ProductInventory") > 120, "the registry rows are recorded: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "155|5|3", "the most rows at a game's end are 155 lots, 5 event rows and 3 humidity readings: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.SupplyShipment"), 8, "eight trucks are still in transit at a game's end: " _ tReport.rows.%ToJSON())
@@ -58,6 +94,10 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
     Do $$$AssertEquals(tWritten.%ToJSON(), tReport.%ToJSON(), "the file holds the report")
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tDir, ..#SEASON, .tHash), "the copy is hashed")
     Do $$$AssertEquals(tReport.hash, tHash, "the report's hash is the copy's, with the report left out")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tDir, ##class(OcuRush.Content.Loader).Inputs(tActive), .tInputsHash), "the copy's inputs are hashed")
+    Do $$$AssertEquals($Length(tReport.inputsHash), 64, "the report holds an inputsHash of 64 hex digits")
+    Do $$$AssertEquals(tReport.inputsHash, tInputsHash, "it is the hash of the art ids and the weather samples the season names")
+    Do $$$AssertEquals(tWritten.inputsHash, tReport.inputsHash, "and the file holds it")
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).TreeHash(##class(OcuRush.Engine.Config).Root() _ ##class(OcuRush.Engine.PlayThrough).#SOURCEDIR, ##class(OcuRush.Engine.PlayThrough).#SOURCESKIP, .tEngine), "the installed engine source is hashed without its Test folder")
     Do $$$AssertEquals($Length(tReport.engineHash), 64, "the report holds an engineHash of 64 hex digits")
     Do $$$AssertEquals(tReport.engineHash, tEngine, "it is the hash of the installed source, tests left out")

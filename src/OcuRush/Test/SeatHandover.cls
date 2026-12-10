@@ -2,12 +2,47 @@
 /// unprivileged web user: after a day with choices that change the warehouse (all applied and confirmed), giving up, an idle seat with a waiter and the seated player's own new game
 /// each leave the starting fingerprint, the next run and the next player at day 0; the seat is idle after more than 180 seconds with a waiter (the times move through
 /// <method>OcuRush.Engine.Seat.Age</method>, and the waiter polls so that its place stays alive) and after more than 1800 seconds alone, and an idle seat
-/// alone is kept and not reset until someone joins; a handover that finds the turn held is skipped plainly and done by the next poll; a reset that fails admits nobody and is
-/// retried; a request of the seated visitor that waits for the turn while its seat ends reads and changes nothing of the game; and a handover after a quiet game takes
+/// alone is kept and not reset until someone joins; a handover that finds the turn held is skipped plainly and done by the next poll; a reset that fails admits nobody and writes one row, the requests of the next 30 seconds
+/// are answered as the queue with no reset and no row, and the first request after that tries again (a handover that finds the stamp of the failure runs no second reset); a request of the seated visitor that waits for the turn while its seat ends reads and changes nothing of the game; and a handover after a quiet game takes
 /// at most 2 seconds, the gate's limit for a reset (AD-17). The case holds the seat of the visitor <b>A</b> (<property>SeatToken</property>); the visitor
-/// <b>B</b> is made by <method>Visitor</method>.
+/// <b>B</b> is made by <method>Visitor</method>. A test that breaks the starting snapshot's signature puts the exact value back, also when it fails
+/// (<method>OnAfterOneTest</method>).
 Class OcuRush.Test.SeatHandover Extends OcuRush.Test.ApiCase
 {
+
+/// The snapshot's signature as <method>BreakSignature</method> found it; "" when it did not break it.
+Property Signature As %String;
+
+/// 1 while the signature is broken and <property>Signature</property> holds the value to put back.
+Property Broken As %Boolean [ InitialExpression = 0 ];
+
+/// Puts the snapshot's signature back when a test left it broken, then the base class's clean-up.
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    Do ..RestoreSignature()
+    Return ##super(testname)
+}
+
+/// Keeps the snapshot's signature and replaces it with another value, so that a reset's precondition fails before it changes anything: the season stays active and the queue view still answers.
+Method BreakSignature()
+{
+    Set ..Signature = $Get(^OcuRush.Snapshot("signature")), ..Broken = 1
+    Set ^OcuRush.Snapshot("signature") = ..Signature _ "-broken"
+}
+
+/// Puts the exact signature back that <method>BreakSignature</method> kept; does nothing when it did not break it.
+Method RestoreSignature()
+{
+    If '..Broken Return
+    Set ^OcuRush.Snapshot("signature") = ..Signature
+    Set ..Broken = 0
+}
+
+/// The engine log rows of the handover's failure (<b>OcuRush.Engine.Seat:Handover</b>, <b>server-error</b>) since the mark.
+Method HandoverFailures() As %Integer
+{
+    Return ..LogRows("OcuRush.Engine.Seat:Handover", "server-error").%Size()
+}
 
 /// The seconds the handover after a quiet game may take (the gate's limit for a reset).
 Parameter QUIETLIMIT = 2;
@@ -132,30 +167,79 @@ Method TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt()
     Do ..AssertStarting("after the skipped handover")
 }
 
-/// A reset that fails admits nobody, over HTTP: with the seat empty, a visitor's join runs the handover, whose reset fails, and is answered 200 with the visitor first in the queue; the failure is
-/// one engine log row of the handover that holds neither the visitor's token nor its hash, and no new game was made. The visitor's next request, with the reset working again, does the
-/// handover and seats it at day 0 with a new game. (The reset fails because no season is active for the moment of the join.)
-Method TestAFailedResetAdmitsNobodyAndTheNextRequestRetries()
+/// A reset that fails admits nobody, over HTTP, and is not run again for 30 seconds: with the seat empty, a visitor's join runs the handover, whose reset fails, and is answered 200 with the
+/// visitor first in the queue; the failure is one engine log row of the handover that holds neither the visitor's token nor its hash, and no new game was made. Three polls of the
+/// visitor are answered as the queue (<b>queue</b>, day 0) with no reset, no new row and the same run. After 31 seconds, with the reset still failing, the next poll writes exactly one more row. With the
+/// reset working again the next poll is still the queue, because the window is open again; after 31 more seconds the poll hands over and seats the visitor at day 0 with a new game.
+/// (The reset fails because the snapshot's signature is not the registry's.)
+Method TestAFailedResetAdmitsNobodyAndTheRetryWaitsThirtySeconds()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run(), tB = ""
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(..SeatToken), "the seated visitor leaves, so the seat is empty")
     Do ..MarkEngineLog()
-    Set tSeason = ^OcuRush.Season("id")
-    Set ^OcuRush.Season("id") = ""
     Try {
-        Set tBody = ..Visitor(.tB)
-    } Catch ex {
-        Set tBody = ""
+        Do ..BreakSignature()
+        Try {
+            Set tBody = ..Visitor(.tB)
+        } Catch ex {
+            Set tBody = ""
+        }
+        Do $$$AssertEquals($Select($IsObject(tBody) && $IsObject(tBody.%Get("seat")): tBody.seat.status _ "|" _ tBody.seat.position, 1: "no answer"), "queued|1", "nobody was admitted: the visitor is answered first in the queue")
+        Set tRows = ..LogRows("OcuRush.Engine.Seat:Handover", "server-error")
+        Do $$$AssertEquals(tRows.%Size(), 1, "the failed reset is one row of the handover: " _ ..RowCodes(tRows))
+        Set tLog = ..LogRows().%ToJSON()
+        Do $$$AssertTrue((tB '= "") && '(tLog [ tB) && '(tLog [ ##class(OcuRush.Engine.Seat).Hash(tB)), "the engine log holds neither the visitor's token nor its hash")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "and no new game was made")
+        For tPoll = 1:1:3 {
+            Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "poll " _ tPoll _ " in the window is the queue view")
+        }
+        Do $$$AssertEquals(..HandoverFailures(), 1, "the polls in the window wrote no row")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "and made no new game")
+        Do ##class(OcuRush.Engine.Seat).Age(31)
+        Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "after 31 seconds, with the reset still failing, the visitor is still the queue view")
+        Do $$$AssertEquals(..HandoverFailures(), 2, "the poll after the window tried again and wrote exactly one more row")
+        Do ..RestoreSignature()
+        Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "with the reset working again the next poll is still the queue: the window is open again")
+        Do $$$AssertEquals(..HandoverFailures(), 2, "and wrote no row")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "nor made a new game")
+        Do ##class(OcuRush.Engine.Seat).Age(31)
+        Do $$$AssertEquals(..SeatOf(tB), "seated||dayStart|0", "31 seconds later the poll hands over: the visitor is seated at day 0")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "with a new game")
+        Do $$$AssertEquals($Data(^OcuRush.Seat("retry")), 0, "and the stamp is gone")
+    } Catch exTest {
+        Do ..RestoreSignature()
+        Throw exTest
     }
-    Set ^OcuRush.Season("id") = tSeason
-    Do $$$AssertEquals($Select($IsObject(tBody) && $IsObject(tBody.%Get("seat")): tBody.seat.status _ "|" _ tBody.seat.position, 1: "no answer"), "queued|1", "nobody was admitted: the visitor is answered first in the queue")
-    Set tRows = ..LogRows("OcuRush.Engine.Seat:Handover", "server-error")
-    Do $$$AssertEquals(tRows.%Size(), 1, "the failed reset is one row of the handover: " _ ..RowCodes(tRows))
-    Set tLog = ..LogRows().%ToJSON()
-    Do $$$AssertTrue((tB '= "") && '(tLog [ tB) && '(tLog [ ##class(OcuRush.Engine.Seat).Hash(tB)), "the engine log holds neither the visitor's token nor its hash")
-    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "and no new game was made")
-    Do $$$AssertEquals(..SeatOf(tB), "seated||dayStart|0", "the visitor's next request hands over: it is seated at day 0")
-    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "with a new game")
+}
+
+/// A handover that finds the stamp of a failed handover runs no second reset: with a place waiting, the signature still broken and a fresh stamp, <method>OcuRush.Engine.Seat.Handover</method> called with the turn
+/// held returns OK, <b>done</b> 0 and no message, and the run is unchanged.
+Method TestAHandoverThatFindsAFreshStampRunsNoSecondReset()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tB = ""
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(..SeatToken), "the seated visitor leaves, so the seat is empty")
+    Do ..MarkEngineLog()
+    Try {
+        Do ..BreakSignature()
+        Try {
+            Do ..Visitor(.tB)
+        } Catch ex {
+        }
+        Do $$$AssertEquals(..HandoverFailures(), 1, "the join's handover failed once")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 1, "the visitor's place still waits")
+        Do $$$AssertEquals($Data(^OcuRush.Seat("retry")), 1, "and the stamp of the failure is there")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.TurnLock).Take(), "the turn is taken")
+        Set tSC = ##class(OcuRush.Engine.Seat).Handover(.tDone, .tMessage)
+        Do ##class(OcuRush.Engine.TurnLock).Release()
+        Do $$$AssertStatusOK(tSC, "the handover returns OK")
+        Do $$$AssertEquals(tDone, 0, "it admitted nobody")
+        Do $$$AssertEquals(tMessage, "", "it ran no reset, so it has no message")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "and the run is unchanged")
+        Do $$$AssertEquals(..HandoverFailures(), 1, "and no row was written")
+    } Catch exTest {
+        Do ..RestoreSignature()
+        Throw exTest
+    }
 }
 
 /// The job of <method>WaitedRequest</method>: <var>action</var> of <var>token</var> through the engine's gated entry (<method>OcuRush.Engine.Turn.Route</method>); the answer is left in the
