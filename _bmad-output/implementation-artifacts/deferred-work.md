@@ -1159,6 +1159,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T17:06:29Z status=routed owner=4-6-epic-4-burn-down by=harvest note=inference: production still settling after SeasonActivation; CR judges: fix, guard, or re-own to an Epic 5 story with evidence
 - 2026-12-09T17:33:55Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=cr note=cause not found: QA red at Production.cls:159 (change list), drift and repair green; counts-only probe added; cr b3 48/48
 - 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=split_from_5.1(R-b)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=EnsureProductionItems reads the reliable state, errors on any reason, bounded RunningSettled wait; Production 12/12 fwd+rev fresh ocr-5-1b-fd
 
 ### DW-178: No unit test times a reset whose wait for the product ends partway (an analysis that settles during SettleAnalyses); since 4.6 Advance and Reset time a settled reset
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: med | fix-risk: high | footprint: in-story
@@ -1166,6 +1167,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T17:23:42Z status=escalated owner=burndown by=cr note=decide: accept, or charter a pin that releases the held analysis queue while POST /game waits
 - 2026-12-09T17:57:00Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=unattended note=decided(veto):log_an_expired_settle_wait,test_the_late-analysis_window,propose_AD-17_settle_ceiling_wording(retro_R6,S2)
 - 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=split_from_5.1(R-b)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=settle-wait-expired row once per expired wait, quiet reset none (smoke: 0 rows after a reload, run 6), partway loop and late window pinned; SeatLate 6/6 fwd+rev; AD-17 sentence parked U-121
 
 ### DW-179: World:TestAResetAfterThreeDaysGivesTheStartingFingerprint and SeatHandover.QUIETLIMIT bound a reset with the literal 2, not the limit read from PlayThrough
 - source: spec-4-6-epic-4-burn-down.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1203,11 +1205,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-1 plan (measured on ocr-5-1-p1) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Product/Dataset.cls ListRecords; src/OcuRush/Test/World.cls:411,435,478; pageSize 20000 returned exactly 1000 rows, status OK, for 8 kit tables
 - 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=page through, or guard ListRecords against a page size above 1000 (a product limit, not ours)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=ListRecords refuses above 1000, ListAllRecords pages; DatasetPaging 6/6, World 18/18 fwd+rev; Reset's own issue page stays on DW-106
 
 ### DW-186: SeasonReload can leave the fixture broken for the rest of the class: on a fresh stack after a CLI reload (and a refused one), its first test failed and left FX DemandPlan at 0 of 1 rows, so the next ten refused their precondition (not intact); not reproduced on a second fresh stack after the same steps
 - source: Story 5.1 lead fresh check (ocr-5-1-fc-e2e) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: f-SeasonReload: unit 1 passed 11 failed; 10 x 'holds 0 rows of FX, the generator wrote 1'; busy and seat words twice; rerun on ocr-5-1-fd-e2e: 12/12 forward, reverse, after a plain reload and after a refused reload
 - 2026-12-10T05:35:09Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=make a failed test's cleanup restore the fixture (OnAfterOneTest) whatever failed; find what was busy (inference: the reload's play-through or its analyses still settling)
+- 2026-12-10T09:25:02Z status=resolved-by:5-1b-the-content-guide-and-the-reset-s-settle-wait owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=repair in both hooks, before-hook repair logged; SeasonReload 14/14 fwd+rev on fresh ocr-5-1b-fd after the reload smoke on a separate stack
 
 ### DW-187: docs/content-guide.md leaves out what a season writer needs beyond R1's sections: each slot's meaning, an example season.json and the JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, the reload paths in full
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: high | footprint: in-story
@@ -1218,6 +1222,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: Loader's class doc: the samples live in weather/, outside the season folder, and so outside Hash; AD-7 hashes the season folder and src/OcuRush without Test, and ci/gate.sh content compares only those (Blind Hunter, cr 5.1b).
 - 2026-12-10T08:50:45Z status=escalated owner=burndown by=cr note=AD-7 scope is the owner's: hash the samples a season names and art-ids.json into its report, or rule a manual re-gate
+- 2026-12-10T09:25:02Z status=routed owner=5-2-full-coverage-and-a-hard-gate by=lead note=gate scope belongs with 5.2's hard gate; 5.2's plan proposes the hash scope and the lead rules any AD-7 change at spec validation (veto window)
 
 ### DW-189: EnsureProductionItems saves a changed item and neither updates nor reports it when the production is Suspended or Troubled; only a Running production is updated
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: low | fix-risk: low | footprint: in-story
