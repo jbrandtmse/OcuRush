@@ -121,3 +121,17 @@
 2026-12-10T13:24:13Z	Story 5.2	stage_dead	story=5-2-full-coverage-and-a-hard-gate stage=implement evidence=_bmad-output/unattended/evidence/epic-5/5-2-full-coverage-and-a-hard-gate-dead-implement-20261210T1324Z.patch spec_evidence=_bmad-output/unattended/evidence/epic-5/5-2-full-coverage-and-a-hard-gate-dead-implement-20261210T1324Z.spec.patch files=25+spec rerun_from=implement note=stage_stopped_by_lead_at_finalize(spec_claimed_done;unverified);evidence_never_applied_without_owner_decision
 2026-12-10T13:24:13Z	Story 5.2	hold_saved	story=5-2-full-coverage-and-a-hard-gate stage=implement patch=none tree=clean note=dead_stage_tree_saved_as_evidence(see_stage_dead)
 2026-12-10T13:24:13Z	Epic 5	hold_complete	shas=3472292(head_before_bookkeeping) hosted_ci=none_in_flight(last=48480677902_success) stacks=none resume=Story_5.2_implement(rerun_or_owner_applies_evidence)
+2026-12-10T15:01:25Z	Epic 5	lead_model_gate	model=claude-opus-5-5 action=proceed
+2026-12-10T15:01:25Z	Epic 5	runtime_gate	bmad=6.12.4 uv=0.12.9 ci=gh
+2026-12-10T15:01:25Z	Epic 5	launch_env	depth=default watchdog=0 bash_max_ms=default
+2026-12-10T15:01:25Z	Epic 5	telemetry_gate	pending=0 action=none
+2026-12-10T15:01:25Z	Epic 5	unattended_resumed	run=20261203T0847Z-1-9 policy=d15df50a7e7d856bb74b4e7cd24283e21c1450b1 doctrine=6586ec6b94bb4c81fd987664ca9cdf3740f5bf57 lock_token=1796914862-11533 via=interactive_reinvocation hold_cleared=hold-3 permission=bypassPermissions(attested_2026-12-09;harness_reports_bypass) note=Planner:docker_pools_fixed;new_account;no_hold_deadlines
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-118 at=2026-12-10T13:24:54Z#380 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-119 at=2026-12-10T13:24:54Z#381 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-120 at=2026-12-10T13:24:54Z#382 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-121 at=2026-12-10T13:24:54Z#383 via=inbox by=Contest_Planner(relay) answer=adopt_AD-17_append_as_worded
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-122 at=2026-12-10T13:24:54Z#384 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-123 at=2026-12-10T13:24:54Z#385 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-124 at=2026-12-10T13:24:54Z#386 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T15:01:25Z	Epic 5	owner_decision	id=U-125 at=2026-12-10T13:24:54Z#387 via=inbox by=Contest_Planner(relay) answer=B:apply_evidence_patch_then_verify_compile+story_tests+content_gate;fallback_A_rerun_implement
+2026-12-10T15:01:25Z	Epic 5	spine_updated	ad=AD-17 reason=owner_answer(U-121) by=lead story=5-1b-the-content-guide-and-the-reset-s-settle-wait lint=ok

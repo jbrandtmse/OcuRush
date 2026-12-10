@@ -7,7 +7,7 @@ paradigm: 'ports and adapters around a data-driven content interpreter'
 scope: 'The whole OcuRush entry: install, day engine on Supply Chain Orchestrator, season generator, content schema and tooling, the themed page, the dashboard, the IPM package and the single-seat online demo'
 status: final
 created: '2026-12-03'
-updated: '2026-12-10'
+updated: 2026-12-10
 binds: [handoff-s2-owner, handoff-s3-tasks, handoff-s4-split, handoff-s5-q1-q7, handoff-s6-look, handoff-s7-build-order, handoff-s10-public-text]
 sources:
   - docs/handoff/ocurush-bmad-handoff.md
@@ -160,7 +160,7 @@ Arrows are the only allowed dependencies. The gateway's arrow to Store is for wr
 
 - **Binds:** Engine, Production, Install, the play-through report
 - **Prevents:** a later story quietly bringing back the product's 30-to-60-second day or a five-second click
-- **Rule:** On a warm instance: advance to every scene ready at most 2 s; click to outcome shown at most 0.5 s; reset at most 1 s; `ActivateSeason` at most 30 s; clean install to playable at most 3 minutes after the image is pulled. The play-through report records each; the gate fails past twice the target. A timing test asserts that on the busiest fixture day every scene is ready within the advance limit (4 s, twice the 2 s target) and each decision is `applied` within the click limit (1 s, twice the 0.5 s target) of its click, and records the measured seconds against NFR1's targets [AMENDED 2026-12-09: owner, U-113].
+- **Rule:** On a warm instance: advance to every scene ready at most 2 s; click to outcome shown at most 0.5 s; reset at most 1 s; `ActivateSeason` at most 30 s; clean install to playable at most 3 minutes after the image is pulled. The play-through report records each; the gate fails past twice the target. A timing test asserts that on the busiest fixture day every scene is ready within the advance limit (4 s, twice the 2 s target) and each decision is `applied` within the click limit (1 s, twice the 0.5 s target) of its click, and records the measured seconds against NFR1's targets [AMENDED 2026-12-09: owner, U-113]. A reset also waits at most 3 s (`OcuRush.Engine.Reset` ANALYSISWAIT) for the product's queued or running issue analyses to settle. That wait is not counted against the reset target, and a wait that runs out is written to the engine log [AMENDED 2026-12-10: owner, U-121].
 
 ### AD-18: The demo runs the release unattended
 
