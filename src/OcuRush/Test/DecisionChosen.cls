@@ -1,5 +1,6 @@
 /// Pins <method>OcuRush.Store.Decision.Chosen</method> (Story 5.2): the options a run's applied decisions took on days before a given day, and no others. The test writes its
-/// own decision rows, under two run numbers that no game uses and scene ids of its own, and removes them before and after each test.
+/// own decision rows, under two run numbers that no game uses and scene ids of its own, marked as sent so that the production never takes them, and removes them before
+/// and after each test.
 Class OcuRush.Test.DecisionChosen Extends %UnitTest.TestCase
 {
 
@@ -32,11 +33,12 @@ ClassMethod Clear()
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM OcuRush_Store.Decision WHERE Run IN (?, ?)", ..#RUN, ..#OTHERRUN)
 }
 
-/// Writes one decision row of run <var>run</var>.
+/// Writes one decision row of run <var>run</var>, marked as sent, so that the production's poller (<class>OcuRush.Production.DecisionAdapter</class>, which takes every
+/// row whose <b>Sent</b> is 0) never sends it.
 ClassMethod Put(run As %Integer, sceneId As %String, day As %Integer, option As %String, status As %String)
 {
     Set tDecision = ##class(OcuRush.Store.Decision).%New()
-    Set tDecision.SceneId = sceneId, tDecision.Run = run, tDecision.Day = day, tDecision.OptionId = option, tDecision.Status = status
+    Set tDecision.SceneId = sceneId, tDecision.Run = run, tDecision.Day = day, tDecision.OptionId = option, tDecision.Status = status, tDecision.Sent = 1
     $$$ThrowOnError(tDecision.%Save())
 }
 

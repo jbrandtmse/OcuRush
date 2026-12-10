@@ -1239,3 +1239,5 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
 - evidence: ocr-5-2-v1 2026-12-10T15:07Z, load avg ~5.5; same symptom class as DW-186 (resolved-by 5.1b); 5.2 moved RestoreFixture from SeasonReload to GameCase
 - 2026-12-10T15:13:55Z status=open owner=5-2-full-coverage-and-a-hard-gate by=harvest note=QA and CR to probe PlayThrough->SeasonReload order; keep the failing run's codes (not text) on the next red
+- 2026-12-10T17:02:29Z status=escalated owner=burndown by=cr note=pre-existing: %Java Server port 53274 is in the ephemeral range; PT TIME_WAIT holds it, LOAD DATA spawn fails
+- 2026-12-10T17:05:24Z status=open owner=5-2-full-coverage-and-a-hard-gate by=lead note=rework_iteration_1:reserve_53274_in_docker-compose(veto_U-128)

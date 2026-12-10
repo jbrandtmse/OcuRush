@@ -166,7 +166,7 @@ fields_agree() {
   want=$(class_fields "$CONTENT/$class.cls")
   have=$(table "$guide" "### $head")
   [ -n "$want" ] || { echo "fields of $class: no property was read from $CONTENT/$class.cls"; return 1; }
-  same "fields of $class (the guide's table '$head')" "$(cut -f1,2 <<<"$want")" "$(cut -f1,3 <<<"$have" | sed -E 's/\t(yes|no),.*$/\t\1/')" || rc=1
+  same "fields of $class (the guide's table '$head')" "$(cut -f1,2 <<<"$want")" "$(cut -f1,3 <<<"$have" | sed -E 's/\tno,but needed by every condition that takes (a value|an option)$/\tno/')" || rc=1
   while IFS=$'\t' read -r name _ limit; do
     cell=$(awk -F'\t' -v n="$name" '$1 == n { print $4 }' <<<"$have")
     given=$(grep -o -E '(at least|at most) [0-9]+|[0-9]+ to [0-9]+|up to [0-9]+ characters( each)?' <<<"$cell" | head -1)
@@ -313,6 +313,7 @@ sed -E 's/^\| `option-chosen` \| every kind \| none \| option \|$/| `option-chos
 sed -E 's/"option-chosen": \{"kinds": \["\*"\], "takes": "option"\}/"option-chosen": {"kinds": ["*"]}/' "$VOCAB" >"$SCRATCH/vocab-takes-removed.cls"
 sed -E 's/^\| `percent` \| 1 \| 100 \|$/| `percent` | 1 | 99 |/' "$GUIDE" >"$SCRATCH/guide-range.md"
 sed -E '/^\| `maxScenesPerDay` \|/d' "$GUIDE" >"$SCRATCH/guide-field-row-deleted.md"
+sed -E 's/\| no, but needed by every condition that takes a value \|/| no, but needed by some conditions |/' "$GUIDE" >"$SCRATCH/guide-required-qualifier.md"
 sed -E 's/^\| `threshold` \| The peak humidity, in whole percent, at or above which a day is damp\. \| yes \| 77 to 100 \|$/| `threshold` | The peak humidity, in whole percent, at or above which a day is damp. | yes | 78 to 100 |/' "$GUIDE" >"$SCRATCH/guide-limit.md"
 sed -E 's/^\| Scene \| `situation`, `stakes`, `recommendation` \| yes \|$/| Scene | `situation`, `stakes` | yes |/' "$GUIDE" >"$SCRATCH/guide-text-field.md"
 sed -E 's/overnight line is at most 512 characters/overnight line is at most 500 characters/' "$GUIDE" >"$SCRATCH/guide-overnight.md"
@@ -333,6 +334,7 @@ check "a condition whose \"Takes\" the guide changed is found" fails_with "condi
 check "a condition whose \"takes\" the vocabulary lost is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$GUIDE" "$SCRATCH/vocab-takes-removed.cls" "$ART"
 check "a parameter range the guide changed is found" fails_with "parameter ranges" ranges_agree "$SCRATCH/guide-range.md" "$VOCAB" "$ART"
 check "a field row deleted from the guide is found" fails_with "fields of Rules" all_fields_agree "$SCRATCH/guide-field-row-deleted.md"
+check "a required qualifier the guide changed is found" fails_with "fields of Condition" all_fields_agree "$SCRATCH/guide-required-qualifier.md"
 check "a limit the guide changed is found" fails_with "limit of 'threshold'" all_fields_agree "$SCRATCH/guide-limit.md"
 check "a text field row the guide changed is found" fails_with "text fields of each object" narrative_agree "$SCRATCH/guide-text-field.md"
 check "an overnight limit the guide changed is found" fails_with "overnight limit" numbers_agree "$SCRATCH/guide-overnight.md" "$LOADER" "$EFFECT"

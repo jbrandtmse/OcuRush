@@ -8,7 +8,7 @@
 Class OcuRush.Test.PlayThroughTreeDouble Extends OcuRush.Engine.PlayThrough
 {
 
-/// Sets the world of this process: <var>scenes</var> a dynamic array of <class>OcuRush.Content.Scene</class> objects (as <b>OcuRush.Test.PlayThroughRule.Scene</b> makes them) and
+/// Sets the world of this process: <var>scenes</var> a list of <class>OcuRush.Content.Scene</class> objects (as <b>OcuRush.Test.PlayThroughRule.Scene</b> makes them) and
 /// <var>days</var> a dynamic array of dynamic arrays of <b>{kind, facts}</b>.
 ClassMethod SetTree(scenes As %ListOfObjects, days As %DynamicArray)
 {

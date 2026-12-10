@@ -2,11 +2,11 @@
 title: "Story 5.2: Full coverage and a hard gate"
 type: 'feature'
 created: '2026-12-10'
-status: 'done'
+status: 'in-progress'
 baseline_revision: '3472292d12b45c038d723761eae1fca2178f0455'
 baseline_commit: '3472292d12b45c038d723761eae1fca2178f0455'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context: []
 warnings: ['oversized']
 owned_ledger: ['DW-188']
@@ -100,7 +100,35 @@ deferred: []
 - AC5: Given a world where the greedy search covers everything it saw before it ever takes a scene's gate on the right day, when the search runs, then a targeted game takes the gate, and the gated scene and its options are covered.
 - AC6: Given the final tree, when the unit gate, the content gate and the shell suites run on fresh stacks, then all pass. The fixture report carries the new `engineHash`, `seconds` and `stopped`, and AD-17's targets and limits are unchanged.
 
+**Rework iteration 1 (lead, 2026-12-10; the only open item):**
+- [ ] [Smoke] DW-191 -- `docker-compose.yml`: reserve the Java External Language Server's port so no ephemeral socket can hold it: under `services.iris` add `sysctls: ["net.ipv4.ip_local_reserved_ports=53274"]` (Docker accepts it on this host: a throwaway container reads `53274` from `/proc/sys/net/ipv4/ip_local_reserved_ports`). One header comment line saying why (the product's `LOAD DATA` starts that server on first use; a loopback socket left in TIME_WAIT on 53274 made the start fail and the kit load add no row). Cause and evidence: the code review's DW-191 verdict under `### Review Findings` (port 53274 inside 32768-60999; `PlayThrough` leaves ~2,600 TIME_WAIT sockets; `SeasonReload` right after `PlayThrough` failed 7/14 on a fresh stack). Prove it on fresh stacks built from the final tree: the container reads 53274 as reserved; `PlayThrough` then `SeasonReload`, one class per call, green on at least three fresh stacks (no red); `PlayThroughFiveDay` then `SeasonReload` green once. No test change, no sleep, no retry. Ruled by the lead (veto U-128). Do not edit `Dockerfile`, product source or tests for this item.
+
+### Review Findings
+
+Code review 2026-12-10 (four layers, full mode; 24 raw findings, 19 entries after grouping: high 0, med 2, low 16, false 1).
+
+- [x] [Review][Patch] (med, blind+edge+vgap) `DecisionChosen` wrote decision rows with `Sent` 0, which the production's poller (`DecisionAdapter`) can claim and send as a stale run, leaving engine-log refusal rows and messages for later classes; `Put` now writes `Sent` 1 [src/OcuRush/Test/DecisionChosen.cls:41]
+- [x] [Review][Patch] (low, vgap) the search's end order (covered before the game and time limits) was pinned by no test; two assertions with the limit doubles on worlds covered on the limit's game [src/OcuRush/Test/PlayThroughSearch.cls:162]
+- [x] [Review][Patch] (low, vgap) `stopped` `fault` on a runtime error in `Search` was pinned by no test; an event that is not an object now ends a search in `TestAGameFaultEndsTheSearch` [src/OcuRush/Test/PlayThroughSearch.cls:217]
+- [x] [Review][Patch] (low, blind) `content-guide.test.sh` stripped any text after "yes," or "no," in every field table's Required column; it now strips only the two ruled phrases, with a negative check [tests/ci/content-guide.test.sh:169]
+- [x] [Review][Patch] (low, auditor+vgap) `PlayThroughFiveDay`'s doc said it runs only alone; the default unit run includes it, and the doc now says so [src/OcuRush/Test/PlayThroughFiveDay.cls:7]
+- [x] [Review][Patch] (low, blind) `PlayThroughTreeDouble.SetTree`'s doc called its scenes a dynamic array; they are a list [src/OcuRush/Test/PlayThroughTreeDouble.cls:11]
+- [x] [Review][Defer] (med, DW-191) `SeasonReload` right after `PlayThrough` on a fresh stack: cause found, pre-existing, out of footprint [src/OcuRush/Product/Dataset.cls:33] — deferred: escalated owner=burndown. The product's kit loader (`SC.Core.Util.DataLoader.LoadDemandPlan`, SQL `LOAD DATA`) runs on the Java External Language Server, which a new container starts at first use on port 53274, inside the container's ephemeral range (32768 to 60999). `PlayThrough` leaves about 2,600 loopback sockets in TIME_WAIT on even ephemeral ports; while one holds 53274 (up to 60 s) the server cannot start, the load adds no row, the loader still reports success, and the reload stops on "holds 0 rows of the season; the generator wrote 1". Fix (out of footprint): reserve 53274 (`net.ipv4.ip_local_reserved_ports` in `docker-compose.yml`) or move the server below 32768. Until then the fresh-environment check sees `SeasonReload` fail directly after `PlayThrough` whenever 53274 is held (CR: 2 of 3 pairs on the reviewed tree and 1 of 1 on the final stack, where 53274 was seen in TIME_WAIT before the run; baseline `3472292`: 0 of 2, but its first restore starts the same server on the same path, so the race is the same): `TestABrokenFixtureIsRepairedBeforeTheNextTest` and the next tests' `OnBeforeOneTest`, then green once the server starts.
+- By design (spec-bound, closed): the 5-minute bound is predictive (R3), so a game slower than every earlier one can end past 300 s, and `seconds` covers the whole run (AC1); the guide's "at most 5 minutes" is R4's ruled wording (auditor+blind+edge, 4 rows). The stop note is appended to every unreachable reason (Tasks (8), R3; blind). A greedy game is played when no target is left and the run is not covered (Tasks (3); edge). One try per unseen gated scene (Decided in-stage); a scene a choice's effect hides is reported, and the run fails (R5; edge).
+
+Rejected:
+- (low, edge) `Holds` keys on the name `option-chosen`, not on `takes` — wontfix-theoretical: the vocabulary is closed (AD-6) and a new condition needs its own branch; real only if a second `takes: option` condition is added without one.
+- (low, blind) a JSON null `value` on `option-chosen`, or null `option` on a value condition, gives two faults at one path — both are true, the input is unlikely in everyday content, and the fix adds guards.
+- (low, blind) the guide's "43 seconds" reload figure — a labeled measurement of the fixture path this story did not change (still 3 games).
+- (false, auditor+blind) the committed `playthrough.json` matches no recorded run — it is the lead's verification run (44.6 s; 2.111 / 0.243 / 0.305 s); both hashes match the tree and `ci/gate.sh content` passes.
+- (low, auditor) `Target`'s tries cap differs from the Tasks text — the fix is a spec edit; the cap is the implement review's recorded patch.
+- (low, blind) the guide does not warn about a gate no game can hold — new public text; by design, the play-through reports such a scene.
+- (low, vgap) `PlayThroughFiveDay`'s `tScenes = 5` cannot fail on the search — not the pinning assertion (10 pairs, no unreachable scene and `covered` carry AC1).
+- (low, review) `Store.Decision` has no index on `Run`, so `Chosen` scans the table — wontfix-theoretical: every reset clears the store, so a game holds at most `maxScenesPerDay` times its days of rows; real only if decisions outlived a reset.
+
 ## Spec Change Log
+
+- 2026-12-10 rework iteration 1 (lead): re-opened after code review for DW-191 (the story's fresh-environment check runs `SeasonReload` after `PlayThrough`); one [Smoke] item under Tasks & Acceptance.
 
 ## Review Triage Log
 
@@ -211,6 +239,39 @@ Every test added or changed passes on a fresh environment, in either order.
 - Content gate on a fresh `ocr-5-2-cg`: PASS, 3 games, 48.4 s, `covered`, `unreachable` 0. Maxima against targets (limits): advance 2.157 s (target 2, limit 4), click 0.341 s (0.5, 1), reset 0.333 s (1, 2). The advance is past its target and within its limit, as AD-17 allows. `ci/gate.sh content` then gave PASS.
 - Hermeticity on a fresh `ocr-5-2-f2`: forward, every class green but `PlayThroughFiveDay`, whose play-through failed on `The timing reset reached 3.573 s, past its limit of 2 s` (load average 7 to 9 on the host, `uptime` checked). It passed on one rerun on a new fresh stack, which also started the reverse order; the reverse run passed all classes.
 - Shell: `content-guide.test.sh` 62, `content-gate.test.sh` 50, `content-reload.test.sh` 27 passed; `ci/gate.sh paths` and `ci/local-paths.sh` rc=0; `ci/gate.sh shell` PASS (347 s, over 150 s as allowed).
+
+**Recorded (QA stage, 2026-12-10):** each mutation was applied to a copy of the file, loaded and compiled on a throwaway `ocr-5-2-q2` stack, run red, then the tree's file was loaded again; the tree under `src/OcuRush` was never edited for a mutation.
+- mutation: the `games` branch of `StopNote` returns `""` → `PlayThroughSearch.TestTheSearchStopsAtItsGameAndTimeLimits` red (QA)
+- mutation: the unseen-target try limit in `Target` raised from 1 to 2 → `PlayThroughSearch.TestAGateThatCannotHoldIsTriedOnceAndReported` red (QA)
+- mutation: the tries cap in `Target` set back to the untaken options → `PlayThroughRule.TestTheNextTargetFollowsDeclaredOrderTriesAndGates` red (QA)
+- mutation: the tries cap in `Target` held at 2 for a scene of three options → `PlayThroughRule.TestTheNextTargetFollowsDeclaredOrderTriesAndGates` red, at the three-option case (QA)
+- mutation: `Run` returns past the fail path so that a report with faults is written → `PlayThrough` red (3 tests: "no report was written") (QA)
+- mutation: `Decision.Chosen` without its `Status = 'applied'` filter → `DecisionChosen.TestOnlyAnAppliedDecisionOfAnEarlierDayOfTheRunCounts` red (QA)
+- mutation: `Decision.Chosen` with `Day <= ?` in place of `Day < ?` → `DecisionChosen.TestOnlyAnAppliedDecisionOfAnEarlierDayOfTheRunCounts` red (QA)
+- mutation: `Decision.Chosen` without its `Run = ?` filter → `DecisionChosen.TestOnlyAnAppliedDecisionOfAnEarlierDayOfTheRunCounts` red (QA)
+- mutation: `Scenes.Holds` returns 0 for `option-chosen` → `AdvanceRule.TestEveryConditionOfTheVocabularyIsEvaluated` and `TestTheDaysEventsAreChosenWithTheEarlierChoices` red (QA)
+- mutation: `Advance` passes `""` for `chosen` to `Events` → `PlayThroughFiveDay` red (4 assertions) (QA)
+- mutation: the option-exists check of `CheckConditionArguments` disabled → `ContentLoader.TestAnOptionChosenConditionIsChecked` red (QA)
+- mutation: the "takes an option, not a value" fault disabled → `ContentLoader.TestAnOptionChosenConditionIsChecked` red (QA)
+- mutation: the "takes a value, not an option" fault disabled → `ContentLoader.TestAnOptionChosenConditionIsChecked` red (QA)
+- mutation: `Pick` ignores `used` → `PlayThroughRule.TestAWantedOptionNotYetUsedIsPickedFirst` red (QA)
+- mutation: `Wanted` does not follow an option to the scene that owns it (no closure) → `PlayThroughRule.TestTheNextTargetFollowsDeclaredOrderTriesAndGates` red (QA)
+- mutation: the time limit leaves out the slowest game (`seconds + reset limit > 300`) → `PlayThroughSearch.TestTheTimeLimitCountsTheSecondsUsedTheSlowestGameAndTheFinalNewGame` red (new test, QA)
+- mutation: the time limit leaves out the final new game's limit (`seconds + slowest > 300`) → `PlayThroughSearch.TestTheTimeLimitCountsTheSecondsUsedTheSlowestGameAndTheFinalNewGame` and `TestTheSearchStopsAtItsGameAndTimeLimits` red (QA)
+- mutation: the time limit leaves out the seconds used (`slowest + reset limit > 300`) → `PlayThroughSearch.TestTheTimeLimitCountsTheSecondsUsedTheSlowestGameAndTheFinalNewGame` red (QA)
+- mutation: `Gather` gives each event the live set of choices, so that an option taken on the event's own day counts → `PlayThroughSearch.TestAnOptionTakenOnTheEventsOwnDayDoesNotOpenItsGate` (new test) and `TestAGateThatCannotHoldIsTriedOnceAndReported` red (QA)
+- New files (QA): `src/OcuRush/Test/PlayThroughTreeStepClockDouble.cls` (a double with a stepped clock, no tests of its own); two tests added to `src/OcuRush/Test/PlayThroughSearch.cls`. Declared unit total 691 (689 + 2).
+- Hermeticity on a fresh `ocr-5-2-q1`: every changed class green alone, forward and reverse, except `SeasonReload` on its first forward run (DW-191, see the QA report: 6 passed, 8 failed after `PlayThrough` on a fresh stack; green on its rerun and in the reverse order).
+
+**Recorded (code review, 2026-12-10):** each class mutation was applied to a copy, loaded and compiled on a throwaway `ocr-5-2-c2` stack, run red, then the tree's file was loaded again; the shell mutation was applied in place and put back by `cp` (`git diff --stat` and `git status --short` identical).
+- mutation: the games check moved above the covered check in `Search` → `PlayThroughSearch.TestTheSearchStopsAtItsGameAndTimeLimits` red ("a search covered on the game that reaches the games limit ends covered") (CR)
+- mutation: the seconds check moved above the covered check in `Search` → `PlayThroughSearch.TestTheSearchStopsAtItsGameAndTimeLimits` red (the time-limit case) and `TestTheTimeLimitCountsTheSecondsUsedTheSlowestGameAndTheFinalNewGame` red (CR)
+- mutation: `Search`'s `Catch` without `Set tally.stopped = "fault"` → `PlayThroughSearch.TestAGameFaultEndsTheSearch` red (CR)
+- mutation: `Decision.Chosen` without its `Status = 'applied'` filter, after `DecisionChosen` began writing `Sent` 1 → `DecisionChosen.TestOnlyAnAppliedDecisionOfAnEarlierDayOfTheRunCounts` red (CR)
+- mutation: `fields_agree` back to stripping any text after "yes," or "no," → `content-guide.test.sh` red ("a required qualifier the guide changed is found") (CR)
+- QA's 19 mutation lines and the implement stage's lines cover AC1 to AC6; none is stale for the changed tests.
+- Final fresh `ocr-5-2-c3` (from the final tree, one class per call): `PlayThroughSearch` 7/7, `PlayThroughRule` 8/8, `AdvanceRule` 10/10, `ContentLoader` 20/20, `DecisionChosen` 1/1, `PlayThrough` 5/5 (60 s), `SeasonReload` directly after it 7 passed 7 failed (DW-191; port 53274 was in TIME_WAIT before the run), `PlayThroughFiveDay` 1/1 (71 s call; 4 games, 60.9 s), `SeasonReload` again 14/14 (76 s). Declared unit total 691. Then, with no stack up: `content-guide.test.sh` 63 passed, `ci/gate.sh paths` PASS, `ci/local-paths.sh` rc=0, `ci/gate.sh content` PASS. No non-test source changed, so the fixture report stays current.
+- DW-191 evidence: the call stacks of the restore (`ExamStackByPid` sampled each second) show `LoadKit` → `SC.Core.Util.DataLoader.LoadDemandPlan` → `%SQL.Util.Loader` → `%External.JavaGateway.getGateway` → `%Net.Remote.Service.SpawnGateway` while the season's rows read 0. Holding local port 53274 with a client socket (established, then TIME_WAIT) made each spawn fail at its ping timeout; once the port was free the next spawn took 1.0 s. On fresh stacks with no earlier HTTP traffic the first spawn took 1.0 s (2 of 2).
 
 ## Auto Run Result
 

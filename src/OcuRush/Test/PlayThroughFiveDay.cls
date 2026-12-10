@@ -3,8 +3,9 @@
 /// days December 14 to 18, recorded weather samples of the fixture, and five scenes, each with two options: <b>expiry-any</b> and <b>humidity-damp-air</b> (no condition),
 /// <b>supplier-late-truck</b> (no condition), <b>supplier-after-rush</b> (needs the option <b>late-truck-rush</b> chosen on an earlier day) and <b>humidity-after-hold</b> (from day 4, and needs the option
 /// <b>after-rush-hold</b>, which belongs to a gated scene, chosen on an earlier day). The test writes it to a scratch folder with the installed art ids and weather samples, never under <b>content/</b>.
-/// A greedy search alone does not cover it. The class replaces the active season and plays a game of five days several times, so it runs only alone, on a throwaway stack, and may pass the
-/// 140 seconds of a class; its end puts the fixture back (<method>OcuRush.Test.GameCase.RestoreFixture</method>) whatever happened.
+/// A greedy search alone does not cover it. The class replaces the active season and plays a game of five days several times, so it runs only on a throwaway stack and may pass the
+/// 140 seconds of a class (the default unit run includes it; a story's checks run it in a call of its own); its end puts the fixture back
+/// (<method>OcuRush.Test.GameCase.RestoreFixture</method>) whatever happened.
 Class OcuRush.Test.PlayThroughFiveDay Extends OcuRush.Test.GameCase
 {
 

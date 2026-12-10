@@ -14,6 +14,7 @@ Method %OnNew(initvalue As %String = "") As %Status
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Test.PlayThroughTreeDouble).KillTree()
+    Do ##class(OcuRush.Test.PlayThroughTreeStepClockDouble).KillClock()
     Return $$$OK
 }
 
@@ -130,7 +131,8 @@ Method TestAGateThatCannotHoldIsTriedOnceAndReported()
 }
 
 /// A search that reaches its limit with a scene still to seek ends with that limit and says so on the reason of each scene that no game reached: the games limit (a double of two games) names the
-/// games, the time limit (a double of one second, past after one game) names the seconds and the second; a search that ends covered leaves the reasons as they are.
+/// games, the time limit (a double of one second, past after one game) names the seconds and the second; a search that ends covered leaves the reasons as they are, also when it is covered
+/// on the very game that reaches a limit.
 Method TestTheSearchStopsAtItsGameAndTimeLimits()
 {
     Set tScenes = ..GateScenes(1)
@@ -156,14 +158,64 @@ Method TestTheSearchStopsAtItsGameAndTimeLimits()
     For i = 0:1:tList.%Size() - 1 {
         Do $$$AssertTrue(tList.%Get(i).reason '[ "The search stopped", "a covered search adds no note to " _ tList.%Get(i).id)
     }
+    Set tTally = ..Play("OcuRush.Test.PlayThroughTreeLimitDouble", ..List(..Scene("x", "supplier"), ..Scene("g", "expiry", "x-second"), ..Scene("a", "expiry")), [[(..Event("supplier")), (..Event("expiry"))]])
+    Do $$$AssertEquals(tTally.games _ "|" _ tTally.stopped, "2|covered", "a search covered on the game that reaches the games limit ends covered")
+    Set tTally = ..Play("OcuRush.Test.PlayThroughTreeClockDouble", ..List(..Scene("a", "expiry")), [[(..Event("expiry"))], [(..Event("expiry"))]])
+    Do $$$AssertEquals(tTally.games _ "|" _ tTally.stopped, "1|covered", "a search covered on the game that reaches the time limit ends covered")
 }
 
-/// An event that no scene matches is a fault of the game: it ends the search at once, as <b>fault</b>, with the fault recorded, and plays no second game.
+/// A season of <var>count</var> scenes <b>g1</b> to <b>g&lt;count&gt;</b> (expiry, each needing <b>x-second</b>), then <b>a</b> (expiry, plain) and <b>x</b> (supplier, plain).
+ClassMethod ManyGates(count As %Integer) As %ListOfObjects
+{
+    Set tList = ##class(%Library.ListOfObjects).%New()
+    For i = 1:1:count {
+        Do tList.Insert(..Scene("g" _ i, "expiry", "x-second"))
+    }
+    Do tList.Insert(..Scene("a", "expiry"))
+    Do tList.Insert(..Scene("x", "supplier"))
+    Return tList
+}
+
+/// The time limit ends a search on the game after which the seconds used, the seconds of the slowest game so far and the limit of the final new game (2 s) would pass 300 s, and on no
+/// other game. The world has ten gates that no game can hold, so that the search has a target to seek after each game and ends covered after 11 games when nothing stops it. The clock of the double adds
+/// 12 s at each read and the search reads it three times in each game: the seconds used after game <i>n</i> are 36<i>n</i>, the slowest game is 12 s, and 36 &times; 8 + 12 + 2 = 302 is the first sum past 300 (288 + 12 = 300 and 288 + 2 = 290 are not): the search ends
+/// after 8 games, not after 9 (a limit that leaves out the slowest game, or the final new game) and not covered after 11 (a limit that leaves out the seconds used).
+Method TestTheTimeLimitCountsTheSecondsUsedTheSlowestGameAndTheFinalNewGame()
+{
+    Set tScenes = ..ManyGates(10)
+    Set tDays = [[(..Event("expiry"))], [(..Event("expiry"))], [(..Event("supplier"))], [(..Event("supplier"))]]
+    Set tTally = ..Play("OcuRush.Test.PlayThroughTreeStepClockDouble", tScenes, tDays)
+    Do $$$AssertEquals(tTally.games _ "|" _ tTally.stopped, "8|seconds", "the time limit ends the search after 8 games")
+    Do $$$AssertEquals(tTally.faults.%Size(), 0, "no fault")
+    Do ##class(OcuRush.Test.PlayThroughTreeStepClockDouble).KillClock()
+    Set tTally = ..Play("OcuRush.Test.PlayThroughTreeDouble", tScenes, tDays)
+    Do $$$AssertEquals(tTally.games _ "|" _ tTally.stopped, "11|covered", "with the real clock the search seeks each gate once and ends covered")
+}
+
+/// An option taken on the day of an event does not open a gate for that event: the supplier event of the one day is answered with <b>x-second</b> at the first chance of the second game and the expiry event of
+/// the same day still becomes <b>a</b>, so <b>g</b> is never seen, the search ends covered after 2 games and the reason of <b>g</b> is that its conditions held for no played event (and not that the event it matches became <b>a</b>,
+/// which is what a game that counted its own day's choices would give).
+Method TestAnOptionTakenOnTheEventsOwnDayDoesNotOpenItsGate()
+{
+    Set tScenes = ..List(..Scene("x", "supplier"), ..Scene("g", "expiry", "x-second"), ..Scene("a", "expiry"))
+    Set tTally = ..Play("OcuRush.Test.PlayThroughTreeDouble", tScenes, [[(..Event("supplier")), (..Event("expiry"))]])
+    Do $$$AssertEquals(tTally.games _ "|" _ tTally.stopped, "2|covered", "the gate is sought by one game and the search ends covered")
+    Do $$$AssertTrue(..Taken(tTally, "x", "x-second") > 0, "the game took the option of the gate on the day of the event")
+    Set tList = ##class(OcuRush.Test.PlayThroughTreeDouble).Unreached(..Season(tScenes), tTally)
+    Do $$$AssertEquals(tList.%Size(), 1, "one scene is unreachable: " _ tList.%ToJSON())
+    Do $$$AssertEquals(tList.%Get(0).id _ "|" _ tList.%Get(0).reason, "g|its conditions held for no played event", "the gate that was taken the same day did not hold for the event")
+}
+
+/// An event that no scene matches is a fault of the game: it ends the search at once, as <b>fault</b>, with the fault recorded, and plays no second game. A runtime error in a game (here
+/// an event that is not an object) ends the search the same way, with the error as its one fault.
 Method TestAGameFaultEndsTheSearch()
 {
     Set tScenes = ..List(..Scene("g", "expiry", "x-second"), ..Scene("x", "supplier"))
     Set tTally = ..Play("OcuRush.Test.PlayThroughTreeDouble", tScenes, [[(..Event("expiry"))]])
     Do $$$AssertEquals(tTally.games _ "|" _ tTally.stopped _ "|" _ tTally.faults.%Size(), "1|fault|1", "one game, ended by its fault")
+    Set tTally = ..Play("OcuRush.Test.PlayThroughTreeDouble", tScenes, [["not an event"]])
+    Do $$$AssertEquals(tTally.stopped _ "|" _ tTally.faults.%Size(), "fault|1", "a runtime error ends the search as fault, with one fault")
+    Do $$$AssertTrue(tTally.faults.%Get(0) [ "The play-through stopped on a runtime error", "the fault says the play-through stopped on a runtime error")
 }
 
 }
