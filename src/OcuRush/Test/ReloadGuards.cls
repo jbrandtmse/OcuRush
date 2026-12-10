@@ -3,7 +3,7 @@
 /// and <method>OcuRush.Install.Installer.ReloadContent</method> are both refused with the table named and change nothing (the landed trucks, the signature, the
 /// snapshot rows and the day are kept), while a game at day 0 is reset and the snapshot is taken again, with the 110 shipments in transit and the current signature; a played game
 /// with the current registry is not refused. DW-104: with the turn held in another process, <method>OcuRush.Install.Installer.StepNewGame</method> and an activation that would
-/// take the snapshot again return the busy words and change nothing. <method>OcuRush.Engine.Seat.Held</method> and <method>OcuRush.Engine.Turn.Hold</method> read and take what they name. The data
+/// take the snapshot again return the busy words and change nothing, and the installer's activation step holds the turn for the whole activation. <method>OcuRush.Engine.Seat.Held</method> and <method>OcuRush.Engine.Turn.Hold</method> read and take what they name. The data
 /// API name of every kit manifest entry answers for a uid that <method>OcuRush.Product.Dataset.KitTableUids</method> lists, and that method refuses a name that is not a table of
 /// SC_Data and an empty prefix. It resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.ReloadGuards Extends OcuRush.Test.GameCase
@@ -143,6 +143,27 @@ Method TestTheTurnHeldElsewhereRefusesTheNewGameAndARegistryChange()
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ ##class(OcuRush.Engine.Turn).#BUSYTEXT, "with the busy words: " _ $System.Status.GetOneStatusText(tSC))
     Do $$$AssertEquals(..Kept(), tKept, "nothing changed: the signature, the snapshot rows, the day, the trucks and the run")
     Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status _ "|" _ ##class(OcuRush.Store.Game).Current().Day, tGame, "the game is as it was")
+}
+
+/// DW-104: the installer's activation step holds the turn for the whole activation, so that no player request runs between the reset and the new snapshot: with the turn held
+/// in another process, <method>OcuRush.Install.Installer.StepActivateSeason</method> returns the busy words, prints nothing and changes nothing, even with a snapshot that
+/// matches, where the activation would reset nothing; with the turn free it succeeds, keeps the snapshot and gives the turn back.
+Method TestTheInstallersActivationHoldsTheTurn()
+{
+    Set tKept = ..Kept()
+    Do $$$AssertTrue(##class(OcuRush.Engine.Snapshot).Matches(##class(OcuRush.Season.Active).Dataset()), "the snapshot matches, so the activation would reset nothing")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder("OcuRush.Engine.TurnLock"), "another process holds the turn")
+    If $Get(^OcuRush.Test.WorldLock) '= "held" Return
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepActivateSeason", .tText, "", "test")
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Do $$$AssertStatusNotOK(tSC, "the installer's activation is refused while the turn is held elsewhere")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ ##class(OcuRush.Engine.Turn).#BUSYTEXT, "the refusal holds the busy words")
+    Do $$$AssertEquals(tText, "", "the refused activation printed nothing")
+    Do $$$AssertEquals(..Kept(), tKept, "nothing changed: the signature, the snapshot rows, the day, the trucks and the run")
+    Set tSC = ..CallText("OcuRush.Install.Installer", "StepActivateSeason", .tText, "", "test")
+    Do $$$AssertStatusOK(tSC, "with the turn free the installer's activation succeeds")
+    Do $$$AssertTrue(tText [ "already taken", "the matching snapshot is kept")
+    Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, "the turn is given back")
 }
 
 /// <method>OcuRush.Engine.Turn.Hold</method> takes the turn and <method>OcuRush.Engine.Turn.Free</method> gives it back, one hold for each call; <method>OcuRush.Engine.Seat.Held</method> is 1 while

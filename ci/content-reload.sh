@@ -60,6 +60,7 @@ if ! [[ $SEASON =~ $SEASON_RE ]] || [ ! -f "$CONTENT/$SEASON/season.json" ]; the
 fi
 if ! [[ $TIMEOUT =~ ^[1-9][0-9]*$ ]]; then
   echo "content-reload: OCR_CONTENT_RELOAD_TIMEOUT must be a positive number of seconds" >&2
+  usage
   exit 2
 fi
 
@@ -95,12 +96,16 @@ main() {
     return 1
   fi
   status=$(tr -d '\r' <"$outfile" | grep '^STATUS=' | tail -1 | cut -c8-)
-  if [ "$status" != 1 ]; then
+  if [ "$REPORT_RESULT" = refused ]; then
     echo "content-reload: the reload of $SEASON did not succeed"
     return 1
   fi
   if [ "$REPORT_RESULT" != pass ]; then
     echo "content-reload: the play-through of $SEASON did not pass ($REPORT_RESULT)"
+    return 1
+  fi
+  if [ "$status" != 1 ]; then
+    echo "content-reload: the reload of $SEASON did not succeed"
     return 1
   fi
   return 0

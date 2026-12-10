@@ -282,7 +282,9 @@ ClassMethod StepWebApps(root As %String, profile As %String) As %Status
 }
 
 /// Makes the season of the profile (<parameter>SEASONS</parameter>) active
-/// (<method>ActivateSeason</method>) from <b>root</b>/content/ and prints its <b>Season:</b> lines.
+/// (<method>ActivateSeason</method>) from <b>root</b>/content/ and prints its <b>Season:</b> lines. It holds the turn
+/// (<method>OcuRush.Engine.Turn.Hold</method>) for the whole activation, so that no player request runs between the reset to the old snapshot and
+/// the new snapshot (AD-15); when the turn stays busy for its usual wait the step stops on the turn's busy words and changes nothing.
 ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 {
     Set tSeason = ""
@@ -293,7 +295,10 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
     If tSeason = "" {
         Return ..StepError("StepActivateSeason", "the profile " _ profile, $$$ERROR($$$GeneralError, "No season is named for this profile in " _ $CLASSNAME() _ ".SEASONS."))
     }
+    Set tSC = ##class(OcuRush.Engine.Turn).Hold()
+    If $$$ISERR(tSC) Return ..StepError("StepActivateSeason", "the season " _ tSeason, tSC)
     Set tSC = ..ActivateSeason(tSeason)
+    Do ##class(OcuRush.Engine.Turn).Free()
     If $$$ISERR(tSC) Return ..StepError("StepActivateSeason", "the season " _ tSeason, tSC)
     Return $$$OK
 }
@@ -371,7 +376,9 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// and so is the one of the reset below (<method>OcuRush.Engine.Reset.Precondition</method>): a refusal changes nothing.</li>
 /// <li>When the snapshot will be taken again (it does not match the new dataset and the current registry) and it is the snapshot of the active
 /// dataset, reset the game to it first (<method>OcuRush.Engine.Reset.Reset</method> with 1, with the turn held,
-/// <method>OcuRush.Engine.Turn.Hold</method>), so that a game's changes are never the target and no game row is left in the product.</li>
+/// <method>OcuRush.Engine.Turn.Hold</method>), so that a game's changes are never the target and no game row is left in the product. Both callers,
+/// <method>StepActivateSeason</method> and <method>ReloadContent</method>, hold the turn from before this step to the end, so that no player
+/// request runs between the reset and the new snapshot.</li>
 /// <li>With <var>replace</var> 1 and rows to remove: delete them through the documented data API, children first (the kit manifest's load order
 /// reversed), in <method>OcuRush.Engine.Reset.PatchBack</method>'s workers; the uids are read by <method>OcuRush.Product.Dataset.KitTableUids</method>.</li>
 /// <li>When it loads: record that the product cubes are not built (<method>OcuRush.Engine.Config.SetProductCubesBuilt</method>),
@@ -527,8 +534,9 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
 
 /// Deletes, through the documented data API, every row of the kit tables whose uid starts with a prefix of <var>prefixes</var> (a $List of season
 /// prefixes without the dash): table by table, children first (the kit manifest's load order reversed), a table's rows in
-/// <method>OcuRush.Engine.Reset.PatchBack</method>'s workers (<method>OcuRush.Product.Dataset.KitTableUids</method> lists the uids). A kit row and a game
-/// row (<b>OCR-</b>) never start with a season prefix (the generator refuses such a prefix), so none is deleted. Stops at the first table that fails.
+/// <method>OcuRush.Engine.Reset.PatchBack</method>'s workers (<method>OcuRush.Product.Dataset.KitTableUids</method> lists the uids). A kit row never
+/// starts with a season prefix (the generator refuses a prefix that starts a kit uid), and a game row starts <b>OCR-</b>, a prefix the content loader
+/// refuses, so neither is deleted. Stops at the first table that fails.
 ClassMethod RemoveSeasonRows(prefixes As %List) As %Status [ Private ]
 {
     Set tFiles = ##class(OcuRush.Install.KitManifest).Get().files
@@ -554,9 +562,11 @@ ClassMethod RemoveSeasonRows(prefixes As %List) As %Status [ Private ]
 /// with the turn held throughout (<method>OcuRush.Engine.Turn.Hold</method>; AD-6). It refuses, changing nothing, when the turn stays busy for its
 /// usual wait, when no season is active, when the content has faults (it prints one <b>Reload: fault &lt;file&gt; &lt;path&gt;: &lt;message&gt;</b> line for
 /// each), when a player holds the seat (after the idle rule of <method>OcuRush.Engine.Seat.Gate</method> was applied as any request applies it), and for
-/// what <method>ActivateSeason</method> refuses with <var>replace</var> 1. With the same season id, the same design and a snapshot that matches the
-/// active dataset it keeps the new copy, updates the KPI definitions and the production's pool sizes, and prints <b>Reload: &lt;id&gt;: scenes and rules
-/// loaded; dataset &lt;12 hex&gt; unchanged</b>; otherwise it activates the season in replace mode (its <b>Season:</b> and <b>Snapshot:</b> lines).
+/// what <method>ActivateSeason</method> refuses with <var>replace</var> 1. With the same season id, the same design, a snapshot that matches the
+/// active dataset, the kit rows and the season's rows as recorded (<method>CheckSeasonCounts</method>) and the product cubes built, it keeps the new
+/// copy, updates the KPI definitions and the production's pool sizes, and prints <b>Reload: &lt;id&gt;: scenes and rules
+/// loaded; dataset &lt;12 hex&gt; unchanged</b>; otherwise it activates the season in replace mode (its <b>Season:</b> and <b>Snapshot:</b> lines),
+/// which also puts back rows that an earlier reload removed and did not load again.
 /// Then it starts a new game (<method>StepNewGame</method>, the <b>Game:</b> line). A place in the queue is kept, and nobody is admitted during the
 /// reload, because the turn is held.
 ClassMethod ReloadContent(id As %String, contentDir As %String = "") As %Status
@@ -598,8 +608,8 @@ ClassMethod ReloadHeld(id As %String, contentDir As %String) As %Status [ Privat
         Set tSC = tCopy.design.%JSONExportToString(.tActiveDesign)
         If $$$ISERR(tSC) Return tSC
         Set tDataset = ##class(OcuRush.Season.Active).Dataset()
-        If (tActive = id) && (tDesign = tActiveDesign) && ##class(OcuRush.Engine.Snapshot).Matches(tDataset) {
-            Do ##class(OcuRush.Season.Active).Generated(.tGenerated)
+        Do ##class(OcuRush.Season.Active).Generated(.tGenerated)
+        If (tActive = id) && (tDesign = tActiveDesign) && ##class(OcuRush.Engine.Snapshot).Matches(tDataset) && ##class(OcuRush.Engine.Config).ProductCubesBuilt() && $$$ISOK(..CheckSeasonCounts(##class(OcuRush.Season.Active).Prefix(), .tGenerated)) {
             Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
             If $$$ISERR(tSC) Return tSC
             Set tSC = ..EnsureKpis(tSeason)

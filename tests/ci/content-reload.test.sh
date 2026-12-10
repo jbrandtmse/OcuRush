@@ -2,20 +2,24 @@
 # ci/content-reload.sh, on a scratch copy of the script and its two sourced files, a docker shim that logs every call and answers the
 # container's tar and iris session, and no container.
 # Arguments: no argument, three arguments, a container name that is not letters, digits, underscore, dot and dash (a leading dash, a space, a slash,
-# a semicolon), a season name with a capital, a slash or no season.json in the content folder, and an OCR_CONTENT_RELOAD_TIMEOUT that is not a positive
+# a semicolon), a season name with a capital, a slash or no season.json in the content folder, a season folder that holds a season.json but whose
+# name breaks the season pattern (an underscore, a double quote), and an OCR_CONTENT_RELOAD_TIMEOUT that is not a positive
 # number each exit 2 with a usage line and call docker never. A container that is not running exits 1 after the one call that asks.
 # A run stages art-ids.json, weather/ and the season in /tmp/ocurush-reload/content of the named container with tar (a season of the folder
 # that OCR_CONTENT_DIR names too), names the container on every docker call, and sends the session only the fixed lines and the season id;
 # a report that passes with STATUS=1 exits 0, prints the session's Reload:, Season:, Snapshot: and Game: lines and the report (result line, JSON),
 # and prints no other line of the session (a line the shim marks secret never reaches the output); a refused report prints each fault
-# as a line and exits 1; a passing report with STATUS=0, a failed play-through and a session with no REPORT= line (the line says that
+# as a line and exits 1, saying that the reload did not succeed, also with STATUS=1; a passing report with STATUS=0, a failed play-through
+# (which says that the play-through did not pass, and not that the reload did not succeed) and a session with no REPORT= line (the line says that
 # the instance gave no answer and names namespace SC) each exit 1; a session that runs past OCR_CONTENT_RELOAD_TIMEOUT (a shim whose session sleeps
-# 30 seconds, with a limit of 2) exits 1 with the line "passed its time limit" within 15 seconds.
+# 30 seconds, with a limit of 2) exits 1 with the line "passed its time limit" within 15 seconds. The caller's OCR_CONTENT_DIR and
+# OCR_CONTENT_RELOAD_TIMEOUT are not used.
 # Needs: bash, jq, tar.
 
 set -uo pipefail
 # shellcheck source=tests/ci/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+unset OCR_CONTENT_DIR OCR_CONTENT_RELOAD_TIMEOUT
 
 for tool in jq tar; do
   command -v "$tool" >/dev/null || {
@@ -40,6 +44,9 @@ printf '[]' >"$TREE/content/weather/w.json"
 printf '{"id":"fy"}' >"$WORK/other/fy/season.json"
 printf '[]' >"$WORK/other/art-ids.json"
 printf '[]' >"$WORK/other/weather/w.json"
+mkdir -p "$TREE/content/f_x" "$TREE/content/f\"x"
+printf '{"id":"f_x"}' >"$TREE/content/f_x/season.json"
+printf '{"id":"fx"}' >"$TREE/content/f\"x/season.json"
 
 # The docker shim: logs every call, and answers the calls the script makes. Its session prints a line that holds a fake secret, then the
 # lines in SHIM_LINES, the report in SHIM_REPORT and STATUS=<SHIM_STATUS>.
@@ -101,14 +108,17 @@ check "content-reload.sh refuses a container name with a semicolon" refuses 'c1;
 check "content-reload.sh refuses a season with a capital" refuses c1 Fx
 check "content-reload.sh refuses a season with a slash" refuses c1 ../fx
 check "content-reload.sh refuses a season with no season.json" refuses c1 nosuch
+check "content-reload.sh refuses a season folder with a season.json whose name has an underscore" refuses c1 f_x
+check "content-reload.sh refuses a season folder with a season.json whose name has a double quote" refuses c1 'f"x'
 bad_timeout_is_refused() {
   OCR_CONTENT_RELOAD_TIMEOUT=abc reload c1 fx
-  [ "$RC" -eq 2 ] && [ "$(logged_calls)" -eq 0 ] && out_has 'OCR_CONTENT_RELOAD_TIMEOUT must be a positive number of seconds'
+  [ "$RC" -eq 2 ] && [ "$(logged_calls)" -eq 0 ] && out_has 'OCR_CONTENT_RELOAD_TIMEOUT must be a positive number of seconds' \
+    && out_has '^usage: ci/content-reload.sh <container> <seasonId>'
 }
-check "content-reload.sh refuses a timeout that is not a positive number with exit 2 and no docker call" bad_timeout_is_refused
+check "content-reload.sh refuses a timeout that is not a positive number with exit 2, a usage line and no docker call" bad_timeout_is_refused
 zero_timeout_is_refused() {
   OCR_CONTENT_RELOAD_TIMEOUT=0 reload c1 fx
-  [ "$RC" -eq 2 ] && [ "$(logged_calls)" -eq 0 ]
+  [ "$RC" -eq 2 ] && [ "$(logged_calls)" -eq 0 ] && out_has '^usage: ci/content-reload.sh <container> <seasonId>'
 }
 check "content-reload.sh refuses a timeout of 0 with exit 2 and no docker call" zero_timeout_is_refused
 
@@ -139,7 +149,7 @@ prints_the_lines() {
 check "content-reload.sh prints the session's Reload: and Game: lines, the result line and the report as JSON" prints_the_lines
 prints_only_those_lines() { ! grep -q 'Warm:' <<<"$PASS_OUT" && ! grep -q 'SECRET-PASSWORD' <<<"$PASS_OUT"; }
 check "content-reload.sh prints no other line of the session and no line the shim marks secret" prints_only_those_lines
-names_the_container_everywhere() { [ -z "$(grep -v '^exec \(-i \)\{0,1\}c1 ' "$SHIM_LOG")" ]; }
+names_the_container_everywhere() { [ -s "$SHIM_LOG" ] && [ -z "$(grep -v '^exec \(-i \)\{0,1\}c1 ' "$SHIM_LOG")" ]; }
 check "content-reload.sh names the container on every docker call" names_the_container_everywhere
 stages_the_content() {
   grep -q '^art-ids.json$' "$SHIM_TAR" && grep -q '^weather/$' "$SHIM_TAR" && grep -q '^weather/w.json$' "$SHIM_TAR" \
@@ -183,18 +193,19 @@ refused() {
 check "content-reload.sh prints each fault of a refused report and exits 1" refused
 refused_even_with_status_one() {
   SHIM_STATUS=1 reload c1 fx
-  [ "$RC" -eq 1 ] && out_has 'did not pass \(refused\)'
+  [ "$RC" -eq 1 ] && out_has 'the reload of fx did not succeed' && ! out_has 'did not pass'
 }
-check "content-reload.sh exits 1 for a report that is not a pass, whatever STATUS says" refused_even_with_status_one
+check "content-reload.sh exits 1 for a refused report, whatever STATUS says, saying that the reload did not succeed" refused_even_with_status_one
 
 # A failed play-through.
 printf '{"season":"fx","result":"fail","games":2,"faults":["a play fault"],"fingerprint":"starting"}' >"$SHIM_REPORT"
 : >"$SHIM_LINES"
 failed_play() {
   SHIM_STATUS=0 reload c1 fx
-  [ "$RC" -eq 1 ] && out_has '^content-reload: fault: a play fault$' && out_has 'result fail, games 2'
+  [ "$RC" -eq 1 ] && out_has '^content-reload: fault: a play fault$' && out_has 'result fail, games 2' \
+    && out_has 'the play-through of fx did not pass \(fail\)' && ! out_has 'the reload of fx did not succeed'
 }
-check "content-reload.sh exits 1 for a play-through that failed, with its fault printed" failed_play
+check "content-reload.sh exits 1 for a play-through that failed, with its fault printed and the play-through, not the reload, named" failed_play
 
 # No answer.
 rm -f "$SHIM_REPORT"

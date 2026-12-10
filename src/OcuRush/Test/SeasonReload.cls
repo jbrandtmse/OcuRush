@@ -3,8 +3,11 @@
 /// new game; a changed design over a played game resets to the old snapshot, replaces the season's generated row and takes a new snapshot, with no game row left and the
 /// kit rows as they were; another season's rows replace the fixture's, and the fixture comes back from the installed folder; content with a fault is refused with one line for
 /// each fault and nothing changes; a seat that a player holds refuses, and one past its idle time does not; a queued place survives and is admitted at day 0 of the new content;
-/// a busy turn refuses; a snapshot that is not for the registry is taken again; the replace removes the planted rows of five tables and both prefixes (the test drops what it planted in its own cleanup). Each test starts only when the fixture's rows are intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) and,
-/// when it left another season, design or copy active, loads the installed <b>fixture-3day</b> again before the base class puts the snapshot and the record back. The class
+/// a busy turn refuses; a snapshot that is not for the registry is taken again; the replace removes the planted rows of five tables and both prefixes and leaves a planted game
+/// row alone (the test drops what it planted in its own cleanup); a reload of the same design over a stray season row or a season row that is gone puts the rows in line. The
+/// rows are planted, read and deleted through the documented data API (AD-1). Each test starts only when the fixture's rows are intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) and,
+/// when it left another season, design or copy active or the fixture's rows out of line, loads the installed <b>fixture-3day</b> again before the base class puts the snapshot and
+/// the record back; a load that fails is reported as the error of that test. The class
 /// claims a lock that a second session on the same instance cannot get, because it replaces the season's rows. It resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.SeasonReload Extends OcuRush.Test.GameCase
 {
@@ -53,8 +56,9 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Stops the lock holder, empties the seat and, when the active id, prefix, dataset or copy differs from the start of the test, loads the installed <b>fixture-3day</b>
-/// again; then the base class puts the snapshot and the record back and resets.
+/// Stops the lock holder, empties the seat, drops the planted rows and, when the active id, prefix, dataset or copy differs from the start of the test or the fixture's
+/// rows are not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>), loads the installed <b>fixture-3day</b> again; then the base class puts the
+/// snapshot and the record back and resets. A load that fails is returned as the error of the test, after the base class's steps.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
@@ -64,14 +68,18 @@ Method OnAfterOneTest(testname As %String) As %Status
         Do ..DropPlanted()
     } Catch ex {
     }
+    Set tRestored = $$$OK
     Try {
-        If (..Baseline '= "") && (##class(OcuRush.Test.SeasonActivation).Snapshot() '= ..Baseline) {
-            Do ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
+        If (..Baseline '= "") && ((##class(OcuRush.Test.SeasonActivation).Snapshot() '= ..Baseline) || $$$ISERR(##class(OcuRush.Test.SeasonActivation).Precondition())) {
+            Set tRestored = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
         }
     } Catch ex {
+        Set tRestored = ex.AsStatus()
     }
     Set ..Baseline = ""
-    Return ##super(testname)
+    Set tSC = ##super(testname)
+    If $$$ISERR(tRestored) Return tRestored
+    Return tSC
 }
 
 /// The run, the game's day and status and a hash of the starting snapshot (its rows, signature, fingerprint and dataset), as one string.
@@ -180,7 +188,8 @@ ClassMethod ReloadSeasonReport(id As %String, dir As %String) As %Status
     Return tSC
 }
 
-/// Asserts that no process holds the turn: a reload gives back every hold it took, on success and on each refusal.
+/// Asserts that this process holds no turn (<method>OcuRush.Engine.TurnLock.Held</method> reads the lock's owner): a reload, which runs in this process, gives back every
+/// hold it took, on success and on each refusal.
 Method AssertTurnFree(what As %String)
 {
     Do $$$AssertEquals(##class(OcuRush.Engine.TurnLock).Held(), 0, what _ ": the turn is not held afterwards")
@@ -196,27 +205,37 @@ ClassMethod HasNumber(record As %DynamicObject, value As %Numeric) As %Boolean
     Return 0
 }
 
-/// The generated-looking rows that <method>TestReplaceModeRemovesEveryTableOfBothPrefixes</method> plants, as a $List of "class|api|table|uid|parent" pieces in the order that a
-/// parent comes before its child: two prefixes (<b>FX-</b>, the active season's, and <b>OT-</b>, the other season's) over five kit tables, one of them a parent with a child.
+/// The rows that <method>TestReplaceModeRemovesEveryTableOfBothPrefixes</method> plants, as a $List of "api|table|uid|parent" pieces in the order that a parent comes before
+/// its child: generated-looking rows of two prefixes (<b>FX-</b>, the active season's, and <b>OT-</b>, the other season's) over five kit tables, one of them a parent with a
+/// child, and last a game row (<b>OCR-</b>) in a kit table that the reset registry does not list, so that neither the reset nor anything but the removal could take it away.
 ClassMethod Planted() As %List
 {
-    Return $ListBuild("SC.Data.SalesOrder|salesorders|SC_Data.SalesOrder|FX-QA-SO|", "SC.Data.SalesOrderLine|salesorderlines|SC_Data.SalesOrderLine|FX-QA-SOL|FX-QA-SO", "SC.Data.Carrier|carriers|SC_Data.Carrier|FX-QA-CA|",
-        "SC.Data.Customer|customers|SC_Data.Customer|OT-QA-CU|", "SC.Data.PurchaseOrder|purchaseorders|SC_Data.PurchaseOrder|OT-QA-PO|")
+    Return $ListBuild("salesorders|SC_Data.SalesOrder|FX-QA-SO|", "salesorderlines|SC_Data.SalesOrderLine|FX-QA-SOL|FX-QA-SO", "carriers|SC_Data.Carrier|FX-QA-CA|",
+        "customers|SC_Data.Customer|OT-QA-CU|", "purchaseorders|SC_Data.PurchaseOrder|OT-QA-PO|", "carriers|SC_Data.Carrier|OCR-QA-CA|")
 }
 
-/// Plants the rows of <method>Planted</method>, each a copy of the first kit row of its table with the planted uid (and, for a child, the parent's uid in <b>salesOrderId</b>), and
-/// returns the number planted.
-ClassMethod Plant() As %Integer
+/// Plants the rows of <method>Planted</method> (only the one whose uid is <var>only</var>, when not ""), each through the documented data API (AD-1): a copy of a kit row of
+/// its table, read through the data API, with the planted uid (and, for a child, the parent's uid in <b>salesOrderId</b>), without the product's two time stamps and without
+/// <b>lineItems</b> (an order posted with them gets a line row for each), posted through <class>OcuRush.Test.GatewayOpenDouble</class>. Returns the number planted.
+ClassMethod Plant(only As %String = "") As %Integer
 {
-    Set tCount = 0, tPointer = 0
+    Set tCount = 0, tPointer = 0, tChars = "0123456789abcdefghijklmnopqrstuvwxyz"
     While $ListNext(..Planted(), tPointer, tRow) {
-        Set tClass = $Piece(tRow, "|", 1), tTable = $Piece(tRow, "|", 3)
-        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM " _ tTable _ " WHERE NOT (uid %STARTSWITH ?) AND NOT (uid %STARTSWITH ?)", "FX-", "OT-")
-        If 'tRS.%Next() Continue
-        Set tClone = $ClassMethod(tClass, "%OpenId", tRS.%GetData(1)).%ConstructClone()
-        Set tClone.uid = $Piece(tRow, "|", 4)
-        If $Piece(tRow, "|", 5) '= "" Set tClone.salesOrderId = $Piece(tRow, "|", 5)
-        If $$$ISOK(tClone.%Save()) Set tCount = tCount + 1
+        Set tApi = $Piece(tRow, "|", 1), tTable = $Piece(tRow, "|", 2), tUid = $Piece(tRow, "|", 3), tKit = ""
+        If (only '= "") && (tUid '= only) Continue
+        For i = 1:1:$Length(tChars) {
+            If $$$ISERR(##class(OcuRush.Product.Dataset).KitTableUids(tTable, $Extract(tChars, i), .tUids)) Quit
+            If tUids.%Size() {
+                Set tKit = tUids.%Get(0)
+                Quit
+            }
+        }
+        If tKit = "" Continue
+        If $$$ISERR(##class(OcuRush.Product.Dataset).GetRecord(tApi, tKit, .tRecord)) || '$IsObject($Get(tRecord)) Continue
+        Do tRecord.%Remove("recordCreatedTime"), tRecord.%Remove("lastUpdatedTime"), tRecord.%Remove("lineItems")
+        Set tRecord.uid = tUid
+        If $Piece(tRow, "|", 4) '= "" Set tRecord.salesOrderId = $Piece(tRow, "|", 4)
+        If $$$ISOK(##class(OcuRush.Test.GatewayOpenDouble).Rest("POST", ..#DATAPATH _ tApi, tRecord)) Set tCount = tCount + 1
     }
     Return tCount
 }
@@ -227,18 +246,18 @@ ClassMethod DropPlanted()
     Set tList = ..Planted(), tRows = $ListLength(tList)
     For i = tRows:-1:1 {
         Set tRow = $ListGet(tList, i)
-        Do ##class(OcuRush.Product.Dataset).DeleteRecord($Piece(tRow, "|", 2), $Piece(tRow, "|", 4))
+        Do ##class(OcuRush.Product.Dataset).DeleteRecord($Piece(tRow, "|", 1), $Piece(tRow, "|", 3))
     }
 }
 
-/// The planted rows that are still in their tables, as "<uid>," pieces (the empty string when none is left): one SQL read of each table for its planted uid.
+/// The planted rows that are still in their tables, as "<uid>," pieces (the empty string when none is left): one data API read of each planted uid.
 ClassMethod PlantedLeft() As %String
 {
     Set tLeft = "", tPointer = 0
     While $ListNext(..Planted(), tPointer, tRow) {
-        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM " _ $Piece(tRow, "|", 3) _ " WHERE uid = ?", $Piece(tRow, "|", 4))
-        Do tRS.%Next()
-        If tRS.%GetData(1) Set tLeft = tLeft _ $Piece(tRow, "|", 4) _ ","
+        Set tHttp = 0
+        Do ##class(OcuRush.Product.Dataset).GetRecord($Piece(tRow, "|", 1), $Piece(tRow, "|", 3), .tRecord, "", .tHttp)
+        If tHttp = 200 Set tLeft = tLeft _ $Piece(tRow, "|", 3) _ ","
     }
     Return tLeft
 }
@@ -333,24 +352,54 @@ Method TestAnotherSeasonReplacesTheRowsAndTheFixtureComesBack()
 
 /// AC4, R-d: replace mode removes the rows of every kit table that start the active season's prefix (<b>FX-</b>) and the new season's prefix (<b>OT-</b>), not one table or one
 /// prefix only: planted rows in five tables (a parent and its child among them) of both prefixes are all gone after the other season is loaded, and the kit rows are the manifest's.
+/// A planted game row (<b>OCR-</b>) in a kit table that the reset does not restore is left alone by both replaces (R-d: never a kit row or a game row).
 /// The fixture's own generated row goes with them and comes back with the fixture.
 Method TestReplaceModeRemovesEveryTableOfBothPrefixes()
 {
     Set tPlanted = ..Plant()
-    Do $$$AssertEquals(tPlanted, 5, "five rows are planted in five tables")
-    Do $$$AssertEquals(..PlantedLeft(), "FX-QA-SO,FX-QA-SOL,FX-QA-CA,OT-QA-CU,OT-QA-PO,", "each planted row is in its table")
+    Do $$$AssertEquals(tPlanted, 6, "six rows are planted in five tables")
+    Do $$$AssertEquals(..PlantedLeft(), "FX-QA-SO,FX-QA-SOL,FX-QA-CA,OT-QA-CU,OT-QA-PO,OCR-QA-CA,", "each planted row is in its table")
     Do $$$AssertEquals(..Rows("FX") _ "|" _ ..Rows("OT"), "4|2", "the active prefix holds the fixture's row and three planted rows, the other prefix two")
     Set tDir = ..NewDir()
     Do ..WriteContent(tDir, ..#OTHER, "", "OT")
     Set tSC = ..Reload(..#OTHER, tDir, .tOut)
     Do $$$AssertStatusOK(tSC, "the other season is loaded over the planted rows: " _ tOut)
     Do ..AssertTurnFree("a replace over planted rows")
-    Do $$$AssertEquals(..PlantedLeft(), "", "no planted row is left in any table")
+    Do $$$AssertEquals(..PlantedLeft(), "OCR-QA-CA,", "no planted season row is left in any table, and the game row is still there")
     Do $$$AssertEquals(..Rows("FX") _ "|" _ ..Rows("OT"), "0|1", "no FX- row is left and the other season's one row is loaded")
     Do $$$AssertStatusOK(##class(OcuRush.Install.Kit).CheckCounts(), "the kit rows equal the manifest's counts")
     Set tSC = ..Reload(..#SEASON, "", .tBack)
     Do $$$AssertStatusOK(tSC, "the fixture is loaded again: " _ tBack)
     Do $$$AssertEquals(..Rows("FX") _ "|" _ ..Rows("OT"), "1|0", "the fixture's row is back and no OT- row is left")
+    Do $$$AssertEquals(..PlantedLeft(), "OCR-QA-CA,", "the game row is still there after the second replace")
+}
+
+/// A reload of the same season and design, with a snapshot that matches, takes the design path when the season's rows are out of line and puts them in line, instead of
+/// saying that the dataset is unchanged: a stray row under the season's prefix is removed (replace mode over this dataset, recorded but out of line), and a season row that
+/// is gone, as a removal that no load followed leaves it, is loaded again. The snapshot and the dataset stay the same.
+Method TestRowsOutOfLineAreReplacedOnAReloadOfTheSameDesign()
+{
+    Set tDataset = ##class(OcuRush.Season.Active).Dataset()
+    Do $$$AssertTrue(##class(OcuRush.Engine.Snapshot).Matches(tDataset), "the snapshot matches at the start")
+    Do $$$AssertEquals(..Plant("FX-QA-CA"), 1, "a stray row is planted under the season's prefix")
+    Do $$$AssertEquals(..Rows("FX"), 2, "the season's prefix holds its row and the stray one")
+    Set tSC = ..Reload(..#SEASON, "", .tOut)
+    Do $$$AssertStatusOK(tSC, "the reload over a stray row succeeds")
+    Do ..AssertTurnFree("a reload over a stray row")
+    Do $$$AssertNotTrue(tOut [ "scenes and rules loaded", "the scenes-and-rules path is not taken over a stray row")
+    Do $$$AssertTrue(tOut [ ("Season: " _ ..#SEASON _ " active; loaded 1 generated row"), "the season's row is loaded again after the removal")
+    Do $$$AssertEquals(..PlantedLeft(), "", "the stray row is removed")
+    Do $$$AssertEquals(..Rows("FX"), 1, "the season holds its one row")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("demandplans", "FX-DP-001"), "the season's row is deleted through the data API")
+    Do $$$AssertEquals(..Rows("FX"), 0, "the season's row is gone")
+    Set tSC = ..Reload(..#SEASON, "", .tOut)
+    Do $$$AssertStatusOK(tSC, "the reload over a missing row succeeds")
+    Do ..AssertTurnFree("a reload over a missing row")
+    Do $$$AssertNotTrue(tOut [ "scenes and rules loaded", "the scenes-and-rules path is not taken over a missing row")
+    Do $$$AssertEquals(..Rows("FX"), 1, "the season's row is loaded again")
+    Do $$$AssertEquals(##class(OcuRush.Season.Active).Dataset(), tDataset, "the dataset is unchanged")
+    Do $$$AssertTrue(##class(OcuRush.Engine.Snapshot).Matches(tDataset), "the snapshot still matches the dataset")
+    Do $$$AssertStatusOK(##class(OcuRush.Install.Kit).CheckCounts(), "the kit rows equal the manifest's counts")
 }
 
 /// AC1: content with a fault over a played game is refused with one <b>Reload: fault</b> line that names the file and the JSON path, and the record, the copy, the rows, the snapshot,

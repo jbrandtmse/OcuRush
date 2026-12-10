@@ -47,10 +47,11 @@ test('a changed forecast quantity over a played day replaces the season row in a
   expect(after[2]).not.toBe(before.split('|')[2]);
   expect(after[2].slice(0, 12)).toBe(season[2]);
   expect(after[1]).toBe('0');
-  expect(
+  const left = /ocr:([0-9]+)\|match:([01])/.exec(
     stackExec(
       'Do ##class(OcuRush.Product.Dataset).KitTableCounts(##class(OcuRush.Install.Kit).Tables(), .c, "", "OCR-")\nSet s = 0, t = ""\nFor  Set t = $Order(c(t)) Quit:t=""  Set s = s + c(t)\n' +
         'Write "ocr:", s, "|match:", ##class(OcuRush.Engine.Snapshot).Matches(##class(OcuRush.Season.Active).Dataset()), !',
     ),
-  ).toContain('ocr:0|match:1');
+  );
+  expect(left ? `${left[1]}|${left[2]}` : 'none').toBe('0|1');
 });

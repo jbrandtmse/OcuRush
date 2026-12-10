@@ -75,7 +75,8 @@ ClassMethod KitTableCounts(tables As %DynamicArray, Output counts, exclude As %L
 /// Exception (c), the removal of a season's rows: returns in <var>uids</var>, a dynamic array, the <b>uid</b> of every row of the table
 /// <var>table</var> (a name such as "SC_Data.DemandPlan") whose <b>uid</b> starts <var>prefix</var>, by one SQL read, in uid order. The data API answers at
 /// most 1000 rows a page (<method>ListRecords</method>), so it cannot list the uids of a large table. Refuses a table name that is not in SC_Data, as
-/// <method>KitTableCounts</method> does, and an empty <var>prefix</var>, so that no call can list a whole table.
+/// <method>KitTableCounts</method> does, and an empty <var>prefix</var>, so that no call can list a whole table. A row that cannot be read is an
+/// error, never a shorter list.
 ClassMethod KitTableUids(table As %String, prefix As %String, Output uids As %DynamicArray) As %Status
 {
     Set uids = []
@@ -87,8 +88,13 @@ ClassMethod KitTableUids(table As %String, prefix As %String, Output uids As %Dy
     If tRS.%SQLCODE < 0 {
         Return $$$ERROR($$$GeneralError, "Listing the uids of " _ table _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     }
-    While tRS.%Next() {
+    Set tSC = $$$OK
+    While tRS.%Next(.tSC) {
         Do uids.%Push(tRS.%GetData(1))
+    }
+    If $$$ISERR(tSC) Return tSC
+    If tRS.%SQLCODE < 0 {
+        Return $$$ERROR($$$GeneralError, "Listing the uids of " _ table _ " failed while reading its rows: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)
     }
     Return $$$OK
 }

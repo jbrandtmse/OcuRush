@@ -1197,3 +1197,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-1 plan (measured on ocr-5-1-p1) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Product/Dataset.cls ListRecords; src/OcuRush/Test/World.cls:411,435,478; pageSize 20000 returned exactly 1000 rows, status OK, for 8 kit tables
 - 2026-12-09T21:21:49Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=page through, or guard ListRecords against a page size above 1000 (a product limit, not ours)
+
+### DW-186: SeasonReload can leave the fixture broken for the rest of the class: on a fresh stack after a CLI reload (and a refused one), its first test failed and left FX DemandPlan at 0 of 1 rows, so the next ten refused their precondition (not intact); not reproduced on a second fresh stack after the same steps
+- source: Story 5.1 lead fresh check (ocr-5-1-fc-e2e) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: f-SeasonReload: unit 1 passed 11 failed; 10 x 'holds 0 rows of FX, the generator wrote 1'; busy and seat words twice; rerun on ocr-5-1-fd-e2e: 12/12 forward, reverse, after a plain reload and after a refused reload
+- 2026-12-10T05:35:09Z status=routed owner=5-1b-the-content-guide-and-the-reset-s-settle-wait by=lead note=make a failed test's cleanup restore the fixture (OnAfterOneTest) whatever failed; find what was busy (inference: the reload's play-through or its analyses still settling)
