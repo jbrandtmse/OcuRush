@@ -1,0 +1,10 @@
+2026-12-10T21:28:22Z	Epic 6	epic_branch_created	repos=. from=be1ff68 feature=feature/OCR_OcuRush_Build
+2026-12-10T21:28:22Z	Epic 6	epic_branch_checked_out	repos=. head=be1ff68 ci=unavailable reason=no_push_trigger without_ci=local_green
+2026-12-10T21:28:22Z	Epic 6	spine_resolved	path=_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md ads=19 status=final
+2026-12-10T21:28:22Z	Epic 6	story_merge	stories=6.2+6.3->6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result authority=owner_decision_U-78(pace_levers_kept_2026-12-08;Planner_relay) acs=all_kept(6.3_U-16_bullet_duplicate_of_6.2s) dropped_orphans=6-2-monday-to-wednesday,6-3-thursday-friday(backlog) reowned=DW-85,DW-124,DW-145,DW-175,DW-176(retitle_repair)
+2026-12-10T21:28:22Z	Epic 6	ledger_load	total=198 open=0 routed=19 escalated=0 decision_pending=0 terminal=179 owner_unknown=0(after_retitle_repair_5) burndown=0 owner:6-1=1 owner:6-2=5
+2026-12-10T21:28:22Z	Epic 6	ruling	q=epic5_retro_items_routing choice=R2,R3->6.1_bullets;R1,R4,R12->6.2_bullets;R5-R11,R13,R14->DW-197,DW-198_wontfix-accepted(reopen_if);process_items->lead_prompts rejected=Story_6.0,defer_all why=Planner_X.0_skip_rule(ledger_carryover_0<=3;route_to_story_1);R4_blocks_rush-week_first_report;no_new_scope_before_Epic_8 category=decide policy=d15df50a7
+2026-12-10T21:28:22Z	Epic 6	retro_review_complete	source_retro=_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md resolved=0 owned=0 terminal=2(DW-197,DW-198_new) dropped=0 load_before=0 load_after=0 cap=8 x0=skipped(carryover_0;Planner_rule) routed=R2,R3->6.1;R1,R4,R12->6.2 lead_process=items5,6,7 open_for_owner=none
+2026-12-10T21:28:37Z	Epic 6	sprint_planning_complete	gate=PASS model=claude-opus-5-5 note=6-2_large_after_merge(split_is_decide_if_plan_needs)
+2026-12-10T21:29:42Z	Epic 6	epic_context_compiled	reason=initial lines=42 header=ok model=claude-opus-5-5
+2026-12-10T21:29:42Z	Story 6.1	stage_spawned	stage=plan spawn_at=2026-12-10T21:29:42Z model=opus effort=high agent_name=6-1-plan-1 prompt=scratchpad/plan-6-1-prompt.txt

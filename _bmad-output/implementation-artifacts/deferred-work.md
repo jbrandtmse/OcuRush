@@ -564,6 +564,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: clickToApplied max 0.437 s (18 samples; target 0.5 s, limit 1 s); host load 7.9
+- 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -818,6 +819,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: advanceToReady max 2.690 s (9 samples; target 2 s, limit 4 s); host load 7.9
 - 2026-12-09T20:33:23Z occurrence=5-0-epic-4-deferred-cleanup
 - 2026-12-10T05:50:23Z occurrence=epic5-amd64_48480677902@59f617c:adv2.648,click0.601,reset1.081(all_over_target,inside_limits;reset_was_0.632_at_epic4_head) by=lead
+- 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -965,6 +967,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Choice.cls:548 Consequence.Schedule has no due-day limit; season-over rows are never applied; Board.cls:194 result omits them; ruled in-story by 3.4 (spec line 55), not revisited by 3.4b's score rule
 - 2026-12-07T16:34:44Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=unattended note=veto ruling: season content gives no later effect among the last day's options (a loader check where 6.2 writes Rush Week); the score rule (U-62) stays
 - 2026-12-07T16:34:44Z note=inbox=U-67
+- 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 
 ### DW-146: The warm-up's recorded-weather guard (Weather.Recorded(1) in Installer.StepWarm) has no test that can fail
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: low | footprint: in-story
@@ -1146,12 +1149,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead smoke 4.4 (fixture-3day short-dated scene) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: fresh ocr-4-4-fc stack, day 1 short-dated-shelf scene body shows two 36-character lot ids; screenshot in session only
 - 2026-12-09T12:23:19Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=the release text should name a lot by something a person can read (its expiry date, or a short label), or omit it; check the slot that fills it
+- 2026-12-10T21:27:34Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 
 ### DW-176: Epic 6 scene files must each name an art id from web/art/catalog.json (4.5's strict Playwright content check fails otherwise)
 - source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
 - 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
 - 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
+- 2026-12-10T21:27:34Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 
 ### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
 - source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
@@ -1278,3 +1283,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: git grep -l /private/tmp/claude lists 19 tracked files (no user name in them); 5.2b's own spec was fixed by the lead
 - 2026-12-10T20:53:40Z status=open owner=burndown by=lead note=release cleanup candidate: replace with <scratch>/ and widen local-paths.sh to /private/tmp, before the repo goes public
 - 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=content fixed by the lead at Epic 5 burn-down: every /private/tmp/claude-501/s/<n>/scratchpad/ in tracked specs replaced with <scratch>/ (git grep finds only this ledger's own two mentions); ci/local-paths.sh not widened (no new scope); reopen_if=git grep -n /private/tmp/claude-501/s/ finds a tracked file before the repo goes public
+
+### DW-197: Reload robustness on throwaway stacks (Epic 5 retro R5, R6, R7, R9, R10, R13): a timed-out reload keeps running in the container and the next run's staging rm can pull files from under it; a reload failing partway leaves the game on changed content; no test holds the turn for the whole reload; 'did not succeed' after a good reload whose play-through refused; no guard on the target container; a content folder without weather/ cannot be reloaded
+- source: epic-5-retro-2026-12-10.md (code lenses R5-R10, R13) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: ci/bounded.sh kills only docker exec; Installer.cls ReloadSeason order (Keep before EnsureKpis; no StepNewGame on error); content-reload.sh staging, tar of weather/; SeasonReload.cls calls ReloadSeason only on refusal paths
+- 2026-12-10T21:28:12Z status=wontfix-accepted owner=burndown by=x0 note=reload is a content-session tool on throwaway stacks, not in the release path; Planner: no new scope before Epic 8; reopen_if=a reload leaves a stack unusable, or the owner's content sessions hit any of these
+
+### DW-198: content-reload.sh and content-gate.sh duplicate season/timeout/report handling and differ on a bad timeout; a reload pass never compares engineHash/inputsHash with the host; ci/gate.sh content trusts result: pass without checking faults/stopped (Epic 5 retro R8, R11, R14)
+- source: epic-5-retro-2026-12-10.md (code lenses R8, R11, R14) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: ci/content-gate.sh:80-83 vs ci/content-reload.sh; content-reload.sh:99-111; ci/gate.sh:67-72
+- 2026-12-10T21:28:12Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a committed report with result pass carries faults or stopped other than covered, or a reload pass is taken for a gate pass in a content session

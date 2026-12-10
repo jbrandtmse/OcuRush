@@ -1187,19 +1187,24 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 - 6.1's design names its two to four late trucks a day in `design.lateTrucks`, choosing trucks of suppliers expected to stay under `rules.slip.threshold`, and the generator's in-transit check accepts the shipments it designs (DW-8; Story 3.1b, U-48)
 - The content gate checks that each Rush Week day really produces two to four slips (U-48)
 - DW-128 (Planner, 2026-12-06): the design keeps a good lot of every part whose lot crosses the expiry line on a Rush Week day, and the content gate fails if any such part has no good lot that day (DW-128)
+- Epic 5 retro R2 (AD-7): the play-through refuses, naming the season, when the active season's stored copy did not come from the folder it hashes, so a reload from another folder followed by the content gate on the same stack cannot write a passing report for files that were not played (retro; routed by Epic 6 retro review 2026-12-10)
+- Epic 5 retro R3: `ci/content-gate.sh` gives up the seat when it ends, pass or fail, and stops if `POST /seat` does not answer with a seat (it may be queued), so a later reload on the same stack is not refused (retro; routed by Epic 6 retro review 2026-12-10)
 
-### Story 6.2: A first draft of Rush Week, Monday to Wednesday
+### Story 6.2: A first draft of Rush Week, the whole week and the result
 
 As the owner,
-I want a complete first draft of the season's first three days,
-So that my content sessions rewrite a working season instead of starting from nothing.
+I want a complete first draft of the whole week, playable start to finish,
+So that my content sessions rewrite a working season, and the entry is complete even if they run short.
+[AMENDED 2026-12-10: Stories 6.2 (Monday to Wednesday) and 6.3 (Thursday, Friday and the result) merged into this story with all their acceptance criteria, owner decision U-78 (pace levers, kept 2026-12-08).]
 
 **Acceptance Criteria:**
 
 **Given** the designed week
 **When** the story closes
-**Then** `content/rush-week/` holds scenes for days 1 to 3 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
-**And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
+**Then** `content/rush-week/` holds scenes for days 1 to 5 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
+**And** the season ends with a result screen whose score rules come from the season's rules, and the whole season plays in about ten minutes by a person
+**And** the play-through passes with every scene and option covered and its report committed; the busiest day meets the AD-17 timing test; this story's content is a first draft (the story says so; the files carry no draft marker)
+**And** cutting days 4 and 5 is shown to be a content edit only (test: a copy of the season with three days loads and plays)
 - DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
 - The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
 - U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
@@ -1207,21 +1212,8 @@ So that my content sessions rewrite a working season instead of starting from no
 - DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 - DW-175: scene text prints a lot's raw UUID; name a lot by something a person can read (its expiry date or a short label) or omit it (ledger; routed by lead smoke 2026-12-09)
 - DW-176: every scene file names an art id from `web/art/catalog.json` (4.5's strict content check in `art.spec.js`; ruled U-103); 6.3's scenes likewise (ledger; routed by lead 2026-12-09)
-
-### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
-
-As the owner,
-I want the whole week playable start to finish,
-So that the entry is complete even if the content sessions run short.
-
-**Acceptance Criteria:**
-
-**Given** days 1 to 3 from Story 6.2
-**When** the story closes
-**Then** days 4 and 5 have scenes, the season ends with a result screen whose score rules come from the season's rules, and the whole season plays in about ten minutes by a person
-**And** the play-through passes with every scene and option covered and its report committed; the busiest day meets the AD-17 timing test
-**And** cutting days 4 and 5 is shown to be a content edit only (test: a copy of the season with three days loads and plays)
-- The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
+- Epic 5 retro R1 (AD-17 as amended, U-121): the play-through's reset timing leaves out the reset's wait for the product's analyses to settle, as AD-17 says, and a test pins it (retro; routed by Epic 6 retro review 2026-12-10)
+- Epic 5 retro R4 and R12: `docs/content-guide.md` says how a new season gets its first `playthrough.json` (make it the active season, by reload or profile, then run the content gate), and that the first matching scene of a kind wins, so a gated scene listed after its kind's catch-all never occurs (retro; routed by Epic 6 retro review 2026-12-10)
 
 ## Epic 7: The dashboard and "What is real here"
 
