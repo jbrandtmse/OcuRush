@@ -190,3 +190,4 @@
 2026-12-10T21:16:57Z	Epic 5	decision_sheet_recorded	decided=1(DW-187->9.1,veto_U-131) parked=0 to_action_items=0 to_x0=0 by=unattended
 2026-12-10T21:16:57Z	Epic 5	epic_status_done	stories=5(5.0,5.1,5.1b,5.2,5.2b)
 2026-12-10T21:16:57Z	Epic 5	model_tier_checkpoint	armed=false stack_risk=none review_tier=full-opus implement_model=claude-sonnet high_med_avg=4.8 unresolved_high_med_avg=0.00 metric=unresolved rework_stories=1(5.2_DW-191_env_root_cause) review_loop_thrash=0 rework_lang_defects=0 review_high=2 review_med=22 implement_effort=high qa_effort=high cr_effort=xhigh result=hold applied=false
+2026-12-10T21:25:32Z	Epic 5	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md findings=21(aggregate4+code_lens16_of_36_raw+process5) high=0 med=6(R1-R6) action_items=7 prev_items_proposed=done:9,in-progress:2(not_written) inbox=U-132

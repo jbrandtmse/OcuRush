@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-10-2026 21:16
+last_updated: 12-10-2026 13:25
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -99,7 +99,7 @@ development_status:
   5-1b-the-content-guide-and-the-reset-s-settle-wait: done
   5-2-full-coverage-and-a-hard-gate: done
   5-2b-the-hard-gate: done
-  epic-5-retrospective: optional
+  epic-5-retrospective: done
 
   epic-6: backlog
   6-1-the-generator-designs-the-week: backlog
@@ -474,3 +474,54 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-09.md"
+  - id: "epic-5-retro-item-45-story-6-2-via-epic-6-retro-review-time-t"
+    epic: 5
+    action: "Story 6.2 (via Epic 6 retro review): time the play-through reset without
+      the AD-17 settle wait (R1), give a new season a documented or automatic path
+      to its first playthrough.json (R4), and say in the guide that the first matching
+      scene wins (R12)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-5-retro-item-46-epic-6-retro-review-decide-r2-the-play-t"
+    epic: 5
+    action: "Epic 6 retro review: decide R2 - the play-through refuses when the active
+      copy source hash is not the hashed folder (AD-7)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-5-retro-item-47-epic-6-retro-review-ci-content-gate-sh-r"
+    epic: 5
+    action: "Epic 6 retro review: ci/content-gate.sh releases the seat on exit and
+      requires the seated status (R3)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-5-retro-item-48-ledger-r5-r11-r13-r14-reload-robustness"
+    epic: 5
+    action: "Ledger R5-R11, R13, R14 (reload robustness, gate/reload duplication)
+      for the burn-down or Epic 8 hardening"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-5-retro-item-49-process-a-red-on-a-fresh-stack-that-pass"
+    epic: 5
+    action: "Process: a red on a fresh stack that passes on rerun gets a root-cause
+      probe in the same story before it is ledgered as a flake (DW-191)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-5-retro-item-50-process-every-qa-and-review-prompt-selec"
+    epic: 5
+    action: "Process: every QA and review prompt selects the ci/unit-test.sh totals
+      line by pattern, never tail -1"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-5-retro-item-51-process-at-plan-split-a-story-whose-acs"
+    epic: 5
+    action: "Process: at plan, split a story whose ACs need two different tools up
+      front"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
