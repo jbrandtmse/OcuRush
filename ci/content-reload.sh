@@ -7,7 +7,7 @@
 # <container> is the name or id of a running container that holds an OcuRush install in namespace SC; the script names it on every docker call
 # and never starts, stops or removes anything. <seasonId> matches ^[a-z][a-z0-9-]*$ and has a season.json in the host's content folder
 # ($OCR_CONTENT_DIR, default the repository's content/). Bad arguments, a season with no season.json and a bad
-# OCR_CONTENT_RELOAD_TIMEOUT (seconds, default 300) exit 2 with a usage line, before any docker call.
+# OCR_CONTENT_RELOAD_TIMEOUT (seconds, default 420: the play-through's 300 s search bound plus the load) exit 2 with a usage line, before any docker call.
 #
 # In order:
 #   1. the container must be running (docker exec <container> true), else exit 1;
@@ -32,7 +32,7 @@ REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 . "$REPO/ci/playthrough-report.sh"
 CONTAINER_RE='^[A-Za-z0-9][A-Za-z0-9_.-]*$'
 SEASON_RE='^[a-z][a-z0-9-]*$'
-TIMEOUT=${OCR_CONTENT_RELOAD_TIMEOUT:-300}
+TIMEOUT=${OCR_CONTENT_RELOAD_TIMEOUT:-420}
 CONTENT=${OCR_CONTENT_DIR:-$REPO/content}
 STAGE=/tmp/ocurush-reload
 PRINT_REPORT_PREFIX=content-reload

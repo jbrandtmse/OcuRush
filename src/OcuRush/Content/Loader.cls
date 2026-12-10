@@ -23,8 +23,9 @@
 /// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind; a season that lists scenes needs the score rule
 /// <b>rules.score</b> (<method>CheckScoreRule</method>).</li>
 /// <li>Each scene has two or three options.</li>
-/// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind; each verb
-/// exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
+/// <li>Vocabulary: event kind, mood and art id are listed; each condition is allowed for the kind, holds the <b>value</b> or the
+/// <b>option</b> its vocabulary entry says it takes (and not the other), and an option names an option id of the season
+/// (<method>CheckConditionArguments</method>); each verb exists and allows the kind; an effect has exactly its verb's parameters, each valid for its type.</li>
 /// <li>Text: a <b>{slot}</b> is a slot of the kind (or of every kind) where the class allows slots, and a brace
 /// is a fault where it does not; braces balance; no ASCII digit outside a slot unless the object is marked
 /// <b>literal</b>.</li>
@@ -277,11 +278,41 @@ Method Run() [ Private ]
             Do ..Parsed.%Push({"id": (tId), "file": (tRel), "obj": (tScene)})
         }
     }
+    Do ..CheckConditionArguments()
     Do ..CheckDampScenes(tSeason)
     Do ..CheckScoreRule(tSeason)
     Do ..ReadSamples(tSeason)
     Do ..CheckFolder(.tListed)
     Do ..CheckDays(tSeason)
+}
+
+/// What each condition of each read scene holds besides its name (run once every scene is read, so that an option id of a later scene is known): a
+/// condition that takes an option holds <b>option</b>, an id of an option of the season, and no <b>value</b>; every other condition holds a <b>value</b> and no
+/// <b>option</b>. A condition the vocabulary does not list is left to <method>CheckScene</method>.
+Method CheckConditionArguments() [ Private ]
+{
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tWhenIter = ..Arr(..Obj(tEntry.obj, "on"), "when").%GetIterator()
+        While tWhenIter.%GetNext(.tIndex, .tCondition, .tType) {
+            If tType '= "object" Continue
+            Set tName = ..Str(tCondition, "condition")
+            If (tName = "") || (..Vocab.conditions.%GetTypeOf(tName) '= "object") Continue
+            Set tPath = "$.on.when[" _ tIndex _ "]"
+            If ..Vocab.conditions.%Get(tName).%Get("takes", "value") = "option" {
+                If tCondition.%IsDefined("value") Do ..Fault(tEntry.file, tPath _ ".value", "The condition " _ tName _ " takes an option, not a value.")
+                If 'tCondition.%IsDefined("option") || ((tCondition.%GetTypeOf("option") = "string") && (tCondition.%Get("option") = "")) {
+                    Do ..Fault(tEntry.file, tPath _ ".option", "The condition " _ tName _ " needs an option.")
+                } ElseIf tCondition.%GetTypeOf("option") = "string" {
+                    Set tOption = tCondition.%Get("option")
+                    If '$Data(i%OptionIds(tOption)) Do ..Fault(tEntry.file, tPath _ ".option", "The option " _ tOption _ " is not an option of this season.")
+                }
+            } Else {
+                If tCondition.%IsDefined("option") Do ..Fault(tEntry.file, tPath _ ".option", "The condition " _ tName _ " takes a value, not an option.")
+                If 'tCondition.%IsDefined("value") Do ..Fault(tEntry.file, tPath _ ".value", "The condition " _ tName _ " needs a value.")
+            }
+        }
+    }
 }
 
 /// A damp-air rule needs at least one read scene of the kind <b>humidity</b>, so that a damp day always has a scene to match.

@@ -2,8 +2,9 @@
 /// least so far, <method>OcuRush.Engine.PlayThrough.Unreachable</method> explains a scene no played event became with
 /// <method>OcuRush.Engine.Scenes.Choose</method> alone, and <method>OcuRush.Engine.PlayThrough.Timing</method> with
 /// <method>OcuRush.Engine.PlayThrough.Over</method> put a timing past twice its target over its limit, and
-/// <method>OcuRush.Engine.PlayThrough.Literal</method> lists the text fields marked literal. It changes nothing; only the literal test reads
-/// the active season, as a copy.
+/// <method>OcuRush.Engine.PlayThrough.Literal</method> lists the text fields marked literal, <method>OcuRush.Engine.PlayThrough.Target</method> picks the next
+/// scene gated on an earlier choice that the search seeks and <method>OcuRush.Engine.PlayThrough.StopNote</method> words the end of a search at a limit.
+/// It changes nothing; only the literal test reads the active season, as a copy.
 Class OcuRush.Test.PlayThroughRule Extends %UnitTest.TestCase
 {
 
@@ -32,10 +33,29 @@ ClassMethod SceneList(scenes...) As %ListOfObjects
     Return tList
 }
 
-/// An expiry event of <var>units</var> units on game day <var>day</var> that became the content scene <var>contentId</var>.
-ClassMethod Event(units As %Integer, day As %Integer, contentId As %String) As %DynamicObject
+/// An expiry event of <var>units</var> units on game day <var>day</var> that became the content scene <var>contentId</var>, with the earlier choices
+/// <var>chosen</var> (<b>{&lt;option id&gt;: 1}</b>) when one is given.
+ClassMethod Event(units As %Integer, day As %Integer, contentId As %String, chosen As %DynamicObject = "") As %DynamicObject
 {
-    Return {"kind": "expiry", "facts": {"units": (units)}, "day": (day), "contentId": (contentId)}
+    Set tEvent = {"kind": "expiry", "facts": {"units": (units)}, "day": (day), "contentId": (contentId)}
+    If $IsObject(chosen) Set tEvent.chosen = chosen
+    Return tEvent
+}
+
+/// A season that holds the scenes given, in the order given.
+ClassMethod Season(scenes...) As OcuRush.Content.Season
+{
+    Set tSeason = ##class(OcuRush.Content.Season).%New()
+    For i = 1:1:scenes {
+        Do tSeason.sceneObjects.Insert(scenes(i))
+    }
+    Return tSeason
+}
+
+/// A scene of the kind expiry with the id <var>id</var> that needs the option <var>option</var> (of another scene) chosen on an earlier day.
+ClassMethod Gated(id As %String, option As %String) As OcuRush.Content.Scene
+{
+    Return ..Scene(id, "expiry", [{"condition": "option-chosen", "option": (option)}])
 }
 
 /// The option taken least so far is picked, the first in content order among equals: with nothing taken the first option; counts 1, 0, 0
@@ -50,6 +70,87 @@ Method TestTheLeastTakenOptionIsPickedInContentOrder()
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, {"a": 1, "b": 1}), "c", "an option absent from the taken object counts 0")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, {}), "a", "an empty taken object gives the first")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick([], {}), "", "no option gives none")
+}
+
+/// The options in <b>wanted</b> that are not in <b>used</b> come first: the least taken of them, the first in content order among equals; with none
+/// of them, or with "" for both, the choice is the least taken as above. An option of <b>wanted</b> that no option list holds changes nothing.
+Method TestAWantedOptionNotYetUsedIsPickedFirst()
+{
+    Set tOptions = ["a", "b", "c"]
+    Set tTaken = {"a": 0, "b": 5, "c": 0}
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, tTaken, {"b": 1}, {}), "b", "a wanted option beats a less taken one")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, tTaken, {"b": 1}, {"b": 1}), "a", "a wanted option already used does not count")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, {"a": 0, "b": 3, "c": 1}, {"b": 1, "c": 1}, ""), "c", "the least taken of two wanted options")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, {"a": 0, "b": 1, "c": 1}, {"b": 1, "c": 1}, {}), "b", "the first in content order among equal wanted options")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, tTaken, {"z": 1}, {}), "a", "a wanted option this scene does not hold changes nothing")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, tTaken, "", ""), "a", "no wanted option is the plain choice")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Pick(tOptions, tTaken, {}, {}), "a", "an empty wanted object is the plain choice")
+}
+
+/// The next scene to seek is the first gated one, in declared order, that is unseen or not covered and has not used its tries: an unseen scene one try; a seen one a try
+/// while the tries it had are fewer than its options. Its <b>wanted</b> are the options its conditions name and, closed over the gates, those that gate the
+/// scenes owning them; two scenes that need each other end the closure. A season with no gated scene, or a covered one, has none.
+Method TestTheNextTargetFollowsDeclaredOrderTriesAndGates()
+{
+    Set tPlain = ..Scene("a", "expiry", [])
+    Set tG = ..Gated("g", "a-second")
+    Set tH = ..Gated("h", "g-second")
+    Set tSeason = ..Season(tPlain, tG, tH)
+    Set tTarget = ##class(OcuRush.Engine.PlayThrough).Target(tSeason, {}, {})
+    Do $$$AssertEquals(tTarget.scene, "g", "the first gated scene is the first target")
+    Do $$$AssertEquals(tTarget.wanted.%ToJSON(), {"a-second": 1}.%ToJSON(), "its wanted option is the one it names")
+    Set tTarget = ##class(OcuRush.Engine.PlayThrough).Target(tSeason, {}, {"g": 1})
+    Do $$$AssertEquals(tTarget.scene, "h", "an unseen scene tried once is not a target again, so the next gated scene is")
+    Do $$$AssertEquals(tTarget.wanted.%ToJSON(), {"g-second": 1, "a-second": 1}.%ToJSON(), "the wanted options close over the gates")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Target(tSeason, {}, {"g": 1, "h": 1}), "", "no scene with a try left has no target")
+
+    Set tCoverage = {"a": {"a-first": 1, "a-second": 1}, "g": {"g-first": 1, "g-second": 0}}
+    Set tTarget = ##class(OcuRush.Engine.PlayThrough).Target(tSeason, tCoverage, {"g": 1})
+    Do $$$AssertEquals(tTarget.scene, "g", "a seen scene with an option untaken is a target again after one try")
+    Set tTarget = ##class(OcuRush.Engine.PlayThrough).Target(tSeason, tCoverage, {"g": 2})
+    Do $$$AssertEquals(tTarget.scene, "h", "a seen scene that had a try for each of its options is not")
+    Set tThree = ..Gated("t", "a-second")
+    Set tThird = ##class(OcuRush.Content.Option).%New()
+    Set tThird.id = "t-third"
+    Do tThree.options.Insert(tThird)
+    Set tThreeCoverage = {"t": {"t-first": 1, "t-second": 1, "t-third": 0}}
+    Set tTarget = ##class(OcuRush.Engine.PlayThrough).Target(..Season(tThree), tThreeCoverage, {"t": 2})
+    Do $$$AssertEquals(tTarget.scene, "t", "a seen scene of three options with the third untaken is a target after two tries")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Target(..Season(tThree), tThreeCoverage, {"t": 3}), "", "and not after three")
+    Set tCoverage = {"a": {"a-first": 1, "a-second": 1}, "g": {"g-first": 1, "g-second": 1}, "h": {"h-first": 1, "h-second": 1}}
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Target(tSeason, tCoverage, {}), "", "every scene covered has no target")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Target(..Season(tPlain), {}, {}), "", "a season with no gated scene has no target")
+
+    Set tP = ..Gated("p", "q-first"), tQ = ..Gated("q", "p-first")
+    Set tTarget = ##class(OcuRush.Engine.PlayThrough).Target(..Season(tP, tQ), {}, {})
+    Do $$$AssertEquals(tTarget.scene, "p", "scenes that need each other still give a target")
+    Do $$$AssertEquals(tTarget.wanted.%ToJSON(), {"q-first": 1, "p-first": 1}.%ToJSON(), "and the closure ends where it began")
+}
+
+/// The note of a search that ended at a limit is exact: the games limit names the games, the time limit the seconds and the 300 s; a search that ended covered or at a fault has none.
+Method TestTheStopNoteNamesTheLimitThatEndedTheSearch()
+{
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).StopNote("games", 20, 10.5), " The search stopped after 20 games, its limit, before every path was tried.", "the games limit")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).StopNote("seconds", 4, 289.4), " The search stopped after 289.4 s, its limit of 300 s, before every path was tried.", "the time limit")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).StopNote("covered", 3, 40), "", "a covered search has no note")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).StopNote("fault", 1, 12), "", "a search that ended at a fault has no note")
+}
+
+/// A gated scene is judged with the choices each event was played with: an event whose game had taken the option makes the scene one an earlier scene took (shadowed);
+/// an event whose game had not, or one that carries no <b>chosen</b>, leaves its conditions held for no played event.
+Method TestAGatedSceneIsJudgedWithTheChoicesOfEachEvent()
+{
+    Set tPlain = ..Scene("a", "expiry", [])
+    Set tG = ..Gated("g", "a-second")
+    Set tResult = ##class(OcuRush.Engine.PlayThrough).Unreachable(..SceneList(tPlain, tG), [(..Event(100, 3, "a", {"a-second": 1}))])
+    Do $$$AssertEquals(tResult.%Size(), 1, "the gated scene is listed: " _ tResult.%ToJSON())
+    Do $$$AssertEquals(tResult.%Get(0).reason, "shadowed: every played event it matches became a", "a taken gate makes the event one the scene matches")
+    Set tResult = ##class(OcuRush.Engine.PlayThrough).Unreachable(..SceneList(tPlain, tG), [(..Event(100, 3, "a", {}))])
+    Do $$$AssertEquals(tResult.%Get(0).reason, "its conditions held for no played event", "a gate not taken leaves the scene unmatched")
+    Set tResult = ##class(OcuRush.Engine.PlayThrough).Unreachable(..SceneList(tPlain, tG), [(..Event(100, 3, "a"))])
+    Do $$$AssertEquals(tResult.%Get(0).reason, "its conditions held for no played event", "an event with no chosen counts none")
+    Set tResult = ##class(OcuRush.Engine.PlayThrough).Unreachable(..SceneList(tPlain, tG), [(..Event(100, 3, "a")), (..Event(100, 4, "g", {"a-second": 1}))])
+    Do $$$AssertEquals(tResult.%Size(), 0, "a gated scene that an event with its gate taken became is not listed")
 }
 
 /// A scene no played event became is explained by <method>OcuRush.Engine.Scenes.Choose</method> asked of that scene alone: with no event of its

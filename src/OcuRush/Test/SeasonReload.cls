@@ -43,24 +43,6 @@ Method OnAfterAllTests() As %Status
     Return ##super()
 }
 
-/// Stops the lock holder, empties the seat and lets go of the locks of this process, loads the installed <b>fixture-3day</b> again
-/// (<method>OcuRush.Install.Installer.ReloadContent</method>, from the installed folder) and checks that the fixture is intact
-/// (<method>OcuRush.Test.SeasonActivation.Precondition</method>). Returns the load's error when it failed, else the check's status.
-Method RestoreFixture() As %Status
-{
-    Do ##class(OcuRush.Test.WorldLock).StopHolder()
-    Do ##class(OcuRush.Engine.Seat).Clear()
-    Do ..ReleaseLocks()
-    Try {
-        Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
-    } Catch ex {
-        Set tSC = ex.AsStatus()
-    }
-    Set tCheck = ##class(OcuRush.Test.SeasonActivation).Precondition()
-    If $$$ISERR(tSC) Return tSC
-    Return tCheck
-}
-
 /// Empties the seat and stops the stale lock holder; when the fixture is not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) it writes a message to the
 /// test's log and restores it (<method>RestoreFixture</method>), and it stops the test when the restore fails: with the reload's error, or with the counts of the check when the
 /// fixture is still not intact. Then the base class's start; keeps what the test starts from.

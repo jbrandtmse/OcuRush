@@ -212,6 +212,24 @@ ClassMethod ReleaseLocks()
     }
 }
 
+/// Stops the lock holder, empties the seat and lets go of the locks of this process, loads the installed season <parameter>SEASON</parameter> (<b>fixture-3day</b>) again
+/// (<method>OcuRush.Install.Installer.ReloadContent</method>, from the installed folder) and checks that the fixture is intact
+/// (<method>OcuRush.Test.SeasonActivation.Precondition</method>). Returns the load's error when it failed, else the check's status.
+Method RestoreFixture() As %Status
+{
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..ReleaseLocks()
+    Try {
+        Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Set tCheck = ##class(OcuRush.Test.SeasonActivation).Precondition()
+    If $$$ISERR(tSC) Return tSC
+    Return tCheck
+}
+
 /// Turns off the switches of this process that the doubles of the game tests have: the failure of the day opening and the skip of
 /// the early refusal check of <class>OcuRush.Test.AdvanceDouble</class>, and the count of <class>OcuRush.Test.ResetDouble</class>.
 ClassMethod ClearSwitches()

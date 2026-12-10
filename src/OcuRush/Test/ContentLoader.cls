@@ -1039,4 +1039,55 @@ Method TestALaterEffectIsChecked()
     Do $$$AssertEquals(tLater, 2, "the fixture has two later effects")
 }
 
+/// The files of a season of the scenes <b>w-a</b> and <b>w-b</b> (both of the kind expiry, <b>w-a</b> with no condition, so every day has a scene) and the scene <b>w-g</b> with
+/// the trigger conditions <var>when</var>, declared at the place <var>place</var> (<b>last</b> or <b>first</b>).
+ClassMethod GatedFiles(when As %DynamicArray, place As %String = "last") As %DynamicObject
+{
+    Set tScenes = [{"id": "w-a", "kind": "expiry"}, {"id": "w-b", "kind": "expiry"}]
+    Set tGated = {"id": "w-g", "kind": "expiry", "when": (when)}
+    If place = "first" {
+        Set tScenes = [(tGated), {"id": "w-a", "kind": "expiry"}, {"id": "w-b", "kind": "expiry"}]
+    } Else {
+        Do tScenes.%Push(tGated)
+    }
+    Return ..WindowFiles({"max": 1, "scenes": (tScenes)})
+}
+
+/// A condition that takes an option is checked (AD-6, Story 5.2): an option id of the season, whichever scene declares it and wherever the gated scene is declared, is accepted;
+/// an option that is missing or empty, one the season does not have and a value given with the option are each refused with exactly one fault, at the scene file and the path of the field, in the
+/// ruled words (an option that is not a string is the shape check's one fault at the same path); a condition that takes a value is refused for an option it was given and for a value it lacks; and the fixture is still accepted.
+Method TestAnOptionChosenConditionIsChecked()
+{
+    Set tFile = "win/scenes/w-g.json"
+    Set tGood = [{"condition": "option-chosen", "option": "w-a-b"}, {"condition": "day-at-least", "value": 2}]
+    Set tSC = ..LoadFiles(..GatedFiles(tGood), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a known option of an earlier scene is accepted: " _ tFaults.%ToJSON())
+    Do $$$AssertEquals(tSeason.sceneObjects.GetAt(3).trigger.when.GetAt(1).option, "w-a-b", "the loaded condition holds its option")
+    Set tSC = ..LoadFiles(..GatedFiles([{"condition": "option-chosen", "option": "w-g-a"}]), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "an option of the gated scene itself is an option of the season: " _ tFaults.%ToJSON())
+    Set tSC = ..LoadFiles(..GatedFiles([{"condition": "option-chosen", "option": "w-b-a"}], "first"), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "an option of a scene declared later is accepted: " _ tFaults.%ToJSON())
+    Set tCases = [
+        {"name": "no option", "when": [{"condition": "option-chosen"}], "path": "$.on.when[0].option", "text": "The condition option-chosen needs an option."},
+        {"name": "unknown option", "when": [{"condition": "option-chosen", "option": "no-such-option"}], "path": "$.on.when[0].option", "text": "The option no-such-option is not an option of this season."},
+        {"name": "empty option", "when": [{"condition": "option-chosen", "option": ""}], "path": "$.on.when[0].option", "text": "The condition option-chosen needs an option."},
+        {"name": "null option", "when": [{"condition": "option-chosen", "option": null}], "path": "$.on.when[0].option", "text": ""},
+        {"name": "number option", "when": [{"condition": "option-chosen", "option": 5}], "path": "$.on.when[0].option", "text": ""},
+        {"name": "option with a value", "when": [{"condition": "option-chosen", "option": "w-a-b", "value": 1}], "path": "$.on.when[0].value", "text": "The condition option-chosen takes an option, not a value."},
+        {"name": "option on a day condition", "when": [{"condition": "day-at-least", "value": 1, "option": "w-a-b"}], "path": "$.on.when[0].option", "text": "The condition day-at-least takes a value, not an option."},
+        {"name": "no value", "when": [{"condition": "units-at-least"}], "path": "$.on.when[0].value", "text": "The condition units-at-least needs a value."},
+        {"name": "second condition", "when": [{"condition": "day-at-most", "value": 3}, {"condition": "option-chosen", "option": "nowhere"}], "path": "$.on.when[1].option", "text": "The option nowhere is not an option of this season."}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..GatedFiles(tCase.when), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": (tFile), "path": (tCase.path)}], tCase.name _ ": ")
+        If tCase.text '= "" Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = tCase.text), tCase.name _ ": the fault says the ruled words")
+    }
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is still accepted")
+}
+
 }

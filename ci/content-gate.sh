@@ -31,7 +31,8 @@
 #      report with no engineHash, as an early failure of the play-through writes, is only a failure);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
-# The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 300). Exit 0 only on a pass;
+# The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 420: the play-through's 300 s
+# search bound plus the seat, the game and the advance). Exit 0 only on a pass;
 # 1 for any failure; 2 for a refused argument.
 # Needs: docker with the compose plugin, curl, jq, and ci/season-hash.sh's tools.
 
@@ -44,7 +45,7 @@ REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 . "$REPO/ci/playthrough-report.sh"
 NAME_RE='^ocr-[a-z0-9][a-z0-9-]*-[a-z0-9][a-z0-9-]*$'
 SEASON_RE='^[a-z][a-z0-9-]*$'
-TIMEOUT=${OCR_CONTENT_GATE_TIMEOUT:-300}
+TIMEOUT=${OCR_CONTENT_GATE_TIMEOUT:-420}
 REMOTE=/opt/ocurush/content
 
 usage() {

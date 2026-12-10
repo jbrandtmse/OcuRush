@@ -172,7 +172,8 @@ the player reads, and the options the player chooses from. A scene has 2 or 3 op
 | Field | Holds | Required | Limit |
 |---|---|---|---|
 | `condition` | The condition's name, one of the conditions below that the scene's event kind allows. | yes | up to 64 characters |
-| `value` | The condition's value, a whole number. | yes | at least 0 |
+| `value` | The condition's value, a whole number. Give it to a condition whose "Takes" below is `value`, and to no other. | no, but needed by every condition that takes a value | at least 0 |
+| `option` | The id of an option of the season. Give it to a condition whose "Takes" below is `option`, and to no other. | no, but needed by every condition that takes an option | up to 64 characters |
 
 ### An option
 
@@ -250,14 +251,19 @@ A scene's `on.kind` is one of these.
 A condition goes in a scene's `on.when`. A day condition holds on game days counted from game day 1, the first day after day 0: a condition
 with the day bound `from` holds from its value on, and one with the day bound `to` holds up to its value, both days included. The
 others read the event: `units-at-least` holds when the event's lot has at least the value in units, and `days-left-at-most` holds when it has at most the
-value in days left before it expires.
+value in days left before it expires. `option-chosen` reads the player's earlier choices: it holds when, on an earlier day of the same game, the player chose the option it names
+and the game carried the choice out. A choice made on the event's own day, one still waiting and one that failed do not count. Use it to write a scene that depends on
+an earlier choice.
 
-| Condition | Event kinds | Day bound |
-|---|---|---|
-| `day-at-least` | every kind | from |
-| `day-at-most` | every kind | to |
-| `units-at-least` | `expiry` | none |
-| `days-left-at-most` | `expiry` | none |
+The column "Takes" says what the condition's object holds besides its name: a `value`, a whole number, or an `option`, the id of an option of the season.
+
+| Condition | Event kinds | Day bound | Takes |
+|---|---|---|---|
+| `day-at-least` | every kind | from | value |
+| `day-at-most` | every kind | to | value |
+| `units-at-least` | `expiry` | none | value |
+| `days-left-at-most` | `expiry` | none | value |
+| `option-chosen` | every kind | none | option |
 
 ### Slots
 
@@ -364,7 +370,7 @@ nothing is loaded and nothing changes. The checks, in this order:
 4. Dates: real dates, with the days not empty and strictly ascending after `dayZero`.
 5. The id prefix is 2 to 4 capital letters and is not `OCR`. Each forecast starts on a real date later than `dayZero`. No late truck is listed twice, and late trucks need a slip rule. The humidity rule lists at least one part, a scene of the kind `humidity` needs the humidity rule, and the humidity rule needs at least one scene of that kind. A season that lists scenes needs the score rule.
 6. Each scene has 2 or 3 options.
-7. Vocabulary: the event kind, the mood and the art id are listed, each condition is allowed for the kind, each verb exists and is allowed for the kind, and an effect has exactly its verb's parameters, each inside its type's range. A later effect has `after` and `overnight` together, `after` within the range of `days`, and an overnight line of the later slots only.
+7. Vocabulary: the event kind, the mood and the art id are listed, each condition is allowed for the kind, holds the `value` or the `option` its "Takes" says and not the other, and an `option` is the id of an option of the season, each verb exists and is allowed for the kind, and an effect has exactly its verb's parameters, each inside its type's range. A later effect has `after` and `overnight` together, `after` within the range of `days`, and an overnight line of the later slots only.
 8. Text: slots, braces and digits, as the digit rule says.
 9. No day can produce more scenes than `maxScenesPerDay`, counting one scene per event kind.
 10. On each day, each kind that has a scene has one whose only conditions are day conditions, so that no event can match no scene.
@@ -383,7 +389,7 @@ has a `season.json`. The script copies the art ids, the weather and that one sea
 the season through. It never starts, stops or removes a container.
 
 - `OCR_CONTENT_DIR` names the content folder on your machine. It defaults to the repository's `content/`.
-- `OCR_CONTENT_RELOAD_TIMEOUT` is how many seconds the reload may take (default 300). A reload that runs past it fails.
+- `OCR_CONTENT_RELOAD_TIMEOUT` is how many seconds the reload may take (default 420). A reload that runs past it fails.
 
 | Exit | Meaning |
 |---|---|
@@ -413,3 +419,8 @@ ci/content-gate.sh <stack> <season>
 It plays the season through the real product and, on a pass, writes `content/<season>/playthrough.json`. Then `ci/gate.sh content` checks that each
 season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. The season's hash
 covers its own folder only, not `content/weather/` or `content/art-ids.json`. Run `ci/gate.sh content` before you save.
+
+The play-through plays the season in at most 20 games and at most 5 minutes. The first game takes, in each scene, the option taken least so far. A scene behind
+`option-chosen` can occur only in a game that took the named option on an earlier day, so the play-through then plays a game that takes the named options at their
+first chance, and does so for a scene that depends on a choice that depends on a choice. If a limit ends the search before every scene was seen, the play-through fails
+and its message about each scene it did not see says which limit it was. If a seen scene still has an option untaken, the play-through fails and names the option.

@@ -91,8 +91,8 @@ same() {
 kinds_agree() { same "event kinds" "$(vocab_json "$2" | jq -r '.kinds[]')" "$(table "$1" '### Event kinds' | cut -f1)"; }
 moods_agree() { same "moods" "$(vocab_json "$2" | jq -r '.moods[]')" "$(table "$1" '### Moods' | cut -f1)"; }
 conditions_agree() {
-  same "conditions, their event kinds and day bounds" \
-    "$(vocab_json "$2" | jq -r '.conditions | to_entries[] | "\(.key)\t\(.value.kinds | map(if . == "*" then "every kind" else . end) | join(","))\t\(.value.day // "none")"' | sortcol 2)" \
+  same "conditions, their event kinds, day bounds and what they take" \
+    "$(vocab_json "$2" | jq -r '.conditions | to_entries[] | "\(.key)\t\(.value.kinds | map(if . == "*" then "every kind" else . end) | join(","))\t\(.value.day // "none")\t\(.value.takes // "value")"' | sortcol 2)" \
     "$(table "$1" '### Conditions' | sortcol 2)"
 }
 slots_agree() {
@@ -166,7 +166,7 @@ fields_agree() {
   want=$(class_fields "$CONTENT/$class.cls")
   have=$(table "$guide" "### $head")
   [ -n "$want" ] || { echo "fields of $class: no property was read from $CONTENT/$class.cls"; return 1; }
-  same "fields of $class (the guide's table '$head')" "$(cut -f1,2 <<<"$want")" "$(cut -f1,3 <<<"$have")" || rc=1
+  same "fields of $class (the guide's table '$head')" "$(cut -f1,2 <<<"$want")" "$(cut -f1,3 <<<"$have" | sed -E 's/\t(yes|no),.*$/\t\1/')" || rc=1
   while IFS=$'\t' read -r name _ limit; do
     cell=$(awk -F'\t' -v n="$name" '$1 == n { print $4 }' <<<"$have")
     given=$(grep -o -E '(at least|at most) [0-9]+|[0-9]+ to [0-9]+|up to [0-9]+ characters( each)?' <<<"$cell" | head -1)
@@ -280,7 +280,7 @@ fails_with() {
 
 check "the guide's event kinds are the vocabulary's" kinds_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's moods are the vocabulary's" moods_agree "$GUIDE" "$VOCAB" "$ART"
-check "the guide's conditions, their event kinds and day bounds are the vocabulary's" conditions_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's conditions, their event kinds, day bounds and what they take are the vocabulary's" conditions_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's slots of each event kind are the vocabulary's" slots_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's verbs, their event kinds and parameters are the vocabulary's" verbs_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's parameter ranges are the vocabulary's" ranges_agree "$GUIDE" "$VOCAB" "$ART"
@@ -308,14 +308,16 @@ sed -E 's/"calm", "tense", "urgent"/"calm", "tense", "urgent", "joyful"/' "$VOCA
 sed -E 's/"verbs": \["write-off-lot", "dry-lot"\]/"verbs": ["write-off-lot"]/' "$VOCAB" >"$SCRATCH/vocab-later-verb-removed.cls"
 jq '. + ["new-art-id"]' "$ART" >"$SCRATCH/art-added.json"
 sed -E '/^\| `cancel-truck` \| `supplier`/d' "$GUIDE" >"$SCRATCH/guide-verb-row-deleted.md"
-sed -E 's/^\| `units-at-least` \| `expiry` \| none \|$/| `units-at-least` | `supplier` | none |/' "$GUIDE" >"$SCRATCH/guide-condition-kind.md"
+sed -E 's/^\| `units-at-least` \| `expiry` \| none \| value \|$/| `units-at-least` | `supplier` | none | value |/' "$GUIDE" >"$SCRATCH/guide-condition-kind.md"
+sed -E 's/^\| `option-chosen` \| every kind \| none \| option \|$/| `option-chosen` | every kind | none | value |/' "$GUIDE" >"$SCRATCH/guide-condition-takes.md"
+sed -E 's/"option-chosen": \{"kinds": \["\*"\], "takes": "option"\}/"option-chosen": {"kinds": ["*"]}/' "$VOCAB" >"$SCRATCH/vocab-takes-removed.cls"
 sed -E 's/^\| `percent` \| 1 \| 100 \|$/| `percent` | 1 | 99 |/' "$GUIDE" >"$SCRATCH/guide-range.md"
 sed -E '/^\| `maxScenesPerDay` \|/d' "$GUIDE" >"$SCRATCH/guide-field-row-deleted.md"
 sed -E 's/^\| `threshold` \| The peak humidity, in whole percent, at or above which a day is damp\. \| yes \| 77 to 100 \|$/| `threshold` | The peak humidity, in whole percent, at or above which a day is damp. | yes | 78 to 100 |/' "$GUIDE" >"$SCRATCH/guide-limit.md"
 sed -E 's/^\| Scene \| `situation`, `stakes`, `recommendation` \| yes \|$/| Scene | `situation`, `stakes` | yes |/' "$GUIDE" >"$SCRATCH/guide-text-field.md"
 sed -E 's/overnight line is at most 512 characters/overnight line is at most 500 characters/' "$GUIDE" >"$SCRATCH/guide-overnight.md"
 sed -E 's/"mood": "tense"/"mood": "calm"/' "$GUIDE" >"$SCRATCH/guide-example.md"
-sed -E 's/\(default 300\)/(default 200)/' "$GUIDE" >"$SCRATCH/guide-timeout.md"
+sed -E 's/\(default 420\)/(default 200)/' "$GUIDE" >"$SCRATCH/guide-timeout.md"
 sed -E '/^\| `calm` \|$/d' "$GUIDE" >"$SCRATCH/guide-mood-row-deleted.md"
 awk '/^#/ { skip = ($0 == "### Event kinds") } skip && /^\|/ { next } { print }' "$GUIDE" >"$SCRATCH/guide-kinds-table-removed.md"
 
@@ -326,7 +328,9 @@ check "a later verb removed from the vocabulary is found" fails_with "later verb
 check "an art id added to the JSON is found" fails_with "art ids" art_agree "$GUIDE" "$VOCAB" "$SCRATCH/art-added.json"
 check "a verb row deleted from the guide is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$SCRATCH/guide-verb-row-deleted.md" "$VOCAB" "$ART"
 check "a mood row deleted from the guide is found" fails_with "moods" moods_agree "$SCRATCH/guide-mood-row-deleted.md" "$VOCAB" "$ART"
-check "a condition whose event kind the guide changed is found" fails_with "conditions, their event kinds and day bounds" conditions_agree "$SCRATCH/guide-condition-kind.md" "$VOCAB" "$ART"
+check "a condition whose event kind the guide changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$SCRATCH/guide-condition-kind.md" "$VOCAB" "$ART"
+check "a condition whose \"Takes\" the guide changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$SCRATCH/guide-condition-takes.md" "$VOCAB" "$ART"
+check "a condition whose \"takes\" the vocabulary lost is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$GUIDE" "$SCRATCH/vocab-takes-removed.cls" "$ART"
 check "a parameter range the guide changed is found" fails_with "parameter ranges" ranges_agree "$SCRATCH/guide-range.md" "$VOCAB" "$ART"
 check "a field row deleted from the guide is found" fails_with "fields of Rules" all_fields_agree "$SCRATCH/guide-field-row-deleted.md"
 check "a limit the guide changed is found" fails_with "limit of 'threshold'" all_fields_agree "$SCRATCH/guide-limit.md"
@@ -362,7 +366,7 @@ schema_fields() { local CONTENT=$1; fields_agree "$2" Rules "The rules"; }
 schema_text() { local CONTENT=$1; narrative_agree "$2"; }
 
 check "an event kind removed from the vocabulary is found" fails_with "event kinds" kinds_agree "$GUIDE" "$SCRATCH/vocab-kind-removed.cls" "$ART"
-check "a day bound the vocabulary changed is found" fails_with "conditions, their event kinds and day bounds" conditions_agree "$GUIDE" "$SCRATCH/vocab-day-bound.cls" "$ART"
+check "a day bound the vocabulary changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$GUIDE" "$SCRATCH/vocab-day-bound.cls" "$ART"
 check "a parameter range the vocabulary changed is found" fails_with "parameter ranges" ranges_agree "$GUIDE" "$SCRATCH/vocab-range.cls" "$ART"
 check "a later slot removed from the vocabulary is found" fails_with "later slots" later_slots_agree "$GUIDE" "$SCRATCH/vocab-later-slot-removed.cls" "$ART"
 check "an event kind the guide renamed is found" fails_with "event kinds" kinds_agree "$SCRATCH/guide-kind-renamed.md" "$VOCAB" "$ART"
@@ -387,7 +391,7 @@ sed -E 's#https://api\.weather\.gov/#https://api.example.gov/#g' "$GUIDE" >"$SCR
 sed -E 's/OCR_CONTENT_DIR/OCR_CONTENT_FOLDER/g' "$GUIDE" >"$SCRATCH/guide-content-dir.md"
 sed -E '/^\| `dry-lot` \|$/d' "$GUIDE" >"$SCRATCH/guide-later-verb-deleted.md"
 sed -E 's/^Parameter SAMPLEHOURS = [0-9]+;/Parameter SAMPLEHOURS = 999;/' "$LOADER" >"$SCRATCH/loader-hours.cls"
-sed -E 's/^TIMEOUT=\$\{OCR_CONTENT_RELOAD_TIMEOUT:-300\}$/TIMEOUT=${OCR_CONTENT_RELOAD_TIMEOUT:-200}/' "$RELOAD" >"$SCRATCH/reload-timeout.sh"
+sed -E 's/^TIMEOUT=\$\{OCR_CONTENT_RELOAD_TIMEOUT:-420\}$/TIMEOUT=${OCR_CONTENT_RELOAD_TIMEOUT:-200}/' "$RELOAD" >"$SCRATCH/reload-timeout.sh"
 mkdir "$SCRATCH/schema-limit" "$SCRATCH/schema-class"
 cp "$CONTENT"/*.cls "$SCRATCH/schema-limit/"
 cp "$CONTENT"/*.cls "$SCRATCH/schema-class/"

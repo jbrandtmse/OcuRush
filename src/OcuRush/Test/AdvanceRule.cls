@@ -44,7 +44,7 @@ ClassMethod Crossing(facts As %DynamicObject) As %String
 }
 
 /// The scene that <var>spec</var> describes, text of <b>id|kind|conditions</b>, the conditions being <b>name:value</b> pairs separated by
-/// commas.
+/// commas (for <b>option-chosen</b> the text after the colon is the option's id).
 ClassMethod Scene(spec As %String) As OcuRush.Content.Scene
 {
     Set id = $Piece(spec, "|", 1), kind = $Piece(spec, "|", 2), conditions = $Piece(spec, "|", 3)
@@ -56,7 +56,12 @@ ClassMethod Scene(spec As %String) As OcuRush.Content.Scene
         Set tPair = $Piece(conditions, ",", i)
         If tPair = "" Continue
         Set tCondition = ##class(OcuRush.Content.Condition).%New()
-        Set tCondition.condition = $Piece(tPair, ":", 1), tCondition.value = $Piece(tPair, ":", 2)
+        Set tCondition.condition = $Piece(tPair, ":", 1)
+        If tCondition.condition = "option-chosen" {
+            Set tCondition.option = $Piece(tPair, ":", 2)
+        } Else {
+            Set tCondition.value = $Piece(tPair, ":", 2)
+        }
         Do tScene.trigger.when.Insert(tCondition)
     }
     Return tScene
@@ -207,10 +212,11 @@ Method TestEveryConditionOfTheVocabularyIsEvaluated()
         "day-at-least": {"value": 3, "holds": {"day": 3}, "fails": {"day": 2}},
         "day-at-most": {"value": 3, "holds": {"day": 3}, "fails": {"day": 4}},
         "units-at-least": {"value": 50, "holds": {"units": 50}, "fails": {"units": 49}},
-        "days-left-at-most": {"value": 10, "holds": {"daysLeft": 10}, "fails": {"daysLeft": 11}}
+        "days-left-at-most": {"value": 10, "holds": {"daysLeft": 10}, "fails": {"daysLeft": 11}},
+        "option-chosen": {"value": "x", "holds": {"chosen": {"x": 1}}, "fails": {"chosen": {}}}
     }
     Set tConditions = ##class(OcuRush.Content.Vocabulary).Get().conditions
-    Do $$$AssertEquals(tConditions.%Size(), 4, "the vocabulary lists 4 conditions")
+    Do $$$AssertEquals(tConditions.%Size(), 5, "the vocabulary lists 5 conditions")
     Set tIter = tConditions.%GetIterator()
     While tIter.%GetNext(.tName) {
         Do $$$AssertTrue(tTable.%IsDefined(tName), "the table names the condition " _ tName)
@@ -218,11 +224,13 @@ Method TestEveryConditionOfTheVocabularyIsEvaluated()
         Set tCase = tTable.%Get(tName)
         Set tScenes = ..Scenes($ListBuild("s-" _ tName _ "|expiry|" _ tName _ ":" _ tCase.value))
         Set tHolds = {"units": 0, "daysLeft": 99}, tFails = {"units": 0, "daysLeft": 99}
-        Set tDay = 1, tFailDay = 1
+        Set tDay = 1, tFailDay = 1, tHoldsChosen = "", tFailsChosen = ""
         Set tPart = tCase.holds.%GetIterator()
         While tPart.%GetNext(.tKey, .tValue) {
             If tKey = "day" {
                 Set tDay = tValue
+            } ElseIf tKey = "chosen" {
+                Set tHoldsChosen = tValue
             } Else {
                 Do tHolds.%Set(tKey, tValue)
             }
@@ -231,13 +239,19 @@ Method TestEveryConditionOfTheVocabularyIsEvaluated()
         While tPart.%GetNext(.tKey, .tValue) {
             If tKey = "day" {
                 Set tFailDay = tValue
+            } ElseIf tKey = "chosen" {
+                Set tFailsChosen = tValue
             } Else {
                 Do tFails.%Set(tKey, tValue)
             }
         }
-        Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", tHolds, tDay, tScenes.sceneObjects), "s-" _ tName, tName _ " holds at its value")
-        Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", tFails, tFailDay, tScenes.sceneObjects), "", tName _ " fails just past its value")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", tHolds, tDay, tScenes.sceneObjects, tHoldsChosen), "s-" _ tName, tName _ " holds at its value")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", tFails, tFailDay, tScenes.sceneObjects, tFailsChosen), "", tName _ " fails just past its value")
     }
+    Set tGated = ..Scenes($ListBuild("s-gated|expiry|option-chosen:x"))
+    Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", {}, 1, tGated.sceneObjects, ""), "", "option-chosen never holds with no earlier choices (an empty string)")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", {}, 1, tGated.sceneObjects), "", "option-chosen never holds when the choices are left out")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", {}, 1, tGated.sceneObjects, {"y": 1}), "", "option-chosen does not hold for another option")
     Set tUnknown = ..Scenes($ListBuild("s-unknown|expiry|no-such-condition:1"))
     Do $$$AssertEquals(##class(OcuRush.Engine.Scenes).Choose("expiry", {"units": 1}, 1, tUnknown.sceneObjects), "", "an unknown condition does not hold")
 }
@@ -266,6 +280,21 @@ Method TestTheDaysEventsAreCappedAndEachHasAScene()
     Set tSC = ##class(OcuRush.Engine.Advance).Events(7, 2, [], ..Season(3, tScenes), .tEvents)
     Do $$$AssertStatusOK(tSC, "no candidate is no error")
     Do $$$AssertEquals(tEvents.%Size(), 0, "no candidate, no event")
+}
+
+/// The day's events choose with the earlier choices they are given: a scene gated on <b>option-chosen</b> is the one an event becomes when the choices hold the
+/// option, and without them (or with other choices) the next matching scene is.
+Method TestTheDaysEventsAreChosenWithTheEarlierChoices()
+{
+    Set tScenes = $ListBuild("s-gated|expiry|option-chosen:x", "s-plain|expiry|")
+    Set tCandidates = [{"kind": "expiry", "facts": {"units": 5}}]
+    Set tSeason = ..Season(1, tScenes)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Events(7, 3, tCandidates, tSeason, .tEvents, {"x": 1}), "events are made with the choice")
+    Do $$$AssertEquals(tEvents.%Get(0).scene, "s-gated", "the gated scene is chosen when the option was chosen")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Events(7, 3, tCandidates, tSeason, .tEvents), "events are made without choices")
+    Do $$$AssertEquals(tEvents.%Get(0).scene, "s-plain", "the next matching scene is chosen when no choice is given")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Events(7, 3, tCandidates, tSeason, .tEvents, {"y": 1}), "events are made with another choice")
+    Do $$$AssertEquals(tEvents.%Get(0).scene, "s-plain", "the next matching scene is chosen when another option was chosen")
 }
 
 /// The stock after a plan is a copy of the stock read, with the plan's new lots appended (<b>Build</b> appends the new lots to the
