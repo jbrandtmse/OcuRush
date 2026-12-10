@@ -2,15 +2,29 @@
 title: "Story 5.2: Full coverage and a hard gate"
 type: 'feature'
 created: '2026-12-10'
-status: 'in-progress'
-baseline_revision: '3472292d12b45c038d723761eae1fca2178f0455'
+status: 'done'
+baseline_revision: 'aba387698c3eb24e963ee0634d055ec7dfef53b9'
 baseline_commit: '3472292d12b45c038d723761eae1fca2178f0455'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
 warnings: ['oversized']
 owned_ledger: ['DW-188']
-deferred: []
+deferred:
+  - summary: >-
+      Nothing in the repository asserts that the port reservation is present, so a dropped sysctls line or a changed port returns the DW-191 flake silently.
+    evidence: |-
+      Only docker-compose.yml names 53274; the red does not reproduce on demand (two fresh pairs without the line stayed green), so only a deterministic read of /proc/sys/net/ipv4/ip_local_reserved_ports (for example in ci/stack.sh up) or a held-port load test would pin it. The ruled item allowed no CI script change.
+    location: >-
+      docker-compose.yml:14-15, ci/stack.sh
+    severity: medium
+  - summary: >-
+      The sysctls entry is unconditional; a Docker host or runtime that refuses net.ipv4.ip_local_reserved_ports (older kernel, rootless runtime, the online demo host) would fail the container start.
+    evidence: |-
+      Verified only on this host (the container reads 53274). Not run on the CI runner or the demo host. The first CI run of the story settles it.
+    location: >-
+      docker-compose.yml:14
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -101,7 +115,7 @@ deferred: []
 - AC6: Given the final tree, when the unit gate, the content gate and the shell suites run on fresh stacks, then all pass. The fixture report carries the new `engineHash`, `seconds` and `stopped`, and AD-17's targets and limits are unchanged.
 
 **Rework iteration 1 (lead, 2026-12-10; the only open item):**
-- [ ] [Smoke] DW-191 -- `docker-compose.yml`: reserve the Java External Language Server's port so no ephemeral socket can hold it: under `services.iris` add `sysctls: ["net.ipv4.ip_local_reserved_ports=53274"]` (Docker accepts it on this host: a throwaway container reads `53274` from `/proc/sys/net/ipv4/ip_local_reserved_ports`). One header comment line saying why (the product's `LOAD DATA` starts that server on first use; a loopback socket left in TIME_WAIT on 53274 made the start fail and the kit load add no row). Cause and evidence: the code review's DW-191 verdict under `### Review Findings` (port 53274 inside 32768-60999; `PlayThrough` leaves ~2,600 TIME_WAIT sockets; `SeasonReload` right after `PlayThrough` failed 7/14 on a fresh stack). Prove it on fresh stacks built from the final tree: the container reads 53274 as reserved; `PlayThrough` then `SeasonReload`, one class per call, green on at least three fresh stacks (no red); `PlayThroughFiveDay` then `SeasonReload` green once. No test change, no sleep, no retry. Ruled by the lead (veto U-128). Do not edit `Dockerfile`, product source or tests for this item.
+- [x] [Smoke] DW-191 -- `docker-compose.yml`: reserve the Java External Language Server's port so no ephemeral socket can hold it: under `services.iris` add `sysctls: ["net.ipv4.ip_local_reserved_ports=53274"]` (Docker accepts it on this host: a throwaway container reads `53274` from `/proc/sys/net/ipv4/ip_local_reserved_ports`). One header comment line saying why (the product's `LOAD DATA` starts that server on first use; a loopback socket left in TIME_WAIT on 53274 made the start fail and the kit load add no row). Cause and evidence: the code review's DW-191 verdict under `### Review Findings` (port 53274 inside 32768-60999; `PlayThrough` leaves ~2,600 TIME_WAIT sockets; `SeasonReload` right after `PlayThrough` failed 7/14 on a fresh stack). Prove it on fresh stacks built from the final tree: the container reads 53274 as reserved; `PlayThrough` then `SeasonReload`, one class per call, green on at least three fresh stacks (no red); `PlayThroughFiveDay` then `SeasonReload` green once. No test change, no sleep, no retry. Ruled by the lead (veto U-128). Do not edit `Dockerfile`, product source or tests for this item.
 
 ### Review Findings
 
@@ -162,6 +176,21 @@ Rejected:
   - `[low]` `[reject]` Intent audit: the harness and the store each derive the earlier choices — by AD-16 both feed the one `Choose`; the five-day run on the real product compares them (red under the `Advance` mutation).
   - `[low]` `[reject]` Intent audit: `seconds` covers the whole run while the bound covers the search — the AC says `seconds` at most 300 and the search bound is predictive by R3; spec-bound.
   - `[false]` `[reject]` Intent audit: the remaining notes (a stronger world-dependence reading, no committed season uses the condition, the report shape) are descriptive and name no defect: the intent chooses the condition as its approach.
+
+### 2026-12-10 — Review pass (rework 1, DW-191; diff: docker-compose.yml and the Verification lines)
+- verdicts: 17 findings reported (blind 4, edge 6, verification-gap 3, intent audit 4), grouped into the rows below by root cause — high 0, medium 1, low 7, false 1, maybe-false 1, and the intent audit's descriptive notes
+- findings:
+  - `[medium]` `[defer]` Blind, Edge, Verification-gap (one root cause): the fix is not shown to matter, because the pair stayed green on `r4` and `r5` with the line removed, and no repository check asserts the reservation — real; the red is time-dependent and the lead's ruling forbids a CI script change here, so a deterministic reservation probe is deferred (frontmatter, medium).
+  - `[low]` `[patch]` Blind, Edge: two comment lines against the spec's one, and the comment is in the variables block — the comment is now one line in the header, as the item words it; `docker compose config` still shows the sysctl.
+  - `[maybe-false]` `[defer]` Blind, Edge, Verification-gap (other): a host or runtime that refuses the sysctl, or `network_mode: host`, would fail the start — settled only by a run on the CI runner or the demo host; deferred (frontmatter, medium, unverified).
+  - `[low]` `[reject]` Edge: 53274 is hard-coded and tied to no product setting — the image tag is pinned and the port was measured; a check against the gateway's setting adds code for a port that cannot change under a pinned image.
+  - `[low]` `[reject]` Edge: instances started outside this compose file keep the race — the compose file is the product's one start path; the item bars Dockerfile changes.
+  - `[false]` `[reject]` Blind: frontmatter looks inconsistent (`review_loop_iteration`, `baseline_commit`) — the counter counts bad_spec loops, and `baseline_commit` is the story's own base by design.
+  - `[low]` `[reject]` Verification-gap (other): no red-to-green pair on the final tree — same root cause as the first row.
+  - `[low]` `[reject]` Verification-gap: the proof order is order-dependent — `PlayThrough` then `SeasonReload` is the very pair the finding was filed against; a manual proof, no test added.
+  - `[low]` `[reject]` Edge (claim): the spec's "no red" wording on three green pairs does not discriminate — the (rework 1) lines say so in the open.
+  - `[low]` `[reject]` Intent audit: the compose change applies to every profile — the item names `services.iris` and a reservation is harmless to the others.
+  - Intent audit descriptive entries (no defect named, rejected): the diff implements the rework item alone; no feature assertion changed; the new setting was not shown to matter (same root cause as the first row); no new timing for the five-day run (not part of the item); the three readings enumerated; the compose key sits outside the intent's Never list; the surfaces differ (container versus engine).
 
 ## Design Notes
 
@@ -273,6 +302,13 @@ Every test added or changed passes on a fresh environment, in either order.
 - Final fresh `ocr-5-2-c3` (from the final tree, one class per call): `PlayThroughSearch` 7/7, `PlayThroughRule` 8/8, `AdvanceRule` 10/10, `ContentLoader` 20/20, `DecisionChosen` 1/1, `PlayThrough` 5/5 (60 s), `SeasonReload` directly after it 7 passed 7 failed (DW-191; port 53274 was in TIME_WAIT before the run), `PlayThroughFiveDay` 1/1 (71 s call; 4 games, 60.9 s), `SeasonReload` again 14/14 (76 s). Declared unit total 691. Then, with no stack up: `content-guide.test.sh` 63 passed, `ci/gate.sh paths` PASS, `ci/local-paths.sh` rc=0, `ci/gate.sh content` PASS. No non-test source changed, so the fixture report stays current.
 - DW-191 evidence: the call stacks of the restore (`ExamStackByPid` sampled each second) show `LoadKit` → `SC.Core.Util.DataLoader.LoadDemandPlan` → `%SQL.Util.Loader` → `%External.JavaGateway.getGateway` → `%Net.Remote.Service.SpawnGateway` while the season's rows read 0. Holding local port 53274 with a client socket (established, then TIME_WAIT) made each spawn fail at its ping timeout; once the port was free the next spawn took 1.0 s. On fresh stacks with no earlier HTTP traffic the first spawn took 1.0 s (2 of 2).
 
+(rework 1) DW-191, `docker-compose.yml` only (`sysctls: net.ipv4.ip_local_reserved_ports=53274` under `services.iris`, one header comment); no product source, test, Dockerfile or CI script changed. Each stack below was a new `ci/stack.sh up 5-2 r<n>` built from the tree and removed with `ci/stack.sh down` after; never more than one ocr-* stack at once.
+(rework 1) Reserved port read inside the fresh containers (`docker compose -f docker-compose.yml -p <project> exec -T iris cat /proc/sys/net/ipv4/ip_local_reserved_ports`): `53274` on `ocr-5-2-r1`, `ocr-5-2-r2` and `ocr-5-2-r3`. `ci/stack.sh up` reached healthy (rc=0) on all three with the reservation, so its healthcheck path is unchanged.
+(rework 1) `PlayThrough` then `SeasonReload`, one class per call, on three fresh stacks: `ocr-5-2-r1` 5/5 then 14/14, `ocr-5-2-r2` 5/5 then 14/14, `ocr-5-2-r3` 5/5 then 14/14; every call rc=0, no red (before the change, the same pair failed 7 of 14 times).
+(rework 1) On `ocr-5-2-r3`, after its pair: `PlayThroughFiveDay` 1/1, then `SeasonReload` 14/14 (rc=0 on both).
+(rework 1) mutation: the `sysctls` line removed from `docker-compose.yml` (backup copy taken first, tree file put back by `cp`; `git diff --stat` then showed only `docker-compose.yml` +4 and this spec) -> a fresh `ocr-5-2-r4` reads an empty `ip_local_reserved_ports`, so the port is not reserved; the red did not reproduce: `PlayThrough` 5/5 then `SeasonReload` 14/14 on `ocr-5-2-r4` and again on `ocr-5-2-r5` (two fresh pairs, empty read on both, no more tried). The cause is time-dependent (a socket must be in TIME_WAIT on 53274 when the kit loads), so the code review's DW-191 evidence stands as the red; this run proves the reservation is present and the pair is green with it.
+(rework 1) With no stack up: `bash ci/gate.sh content` -> `PASS content`.
+
 ## Auto Run Result
 
 Status: done
@@ -295,3 +331,5 @@ Blocking condition: none
 **Verification.** See the recorded lines under `## Verification`: unit 689 declared, all passed; `PlayThroughFiveDay` 4 games and 74.7 s warm; content gate PASS and `ci/gate.sh content` PASS; shell suites, `paths`, `local-paths` and `ci/gate.sh shell` PASS.
 
 **Residual risks.** `PlayThroughFiveDay` is sensitive to host load, because a game's reset above 2 s is a fault (one forward run failed that way on a loaded host and passed on a new fresh stack). It runs inside the default unit run, about 80 s. A gate on a scene's own option loads and is reported unreachable by the play-through. The guide's measured reload time of 43 s was not remeasured.
+
+**Rework 1 (DW-191), this pass only.** `docker-compose.yml` reserves port 53274 for the Java External Language Server (`sysctls: net.ipv4.ip_local_reserved_ports=53274`, one header comment); no product source, test, Dockerfile or CI script changed. The container read `53274` on three fresh stacks; `PlayThrough` then `SeasonReload` was 5/5 then 14/14 on each, and `PlayThroughFiveDay` then `SeasonReload` on one; `ci/stack.sh up` reached healthy each time; `ci/gate.sh content` passes. With the line removed the port read empty and the red did not reproduce in two fresh pairs (time-dependent; the code review's evidence stands). Review of this pass: 17 findings, one patch (comment to one line), two deferred (a deterministic reservation probe; runtime acceptance of the sysctl on the CI runner and demo host, unverified), the rest rejected with reasons in the triage log. Follow-up review recommended: false (no high patched).
