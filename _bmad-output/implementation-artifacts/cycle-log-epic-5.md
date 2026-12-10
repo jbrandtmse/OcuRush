@@ -69,3 +69,14 @@
 2026-12-10T05:35:09Z	Story 5.1	fresh_check	stack=ocr-5-1-fd-e2e(fresh;replaced_ocr-5-1-fc_after_smoke_contaminated_it) scope=added+changed_tests order=fwd+rev result=pass runs=22 units=SeasonReload12,ReloadGuards8,SeasonActivation17,Reset28,Kit23 contract=reload3,reload-design1 shell=content-reload27,content-gate50 gates=paths,local-paths,content_PASS note=on_ocr-5-1-fc_after_the_smoke_SeasonReload_went_1/12(fixture_left_broken)->DW-186;not_reproduced_after_plain_or_refused_reload_probes
 2026-12-10T05:35:11Z	Story 5.1	committed	commits=6e6d1cb,f43b021,66eca32 pushed=yes ci=pending(amd64_proof_mid-epic) status=done
 2026-12-10T05:35:11Z	Story 5.1	story_cycle	stages=plan,validate,implement,qa,cr,adjudicate,smoke,fresh_check,commit rework=0 vetoes=4(U-114..U-117) split=5.1b
+2026-12-10T05:35:22Z	Story 5.1	lead_error	what=pushed_ci-check/epic5-amd64_with_-f(new_branch;no_prior_ref,so_nothing_overwritten) fault=lead correction=plain_push_from_now_on
+2026-12-10T05:35:22Z	Epic 5	ci_proof_pushed	branch=ci-check/epic5-amd64 head=59f617c reason=mid-epic_amd64_proof(epic-3-retro-item-31;5.1_cr:install-test_in-place_rerun)
+2026-12-10T05:35:52Z	Epic 5	owner_decision	id=U-110 at=2026-12-09T23:00:29Z#353 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:52Z	Epic 5	owner_decision	id=U-111 at=2026-12-09T23:00:29Z#354 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:52Z	Epic 5	owner_decision	id=U-112 at=2026-12-09T23:00:29Z#355 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:52Z	Epic 5	owner_decision	id=U-114 at=2026-12-09T23:00:30Z#356 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:53Z	Epic 5	owner_decision	id=U-115 at=2026-12-09T23:00:30Z#357 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:53Z	Epic 5	owner_decision	id=U-116 at=2026-12-09T23:00:30Z#358 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:53Z	Epic 5	owner_decision	id=U-117 at=2026-12-09T23:00:30Z#359 via=inbox by=Contest_Planner(relay) answer=keep
+2026-12-10T05:35:53Z	Epic 5	owner_decision	id=U-113 at=2026-12-09T23:00:30Z#360 via=inbox by=Contest_Planner(relay) answer=b:adopt_AD-10_activity_list+120s_queue_expiry+DW-180_sentence(lands_8.2;game_actions=POST/game,advance,choice,reset;GET/state_heartbeat_polls_do_not_count),AD-17_last_sentence_to_NFR1_and_limits applied=spine_amended(lint_ok)+8.2_DW-180_bullet
+2026-12-10T05:35:53Z	Epic 5	spine_amended	ads=AD-10,AD-17 by=owner(U-113) marker=[AMENDED_2026-12-09] lint=ok note=epic-4-retro-item-40_closed_by_this

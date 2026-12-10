@@ -351,6 +351,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: EnsureSnapshot calls Reset(1) only for equal datasets; path needs ReloadSeason (5.1) (unverified)
 - 2026-12-04T03:17:22Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=harvest note=ReloadSeason must reset before taking the new snapshot
+- 2026-12-10T05:35:21Z status=resolved-by:5-1-reload-a-season-into-a-running-instance owner=5-1-reload-a-season-into-a-running-instance by=lead note=5.1:ReloadSeason/StepActivateSeason_turn_hold/refuse_after_played_day;tests_SeasonReload,ReloadGuards,Reset_lock_scan;cr_verified
 
 ### DW-55: Cubes.SynchProductCubes trusts the product sync task's status without reading new synch rows, so a cube that silently lost its lock stays stale after Reset
 - source: spec-2-3-new-game-run-number-and-reset.md | severity: med | fix-risk: low | footprint: in-epic
@@ -672,6 +673,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T08:47:01Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=retro note=retro action item 8
 - 2026-12-05T18:42:08Z occurrence=3-0c-stale-completions-and-the-repair-hardened-and-pinned
 - 2026-12-07T16:10:26Z occurrence=3-4b-the-day-s-board-and-the-season-s-result note=cr: Board.Close keeps a board for a run an out-of-turn Reset(1) clears mid-make (stale board shown later)
+- 2026-12-10T05:35:22Z status=resolved-by:5-1-reload-a-season-into-a-running-instance owner=5-1-reload-a-season-into-a-running-instance by=lead note=5.1:ReloadSeason/StepActivateSeason_turn_hold/refuse_after_played_day;tests_SeasonReload,ReloadGuards,Reset_lock_scan;cr_verified
 
 ### DW-105: The turn lock's 5 s wait is shorter than work done under it: a new game during a choice's completion waits 5-10 s, and Repair's report can block 25 s
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: med | footprint: in-epic
@@ -766,6 +768,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 3.1 code review (Rejected list): every install is fresh today, so unreachable until a season is reloaded into a running instance
 - 2026-12-05T21:47:20Z status=routed owner=5-1-reload-a-season-into-a-running-instance by=adjudication note=5.1 resets with the current registry before retaking the snapshot, or refuses a reload over a game that landed trucks; test it
 - 2026-12-06T00:20:25Z occurrence=3-1b-trucks-from-late-suppliers-slip note=updatedEta_now_a_registry_column:Reset(1)_over_an_older-registry_snapshot_leaves_a_slip_in_the_new_snapshot
+- 2026-12-10T05:35:22Z status=resolved-by:5-1-reload-a-season-into-a-running-instance owner=5-1-reload-a-season-into-a-running-instance by=lead note=5.1:ReloadSeason/StepActivateSeason_turn_hold/refuse_after_played_day;tests_SeasonReload,ReloadGuards,Reset_lock_scan;cr_verified
 
 ### DW-121: NFR1's 1 s reset has not been measured on the demo host or the amd64 runner; a 2-CPU-limited container stands in (0.672-0.711 s with 4 restore workers)
 - source: spec-3-1-the-supplier-on-time-kpi-task-1.md | severity: low | fix-risk: low | footprint: in-epic
