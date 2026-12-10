@@ -151,16 +151,6 @@ prints_only_those_lines() { ! grep -q 'Warm:' <<<"$PASS_OUT" && ! grep -q 'SECRE
 check "content-reload.sh prints no other line of the session and no line the shim marks secret" prints_only_those_lines
 prints_no_summary_without_the_fields() { ! grep -q '^content-reload: literal:' <<<"$PASS_OUT" && ! grep -q '^content-reload: timing ' <<<"$PASS_OUT"; }
 check "content-reload.sh prints no literal or timing line for a report that holds neither" prints_no_summary_without_the_fields
-printf '{"season":"fx","hash":"h","engineHash":"e","result":"pass","games":3,"faults":[],"fingerprint":"starting","literal":[],"timings":{"reset":{"target":1,"limit":2,"max":0.4,"samples":2,"slowest":[{"seconds":0.4,"game":2},{"seconds":0.3,"game":1}]}}}' >"$SHIM_REPORT"
-SHIM_STATUS=1 reload c1 fx
-SUMMARY_OUT=$OUT
-prints_the_summary() {
-  grep -q '^content-reload: literal: none$' <<<"$SUMMARY_OUT" \
-    && grep -q '^content-reload: timing reset: max 0\.4 s, target 1 s, limit 2 s$' <<<"$SUMMARY_OUT" \
-    && grep -q '^content-reload:   slowest 0\.4 s: after game 2$' <<<"$SUMMARY_OUT" \
-    && grep -q '^content-reload:   slowest 0\.3 s: after game 1$' <<<"$SUMMARY_OUT"
-}
-check "content-reload.sh prints an empty literal list as none and each timing with its slowest steps" prints_the_summary
 names_the_container_everywhere() { [ -s "$SHIM_LOG" ] && [ -z "$(grep -v '^exec \(-i \)\{0,1\}c1 ' "$SHIM_LOG")" ]; }
 check "content-reload.sh names the container on every docker call" names_the_container_everywhere
 stages_the_content() {
@@ -189,6 +179,17 @@ status_zero() {
   [ "$RC" -eq 1 ] && out_has 'the reload of fx did not succeed' && out_has 'FAIL fx'
 }
 check "content-reload.sh exits 1 for a passing report with STATUS=0" status_zero
+
+# A passing report with an empty literal list and a timing with its slowest steps; the check writes its own report.
+prints_the_summary() {
+  printf '{"season":"fx","hash":"h","engineHash":"e","result":"pass","games":3,"faults":[],"fingerprint":"starting","literal":[],"timings":{"reset":{"target":1,"limit":2,"max":0.4,"samples":2,"slowest":[{"seconds":0.4,"game":2},{"seconds":0.3,"game":1}]}}}' >"$SHIM_REPORT"
+  SHIM_STATUS=1 reload c1 fx
+  [ "$RC" -eq 0 ] && grep -q '^content-reload: literal: none$' <<<"$OUT" \
+    && grep -q '^content-reload: timing reset: max 0\.4 s, target 1 s, limit 2 s$' <<<"$OUT" \
+    && grep -q '^content-reload:   slowest 0\.4 s: after game 2$' <<<"$OUT" \
+    && grep -q '^content-reload:   slowest 0\.3 s: after game 1$' <<<"$OUT"
+}
+check "content-reload.sh prints an empty literal list as none and each timing with its slowest steps" prints_the_summary
 
 # A refused report.
 printf '{"season":"fx","result":"refused","faults":["The season fx was not accepted and nothing was changed: fx/scenes/a.json $.recommendation: a digit","a second fault"]}' >"$SHIM_REPORT"

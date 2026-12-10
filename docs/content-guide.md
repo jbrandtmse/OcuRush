@@ -418,9 +418,8 @@ ci/content-gate.sh <stack> <season>
 
 It plays the season through the real product and, on a pass, writes `content/<season>/playthrough.json`. Then `ci/gate.sh content` checks that each
 season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. A change to `content/art-ids.json`
-or to a weather sample the season names also makes its report stale, and a change to a sample no season names does not. `ci/gate.sh content` lists
-each season's literal fields and its three slowest steps of each timing against its target, and fails a timing past twice its target. Run
-`ci/gate.sh content` before you save.
+or to a weather sample the season names also makes its report stale. `ci/gate.sh content` lists each season's literal fields and
+its three slowest steps of each timing against its target, and fails a timing past twice its target. Run `ci/gate.sh content` before you save.
 
 The play-through plays the season in at most 20 games and at most 5 minutes. The first game takes, in each scene, the option taken least so far. A scene behind
 `option-chosen` can occur only in a game that took the named option on an earlier day, so the play-through then plays a game that takes the named options at their

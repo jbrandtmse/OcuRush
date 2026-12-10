@@ -952,7 +952,8 @@ Method TestTheSourceHashLeavesOutTheTests()
 
 /// The inputs hash (AD-7, DW-188): for a scratch content folder with <b>art-ids.json</b> and the samples <b>a</b>, <b>b</b> and <b>c</b> and a season that names <b>a</b>, <b>b</b> and <b>a</b>,
 /// <method>OcuRush.Content.Loader.Inputs</method> lists the art ids and the two distinct samples in the order first named, and <method>OcuRush.Content.Loader.FilesHash</method> of them is the
-/// hash that <b>ci/season-hash.sh --inputs</b> prints for the same files (written in this test and in <b>tests/ci/content-gate.test.sh</b>). An edit of the sample no season names leaves it,
+/// hash that <b>ci/season-hash.sh --inputs</b> prints for the same files (written in this test and in <b>tests/ci/content-gate.test.sh</b>), as is the hash of the art ids alone for a
+/// season that names no sample. An edit of the sample no season names leaves it,
 /// an edit of a named sample or of the art ids changes it, and a named file that is missing is an error that names it, with no hash.
 Method TestTheInputsHashCoversTheArtIdsAndTheNamedSamples()
 {
@@ -969,6 +970,12 @@ Method TestTheInputsHashCoversTheArtIdsAndTheNamedSamples()
     Do $$$AssertEquals(tInputs.%ToJSON(), "[""" _ ##class(OcuRush.Content.Loader).#ARTFILE _ """,""weather/a.json"",""weather/b.json""]", "the art ids, then each named sample once, in the order first named")
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tHash), "the inputs are hashed")
     Do $$$AssertEquals(tHash, "376fa98b531cab77efe9ab7dbb2c61f9d8f3d86a0e3f1eee3cdc643933199f7d", "the hash is the one ci/season-hash.sh --inputs prints for the same files")
+    Set tNoWeather = ##class(OcuRush.Content.Season).%New()
+    Set tNoWeather.design = ##class(OcuRush.Content.Design).%New()
+    Set tArtOnly = ##class(OcuRush.Content.Loader).Inputs(tNoWeather)
+    Do $$$AssertEquals(tArtOnly.%ToJSON(), "[""" _ ##class(OcuRush.Content.Loader).#ARTFILE _ """]", "a season that names no sample has the art ids alone")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tArtOnly, .tArtOnlyHash), "the art ids alone are hashed")
+    Do $$$AssertEquals(tArtOnlyHash, "6e9f63b9c51a7537cc71e77afc6999df48e8a40d46764e3dd329f630f95aa390", "the hash is the one ci/season-hash.sh --inputs prints for a season that names no sample")
     Do ..WriteFiles(tDir, {"content/weather/c.json": "another sample"})
     Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tContent, tInputs, .tUnnamed), "the inputs are hashed after the unnamed sample changed")
     Do $$$AssertEquals(tUnnamed, tHash, "a sample no season names leaves the hash as it is")

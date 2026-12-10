@@ -1224,6 +1224,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T08:50:45Z status=escalated owner=burndown by=cr note=AD-7 scope is the owner's: hash the samples a season names and art-ids.json into its report, or rule a manual re-gate
 - 2026-12-10T09:25:02Z status=routed owner=5-2-full-coverage-and-a-hard-gate by=lead note=gate scope belongs with 5.2's hard gate; 5.2's plan proposes the hash scope and the lead rules any AD-7 change at spec validation (veto window)
 - 2026-12-10T09:43:48Z status=routed owner=5-2b-the-hard-gate by=lead note=moved with the gate AC by 5.2 ruling R6; 5.2's spec proposes inputsHash and an AD-7 wording, ruled at 5.2b validation
+- 2026-12-10T20:50:21Z status=resolved-by:5-2b-the-hard-gate owner=5-2b-the-hard-gate by=cr note=inputsHash via Loader.Inputs/FilesHash+season-hash --inputs, gated; ContentLoader 21/21 fresh c2, content-gate.test 75/75
 
 ### DW-189: EnsureProductionItems saves a changed item and neither updates nor reports it when the production is Suspended or Troubled; only a Running production is updated
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: low | fix-risk: low | footprint: in-story
@@ -1248,6 +1249,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Only docker-compose.yml names 53274; the red does not reproduce on demand; a deterministic read of /proc/sys/net/ipv4/ip_local_reserved_ports (e.g. in ci/stack.sh up) or a gate check would pin it
 - 2026-12-10T17:26:14Z status=routed owner=5-2b-the-hard-gate by=harvest note=5.2b owns ci/gate.sh: add a check that the compose reservation exists (and a stack reads it)
 - 2026-12-10T17:38:50Z status=routed owner=5-2b-the-hard-gate by=cr note=pin: reserved port = image's %Java Server port (Config.Gateways), in config and a running container; a held-port test cannot
+- 2026-12-10T20:50:21Z status=resolved-by:5-2b-the-hard-gate owner=5-2b-the-hard-gate by=cr note=ReservedPort 2/2 on fresh ocr-5-2b-c2; red with the sysctls line absent (QA mutation, fresh q2)
 
 ### DW-193: The docker-compose.yml sysctls net.ipv4.ip_local_reserved_ports=53274 is unverified on the CI runner and the demo host; a runtime that refuses it fails the container start
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (rework 1 implement; deferred) | severity: med | fix-risk: low | footprint: in-epic
@@ -1259,3 +1261,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-5-2b-the-hard-gate.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Engine/PlayThrough.cls (Run); the content gate's inputs comparison catches the same case after the report is written
 - 2026-12-10T19:49:34Z status=open owner=burndown by=harvest note=candidate for Epic 5 burn-down with its two siblings
+
+### DW-195: The ReservedPort platform facts (Config.Gateways.Get in %SYS gives the %Java Server port; %File reads /proc/sys files that %Stream.FileCharacter reads as empty) are not in docs/handoff/platform-facts.md
+- source: spec-5-2b-the-hard-gate.md (code review) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: Measured on ocr-5-2b-p1 and recorded only in the spec's Code Map and OcuRush.Test.ReservedPort's class doc; CLAUDE.md sends builders to docs/handoff for what was tested about deployed classes
+- 2026-12-10T20:50:17Z status=wontfix-accepted owner=5-2b-the-hard-gate by=cr note=reopen_if=a later story calls Config.Gateways or reads a /proc file from ObjectScript
+
+### DW-196: Committed spec files under _bmad-output/implementation-artifacts carry absolute scratchpad paths (/private/tmp/claude-501/...) in their Verification sections, against the repo-relative-paths rule; ci/local-paths.sh only catches home-directory paths
+- source: spec-5-2b-the-hard-gate.md (code review; Issues Encountered) | severity: low | fix-risk: low | footprint: out-of-epic
+- evidence: git grep -l /private/tmp/claude lists 19 tracked files (no user name in them); 5.2b's own spec was fixed by the lead
+- 2026-12-10T20:53:40Z status=open owner=burndown by=lead note=release cleanup candidate: replace with <scratch>/ and widen local-paths.sh to /private/tmp, before the repo goes public

@@ -99,6 +99,35 @@ deferred:
 - AC5: Given a fresh stack built from `docker-compose.yml`, when `ReservedPort` runs, then it passes only if the image's `%Java Server` port is in the container's reserved ports.
 - AC6: Given the final tree, when the unit batches, the content gate and the shell suites run on fresh stacks, then all pass; the fixture report carries `inputsHash`, the `slowest` lists and the new `engineHash`, and `ci/gate.sh content` passes.
 
+### Review Findings
+
+Code review 2026-12-10 (Tier 1, full, four layers: blind, edge case, verification gap, acceptance; full-opus). 29 raw findings: 18 kept in 12 entries (0 high, 4 medium, 8 low), 11 rejected. Every patch applied (pre-answered option 1); verification under `## Verification` (CR).
+
+- [x] [Review][Patch] (medium) The game number of `Run`'s final reset step was pinned only by bounds: `(tGames - 1)` stayed green [src/OcuRush/Test/PlayThroughRun.cls:86] — the reset steps' games, as a set, must be `1,2,3`.
+- [x] [Review][Patch] (medium, Rule 2) `Games` was the same private helper in `PlayThroughRule` and `PlayThroughSearch` [src/OcuRush/Test/PlayThroughSearch.cls:100] — `PlayThroughSearch` calls `PlayThroughRule.Games` (:239), as it already calls `PlayThroughRule.Scene`.
+- [x] [Review][Patch] (medium, Rule 19) The gate's two summary checks read the shared top-level trees `gpass` and `gedit` [tests/ci/content-gate.test.sh:356] — each builds its own tree.
+- [x] [Review][Patch] (medium, Rule 19) The reload's summary run sat between the PASS run and the checks that read its shim log, tar and stdin [tests/ci/content-reload.test.sh:184] — the check writes its own report and runs after `status_zero`.
+- [x] [Review][Patch] (low, Rule 19) The kebab-case refusal of `--inputs` was not discriminated: both bad-name checks also fail on a missing file [tests/ci/content-gate.test.sh:227] — the names `../art-ids` (its file exists) and `Bad_Name` (with `weather/Bad_Name.json`), and the refusal line asserted.
+- [x] [Review][Patch] (low) The art-ids-only inputs hash (a season that names no sample) was unpinned on both sides [tests/ci/content-gate.test.sh:240] — `6e9f63b9...a390` pinned there and in `ContentLoader` (:978).
+- [x] [Review][Patch] (low) `FileHex` called season and source files "input files" and dropped the cause [src/OcuRush/Content/Loader.cls:220] — "The file <path> cannot be read: <reason>".
+- [x] [Review][Patch] (low) The `Loader` class doc's list of public methods left out `HoldsDigit` [src/OcuRush/Content/Loader.cls:10].
+- [x] [Review][Patch] (low) The content gate's step-1 refusal for the inputs hash had no test [tests/ci/content-gate.test.sh:640] — `host_inputs_unhashable`: exit 1, the line, no docker call.
+- [x] [Review][Patch] (low) "Before you save" added a clause the Task's text does not have ("and a change to a sample no season names does not") [docs/content-guide.md:421] — removed (R3).
+- [x] [Review][Patch] (low) Stale headers: `ci/playthrough-report.sh` (who sources it; `print_summary` is called for every report), `ci/gate.sh` (a failing season prints a line per failure), `tests/ci/content-gate.test.sh` (the printer's users) [ci/playthrough-report.sh:1].
+- [x] [Review][Defer] (low) The `ReservedPort` facts (`Config.Gateways.Get` in `%SYS`; `%File` reads `/proc` where `%Stream.FileCharacter` reads it as empty) are not in `docs/handoff/platform-facts.md` [docs/handoff/platform-facts.md] — deferred: out of the story's footprint; recorded in this spec's Code Map and the class doc. DW-195 `wontfix-accepted`, reopen_if a later story calls `Config.Gateways` or reads a `/proc` file from ObjectScript.
+
+Rejected (11 rows):
+- `false` (verification gap) `ReservedPort` relies on the container's state: that state is what it pins (DW-192; AD-12, tests run on stacks built from the compose file).
+- `low` (edge, blind) `--inputs` exits 0 for an unreadable file: the gate still fails (the stale line instead of "could not be hashed"), files of a checkout are readable, and the fix is a new guard; wontfix-theoretical, real if a content file lost its read permission (folder mode has the same loop from before).
+- `low` (edge) A passing report with no or malformed `timings`, or a non-numeric `max` or `limit`, skips the timing check: only `PlayThrough.Run` writes reports and it writes the three timings with numeric limits; wontfix-theoretical, real if a second report writer appeared.
+- `false` (acceptance) The gate trusts the report's own `limit`: a season passes only when its `engineHash` is the current source's, whose `LIMITFACTOR` and AD-17 targets wrote that limit; a hand edit of the committed report could change `max` as well, so forgery is out of AD-7's scope (by-design).
+- `low` (acceptance) "lists each season's literal fields and its three slowest steps" (passing seasons; at most three): the Task's R3 text (by-design).
+- `low` (acceptance) `season-hash.sh`'s stderr line is not season-prefixed: the gate's own line naming the season follows it, as on the folder-hash path before this story (by-design).
+- `false` (acceptance) AD-6 tension, `--inputs` reads `season.json` on the host: prescribed by the Task and the amended AD-7; the shared pinned hexes keep both readers in step (by-design).
+- `false` (acceptance) QA's check is uncommitted: the lead commits the stage's working tree.
+- `low` (blind) `max`/`samples` and `slowest` come from two lists: the Task adds `steps` beside the existing lists; `PlayThroughRun` pins `slowest[0].seconds = max` on a real run (by-design).
+- `low` (blind) `ci/gate.sh` ignores a failed source of the printer: the file is tracked and the scratch trees copy it; wontfix-theoretical, real if a gate copy without the printer were run.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -172,16 +201,16 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
 - Every command runs in the foreground with `timeout: 600000`, one class, batch, spec or suite per call, never two test-runner calls in one message, and each finishes in under 150 s, except the content gate's play-through (up to about 420 s) and `PlayThroughFault` (128 to 148 s measured). Never `Monitor`, `run_in_background` or `SendMessage`; every `Agent` call passes `run_in_background: false`; return exactly once. Pass all of this, with the working directory, to every subagent.
 - **Host guard:** before each `ci/stack.sh up`, time `docker ps`; over 10 s, or an `up` that times out: start nothing more, report, no retry. A `401` or "OAuth token revoked": stop and report.
 - Anything that writes runs only on `ocr-5-2b-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC`) is read-only.
-- 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text or a product error text; print counts, booleans, codes and seconds. When a test, gate or probe fails, send its output to a file under `/private/tmp/claude-501/s/033320361375/scratchpad/impl-5-2b/` (QA: `qa-5-2b/`, review: `cr-5-2b/`) and print only names, line numbers and codes. Pass this paragraph to any subagent.
+- 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text or a product error text; print counts, booleans, codes and seconds. When a test, gate or probe fails, send its output to a file under `<scratch>/impl-5-2b/` (QA: `qa-5-2b/`, review: `cr-5-2b/`) and print only names, line numbers and codes. Pass this paragraph to any subagent.
 - No test reaches `api.weather.gov` (recorded mode only).
 
 **Shared surfaces:** the stack's one seat and queue (every test takes and clears its own); the report's shape (`content-gate.test.sh`, `content-reload.test.sh` shims; `PlayThroughRun`); `ContentCopy`'s files; the printed output of `print_report` and `ci/gate.sh content`; `content/fixture-3day/playthrough.json`; the unit total (691 declared before; planned 696). Every test added or changed passes on a fresh environment, in either order.
 
 **Commands:**
 - (once) `time docker ps`, then `bash ci/stack.sh up 5-2b u1`.
-- (loop) Unit gate on `ocr-5-2b-u1`, one call per batch: `OCR_UNIT_STACK=ocr-5-2b-u1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh > /private/tmp/claude-501/s/033320361375/scratchpad/impl-5-2b/u-<n>.txt 2>&1; echo rc=$?`, with the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus `SeasonReload`, `ReloadGuards`, `DatasetPaging`, `DecisionChosen` and `PlayThroughFiveDay` alone, `PlayThroughSearch` in batch 5 and `ReservedPort` in batch 1. Expect the declared total, all passed. Remove `u1`.
+- (loop) Unit gate on `ocr-5-2b-u1`, one call per batch: `OCR_UNIT_STACK=ocr-5-2b-u1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh > <scratch>/impl-5-2b/u-<n>.txt 2>&1; echo rc=$?`, with the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus `SeasonReload`, `ReloadGuards`, `DatasetPaging`, `DecisionChosen` and `PlayThroughFiveDay` alone, `PlayThroughSearch` in batch 5 and `ReservedPort` in batch 1. Expect the declared total, all passed. Remove `u1`.
 - (once) Hermeticity on a fresh `ocr-5-2b-f2`: `ReservedPort`, `ContentLoader`, `PlayThroughRule`, `PlayThroughRun`, `PlayThrough`, `PlayThroughBoardFault`, `PlayThroughFault`, one per call, forward then reverse. All green. Remove `f2`.
-- (once) Content gate on a fresh `ocr-5-2b-cg` from the final tree, `timeout: 600000` (may pass 150 s): `bash ci/content-gate.sh ocr-5-2b-cg fixture-3day > /private/tmp/claude-501/s/033320361375/scratchpad/impl-5-2b/content.txt 2>&1; echo rc=$?`. Remove `cg`; then `bash ci/gate.sh content` gives the summary lines and `PASS content`. Record `games`, `seconds` and the maxima against 2 / 0.5 / 1 s.
+- (once) Content gate on a fresh `ocr-5-2b-cg` from the final tree, `timeout: 600000` (may pass 150 s): `bash ci/content-gate.sh ocr-5-2b-cg fixture-3day > <scratch>/impl-5-2b/content.txt 2>&1; echo rc=$?`. Remove `cg`; then `bash ci/gate.sh content` gives the summary lines and `PASS content`. Record `games`, `seconds` and the maxima against 2 / 0.5 / 1 s.
 - (once, last, no `ocr-*` stack up) one call each: `bash tests/ci/content-gate.test.sh`, `bash tests/ci/content-guide.test.sh`, `bash tests/ci/content-reload.test.sh`, `bash ci/gate.sh paths`, `bash ci/local-paths.sh`, then `bash ci/gate.sh shell`. Expect `rc=0` and `PASS`.
 - Record one `mutation: <change> → <red test>` line per AC. Planned:
   - AC1: `suite_content`'s inputs comparison removed → `content-gate.test.sh` (sample edited) red.
@@ -201,6 +230,34 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
 - Unit gate on a fresh `ocr-5-2b-u1`, in the batches and single classes of 4.2 plus `SeasonReload`, `ReloadGuards`, `DatasetPaging`, `DecisionChosen`, `PlayThroughFiveDay`, `PlayThroughSearch` (batch 5) and `ReservedPort` (batch 1): 696 declared, 696 passed (the first batch 1 run found `ContentReaders` red on a quoted art-ids literal in the new `ContentLoader` test; fixed, rerun green). Hermeticity on a fresh `ocr-5-2b-f2`: `ReservedPort`, `ContentLoader`, `PlayThroughRule`, `PlayThroughRun`, `PlayThrough`, `PlayThroughBoardFault`, `PlayThroughFault`, forward then reverse, all green; `PlayThroughSearch`, `ContentReaders` and `Boundary` green after the review patch.
 - Content gate on a fresh `ocr-5-2b-cg` from the final tree: PASS, 3 games, 67.5 s (host load average about 7.5), the report regenerated. Maxima against target/limit: `advanceToReady` 2.177 s (2 s / 4 s: past its target, inside its limit), `clickToApplied` 0.333 s (0.5 s / 1 s), `reset` 0.329 s (1 s / 2 s). `bash ci/gate.sh content`: the summary lines and `PASS content`.
 - Shell: `content-gate.test.sh` 73, `content-guide.test.sh` 69, `content-reload.test.sh` 29, `ci/gate.sh paths`, `ci/local-paths.sh`, `ci/gate.sh shell` all pass.
+
+**QA stage (2026-12-10):**
+- mutation: `suite_content`'s inputs comparison in `ci/gate.sh` disabled -> `content-gate.test.sh` sample edited, art ids edited and old report red (3 of 74 checks; the unnamed-sample check stays green) (QA)
+- mutation: `season-hash.sh --inputs` also hashing every `weather/*.json` -> `content-gate.test.sh` pinned-hex and unnamed-sample checks red (QA)
+- mutation: `season-hash.sh --inputs` leaving out `art-ids.json` -> `content-gate.test.sh` pinned-hex, art-ids and the gate and content-gate checks that compute the host hash red (QA)
+- mutation: the content gate's step-4 inputs comparison disabled in `ci/content-gate.sh` -> `content-gate.test.sh` stale-inputs, failed-report-stale-inputs and old-report checks red (3 checks) (QA)
+- mutation: `Loader.Inputs` leaving out `art-ids.json`, loaded on a fresh `ocr-5-2b-q1` -> `ContentLoader.TestTheInputsHashCoversTheArtIdsAndTheNamedSamples` red (pinned hex, in `content-gate.test.sh` too) (QA)
+- mutation: the numeric guard of the timing check in `ci/gate.sh` removed -> `content-gate.test.sh` no-samples check red (a `max` of `""` is never counted) (QA)
+- mutation: the timing check's comparison in `ci/gate.sh` changed to a number no max reaches -> `content-gate.test.sh` timing-past-its-limit check red (QA)
+- mutation: the timing check in `ci/gate.sh` reporting only the first timing past its limit -> `content-gate.test.sh` `content_suite_two_timings_over` red (new, QA)
+- mutation: the `sysctls` line absent from a scratch copy of the tree's `docker-compose.yml` (`git archive HEAD`, `ci/stack.sh` run from the copy; the tracked file untouched) on a fresh `ocr-5-2b-q2` -> `ReservedPort.TestTheJavaServerPortIsReserved` red (the container's list is empty), `TestTheReservedListIsRead` green (QA)
+- mutation: `ReservedPort.Reserved` ignoring the upper end of a range, loaded on a fresh `ocr-5-2b-q1` -> `ReservedPort.TestTheReservedListIsRead` red (QA)
+- test added: `tests/ci/content-gate.test.sh` `content_suite_two_timings_over` -- two timings past their limits each get a line naming season, timing, seconds and limit, and the season prints no summary (AC4) (QA); the file now holds 74 checks
+- hermeticity on a fresh `ocr-5-2b-q1`, each alone, forward (`ReservedPort` 2, `ContentLoader` 21, `PlayThroughRule` 10, `PlayThroughRun` 2, `PlayThroughSearch` 7, `PlayThrough` 5, `PlayThroughFault` 9, `SeasonReload` 14, `PlayThroughBoardFault` 5, forward only) and reverse (the other eight): all passed, none failed
+
+**Code review (2026-12-10):**
+- mutation: `Run`'s final reset step named `(tGames - 1)`, loaded on `ocr-5-2b-c1` -> `PlayThroughRun.TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport` red, on the new reset-games assertion only (CR)
+- mutation: `Loader.Inputs` pushing the art ids only when the season names a sample, loaded on `ocr-5-2b-c1` -> `ContentLoader.TestTheInputsHashCoversTheArtIdsAndTheNamedSamples` red, on its two new art-ids-only assertions only (CR)
+- mutation: the kebab-case guard of `season-hash.sh --inputs` deleted -> `content-gate.test.sh` `inputs_bad_name` and `content_suite_bad_sample_name` red (2 of 75) (CR)
+- mutation: `--inputs` printing the plain digest of `art-ids.json` for a season that names no sample -> `content-gate.test.sh` `inputs_no_weather` red (and `host_inputs_unhashable`, whose tree names no sample) (CR)
+- mutation: the content gate's step 1 continuing when the inputs hash fails -> `content-gate.test.sh` `host_inputs_unhashable` red (1 of 75) (CR)
+- mutation: `print_summary` dropping the slowest lines -> `content-gate.test.sh` `content_suite_prints_the_summary` (its own tree now) and `passes_and_copies` red, `content-reload.test.sh` `prints_the_summary` (self-contained now) red (CR)
+- mutation: `ci/gate.sh` printing the summary for every season -> `content-gate.test.sh` `content_suite_prints_no_summary_for_a_failure` (its own tree now), `content_suite_timing_over` and `content_suite_two_timings_over` red (CR)
+- Each mutation reverted; the touched files byte-identical (`cmp`), `git status --short` unchanged.
+- test added: `tests/ci/content-gate.test.sh` `host_inputs_unhashable` (the file now holds 75 checks); assertions added to `PlayThroughRun` (reset games) and `ContentLoader` (art ids alone); no new `Test` method, 696 declared.
+- Content gate on a fresh `ocr-5-2b-c1` from the final tree (the `Loader.cls` patches change `engineHash`): PASS, 3 games, 44.6 s, the report regenerated (left uncommitted for the lead); maxima `advanceToReady` 2.446 s (2 s / 4 s: past its target, inside its limit), `clickToApplied` 0.298 s (0.5 s / 1 s), `reset` 0.328 s (1 s / 2 s); the reset steps name games 1, 2 and 3. Then the mutations above ran on `c1`.
+- Unit classes on a fresh `ocr-5-2b-c2` from the final tree, one per call: `ReservedPort` 2, `ContentLoader` 21, `PlayThroughRule` 10, `PlayThroughSearch` 7, `PlayThroughRun` 2, `PlayThrough` 5, `SeasonReload` 14; all passed.
+- With no stack up: `content-gate.test.sh` 75, `content-guide.test.sh` 69, `content-reload.test.sh` 29, `gate.test.sh` 8, all passed; `ci/gate.sh paths` PASS; `ci/local-paths.sh` exit 0; `ci/gate.sh content` PASS with the summary lines; `ci/gate.sh shell` PASS (15 suites, none failed).
 
 ## Auto Run Result
 

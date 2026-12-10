@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first, the first equal to its max; and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -72,6 +72,18 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
             }
         }
     }
+    Kill tResetGame
+    Set tResetIter = tTimings.reset.slowest.%GetIterator()
+    While tResetIter.%GetNext(, .tResetStep) {
+        Set tResetGame(tResetStep.game) = ""
+    }
+    Set tResetGames = "", tGame = ""
+    For {
+        Set tGame = $Order(tResetGame(tGame))
+        Quit:tGame=""
+        Set tResetGames = tResetGames _ $Select(tResetGames = "": "", 1: ",") _ tGame
+    }
+    Do $$$AssertEquals(tResetGames, "1,2,3", "the three resets are named by the games they ended, each game once, the last by the run's final new game")
     Do $$$AssertTrue(tReport.rows.%Get("SC_Data.ProductInventory") > 120, "the registry rows are recorded: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.ProductInventory") _ "|" _ tReport.rows.%Get("SC_Data.RushEvent") _ "|" _ tReport.rows.%Get("SC_Data.HumidityReading"), "155|5|3", "the most rows at a game's end are 155 lots, 5 event rows and 3 humidity readings: " _ tReport.rows.%ToJSON())
     Do $$$AssertEquals(tReport.rows.%Get("SC_Data.SupplyShipment"), 8, "eight trucks are still in transit at a game's end: " _ tReport.rows.%ToJSON())

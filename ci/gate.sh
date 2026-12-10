@@ -14,7 +14,7 @@
 #            hash of the art ids and the weather samples the season names (ci/season-hash.sh --inputs)
 #            and whose engineHash is the hash of src/OcuRush without its Test folder (all by
 #            ci/season-hash.sh), and none of whose timings has a max past its limit; a season that
-#            fails prints one line naming it and the cause, and one that holds prints its literal
+#            fails prints a line naming it and the cause for each failure, and one that holds prints its literal
 #            fields and each timing with its slowest steps (print_summary of ci/playthrough-report.sh);
 #            no stack; ci/content-gate.sh makes the report
 #   paths    ci/local-paths.sh: no tracked file holds an absolute home-directory path; no stack

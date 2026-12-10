@@ -236,7 +236,7 @@ Method TestTheSlowestStepsComeFirstAtMostN()
 }
 
 /// The <b>game</b> of each entry of <var>list</var> (a dynamic array of objects), comma separated.
-ClassMethod Games(list As %DynamicArray) As %String [ Private ]
+ClassMethod Games(list As %DynamicArray) As %String
 {
     Set tText = "", tIter = list.%GetIterator()
     While tIter.%GetNext(, .tEntry) {

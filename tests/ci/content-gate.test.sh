@@ -8,7 +8,7 @@
 # out that top-level entry with everything under it (the engine source is hashed without its Test
 # folder, the same bytes as OcuRush.Content.Loader.TreeHash), and it refuses an entry that is not
 # one plain name. With --inputs it hashes art-ids.json and the weather samples a season names, relative to the season folder's
-# parent: the value pinned in OcuRush.Test.ContentLoader's inputs test for the same files, unchanged by a sample no season names,
+# parent: the value pinned in OcuRush.Test.ContentLoader's inputs test for the same files (and for the art ids alone, when the season names no sample), unchanged by a sample no season names,
 # changed by a named sample or the art ids, and refused with a season-hash: line for a missing named file, a name that is not kebab-case
 # and a folder with no season.json.
 # gate.sh content, on copies of gate.sh in scratch trees: a season whose report passes with its
@@ -22,10 +22,11 @@
 # and a report with no inputsHash each fail with the inputs line or the "could not be hashed" line, while an edit of a sample no season
 # names passes; a timing whose max is past its limit fails with a line naming the season, the timing, its seconds and its limit, a timing
 # with no samples does not; a passing season prints its literal fields and each timing with its slowest steps.
-# content-gate.sh, on copies of the scripts (and of ci/playthrough-report.sh, the report printer it shares with ci/content-reload.sh) in a scratch tree, a docker shim that logs each call
+# content-gate.sh, on copies of the scripts (and of ci/playthrough-report.sh, the report printer it shares with ci/content-reload.sh and ci/gate.sh) in a scratch tree, a docker shim that logs each call
 # and a stub web server: no argument, a name that is not ocr-* (a dev slot's) and a season with no
 # folder exit 2 and call docker never, and so do the dev slot's name and an upper-case ocr- look-alike
-# with GITHUB_ACTIONS=true; a stub that answers 503 to POST /seat ends with exit 1 after the four captures and sends no game or advance;
+# with GITHUB_ACTIONS=true; a content folder with no art-ids.json exits 1 with the host's inputs line and calls docker never;
+# a stub that answers 503 to POST /seat ends with exit 1 after the four captures and sends no game or advance;
 # with the seat answered 200 the game and the advance carry its token in X-OcuRush-Seat and the output holds the token nowhere; a stub that answers 500 to POST /game ends with exit 1 after the four
 # captures (application errors, event log, call log, engine log) and runs no play-through, each
 # capture session calling OcuRush.Product.Gateway.SecretIn and writing its text only on 0, and a
@@ -168,6 +169,7 @@ check "an entry to leave out that is not one plain name fails with a season-hash
 # --inputs: art-ids.json and the weather samples the season names, relative to the season folder's parent; the files and the hash are those
 # of OcuRush.Test.ContentLoader's inputs test.
 INPUTSHASH=376fa98b531cab77efe9ab7dbb2c61f9d8f3d86a0e3f1eee3cdc643933199f7d
+ARTONLYHASH=6e9f63b9c51a7537cc71e77afc6999df48e8a40d46764e3dd329f630f95aa390
 SEASONNAMING='{"design":{"weather":[{"date":"2026-01-01","sample":"a"},{"date":"2026-01-02","sample":"b"},{"date":"2026-01-03","sample":"a"}]}}'
 inputs_tree() {
   put "$WORK/$1/content" art-ids.json '["a","b"]'
@@ -223,10 +225,12 @@ inputs_missing_art_ids() {
 }
 check "season-hash.sh --inputs refuses a content folder with no art-ids.json" inputs_missing_art_ids
 inputs_bad_name() {
-  inputs_tree inseven '{"design":{"weather":[{"date":"2026-01-01","sample":"../a"}]}}'
-  inputs_refuse "$WORK/inseven/content/x"
+  inputs_tree inseven '{"design":{"weather":[{"date":"2026-01-01","sample":"../art-ids"}]}}'
+  local err
+  err=$(bash "$HASH" --inputs "$WORK/inseven/content/x" 2>&1 >/dev/null)
+  inputs_refuse "$WORK/inseven/content/x" && grep -q '^season-hash: a sample name .* is not lowercase kebab-case' <<<"$err"
 }
-check "season-hash.sh --inputs refuses a sample name that is not kebab-case" inputs_bad_name
+check "season-hash.sh --inputs refuses a sample name that is not kebab-case, also one whose path names a file that exists (../art-ids)" inputs_bad_name
 inputs_no_season_file() {
   inputs_tree ineight
   rm "$WORK/ineight/content/x/season.json"
@@ -235,11 +239,9 @@ inputs_no_season_file() {
 check "season-hash.sh --inputs refuses a folder with no season.json" inputs_no_season_file
 inputs_no_weather() {
   inputs_tree innine '{"id":"x"}'
-  local got
-  got=$(bash "$HASH" --inputs "$WORK/innine/content/x")
-  [ -n "$got" ] && [ "$got" != "$INPUTSHASH" ]
+  [ "$(bash "$HASH" --inputs "$WORK/innine/content/x")" = "$ARTONLYHASH" ]
 }
-check "season-hash.sh --inputs hashes the art ids alone for a season that names no sample" inputs_no_weather
+check "season-hash.sh --inputs hashes the art ids alone for a season that names no sample, the value OcuRush.Content.Loader.FilesHash gives" inputs_no_weather
 
 # --- gate.sh content --------------------------------------------------------------------
 # make_gate_tree <tree> [weather]: a scratch tree with copies of gate.sh, season-hash.sh and playthrough-report.sh, the art ids and a season fx; with a second
@@ -352,7 +354,9 @@ content_suite_skips_other_folders() { run_content gskip; [ "$RC" -eq 0 ] && out_
 check "gate.sh content skips a content folder that holds no season.json" content_suite_skips_other_folders
 
 content_suite_prints_the_summary() {
-  run_content gpass
+  make_gate_tree gsummary
+  report gsummary pass
+  run_content gsummary
   [ "$RC" -eq 0 ] && out_has '^content: fx: literal: fx/season\.json \$$' \
     && out_has '^content: fx: timing advanceToReady: max 1\.5 s, target 2 s, limit 4 s$' \
     && out_has '^content: fx:   slowest 1\.5 s: game 2, day 3$' && out_has '^content: fx:   slowest 1\.1 s: game 1, day 2$' \
@@ -363,7 +367,10 @@ content_suite_prints_the_summary() {
 }
 check "gate.sh content prints a passing season's literal fields and each timing with its slowest steps" content_suite_prints_the_summary
 content_suite_prints_no_summary_for_a_failure() {
-  run_content gedit
+  make_gate_tree gnosummary
+  report gnosummary pass
+  put "$WORK/gnosummary/content/fx" scenes/a.json '{"a":2}'
+  run_content gnosummary
   [ "$RC" -ne 0 ] && ! out_has 'literal:' && ! out_has 'timing '
 }
 check "gate.sh content prints no summary for a season that fails" content_suite_prints_no_summary_for_a_failure
@@ -413,6 +420,7 @@ content_suite_bad_sample_name() {
   make_gate_tree gbadname weather
   report gbadname pass
   put "$WORK/gbadname/content/fx" season.json '{"id":"fx","design":{"weather":[{"date":"2026-01-01","sample":"Bad_Name"}]}}'
+  put "$WORK/gbadname/content" weather/Bad_Name.json 'sample'
   run_content gbadname
   [ "$RC" -ne 0 ] && out_has '^content: fx: the season.s inputs could not be hashed \(ci/season-hash\.sh failed\)$'
 }
@@ -443,6 +451,16 @@ content_suite_timing_at_the_limit() {
   [ "$RC" -eq 0 ] && out_has '^PASS content$'
 }
 check "gate.sh content passes a timing whose max equals its limit" content_suite_timing_at_the_limit
+content_suite_two_timings_over() {
+  make_gate_tree gtwo
+  report gtwo pass
+  jq '.timings.clickToApplied.max = 1.2 | .timings.reset.max = 2.5' "$WORK/gtwo/content/fx/playthrough.json" >"$WORK/gtwo.json" && cp "$WORK/gtwo.json" "$WORK/gtwo/content/fx/playthrough.json"
+  run_content gtwo
+  [ "$RC" -ne 0 ] && out_has "^content: fx: the report.s timing clickToApplied reached 1\.2 s, past its limit of 1 s\$" \
+    && out_has "^content: fx: the report.s timing reset reached 2\.5 s, past its limit of 2 s\$" && ! out_has 'timing advanceToReady' && out_has '^FAIL content$' \
+    && ! out_has 'literal:'
+}
+check "gate.sh content names every timing past its limit, one line each, and prints no summary for that season" content_suite_two_timings_over
 content_suite_no_samples() {
   make_gate_tree gsamples
   report gsamples pass
@@ -618,6 +636,14 @@ refuses_a_lookalike_on_ci() { GITHUB_ACTIONS=true refuses OCR-3-0-x fx && out_ha
 check "content-gate.sh refuses an upper-case ocr- look-alike on a GitHub Actions runner with exit 2 and calls nothing" refuses_a_lookalike_on_ci
 refuses_dot_for_any_other_value() { GITHUB_ACTIONS=1 refuses . fx && out_has "refusing '\.'"; }
 check "content-gate.sh refuses . when GITHUB_ACTIONS is 1, not true, with exit 2 and calls nothing" refuses_dot_for_any_other_value
+# The host's inputs cannot be hashed: the art id list is moved aside for the run and put back before the assertions.
+host_inputs_unhashable() {
+  mv "$TREE/content/art-ids.json" "$WORK/art-ids.aside"
+  gate ocr-9-x fx
+  mv "$WORK/art-ids.aside" "$TREE/content/art-ids.json"
+  [ "$RC" -eq 1 ] && out_has '^content-gate: the host hash of the inputs of content/fx failed$' && [ "$(logged_calls)" -eq 0 ] && [ ! -s "$SERVE/requests.log" ]
+}
+check "content-gate.sh exits 1 with the inputs line and calls nothing when the host's inputs cannot be hashed (no art-ids.json)" host_inputs_unhashable
 
 # A report that passes with the host's hash.
 report_json pass "$HOSTHASH" "$HOSTINPUTS" "$HOSTENGINE" >"$WORK/pass.json"

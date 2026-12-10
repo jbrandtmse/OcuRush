@@ -1,4 +1,5 @@
-# Sourced by ci/content-gate.sh and ci/content-reload.sh: prints a play-through report the way both scripts show it.
+# Sourced by ci/content-gate.sh and ci/content-reload.sh, which print a play-through report with print_report, and by ci/gate.sh, which prints a passing
+# season's summary with print_summary.
 #
 #   print_report <session-output-file>
 #
@@ -10,7 +11,7 @@
 #
 #   print_summary <report-json> <prefix>
 #
-# Prints what a passing report says about its text and its timings, one line each, every line starting "<prefix>: ": "literal: <file> <path>" for each
+# Prints what a report says about its text and its timings, one line each, every line starting "<prefix>: ": "literal: <file> <path>" for each
 # entry of the report's literal list, or "literal: none" for an empty one; for each of the report's timings that has a limit,
 # "timing <name>: max <max> s, target <target> s, limit <limit> s" (or "timing <name>: no samples, target <target> s, limit <limit> s" when it has no max), and,
 # for each entry of that timing's slowest list, "  slowest <seconds> s: game <game>, day <day>[, scene <scene>, option <option>]" (a reset: "slowest <seconds> s: after game <game>").

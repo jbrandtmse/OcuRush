@@ -7,7 +7,7 @@
 /// <method>Hash</method> gives a season folder's SHA-256 (AD-7), <method>Inputs</method> and <method>FilesHash</method> give the SHA-256 of the
 /// content files outside the folder that the season is played with, and <method>WriteReport</method> writes the play-through report into
 /// the season folder, so the loader stays the one class that touches content files. Every method but <method>Load</method>,
-/// <method>Hash</method>, <method>TreeHash</method>, <method>Inputs</method>, <method>FilesHash</method> and <method>WriteReport</method> is private, so no other class reads a content file through it.
+/// <method>Hash</method>, <method>TreeHash</method>, <method>Inputs</method>, <method>FilesHash</method>, <method>WriteReport</method> and the pure text check <method>HoldsDigit</method> is private, so no other class reads a content file through it.
 /// <p>The checks, each fault reported once, in a fixed order:</p>
 /// <ol>
 /// <li>Files: the season folder and its season file; each listed scene has its file; every file of the scene
@@ -216,14 +216,14 @@ ClassMethod FilesHash(contentDir As %String, files As %DynamicArray, Output hash
     Return $$$OK
 }
 
-/// The hex SHA-256 of the bytes of the file <var>name</var>; an exception that names <var>path</var> when it cannot be read.
+/// The hex SHA-256 of the bytes of the file <var>name</var>; an exception that names <var>path</var> and the reason when it cannot be read.
 ClassMethod FileHex(name As %String, path As %String) As %String [ Private ]
 {
     Set tStream = ##class(%Stream.FileBinary).%New()
-    $$$ThrowOnError(tStream.LinkToFile(name))
-    Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
+    Set tSC = tStream.LinkToFile(name)
+    If $$$ISOK(tSC) Set tRaw = $System.Encryption.SHAHashStream(256, tStream, .tSC)
     If $$$ISERR(tSC) {
-        $$$ThrowStatus($$$ERROR($$$GeneralError, "The input file " _ path _ " cannot be read."))
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "The file " _ path _ " cannot be read: " _ ..StatusText(tSC)))
     }
     Return ..Hex(tRaw)
 }
