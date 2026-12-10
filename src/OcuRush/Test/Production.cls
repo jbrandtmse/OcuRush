@@ -109,8 +109,9 @@ Method TestDriftedSettingIsCorrected()
     Set tItems = ##class(OcuRush.Product.Production).ProductionItems()
     Do $$$AssertEquals(..SettingValue(..FindEntry(tItems, "Queue Issue Analysis"), "Adapter", "CallInterval"), "30", "the interval drifted to 30")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges), "the list is applied")
-    Do $$$AssertEquals(tChanges.%Size(), 1, "one change is reported")
+    Do $$$AssertEquals(tChanges.%Size(), 2, "the change and the update of the running production are reported")
     Do $$$AssertEquals(tChanges.%Get(0), "Queue Issue Analysis Adapter CallInterval 30 -> 1", "the change names the item, the setting and both values")
+    Do $$$AssertEquals(tChanges.%Get(1), "running production updated", "the update that ran is reported last")
     Set tItems = ##class(OcuRush.Product.Production).ProductionItems()
     Do $$$AssertEquals(..SettingValue(..FindEntry(tItems, "Queue Issue Analysis"), "Adapter", "CallInterval"), "1", "the interval is back at 1")
     Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs("Queue Issue Analysis"), tJobs, "no job was restarted")
@@ -137,7 +138,7 @@ Method TestThePoolOfTheSceneItemFollowsTheMostScenesOfADay()
 /// The scene item's saved class, pool size and enabled flag differ from the list and the running production has them too (the
 /// drift is made live: the item has no job): <b>EnsureProductionItems</b> reports each one as the item, the property and both values,
 /// saves the list's values, updates the running production (a last entry, <b>running production updated</b>), and leaves the item with the season's pool of alive jobs. A second run
-/// changes nothing.
+/// changes nothing. Each read of the running production's jobs waits first until it is running and needs no update (<method>OcuRush.Product.Production.RunningSettled</method>).
 Method TestADriftedItemIsReconciled()
 {
     Set tList = ##class(OcuRush.Install.ProductionItems).ForActiveSeason()
@@ -145,6 +146,7 @@ Method TestADriftedItemIsReconciled()
     Do $$$AssertTrue(tWanted.poolSize >= 3, "the list gives the scene item at least 3 jobs: " _ tWanted.poolSize)
     Do $$$AssertEquals(tWanted.poolSize, ..SceneJobsWanted(), "and it is the season's rule: twice its most scenes in a day, at least 3")
     Do ..CheckListedConfiguration("before the drift")
+    Do $$$AssertTrue(##class(OcuRush.Product.Production).RunningSettled(), "within 10 s the production is running and needs no update, before the jobs are read")
     Set tJobs = ##class(OcuRush.Product.Production).HostJobs(tWanted.name)
     Do $$$AssertEquals($Length(tJobs, ","), tWanted.poolSize, "the running item has the listed number of alive jobs")
     Set tChoice = ..FindListed(tList, "OcuRush Choice")
@@ -154,14 +156,15 @@ Method TestADriftedItemIsReconciled()
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).DriftSceneItem(1, "EnsLib.Workflow.Operation", 0, 1), "the scene item is drifted, live: pool 1, another class, disabled")
     Set tEntry = ..FindEntry(##class(OcuRush.Product.Production).ProductionItems(), tWanted.name)
     Do $$$AssertEquals(tEntry.poolSize _ "|" _ tEntry.className _ "|" _ tEntry.enabled, "1|EnsLib.Workflow.Operation|0", "the saved item drifted")
+    Do $$$AssertTrue(##class(OcuRush.Product.Production).RunningSettled(), "within 10 s the production is running and needs no update after the live drift, before the jobs are read")
     Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs(tWanted.name), "", "the drifted item has no alive job in the running production")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tChanges), "the list is applied")
     Do $$$AssertTrue(tChanges.%ToJSON() [ """running production updated""", "the update of the running production is reported, so the running production was behind the saved repair: " _ tChanges.%Size() _ " changes")
-    Do $$$AssertEquals(tChanges.%ToJSON(), "[""" _ tWanted.name _ " ClassName EnsLib.Workflow.Operation -> " _ tWanted.className _ """,""" _ tWanted.name _ " PoolSize 1 -> " _ tWanted.poolSize _ """,""" _ tWanted.name _ " Enabled 0 -> 1"",""running production updated""]", "each change is reported with the item, the property and both values, then the update of the running production")
+    Do $$$AssertEquals(tChanges.%ToJSON(), "[""" _ tWanted.name _ " ClassName EnsLib.Workflow.Operation -> " _ tWanted.className _ """,""" _ tWanted.name _ " PoolSize 1 -> " _ tWanted.poolSize _ """,""" _ tWanted.name _ " Enabled 0 -> 1"",""running production updated""]", "each change is reported with the item, the property and both values, then the update of the running production: " _ tChanges.%Size() _ " changes")
     Do ..CheckListedConfiguration("after the repair")
-    Do $$$AssertEquals(..AliveJobs(tWanted.name, tWanted.poolSize), tWanted.poolSize, "the running item has the listed number of alive jobs again")
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tAgain), "the list is applied again")
-    Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing")
+    Do $$$AssertEquals(..AliveJobs(tWanted.name, tWanted.poolSize), tWanted.poolSize, "the running item has the listed number of alive jobs again after a repair of " _ tChanges.%Size() _ " changes")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tAgain), "the list is applied again after a repair of " _ tChanges.%Size() _ " changes")
+    Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing, after a repair of " _ tChanges.%Size() _ " changes")
 }
 
 /// Activating the season puts the scene item's pool back as the season's rule gives it: with the pool at 1, saved and in the running

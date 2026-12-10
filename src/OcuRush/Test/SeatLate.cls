@@ -1,7 +1,8 @@
 /// Pins that no issue analysis arrives late from the game that ended (DW-163, AD-5, AD-10) over real HTTP as the unprivileged web user: a new game 1 second after an advance leaves the product
 /// with no analysis and no option, and the starting fingerprint, 15 seconds later; and an analysis that is still <b>created</b> when the reset runs, because the product's analysis queue
 /// polls only every 30 seconds, is gone after the reset, which took at least <parameter>SETTLEMIN</parameter> and at most the gate's limit plus <parameter>OcuRush.Engine.Reset.ANALYSISWAIT</parameter> seconds (DW-169), and none arrives within 15 seconds of the queue polling every second again. The case holds the seat of the visitor
-/// <b>A</b>, whose <b>POST /game</b> is the reset.
+/// <b>A</b>, whose <b>POST /game</b> is the reset. A reset whose wait for the product's analyses runs out writes one <b>settle-wait-expired</b> row to the engine log, one that
+/// the analysis settles partway through writes none, and an analysis started after the reset's first deletion is gone when it ends (DW-178).
 Class OcuRush.Test.SeatLate Extends OcuRush.Test.ApiCase
 {
 
@@ -62,10 +63,79 @@ Method TestAnAnalysisLeftCreatedAcrossAResetIsGone()
     Set tMaxMs = ((##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR) + ##class(OcuRush.Engine.Reset).#ANALYSISWAIT) * 1000
     Do $$$AssertTrue(tMs <= tMaxMs, "the reset took at most the gate's limit plus the wait for the product, " _ tMaxMs _ " ms: " _ tMs _ " ms")
     Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 0, "the reset left no analysis")
+    Set tRows = ..LogRows("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired")
+    Do $$$AssertEquals(tRows.%Size(), 1, "the wait that ran out wrote one settle-wait-expired row: " _ ..RowCodes(tRows))
+    If tRows.%Size() = 1 {
+        Set tRow = tRows.%Get(0)
+        Set tText = tRow.text
+        Set tSeconds = $Piece($Piece(tText, "The reset waited ", 2), " s, its limit", 1)
+        Set tLeft = $Piece($Piece(tText, "to settle, and ", 2), " were still", 1)
+        Do $$$AssertEquals(tRow.kind _ "|" _ tRow.run _ "|" _ tRow.day _ "|" _ tRow.subject, "failure|" _ ##class(OcuRush.Engine.Reset).Run() _ "||", "the row is a failure of the new run, with no day and no subject")
+        Do $$$AssertTrue((tSeconds >= ##class(OcuRush.Engine.Reset).#ANALYSISWAIT) && (tSeconds <= (tMaxMs / 1000)), "the row gives the seconds waited, from the limit to the limit plus the gate's reset limit: " _ tSeconds)
+        Do $$$AssertTrue((tLeft ? 1.N) && (tLeft >= 1), "the row gives the number of analyses still unfinished: " _ tLeft)
+        Set tWanted = "The reset waited " _ tSeconds _ " s, its limit, for the product's issue analyses to settle, and " _ tLeft _ " were still queued or running. It went on and deleted the game's analyses without them."
+        Do $$$AssertTrue(tText = tWanted, "the row's text is the sentence built from those seconds and that count")
+    }
     Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges), "the queue polls every second again")
     Hang ..#WAIT
     Set tLeft = ..Leftovers()
     Do $$$AssertEquals(tLeft, "", "after " _ ..#WAIT _ " seconds the product holds nothing of the old game: " _ tLeft)
+}
+
+/// Plays day 1 and waits until the product's analyses of the day have settled, then clears the work the scenes left and the game's analyses, so that the product holds no analysis.
+Method PlayDayAndClearAnalyses()
+{
+    Do ..AdvanceDay(.tAdvance)
+    Do $$$AssertTrue(..AnalysesStarted(), "within 10 s the product holds none of the day's analyses queued or running")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).ClearSceneWork(), "the work the scenes left is cleared")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.ResetLateDouble).DeleteAnalyses(), "the game's analyses are deleted")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 0, "the product holds no analysis")
+}
+
+/// An analysis the product settles about a second into the reset's wait (a process that does not exist) ends the wait early: the new game answers within the wait plus the
+/// timing gate's limit, writes no <b>settle-wait-expired</b> row, and leaves no analysis and the starting fingerprint. The seconds the reset took are in the assertion's words.
+Method TestASettleWaitThatEndsPartwayIsNotLogged()
+{
+    Do ..PlayDayAndClearAnalyses()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.ResetLateDouble).StartOnAGameIssue({"run": (##class(OcuRush.Engine.Reset).Run())}, .tHttp), "an analysis with a process that does not exist is started on a game issue")
+    Do $$$AssertEquals(tHttp, 201, "the product accepts it")
+    Do $$$AssertTrue(##class(OcuRush.Product.Issues).UnsettledAnalysisCount() > 0, "the product holds it unfinished when the new game starts")
+    Set tStart = $ZHorolog
+    Set tSC = ##class(OcuRush.Engine.Reset).NewGame()
+    Set tSeconds = $ZHorolog - tStart
+    Do $$$AssertStatusOK(tSC, "the new game starts")
+    Set tMax = ##class(OcuRush.Engine.Reset).#ANALYSISWAIT + (##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR)
+    Do $$$AssertTrue(tSeconds <= tMax, "the reset took at most the wait plus the gate's limit, " _ tMax _ " s: " _ $FNumber(tSeconds, "", 2) _ " s")
+    Set tRows = ..LogRows("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired")
+    Do $$$AssertEquals(tRows.%Size(), 0, "the wait ended with the analysis, so no settle-wait-expired row was written: " _ ..RowCodes(tRows))
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 0, "the reset left no analysis")
+    Do $$$AssertEquals(..Leftovers(), "", "the world reads the starting fingerprint and the product holds no analysis and no option")
+}
+
+/// A reset while the product holds no analysis waits for nothing and writes no <b>settle-wait-expired</b> row; it leaves no analysis and the starting fingerprint.
+Method TestAQuietResetWritesNoSettleRow()
+{
+    Do ..PlayDayAndClearAnalyses()
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).UnsettledAnalysisCount(), 0, "the product holds no analysis queued or running when the new game starts")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(), "the new game starts")
+    Set tRows = ..LogRows("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired")
+    Do $$$AssertEquals(tRows.%Size(), 0, "a reset with nothing to wait for wrote no settle-wait-expired row: " _ ..RowCodes(tRows))
+    Do $$$AssertEquals(..Leftovers(), "", "the world reads the starting fingerprint and the product holds no analysis and no option")
+}
+
+/// An analysis started after the reset's first deletion of the game's analyses and before it deletes the game's issues
+/// (<class>OcuRush.Test.ResetLateDouble</class>) is gone when the reset ends: the second deletion takes it, and the world reads the starting fingerprint.
+Method TestALateAnalysisIsDeletedByTheSecondDeletion()
+{
+    Do ..PlayDayAndClearAnalyses()
+    Do ##class(OcuRush.Test.ResetLateDouble).Clear()
+    Set tSC = ##class(OcuRush.Test.ResetLateDouble).Reset()
+    Set tStarted = ##class(OcuRush.Test.ResetLateDouble).Started()
+    Do ##class(OcuRush.Test.ResetLateDouble).Clear()
+    Do $$$AssertStatusOK(tSC, "the reset succeeds")
+    Do $$$AssertEquals(tStarted, 201, "the late analysis was started on a game issue and accepted by the product")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 0, "the reset left no analysis")
+    Do $$$AssertEquals(..Leftovers(), "", "the world reads the starting fingerprint and the product holds no analysis and no option")
 }
 
 }

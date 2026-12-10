@@ -24,12 +24,13 @@
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, first the wait for the analyses the product has queued or is running in its own engine (<method>SettleAnalyses</method>: at most
 /// <parameter>ANALYSISWAIT</parameter> seconds, none when none is unfinished), so that an analysis the product starts a moment later cannot
-/// write into the next game. Then, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
+/// write into the next game; a wait that runs out is written to the engine log as one <b>failure</b> row, code <b>settle-wait-expired</b>
+/// (<class>OcuRush.Engine.Log</class>), and the reset goes on. Then, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
 /// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
 /// the options it lists (<method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), and then every game issue
 /// (<method>OcuRush.Product.Issues.IsGameIssue</method>: an <b>impactedObjectId</b> that starts <b>OCR-</b>, or none with one of
 /// OcuRush's own KPIs as the raiser) is deleted through the documented data API, with the run in the call
-/// context.</li>
+/// context (<method>ClearIssues</method> deletes the analyses, <method>DeleteIssues</method> lists and deletes the issues).</li>
 /// <li>Outside the lock, the product's issue cube is synchronized (<method>SyncIssueCube</method>), so that the
 /// issue cube, which the dashboard reads, lists no issue the reset deleted.</li>
 /// <li>Outside the lock, <method>ClearWork</method> runs a second time, so that work a process started while the reset ran
@@ -417,13 +418,22 @@ ClassMethod ClearWork() As %Status
 /// Waits, outside every lock, while the product holds an analysis that is queued or running in its own engine
 /// (<method>OcuRush.Product.Issues.UnsettledAnalysisCount</method>), reading it every 0.1 second for at most <parameter>ANALYSISWAIT</parameter> seconds: the
 /// product's queue starts an analysis a moment after it is created, and one that starts after the game's analyses were deleted would write into the next game. One
-/// read when none is unfinished, so a quiet reset waits for nothing. Returns an error only when the count cannot be read.
+/// read when none is unfinished, so a quiet reset waits for nothing. When the wait runs out with an analysis still unfinished (one last read after the wait), it writes one engine log
+/// row (<method>OcuRush.Engine.Log.Failure</method>, source <b>OcuRush.Engine.Reset:SettleAnalyses</b>, code <b>settle-wait-expired</b>, the run of the reset) whose text holds
+/// the seconds waited, to one decimal, and the number still unfinished, and goes on. Returns an error only when the count cannot be read.
 ClassMethod SettleAnalyses() As %Status
 {
     Try {
+        Set tStart = $ZHorolog, tLeft = 0
         For tRound = 1:1:(..#ANALYSISWAIT * 10) {
-            If '##class(OcuRush.Product.Issues).UnsettledAnalysisCount() Quit
+            Set tLeft = ##class(OcuRush.Product.Issues).UnsettledAnalysisCount()
+            If 'tLeft Quit
             Hang 0.1
+        }
+        If tLeft Set tLeft = ##class(OcuRush.Product.Issues).UnsettledAnalysisCount()
+        If tLeft {
+            Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
+            Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired", "The reset waited " _ tSeconds _ " s, its limit, for the product's issue analyses to settle, and " _ tLeft _ " were still queued or running. It went on and deleted the game's analyses without them.", ..Run())
         }
     } Catch ex {
         Return ex.AsStatus()
@@ -431,20 +441,26 @@ ClassMethod SettleAnalyses() As %Status
     Return $$$OK
 }
 
-/// Deletes the game's issue analyses and options and then the game's issues (step 5), with <var>context</var> on every
-/// REST call. A game issue is one that <method>OcuRush.Product.Issues.IsGameIssue</method> names: its impacted object starts
-/// <b>OCR-</b>, or it has none and one of OcuRush's own KPIs (<class>OcuRush.Install.KpiDefinitions</class>) raised it. The analyses go first, while their issues still say which are the game's;
-/// an analysis whose issue was deleted earlier goes too.
+/// Deletes the game's issue analyses and options (step 5, while their issues still say which are the game's; an analysis whose issue was deleted earlier goes too,
+/// <method>OcuRush.Product.Issues.DeleteGameAnalyses</method>), then the game's issues (<method>DeleteIssues</method>), with <var>context</var> on every REST call.
 ClassMethod ClearIssues(context As %DynamicObject) As %Status [ Private ]
 {
     Set tKpis = ..KpiNames()
     Set tSC = ##class(OcuRush.Product.Issues).DeleteGameAnalyses(, tKpis)
     If $$$ISERR(tSC) Return tSC
+    Return ..DeleteIssues(context, tKpis)
+}
+
+/// Lists the product's issues through the documented data API and deletes each game issue, with <var>context</var> on every REST call. A game issue is one that
+/// <method>OcuRush.Product.Issues.IsGameIssue</method> names: its impacted object starts
+/// <b>OCR-</b>, or it has none and one of OcuRush's own KPIs (<class>OcuRush.Install.KpiDefinitions</class>, <var>kpis</var> as a <b>$List</b> of their names) raised it.
+ClassMethod DeleteIssues(context As %DynamicObject, kpis As %List) As %Status [ Private ]
+{
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, context)
     If $$$ISERR(tSC) Return tSC
     Set tIter = tIssues.%GetIterator()
     While tIter.%GetNext(, .tIssue) {
-        If '##class(OcuRush.Product.Issues).IsGameIssue(tIssue.impactedObjectId, tIssue.triggerObjectId, tKpis) Continue
+        If '##class(OcuRush.Product.Issues).IsGameIssue(tIssue.impactedObjectId, tIssue.triggerObjectId, kpis) Continue
         Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue.uid, context)
         If $$$ISERR(tSC) Return tSC
     }

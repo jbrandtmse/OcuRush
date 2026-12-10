@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# docs/content-guide.md against the code that enforces what it says (Story 5.1b). Each list the guide gives is compared as a set with the
+# list in the code, and the test fails on a member that is on only one side:
+#   - the closed vocabularies (event kinds, moods, conditions with their kinds and day bounds, slots of each kind, verbs with their kinds and
+#     parameters, parameter ranges, the later verbs and later slots), read from the XData Vocabulary of src/OcuRush/Content/Vocabulary.cls;
+#   - the art ids, read from content/art-ids.json;
+#   - the fields of each object of the season and scene files (name and whether it is required, and its limit), read from the Property lines
+#     of the schema classes in src/OcuRush/Content (a JSON field name is the property's %JSONFIELDNAME, and a property that is not in the JSON
+#     file is left out);
+#   - the text fields of each object that has narrative text and whether it may hold slots (the NARRATIVE and SLOTTED parameters);
+#   - the numbers the guide gives (an option count, an overnight line's limit, the id prefix's length, the weather sample's hours), read from
+#     Loader.cls and Effect.cls;
+#   - the example scene, which is jq-equal to content/fixture-3day/scenes/supplier-late-truck.json;
+#   - the reload's usage line, its timeout default and its exit codes, read from ci/content-reload.sh, which is also run with no argument.
+# Each comparison is also tried on a scratch copy that breaks it (a verb removed, an art id added, a slot renamed, a guide row deleted, a
+# number or a limit changed) and must fail naming the list. No Docker and no instance.
+# Needs: bash, awk, sed, jq.
+
+set -uo pipefail
+# shellcheck source=tests/ci/lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+cd "$REPO" || exit 1
+export LC_ALL=C
+TAB=$'\t'
+
+GUIDE=docs/content-guide.md
+VOCAB=src/OcuRush/Content/Vocabulary.cls
+ART=content/art-ids.json
+CONTENT=src/OcuRush/Content
+LOADER=$CONTENT/Loader.cls
+EFFECT=$CONTENT/Effect.cls
+RELOAD=ci/content-reload.sh
+EXAMPLE=content/fixture-3day/scenes/supplier-late-truck.json
+
+# vocab_json <Vocabulary.cls>: the JSON of the class's XData Vocabulary.
+vocab_json() {
+  awk '/^XData Vocabulary/ { x = 1; next } x == 1 && /^\{$/ { x = 2; next } x == 2 { print; if ($0 == "}") exit }' "$1"
+}
+
+# table <guide> <heading line>: the data rows of the first table under that exact heading line, one per line, cells separated by a tab,
+# with the backticks removed and the spaces around each cell and around each comma inside a cell removed.
+table() {
+  awk -v h="$2" '
+    /^#/ { on = ($0 == h); n = 0; next }
+    on && /^\|/ {
+      n++
+      if (n <= 2) next
+      line = $0
+      sub(/^\| */, "", line)
+      sub(/ *\|$/, "", line)
+      gsub(/`/, "", line)
+      m = split(line, c, / *\| */)
+      out = c[1]
+      for (i = 2; i <= m; i++) out = out "\t" c[i]
+      gsub(/ *, */, ",", out)
+      print out
+    }' "$1"
+}
+
+# sortlist: the comma-separated list on standard input, its members sorted, joined by commas again.
+sortlist() { tr ',' '\n' | sort | paste -sd, -; }
+
+# sortcol <n>: the tab-separated lines on standard input with the comma-separated list of column <n> sorted.
+sortcol() {
+  local n=$1 a b c d
+  while IFS=$'\t' read -r a b c d; do
+    case $n in
+      2) b=$(sortlist <<<"$b") ;;
+      3) c=$(sortlist <<<"$c") ;;
+    esac
+    printf '%s\t%s\t%s\t%s\n' "$a" "$b" "$c" "$d" | sed -E "s/${TAB}+\$//"
+  done
+}
+
+# same <label> <code list> <guide list>: both lists are one line per member, compared as sorted sets; names the members that are on one side only.
+same() {
+  local label=$1 want have only_code only_guide
+  want=$(sort <<<"$2")
+  have=$(sort <<<"$3")
+  [ -n "$want" ] || { echo "$label: nothing was read from the code"; return 1; }
+  [ -n "$have" ] || { echo "$label: nothing was read from the guide"; return 1; }
+  [ "$want" = "$have" ] && return 0
+  only_code=$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | tr '\t\n' '| ')
+  only_guide=$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | tr '\t\n' '| ')
+  echo "$label: the guide and the code differ; only in the code: ${only_code:-none}; only in the guide: ${only_guide:-none}"
+  return 1
+}
+
+# The vocabularies. Each takes <guide> <Vocabulary.cls> <art-ids.json>.
+kinds_agree() { same "event kinds" "$(vocab_json "$2" | jq -r '.kinds[]')" "$(table "$1" '### Event kinds' | cut -f1)"; }
+moods_agree() { same "moods" "$(vocab_json "$2" | jq -r '.moods[]')" "$(table "$1" '### Moods' | cut -f1)"; }
+conditions_agree() {
+  same "conditions, their event kinds and day bounds" \
+    "$(vocab_json "$2" | jq -r '.conditions | to_entries[] | "\(.key)\t\(.value.kinds | map(if . == "*" then "every kind" else . end) | join(","))\t\(.value.day // "none")"' | sortcol 2)" \
+    "$(table "$1" '### Conditions' | sortcol 2)"
+}
+slots_agree() {
+  same "slots of each event kind" \
+    "$(vocab_json "$2" | jq -r '.slots | to_entries[] | "\(.key)\t\(.value | join(","))"' | sortcol 2)" \
+    "$(table "$1" '### Slots' | sortcol 2)"
+}
+verbs_agree() {
+  same "verbs, their event kinds and parameters" \
+    "$(vocab_json "$2" | jq -r '.verbs | to_entries[] | "\(.key)\t\(.value.kinds | join(","))\t\(.value.params | to_entries | map("\(.key):\(.value)") | join(","))"' | sortcol 2 | sortcol 3)" \
+    "$(table "$1" '### Verbs' | cut -f1-3 | sed -E 's/ \(([a-z]+)\)/:\1/g' | sortcol 2 | sortcol 3)"
+}
+ranges_agree() {
+  same "parameter ranges" \
+    "$(vocab_json "$2" | jq -r '.paramTypes | to_entries[] | "\(.key)\t\(.value.min)\t\(.value.max)"')" \
+    "$(table "$1" '### Parameter ranges')"
+}
+later_verbs_agree() { same "later verbs" "$(vocab_json "$2" | jq -r '.later.verbs[]')" "$(table "$1" '### Later verbs' | cut -f1)"; }
+later_slots_agree() { same "later slots" "$(vocab_json "$2" | jq -r '.later.slots[]')" "$(table "$1" '### Later slots' | cut -f1)"; }
+art_agree() { same "art ids" "$(jq -r '.[]' "$3")" "$(table "$1" '### Art ids' | cut -f1)"; }
+
+# The fields of the objects of the season and scene files: <schema class>|<the guide's heading>.
+OBJECTS='Season|The season object
+Day|A day
+Design|The design
+Forecast|A forecast
+LateTruck|A late truck
+WeatherDay|A weather day
+Rules|The rules
+Slip|The slip rule
+Humidity|The humidity rule
+Score|The score rule
+Scene|The scene
+Trigger|The trigger
+Condition|A condition
+Option|An option
+Effect|An effect'
+
+# class_fields <class file>: one line for each field of the JSON file the class reads: its JSON name, yes or no for required, and the limit
+# the class gives it ("at least n", "n to m", "up to n characters", "up to n characters each", or nothing), separated by tabs.
+class_fields() {
+  awk '
+    /^Property / {
+      line = $0
+      if (line ~ /%JSONINCLUDE = "NONE"/) next
+      name = $2
+      if (match(line, /%JSONFIELDNAME = "[^"]*"/)) {
+        name = substr(line, RSTART, RLENGTH)
+        sub(/^.*= "/, "", name)
+        sub(/"$/, "", name)
+      }
+      req = (line ~ /\[ Required \]/) ? "yes" : "no"
+      mn = ""; mx = ""; ml = ""
+      if (match(line, /MINVAL = [0-9]+/)) { mn = substr(line, RSTART, RLENGTH); gsub(/[^0-9]/, "", mn) }
+      if (match(line, /MAXVAL = [0-9]+/)) { mx = substr(line, RSTART, RLENGTH); gsub(/[^0-9]/, "", mx) }
+      if (match(line, /MAXLEN = [0-9]+/)) { ml = substr(line, RSTART, RLENGTH); gsub(/[^0-9]/, "", ml) }
+      lim = ""
+      if (mn != "" && mx != "") lim = mn " to " mx
+      else if (mn != "") lim = "at least " mn
+      else if (ml != "") lim = "up to " ml " characters" ((line ~ / As list Of /) ? " each" : "")
+      print name "\t" req "\t" lim
+    }' "$1"
+}
+
+# fields_agree <guide> <class> <heading>: the guide's table of the object has the class's fields and each one's required flag, and the limit of
+# a field that the class limits appears in the guide's Limit cell.
+fields_agree() {
+  local guide=$1 class=$2 head=$3 want have rc=0 name limit cell
+  want=$(class_fields "$CONTENT/$class.cls")
+  have=$(table "$guide" "### $head")
+  [ -n "$want" ] || { echo "fields of $class: no property was read from $CONTENT/$class.cls"; return 1; }
+  same "fields of $class (the guide's table '$head')" "$(cut -f1,2 <<<"$want")" "$(cut -f1,3 <<<"$have")" || rc=1
+  while IFS=$'\t' read -r name _ limit; do
+    [ -n "$limit" ] || continue
+    cell=$(awk -F'\t' -v n="$name" '$1 == n { print $4 }' <<<"$have")
+    case $cell in
+      *"$limit"*) ;;
+      *) echo "fields of $class: the guide's limit of '$name' does not hold '$limit'"; rc=1 ;;
+    esac
+  done <<<"$want"
+  return "$rc"
+}
+
+# narrative_agree <guide>: the text-field table has one row for each schema class with narrative text: its fields and whether it takes slots.
+narrative_agree() {
+  local want="" f class names slotted
+  for f in "$CONTENT"/*.cls; do
+    class=$(basename "$f" .cls)
+    names=$(sed -n -E 's/^Parameter NARRATIVE = "(.*)";$/\1/p' "$f")
+    [ -n "$names" ] || continue
+    slotted=$(sed -n -E 's/^Parameter SLOTTED = ([01]);$/\1/p' "$f")
+    want="$want$(printf '%s\t%s\t%s' "$class" "$(sortlist <<<"$names")" "$([ "$slotted" = 1 ] && echo yes || echo no)")"$'\n'
+  done
+  same "text fields of each object" "${want%$'\n'}" "$(table "$1" '## Numbers in text: the digit rule and `literal`' | sortcol 2)"
+}
+
+# numbers_agree <guide> <Loader.cls> <Effect.cls>: the guide's own numbers are the code's.
+numbers_agree() {
+  local guide=$1 loader=$2 effect=$3 rc=0 want have
+  want=$(sed -n -E 's/^Parameter OVERNIGHTMAX = ([0-9]+);$/\1/p' "$effect")
+  have=$(sed -n -E 's/.*overnight line is at most ([0-9]+) characters.*/\1/p' "$guide" | sort -u)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "numbers: the guide's overnight limit '$have' is not OVERNIGHTMAX '$want'"; rc=1; }
+  want=$(sed -n -E 's/.*\(tCount < ([0-9]+)\) \|\| \(tCount > ([0-9]+)\).*/\1 or \2/p' "$loader" | head -1)
+  have=$(sed -n -E 's/.*A scene has ([0-9]+ or [0-9]+) options.*/\1/p' "$guide" | sort -u)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "numbers: the guide's option count '$have' is not the loader's '$want'"; rc=1; }
+  want=$(sed -n -E 's/.*\$Match\(tPrefix, "\[A-Z\]\{([0-9]+),([0-9]+)\}"\).*/\1 to \2/p' "$loader" | head -1)
+  have=$(sed -n -E 's/.*prefix[^.]* is ([0-9]+ to [0-9]+) capital letters.*/\1/p' "$guide" | sort -u)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "numbers: the guide's id prefix length '$have' is not the loader's '$want'"; rc=1; }
+  want=$(sed -n -E 's/^Parameter SAMPLEHOURS = ([0-9]+);$/\1/p' "$loader")
+  have=$(sed -n -E 's/.*at least ([0-9]+) hourly periods.*/\1/p' "$guide" | sort -u)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "numbers: the guide's weather hours '$have' are not SAMPLEHOURS '$want'"; rc=1; }
+  want=$(sed -n -E 's/^Parameter WEATHERHOST = "(.*)";$/\1/p' "$loader")
+  grep -q -F -- "$want" "$guide" && [ -n "$want" ] || { echo "numbers: the guide does not give the weather source's address '$want'"; rc=1; }
+  return "$rc"
+}
+
+# example_agrees <guide> <scene file>: the first json block under 'An example scene' is the scene file, as JSON.
+example_agrees() {
+  local block
+  block=$(awk '/^#/ { on = ($0 == "### An example scene"); fence = 0; next } on && /^```json$/ { fence = 1; next } on && /^```$/ { fence = 0; exit } on && fence { print }' "$1")
+  [ -n "$block" ] || { echo "example: the guide has no json block under 'An example scene'"; return 1; }
+  [ "$(jq -S . <<<"$block" 2>&1)" = "$(jq -S . "$2")" ] || { echo "example: the guide's example scene is not $2"; return 1; }
+  grep -q -F -- "$2" "$1" || { echo "example: the guide does not name $2"; return 1; }
+}
+
+# reload_agrees <guide> <script>: the usage line, the timeout default and the exit codes.
+reload_agrees() {
+  local guide=$1 script=$2 usage want have rc=0
+  usage=$(sed -n -E 's/^  echo "usage: (ci\/content-reload\.sh [^"]*)" >&2$/\1/p' "$script" | head -1)
+  [ -n "$usage" ] && grep -q -x -F -- "$usage" "$guide" || { echo "reload: the guide has no line equal to the script's usage line '$usage'"; rc=1; }
+  want=$(sed -n -E 's/^TIMEOUT=\$\{OCR_CONTENT_RELOAD_TIMEOUT:-([0-9]+)\}$/\1/p' "$script")
+  have=$(sed -n -E 's/.*OCR_CONTENT_RELOAD_TIMEOUT.*\(default ([0-9]+)\).*/\1/p' "$guide" | sort -u)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "reload: the guide's timeout default '$have' is not the script's '$want'"; rc=1; }
+  grep -q -F -- 'OCR_CONTENT_DIR' "$script" && grep -q -F -- 'OCR_CONTENT_DIR' "$guide" || { echo "reload: OCR_CONTENT_DIR is not in both the guide and the script"; rc=1; }
+  want=$(grep -o -E '^ *exit [0-9]+' "$script" | sed -E 's/^ *exit //' | sort -u | paste -sd, -)
+  have=$(table "$guide" '## Reloading a season' | cut -f1 | sort -u | paste -sd, -)
+  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "reload: the guide's exit codes '$have' are not the script's '$want'"; rc=1; }
+  return "$rc"
+}
+
+# measured_given <guide>: the guide gives the fixture's reload seconds as a number.
+measured_given() { grep -q -E 'took [0-9]+(\.[0-9]+)? seconds' "$1" || { echo "reload: the guide gives no measured number of seconds"; return 1; }; }
+
+# usage_refusal <script> <guide>: the script with no argument exits 2 and prints the line the guide shows.
+usage_refusal() {
+  local out rc usage
+  out=$(bash "$1" 2>&1)
+  rc=$?
+  usage=$(sed -n -E 's/^  echo "usage: (ci\/content-reload\.sh [^"]*)" >&2$/\1/p' "$1" | head -1)
+  [ "$rc" -eq 2 ] || { echo "reload: no argument exited $rc, not 2"; return 1; }
+  grep -q -F -- "usage: $usage" <<<"$out" && grep -q -x -F -- "$usage" "$2" || { echo "reload: the refusal's usage line is not the guide's"; return 1; }
+}
+
+every_object() {
+  local fn=$1 guide=$2 class head rc=0 out
+  while IFS='|' read -r class head; do
+    out=$("$fn" "$guide" "$class" "$head") || { rc=1; printf '%s\n' "$out"; }
+  done <<<"$OBJECTS"
+  return "$rc"
+}
+all_fields_agree() { every_object fields_agree "$1"; }
+
+# fails_with <text> <command...>: true when the command fails and its output holds <text>.
+fails_with() {
+  local want=$1 out
+  shift
+  out=$("$@" 2>&1) && return 1
+  grep -q -F -- "$want" <<<"$out"
+}
+
+check "the guide's event kinds are the vocabulary's" kinds_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's moods are the vocabulary's" moods_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's conditions, their event kinds and day bounds are the vocabulary's" conditions_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's slots of each event kind are the vocabulary's" slots_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's verbs, their event kinds and parameters are the vocabulary's" verbs_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's parameter ranges are the vocabulary's" ranges_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's later verbs are the vocabulary's" later_verbs_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's later slots are the vocabulary's" later_slots_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's art ids are content/art-ids.json" art_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's field tables hold the fields, the required flags and the limits of the schema classes" all_fields_agree "$GUIDE"
+check "the guide's text fields and slot rule are the schema classes' NARRATIVE and SLOTTED" narrative_agree "$GUIDE"
+check "the guide's option count, overnight limit, id prefix length and weather numbers are the loader's" numbers_agree "$GUIDE" "$LOADER" "$EFFECT"
+check "the guide's example scene is the fixture's supplier-late-truck.json" example_agrees "$GUIDE" "$EXAMPLE"
+check "the guide's usage line, timeout default and exit codes are ci/content-reload.sh's" reload_agrees "$GUIDE" "$RELOAD"
+check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
+check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
+
+# Scratch copies that break one comparison each; the check must fail and name the list.
+SCRATCH=$(mktemp -d) || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+sed -E '/^    "expedite-truck": /d' "$VOCAB" >"$SCRATCH/vocab-verb-removed.cls"
+sed -E 's/"nextLot"/"nextBin"/' "$VOCAB" >"$SCRATCH/vocab-slot-renamed.cls"
+sed -E 's/"calm", "tense", "urgent"/"calm", "tense", "urgent", "joyful"/' "$VOCAB" >"$SCRATCH/vocab-mood-added.cls"
+sed -E 's/"verbs": \["write-off-lot", "dry-lot"\]/"verbs": ["write-off-lot"]/' "$VOCAB" >"$SCRATCH/vocab-later-verb-removed.cls"
+jq '. + ["new-art-id"]' "$ART" >"$SCRATCH/art-added.json"
+sed -E '/^\| `cancel-truck` \| `supplier`/d' "$GUIDE" >"$SCRATCH/guide-verb-row-deleted.md"
+sed -E 's/^\| `units-at-least` \| `expiry` \| none \|$/| `units-at-least` | `supplier` | none |/' "$GUIDE" >"$SCRATCH/guide-condition-kind.md"
+sed -E 's/^\| `percent` \| 1 \| 100 \|$/| `percent` | 1 | 99 |/' "$GUIDE" >"$SCRATCH/guide-range.md"
+sed -E '/^\| `maxScenesPerDay` \|/d' "$GUIDE" >"$SCRATCH/guide-field-row-deleted.md"
+sed -E 's/^\| `threshold` \| The peak humidity, in whole percent, at or above which a day is damp\. \| yes \| 77 to 100 \|$/| `threshold` | The peak humidity, in whole percent, at or above which a day is damp. | yes | 78 to 100 |/' "$GUIDE" >"$SCRATCH/guide-limit.md"
+sed -E 's/^\| Scene \| `situation`, `stakes`, `recommendation` \| yes \|$/| Scene | `situation`, `stakes` | yes |/' "$GUIDE" >"$SCRATCH/guide-text-field.md"
+sed -E 's/overnight line is at most 512 characters/overnight line is at most 500 characters/' "$GUIDE" >"$SCRATCH/guide-overnight.md"
+sed -E 's/"mood": "tense"/"mood": "calm"/' "$GUIDE" >"$SCRATCH/guide-example.md"
+sed -E 's/\(default 300\)/(default 200)/' "$GUIDE" >"$SCRATCH/guide-timeout.md"
+sed -E '/^\| `calm` \|$/d' "$GUIDE" >"$SCRATCH/guide-mood-row-deleted.md"
+
+check "a verb removed from the vocabulary is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$GUIDE" "$SCRATCH/vocab-verb-removed.cls" "$ART"
+check "a slot renamed in the vocabulary is found" fails_with "slots of each event kind" slots_agree "$GUIDE" "$SCRATCH/vocab-slot-renamed.cls" "$ART"
+check "a mood added to the vocabulary is found" fails_with "moods" moods_agree "$GUIDE" "$SCRATCH/vocab-mood-added.cls" "$ART"
+check "a later verb removed from the vocabulary is found" fails_with "later verbs" later_verbs_agree "$GUIDE" "$SCRATCH/vocab-later-verb-removed.cls" "$ART"
+check "an art id added to the JSON is found" fails_with "art ids" art_agree "$GUIDE" "$VOCAB" "$SCRATCH/art-added.json"
+check "a verb row deleted from the guide is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$SCRATCH/guide-verb-row-deleted.md" "$VOCAB" "$ART"
+check "a mood row deleted from the guide is found" fails_with "moods" moods_agree "$SCRATCH/guide-mood-row-deleted.md" "$VOCAB" "$ART"
+check "a condition whose event kind the guide changed is found" fails_with "conditions, their event kinds and day bounds" conditions_agree "$SCRATCH/guide-condition-kind.md" "$VOCAB" "$ART"
+check "a parameter range the guide changed is found" fails_with "parameter ranges" ranges_agree "$SCRATCH/guide-range.md" "$VOCAB" "$ART"
+check "a field row deleted from the guide is found" fails_with "fields of Rules" all_fields_agree "$SCRATCH/guide-field-row-deleted.md"
+check "a limit the guide changed is found" fails_with "limit of 'threshold'" all_fields_agree "$SCRATCH/guide-limit.md"
+check "a text field row the guide changed is found" fails_with "text fields of each object" narrative_agree "$SCRATCH/guide-text-field.md"
+check "an overnight limit the guide changed is found" fails_with "overnight limit" numbers_agree "$SCRATCH/guide-overnight.md" "$LOADER" "$EFFECT"
+check "an example scene the guide changed is found" fails_with "example scene" example_agrees "$SCRATCH/guide-example.md" "$EXAMPLE"
+check "a timeout default the guide changed is found" fails_with "timeout default" reload_agrees "$SCRATCH/guide-timeout.md" "$RELOAD"
+check "a guide with no table under a heading is found" fails_with "nothing was read from the guide" kinds_agree "$SCRATCH/no-such-guide.md" "$VOCAB" "$ART"
+
+finish

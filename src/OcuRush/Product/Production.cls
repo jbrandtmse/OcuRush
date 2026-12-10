@@ -6,6 +6,10 @@ Class OcuRush.Product.Production Extends OcuRush.Product.Gateway
 /// The product's production, the one OcuRush's items are added to.
 Parameter PRODUCTION = "SC.Core.BP.SCDefaultProduction";
 
+/// The production state <method>Ens.Director.GetProductionStatus</method> answers for a running production (the product's constant for it is
+/// <b>$$$eProductionStateRunning</b>).
+Parameter STATERUNNING = 1;
+
 /// Exception (h), production configuration: makes the production hold what <var>list</var> says
 /// (the dynamic object <method>OcuRush.Install.ProductionItems.List</method> returns). Adds each
 /// item of <b>items</b> that is missing, with its pool size and settings; on an item that is there, sets its
@@ -16,8 +20,11 @@ Parameter PRODUCTION = "SC.Core.BP.SCDefaultProduction";
 /// added ("added OcuRush Workflow"), property of an item changed ("OcuRush Scene PoolSize 1 -> 4") or setting changed
 /// ("Queue Issue Analysis Adapter CallInterval 30 -> 1"), empty when nothing changed; a last entry,
 /// "running production updated", says the running production differed from the saved one and was updated. Saves only when something
-/// changed. While the production runs it updates the production (30 seconds) when something changed or when
-/// <method>Ens.Director.ProductionNeedsUpdate</method> says the running production differs from the saved one. Output of
+/// changed. It reads the production's state with <method>Ens.Director.GetProductionStatus</method> (which takes the runtime lock, so it is reliable while the
+/// production changes state) and, while the production is running, updates it (30 seconds) when something changed or when
+/// <method>Ens.Director.ProductionNeedsUpdate</method> says the running production differs from the saved one; the entry "running production updated" is pushed
+/// whenever the update ran. It returns an error, and updates nothing, when the state cannot be read or when the running production answers that it needs no update and gives
+/// a status as its reason (it could not take its lock or read itself); a reason that is not a status (a job that has died) is updated like a difference. An update is never skipped without a word. Output of
 /// the product's calls is captured and discarded. A compile of
 /// the production class reloads its configuration from the class and drops these changes; calling
 /// this again puts them back.
@@ -68,12 +75,19 @@ ClassMethod EnsureProductionItems(list As %DynamicObject, Output changes As %Dyn
         If tChanged {
             $$$ThrowOnError(tProd.%Save())
         }
-        If ##class(Ens.Director).IsProductionRunning() {
-            Set tBehind = ##class(Ens.Director).ProductionNeedsUpdate()
-            If tChanged || tBehind {
-                $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
+        Set tRead = ##class(Ens.Director).GetProductionStatus(.tRunName, .tState)
+        If $$$ISERR(tRead) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "The state of the production " _ ..#PRODUCTION _ " could not be read, so it is not known whether the saved configuration reached the running production: " _ $System.Status.GetOneStatusText(tRead)))
+        }
+        If tState = ..#STATERUNNING {
+            Set tBehind = ##class(Ens.Director).ProductionNeedsUpdate(.tReason)
+            If 'tBehind && ($Extract(tReason, 1, 7) = "ERROR #") {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "The running production " _ ..#PRODUCTION _ " could not say whether it differs from the saved one, so it was not updated: " _ tReason))
             }
-            If tBehind Do changes.%Push("running production updated")
+            If tChanged || tBehind || (tReason '= "") {
+                $$$ThrowOnError(##class(Ens.Director).UpdateProduction(30))
+                Do changes.%Push("running production updated")
+            }
         }
     } Catch ex {
         Set tSC = ex.AsStatus()
@@ -148,6 +162,33 @@ ClassMethod RestartProduction() As %Status
     }
     Do ..CaptureStop(tCapture)
     Return tSC
+}
+
+/// Exception (h), a read of the running production, <b>test support</b>: waits, reading every 0.1 second for at most <var>timeout</var> seconds, until the production is
+/// running (<method>Ens.Director.GetProductionStatus</method>) and says it needs no update and gives no reason (<method>Ens.Director.ProductionNeedsUpdate</method>, which
+/// also compares the jobs of each item with its pool size), so that a read of its jobs after it is right. Returns 1 when it settled in time, else 0. Output of the product's calls is captured and discarded.
+ClassMethod RunningSettled(timeout As %Numeric = 10) As %Boolean
+{
+    Set tSettled = 0
+    Set tCapture = ..CaptureStart()
+    Try {
+        Set tEnd = $ZHorolog + timeout
+        For {
+            Set tState = 0
+            If $$$ISOK(##class(Ens.Director).GetProductionStatus(.tName, .tState, 1)) && (tState = ..#STATERUNNING) {
+                If '##class(Ens.Director).ProductionNeedsUpdate(.tReason, 1) && (tReason = "") {
+                    Set tSettled = 1
+                    Quit
+                }
+            }
+            If $ZHorolog >= tEnd Quit
+            Hang 0.1
+        }
+    } Catch ex {
+        Set tSettled = 0
+    }
+    Do ..CaptureStop(tCapture)
+    Return tSettled
 }
 
 /// Exception (h), a read of the production configuration, <b>test support</b>: the time the production was last started

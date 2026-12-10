@@ -542,6 +542,34 @@ Method TestListRecordsRefusesAFullPageAndABadName()
     Do $$$AssertEquals(..CallLogRowsSince().%Size(), tSent, "nothing was sent")
 }
 
+/// A page size above the data API's 1000 rows is refused with nothing sent, and <b>ListAllRecords</b> reads every page: the 1667 delivered trucks of the kit at day 0 come back
+/// as 1667 rows with 1667 different uids, in pages of 1000 and 667.
+Method TestListAllRecordsReadsEveryPageAndAPageAbove1000IsRefused()
+{
+    Set tSent = ..CallLogRowsSince().%Size()
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("supplyshipments", .tCut, 1001, , {"status": "Delivered"})
+    Do $$$AssertStatusNotOK(tSC, "a page of 1001 rows is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "1000", "the message names the 1000-row page of the data API")
+    Do $$$AssertEquals(tCut, "", "no rows are returned for the refused page")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), tSent, "nothing was sent")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tRows, , {"status": "Delivered"}), "every delivered truck is read")
+    Do $$$AssertEquals(tRows.%Size(), 1667, "the read holds all 1667 delivered trucks")
+    Set tIter = tRows.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        Set tUids(tRow.uid) = ""
+    }
+    Set tUnique = 0, tUid = ""
+    For {
+        Set tUid = $Order(tUids(tUid))
+        Quit:tUid=""
+        Set tUnique = tUnique + 1
+    }
+    Do $$$AssertEquals(tUnique, 1667, "their uids are all different, so no page overlapped")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size() - tSent, 2, "the read took two pages")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Dataset).ListAllRecords("supplyshipments", .tFew, , {"status": "Delivered"}, 1), "a read that is still on a full page after the pages it may read is an error")
+    Do $$$AssertEquals(tFew, "", "and returns no rows")
+}
+
 /// The record of <var>rows</var> (a dynamic array of data API records) whose <b>uid</b> is <var>uid</var>, or "".
 ClassMethod Find(rows As %DynamicArray, uid As %String) As %DynamicObject
 {

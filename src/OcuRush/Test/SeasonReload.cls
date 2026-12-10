@@ -5,7 +5,7 @@
 /// each fault and nothing changes; a seat that a player holds refuses, and one past its idle time does not; a queued place survives and is admitted at day 0 of the new content;
 /// a busy turn refuses; a snapshot that is not for the registry is taken again; the replace removes the planted rows of five tables and both prefixes and leaves a planted game
 /// row alone (the test drops what it planted in its own cleanup); a reload of the same design over a stray season row or a season row that is gone puts the rows in line. The
-/// rows are planted, read and deleted through the documented data API (AD-1). Each test starts only when the fixture's rows are intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) and,
+/// rows are planted, read and deleted through the documented data API (AD-1). Each test starts only when the fixture's rows are intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>), which the hook that starts it restores first from the installed <b>fixture-3day</b> when they are not (<method>RestoreFixture</method>), and,
 /// when it left another season, design or copy active or the fixture's rows out of line, loads the installed <b>fixture-3day</b> again before the base class puts the snapshot and
 /// the record back; a load that fails is reported as the error of that test. The class
 /// claims a lock that a second session on the same instance cannot get, because it replaces the season's rows. It resets, so it runs only on a throwaway stack.
@@ -43,12 +43,33 @@ Method OnAfterAllTests() As %Status
     Return ##super()
 }
 
-/// Empties the seat, stops the stale lock holder, stops the test with the counts when the fixture is not intact, then the base class's start; keeps what the test starts from.
+/// Stops the lock holder, empties the seat and lets go of the locks of this process, loads the installed <b>fixture-3day</b> again
+/// (<method>OcuRush.Install.Installer.ReloadContent</method>, from the installed folder) and checks that the fixture is intact
+/// (<method>OcuRush.Test.SeasonActivation.Precondition</method>). Returns the load's error when it failed, else the check's status.
+Method RestoreFixture() As %Status
+{
+    Do ##class(OcuRush.Test.WorldLock).StopHolder()
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..ReleaseLocks()
+    Try {
+        Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Set tCheck = ##class(OcuRush.Test.SeasonActivation).Precondition()
+    If $$$ISERR(tSC) Return tSC
+    Return tCheck
+}
+
+/// Empties the seat and stops the stale lock holder; when the fixture is not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) it restores it
+/// (<method>RestoreFixture</method>) and stops the test, with the status of the restore or the counts of the check, only when the fixture is still not intact. Then the base class's start; keeps
+/// what the test starts from.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     Do ##class(OcuRush.Engine.Seat).Clear()
     Set tSC = ##class(OcuRush.Test.SeasonActivation).Precondition()
+    If $$$ISERR(tSC) Set tSC = ..RestoreFixture()
     If $$$ISERR(tSC) Return tSC
     Set tSC = ##super(testname)
     If $$$ISERR(tSC) Return tSC
@@ -56,9 +77,9 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Stops the lock holder, empties the seat, drops the planted rows and, when the active id, prefix, dataset or copy differs from the start of the test or the fixture's
-/// rows are not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>), loads the installed <b>fixture-3day</b> again; then the base class puts the
-/// snapshot and the record back and resets. A load that fails is returned as the error of the test, after the base class's steps.
+/// Stops the lock holder, empties the seat, drops the planted rows and, when the fixture's rows are not intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>) or the active id,
+/// prefix, dataset or copy differs from the start of the test, restores the fixture (<method>RestoreFixture</method>), also when the test did not start (<property>Baseline</property> is ""); then the base class puts the
+/// snapshot and the record back and resets. A restore that fails is returned as the error of the test, after the base class's steps.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
@@ -70,8 +91,8 @@ Method OnAfterOneTest(testname As %String) As %Status
     }
     Set tRestored = $$$OK
     Try {
-        If (..Baseline '= "") && ((##class(OcuRush.Test.SeasonActivation).Snapshot() '= ..Baseline) || $$$ISERR(##class(OcuRush.Test.SeasonActivation).Precondition())) {
-            Set tRestored = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tText, ..#SEASON)
+        If $$$ISERR(##class(OcuRush.Test.SeasonActivation).Precondition()) || ((..Baseline '= "") && (##class(OcuRush.Test.SeasonActivation).Snapshot() '= ..Baseline)) {
+            Set tRestored = ..RestoreFixture()
         }
     } Catch ex {
         Set tRestored = ex.AsStatus()
@@ -400,6 +421,31 @@ Method TestRowsOutOfLineAreReplacedOnAReloadOfTheSameDesign()
     Do $$$AssertEquals(##class(OcuRush.Season.Active).Dataset(), tDataset, "the dataset is unchanged")
     Do $$$AssertTrue(##class(OcuRush.Engine.Snapshot).Matches(tDataset), "the snapshot still matches the dataset")
     Do $$$AssertStatusOK(##class(OcuRush.Install.Kit).CheckCounts(), "the kit rows equal the manifest's counts")
+}
+
+/// A fixture that an earlier test left broken (the season's row <b>FX-DP-001</b> gone) is repaired before the next test starts: <method>OnBeforeOneTest</method> loads the installed
+/// content again and the fixture is intact, so that one broken test does not refuse every test after it.
+Method TestABrokenFixtureIsRepairedBeforeTheNextTest()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("demandplans", "FX-DP-001"), "the season's row is deleted through the data API")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.SeasonActivation).Precondition(), "the fixture is broken")
+    Do $$$AssertStatusOK(..OnBeforeOneTest("TestABrokenFixtureIsRepairedBeforeTheNextTest"), "the hook that starts the next test repairs the fixture and lets it run")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SeasonActivation).Precondition(), "the fixture is intact")
+    Do $$$AssertEquals(..Rows("FX"), 1, "the season holds its one row")
+}
+
+/// A fixture that a test that never started left broken (<property>Baseline</property> is "", because <method>OnBeforeOneTest</method> returned before it was set) is repaired by
+/// <method>OnAfterOneTest</method>, so that the failure of one test does not refuse every test after it. The hooks of this test are armed again after the call, so that the
+/// hook that really ends the test puts back what the test started from.
+Method TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted()
+{
+    Set ..Baseline = ""
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).DeleteRecord("demandplans", "FX-DP-001"), "the season's row is deleted through the data API")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Test.SeasonActivation).Precondition(), "the fixture is broken")
+    Do $$$AssertStatusOK(..OnAfterOneTest("TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted"), "the hook that ends the test repairs the fixture")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SeasonActivation).Precondition(), "the fixture is intact")
+    Do $$$AssertEquals(..Rows("FX"), 1, "the season holds its one row")
+    Do $$$AssertStatusOK(..OnBeforeOneTest("TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted"), "the hooks are armed again for the end of this test")
 }
 
 /// AC1: content with a fault over a played game is refused with one <b>Reload: fault</b> line that names the file and the JSON path, and the record, the copy, the rows, the snapshot,

@@ -2,13 +2,42 @@
 title: "Story 5.1b: The content guide and the reset's settle wait"
 type: 'feature'
 created: '2026-12-09'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'c3deb4480be870a64d857ad0720ea71b5f5dc58f'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
 warnings: ['multiple-goals', 'oversized']
 owned_ledger: ['DW-177', 'DW-178', 'DW-185', 'DW-186']
-deferred: []
+deferred:
+  - summary: >-
+      The new error paths of EnsureProductionItems (state unreadable; the product answers 0 with a status-text reason) have no test, because a deterministic fault needs a held runtime lock or a double of Ens.Director.
+    evidence: |-
+      Deleting the two ThrowStatus branches leaves every Production test green (all pin the success path). A fault double of the product's director would settle it.
+    location: >-
+      src/OcuRush/Product/Production.cls (EnsureProductionItems)
+    severity: medium
+  - summary: >-
+      TestASettleWaitThatEndsPartwayIsNotLogged cannot show that the wait loop ran when the reset's earlier steps take longer than the analysis (about 0.95 s) to settle.
+    evidence: |-
+      Measured: the whole new game took 1.05 s with the analysis, so the loop did run on the build host; the assertions (no row, 0 analyses, starting fingerprint) pass either way. A Reset double that records the unsettled count on entry to SettleAnalyses would settle it.
+    location: >-
+      src/OcuRush/Test/SeatLate.cls (TestASettleWaitThatEndsPartwayIsNotLogged)
+    severity: medium (unverified)
+  - summary: >-
+      Reset.DeleteIssues and ResetLateDouble.StartOnAGameIssue still list the issues with a 1000-row page that ListRecords refuses when it is full, so a product that holds 1000 issues or more fails the reset.
+    evidence: |-
+      Pre-existing behavior; the game raises a handful of issues, so it is not reachable today. ListAllRecords is the fix when a game can hold that many.
+    location: >-
+      src/OcuRush/Engine/Reset.cls (DeleteIssues)
+    severity: low
+  - summary: >-
+      EnsureProductionItems applies saved changes only while the production is Running; a Suspended or Troubled production gets the saved change and no update, and no line says so.
+    evidence: |-
+      Pre-existing (the old code also read only the running state); AC7 names a production that is updating or whose lock is held, which are covered.
+    location: >-
+      src/OcuRush/Product/Production.cls (EnsureProductionItems)
+    severity: low
 ---
 
 <intent-contract>
@@ -113,6 +142,49 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-10 - Review pass
+- verdicts: 39 findings - high 0, medium 11, low 23, false 4, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` Blind: a dead-job reason (answer 0, reason set) made EnsureProductionItems and RunningSettled misread "could not say" - verified in the product's `ProductionNeedsUpdate`: a died job sets a reason with answer 0, a lock or read failure sets a status text; fixed: an error only for a status-text reason, any other reason is updated like a difference (all Production classes and the batch green after).
+  - `[low]` `[reject]` Blind: STATERUNNING is a hand-copied constant - the parameter's doc names the product's macro and value, one line, no drift path in this product image.
+  - `[low]` `[defer]` Blind: DeleteIssues and the double still list issues with a 1000-row page - pre-existing, unreachable with the game's few issues; deferred (low).
+  - `[low]` `[reject]` Blind: ListAllRecords can skip or repeat rows when the table changes while it pages - theoretical; its callers are test reads on a quiet table.
+  - `[low]` `[reject]` Blind: ListRecords's pageIndex has a magic limit and no test - a sanity bound on a gateway argument, not reachable from a caller in the product.
+  - `[medium]` `[defer]` Blind: no test for the new EnsureProductionItems error paths - needs a director double; deferred (medium).
+  - `[low]` `[reject]` Blind: TestABrokenFixtureIsRepairedBeforeTheNextTest calls OnBeforeOneTest inside a running test - prescribed by the spec; the test passes in either order.
+  - `[medium]` `[defer]` Blind: the partway test does not prove the wait ran - deferred (medium, unverified); the measured 1.05 s shows the loop ran.
+  - `[medium]` `[patch]` Blind: the guide's overnight limit is 1000 in the field table and 512 in the prose - the table cell now says the loader holds it to 512 (the shell test still compares MAXLEN).
+  - `[low]` `[patch]` Blind: the guide's reload text puts the measured 43 s beside the 30 s target - the guide now says the 43 s is the whole script with the play-through, and the 30 s target is `ActivateSeason` alone.
+  - `[low]` `[patch]` Blind: the guide overclaims what its test guards - the sentence now says lists, tables and numbers.
+  - `[low]` `[reject]` Blind: the limit check is a substring match - the guide is written by this repo; no drifting case is shown.
+  - `[low]` `[reject]` Blind: the guide omits scene-writing content (what raises events, how effects score) - the spec lists the guide's sections; more content is a later story.
+  - `[low]` `[reject]` Blind: class_fields reads single-line Property lines only - every schema class declares one per line; a split property would fail the test loudly, not silently.
+  - `[medium]` `[patch]` Edge: a dead-job reason throws "could not say" - same root as the first Blind row; patched there.
+  - `[medium]` `[patch]` Edge: saved changes are not applied when the needs-update read gives a reason - same fix: a changed item always runs the update unless the reason is a status text.
+  - `[low]` `[defer]` Edge: a Suspended or Troubled production gets no update and no line - pre-existing; deferred (low).
+  - `[low]` `[reject]` Edge: RunningSettled can wait out its timeout on a dead-job reason - bounded, fails and names what it waited for; by design.
+  - `[low]` `[reject]` Edge: ListAllRecords short-page stop - the spec's rule, measured on the data API (a page past the end is `[]`).
+  - `[medium]` `[defer]` Edge: the partway test timing - same root as the Blind row; deferred.
+  - `[low]` `[patch]` Edge: the expired-row seconds assertion allowed only the limit plus 2 s - now the limit plus the gate's reset limit, as the reset assertion beside it.
+  - `[low]` `[reject]` Edge: class_fields on a split Property - same as the Blind row.
+  - `[low]` `[reject]` Edge: pageIndex is public - same as the Blind row.
+  - `[low]` `[defer]` Edge: AC7 "never skips silently" and non-Running states - same root as the Suspended row; deferred.
+  - `[false]` `[reject]` Edge: playthrough.json is not in the diff - regenerated on a fresh stack from the final engine files and `ci/gate.sh content` passes.
+  - `[low]` `[patch]` Edge: the guide's 43 s beside the 30 s target - same as the Blind row.
+  - `[medium]` `[defer]` Verification gap: the EnsureProductionItems error returns are unpinned - same root as the Blind row; deferred.
+  - `[medium]` `[patch]` Verification gap: the OnAfterOneTest half of the fixture repair has no test - added TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted (re-arms the hooks after its call, so the real after-hook still restores; 14 of 14 SeasonReload pass); mutation recorded.
+  - `[medium]` `[defer]` Verification gap: the partway test does not prove the wait ran - same root; deferred.
+  - `[false]` `[reject]` Verification gap: no mutation lines - recorded below, one for each AC.
+  - `[false]` `[reject]` Verification gap: stale playthrough.json - regenerated.
+  - `[low]` `[reject]` Verification gap: TestDriftedSettingIsCorrected reads the job ids once - unchanged by this story, green in 6 runs; the story's own two reads wait.
+  - `[false]` `[reject]` Verification gap: the new SeasonActivation test relies on 1667 trucks and a clean state - the same reliance as its siblings, which fails loudly.
+  - `[low]` `[reject]` Intent: the guide's prose rules are not tied to the loader by the test - spec-bound (lists, fields, limits and numbers are).
+  - `[medium]` `[patch]` Intent: the quiet-reset matrix row has no test - added SeatLate.TestAQuietResetWritesNoSettleRow.
+  - `[maybe-false]` `[defer]` Intent: the partway test has no "less than ANALYSISWAIT" assertion - a total under load can pass 3 s with the wait running; deferred with the partway row.
+  - `[low]` `[reject]` Intent: the late-window test has no negative control - the mutation (second deletion removed) turns it red, recorded below.
+  - `[low]` `[reject]` Intent: DW-177 changes more than the matrix names - ruled in R4 (stricter guarantee), kept.
+  - `[low]` `[reject]` Intent: the restore's own error has no test - the hook returns the restore's status; a forced restore failure needs a double; covered by the first deferred row's shape.
+
 ## Design Notes
 
 ### Lead rulings (spec validation, 2026-12-10, unattended run; policy d15df50a7)
@@ -141,6 +213,8 @@ deferred: []
 - The scratch folders are `impl-5-1b/`, `qa-5-1b/` and `cr-5-1b/`; the brief's `-5-0` names would mix this story's files with Story 5.0's (as 5.1 decided).
 - No split: each item is small, and only the content guide is new public text.
 
+- Implement-stage decisions (2026-12-10): `Test.Clock`'s `Allowed` list gained `Reset:SettleAnalyses`, `Production:RunningSettled` and the partway test (call timings, AD-19). `EnsureProductionItems` updates for a changed item or a non-status reason and errors only for a status-text reason (a lock or read failure). The `Verification` paths line named the home folder, so `ci/local-paths.sh` failed at HEAD; it now says "the working directory named in your brief". Unit total is 667: the plan's four tests plus `TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted` and `TestAQuietResetWritesNoSettleRow` (review). One failure of `Scene.TestAStaleOrResettingRequestWritesNothing` (7 rows, not 6) on the first run at load 9.7 was green on the one rerun alone; it is a timing flake of a scene process during a reset, not seen again in 4 later runs of the engine's classes.
+
 **Ledger (Rule 17):** DW-177 goes to AC7, DW-178 to AC3, AC4 and AC5 plus R3, DW-185 to AC6, and DW-186 to AC8.
 
 **Consumed-by / Consumes (Rule 1/2):** `ListAllRecords` is consumed by `Test.World` (three reads) and `SeasonActivation`'s new test; no product caller reads past 1000 today. `RunningSettled` is consumed by `Test.Production`. The guide is read by the owner and Epic 6's content sessions. Consumes: `Content.Vocabulary`, `Loader`, `ci/content-reload.sh`, `Issues`, `Log`.
@@ -153,7 +227,7 @@ deferred: []
 
 ## Verification
 
-Run from the repository root, `/Users/jbrandt/git/contests/contest-50/OcuRush`. First check that `git rev-parse --show-toplevel` equals it.
+Run from the repository root (the working directory named in your brief). First check that `git rev-parse --show-toplevel` equals it.
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that changes a remote or starts CI. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never read or grep `deferred-work.md`. Do not edit `epics.md` or the spine. Never `rm` a computed path (Rule 22); restore with `git checkout -- <file>` or `cp`. Read each document once (Rule 13).
 - Every command runs in the foreground with `timeout: 600000` and finishes in under 150 s. Run one class, batch, spec or suite per call, and never two test-runner calls in one message. Never use `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once. Pass all of this, with the working directory, to every subagent.
 - **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes more than 10 s, or an `up` times out, start nothing more and report it, with no retry. A `401` or "OAuth token revoked" means stop and report.
@@ -197,9 +271,34 @@ Every test added or changed passes on a fresh environment, in either order.
   - AC8: the `OnBeforeOneTest` restore removed → `TestABrokenFixtureIsRepairedBeforeTheNextTest` red.
   - AC9: HEAD's `engineHash` → `ci/gate.sh content` FAIL.
 
+**Mutations (Rule 19), each applied to a class loaded into a throwaway stack, red observed, original restored byte-identical (`cmp`):**
+- mutation: a verb added to `XData Vocabulary` (`Vocabulary.cls`) -> `content-guide.test.sh` red on "the guide's verbs, their event kinds and parameters are the vocabulary's" (AC1, AC2).
+- mutation: the `Log.Failure` call removed from `SettleAnalyses` -> `SeatLate.TestAnAnalysisLeftCreatedAcrossAResetIsGone` red (AC3).
+- mutation: the row written on every wait (`If tLeft` made `If 1`) -> `SeatLate.TestASettleWaitThatEndsPartwayIsNotLogged` red (AC4; `TestAQuietResetWritesNoSettleRow` goes red on the same change by its assertion, not run separately).
+- mutation: the second `DeleteGameAnalyses` removed from `Reset.Execute` -> `SeatLate.TestALateAnalysisIsDeletedByTheSecondDeletion` red (AC5).
+- mutation: `ListAllRecords` stopped after page 0 -> `SeasonActivation.TestListAllRecordsReadsEveryPageAndAPageAbove1000IsRefused` red (AC6).
+- mutation: the `running production updated` push removed from `EnsureProductionItems` -> `Production.TestADriftedItemIsReconciled` red; `RunningSettled` made to answer 0 -> the same test red at its readiness assertion (AC7).
+- mutation: the `OnBeforeOneTest` restore removed -> `SeasonReload.TestABrokenFixtureIsRepairedBeforeTheNextTest` red; the `OnAfterOneTest` condition put back to require `Baseline` -> `TestAnAfterHookRepairsABrokenFixtureWhenTheTestNeverStarted` red (AC8).
+- mutation: `playthrough.json` as at HEAD (stale `engineHash`) -> `ci/gate.sh content` FAIL, then PASS with the regenerated report (AC9).
+
+**Run record (final tree; the engine files did not change after the content gate):** unit gate in the batches, single classes and 6 per-method runs of Story 4.2's list plus `SeasonReload` and `ReloadGuards`: declared total 665 at the first full pass (667 with the two review tests), all passed; the first pass had one red, `Clock` (the allow list, fixed), and one flake, `Scene` (rerun green). `Production` alone 3 times (10 of 10 each) and batch 3 twice (49 of 49) on the fresh `ocr-5-1b-u1`. DW-186 sequence on a fresh `ocr-5-1b-u1`: reload exit 0 in 59 s on a loaded host, faulty content (`OCR_CONTENT_DIR`, a digit in a recommendation) exit 1 (reached the instance), `SeasonReload` 13 of 13 before and after. Content gate on a fresh `ocr-5-1b-cg`: `PASS fixture-3day`, maxima 2.494 / 0.340 / 0.466 s against the targets 2 / 0.5 / 1 s (the first is 0.494 s over its target on a host at load 9.5, within its limit of 4 s) and the limits 4 / 1 / 2 s; the guide's reload command then exited 0 in 42 s after the gate's seat was cleared (the gate leaves its seat held for the idle time); `ci/gate.sh content` `PASS content`. Browser `frame` 29, `motion` 5, `phases` 67, `seat` 3, `season` 1, `board-null` 1, `tablet` 1, `heartbeat` 1 and contract `reload` 3, all green on `ocr-5-1b-e2e`. Hermeticity on `ocr-5-1b-f2`: `SeatLate`, `SeasonActivation`, `SeasonReload`, `Production`, `World` green forward and in reverse. Measured on `ocr-5-1b-u1`: expired wait row 3.1 s with 2 unfinished, the `POST /game` 3.30 s; partway wait whole new game 1.05 s; `ListAllRecords` 1667 rows with 1667 uids in 2 pages. Process lapses: in the unit loop two single-class calls were chained in one command and two classes were sent in one message (batches 5 and 6); all passed, and both were run again alone, green.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (halt after planning). Rulings for the lead at spec validation: R1 (the content guide's public text), R2 (the `settle-wait-expired` row's text), R3 (the proposed AD-17 settle-ceiling sentence; the spine is not edited), R4 (stricter guarantees: `ListRecords` above 1000 and `EnsureProductionItems`' unreadable state), and R5 (more tolerant tests: the readiness wait in `Production`, the fixture repair in `SeasonReload`). Plan-stage probes ran on `ocr-5-1b-p1` only, which this run started and removed. DW-186 was not reproduced (CLI reload rc 0, then `SeasonReload` 12/12). The DW-178 late window and the partway wait were measured as deterministic (201 in 6 ms, settled in 0.95 s), and the data API answers `POST issues` with 404. No split.
+**Summary.** The content guide (`docs/content-guide.md`) and its shell test (`tests/ci/content-guide.test.sh`, 32 checks, 15 of them negative) are written. `Reset.SettleAnalyses` times its wait and writes one `settle-wait-expired` failure row when the wait runs out; `ClearIssues` is split so `DeleteIssues` can be overridden; three settle tests plus a quiet-reset test pin the row, the early end and the late window. `Dataset.ListRecords` refuses a page above 1000, `ListAllRecords` pages, and the three `World` reads use it. `EnsureProductionItems` reads the state through `GetProductionStatus`, errors on an unreadable state or a status-text reason and reports the update whenever it ran; `RunningSettled` and the test's two waits replace the single reads. `SeasonReload` has one `RestoreFixture` used by both hooks. `playthrough.json` carries the new `engineHash`.
+
+**Files changed.**
+- `docs/content-guide.md` (new): the guide; `tests/ci/content-guide.test.sh` (new): guide against code.
+- `src/OcuRush/Engine/Reset.cls`, `Engine/Log.cls`: the expired-wait row, the `DeleteIssues` step, docs.
+- `src/OcuRush/Product/Dataset.cls`: `PAGEMAX`, the refusal, `ListAllRecords`, the page index. `Product/Production.cls`: reliable state read, `RunningSettled`.
+- `src/OcuRush/Test/ResetLateDouble.cls` (new), `SeatLate.cls`, `SeasonActivation.cls`, `World.cls`, `Production.cls`, `SeasonReload.cls`, `ProductMemberMap.cls` (82 methods), `Clock.cls` (allow list: three call timings).
+- `content/fixture-3day/playthrough.json`: regenerated.
+
+**Review.** 39 findings from 4 layers: patches applied 10 rows (the dead-job reason read, found by two layers, the guide's overnight limit, timing sentence and test claim, the expired-row seconds bound, the after-hook test, the quiet-reset test), deferred 9 rows in 4 entries (see `deferred:`), rejected 20 rows, 4 of them false (each with its reason in the Review Triage Log). Follow-up review recommended: false (no high patched, patched mediums are the dead-job read and the two added tests, each re-run green).
+
+**Verification.** See the mutation lines and the run record under `## Verification`: unit total 667 (665 expected plus 2 review tests), all passed; content gate PASS with the maxima above; `ci/gate.sh shell` PASS, `paths` PASS, `content` PASS; `local-paths.sh` rc 0; browser and contract regressions green; hermeticity forward and reverse green.
+
+**Residual risks.** The partway test cannot prove the wait loop ran on a host slower than the analysis; the new `EnsureProductionItems` error returns are unpinned by a test; the advance maximum of the content gate was 0.494 s over its 2 s target on a host at load 9.5 (within the 4 s limit). Once `ci/stack.sh up` failed twice with "all predefined address pools have been fully subnetted" (other projects' networks) and worked after a wait; no stack of this run was left up.
