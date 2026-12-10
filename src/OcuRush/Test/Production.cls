@@ -167,6 +167,29 @@ Method TestADriftedItemIsReconciled()
     Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing, after a repair of " _ tChanges.%Size() _ " changes")
 }
 
+/// A job of an item has died and the saved configuration is the list's, so there is nothing to save: the running production is behind the saved one, and
+/// <b>EnsureProductionItems</b> updates it and reports <b>running production updated</b> as its only entry (DW-177: a production that is behind is never left alone). The item has its job again, and a second run changes nothing.
+Method TestARunningProductionBehindTheSavedOneIsUpdatedWhenNothingIsSavedToChange()
+{
+    Set tName = "Queue Issue Analysis"
+    Set tList = ##class(OcuRush.Install.ProductionItems).ForActiveSeason()
+    Do $$$AssertTrue(##class(OcuRush.Product.Production).RunningSettled(), "within 10 s the production is running and needs no update, before the job is ended")
+    Set tJobs = ##class(OcuRush.Product.Production).HostJobs(tName)
+    Do $$$AssertTrue(tJobs '= "", "the host has a job")
+    Do $System.Process.Terminate(+$Piece(tJobs, ",", 1))
+    For i = 1:1:50 {
+        If ##class(OcuRush.Product.Production).HostJobs(tName) = "" Quit
+        Hang 0.1
+    }
+    Do $$$AssertEquals(##class(OcuRush.Product.Production).HostJobs(tName), "", "the host has no alive job after its job was ended")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tChanges), "the list is applied")
+    Do $$$AssertEquals(tChanges.%ToJSON(), "[""running production updated""]", "nothing was saved, and the update of the running production is the one entry: " _ tChanges.%Size() _ " changes")
+    Do $$$AssertTrue(##class(OcuRush.Product.Production).RunningSettled(), "within 10 s the production is running and needs no update after the repair")
+    Do $$$AssertEquals($Length(##class(OcuRush.Product.Production).HostJobs(tName), ","), 1, "the host has its job again")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(tList, .tAgain), "the list is applied again")
+    Do $$$AssertEquals(tAgain.%Size(), 0, "the second run changes nothing: " _ tAgain.%Size() _ " changes")
+}
+
 /// Activating the season puts the scene item's pool back as the season's rule gives it: with the pool at 1, saved and in the running
 /// production (one alive job), the activation of the active season leaves the saved pool and the running item's alive jobs at the
 /// season's number.

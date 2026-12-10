@@ -318,4 +318,46 @@ check "an example scene the guide changed is found" fails_with "example scene" e
 check "a timeout default the guide changed is found" fails_with "timeout default" reload_agrees "$SCRATCH/guide-timeout.md" "$RELOAD"
 check "a guide with no table under a heading is found" fails_with "nothing was read from the guide" kinds_agree "$SCRATCH/no-such-guide.md" "$VOCAB" "$ART"
 
+# One more scratch copy for each list or number the copies above leave out, on the code side and on the guide's side.
+sed -E 's/"kinds": \["supplier", "expiry", "humidity"\]/"kinds": ["supplier", "expiry"]/' "$VOCAB" >"$SCRATCH/vocab-kind-removed.cls"
+sed -E 's/"day-at-least": \{"kinds": \["\*"\], "day": "from"\}/"day-at-least": {"kinds": ["*"], "day": "to"}/' "$VOCAB" >"$SCRATCH/vocab-day-bound.cls"
+sed -E 's/"max": 100/"max": 99/' "$VOCAB" >"$SCRATCH/vocab-range.cls"
+sed -E 's/, "amount"\]/]/' "$VOCAB" >"$SCRATCH/vocab-later-slot-removed.cls"
+sed -E 's/^\| `humidity` \|$/| `humid` |/' "$GUIDE" >"$SCRATCH/guide-kind-renamed.md"
+sed -E 's/, `nextDaysLeft`//' "$GUIDE" >"$SCRATCH/guide-slot-dropped.md"
+sed -E '/^\| `amount` \|$/d' "$GUIDE" >"$SCRATCH/guide-later-slot-deleted.md"
+sed -E '/^\| `gift-basket` \|$/d' "$GUIDE" >"$SCRATCH/guide-art-deleted.md"
+sed -E 's/\(tCount > 3\)/(tCount > 4)/' "$LOADER" >"$SCRATCH/loader-options.cls"
+sed -E 's/\[A-Z\]\{2,4\}/[A-Z]{2,5}/' "$LOADER" >"$SCRATCH/loader-prefix.cls"
+sed -E 's/^Parameter OVERNIGHTMAX = 512;/Parameter OVERNIGHTMAX = 500;/' "$EFFECT" >"$SCRATCH/effect-overnight.cls"
+sed -E 's/usage: ci\/content-reload\.sh <container> <seasonId>/usage: ci\/content-reload.sh <container> <season>/' "$RELOAD" >"$SCRATCH/reload-usage.sh"
+awk '/^ *exit 1$/ && !d { sub(/exit 1/, "exit 3"); d = 1 } { print }' "$RELOAD" >"$SCRATCH/reload-exit.sh"
+mkdir "$SCRATCH/schema-property" "$SCRATCH/schema-narrative" "$SCRATCH/schema-required"
+cp "$CONTENT"/*.cls "$SCRATCH/schema-property/"
+cp "$CONTENT"/*.cls "$SCRATCH/schema-narrative/"
+cp "$CONTENT"/*.cls "$SCRATCH/schema-required/"
+awk '/^Property / && !d { print "Property bogusfield As %String;"; d = 1 } { print }' "$CONTENT/Rules.cls" >"$SCRATCH/schema-property/Rules.cls"
+sed -E 's/^Parameter NARRATIVE = "situation,stakes,recommendation";/Parameter NARRATIVE = "situation,stakes";/' "$CONTENT/Scene.cls" >"$SCRATCH/schema-narrative/Scene.cls"
+sed -E 's/^(Property maxScenesPerDay .*) \[ Required \];/\1;/' "$CONTENT/Rules.cls" >"$SCRATCH/schema-required/Rules.cls"
+# schema_fields <dir> <guide>: the fields of the rules object, read from the schema classes in <dir>; schema_text <dir> <guide>: the text fields.
+schema_fields() { local CONTENT=$1; fields_agree "$2" Rules "The rules"; }
+schema_text() { local CONTENT=$1; narrative_agree "$2"; }
+
+check "an event kind removed from the vocabulary is found" fails_with "event kinds" kinds_agree "$GUIDE" "$SCRATCH/vocab-kind-removed.cls" "$ART"
+check "a day bound the vocabulary changed is found" fails_with "conditions, their event kinds and day bounds" conditions_agree "$GUIDE" "$SCRATCH/vocab-day-bound.cls" "$ART"
+check "a parameter range the vocabulary changed is found" fails_with "parameter ranges" ranges_agree "$GUIDE" "$SCRATCH/vocab-range.cls" "$ART"
+check "a later slot removed from the vocabulary is found" fails_with "later slots" later_slots_agree "$GUIDE" "$SCRATCH/vocab-later-slot-removed.cls" "$ART"
+check "an event kind the guide renamed is found" fails_with "event kinds" kinds_agree "$SCRATCH/guide-kind-renamed.md" "$VOCAB" "$ART"
+check "a slot dropped from the guide is found" fails_with "slots of each event kind" slots_agree "$SCRATCH/guide-slot-dropped.md" "$VOCAB" "$ART"
+check "a later slot row deleted from the guide is found" fails_with "later slots" later_slots_agree "$SCRATCH/guide-later-slot-deleted.md" "$VOCAB" "$ART"
+check "an art id row deleted from the guide is found" fails_with "art ids" art_agree "$SCRATCH/guide-art-deleted.md" "$VOCAB" "$ART"
+check "a property added to a schema class is found" fails_with "fields of Rules" schema_fields "$SCRATCH/schema-property" "$GUIDE"
+check "a required flag changed in a schema class is found" fails_with "fields of Rules" schema_fields "$SCRATCH/schema-required" "$GUIDE"
+check "a narrative field removed from a schema class is found" fails_with "text fields of each object" schema_text "$SCRATCH/schema-narrative" "$GUIDE"
+check "an option count the loader changed is found" fails_with "option count" numbers_agree "$GUIDE" "$SCRATCH/loader-options.cls" "$EFFECT"
+check "an id prefix length the loader changed is found" fails_with "id prefix length" numbers_agree "$GUIDE" "$SCRATCH/loader-prefix.cls" "$EFFECT"
+check "an overnight limit the code changed is found" fails_with "overnight limit" numbers_agree "$GUIDE" "$LOADER" "$SCRATCH/effect-overnight.cls"
+check "a usage line the script changed is found" fails_with "usage line" reload_agrees "$GUIDE" "$SCRATCH/reload-usage.sh"
+check "an exit code the script changed is found" fails_with "exit codes" reload_agrees "$GUIDE" "$SCRATCH/reload-exit.sh"
+
 finish

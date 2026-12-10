@@ -112,6 +112,28 @@ Method TestASettleWaitThatEndsPartwayIsNotLogged()
     Do $$$AssertEquals(..Leftovers(), "", "the world reads the starting fingerprint and the product holds no analysis and no option")
 }
 
+/// The partway wait, shown without a clock and on a host of any speed: <class>OcuRush.Test.ResetSettleDouble</class> starts the analysis right before the engine's wait, so the product holds
+/// it unfinished when the wait begins, and the wait ends because the analysis settled (none is unfinished when it ends), not because its limit ran out. No <b>settle-wait-expired</b> row is written, no analysis is left
+/// and the world reads the starting fingerprint.
+Method TestAWaitThatEndsPartwayRanItsLoopUntilTheAnalysisSettled()
+{
+    Do ..PlayDayAndClearAnalyses()
+    Do ##class(OcuRush.Test.ResetSettleDouble).Clear()
+    Set tSC = ##class(OcuRush.Test.ResetSettleDouble).NewGame()
+    Set tStarted = ##class(OcuRush.Test.ResetSettleDouble).Started()
+    Set tBefore = ##class(OcuRush.Test.ResetSettleDouble).Before()
+    Set tAfter = ##class(OcuRush.Test.ResetSettleDouble).After()
+    Do ##class(OcuRush.Test.ResetSettleDouble).Clear()
+    Do $$$AssertStatusOK(tSC, "the new game starts")
+    Do $$$AssertEquals(tStarted, 201, "the analysis with a process that does not exist was started on a game issue and accepted by the product")
+    Do $$$AssertTrue(tBefore > 0, "the product held it unfinished when the engine's wait began: " _ tBefore)
+    Do $$$AssertEquals(tAfter, 0, "none was unfinished when the engine's wait ended, so the wait ran until the analysis settled: " _ tAfter)
+    Set tRows = ..LogRows("OcuRush.Engine.Reset:SettleAnalyses", "settle-wait-expired")
+    Do $$$AssertEquals(tRows.%Size(), 0, "the wait ended with the analysis, so no settle-wait-expired row was written: " _ ..RowCodes(tRows))
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 0, "the reset left no analysis")
+    Do $$$AssertEquals(..Leftovers(), "", "the world reads the starting fingerprint and the product holds no analysis and no option")
+}
+
 /// A reset while the product holds no analysis waits for nothing and writes no <b>settle-wait-expired</b> row; it leaves no analysis and the starting fingerprint.
 Method TestAQuietResetWritesNoSettleRow()
 {
