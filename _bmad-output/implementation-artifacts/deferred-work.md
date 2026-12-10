@@ -1254,3 +1254,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Verified on the build host only (container reads 53274). amd64-install.yml runs docker compose up --build --wait on ubuntu, so Epic 5's close proof settles the runner; the 8.2 deploy settles the demo host
 - 2026-12-10T17:26:14Z status=open owner=burndown by=harvest note=resolve at Epic 5's burn-down with the amd64 proof run id; tell the Planner in the 8.2 deploy note
 - 2026-12-10T17:59:07Z status=open owner=burndown by=lead note=runner_verified:amd64_run_48608620007_compose_up_with_sysctl_green;demo_host_remains(8.2_deploy)
+
+### DW-194: PlayThrough.Run's 'inputs could not be hashed' fault has no unit test (its two sibling hash faults have none either)
+- source: spec-5-2b-the-hard-gate.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Engine/PlayThrough.cls (Run); the content gate's inputs comparison catches the same case after the report is written
+- 2026-12-10T19:49:34Z status=open owner=burndown by=harvest note=candidate for Epic 5 burn-down with its two siblings
