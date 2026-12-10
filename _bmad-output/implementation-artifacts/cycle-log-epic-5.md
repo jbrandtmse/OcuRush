@@ -148,3 +148,4 @@
 2026-12-10T17:05:24Z	Story 5.2	protocol_violation	stage=code-review agent=5-2-cr-1 depth=1-2 violation=harness_ran_stage_and_layers_async;one_mutation_red+restore_chained_in_one_call;a_layer_grep_scanned_unattended_dir+ledger(nothing_printed) consequence=none detected_by=self_report outcome=recorded
 2026-12-10T17:05:24Z	Story 5.2	ruling	q=DW-191_fresh_check_blocker(pre-existing_Java_ELS_port_53274) choice=fix_in_5.2_rework(docker-compose_sysctls_reserve_53274) rejected=route_burndown(fresh_check_red=HIGH);move_ELS_port(product_config) category=veto reversal=remove_reservation_or_move_port inbox=U-128 policy=d15df50a7
 2026-12-10T17:05:24Z	Story 5.2	rework_opened	cycle_iteration=2 iteration=1 trigger=smoke items=DW-191 scope_baseline=pending
+2026-12-10T17:05:55Z	Story 5.2	stage_spawned	stage=implement spawn_at=2026-12-10T17:05:55Z model=sonnet effort=high agent_name=5-2-implement-2 cycle_iteration=2 rework=1 items=DW-191 prompt=scratchpad/impl-5-2r-prompt.txt
