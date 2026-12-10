@@ -1223,6 +1223,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Loader's class doc: the samples live in weather/, outside the season folder, and so outside Hash; AD-7 hashes the season folder and src/OcuRush without Test, and ci/gate.sh content compares only those (Blind Hunter, cr 5.1b).
 - 2026-12-10T08:50:45Z status=escalated owner=burndown by=cr note=AD-7 scope is the owner's: hash the samples a season names and art-ids.json into its report, or rule a manual re-gate
 - 2026-12-10T09:25:02Z status=routed owner=5-2-full-coverage-and-a-hard-gate by=lead note=gate scope belongs with 5.2's hard gate; 5.2's plan proposes the hash scope and the lead rules any AD-7 change at spec validation (veto window)
+- 2026-12-10T09:43:48Z status=routed owner=5-2b-the-hard-gate by=lead note=moved with the gate AC by 5.2 ruling R6; 5.2's spec proposes inputsHash and an AD-7 wording, ruled at 5.2b validation
 
 ### DW-189: EnsureProductionItems saves a changed item and neither updates nor reports it when the production is Suspended or Troubled; only a Running production is updated
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: low | fix-risk: low | footprint: in-story

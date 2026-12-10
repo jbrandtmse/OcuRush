@@ -1,0 +1,170 @@
+---
+title: "Story 5.2: Full coverage and a hard gate"
+type: 'feature'
+created: '2026-12-10'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context: []
+warnings: ['oversized']
+owned_ledger: ['DW-188']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** A scene cannot depend on an earlier choice today. The condition vocabulary reads only the day and the event's facts, and choices do not change later events in the game's world: on a stack (`ocr-5-2-p1`), three fixture games with every first, every second and every third option gave the same scenes with the same facts on every day, and so did a five-day copy of the fixture. So a season whose scenes depend on earlier choices cannot be written. The play-through search would miss such scenes too: it stops as soon as every option of every scene it has seen was taken (`PlayThrough.Covered`), so a scene behind a choice taken on the wrong day is never seen and is reported unreachable. Nothing bounds a run by time either.
+
+**Approach:** Add one trigger condition, `option-chosen`. It holds when an applied decision on an earlier day of the same game took the named option. The day step reads the run's decisions and passes them to the one trigger evaluator, `Scenes.Choose` (AD-16). The play-through's search then plays a targeted game for each scene gated this way (it takes the named options at their first chance) until every reachable (scene, option) pair is covered, within 20 games and 5 minutes. A five-day test season, written by a test and never committed under `content/`, proves this on a warm stack. The hard-gate AC and DW-188 move to a Story 5.2b (R6).
+
+## Boundaries & Constraints
+
+**Always:**
+- One evaluator: `OcuRush.Engine.Scenes.Choose` decides every scene, for the day step and for the play-through's `Unreachable` (AD-16). Both pass it the same set of earlier choices: the options of the run's decisions whose status is `applied` on days before the event's day.
+- The play-through still plays only through `OcuRush.Engine.Turn`, in recorded weather mode, refuses as today, writes only the report and ends with a new game (AD-7). It reads the clock only through `Advance.Now` by name (AD-19).
+- The search is deterministic. It uses the same season, the same choices and no randomness.
+- AD-17's targets and limits are unchanged (2 / 0.5 / 1 s; limits 4 / 1 / 2 s). The 5-minute bound and the content-guide claims are product numbers: if the five-day test season cannot finish within 300 s on a warm stack, stop and report it (Rule 5).
+- Existing content stays valid unchanged. `content/fixture-3day` is still accepted and still passes.
+- The test season lives in the test class (XData) and is written to a scratch folder by the test. It is never written under `content/`, and it is not Rush Week content.
+
+**Never:**
+- Add an event kind, a verb, a slot or a second trigger evaluator. Change the seat rules, `state-shape.json`, a route or `docs/api.md`.
+- Edit `epics.md` or the spine (the lead does that after ruling R6 and the 5.2b wording).
+- Build the hard-gate AC or DW-188 here (Story 5.2b).
+- Reach `api.weather.gov`. Touch the dev slot or any instance other than an `ocr-5-2-*` stack.
+- Sleep to dodge a race. Assert a timing against a target (only against a limit, or against the 300 s bound).
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Gate held | Applied decision `x` on day 2; a day-3 event; the season's scenes `[gated(option-chosen x), plain]` | `Choose` gives `gated` | none |
+| Gate not held | No decision `x` (or `x` pending or failed, or chosen on the event's own day) | `Choose` gives `plain` | none |
+| Loader, good | `{"condition":"option-chosen","option":"<an option id of the season>"}` | accepted | none |
+| Loader, bad | option missing, unknown, or given with a `value`; `option` on `day-at-least`; `value` missing on `units-at-least` | one fault each, with file and `$.on.when[i].option` or `.value` path | nothing changes |
+| Greedy would stop early | Simulated: greedy covers all it saw in game 1 and never takes `x` on day 2 | Targeted game 2 takes `x` on day 2, so the gated scene is seen. Further targeted games cover its options. `stopped: covered` | none |
+| Chain | Scene B gated on an option of gated scene A | The targets follow the chain (wanted options are closed over the gates). Both are covered | none |
+| Gate impossible | Simulated: `x` belongs to a scene that only happens after the gated scene's events | Targeted once, never seen. Unreachable with `Choose`'s reason. `stopped: covered`. The run fails | fault per scene |
+| Limit reached | Simulated: `MAXGAMES` (or `SEARCHSECONDS`) reached with targets left | `stopped: games` (`seconds`). Each unreachable reason ends with the stop note. Uncovered options are faults | fail, no report written |
+| Five days, warm | The five-day test season (below) on a throwaway stack | `pass`, every pair of all 5 scenes taken, `unreachable: []`, `stopped: covered`, `seconds` ≤ 300 | none |
+
+</intent-contract>
+
+## Code Map
+
+- `src/OcuRush/Content/Vocabulary.cls:62-98` -- `XData Vocabulary`. The `conditions` entries are at :67-72, as `{kinds, day?}`. `Conditions(kind)` is used by the loader.
+- `src/OcuRush/Content/Condition.cls` -- `condition` (Required, MAXLEN 64) and `value` (`%Integer(MINVAL = 0)`, Required). `Trigger.when` is a list of them.
+- `src/OcuRush/Content/Loader.cls` -- class doc check list :10-39 (item 7 "Vocabulary" :26). The condition check is in the scene check, :819-828. The shape walk reads `Required` from the compiled class (:491, `WalkObject` :506). Option ids are already unique in a season (item 3). The catch-all rule is at :1048-1116: `OnlyDayConditions` treats a non-day condition as not a catch-all, which is correct for `option-chosen`.
+- `src/OcuRush/Engine/Scenes.cls:13-43` -- `Choose(kind, facts, day, scenes)` and private `Holds(definition, name, value, facts, day)`. It is pure.
+- `src/OcuRush/Engine/Advance.cls` -- `Advance` :96-148 builds candidates and calls `Events` at :139 before `Commit`. `Events` :175-221 calls `Choose` at :203. Its pure tests are `Test/Advance.cls` `PlanAndEvents` :47 (6 callers) and `Test/AdvanceRule.cls` :182, :204 (asserts exactly 4 conditions at :213) and :248. Advance only runs when every scene of the day is `applied` or `failed` (`Refusal` :611-641), so earlier days' decisions are final.
+- `src/OcuRush/Store/Decision.cls` -- one row per scene: `SceneId`, `Run`, `Day`, `OptionId`, `Status` (`pending`/`applied`/`failed`). It is read with `%SQL.Statement` like `Store.Scene.ForDay`, which works under the route's role.
+- `src/OcuRush/Engine/PlayThrough.cls` -- `MAXGAMES` :49 (10). `Run` :77-151: the game loop :93-108 stops on `Covered(...) || games >= MAXGAMES` at :104. The unreachable faults are at :126-132 and the report object at :142. `Game` :187-210 builds the record. `PlayScene` :300-348 picks at :327 from `coverage` only. `Gather` :422-449 pushes events `{kind, facts, day, contentId}` at :446. `Pick` :491-500, `Covered` :503-513, `Unreachable` :533-563 (calls `Choose` at :552, with no earlier choices).
+- `src/OcuRush/Test/PlayThroughGameDouble.cls:50` overrides `Pick(optionIds, taken)`. Its signature must follow the new one, or the engine's call fails with too many arguments. `PlayThroughDouble.cls:8` sets `MAXGAMES = 1`. `PlayThroughFaultDouble.cls:10` overrides `Unreachable(sceneObjects, events)`, so keep that signature.
+- `src/OcuRush/Test/PlayThroughRule.cls` -- `Scene(id, kind, when)` :17, `SceneList` :26, `Event` :36 (pure builders) and the `Pick` table :43-52.
+- `src/OcuRush/Test/SeasonReload.cls:49-62` -- `RestoreFixture` (stop the holder, clear the seat, release locks, `ReloadContent` of the installed fixture through `CallText`, then `SeasonActivation.Precondition`). `GameCase` (abstract, extends `ScratchCase`) has `ReleaseLocks` :205. `ScratchCase` has `NewDir` :108, `WriteFiles` :120 and `CallText`.
+- `ci/content-gate.sh:34,47` and `ci/content-reload.sh:10,35` -- timeout default 300 (the gate covers the seat, the game, the advance and the play-through; the reload covers activation and the play-through).
+- `docs/content-guide.md` -- condition field table :170-176, "Conditions" :248-260, loader checks :356-371, reload timeout :386. `tests/ci/content-guide.test.sh` -- `conditions_agree` :93-95 compares kinds and day bounds; the field tables are compared with each class's properties and `Required`; the timeout negatives are at :318 and :390.
+- Measured on `ocr-5-2-p1` (plan probe, removed): the fixture play-through took 39.8 s for 3 games (one game took 12.5 to 14.6 s, the reset 0.18 to 0.39 s). A five-day copy (`FV` prefix, Dec 14 to 18; weather samples 07/08/08/07/08) took 7.7 s to reload (design change) and 45.8 s to play (3 games), and the reload back to the fixture took 5.2 s. That copy's days: d1 expiry (1804 units) and humidity; d2 expiry (762) and supplier; d3 expiry (164) and supplier; d4 humidity; d5 none.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `src/OcuRush/Content/Vocabulary.cls` -- add `"option-chosen": {"kinds": ["*"], "takes": "option"}`. Every other condition takes a value; document `takes` (default `value`). -- R1.
+- `src/OcuRush/Content/Condition.cls` -- add `option As %String(MAXLEN = 64)`. Make `value` not `Required` in the class; its doc says the loader requires it for every condition that takes a value. -- R2.
+- `src/OcuRush/Content/Loader.cls` -- for each condition object, look up `takes`. A condition that takes an option must hold `option`, naming an option id of this season (fault "The option <id> is not an option of this season.", or "The condition <name> needs an option.") and no `value` ("The condition <name> takes an option, not a value."). Every other condition must hold `value` ("The condition <name> needs a value.") and no `option` ("The condition <name> takes a value, not an option."). The paths are `$.on.when[i].option` or `.value`. Update the doc's item 7. Faults are collected, never thrown. -- AC4.
+- `src/OcuRush/Engine/Scenes.cls` -- `Choose(kind, facts, day, scenes, chosen = "")`. `chosen` is a `%DynamicObject` keyed by option id, the options an applied decision took on an earlier day of the game. `option-chosen` holds when `chosen` is an object that defines the condition's `option`. With `""` it never holds. Pass the condition object (or its `option`) to `Holds`. Docs. -- AC3.
+- `src/OcuRush/Store/Decision.cls` -- `ClassMethod Chosen(run, day, Output chosen As %DynamicObject) As %Status`: `{<OptionId>: 1}` for each row of `run` with `Status = 'applied'` and `Day < day`. An SQL error returns a status naming the SQLCODE. -- AC3.
+- `src/OcuRush/Engine/Advance.cls` -- `Advance` reads `Decision.Chosen(tPlan.run, tDay)` before `Events` (it throws on error, like its other reads), and `Events(run, day, candidates, season, Output events, chosen = "")` passes `chosen` to `Choose`. Docs. -- AC3.
+- `src/OcuRush/Engine/PlayThrough.cls` -- (1) `MAXGAMES` 20; new `SEARCHSECONDS` 300 (the 5-minute bound). (2) Move `Run`'s game loop into `Search(season, tally)` (`tally`: coverage, games, stopped, the lists `Gather` fills, fingerprint, faults), so that a double of `Game` can drive it. `Run` keeps the refusal, the final new game, the hashes and the report. (3) Loop: stop with `stopped` = `fault` on a game fault, `games` at `MAXGAMES`, and `seconds` when the elapsed time plus the slowest game so far plus the reset limit would pass `SEARCHSECONDS`. After at least one game, with `Covered` and no `Target` left, stop with `covered`. Otherwise play a game with the next target's wanted options, or with none. (4) New pure `Target(season, coverage, tried)`: the first scene in declared order that has an `option-chosen` condition, is unseen or not covered, and has not used its tries (1 while unseen; while seen, one per option not yet taken). It returns `{scene, wanted}`, where `wanted` closes over the gates: the options its conditions name, plus those of the gated scenes that own them, with no loop. Otherwise it returns `""`. (5) `Game(.coverage, .record, wanted = "")` stores `record.wanted`. `PlayScene` passes `Pick(optionIds, taken, record.wanted, used)`, where `used` holds the options this game already took. (6) `Pick`: the least taken of the options that are in `wanted` and not in `used`, in content order among equals; if there is none, the least taken as today. (7) `Gather`'s events carry `chosen`, the options of the game's scenes on earlier days. `Unreachable` passes `tEvent.chosen` (absent counts as none) to `Choose`, with its signature unchanged. (8) New pure `StopNote(stopped, games, seconds)`: `""` for `covered`, else the R3 sentence, appended by `Run` to each unreachable reason. (9) The report gains `seconds` (the whole run, to 0.1 s) and `stopped`. Update the class doc. -- AC1, AC2, AC5.
+- `src/OcuRush/Test/PlayThroughGameDouble.cls` -- its `Pick` override takes the new arguments.
+- `src/OcuRush/Test/PlayThroughTreeDouble.cls` (new, test only) -- overrides only `Game`. It plays a scripted world from the process-private `^||OcuRush.Test.Tree` (`{days: [[{kind, facts}]]}`, choice-independent like the measured world). Each event goes through the real `Scenes.Choose` with the game's earlier choices and the real `Pick`, and the record has the shape `Gather` reads. It makes no product call. `PlayThroughTreeLimitDouble` (`MAXGAMES` 2) and `PlayThroughTreeClockDouble` (a `SEARCHSECONDS` that the first game already passes) extend it. -- Rule 2: the engine's `Search`, `Target`, `Pick` and `Choose` run unchanged.
+- `src/OcuRush/Test/PlayThroughSearch.cls` (new, pure, `%UnitTest.TestCase`) -- `TestAGateGreedyMissesIsTargeted` (greedy covers everything it sees in game 1; expect 3 games, the gated scene covered, `covered`), `TestAChainOfTwoGatesIsFollowed`, `TestAGateThatCannotHoldIsTriedOnceAndReported` (one targeted game, an unreachable entry whose reason is `Choose`'s, `covered`), and `TestTheSearchStopsAtItsGameAndTimeLimits` (`games` and `seconds`, with the stop note on the reasons). Each sets and kills its own tree. -- AC2, AC5.
+- `src/OcuRush/Test/PlayThroughRule.cls` -- the `Pick` table grows by the `wanted`/`used` rows. Add `Target` (declared order, tries, closure, a loop guard), `StopNote` (exact sentences), and `Unreachable` with `chosen` events (a gate taken and not taken). -- AC2, AC5.
+- `src/OcuRush/Test/AdvanceRule.cls` -- the condition table holds 5 conditions and covers `option-chosen` (it holds with `{x:1}` and fails with `{}` or `""`). `Events` with `chosen` picks the gated scene, and without it the plain one. -- AC3.
+- `src/OcuRush/Test/ContentLoader.cls` -- `TestAnOptionChosenConditionIsChecked`: each matrix row, and the fixture is still accepted. -- AC4.
+- `src/OcuRush/Test/GameCase.cls` + `SeasonReload.cls` -- lift `RestoreFixture` into `GameCase` (season id from a parameter, default `fixture-3day`). `SeasonReload` calls the lifted method and its tests stay green unchanged. -- Rule 2.
+- `src/OcuRush/Test/PlayThroughFiveDay.cls` (new, extends `GameCase`, one test) -- `XData` holds the test season `five-day-test` (prefix `FV`, Dec 14 to 18, weather 07/08/08/07/08, the fixture's rules and late trucks). Its 5 scenes, in this order: `expiry-any` (no condition; `any-write-off`, `any-keep`), `supplier-after-rush` (`option-chosen late-truck-rush`; `after-rush-hold` with no effect, `after-rush-cancel` with `cancel-truck`), `supplier-late-truck` (`late-truck-wait`, `late-truck-rush`), `humidity-after-hold` (`day-at-least 4` and `option-chosen after-rush-hold`; `after-hold-wait`, `after-hold-dry`) and `humidity-damp-air` (`damp-air-wait`, `damp-air-dry`). Planned path (deterministic): game 1 greedy covers 3 scenes; game 2 targets `supplier-after-rush` (rush on day 2) and also meets `humidity-after-hold` on day 4; games 3 and 4 cover the second options; 4 games. Texts and art come from the fixture's scenes and are digit-free. `TestAFiveDaySeasonWithChoiceDependentScenesIsCovered`: write the season with the installed `weather/` and `art-ids.json` into `NewDir()`, run `ReloadContent("five-day-test", dir)`, then `PlayThrough.Run("five-day-test", .r, dir)`. Assert OK and `pass`, all 10 pairs taken at least once, `unreachable` empty, `stopped` `covered`, `seconds` ≤ 300, and log `games` and `seconds`. `OnAfterOneTest` calls `RestoreFixture` whatever happened. The class may pass 140 s: it runs alone with `timeout: 600000` (R7). -- AC1.
+- `ci/content-gate.sh`, `ci/content-reload.sh` -- the timeout defaults go to 420 s (the 300 s play-through plus setup), and the header comments with them. -- R4.
+- `docs/content-guide.md` + `tests/ci/content-guide.test.sh` -- the conditions table gets a "Takes" column and the `option-chosen` row, with one plain sentence (an earlier day, the same game, only a choice that was carried out). The condition field table gets `option`, and `value` becomes "no, but needed by every condition that takes a value". Loader check 7 names the new rule. The reload timeout reads 420. In "Before you save", one paragraph says how the play-through searches (at most 20 games and 5 minutes; a scene behind `option-chosen` is sought by a game that takes the named options at their first chance). `conditions_agree` compares `takes` too, with a negative check for it. -- R4, AC6.
+- `content/fixture-3day/playthrough.json` -- regenerate it with `ci/content-gate.sh` on a fresh stack from the final tree (`engineHash`; the new fields).
+
+**Acceptance Criteria:**
+- AC1: Given the five-day test season, whose scenes depend on earlier choices (an `option-chosen` gate, and a gate behind a gated scene), on a warm throwaway stack, when `PlayThrough.Run` plays it, then it passes, takes every one of its 10 (scene, option) pairs, reports no unreachable scene, ends `covered`, and its `seconds` is at most 300.
+- AC2: Given a gated scene that no path can reach, when the search runs, then the scene is targeted once and reported unreachable with `Choose`'s reason. If a game or time limit ends the search first, the reason also says so, and the run fails without writing a report.
+- AC3: Given an applied decision that took option X on an earlier day of the game, when the day step chooses the scene of a later event, then a scene gated on `option-chosen` X is chosen. Without that decision, the next matching scene is chosen.
+- AC4: Given a scene with `option-chosen`, when the loader checks the season, then a known option id is accepted, and each bad form in the matrix is one fault with its file and path. The fixture is still accepted.
+- AC5: Given a world where the greedy search covers everything it saw before it ever takes a scene's gate on the right day, when the search runs, then a targeted game takes the gate, and the gated scene and its options are covered.
+- AC6: Given the final tree, when the unit gate, the content gate and the shell suites run on fresh stacks, then all pass. The fixture report carries the new `engineHash`, `seconds` and `stopped`, and AD-17's targets and limits are unchanged.
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+### Lead rulings (spec validation, 2026-12-10, unattended run; policy d15df50a7)
+- **R1 the `option-chosen` condition and R2 the schema change: kept** (veto U-122).
+- **R3 the two report fields and the stop and fault sentences: kept** (veto U-123).
+- **R4 the guide changes and the 420 s tool timeouts, and R5 up to 20 games within 300 s: kept** (veto U-124). The 5-minute bound and the AD-17 targets and limits are unchanged.
+- **R6 the split: decided.** Story 5.2b "The hard gate" is in `epics.md`, planned next; it owns the gate AC and DW-188 (with the proposed AD-7 wording, ruled at 5.2b's validation). Build nothing of 5.2b here.
+- **R7 the class-time exception: decided.** `PlayThroughFiveDay` runs alone with `timeout: 600000`; record its seconds.
+
+**Governing decisions:** AD-16 (one evaluator; the new condition is a vocabulary entry it reads), AD-7 (paths chosen so that every scene that can occur and every option is taken; refusal and report), AD-6 (closed vocabulary, the one loader, the guide follows the code), AD-4 (the test season is content written by a test, not a shipped season; no class holds a day count), AD-17 (targets unchanged; the 5-minute bound), AD-19 (deterministic; time read only as call timing through `Advance.Now`), AD-12 (throwaway stacks; the dev slot was not touched). Conventions: Output (the play-through writes nothing to the device), Public text (guide, fault and reason sentences).
+
+**Rulings for the lead (veto window, fully planned):**
+- **R1, reading of the AC (scope):** "trigger conditions over the payload and earlier decisions" is read as needing a condition over earlier decisions. Measured: the world does not carry choices into later events (the fixture and its five-day copy gave identical days under every-first, every-second and every-third choices), so without the condition no season whose scenes depend on earlier choices can be written, and the first AC could not be built or tested at real runtime. AD-6 makes a new condition an engine change, and this story is the engine story that needs it. Veto alternative: the AC's Given goes back to the owner.
+- **R2, stored-data format (content schema):** `Condition` gains `option`. `value` becomes optional in the class and is required by the loader for every condition that takes a value, so every existing file means the same thing.
+- **R3, report fields and public text:** `playthrough.json` gains `seconds` (number) and `stopped` (`covered` | `games` | `seconds` | `fault`). The stop note reads: " The search stopped after <n> games, its limit, before every path was tried." or " The search stopped after <s> s, its limit of 300 s, before every path was tried." The four loader fault sentences are listed under Tasks.
+- **R4, public text:** the guide changes listed under Tasks. The content gate's and the reload's default timeouts go from 300 to 420 s, so that a play-through that uses its full 5 minutes can still finish inside them.
+- **R5, a guarantee changed:** a run may play up to 20 games instead of 10, and a new 300 s bound may end it. It still fails on any uncovered option or unreachable scene, so nothing that failed before now passes.
+- **R6, split (an AC moves):** this story builds AC1 of `epics.md`'s Story 5.2. The second AC ("a commit that changes `content/<season>/` without a matching passing `playthrough.json` fails `ci/gate.sh` and names the season; the report lists literal text fields and the slowest steps against the AD-17 targets") and DW-188 move to a new **Story 5.2b: The hard gate**, planned next. Gap found: the gate already fails on a missing, failed or stale report and names the season (`ci/gate.sh` `suite_content`), and the report already lists `literal` and each timing's `max`. Missing: the slowest steps, named by day and scene, against the targets, the lines that print them, and DW-188.
+- **R7, a test-time budget exception:** `PlayThroughFiveDay` (two reloads and a five-day search; planned about 4 games, about 75 to 110 s) may pass the 140 s class budget. It runs alone in its own call with `timeout: 600000`, and its seconds are recorded.
+
+**DW-188 (owned_ledger), declined here and moved with the gate AC to Story 5.2b (R6).** The smallest change, proposed for 5.2b: the report gains `inputsHash`, the SHA-256 (same manifest format) of `art-ids.json` and of each `weather/<sample>.json` that the season's `design.weather` names, with paths relative to `content/`. `Loader` computes it in the container. `ci/season-hash.sh` gains an inputs mode for the host. `content-gate.sh` compares it like `hash`, and `gate.sh content` fails and names the season when it differs. **Proposed AD-7 Rule wording (for the lead's ruling; the spine is not edited here):** replace "with the season folder's SHA-256 (the report excluded), the SHA-256 of the engine's source" with "with the season folder's SHA-256 (the report excluded), the SHA-256 of the content files outside the folder that the season is played with (`content/art-ids.json` and each weather sample its design names, hashed the same way) in `inputsHash`, the SHA-256 of the engine's source", and replace "`ci/gate.sh` fails if a season's current hash or the source's hash differs" with "`ci/gate.sh` fails, naming the season, if a season's current hash, its inputs' hash or the source's hash differs", tagged `[AMENDED <date>, Story 5.2b: DW-188]`.
+
+**Decided in-stage:**
+- Gate semantics: only an `applied` decision counts, and only from an earlier day (the advance requires the day's scenes to be settled, so these are final). A `failed` scene took nothing. The same game only, because a reset clears `Store.Decision`.
+- Targeting, not enumeration: a full path tree is exponential (for example 3^12 for five days), and a game takes 12 to 15 s measured. Choices reach later scenes only through `option-chosen` (measured), so a game that takes a gate's options at their first chance is the path that can reach the gated scene. One try while it is unseen is enough, because the engine is deterministic. Scenes gated by the payload only keep today's greedy search and its reasons.
+- The first game is always greedy, so a season with no gates plays exactly as today (the fixture still takes 3 games, and its pass is unchanged).
+- The test season is shaped so that HEAD's greedy search fails on it (all its scenes have 2 options, so game 1 covers everything seen and takes `late-truck-rush` only on day 3). That gives AC1 a real red, besides the simulated AC5.
+- `wanted` travels in `record`, so the `PlayDay`/`PlayScene` overrides of the doubles keep their signatures. Only `Pick`'s override changes.
+
+**Consumes / Consumed-by (Rule 1/2):** `Decision.Chosen` is consumed by `Advance` (the day step), and its effect shows in the state's scenes during the real play-through of AC1. The report's `seconds` and `stopped` are consumed by `ci/content-gate.sh` and `ci/content-reload.sh` (printed as JSON), and next by Story 5.2b's printed lines. Consumes: `Turn`, `Season.Active`, `Installer.ReloadContent`, `Loader`.
+
+**Consumers of changed shared code (Rule 2), keep them green:** `Scenes.Choose` (`Advance.Events`, `PlayThrough.Unreachable`, `AdvanceRule`, `PlayThroughRule`); `Advance.Events` (`Advance`, `Test.Advance.PlanAndEvents` ×6, `AdvanceRule`); `PlayThrough.Run`/`Game`/`Pick` (`Installer.ReloadSeason`, `ci/content-gate.sh`, `ci/content-reload.sh`, `PlayThrough`, `PlayThroughRun`, `PlayThroughFault`, `PlayThroughBoardFault`, and the doubles `PlayThroughDouble`, `PlayThroughGameDouble`, `PlayThroughLateDouble`, `PlayThroughBoardDouble`, `PlayThroughFaultDouble`, `PlayThroughWeatherDouble` and `PlayThroughWeatherFaultDouble`); `Condition`/`Vocabulary` (`Loader`, `ContentLoader`, `ContentVocabulary`, `content-guide.test.sh`); `RestoreFixture` (`SeasonReload`).
+
+## Verification
+
+Run from the repository root (the working directory named in your brief). First check that `git rev-parse --show-toplevel` equals it.
+- 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that changes a remote or starts CI. Never read or write `_bmad-output/unattended`, never run `_bmad/scripts/unattended-inbox.sh`, and never read or grep `deferred-work.md`. Do not edit `epics.md` or the spine. Never `rm` a computed path (Rule 22); restore with `git checkout -- <file>` or `cp`. Read each document once (Rule 13).
+- Every command runs in the foreground with `timeout: 600000`. Each finishes in under 150 s, except the `PlayThroughFiveDay` call, which may take up to about 300 s and runs alone. Run one class, batch, spec or suite per call, and never two test-runner calls in one message. Never use `Monitor`, `run_in_background` or `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once. Pass all of this, with the working directory, to every subagent.
+- **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes more than 10 s, or an `up` times out, start nothing more and report it, with no retry. A `401` or "OAuth token revoked" means stop and report.
+- Anything that writes runs only on `ocr-5-2-*` stacks this run starts and removes, at most two at once, on 127.0.0.1. The dev slot `c50-rush-a` (`server` `ocurush-slot-a`, `namespace` `SC`) is read-only: never load, compile or run anything there.
+- 🔒 Never print a credential value, a seat token, an engine-log row's text, a capture's text, a failed assertion's text or a product error text. Print counts, booleans, codes and seconds only. When a test, gate, script or probe fails, send its output to a file under `/private/tmp/claude-501/s/052536197376/scratchpad/impl-5-2/` (QA: `qa-5-2/`, review: `cr-5-2/`), and print only names, line numbers and codes. Pass this paragraph to any subagent.
+- No test reaches `api.weather.gov` (recorded mode only).
+
+**Shared surfaces:** the stack's one seat and queue (every test takes and clears its own); the active season, the `FX-`/`FV-` rows and the snapshot (`PlayThroughFiveDay` restores the fixture after its test, whatever happened); `^||OcuRush.Test.Tree` (each test sets and kills it); the condition vocabulary's count (`AdvanceRule` asserts it) and the guide's tables (`content-guide.test.sh`); the `Condition` schema's `Required` flags (`ContentLoader`, the guide's field table); `Pick`'s signature (`PlayThroughGameDouble`); `MAXGAMES` (`PlayThroughDouble` sets 1); the unit total (676 declared before; record the new one); `playthrough.json`'s `engineHash` and its new fields.
+
+Every test added or changed passes on a fresh environment, in either order.
+
+**Commands:**
+- (once) `time docker ps`, then `bash ci/stack.sh up 5-2 u1`. To pick up class changes, rebuild from the tree (`down`, then `up`).
+- (loop) Unit gate on `ocr-5-2-u1`, one call per batch: `OCR_UNIT_STACK=ocr-5-2-u1 OCR_UNIT_CLASSES='<batch>' bash ci/unit-test.sh > /private/tmp/claude-501/s/052536197376/scratchpad/impl-5-2/u-<n>.txt 2>&1; echo rc=$?`. Use exactly the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus `SeasonReload`, `ReloadGuards` and `DatasetPaging` alone, plus `PlayThroughSearch` in batch 5. Expect every class under 140 s and the declared total passed. Remove `u1`.
+- (once) `PlayThroughFiveDay` alone on a fresh `ocr-5-2-fd` (warm: run once, then record the second run's `seconds` and `games` from the test log), with `timeout: 600000`. Record the call's seconds. Remove `fd`.
+- (once) Content gate on a fresh `ocr-5-2-cg` built from the final tree: `bash ci/content-gate.sh ocr-5-2-cg fixture-3day > /private/tmp/claude-501/s/052536197376/scratchpad/impl-5-2/content.txt 2>&1; echo rc=$?`. Remove `cg`, then `bash ci/gate.sh content` gives `PASS content`. Record `games`, `seconds`, `stopped` and the maxima against 2 / 0.5 / 1 s (limits 4 / 1 / 2 s).
+- (once) Hermeticity on a fresh `ocr-5-2-f2`: `PlayThroughSearch`, `PlayThroughRule`, `AdvanceRule`, `ContentLoader`, `PlayThrough`, `SeasonReload` and `PlayThroughFiveDay`, one per call, forward, then in reverse. All green. Remove `f2`.
+- (once, last, with no `ocr-*` stack up) One call each: `bash tests/ci/content-guide.test.sh`, `bash tests/ci/content-gate.test.sh`, `bash tests/ci/content-reload.test.sh`, `bash ci/gate.sh paths`, `bash ci/local-paths.sh`, then `bash ci/gate.sh shell`. Expect `rc=0` and `PASS`.
+- Record one `mutation: <change> → <red test>` line per AC. Planned:
+  - AC1: `Target` returns `""` (greedy only) → `PlayThroughFiveDay` red (the gated scenes are unreachable).
+  - AC2: `StopNote` returns `""` for `games` → `PlayThroughSearch.TestTheSearchStopsAtItsGameAndTimeLimits` red. The unseen-target try limit raised to 2 → `TestAGateThatCannotHoldIsTriedOnceAndReported` red.
+  - AC3: `Advance` passes `""` for `chosen` → `PlayThroughFiveDay` red. `Holds` ignores `chosen` → `AdvanceRule` red.
+  - AC4: the option-exists check removed → `ContentLoader.TestAnOptionChosenConditionIsChecked` red.
+  - AC5: `Pick` ignores `wanted` → `PlayThroughSearch.TestAGateGreedyMissesIsTargeted` red.
+  - AC6: HEAD's `engineHash` → `ci/gate.sh content` FAIL. A `takes` value changed in the vocabulary → `content-guide.test.sh` red.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none

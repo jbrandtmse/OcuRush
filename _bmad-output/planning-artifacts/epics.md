@@ -1146,11 +1146,19 @@ So that content can never break the build.
 **When** the play-through runs
 **Then** it searches paths until every reachable (scene, option) pair is covered, reports each unreachable scene with the reason, and finishes a five-day season within 5 minutes on a warm instance
 
+### Story 5.2b: The hard gate
+
+As the owner,
+I want the gate to refuse a season whose play-through is missing, failed or stale, and to show the slowest steps,
+So that content can never break the build. [Split from Story 5.2 by lead ruling R6, 2026-12-10, unattended run: the second acceptance criterion and DW-188 moved here.]
+
+**Acceptance Criteria:**
+
 **Given** a commit that changes `content/<season>/` without a matching passing `playthrough.json`
 **When** `ci/gate.sh` runs
 **Then** it fails and names the season
 **And** the report lists literal text fields and the slowest steps against the AD-17 targets
-- DW-188: The content gate's season hash covers the season folder only: an edit to a weather sample the season names or to `content/art-ids.json` leaves its `playthrough.json` current, so the gate passes content the season was never played with (ledger; routed by lead 2026-12-10)
+- DW-188: The content gate's season hash covers the season folder only: an edit to a weather sample the season names or to `content/art-ids.json` leaves its `playthrough.json` current, so the gate passes content the season was never played with (ledger; routed by lead 2026-12-10; moved from 5.2 with the gate AC by ruling R6)
 
 ## Epic 6: Rush Week
 

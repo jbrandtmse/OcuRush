@@ -106,3 +106,13 @@
 2026-12-10T09:25:16Z	Story 5.1b	committed	commits=f3e55ae,32b64c0,1db5cb5 pushed=yes ci=deferred(amd64_proof_at_epic_close) status=done
 2026-12-10T09:25:16Z	Story 5.1b	story_cycle	stages=plan,validate,implement,qa,cr,adjudicate,smoke,fresh_check,commit rework=0 vetoes=3(U-118..U-120) parked=1(U-121)
 2026-12-10T09:26:09Z	Story 5.2	stage_spawned	stage=plan spawn_at=2026-12-10T09:26:09Z model=opus effort=high agent_name=5-2-plan-1 cycle_iteration=1 prompt=scratchpad/plan-5-2-prompt.txt
+2026-12-10T09:43:48Z	Story 5.2	story_created	spawn_at=2026-12-10T09:36:00Z model=opus path=_bmad-output/implementation-artifacts/spec-5-2-full-coverage-and-a-hard-gate.md build_status=ready-for-dev epic_context=reused lines=163 warnings=oversized measured=fixture_3games_39.8s,five-day_copy_45.8s,choices_never_change_later_scenes src_change=none
+2026-12-10T09:43:48Z	Story 5.2	ruling	q=R1_option-chosen_condition+R2_Condition.option_schema choice=keep category=veto reversal=remove_condition_and_tests inbox=U-122 policy=d15df50a7
+2026-12-10T09:43:48Z	Story 5.2	ruling	q=R3_playthrough.json_seconds+stopped_and_stop/fault_sentences choice=keep category=veto reversal=edit_text_or_drop_fields inbox=U-123 policy=d15df50a7
+2026-12-10T09:43:48Z	Story 5.2	ruling	q=R4_guide+420s_tool_timeouts+R5_20_games_within_300s choice=keep category=veto reversal=constants inbox=U-124 policy=d15df50a7
+2026-12-10T09:43:48Z	Story 5.2	ruling	q=R6_split_gate_AC+DW-188_to_5.2b_planned_next choice=split category=decide why=sibling_planned_next_same_epic(U3_tier-2_split_within_limits.split_children) policy=d15df50a7
+2026-12-10T09:43:48Z	Story 5.2	ruling	q=R7_PlayThroughFiveDay_class_time_exception choice=allow category=decide policy=d15df50a7
+2026-12-10T09:43:48Z	Story 5.2b	ledger_routed_planned	story=5-2b-the-hard-gate entries=1(DW-188_moved_from_5.2) excess=0 by=lead
+2026-12-10T09:43:48Z	Epic 5	deps_hash_rerecorded	reason=split
+2026-12-10T09:43:48Z	Story 5.2	spec_validated	service_introducing=false integration_ac=present(AC1_real_play-through_on_warm_stack;AC3_day_step_reads_decisions;AC6_fresh-stack_gates) ad_mapping=AD-16,AD-7,AD-6,AD-4,AD-17,AD-19,AD-12(ok;no_AD_amendment_in_5.2) owned_ledger=DW-188(declined->5.2b_by_R6) decision_dependency=none sections=complete open_vetoes=6
+2026-12-10T09:43:48Z	Story 5.2	stage_spawned	stage=implement spawn_at=2026-12-10T09:43:48Z model=sonnet effort=high agent_name=5-2-implement-1 cycle_iteration=1 prompt=scratchpad/impl-5-2-prompt.txt
