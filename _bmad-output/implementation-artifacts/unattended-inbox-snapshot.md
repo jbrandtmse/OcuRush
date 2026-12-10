@@ -2,75 +2,43 @@
 
 Answer an item with `bash _bmad/scripts/unattended-inbox.sh <this directory> answer U-<n> "<answer>" --by owner`, or run `/epic-cycle --review`. This file is generated: a hand edit is saved aside and never applied.
 
-**Hold requested 2026-12-10T11:29:41Z: Hold 3: account switch, owner order 2026-12-09 (stop at the next safe step)**
-
-## Parked
-
-### U-121 | parked | AD-17 | 2026-12-10T05:50:01Z
-question: Product-target wording (owner's call): append to AD-17 'A reset also waits at most 3 s (OcuRush.Engine.Reset ANALYSISWAIT) for the product's queued or running issue analyses to settle. That wait is not counted against the reset target, and a wait that runs out is written to the engine log.' This states as-built behavior (the reset timing tests already time the reset after settling; measured resets 0.3-0.6 s). Nothing waits on the answer; Story 5.1b builds the log row either way.
-options: a: adopt | b: adopt with changes | c: leave AD-17 as is
-recommendation: a
-blocks: none
-answer: (none yet -- answer with the script or --review)
-
 ## Veto window
 
-### U-118 | veto | Story 5.1b | 2026-12-10T05:50:01Z
-question: R1 public text: docs/content-guide.md (season and scene files, vocabularies, the digit rule and literal, what the loader checks, the reload command, the content gate), every list checked against the code by tests/ci/content-guide.test.sh; states only what the loader and the script check; names no other entry, company or person.
-options: keep | reverse: name changes
+### U-128 | veto | Story 5.2 | 2026-12-10T17:05:24Z
+question: DW-191 fix in 5.2's rework: docker-compose.yml reserves port 53274 (sysctls net.ipv4.ip_local_reserved_ports=53274) so the product's Java language server can always start; without it a socket left in TIME_WAIT after a play-through made the kit load add nothing for up to 60 s (SeasonReload 7/14 red on a fresh stack). Pre-existing, not caused by 5.2; fixed now because 5.2's fresh-environment check trips it and the demo runs the same compose file. The reload already fails loudly on 0 rows.
+options: keep | reverse: move the Java server below 32768 instead, or remove the reservation and route DW-191 to burndown
 recommendation: keep
 blocks: none
 answer: (none yet -- answer with the script or --review)
 
-### U-119 | veto | Story 5.1b | 2026-12-10T05:50:01Z
-question: R2 engine-log row when the reset's 3 s settle wait runs out: kind failure, code settle-wait-expired, text 'The reset waited <s> s, its limit, for the product's issue analyses to settle, and <n> were still queued or running. It went on and deleted the game's analyses without them.' R4 stricter guarantees: ListRecords refuses a page size above 1000; EnsureProductionItems errors when the product cannot say whether the running production is behind.
-options: keep | reverse: other words or keep silent skips
+### U-129 | veto | Story 5.2b | 2026-12-10T17:58:28Z
+question: R1 AD-7 amended (DW-188): the play-through report also carries inputsHash, the SHA-256 of content/art-ids.json and each weather sample the season names, and ci/gate.sh fails, naming the season, when that hash is stale. Extends and tightens the Rule; nothing it required is removed. Written into the spine now (lint ok). Cost: any art-ids.json edit makes every season's report stale, so each is played again.
+options: keep | reverse: drop inputsHash (the gate then passes a season on weather or art ids it was never played with)
 recommendation: keep
 blocks: none
 answer: (none yet -- answer with the script or --review)
 
-### U-120 | veto | Story 5.1b | 2026-12-10T05:50:01Z
-question: R5 tests made more tolerant (bounded, no sleep): Production:TestADriftedItemIsReconciled waits up to 10 s on a readiness check (RunningSettled) instead of single reads (DW-177); SeasonReload repairs a broken fixture before and after each test instead of refusing every later test (DW-186) — the test that broke it still fails, nothing red turns green.
-options: keep | reverse: keep strict single reads / refuse
+### U-130 | veto | Story 5.2b | 2026-12-10T17:58:28Z
+question: R2+R3: playthrough.json gains inputsHash and timings.<name>.slowest (the 3 slowest steps by game, day, scene, option); a report without inputsHash now fails the gate. Public text: the gate's new failure lines (stale inputs; a timing past its limit), the printed summary (literal fields; each timing's max, target, limit and slowest steps) in the content gate, the reload and ci/gate.sh content; three guide edits saying art ids and named samples make a report stale.
+options: keep | reverse: name changes to the fields or text
 recommendation: keep
 blocks: none
 answer: (none yet -- answer with the script or --review)
 
-### U-122 | veto | Story 5.2 | 2026-12-10T09:43:29Z
-question: R1+R2: To build 5.2's AC (scenes that depend on earlier choices), the plan adds one trigger condition, option-chosen: it holds when an applied decision on an earlier day of the same game took the named option. The content schema's Condition gains an option field; value stays required by the loader for every condition that takes one, so existing season files mean the same. Measured: today choices never change later scenes, so without it no such season can be written. Kept?
-options: keep (build option-chosen) | reverse: no new condition; the AC's Given goes back to you to restate
-recommendation: keep: the AC names conditions over earlier decisions, and none exists
-blocks: nothing; decided, reversible before release (remove the condition and its tests)
-answer: (none yet -- answer with the script or --review)
-
-### U-123 | veto | Story 5.2 | 2026-12-10T09:43:29Z
-question: R3: playthrough.json gains two fields, seconds and stopped (covered|games|seconds|fault), and the play-through prints a stop note when its game or time limit ends the search (e.g. 'The search stopped after <n> games, its limit, before every path was tried.'), plus four loader fault sentences for bad option-chosen forms. Kept?
-options: keep | edit the words | drop the two fields
+### U-131 | veto | DW-187 | 2026-12-10T21:16:23Z
+question: Epic 5 decision sheet: the content guide's fuller season-writer reference (slot meanings, an example season.json with JSON types, the weather sample format, event-to-scene and play-through failure causes, the gate's stack, reload paths) is public text beyond R1. Ruled: routed to Story 9.1 (a second season), built when a second season is written, after Epic 8.
+options: keep (route to 9.1) | move to an earlier story (adds scope before Epic 8) | wontfix (the guide stays at R1's sections)
 recommendation: keep
-blocks: nothing; decided, reversible (edit text or drop fields)
+blocks: nothing now; Story 9.1 gains one AC bullet
 answer: (none yet -- answer with the script or --review)
 
-### U-124 | veto | Story 5.2 | 2026-12-10T09:43:29Z
-question: R4+R5: The content guide gains the option-chosen condition and the search's limits; the default timeouts of ci/content-gate.sh and ci/content-reload.sh go from 300 to 420 s so a play-through that uses its full 5 minutes can finish; the play-through may play up to 20 games instead of 10, bounded by a new 300 s limit (it still fails on any uncovered option or unreachable scene). The 5-minute bound and the AD-17 targets are unchanged. Kept?
-options: keep | keep 10 games | keep 300 s tool timeouts
+## Retrospectives to review
+
+### U-132 | retro | Epic 5 | 2026-12-10T21:25:32Z
+question: Headless retrospective: verdict accepted-with-open-items; 16 cross-story findings (0 high, 6 med: R1 reset timing counts the AD-17 settle wait, R2 report can certify unplayed content, R3 content gate keeps the seat, R4 no path to a new season's first report, R5/R6 reload robustness); 7 new action items (doc _bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md); proposed Epic 4 item transitions recorded, not written
+options: keep items | drop named items | change proposed statuses
 recommendation: keep
-blocks: nothing; decided, reversible (constants)
-answer: (none yet -- answer with the script or --review)
-
-## Holds
-
-### U-125 | hold | Epic 5 / Story 5.2 | 2026-12-10T13:24:24Z
-question: Hold 3 (account switch) complete at head after bookkeeping push. The 5.2 implement stage stalled at its finalize commit (no activity after 11:52Z) and was stopped by the lead at 13:24Z; its full tree (25 src/test/ci/content/doc files, plus spec notes claiming done) is saved as evidence _bmad-output/unattended/evidence/epic-5/5-2-full-coverage-and-a-hard-gate-dead-implement-20261210T1324Z.patch (never applied by doctrine). On resume: re-run the 5.2 implement from ready-for-dev, or apply the evidence patch as the implement output and continue with QA?
-options: A) re-run implement from scratch (doctrine default; ~2h); B) owner allows applying the evidence patch + spec patch, lead verifies (compile, story tests, content gate) and continues at QA
-recommendation: B: the stage had finished and was only committing; QA, code review, smoke and fresh check still gate it
-blocks: Story 5.2 resume point; Epic 5 close
-answer: (none yet -- answer with the script or --review)
-
-### U-126 | hold | Epic 5 | 2026-12-10T13:24:24Z
-question: Hold 3: run released for the owner's account switch; resume with /epic-cycle 1-9 --unattended after the switch.
-options: resume
-recommendation: resume after the switch
-blocks: all
+blocks: nothing; Epic 6 retro review triages the items
 answer: (none yet -- answer with the script or --review)
 
 ## Resolved
@@ -191,5 +159,15 @@ answer: (none yet -- answer with the script or --review)
 - U-115 | veto | Story 5.1: R-b split: docs/content-guide.md (public text), DW-177 (Production flake) and DW-178 (reset settle wait) moved to a new Story 5.1b 'The content guide and the reset's settle wait', planned next; DW-185 (data API 1000-row page cap, found by the 5.1 plan) routed there too. -> keep (by Contest Planner via inbox, 2026-12-09T23:00:30Z#357; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T05:35:53Z -- kept; ruling stands as built
 - U-116 | veto | Story 5.1: R-c guarantee: the Reset lock-scan test expects three places that take the turn instead of two (the new Turn.Hold used by the reload); 'only Turn takes the turn' still holds. R-e: an activation after a played day refuses when the old snapshot's reset registry lacked a table now listed (DW-120: a reset cannot restore a table the snapshot never kept); at day 0 it proceeds. -> keep (by Contest Planner via inbox, 2026-12-09T23:00:30Z#358; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T05:35:53Z -- kept; ruling stands as built
 - U-117 | veto | Story 5.1: R-d stored data: a design reload (ActivateSeason replace mode) deletes product rows through the data API, but only the season-prefixed generated rows of the old and the reloaded season, never kit or game rows; measured delete 0.02 s and reload 1.2 s per record set. -> keep (by Contest Planner via inbox, 2026-12-09T23:00:30Z#359; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T05:35:53Z -- kept; ruling stands as built
+- U-118 | veto | Story 5.1b: R1 public text: docs/content-guide.md (season and scene files, vocabularies, the digit rule and literal, what the loader checks, the reload command, the content gate), every list checked against the code by tests/ci/content-guide.test.sh; states only what the loader and the script check; names no other entry, company or person. -> keep. (by Contest Planner via inbox, 2026-12-10T13:24:54Z#380; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- veto kept (fd5e1f4)
+- U-119 | veto | Story 5.1b: R2 engine-log row when the reset's 3 s settle wait runs out: kind failure, code settle-wait-expired, text 'The reset waited <s> s, its limit, for the product's issue analyses to settle, and <n> were still queued or running. It went on and deleted the game's analyses without them.' R4 stricter guarantees: ListRecords refuses a page size above 1000; EnsureProductionItems errors when the product cannot say whether the running production is behind. -> keep (engine-log settle-wait-expired row and the R4 stricter guarantees). (by Contest Planner via inbox, 2026-12-10T13:24:54Z#381; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- veto kept (fd5e1f4)
+- U-120 | veto | Story 5.1b: R5 tests made more tolerant (bounded, no sleep): Production:TestADriftedItemIsReconciled waits up to 10 s on a readiness check (RunningSettled) instead of single reads (DW-177); SeasonReload repairs a broken fixture before and after each test instead of refusing every later test (DW-186) — the test that broke it still fails, nothing red turns green. -> keep: bounded waits, no sleep, the breaking test still fails, nothing red turns green. (by Contest Planner via inbox, 2026-12-10T13:24:54Z#382; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- veto kept (fd5e1f4)
+- U-121 | parked | AD-17: Product-target wording (owner's call): append to AD-17 'A reset also waits at most 3 s (OcuRush.Engine.Reset ANALYSISWAIT) for the product's queued or running issue analyses to settle. That wait is not counted against the reset target, and a wait that runs out is written to the engine log.' This states as-built behavior (the reset timing tests already time the reset after settling; measured resets 0.3-0.6 s). Nothing waits on the answer; Story 5.1b builds the log row either way. -> adopt the AD-17 append as worded; it states as-built behavior. (by Contest Planner via inbox, 2026-12-10T13:24:54Z#383; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- AD-17 amended, lint ok (fd5e1f4)
+- U-122 | veto | Story 5.2: R1+R2: To build 5.2's AC (scenes that depend on earlier choices), the plan adds one trigger condition, option-chosen: it holds when an applied decision on an earlier day of the same game took the named option. The content schema's Condition gains an option field; value stays required by the loader for every condition that takes one, so existing season files mean the same. Measured: today choices never change later scenes, so without it no such season can be written. Kept? -> keep the option-chosen condition; existing season files keep their meaning. (by Contest Planner via inbox, 2026-12-10T13:24:54Z#384; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- veto kept (fd5e1f4)
+- U-123 | veto | Story 5.2: R3: playthrough.json gains two fields, seconds and stopped (covered|games|seconds|fault), and the play-through prints a stop note when its game or time limit ends the search (e.g. 'The search stopped after <n> games, its limit, before every path was tried.'), plus four loader fault sentences for bad option-chosen forms. Kept? -> keep the two playthrough fields, the stop note and the four loader fault sentences. (by Contest Planner via inbox, 2026-12-10T13:24:54Z#385; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- veto kept (fd5e1f4)
+- U-124 | veto | Story 5.2: R4+R5: The content guide gains the option-chosen condition and the search's limits; the default timeouts of ci/content-gate.sh and ci/content-reload.sh go from 300 to 420 s so a play-through that uses its full 5 minutes can finish; the play-through may play up to 20 games instead of 10, bounded by a new 300 s limit (it still fails on any uncovered option or unreachable scene). The 5-minute bound and the AD-17 targets are unchanged. Kept? -> keep: content guide additions, 420 s script timeouts, up to 20 games bounded by the 300 s limit. (by Contest Planner via inbox, 2026-12-10T13:24:54Z#386; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:01:35Z -- veto kept (fd5e1f4)
+- U-125 | hold | Epic 5 / Story 5.2: Hold 3 (account switch) complete at head after bookkeeping push. The 5.2 implement stage stalled at its finalize commit (no activity after 11:52Z) and was stopped by the lead at 13:24Z; its full tree (25 src/test/ci/content/doc files, plus spec notes claiming done) is saved as evidence _bmad-output/unattended/evidence/epic-5/5-2-full-coverage-and-a-hard-gate-dead-implement-20261210T1324Z.patch (never applied by doctrine). On resume: re-run the 5.2 implement from ready-for-dev, or apply the evidence patch as the implement output and continue with QA? -> B: apply the evidence patch as the implement output, then verify compile, story tests and the content gate before QA. If any of those fail, fall back to A (re-run implement from scratch). (by Contest Planner via inbox, 2026-12-10T13:24:54Z#387; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T15:14:31Z -- B applied: c32a0bf, verified (2d67082); flake DW-191, veto U-127
+- U-126 | hold | Epic 5: Hold 3: run released for the owner's account switch; resume with /epic-cycle 1-9 --unattended after the switch. -> (no answer); resolved by lead, 2026-12-10T15:01:35Z -- resumed 2026-12-10T15:01Z, hold cleared
+- U-127 | veto | Story 5.2: U-125 B verification: compile, the 7 changed test classes, PlayThroughFiveDay (cold 86 s / warm 64 s), the content gate (PASS, 3 games, 44.6 s; advance 2.111/click 0.243/reset 0.305 s) and content-guide.test.sh 62/62 all passed. SeasonReload went red once (4 of 14, fixture restore) right after PlayThrough on the first stack, then green on a rerun in the same order and alone on a fresh stack. Ruled: a non-reproduced flake, not a failure of the applied code, so B stands (committed c32a0bf) instead of the A re-run; the flake is DW-191, owned by 5.2 for QA and CR to probe. -> keep with condition: B stands, but DW-191 (SeasonReload fixture restore red after PlayThrough) gets a root cause and a fix in 5.2 or 5.2b before the Epic 5 close; it is not waived into Epic 8's release gate. (by Contest Planner via inbox, 2026-12-10T15:15:45Z#400; quoting the owner: "Delegation stands. (2026-11-27) / Keep the builds running while I'm out. (2026-12-04 22:10 PST)"); resolved by lead, 2026-12-10T17:49:06Z -- condition met: DW-191 root cause found and fixed in 5.2 (a7e0b31, 50452d5)
 
-<!-- journal: 378 lines -->
+<!-- journal: 406 lines -->

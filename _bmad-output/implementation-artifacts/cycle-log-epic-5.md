@@ -193,3 +193,5 @@
 2026-12-10T21:25:32Z	Epic 5	epic_retro_complete	mode=headless verdict=accepted-with-open-items doc=_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md findings=21(aggregate4+code_lens16_of_36_raw+process5) high=0 med=6(R1-R6) action_items=7 prev_items_proposed=done:9,in-progress:2(not_written) inbox=U-132
 2026-12-10T21:25:45Z	Epic 5	ci_green_verified	runs=48648391010 head=e9c44d6 result=success via=ci-check/epic5-amd64(epic_branch_no_push_trigger;without_ci=local_green) note=since_e9c44d6_bookkeeping_only(_bmad-output)
 2026-12-10T21:25:45Z	Epic 5	epic_merge_started	head=78660b3 feature=feature/OCR_OcuRush_Build conditions=all_done,burndown_logged,verdict_accepted-with-open-items,decision_sheet_recorded,open_vetoes=5<20,feature_ancestor
+2026-12-10T21:25:56Z	Epic 5	epic_merged_to_feature	repos=. feature_sha=3001202 merge_sha=3001202 epic_head=25199c4 submodules= branch_deleted=OCR-epic5(local+origin) inbox_snapshot=yes
+2026-12-10T21:25:56Z	Epic 5	epic_branches_deleted	repos=. branch=OCR-epic5(local+origin) note=epic_head_25199c4_pushed_before_merge
