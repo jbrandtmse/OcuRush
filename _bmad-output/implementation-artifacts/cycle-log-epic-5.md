@@ -167,3 +167,6 @@
 2026-12-10T17:58:41Z	Story 5.2b	ruling	q=R4_guarantees_tightened choice=accept category=decide policy=d15df50a7
 2026-12-10T17:58:41Z	Epic 5	spine_updated	ad=AD-7 reason=unattended_ruling(DW-188;U-129) by=lead story=5-2b-the-hard-gate lint=ok
 2026-12-10T17:58:41Z	Story 5.2b	spec_validated	service_introducing=false integration_ac=present(AC1_gate_against_real_reports;AC3_container+host_parity;AC5_fresh_stack) adr_constrained_acs=AD-7,AD-17,AD-16,AD-6,AD-12,AD-15 decision_dependency=none(DW-187_escalated_not_cited) sections_created=none owned_ledger=DW-188,DW-192 addressed=2 declined=0 mutates_shared_runtime=false(throwaway_ocr-5-2b-*) open_vetoes=3(U-128..U-130) model=claude-opus-5-5
+2026-12-10T17:59:07Z	Story 5.2b	ci_resolved	story=5.2 sha=50452d5 runs=48608620007 failed=none via=ci-check/epic5-amd64 result=success resolved_at=next_plan
+2026-12-10T17:59:07Z	Epic 5	ci_timing_watch	run=48608620007 adv=2.65/2/4 click=0.477/0.5/1 reset=0.709/1/2 seconds=46.8 note=adv_over_target_inside_limit;click+reset_back_under_target;sysctl_accepted_on_runner(DW-193_runner_part)
+2026-12-10T17:59:34Z	Story 5.2b	stage_spawned	stage=implement spawn_at=2026-12-10T17:59:34Z model=sonnet effort=high agent_name=5-2b-implement-1 cycle_iteration=1 story_base=cce9a4c prompt=scratchpad/impl-5-2b-prompt.txt
