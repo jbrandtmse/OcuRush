@@ -3,7 +3,7 @@
 # OCURUSH_WEB_PORT: host port for the instance's web server; set it empty and
 # Docker picks a free port (ci/stack.sh does).
 # OCURUSH_PROFILE: install profile (local, demo, test); default local.
-# sysctls: 53274 is reserved for the Java External Language Server that LOAD DATA starts on first use; a loopback socket in TIME_WAIT there made the start fail.
+# sysctls: reserves 53274, the image's %Java Server port; LOAD DATA starts that server on first use, and a socket left in TIME_WAIT on the port makes the start fail and the load add no row.
 services:
   iris:
     build:
