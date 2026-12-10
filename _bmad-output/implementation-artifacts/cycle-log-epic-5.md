@@ -105,3 +105,4 @@
 2026-12-10T09:25:16Z	Epic 5	deps_hash_rerecorded	reason=ledger_routed
 2026-12-10T09:25:16Z	Story 5.1b	committed	commits=f3e55ae,32b64c0,1db5cb5 pushed=yes ci=deferred(amd64_proof_at_epic_close) status=done
 2026-12-10T09:25:16Z	Story 5.1b	story_cycle	stages=plan,validate,implement,qa,cr,adjudicate,smoke,fresh_check,commit rework=0 vetoes=3(U-118..U-120) parked=1(U-121)
+2026-12-10T09:26:09Z	Story 5.2	stage_spawned	stage=plan spawn_at=2026-12-10T09:26:09Z model=opus effort=high agent_name=5-2-plan-1 cycle_iteration=1 prompt=scratchpad/plan-5-2-prompt.txt
