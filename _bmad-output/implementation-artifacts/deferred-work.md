@@ -832,6 +832,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T05:32:36Z note=6.1_rework2_harvest:frontmatter_item1(3.5s_advance_margin)_stale:rework1_measured_advanceToReady_max_2.25-2.32s by=harvest
 - 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 - 2026-12-11T09:18:22Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=6.2 rework 1 lets humidity-thursday match days 1-4, so in LIVE weather a damp Monday to Wednesday raises all three kinds (U-135's 4.118 s amd64 case); the recorded week is unchanged. 6.2b's timing work must cover a live three-kind day or say why it cannot occur on the demo host.
+- 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide); plan input: 6.2b spec M2/M6 advance numbers, 1.0 s analysis spacing, 5.9 s lock wait
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1376,3 +1377,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: code-review 6-2 rework 1 | severity: med | fix-risk: med | footprint: in-epic
 - evidence: ci/stack.sh up 6-2cr2 cg, test profile, fixture-3day warm-up unchanged by the diff: StepWarm stopped 83 s into the install step; the immediate second up was green; 9 containers on the host, load about 2.5
 - 2026-12-11T11:17:04Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=cr note=seen 1 of 2 builds; cause unknown; same 10 s issue-raise path as the product's 1 s poll (DW-124)
+- 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide)

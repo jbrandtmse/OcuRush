@@ -1227,12 +1227,26 @@ So that a judge's clicks and advances are quick on the demo and no content value
 **When** the content gate plays it
 **Then** it passes on the measures below, each measured first, with AD-17's numbers unchanged
 - DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
-- U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
+- U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85) [AMENDED 2026-12-11, 6.2b spec gate, lead ruling, veto: measured here (the holds are waiting); the "shortened" half needs the AD-1 (f)/AD-2/AD-3 change (V1) and moved to Story 8.2, conditional on the owner's approval of V1]
 - U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
-- DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 - DW-204: AD-15 sizes the `OcuRush Scene` and `OcuRush Choice` pools from one day (2 x `maxScenesPerDay`) while about five days of choices are in flight; 6.1 set Rush Week's `maxScenesPerDay` to 6 only to get 12 jobs. Settle it with DW-85 and U-50 (why a choice holds its job 5-10 s); any AD-15 amendment goes to the Planner as a veto item with the measured numbers (ledger; routed by harvest 2026-12-11)
-- U-136 (owner decision, 2026-12-11): DW-204 is resolved in this story: an AD-15 pool-sizing amendment goes to the Planner as a veto item with measured numbers, and Rush Week's `maxScenesPerDay` returns to 3 (a reason to keep 6 is written into the AD and goes to the Planner too); until then a one-line note at the cap setting says it sizes the AD-15 pools until DW-204 lands, so no reader takes it for game design
+- U-136 (owner decision, 2026-12-11): DW-204 is resolved in this story: an AD-15 pool-sizing amendment goes to the Planner as a veto item with measured numbers, and Rush Week's `maxScenesPerDay` returns to 3 (a reason to keep 6 is written into the AD and goes to the Planner too); until then a one-line note at the cap setting says it sizes the AD-15 pools until DW-204 lands, so no reader takes it for game design [AMENDED 2026-12-11, 6.2b spec gate: without V1 the measured reason to keep 6 (6 jobs failed the gate at 1.286 s) is this story's AD-15 proposal]
 - DW-205: the one Rush Week gate run that read clickToApplied 2.316 s with no job queue is investigated (a probe on every gate run); on a hosted run it is a defect, never rerun to green (owner decision U-136; ledger; routed by harvest 2026-12-11)
+- [AMENDED 2026-12-11: DW-124, DW-209 and Epic 5 retro R1 moved unchanged to Story 6.2c at this story's plan (split, decide)]
+
+### Story 6.2c: The advance and the reset meet their timing targets
+
+As the owner,
+I want Rush Week's advance and reset measured and brought inside AD-17's targets,
+So that a judge's day advances and new games are quick on the demo.
+[AMENDED 2026-12-11: split from Story 6.2b at its plan (Rule 5 tier-2, unattended ruling, decide); every bullet below moved unchanged.]
+
+**Acceptance Criteria:**
+
+**Given** Rush Week on a fresh stack
+**When** the content gate plays it, and a live three-kind day is played on a 2-CPU stack
+**Then** each measure below is met, each measured first, with AD-17's numbers unchanged
+- DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 - DW-209: an image build's install failed once in its warm-up game (scene `OCR-1-D1-expiry-1` not raised within 10 s, `StepWarm`); 1 of 2 builds, cause unknown; same issue-raise path as DW-124 — measured and explained, or fixed (ledger; routed by cr 2026-12-11)
 - Epic 5 retro R1 (AD-17 as amended, U-121): the play-through's reset timing leaves out the reset's wait for the product's analyses to settle, as AD-17 says, and a test pins it (retro; routed by Epic 6 retro review 2026-12-10)
 
@@ -1319,6 +1333,7 @@ So that judges always find a working game.
 - DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
 - DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 - DW-180 (owner decision U-107): while someone is waiting, a seat whose holder has made no game action (`POST /game`, `POST /day/advance`, `POST /scenes/<sceneId>/choice` or a reset; `GET /state`, the heartbeat and other polls do not count — they keep the seat alive as AD-10 activity but do not reset this idle clock) for 5 minutes shows a visible notice and passes to the next in queue 60 seconds later unless the holder acts; no limit while nobody waits; an active player is never cut off; the notice words are ruled in this story; AD-10 carries the same rule [AMENDED 2026-12-09: U-113] (ledger; owner decision 2026-12-09)
+- U-50 (Planner, 2026-12-06), moved from Story 6.2b (veto, 2026-12-11): only if the owner approves V1 (the action-status report moves from the scene process to `OcuRush Choice`, amending AD-1 (f), AD-2 and AD-3; proposal and measurements in `spec-6-2b-rush-week-meets-its-timing-targets.md`), the choice's 5-10 s wait is shortened that way and Rush Week's `maxScenesPerDay` returns to 3, before the demo profile ships
 - DW-206: the amd64 install step (205 s on run 48725567649 against AD-17's 180 s; 5 of the last 12 runs over) is measured before the demo profile ships, then fixed or given a budget from the measured data with its basis written down, and brought to the Planner; a bare limit raise is not a fix (owner decision U-136; ledger; routed by harvest 2026-12-11)
 - epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
 
