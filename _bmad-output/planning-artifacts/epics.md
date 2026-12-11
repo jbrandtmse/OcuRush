@@ -139,7 +139,25 @@ The five-day season exists: the generator designs the week on top of the unchang
 **FRs covered:** FR14, FR15
 **Depends on:** Epic 3, Epic 5. **Opens after:** Epic 5.
 
-### Epic 7: The dashboard and "What is real here"
+#### Story 6.3: Epic 6 burn-down
+
+As the project,
+I want Epic 6's open ledger entries closed before the epic merges,
+So that no known timing spike or flake rides into the next epic.
+
+**Acceptance Criteria:**
+
+**Given** the Epic 6 burn-down gate's charter (ledger entries owned by `burndown`, one with two occurrences)
+**When** the story closes
+**Then** each entry below is fixed with a test that pins it, or closed with evidence, at its ledger adjudication
+- DW-215: a play-through reset reached 2.523 s, past its 2 s limit, when the product's minute task started beside it: `OcuRush.Product.Cubes.SynchProductCubes` reads the minute task's unfinished sync row as a lost lock and `RetryOnLock` waits 2 s (reproduced in 6.2c's review: 5.679 s whole, `settle` 3.095 s, remainder 2.49 s). Stop the cube sync treating another process's unfinished sync as a lost lock, measured with the minute task started inside a reset before and after; no pause, wait, pool or limit changes (ledger; chartered by burndown 2026-12-11)
+- DW-205: a Rush Week click read 2.316 s (6.1) and 1.193 s (6.2b); 6.2c's review measured the same 2 s retry in the board's cube sync when the minute task starts beside a click (2.069 s). The DW-215 fix is measured on the click path with the click probe; on a hosted run a click over 1 s stays a defect, never rerun to green (owner decision U-138 (3); ledger; chartered by burndown 2026-12-11)
+- DW-221: flake: `Advance.TestRerunningPhaseTwoChangesNothing` reads the single issue after a fixed `Hang 2`, and the product answers 500 while the issue's analysis runs (platform facts), so a cold fresh stack went red once; make the test wait for the analysis to finish (or read status through the list) instead of a fixed pause (ledger; chartered by burndown 2026-12-11)
+- DW-199: `PlayThrough.DayFault`'s good-lot fault (DW-128) is pinned only by the passing Rush Week report and the pure `GoodLotFault`; pin the fault through `DayFault` (ledger; chartered by burndown 2026-12-11)
+- DW-200: `Installer.ReloadHeld`'s `dayZero` comparison has no test (deleting the conjunct leaves every test green); pin it with a reload of a season whose `dayZero` alone changed (ledger; chartered by burndown 2026-12-11)
+**And** the product targets (advance 2 s, click 0.5 s, reset 1 s) and limits (4 s, 1 s, 2 s) are unchanged
+
+## Epic 7: The dashboard and "What is real here"
 A judge on a local install opens the IRIS BI warehouse dashboard with the viewer account and sees the same figures as the game's board; every scene shows where its figures came from.
 **FRs covered:** FR11, FR13, FR23, UX-DR6
 **Depends on:** Epic 3, Epic 4. **Opens after:** Epic 6.

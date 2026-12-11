@@ -1320,11 +1320,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Engine/PlayThrough.cls DayFault; no season in reach has a crossing part with no good lot
 - 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
 
 ### DW-200: Installer.ReloadHeld's new dayZero comparison has no test: deleting the conjunct leaves every test green
 - source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Install/Installer.cls ReloadHeld; no test reloads a season whose dayZero alone changed
 - 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
 
 ### DW-201: Story 6.1's AC8 is not re-proved on its final tree: after rework 1 changed PlayThrough.DayFault and Loader.CheckSeason, the whole-suite unit batches were not rerun
 - source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-story
@@ -1363,6 +1365,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T16:50:10Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=stays open under its probe (owner U-138 (3); a hosted occurrence is a defect). 6.2b's probe placed the CR occurrence (1.193 s, local test profile, uncapped) in the Turn.State read that shows the click applied (read 1.14 s: Advance.Settle, Board.Close, State.Read), not the choice path (sent 0.032 s); the advance/settle path is 6.2c's (Epic 5 R1, DW-124). Lead smoke 3/3 and fixture 1/1 green after it
 - 2026-12-11T22:20:49Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=mechanism measured in CR (DW-215): Board.Close's SyncCubes took 2.069 s with the minute task 0.012 s in; 2.316 s fits
 - 2026-12-11T22:22:31Z status=routed owner=burndown by=lead note=re-owned with DW-215: CR measured the same 2 s RetryOnLock in the board's SyncCubes when the minute task starts beside a click (2.069 s); stays open under its probe per U-138 (3); the cube-sync fix closes both
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1370,6 +1373,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T06:12:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=harvest note=U-136(4): measure before 8.2 ships the demo profile, then fix or set a budget from the measured data with its basis, and bring it to the Planner; a bare limit raise is not a fix
 - 2026-12-11T11:36:20Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=amd64 run 48773544856 on e29800b: install step 213 s (11:29:38Z-11:33:11Z) against AD-17's 180 s; run green
 - 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=run 48829607263: install step 182 s (16:51:09-16:54:11Z) against 180 s
+- 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919: install step 192 s (22:50:51-22:54:03Z) against 180 s
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
@@ -1403,6 +1407,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: run 48829607263 (1a7631f): clickToApplied max 0.677/0.673/0.635 s, limit 1 s kept and passed; local 2-CPU stacks read sent 0.04, facts 0.07, read 0.11-0.14 s on the same tree
 - 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
+- 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919 hosted amd64 rush-week: clickToApplied.max 0.689 s (target 0.5, limit 1 kept); advanceToReady.max 3.179 s; reset.max 1.372 s (target 1, limit 2)
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1420,6 +1425,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: QA AC1 run 1 on fresh 2-CPU local ocr-6-2c-qa stack, rush-week: final reset after game 5 took 5.670 s whole, settle 3.147 s (wait expired), remainder 2.523 s against 0.42-0.45 s for every other reset; content gate FAIL 'timing reset reached 2.523 s, past its limit of 2 s'; run 2 same tree passed (reset.max 0.451 s, settle 0); engine log empty afterwards
 - 2026-12-11T21:50:43Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=qa note=unexplained; CR to root-cause (does the remainder after an expired settle wait contend with the still-running analysis?); a hosted occurrence would be a defect per U-138 (3)
 - 2026-12-11T22:20:49Z status=routed owner=burndown by=cr note=cause measured: minute task meets reset; Cubes.SynchProductCubes reads its unfinished sync row as lost lock, waits 2 s
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
 
 ### DW-216: AC1's results lack probe numbers for 1-scene days and a live-weather dispatch re-read
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
@@ -1450,3 +1456,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead fresh check after 6.2c review (ci/unit-test.sh reverse order, ocr-6-2c-v2-fresh, Advance first) | severity: medium | fix-risk: low | footprint: in-epic
 - evidence: 1 of 3 fresh runs of the class red: 'the issue is read' HTTP 500 <UNDEFINED>GetIssueById+2^datamodelAPI.impl.1 *statusCode, then INVALID OREF at +24; rerun on the same stack 36/36; reverse on fresh ocr-6-2c-v3-fresh 74/74; forward 74/74; test unchanged since 2.4c (cf7382d)
 - 2026-12-11T22:50:00Z status=routed owner=burndown by=lead note=fix: wait until the issue's analysis is no longer running (or read through the list for status) instead of Hang 2; not caused by 6.2c
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
