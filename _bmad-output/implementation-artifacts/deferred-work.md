@@ -1409,3 +1409,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deleting the StepWarm line that appends Phase 2 and the words leaves every test green; a pin needs a raise-error row written after the step's log mark while the warm-up game runs
 - 2026-12-11T20:22:37Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=harvest note=two-way door: assigned to 6.2c's QA stage to pin at the step
+
+### DW-215: A play-through reset whose settle wait expires (3 s ANALYSISWAIT) then spends 2.5 s more, past the reset limit of 2 s
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md (QA) | severity: medium | fix-risk: medium | footprint: in-story
+- evidence: QA AC1 run 1 on fresh 2-CPU local ocr-6-2c-qa stack, rush-week: final reset after game 5 took 5.670 s whole, settle 3.147 s (wait expired), remainder 2.523 s against 0.42-0.45 s for every other reset; content gate FAIL 'timing reset reached 2.523 s, past its limit of 2 s'; run 2 same tree passed (reset.max 0.451 s, settle 0); engine log empty afterwards
+- 2026-12-11T21:50:43Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=qa note=unexplained; CR to root-cause (does the remainder after an expired settle wait contend with the still-running analysis?); a hosted occurrence would be a defect per U-138 (3)
