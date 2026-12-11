@@ -382,6 +382,8 @@ Every test added or changed passes on a fresh environment, in either order.
 - Read every scene for plain US English, US spellings, no real company or person, and no claim beyond what the verbs do.
 - The lead's smoke plays one game in a browser and records the minutes (AC4).
 
+- Lead smoke (AC4, 2026-12-11): one Rush Week game played by hand in the browser on a fresh `local` stack (`ocr-6-2-smk1`), live weather: damp on Monday (89%) and Thursday (93%), so 11 scenes; Monday's damp air got `humidity-thursday` (CR-1 fix seen live), Friday got `humidity-friday-dried` ("earlier this week"); later effects showed overnight; the season result read 90,266.35. Wall time 1 min 41 s at an agent's pace, which is not a person's; at a person's pace the game is about 11.4 minutes by AC4's own formula (inference: the designed week's 10.6 minutes plus one more scene), inside 7 to 13, so DW-208's reopen condition is not met. A person's timed game is the owner's.
+
 ## Auto Run Result
 
 Status: done

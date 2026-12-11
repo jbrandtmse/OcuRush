@@ -41,7 +41,7 @@
     {
       "id": "friday-damp-wait",
       "label": "Leave the lot where it is",
-      "outcome": "The lot stays where it is, and nothing is spent today.",
+      "outcome": "The lot stays where it is, and this choice costs nothing.",
       "effects": []
     }
   ]

@@ -97,7 +97,7 @@ ClassMethod SceneWords(scene As OcuRush.Content.Scene) As %Integer
 /// AC1: on each of the five days, each kind that has a scene allowed has exactly one allowed scene whose only conditions are day conditions, so a gated scene is never a catch-all;
 /// the kinds allowed on a day are exactly the kinds of the day's part of the week (<method>WeekKinds</method>) and the kinds the season's rules can raise (<b>rules.slip</b>: supplier;
 /// <b>rules.humidity</b>: damp air, which live weather can bring on any day), so days 1 to 3 allow supplier, expiry and damp-air scenes, days 4 and 5 allow supplier and damp-air scenes and no
-/// expiry scene, and no day can stall in live weather (AD-16); no
+/// expiry scene, and no day stalls in live weather on a kind the season's rules can raise (AD-16); no
 /// catch-all of a kind is the catch-all of two days whose part of the week raises that kind, so each day shows its own scene; every scene is allowed on at least one day.
 Method TestEachDayHasItsScenes()
 {

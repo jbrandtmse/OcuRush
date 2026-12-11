@@ -1237,9 +1237,9 @@ Method CheckDays(season As %DynamicObject) [ Private ]
 
 /// The check that a later effect falls due inside the season, for each scene, option and effect with a whole <b>after</b>: the latest game day <i>d</i>
 /// from 1 to the number of days that <method>DayAllowed</method> allows for the scene is the day the scene can occur on at the latest, and the effect
-/// is faulted, once, when <i>d</i> plus <b>after</b> is more than the number of days, because it would never be applied. An effect of a verb that is not a later verb
-/// (its <b>after</b> is faulted as a parameter the verb does not take), an <b>after</b> that is not a whole number and an <b>after</b> outside the limits of the
-/// parameter type <b>days</b> (faulted by <method>CheckLater</method>) are left out here, so one bad <b>after</b> is one fault. Only day conditions bound a scene, so a
+/// is faulted, once, when <i>d</i> plus <b>after</b> is more than the number of days, because it would never be applied. An effect whose verb is not a later verb,
+/// an <b>after</b> that is not a whole number and an <b>after</b> outside the limits of the parameter type <b>days</b> are left out here: <method>CheckEffect</method>,
+/// the schema walk or <method>CheckLater</method> already faults such an effect, and this check adds no fault to theirs. Only day conditions bound a scene, so a
 /// scene gated on an option is bounded by its day conditions alone. A scene that no day allows has no fault here.
 Method CheckLaterInSeason(season As %DynamicObject) [ Private ]
 {

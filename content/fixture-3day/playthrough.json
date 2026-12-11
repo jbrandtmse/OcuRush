@@ -2,9 +2,9 @@
   "season":"fixture-3day",
   "hash":"78f063f571242b39ac6d3ffec0a60639e7def2d2d20c21449f38ef249c5ddc00",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"918eb511291de8cea5009dc87cadd380d62796a43d6154daf9074790cd5f8073",
+  "engineHash":"e0b02ceab0bc760910f559e5b2e3d878d34109e4f144a267303e898d6b016c97",
   "result":"pass",
-  "seconds":42.8,
+  "seconds":43.2,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,71 +103,71 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.187,
+      "max":2.183,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.187,
+          "seconds":2.183,
           "game":3,
           "day":1
         },
         {
-          "seconds":2.158,
-          "game":2,
+          "seconds":1.857,
+          "game":1,
           "day":1
         },
         {
-          "seconds":1.971,
+          "seconds":1.753,
           "game":1,
-          "day":1
+          "day":2
         }
       ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.263,
+      "max":0.312,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.263,
+          "seconds":0.312,
           "game":2,
           "day":2,
           "scene":"supplier-late-truck",
           "option":"late-truck-reorder"
         },
         {
-          "seconds":0.252,
-          "game":1,
-          "day":3,
+          "seconds":0.253,
+          "game":3,
+          "day":2,
           "scene":"supplier-late-truck",
           "option":"late-truck-rush"
         },
         {
-          "seconds":0.235,
-          "game":3,
-          "day":3,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-reorder"
+          "seconds":0.223,
+          "game":2,
+          "day":1,
+          "scene":"humidity-damp-air",
+          "option":"damp-air-dry"
         }
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.307,
+      "max":0.292,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.307,
+          "seconds":0.292,
           "game":1
         },
         {
-          "seconds":0.271,
+          "seconds":0.273,
           "game":3
         },
         {
-          "seconds":0.255,
+          "seconds":0.27,
           "game":2
         }
       ]
