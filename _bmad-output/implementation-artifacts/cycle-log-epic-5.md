@@ -196,4 +196,4 @@
 2026-12-10T21:25:56Z	Epic 5	epic_merged_to_feature	repos=. feature_sha=3001202 merge_sha=3001202 epic_head=25199c4 submodules= branch_deleted=OCR-epic5(local+origin) inbox_snapshot=yes
 2026-12-10T21:25:56Z	Epic 5	epic_branches_deleted	repos=. branch=OCR-epic5(local+origin) note=epic_head_25199c4_pushed_before_merge
 2026-12-10T21:26:42Z	Epic 5	ci_resolved	story=feature_head sha=be1ff68 runs=none result=none note=no_push_trigger_on_feature;code_proven_by_48648391010_on_e9c44d6
-2026-12-10T21:26:42Z	Epic 5	planner_report	to=OcuDocket_Planner what=epic5_merged_pace_on_forecast(Thu)
+2026-12-10T21:26:42Z	Epic 5	planner_report	to=Contest_Planner what=epic5_merged_pace_on_forecast(Thu)
