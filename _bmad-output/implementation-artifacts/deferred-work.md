@@ -1338,3 +1338,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: cap>3 inert (1 event per kind, 3 kinds; loader count<=3), sole effect pools=12; U-50 (3.1c) rejected this lever
 - 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3: veto item via lead; ProductionItems doc keeps AD-15's 1-day reason; guide row says 2x cap, min 3; 6.2 updates both
 - 2026-12-11T05:59:19Z note=owner_veto_item_U-136(keep_cap_6_interim_or_amend_AD-15) by=lead
+- 2026-12-11T06:12:11Z note=U-136_answered_keep_interim:6.2_brings_an_AD-15_pool-sizing_amendment_to_the_Planner_as_a_veto_item_with_measured_numbers_and_returns_Rush_Week's_cap_to_3_before_8.2_ships_the_demo_profile(a_reason_to_keep_6_goes_into_the_AD_and_to_the_Planner);a_one-line_note_at_the_cap_says_it_sizes_the_AD-15_pools_until_DW-204_lands by=owner
+
+### DW-205: One Rush Week gate run after 6.1's pool fix read clickToApplied 2.316 s (game 2, day 4) with no OcuRush Choice job queue; cause unknown
+- source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred; U-136 condition 3) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: 1 of 27 runs, probe off; headers show the day's choices created 0.09 s after the scenes and both tasks done within 0.2 s; day 5's advance came 1.9 s late
+- 2026-12-11T06:12:01Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=U-136(3): investigate in 6.2 (probe on every gate run); on a hosted run it is a defect, never rerun to green
+
+### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
+- source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
+- evidence: amd64 runs 47498968939..48725567649 install-step durations 142,187,164,172,227,205,174,170,248,159,219,205 s (step = image build + compose up --wait on a 2-CPU runner)
+- 2026-12-11T06:12:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=harvest note=U-136(4): measure before 8.2 ships the demo profile, then fix or set a budget from the measured data with its basis, and bring it to the Planner; a bare limit raise is not a fix
