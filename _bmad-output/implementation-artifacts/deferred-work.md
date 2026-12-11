@@ -565,6 +565,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: clickToApplied max 0.437 s (18 samples; target 0.5 s, limit 1 s); host load 7.9
 - 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T04:17:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1 Rush Week gates: clickToApplied past the 1 s limit in 3 of about 6 loaded-host runs (1.52 s; 1.08, 1.63 s at 2 CPUs); rerun max 0.304 s
+- 2026-12-11T04:25:24Z occurrence=6-1-the-generator-designs-the-week note=lead_smoke_fresh_local_stack:rush-week_gate_red_twice:clickToApplied_1.705s,1.705s,1.669s_on_day4/5_supplier-late-truck(damp_days);others_0.26-0.30s(bimodal);pulled_into_6.1_rework_2_as_[Smoke]_HIGH
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -822,6 +824,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 - 2026-12-11T00:36:30Z occurrence=6-1-the-generator-designs-the-week note=Rush Week advanceToReady max 3.44 s (limit 4 s; three scenes a day; copied fixture scenes); two first-attempt gate runs failed on timing on a loaded host and passed on the next
 - 2026-12-11T01:33:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr 2CPU: 1 analysis per 1s poll; CallInterval<1 acts as 1; pool 3 double-dispatch; 3 scenes 3.1-3.5s, 2 scenes 1.6-1.9s
+- 2026-12-11T04:17:45Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1, two scenes a day (U-135): advanceToReady max rush-week 2.254 s, fixture 2.308 s; 2 CPUs 2.04-2.51 s; replaces 6.1's 3.44 s; amd64 rerun owed
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1227,6 +1230,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Blind Hunter, cr 5.1b: the slot tables give names only; no season.json example or JSON types; the Weather* sample classes are undocumented; Engine.Scenes' first-match order and PlayThrough's failure causes are absent; content-gate.sh's stack naming is absent. R1 ruled the sections, so more text is public text beyond the ruled texts.
 - 2026-12-10T08:50:39Z status=escalated owner=burndown by=cr note=owner rules the guide's scope (public text beyond R1); the candidates are in the evidence
 - 2026-12-10T21:16:19Z status=routed owner=9-1-a-second-season by=unattended note=decision sheet Epic 5 (veto, public text): the guide's fuller writer reference is built where a second season is written, after Epic 8 (Planner: no new scope before Epic 8); DW-187 bullet under Story 9.1
+- 2026-12-11T04:17:47Z occurrence=6-1-the-generator-designs-the-week by=cr note=the guide exempts a season with no slip range from the three-kind rule and never says a three-scene day waits 2 s or more in the product's queue
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1306,3 +1310,18 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Install/Installer.cls ReloadHeld; no test reloads a season whose dayZero alone changed
 - 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
+
+### DW-201: Story 6.1's AC8 is not re-proved on its final tree: after rework 1 changed PlayThrough.DayFault and Loader.CheckSeason, the whole-suite unit batches were not rerun
+- source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-story
+- evidence: Rework 1 Results: 'the whole-suite batches were not rerun'; about 22 of about 150 classes ran on the final tree, every DayFault consumer among them (PlayThroughBoardFault 5/5 rerun by cr on fresh ocr-6-1cr2-u1); 716 declared, never run as one suite
+- 2026-12-11T04:17:32Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=6.2 changes PlayThrough and the season again; its full unit gate on its own final tree supersedes 6.1's AC8 run
+
+### DW-202: Story 6.2's planning inputs predate U-135: epic-6-context.md says every problem bites every day with lots crossing each day, and 6.1's 'What 6.2 inherits' omits the three-kind rule
+- source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: epic-6-context.md line 17 last changed at 6b582e1, before the U-135 amendment of epics.md Story 6.1; PlayThrough.ThreeKindFault now fails a day of a design with a slip range that raises supplier, expiry and humidity scenes; Rush Week's crossings are all kit lots, Mon-Wed
+- 2026-12-11T04:17:36Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=6.2 plans to the amended AC (no day with all three kinds, ThreeKindFault); the lead re-runs the epic-context pre-warm (Rule 5)
+
+### DW-203: PlayThrough.TestADayWithAllThreeKindsFailsTheRun repeats most of TestADayOutsideTheSlipRangeFailsTheRun (Rule 2 copy, weak reason)
+- source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: src/OcuRush/Test/PlayThrough.cls:133-164 and :170-200 differ only in the design edits and the expected fault text; the spec names the sibling as the pattern
+- 2026-12-11T04:17:40Z status=wontfix-accepted owner=6-1-the-generator-designs-the-week by=cr note=reopen_if=a third fixture-copy DayFault test is added to OcuRush.Test.PlayThrough (then extract one helper for all)

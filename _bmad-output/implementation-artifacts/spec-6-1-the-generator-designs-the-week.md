@@ -2,7 +2,7 @@
 title: "Story 6.1: The generator designs the week"
 type: 'feature'
 created: '2026-12-10'
-status: 'done'
+status: 'in-progress'
 baseline_revision: '3d6abe085a027ccc6a5e8218063bbb88fd325329'
 baseline_commit: '3d6abe085a027ccc6a5e8218063bbb88fd325329'
 review_loop_iteration: 0
@@ -166,6 +166,7 @@ Code review, 2026-12-11. Full mode, four layers (Blind Hunter, Edge Case Hunter,
     2. A new AD-1 letter for dispatching a day's started analyses on demand, in-process. Not measured. The pool-3 result suggests the product's dispatch is not safe next to its own poll (inference). Not recommended.
     3. An AD-17 change for three-scene days. That is a product-target number, so only the owner can make it. Not recommended: DW-124's Planner note keeps the 2 s target.
   - Until this is ruled, the story stays `in-progress`. The rework replays both content gates and reruns the amd64 proof.
+  - **Resolved (rework 1 re-review, 2026-12-11).** Ruled option 1 (U-135) and done in content: no Rush Week day raises all three kinds, so each day waits for two analyses, not three. Local `advanceToReady` maxima: 2.254 s (Rush Week) and 2.308 s (fixture) uncapped, and 2.04 to 2.51 s over three Rush Week gate runs at 2 CPUs (limit 4 s). On amd64, the fixture's two-scene days read 2.54 to 2.66 s (DW-124). The amd64 proof on the reworked commit is the lead's, after commit.
 - [x] [Review][Patch] MEDIUM (Rule 19 hermeticity): `TestDayZeroEqualsTheKit` read the stock before its own reset, so a game left past day 0 by an earlier test made it red [src/OcuRush/Test/SeasonActivation.cls:417]
   - Fixed: `DayZeroFigures()` (reset plus the clean-start check) now runs before the read.
   - Green on the fresh `c2` (19 of 19), and again with the game left at day 1 (19 of 19).
@@ -227,6 +228,40 @@ Code review, 2026-12-11. Full mode, four layers (Blind Hunter, Edge Case Hunter,
 - **`low`, rejected** (Verification other 3): the tests check `Source()` only by its shape. The three refusal tests pin the comparison.
 - **`low`, rejected** (Verification other 4): byte identity is tested in one process only. `## Verification` acknowledges this, and the install test's second run regenerates the files in a new process.
 
+**Code review, rework 1 re-review, 2026-12-11.** Scope `3d6abe0..HEAD`, the rework. Full mode, four layers on the session's model (tier full-opus; no `model-overrides.yaml`): Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor. The layers raised 30 rows. After grouping and rejections, 9 entries remain: high 0, medium 3, low 6. Runs were made on the throwaway `ocr-6-1cr2-u1` (test profile, this tree), removed after.
+
+Round 1's open items:
+- (1) The HIGH (amd64, three-scene days) is fixed in content as ruled (U-135 option 1). Monday to Wednesday raise a late truck and an expiring lot; Thursday and Friday raise a late truck and damp air. Lots cross on three days, each crossing part with a good lot, and two to four trucks slip every day. Each kind shows in the week. `ThreeKindFault` fails a three-kind day and is pinned. The day-0 exceptions hold, and AD-17's numbers and AD-15's settings are untouched. The amd64 proof is the lead's, after commit (resolution line on the item above).
+- (2) FP1 is fixed and pinned: `Set tPrefix = ""`, the `ContentLoader` case and its `(R1)` mutation line. `CheckDesignedRows` does not read the prefix, so clearing it adds no fault.
+- The docs match the retuned week: `season-dataset` 19 of 19 and `content-guide` 76 of 76. The one exception, an intro sentence, is patched below.
+
+- [x] [Review][Patch] LOW: the HIGH item above was ticked with no resolution line [spec `### Review Findings`, the HIGH item]. Fixed: a "Resolved" line now gives the ruling, the local numbers, and that the amd64 proof is the lead's.
+- [x] [Review][Patch] LOW: `three_kind_agrees` read the class's fault sentence through a pattern that held the sentence itself, a third copy. A reworded class gave "was not read" instead of the difference [tests/ci/content-guide.test.sh:271]. Fixed: it captures the text after `raised`, as its sibling checks capture their values. 76 of 76 pass, and the `(CR2)` mutation line shows it red, naming the new sentence.
+- [x] [Review][Patch] LOW: the intro of `docs/season-dataset.md` listed less than its test checks [docs/season-dataset.md:10]. Fixed: it now names the lots' expiry dates and the damp-air column. 19 of 19 pass.
+- [x] [Review][Patch] LOW: the rework Results' "`RushWeek` and `SeasonActivation` (22 of 22)" is the count from before `TestTheDesignedLotsDoNotLengthenTheShelfLife` existed, so the new test had not run beside `SeasonActivation` [spec `## Verification`, Results]. Fixed: run together on `ocr-6-1cr2-u1`, 23 of 23 (`(CR2)` result line).
+- [x] [Review][Defer] MEDIUM: AC8 is not re-proved on the final tree, because the whole-suite batches were not rerun [spec `## Verification`, Results]. Deferred: DW-201, `routed`, owner 6.2, fix-risk low. Every class that runs the changed `DayFault` has now run on this tree. The one the rework left out, `PlayThroughBoardFault`, passed 5 of 5 here.
+- [x] [Review][Defer] MEDIUM: Story 6.2's planning inputs predate U-135. `epic-6-context.md` still asks for every problem on every day and lots crossing each day, and "What 6.2 inherits" leaves out the three-kind rule [_bmad-output/implementation-artifacts/epic-6-context.md:17]. Deferred: DW-202, `routed`, owner 6.2, fix-risk low. The lead re-runs the epic-context pre-warm (Rule 5).
+- [x] [Review][Defer] MEDIUM: the Rush Week content gate failed `clickToApplied`'s 1 s limit in 3 of about 6 runs on the loaded host and passed on rerun, and the stage left it untracked [the content gate, Rush Week]. Deferred: an occurrence on DW-85 (owner 6.2: the click path and its pool). This is product timing outside the rework's footprint; fix-risk med.
+- [x] [Review][Defer] LOW: the reason given for keying the three-kind rule on the slip range, "the fixture raises all three kinds on purpose", is not true: no fixture day raises all three. The scoping itself follows the ruling ("a Rush Week day"). But the writer of a season with no range is not told why to avoid three-scene days [docs/content-guide.md:95]. Deferred: an occurrence on DW-187 (owner 9.1: the guide's season-writer reference, which is public text).
+- [x] [Review][Defer] LOW (Rule 2): `TestADayWithAllThreeKindsFailsTheRun` repeats most of `TestADayOutsideTheSlipRangeFailsTheRun` [src/OcuRush/Test/PlayThrough.cls:170, :133]. The spec names the sibling as the pattern, a weak reason. DW-203, `wontfix-accepted`: reopen if a third fixture-copy `DayFault` test is added.
+
+**Rejected** (each with its Rule 15 disposition):
+- **`false`** (Edge 1): an empty kind would raise `<SUBSCRIPT>` in `ThreeKindFault`. `DayFault`'s query keeps only the three named kinds, and the only other caller is the pure test table.
+- **`false`** (Acceptance 8): the spec's `status: done` against `review` in `sprint-status.yaml`, and the overwritten `baseline_commit`. The frontmatter status is build-auto's state, the lead mirrored the rework baseline on purpose, and this review sets the sprint status.
+- **`by-design`** (Acceptance, information): the two designed lots do nothing during the week except move the three day-0 figures. The rework Task prescribes this, and AD-4 allows listed exceptions. DW-202 tells 6.2 that the week's crossings are the kit's own lots.
+- **`wontfix-theoretical`** (Blind 8, Edge 3): `TestTheDesignedLotsDoNotLengthenTheShelfLife` reads a three-character prefix. Real only if Rush Week's prefix grew past two letters, and then its two-lot count fails loudly.
+- **`wontfix-theoretical`** (Edge 4): `weather_agree` compares the peak with `[ -ge ]`. The recorded samples hold whole numbers (93, 82). Real only if a sample carried a decimal humidity.
+- **`wontfix-theoretical`** (Edge 2): the scene query's `%SQLCODE` is not checked. Round 1's triage (Blind 7, Edge 6) stands: it is a static read of OcuRush's own table.
+- **spec-bound, the lead's** (Blind 2, Acceptance 2, Verification other 1, and the stale texts of Blind 5): AC4, the Matrix and the original Tasks lines do not carry the U-135 wording, and the pass-1 texts are not marked as superseded. The R-rework ruling records the amended wording, and the fix edits the spec (Rule 5 bookkeeping).
+- **spec-bound, the lead's** (Blind 5, Acceptance 5, Verification other 3): the frontmatter's first `deferred` item (3.5 s) no longer holds. The lead closes it; DW-124 now carries the rework's numbers.
+- **`low`, rejected** (Acceptance 4, Edge 7): the 2-CPU headline of 2.04 s leaves out the 2.51 s and 2.12 s of the capped runs that failed on `clickToApplied`. Design Notes and Results record both, and the HIGH's resolution line gives the range.
+- **`low`, rejected** (Blind 10): dates and counts differ between the cycle log and the spec (the triage date, "3 of 5" against "3 of ~6", the baseline sha, `spawn_at`). No behavior depends on them, and the cycle log is the lead's.
+
+- [ ] [Smoke] HIGH: the lead's smoke on the final tree (65f8364 + review patches) failed the Rush Week content gate twice in a row on one fresh `local` stack (ocr-6-1-smk1): `clickToApplied` 1.705 s and 1.705 s against the 1 s limit; in the second run also 1.669 s. The slow clicks are all `supplier-late-truck` options on day 4 or 5 (the reworked damp-air days: late truck plus humidity); every other click read 0.26 to 0.30 s, so the distribution is bimodal (about 1.4 s added), not noise. `advanceToReady` max 2.093 / 2.319 s and reset 0.34 s passed. Rework 1's own runs failed the same check in 3 of about 6 runs and passed on rerun, and the amd64 workflow plays this gate, so it would turn CI red. [content/rush-week/season.json, the choice path]
+  - Measure first, then fix: where the added ~1.4 s goes on a day-4/5 late-truck click (a busy `OcuRush Choice` / `OcuRush Scene` job still held by an earlier choice — DW-85 measured a choice holding its job about 5.5 s; a wait for a 1 s poll; the humidity scene's work). Record the measurement in the spec, labelled measured.
+  - Fix it so the Rush Week gate passes `clickToApplied` reliably: at least three consecutive passing gate runs on fresh stacks, plus one at `OCR_STACK_CPUS=2`. A fix in OcuRush's own code or its own production items' sizes (pool sizes, warming) is in scope (implementation detail; DW-85 and U-50 point there). Do not change the product's `Queue Issue Analysis` poll or queuing (AD-15) or any AD; do not change AD-17's numbers; do not reshape the week to dodge it (the U-135 rules stand). If only an AD change can fix it, HALT with an intent gap naming the AD and your measured case.
+  - Regenerate both reports from the final tree; the fixture gate must still pass.
+
 ## Fix Pack
 
 - FP1 (review, LOW, Blind 5 and Edge 5): `Loader.CheckSeason` puts the design's `idPrefix` into `$Match(tShipment, tPrefix _ "-SS-[0-9]{3,}")` even when the prefix failed its own check.
@@ -237,6 +272,8 @@ Code review, 2026-12-11. Full mode, four layers (Blind Hunter, Edge Case Hunter,
   - The fix is outside `Test/`, so the engine hash changes: regenerate both reports.
 
 ## Spec Change Log
+
+- 2026-12-11 (lead, after rework 1): AC4's "lots crossing each day" and the matching I/O row and Tasks lines are superseded by the U-135 amendment in `epics.md` (lots cross on at least three days; no day raises all three problems; `PlayThrough.ThreeKindFault` pins it). The frontmatter's first `deferred:` item (the 3.5 s margin) is stale: rework 1 measured 2.25 s; it lives on as a DW-124 occurrence.
 
 ## Review Triage Log
 
@@ -431,6 +468,7 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
   - mutation: AC4 the damp-air aggregate of `TestTheWeekBites`: every `weather` sample of the stack's installed `content/rush-week/season.json` set to the dry `nws-2026-12-08` → `RushWeek.TestTheWeekBites` red ("the damp sample peaks at or above the threshold on at least one day: 0"); the file put back → 4 of 4 passed (R1, review pass)
   - mutation: AC4 the crossing aggregate of `TestTheWeekBites`: `Expiry.Detect` made to return "" in the throwaway `ocr-6-1r-p1`, the repo class loaded again → `RushWeek.TestTheWeekBites` red ("lots cross the expiry line on at least three days: 0"); the three crossing days come from the kit's lots, so the season file has no lever on this assertion and only an engine or kit change moves it (R1, review pass)
   - mutation: AC3 `RushWeek.TestTheDesignedLotsDoNotLengthenTheShelfLife`: the installed `season.json`'s `PART011` lot expiry `2027-01-12` set to `2027-03-01` → that test red ("the shelf life of every part is the kit's"), 3 of 4 passed; the file put back → 4 of 4 (R1, review pass)
+  - mutation: AC4 the guide's three-kind check, after its review patch (it now reads the class's sentence generically): the sentence's end in `src/OcuRush/Engine/PlayThrough.cls` changed from "keeps one of the three away." to "keeps one of the three off." → `tests/ci/content-guide.test.sh` "the guide gives the play-through's three-kind fault sentence and the rule of a designed week" red (75 passed, 1 failed), naming the new sentence; the file put back from a copy, SHA-256 identical, 76 passed (CR2)
   - mutation: AC8 `content/fixture-3day/playthrough.json` replaced by the baseline commit's report → `bash ci/gate.sh content` gave `FAIL content`, naming the fixture's engine hash; the file put back byte for byte (CR)
 
 **Results (final tree, fresh `ocr-6-1-*` stacks):**
@@ -447,6 +485,7 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
 - Rework 1 content gates (fresh test-profile `ocr-6-1r-cg`, from the final tree): `fixture-3day` pass, 3 games, 43.3 s, `advanceToReady` max 2.308 s (target 2, limit 4), `clickToApplied` 0.263 s, `reset` 0.277 s; `rush-week` pass, 2 games, 57 s, `advanceToReady` max 2.254 s, `clickToApplied` 0.304 s, `reset` 0.331 s. The first Rush Week gate run failed on `clickToApplied` 1.523 s against its 1 s limit (host load average 3.4) and the second passed. `bash ci/gate.sh content` gives `PASS content` for both seasons.
 - Rework 1, 2-CPU proof (fresh `ocr-6-1r-c2` started with `OCR_STACK_CPUS=2`, `cpu.max` 200000 100000): `advanceToReady` max 2.04 s on the passing gate run (limit 4 s, over the 2 s target on day 1 only); one game's days 1.92, 1.62, 1.67, 1.62, 1.64 s and, in a second game, 2.22, 1.57, 1.76, 1.62, 1.40 s. Two earlier gate runs on the capped stack failed on `clickToApplied` (1.078 s and 1.626 s against 1 s) with `advanceToReady` maxima of 2.507 s and 2.117 s. The passing run's report was not kept; the report in the repository is the uncapped run's.
 - Rework 1 shell and install: `content-gate` 81, `content-guide` 76, `season-dataset` 19, `content-reload` 29, `workflow` 33 passed; `ci/gate.sh paths`, `ci/local-paths.sh` and `ci/gate.sh shell` pass; `ci/install-test.sh` passes (`elapsed=70`, the warm game of five days 20.5 s).
+- Code review of rework 1 (CR2), on a fresh test-profile `ocr-6-1cr2-u1` built from the reviewed tree and removed after: `PlayThroughBoardFault` 5 of 5 (86 s), and `RushWeek` with `SeasonActivation` in one session, 23 of 23 (32 s). With no stack up, after the two review patches: `content-guide` 76 and `season-dataset` 19 passed, and `ci/gate.sh content` gave `PASS content` (no `src` or content change).
 
 ## Auto Run Result
 

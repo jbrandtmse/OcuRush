@@ -7,7 +7,7 @@ every one of its rows byte for byte and adds rows after them. Every row Rush Wee
 the game can tell its rows from the kit's and take them away again.
 
 `tests/ci/season-dataset.test.sh` checks this page against the installer's kit manifest for the commit, and against the season's own file, `content/rush-week/season.json`,
-for the prefix, the counts, the late trucks and the figures of the day-0 exceptions.
+for the prefix, the counts, the late trucks, the figures of the day-0 exceptions, the lots' expiry dates and the damp-air column of the table under "What a game finds".
 
 ## What Rush Week adds
 

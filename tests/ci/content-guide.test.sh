@@ -268,7 +268,7 @@ gate_agrees() {
 three_kind_agrees() {
   local guide=$1 class=$2 rc=0 section want
   section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$guide")
-  want=$(sed -n -E 's/.*_ date _ "\) raised (a late truck, an expiring lot and damp air together; a designed week keeps one of the three away\.)".*/\1/p' "$class" | head -1)
+  want=$(sed -n -E 's/.*_ date _ "\) raised ([^"]*)".*/\1/p' "$class" | head -1)
   [ -n "$want" ] || { echo "three kinds: the fault sentence was not read from $class"; return 1; }
   grep -q -F -- "raised $want" <<<"$section" || { echo "three kinds: 'Before you save' does not give the fault sentence '$want'"; rc=1; }
   grep -q -F -- 'a day that raises all three fails the play-through' "$guide" || { echo "three kinds: the guide does not say that a day with all three kinds fails the play-through"; rc=1; }
