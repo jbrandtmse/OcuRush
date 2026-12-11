@@ -4,6 +4,7 @@ type: 'feature'
 created: '2026-12-10'
 status: 'done'
 baseline_revision: 'f964db76b51ee0fa2dc02c6a6493db7cdcbc8eb5'
+baseline_commit: 'f964db76b51ee0fa2dc02c6a6493db7cdcbc8eb5'
 review_loop_iteration: 0
 followup_review_recommended: true
 context: []
@@ -238,6 +239,17 @@ Every test added or changed passes on a fresh environment, in either order.
 - mutation: AC2 (later applied): `select(.applied == 0)` made `select(.applied == -1)` in `ci/gate.sh` -> `tests/ci/content-gate.test.sh` "fails a passing report whose later row was applied in no game" red (82 passed, 1 failed); the file put back by `cp`, 83 passed.
 - mutation: AC1: the effects of the third option of `supplier-monday` set to the second's in the stack's installed copy -> `RushWeekContent.TestEveryChoiceMatters` red ("pairwise different effects"); the original put back by `docker cp`.
 - mutation: AC3 (reload half): `RushWeekCut` made to reload a fresh uncut copy (`ContentCopy`) instead of the cut one -> `TestThreeDaysLoadAndPlay` red on "every game advanced through three days" and "no removed scene is in the report"; the class put back, 1 of 1.
+
+**Results (QA pass).** Throwaway stack `ocr-6-2-qa-u1` (removed after; no `ocr-*` stack remains). Tests added or changed (QA):
+- (QA) `tests/ci/season-dataset.test.sh`: `scene_limit_interim` and two scratch-copy cases pin the U-136 interim sentence of `docs/season-dataset.md` (the 6 only sizes the installer's jobs, only until the installer sizes them another way, not a choice of the week's design); 24 passed. No unit test was added, so the declared unit total stays 723.
+- Reruns on the tree at HEAD: `ContentLoader` 24 of 24, `RushWeekContent` 4 of 4, `RushWeekCut` 1 of 1 (79 s); `RushWeekContent ContentLoader` and the reverse order each 28 of 28; `content-reload.sh rush-week` PASS (107 s) then `content-gate.sh rush-week` PASS (5 games, covered, `unreachable` empty, advanceToReady max 2.282 s, clickToApplied 0.269 s, reset 0.343 s; the regenerated report put back by `git checkout`); shell: `content-guide` 84, `content-gate` 83, `content-reload` 29, `season-dataset` 24; `ci/gate.sh shell` and `ci/gate.sh content` PASS; `ci/local-paths.sh` clean.
+- mutation: AC2 (later applied, gate): `select(.applied == 0)` made `select(.applied == -1)` in `ci/gate.sh` -> `tests/ci/content-gate.test.sh` "fails a passing report whose later row was applied in no game" red (82 of 83); the check's `srcrc=1` made `true` -> the same case red; `ci/gate.sh` put back byte for byte.
+- mutation: AC2 / DW-145 (bounded row): `>` made `>=` in `CheckLaterInSeason`, compiled on the stack -> `ContentLoader.TestALaterEffectMustFallDueInTheSeason` red on "bounded" (and five more tests: 5 of 24 failed); put back, 24 of 24.
+- mutation: AC2 / DW-145 (too-late rows): the day loop of `CheckLaterInSeason` made to walk from day 1 up (the earliest allowed day, not the latest) -> `TestALaterEffectMustFallDueInTheSeason` red on "bounded, still too late" and "gated, unbounded days" (1 of 24); put back, 24 of 24.
+- mutation: AC1: `{lot}` added to the stakes of `expiry-monday` in the stack's installed copy -> `RushWeekContent.TestNoLotIsNamedByItsId` red; `expiry-wednesday` widened to days 2 to 3 so day 2 has two catch-all expiry scenes -> `TestEachDayHasItsScenes` red ("day 2 has exactly one catch-all expiry scene"); the installed copy put back.
+- mutation: AC3: `wednesday-lot-keep` given the later effect of `monday-lot-keep` in the stack's installed copy (it falls due on day 4, so a three-day cut must refuse it) -> `RushWeekCut.TestThreeDaysLoadAndPlay` red at the loader (the new later-effect fault at `expiry-wednesday.json $.options[2].effects[0].after`); the installed copy put back.
+- mutation: AC4: situation, stakes and recommendation of all twelve scenes doubled in the installed copy -> `RushWeekContent.TestOneGamePlaysInAboutTenMinutes` red (13.4 minutes, 1852 words); put back, 4 of 4.
+- mutation: U-136 sentence: "and only until the installer sizes them another way" deleted from `docs/season-dataset.md` -> `tests/ci/season-dataset.test.sh` "the page says the scene limit is only the installer's job sizing, for now" red; put back by `git checkout`.
 
 **Manual checks:**
 - Read every scene for plain US English, US spellings, no real company or person, and no claim beyond what the verbs do.
