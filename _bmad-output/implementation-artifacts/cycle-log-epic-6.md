@@ -113,3 +113,4 @@
 2026-12-11T12:18:17Z	Story 6.2b	ledger_routed_planned	story=6-2c-the-advance-and-the-reset-meet-their-timing-targets entries=2(DW-124,DW-209)+Epic5_R1 excess=0 by=lead(split)
 2026-12-11T12:18:17Z	Story 6.2b	plan_clarification_requested	reason=lead_ruling_U-138(re-plan_without_V1) spec_status=draft
 2026-12-11T12:18:35Z	Story 6.2b	stage_spawned	stage=plan spawn_at=2026-12-11T12:18:35Z model=opus effort=high agent_name=6-2b-plan-2 cycle_iteration=1 replan=U-138 prompt=scratchpad/plan-6-2b-r-prompt.txt
+2026-12-11T12:20:05Z	Epic 6	epic_context_compiled	reason=planning_artifact_newer(6.2c_inserted;6.2b_bullets_amended;8.2_conditional_bullet) lines=50 header=ok model=claude-opus-5-5 note=compiled_after_6-2b-plan-2_stage_spawned_entry,before_its_spawn
