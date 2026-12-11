@@ -105,3 +105,4 @@
 2026-12-11T11:36:20Z	Story 6.2	ci_resolved	sha=e29800b result=success runs=48773544856 branch=ci-check/epic6-amd64 rush-week_amd64=PASS_adv2.756_click0.603_reset1.073 install_step=213s(DW-206_occurrence)
 2026-12-11T11:36:20Z	Story 6.2	story_cycle	story=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result plan=1 implement=2 qa=1 cr=2 rework_iterations=1 high=1(fixed) committed=e29800b ci=success ledger_resolved=5 new_dw=DW-207(escalated),DW-208(wontfix-accepted),DW-209(6-2b) wall=2026-12-11T06:10Z..2026-12-11T11:36:20Z
 2026-12-11T11:37:34Z	Epic 6	epic_context_compiled	reason=planning_artifact_newer(6.2b_inserted;DW-209;6.2_done) lines=44 header=ok model=claude-opus-5-5
+2026-12-11T11:37:34Z	Story 6.2b	stage_spawned	stage=plan spawn_at=2026-12-11T11:37:34Z model=opus effort=high agent_name=6-2b-plan-1 cycle_iteration=1 prompt=scratchpad/plan-6-2b-prompt.txt ledger_inbox=DW-85,DW-124,DW-204,DW-205,DW-209
