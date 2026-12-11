@@ -1399,3 +1399,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: run 48829607263 (1a7631f): clickToApplied max 0.677/0.673/0.635 s, limit 1 s kept and passed; local 2-CPU stacks read sent 0.04, facts 0.07, read 0.11-0.14 s on the same tree
 - 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
+
+### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: 6.1 hosted run 48683197354: 4.118 s; 6.2c plan M1 (2 CPU local): 2.79 s, the product's queue starts one analysis per second
+- 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
