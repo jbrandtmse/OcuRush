@@ -1210,7 +1210,7 @@ Method TestALaterEffectMustFallDueInTheSeason()
         {"name": "past the end", "when": [{"condition": "day-at-least", "value": 5}], "after": 1, "days": 5, "text": "On day 5 this later effect would fall due on day 6, after the season's last day, day 5, so it would never be applied."},
         {"name": "bounded", "when": [{"condition": "day-at-most", "value": 4}], "after": 1, "days": 5, "text": ""},
         {"name": "bounded, still too late", "when": [{"condition": "day-at-most", "value": 4}], "after": 2, "days": 5, "text": "On day 4 this later effect would fall due on day 6, after the season's last day, day 5, so it would never be applied."},
-        {"name": "gated, unbounded days", "when": [{"condition": "option-chosen", "option": "w-a-b"}], "after": 1, "days": 3, "text": "On day 3 this later effect would fall due on day 4, after the season's last day, day 3, so it would never be applied."}
+        {"name": "gated, unbounded days", "when": [{"condition": "option-chosen", "option": "w-c-b"}], "after": 1, "days": 3, "text": "On day 3 this later effect would fall due on day 4, after the season's last day, day 3, so it would never be applied."}
     ]
     Set tIter = tCases.%GetIterator()
     While tIter.%GetNext(, .tCase) {

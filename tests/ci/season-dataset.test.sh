@@ -123,6 +123,16 @@ scene_limit_agrees() {
   same "the scene limit" "$want" "$have"
 }
 
+# scene_limit_interim <doc>: the page says the season's scene limit only sizes the installer's jobs, only until the installer sizes them another way, and is not a choice of the
+# week's design (U-136's interim note), so a reader does not take the 6 for the design.
+scene_limit_interim() {
+  local line
+  line=$(grep -F -- 'The 6 only sizes those jobs' "$1" | head -1)
+  [ -n "$line" ] || { echo "the scene limit: the page does not say that the 6 only sizes the installer's jobs"; return 1; }
+  grep -q -F -- 'only until the installer sizes them another way' <<<"$line" || { echo "the scene limit: the page does not say the 6 holds only until the installer sizes the jobs another way"; return 1; }
+  grep -q -F -- 'not a choice of the week' <<<"$line" || { echo "the scene limit: the page does not say the 6 is not a choice of the week's design"; return 1; }
+}
+
 check "the page's kit commit is the manifest's" commit_agrees "$DOC" "$MANIFEST"
 check "the page's id prefix is the season's, RW" prefix_agrees "$DOC" "$SEASON"
 check "the page's counts of the rows Rush Week adds are the season's" counts_agree "$DOC" "$SEASON"
@@ -131,6 +141,7 @@ check "the page's late trucks by day are the season's" late_trucks_agree "$DOC" 
 check "the page's lot expiry dates are the season's" lots_agree "$DOC" "$SEASON"
 check "the page's damp-air column is the season's weather" weather_agree "$DOC" "$SEASON"
 check "the page's scene limit is the season's" scene_limit_agrees "$DOC" "$SEASON"
+check "the page says the scene limit is only the installer's job sizing, for now" scene_limit_interim "$DOC"
 
 # Scratch copies that break one comparison each; the check must fail and name what differs.
 SCRATCH=$(mktemp -d) || exit 1
@@ -145,6 +156,8 @@ sed -E 's/90f15b90705043aab2cd79092db925acc3604a62/90f15b90705043aab2cd79092db92
 sed -E "s/season's prefix, \`RW\`/season's prefix, \`RX\`/" "$DOC" >"$SCRATCH/doc-prefix.md"
 sed -E '/^\| `lots` \| 120 \|/d' "$DOC" >"$SCRATCH/doc-exception.md"
 sed -E 's/`maxScenesPerDay` is 6/`maxScenesPerDay` is 3/' "$DOC" >"$SCRATCH/doc-limit.md"
+sed -E 's/, and only until the installer sizes them another way//' "$DOC" >"$SCRATCH/doc-interim.md"
+sed -E 's/; it is not a choice of the week.s design//' "$DOC" >"$SCRATCH/doc-design.md"
 sed -E 's/^(\| Friday \| 2026-12-18 \| )`RW-SS-003`, /\1/' "$DOC" >"$SCRATCH/doc-late.md"
 sed -E 's/expire on `2027-01-12`/expire on `2027-01-13`/' "$DOC" >"$SCRATCH/doc-expiry.md"
 sed -E 's/^(\| Thursday \| 2 \| `PART004`, `PART008` \| none \| )yes \|/\1no |/' "$DOC" >"$SCRATCH/doc-damp.md"
@@ -172,5 +185,7 @@ check "a lot expiry date the page changed is found" fails_with "the expiry dates
 check "a damp-air entry the page changed is found" fails_with "the damp air of Thursday" weather_agree "$SCRATCH/doc-damp.md" "$SEASON"
 check "a late truck dropped from the page is found" fails_with "the late trucks" late_trucks_agree "$SCRATCH/doc-late.md" "$SEASON"
 check "a scene limit the page changed is found" fails_with "the scene limit" scene_limit_agrees "$SCRATCH/doc-limit.md" "$SEASON"
+check "an interim note the page lost is found" fails_with "only until the installer sizes" scene_limit_interim "$SCRATCH/doc-interim.md"
+check "a note that the 6 is not the week's design, lost from the page, is found" fails_with "not a choice of the week" scene_limit_interim "$SCRATCH/doc-design.md"
 
 finish

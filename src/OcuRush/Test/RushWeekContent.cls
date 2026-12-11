@@ -1,5 +1,6 @@
-/// Pins the content of the Rush Week draft (Story 6.2, AD-4, AD-16) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each day of
-/// the five has exactly one catch-all scene for each kind it can raise (supplier and expiry on days 1 to 3, supplier and damp air on days 4 and 5) and every scene is allowed on some day; no text
+/// Pins the content of Rush Week (Story 6.2, AD-4, AD-16) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each day of
+/// the five has exactly one catch-all scene for each kind it can raise (supplier and expiry on days 1 to 3, supplier and damp air on days 4 and 5), no catch-all of a kind serves two of
+/// the days that raise that kind, and every scene is allowed on some day; no text
 /// names a lot by its uid (<b>{lot}</b> or <b>{nextLot}</b>); every scene has options with different effects, and the season holds a later effect and two <b>option-chosen</b> gates; and
 /// one game, read at 200 words a minute with a quarter of a minute a choice and a third of a minute a day, takes about ten minutes.
 Class OcuRush.Test.RushWeekContent Extends %UnitTest.TestCase
@@ -33,13 +34,13 @@ Method Season() As %RegisteredObject
     Return tSeason
 }
 
-/// 1 when each day condition of <var>scene</var> allows the game day <var>day</var>; a condition that is not a day condition does not bound the scene.
+/// 1 when each day condition of <var>scene</var> allows the game day <var>day</var>; a condition that is not a day condition (<method>DayBound</method>) does not bound the scene.
 ClassMethod Allowed(scene As OcuRush.Content.Scene, day As %Integer) As %Boolean
 {
     For i = 1:1:scene.trigger.when.Count() {
-        Set tCondition = scene.trigger.when.GetAt(i)
-        If (tCondition.condition = "day-at-least") && (day < tCondition.value) Return 0
-        If (tCondition.condition = "day-at-most") && (day > tCondition.value) Return 0
+        Set tCondition = scene.trigger.when.GetAt(i), tBound = ..DayBound(tCondition.condition)
+        If (tBound = "from") && (day < tCondition.value) Return 0
+        If (tBound = "to") && (day > tCondition.value) Return 0
     }
     Return 1
 }
@@ -48,10 +49,16 @@ ClassMethod Allowed(scene As OcuRush.Content.Scene, day As %Integer) As %Boolean
 ClassMethod OnlyDayConditions(scene As OcuRush.Content.Scene) As %Boolean
 {
     For i = 1:1:scene.trigger.when.Count() {
-        Set tName = scene.trigger.when.GetAt(i).condition
-        If (tName '= "day-at-least") && (tName '= "day-at-most") Return 0
+        If ..DayBound(scene.trigger.when.GetAt(i).condition) = "" Return 0
     }
     Return 1
+}
+
+/// The day bound that the vocabulary (<class>OcuRush.Content.Vocabulary</class>) gives the condition <var>name</var>: <b>from</b> or <b>to</b>, or "" for a condition that is not a day condition.
+ClassMethod DayBound(name As %String) As %String
+{
+    Set tEntry = ##class(OcuRush.Content.Vocabulary).Get().conditions.%Get(name)
+    Return $Select($IsObject(tEntry): tEntry.%Get("day"), 1: "")
 }
 
 /// The words of the text <var>text</var>, a slot counted as one word.
@@ -80,20 +87,23 @@ ClassMethod SceneWords(scene As OcuRush.Content.Scene) As %Integer
 }
 
 /// AC1: on each of the five days, each kind that has a scene allowed has exactly one allowed scene whose only conditions are day conditions, so a gated scene is never a catch-all;
-/// days 1 to 3 allow supplier and expiry scenes and no damp-air scene, days 4 and 5 allow supplier and damp-air scenes and no expiry scene; every scene is allowed on at least one day.
+/// days 1 to 3 allow supplier and expiry scenes and no damp-air scene, days 4 and 5 allow supplier and damp-air scenes and no expiry scene; no catch-all of a kind is the catch-all of
+/// two days whose part of the week raises that kind, so each day shows its own scene; every scene is allowed on at least one day.
 Method TestEachDayHasItsScenes()
 {
     Set tSeason = ..Season()
     If tSeason = "" Return
     Do $$$AssertEquals(tSeason.days.Count(), 5, "the week has five days")
+    Set tShared = ""
     For tDay = 1:1:tSeason.days.Count() {
-        Kill tAllowed, tCatchAll
+        Kill tAllowed, tCatchAll, tCatchAllId
+        Set tOwn = $Select(tDay <= 3: "expiry,supplier", 1: "humidity,supplier")
         For i = 1:1:tSeason.sceneObjects.Count() {
             Set tScene = tSeason.sceneObjects.GetAt(i)
             If '..Allowed(tScene, tDay) Continue
             Set tKind = tScene.trigger.kind
             Set tAllowed(tKind) = $Get(tAllowed(tKind)) + 1
-            If ..OnlyDayConditions(tScene) Set tCatchAll(tKind) = $Get(tCatchAll(tKind)) + 1
+            If ..OnlyDayConditions(tScene) Set tCatchAll(tKind) = $Get(tCatchAll(tKind)) + 1, tCatchAllId(tKind) = tScene.id
             Set tUsed(tScene.id) = ""
         }
         Set tKinds = "", tKind = ""
@@ -102,9 +112,16 @@ Method TestEachDayHasItsScenes()
             Quit:tKind=""
             Set tKinds = tKinds _ $Select(tKinds = "": "", 1: ",") _ tKind
             Do $$$AssertEquals($Get(tCatchAll(tKind)), 1, "day " _ tDay _ " has exactly one catch-all " _ tKind _ " scene")
+            If (("," _ tOwn _ ",") '[ ("," _ tKind _ ",")) || ($Get(tCatchAllId(tKind)) = "") Continue
+            If $Data(tDayOf(tCatchAllId(tKind)), tOther) {
+                Set tShared = tShared _ " " _ tCatchAllId(tKind) _ " (days " _ tOther _ " and " _ tDay _ ")"
+            } Else {
+                Set tDayOf(tCatchAllId(tKind)) = tDay
+            }
         }
-        Do $$$AssertEquals(tKinds, $Select(tDay <= 3: "expiry,supplier", 1: "humidity,supplier"), "day " _ tDay _ " raises the kinds of its part of the week")
+        Do $$$AssertEquals(tKinds, tOwn, "day " _ tDay _ " raises the kinds of its part of the week")
     }
+    Do $$$AssertEquals(tShared, "", "each day shows its own scene: no catch-all serves two days of its kind's part of the week")
     For i = 1:1:tSeason.sceneObjects.Count() {
         Set tId = tSeason.sceneObjects.GetAt(i).id
         Do $$$AssertTrue($Data(tUsed(tId)), "the scene " _ tId _ " is allowed on at least one day")
