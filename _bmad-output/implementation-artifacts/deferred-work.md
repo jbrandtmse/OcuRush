@@ -981,6 +981,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T16:34:44Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=unattended note=veto ruling: season content gives no later effect among the last day's options (a loader check where 6.2 writes Rush Week); the score rule (U-62) stays
 - 2026-12-07T16:34:44Z note=inbox=U-67
 - 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=Loader.CheckLaterInSeason refuses a later effect due after the last day (ContentLoader.TestALaterEffectMustFallDueInTheSeason, mutations shown); fixture bounded day-at-most 2; ci/gate.sh content fails a later row applied in no game; rush-week later rows applied 1/1/2
 
 ### DW-146: The warm-up's recorded-weather guard (Weather.Recorded(1) in Installer.StepWarm) has no test that can fail
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: low | footprint: in-story
@@ -1164,6 +1165,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: fresh ocr-4-4-fc stack, day 1 short-dated-shelf scene body shows two 36-character lot ids; screenshot in session only
 - 2026-12-09T12:23:19Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=the release text should name a lot by something a person can read (its expiry date, or a short label), or omit it; check the slot that fills it
 - 2026-12-10T21:27:34Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=no {lot}/{nextLot} in any Rush Week text; RushWeekContent.TestNoLotIsNamedByItsId with mutation (expiry-monday stakes) red
 
 ### DW-176: Epic 6 scene files must each name an art id from web/art/catalog.json (4.5's strict Playwright content check fails otherwise)
 - source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -1171,6 +1173,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
 - 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
 - 2026-12-10T21:27:34Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=all 12 scenes name late-truck-bay, short-dated-shelf or damp-dock-door, each in web/art/catalog.json; art.spec.js 38 pass on rework 1's tree
 
 ### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
 - source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
@@ -1323,11 +1326,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-story
 - evidence: Rework 1 Results: 'the whole-suite batches were not rerun'; about 22 of about 150 classes ran on the final tree, every DayFault consumer among them (PlayThroughBoardFault 5/5 rerun by cr on fresh ocr-6-1cr2-u1); 716 declared, never run as one suite
 - 2026-12-11T04:17:32Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=6.2 changes PlayThrough and the season again; its full unit gate on its own final tree supersedes 6.1's AC8 run
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=whole unit suite 723/723 on fresh ocr-6-2-f1 (covers 6.1's final code) and again 723/723 on fresh ocr-6-2r-f1 on rework 1's tree
 
 ### DW-202: Story 6.2's planning inputs predate U-135: epic-6-context.md says every problem bites every day with lots crossing each day, and 6.1's 'What 6.2 inherits' omits the three-kind rule
 - source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: epic-6-context.md line 17 last changed at 6b582e1, before the U-135 amendment of epics.md Story 6.1; PlayThrough.ThreeKindFault now fails a day of a design with a slip range that raises supplier, expiry and humidity scenes; Rush Week's crossings are all kit lots, Mon-Wed
 - 2026-12-11T04:17:36Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=6.2 plans to the amended AC (no day with all three kinds, ThreeKindFault); the lead re-runs the epic-context pre-warm (Rule 5)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=6.2 planned on the recompiled epic-6 context (U-135 shape); recorded week keeps Mon-Wed supplier+expiry, Thu-Fri supplier+damp air; live-weather damp Mon-Wed covered by humidity-thursday days 1-4 (CR-1 HIGH fixed, CR-2 confirmed)
 
 ### DW-203: PlayThrough.TestADayWithAllThreeKindsFailsTheRun repeats most of TestADayOutsideTheSlipRangeFailsTheRun (Rule 2 copy, weak reason)
 - source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: low | fix-risk: low | footprint: in-story
@@ -1359,3 +1364,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
 - evidence: Loader check 10 (CheckDays) covers only kinds with a scene on the day and DW-136's check only the whole season; probe on ocr-6-2cr-probe: fixture-3day day 3 damp -> Advance.Events 'matches no scene' (the fixture runs only on the recorded test profile, so its exposure is theoretical); docs/content-guide.md:450
 - 2026-12-11T09:15:35Z status=escalated owner=burndown by=cr note=for the user at the decision sheet: a per-day guard refuses fixture-3day (day-3 sample, humidity bounded to day 2); AD-7 recorded reachability vs AD-14 live
+- 2026-12-11T11:16:09Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result
+
+### DW-208: Rush Week's ten-minute estimate reads 13.3 minutes for a live-weather game with damp air on Monday to Wednesday, over AC4's 13
+- source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: TestOneGamePlaysInAboutTenMinutes counts the designed week (WeekKinds): 10.5 min after cr2; counting humidity-thursday on days 1-3 (live damp, rework 1 ruling) reads 13.3 min, about 0.9 a damp early day
+- 2026-12-11T11:16:09Z status=wontfix-accepted owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=reopen_if=the AC4 smoke or a hand-played live-weather Rush Week game takes over 13 minutes
+
+### DW-209: An image build's install failed once in its warm-up game: the scene OCR-1-D1-expiry-1 was not raised within 10 s (StepWarm), so the build stopped
+- source: code-review 6-2 rework 1 | severity: med | fix-risk: med | footprint: in-epic
+- evidence: ci/stack.sh up 6-2cr2 cg, test profile, fixture-3day warm-up unchanged by the diff: StepWarm stopped 83 s into the install step; the immediate second up was green; 9 containers on the host, load about 2.5
+- 2026-12-11T11:17:04Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=cr note=seen 1 of 2 builds; cause unknown; same 10 s issue-raise path as the product's 1 s poll (DW-124)

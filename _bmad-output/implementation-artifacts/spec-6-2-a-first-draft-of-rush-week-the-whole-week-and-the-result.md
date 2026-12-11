@@ -115,6 +115,40 @@ Rejected:
 - `low` (acceptance-auditor) `expiry-wednesday` has no option with a later-day consequence: Design Notes row 9 decides it for the three-day cut (spec-bound).
 - `false` (acceptance-auditor) the install test ran as `ocr-gate-install`: a process note in the cycle log, and the stack removed itself.
 
+Code review 2026-12-11, rework 1 re-review (full; layers blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor; diff `12cb615..HEAD`). Fields: severity / fix-risk / footprint / spec-status.
+
+Previous round's open items:
+- [x] CR-1 HIGH closed. Damp air has a catch-all on every day: `humidity-thursday` (`day-at-most 4`), then `humidity-friday-dried` or `humidity-friday` (`day-at-least 5`). Supplier has one on each of days 1 to 5. Expiry has scenes on days 1 to 3 only, and no expiry event can come on day 4 or 5. Probe on `ocr-6-2cr2-cg`: the kit's lots cross the line on days 1 to 3 only (none expires on January 7 or 8, 2027), and every part's shelf life is 38 days or more, so no landed lot crosses before day 6. The recorded week is unchanged: both regenerated reports keep round 1's scores and each scene's played count (`humidity-thursday` 5, on day 4). The stall assertion can fail: the rework's two mutations show it.
+- [x] AC5 on the final tree: recorded under `## Verification`. This review also ran `RushWeekContent ContentLoader` from HEAD on a fresh `ocr-6-2cr2-unit` (28 of 28), and `ci/gate.sh content` on HEAD (PASS).
+- [x] The four texts now claim only what their options do. Two more of the same kind are patched below.
+- [x] A non-later verb with `after`, and `after: 1.5`, each give one fault at `.after`. `AssertFaults` checks the exact count, and both rows have a recorded mutation.
+- AC4's estimate is a faithful reading of the AC, not a looser test. It counts the designed week. `WeekKinds` reads the same scenes as before the ruling, the band and the constants are unchanged, and longer text still turns the test red. The Design Notes' estimate paragraph still says "each kind ... allowed that day"; the lead may mark it amended. That is a spec edit, so this review did not make it. The live-weather worst case is DW-208.
+- `thursday-damp-wait`'s "this choice costs nothing" is true on each of days 1 to 4: the option has no effect.
+
+- [x] [Review][Patch] LOW: option outcomes claimed a whole day's spending [content/rush-week/scenes/supplier-tuesday-rushed-again.json:40, content/rush-week/scenes/humidity-friday.json:44] — low / low (text; the Rush Week report regenerated) / in-story / clear (blind-hunter, edge-case-hunter, acceptance-auditor). `tuesday-hold-off`'s "You pay no fee today" is false in live weather on a damp Monday or Tuesday, when a `dry-lot` fee lands on day 2. `friday-damp-wait`'s "nothing is spent today" is false after a Friday rush or reorder, in recorded weather too. Both now say "this choice costs nothing", as `thursday-damp-wait` does.
+- [x] [Review][Patch] LOW: `humidity-friday-dried` assumed the dehumidifiers were still on [content/rush-week/scenes/humidity-friday-dried.json:20] — low / low / in-story / clear (edge-case-hunter). When `thursday-damp-dry` was chosen only on days 1 to 3, "Keep the dehumidifiers running" and "Switch them off" spoke of machines that stopped days earlier. The new text is "Run the machines only while the damp lasts.", "Run the dehumidifiers today", "Do not run them today" and "The dehumidifiers do not run today, and this choice costs nothing."
+- [x] [Review][Patch] LOW: `expiry-tuesday`'s recommendation listed the options and recommended nothing [content/rush-week/scenes/expiry-tuesday.json:20] — low / low / in-story / clear (blind-hunter). It now reads "Clear what you can today: a kept lot loses a quarter of its units tomorrow." (`tuesday-lot-keep`: write-off-lot, share 25, after 1).
+- [x] [Review][Patch] LOW: "Cutting days" gave a circular reason for removing `humidity-thursday` [docs/content-guide.md:492] — low / low / in-story / clear (blind-hunter). It now gives the real reason: in a three-day season the scene's latest day is day 3, and `thursday-damp-dry`'s later effect would fall due on day 4, which `CheckLaterInSeason` refuses. The Design Notes give the old reason for the cut edit; that is the spec's text and is not edited here.
+- [x] [Review][Patch] LOW: `CheckLaterInSeason`'s doc said "one bad after is one fault" [src/OcuRush/Content/Loader.cls:1240] — low / low / in-story / clear (edge-case-hunter). That is false in two cases. `sell-lot` with `after: 1.5` draws two faults, one from the schema walk and one from `CheckEffect`. An unknown verb's `after` draws no fault. The doc now says that the other checks fault such an effect and this check adds none. Both reports were regenerated, because the change moves `engineHash`.
+- [x] [Review][Patch] LOW: `TestEachDayHasItsScenes`'s doc said "no day can stall in live weather" [src/OcuRush/Test/RushWeekContent.cls:100] — low / low / in-story / clear (blind-hunter). It now says "no day stalls in live weather on a kind the season's rules can raise".
+- [x] [Review][Patch] LOW: `docs/season-dataset.md` said no day raises more than two scenes [docs/season-dataset.md:47] — low / low / in-story / clear (acceptance-auditor). In live weather, a damp Monday, Tuesday or Wednesday raises three. It now says "no day raises more than three scenes, one of each kind, and no day of the recorded week more than two."
+- [x] [Review][Patch] LOW: AC1's "own scene" mutation line predated the rework's change to the test [spec `## Verification`] — low / low / in-story / clear (verification-gap). The mutation was rerun on the reworked class; its line is below.
+- [x] [Review][Defer] LOW: a live-weather game that is damp on Monday to Wednesday estimates 13.3 minutes, over AC4's 13 [src/OcuRush/Test/RushWeekContent.cls:227] — low / med / in-story / clear (blind-hunter, edge-case-hunter) — deferred: DW-208, `wontfix-accepted`, reopened if the AC4 smoke or a hand-played live-weather game takes over 13 minutes.
+- [x] [Review][Defer] MED: the guide's check 10 says that no event can match no scene, and nothing tells an author that a kind live weather raises needs a catch-all on every day [docs/content-guide.md:450] — med / high / in-story / clear (blind-hunter) — deferred: occurrence on DW-207 (`escalated owner=burndown`).
+
+Rejected:
+- `low` (acceptance-auditor, blind-hunter) the Design Notes' estimate paragraph was not amended for `WeekKinds`: the filter is a faithful reading of AC4 (above), and the fix is an edit to the spec under review.
+- `false` (acceptance-auditor) the rework makes the AC4 test more tolerant: it reads the same scenes of the designed week as before the ruling, with the same band.
+- `false` (edge-case-hunter) an expiry crossing on day 4 or 5 stalls Rush Week: the probe above shows that none can occur. The general loader gap stays with DW-207.
+- `false` (blind-hunter) no gate plays damp air and an expiry scene on the same day: `fixture-3day` raises both on day 1 of every game, and the lot verbs take only the units left (`SellLot.Lines`).
+- `false` (verification-gap) the oracle's `rules.slip` line can never fail: the assertion it feeds fails when a supplier catch-all is missing (the own-scene mutation), and the line takes effect for a week whose `WeekKinds` leaves supplier out.
+- `false` (acceptance-auditor) hermeticity was not rerun: the two changed classes ran in forward order (fresh `ocr-6-2r-f1`, and `ocr-6-2cr2-unit` here) and in reverse (28 of 28), and the other classes are unchanged.
+- `false` (acceptance-auditor) the rework's two result sections contradict each other: one covers the loop on `u1`, the other the once-only commands.
+- `false` (edge-case-hunter, blind-hunter) the Auto Run Result covers only rework 1: Rule 14 says that a rework pass's result covers only that pass.
+- `false` (edge-case-hunter) `baseline_commit` lost the story's base: it holds the pass's baseline by design, and the story base is in the cycle log.
+- `low` (verification-gap) AC1's art ids and option count, and AC2's result score and busiest day, have no `mutation:` line: this is outside the rework, and round 1 settled the art check.
+- `low` (acceptance-auditor, blind-hunter) the spec's Always clause "No day raises all three" is unqualified, and its Summary calls the non-whole skip new: both are spec edits, and the lead's ruling scopes U-135 to the recorded week. `docs/season-dataset.md:62` describes the measured recorded week and is accurate.
+
 ## Spec Change Log
 
 - 2026-12-11, rework 1 (lead): CR-1 HIGH, Rush Week stalls on a damp Monday to Wednesday in live weather (AD-16, AD-14). Ruled (decide; the spine is the contract, comply first): `humidity-thursday` is allowed on days 1-4; the Tasks line for `TestEachDayHasItsScenes` and Design Notes row 10 are amended in place. The recorded week's shape (U-135) is unchanged. Open items: the unchecked `[Review]` items under `### Review Findings`.
@@ -201,7 +235,7 @@ Rejected:
 
 **The cut edit (AC3)**, the smallest content edit: `days` and `design.weather` cut to the first three; scenes 5, 6, 10, 11 and 12 removed from `scenes` and `scenes/`; `rules.humidity` removed, because the loader requires a humidity scene for that rule. Everything else is kept, including the late trucks due after day 3 (they never land in a three-day game). If the loader or the play-through needs another content edit, record it here and in the guide. If it needs a class change, the AC fails: HALT `blocked`.
 
-**The ten-minute estimate (AC4; decided in-stage):** for each day and each kind, take the longest scene allowed that day. Count the words of its situation, stakes, recommendation and every option's label and outcome, with a slot counted as one word. Minutes = words / 200 + 0.25 × scenes + days / 3 (reading at 200 words a minute, 15 s a choice, 20 s an advance and its board). Aim for about 90 to 120 words a scene.
+**The ten-minute estimate (AC4; decided in-stage):** for each day and each kind the designed (recorded) week raises that day, take the longest scene allowed that day [AMENDED 2026-12-11, rework 1, lead, after CR-2: was "each kind, take the longest scene allowed that day"; see the rework 1 note below and DW-208]. Count the words of its situation, stakes, recommendation and every option's label and outcome, with a slot counted as one word. Minutes = words / 200 + 0.25 × scenes + days / 3 (reading at 200 words a minute, 15 s a choice, 20 s an advance and its board). Aim for about 90 to 120 words a scene.
 
 **Split (decided in-stage, per the brief's size rule; veto window: ACs move to a sibling).** The merged story does not fit one implement pass: twelve scenes with a gated search, a loader rule, two new test classes, both reports and the whole unit suite already fill it. The timing work is its own measurement-heavy pass. Sibling **`6-2b-rush-week-meets-its-timing-targets`** (the lead inserts it after 6.2 in `epics.md`) takes these bullets of Story 6.2, unchanged:
 - DW-85 (every choice `applied` within 0.5 s on the busiest day, or the pool sized so).
@@ -330,6 +364,19 @@ Every test added or changed passes on a fresh environment, in either order.
 - Estimate: 10.6 minutes (1278 words, 10 scenes, 5 days; the kinds of `WeekKinds` only).
 - `ci/install-test.sh` as `OCR_STORY_KEY=6-2r`: rc 0, "install-test: ok", warm game of rush-week in 39.2 s. `OCR_STORY_KEY=6-2r bash ci/e2e.sh browser e2e/art.spec.js`: 38 passed. Shell: `content-guide` 84, `season-dataset` 24, `content-gate` 83, `content-reload` 29, `repo` 46, `workflow` 33 passed; `ci/gate.sh paths`, `ci/local-paths.sh`, `ci/gate.sh shell` pass.
 - The harness moved calls past about 180 s to the background; each was waited for in the same session.
+
+**Results (code review, rework 1).** These runs used throwaway stacks, and each was removed afterwards. No `ocr-*` stack remains.
+- On a fresh `ocr-6-2cr2-unit` from HEAD: `RushWeekContent ContentLoader` 28 of 28.
+- On a fresh test-profile `ocr-6-2cr2-cg` built from the patched tree. Its first `up` failed in the image build's warm-up game: `OCR-1-D1-expiry-1` was not raised within 10 s, on unchanged fixture content (DW-209). The second `up` was green.
+  - `content-gate fixture-3day`: pass, covered, 3 games, 38.6 s; advanceToReady max 2.107 s, clickToApplied max 0.304 s, reset max 0.317 s.
+  - Reload of `rush-week`: PASS.
+  - `content-gate rush-week`: pass, covered, 5 games, 90.2 s; advanceToReady max 2.441 s (over the 2 s target, inside the 4 s limit: input for 6.2b), clickToApplied max 0.323 s, reset max 0.342 s. 12 of 12 scenes, every option taken, `unreachable` empty, later rows applied 1, 1 and 2. Scores and played counts equal round 1's.
+  - `RushWeekContent ContentLoader`: 28 of 28.
+- `ci/gate.sh content`: PASS.
+- Shell: `content-guide` 84 passed, `season-dataset` 24 passed, `content-gate` 83 passed; `ci/local-paths.sh` and `ci/gate.sh paths` pass.
+- Estimate: 10.5 minutes (1275 words, 10 scenes, 5 days).
+- Probe: the kit's shelf lives run from 38 to 725 days. The kit's lots that expire on January 1 to 9, 2027 cross on days 1 to 3, or after day 5.
+- mutation: AC1 (own scene, reworked class): in `ocr-6-2cr2-cg`'s installed copy, `supplier-wednesday` was dropped from `scenes` and its file, and `supplier-tuesday` was widened to `day-at-most 3`. `RushWeekContent.TestEachDayHasItsScenes` went red ("each day shows its own scene ..."; 3 of 4). The three files were put back by `docker cp`, sha256 equal to the repo's, and the class went back to 4 of 4.
 
 **Manual checks:**
 - Read every scene for plain US English, US spellings, no real company or person, and no claim beyond what the verbs do.
