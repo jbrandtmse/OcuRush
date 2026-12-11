@@ -160,7 +160,7 @@ When the list is not empty, every day of the season has exactly one entry.
 
 | Field | Holds | Required | Limit |
 |---|---|---|---|
-| `maxScenesPerDay` | The most scenes one game day may produce. | yes | at least 1 |
+| `maxScenesPerDay` | The most scenes one game day may produce. The installer also gives the production's scene and choice items their jobs from it: twice this number, and never fewer than 3. | yes | at least 1 |
 | `slip` | The rule for the late trucks. Without it no truck slips, and the design lists no late truck. | no | |
 | `humidity` | The damp-air rule. Without it no scene of the kind `humidity` may be listed. | no | |
 | `score` | The score rule. A season that lists scenes needs it. | no | |

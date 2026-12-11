@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # docs/season-dataset.md against the season it describes (Story 6.1): the kit commit is the one of src/OcuRush/Install/KitManifest.cls, the id prefix and the
 # counts of the rows Rush Week adds (trucks, truck lines, orders, order lines, lots and firm orders) are those of content/rush-week/season.json, the day-0 exceptions the page
-# names are the design's exceptions, the late trucks the page names are the design's, the lots' expiry dates are the design's, and the page's damp-air column is the weather the design gives each day. Each comparison is also tried on a scratch copy that breaks it, and must fail naming
+# names are the design's exceptions, the late trucks the page names are the design's, the lots' expiry dates are the design's, the page's damp-air column is the weather the design gives each day,
+# and every scene limit the page gives is the rules' maxScenesPerDay. Each comparison is also tried on a scratch copy that breaks it, and must fail naming
 # what differs. No Docker and no instance.
 # Needs: bash, awk, sed, jq.
 
@@ -113,11 +114,12 @@ weather_agree() {
   return "$rc"
 }
 
-# scene_limit_agrees <doc> <season>: the page's scene limit (the number after `maxScenesPerDay` is) is the season's.
+# scene_limit_agrees <doc> <season>: every scene limit the page gives (the number after `maxScenesPerDay` is) is the season's; two different numbers on
+# the page are both shown and fail.
 scene_limit_agrees() {
   local want have
   want=$(jq -r '.rules.maxScenesPerDay' "$2")
-  have=$(grep -o -E '`maxScenesPerDay` is [0-9]+' "$1" | grep -o -E '[0-9]+$' | head -1)
+  have=$(grep -o -E '`maxScenesPerDay` is [0-9]+' "$1" | grep -o -E '[0-9]+$' | sort -u | paste -s -d ' ' -)
   same "the scene limit" "$want" "$have"
 }
 

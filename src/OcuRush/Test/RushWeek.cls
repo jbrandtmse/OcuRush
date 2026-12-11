@@ -195,18 +195,14 @@ Method TestTheWeekBites()
 
 /// The scene item and <b>OcuRush Choice</b> of the saved production have a job for each choice of the week at machine pace, two scenes a day for each of the season's days. A choice holds
 /// its job 5 s, and about 1 time in 16 for 10 s, and a machine plays the week in about 10 s, so the choices of up to five days are in flight together; with fewer jobs the click
-/// that finds none waits for one, and clickToApplied passes its 1 s limit. The pool follows the season's <b>rules.maxScenesPerDay</b> (AD-15), so the season's cap
-/// is what this pins.
+/// that finds none waits for one, and clickToApplied goes past its 1 s limit. The pool follows the season's <b>rules.maxScenesPerDay</b> (AD-15), so the season's cap
+/// is what this pins. Each pool is read with <method>OcuRush.Test.SeasonReload.PoolOf</method>.
 Method TestTheProductionHasAJobForEveryChoiceOfTheWeek()
 {
     $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
     Set tChoices = 2 * tSeason.days.Count()
-    Set tItems = ##class(OcuRush.Product.Production).ProductionItems()
     For tName = "OcuRush Scene", "OcuRush Choice" {
-        Set tPool = "", tIter = tItems.%GetIterator()
-        While tIter.%GetNext(, .tEntry) {
-            If tEntry.name = tName Set tPool = tEntry.poolSize
-        }
+        Set tPool = ##class(OcuRush.Test.SeasonReload).PoolOf(tName)
         Do $$$AssertTrue((tPool '= "") && (tPool >= tChoices), tName _ " has a job for each of the " _ tChoices _ " choices of the week: " _ tPool)
     }
 }

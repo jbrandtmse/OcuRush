@@ -568,6 +568,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T04:17:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1 Rush Week gates: clickToApplied past the 1 s limit in 3 of about 6 loaded-host runs (1.52 s; 1.08, 1.63 s at 2 CPUs); rerun max 0.304 s
 - 2026-12-11T04:25:24Z occurrence=6-1-the-generator-designs-the-week note=lead_smoke_fresh_local_stack:rush-week_gate_red_twice:clickToApplied_1.705s,1.705s,1.669s_on_day4/5_supplier-late-truck(damp_days);others_0.26-0.30s(bimodal);pulled_into_6.1_rework_2_as_[Smoke]_HIGH
 - 2026-12-11T05:32:36Z occurrence=6-1-the-generator-designs-the-week by=harvest note=rework2_fix:maxScenesPerDay_3->6_gives_12_jobs;26/27_rush-week_gates_pass;1_run_2.316s_day4_game2_with_no_job_queue_(unexplained,probe_off);10.1s_holds_in_~6%_of_220_choices_(cause_unknown,inference:product_closes_issue_late)
+- 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: completeissueworkflow 5.0 s in all 220 calls; 10.1 s holds (~6%, 2 pre-fix runs) wait after it; handoff 5.1 s close
+- 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3 measured: rush-week pools 12 add 11-13 irisdb, +0.07-0.09 GiB (2.0 GiB total); for the U-50 memory record
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -1002,6 +1004,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr OCR_STACK_CPUS=0.75 fresh gates both pass: cr1 2.718/0.440/0.818, cr2 2.514/0.400/0.752 s (adv/click/reset)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=not reproduced: cr gates 0.75 CPU click max 0.440/0.400 s; amd64 0.442/0.478 s
 - 2026-12-07T22:07:32Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=reopen_if=any content gate's clickToApplied max passes 1 s (amd64, demo host or a 0.75-CPU local gate); single local spike, cause inferred as the product's minute task under 0.75 CPU
+- 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: 6.1 R2 uncapped local gate click 2.316 s, no job queue, cause unknown (also DW-85); outside reopen_if list
 
 ### DW-150: ci/stack.sh refuses an OCR_STACK_CPUS outside Docker's range (0.01 to the host's CPUs) only after the image build and the healthy up, then removes the stack
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
@@ -1332,3 +1335,6 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: measured rework 2: a choice holds its job 5.0-10.1 s, a day cycle about 2 s; 6 jobs -> 4 of 12 Rush Week gate runs failed clickToApplied, 12 jobs -> 26 of 27 passed; an AD-15 rule such as 'the scenes of up to six days' would state it honestly (amendment not made)
 - 2026-12-11T05:32:36Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=6.2 settles it with DW-85/U-50 (why the hold lasts 5-10 s); any AD-15 amendment goes to the Planner as a veto item with numbers; until then season caps must not be raised for pool size alone
+- 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: cap>3 inert (1 event per kind, 3 kinds; loader count<=3), sole effect pools=12; U-50 (3.1c) rejected this lever
+- 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3: veto item via lead; ProductionItems doc keeps AD-15's 1-day reason; guide row says 2x cap, min 3; 6.2 updates both
+- 2026-12-11T05:59:19Z note=owner_veto_item_U-136(keep_cap_6_interim_or_amend_AD-15) by=lead
