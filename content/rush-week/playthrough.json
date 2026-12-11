@@ -1,62 +1,229 @@
 {
   "season":"rush-week",
-  "hash":"9e894982a9827f00a85f0fdff2887565ff53d3c912cf78af85fb801e9fe684c5",
+  "hash":"b8e0ec37adeeba92ae1022c245daa1ca0672551cbd31b31783e830ab88cccf69",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"0925c5e7d863d5718ffbaafc9aaba818ead2384d8d59f5a986a115a40c8ad9cc",
+  "engineHash":"4880785d0620498839b00952b2fe26b442785429200ca043c964a10bc13e8129",
   "result":"pass",
-  "seconds":33.8,
+  "seconds":89.4,
   "stopped":"covered",
-  "games":2,
+  "games":5,
   "scenes":[
     {
-      "id":"expiry-short-dated",
-      "kind":"expiry",
-      "played":6,
-      "options":[
-        {
-          "id":"short-dated-write-off",
-          "taken":3
-        },
-        {
-          "id":"short-dated-keep",
-          "taken":3
-        }
-      ]
-    },
-    {
-      "id":"supplier-late-truck",
+      "id":"supplier-monday",
       "kind":"supplier",
-      "played":10,
+      "played":5,
       "options":[
         {
-          "id":"late-truck-wait",
-          "taken":4
-        },
-        {
-          "id":"late-truck-rush",
-          "taken":3
-        },
-        {
-          "id":"late-truck-reorder",
-          "taken":3
-        }
-      ]
-    },
-    {
-      "id":"humidity-damp-air",
-      "kind":"humidity",
-      "played":4,
-      "options":[
-        {
-          "id":"damp-air-wait",
+          "id":"monday-truck-wait",
           "taken":2
         },
         {
-          "id":"damp-air-dry",
+          "id":"monday-truck-rush",
+          "taken":2
+        },
+        {
+          "id":"monday-truck-reorder",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"supplier-tuesday-rushed-again",
+      "kind":"supplier",
+      "played":2,
+      "options":[
+        {
+          "id":"tuesday-rush-again",
           "taken":1
         },
         {
-          "id":"damp-air-sell",
+          "id":"tuesday-hold-off",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"supplier-tuesday",
+      "kind":"supplier",
+      "played":3,
+      "options":[
+        {
+          "id":"tuesday-truck-wait",
+          "taken":1
+        },
+        {
+          "id":"tuesday-truck-rush",
+          "taken":1
+        },
+        {
+          "id":"tuesday-truck-reorder",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"supplier-wednesday",
+      "kind":"supplier",
+      "played":5,
+      "options":[
+        {
+          "id":"wednesday-truck-wait",
+          "taken":2
+        },
+        {
+          "id":"wednesday-truck-rush",
+          "taken":2
+        },
+        {
+          "id":"wednesday-truck-reorder",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"supplier-thursday",
+      "kind":"supplier",
+      "played":5,
+      "options":[
+        {
+          "id":"thursday-truck-wait",
+          "taken":2
+        },
+        {
+          "id":"thursday-truck-rush",
+          "taken":2
+        },
+        {
+          "id":"thursday-truck-reorder",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"supplier-friday",
+      "kind":"supplier",
+      "played":5,
+      "options":[
+        {
+          "id":"friday-truck-wait",
+          "taken":2
+        },
+        {
+          "id":"friday-truck-rush",
+          "taken":2
+        },
+        {
+          "id":"friday-truck-reorder",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"expiry-monday",
+      "kind":"expiry",
+      "played":5,
+      "options":[
+        {
+          "id":"monday-lot-markdown",
+          "taken":2
+        },
+        {
+          "id":"monday-lot-donate",
+          "taken":2
+        },
+        {
+          "id":"monday-lot-keep",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"expiry-tuesday",
+      "kind":"expiry",
+      "played":5,
+      "options":[
+        {
+          "id":"tuesday-lot-sell-half",
+          "taken":2
+        },
+        {
+          "id":"tuesday-lot-write-off",
+          "taken":2
+        },
+        {
+          "id":"tuesday-lot-keep",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"expiry-wednesday",
+      "kind":"expiry",
+      "played":5,
+      "options":[
+        {
+          "id":"wednesday-lot-markdown",
+          "taken":2
+        },
+        {
+          "id":"wednesday-lot-donate",
+          "taken":2
+        },
+        {
+          "id":"wednesday-lot-keep",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"humidity-thursday",
+      "kind":"humidity",
+      "played":5,
+      "options":[
+        {
+          "id":"thursday-damp-dry",
+          "taken":2
+        },
+        {
+          "id":"thursday-damp-sell",
+          "taken":2
+        },
+        {
+          "id":"thursday-damp-wait",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"humidity-friday-dried",
+      "kind":"humidity",
+      "played":2,
+      "options":[
+        {
+          "id":"friday-keep-drying",
+          "taken":1
+        },
+        {
+          "id":"friday-stop-drying",
+          "taken":1
+        }
+      ]
+    },
+    {
+      "id":"humidity-friday",
+      "kind":"humidity",
+      "played":3,
+      "options":[
+        {
+          "id":"friday-damp-dry",
+          "taken":1
+        },
+        {
+          "id":"friday-damp-sell",
+          "taken":1
+        },
+        {
+          "id":"friday-damp-wait",
           "taken":1
         }
       ]
@@ -64,9 +231,19 @@
   ],
   "later":[
     {
-      "option":"damp-air-dry",
+      "option":"monday-lot-keep",
+      "verb":"write-off-lot",
+      "applied":1
+    },
+    {
+      "option":"tuesday-lot-keep",
+      "verb":"write-off-lot",
+      "applied":1
+    },
+    {
+      "option":"thursday-damp-dry",
       "verb":"dry-lot",
-      "applied":0
+      "applied":2
     }
   ],
   "unreachable":[
@@ -79,68 +256,72 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":1.9,
-      "samples":10,
+      "max":2.464,
+      "samples":25,
       "slowest":[
         {
-          "seconds":1.9,
+          "seconds":2.464,
+          "game":3,
+          "day":5
+        },
+        {
+          "seconds":2.013,
           "game":1,
           "day":1
         },
         {
-          "seconds":1.758,
-          "game":2,
-          "day":3
-        },
-        {
-          "seconds":1.746,
-          "game":1,
-          "day":2
+          "seconds":1.981,
+          "game":5,
+          "day":1
         }
       ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.299,
-      "samples":20,
+      "max":0.303,
+      "samples":50,
       "slowest":[
         {
-          "seconds":0.299,
-          "game":1,
-          "day":3,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-reorder"
+          "seconds":0.303,
+          "game":4,
+          "day":2,
+          "scene":"supplier-tuesday",
+          "option":"tuesday-truck-rush"
         },
         {
-          "seconds":0.216,
-          "game":2,
-          "day":5,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-wait"
-        },
-        {
-          "seconds":0.213,
-          "game":2,
+          "seconds":0.268,
+          "game":3,
           "day":4,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-reorder"
+          "scene":"supplier-thursday",
+          "option":"thursday-truck-reorder"
+        },
+        {
+          "seconds":0.258,
+          "game":3,
+          "day":5,
+          "scene":"supplier-friday",
+          "option":"friday-truck-reorder"
         }
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.336,
-      "samples":2,
+      "max":0.334,
+      "samples":5,
       "slowest":[
         {
-          "seconds":0.336,
-          "game":2
+          "seconds":0.334,
+          "game":3
         },
         {
-          "seconds":0.332,
-          "game":1
+          "seconds":0.329,
+          "game":4
+        },
+        {
+          "seconds":0.327,
+          "game":2
         }
       ]
     },
@@ -150,15 +331,18 @@
     }
   },
   "rows":{
-    "SC_Data.ProductInventory":175,
+    "SC_Data.ProductInventory":177,
     "SC_Data.RushEvent":8,
-    "SC_Data.RushLedger":12,
+    "SC_Data.RushLedger":17,
     "SC_Data.HumidityReading":5,
     "SC_Data.SupplyShipment":3
   },
   "scores":[
-    87329.8,
-    87820.25
+    93854.85,
+    82442.2,
+    87613.6,
+    92097.3,
+    82174.62
   ],
   "fingerprint":"starting"
 }

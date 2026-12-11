@@ -35,6 +35,7 @@ EFFECT=$CONTENT/Effect.cls
 RELOAD=ci/content-reload.sh
 EXAMPLE=content/fixture-3day/scenes/supplier-late-truck.json
 PLAYTHROUGH=src/OcuRush/Engine/PlayThrough.cls
+CUT=src/OcuRush/Test/RushWeekCut.cls
 GENERATOR=src/OcuRush/Season/Generator.cls
 
 # vocab_json <Vocabulary.cls>: the JSON of the class's XData Vocabulary.
@@ -275,6 +276,44 @@ three_kind_agrees() {
   return "$rc"
 }
 
+# later_agrees <guide> <Loader.cls>: the guide gives the loader's fault for a later effect that falls due after the season's last day, piece by piece (the loader's
+# string literals after the path, which the guide writes around its <d>, <n> and <last>).
+later_agrees() {
+  local guide=$1 class=$2 line piece rc=0
+  line=$(grep -F -- 'this later effect would fall due' "$class" | head -1)
+  [ -n "$line" ] || { echo "later effect: the fault sentence was not read from $class"; return 1; }
+  while IFS= read -r piece; do
+    piece=${piece#\"}
+    piece=${piece%\"}
+    case $piece in
+      '$'*|']'*|"On day ") ;;
+      *) grep -q -F -- "$piece" "$guide" || { echo "later effect: the guide does not give '$piece' of the loader's fault sentence"; rc=1; } ;;
+    esac
+  done < <(grep -o '"[^"]*"' <<<"$line")
+  return "$rc"
+}
+
+# statements_agree <guide> <RushWeekCut.cls>: the guide says that the first scene of a kind that matches wins in the order of the scene list, so a gated scene goes before its kind's
+# catch-all; that the first playthrough.json of a new season needs the season active before the gate; and, under "Cutting days", every scene that RushWeekCut removes and the rule
+# removed with them.
+statements_agree() {
+  local guide=$1 class=$2 rc=0 section removed id
+  grep -q -F -- 'in the order of `scenes`, whose conditions all hold' "$guide" && grep -q -F -- 'List a gated or narrower scene before its kind' "$guide" \
+    || { echo "statements: the guide does not say that the first matching scene of a kind wins in the order of scenes"; rc=1; }
+  grep -q -F -- 'a scene listed after the catch-all of its days never occurs' "$guide" || { echo "statements: the guide does not say that a scene listed after the catch-all never occurs"; rc=1; }
+  grep -q -F -- 'The first `playthrough.json` of a new season' "$guide" && grep -q -F -- 'Make the new season the active one first' "$guide" \
+    || { echo "statements: the guide does not say that a new season is made active before its first content gate"; rc=1; }
+  section=$(awk '/^#/ { on = ($0 == "## Cutting days"); next } on { print }' "$guide")
+  [ -n "$section" ] || { echo "statements: the guide has no section 'Cutting days'"; return 1; }
+  grep -q -F -- 'rules.humidity' <<<"$section" || { echo "statements: 'Cutting days' does not name rules.humidity"; rc=1; }
+  removed=$(sed -n -E 's/^Parameter REMOVED = "([^"]*)";$/\1/p' "$class" | tr ',' ' ')
+  [ -n "$removed" ] || { echo "statements: the removed scenes were not read from $class"; return 1; }
+  for id in $removed; do
+    grep -q -F -- "\`$id\`" <<<"$section" || { echo "statements: 'Cutting days' does not name the scene $id that the cut removes"; rc=1; }
+  done
+  return "$rc"
+}
+
 # reload_agrees <guide> <script>: the usage line, the timeout default and the exit codes.
 reload_agrees() {
   local guide=$1 script=$2 usage want have rc=0
@@ -339,6 +378,8 @@ check "the guide's example scene is the fixture's supplier-late-truck.json" exam
 check "the guide's usage line, timeout default and exit codes are ci/content-reload.sh's" reload_agrees "$GUIDE" "$RELOAD"
 check "the guide's \"Before you save\" names the art ids and the weather samples, and its count of slowest steps is PlayThrough's SLOWEST" gate_agrees "$GUIDE" "$PLAYTHROUGH"
 check "the guide gives the play-through's three-kind fault sentence and the rule of a designed week" three_kind_agrees "$GUIDE" "$PLAYTHROUGH"
+check "the guide gives the loader's fault for a later effect that falls due after the season" later_agrees "$GUIDE" "$LOADER"
+check "the guide gives the first-match rule, the first report of a new season and the three-day cut" statements_agree "$GUIDE" "$CUT"
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 
@@ -479,5 +520,19 @@ check "a count of slowest steps the guide changed in 'Before you save' is found"
 check "a count of slowest steps the guide changed in the reload's text is found" fails_with "count of slowest steps" gate_agrees "$SCRATCH/guide-slowest-count-reload.md" "$PLAYTHROUGH"
 check "a guide that no longer names content/art-ids.json is found" fails_with "content/art-ids.json" gate_agrees "$SCRATCH/guide-no-art-ids.md" "$PLAYTHROUGH"
 check "a SLOWEST the class changed is found" fails_with "count of slowest steps" gate_agrees "$GUIDE" "$SCRATCH/playthrough-slowest.cls"
+
+# The later-effect fault and the three statements: a sentence the loader changed, a sentence the guide lost, and a scene the cut removes that the guide does not name.
+sed -E 's/, so it would never be applied\./, so it never applies./' "$LOADER" >"$SCRATCH/loader-later-sentence.cls"
+sed -E 's/after the season.s last day, day <last>/after the end, day <last>/' "$GUIDE" >"$SCRATCH/guide-later-sentence.md"
+sed -E 's/List a gated or narrower scene before its kind/List scenes in any order, even before a kind/' "$GUIDE" >"$SCRATCH/guide-first-match.md"
+sed -E 's/^The first `playthrough.json` of a new season/The first report of a new season/' "$GUIDE" >"$SCRATCH/guide-first-report.md"
+sed -E 's/`humidity-friday-dried`/`humidity-friday-wet`/' "$GUIDE" >"$SCRATCH/guide-cut-scene.md"
+sed -E 's/^Parameter REMOVED = "([^"]*)";$/Parameter REMOVED = "\1,supplier-wednesday";/' "$CUT" >"$SCRATCH/cut-removed.cls"
+check "a loader fault sentence for a later effect that the guide does not give is found" fails_with "never applies" later_agrees "$GUIDE" "$SCRATCH/loader-later-sentence.cls"
+check "a fault sentence the guide changed is found" fails_with "season's last day" later_agrees "$SCRATCH/guide-later-sentence.md" "$LOADER"
+check "a first-match rule the guide lost is found" fails_with "first matching scene" statements_agree "$SCRATCH/guide-first-match.md" "$CUT"
+check "a first report the guide no longer explains is found" fails_with "first content gate" statements_agree "$SCRATCH/guide-first-report.md" "$CUT"
+check "a scene of the cut that the guide does not name is found" fails_with "humidity-friday-dried" statements_agree "$SCRATCH/guide-cut-scene.md" "$CUT"
+check "a scene the cut removes that the guide does not know is found" fails_with "supplier-wednesday" statements_agree "$GUIDE" "$SCRATCH/cut-removed.cls"
 
 finish

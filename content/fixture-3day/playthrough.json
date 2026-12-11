@@ -1,10 +1,10 @@
 {
   "season":"fixture-3day",
-  "hash":"34e68923f752c15c8393898f58bc0f2fb2586d1232fbd46f4ce090e10df5af22",
+  "hash":"78f063f571242b39ac6d3ffec0a60639e7def2d2d20c21449f38ef249c5ddc00",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"0925c5e7d863d5718ffbaafc9aaba818ead2384d8d59f5a986a115a40c8ad9cc",
+  "engineHash":"4880785d0620498839b00952b2fe26b442785429200ca043c964a10bc13e8129",
   "result":"pass",
-  "seconds":43.4,
+  "seconds":62.3,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,22 +103,22 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.097,
+      "max":2.164,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.097,
+          "seconds":2.164,
+          "game":2,
+          "day":1
+        },
+        {
+          "seconds":2.075,
           "game":3,
           "day":1
         },
         {
-          "seconds":1.978,
+          "seconds":1.891,
           "game":1,
-          "day":1
-        },
-        {
-          "seconds":1.847,
-          "game":2,
           "day":1
         }
       ]
@@ -126,25 +126,25 @@
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.277,
+      "max":0.309,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.277,
+          "seconds":0.309,
+          "game":2,
+          "day":2,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-reorder"
+        },
+        {
+          "seconds":0.255,
           "game":1,
           "day":3,
           "scene":"supplier-late-truck",
           "option":"late-truck-rush"
         },
         {
-          "seconds":0.254,
-          "game":2,
-          "day":1,
-          "scene":"humidity-damp-air",
-          "option":"damp-air-dry"
-        },
-        {
-          "seconds":0.247,
+          "seconds":0.253,
           "game":3,
           "day":3,
           "scene":"supplier-late-truck",
@@ -155,19 +155,19 @@
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.306,
+      "max":0.303,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.306,
-          "game":3
-        },
-        {
-          "seconds":0.3,
+          "seconds":0.303,
           "game":1
         },
         {
-          "seconds":0.281,
+          "seconds":0.297,
+          "game":3
+        },
+        {
+          "seconds":0.267,
           "game":2
         }
       ]

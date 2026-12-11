@@ -461,6 +461,23 @@ content_suite_two_timings_over() {
     && ! out_has 'literal:'
 }
 check "gate.sh content names every timing past its limit, one line each, and prints no summary for that season" content_suite_two_timings_over
+# DW-145: a later effect that no game applied.
+content_suite_later_unapplied() {
+  make_gate_tree glater
+  report glater pass
+  jq '.later = [{option: "o-a", verb: "write-off-lot", applied: 1}, {option: "o-b", verb: "dry-lot", applied: 0}]' "$WORK/glater/content/fx/playthrough.json" >"$WORK/glater.json" && cp "$WORK/glater.json" "$WORK/glater/content/fx/playthrough.json"
+  run_content glater
+  [ "$RC" -ne 0 ] && out_has '^content: fx: the later effect of the option o-b was applied in no game$' && ! out_has 'option o-a' && out_has '^FAIL content$'
+}
+check "gate.sh content fails a passing report whose later row was applied in no game, naming the season and the option" content_suite_later_unapplied
+content_suite_later_applied() {
+  make_gate_tree glapp
+  report glapp pass
+  jq '.later = [{option: "o-a", verb: "write-off-lot", applied: 1}]' "$WORK/glapp/content/fx/playthrough.json" >"$WORK/glapp.json" && cp "$WORK/glapp.json" "$WORK/glapp/content/fx/playthrough.json"
+  run_content glapp
+  [ "$RC" -eq 0 ] && out_has '^PASS content$'
+}
+check "gate.sh content passes a report whose later rows were each applied" content_suite_later_applied
 content_suite_no_samples() {
   make_gate_tree gsamples
   report gsamples pass

@@ -1,0 +1,48 @@
+{
+  "id": "humidity-friday",
+  "on": {
+    "kind": "humidity",
+    "when": [
+      {
+        "condition": "day-at-least",
+        "value": 5
+      }
+    ]
+  },
+  "art": "damp-dock-door",
+  "mood": "urgent",
+  "situation": "Damp air is on the way. This reading comes from {forecast}, fetched on {fetchedAt} from {source}: humidity peaks at {peak}, at or above the {threshold} line this season treats as damp.",
+  "stakes": "{units} units of {item}, the lot that expires on {expiresOn}, are in stock, worth {value} at cost. This is the last day of the week.",
+  "recommendation": "Protect the {item} now, or accept the risk.",
+  "options": [
+    {
+      "id": "friday-damp-dry",
+      "label": "Run the dehumidifiers",
+      "outcome": "The dehumidifiers run all day over the lot. Running them costs a fee.",
+      "effects": [
+        {
+          "verb": "dry-lot",
+          "fee": 2
+        }
+      ]
+    },
+    {
+      "id": "friday-damp-sell",
+      "label": "Sell half of the lot at a markdown",
+      "outcome": "Half of the lot is sold today at a lower price, before the damp gets to it. The rest stays in stock.",
+      "effects": [
+        {
+          "verb": "sell-damp-lot",
+          "share": 50,
+          "price": 65
+        }
+      ]
+    },
+    {
+      "id": "friday-damp-wait",
+      "label": "Leave the lot where it is",
+      "outcome": "The lot stays where it is, and nothing is spent today.",
+      "effects": []
+    }
+  ]
+}

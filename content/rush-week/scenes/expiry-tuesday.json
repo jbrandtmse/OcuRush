@@ -1,0 +1,59 @@
+{
+  "id": "expiry-tuesday",
+  "on": {
+    "kind": "expiry",
+    "when": [
+      {
+        "condition": "day-at-least",
+        "value": 2
+      },
+      {
+        "condition": "day-at-most",
+        "value": 2
+      }
+    ]
+  },
+  "art": "short-dated-shelf",
+  "mood": "tense",
+  "situation": "{units} units of {item} expire on {expiresOn}, with {daysLeft} days left, too few to ship to customers. Packing now takes the next good lot instead: {nextUnits} units that expire on {nextExpiresOn}.",
+  "stakes": "That is {value} at cost, and every day on the shelf brings it closer to the bin.",
+  "recommendation": "Sell what you can and write off the rest.",
+  "options": [
+    {
+      "id": "tuesday-lot-sell-half",
+      "label": "Sell half of the lot at a markdown",
+      "outcome": "Half of the lot is sold at a markdown, for less than it cost. The rest stays on the shelf.",
+      "effects": [
+        {
+          "verb": "sell-lot",
+          "share": 50,
+          "price": 70
+        }
+      ]
+    },
+    {
+      "id": "tuesday-lot-write-off",
+      "label": "Write the whole lot off",
+      "outcome": "The whole lot is removed from stock at its cost, and nothing comes in.",
+      "effects": [
+        {
+          "verb": "write-off-lot",
+          "share": 100
+        }
+      ]
+    },
+    {
+      "id": "tuesday-lot-keep",
+      "label": "Keep it on the shelf",
+      "outcome": "The lot stays in stock for now. Packing still takes the next good lot first.",
+      "effects": [
+        {
+          "verb": "write-off-lot",
+          "share": 25,
+          "after": 1,
+          "overnight": "On {date}, a quarter of the lot, {units} units of {item}, was pulled from the shelf as too old to ship and written off, worth {amount} at cost."
+        }
+      ]
+    }
+  ]
+}

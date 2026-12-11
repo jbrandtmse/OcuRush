@@ -288,19 +288,27 @@ ClassMethod Unclean() As %String
     Return tFaults _ "."
 }
 
-/// A scratch content folder (removed after the test, with its trailing separator) that holds the active season's files as the installed
-/// <b>content/</b> folder has them: the art id list, the season file, each scene file the season lists and each weather sample it names
-/// (<method>OcuRush.Content.Loader.Inputs</method>), and no report. A test runs the
+/// A scratch content folder (removed after the test, with its trailing separator) that holds the season <var>id</var> (the active season when "") as the installed
+/// <b>content/</b> folder has it: the art id list, the season file, each scene file the season lists and each weather sample it names
+/// (<method>OcuRush.Content.Loader.Inputs</method>), and no report. A season that is not the active one is read through <method>OcuRush.Content.Loader.Load</method>
+/// from the installed folder. A test runs the
 /// play-through on it, so that a report is written to the copy and never to the installed folder.
-Method ContentCopy() As %String
+Method ContentCopy(id As %String = "") As %String
 {
     Set tDir = ..NewDir()
     Set tRoot = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
-    Set tId = ##class(OcuRush.Season.Active).Id()
+    If id = "" {
+        Set tId = ##class(OcuRush.Season.Active).Id()
+        Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
+    } Else {
+        Set tId = id
+        Set tLoaded = ##class(OcuRush.Content.Loader).Load(tRoot, tId, .tSeason, .tFaults)
+        Do $$$AssertStatusOK(tLoaded, "the season " _ tId _ " is read from the installed folder")
+        If $$$ISERR(tLoaded) Return tDir
+    }
     Set tFiles = {}
     Set tSeasonFile = tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE
     Do tFiles.%Set(tSeasonFile, ..Bytes(tRoot _ tSeasonFile))
-    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
     Set tInputs = ##class(OcuRush.Content.Loader).Inputs(tSeason).%GetIterator()
     While tInputs.%GetNext(, .tInput) {
         Do tFiles.%Set(tInput, ..Bytes(tRoot _ tInput))

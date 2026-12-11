@@ -51,9 +51,9 @@ suite_unit() { bash "$REPO/ci/unit-test.sh"; }
 
 suite_install() { bash "$REPO/ci/install-test.sh"; }
 
-# content: a line for each season whose report is missing, failed, stale or past a timing limit; the suite fails on any.
+# content: a line for each season whose report is missing, failed, stale, past a timing limit or holding a later effect that no game applied; the suite fails on any.
 suite_content() {
-  local dir season report want have result rc=0 srcrc engine wantengine over
+  local dir season report want have result rc=0 srcrc engine wantengine over unapplied name
   engine=$(bash "$REPO/ci/season-hash.sh" "$REPO/src/OcuRush" Test) || engine=
   for dir in "$REPO"/content/*/; do
     [ -f "${dir}season.json" ] || continue
@@ -102,6 +102,13 @@ suite_content() {
       while read -r name max limit; do
         echo "content: $season: the report's timing $name reached $max s, past its limit of $limit s"
       done <<<"$over"
+      srcrc=1
+    fi
+    unapplied=$(jq -r '(.later // [])[]? | select(.applied == 0) | .option' "$report")
+    if [ -n "$unapplied" ]; then
+      while read -r name; do
+        echo "content: $season: the later effect of the option $name was applied in no game"
+      done <<<"$unapplied"
       srcrc=1
     fi
     if [ "$srcrc" -eq 0 ]; then

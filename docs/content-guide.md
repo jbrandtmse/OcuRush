@@ -217,6 +217,8 @@ the player reads, and the options the player chooses from. A scene has 2 or 3 op
 | `kind` | The event kind, one of the event kinds below. | yes | up to 64 characters |
 | `when` | The conditions an event must all meet. Without them the scene matches every event of the kind. | no | |
 
+A season lists its scenes in `scenes`, and the order matters: for an event, the game takes the first scene of the event's kind, in the order of `scenes`, whose conditions all hold. List a gated or narrower scene before its kind's catch-all; a scene listed after the catch-all of its days never occurs, and the play-through fails and names it as unreachable.
+
 ### A condition
 
 | Field | Holds | Required | Limit |
@@ -380,6 +382,8 @@ Only these verbs may carry `after` and `overnight`. The value of `after` is of t
 | `write-off-lot` |
 | `dry-lot` |
 
+A later effect must fall due inside the season. The loader takes the last game day on which the scene can occur, read from the scene's day conditions alone (only day conditions bound a scene, so a scene behind `option-chosen` is bounded by its day conditions or, with none, by the season's last day), and refuses the effect when that day plus `after` is past the season's last day, at the effect's `after`: `On day <d> this later effect would fall due on day <n>, after the season's last day, day <last>, so it would never be applied.` Bound the scene with a `day-at-most` condition, or lower `after`.
+
 ### Later slots
 
 The overnight line of a later effect may use these slots only.
@@ -444,7 +448,8 @@ nothing is loaded and nothing changes. The checks, in this order:
 8. Text: slots, braces and digits, as the digit rule says.
 9. No day can produce more scenes than `maxScenesPerDay`, counting one scene per event kind.
 10. On each day, each kind that has a scene has one whose only conditions are day conditions, so that no event can match no scene.
-11. Weather: each entry of `design.weather` is a day of the season, no day has two, every day has one when the list is not empty, and each sample name is kebab-case and has a file `weather/<name>.json`. A sample file must name its source (an address starting `https://api.weather.gov/`), its fetch time and coordinates, at least 24 hourly periods with times, and humidity in percent.
+11. Later effects: each later effect falls due on or before the season's last day, counted from the last day its scene can occur (see "Later verbs").
+12. Weather: each entry of `design.weather` is a day of the season, no day has two, every day has one when the list is not empty, and each sample name is kebab-case and has a file `weather/<name>.json`. A sample file must name its source (an address starting `https://api.weather.gov/`), its fetch time and coordinates, at least 24 hourly periods with times, and humidity in percent.
 
 ## Reloading a season
 
@@ -478,6 +483,17 @@ What the reload does depends on what you changed:
 The report of the play-through stays in the container. The play-through's result and one line for each fault are printed, then the literal fields and each timing with its three slowest steps. Writing
 `content/<season>/playthrough.json` in the repository is the content gate's job, not the reload's.
 
+## Cutting days
+
+A season is cut to fewer days by a content edit alone. This is the edit that cuts Rush Week to its first three days:
+
+- In `season.json`, keep the first three entries of `days` and of `design.weather`.
+- Remove `rules.humidity`, because the loader requires a damp-air scene for that rule and the damp-air scenes of Rush Week come on days 4 and 5.
+- Remove from `scenes` in `season.json`, and delete from `scenes/`, the scenes that occur only on days 4 and 5: `supplier-thursday`, `supplier-friday`, `humidity-thursday`, `humidity-friday-dried` and `humidity-friday`.
+- Change nothing else. The late trucks listed for days 4 and 5 stay, because they never land in a three-day game.
+
+The loader then finds no fault, and the reload's play-through passes with every game played for three days. `OcuRush.Test.RushWeekCut` makes this edit on a scratch copy and plays it. A cut that needs a change to the engine, and not only to the content, is not a content edit.
+
 ## Before you save
 
 Before you commit a season, play it through on a throwaway stack with the content gate:
@@ -490,6 +506,8 @@ It plays the season through the real product and, on a pass, writes `content/<se
 season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. A change to `content/art-ids.json`
 or to a weather sample the season names also makes its report stale. `ci/gate.sh content` lists each season's literal fields and
 its three slowest steps of each timing against its target, and fails a timing past twice its target. Run `ci/gate.sh content` before you save.
+
+The first `playthrough.json` of a new season has no report to start from, and the gate plays the stack's active season. Make the new season the active one first, by `ci/content-reload.sh` on a running stack or by the install profile's season (`Installer.SEASONS` names it), and then run the content gate, which writes the season's first `playthrough.json`.
 
 The play-through also checks the facts of each day of each game, right after the day's advance: when the design gives a slip range, a day on which fewer or more trucks slip
 than the range allows fails with `Day <d> of game <g> (<date>) had <n> slips; the design asks for <min> to <max>.`, and a part of the day's expiry scene (a part with a lot crossing the expiry line) that has no good lot left fails with

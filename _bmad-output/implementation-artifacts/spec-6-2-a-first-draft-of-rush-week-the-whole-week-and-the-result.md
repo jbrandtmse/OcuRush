@@ -2,9 +2,10 @@
 title: "Story 6.2: A first draft of Rush Week, the whole week and the result"
 type: 'feature'
 created: '2026-12-10'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'f964db76b51ee0fa2dc02c6a6493db7cdcbc8eb5'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context: []
 warnings: ['oversized']
 owned_ledger: ['DW-85', 'DW-124', 'DW-145', 'DW-175', 'DW-176', 'DW-201', 'DW-202', 'DW-204', 'DW-205']
@@ -88,6 +89,39 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-11 - Review pass
+- verdicts: 29 findings - high 0, medium 2, low 24, false 3, maybe-false 0 (the ten intent-alignment rows are descriptive and graded low, no defect)
+- findings:
+  - `[medium]` `patch` (blind-hunter, edge-case-hunter, verification-gap) the "bounded" row of `TestALaterEffectMustFallDueInTheSeason` used `day-at-least 5` with `day-at-most 4`, which no day allows, so it passed through the skip of a never-allowed scene and did not pin the bound -- the row is now `day-at-most 4` with `after 1` (accepted), and a row `day-at-most 4` with `after 2` is refused at day 4; mutation `>` to `>=` in `CheckLaterInSeason` turns the "bounded" row red
+  - `[low]` `reject` (blind-hunter) the estimate band 7 to 13 is weak against a one-scene edit (AC4's mutation doubles all twelve scenes) -- the band and the longest-scene method are the spec's Design Notes decision, spec-bound
+  - `[low]` `patch` (blind-hunter, edge-case-hunter) `GameCase.ContentCopy(id)` went on to an undefined season after a failed load -- it now returns the scratch folder after the failed assertion
+  - `[low]` `patch` (blind-hunter, edge-case-hunter, verification-gap) `RushWeekCut` compared against a literal 12 scenes -- the count is read from the copied season file before the cut
+  - `[low]` `reject` (blind-hunter) weekday and share words in the texts are not tied to the conditions -- the week's shape is fixed (U-135), no harm is reachable in this season, and the cut removes the scenes it would matter for
+  - `[low]` `reject` (blind-hunter) `wednesday-lot-keep` and the Friday truck options look dominant -- the table of Design Notes fixes these options and effects (a first draft for the owner's rewrite)
+  - `[low]` `reject` (blind-hunter) `supplier-tuesday-rushed-again` warns of a habit while its rush fee (8) is under the regular one (12) -- flavor text that claims no verb behavior, the fee is the table's, and a text edit would change the folder hash and the committed reports for no player harm
+  - `[low]` `reject` (blind-hunter) the guide lists weather as check 12 while `Run` reads samples before `CheckDays` -- the order was already inexact before this story (weather was item 11 after the days checks), and the new item is in its right place against the days checks
+  - `[false]` `reject` (blind-hunter) the guide does not say a gated scene is bounded by the season's last day -- the "Later verbs" sentence says it in as many words
+  - `[low]` `reject` (edge-case-hunter) a scene that no day allows is skipped by `CheckLaterInSeason` -- the doc comment states it and the play-through faults a scene that never occurs
+  - `[false]` `reject` (edge-case-hunter) a day with no scene of a kind would stall the advance -- check 10 (a catch-all on each day of each kind that has a scene) and the 5-game gate cover it, and the week's shape is 6.1's
+  - `[low]` `reject` (edge-case-hunter) the awk and head reads in `content-guide.test.sh` could miss a `#` line or a split sentence -- hypothetical for the guide as written; a guard would be more code than the risk
+  - `[medium]` `patch` (verification-gap) nothing enforced AC2's "every later effect applied in some game": the gate read no `later` row, so a report with `applied 0` (the DW-145 symptom) still passed -- `ci/gate.sh content` now fails a season whose report has a `later` row applied 0, naming the season and the option, and `content-gate.test.sh` has a failing and a passing case; mutation `applied == 0` to `applied == -1` turns the new test red
+  - `[low]` `patch` (verification-gap) `RushWeekContent.TestEveryChoiceMatters` had no `mutation:` line -- written (below)
+  - `[false]` `reject` (verification-gap) `art.spec.js` has no `mutation:` line -- the story adds no change to that test; it was pinned by 6.1
+  - `[low]` `patch` (verification-gap) AC3's mutation went red at the loader, so the reload half of `TestThreeDaysLoadAndPlay` had no shown red -- a second mutation is written (below)
+  - `[low]` `reject` (verification-gap) the DW-145 mutation shows the check can fail, not that it protects a Rush Week effect -- the swap-of-scenes mutation on the stack and the new gate check cover the protected effects
+  - `[low]` `reject` (verification-gap) every fault path in the new test is at option 0, effect 0 -- an index swap is unlikely and a case with a second option adds fixture code
+  - `[low]` `reject` (intent-alignment) the diff implements the content-and-engine reading; rendered text and a player's view are not asserted by a unit test -- the gate plays the week and the lead's smoke reads it (AC4); no divergence to act on
+  - `[low]` `reject` (intent-alignment) DW-145's behavior (a later effect applied) was shown only by the committed report -- closed by the gate check patched above (shared root cause with the medium row)
+  - `[low]` `reject` (intent-alignment) the three-day cut is a test on a scratch copy and a guide section, not a committed folder -- the spec decides it (AC3, "the cut edit")
+  - `[low]` `reject` (intent-alignment) the three expiry scenes share one situation line, and the two damp-air scenes nearly share theirs -- the slots differ by day and the stakes and recommendations are day-specific; a first draft for the owner's rewrite
+  - `[low]` `reject` (intent-alignment) DW-201 has no repository counterpart outside the spec's results -- DW-201 asks for a recorded re-run, which the Verification holds
+  - `[low]` `reject` (intent-alignment) the estimate test counts template words, not rendered text -- the Design Notes decide the method
+  - `[low]` `reject` (intent-alignment) the loader check works from day conditions alone and not from the days the weather raises a scene -- the Design Notes decide it (static, conservative)
+  - `[low]` `reject` (intent-alignment) the fixture's played paths are evidenced by unchanged taken counts, with timing numbers changed -- the counts are what the Matrix row names
+  - `[low]` `reject` (intent-alignment) no unit test plays the full Rush Week -- the content gate and the install test do, by design
+  - `[low]` `reject` (intent-alignment) the cut edit also removes `rules.humidity` -- the Design Notes name this edit, and the guide says so
+  - `[low]` `reject` (intent-alignment) `TestEachDayHasItsScenes` does not require every scene to carry a day condition -- the spec words it as one catch-all per kind and day, which it pins
+
 ## Design Notes
 
 **The draft.** These are design choices within the ACs. The implement stage writes the text and may retune a fee, share or price, and records any change here. The scene and option ids are final. The scene order in `scenes` is the table's. Art is by kind: supplier `late-truck-bay`, expiry `short-dated-shelf`, humidity `damp-dock-door`.
@@ -132,13 +166,21 @@ deferred: []
 - The U-136 note goes in `docs/season-dataset.md`, the nearest place to the cap: JSON takes no comment, and the schema refuses unknown fields.
 - A local gate red on a timing limit is recorded with its numbers and run once more. A second red on the same tree stops the pass `blocked`, with the numbers.
 
+**Implement-stage decisions.**
+- No fee, share or price of the table was retuned: every figure of "The draft" is as written, and the gate took every path with the slip range and good-lot checks green.
+- `CheckLaterInSeason` skips an `after` outside the limits of the type `days`: `CheckLater` already faults it, so one bad value is one fault (the `after 8` row of `TestALaterEffectIsChecked` keeps its one fault).
+- `GameCase.ContentCopy` takes an optional season id (extended, not copied): `RushWeekCut` copies `rush-week` from the installed folder through `Loader.Load` while the fixture stays active. `ContentLoader.LaterFiles` is a season of eight days with its scene on day 1 only, so a later effect of 1 to 7 days falls due inside it.
+- The loader list in the guide gains item 11 (later effects) and the weather item becomes 12. The AD-6 "it checks at least" list (Content files convention) is the lead's to extend under Rule 20.
+- The estimate (AC4, `RushWeekContent.TestOneGamePlaysInAboutTenMinutes`) reads 10.5 minutes: 1264 words over the longest scene of each kind on each day, 10 scenes, 5 days. The hand-played minutes are the lead's smoke (not measured here); the install's warm game played Rush Week in 26.1 s.
+- The Matrix row for the spec's own `## Verification` first bullet named the absolute working directory, which `ci/local-paths.sh` refuses in a tracked file; it now says "the working directory the lead passes".
+
 **Governing ADs:** AD-4 (a season is content, and cutting days is a content edit), AD-6 (one loader, closed vocabularies; the new check is one more "it checks at least" item, which the lead may add to the Content files convention under Rule 20), AD-7 (the gate, the reports, the hashes), AD-16 (first match in declared order; a catch-all per day and kind), AD-17 (limits unchanged), AD-11 (art ids from the catalog), AD-19 (deterministic games), AD-12 (throwaway stacks), AD-15 (unchanged; 6.2b). Conventions: Content files (later effects, U-16), Public text.
 
 **Consumes / Consumed-by (Rule 1/2).** No new service. Extends `Loader.CheckDays`/`DayAllowed` (no copy), `GameCase.ContentCopy`/`RestoreFixture`, `SeasonReload.ReloadSeasonReport` and `EditedCopy`'s edit-a-copy pattern (`RushWeekCut` reuses them), and `Loader.Load` (`RushWeekContent`). Consumers of the content and the check, tested against a real instance: `ci/content-gate.sh` and `Installer.ReloadSeason` (Matrix rows "The draft plays" and "Three-day cut"), the install's warm game (`ci/install-test.sh`), and the amd64 workflow's Rush Week gate. Consumed by 6.2b (timings on this content), Epic 7 (dashboard on Rush Week) and Epic 8 (README).
 
 ## Verification
 
-Run from the repository root. First check that `git rev-parse --show-toplevel` equals `/Users/jbrandt/git/contests/contest-50/OcuRush`.
+Run from the repository root. First check that `git rev-parse --show-toplevel` equals the working directory the lead passes (an absolute path, not written here).
 - 🚫 No `git commit`, `git push`, `git reset` or `git rebase`, and nothing that changes a remote or starts CI. Never read or write `_bmad-output/unattended`, and never run `_bmad/scripts/unattended-inbox.sh`. Never read or grep `deferred-work.md`. Do not edit `epics.md` or the spine. Never paste InterSystems reference source, and never load anything from `irislib/` or `irissys/`. Never `rm` a computed path (Rule 22): use `git rm <literal path>` and restore with `git checkout -- <file>` or `cp`. Read each document once (Rule 13). Never `SendMessage`. Every `Agent` call passes `run_in_background: false`. Return exactly once. Pass all of this, with the working directory, to every subagent.
 - Every command runs in the foreground with `timeout: 600000`, one class, batch, spec or suite per call, and never two test-runner calls in one message. Never use `Monitor` or `run_in_background`. A class that would pass 10 minutes is split.
 - **Host guard:** before each `ci/stack.sh up`, time `docker ps`. If it takes over 10 s, or an `up` times out, start nothing more and report; no retry. On a `401` or "OAuth token revoked", stop and report.
@@ -173,11 +215,62 @@ Every test added or changed passes on a fresh environment, in either order.
   - AC4: double one scene's stakes text in a scratch copy, so `TestOneGamePlaysInAboutTenMinutes` goes red.
   - AC5: put back HEAD's fixture report, so `ci/gate.sh content` goes `FAIL`.
 
+**Results (implement pass).**
+- Gate numbers, both seasons, from the final tree on fresh `ocr-6-2-cg` (first run green for each; no gate run was red, no image build failed, no limit was raised):
+  - fixture-3day: pass, covered, 3 games, 62.3 s; advanceToReady max 2.164 s (target 2, limit 4); clickToApplied max 0.309 s (0.5, 1); reset max 0.303 s (1, 2); taken counts as committed (whole-lot 3, short-dated 6, late-truck 6, damp-air 3), later rows applied 1 and 1.
+  - rush-week: pass, covered, 5 games (limit 10), 89.4 s (limit 300); advanceToReady max 2.464 s (game 3, day 5); clickToApplied max 0.303 s (game 4, day 2, `supplier-tuesday`); reset max 0.334 s; 25 advances, 50 clicks, 5 resets; all 12 scenes seen with every option taken (0 untaken), `unreachable` empty, later rows applied: `monday-lot-keep` 1, `tuesday-lot-keep` 1, `thursday-damp-dry` 2; scores 93854.85, 82442.2, 87613.6, 92097.3, 82174.62. The reload runs gave advanceToReady 2.144 s (u1) and 2.313 s (cg), clickToApplied 0.309 s and 0.304 s, reset 0.368 s and 0.336 s. `bash ci/gate.sh content` gives `PASS content`.
+  - advanceToReady passes the 2 s target and stays under the 4 s limit on both seasons (input for 6.2b).
+- Estimate: 10.5 minutes (1264 words, 10 scenes, 5 days).
+- Unit totals on fresh `ocr-6-2-f1`: declared 723, run 723, passed 723, failed 0 (batches 1 to 7: 129, 53, 52, 33, 66, 7, 15; 50 single classes; `LaterScene` 4 and `BoardScene` 2 by method, each "All PASSED"). Hermeticity on fresh `ocr-6-2-f2`, forward and reverse, `ContentLoader`, `RushWeekContent`, `RushWeek`, `RushWeekCut`, `PlayThrough`, `SeasonReload`, `PlayThroughFiveDay`, `Advance`: all green both ways.
+- `ci/install-test.sh`: rc 0, "install-test: ok", warm game of rush-week in 26.1 s (it ran as `ocr-gate-install`, its default name, because `OCR_STORY_KEY` was not set; it removed itself). `OCR_STORY_KEY=6-2 bash ci/e2e.sh browser e2e/art.spec.js`: 38 passed. Shell: `content-guide` 84, `season-dataset` 21, `content-gate` 81, `content-reload` 29, `repo` 46, `workflow` 33 passed; `ci/gate.sh paths`, `ci/local-paths.sh`, `ci/gate.sh shell` pass.
+- The harness moved any call past about 170 to 180 s to the background whatever `timeout` said; long runs were waited for in the same session.
+- Mutation lines (Rule 19); each applied to a stack's copy (a `docker cp` of a scratch copy), the repo tree untouched, then put back and rerun green:
+  - mutation: AC1: `{lot}` added to the stakes of `expiry-monday` (a `{lot}` in a supplier scene is refused by the loader first) -> `RushWeekContent.TestNoLotIsNamedByItsId` red; `expiry-wednesday` bounded to `day-at-most 2` so day 3 loses its expiry scene -> `RushWeekContent.TestEachDayHasItsScenes` red.
+  - mutation: AC2 / DW-145: the call of `CheckLaterInSeason` removed from `Loader.Run` -> `ContentLoader.TestALaterEffectMustFallDueInTheSeason` red (the past-the-end and gated rows); scenes 2 and 3 swapped in the staged `season.json` -> the reload's play-through reports `supplier-tuesday-rushed-again` unreachable ("shadowed", rc 1).
+  - mutation: AC3: `humidity-thursday` left out of `RushWeekCut`'s removed scenes (scene 10 kept) -> `RushWeekCut.TestThreeDaysLoadAndPlay` red (the loader: "Humidity scenes need a damp-air rule").
+  - mutation: AC4: the situation, stakes and recommendation of all twelve scenes doubled -> `TestOneGamePlaysInAboutTenMinutes` red (13.4 minutes, 1852 words). Doubling one scene's stakes alone adds about 0.1 minute, so it cannot leave 7 to 13.
+  - mutation: AC5: HEAD's fixture report put back -> `ci/gate.sh content` `FAIL content`; the regenerated report put back, `PASS content`.
+
+**Results (review pass, patches).** The patches touch test classes, `ci/gate.sh` and its shell test only; no scene, no `src/OcuRush` non-test file and no report changed, so the reports' hashes stay.
+- Rerun on a fresh `ocr-6-2-u1` (removed after): `ContentLoader RushWeekContent ContentReaders ContentVocabulary` 36 of 36; `RushWeekCut` 1 of 1; `PlayThrough` 10 of 10; `PlayThroughRun PlayThroughFault PlayThroughBoardFault` 16 of 16 (the classes that call `ContentCopy`). `tests/ci/content-gate.test.sh` 83, `content-guide` 84, `season-dataset` 21, `content-reload` 29, `repo` 46, `workflow` 33, all passed; `bash ci/gate.sh content` gives `PASS content`.
+- The full 723-test batches, the hermeticity pass, both gates, the install test and `art.spec.js` ran before the review pass on the same scenes, reports and engine source (723 of 723 and green, above); they were not rerun after these test-only and gate-script patches (a risk for the lead's own run).
+- mutation: AC2 / DW-145 (bound): `>` made `>=` in `CheckLaterInSeason`, compiled on the stack -> `ContentLoader.TestALaterEffectMustFallDueInTheSeason` red on the "bounded" row (also `TestALaterEffectIsChecked`, `TestFixtureIsAccepted` and three more); the original put back, `ContentLoader` 24 of 24.
+- mutation: AC2 (later applied): `select(.applied == 0)` made `select(.applied == -1)` in `ci/gate.sh` -> `tests/ci/content-gate.test.sh` "fails a passing report whose later row was applied in no game" red (82 passed, 1 failed); the file put back by `cp`, 83 passed.
+- mutation: AC1: the effects of the third option of `supplier-monday` set to the second's in the stack's installed copy -> `RushWeekContent.TestEveryChoiceMatters` red ("pairwise different effects"); the original put back by `docker cp`.
+- mutation: AC3 (reload half): `RushWeekCut` made to reload a fresh uncut copy (`ContentCopy`) instead of the cut one -> `TestThreeDaysLoadAndPlay` red on "every game advanced through three days" and "no removed scene is in the report"; the class put back, 1 of 1.
+
 **Manual checks:**
 - Read every scene for plain US English, US spellings, no real company or person, and no claim beyond what the verbs do.
 - The lead's smoke plays one game in a browser and records the minutes (AC4).
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** The content half of Story 6.2: twelve day-bound Rush Week scenes (two gated on an earlier choice) replace the three copies; the loader refuses a later effect that falls due after the season's last day (`CheckLaterInSeason`, after `CheckDays`); the fixture's two later-effect scenes are bounded by `day-at-most 2`; a three-day cut loads and plays by a content edit alone (no class change); the guide documents the first report, the first-match rule, the new fault and the cut. The timing work stays with Story 6.2b (`maxScenesPerDay` 6, AD-15 and every AD-17 number unchanged; no limit raised).
+
+**Gate numbers** (final tree, first run green for each, no failed gate run, no failed image build):
+- rush-week: pass, covered, 5 games, 89.4 s; `advanceToReady` max 2.464 s (target 2, limit 4), `clickToApplied` max 0.303 s (0.5, 1), `reset` max 0.334 s (1, 2); 12 of 12 scenes seen, every option taken, `unreachable` empty; later rows applied: `monday-lot-keep` 1, `tuesday-lot-keep` 1, `thursday-damp-dry` 2.
+- fixture-3day: pass, covered, 3 games, 62.3 s; `advanceToReady` max 2.164 s, `clickToApplied` max 0.309 s, `reset` max 0.303 s; taken counts as committed; later rows applied 1 and 1.
+- Ten-minute estimate: 10.5 minutes (1264 words, 10 scenes, 5 days). The hand-played minutes (AC4) are the lead's smoke.
+- Unit totals: 723 declared, 723 run, 723 passed (fresh `ocr-6-2-f1`); the review-pass reruns are above.
+- `advanceToReady` is over its 2 s target on both seasons and inside the 4 s limit: input for 6.2b.
+
+**Files changed.**
+- `src/OcuRush/Content/Loader.cls`: `CheckLaterInSeason` and its place in the class doc.
+- `content/rush-week/season.json`, `content/rush-week/scenes/*.json` (twelve new, three `git rm`), `content/rush-week/playthrough.json`: the draft and its report.
+- `content/fixture-3day/scenes/{expiry-whole-lot,humidity-damp-air}.json`, `content/fixture-3day/playthrough.json`: the day bound and the regenerated report.
+- `src/OcuRush/Test/ContentLoader.cls`, `GameCase.cls`, `RushWeekContent.cls` (new), `RushWeekCut.cls` (new): tests.
+- `docs/content-guide.md`, `docs/season-dataset.md`, `tests/ci/content-guide.test.sh`: the guide, the U-136 sentence and their pins.
+- `ci/gate.sh`, `tests/ci/content-gate.test.sh`: the gate fails a report with a later effect applied in no game.
+
+**Review.** 29 findings from the four layers: patches applied 4 entries (2 medium: the bounded row of the loader test, the gate check for later effects applied; 2 low groups: `ContentCopy` after a failed load and the scene count of `RushWeekCut`; plus the two missing mutation lines, written), items deferred 0, rejected the rest with the reasons in the log above.
+
+**Follow-up review recommended: true.** Two medium entries were patched, so the follow-up rule fires. The unverified risk: the `ci/gate.sh` content check and its two shell cases, and the reworked loader test rows, were not reviewed again, and the full unit batches did not rerun after those test-only patches.
+
+**Residual risks and notes.**
+- The AD-6 "it checks at least" list (Content files convention) can take the new check; that is the lead's to add under Rule 20.
+- AC1's `{lot}` mutation used `expiry-monday` because the loader refuses a lot slot in a supplier scene first; AC4's mutation doubles all twelve scenes because one scene cannot leave 7 to 13 minutes.
+- `ci/install-test.sh` ran under its default stack name `ocr-gate-install` and removed itself; no `ocr-*` stack remains.
+- The scene texts are a first draft for the owner's rewrite; the expiry situation lines are identical across the three days.

@@ -56,5 +56,18 @@
     ]
   },
   "rules": {"maxScenesPerDay": 6, "slip": {"threshold": 89, "days": 1}, "humidity": {"threshold": 88, "items": ["PART001", "PART002"]}, "score": {"start": 100000}},
-  "scenes": ["expiry-short-dated", "supplier-late-truck", "humidity-damp-air"]
+  "scenes": [
+    "supplier-monday",
+    "supplier-tuesday-rushed-again",
+    "supplier-tuesday",
+    "supplier-wednesday",
+    "supplier-thursday",
+    "supplier-friday",
+    "expiry-monday",
+    "expiry-tuesday",
+    "expiry-wednesday",
+    "humidity-thursday",
+    "humidity-friday-dried",
+    "humidity-friday"
+  ]
 }

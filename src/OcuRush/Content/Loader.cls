@@ -35,6 +35,8 @@
 /// <li>No day can produce more scenes than <b>maxScenesPerDay</b>, counting one scene per event kind.</li>
 /// <li>On each day, each kind that has a scene has one whose only conditions are day conditions, so no event
 /// can match no scene.</li>
+/// <li>Later effects: on the latest day a scene can occur (read from its day conditions alone), each later effect falls due on or before the
+/// season's last day (<method>CheckLaterInSeason</method>).</li>
 /// <li>Weather: each entry of <b>design.weather</b> is a day of the season, no day has two, each day has one when the list is not
 /// empty, and each sample name is kebab-case and has a file <b>weather/&lt;name&gt;.json</b>. That file is read once, checked
 /// against the schema classes, and its source, fetch time, coordinates, hourly periods, times and unit are checked
@@ -344,6 +346,7 @@ Method Run() [ Private ]
     Do ..ReadSamples(tSeason)
     Do ..CheckFolder(.tListed)
     Do ..CheckDays(tSeason)
+    Do ..CheckLaterInSeason(tSeason)
 }
 
 /// What each condition of each read scene holds besides its name (run once every scene is read, so that an option id of a later scene is known): a
@@ -1228,6 +1231,38 @@ Method CheckDays(season As %DynamicObject) [ Private ]
     While tKindIter.%GetNext(, .tKind) {
         If $Data(tNoCatchAll(tKind)) {
             Do ..Fault(..SeasonRel, "$.scenes", "On day " _ tNoCatchAll(tKind) _ " every scene of the kind " _ tKind _ " has a condition besides the day, so an event of that kind could match no scene.")
+        }
+    }
+}
+
+/// The check that a later effect falls due inside the season, for each scene, option and effect with a whole <b>after</b>: the latest game day <i>d</i>
+/// from 1 to the number of days that <method>DayAllowed</method> allows for the scene is the day the scene can occur on at the latest, and the effect
+/// is faulted, once, when <i>d</i> plus <b>after</b> is more than the number of days, because it would never be applied. An <b>after</b> outside the limits of the
+/// parameter type <b>days</b> is faulted by <method>CheckLater</method> and left out here. Only day conditions bound a scene, so a
+/// scene gated on an option is bounded by its day conditions alone. A scene that no day allows has no fault here.
+Method CheckLaterInSeason(season As %DynamicObject) [ Private ]
+{
+    Set tDays = $Select(season.%GetTypeOf("days") = "array": season.days.%Size(), 1: 0)
+    Set tLimits = ..Vocab.paramTypes.days
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tWhen = ..Arr(..Obj(tEntry.obj, "on"), "when")
+        Set tLast = 0
+        For tDay = tDays:-1:1 {
+            If ..DayAllowed(tWhen, tDay) Set tLast = tDay Quit
+        }
+        If 'tLast Continue
+        Set tOptionIter = ..Arr(tEntry.obj, "options").%GetIterator()
+        While tOptionIter.%GetNext(.tOption, .tOptionObj, .tOptionType) {
+            If tOptionType '= "object" Continue
+            Set tEffectIter = ..Arr(tOptionObj, "effects").%GetIterator()
+            While tEffectIter.%GetNext(.tEffect, .tEffectObj, .tEffectType) {
+                If (tEffectType '= "object") || (tEffectObj.%GetTypeOf("after") '= "number") || '..IsInteger(tEffectObj.%Get("after")) Continue
+                If (tEffectObj.%Get("after") < tLimits.min) || (tEffectObj.%Get("after") > tLimits.max) Continue
+                If tLast + tEffectObj.%Get("after") > tDays {
+                    Do ..Fault(tEntry.file, "$.options[" _ tOption _ "].effects[" _ tEffect _ "].after", "On day " _ tLast _ " this later effect would fall due on day " _ (tLast + tEffectObj.%Get("after")) _ ", after the season's last day, day " _ tDays _ ", so it would never be applied.")
+                }
+            }
         }
     }
 }

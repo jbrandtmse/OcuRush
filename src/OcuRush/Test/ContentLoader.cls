@@ -487,8 +487,9 @@ Method TestFixtureIsAccepted()
     }
     Set tScene = tSeason.sceneObjects.GetAt(1)
     Do $$$AssertEquals(tScene.trigger.kind, "expiry", "scene 1 trigger kind")
-    Do $$$AssertEquals(tScene.trigger.when.Count(), 1, "scene 1 has one condition")
+    Do $$$AssertEquals(tScene.trigger.when.Count(), 2, "scene 1 has two conditions")
     Do $$$AssertEquals(tScene.trigger.when.GetAt(1).condition _ " " _ tScene.trigger.when.GetAt(1).value, "units-at-least 1000", "scene 1 condition")
+    Do $$$AssertEquals(tScene.trigger.when.GetAt(2).condition _ " " _ tScene.trigger.when.GetAt(2).value, "day-at-most 2", "scene 1 is bounded by day 2, so its later effect falls due inside the season")
     Do $$$AssertEquals(tScene.art _ " " _ tScene.mood, "short-dated-shelf urgent", "scene 1 art and mood")
     Do $$$AssertEquals(tScene.options.GetAt(1).id _ " " _ tScene.options.GetAt(2).id _ " " _ tScene.options.GetAt(3).id, "whole-lot-markdown whole-lot-donate whole-lot-keep", "scene 1 option ids")
     Set tSell = tScene.options.GetAt(1).effects.GetAt(1)
@@ -1114,12 +1115,24 @@ Method TestTheReportIsWrittenAndReplaced()
     Do $$$AssertNotTrue(##class(%File).DirectoryExists(tContent _ "nope"), "and no folder was made")
 }
 
-/// The files of a season with one expiry scene whose first option has the effect <var>effect</var>, for the later-effect checks.
+/// The files of a season of eight days with one expiry scene, allowed on day 1 only, whose first option has the effect <var>effect</var>, for the later-effect checks. The
+/// scene can occur on day 1 only, so every later effect of 1 to 7 days falls due inside the season.
 ClassMethod LaterFiles(effect As %DynamicObject) As %DynamicObject
 {
-    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry"}]})
+    Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry", "when": [{"condition": "day-at-most", "value": 1}]}]})
     Set tFiles.%Get("win/scenes/w-a.json").options.%Get(0).effects = [(effect)]
+    Set tFiles.%Get("win/season.json").days = ..EightDays()
     Return tFiles
+}
+
+/// The eight days of a season, Monday 2026-12-14 to Monday 2026-12-21 (a label holds no digit).
+ClassMethod EightDays() As %DynamicArray
+{
+    Set tDays = [], tNames = $ListBuild("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday")
+    For tDay = 14:1:21 {
+        Do tDays.%Push({"date": ("2026-12-" _ tDay), "label": ($List(tNames, tDay - 13))})
+    }
+    Return tDays
 }
 
 /// A later effect is checked (Story 3.4, AD-6): <b>after</b> and <b>overnight</b> come together on a verb the vocabulary's <b>later</b> entry lists, <b>after</b> is 1 to 7, and the
@@ -1184,6 +1197,43 @@ Method TestALaterEffectIsChecked()
         }
     }
     Do $$$AssertEquals(tLater, 2, "the fixture has two later effects")
+}
+
+/// A later effect must fall due inside the season (AD-6, DW-145): the check reads the latest day a scene can occur on from its day conditions alone, and a later effect that would fall due
+/// after the season's last day is one fault at the effect's <b>after</b>, in the ruled words, once; a scene bounded by <b>day-at-most</b> is accepted; a scene gated only on an
+/// option is bounded by no day condition, so it is refused; and the fixture is accepted.
+Method TestALaterEffectMustFallDueInTheSeason()
+{
+    Set tFile = "win/scenes/w-a.json"
+    Set tPath = "$.options[0].effects[0].after"
+    Set tCases = [
+        {"name": "past the end", "when": [{"condition": "day-at-least", "value": 5}], "after": 1, "days": 5, "text": "On day 5 this later effect would fall due on day 6, after the season's last day, day 5, so it would never be applied."},
+        {"name": "bounded", "when": [{"condition": "day-at-most", "value": 4}], "after": 1, "days": 5, "text": ""},
+        {"name": "bounded, still too late", "when": [{"condition": "day-at-most", "value": 4}], "after": 2, "days": 5, "text": "On day 4 this later effect would fall due on day 6, after the season's last day, day 5, so it would never be applied."},
+        {"name": "gated, unbounded days", "when": [{"condition": "option-chosen", "option": "w-a-b"}], "after": 1, "days": 3, "text": "On day 3 this later effect would fall due on day 4, after the season's last day, day 3, so it would never be applied."}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry", "when": (tCase.when)}, {"id": "w-c", "kind": "expiry"}]})
+        Set tEffect = {"verb": "write-off-lot", "share": 50, "after": (tCase.after), "overnight": "Lot {lot} stayed overnight."}
+        Set tFiles.%Get(tFile).options.%Get(0).effects = [(tEffect)]
+        Set tDays = ..EightDays(), tSeason = tFiles.%Get("win/season.json")
+        Set tSeason.days = []
+        For tDay = 1:1:tCase.days {
+            Do tSeason.days.%Push(tDays.%Get(tDay - 1))
+        }
+        Set tSC = ..LoadFiles(tFiles, "win", .tLoaded, .tFaults)
+        If tCase.text = "" {
+            Do $$$AssertStatusOK(tSC, tCase.name _ ": accepted: " _ tFaults.%ToJSON())
+            Continue
+        }
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tLoaded)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": (tFile), "path": (tPath)}], tCase.name _ ": ")
+        Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message = tCase.text), tCase.name _ ": the fault says the ruled words")
+    }
+    Set tSC = ##class(OcuRush.Content.Loader).Load(##class(OcuRush.Engine.Config).Root() _ "content/", "fixture-3day", .tFixture, .tFixtureFaults)
+    Do $$$AssertStatusOK(tSC, "the fixture is accepted, its two later effects bounded by day 2")
 }
 
 /// The files of a season of the scenes <b>w-a</b> and <b>w-b</b> (both of the kind expiry, <b>w-a</b> with no condition, so every day has a scene) and the scene <b>w-g</b> with
