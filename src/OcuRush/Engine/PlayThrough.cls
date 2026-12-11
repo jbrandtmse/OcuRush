@@ -12,7 +12,8 @@
 /// last day the phase must be <b>seasonEnd</b> and the state must hold the season's result (Story 3.4b). Right after each day's advance it checks the
 /// day's facts (<method>DayFault</method>): when the design gives a slip range (<b>slipsPerDayMin</b> and <b>slipsPerDayMax</b>) the trucks of the day's
 /// <b>supplier</b> scene are counted against it (<method>SlipFault</method>), and each part that crosses the expiry line that day must keep a good lot
-/// (<method>GoodLotFaults</method>, DW-128); the first fault ends the game like any other. It refuses to run, and writes nothing, on a copy that was loaded from other files than
+/// (<method>GoodLotFaults</method>, DW-128), and a designed week (one with a slip range) must keep at least one of the three kinds, <b>supplier</b>, <b>expiry</b> and <b>humidity</b>, off every day
+/// (<method>ThreeKindFault</method>); the first fault ends the game like any other. It refuses to run, and writes nothing, on a copy that was loaded from other files than
 /// the content folder holds now (<method>Refusal</method>): the report would otherwise vouch for files that were not played.
 /// <p>The search. The first game is greedy: in each scene it takes the option taken least so far. A scene whose trigger holds an <b>option-chosen</b> condition can occur only in a
 /// game that took the named option on an earlier day, which a greedy game does by chance only. So after a game the search asks <method>Target</method> for such a scene that was not
@@ -482,25 +483,28 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
 }
 
 /// The first fault of the day <var>day</var> that the advance just made (<var>reply</var> is the advance's reply), read before the day's scenes are chosen in, or "": the day's
-/// slips against the design's range (<method>SlipFault</method>) and, when the day has an expiry scene, each crossing part's good lot
-/// (<method>GoodLotFaults</method>), over the facts the store holds for the day's <b>supplier</b> and <b>expiry</b> scenes and the stock the
+/// slips against the design's range (<method>SlipFault</method>), the day's kinds of scene (<method>ThreeKindFault</method>) and, when the day has an expiry scene, each crossing part's good lot
+/// (<method>GoodLotFaults</method>), over the facts the store holds for the day's <b>supplier</b>, <b>expiry</b> and <b>humidity</b> scenes and the stock the
 /// product holds now, read once as <method>OcuRush.Engine.World.Plan</method> reads it. The game is named by its run number, <var>record</var>'s <b>run</b>.
 ClassMethod DayFault(day As %Integer, record As %DynamicObject, reply As %DynamicObject) As %String [ Private ]
 {
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
     If $$$ISERR(tSC) Return "The active season could not be read: " _ $System.Status.GetOneStatusText(tSC)
     Set tDate = $Select($IsObject(reply.game): reply.game.date, 1: "")
-    Set tSlips = 0, tLots = ""
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Facts FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ? AND Kind IN ('supplier', 'expiry')", record.run, day)
+    Set tSlips = 0, tLots = "", tKinds = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Facts FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ? AND Kind IN ('supplier', 'expiry', 'humidity')", record.run, day)
     While tRS.%Next() {
+        Do tKinds.%Push(tRS.%GetData(1))
         Set tFacts = $Select(tRS.%GetData(2) '= "": {}.%FromJSON(tRS.%GetData(2)), 1: {})
         If tRS.%GetData(1) = "supplier" {
             If tFacts.%GetTypeOf("trucks") = "array" Set tSlips = tSlips + tFacts.trucks.%Size()
-        } ElseIf tFacts.%GetTypeOf("lots") = "array" {
+        } ElseIf (tRS.%GetData(1) = "expiry") && (tFacts.%GetTypeOf("lots") = "array") {
             Set tLots = tFacts.lots
         }
     }
     Set tFault = ..SlipFault(tSeason.design, record.run, day, tDate, tSlips)
+    If tFault '= "" Return tFault
+    Set tFault = ..ThreeKindFault(tSeason.design, record.run, day, tDate, tKinds)
     If tFault '= "" Return tFault
     If '$IsObject(tLots) Return ""
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, {"run": (record.run)})
@@ -517,6 +521,21 @@ ClassMethod SlipFault(design, game As %String, day As %Integer, date As %String,
     If (design.slipsPerDayMin = "") || (design.slipsPerDayMax = "") Return ""
     If (count >= design.slipsPerDayMin) && (count <= design.slipsPerDayMax) Return ""
     Return "Day " _ day _ " of game " _ game _ " (" _ date _ ") had " _ count _ " slips; the design asks for " _ design.slipsPerDayMin _ " to " _ design.slipsPerDayMax _ "."
+}
+
+/// The fault of a game day that raised a late truck, an expiring lot and damp air together, or "". <var>design</var> is the season's <class>OcuRush.Content.Design</class>; <var>kinds</var> is a dynamic
+/// array of the kinds of the day's scenes (<b>supplier</b>, <b>expiry</b>, <b>humidity</b>); <var>game</var>, <var>day</var> and <var>date</var> name the day in the words. A design with no
+/// slip range has no fault. Pure.
+ClassMethod ThreeKindFault(design, game As %String, day As %Integer, date As %String, kinds As %DynamicArray) As %String
+{
+    If (design.slipsPerDayMin = "") || (design.slipsPerDayMax = "") Return ""
+    Kill tHas
+    Set tIter = kinds.%GetIterator()
+    While tIter.%GetNext(, .tKind) {
+        Set tHas(tKind) = ""
+    }
+    If '$Data(tHas("supplier")) || '$Data(tHas("expiry")) || '$Data(tHas("humidity")) Return ""
+    Return "Day " _ day _ " of game " _ game _ " (" _ date _ ") raised a late truck, an expiring lot and damp air together; a designed week keeps one of the three away."
 }
 
 /// The faults of the parts that cross the expiry line on a game day, as a dynamic array of text (empty for none): one for each distinct part of <var>lots</var> (the day's <b>expiry</b>

@@ -295,6 +295,31 @@ Method TestSlipFault()
     }
 }
 
+/// <method>OcuRush.Engine.PlayThrough.ThreeKindFault</method> names a day of a designed week (one with a slip range) whose scenes hold a
+/// supplier, an expiry and a humidity scene, and no day with fewer kinds or a design with no range.
+Method TestThreeKindFault()
+{
+    Set tText = "Day 2 of game 7 (2026-12-15) raised a late truck, an expiring lot and damp air together; a designed week keeps one of the three away."
+    Set tCases = [
+        {"name": "all three", "kinds": ["supplier", "expiry", "humidity"], "min": 2, "max": 4, "fault": (tText)},
+        {"name": "all three in another order", "kinds": ["humidity", "supplier", "expiry"], "min": 2, "max": 4, "fault": (tText)},
+        {"name": "all three and a second late truck scene", "kinds": ["supplier", "supplier", "expiry", "humidity"], "min": 0, "max": 9, "fault": (tText)},
+        {"name": "a late truck and an expiring lot", "kinds": ["supplier", "expiry"], "min": 2, "max": 4, "fault": ""},
+        {"name": "a late truck and damp air", "kinds": ["supplier", "humidity"], "min": 2, "max": 4, "fault": ""},
+        {"name": "an expiring lot and damp air", "kinds": ["expiry", "humidity"], "min": 2, "max": 4, "fault": ""},
+        {"name": "a late truck only", "kinds": ["supplier"], "min": 2, "max": 4, "fault": ""},
+        {"name": "damp air only", "kinds": ["humidity"], "min": 2, "max": 4, "fault": ""},
+        {"name": "none", "kinds": [], "min": 2, "max": 4, "fault": ""},
+        {"name": "no range", "kinds": ["supplier", "expiry", "humidity"], "min": "", "max": "", "fault": ""},
+        {"name": "the least only", "kinds": ["supplier", "expiry", "humidity"], "min": 2, "max": "", "fault": ""}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tFault = ##class(OcuRush.Engine.PlayThrough).ThreeKindFault(..RangeDesign(tCase.min, tCase.max), 7, 2, "2026-12-15", tCase.kinds)
+        Do $$$AssertEquals(tFault, tCase.fault, tCase.name)
+    }
+}
+
 /// The stock of lots <var>lots</var> as the data API lists them: each entry is <b>{part, quantity, expires}</b>.
 ClassMethod Stock(lots As %DynamicArray) As %DynamicArray
 {

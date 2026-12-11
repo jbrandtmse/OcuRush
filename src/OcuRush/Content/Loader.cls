@@ -731,6 +731,7 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
     If tPrefix '= "" {
         If '$Match(tPrefix, "[A-Z]{2,4}") {
             Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must be two to four uppercase letters.")
+            Set tPrefix = ""
         } ElseIf tPrefix = "OCR" {
             Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must not be OCR: game rows own that prefix.")
         }

@@ -23,8 +23,8 @@
       {"supplier": "SUP-0005", "carrier": "CAR002", "location": "LOC-WARE-001", "eta": "2026-12-18", "part": "PART004", "quantity": 180}
     ],
     "lots": [
-      {"part": "PART011", "location": "LOC-WARE-001", "quantity": 300, "expires": "2027-01-07"},
-      {"part": "PART012", "location": "LOC-WARE-001", "quantity": 250, "expires": "2027-01-08"}
+      {"part": "PART011", "location": "LOC-WARE-001", "quantity": 300, "expires": "2027-01-12"},
+      {"part": "PART012", "location": "LOC-WARE-001", "quantity": 250, "expires": "2027-01-14"}
     ],
     "lateTrucks": [
       {"shipment": "edfb787c-8f6c-40d4-b024-dbcf19349821"},
@@ -48,9 +48,9 @@
     "slipsPerDayMin": 2,
     "slipsPerDayMax": 4,
     "weather": [
-      {"date": "2026-12-14", "sample": "nws-2026-12-07"},
-      {"date": "2026-12-15", "sample": "nws-2026-12-07"},
-      {"date": "2026-12-16", "sample": "nws-2026-12-07"},
+      {"date": "2026-12-14", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-15", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-16", "sample": "nws-2026-12-08"},
       {"date": "2026-12-17", "sample": "nws-2026-12-07"},
       {"date": "2026-12-18", "sample": "nws-2026-12-07"}
     ]

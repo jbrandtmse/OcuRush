@@ -28,8 +28,8 @@ In all, 20 rows in six of the kit's 17 files, loaded in 5 to 7 seconds when meas
 - **The trucks.** Each carries one part from a supplier of the kit to the main warehouse and is due at 09:00 on its day. The two trucks of Tuesday, 15 December, carry 300 units of
   `PART008` (supplier `SUP-0002`) and 250 units of `PART004` (supplier `SUP-0005`); the two of Friday, 18 December, carry 240 units of `PART008` and 180 units of `PART004`. Each truck has the
   purchase order it fills, so that the supplier's scenes have an order to act on. The order and its line are worth the truck's units at the kit's unit cost of the part.
-- **The lots.** 300 units of `PART011` that expire on 7 January 2027 and 250 units of `PART012` that expire on 8 January 2027. They are the stock that crosses the 21-day line on Thursday and on Friday,
-  which no lot of the kit does.
+- **The lots.** 300 units of `PART011` that expire on `2027-01-12` and 250 units of `PART012` that expire on `2027-01-14`. They stand in stock all week and do not cross the 21-day line on any
+  game day, so they are good lots for their parts; they expire before the last lot of the kit that holds the same part, so the shelf life of the parts does not change.
 - **The firm orders.** 150 units of the product `PROD008` for 15 December and 450 for 17 December, one day each. With the trucks they make the week's shortfalls: a part runs short when the good stock
   on hand does not cover the day's need.
 - **The late trucks.** The design names the trucks that may run late; the slip rule (a supplier under 89 percent on time) decides each day which of them do. Each truck is named for the day it is due.
@@ -42,27 +42,28 @@ In all, 20 rows in six of the kit's 17 files, loaded in 5 to 7 seconds when meas
 | Thursday | 2026-12-17 | `10596417-dd97-4670-b28b-33cf6ec09863`, `39871243-8948-4337-b61f-3e991f78ceb7` |
 | Friday | 2026-12-18 | `RW-SS-003`, `RW-SS-004` |
 
-- **The weather.** Every day uses the recorded sample `nws-2026-12-07`, a damp day whose humidity peaks at 93 percent, above the season's line of 88, so a damp-air scene comes on each day.
+- **The weather.** Monday to Wednesday use the recorded sample `nws-2026-12-08`, a dry day whose humidity peaks at 82 percent, under the season's line of 88, so no damp-air scene comes on those days.
+  Thursday and Friday use the recorded sample `nws-2026-12-07`, a damp day whose humidity peaks at 93 percent, above the line, so a damp-air scene comes on those two days.
 
 ### What a game finds
 
-On a game in which the player makes no choice, the week bites on every day. The figures in the table are measured on a stack. `OcuRush.Test.RushWeek` pins less: on each day two to four trucks slip and at least one lot crosses the line with a good lot left for each crossing part, and over the week at least two parts fall short of their need.
+On a game in which the player makes no choice, the week bites. The figures in the table are measured on a stack. `OcuRush.Test.RushWeek` pins less: on each day two to four trucks slip, no day raises a late truck, an expiring lot and damp air together, lots cross the line on at least three days with a good lot left for each crossing part, the damp air comes on at least one day, and over the week at least two parts fall short of their need.
 
-| Day | Trucks that slip | Parts short of their day's need | Parts with a lot crossing the 21-day line |
-|---|---|---|---|
-| Monday | 3 | none | `PART002`, `PART004`, `PART010` |
-| Tuesday | 3 | `PART008` | `PART012` |
-| Wednesday | 2 | none | `PART011` |
-| Thursday | 2 | `PART004`, `PART008` | `PART011` (the season's lot) |
-| Friday | 2 | `PART008` | `PART012` (the season's lot) |
+| Day | Trucks that slip | Parts short of their day's need | Parts with a lot crossing the 21-day line | Damp air |
+|---|---|---|---|---|
+| Monday | 3 | none | `PART002`, `PART004`, `PART010` | no |
+| Tuesday | 3 | `PART008` | `PART012` | no |
+| Wednesday | 2 | none | `PART011` | no |
+| Thursday | 2 | `PART004`, `PART008` | none | yes |
+| Friday | 2 | `PART008` | none | yes |
 
-Each day two to four trucks slip, each crossing part keeps a good lot to pack from, and two parts, `PART008` and `PART004`, fall short during the week. The play-through fails a game on a day
-outside the range of two to four slips, and on a crossing part that has no good lot left, in every game it plays.
+Each day two to four trucks slip, and every day keeps one of the three kinds of scene away: Monday to Wednesday raise a late truck and an expiring lot, Thursday and Friday a late truck and damp air.
+Each crossing part keeps a good lot to pack from, and two parts, `PART008` and `PART004`, fall short during the week. The play-through fails a game on a day
+outside the range of two to four slips, on a day that raises a late truck, an expiring lot and damp air together, and on a crossing part that has no good lot left, in every game it plays.
 
 ## The three day-0 exceptions
 
-At day 0 every figure of the game equals the kit's, except the figures the design lists. Rush Week lists three, because its two lots stand in stock on day 0 and the kit has no lot that
-crosses the line on Thursday or Friday:
+At day 0 every figure of the game equals the kit's, except the figures the design lists. Rush Week lists three, because its two lots stand in stock on day 0:
 
 | Figure | The kit's | Rush Week's | Why it differs |
 |---|---|---|---|

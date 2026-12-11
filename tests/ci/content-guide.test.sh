@@ -263,6 +263,18 @@ gate_agrees() {
   return "$rc"
 }
 
+# three_kind_agrees <guide> <PlayThrough.cls>: the sentence of the three-kind fault in "Before you save" is the class's, from "raised" on, and the guide says that a design with a slip range keeps one
+# of the three kinds away from every day.
+three_kind_agrees() {
+  local guide=$1 class=$2 rc=0 section want
+  section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$guide")
+  want=$(sed -n -E 's/.*_ date _ "\) raised (a late truck, an expiring lot and damp air together; a designed week keeps one of the three away\.)".*/\1/p' "$class" | head -1)
+  [ -n "$want" ] || { echo "three kinds: the fault sentence was not read from $class"; return 1; }
+  grep -q -F -- "raised $want" <<<"$section" || { echo "three kinds: 'Before you save' does not give the fault sentence '$want'"; rc=1; }
+  grep -q -F -- 'a day that raises all three fails the play-through' "$guide" || { echo "three kinds: the guide does not say that a day with all three kinds fails the play-through"; rc=1; }
+  return "$rc"
+}
+
 # reload_agrees <guide> <script>: the usage line, the timeout default and the exit codes.
 reload_agrees() {
   local guide=$1 script=$2 usage want have rc=0
@@ -326,6 +338,7 @@ check "the guide's option count, overnight limit, id prefix length and weather n
 check "the guide's example scene is the fixture's supplier-late-truck.json" example_agrees "$GUIDE" "$EXAMPLE"
 check "the guide's usage line, timeout default and exit codes are ci/content-reload.sh's" reload_agrees "$GUIDE" "$RELOAD"
 check "the guide's \"Before you save\" names the art ids and the weather samples, and its count of slowest steps is PlayThrough's SLOWEST" gate_agrees "$GUIDE" "$PLAYTHROUGH"
+check "the guide gives the play-through's three-kind fault sentence and the rule of a designed week" three_kind_agrees "$GUIDE" "$PLAYTHROUGH"
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 

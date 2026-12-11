@@ -1,9 +1,9 @@
 /// Pins Rush Week (Story 6.1, AD-4) on an installed instance whose active season is <b>fixture-3day</b>: the class makes <b>rush-week</b> active
 /// (<method>OcuRush.Install.Installer.ActivateSeason</method> in replace mode, timed) and puts the fixture back after its last test, whatever the tests found. The season's
 /// designed rows are loaded under <b>RW-</b> in the counts the design gives; every day-0 figure equals the kit's except the three the design lists; and a game played in this
-/// process (the day step of <class>OcuRush.Test.AdvanceDouble</class>) bites on every day: two to four trucks slip, lots cross the expiry line and each crossing part keeps a good
-/// lot, a damp sample reads at or above the threshold, and over the week two parts fall short of their need. It resets and plays a game, so it runs only on a throwaway
-/// stack, and alone (it changes the active season).
+/// process (the day step of <class>OcuRush.Test.AdvanceDouble</class>) bites: two to four trucks slip on every day, lots cross the expiry line on at least three days and each crossing part
+/// keeps a good lot, no day raises a late truck, an expiring lot and damp air together, a damp sample reads at or above the threshold on at least one day, and over the week two parts fall
+/// short of their need. The designed lots do not lengthen the shelf life of their parts. It resets and plays a game, so it runs only on a throwaway stack, and alone (it changes the active season).
 Class OcuRush.Test.RushWeek Extends OcuRush.Test.GameCase
 {
 
@@ -117,14 +117,37 @@ Method TestDayZeroEqualsTheKitButTheListedExceptions()
     Do $$$AssertEquals(tFigures.items, 16, "the items are the kit's 16")
 }
 
-/// One game, played in this process, bites on each of its five days: two to four trucks slip, and each slipped truck's supplier is under the threshold of 89; at least one lot crosses the expiry line, and
-/// each crossing part has a good lot on the day, read as the play-through reads it; the damp sample reads at or above the threshold of 88; and over the week at least two parts fall short of their need.
+/// The two designed lots do not lengthen the shelf life of their parts: <method>OcuRush.Engine.World.ShelfLife</method> over the stock as it stands (the kit's lots and the season's) gives the same
+/// object as over the kit's lots alone, because no designed lot expires after the kit's latest lot of its part.
+Method TestTheDesignedLotsDoNotLengthenTheShelfLife()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000), "the stock is read")
+    If '$IsObject($Get(tStock)) Return
+    Set tKit = [], tDesigned = 0, tIter = tStock.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        If $Extract(tLot.uid, 1, 3) = (tSeason.design.idPrefix _ "-") {
+            Set tDesigned = tDesigned + 1
+            Continue
+        }
+        Do tKit.%Push(tLot)
+    }
+    Do $$$AssertEquals(tDesigned, 2, "the stock holds the season's two lots")
+    Set tAll = ##class(OcuRush.Engine.World).ShelfLife(tStock, tSeason.dayZero)
+    Set tKitOnly = ##class(OcuRush.Engine.World).ShelfLife(tKit, tSeason.dayZero)
+    Do $$$AssertEquals(tAll.%ToJSON(), tKitOnly.%ToJSON(), "the shelf life of every part is the kit's")
+}
+
+/// One game, played in this process, bites over its five days: on every day two to four trucks slip, and each slipped truck's supplier is under the threshold of 89; no day raises a late
+/// truck, an expiring lot and damp air together; lots cross the expiry line on at least three days, and each crossing part has a good lot on the day, read as the play-through reads it; the
+/// damp sample reads at or above the threshold of 88 on at least one day; and over the week at least two parts fall short of their need.
 Method TestTheWeekBites()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
     Set tMin = tSeason.design.slipsPerDayMin, tMax = tSeason.design.slipsPerDayMax
     Do $$$AssertEquals(tMin _ " to " _ tMax, "2 to 4", "the design asks for two to four slips a day")
     Kill tShort
+    Set tCrossingDays = 0, tDampDays = 0
     For tDay = 1:1:tSeason.days.Count() {
         Set tLabel = "day " _ tDay _ ": "
         Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tSummary), tLabel _ "the day advances")
@@ -145,7 +168,9 @@ Method TestTheWeekBites()
         }
         $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, {"run": (tWorld.run)}))
         Set tCrossing = 0, tDamp = 0, tIter = tSummary.events.%GetIterator()
+        Kill tKinds
         While tIter.%GetNext(, .tEvent) {
+            Set tKinds(tEvent.kind) = ""
             If tEvent.kind = "humidity" Set tDamp = tDamp + (tEvent.facts.peak >= tEvent.facts.threshold)
             If tEvent.kind '= "expiry" Continue
             Set tLots = tEvent.facts.lots.%GetIterator()
@@ -154,9 +179,11 @@ Method TestTheWeekBites()
                 Do $$$AssertTrue($IsObject(##class(OcuRush.Engine.Lots).Next(tStock, tLot.item, tWorld.date)), tLabel _ "the crossing part " _ tLot.item _ " has a good lot")
             }
         }
-        Do $$$AssertTrue(tCrossing > 0, tLabel _ "a lot crosses the expiry line: " _ tCrossing)
-        Do $$$AssertEquals(tDamp, 1, tLabel _ "the damp sample peaks at or above the threshold")
+        Do $$$AssertNotTrue($Data(tKinds("supplier")) && $Data(tKinds("expiry")) && $Data(tKinds("humidity")), tLabel _ "the day does not raise a late truck, an expiring lot and damp air together")
+        Set tCrossingDays = tCrossingDays + (tCrossing > 0), tDampDays = tDampDays + (tDamp > 0)
     }
+    Do $$$AssertTrue(tCrossingDays >= 3, "lots cross the expiry line on at least three days: " _ tCrossingDays)
+    Do $$$AssertTrue(tDampDays >= 1, "the damp sample peaks at or above the threshold on at least one day: " _ tDampDays)
     Set tParts = 0, tPart = ""
     For {
         Set tPart = $Order(tShort(tPart))

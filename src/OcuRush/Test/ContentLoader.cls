@@ -608,7 +608,8 @@ Method TestTheDesignedRowsAreChecked()
         {"name": "a late truck past the designed trucks", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-002"}]}, "path": "$.design.lateTrucks[0].shipment"},
         {"name": "a late truck of a design with no truck", "extra": {"lateTrucks": [{"shipment": "WN-SS-001"}]}, "path": "$.design.lateTrucks[0].shipment"},
         {"name": "a late truck numbered 0", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-000"}]}, "path": "$.design.lateTrucks[0].shipment"},
-        {"name": "a late truck not numbered the way the generator numbers", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-0001"}]}, "path": "$.design.lateTrucks[0].shipment"}
+        {"name": "a late truck not numbered the way the generator numbers", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-0001"}]}, "path": "$.design.lateTrucks[0].shipment"},
+        {"name": "a malformed prefix with a late truck", "extra": {"idPrefix": "W(", "lateTrucks": [{"shipment": "W(-SS-001"}]}, "path": "$.design.idPrefix"}
     ]
     Set tIter = tCases.%GetIterator()
     While tIter.%GetNext(, .tCase) {

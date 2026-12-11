@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docs/season-dataset.md against the season it describes (Story 6.1): the kit commit is the one of src/OcuRush/Install/KitManifest.cls, the id prefix and the
 # counts of the rows Rush Week adds (trucks, truck lines, orders, order lines, lots and firm orders) are those of content/rush-week/season.json, the day-0 exceptions the page
-# names are the design's exceptions, and the late trucks the page names are the design's. Each comparison is also tried on a scratch copy that breaks it, and must fail naming
+# names are the design's exceptions, the late trucks the page names are the design's, the lots' expiry dates are the design's, and the page's damp-air column is the weather the design gives each day. Each comparison is also tried on a scratch copy that breaks it, and must fail naming
 # what differs. No Docker and no instance.
 # Needs: bash, awk, sed, jq.
 
@@ -91,11 +91,35 @@ late_trucks_agree() {
   same "the late trucks" "$want" "$have"
 }
 
+# lots_agree <doc> <season>: the expiry dates the page gives for the season's lots (the `YYYY-MM-DD` after "expire on") are the design's.
+lots_agree() {
+  local want have
+  want=$(jq -r '.design.lots[].expires' "$2" | sort | paste -sd, -)
+  have=$(grep -o -E 'expire on `[0-9]{4}-[0-9]{2}-[0-9]{2}`' "$1" | sed -E 's/expire on `//; s/`$//' | sort | paste -sd, -)
+  same "the expiry dates of the lots" "$want" "$have"
+}
+
+# weather_agree <doc> <season>: for each day, the page's damp-air column is yes when the sample the design gives the day peaks at or above the humidity line, and no when it does not.
+weather_agree() {
+  local doc=$1 season=$2 rc=0 date sample peak line want have name
+  line=$(jq -r '.rules.humidity.threshold' "$season")
+  while IFS=$'\t' read -r date sample; do
+    peak=$(jq -r '[.properties.periods[].relativeHumidity.value] | max' "content/weather/$sample.json")
+    if [ "$peak" -ge "$line" ]; then want=yes; else want=no; fi
+    name=$(jq -r --arg d "$date" '.days[] | select(.date == $d) | .label' "$season")
+    have=$(table "$doc" '### What a game finds' | awk -F'\t' -v n="$name" '$1 == n { print $5 }')
+    same "the damp air of $name ($date)" "$want" "$have" || rc=1
+  done < <(jq -r '.design.weather[] | [.date, .sample] | @tsv' "$season")
+  return "$rc"
+}
+
 check "the page's kit commit is the manifest's" commit_agrees "$DOC" "$MANIFEST"
 check "the page's id prefix is the season's, RW" prefix_agrees "$DOC" "$SEASON"
 check "the page's counts of the rows Rush Week adds are the season's" counts_agree "$DOC" "$SEASON"
 check "the page's three day-0 exceptions are the season's" exceptions_agree "$DOC" "$SEASON"
 check "the page's late trucks by day are the season's" late_trucks_agree "$DOC" "$SEASON"
+check "the page's lot expiry dates are the season's" lots_agree "$DOC" "$SEASON"
+check "the page's damp-air column is the season's weather" weather_agree "$DOC" "$SEASON"
 
 # Scratch copies that break one comparison each; the check must fail and name what differs.
 SCRATCH=$(mktemp -d) || exit 1
@@ -110,6 +134,8 @@ sed -E 's/90f15b90705043aab2cd79092db925acc3604a62/90f15b90705043aab2cd79092db92
 sed -E "s/season's prefix, \`RW\`/season's prefix, \`RX\`/" "$DOC" >"$SCRATCH/doc-prefix.md"
 sed -E '/^\| `lots` \| 120 \|/d' "$DOC" >"$SCRATCH/doc-exception.md"
 sed -E 's/^(\| Friday \| 2026-12-18 \| )`RW-SS-003`, /\1/' "$DOC" >"$SCRATCH/doc-late.md"
+sed -E 's/expire on `2027-01-12`/expire on `2027-01-13`/' "$DOC" >"$SCRATCH/doc-expiry.md"
+sed -E 's/^(\| Thursday \| 2 \| `PART004`, `PART008` \| none \| )yes \|/\1no |/' "$DOC" >"$SCRATCH/doc-damp.md"
 jq '.design.trucks += [.design.trucks[0]]' "$SEASON" >"$SCRATCH/season-trucks.json"
 jq '.design.exceptions |= map(select(.figure != "units"))' "$SEASON" >"$SCRATCH/season-exceptions.json"
 sed -E 's/"commit": "90f15b90705043aab2cd79092db925acc3604a62"/"commit": "0000000000000000000000000000000000000000"/' "$MANIFEST" >"$SCRATCH/manifest.cls"
@@ -130,6 +156,8 @@ check "a commit the manifest changed is found" fails_with "the kit commit" commi
 check "a prefix the page changed is found" fails_with "the id prefix" prefix_agrees "$SCRATCH/doc-prefix.md" "$SEASON"
 check "an exception row deleted from the page is found" fails_with "the day-0 exceptions" exceptions_agree "$SCRATCH/doc-exception.md" "$SEASON"
 check "an exception removed from the season is found" fails_with "the day-0 exceptions" exceptions_agree "$DOC" "$SCRATCH/season-exceptions.json"
+check "a lot expiry date the page changed is found" fails_with "the expiry dates of the lots" lots_agree "$SCRATCH/doc-expiry.md" "$SEASON"
+check "a damp-air entry the page changed is found" fails_with "the damp air of Thursday" weather_agree "$SCRATCH/doc-damp.md" "$SEASON"
 check "a late truck dropped from the page is found" fails_with "the late trucks" late_trucks_agree "$SCRATCH/doc-late.md" "$SEASON"
 
 finish

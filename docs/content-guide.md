@@ -92,6 +92,8 @@ with the design and changes no row yet, because every row is designed.
 
 A season that gives a slip range makes the play-through fail a game day on which a number of trucks outside the range slip. The slips of a day are
 counted from the day's `supplier` scene, so a season with a range must let that scene happen: its `maxScenesPerDay` is at least the number of event kinds the season raises.
+A season with a range is a designed week, and it keeps at least one of the three kinds of scene (`supplier`, `expiry` and `humidity`) away from every day: a day that raises all three fails the play-through. Set the weather
+and the lots' expiry dates so that a day with a lot crossing the expiry line has a sample under the humidity threshold.
 
 ### A forecast
 
@@ -492,7 +494,8 @@ its three slowest steps of each timing against its target, and fails a timing pa
 The play-through also checks the facts of each day of each game, right after the day's advance: when the design gives a slip range, a day on which fewer or more trucks slip
 than the range allows fails with `Day <d> of game <g> (<date>) had <n> slips; the design asks for <min> to <max>.`, and a part of the day's expiry scene (a part with a lot crossing the expiry line) that has no good lot left fails with
 `Day <d> of game <g> (<date>): the part <item> has a lot crossing the expiry line and no good lot left.` (`<g>` is the game's run number.) So every path the options open must keep the range and
-a good lot of each crossing part.
+a good lot of each crossing part. When the design gives a slip range, a day that raises a `supplier`, an `expiry` and a `humidity` scene together also fails, with
+`Day <d> of game <g> (<date>) raised a late truck, an expiring lot and damp air together; a designed week keeps one of the three away.` A season with no range, such as a small test season, is not held to it.
 
 The play-through refuses to run, plays nothing and writes nothing when the game holds a copy of the season that was loaded from other files than the folder it is asked to play holds now
 (`The active season '<id>' was loaded from other files than <folder> holds, so the play-through refused to run. Nothing was played or written.`): reload the folder you are about to save, then play it. The content
