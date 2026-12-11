@@ -1249,6 +1249,7 @@ So that a judge's day advances and new games are quick on the demo.
 - DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 - DW-209: an image build's install failed once in its warm-up game (scene `OCR-1-D1-expiry-1` not raised within 10 s, `StepWarm`); 1 of 2 builds, cause unknown; same issue-raise path as DW-124 — measured and explained, or fixed (ledger; routed by cr 2026-12-11)
 - Epic 5 retro R1 (AD-17 as amended, U-121): the play-through's reset timing leaves out the reset's wait for the product's analyses to settle, as AD-17 says, and a test pins it (retro; routed by Epic 6 retro review 2026-12-10)
+- DW-205: a Rush Week click over the 1 s limit whose time is in the `Turn.State` read that shows it applied (6.2b's code review: 1.193 s, read 1.14 s in `Advance.Settle`, `Board.Close`, `State.Read`; the first, 2.316 s, unprobed) is explained with the probe and fixed, or attributed with numbers; it stays open until then, and on a hosted run it is a defect, never rerun to green (owner decision U-138 (3); ledger; routed by lead at 6.2b's adjudication 2026-12-11)
 
 ## Epic 7: The dashboard and "What is real here"
 

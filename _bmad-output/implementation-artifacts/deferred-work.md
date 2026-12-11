@@ -571,6 +571,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: completeissueworkflow 5.0 s in all 220 calls; 10.1 s holds (~6%, 2 pre-fix runs) wait after it; handoff 5.1 s close
 - 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3 measured: rush-week pools 12 add 11-13 irisdb, +0.07-0.09 GiB (2.0 GiB total); for the U-50 memory record
 - 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T16:50:10Z status=resolved-by:6-2b-rush-week-meets-its-timing-targets owner=6-2b-rush-week-meets-its-timing-targets by=lead note=at 12 jobs per item (cap 6, U-138) every Rush Week gate click applied within 0.5 s on 2-CPU fresh stacks: implement 8/8 (0.219-0.261 s), QA 2/2 (0.268, 0.208), lead smoke 3/3 (0.310, 0.271, 0.276); probe sent 0.03-0.04 s on every slowest click, so the pools do not delay a choice (even the CR reload's 1.193 s click was sent in 0.032 s, see DW-205)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -1349,12 +1350,15 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T05:59:19Z note=owner_veto_item_U-136(keep_cap_6_interim_or_amend_AD-15) by=lead
 - 2026-12-11T06:12:11Z note=U-136_answered_keep_interim:6.2_brings_an_AD-15_pool-sizing_amendment_to_the_Planner_as_a_veto_item_with_measured_numbers_and_returns_Rush_Week's_cap_to_3_before_8.2_ships_the_demo_profile(a_reason_to_keep_6_goes_into_the_AD_and_to_the_Planner);a_one-line_note_at_the_cap_says_it_sizes_the_AD-15_pools_until_DW-204_lands by=owner
 - 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T16:50:10Z status=resolved-by:6-2b-rush-week-meets-its-timing-targets owner=6-2b-rush-week-meets-its-timing-targets by=lead note=owner U-138 (1): keep 6; AD-15's pool reason rewritten in the spine at 6.2b's commit with the measured basis (completion waits ~5.0 s, a choice holds its Scene job 5-10 s, a machine plays a day in ~2 s, so 12 jobs; at 12, peak 6 scene and 8 choice jobs busy) and the cap stated as set for pool size with no player-visible effect; same reason in docs/season-dataset.md and ProductionItems (season-dataset.test.sh pins it)
 
 ### DW-205: One Rush Week gate run after 6.1's pool fix read clickToApplied 2.316 s (game 2, day 4) with no OcuRush Choice job queue; cause unknown
 - source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred; U-136 condition 3) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: 1 of 27 runs, probe off; headers show the day's choices created 0.09 s after the scenes and both tasks done within 0.2 s; day 5's advance came 1.9 s late
 - 2026-12-11T06:12:01Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=U-136(3): investigate in 6.2 (probe on every gate run); on a hosted run it is a defect, never rerun to green
 - 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T16:34:02Z occurrence=6-2b-rush-week-meets-its-timing-targets by=cr note=cr reload play, test profile: 1.193s g4 d4 supplier-thursday wait; probe sent .032 facts 0 read 1.14 (State read)
+- 2026-12-11T16:50:10Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=stays open under its probe (owner U-138 (3); a hosted occurrence is a defect). 6.2b's probe placed the CR occurrence (1.193 s, local test profile, uncapped) in the Turn.State read that shows the click applied (read 1.14 s: Advance.Settle, Board.Close, State.Read), not the choice path (sent 0.032 s); the advance/settle path is 6.2c's (Epic 5 R1, DW-124). Lead smoke 3/3 and fixture 1/1 green after it
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1378,3 +1382,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: ci/stack.sh up 6-2cr2 cg, test profile, fixture-3day warm-up unchanged by the diff: StepWarm stopped 83 s into the install step; the immediate second up was green; 9 containers on the host, load about 2.5
 - 2026-12-11T11:17:04Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=cr note=seen 1 of 2 builds; cause unknown; same 10 s issue-raise path as the product's 1 s poll (DW-124)
 - 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide)
+
+### DW-210: Choice.Warm's effect on a player's first click is unmeasured: it runs in the resetting process, not the REST or production jobs, and AC3 changed the warm and the poll together
+- source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Warm exercises Look/Seen/StatusOf/Unsent/Copy/one list read in the caller's process; Apply runs in OcuRush Scene; AC3's 0.188->0.092 s also includes the 0.1->0.02 s poll cut
+- 2026-12-11T16:34:06Z status=wontfix-accepted owner=6-2b-rush-week-meets-its-timing-targets by=cr note=reopen_if=a restarted stack's or hosted run's clickToApplied.first[0] is over 0.5 s or over twice its other first clicks

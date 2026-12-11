@@ -40,7 +40,7 @@
 /// (and, in the call log, the rows that carry no run), and the game row becomes day 0 of the active season, on the
 /// season's <b>dayZero</b> date, with the status <b>ready</b>.</li>
 /// <li>Once the game is ready, with no lock, the choice path's reads are done once (<method>OcuRush.Engine.Choice.Warm</method>), so that the game's first
-/// click is not the first use of that code; it writes only the call-log row of its one product read, and it never fails the reset.</li>
+/// click is not the first use of that code; it writes only the call-log row of its one product read (and, when it fails, one engine-log row), and it never fails the reset.</li>
 /// </ol>
 /// An error at any step is returned, and the status stays <b>resetting</b>, so the next call runs in full. No lock
 /// is held while a call to the product or a cube build runs (Conventions, Concurrency). Nothing is written to the

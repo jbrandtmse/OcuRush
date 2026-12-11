@@ -2,9 +2,9 @@
   "season":"fixture-3day",
   "hash":"78f063f571242b39ac6d3ffec0a60639e7def2d2d20c21449f38ef249c5ddc00",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"78be6704f17e0a1fbd32aa20697609bab63c42572e0574fed6af6cf397055a33",
+  "engineHash":"1ac0c31bfd55c786f60a8a95173039bae8a3ee49bf39a4a95374b90b35f16ea3",
   "result":"pass",
-  "seconds":45.7,
+  "seconds":47.7,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,21 +103,21 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.325,
+      "max":2.268,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.325,
-          "game":3,
-          "day":1
-        },
-        {
-          "seconds":2.051,
+          "seconds":2.268,
           "game":2,
           "day":1
         },
         {
-          "seconds":1.952,
+          "seconds":2.123,
+          "game":3,
+          "day":1
+        },
+        {
+          "seconds":1.949,
           "game":1,
           "day":1
         }
@@ -126,72 +126,72 @@
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.223,
+      "max":0.225,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.223,
+          "seconds":0.225,
           "game":2,
           "day":2,
           "scene":"supplier-late-truck",
           "option":"late-truck-reorder",
           "probe":{
-            "sent":0.03,
-            "completing":0.03,
-            "facts":0.034,
-            "read":0.115
+            "sent":0.032,
+            "completing":0.032,
+            "facts":0.037,
+            "read":0.121
           }
         },
         {
-          "seconds":0.213,
+          "seconds":0.216,
+          "game":3,
+          "day":3,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-reorder",
+          "probe":{
+            "sent":0.034,
+            "completing":0.034,
+            "facts":0.069,
+            "read":0.108
+          }
+        },
+        {
+          "seconds":0.212,
           "game":2,
           "day":1,
           "scene":"humidity-damp-air",
           "option":"damp-air-dry",
           "probe":{
-            "sent":0.031,
-            "completing":0.031,
-            "facts":0.019,
-            "read":0.097
-          }
-        },
-        {
-          "seconds":0.207,
-          "game":1,
-          "day":3,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-rush",
-          "probe":{
-            "sent":0.03,
-            "completing":0.03,
-            "facts":0.063,
-            "read":0.096
+            "sent":0.034,
+            "completing":0.034,
+            "facts":0.021,
+            "read":0.104
           }
         }
       ],
       "first":[
-        0.091,
-        0.098,
-        0.091
+        0.16,
+        0.094,
+        0.097
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.303,
+      "max":0.349,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.303,
+          "seconds":0.349,
           "game":1
         },
         {
-          "seconds":0.301,
-          "game":2
+          "seconds":0.306,
+          "game":3
         },
         {
-          "seconds":0.29,
-          "game":3
+          "seconds":0.302,
+          "game":2
         }
       ]
     },

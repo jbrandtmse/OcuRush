@@ -5,7 +5,7 @@
 /// claimed row and calls the service's <b>ProcessInput</b>, stopping at the first error. It then does the same for the ids
 /// <method>OcuRush.Store.WeatherCall.Unsent</method> lists, building an <class>OcuRush.Production.WeatherRequest</class> from each row
 /// <method>OcuRush.Store.WeatherCall.Claim</method> takes; it hands over weather calls of both kinds, a day's reading and a forecast fetched
-/// ahead. It then waits <property>PollSeconds</property> (0.02 s by default, so that a click waits at most that long to be sent)
+/// ahead. It then waits <property>PollSeconds</property> (0.02 s by default, so that a click waits at most that long, plus the rest of the pass, to be sent)
 /// itself and asks the service to call it again at once, because the service never waits less than one second between calls. A
 /// claim is not undone by the adapter: a request whose send failed is not sent again (a forecast request the item cannot take yet is put back
 /// by the item, <method>OcuRush.Store.WeatherCall.Unclaim</method>). The adapter takes no lock, opens no transaction and makes no

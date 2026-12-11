@@ -622,7 +622,7 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     Set tChosen = ..Take(tContentId, tOptionIds, .coverage, record)
     Set tEntry = {"sceneId": (tId), "contentId": (tContentId), "kind": (scene.kind), "facts": (tFacts), "issue": {"triggerObjectId": (tIssue.%Get("triggerObjectId")), "impactedObjectId": (tIssue.%Get("impactedObjectId"))}, "option": (tChosen), "appliedSeconds": "", "status": "", "productStatus": ""}
     Do dayRecord.scenes.%Push(tEntry)
-    Set tMark = ..CallMark(), tSentAt = "", tCompletingAt = ""
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId(), tSentAt = "", tCompletingAt = ""
     Set tClick = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).Choose(tId, tChosen, .tReply)
     If $$$ISERR(tSC) Return "Turn.Choose of the option " _ tChosen _ " of the scene " _ tId _ " failed: " _ ..Why(tSC, tReply)
@@ -645,13 +645,6 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     Return ""
 }
 
-/// The highest id of the call log, 0 when it holds no row: the mark after which <method>FactSeconds</method> reads.
-ClassMethod CallMark() As %Integer [ Private ]
-{
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
-    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
-}
-
 /// Reads the decision row of the scene <var>sceneId</var> once and, for each of <var>sent</var> and <var>completing</var> that is still "" while the row reads 1 for it, sets it
 /// to <var>seconds</var>, the seconds since the click of the state read just made. Reads the store only.
 ClassMethod Watch(sceneId As %String, seconds As %Numeric, ByRef sent As %String, ByRef completing As %String) [ Private ]
@@ -662,7 +655,7 @@ ClassMethod Watch(sceneId As %String, seconds As %Numeric, ByRef sent As %String
     If (completing = "") && (+tRS.%GetData(2) = 1) Set completing = seconds
 }
 
-/// The seconds the product reads of the scene <var>sceneId</var> took: the sum of the <b>Ms</b> of the call-log rows after <var>mark</var> (<method>CallMark</method>) that carry the scene as their
+/// The seconds the product reads of the scene <var>sceneId</var> took: the sum of the <b>Ms</b> of the call-log rows after <var>mark</var> (<method>OcuRush.Store.CallLog.LastId</method>) that carry the scene as their
 /// event uid, are <b>GET</b>s and are not on the issues (the choice's acceptance reads those), to the millisecond. Reads the store only.
 ClassMethod FactSeconds(sceneId As %String, mark As %Integer) As %Numeric [ Private ]
 {

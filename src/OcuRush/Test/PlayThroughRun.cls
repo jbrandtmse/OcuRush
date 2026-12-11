@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each click with its probe, <b>{sent, completing, facts, read}</b>), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each click with its probe, <b>{sent, completing, facts, read}</b>: it was seen sent and completing, and the choices' reads took time), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -73,11 +73,12 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
                 Do $$$AssertTrue($IsObject(tProbe), "and its probe")
                 Do $$$AssertEquals(tProbe.%IsDefined("sent") + tProbe.%IsDefined("completing") + tProbe.%IsDefined("facts") + tProbe.%IsDefined("read"), 4, "which holds sent, completing, facts and read: " _ tProbe.%ToJSON())
                 Do $$$AssertTrue(tProbe.read > 0, "the seconds of the state read that showed the click applied are measured: " _ tProbe.read)
-                Do $$$AssertTrue(tProbe.facts >= 0, "and so are the seconds of the choice's product reads: " _ tProbe.facts)
-                If tProbe.sent '= "" Do $$$AssertTrue(tProbe.sent <= tStep.seconds, "a click was sent no later than it was applied")
+                Do $$$AssertTrue((tProbe.sent '= "") && (tProbe.completing '= ""), "an applied click was seen sent and completing: " _ tProbe.%ToJSON())
+                Set tFactSeconds = $Get(tFactSeconds) + tProbe.facts
             }
         }
     }
+    Do $$$AssertTrue($Get(tFactSeconds) > 0, "the choices' product reads of the slowest clicks took measured time: " _ $Get(tFactSeconds))
     Do $$$AssertEquals(tTimings.clickToApplied.first.%Size(), tReport.games, "the report holds the first click of each game")
     Do $$$AssertTrue(tTimings.clickToApplied.first.%Get(0) > 0, "and the first game's is a number of seconds: " _ tTimings.clickToApplied.first.%ToJSON())
     Kill tResetGame

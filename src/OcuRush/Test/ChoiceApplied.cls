@@ -381,6 +381,7 @@ Method TestTheChoicePathIsWarmedWithNoChange()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tBefore), "the fingerprint is read before")
     Set tOptions = ##class(OcuRush.Product.Issues).OptionCount(), tCounts = ..StoreCounts(), tCalls = ..CallLogCount()
+    Do $$$AssertTrue((tCounts [ "Decision=") && (tCounts [ "Scene=") && '(tCounts [ "=?"), "every store table is counted: " _ tCounts)
     Set tWarmed = +$Get(^||OcuRush.Warmed)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Warm(), "the warm returns OK")
     Do $$$AssertEquals(+$Get(^||OcuRush.Warmed), tWarmed + 1, "and counts itself once")
@@ -393,7 +394,7 @@ Method TestTheChoicePathIsWarmedWithNoChange()
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(.tRun), "a new game starts")
     Do $$$AssertEquals(+$Get(^||OcuRush.Warmed), tWarmed + 1, "and warms the choice path once")
     Do $$$AssertEquals(..LogRows("OcuRush.Engine.Choice:Apply", "warm-error").%Size(), 0, "no warm-error row is in the engine log")
-    Do $$$AssertTrue(+##class(%Dictionary.CompiledProperty).%OpenId("OcuRush.Production.DecisionAdapter||PollSeconds").InitialExpression <= 0.02, "the entry item's poll waits at most 0.02 s, so a click is sent at once")
+    Do $$$AssertTrue(+##class(%Dictionary.CompiledProperty).%OpenId("OcuRush.Production.DecisionAdapter||PollSeconds").InitialExpression <= 0.02, "the entry item's poll waits at most 0.02 s between passes")
 }
 
 }
