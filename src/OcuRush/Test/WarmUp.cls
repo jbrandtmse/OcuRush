@@ -65,6 +65,25 @@ Method TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack()
     Do $$$AssertEquals(..Unclean(), "", "with the snapshot back the start is clean")
 }
 
+/// <method>OcuRush.Install.Installer.RaiseWords</method> gives the subject and OcuRush's own sentence (its text up to the first ": ") of each <b>failure</b> row of
+/// <parameter>OcuRush.Engine.Advance.RAISESOURCE</parameter> after the mark, joined by "; ", and none of the product's words that follow it and none of another source's rows; "" when no row qualifies.
+/// The test writes its rows through <method>OcuRush.Engine.Log.Failure</method> and removes them.
+Method TestPhaseTwosFailuresAreNamedInOcuRushsWordsOnly()
+{
+    Set tMark = ##class(OcuRush.Engine.Log).LastId()
+    Do $$$AssertEquals(##class(OcuRush.Install.Installer).RaiseWords(tMark), "", "no row, no words")
+    Set tSource = ##class(OcuRush.Engine.Advance).#RAISESOURCE
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(tSource, "raise-error", "The KPI K could not raise the day's issues of the event kind expiry: ERROR #5001: product words", , , "S1"), "the first row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(tSource, "raise-error", "No issue-raising KPI is defined for the event kind expiry, so the day's issues of that kind were not raised.", , , "S2"), "the second row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "raise-error", "Another source's words.", , , "S3"), "a row of another source is written")
+    Set tWords = ##class(OcuRush.Install.Installer).RaiseWords(tMark)
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(tMark)
+    Do $$$AssertEquals(tWords, "S1: The KPI K could not raise the day's issues of the event kind expiry; S2: No issue-raising KPI is defined for the event kind expiry, so the day's issues of that kind were not raised.", "both subjects and both OcuRush sentences, in order")
+    Do $$$AssertNotTrue(tWords [ "product words", "the product's words are not in it")
+    Do $$$AssertNotTrue(tWords [ "S3", "nor is the other source's row")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tMark, "the rows are removed")
+}
+
 /// The work of the job <method>TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds</method> starts: waits until the call log has more than 20 rows after
 /// <var>callMark</var> (the warm-up game is under way), writes one engine log row, and notes its id in <b>^OcuRush.Test.WarmUp("wrote")</b>. Gives up after 30 seconds
 /// without writing. Either way it sets <b>^OcuRush.Test.WarmUp("done")</b> last, so that the test waits for it and no row of it lands after the test.

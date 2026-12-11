@@ -23,7 +23,7 @@
 /// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt.</li>
 /// <li>Outside the lock, first the wait for the analyses the product has queued or is running in its own engine (<method>SettleAnalyses</method>: at most
-/// <parameter>ANALYSISWAIT</parameter> seconds, none when none is unfinished), so that an analysis the product starts a moment later cannot
+/// <parameter>ANALYSISWAIT</parameter> seconds, none when none is unfinished; the seconds it took are kept in the process-private node <b>^||OcuRush.Settled</b>), so that an analysis the product starts a moment later cannot
 /// write into the next game; a wait that runs out is written to the engine log as one <b>failure</b> row, code <b>settle-wait-expired</b>
 /// (<class>OcuRush.Engine.Log</class>), and the reset goes on. Then, after the event cube is rebuilt empty, so that the product's minute task cannot raise a deleted
 /// issue again from a stale cube: every issue analysis of a game issue or of an issue that no longer exists is deleted with
@@ -128,6 +128,7 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..SyncCubes()
         If $$$ISERR(tSC) Return tSC
+        Set ^||OcuRush.Settled = 0
         Set tSC = ..SettleAnalyses()
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..ClearIssues({"run": (run)})
@@ -423,7 +424,9 @@ ClassMethod ClearWork() As %Status
 /// product's queue starts an analysis a moment after it is created, and one that starts after the game's analyses were deleted would write into the next game. One
 /// read when none is unfinished, so a quiet reset waits for nothing. When the wait runs out with an analysis still unfinished (one last read after the wait), it writes one engine log
 /// row (<method>OcuRush.Engine.Log.Failure</method>, source <b>OcuRush.Engine.Reset:SettleAnalyses</b>, code <b>settle-wait-expired</b>, the run of the reset) whose text holds
-/// the seconds waited, to one decimal, and the number still unfinished, and goes on. Returns an error only when the count cannot be read.
+/// the seconds waited, to one decimal, and the number still unfinished, and goes on. Returns an error only when the count cannot be read. The seconds the wait took, to
+/// three decimals (about 0 when no analysis was unfinished), go to the process-private node <b>^||OcuRush.Settled</b>, which <method>Execute</method> sets to 0 before the
+/// wait: the play-through reads it to leave the wait out of the reset's seconds (AD-17).
 ClassMethod SettleAnalyses() As %Status
 {
     Try {
@@ -433,6 +436,7 @@ ClassMethod SettleAnalyses() As %Status
             If 'tLeft Quit
             Hang 0.1
         }
+        Set ^||OcuRush.Settled = +$FNumber($ZHorolog - tStart, "", 3)
         If tLeft Set tLeft = ##class(OcuRush.Product.Issues).UnsettledAnalysisCount()
         If tLeft {
             Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)

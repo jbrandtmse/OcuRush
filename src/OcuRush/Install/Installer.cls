@@ -312,7 +312,9 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 /// it began, are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>, <method>OcuRush.Engine.Log.RemoveAfter</method>); during an install the
 /// warm-up is the only work that writes them. The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
 /// &lt;season&gt; played in &lt;s.s&gt; s; new game, run &lt;n&gt;, at the starting fingerprint</b>, where <b>n</b> is the run of the warm-up's last new game
-/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install.
+/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install; a fault of the game, when phase 2 of an
+/// advance logged failures since the step began, ends with " Phase 2: " and <method>RaiseWords</method> of them. The play-through advances again while a scene is
+/// still <b>raising</b>, so a failure of phase 2 that passes does not stop the install.
 ClassMethod StepWarm(root As %String, profile As %String) As %Status
 {
     Set tRunBefore = ##class(OcuRush.Engine.Reset).Run()
@@ -332,13 +334,30 @@ ClassMethod StepWarm(root As %String, profile As %String) As %Status
         If tFault = "" Set tFault = "the warm-up stopped on a runtime error: " _ ex.DisplayString()
     }
     Do ##class(OcuRush.Engine.Weather).Recorded(0)
-    If tFault '= "" Return ..StepError("StepWarm", "the warm-up game", $$$ERROR($$$GeneralError, tFault))
+    If tFault '= "" {
+        Set tWords = ..RaiseWords(tLogMark)
+        If tWords '= "" Set tFault = tFault _ " Phase 2: " _ tWords
+        Return ..StepError("StepWarm", "the warm-up game", $$$ERROR($$$GeneralError, tFault))
+    }
     Set tSC = ##class(OcuRush.Engine.Reset).RestoreRun(tRunBefore)
     If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Store.CallLog).RemoveAfter(tCallMark)
     If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Log).RemoveAfter(tLogMark)
     If $$$ISERR(tSC) Return ..StepError("StepWarm", "the clean-up of the warm-up (the run number and the log rows)", tSC)
     Write "Warm: one game of ", ##class(OcuRush.Season.Active).Id(), " played in ", tSeconds, " s; new game, run ", tRun, ", at the starting fingerprint", !
     Return $$$OK
+}
+
+/// The words of phase 2's failures since <var>mark</var> (an <method>OcuRush.Engine.Log.LastId</method>): for each engine log row after it whose kind is <b>failure</b> and whose source is
+/// <parameter>OcuRush.Engine.Advance.RAISESOURCE</parameter>, its subject and ": " (none when the row has no subject) and its text up to the first ": " (OcuRush's own sentence, without the product's text that
+/// follows it), the rows joined by "; ", in id order. "" when there is none.
+ClassMethod RaiseWords(mark As %Integer) As %String
+{
+    Set tWords = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? AND Kind = 'failure' AND Source = ? ORDER BY ID", +mark, ##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    While tRS.%Next() {
+        Set tWords = tWords _ $Select(tWords = "": "", 1: "; ") _ $Select(tRS.%GetData(1) = "": "", 1: tRS.%GetData(1) _ ": ") _ $Piece(tRS.%GetData(2), ": ", 1)
+    }
+    Return tWords
 }
 
 /// Starts a new game through <method>OcuRush.Engine.Turn.NewGame</method>, which takes the turn, AD-15's "reset to day 0": the game is at day 0

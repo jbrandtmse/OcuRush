@@ -64,10 +64,25 @@ Method TestAFaultedRunPlaysRecordedAndGivesTheModeBack()
     Do $$$AssertEquals(..Unclean(), "", "the run left the game at day 0 with the starting fingerprint")
 }
 
-/// An advance the product refuses (the day is still in play) is a fault of the game.
+/// An advance the product refuses (the day is still in play) is a fault of the game. A day whose wait advanced again (its probe counts a <b>reraised</b> above 0, made here by the
+/// double) is no fault of the game but fails a run, the content gate: the report says <b>fail</b>, a fault names the day and the game, and no report is written.
 Method TestARefusedAdvanceIsAFault()
 {
     Do ..CheckFault("advance", "Turn.Advance to day 1 failed")
+    Do $ClassMethod(..#DOUBLE, "SetMode", "reraised")
+    Set tCoverage = {}
+    Set tSC = $ClassMethod(..#DOUBLE, "Game", .tCoverage, .tRecord)
+    Do $$$AssertStatusOK(tSC, "the same day is no fault of a game, which the warm-up plays: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertEquals(tRecord.fault, "", "the game's record keeps no fault")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).NewGame(), "a new game follows")
+    Set tDir = ..ContentCopy()
+    Set tSC = $ClassMethod(..#DOUBLE, "Run", ..#SEASON, .tReport, tDir)
+    Do $ClassMethod(..#DOUBLE, "SetMode", "")
+    Do $$$AssertStatusNotOK(tSC, "a day that advanced again fails the run")
+    Do $$$AssertEquals(tReport.result, "fail", "the report says fail")
+    Do $$$AssertTrue(tReport.faults.%ToJSON() [ "Day 1 of game 1 needed 1 more advance", "a fault names the day and the game: " _ tReport.faults.%ToJSON())
+    Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "no report was written")
+    Do $$$AssertEquals(..Unclean(), "", "the run left the game at day 0 with the starting fingerprint")
 }
 
 /// A choice the product refuses (an option the scene does not have) is a fault of the game.

@@ -2,9 +2,9 @@
   "season":"rush-week",
   "hash":"6a557201dea397086828c7b4ecbe0d9651bc87a4a3a9c0ce39b9a95d25e39a8a",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"1ac0c31bfd55c786f60a8a95173039bae8a3ee49bf39a4a95374b90b35f16ea3",
+  "engineHash":"07f7fb4b08c7409cfa51289ca51e0e5199f11ce9f80247415a2be7a9b256ee64",
   "result":"pass",
-  "seconds":87.5,
+  "seconds":101.9,
   "stopped":"covered",
   "games":5,
   "scenes":[
@@ -256,97 +256,130 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.444,
+      "max":2.178,
       "samples":25,
       "slowest":[
         {
-          "seconds":2.444,
+          "seconds":2.178,
           "game":5,
-          "day":1
+          "day":1,
+          "probe":{
+            "call":0.309,
+            "queue":1.752,
+            "scenes":2,
+            "reraised":0
+          }
         },
         {
-          "seconds":2.305,
-          "game":4,
-          "day":1
-        },
-        {
-          "seconds":1.96,
+          "seconds":1.947,
           "game":1,
-          "day":1
+          "day":1,
+          "probe":{
+            "call":0.305,
+            "queue":1.513,
+            "scenes":2,
+            "reraised":0
+          }
+        },
+        {
+          "seconds":1.895,
+          "game":2,
+          "day":1,
+          "probe":{
+            "call":0.314,
+            "queue":1.413,
+            "scenes":2,
+            "reraised":0
+          }
         }
       ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.276,
+      "max":0.266,
       "samples":50,
       "slowest":[
         {
-          "seconds":0.276,
-          "game":5,
-          "day":3,
-          "scene":"supplier-wednesday",
-          "option":"wednesday-truck-rush",
+          "seconds":0.266,
+          "game":4,
+          "day":1,
+          "scene":"supplier-monday",
+          "option":"monday-truck-reorder",
           "probe":{
-            "sent":0.037,
-            "completing":0.037,
+            "sent":0.035,
+            "completing":0.035,
             "facts":0.071,
-            "read":0.111
+            "read":0.108,
+            "settle":0,
+            "close":0.08,
+            "state":0.028,
+            "at":"2026-12-11T20:06:59.906Z"
           }
         },
         {
-          "seconds":0.24,
+          "seconds":0.265,
           "game":2,
-          "day":3,
-          "scene":"supplier-wednesday",
-          "option":"wednesday-truck-rush",
+          "day":1,
+          "scene":"supplier-monday",
+          "option":"monday-truck-rush",
           "probe":{
-            "sent":0.049,
-            "completing":0.049,
-            "facts":0.078,
-            "read":0.111
+            "sent":0.035,
+            "completing":0.035,
+            "facts":0.07,
+            "read":0.108,
+            "settle":0,
+            "close":0.079,
+            "state":0.029,
+            "at":"2026-12-11T20:06:27.802Z"
           }
         },
         {
-          "seconds":0.233,
-          "game":5,
-          "day":4,
-          "scene":"supplier-thursday",
-          "option":"thursday-truck-rush",
+          "seconds":0.228,
+          "game":3,
+          "day":5,
+          "scene":"supplier-friday",
+          "option":"friday-truck-reorder",
           "probe":{
-            "sent":0.039,
-            "completing":0.039,
-            "facts":0.073,
-            "read":0.115
+            "sent":0.038,
+            "completing":0.038,
+            "facts":0.038,
+            "read":0.112,
+            "settle":0,
+            "close":0.08,
+            "state":0.032,
+            "at":"2026-12-11T20:06:51.828Z"
           }
         }
       ],
       "first":[
-        0.096,
-        0.097,
-        0.096,
+        0.095,
         0.098,
-        0.099
+        0.113,
+        0.092,
+        0.092
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.377,
+      "max":0.367,
       "samples":5,
       "slowest":[
         {
-          "seconds":0.377,
-          "game":3
+          "seconds":0.367,
+          "game":4,
+          "settle":0
         },
         {
-          "seconds":0.377,
-          "game":4
+          "seconds":0.366,
+          "game":1,
+          "settle":0
         },
         {
-          "seconds":0.37,
-          "game":1
+          "seconds":0.362,
+          "game":5,
+          "settle":0
         }
       ]
     },

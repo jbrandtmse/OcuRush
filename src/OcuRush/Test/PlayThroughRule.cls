@@ -236,12 +236,12 @@ Method TestTheSlowestStepsComeFirstAtMostN()
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Slowest([], 3).%Size(), 0, "no step gives none")
 }
 
-/// A click entry keeps the scene's <b>probe</b> (<b>{sent, completing, facts, read}</b>) through <method>OcuRush.Engine.PlayThrough.Steps</method> and
+/// A click entry keeps the scene's <b>probe</b> (<b>{sent, completing, facts, read, settle, close, state, at}</b>) through <method>OcuRush.Engine.PlayThrough.Steps</method> and
 /// <method>OcuRush.Engine.PlayThrough.Slowest</method>, and a scene with no probe gets none; <method>OcuRush.Engine.PlayThrough.FirstClick</method> gives the
 /// <b>appliedSeconds</b> of the first scene played that has one, skips a scene with "", and gives "" for a game with no click. Built from records written here.
 Method TestTheClickProbeAndEachGamesFirstClickAreReported()
 {
-    Set tProbe = {"sent": 0.02, "completing": 0.04, "facts": 0.093, "read": 0.129}
+    Set tProbe = {"sent": 0.02, "completing": 0.04, "facts": 0.093, "read": 0.129, "settle": 0.004, "close": 0.012, "state": 0.111, "at": "2026-12-03T10:11:12.123Z"}
     Set tRecord = {"days": [{"day": 1, "readySeconds": "", "scenes": [{"contentId": "late-a", "option": "wait", "appliedSeconds": ""}, {"contentId": "late-b", "option": "go", "appliedSeconds": 0.31, "probe": (tProbe)}, {"contentId": "late-c", "option": "go", "appliedSeconds": 0.12}]}, {"day": 2, "readySeconds": "", "scenes": [{"contentId": "late-d", "option": "wait", "appliedSeconds": 0.2, "probe": (tProbe)}]}]}
     Set tTally = ##class(OcuRush.Engine.PlayThrough).Tally()
     Do $$$AssertEquals(tTally.first.%Size(), 0, "a new tally lists no first click")
@@ -251,6 +251,7 @@ Method TestTheClickProbeAndEachGamesFirstClickAreReported()
     Do $$$AssertEquals(tClicks.%Get(0).probe.%ToJSON(), tProbe.%ToJSON(), "a scene with a probe keeps it on its step")
     Do $$$AssertEquals(tClicks.%Get(1).%IsDefined("probe"), 0, "a scene with no probe gets none")
     Do $$$AssertEquals(tClicks.%Get(2).probe.read, 0.129, "the probe's values are those of the scene")
+    Do $$$AssertEquals($FNumber(tClicks.%Get(0).probe.settle, "", 3) _ "|" _ $FNumber(tClicks.%Get(0).probe.close, "", 3) _ "|" _ $FNumber(tClicks.%Get(0).probe.state, "", 3) _ "|" _ tClicks.%Get(0).probe.at, "0.004|0.012|0.111|2026-12-03T10:11:12.123Z", "with the parts of the state read and the time of the click's first call")
     Set tSlowest = ##class(OcuRush.Engine.PlayThrough).Slowest(tClicks, 2)
     Do $$$AssertEquals(tSlowest.%Get(0).scene, "late-b", "the slowest step is the 0.31 s one")
     Do $$$AssertEquals(tSlowest.%Get(0).probe.%ToJSON(), tProbe.%ToJSON(), "and carries its probe")
@@ -260,6 +261,68 @@ Method TestTheClickProbeAndEachGamesFirstClickAreReported()
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick({"days": [{"day": 1, "scenes": []}, {"day": 2, "scenes": [{"contentId": "late-e", "appliedSeconds": 0.07}]}]}), 0.07, "an empty first day is skipped")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick({"days": [{"day": 1, "scenes": [{"contentId": "late-a", "appliedSeconds": ""}]}]}), "", "a game with no applied click gives nothing")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick({"days": []}), "", "a game with no day gives nothing")
+}
+
+/// An advance step keeps the day's <b>probe</b> (<b>{call, queue, scenes, reraised}</b>) through <method>OcuRush.Engine.PlayThrough.Steps</method> and
+/// <method>OcuRush.Engine.PlayThrough.Slowest</method>, and a day with none gets none; a reset step's <b>settle</b> passes <method>OcuRush.Engine.PlayThrough.Slowest</method>;
+/// <method>OcuRush.Engine.PlayThrough.AtSeconds</method> turns two call-log times 1.25 s apart into numbers that differ by 1.25 and a text that is no time into "";
+/// <method>OcuRush.Engine.PlayThrough.ReraisedFaults</method> names the game and the day of each advance whose probe counts a <b>reraised</b> above 0 and no other;
+/// <method>OcuRush.Engine.PlayThrough.QueueSeconds</method> and <method>OcuRush.Engine.PlayThrough.ClickAt</method> read call-log rows written here, with chosen times, and removed after. Built from records written here.
+Method TestTheAdvanceProbeAndTheResetsSettleAreReported()
+{
+    Set tProbe = {"call": 0.31, "queue": 1.02, "scenes": 2, "reraised": 0}
+    Set tAgain = {"call": 0.3, "queue": "", "scenes": 1, "reraised": 2}
+    Set tRecord = {"days": [{"day": 1, "readySeconds": 1.6, "probe": (tProbe), "scenes": []}, {"day": 2, "readySeconds": 0.5, "scenes": []}, {"day": 3, "readySeconds": 2.4, "probe": (tAgain), "scenes": []}]}
+    Set tTally = ##class(OcuRush.Engine.PlayThrough).Tally()
+    Do ##class(OcuRush.Engine.PlayThrough).Steps(tRecord, 4, tTally.steps)
+    Set tAdvances = tTally.steps.advanceToReady
+    Do $$$AssertEquals(tAdvances.%Size(), 3, "the three days are steps")
+    Do $$$AssertEquals(tAdvances.%Get(0).probe.%ToJSON(), tProbe.%ToJSON(), "a day with a probe keeps it on its advance step")
+    Do $$$AssertEquals(tAdvances.%Get(1).%IsDefined("probe"), 0, "a day with no probe gets none")
+    Set tSlowest = ##class(OcuRush.Engine.PlayThrough).Slowest(tAdvances, 2)
+    Do $$$AssertEquals(tSlowest.%Get(0).day _ "|" _ tSlowest.%Get(0).probe.reraised, "3|2", "the slowest advance passes with its probe")
+    Do $$$AssertEquals(tSlowest.%Get(1).probe.queue, 1.02, "and so does the next")
+    Set tResets = [{"seconds": 0.4, "game": 1, "settle": 0}, {"seconds": 0.7, "game": 2, "settle": 2.9}]
+    Set tSlowestResets = ##class(OcuRush.Engine.PlayThrough).Slowest(tResets, 2)
+    Do $$$AssertEquals(tSlowestResets.%Get(0).game _ "|" _ tSlowestResets.%Get(0).settle, "2|2.9", "a reset step passes with its settle seconds")
+    Set tEarlier = ##class(OcuRush.Engine.PlayThrough).AtSeconds("2026-12-03T10:11:11.125Z")
+    Set tLater = ##class(OcuRush.Engine.PlayThrough).AtSeconds("2026-12-03T10:11:12.375Z")
+    Do $$$AssertEquals($FNumber(tLater - tEarlier, "", 3), "1.250", "two call-log times 1.25 s apart differ by 1.25 s")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).AtSeconds("2026-12-04T00:00:00.000Z") - ##class(OcuRush.Engine.PlayThrough).AtSeconds("2026-12-03T23:59:59.500Z"), 0.5, "also across midnight")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).AtSeconds("not a time"), "", "a text that is no time gives nothing")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).AtSeconds(""), "", "and so does no text")
+    Set tFaults = []
+    Do ##class(OcuRush.Engine.PlayThrough).ReraisedFaults(tAdvances, tFaults)
+    Do $$$AssertEquals(tFaults.%Size(), 1, "one advance of the three needed another advance")
+    Do $$$AssertTrue((tFaults.%Get(0) [ "Day 3 of game 4"), "and the fault names its day and game: " _ tFaults.%Get(0))
+    Set tNone = []
+    Do ##class(OcuRush.Engine.PlayThrough).ReraisedFaults([{"seconds": 1, "game": 1, "day": 1}, {"seconds": 1, "game": 1, "day": 2, "probe": (tProbe)}], tNone)
+    Do $$$AssertEquals(tNone.%Size(), 0, "a day with no probe or none advanced again is no fault")
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
+    Do ..LogRow("GET", "/api/issues?uid=U0", "", 987655, 7, "2026-12-03T09:59:59.000Z")
+    Set tRun = 987654
+    Do ..LogRow("POST", "/api/runissueanalysis/U1", "S1", tRun, 7, "2026-12-03T10:00:00.000Z")
+    Do ..LogRow("POST", "/api/runissueanalysis/U2", "S2", tRun, 7, "2026-12-03T10:00:01.000Z")
+    Do ..LogRow("GET", "/api/issues?uid=U1", "", tRun, 7, "2026-12-03T10:00:00.300Z")
+    Do ..LogRow("POST", "/api/runissueanalysis/U1", "S1", tRun, 7, "2026-12-03T10:00:05.000Z")
+    Do ..LogRow("GET", "/api/issues?uid=U1", "S1", tRun, 7, "2026-12-03T10:00:09.000Z")
+    Do ..LogRow("GET", "/api/issues?uid=U2", "", tRun, 7, "2026-12-03T10:00:01.400Z")
+    Do ..LogRow("POST", "/api/runissueanalysis/U3", "S3", tRun, 8, "2026-12-03T10:00:00.000Z")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 7, tMark), 1.4, "the queue wait is the last take-up less the first start, a repeated post and a take-up with an event uid left out")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 8, tMark), "", "an analysis that no scene process took up gives nothing")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 9, tMark), "", "a day with no analysis gives nothing")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 7, ##class(OcuRush.Store.CallLog).LastId()), "", "rows before the mark are not read")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).ClickAt(tMark), "2026-12-03T09:59:59.000Z", "a click's time is the At of the first call-log row after its mark")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).ClickAt(##class(OcuRush.Store.CallLog).LastId()), "", "no row after the mark gives nothing")
+    Do ##class(OcuRush.Store.CallLog).RemoveAfter(tMark)
+}
+
+/// Writes one call-log row with the time <var>at</var>.
+ClassMethod LogRow(method As %String, path As %String, eventUid As %String, run As %Integer, day As %Integer, at As %String)
+{
+    Set tRow = ##class(OcuRush.Store.CallLog).%New()
+    Set tRow.Method = method, tRow.Path = path, tRow.Status = 200, tRow.Ms = 1, tRow.Run = run, tRow.Day = day, tRow.EventUid = eventUid, tRow.At = at
+    Do tRow.%Save()
 }
 
 /// The <b>game</b> of each entry of <var>list</var> (a dynamic array of objects), comma separated.

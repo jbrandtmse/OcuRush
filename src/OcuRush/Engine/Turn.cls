@@ -24,9 +24,12 @@
 /// <b>nextlot</b>, and then the answer of <method>OcuRush.Engine.Lots.NextInStock</method>. A status that is an error and a <b>refusal</b> that is "" mean a failure that has no public
 /// words; <method>Serve</method> records it in <class>OcuRush.Engine.Log</class> as a <b>failure</b> with the code <b>server-error</b>, the status text,
 /// the run and the game row's day, while the engine role is held. A failure of a route outside <method>Serve</method> is recorded the same way
-/// through <method>Failed</method> (the action <b>failed</b>). The class writes nothing to the current device and reads no clock.</p>
+/// through <method>Failed</method> (the action <b>failed</b>). The class writes nothing to the current device and reads the elapsed-time counter only through <method>OcuRush.Engine.Advance.Now</method>, to time the three parts of a <b>state</b> read (<b>Settle</b>, <b>Board.Close</b>, <b>State.Read</b>), whose seconds, to three decimals, go to the process-private node <b>^||OcuRush.StateParts</b> as a <b>$List</b> (a part that did not run is "").</p>
 Class OcuRush.Engine.Turn Extends %RegisteredObject
 {
+
+/// The class whose <b>Now</b> is the elapsed-time counter, which <method>Tick</method> reads by name (AD-19: a call timing).
+Parameter COUNTER = "OcuRush.Engine.Advance";
 
 /// The words of the refusal <b>busy</b>: another turn holds the turn lock.
 Parameter BUSYTEXT = "Another change to the game is still running; try again in a moment.";
@@ -185,9 +188,21 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
                 } ElseIf action = "newgame" {
                     Set tSC = ##class(OcuRush.Engine.Reset).NewGame()
                 } ElseIf action = "state" {
+                    Set tPartSettle = "", tPartClose = "", tPartRead = ""
+                    Set tPartBegun = ..Tick()
                     Set tSC = ##class(OcuRush.Engine.Advance).Settle()
-                    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Board).Close()
-                    If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.State).Read(.tState, .tCode, .tText, $Select($IsObject(args): args.%Get("seat"), 1: ""))
+                    Set tPartSettle = +$FNumber(..Tick() - tPartBegun, "", 3)
+                    If $$$ISOK(tSC) {
+                        Set tPartBegun = ..Tick()
+                        Set tSC = ##class(OcuRush.Engine.Board).Close()
+                        Set tPartClose = +$FNumber(..Tick() - tPartBegun, "", 3)
+                    }
+                    If $$$ISOK(tSC) {
+                        Set tPartBegun = ..Tick()
+                        Set tSC = ##class(OcuRush.Engine.State).Read(.tState, .tCode, .tText, $Select($IsObject(args): args.%Get("seat"), 1: ""))
+                        Set tPartRead = +$FNumber(..Tick() - tPartBegun, "", 3)
+                    }
+                    Set ^||OcuRush.StateParts = $ListBuild(tPartSettle, tPartClose, tPartRead)
                     If $$$ISOK(tSC) {
                         If tCode '= "" {
                             Set reply.refusal = tCode, reply.message = tText
@@ -326,6 +341,12 @@ ClassMethod HandOver(token As %String) As %DynamicObject [ Private ]
         $$$ThrowOnError(tSC)
     }
     Return ##class(OcuRush.Engine.Seat).View(token)
+}
+
+/// The elapsed-time counter, read through <parameter>COUNTER</parameter> by name (AD-19: a call timing).
+ClassMethod Tick() As %Numeric [ Private ]
+{
+    Return $ClassMethod(..#COUNTER, "Now")
 }
 
 }

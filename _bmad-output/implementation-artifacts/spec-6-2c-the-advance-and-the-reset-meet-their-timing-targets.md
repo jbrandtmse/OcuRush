@@ -2,13 +2,21 @@
 title: "Story 6.2c: The advance and the reset meet their timing targets"
 type: 'feature'
 created: '2026-12-11'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '2290cfe0d8714b2861235f36f88a535a5810884c'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context: []
 warnings: ['oversized']
 owned_ledger: ['DW-124', 'DW-205', 'DW-209']
-deferred: []
+deferred:
+  - summary: >-
+      StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step.
+    evidence: |-
+      Deleting the line in StepWarm that appends " Phase 2: " and the words leaves every test green: WarmUp.TestPhaseTwosFailuresAreNamedInOcuRushsWordsOnly calls RaiseWords alone, and TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack has no phase-2 row. A pin needs a raise-error row written after the step's log mark while the warm-up game runs (the job pattern of WarmUp.TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds).
+    location: >-
+      src/OcuRush/Install/Installer.cls StepWarm
+    severity: low
 ---
 
 <intent-contract>
@@ -92,6 +100,43 @@ The source is 6.2b's final tree (`git diff 1a7631f HEAD -- src` is empty).
 
 ## Review Triage Log
 
+### 2026-12-11 - Review pass
+- verdicts: 33 findings - high 0, medium 3, low 5, false 25 (counting the intent audit's seven divergences and the gap layer's other findings as rows)
+- findings:
+  - `[low]` `[reject]` (blind 1) Placeholders in `docs/handoff/platform-facts.md` - they were the lead's to fill in the verification pass; filled before the commit (no placeholder remains).
+  - `[false]` `[reject]` (blind 2) No bound on `settle` - AD-17 (U-121) leaves the wait out by design and `Reset.ANALYSISWAIT` bounds it with an engine-log failure row; the 1 s reset target is on the remainder.
+  - `[false]` `[reject]` (blind 3) A refused re-advance is counted - the spec's matrix says `reraised` counts the calls and a `day-in-play` refusal is normal; no gate run counted one (every `reraised` 0).
+  - `[low]` `[patch]` (blind 4a, edge hunter) `tAgain` not reset before each re-advance - patched: `Set tAgain = ""` before the call in `Ready`.
+  - `[false]` `[reject]` (blind 4b) The re-advance is not capped - it is bounded by `READYSECONDS` (15 s) and at most one per `RERAISESECONDS`; the spec says so.
+  - `[medium]` `[patch]` (blind 5, gap 1) `QueueSeconds` has no direct test; loose bounds pass wrong pairing rules - patched: `PlayThroughRule.TestTheAdvanceProbeAndTheResetsSettleAreReported` writes call-log rows with chosen times and checks the exact seconds (duplicate post, take-up with an event uid, no take-up, no rows, rows before the mark); the total stays 729.
+  - `[false]` `[reject]` (blind 6) Probe code runs on every `state` request - the spec orders it in `Turn` ("Serve" state); three counter reads and one process-private node cost microseconds against a 0.1 s read.
+  - `[false]` `[reject]` (blind 7) The warm-up tolerates re-advances - the amended AC3 says the warm-up passes on the same re-advance; the gap layer's second finding pins it.
+  - `[false]` `[reject]` (blind 8) `RaiseWords` cuts at the first ": " - the spec fixes that cut (OcuRush's text before the first ": "); the sentences the engine writes carry none before the product's text.
+  - `[low]` `[patch]` (blind 9) `PlayThroughRun`'s doc still lists the old click probe - patched; `Raising`, the `Ready` error branches and the SeatLate timing are the spec's and covered by the run and the 729 total.
+  - `[false]` `[reject]` (edge 1) First re-advance counted from the call's start - `begun` is the advance's start and the spec says "since the last advance call"; the first re-advance 1 s into the wait is the design.
+  - `[false]` `[reject]` (edge 2) `Settled` covers the whole `SettleAnalyses` time - the spec says the wait's seconds, "about 0 when none was unfinished"; every gate reset read 0.
+  - `[false]` `[reject]` (edge 3) `QueueSeconds` does not check SQLCODE - a failed statement gives "" and `PlayThroughRun` asserts a number on every two-scene advance, so it cannot pass silently.
+  - `[false]` `[reject]` (edge 4) `queue` on a re-advanced day is inflated - such a day fails the content gate by the amendment and the warm-up does not report `queue`.
+  - `[false]` `[reject]` (edge 5) The test reads the top 3 advances for a two-scene day - the spec prescribes it; all 6 runs' 18 slowest were two-scene days.
+  - `[false]` `[reject]` (edge 6) `$ListGet` of an unset `^||OcuRush.StateParts` - `$ListGet("", n)` gives "" (the spec's "a part not timed reads \"\""); every gate probe carried numbers.
+  - `[medium]` `[patch]` (gap 2) Nothing pinned that a game (the warm-up's path) accepts a re-advance - patched: `PlayThroughFault.TestARefusedAdvanceIsAFault` plays a `Game` in the double's `reraised` mode and asserts OK and an empty fault (the double's `Quiet` lets the product settle in that mode); total stays 729.
+  - `[low]` `[defer]` (gap 3) `StepWarm`'s " Phase 2: " wiring is pinned only at `RaiseWords` - a test needs a phase-2 row written during the step; deferred (frontmatter).
+  - `[medium]` `[patch]` (gap 4) The click probe's parts and `at` pass for wrong values - patched: `PlayThroughRun` asserts `state` above 0, and `PlayThroughRule` pins `ClickAt` (made public) to the first row after the mark.
+  - `[false]` `[reject]` (gap other 1) `settle >= 0` cannot fail - true of that assertion; the semantics are pinned by `SeatLate.TestThePlayThroughsResetLeavesOutTheSettleWait`, which went red when the subtraction was removed.
+  - `[false]` `[reject]` (gap other 2) `reraised` type check cannot fail - the count is pinned by `Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising` (at least 1).
+  - `[false]` `[reject]` (gap other 3) The double sets `reraised` after a real `Ready` - it pins `Run` to `ReraisedFaults`; the real count is the Advance test's.
+  - `[false]` `[reject]` (gap other 4) `SeatLate` acts after `Hang 1` and asserts a wall-clock limit - the spec's test; the unsettled count is asserted before the reset and ApiCase restores the queue; green in all runs.
+  - `[false]` `[reject]` (gap other 5) The Advance test hard-codes two ready scenes - day 1 of the spec's season has two scenes; the test needs the suite's stack as its model does.
+  - `[low]` `[patch]` (gap other 6) `mutation:` lines missing - written in `## Verification` below with the mutations observed.
+  - `[false]` `[reject]` (gap other 7) A refused re-advance counts - same as blind 3.
+  - `[false]` `[reject]` (intent 1) Report carries the probe only on the three slowest steps - the matrix and AC1 say each slowest step passes its probe; the gate checks every advance through `ReraisedFaults`.
+  - `[false]` `[reject]` (intent 2) Tests by surface - descriptive; the real-run surface is `PlayThroughRun`, the plumbing is `PlayThroughRule`.
+  - `[false]` `[reject]` (intent 3) R1 through `Run` only checks a number - the mechanism is pinned in `SeatLate`; no intent gap.
+  - `[false]` `[reject]` (intent 4) Instrumentation in production code - the spec names `Turn` and `Reset`; no state read reruns phase 2.
+  - `[false]` `[reject]` (intent 5) `at` is the first call's stamp - the spec's definition.
+  - `[false]` `[reject]` (intent 7) The AD-17 proposal is not in the diff - it is the spec's Design Notes text, for the lead; the numbers are filled in `## Verification` and `docs/handoff/platform-facts.md`.
+  - `[false]` `[reject]` (intent 6) The warm-up does not report its re-advance count - not in the spec; the install's phase-2 words are the AC.
+
 ## Design Notes
 
 **Measured at plan** (throwaway `ocr-6-2cp-m1`: `local` profile, Rush Week, 12 jobs each for `OcuRush Scene` and `OcuRush Choice`, capped at 2 CPUs, image of HEAD `e39e3bd` (the `src` of `1a7631f`); removed. A scratch routine loaded only there played through `Turn` at machine pace and read the `Ens` message headers of `Queue Issue Analysis` to `Run Issue Analysis` (a dispatch) and `Run Issue Analysis` to `OcuRush Scene` (a take-up); seconds are from the start of each advance):
@@ -167,7 +212,33 @@ Every test added or changed passes on a fresh environment, in either order.
 **Manual checks:**
 - Doc comments state the contract, not the history (Rule 14). The class docs of `PlayThrough`, `Turn` and `Reset` match the new shapes and clock use.
 
+**Results (implement pass).** Throwaway stacks `ocr-6-2c-h1` (the handoff's), `u1`, `m1`, `f1`, `f2`, `cg` and the install test's own (all removed; no `ocr-*` stack remains). Slot A was not used. The tree was `HEAD 2290cfe` plus the diff; no image build failed; every gate run and test run below was the first on its tree (no rerun to green).
+- Unit: the loop classes on a fresh `u1`: `PlayThroughRule` 15 of 15, `Advance` 36 of 36, `WarmUp` 5 of 5, `SeatLate` 7 of 7, `Reset` 28 of 28, `PlayThroughRun` 2 of 2 (after the review patches: `PlayThroughRule` 15, `PlayThroughFault` 9, `PlayThroughRun` 2, `Advance` 36, again on a stack carrying the patched classes). Full gate on a fresh `f1` (the batches and single classes of 4.2's and 6.2's lists, every one of the 93 test classes, plus the six `LaterScene` and `BoardScene` methods, each `All PASSED`): declared 729, run 729, passed 729, failed 0 (723 by `ci/unit-test.sh` and 6 by method). Hermeticity on a fresh `f2`, `PlayThroughRule Advance WarmUp SeatLate PlayThroughRun` forward and the reverse: 65 of 65 both ways.
+- AC1 (measured, `ocr-6-2c-m1`, 2 CPUs, `local` profile; `docs/handoff/platform-facts.md` holds the table): six `ci/content-gate.sh rush-week` runs, all `pass`, 5 games, `reraised` 0 on every advance, run by run `advanceToReady.max` 2.336 / 2.341 / 2.381 / 2.096 / 2.074 / 2.273 s; each run's three slowest advances were two-scene day 1s (run 1: 2.336 s `call` 0.311 `queue` 1.827, 1.997 s 0.312 / 1.528, 1.993 s 0.338 / 1.486; run 2: 2.341 s 0.307 / 1.838; run 3: 2.381 s 0.308 / 1.888; run 4: 2.096 s 0.297 / 1.649; run 5: 2.074 s 0.314 / 1.546; run 6: 2.273 s 0.314 / 1.826; the other probes in the table's ranges); `clickToApplied.max` 0.270 / 0.222 / 0.260 / 0.257 / 0.521 / 0.231 s; `reset.max` 0.494 / 0.421 / 0.424 / 0.442 / 0.453 / 0.440 s. By scene count (seconds, `queue`, difference; max and min): 2 scenes, the 18 slowest gate advances 2.381 / 1.880, 1.888 / 1.402, 0.538 / 0.437 (range 0.101); 2 scenes, 25 recorded-week days (probe routine) 1.863 / 1.602, 1.441 / 1.183, 0.488 / 0.367 (range 0.121); 3 scenes, live weather, 8 day-1 advances 2.867 / 2.657, 2.371 / 2.193, 0.570 / 0.454 (range 0.116); 1 scene: no run of this stage produced one (the plan's M1 had 0.58 and 0.65 s, without a `queue`). The two live-weather games the probe played faulted at a three-kind day (the play-through's own check), so the three-kind seconds are the 8 advances; the dispatch spacing was not re-read (the plan's M1: 1.00 s). No queuing, poll, pool, cap or AD changed (`git diff --stat` shows `src/OcuRush/Engine/{PlayThrough,Reset,Turn}`, `Install/Installer` and tests only). The 2 s target was missed on every two-scene day of the gates' slowest advances (expected; recorded, not fixed); no run neared the 4 s limit.
+- AC1 proposal, filled with the numbers (the lead carries it to the owner; the spine is unedited): the advance's seconds less the queue wait read 0.37 to 0.57 s on every measured day (2 and 3 scenes: 0.367 to 0.570; the advance call 0.25 to 0.35 s), so with the queue wait left out the 2 s target would hold with room (about a quarter of it) and the 4 s limit with a wide one; on amd64 about twice that (inference). Counting the whole wait, the local two-scene days read 1.60 to 2.38 s and the live three-kind day 2.66 to 2.87 s: over the target on every two-scene day of the gates' slowest advances and on the three-kind day, inside the 4 s limit. Alternative (C) is still the content change in the proposal; its need on amd64 (4.118 s) stays an inference for this stage (no amd64 run).
+- AC2: `SeatLate.TestThePlayThroughsResetLeavesOutTheSettleWait` passes (7 of 7); each of the six runs' slowest resets carries `settle` (0 in all 18; a held-queue reset read `settle` 3.099 s and, with the subtraction removed, 3.386 s in the mutation run); `reset.max` at most 0.494 s (limit 1 s).
+- AC3: `Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising`, `WarmUp.TestPhaseTwosFailuresAreNamedInOcuRushsWordsOnly` and (inside `PlayThroughFault.TestARefusedAdvanceIsAFault`) the content gate's `fail` on a `reraised` day and the game's pass on the same day all pass. `OCR_STORY_KEY=6-2c bash ci/install-test.sh`: rc 0, "install-test: ok" in 74 s, the warm-up game of rush-week played in 22.4 s (the install step ran 56.1 s to its end, with the image build); DW-206 is 8.2's.
+- AC4: every slowest click of every run carries `settle`, `close`, `state` and `at`. One click over 0.5 s in the six runs (and none in the two report runs, 0.272 and 0.266 s at most): 0.521 s, run 5, game 2, day 5, `supplier-friday`, `at` 2026-12-11T18:47:36.910Z (second 36 of the minute): `sent` 0.120, `facts` 0.056, `read` 0.312 = `settle` 0 + `close` 0.268 + `state` 0.044 (the board's close; 0.075 to 0.098 s for the same click elsewhere). No click over 1 s: DW-205 stays open under the extended probe.
+- AC5: reports regenerated on a fresh test-profile `ocr-6-2c-cg` from the final tree: `fixture-3day` pass, 3 games, `advanceToReady.max` 2.241 s, `clickToApplied.max` 0.272 s, `reset.max` 0.328 s; `rush-week` (after `ci/content-reload.sh rush-week`, `PASS`, 2.176 s / 0.234 s / 0.376 s) pass, 5 games, 2.178 / 0.266 / 0.367 s. `bash ci/gate.sh content`: `PASS content`. Shell: `content-gate.test.sh` 83, `content-guide.test.sh` 84, `repo.test.sh` 46, `ci/gate.sh paths`, `ci/local-paths.sh` and `ci/gate.sh shell` all pass.
+- mutation: AC1: `QueueSeconds` returns "" -> `PlayThroughRule.TestTheAdvanceProbeAndTheResetsSettleAreReported` red (and `PlayThroughRun` red, 6 failures); a repeated post overwriting the uid's start -> the same test red; `ClickAt` ordered `DESC` -> the same test red.
+- mutation: AC2: `PlayThrough.Reset` no longer subtracts the settle wait -> `SeatLate.TestThePlayThroughsResetLeavesOutTheSettleWait` red (3.386 s against a 3.099 s settle and the 2 s limit).
+- mutation: AC3: `Ready` never advances again -> `Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising` red; `RaiseWords` keeps the whole text -> `WarmUp.TestPhaseTwosFailuresAreNamedInOcuRushsWordsOnly` red; `Run` no longer calls `ReraisedFaults` -> `PlayThroughFault.TestARefusedAdvanceIsAFault` red (4 assertions).
+- mutation: AC4: `Turn` no longer sets `^||OcuRush.StateParts` -> `PlayThroughRun.TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport` red (the parts are not numbers; `state` not above 0); `Steps` drops an advance's `probe` -> `PlayThroughRule.TestTheAdvanceProbeAndTheResetsSettleAreReported` red.
+- mutation: AC5: HEAD's Rush Week report put back -> `bash ci/gate.sh content` `FAIL content`; the regenerated report put back by `cp`, `PASS content`.
+- Mutation method: each applied to a scratch copy loaded onto a stack and the repo's file loaded back; the AC2 and AC3 `Ready`/`RaiseWords`/`Reset` mutations were observed by the handoff subagent on `ocr-6-2c-h1` the same way; `git status --short` showed only the story's files throughout.
+- The harness moved any call past about 180 s to the background whatever `timeout` said; each was waited for in the same session.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** The play-through now reports where an advance's seconds go and leaves the reset's settle wait out of the reset's seconds. An advance step carries `probe {call, queue, scenes, reraised}` (`PlayThrough.Ready`, `QueueSeconds`, `AtSeconds`), a reset step carries `settle` (`Reset` keeps the wait in `^||OcuRush.Settled`), a click's probe gains `settle`, `close`, `state` (`Turn` times the three parts into `^||OcuRush.StateParts`) and `at`. `Ready` advances again while a scene reads `raising` (once per `RERAISESECONDS`); a content-gate run with a `reraised` above 0 fails naming the game and day (`ReraisedFaults`), while the game the warm-up plays accepts it; `StepWarm` appends " Phase 2: " and OcuRush's own words from `Installer.RaiseWords`. No queuing, poll, pool, cap, AD or AD-17 number changed; the AD-17 proposal is filled with AC1's numbers above for the lead to carry to the owner.
+
+**Files changed.** `src/OcuRush/Engine/PlayThrough.cls` (Ready, QueueSeconds, AtSeconds, ClickAt, ReraisedFaults, Reset, Steps, probes, class doc); `Engine/Reset.cls` (settle seconds node); `Engine/Turn.cls` (state read parts, `Tick`); `Install/Installer.cls` (`RaiseWords`, `StepWarm`); tests `PlayThroughRule`, `PlayThroughRun`, `PlayThroughFault`, `PlayThroughGameDouble` (a `reraised` mode), `Advance`, `AdvanceDouble` (`RealAnalysis`), `SeatLate`, `WarmUp`; `docs/handoff/platform-facts.md` (new section with the AC1 to AC4 numbers); both `content/*/playthrough.json` regenerated; this spec.
+
+**Review.** Four layers, 33 findings: patches applied 6 (the `tAgain` reset in `Ready`; a direct `QueueSeconds` and `ClickAt` pin with call-log rows; the game-accepts-a-re-advance pin; `state` above 0 in the real run; the stale class doc; the `mutation:` lines), one low deferred (the `StepWarm` suffix pinned only at `RaiseWords`), 26 rejected with their reasons in the triage log (the spec fixes the cut, the counting and the placement they questioned, or the assertion they called weak is pinned elsewhere). Patched entries by verdict: medium 3, low 3.
+
+**Follow-up review recommended: true.** Three medium entries were patched, all in tests and one test double (`PlayThroughGameDouble`'s `reraised` mode lets the product settle): the unverified risk is that the warm-up path's acceptance of a re-advance (`StepWarm` through `PlayThrough.Game`) is pinned only through the double and not through an install with a real raising scene.
+
+**Residual risks.** DW-205 stays open (no click passed 1 s; the one over 0.5 s was the board's close, 0.268 s). DW-124's AD-17 proposal awaits the owner. The three-kind day's seconds come from 8 in-process day-1 advances, not a gate run (the play-through faults a three-kind day), and no 1-scene day or amd64 run was measured. `reraised` counts every re-advance call, a refused one included (0 in every gate run). Unit totals: declared 729, run 729, passed 729.

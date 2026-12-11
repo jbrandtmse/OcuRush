@@ -31,17 +31,20 @@
 /// search: <b>covered</b>, <b>games</b>, <b>seconds</b> or <b>fault</b>. When a limit ended the search, the reason of each unreachable scene ends with
 /// <method>StopNote</method>. <b>timings</b> holds
 /// <b>advanceToReady</b>, <b>clickToApplied</b> and <b>reset</b>, each <b>{target, limit, max, samples, slowest}</b> (<b>clickToApplied</b> also <b>first</b>, the seconds of each game's first click, in game order) where <b>slowest</b> lists the
-/// <parameter>SLOWEST</parameter> slowest steps, slowest first, as <b>{seconds, game, day}</b> (an advance), <b>{seconds, game, day, scene, option, probe}</b> (a click, <b>scene</b> being the
-/// content scene id, <b>probe</b> where the click's seconds went: <b>{sent, completing, facts, read}</b>, the seconds after the click at which the decision row first read <b>Sent</b> 1 and
+/// <parameter>SLOWEST</parameter> slowest steps, slowest first, as <b>{seconds, game, day, probe}</b> (an advance, <b>probe</b> where its seconds went, <b>{call, queue, scenes, reraised}</b>: the seconds of the first <b>Turn.Advance</b> call,
+/// the seconds the day's issue analyses waited in the product's queue (<method>QueueSeconds</method>: from the first analysis start to the last take-up by a scene process, from OcuRush's call log, "" when one is not logged; they stay in the advance's seconds), the day's
+/// scene count and the number of advances again (<method>Ready</method>); a report with a <b>reraised</b> above 0 is a <b>fail</b>, <method>ReraisedFaults</method>), <b>{seconds, game, day, scene, option, probe}</b> (a click, <b>scene</b> being the
+/// content scene id, <b>probe</b> where the click's seconds went: <b>{sent, completing, facts, read, settle, close, state, at}</b>, the seconds after the click at which the decision row first read <b>Sent</b> 1 and
 /// <b>Completing</b> 1 ("" if never seen, and only as fine as one state read plus <parameter>CHOICEPOLL</parameter>), the seconds of the choice's own product reads
-/// (<b>GET</b>s of its event uid other than the issues, from OcuRush's call log) and the seconds of the state read that showed the choice applied) or <b>{seconds, game}</b> (a reset, <b>game</b> the game it ended; <method>Slowest</method>), and <b>elsewhere</b>, which names the
+/// (<b>GET</b>s of its event uid other than the issues, from OcuRush's call log), the seconds of the state read that showed the choice applied, split into its three parts, <b>settle</b>, <b>close</b> (the board) and <b>state</b> ("" for a part not timed), and the <b>At</b> of the click's first call-log row) or <b>{seconds, game, settle}</b> (a reset, <b>game</b> the game it ended, <b>seconds</b> without the <b>settle</b> wait that
+/// <method>OcuRush.Engine.Reset.SettleAnalyses</method> took, AD-17; <method>Slowest</method>), and <b>elsewhere</b>, which names the
 /// script that gates activation and install, because the play-through runs neither. <b>fingerprint</b> is <b>starting</b>, or the keys
 /// in which a fingerprint after a reset differed.</p>
 /// <p>The play-through plays in recorded weather mode (AD-7): <method>Run</method> sets this process's override
 /// (<method>OcuRush.Engine.Weather.Recorded</method>) before the first game and removes it after the final new game, so that no game of the run, the last included, arms a forecast fetch.</p>
 /// <p>The class takes no lock and opens no transaction (<class>OcuRush.Engine.Turn</class> holds the turn of each call), writes
 /// nothing but the report file, calls the product only through <b>OcuRush.Product.*</b>, reads the clock only through
-/// <method>OcuRush.Engine.Advance.Now</method> by name (<parameter>COUNTER</parameter>), and reads the season's content only through
+/// <method>OcuRush.Engine.Advance.Now</method> by name (<parameter>COUNTER</parameter>; the call log's <b>At</b> is parsed, <method>AtSeconds</method>), and reads the season's content only through
 /// <method>OcuRush.Season.Active.Copy</method> (and, for the refusal, the active season's id, dataset and source through
 /// <class>OcuRush.Season.Active</class>): it holds no day count, date or season fact.</p>
 Class OcuRush.Engine.PlayThrough Extends %RegisteredObject
@@ -55,6 +58,9 @@ Parameter POLLSECONDS = 0.05;
 
 /// The most seconds a day may take to leave <b>dayStart</b>.
 Parameter READYSECONDS = 15;
+
+/// The most often, in seconds, that <method>Ready</method> advances again while a scene of the day reads <b>raising</b>.
+Parameter RERAISESECONDS = 1;
 
 /// The seconds between two reads of the state while a choice is carried out.
 Parameter CHOICEPOLL = 0.02;
@@ -122,11 +128,11 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
     Set tFaults = tTally.faults, tCoverage = tTally.coverage, tGames = tTally.games, tFingerprint = tTally.fingerprint
     Set tAdvance = tTally.advance, tClick = tTally.click, tResets = tTally.resets, tRows = tTally.rows, tEvents = tTally.events, tLater = tTally.later, tScores = tTally.scores
     Try {
-        Set tFinal = {"resetSeconds": "", "differences": ""}
+        Set tFinal = {"resetSeconds": "", "settleSeconds": "", "differences": ""}
         Set tFault = ..Reset(tFinal)
         If tGames > 0 {
             Do tResets.%Push(tFinal.resetSeconds)
-            If tFinal.resetSeconds '= "" Do tTally.steps.reset.%Push({"seconds": (tFinal.resetSeconds), "game": (tGames)})
+            If tFinal.resetSeconds '= "" Do tTally.steps.reset.%Push({"seconds": (tFinal.resetSeconds), "game": (tGames), "settle": (tFinal.settleSeconds)})
         }
         If (tFingerprint = "starting") && (tFinal.differences '= "") Set tFingerprint = tFinal.differences
         If tFault '= "" Do tFaults.%Push(tFault)
@@ -146,6 +152,7 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
         If tClean Do tFaults.%Push("The scene " _ tEntry.id _ " is unreachable: " _ tEntry.reason _ $Select($Extract(tEntry.reason, *) = ".": "", 1: "."))
     }
     Set tTimings = {"advanceToReady": (..Timing(tAdvance, ..#ADVANCETARGET)), "clickToApplied": (..Timing(tClick, ..#CLICKTARGET)), "reset": (..Timing(tResets, ..#RESETTARGET)), "elsewhere": {"activation": (..#ELSEWHERE), "install": (..#ELSEWHERE)}}
+    Do ..ReraisedFaults(tTally.steps.advanceToReady, tFaults)
     For tName = "advanceToReady", "clickToApplied", "reset" {
         Set tTiming = tTimings.%Get(tName)
         Set tTiming.slowest = ..Slowest(tTally.steps.%Get(tName), ..#SLOWEST)
@@ -179,13 +186,17 @@ ClassMethod Tally() As %DynamicObject
 }
 
 /// Adds the timed steps of the game <var>record</var> (<method>Game</method>'s), the game number <var>game</var>, to <var>steps</var> (<method>Tally</method>'s <b>steps</b>): for each
-/// day with a <b>readySeconds</b>, <b>{seconds, game, day}</b> to <b>advanceToReady</b>; for each scene of it with an <b>appliedSeconds</b>, <b>{seconds, game, day, scene, option}</b>
+/// day with a <b>readySeconds</b>, <b>{seconds, game, day}</b> to <b>advanceToReady</b>, with the day's <b>probe</b> when it has one (<method>Ready</method>); for each scene of it with an <b>appliedSeconds</b>, <b>{seconds, game, day, scene, option}</b>
 /// to <b>clickToApplied</b>, <b>scene</b> being the content scene id, with the scene's <b>probe</b> when it has one (<method>PlayScene</method>). Pure.
 ClassMethod Steps(record As %DynamicObject, game As %Integer, steps As %DynamicObject)
 {
     Set tDays = record.days.%GetIterator()
     While tDays.%GetNext(, .tDay) {
-        If tDay.readySeconds '= "" Do steps.advanceToReady.%Push({"seconds": (tDay.readySeconds), "game": (game), "day": (tDay.day)})
+        If tDay.readySeconds '= "" {
+            Set tAdvance = {"seconds": (tDay.readySeconds), "game": (game), "day": (tDay.day)}
+            If $IsObject(tDay.probe) Set tAdvance.probe = tDay.probe
+            Do steps.advanceToReady.%Push(tAdvance)
+        }
         Set tScenes = tDay.scenes.%GetIterator()
         While tScenes.%GetNext(, .tScene) {
             If tScene.appliedSeconds = "" Continue
@@ -259,7 +270,7 @@ ClassMethod Search(season As %RegisteredObject, tally As %DynamicObject)
             If tFirst '= "" Do tally.first.%Push(tFirst)
             If tally.games > 1 {
                 Do tally.resets.%Push(tRecord.resetSeconds)
-                If tRecord.resetSeconds '= "" Do tally.steps.reset.%Push({"seconds": (tRecord.resetSeconds), "game": (tally.games - 1)})
+                If tRecord.resetSeconds '= "" Do tally.steps.reset.%Push({"seconds": (tRecord.resetSeconds), "game": (tally.games - 1), "settle": (tRecord.settleSeconds)})
             }
             If (tally.fingerprint = "starting") && (tRecord.differences '= "") Set tally.fingerprint = tRecord.differences
             If tRecord.fault '= "" {
@@ -413,7 +424,7 @@ ClassMethod Refusal(seasonId As %String, contentDir As %String) As %String [ Pri
 /// (<method>Pick</method>); the record keeps it in <b>wanted</b> and the options the game took in <b>used</b>.
 ClassMethod Game(ByRef coverage As %DynamicObject, Output record As %DynamicObject, wanted As %DynamicObject = "") As %Status
 {
-    Set record = {"run": "", "days": [], "rows": {}, "fault": "", "differences": "", "resetSeconds": "", "advance": [], "click": [], "later": [], "score": "", "wanted": (wanted), "used": {}}
+    Set record = {"run": "", "days": [], "rows": {}, "fault": "", "differences": "", "resetSeconds": "", "settleSeconds": "", "advance": [], "click": [], "later": [], "score": "", "wanted": (wanted), "used": {}}
     Set tFault = ""
     Try {
         Set tFault = ..Reset(record)
@@ -436,14 +447,18 @@ ClassMethod Game(ByRef coverage As %DynamicObject, Output record As %DynamicObje
     Return $Select(tFault = "": $$$OK, 1: $$$ERROR($$$GeneralError, tFault))
 }
 
-/// Starts a new game through <method>OcuRush.Engine.Turn.NewGame</method> and checks the start: its seconds go to
-/// <var>record</var>'s <b>resetSeconds</b>, its run to <b>run</b>, and the fingerprint must be the starting one and no option may be left
+/// Starts a new game through <method>OcuRush.Engine.Turn.NewGame</method> and checks the start: its seconds, less the seconds of the reset's wait for the product's
+/// analyses to settle (AD-17), go to <var>record</var>'s <b>resetSeconds</b> (never below 0) and the wait to <b>settleSeconds</b> (<b>^||OcuRush.Settled</b>, which
+/// <method>OcuRush.Engine.Reset.SettleAnalyses</method> sets), its run to <b>run</b>, and the fingerprint must be the starting one and no option may be left
 /// (<b>differences</b> says how it was not). Returns the fault, or "".
 ClassMethod Reset(record As %DynamicObject) As %String
 {
+    Kill ^||OcuRush.Settled
     Set tBegun = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tReply)
-    Set record.resetSeconds = ..Seconds(tBegun)
+    Set tTotal = ..Seconds(tBegun)
+    Set record.settleSeconds = +$Get(^||OcuRush.Settled)
+    Set record.resetSeconds = $Select(tTotal > record.settleSeconds: +$FNumber(tTotal - record.settleSeconds, "", 3), 1: 0)
     If $$$ISERR(tSC) Return "Turn.NewGame failed: " _ ..Why(tSC, tReply)
     Set record.run = tReply.run
     Set tSC = ##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow)
@@ -480,27 +495,119 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
 {
     Set tDay = {"day": (day), "readySeconds": "", "scenes": []}
     Do record.days.%Push(tDay)
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
     Set tBegun = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
+    Set tCall = ..Seconds(tBegun)
     If $$$ISERR(tSC) Return "Turn.Advance to day " _ day _ " failed: " _ ..Why(tSC, tReply)
     Set tFault = ..DayFault(day, record, tReply)
     If tFault '= "" Return tFault
-    For {
-        Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
-        If $$$ISERR(tSC) Return "Turn.State on day " _ day _ " failed: " _ ..Why(tSC, tReply)
-        Set tSeconds = ..Seconds(tBegun)
-        If tReply.state.game.phase '= "dayStart" Quit
-        If tSeconds >= ..#READYSECONDS Return "Day " _ day _ " was still at dayStart after " _ ..#READYSECONDS _ " s: " _ ..SceneStates(tReply.state) _ "."
-        Hang ..#POLLSECONDS
-    }
-    Set tDay.readySeconds = tSeconds
-    Do record.advance.%Push(tSeconds)
+    Set tFault = ..Ready(day, record, tDay, tBegun, tMark, tCall, .tReply)
+    If tFault '= "" Return tFault
     Set tIter = tReply.state.scenes.%GetIterator()
     While tIter.%GetNext(, .tScene) {
         Set tFault = ..PlayScene(tScene, day, .coverage, record, tDay)
         If tFault '= "" Return tFault
     }
     Return ..CheckBoard(day, record)
+}
+
+/// Waits for the day <var>day</var>, whose advance began at the counter value <var>begun</var> (<method>Tick</method>) and returned after <var>call</var> seconds, to leave
+/// <b>dayStart</b> (at most <parameter>READYSECONDS</parameter>), reading the state every <parameter>POLLSECONDS</parameter>; <var>reply</var> is the state's reply that showed
+/// it. While a scene of the state reads <b>raising</b> (phase 2 did not get it going) it advances again, as AD-2 provides, at most once per
+/// <parameter>RERAISESECONDS</parameter>; a refusal <b>day-in-play</b> of that advance is normal, any other error is the day's fault. A page does not advance again, so the number of
+/// advances it took is reported (<b>reraised</b>) and <method>Run</method> fails a report that has one. On ready it sets <var>dayRecord</var>'s <b>readySeconds</b>, adds the seconds to
+/// <var>record</var>'s <b>advance</b> and sets <var>dayRecord</var>'s <b>probe</b>: <b>{call, queue, scenes, reraised}</b>: <var>call</var>, the seconds the day's analyses
+/// waited in the product's queue (<method>QueueSeconds</method> over the call log after <var>mark</var>, an <method>OcuRush.Store.CallLog.LastId</method> taken before the advance), the
+/// day's scene count and the advances again. Returns the fault, or "".
+ClassMethod Ready(day As %Integer, record As %DynamicObject, dayRecord As %DynamicObject, begun As %Numeric, mark As %Integer, call As %Numeric, Output reply As %DynamicObject) As %String
+{
+    Set tReraised = 0, tLast = begun
+    For {
+        Set tSC = ##class(OcuRush.Engine.Turn).State(.reply)
+        If $$$ISERR(tSC) Return "Turn.State on day " _ day _ " failed: " _ ..Why(tSC, reply)
+        Set tSeconds = ..Seconds(begun)
+        If reply.state.game.phase '= "dayStart" Quit
+        If tSeconds >= ..#READYSECONDS Return "Day " _ day _ " was still at dayStart after " _ ..#READYSECONDS _ " s: " _ ..SceneStates(reply.state) _ "."
+        If ..Raising(reply.state) && (..Tick() - tLast >= ..#RERAISESECONDS) {
+            Set tAgain = ""
+            Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tAgain)
+            Set tLast = ..Tick(), tReraised = tReraised + 1
+            If $$$ISERR(tSC) && '($IsObject(tAgain) && (tAgain.refusal = "day-in-play")) Return "Turn.Advance to day " _ day _ " again failed: " _ ..Why(tSC, tAgain)
+        }
+        Hang ..#POLLSECONDS
+    }
+    Set dayRecord.readySeconds = tSeconds
+    Do record.advance.%Push(tSeconds)
+    Set dayRecord.probe = {"call": (call), "queue": (..QueueSeconds(record.run, day, mark)), "scenes": (reply.state.scenes.%Size()), "reraised": (tReraised)}
+    Return ""
+}
+
+/// 1 when a scene of <var>state</var> reads <b>raising</b>.
+ClassMethod Raising(state As %DynamicObject) As %Boolean [ Private ]
+{
+    Set tIter = state.scenes.%GetIterator()
+    While tIter.%GetNext(, .tScene) {
+        If tScene.status = "raising" Return 1
+    }
+    Return 0
+}
+
+/// The faults for the advances of <var>steps</var> (<method>Tally</method>'s <b>steps.advanceToReady</b>) whose <b>probe</b> counts a <b>reraised</b> above 0, one for each, added to <var>faults</var>: a content gate
+/// fails such a day, naming the game and the day, because a player's page does not advance again and a player would have seen the scene fail at the scene time. Pure.
+ClassMethod ReraisedFaults(steps As %DynamicArray, faults As %DynamicArray)
+{
+    Set tIter = steps.%GetIterator()
+    While tIter.%GetNext(, .tStep) {
+        If '$IsObject(tStep.probe) || (+tStep.probe.reraised < 1) Continue
+        Do faults.%Push("Day " _ tStep.day _ " of game " _ tStep.game _ " needed " _ tStep.probe.reraised _ " more advance(s) before every scene was ready; a player's page does not advance again, so a player would have seen the scene fail.")
+    }
+}
+
+/// The seconds the product's analysis queue added to the day <var>day</var> of run <var>run</var>, from the call-log rows after <var>mark</var> (<method>OcuRush.Store.CallLog.LastId</method>) of that run and
+/// day, in id order: a uid's first <b>POST</b> of <b>runissueanalysis/&lt;uid&gt;</b> is its start (later posts of the same uid are ignored) and the first later <b>GET</b>
+/// of <b>/issues?</b> with <b>uid=&lt;uid&gt;</b> and no event uid is its take-up by the scene process. Returns the latest take-up less the earliest start, to three
+/// decimals, or "" when no start is logged or a started uid has no take-up. Reads the store only; <b>At</b> is parsed (<method>AtSeconds</method>), never a clock.
+ClassMethod QueueSeconds(run As %String, day As %Integer, mark As %Integer) As %String
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path, EventUid, ""At"" FROM OcuRush_Store.CallLog WHERE ID > ? AND Run = ? AND Day = ? ORDER BY ID", +mark, +run, +day)
+    Kill tFrom, tTake
+    While tRS.%Next() {
+        Set tMethod = tRS.%GetData(1), tPath = tRS.%GetData(2)
+        If (tMethod = "POST") && (tPath [ "runissueanalysis/") {
+            Set tUid = $Piece($Piece(tPath, "runissueanalysis/", 2), "?", 1)
+            If (tUid '= "") && '$Data(tFrom(tUid)) Set tFrom(tUid) = ..AtSeconds(tRS.%GetData(4))
+        } ElseIf (tMethod = "GET") && (tPath [ "/issues?") && (tRS.%GetData(3) = "") && (tPath [ "uid=") {
+            Set tUid = $Piece($Piece(tPath, "uid=", 2), "&", 1)
+            If $Data(tFrom(tUid)) && '$Data(tTake(tUid)) Set tTake(tUid) = ..AtSeconds(tRS.%GetData(4))
+        }
+    }
+    Set tUid = $Order(tFrom(""))
+    If tUid = "" Return ""
+    Set tFirst = "", tLast = ""
+    While tUid '= "" {
+        If '$Data(tTake(tUid)) || (tFrom(tUid) = "") || (tTake(tUid) = "") Return ""
+        If (tFirst = "") || (tFrom(tUid) < tFirst) Set tFirst = tFrom(tUid)
+        If (tLast = "") || (tTake(tUid) > tLast) Set tLast = tTake(tUid)
+        Set tUid = $Order(tFrom(tUid))
+    }
+    Return +$FNumber(tLast - tFirst, "", 3)
+}
+
+/// The seconds of the call-log time <var>at</var> (<method>OcuRush.Store.CallLog.Stamp</method>'s form, <b>YYYY-MM-DDTHH:MM:SS.fffZ</b>, UTC) since the epoch of
+/// <b>$ZDateTimeH</b>, so that two of them can be subtracted: a parse of the text, no clock is read. "" for a text that is not a time.
+ClassMethod AtSeconds(at As %String) As %Numeric
+{
+    Set tHorolog = $ZDateTimeH($Translate($Piece(at, "Z", 1), "T", " "), 3, 1, , , , , , , "")
+    If tHorolog = "" Return ""
+    Return $Piece(tHorolog, ",", 1) * 86400 + $Piece(tHorolog, ",", 2)
+}
+
+/// The <b>At</b> of the first call-log row after <var>mark</var>, "" when there is none: the time of a click's first call.
+ClassMethod ClickAt(mark As %Integer) As %String
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ""At"" FROM OcuRush_Store.CallLog WHERE ID > ? ORDER BY ID", +mark)
+    Return $Select(tRS.%Next(): tRS.%GetData(1), 1: "")
 }
 
 /// The first fault of the day <var>day</var> that the advance just made (<var>reply</var> is the advance's reply), read before the day's scenes are chosen in, or "": the day's
@@ -628,6 +735,7 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     If $$$ISERR(tSC) Return "Turn.Choose of the option " _ tChosen _ " of the scene " _ tId _ " failed: " _ ..Why(tSC, tReply)
     For {
         Set tReadBegun = ..Tick()
+        Kill ^||OcuRush.StateParts
         Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
         If $$$ISERR(tSC) Return "Turn.State after the choice in the scene " _ tId _ " failed: " _ ..Why(tSC, tReply)
         Set tSeconds = ..Seconds(tClick), tRead = ..Seconds(tReadBegun)
@@ -640,7 +748,8 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     Set tEntry.status = tStatus
     If tStatus = "failed" Return "The decision of the scene " _ tId _ " (option " _ tChosen _ ") failed: the choice was not carried out."
     Set tEntry.appliedSeconds = tSeconds
-    Set tEntry.probe = {"sent": (tSentAt), "completing": (tCompletingAt), "facts": (..FactSeconds(tId, tMark)), "read": (tRead)}
+    Set tParts = $Get(^||OcuRush.StateParts)
+    Set tEntry.probe = {"sent": (tSentAt), "completing": (tCompletingAt), "facts": (..FactSeconds(tId, tMark)), "read": (tRead), "settle": ($ListGet(tParts, 1)), "close": ($ListGet(tParts, 2)), "state": ($ListGet(tParts, 3)), "at": (..ClickAt(tMark))}
     Do record.click.%Push(tSeconds)
     Return ""
 }

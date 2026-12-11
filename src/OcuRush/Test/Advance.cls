@@ -378,6 +378,32 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|2|2", "and goes on to day 2")
 }
 
+/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: <method>OcuRush.Engine.PlayThrough.Ready</method> advances again (the engine's own phase 2 finishes the day), so that every scene
+/// of the state reads <b>ready</b> before the scene time, <b>reraised</b> of the day's probe counts the advance and the day's seconds are below <parameter>OcuRush.Engine.Advance.SCENESECONDS</parameter>.
+Method TestThePlayThroughAdvancesAgainWhileASceneIsRaising()
+{
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(1)
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(1)
+    Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance()
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(0)
+    Do $$$AssertStatusNotOK(tSC, "phase 2 stops when it cannot open the day")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "raising", "day 1 is left raising")
+    Set tRecord = {"run": (##class(OcuRush.Engine.Reset).Run()), "advance": []}
+    Set tDay = {"day": 1, "readySeconds": "", "scenes": []}
+    Set tFault = ##class(OcuRush.Engine.PlayThrough).Ready(1, tRecord, tDay, $ClassMethod(##class(OcuRush.Engine.PlayThrough).#COUNTER, "Now"), tMark, "", .tReply)
+    Do $$$AssertEquals(tFault, "", "the play-through's wait for the day ends with no fault")
+    Set tStates = "", tIter = tReply.state.scenes.%GetIterator()
+    While tIter.%GetNext(, .tScene) {
+        Set tStates = tStates _ $Select(tStates = "": "", 1: ",") _ tScene.status
+    }
+    Do $$$AssertEquals(tStates, "ready,ready", "both scenes of day 1 read ready: " _ tStates)
+    Do $$$AssertTrue(tDay.probe.reraised >= 1, "the advance again is counted: " _ tDay.probe.%ToJSON())
+    Do $$$AssertTrue((tDay.readySeconds '= "") && (tDay.readySeconds < ##class(OcuRush.Engine.Advance).#SCENESECONDS), "the day was ready before the scene time: " _ tDay.readySeconds _ " s")
+    Do $$$AssertEquals(tRecord.advance.%Size(), 1, "the day's seconds are recorded")
+}
+
 /// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's
 /// issue; returns the scene's id.
 Method AdvancedDayOne(class As %String = {..#STEP}) As %String
