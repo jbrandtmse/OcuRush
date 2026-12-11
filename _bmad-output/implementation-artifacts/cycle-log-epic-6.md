@@ -167,3 +167,6 @@
 2026-12-11T22:58:22Z	Epic 6	ledger_burndown_progress	step=chartered story=6-3-epic-6-burn-down chartered_size=5(DW-215,DW-205,DW-221,DW-199,DW-200) to_decision_sheet=1(DW-207) reason=DW-205_two_occurrences open_before=6
 2026-12-11T22:58:22Z	Epic 6	ledger_routed_planned	story=6-3-epic-6-burn-down entries=5 excess=0 by=burndown
 2026-12-11T22:58:22Z	Epic 6	deps_hash_rerecorded	reason=burndown_inserted story=6.3
+2026-12-11T23:01:45Z	Epic 6	epic_context_compiled	reason=planning_artifact_newer(6.3_burn-down_chartered) lines=47 header=ok model=claude-opus-5-5 note=first_compile_followed_a_lead_misplacement_of_the_6.3_block(Epic_List;heading_###->##);block_moved_to_Epic_6_section,heading_restored,recompiled;lead_corrected_one_line(U-139_is_a_lead_veto_ruling_still_open,not_an_owner_decision)
+2026-12-11T23:01:45Z	Epic 6	protocol_violation	stage=prewarm kind=harness_async(x2) action=lead_waited_for_notification fault=harness impact=none
+2026-12-11T23:01:45Z	Epic 6	orchestrator_error	fault=lead what=6.3_block_inserted_at_substring_match_of_"## Epic 7"_inside_the_Epic_List_"### Epic 7"_heading correction=moved_to_Epic_6_section,heading_restored_before_any_plan_spawn impact=none(uncommitted_44308fb_carries_the_misplacement;fixed_in_next_commit)
