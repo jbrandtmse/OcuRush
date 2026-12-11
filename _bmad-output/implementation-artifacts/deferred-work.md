@@ -835,6 +835,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T09:18:22Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=6.2 rework 1 lets humidity-thursday match days 1-4, so in LIVE weather a damp Monday to Wednesday raises all three kinds (U-135's 4.118 s amd64 case); the recorded week is unchanged. 6.2b's timing work must cover a live three-kind day or say why it cannot occur on the demo host.
 - 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide); plan input: 6.2b spec M2/M6 advance numbers, 1.0 s analysis spacing, 5.9 s lock wait
 - 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=hosted amd64 run 48829607263 (1a7631f): advanceToReady max 3.003 s, reset max 1.481 s (both over target, inside limits)
+- 2026-12-11T22:22:31Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=U-139 veto (B): AD-17, NFR1 and the gate unchanged; 6.2c reports the product-queue wait beside each advance (probe.queue: 2-scene days wait 1.40-1.95 s of 1.88-2.47 s; without it 0.37-0.57 s); the 2 s target miss is recorded as measured; click 0.5 s target misses stay tracked under DW-212 (8-2) and DW-205 (burndown); reopen_if=owner reverses U-139 (option A: AD-17+NFR1 amendment)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1360,6 +1361,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 - 2026-12-11T16:34:02Z occurrence=6-2b-rush-week-meets-its-timing-targets by=cr note=cr reload play, test profile: 1.193s g4 d4 supplier-thursday wait; probe sent .032 facts 0 read 1.14 (State read)
 - 2026-12-11T16:50:10Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=stays open under its probe (owner U-138 (3); a hosted occurrence is a defect). 6.2b's probe placed the CR occurrence (1.193 s, local test profile, uncapped) in the Turn.State read that shows the click applied (read 1.14 s: Advance.Settle, Board.Close, State.Read), not the choice path (sent 0.032 s); the advance/settle path is 6.2c's (Epic 5 R1, DW-124). Lead smoke 3/3 and fixture 1/1 green after it
+- 2026-12-11T22:20:49Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=mechanism measured in CR (DW-215): Board.Close's SyncCubes took 2.069 s with the minute task 0.012 s in; 2.316 s fits
+- 2026-12-11T22:22:31Z status=routed owner=burndown by=lead note=re-owned with DW-215: CR measured the same 2 s RetryOnLock in the board's SyncCubes when the minute task starts beside a click (2.069 s); stays open under its probe per U-138 (3); the cube-sync fix closes both
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1384,6 +1387,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: ci/stack.sh up 6-2cr2 cg, test profile, fixture-3day warm-up unchanged by the diff: StepWarm stopped 83 s into the install step; the immediate second up was green; 9 containers on the host, load about 2.5
 - 2026-12-11T11:17:04Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=cr note=seen 1 of 2 builds; cause unknown; same 10 s issue-raise path as the product's 1 s poll (DW-124)
 - 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide)
+- 2026-12-11T22:22:31Z status=resolved-by:6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=PlayThrough.Ready advances again (once per RERAISESECONDS, within 15 s) while a scene reads raising, for the warm-up game; pinned by Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising (mutation red); install-test rc 0 in 74 s; a content gate still fails on any reraised (PlayThroughFault)
 
 ### DW-210: Choice.Warm's effect on a player's first click is unmeasured: it runs in the resetting process, not the REST or production jobs, and AC3 changed the warm and the poll together
 - source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
@@ -1409,8 +1413,40 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: deleting the StepWarm line that appends Phase 2 and the words leaves every test green; a pin needs a raise-error row written after the step's log mark while the warm-up game runs
 - 2026-12-11T20:22:37Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=harvest note=two-way door: assigned to 6.2c's QA stage to pin at the step
+- 2026-12-11T22:22:31Z status=resolved-by:6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=pinned at the step by WarmUp.TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack (QA's phase-2 row during the game; CR added no-row and row-before-step checks); deleting the Phase 2 line in StepWarm turns it red
 
 ### DW-215: A play-through reset whose settle wait expires (3 s ANALYSISWAIT) then spends 2.5 s more, past the reset limit of 2 s
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md (QA) | severity: medium | fix-risk: medium | footprint: in-story
 - evidence: QA AC1 run 1 on fresh 2-CPU local ocr-6-2c-qa stack, rush-week: final reset after game 5 took 5.670 s whole, settle 3.147 s (wait expired), remainder 2.523 s against 0.42-0.45 s for every other reset; content gate FAIL 'timing reset reached 2.523 s, past its limit of 2 s'; run 2 same tree passed (reset.max 0.451 s, settle 0); engine log empty afterwards
 - 2026-12-11T21:50:43Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=qa note=unexplained; CR to root-cause (does the remainder after an expired settle wait contend with the still-running analysis?); a hosted occurrence would be a defect per U-138 (3)
+- 2026-12-11T22:20:49Z status=routed owner=burndown by=cr note=cause measured: minute task meets reset; Cubes.SynchProductCubes reads its unfinished sync row as lost lock, waits 2 s
+
+### DW-216: AC1's results lack probe numbers for 1-scene days and a live-weather dispatch re-read
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Results: 1 scene 'not produced by any run of this stage'; 'the dispatch spacing was not re-read'; both live games faulted at a three-kind day (PlayThrough.Game's own check). CR re-read the queue's spacing on a reset: 0.93 to 1.03 s
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=owner asks for 1-scene numbers before ruling U-139, or a gate report shows a 1-scene advance over 1 s
+
+### DW-217: StepWarm's doc says only a game fault gains the Phase 2 words; the code adds them to the closing new game's fault too
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Installer.StepWarm appends RaiseWords to any tFault (the new game's, a runtime error); WarmUp.CheckPhaseTwoWords pins the new-game path. A doc edit there changes engineHash, so both reports would need regenerating
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=the next change to src/OcuRush/Install/Installer.cls; fold in the one-line doc fix
+
+### DW-218: The click probe's settle, close and state could be swapped in Turn or PlayScene with every test green
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: PlayThroughRun checks the three parts are numbers summing to at most read and state above 0; no seam makes one part slow on demand without a production change
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=a DW-205 probe attribution names a part whose seconds disagree with a rerun of that click
+
+### DW-219: Ready's limit of one advance again per RERAISESECONDS is not pinned by a test
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising raises on the first advance again, so reraised is 1 with or without the limit; Turn.Advance is the engine's own and no double keeps phase 2 failing
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=a report shows a day whose reraised is above 10
+
+### DW-220: A reset whose settle wait ran out is not named by the content gate; only its settle seconds and an engine-log row show it
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: PlayThrough.Run faults on no settle-wait-expired row; measured in CR (DW-215) an expiry recurs when the minute task meets a reset; the fingerprint check after every reset catches late work
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=a fingerprint difference follows a reset whose settle reached Reset.ANALYSISWAIT
+
+### DW-221: flake: Advance.TestRerunningPhaseTwoChangesNothing reads the single issue after a fixed Hang 2; the product answers 500 <UNDEFINED> GetIssueById while the issue's analysis still runs (platform-facts item), so a cold fresh stack can go red
+- source: lead fresh check after 6.2c review (ci/unit-test.sh reverse order, ocr-6-2c-v2-fresh, Advance first) | severity: medium | fix-risk: low | footprint: in-epic
+- evidence: 1 of 3 fresh runs of the class red: 'the issue is read' HTTP 500 <UNDEFINED>GetIssueById+2^datamodelAPI.impl.1 *statusCode, then INVALID OREF at +24; rerun on the same stack 36/36; reverse on fresh ocr-6-2c-v3-fresh 74/74; forward 74/74; test unchanged since 2.4c (cf7382d)
+- 2026-12-11T22:50:00Z status=routed owner=burndown by=lead note=fix: wait until the issue's analysis is no longer running (or read through the list for status) instead of Hang 2; not caused by 6.2c

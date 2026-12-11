@@ -5,7 +5,7 @@
 /// <method>OcuRush.Engine.PlayThrough.Literal</method> lists the text fields marked literal, <method>OcuRush.Engine.PlayThrough.Target</method> picks the next
 /// scene gated on an earlier choice that the search seeks and <method>OcuRush.Engine.PlayThrough.StopNote</method> words the end of a search at a limit; a click's
 /// probe and each game's first click are reported (<method>OcuRush.Engine.PlayThrough.Steps</method>, <method>OcuRush.Engine.PlayThrough.FirstClick</method>).
-/// It changes nothing; only the literal test reads the active season, as a copy.
+/// It changes nothing but the call-log rows the advance probe's test writes, with chosen times, and removes; only the literal test reads the active season, as a copy.
 Class OcuRush.Test.PlayThroughRule Extends %UnitTest.TestCase
 {
 
@@ -306,9 +306,10 @@ Method TestTheAdvanceProbeAndTheResetsSettleAreReported()
     Do ..LogRow("GET", "/api/issues?uid=U1", "", tRun, 7, "2026-12-03T10:00:00.300Z")
     Do ..LogRow("POST", "/api/runissueanalysis/U1", "S1", tRun, 7, "2026-12-03T10:00:05.000Z")
     Do ..LogRow("GET", "/api/issues?uid=U1", "S1", tRun, 7, "2026-12-03T10:00:09.000Z")
+    Do ..LogRow("GET", "/api/issues?uid=U2", "S2", tRun, 7, "2026-12-03T10:00:01.100Z")
     Do ..LogRow("GET", "/api/issues?uid=U2", "", tRun, 7, "2026-12-03T10:00:01.400Z")
     Do ..LogRow("POST", "/api/runissueanalysis/U3", "S3", tRun, 8, "2026-12-03T10:00:00.000Z")
-    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 7, tMark), 1.4, "the queue wait is the last take-up less the first start, a repeated post and a take-up with an event uid left out")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 7, tMark), 1.4, "the queue wait is the last take-up less the first start, a repeated post and the reads with an event uid (a state read's settle, before and after the take-up) left out")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 8, tMark), "", "an analysis that no scene process took up gives nothing")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 9, tMark), "", "a day with no analysis gives nothing")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).QueueSeconds(tRun, 7, ##class(OcuRush.Store.CallLog).LastId()), "", "rows before the mark are not read")

@@ -230,12 +230,13 @@ Method RestoreFixture() As %Status
     Return tCheck
 }
 
-/// Turns off the switches of this process that the doubles of the game tests have: the failure of the day opening and the skip of
-/// the early refusal check of <class>OcuRush.Test.AdvanceDouble</class>, and the count of <class>OcuRush.Test.ResetDouble</class>.
+/// Turns off the switches of this process that the doubles of the game tests have: the failure of the day opening, the skip of
+/// the early refusal check and the engine's own analysis process of <class>OcuRush.Test.AdvanceDouble</class>, and the count of <class>OcuRush.Test.ResetDouble</class>.
 ClassMethod ClearSwitches()
 {
     Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
     Do ##class(OcuRush.Test.AdvanceDouble).SkipEarlyCheck(0)
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(0)
     Do ##class(OcuRush.Test.ResetDouble).Clear()
     Do ##class(OcuRush.Test.ResetRowDouble).Clear()
 }

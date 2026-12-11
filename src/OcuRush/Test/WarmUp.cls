@@ -47,6 +47,9 @@ ClassMethod Rows(sql As %String) As %Integer
 /// A fault in the warm-up game fails the step (AD-15): with no starting snapshot the game cannot start, and the step returns an error that names <b>StepWarm</b>, the
 /// warm-up game and the play-through's own fault, prints no <b>Warm:</b> line, and gives the weather mode back (the stored <b>live</b>, whose address is one on this machine
 /// that nothing listens at, is the mode again, not the <b>recorded</b> the step set). Nothing was started, so with the snapshot put back the start is clean.
+/// With no phase-2 failure since the step began, the error has no " Phase 2: " words. When the fault comes after phase 2 logged a failure while the game was under way
+/// (<method>CheckPhaseTwoWords</method>), the step's error ends with " Phase 2: " and the subject and OcuRush's own words of that row, none of the product's words that follow them
+/// and no row from before the step (<method>OcuRush.Install.Installer.RaiseWords</method>, at the step).
 Method TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack()
 {
     Do ..KeepWeather()
@@ -59,10 +62,48 @@ Method TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack()
     Set tWords = $System.Status.GetOneStatusText(tSC)
     Do $$$AssertTrue(tWords [ "StepWarm stopped on the warm-up game: ", "the error names the step and the warm-up game")
     Do $$$AssertTrue(tWords [ "Turn.NewGame failed", "and holds the play-through's own fault")
+    Do $$$AssertNotTrue(tWords [ "Phase 2", "and, with no failure of phase 2 since the step began, no Phase 2 words")
     Do $$$AssertNotTrue(tText [ "Warm:", "no Warm line is printed")
     Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
     Do $$$AssertEquals(..Unclean(), "", "with the snapshot back the start is clean")
+    Do ..CheckPhaseTwoWords()
+}
+
+/// The fault of the step that comes after a failure of phase 2 names it: a job (<method>WriteDuring</method> with <var>fail</var> 1) writes a <b>raise-error</b> row of
+/// <parameter>OcuRush.Engine.Advance.RAISESOURCE</parameter> after the step has taken its log mark, while the game is under way, and takes the snapshot away, so that the game's closing new
+/// game fails. The step's error ends with " Phase 2: S1: " and OcuRush's sentence, and holds none of the product's words and not the row <b>S0</b> written before the step began. The test waits
+/// for the job to end, puts the snapshot, the run and the start back, and removes the rows it, the step and the job left.
+Method CheckPhaseTwoWords()
+{
+    Kill ^OcuRush.Test.WarmUp
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tCalls = ##class(OcuRush.Store.CallLog).LastId(), tLog = ##class(OcuRush.Engine.Log).LastId()
+    Do ##class(OcuRush.Engine.Log).Failure(##class(OcuRush.Engine.Advance).#RAISESOURCE, "raise-error", "The KPI K0 could not raise the day's issues of the event kind supplier: ERROR #5001: product words", , , "S0")
+    Job ##class(OcuRush.Test.WarmUp).WriteDuring(tCalls, 1)
+    Set tSC = ..Warm(.tText)
+    For i = 1:1:700 {
+        Quit:$Get(^OcuRush.Test.WarmUp("done"))
+        Hang 0.05
+    }
+    Set tDone = $Get(^OcuRush.Test.WarmUp("done")), tWrote = $Get(^OcuRush.Test.WarmUp("wrote"))
+    Kill ^OcuRush.Snapshot
+    Merge ^OcuRush.Snapshot = i%Snap
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(tLog)
+    Do ##class(OcuRush.Store.CallLog).RemoveAfter(tCalls)
+    Kill ^OcuRush.Test.WarmUp
+    Do $$$AssertTrue(tDone, "the job has ended")
+    Do $$$AssertTrue(tWrote, "the job wrote its row while the game was under way")
+    Do $$$AssertStatusNotOK(tSC, "the warm-up fails when its closing new game cannot start")
+    Set tWords = $System.Status.GetOneStatusText(tSC)
+    Set tEnd = " Phase 2: S1: The KPI K could not raise the day's issues of the event kind expiry"
+    Do $$$AssertEquals($Extract(tWords, $Length(tWords) - $Length(tEnd) + 1, $Length(tWords)), tEnd, "the error ends with Phase 2 and OcuRush's words of the row")
+    Do $$$AssertNotTrue(tWords [ "product words", "the product's words are not in it")
+    Do $$$AssertNotTrue(tWords [ "S0", "nor the row from before the step began")
+    Do $$$AssertNotTrue(tText [ "Warm:", "no Warm line is printed")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the start is reset")
+    Do ##class(OcuRush.Engine.Reset).RestoreRun(tRun)
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
 
 /// <method>OcuRush.Install.Installer.RaiseWords</method> gives the subject and OcuRush's own sentence (its text up to the first ": ") of each <b>failure</b> row of
@@ -85,13 +126,20 @@ Method TestPhaseTwosFailuresAreNamedInOcuRushsWordsOnly()
 }
 
 /// The work of the job <method>TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds</method> starts: waits until the call log has more than 20 rows after
-/// <var>callMark</var> (the warm-up game is under way), writes one engine log row, and notes its id in <b>^OcuRush.Test.WarmUp("wrote")</b>. Gives up after 30 seconds
+/// <var>callMark</var> (the warm-up game is under way), writes one engine log row, and notes its id in <b>^OcuRush.Test.WarmUp("wrote")</b>. With <var>fail</var> 1 (the job of
+/// <method>CheckPhaseTwoWords</method>) the row is a <b>failure</b> of phase 2 (subject <b>S1</b>, OcuRush's sentence and the product's words after it), and the job then takes the starting
+/// snapshot away, so that the step's closing new game fails. Gives up after 30 seconds
 /// without writing. Either way it sets <b>^OcuRush.Test.WarmUp("done")</b> last, so that the test waits for it and no row of it lands after the test.
-ClassMethod WriteDuring(callMark As %Integer)
+ClassMethod WriteDuring(callMark As %Integer, fail As %Boolean = 0)
 {
     For i = 1:1:600 {
         If ##class(OcuRush.Store.CallLog).LastId() > (callMark + 20) {
-            Do ##class(OcuRush.Engine.Log).Refusal(..#SOURCE, "stale-run", "A row made while the warm-up ran.")
+            If fail {
+                Do ##class(OcuRush.Engine.Log).Failure(##class(OcuRush.Engine.Advance).#RAISESOURCE, "raise-error", "The KPI K could not raise the day's issues of the event kind expiry: ERROR #5001: product words", , , "S1")
+                Kill ^OcuRush.Snapshot
+            } Else {
+                Do ##class(OcuRush.Engine.Log).Refusal(..#SOURCE, "stale-run", "A row made while the warm-up ran.")
+            }
             Set ^OcuRush.Test.WarmUp("wrote") = ##class(OcuRush.Engine.Log).LastId()
             Quit
         }
