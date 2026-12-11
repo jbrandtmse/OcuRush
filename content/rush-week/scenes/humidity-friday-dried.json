@@ -15,7 +15,7 @@
   },
   "art": "damp-dock-door",
   "mood": "calm",
-  "situation": "The dehumidifiers ran yesterday, and the damp is back. This reading comes from {forecast}, fetched on {fetchedAt} from {source}: humidity peaks at {peak}, at or above the {threshold} line.",
+  "situation": "The dehumidifiers ran earlier this week, and the damp is back. This reading comes from {forecast}, fetched on {fetchedAt} from {source}: humidity peaks at {peak}, at or above the {threshold} line.",
   "stakes": "{units} units of {item}, the lot that expires on {expiresOn}, are in stock, worth {value} at cost.",
   "recommendation": "Keep the machines running only while the damp lasts.",
   "options": [
@@ -33,7 +33,7 @@
     {
       "id": "friday-stop-drying",
       "label": "Switch them off",
-      "outcome": "The dehumidifiers go off, and nothing is spent today.",
+      "outcome": "The dehumidifiers go off, and this choice costs nothing.",
       "effects": []
     }
   ]

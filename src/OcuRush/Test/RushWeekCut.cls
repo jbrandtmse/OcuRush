@@ -36,7 +36,7 @@ Method OnAfterOneTest(testname As %String) As %Status
 }
 
 /// The cut edit on the season folder of <var>dir</var>: the season keeps its first <parameter>KEPT</parameter> days and weather entries, loses the scenes of <parameter>REMOVED</parameter> from its
-/// list and from the scene folder, and loses <b>rules.humidity</b>, which the loader requires a humidity scene for. Nothing else changes.
+/// list and from the scene folder, and loses <b>rules.humidity</b>, because the loader requires the damp-air rule and the scenes of the kind humidity each with the other. Nothing else changes.
 Method Cut(dir As %String)
 {
     Set tRel = ..#CUT _ "/" _ ..ContentNames().season

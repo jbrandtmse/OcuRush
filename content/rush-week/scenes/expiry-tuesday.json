@@ -17,7 +17,7 @@
   "mood": "tense",
   "situation": "{units} units of {item} expire on {expiresOn}, with {daysLeft} days left, too few to ship to customers. Packing now takes the next good lot instead: {nextUnits} units that expire on {nextExpiresOn}.",
   "stakes": "That is {value} at cost, and every day on the shelf brings it closer to the bin.",
-  "recommendation": "Sell what you can and write off the rest.",
+  "recommendation": "Sell half now, write it all off, or keep it and let part of it be pulled tomorrow.",
   "options": [
     {
       "id": "tuesday-lot-sell-half",

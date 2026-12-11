@@ -1201,7 +1201,8 @@ Method TestALaterEffectIsChecked()
 
 /// A later effect must fall due inside the season (AD-6, DW-145): the check reads the latest day a scene can occur on from its day conditions alone, and a later effect that would fall due
 /// after the season's last day is one fault at the effect's <b>after</b>, in the ruled words, once; a scene bounded by <b>day-at-most</b> is accepted; a scene gated only on an
-/// option is bounded by no day condition, so it is refused; and the fixture is accepted.
+/// option is bounded by no day condition, so it is refused; an effect of a verb that takes no <b>after</b> and an <b>after</b> that is not a whole number each draw the one
+/// fault of the shape and parameter checks at the same path, and none from this check; and the fixture is accepted.
 Method TestALaterEffectMustFallDueInTheSeason()
 {
     Set tFile = "win/scenes/w-a.json"
@@ -1210,12 +1211,14 @@ Method TestALaterEffectMustFallDueInTheSeason()
         {"name": "past the end", "when": [{"condition": "day-at-least", "value": 5}], "after": 1, "days": 5, "text": "On day 5 this later effect would fall due on day 6, after the season's last day, day 5, so it would never be applied."},
         {"name": "bounded", "when": [{"condition": "day-at-most", "value": 4}], "after": 1, "days": 5, "text": ""},
         {"name": "bounded, still too late", "when": [{"condition": "day-at-most", "value": 4}], "after": 2, "days": 5, "text": "On day 4 this later effect would fall due on day 6, after the season's last day, day 5, so it would never be applied."},
-        {"name": "gated, unbounded days", "when": [{"condition": "option-chosen", "option": "w-c-b"}], "after": 1, "days": 3, "text": "On day 3 this later effect would fall due on day 4, after the season's last day, day 3, so it would never be applied."}
+        {"name": "gated, unbounded days", "when": [{"condition": "option-chosen", "option": "w-c-b"}], "after": 1, "days": 3, "text": "On day 3 this later effect would fall due on day 4, after the season's last day, day 3, so it would never be applied."},
+        {"name": "a verb that cannot be scheduled, past the end", "when": [{"condition": "day-at-least", "value": 5}], "effect": {"verb": "sell-lot", "share": 50, "price": 50, "after": 1}, "days": 5, "text": "The verb sell-lot does not take the parameter after."},
+        {"name": "an after that is not a whole number, past the end", "when": [{"condition": "day-at-least", "value": 5}], "effect": {"verb": "write-off-lot", "share": 50, "after": 1.5, "overnight": "Lot {lot} stayed overnight."}, "days": 5, "text": "The value must be an integer."}
     ]
     Set tIter = tCases.%GetIterator()
     While tIter.%GetNext(, .tCase) {
         Set tFiles = ..WindowFiles({"max": 1, "scenes": [{"id": "w-a", "kind": "expiry", "when": (tCase.when)}, {"id": "w-c", "kind": "expiry"}]})
-        Set tEffect = {"verb": "write-off-lot", "share": 50, "after": (tCase.after), "overnight": "Lot {lot} stayed overnight."}
+        Set tEffect = $Select(tCase.%IsDefined("effect"): tCase.effect, 1: {"verb": "write-off-lot", "share": 50, "after": (tCase.after), "overnight": "Lot {lot} stayed overnight."})
         Set tFiles.%Get(tFile).options.%Get(0).effects = [(tEffect)]
         Set tDays = ..EightDays(), tSeason = tFiles.%Get("win/season.json")
         Set tSeason.days = []

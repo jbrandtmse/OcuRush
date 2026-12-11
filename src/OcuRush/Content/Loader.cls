@@ -1237,8 +1237,9 @@ Method CheckDays(season As %DynamicObject) [ Private ]
 
 /// The check that a later effect falls due inside the season, for each scene, option and effect with a whole <b>after</b>: the latest game day <i>d</i>
 /// from 1 to the number of days that <method>DayAllowed</method> allows for the scene is the day the scene can occur on at the latest, and the effect
-/// is faulted, once, when <i>d</i> plus <b>after</b> is more than the number of days, because it would never be applied. An <b>after</b> outside the limits of the
-/// parameter type <b>days</b> is faulted by <method>CheckLater</method> and left out here. Only day conditions bound a scene, so a
+/// is faulted, once, when <i>d</i> plus <b>after</b> is more than the number of days, because it would never be applied. An effect of a verb that is not a later verb
+/// (its <b>after</b> is faulted as a parameter the verb does not take), an <b>after</b> that is not a whole number and an <b>after</b> outside the limits of the
+/// parameter type <b>days</b> (faulted by <method>CheckLater</method>) are left out here, so one bad <b>after</b> is one fault. Only day conditions bound a scene, so a
 /// scene gated on an option is bounded by its day conditions alone. A scene that no day allows has no fault here.
 Method CheckLaterInSeason(season As %DynamicObject) [ Private ]
 {
@@ -1257,7 +1258,8 @@ Method CheckLaterInSeason(season As %DynamicObject) [ Private ]
             If tOptionType '= "object" Continue
             Set tEffectIter = ..Arr(tOptionObj, "effects").%GetIterator()
             While tEffectIter.%GetNext(.tEffect, .tEffectObj, .tEffectType) {
-                If (tEffectType '= "object") || (tEffectObj.%GetTypeOf("after") '= "number") || '..IsInteger(tEffectObj.%Get("after")) Continue
+                If (tEffectType '= "object") || '..InList(..Vocab.later.verbs, ..Str(tEffectObj, "verb")) Continue
+                If (tEffectObj.%GetTypeOf("after") '= "number") || '..IsInteger(tEffectObj.%Get("after")) Continue
                 If (tEffectObj.%Get("after") < tLimits.min) || (tEffectObj.%Get("after") > tLimits.max) Continue
                 If tLast + tEffectObj.%Get("after") > tDays {
                     Do ..Fault(tEntry.file, "$.options[" _ tOption _ "].effects[" _ tEffect _ "].after", "On day " _ tLast _ " this later effect would fall due on day " _ (tLast + tEffectObj.%Get("after")) _ ", after the season's last day, day " _ tDays _ ", so it would never be applied.")

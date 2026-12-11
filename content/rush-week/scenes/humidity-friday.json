@@ -13,7 +13,7 @@
   "mood": "urgent",
   "situation": "Damp air is on the way. This reading comes from {forecast}, fetched on {fetchedAt} from {source}: humidity peaks at {peak}, at or above the {threshold} line this season treats as damp.",
   "stakes": "{units} units of {item}, the lot that expires on {expiresOn}, are in stock, worth {value} at cost. This is the last day of the week.",
-  "recommendation": "Protect the {item} now, or accept the risk.",
+  "recommendation": "Protect the {item} now, or sell part of it before the week ends.",
   "options": [
     {
       "id": "friday-damp-dry",

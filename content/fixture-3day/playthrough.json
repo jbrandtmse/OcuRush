@@ -2,9 +2,9 @@
   "season":"fixture-3day",
   "hash":"78f063f571242b39ac6d3ffec0a60639e7def2d2d20c21449f38ef249c5ddc00",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"4880785d0620498839b00952b2fe26b442785429200ca043c964a10bc13e8129",
+  "engineHash":"918eb511291de8cea5009dc87cadd380d62796a43d6154daf9074790cd5f8073",
   "result":"pass",
-  "seconds":62.3,
+  "seconds":42.8,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,21 +103,21 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.164,
+      "max":2.187,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.164,
-          "game":2,
-          "day":1
-        },
-        {
-          "seconds":2.075,
+          "seconds":2.187,
           "game":3,
           "day":1
         },
         {
-          "seconds":1.891,
+          "seconds":2.158,
+          "game":2,
+          "day":1
+        },
+        {
+          "seconds":1.971,
           "game":1,
           "day":1
         }
@@ -126,25 +126,25 @@
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.309,
+      "max":0.263,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.309,
+          "seconds":0.263,
           "game":2,
           "day":2,
           "scene":"supplier-late-truck",
           "option":"late-truck-reorder"
         },
         {
-          "seconds":0.255,
+          "seconds":0.252,
           "game":1,
           "day":3,
           "scene":"supplier-late-truck",
           "option":"late-truck-rush"
         },
         {
-          "seconds":0.253,
+          "seconds":0.235,
           "game":3,
           "day":3,
           "scene":"supplier-late-truck",
@@ -155,19 +155,19 @@
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.303,
+      "max":0.307,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.303,
+          "seconds":0.307,
           "game":1
         },
         {
-          "seconds":0.297,
+          "seconds":0.271,
           "game":3
         },
         {
-          "seconds":0.267,
+          "seconds":0.255,
           "game":2
         }
       ]

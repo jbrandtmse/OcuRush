@@ -488,8 +488,8 @@ The report of the play-through stays in the container. The play-through's result
 A season is cut to fewer days by a content edit alone. This is the edit that cuts Rush Week to its first three days:
 
 - In `season.json`, keep the first three entries of `days` and of `design.weather`.
-- Remove `rules.humidity`, because the loader requires a damp-air scene for that rule and the damp-air scenes of Rush Week come on days 4 and 5.
-- Remove from `scenes` in `season.json`, and delete from `scenes/`, the scenes that occur only on days 4 and 5: `supplier-thursday`, `supplier-friday`, `humidity-thursday`, `humidity-friday-dried` and `humidity-friday`.
+- Remove `rules.humidity`, because the loader requires a damp-air scene for that rule, and the cut removes every damp-air scene of Rush Week.
+- Remove from `scenes` in `season.json`, and delete from `scenes/`, the scenes that occur only on days 4 and 5: `supplier-thursday`, `supplier-friday`, `humidity-friday-dried` and `humidity-friday`. Remove `humidity-thursday` too, though it is allowed on days 1 to 4 (live weather can be damp early in the week): the loader refuses a damp-air scene when the season has no `rules.humidity`, as it refuses the rule when no damp-air scene is left.
 - Change nothing else. The late trucks listed for days 4 and 5 stay, because they never land in a three-day game.
 
 The loader then finds no fault, and the reload's play-through passes with every game played for three days. `OcuRush.Test.RushWeekCut` makes this edit on a scratch copy and plays it. A cut that needs a change to the engine, and not only to the content, is not a content edit.

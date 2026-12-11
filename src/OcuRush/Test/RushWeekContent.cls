@@ -1,6 +1,7 @@
 /// Pins the content of Rush Week (Story 6.2, AD-4, AD-16) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each day of
-/// the five has exactly one catch-all scene for each kind it can raise (supplier and expiry on days 1 to 3, supplier and damp air on days 4 and 5), no catch-all of a kind serves two of
-/// the days that raise that kind, and every scene is allowed on some day; no text
+/// the five has exactly one catch-all scene for each kind it can raise (supplier, expiry and damp air on days 1 to 3, supplier and damp air on days 4 and 5), each kind that the season's
+/// rules can raise (a slip rule raises supplier, a damp-air rule raises damp air, which live weather can bring on any day) has a catch-all scene on every day, no catch-all of a kind serves
+/// two of the days that raise that kind, and every scene is allowed on some day; no text
 /// names a lot by its uid (<b>{lot}</b> or <b>{nextLot}</b>); every scene has options with different effects, and the season holds a later effect and two <b>option-chosen</b> gates; and
 /// one game, read at 200 words a minute with a quarter of a minute a choice and a third of a minute a day, takes about ten minutes.
 Class OcuRush.Test.RushWeekContent Extends %UnitTest.TestCase
@@ -61,6 +62,13 @@ ClassMethod DayBound(name As %String) As %String
     Return $Select($IsObject(tEntry): tEntry.%Get("day"), 1: "")
 }
 
+/// The kinds that the designed week raises on game day <var>day</var>, as the recorded weather plays it: supplier and expiry on days 1 to 3, supplier and damp air on days 4 and 5. A damp-air
+/// scene may also be allowed on days 1 to 3, because live weather can be damp on any day, but the designed week does not raise it there.
+ClassMethod WeekKinds(day As %Integer) As %String
+{
+    Return $Select(day <= 3: "expiry,supplier", 1: "humidity,supplier")
+}
+
 /// The words of the text <var>text</var>, a slot counted as one word.
 ClassMethod Words(text As %String) As %Integer
 {
@@ -87,17 +95,32 @@ ClassMethod SceneWords(scene As OcuRush.Content.Scene) As %Integer
 }
 
 /// AC1: on each of the five days, each kind that has a scene allowed has exactly one allowed scene whose only conditions are day conditions, so a gated scene is never a catch-all;
-/// days 1 to 3 allow supplier and expiry scenes and no damp-air scene, days 4 and 5 allow supplier and damp-air scenes and no expiry scene; no catch-all of a kind is the catch-all of
-/// two days whose part of the week raises that kind, so each day shows its own scene; every scene is allowed on at least one day.
+/// the kinds allowed on a day are exactly the kinds of the day's part of the week (<method>WeekKinds</method>) and the kinds the season's rules can raise (<b>rules.slip</b>: supplier;
+/// <b>rules.humidity</b>: damp air, which live weather can bring on any day), so days 1 to 3 allow supplier, expiry and damp-air scenes, days 4 and 5 allow supplier and damp-air scenes and no
+/// expiry scene, and no day can stall in live weather (AD-16); no
+/// catch-all of a kind is the catch-all of two days whose part of the week raises that kind, so each day shows its own scene; every scene is allowed on at least one day.
 Method TestEachDayHasItsScenes()
 {
     Set tSeason = ..Season()
     If tSeason = "" Return
     Do $$$AssertEquals(tSeason.days.Count(), 5, "the week has five days")
     Set tShared = ""
+    Kill tRaisable
+    If $IsObject(tSeason.rules.slip) Set tRaisable("supplier") = ""
+    If $IsObject(tSeason.rules.humidity) Set tRaisable("humidity") = ""
     For tDay = 1:1:tSeason.days.Count() {
-        Kill tAllowed, tCatchAll, tCatchAllId
-        Set tOwn = $Select(tDay <= 3: "expiry,supplier", 1: "humidity,supplier")
+        Kill tAllowed, tCatchAll, tCatchAllId, tNeed
+        Set tWeek = ..WeekKinds(tDay)
+        Merge tNeed = tRaisable
+        For i = 1:1:$Length(tWeek, ",") {
+            Set tNeed($Piece(tWeek, ",", i)) = ""
+        }
+        Set tOwn = "", tKind = ""
+        For {
+            Set tKind = $Order(tNeed(tKind))
+            Quit:tKind=""
+            Set tOwn = tOwn _ $Select(tOwn = "": "", 1: ",") _ tKind
+        }
         For i = 1:1:tSeason.sceneObjects.Count() {
             Set tScene = tSeason.sceneObjects.GetAt(i)
             If '..Allowed(tScene, tDay) Continue
@@ -112,14 +135,14 @@ Method TestEachDayHasItsScenes()
             Quit:tKind=""
             Set tKinds = tKinds _ $Select(tKinds = "": "", 1: ",") _ tKind
             Do $$$AssertEquals($Get(tCatchAll(tKind)), 1, "day " _ tDay _ " has exactly one catch-all " _ tKind _ " scene")
-            If (("," _ tOwn _ ",") '[ ("," _ tKind _ ",")) || ($Get(tCatchAllId(tKind)) = "") Continue
+            If (("," _ tWeek _ ",") '[ ("," _ tKind _ ",")) || ($Get(tCatchAllId(tKind)) = "") Continue
             If $Data(tDayOf(tCatchAllId(tKind)), tOther) {
                 Set tShared = tShared _ " " _ tCatchAllId(tKind) _ " (days " _ tOther _ " and " _ tDay _ ")"
             } Else {
                 Set tDayOf(tCatchAllId(tKind)) = tDay
             }
         }
-        Do $$$AssertEquals(tKinds, tOwn, "day " _ tDay _ " raises the kinds of its part of the week")
+        Do $$$AssertEquals(tKinds, tOwn, "day " _ tDay _ " allows exactly the kinds of its part of the week and the kinds the season's rules can raise, each with one catch-all scene")
     }
     Do $$$AssertEquals(tShared, "", "each day shows its own scene: no catch-all serves two days of its kind's part of the week")
     For i = 1:1:tSeason.sceneObjects.Count() {
@@ -189,7 +212,7 @@ Method TestEveryChoiceMatters()
     Do $$$AssertTrue(tGates >= 2, "the season holds two option-chosen gates: " _ tGates)
 }
 
-/// AC4: the estimate of one game: for each day and each kind, the scene with the most words among those allowed that day (<method>SceneWords</method>) is read, and the minutes are the words over
+/// AC4: the estimate of one game: for each day and each kind that the designed week raises that day (<method>WeekKinds</method>), the scene with the most words among those allowed that day (<method>SceneWords</method>) is read, and the minutes are the words over
 /// <parameter>WORDSPERMINUTE</parameter>, plus <parameter>CHOICEMINUTES</parameter> for each scene, plus a third of a minute for each day. It lies between <parameter>LEASTMINUTES</parameter> and
 /// <parameter>MOSTMINUTES</parameter>, and the message prints the minutes.
 Method TestOneGamePlaysInAboutTenMinutes()
@@ -201,7 +224,7 @@ Method TestOneGamePlaysInAboutTenMinutes()
         Kill tLongest
         For i = 1:1:tSeason.sceneObjects.Count() {
             Set tScene = tSeason.sceneObjects.GetAt(i)
-            If '..Allowed(tScene, tDay) Continue
+            If '..Allowed(tScene, tDay) || (("," _ ..WeekKinds(tDay) _ ",") '[ ("," _ tScene.trigger.kind _ ",")) Continue
             Set tCount = ..SceneWords(tScene)
             If tCount > +$Get(tLongest(tScene.trigger.kind)) Set tLongest(tScene.trigger.kind) = tCount
         }

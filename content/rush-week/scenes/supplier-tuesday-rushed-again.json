@@ -37,7 +37,7 @@
     {
       "id": "tuesday-hold-off",
       "label": "Hold off and wait",
-      "outcome": "You stop paying for rushes. The truck stays on the road and is expected on {arrives}.",
+      "outcome": "You pay no fee today. The truck stays on the road and is expected on {arrives}.",
       "effects": []
     }
   ]
