@@ -3,7 +3,7 @@
 /// designed rows are loaded under <b>RW-</b> in the counts the design gives; every day-0 figure equals the kit's except the three the design lists; and a game played in this
 /// process (the day step of <class>OcuRush.Test.AdvanceDouble</class>) bites: two to four trucks slip on every day, lots cross the expiry line on at least three days and each crossing part
 /// keeps a good lot, no day raises a late truck, an expiring lot and damp air together, a damp sample reads at or above the threshold on at least one day, and over the week two parts fall
-/// short of their need. The designed lots do not lengthen the shelf life of their parts. It resets and plays a game, so it runs only on a throwaway stack, and alone (it changes the active season).
+/// short of their need. The designed lots do not lengthen the shelf life of their parts. The production's scene and choice items have a job for each choice of the five days. It resets and plays a game, so it runs only on a throwaway stack, and alone (it changes the active season).
 Class OcuRush.Test.RushWeek Extends OcuRush.Test.GameCase
 {
 
@@ -191,6 +191,24 @@ Method TestTheWeekBites()
         Set tParts = tParts + 1
     }
     Do $$$AssertTrue(tParts >= 2, "over the week at least two parts fall short of their need: " _ tParts)
+}
+
+/// The scene item and <b>OcuRush Choice</b> of the saved production have a job for each choice of the week at machine pace, two scenes a day for each of the season's days. A choice holds
+/// its job 5 s, and about 1 time in 16 for 10 s, and a machine plays the week in about 10 s, so the choices of up to five days are in flight together; with fewer jobs the click
+/// that finds none waits for one, and clickToApplied passes its 1 s limit. The pool follows the season's <b>rules.maxScenesPerDay</b> (AD-15), so the season's cap
+/// is what this pins.
+Method TestTheProductionHasAJobForEveryChoiceOfTheWeek()
+{
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    Set tChoices = 2 * tSeason.days.Count()
+    Set tItems = ##class(OcuRush.Product.Production).ProductionItems()
+    For tName = "OcuRush Scene", "OcuRush Choice" {
+        Set tPool = "", tIter = tItems.%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            If tEntry.name = tName Set tPool = tEntry.poolSize
+        }
+        Do $$$AssertTrue((tPool '= "") && (tPool >= tChoices), tName _ " has a job for each of the " _ tChoices _ " choices of the week: " _ tPool)
+    }
 }
 
 }

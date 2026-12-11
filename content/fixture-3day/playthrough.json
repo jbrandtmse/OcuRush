@@ -4,7 +4,7 @@
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
   "engineHash":"0925c5e7d863d5718ffbaafc9aaba818ead2384d8d59f5a986a115a40c8ad9cc",
   "result":"pass",
-  "seconds":43.3,
+  "seconds":43.4,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,22 +103,22 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.308,
+      "max":2.097,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.308,
-          "game":2,
-          "day":1
-        },
-        {
-          "seconds":2.239,
+          "seconds":2.097,
           "game":3,
           "day":1
         },
         {
-          "seconds":2.033,
+          "seconds":1.978,
           "game":1,
+          "day":1
+        },
+        {
+          "seconds":1.847,
+          "game":2,
           "day":1
         }
       ]
@@ -126,48 +126,48 @@
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.263,
+      "max":0.277,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.263,
-          "game":2,
-          "day":2,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-reorder"
-        },
-        {
-          "seconds":0.243,
+          "seconds":0.277,
           "game":1,
           "day":3,
           "scene":"supplier-late-truck",
           "option":"late-truck-rush"
         },
         {
-          "seconds":0.243,
+          "seconds":0.254,
           "game":2,
           "day":1,
           "scene":"humidity-damp-air",
           "option":"damp-air-dry"
+        },
+        {
+          "seconds":0.247,
+          "game":3,
+          "day":3,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-reorder"
         }
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.277,
+      "max":0.306,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.277,
+          "seconds":0.306,
           "game":3
         },
         {
-          "seconds":0.261,
+          "seconds":0.3,
           "game":1
         },
         {
-          "seconds":0.261,
+          "seconds":0.281,
           "game":2
         }
       ]

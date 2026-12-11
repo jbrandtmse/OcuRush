@@ -113,6 +113,14 @@ weather_agree() {
   return "$rc"
 }
 
+# scene_limit_agrees <doc> <season>: the page's scene limit (the number after `maxScenesPerDay` is) is the season's.
+scene_limit_agrees() {
+  local want have
+  want=$(jq -r '.rules.maxScenesPerDay' "$2")
+  have=$(grep -o -E '`maxScenesPerDay` is [0-9]+' "$1" | grep -o -E '[0-9]+$' | head -1)
+  same "the scene limit" "$want" "$have"
+}
+
 check "the page's kit commit is the manifest's" commit_agrees "$DOC" "$MANIFEST"
 check "the page's id prefix is the season's, RW" prefix_agrees "$DOC" "$SEASON"
 check "the page's counts of the rows Rush Week adds are the season's" counts_agree "$DOC" "$SEASON"
@@ -120,6 +128,7 @@ check "the page's three day-0 exceptions are the season's" exceptions_agree "$DO
 check "the page's late trucks by day are the season's" late_trucks_agree "$DOC" "$SEASON"
 check "the page's lot expiry dates are the season's" lots_agree "$DOC" "$SEASON"
 check "the page's damp-air column is the season's weather" weather_agree "$DOC" "$SEASON"
+check "the page's scene limit is the season's" scene_limit_agrees "$DOC" "$SEASON"
 
 # Scratch copies that break one comparison each; the check must fail and name what differs.
 SCRATCH=$(mktemp -d) || exit 1
@@ -133,6 +142,7 @@ sed -E 's/In all, 20 rows/In all, 21 rows/' "$DOC" >"$SCRATCH/doc-total.md"
 sed -E 's/90f15b90705043aab2cd79092db925acc3604a62/90f15b90705043aab2cd79092db925acc3604a63/' "$DOC" >"$SCRATCH/doc-commit.md"
 sed -E "s/season's prefix, \`RW\`/season's prefix, \`RX\`/" "$DOC" >"$SCRATCH/doc-prefix.md"
 sed -E '/^\| `lots` \| 120 \|/d' "$DOC" >"$SCRATCH/doc-exception.md"
+sed -E 's/`maxScenesPerDay` is 6/`maxScenesPerDay` is 3/' "$DOC" >"$SCRATCH/doc-limit.md"
 sed -E 's/^(\| Friday \| 2026-12-18 \| )`RW-SS-003`, /\1/' "$DOC" >"$SCRATCH/doc-late.md"
 sed -E 's/expire on `2027-01-12`/expire on `2027-01-13`/' "$DOC" >"$SCRATCH/doc-expiry.md"
 sed -E 's/^(\| Thursday \| 2 \| `PART004`, `PART008` \| none \| )yes \|/\1no |/' "$DOC" >"$SCRATCH/doc-damp.md"
@@ -159,5 +169,6 @@ check "an exception removed from the season is found" fails_with "the day-0 exce
 check "a lot expiry date the page changed is found" fails_with "the expiry dates of the lots" lots_agree "$SCRATCH/doc-expiry.md" "$SEASON"
 check "a damp-air entry the page changed is found" fails_with "the damp air of Thursday" weather_agree "$SCRATCH/doc-damp.md" "$SEASON"
 check "a late truck dropped from the page is found" fails_with "the late trucks" late_trucks_agree "$SCRATCH/doc-late.md" "$SEASON"
+check "a scene limit the page changed is found" fails_with "the scene limit" scene_limit_agrees "$SCRATCH/doc-limit.md" "$SEASON"
 
 finish

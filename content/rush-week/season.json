@@ -55,6 +55,6 @@
       {"date": "2026-12-18", "sample": "nws-2026-12-07"}
     ]
   },
-  "rules": {"maxScenesPerDay": 3, "slip": {"threshold": 89, "days": 1}, "humidity": {"threshold": 88, "items": ["PART001", "PART002"]}, "score": {"start": 100000}},
+  "rules": {"maxScenesPerDay": 6, "slip": {"threshold": 89, "days": 1}, "humidity": {"threshold": 88, "items": ["PART001", "PART002"]}, "score": {"start": 100000}},
   "scenes": ["expiry-short-dated", "supplier-late-truck", "humidity-damp-air"]
 }

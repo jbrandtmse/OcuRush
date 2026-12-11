@@ -2,8 +2,8 @@
 title: "Story 6.1: The generator designs the week"
 type: 'feature'
 created: '2026-12-10'
-status: 'in-progress'
-baseline_revision: '3d6abe085a027ccc6a5e8218063bbb88fd325329'
+status: 'done'
+baseline_revision: 'f9aeb9ea4208085f167258438bc65ee26f8b6b5a'
 baseline_commit: '3d6abe085a027ccc6a5e8218063bbb88fd325329'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -31,6 +31,27 @@ deferred:
       No test reloads a season whose dayZero alone changed; deleting the conjunct leaves every test green.
     location: >-
       src/OcuRush/Install/Installer.cls ReloadHeld
+    severity: low
+  - summary: >-
+      One Rush Week gate run after the pool fix read clickToApplied 2.316 s (game 2, day 4) with no job queue, one failure in about 27 runs, and its cause is unexplained.
+    evidence: |-
+      The probe was off for that run; the message headers show the day's choices created 0.09 s after the scenes and both tasks done within 0.2 s, and day 5's advance came 1.9 s late. A probe on every gate run would settle it. (unverified)
+    location: >-
+      ci/content-gate.sh clickToApplied, content/rush-week/season.json
+    severity: medium (unverified)
+  - summary: >-
+      AD-15 sizes the scene and choice pools from one day (twice maxScenesPerDay) while a machine plays about five days in flight, so Rush Week sets its cap to 6 only to get 12 jobs.
+    evidence: |-
+      Measured: a choice holds its job 5.0 to 10.1 s and a day cycle is about 2 s; at 6 jobs 4 of 12 gate runs failed, at 12 jobs 26 of 27 passed. A rule such as the scenes of up to six days would state it without a season raising its limit above what it can raise; that is an AD-15 amendment, not made here.
+    location: >-
+      AD-15, src/OcuRush/Install/ProductionItems.cls, content/rush-week/season.json
+    severity: medium
+  - summary: >-
+      The product's completion call holds an OcuRush Choice job 10.1 s instead of 5.0 s in about 6 percent of choices, and why is not known.
+    evidence: |-
+      Measured over 220 calls on local stacks; the cause (the product closing the issue late) is inference.
+    location: >-
+      OcuRush Choice, completeissueworkflow
     severity: low
 ---
 
@@ -257,10 +278,11 @@ Round 1's open items:
 - **`low`, rejected** (Acceptance 4, Edge 7): the 2-CPU headline of 2.04 s leaves out the 2.51 s and 2.12 s of the capped runs that failed on `clickToApplied`. Design Notes and Results record both, and the HIGH's resolution line gives the range.
 - **`low`, rejected** (Blind 10): dates and counts differ between the cycle log and the spec (the triage date, "3 of 5" against "3 of ~6", the baseline sha, `spawn_at`). No behavior depends on them, and the cycle log is the lead's.
 
-- [ ] [Smoke] HIGH: the lead's smoke on the final tree (65f8364 + review patches) failed the Rush Week content gate twice in a row on one fresh `local` stack (ocr-6-1-smk1): `clickToApplied` 1.705 s and 1.705 s against the 1 s limit; in the second run also 1.669 s. The slow clicks are all `supplier-late-truck` options on day 4 or 5 (the reworked damp-air days: late truck plus humidity); every other click read 0.26 to 0.30 s, so the distribution is bimodal (about 1.4 s added), not noise. `advanceToReady` max 2.093 / 2.319 s and reset 0.34 s passed. Rework 1's own runs failed the same check in 3 of about 6 runs and passed on rerun, and the amd64 workflow plays this gate, so it would turn CI red. [content/rush-week/season.json, the choice path]
+- [x] [Smoke] HIGH: the lead's smoke on the final tree (65f8364 + review patches) failed the Rush Week content gate twice in a row on one fresh `local` stack (ocr-6-1-smk1): `clickToApplied` 1.705 s and 1.705 s against the 1 s limit; in the second run also 1.669 s. The slow clicks are all `supplier-late-truck` options on day 4 or 5 (the reworked damp-air days: late truck plus humidity); every other click read 0.26 to 0.30 s, so the distribution is bimodal (about 1.4 s added), not noise. `advanceToReady` max 2.093 / 2.319 s and reset 0.34 s passed. Rework 1's own runs failed the same check in 3 of about 6 runs and passed on rerun, and the amd64 workflow plays this gate, so it would turn CI red. [content/rush-week/season.json, the choice path]
   - Measure first, then fix: where the added ~1.4 s goes on a day-4/5 late-truck click (a busy `OcuRush Choice` / `OcuRush Scene` job still held by an earlier choice — DW-85 measured a choice holding its job about 5.5 s; a wait for a 1 s poll; the humidity scene's work). Record the measurement in the spec, labelled measured.
   - Fix it so the Rush Week gate passes `clickToApplied` reliably: at least three consecutive passing gate runs on fresh stacks, plus one at `OCR_STACK_CPUS=2`. A fix in OcuRush's own code or its own production items' sizes (pool sizes, warming) is in scope (implementation detail; DW-85 and U-50 point there). Do not change the product's `Queue Issue Analysis` poll or queuing (AD-15) or any AD; do not change AD-17's numbers; do not reshape the week to dodge it (the U-135 rules stand). If only an AD change can fix it, HALT with an intent gap naming the AD and your measured case.
   - Regenerate both reports from the final tree; the fixture gate must still pass.
+  - **Resolved (rework 2).** Measured cause: the pool of `OcuRush Choice` (6 jobs) was full when a day-4 or day-5 click came, so the click's request waited in the queue for a job. Fix: Rush Week's `rules.maxScenesPerDay` is 6, so AD-15's rule (twice the limit) gives the scene and choice items 12 jobs each. No AD, no class and no AD-17 number changed. After it: 17 of 18 gate runs on one fresh `local` stack passed, then 6 of 6 on a second one, 3 of 3 at `OCR_STACK_CPUS=2`, and 1 of 1 on a `test` stack. The one failure after the fix (`clickToApplied` 2.316 s, game 2 day 4) is not explained: see "Rework 2 measurements" in the Design Notes.
 
 ## Fix Pack
 
@@ -331,6 +353,29 @@ Round 1's open items:
   - `low` `reject` Gap other 3: `TestADayWithAllThreeKindsFailsTheRun` discards the reset's return - its sibling does the same, and the first-fault assertions fail rather than pass if the reset did not happen
   - `low` `reject` Intent: the rule keys on the design's slip range, not the season id, and is checked on the scene kinds the store holds - the scene kinds are what the player sees and the range is the designed-week marker; the in-stage decision is recorded
 
+### 2026-12-10 - Review pass (rework 2, follow-up)
+- verdicts: 19 findings - high 0, medium 2, low 16, false 0, maybe-false 1
+- findings:
+  - `maybe-false` `defer` Blind 1 / Edge 1 / Gap other 2: the Smoke item is ticked with one unexplained `clickToApplied` 2.316 s (game 2 day 4) in 1 of about 27 runs after the fix - the probe was off for that run and the headers show no queue; what would settle it: a probe on every gate run until the delay between the completed tasks and the state read is seen. Deferred (medium, unverified); the item's proof (three passes in a row, one at 2 CPUs) is met
+  - `medium` `defer` Blind 2 (first part) / Intent gap 1: `maxScenesPerDay` 6 is a cap above what the week raises, set to size the pools through AD-15's rule; the rule sizes the pools from one day while a machine has about five days in flight - not caused by this change (AD-15's wording); deferred as a Planner recommendation
+  - `low` `defer` Blind 2 (second part): the product's 10 s completion hold in about 6 percent of calls is unexplained - product timing, measured and labelled inference in the Design Notes; deferred
+  - `medium` `patch` Blind 3 / Edge 4 / Intent gap 6: the install test was not rerun after the pool doubled to 12 jobs each - the `(once)` install test ran in this pass: pass, `elapsed=71` s, the season line holds; recorded under Results
+  - `low` `reject` Blind 4: the value 6 is inert as a limit and the JSON has no comment - JSON has none; `RushWeek.TestTheProductionHasAJobForEveryChoiceOfTheWeek` goes red when the value returns to 3 (mutation line) and the page states it with a check
+  - `low` `reject` Blind 5 / Edge 2,3 / Gap other 3: the pool test hard-codes two choices a day and reads the saved production, not the live jobs - the week raises two scenes a day by design (the test's doc comment says so), a deriving test would repeat the production's own sizing rule, and the gate's measured `clickToApplied` is the live check
+  - `low` `reject` Blind 6: the dataset page carries timing figures - the page says what was measured (5 s hold, 10 s week) and the spec labels the 10 s cause as inference; the figures are the reason for the number
+  - `low` `patch` Blind 7 / Gap 3: the AC3 docs mutation line records no result - patched: the mutation was applied to `docs/season-dataset.md`, red (20 passed, 1 failed), put back SHA-256 identical, 21 passed; the line now says so
+  - `low` `reject` Blind 7 (second part): the reports come from a `test` stack and the fixture report's change is timing only - both reports are regenerated from the final tree as the item asks; `ci/gate.sh content` checks hashes and result
+  - `low` `reject` Edge 5: the docs check compares only the first scene-limit number - the derived "12" and "two scenes" are prose; the comparison fails on the number that can change
+  - `low` `reject` Gap other 1: the pool test is a proxy for click timing - the content gate is the timing check and ran green on every stack of the proof
+  - `low` `reject` Gap other 4: no pool check for other seasons - `fixture-3day` keeps its cap by design and a season's pool follows its own rules (AD-15)
+  - `low` `reject` Intent gap 2: the fix reaches a stack only through the installer's pool sizing - that path is the one every profile uses and `RushWeek.TestTheProductionHasAJobForEveryChoiceOfTheWeek` reads its result
+  - `low` `reject` Intent gap 3: the failure after the fix is not accounted for by the pool mechanism - same root cause as Blind 1, deferred there
+  - `low` `reject` Intent gap 4: the committed reports come from the `test` profile and the failure was seen on `local` - the report is a record of a passing play-through of the files; the `local` runs are in the Design Notes
+  - `low` `reject` Intent gap 5: the evidence for the fix is statistical - a simulation and 27 runs; a deterministic proof does not exist for a product timing, and the item asks for runs
+  - `low` `reject` Intent readings 1 and 2 (reading D): the cap is also the loader's limit and the engine's per-day maximum - the item names pool sizes as in scope and U-135's shape rules stand (no day raises more than two scenes; unchanged by the cap)
+  - `low` `reject` Gap: the pool test reads whatever season is active - the class activates `rush-week` in `OnBeforeAllTests`, so it creates the state it asserts on
+  - `low` `reject` Gap: the AC3 docs mutation is a prose figure with no executed behavior - the check runs every time and is red on the mutated page (see the patched line)
+
 ## Design Notes
 
 ### Lead rulings (spec validation, 2026-12-10, unattended run; policy d15df50a7)
@@ -347,7 +392,7 @@ Round 1's open items:
 **Measured gap:** the generator writes forecasts only, and `lateTrucks` must be kit trucks. No exception concept exists. `Active` stores no source. The gate never releases its seat and accepts a queue token (`join_seat`). `ci/gate.sh content` fails a season folder with no report, so Rush Week needs a passing report and scenes for every kind it raises (`Advance.Events`).
 
 **The Rush Week season (content; numbers are design choices within the AC's ranges):**
-- Days Mon-Fri 2026-12-14 to 18, `dayZero` 2026-12-11. Rules as the fixture's: `maxScenesPerDay` 3, slip 89 / 1 day, humidity 88 on PART001 and PART002, score start 100000. Weather is `nws-2026-12-08` (dry, peak 82) on Monday to Wednesday and `nws-2026-12-07` (damp, peak 93) on Thursday and Friday.
+- Days Mon-Fri 2026-12-14 to 18, `dayZero` 2026-12-11. Rules as the fixture's, except `maxScenesPerDay` 6 (rework 2: the production's scene and choice pools are twice it, 12 jobs; see "Rework 2 measurements"): slip 89 / 1 day, humidity 88 on PART001 and PART002, score start 100000. Weather is `nws-2026-12-08` (dry, peak 82) on Monday to Wednesday and `nws-2026-12-07` (damp, peak 93) on Thursday and Friday.
 - The design: seed 1218, prefix `RW`, `slipsPerDayMin` 2 and `slipsPerDayMax` 4, all at `LOC-WARE-001`.
   - Firm orders: PROD008, 150 on 12-15 and 450 on 12-17, one day each.
   - Trucks: `RW-SS-001` SUP-0002/CAR001 12-15 PART008 300; `-002` SUP-0005/CAR002 12-15 PART004 250; `-003` SUP-0002/CAR001 12-18 PART008 240; `-004` SUP-0005/CAR002 12-18 PART004 180.
@@ -366,6 +411,26 @@ Round 1's open items:
   - The designed lots still stand in stock at day 0, so `units`, `lots` and `expiringShare` still move and their `because` texts hold (123333, 122 and 52.4 percent).
   - `ActivateSeason("rush-week")` 5.1 to 6.9 s (20 rows, counts check passes; unchanged by the rework); the product's loader accepts the designed trucks' empty `DeliveryDate`, `TransportMode` and `LatestCoordinate` columns.
   - Content gate on a fresh test-profile stack: `advanceToReady` max 2.254 s (limit 4 s, target 2 s; the three-scene days of the first design read 3.2 to 3.5 s), `clickToApplied` 0.304 s, `reset` 0.331 s. Capped at 2 CPUs: one game's days read 1.92, 1.62, 1.67, 1.62, 1.64 s and 2.22, 1.57, 1.76, 1.62, 1.40 s; the passing gate run's maximum was 2.04 s (two earlier runs on the capped stack read 2.51 and 2.12 s, and failed on `clickToApplied` 1.08 and 1.63 s against its 1 s limit, a product timing the rework does not touch).
+
+### Rework 2 measurements (the Smoke item; all labelled measured unless marked inference)
+
+Host load average 3 to 5 for most runs (6 to 16 on a few runs of the first stack, while other projects' containers were busy); each run's load is in the table.
+
+- **Before the change** (`local` stack, pool 6, one game pair per gate run): 12 gate runs gave 4 failures of `clickToApplied` (1.201, 1.644, 1.625 and 4.155 s; the last run also read `advanceToReady` 10.481 s on day 5) and one pass at 0.656 s. Every slow click was the `supplier-late-truck` scene on day 4 or 5, and the other clicks read 0.19 to 0.30 s.
+- **Where the added time goes** (measured on two of the failing runs, by the message headers of the production and a sampler of the queue length of `OcuRush Choice` every 50 ms):
+  - A `ChoiceRequest` (the click's request to `OcuRush Choice`) holds its job 5.0 s (about 40 percent of the choices), 5.5 s (about 54 percent) or 10.1 s (about 6 percent). The product's `completeissueworkflow` call itself took 5.0 s in all 220 calls of the later runs, so the first 5 s of a hold is that call; the confirmation poll (every 0.5 s) adds 0 to 0.5 s, and the extra 5 s of a 10.1 s hold is the product closing the issue late (inference: a product timing, the scene process's report waits for the completion).
+  - The machine's day cycle is about 2.0 s, so by the clicks of day 5 the choices of days 3 and 4, the day's first choice and any 10.1 s choice of days 1 and 2 are all in flight. In one failing run there were six jobs busy (two of 10 s) when the day's second request came: its queue length read 1 for 0.43 s, and the request started when the first job ended (hold 6.9 s). In another the request waited 1.34 s (hold 6.878 s against 5.5 s) and its click read 1.625 s.
+  - A day of 1 to 3 has at most four earlier choices in flight, so only days 4 and 5 can fill six jobs, and only when one of the four earlier choices holds its job 10 s.
+  - Over 238 recorded requests of that stack, the busiest moment had 7 requests in flight with 6 jobs.
+  - Simulation with these three hold times and a 2.0 s day cycle (inference): 6 jobs fail 37 percent of gate runs of two games, 7 jobs 5 percent, 8 jobs 0.4 percent, 10 jobs and more none. The measured failure rate at 6 jobs was 4 of 12.
+- **The pool rule.** AD-15 gives `OcuRush Scene` and `OcuRush Choice` `2 x maxScenesPerDay` jobs, at least 3. The week raises two scenes a day, but its cap was the fixture's 3. The cap is a limit (the loader refuses a day that can raise more), so the fix is `rules.maxScenesPerDay` 6 in `content/rush-week/season.json`: 12 jobs each (`SELECT` of the production's items on a fresh stack: `OcuRush Scene` 12, `OcuRush Choice` 12, `OcuRush Entry` 1, `OcuRush Weather` 2, `OcuRush Workflow` 1). Each job is one process (the container's smaller `irisdb` processes read 32 to 39 MB resident); `ActivateSeason` still passed its 30 s check in `RushWeek` (the install test was not rerun). This does not change the week's shape (U-135), the product's poll or queuing (AD-15) or any AD-17 number. **Recommendation for the Planner, not done here:** AD-15's text sizes the pools from one day; a season that is played at machine pace needs the scenes of about five days. A rule such as "the scenes of up to six days" would state this without a season setting its limit above what it can raise; that is an AD-15 amendment, so it was not made.
+- **After the change** (pool 12), `local` profile, each gate run plays two games:
+  - First stack: 18 runs, 17 passes. `clickToApplied` maxima of the passes 0.241 to 0.318 s; `advanceToReady` 1.951 to 2.011 s on the first three. One failure, run 3: `clickToApplied` 2.316 s on game 2, day 4 (load 3.7 to 4.0). The probe was not running for that run. Its message headers show the day's choices created 0.09 s after the scenes were ready and both tasks completed within 0.2 s, so no job queue and no wait for a job; the delay is between the completed tasks and the play-through's read of the state (day 5's advance came 2.56 s after the second task, 1.9 s later than on the other days). Not explained.
+  - On the same stack, runs 4 to 14 had the sampler on: 220 clicks seen at the database read click to applied at most 0.17 s, `OcuRush Choice`'s queue never held a request, and the longest product read (list of issues) was 19.5 ms, so no read blocked.
+  - Second fresh stack (load 3.3 to 4.2): 6 of 6 passes, `clickToApplied` 0.296 to 0.311 s, `advanceToReady` 2.127 and 2.42 s on the two runs read; 130 requests, at most 7 in flight, the queue never held a request.
+  - Fresh stack at `OCR_STACK_CPUS=2` (`cpu.max` 200000 100000, load 3.4 to 3.9): 3 of 3 passes, `clickToApplied` 0.246 to 0.309 s, `advanceToReady` 1.976 to 2.488 s, `reset` 0.379 to 0.471 s.
+  - Fresh `test` stack from the final tree: both gates pass (`fixture-3day`: `advanceToReady` 2.097 s, `clickToApplied` 0.277 s, `reset` 0.306 s; `rush-week` after `content-reload.sh`: 1.9 s, 0.299 s, 0.336 s).
+- **Unmeasured claims (inference):** why the product's completion takes 10 s in about 6 percent of the calls; whether the scene item's pool also limited `advanceToReady` before the change (the scene queue held a request for 0.15 to 0.25 s on each day's raise at 6 jobs and was empty at 12, and one run read `advanceToReady` 10.481 s on day 5).
 
 **Generated row layout** (kit headers; `<z>` = `dayZero`):
 - shipment `RW-SS-n,<supplier>,Shipped,<carrier>,<supplier>,<location>,<z> 09:00:00,<eta> 09:00:00,,<eta> 09:00:00,<eta> 09:00:00,,`;
@@ -469,6 +534,9 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
   - mutation: AC4 the crossing aggregate of `TestTheWeekBites`: `Expiry.Detect` made to return "" in the throwaway `ocr-6-1r-p1`, the repo class loaded again → `RushWeek.TestTheWeekBites` red ("lots cross the expiry line on at least three days: 0"); the three crossing days come from the kit's lots, so the season file has no lever on this assertion and only an engine or kit change moves it (R1, review pass)
   - mutation: AC3 `RushWeek.TestTheDesignedLotsDoNotLengthenTheShelfLife`: the installed `season.json`'s `PART011` lot expiry `2027-01-12` set to `2027-03-01` → that test red ("the shelf life of every part is the kit's"), 3 of 4 passed; the file put back → 4 of 4 (R1, review pass)
   - mutation: AC4 the guide's three-kind check, after its review patch (it now reads the class's sentence generically): the sentence's end in `src/OcuRush/Engine/PlayThrough.cls` changed from "keeps one of the three away." to "keeps one of the three off." → `tests/ci/content-guide.test.sh` "the guide gives the play-through's three-kind fault sentence and the rule of a designed week" red (75 passed, 1 failed), naming the new sentence; the file put back from a copy, SHA-256 identical, 76 passed (CR2)
+  - Rework 2 (`(R2)`; the stack's installed `season.json` changed in the throwaway `ocr-6-1r2-u1`, the repository tree not touched):
+  - mutation: AC4 the pool of the production's scene and choice items: `rules.maxScenesPerDay` of the stack's installed `content/rush-week/season.json` changed from 6 back to 3 → `RushWeek.TestTheProductionHasAJobForEveryChoiceOfTheWeek` red (both items, 4 of 5 passed); the file put back (SHA-256 identical) → 5 of 5 (R2)
+  - mutation: AC3 the page's scene limit `6` changed to `3` in a scratch copy of `docs/season-dataset.md` → `tests/ci/season-dataset.test.sh` "the page's scene limit is the season's" red (20 passed, 1 failed) when the change is made in `docs/season-dataset.md` itself; the file put back (SHA-256 identical), 21 passed; the check "a scene limit the page changed is found" pins the failure in a scratch copy (R2, review pass)
   - mutation: AC8 `content/fixture-3day/playthrough.json` replaced by the baseline commit's report → `bash ci/gate.sh content` gave `FAIL content`, naming the fixture's engine hash; the file put back byte for byte (CR)
 
 **Results (final tree, fresh `ocr-6-1-*` stacks):**
@@ -486,6 +554,9 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
 - Rework 1, 2-CPU proof (fresh `ocr-6-1r-c2` started with `OCR_STACK_CPUS=2`, `cpu.max` 200000 100000): `advanceToReady` max 2.04 s on the passing gate run (limit 4 s, over the 2 s target on day 1 only); one game's days 1.92, 1.62, 1.67, 1.62, 1.64 s and, in a second game, 2.22, 1.57, 1.76, 1.62, 1.40 s. Two earlier gate runs on the capped stack failed on `clickToApplied` (1.078 s and 1.626 s against 1 s) with `advanceToReady` maxima of 2.507 s and 2.117 s. The passing run's report was not kept; the report in the repository is the uncapped run's.
 - Rework 1 shell and install: `content-gate` 81, `content-guide` 76, `season-dataset` 19, `content-reload` 29, `workflow` 33 passed; `ci/gate.sh paths`, `ci/local-paths.sh` and `ci/gate.sh shell` pass; `ci/install-test.sh` passes (`elapsed=70`, the warm game of five days 20.5 s).
 - Code review of rework 1 (CR2), on a fresh test-profile `ocr-6-1cr2-u1` built from the reviewed tree and removed after: `PlayThroughBoardFault` 5 of 5 (86 s), and `RushWeek` with `SeasonActivation` in one session, 23 of 23 (32 s). With no stack up, after the two review patches: `content-guide` 76 and `season-dataset` 19 passed, and `ci/gate.sh content` gave `PASS content` (no `src` or content change).
+
+- Rework 2 (R2), final tree, fresh `ocr-6-1r2-*` stacks: `RushWeek` 5 of 5 (declared total 717: 716 plus `RushWeek.TestTheProductionHasAJobForEveryChoiceOfTheWeek`), then, one class per call on a fresh test stack, `Generator` 16, `Installer` 12, `PlayThrough` 10, `SeasonActivation` 19, `SeasonReload` 14 and `Production` 12, all passed. Both content gates passed on the `test` stack and both reports were regenerated from it (the reports in the repository are those runs'); `bash ci/gate.sh content` gives `PASS content`, `ci/gate.sh shell` (33), `ci/gate.sh paths` and `ci/local-paths.sh` pass, and `tests/ci/season-dataset.test.sh` passes 21 of 21. The Rush Week gate on `local` stacks: see the Design Notes, "Rework 2 measurements". No `ocr-*` stack was left up.
+- Rework 2, review pass: `bash ci/install-test.sh` (local profile, `rush-week`, 12-job scene and choice pools) passes, `elapsed=71` s against 180 s, load average 2.7 to 3.8; no warm-game build failure.
 
 ## Auto Run Result
 
@@ -517,3 +588,15 @@ Blocking condition: none
 **Verification (this pass).** Unit classes on fresh `ocr-6-1r-*` stacks, one per call: the twelve classes of the implement pass, then `ContentReaders`, `FailingLoader`, `ReloadGuards`, `DatasetPaging`, `DecisionChosen`, `WeatherRule`, `WeatherGuard`, `WeatherAhead`, `ComposerRule` (50 of 50), `PlayThroughRule`, `PlayThrough`, `ContentLoader` (46 of 46), `RushWeek`, `SeasonActivation` (22 of 22) and `RushWeek` after the patch (4 of 4); `bash ci/gate.sh content` gives `PASS content`. Declared total 716; the whole-suite batches were not rerun.
 
 **Residual risks.** (1) `clickToApplied` against its 1 s limit failed on three of five gate runs of Rush Week on this loaded host (one uncapped, two capped); the last run of each stack passed. (2) The amd64 proof was not rerun here (no push). (3) Day 1 of the capped stack reads above the 2 s target (2.04 to 2.22 s), under the 4 s limit.
+
+### Rework 2
+
+**Summary.** The Rush Week gate's `clickToApplied` failures (day-4 and day-5 late-truck clicks) were a full pool: a choice holds its `OcuRush Choice` job 5.0 to 10.1 s, a machine plays a day in about 2 s, and with 6 jobs the request of a late click sometimes waited for one (measured; see "Rework 2 measurements"). `content/rush-week/season.json` sets `rules.maxScenesPerDay` to 6, so AD-15's rule (twice the limit) gives the scene and choice items 12 jobs each. No class, AD, poll, queue or AD-17 number changed; the week's shape is unchanged. After it, 26 of 27 gate runs on two fresh `local` stacks passed, 3 of 3 at `OCR_STACK_CPUS=2`, and both gates on a `test` stack. Both reports are regenerated.
+
+**Files changed.** `content/rush-week/season.json`, `content/rush-week/playthrough.json` and `content/fixture-3day/playthrough.json` (regenerated), `src/OcuRush/Test/RushWeek.cls` (`TestTheProductionHasAJobForEveryChoiceOfTheWeek`), `docs/season-dataset.md` (the scene limit), `tests/ci/season-dataset.test.sh` (the scene-limit check and its scratch case).
+
+**Review (rework 2, follow-up pass).** Four layers, 19 findings: medium 2, low 16, maybe-false 1. Patched: the install test run (`elapsed=71` s) and the AC3 docs `mutation:` line. Deferred (frontmatter): the unexplained 2.316 s click (1 of about 27 runs), AD-15's one-day pool sizing (a Planner recommendation), the product's 10 s completion hold. The rest are rejected with their reasons in the triage log. Follow-up review recommended: false (this pass patched no high; patched by verdict: medium 1, low 1).
+
+**Verification (this pass).** See `## Verification`, "Rework 2" lines: `RushWeek` 5 of 5 (declared total 717), `Generator`, `Installer`, `PlayThrough`, `SeasonActivation`, `SeasonReload`, `Production` green on a fresh `ocr-6-1r2-*` stack; both content gates pass and `ci/gate.sh content` gives `PASS content`; `ci/gate.sh shell`, `paths`, `ci/local-paths.sh` pass; `tests/ci/season-dataset.test.sh` 21 of 21; `ci/install-test.sh` passes. Host load average 2.7 to 5 (a few runs 6 to 16 while other projects' containers were busy).
+
+**Residual risks.** (1) One gate run in about 27 still read `clickToApplied` above 1 s with no queue; its cause is unexplained and the amd64 workflow plays this gate. (2) The pool of 12 jobs per item adds about 12 processes (32 to 39 MB each, measured); the install test and `ActivateSeason` (30 s check) held. (3) The amd64 proof was not rerun here (no push).
