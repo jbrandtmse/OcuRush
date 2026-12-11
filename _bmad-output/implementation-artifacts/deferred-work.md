@@ -567,6 +567,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 - 2026-12-11T04:17:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1 Rush Week gates: clickToApplied past the 1 s limit in 3 of about 6 loaded-host runs (1.52 s; 1.08, 1.63 s at 2 CPUs); rerun max 0.304 s
 - 2026-12-11T04:25:24Z occurrence=6-1-the-generator-designs-the-week note=lead_smoke_fresh_local_stack:rush-week_gate_red_twice:clickToApplied_1.705s,1.705s,1.669s_on_day4/5_supplier-late-truck(damp_days);others_0.26-0.30s(bimodal);pulled_into_6.1_rework_2_as_[Smoke]_HIGH
+- 2026-12-11T05:32:36Z occurrence=6-1-the-generator-designs-the-week by=harvest note=rework2_fix:maxScenesPerDay_3->6_gives_12_jobs;26/27_rush-week_gates_pass;1_run_2.316s_day4_game2_with_no_job_queue_(unexplained,probe_off);10.1s_holds_in_~6%_of_220_choices_(cause_unknown,inference:product_closes_issue_late)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -825,6 +826,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T00:36:30Z occurrence=6-1-the-generator-designs-the-week note=Rush Week advanceToReady max 3.44 s (limit 4 s; three scenes a day; copied fixture scenes); two first-attempt gate runs failed on timing on a loaded host and passed on the next
 - 2026-12-11T01:33:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr 2CPU: 1 analysis per 1s poll; CallInterval<1 acts as 1; pool 3 double-dispatch; 3 scenes 3.1-3.5s, 2 scenes 1.6-1.9s
 - 2026-12-11T04:17:45Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1, two scenes a day (U-135): advanceToReady max rush-week 2.254 s, fixture 2.308 s; 2 CPUs 2.04-2.51 s; replaces 6.1's 3.44 s; amd64 rerun owed
+- 2026-12-11T05:32:36Z note=6.1_rework2_harvest:frontmatter_item1(3.5s_advance_margin)_stale:rework1_measured_advanceToReady_max_2.25-2.32s by=harvest
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1325,3 +1327,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: low | fix-risk: low | footprint: in-story
 - evidence: src/OcuRush/Test/PlayThrough.cls:133-164 and :170-200 differ only in the design edits and the expected fault text; the spec names the sibling as the pattern
 - 2026-12-11T04:17:40Z status=wontfix-accepted owner=6-1-the-generator-designs-the-week by=cr note=reopen_if=a third fixture-copy DayFault test is added to OcuRush.Test.PlayThrough (then extract one helper for all)
+
+### DW-204: AD-15 sizes the OcuRush Scene and Choice pools from one day (2 x maxScenesPerDay) while a machine has about five days of choices in flight; Rush Week raises its maxScenesPerDay to 6 only to get 12 jobs
+- source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: measured rework 2: a choice holds its job 5.0-10.1 s, a day cycle about 2 s; 6 jobs -> 4 of 12 Rush Week gate runs failed clickToApplied, 12 jobs -> 26 of 27 passed; an AD-15 rule such as 'the scenes of up to six days' would state it honestly (amendment not made)
+- 2026-12-11T05:32:36Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=6.2 settles it with DW-85/U-50 (why the hold lasts 5-10 s); any AD-15 amendment goes to the Planner as a veto item with numbers; until then season caps must not be raised for pool size alone
