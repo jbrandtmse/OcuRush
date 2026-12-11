@@ -1404,3 +1404,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: 6.1 hosted run 48683197354: 4.118 s; 6.2c plan M1 (2 CPU local): 2.79 s, the product's queue starts one analysis per second
 - 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
+
+### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deleting the StepWarm line that appends Phase 2 and the words leaves every test green; a pin needs a raise-error row written after the step's log mark while the warm-up game runs
+- 2026-12-11T20:22:37Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=harvest note=two-way door: assigned to 6.2c's QA stage to pin at the step
