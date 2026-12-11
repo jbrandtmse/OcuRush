@@ -107,12 +107,12 @@ Method TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds()
 
 /// The step returns OK and prints the <b>Warm:</b> line, whose run is two above the run before it (a game and a new game). Afterwards nothing of the warm-up is left for the first
 /// player (U-70): the run is the one before the step, and the next new game is that run plus 1 (the first game after the install reads as the install's run); the call log and the
-/// engine log hold the rows they held, by their greatest id and by their count, and the next engine log row has the id after the greatest, with no gap; the weather mode is the one
+/// engine log hold the rows they held, by their greatest id and by their count (of the call log, the rows that carry no run: a reset clears the others, among them the row of the new game's warm), and the next engine log row has the id after the greatest, with no gap; the weather mode is the one
 /// before; and the start is clean (<method>OcuRush.Test.GameCase.Unclean</method>: day 0, <b>ready</b>, the starting fingerprint, so no issue, analysis, ledger row, task or process,
 /// and no scene, decision, issue cache, weather call, consequence or board row, which holds the result and the score).
 Method TestTheWarmUpPlaysAGameAndLeavesTheStart()
 {
-    Set tCallSQL = "SELECT COUNT(*) FROM OcuRush_Store.CallLog", tLogSQL = "SELECT COUNT(*) FROM OcuRush_Engine.Log"
+    Set tCallSQL = "SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run IS NULL", tLogSQL = "SELECT COUNT(*) FROM OcuRush_Engine.Log"
     Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMode = ##class(OcuRush.Engine.Weather).Mode()
     Set tCalls = ##class(OcuRush.Store.CallLog).LastId(), tLog = ##class(OcuRush.Engine.Log).LastId()
     Set tCallRows = ..Rows(tCallSQL), tLogRows = ..Rows(tLogSQL)
@@ -125,7 +125,7 @@ Method TestTheWarmUpPlaysAGameAndLeavesTheStart()
     Do $$$AssertEquals($Select(tFound: tMatcher.Group(1), 1: ""), tRun + 2, "the warm-up played a game and a new game: its last run is two above the run before it")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
     Do $$$AssertEquals(tCallsAfter, tCalls, "the call log's greatest id is the one before the step")
-    Do $$$AssertEquals(..Rows(tCallSQL), tCallRows, "the call log holds the rows it held")
+    Do $$$AssertEquals(..Rows(tCallSQL), tCallRows, "the call log holds the rows with no run it held")
     Do $$$AssertEquals(tLogAfter, tLog, "the engine log's greatest id is the one before the step")
     Do $$$AssertEquals(..Rows(tLogSQL), tLogRows, "the engine log holds the rows it held")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Record("refusal", ..#SOURCE, "stale-run", "The first row after the warm-up."), "the first row after the warm-up is saved")

@@ -30,9 +30,11 @@
 /// <b>refused</b> (a refused report holds <b>season</b>, <b>result</b> and <b>faults</b> only); <b>seconds</b> is the time of the whole run, to 0.1 s, and <b>stopped</b> the end of the
 /// search: <b>covered</b>, <b>games</b>, <b>seconds</b> or <b>fault</b>. When a limit ended the search, the reason of each unreachable scene ends with
 /// <method>StopNote</method>. <b>timings</b> holds
-/// <b>advanceToReady</b>, <b>clickToApplied</b> and <b>reset</b>, each <b>{target, limit, max, samples, slowest}</b> where <b>slowest</b> lists the
-/// <parameter>SLOWEST</parameter> slowest steps, slowest first, as <b>{seconds, game, day}</b> (an advance), <b>{seconds, game, day, scene, option}</b> (a click, <b>scene</b> being the
-/// content scene id) or <b>{seconds, game}</b> (a reset, <b>game</b> the game it ended; <method>Slowest</method>), and <b>elsewhere</b>, which names the
+/// <b>advanceToReady</b>, <b>clickToApplied</b> and <b>reset</b>, each <b>{target, limit, max, samples, slowest}</b> (<b>clickToApplied</b> also <b>first</b>, the seconds of each game's first click, in game order) where <b>slowest</b> lists the
+/// <parameter>SLOWEST</parameter> slowest steps, slowest first, as <b>{seconds, game, day}</b> (an advance), <b>{seconds, game, day, scene, option, probe}</b> (a click, <b>scene</b> being the
+/// content scene id, <b>probe</b> where the click's seconds went: <b>{sent, completing, facts, read}</b>, the seconds after the click at which the decision row first read <b>Sent</b> 1 and
+/// <b>Completing</b> 1 ("" if never seen, and only as fine as one state read plus <parameter>CHOICEPOLL</parameter>), the seconds of the choice's own product reads
+/// (<b>GET</b>s of its event uid other than the issues, from OcuRush's call log) and the seconds of the state read that showed the choice applied) or <b>{seconds, game}</b> (a reset, <b>game</b> the game it ended; <method>Slowest</method>), and <b>elsewhere</b>, which names the
 /// script that gates activation and install, because the play-through runs neither. <b>fingerprint</b> is <b>starting</b>, or the keys
 /// in which a fingerprint after a reset differed.</p>
 /// <p>The play-through plays in recorded weather mode (AD-7): <method>Run</method> sets this process's override
@@ -149,6 +151,7 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
         Set tTiming.slowest = ..Slowest(tTally.steps.%Get(tName), ..#SLOWEST)
         If ..Over(tTiming) Do tFaults.%Push("The timing " _ tName _ " reached " _ tTiming.max _ " s, past its limit of " _ tTiming.limit _ " s.")
     }
+    Set tTimings.clickToApplied.first = tTally.first
     Set tSC = ##class(OcuRush.Content.Loader).Hash(contentDir, seasonId, .tHash)
     If $$$ISERR(tSC) Do tFaults.%Push("The season folder could not be hashed: " _ $System.Status.GetOneStatusText(tSC))
     Set tSC = ##class(OcuRush.Content.Loader).FilesHash(contentDir, ##class(OcuRush.Content.Loader).Inputs(tSeason), .tInputsHash)
@@ -168,16 +171,16 @@ ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir
 
 /// A new tally for <method>Search</method>, a dynamic object: <b>coverage</b> (<method>Game</method>'s), <b>games</b> (played), <b>stopped</b> ("" until the search ends),
 /// <b>elapsed</b> (the search's seconds, to 0.1 s, when it ended), <b>faults</b>, <b>fingerprint</b> and the lists <method>Gather</method> fills: <b>advance</b>, <b>click</b>,
-/// <b>resets</b>, <b>rows</b>, <b>events</b>, <b>later</b> and <b>scores</b>; and <b>steps</b>, <b>{advanceToReady: [], clickToApplied: [], reset: []}</b>, each timed step with its game,
+/// <b>resets</b>, <b>rows</b>, <b>events</b>, <b>later</b> and <b>scores</b>; <b>first</b>, the first click's seconds of each game (<method>FirstClick</method>); and <b>steps</b>, <b>{advanceToReady: [], clickToApplied: [], reset: []}</b>, each timed step with its game,
 /// day and scene (<method>Steps</method>).
 ClassMethod Tally() As %DynamicObject
 {
-    Return {"coverage": {}, "games": 0, "stopped": "", "elapsed": 0, "faults": [], "fingerprint": "starting", "advance": [], "click": [], "resets": [], "rows": {}, "events": [], "later": {}, "scores": [], "steps": {"advanceToReady": [], "clickToApplied": [], "reset": []}}
+    Return {"coverage": {}, "games": 0, "stopped": "", "elapsed": 0, "faults": [], "fingerprint": "starting", "advance": [], "click": [], "resets": [], "rows": {}, "events": [], "later": {}, "scores": [], "first": [], "steps": {"advanceToReady": [], "clickToApplied": [], "reset": []}}
 }
 
 /// Adds the timed steps of the game <var>record</var> (<method>Game</method>'s), the game number <var>game</var>, to <var>steps</var> (<method>Tally</method>'s <b>steps</b>): for each
 /// day with a <b>readySeconds</b>, <b>{seconds, game, day}</b> to <b>advanceToReady</b>; for each scene of it with an <b>appliedSeconds</b>, <b>{seconds, game, day, scene, option}</b>
-/// to <b>clickToApplied</b>, <b>scene</b> being the content scene id. Pure.
+/// to <b>clickToApplied</b>, <b>scene</b> being the content scene id, with the scene's <b>probe</b> when it has one (<method>PlayScene</method>). Pure.
 ClassMethod Steps(record As %DynamicObject, game As %Integer, steps As %DynamicObject)
 {
     Set tDays = record.days.%GetIterator()
@@ -185,9 +188,25 @@ ClassMethod Steps(record As %DynamicObject, game As %Integer, steps As %DynamicO
         If tDay.readySeconds '= "" Do steps.advanceToReady.%Push({"seconds": (tDay.readySeconds), "game": (game), "day": (tDay.day)})
         Set tScenes = tDay.scenes.%GetIterator()
         While tScenes.%GetNext(, .tScene) {
-            If tScene.appliedSeconds '= "" Do steps.clickToApplied.%Push({"seconds": (tScene.appliedSeconds), "game": (game), "day": (tDay.day), "scene": (tScene.contentId), "option": (tScene.option)})
+            If tScene.appliedSeconds = "" Continue
+            Set tStep = {"seconds": (tScene.appliedSeconds), "game": (game), "day": (tDay.day), "scene": (tScene.contentId), "option": (tScene.option)}
+            If $IsObject(tScene.probe) Set tStep.probe = tScene.probe
+            Do steps.clickToApplied.%Push(tStep)
         }
     }
+}
+
+/// The <b>appliedSeconds</b> of the first scene of the game <var>record</var> (<method>Game</method>'s) that has one, in the order the scenes were played; "" when no scene has. Pure.
+ClassMethod FirstClick(record As %DynamicObject) As %String
+{
+    Set tDays = record.days.%GetIterator()
+    While tDays.%GetNext(, .tDay) {
+        Set tScenes = tDay.scenes.%GetIterator()
+        While tScenes.%GetNext(, .tScene) {
+            If tScene.appliedSeconds '= "" Return tScene.appliedSeconds
+        }
+    }
+    Return ""
 }
 
 /// The at most <var>n</var> slowest entries of <var>steps</var> (a dynamic array of objects with <b>seconds</b>), slowest first, entries of equal seconds in the order they are in
@@ -236,6 +255,8 @@ ClassMethod Search(season As %RegisteredObject, tally As %DynamicObject)
             Set tally.games = tally.games + 1
             Do ..Gather(tRecord, tally.advance, tally.click, tally.rows, tally.events, tally.later, tally.scores)
             Do ..Steps(tRecord, tally.games, tally.steps)
+            Set tFirst = ..FirstClick(tRecord)
+            If tFirst '= "" Do tally.first.%Push(tFirst)
             If tally.games > 1 {
                 Do tally.resets.%Push(tRecord.resetSeconds)
                 If tRecord.resetSeconds '= "" Do tally.steps.reset.%Push({"seconds": (tRecord.resetSeconds), "game": (tally.games - 1)})
@@ -601,13 +622,16 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     Set tChosen = ..Take(tContentId, tOptionIds, .coverage, record)
     Set tEntry = {"sceneId": (tId), "contentId": (tContentId), "kind": (scene.kind), "facts": (tFacts), "issue": {"triggerObjectId": (tIssue.%Get("triggerObjectId")), "impactedObjectId": (tIssue.%Get("impactedObjectId"))}, "option": (tChosen), "appliedSeconds": "", "status": "", "productStatus": ""}
     Do dayRecord.scenes.%Push(tEntry)
+    Set tMark = ..CallMark(), tSentAt = "", tCompletingAt = ""
     Set tClick = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).Choose(tId, tChosen, .tReply)
     If $$$ISERR(tSC) Return "Turn.Choose of the option " _ tChosen _ " of the scene " _ tId _ " failed: " _ ..Why(tSC, tReply)
     For {
+        Set tReadBegun = ..Tick()
         Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
         If $$$ISERR(tSC) Return "Turn.State after the choice in the scene " _ tId _ " failed: " _ ..Why(tSC, tReply)
-        Set tSeconds = ..Seconds(tClick)
+        Set tSeconds = ..Seconds(tClick), tRead = ..Seconds(tReadBegun)
+        Do ..Watch(tId, tSeconds, .tSentAt, .tCompletingAt)
         Set tStatus = ..DecisionStatus(tReply.state, tId)
         If (tStatus = "applied") || (tStatus = "failed") Quit
         If tSeconds >= ..#APPLIEDSECONDS Return "The decision of the scene " _ tId _ " (option " _ tChosen _ ") was not applied within " _ ..#APPLIEDSECONDS _ " s; it reads '" _ tStatus _ "'."
@@ -616,8 +640,34 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     Set tEntry.status = tStatus
     If tStatus = "failed" Return "The decision of the scene " _ tId _ " (option " _ tChosen _ ") failed: the choice was not carried out."
     Set tEntry.appliedSeconds = tSeconds
+    Set tEntry.probe = {"sent": (tSentAt), "completing": (tCompletingAt), "facts": (..FactSeconds(tId, tMark)), "read": (tRead)}
     Do record.click.%Push(tSeconds)
     Return ""
+}
+
+/// The highest id of the call log, 0 when it holds no row: the mark after which <method>FactSeconds</method> reads.
+ClassMethod CallMark() As %Integer [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM OcuRush_Store.CallLog")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// Reads the decision row of the scene <var>sceneId</var> once and, for each of <var>sent</var> and <var>completing</var> that is still "" while the row reads 1 for it, sets it
+/// to <var>seconds</var>, the seconds since the click of the state read just made. Reads the store only.
+ClassMethod Watch(sceneId As %String, seconds As %Numeric, ByRef sent As %String, ByRef completing As %String) [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Sent, Completing FROM OcuRush_Store.Decision WHERE SceneId = ?", sceneId)
+    If 'tRS.%Next() Return
+    If (sent = "") && (+tRS.%GetData(1) = 1) Set sent = seconds
+    If (completing = "") && (+tRS.%GetData(2) = 1) Set completing = seconds
+}
+
+/// The seconds the product reads of the scene <var>sceneId</var> took: the sum of the <b>Ms</b> of the call-log rows after <var>mark</var> (<method>CallMark</method>) that carry the scene as their
+/// event uid, are <b>GET</b>s and are not on the issues (the choice's acceptance reads those), to the millisecond. Reads the store only.
+ClassMethod FactSeconds(sceneId As %String, mark As %Integer) As %Numeric [ Private ]
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT SUM(Ms) FROM OcuRush_Store.CallLog WHERE ID > ? AND EventUid = ? AND Method = 'GET' AND Path NOT LIKE '%/issues%'", mark, sceneId)
+    Return $Select(tRS.%Next(): +$FNumber(+tRS.%GetData(1) / 1000, "", 3), 1: 0)
 }
 
 /// The option the game <var>record</var> takes in a scene of the content scene <var>contentId</var> whose options are <var>optionIds</var> (a dynamic array of ids in content

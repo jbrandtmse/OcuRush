@@ -3,7 +3,8 @@
 /// <method>OcuRush.Engine.Scenes.Choose</method> alone, and <method>OcuRush.Engine.PlayThrough.Timing</method> with
 /// <method>OcuRush.Engine.PlayThrough.Over</method> put a timing past twice its target over its limit, and
 /// <method>OcuRush.Engine.PlayThrough.Literal</method> lists the text fields marked literal, <method>OcuRush.Engine.PlayThrough.Target</method> picks the next
-/// scene gated on an earlier choice that the search seeks and <method>OcuRush.Engine.PlayThrough.StopNote</method> words the end of a search at a limit.
+/// scene gated on an earlier choice that the search seeks and <method>OcuRush.Engine.PlayThrough.StopNote</method> words the end of a search at a limit; a click's
+/// probe and each game's first click are reported (<method>OcuRush.Engine.PlayThrough.Steps</method>, <method>OcuRush.Engine.PlayThrough.FirstClick</method>).
 /// It changes nothing; only the literal test reads the active season, as a copy.
 Class OcuRush.Test.PlayThroughRule Extends %UnitTest.TestCase
 {
@@ -233,6 +234,32 @@ Method TestTheSlowestStepsComeFirstAtMostN()
     Do $$$AssertEquals(..Games(##class(OcuRush.Engine.PlayThrough).Slowest(tSteps, 9)), "2,4,3,5,1", "fewer than n gives them all, in that order")
     Do $$$AssertEquals(tSteps.%Size(), 5, "the list given is not shortened")
     Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).Slowest([], 3).%Size(), 0, "no step gives none")
+}
+
+/// A click entry keeps the scene's <b>probe</b> (<b>{sent, completing, facts, read}</b>) through <method>OcuRush.Engine.PlayThrough.Steps</method> and
+/// <method>OcuRush.Engine.PlayThrough.Slowest</method>, and a scene with no probe gets none; <method>OcuRush.Engine.PlayThrough.FirstClick</method> gives the
+/// <b>appliedSeconds</b> of the first scene played that has one, skips a scene with "", and gives "" for a game with no click. Built from records written here.
+Method TestTheClickProbeAndEachGamesFirstClickAreReported()
+{
+    Set tProbe = {"sent": 0.02, "completing": 0.04, "facts": 0.093, "read": 0.129}
+    Set tRecord = {"days": [{"day": 1, "readySeconds": "", "scenes": [{"contentId": "late-a", "option": "wait", "appliedSeconds": ""}, {"contentId": "late-b", "option": "go", "appliedSeconds": 0.31, "probe": (tProbe)}, {"contentId": "late-c", "option": "go", "appliedSeconds": 0.12}]}, {"day": 2, "readySeconds": "", "scenes": [{"contentId": "late-d", "option": "wait", "appliedSeconds": 0.2, "probe": (tProbe)}]}]}
+    Set tTally = ##class(OcuRush.Engine.PlayThrough).Tally()
+    Do $$$AssertEquals(tTally.first.%Size(), 0, "a new tally lists no first click")
+    Do ##class(OcuRush.Engine.PlayThrough).Steps(tRecord, 1, tTally.steps)
+    Set tClicks = tTally.steps.clickToApplied
+    Do $$$AssertEquals(tClicks.%Size(), 3, "the three applied scenes are steps")
+    Do $$$AssertEquals(tClicks.%Get(0).probe.%ToJSON(), tProbe.%ToJSON(), "a scene with a probe keeps it on its step")
+    Do $$$AssertEquals(tClicks.%Get(1).%IsDefined("probe"), 0, "a scene with no probe gets none")
+    Do $$$AssertEquals(tClicks.%Get(2).probe.read, 0.129, "the probe's values are those of the scene")
+    Set tSlowest = ##class(OcuRush.Engine.PlayThrough).Slowest(tClicks, 2)
+    Do $$$AssertEquals(tSlowest.%Get(0).scene, "late-b", "the slowest step is the 0.31 s one")
+    Do $$$AssertEquals(tSlowest.%Get(0).probe.%ToJSON(), tProbe.%ToJSON(), "and carries its probe")
+    Do $$$AssertEquals(tSlowest.%Get(1).scene, "late-d", "the next is the 0.2 s one")
+    Do $$$AssertEquals(tSlowest.%Get(1).probe.%ToJSON(), tProbe.%ToJSON(), "and carries its probe too")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick(tRecord), 0.31, "the first click is the first scene played that has seconds, the empty one skipped")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick({"days": [{"day": 1, "scenes": []}, {"day": 2, "scenes": [{"contentId": "late-e", "appliedSeconds": 0.07}]}]}), 0.07, "an empty first day is skipped")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick({"days": [{"day": 1, "scenes": [{"contentId": "late-a", "appliedSeconds": ""}]}]}), "", "a game with no applied click gives nothing")
+    Do $$$AssertEquals(##class(OcuRush.Engine.PlayThrough).FirstClick({"days": []}), "", "a game with no day gives nothing")
 }
 
 /// The <b>game</b> of each entry of <var>list</var> (a dynamic array of objects), comma separated.

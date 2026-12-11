@@ -45,7 +45,7 @@ In all, 20 rows in six of the kit's 17 files, loaded in 5 to 7 seconds when meas
 - **The weather.** Monday to Wednesday use the recorded sample `nws-2026-12-08`, a dry day whose humidity peaks at 82 percent, under the season's line of 88, so no damp-air scene comes on those days.
   Thursday and Friday use the recorded sample `nws-2026-12-07`, a damp day whose humidity peaks at 93 percent, above the line, so a damp-air scene comes on those two days.
 - **The scene limit.** The season's `maxScenesPerDay` is 6, although no day raises more than three scenes, one of each kind, and no day of the recorded week more than two. The installer sizes the jobs of the production's scene and choice items from it (twice the limit, so 12 each).
-  A choice holds its job for 5 seconds, sometimes 10, and a machine plays the five days in about 10 seconds, so the choices of the whole week can be in flight together; with fewer jobs a click would wait for one. The 6 only sizes those jobs, and only until the installer sizes them another way; it is not a choice of the week's design.
+  A choice holds its scene job 5 to 10 seconds and its choice job about 5.5 seconds, because the product's completion waits about 5 seconds before it answers, and a machine plays a day in about 2 seconds, so the choices of several days are in flight together; with 6 jobs each (a limit of 3), a measured gate run had a click of 1.286 seconds. The 6 only sizes those jobs and changes nothing a player sees: no day can raise more than three scenes, one of each kind. It is not a choice of the week's design.
 
 ### What a game finds
 

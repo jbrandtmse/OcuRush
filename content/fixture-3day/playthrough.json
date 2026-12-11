@@ -2,9 +2,9 @@
   "season":"fixture-3day",
   "hash":"78f063f571242b39ac6d3ffec0a60639e7def2d2d20c21449f38ef249c5ddc00",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"e0b02ceab0bc760910f559e5b2e3d878d34109e4f144a267303e898d6b016c97",
+  "engineHash":"78be6704f17e0a1fbd32aa20697609bab63c42572e0574fed6af6cf397055a33",
   "result":"pass",
-  "seconds":43.2,
+  "seconds":45.7,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,72 +103,95 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.183,
+      "max":2.325,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.183,
+          "seconds":2.325,
           "game":3,
           "day":1
         },
         {
-          "seconds":1.857,
-          "game":1,
+          "seconds":2.051,
+          "game":2,
           "day":1
         },
         {
-          "seconds":1.753,
+          "seconds":1.952,
           "game":1,
-          "day":2
+          "day":1
         }
       ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.312,
+      "max":0.223,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.312,
+          "seconds":0.223,
           "game":2,
           "day":2,
           "scene":"supplier-late-truck",
-          "option":"late-truck-reorder"
+          "option":"late-truck-reorder",
+          "probe":{
+            "sent":0.03,
+            "completing":0.03,
+            "facts":0.034,
+            "read":0.115
+          }
         },
         {
-          "seconds":0.253,
-          "game":3,
-          "day":2,
-          "scene":"supplier-late-truck",
-          "option":"late-truck-rush"
-        },
-        {
-          "seconds":0.223,
+          "seconds":0.213,
           "game":2,
           "day":1,
           "scene":"humidity-damp-air",
-          "option":"damp-air-dry"
+          "option":"damp-air-dry",
+          "probe":{
+            "sent":0.031,
+            "completing":0.031,
+            "facts":0.019,
+            "read":0.097
+          }
+        },
+        {
+          "seconds":0.207,
+          "game":1,
+          "day":3,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-rush",
+          "probe":{
+            "sent":0.03,
+            "completing":0.03,
+            "facts":0.063,
+            "read":0.096
+          }
         }
+      ],
+      "first":[
+        0.091,
+        0.098,
+        0.091
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.292,
+      "max":0.303,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.292,
+          "seconds":0.303,
           "game":1
         },
         {
-          "seconds":0.273,
-          "game":3
+          "seconds":0.301,
+          "game":2
         },
         {
-          "seconds":0.27,
-          "game":2
+          "seconds":0.29,
+          "game":3
         }
       ]
     },

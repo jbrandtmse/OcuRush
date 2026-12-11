@@ -401,6 +401,8 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// <li>When a game row exists, arm the forecast fetch for the game's next day
 /// (<method>OcuRush.Engine.Weather.Ahead</method>, live mode only): a forecast is kept for the run, not for the season, so at a
 /// fresh install, where the next step's new game would discard it, none is armed.</li>
+/// <li>Do the choice path's reads once (<method>OcuRush.Engine.Choice.Warm</method>), so that the first click of a game is not the first use of that code; its
+/// errors are logged and never fail the activation.</li>
 /// <li>Print one <b>Season:</b> line, its time covering the whole activation.</li>
 /// </ol>
 ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As %Boolean = 0) As %Status
@@ -516,6 +518,7 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
         If $$$ISERR(tSC) Return tSC
         Set tGame = ##class(OcuRush.Store.Game).Current()
         If $IsObject(tGame) Do ##class(OcuRush.Engine.Weather).Ahead(##class(OcuRush.Engine.Reset).Run(), tGame.Day, $Select(tGame.Day + 1 <= tSeason.days.Count(): tGame.Day + 1, 1: ""))
+        Do ##class(OcuRush.Engine.Choice).Warm()
         Set tHash = $Extract(tDataset, 1, 12)
         If 'tLoad {
             Write "Season: ", id, " active; dataset ", tHash, " already loaded", !

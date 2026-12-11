@@ -224,13 +224,15 @@ Method AssertRefused(label As %String, cause As %String, state As %String)
 }
 
 /// Activating the season again in the middle of a game keeps the snapshot: it says so, the snapshot still holds the
-/// original value of a lot that was changed, and a reset restores it.
+/// original value of a lot that was changed, and a reset restores it. The activation also warms the choice path once.
 Method TestARepeatActivationKeepsTheSnapshot()
 {
     Set tLot = ..Lots(1).%Get(0)
     Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).PatchRecord(..#LOTAPI, tLot.uid, {"quantity": (tLot.quantity + 1000)}), "the lot is changed")
+    Set tWarmed = +$Get(^||OcuRush.Warmed)
     Set tSC = ..CallText("OcuRush.Install.Installer", "ActivateSeason", .tText, ..#SEASON)
     Do $$$AssertStatusOK(tSC, "the season is activated: " _ tText)
+    Do $$$AssertEquals(+$Get(^||OcuRush.Warmed), tWarmed + 1, "the activation warms the choice path once")
     Do $$$AssertTrue(tText [ ("Snapshot: dataset " _ $Extract(##class(OcuRush.Season.Active).Dataset(), 1, 12) _ " already taken"), "the activation takes nothing: " _ tText)
     Do $$$AssertEquals(##class(OcuRush.Engine.Snapshot).Row(..#LOTTABLE, tLot.uid).quantity, tLot.quantity, "the snapshot keeps the original quantity")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).Reset(), "the reset succeeds")
