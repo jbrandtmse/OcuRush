@@ -821,6 +821,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T05:50:23Z occurrence=epic5-amd64_48480677902@59f617c:adv2.648,click0.601,reset1.081(all_over_target,inside_limits;reset_was_0.632_at_epic4_head) by=lead
 - 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
 - 2026-12-11T00:36:30Z occurrence=6-1-the-generator-designs-the-week note=Rush Week advanceToReady max 3.44 s (limit 4 s; three scenes a day; copied fixture scenes); two first-attempt gate runs failed on timing on a loaded host and passed on the next
+- 2026-12-11T01:33:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr 2CPU: 1 analysis per 1s poll; CallInterval<1 acts as 1; pool 3 double-dispatch; 3 scenes 3.1-3.5s, 2 scenes 1.6-1.9s
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -848,6 +849,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-2b-the-expiry-scene-names-the-next-good-lot.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
 - evidence: plan 3.2b Design Notes 7: the event carries no next, the composer refuses, final-state rules fail the scene; every fixture part has a good lot on days 1-3
 - 2026-12-06T08:18:14Z status=routed owner=6-1-the-generator-designs-the-week by=plan note=lead ruling U-53: 6.1's design keeps a good lot of every part whose lot crosses the expiry line, and its content gate shows it; Planner asked before a 6.1 bullet is written
+- 2026-12-11T01:33:43Z status=resolved-by:6-1-the-generator-designs-the-week owner=6-1-the-generator-designs-the-week by=cr note=RushWeek.TestTheWeekBites: every crossing part keeps a good lot; GoodLotFaults fails the gate otherwise; report pass
 
 ### DW-129: Engine.Weather.Take's branch for an insert that failed while the product already holds the row has no test
 - source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story

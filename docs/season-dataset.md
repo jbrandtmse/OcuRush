@@ -6,8 +6,8 @@ from the kit's, and how to make the same data again. The kit is the contest's ow
 every one of its rows byte for byte and adds rows after them. Every row Rush Week adds has an id that starts with the season's prefix, `RW`, so that
 the game can tell its rows from the kit's and take them away again.
 
-`tests/ci/season-dataset.test.sh` checks this page against the season's own file, `content/rush-week/season.json`: the commit, the prefix, the counts and the
-figures of the day-0 exceptions.
+`tests/ci/season-dataset.test.sh` checks this page against the installer's kit manifest for the commit, and against the season's own file, `content/rush-week/season.json`,
+for the prefix, the counts, the late trucks and the figures of the day-0 exceptions.
 
 ## What Rush Week adds
 
@@ -34,7 +34,7 @@ In all, 20 rows in six of the kit's 17 files, loaded in 5 to 7 seconds when meas
   on hand does not cover the day's need.
 - **The late trucks.** The design names the trucks that may run late; the slip rule (a supplier under 89 percent on time) decides each day which of them do. Each truck is named for the day it is due.
 
-| Day | Date | Late trucks (kit trucks by their uid) |
+| Day | Date | Late trucks (by their uid; the `RW-SS` ones are the season's own trucks) |
 |---|---|---|
 | Monday | 2026-12-14 | `edfb787c-8f6c-40d4-b024-dbcf19349821`, `460f6db3-9b81-45dd-860a-d4a97f3da18a`, `83cec37e-62fb-4075-854b-37ca435dac44` |
 | Tuesday | 2026-12-15 | `RW-SS-001`, `RW-SS-002`, `26bf8cbf-13f4-4a16-b39c-dccc47304b4d` |
@@ -57,7 +57,7 @@ On a game in which the player makes no choice, the week bites on every day. The 
 | Friday | 2 | `PART008` | `PART012` (the season's lot) |
 
 Each day two to four trucks slip, each crossing part keeps a good lot to pack from, and two parts, `PART008` and `PART004`, fall short during the week. The play-through fails a game on a day
-outside the range of two to four slips, and on a crossing part that has no good lot left, so a choice that breaks the week is found.
+outside the range of two to four slips, and on a crossing part that has no good lot left, in every game it plays.
 
 ## The three day-0 exceptions
 

@@ -204,6 +204,38 @@ Method TestACopyWithOtherInputsIsRefused()
     Do $$$AssertEquals(tError, "", "the test stopped on no runtime error")
 }
 
+/// An active copy that was kept with no source (a record from before Story 6.1) is refused as a copy of other files is, though its files are the installed ones (AD-7): the record's <b>source</b> is
+/// removed, a run for the installed folder returns an error and a report whose result is <b>refused</b> with the fault that names the season and the folder, makes no call, leaves the game at day 0 and writes no
+/// report. The fixture is loaded again from the installed folder at the end, whatever the run did, and the record holds the source of that folder again.
+Method TestACopyKeptWithNoSourceIsRefused()
+{
+    Set tInstalled = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
+    Set tReport = ..Bytes(tInstalled _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE)
+    Set tError = ""
+    Try {
+        Do $$$AssertNotEquals(##class(OcuRush.Season.Active).Source(), "", "the record holds a source before the test removes it")
+        Kill ^OcuRush.Season("source")
+        Do $$$AssertEquals(##class(OcuRush.Season.Active).Source(), "", "the record has no source now")
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Do ..MarkCallLog()
+        Set tSC = ##class(OcuRush.Engine.PlayThrough).Run(..#SEASON, .tRefused)
+        Do $$$AssertStatusNotOK(tSC, "a run for the installed folder is an error")
+        Do $$$AssertEquals(tRefused.result, "refused", "the report says refused")
+        Set tWant = "The active season '" _ ..#SEASON _ "' was loaded from other files than " _ tInstalled _ " holds, so the play-through refused to run. Nothing was played or written."
+        Do $$$AssertEquals(tRefused.faults.%Get(0), tWant, "the fault names the season and the folder")
+        Do $$$AssertEquals(tRefused.faults.%Size(), 1, "it is the only fault")
+        Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 0, "the game is still at day 0")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the same")
+        Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no call was made")
+        Do $$$AssertEquals(..Bytes(tInstalled _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), tReport, "the installed report is as it was")
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    Do $$$AssertStatusOK(..RestoreFixture(), "the fixture is loaded again from the installed folder")
+    Do $$$AssertEquals($ListLength(##class(OcuRush.Season.Active).Source()), 2, "the record holds a source again")
+    Do $$$AssertEquals(tError, "", "the test stopped on no runtime error")
+}
+
 /// Asserts that nothing was played or written since the test began: the game row is at day 0 of run <var>run</var>, the call log has no row
 /// since the mark, and the scratch content folder <var>dir</var> holds no report.
 Method AssertNothingHappened(dir As %String, run As %Integer, label As %String)

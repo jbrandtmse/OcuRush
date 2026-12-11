@@ -413,14 +413,15 @@ ClassMethod Listed(season As OcuRush.Content.Season) As %DynamicArray
 
 /// AC 3: the inventory figures read through the product's data API at day 0 equal the reference computed from the
 /// kit's file, and the reference is the published figures. Every day-0 figure of the vocabulary equals the kit's, except the figures the design lists as exceptions
-/// (the fixture lists none).
+/// (the fixture lists none). The test first resets the game and stops unless the start is clean (<method>DayZeroFigures</method>), so that the stock is read at day 0 whatever ran before it.
 Method TestDayZeroEqualsTheKit()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Set tFigures = ..DayZeroFigures()
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows)
     Do $$$AssertStatusOK(tSC, "the inventory is read through the data API")
     If $$$ISERR(tSC) Return
-    Do $$$AssertEquals(..Unlisted(..ReferenceFigures(tSeason.dayZero), ..DayZeroFigures(), ..Listed(tSeason)), "", "every day-0 figure equals the kit's, but the listed exceptions")
+    Do $$$AssertEquals(..Unlisted(..ReferenceFigures(tSeason.dayZero), tFigures, ..Listed(tSeason)), "", "every day-0 figure equals the kit's, but the listed exceptions")
     Set tReference = ..AssertFiguresEqualTheReference(tRows, tSeason.dayZero, "day 0")
     Do $$$AssertEquals(tReference.units _ "|" _ tReference.lots _ "|" _ tReference.expiredLots _ "|" _ tReference.expiredUnits _ "|" _ tReference.soonLots _ "|" _ tReference.soonUnits _ "|" _ tReference.items, "122783|120|8|5091|54|64569|16", "the reference is the published figures")
     Set tWant = 0, tIter = tReference.next.%GetIterator()

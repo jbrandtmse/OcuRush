@@ -490,7 +490,7 @@ or to a weather sample the season names also makes its report stale. `ci/gate.sh
 its three slowest steps of each timing against its target, and fails a timing past twice its target. Run `ci/gate.sh content` before you save.
 
 The play-through also checks the facts of each day of each game, right after the day's advance: when the design gives a slip range, a day on which fewer or more trucks slip
-than the range allows fails with `Day <d> of game <g> (<date>) had <n> slips; the design asks for <min> to <max>.`, and a part that crosses the expiry line on a day and has no good lot left fails with
+than the range allows fails with `Day <d> of game <g> (<date>) had <n> slips; the design asks for <min> to <max>.`, and a part of the day's expiry scene (a part with a lot crossing the expiry line) that has no good lot left fails with
 `Day <d> of game <g> (<date>): the part <item> has a lot crossing the expiry line and no good lot left.` (`<g>` is the game's run number.) So every path the options open must keep the range and
 a good lot of each crossing part.
 

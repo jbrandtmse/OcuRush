@@ -1173,7 +1173,7 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 
 **Acceptance Criteria:**
 
-**Given** `content/rush-week/season.json` with a design (seed; firm demand for two or three key parts above stock on set days; two to four late trucks a day carrying the short parts from flaggable suppliers; purchase orders to act on; lots crossing the 21-day line each day; the recorded weather sample per day)
+**Given** `content/rush-week/season.json` with a design (seed; firm demand for two or three key parts above stock on set days; two to four late trucks a day carrying the short parts from flaggable suppliers; purchase orders to act on; lots crossing the 21-day line on at least three days, and no day raising all three problems at once [AMENDED 2026-12-11, Story 6.1, unattended ruling U-135: a day with all three scene kinds waits at least 2 s in the product's one-analysis-per-second queue and passes AD-17's 4 s advance limit on a 2-CPU host; measured in 6.1's code review]; the recorded weather sample per day)
 **When** `ActivateSeason("rush-week")` runs
 **Then** the generator keeps every kit row as it stands on the snapshot date and generates only what lies after it, with `RW-` ids, in the kit's file names and headers; the product's loader loads it unchanged and the counts check
 **And** the day-0 test still passes against the kit's reference figures; any designed change that moves a snapshot-date figure is listed in the design as an exception and fails the test if unlisted
