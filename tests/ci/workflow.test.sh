@@ -6,7 +6,7 @@
 # on ubuntu-24.04 with a time limit and the bash shell; no secret or token text; every action
 # is pinned to a full commit SHA and the only action is actions/checkout without persisted
 # credentials; the steps are checkout, df, the runner's CPUs (nproc and the model name), the README's install block (from
-# ci/readme-block.sh), the health check, the content gate (bash ci/content-gate.sh . fixture-3day,
+# ci/readme-block.sh), the health check, the content gate (bash ci/content-gate.sh . rush-week,
 # with no condition) and the failure diagnostics, last; no step continues on
 # error or sets its own shell or folder; the workflow, its job and its steps use only known
 # keys (no env, and no job-level if, continue-on-error or defaults); the checkout SHA is in
@@ -117,7 +117,7 @@ steps_match() {
       and ($s[2].run | rtrimstr("\n")) == "nproc && grep -m1 '"'"'model name'"'"' /proc/cpuinfo"
       and ($s[3].run | rtrimstr("\n")) == $block
       and ($s[4].run | rtrimstr("\n")) == "bash ci/health-check.sh"
-      and ($s[5].run | rtrimstr("\n")) == "bash ci/content-gate.sh . fixture-3day"
+      and ($s[5].run | rtrimstr("\n")) == "bash ci/content-gate.sh . rush-week"
       and $s[6].if == "failure()"
       and ($s[6].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
       and ([$s[1], $s[2], $s[3], $s[4], $s[5]] | all(has("if") | not))' "$J" >/dev/null

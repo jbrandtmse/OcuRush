@@ -35,6 +35,7 @@ EFFECT=$CONTENT/Effect.cls
 RELOAD=ci/content-reload.sh
 EXAMPLE=content/fixture-3day/scenes/supplier-late-truck.json
 PLAYTHROUGH=src/OcuRush/Engine/PlayThrough.cls
+GENERATOR=src/OcuRush/Season/Generator.cls
 
 # vocab_json <Vocabulary.cls>: the JSON of the class's XData Vocabulary.
 vocab_json() {
@@ -115,6 +116,13 @@ ranges_agree() {
 }
 later_verbs_agree() { same "later verbs" "$(vocab_json "$2" | jq -r '.later.verbs[]')" "$(table "$1" '### Later verbs' | cut -f1)"; }
 later_slots_agree() { same "later slots" "$(vocab_json "$2" | jq -r '.later.slots[]')" "$(table "$1" '### Later slots' | cut -f1)"; }
+figures_agree() { same "day-0 figures" "$(vocab_json "$2" | jq -r '.figures[]')" "$(table "$1" '### Day-0 figures' | cut -f1)"; }
+# ids_agree <guide> <Generator.cls>: the id patterns the guide gives, <idPrefix>-<kind>-<nnn>, are the kinds the generator writes (the "-KIND-" strings of its Python), each of them.
+ids_agree() {
+  same "ids the generator writes" \
+    "$(grep -o -E '"-[A-Z]+-"' "$2" | tr -d '"' | sort -u)" \
+    "$(grep -o -E '<idPrefix>-[A-Z]+-<nnn>' "$1" | sed -E 's/^<idPrefix>//; s/<nnn>$//' | sort -u)"
+}
 art_agree() { same "art ids" "$(jq -r '.[]' "$3")" "$(table "$1" '### Art ids' | cut -f1)"; }
 
 # The fields of the objects of the season and scene files: <schema class>|<the guide's heading>.
@@ -122,6 +130,9 @@ OBJECTS='Season|The season object
 Day|A day
 Design|The design
 Forecast|A forecast
+Truck|A designed truck
+Lot|A designed lot
+DayZeroException|A day-0 exception
 LateTruck|A late truck
 WeatherDay|A weather day
 Rules|The rules
@@ -306,6 +317,8 @@ check "the guide's parameter ranges are the vocabulary's" ranges_agree "$GUIDE" 
 check "the guide's later verbs are the vocabulary's" later_verbs_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's later slots are the vocabulary's" later_slots_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's art ids are content/art-ids.json" art_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's day-0 figures are the vocabulary's" figures_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's id patterns (-DP-, -SS-, -PO-, -LOT-) are the ones the generator writes" ids_agree "$GUIDE" "$GENERATOR"
 check "the guide's field tables hold the fields, the required flags and the limits of the schema classes" all_fields_agree "$GUIDE"
 check "every schema class of the season and scene files has a field table in the guide, but the weather sample's" objects_listed "$CONTENT"
 check "the guide's text fields and slot rule are the schema classes' NARRATIVE and SLOTTED" narrative_agree "$GUIDE"
@@ -340,6 +353,10 @@ sed -E 's/overnight line is at most 512 characters/overnight line is at most 500
 sed -E 's/"mood": "tense"/"mood": "calm"/' "$GUIDE" >"$SCRATCH/guide-example.md"
 sed -E 's/\(default 420\)/(default 200)/' "$GUIDE" >"$SCRATCH/guide-timeout.md"
 sed -E '/^\| `calm` \|$/d' "$GUIDE" >"$SCRATCH/guide-mood-row-deleted.md"
+sed -E 's/"figures": \["units", /"figures": [/' "$VOCAB" >"$SCRATCH/vocab-figure-removed.cls"
+sed -E '/^\| `nextLots` \|$/d' "$GUIDE" >"$SCRATCH/guide-figure-deleted.md"
+sed -E 's/<idPrefix>-LOT-<nnn>/<idPrefix>-BIN-<nnn>/g' "$GUIDE" >"$SCRATCH/guide-id-renamed.md"
+sed -E 's/"-LOT-"/"-LT-"/g' "$GENERATOR" >"$SCRATCH/generator-id-renamed.cls"
 awk '/^#/ { skip = ($0 == "### Event kinds") } skip && /^\|/ { next } { print }' "$GUIDE" >"$SCRATCH/guide-kinds-table-removed.md"
 
 check "a verb removed from the vocabulary is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$GUIDE" "$SCRATCH/vocab-verb-removed.cls" "$ART"
@@ -348,6 +365,10 @@ check "a mood added to the vocabulary is found" fails_with "moods" moods_agree "
 check "a later verb removed from the vocabulary is found" fails_with "later verbs" later_verbs_agree "$GUIDE" "$SCRATCH/vocab-later-verb-removed.cls" "$ART"
 check "an art id added to the JSON is found" fails_with "art ids" art_agree "$GUIDE" "$VOCAB" "$SCRATCH/art-added.json"
 check "a verb row deleted from the guide is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$SCRATCH/guide-verb-row-deleted.md" "$VOCAB" "$ART"
+check "a day-0 figure removed from the vocabulary is found" fails_with "day-0 figures" figures_agree "$GUIDE" "$SCRATCH/vocab-figure-removed.cls" "$ART"
+check "a day-0 figure row deleted from the guide is found" fails_with "day-0 figures" figures_agree "$SCRATCH/guide-figure-deleted.md" "$VOCAB" "$ART"
+check "an id pattern the guide renamed is found" fails_with "ids the generator writes" ids_agree "$SCRATCH/guide-id-renamed.md" "$GENERATOR"
+check "an id kind the generator renamed is found" fails_with "ids the generator writes" ids_agree "$GUIDE" "$SCRATCH/generator-id-renamed.cls"
 check "a mood row deleted from the guide is found" fails_with "moods" moods_agree "$SCRATCH/guide-mood-row-deleted.md" "$VOCAB" "$ART"
 check "a condition whose event kind the guide changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$SCRATCH/guide-condition-kind.md" "$VOCAB" "$ART"
 check "a condition whose \"Takes\" the guide changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$SCRATCH/guide-condition-takes.md" "$VOCAB" "$ART"

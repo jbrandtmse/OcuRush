@@ -546,6 +546,109 @@ Method TestDayWindowsDecideTheLimits()
     }
 }
 
+/// The files of a one-scene season with a slip rule whose design also holds the fields of <var>extra</var> (a dynamic object of design fields), the
+/// season's day 0 being 2026-12-11 and its id prefix WN.
+ClassMethod DesignFiles(extra As %DynamicObject) As %DynamicObject
+{
+    Set tFiles = ..SlipFiles({"maxScenesPerDay": 1, "slip": {"threshold": 89, "days": 1}})
+    Set tDesign = tFiles.%Get("win/season.json").design
+    Set tIter = extra.%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue) {
+        Do tDesign.%Set(tKey, tValue)
+    }
+    Return tFiles
+}
+
+/// A designed truck of the prefix WN with the fields of <var>change</var> (a dynamic object) set over a valid one.
+ClassMethod Truck(change As %DynamicObject = "") As %DynamicObject
+{
+    Set tTruck = {"supplier": "SUP-0002", "carrier": "CAR001", "location": "LOC-WARE-001", "eta": "2026-12-15", "part": "PART008", "quantity": 300}
+    If $IsObject(change) {
+        Set tIter = change.%GetIterator()
+        While tIter.%GetNext(.tKey, .tValue) {
+            Do tTruck.%Set(tKey, tValue)
+        }
+    }
+    Return tTruck
+}
+
+/// A designed lot with the fields of <var>change</var> (a dynamic object) set over a valid one.
+ClassMethod Lot(change As %DynamicObject = "") As %DynamicObject
+{
+    Set tLot = {"part": "PART011", "location": "LOC-WARE-001", "quantity": 300, "expires": "2027-01-07"}
+    If $IsObject(change) {
+        Set tIter = change.%GetIterator()
+        While tIter.%GetNext(.tKey, .tValue) {
+            Do tLot.%Set(tKey, tValue)
+        }
+    }
+    Return tLot
+}
+
+/// The designed rows of a season are checked, each fault at the season file and the path of the field: a truck and a lot with real dates after day 0 and a late truck that numbers a
+/// designed truck are accepted (a kit uid and a uid that is not of the form <b>WN-SS-nnn</b> are not numbered, so they pass); a truck's eta that is not a real date, or is not after day 0, a lot's expiry that is
+/// not, a quantity of 0, an unknown field, a missing field and a late truck <b>WN-SS-nnn</b> that is not one of the design's trucks (past the count, 0, or not in the form the generator writes)
+/// are each refused with exactly one fault.
+Method TestTheDesignedRowsAreChecked()
+{
+    Set tGood = ..DesignFiles({"trucks": [(..Truck()), (..Truck({"eta": "2026-12-18"}))], "lots": [(..Lot())], "lateTrucks": [{"shipment": "WN-SS-002"}, {"shipment": "f4d42743-8302-4e8e-b8ee-ae50ae402518"}, {"shipment": "WN-SS-ABC"}]})
+    Set tSC = ..LoadFiles(tGood, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "two trucks, a lot and late trucks that name a designed truck are accepted: " _ tFaults.%ToJSON())
+    Set tCases = [
+        {"name": "eta not a date", "extra": {"trucks": [(..Truck({"eta": "2026-02-30"}))]}, "path": "$.design.trucks[0].eta"},
+        {"name": "eta on day 0", "extra": {"trucks": [(..Truck({"eta": "2026-12-11"}))]}, "path": "$.design.trucks[0].eta"},
+        {"name": "eta before day 0", "extra": {"trucks": [(..Truck()), (..Truck({"eta": "2026-12-10"}))]}, "path": "$.design.trucks[1].eta"},
+        {"name": "expiry not a date", "extra": {"lots": [(..Lot({"expires": "soon"}))]}, "path": "$.design.lots[0].expires"},
+        {"name": "expiry on day 0", "extra": {"lots": [(..Lot({"expires": "2026-12-11"}))]}, "path": "$.design.lots[0].expires"},
+        {"name": "truck quantity 0", "extra": {"trucks": [(..Truck({"quantity": 0}))]}, "path": "$.design.trucks[0].quantity"},
+        {"name": "lot quantity 0", "extra": {"lots": [(..Lot({"quantity": 0}))]}, "path": "$.design.lots[0].quantity"},
+        {"name": "an unknown truck field", "extra": {"trucks": [(..Truck({"colour": "red"}))]}, "path": "$.design.trucks[0].colour"},
+        {"name": "a truck with no part", "extra": {"trucks": [{"supplier": "SUP-0002", "carrier": "CAR001", "location": "LOC-WARE-001", "eta": "2026-12-15", "quantity": 3}]}, "path": "$.design.trucks[0].part"},
+        {"name": "a lot with no expiry", "extra": {"lots": [{"part": "PART011", "location": "LOC-WARE-001", "quantity": 3}]}, "path": "$.design.lots[0].expires"},
+        {"name": "a late truck past the designed trucks", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-002"}]}, "path": "$.design.lateTrucks[0].shipment"},
+        {"name": "a late truck of a design with no truck", "extra": {"lateTrucks": [{"shipment": "WN-SS-001"}]}, "path": "$.design.lateTrucks[0].shipment"},
+        {"name": "a late truck numbered 0", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-000"}]}, "path": "$.design.lateTrucks[0].shipment"},
+        {"name": "a late truck not numbered the way the generator numbers", "extra": {"trucks": [(..Truck())], "lateTrucks": [{"shipment": "WN-SS-0001"}]}, "path": "$.design.lateTrucks[0].shipment"}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..DesignFiles(tCase.extra), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
+    }
+}
+
+/// The day-0 exceptions and the slip range of a design are checked, each fault at the season file and the path of the field: a figure of the vocabulary with a reason and a range
+/// of two ends are accepted; an unknown figure, a figure listed twice, a reason that holds a digit, a missing reason, a range of one end, a least above the most and a negative end are each
+/// refused with exactly one fault.
+Method TestExceptionsAndTheSlipRangeAreChecked()
+{
+    Set tGood = ..DesignFiles({"exceptions": [{"figure": "units", "because": "Two lots stand in stock."}, {"figure": "expiringShare", "because": "The share falls."}], "slipsPerDayMin": 2, "slipsPerDayMax": 4})
+    Set tSC = ..LoadFiles(tGood, "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "two exceptions and a range of 2 to 4 are accepted: " _ tFaults.%ToJSON())
+    Set tSC = ..LoadFiles(..DesignFiles({"slipsPerDayMin": 3, "slipsPerDayMax": 3}), "win", .tSeason, .tFaults)
+    Do $$$AssertStatusOK(tSC, "a range whose ends are equal is accepted: " _ tFaults.%ToJSON())
+    Set tCases = [
+        {"name": "an unknown figure", "extra": {"exceptions": [{"figure": "bogus", "because": "A reason."}]}, "path": "$.design.exceptions[0].figure"},
+        {"name": "a figure twice", "extra": {"exceptions": [{"figure": "units", "because": "A reason."}, {"figure": "units", "because": "Another reason."}]}, "path": "$.design.exceptions[1].figure"},
+        {"name": "a reason with a digit", "extra": {"exceptions": [{"figure": "units", "because": "Two lots add 300 units."}]}, "path": "$.design.exceptions[0].because"},
+        {"name": "no reason", "extra": {"exceptions": [{"figure": "units"}]}, "path": "$.design.exceptions[0].because"},
+        {"name": "an unknown exception field", "extra": {"exceptions": [{"figure": "units", "because": "A reason.", "note": "x"}]}, "path": "$.design.exceptions[0].note"},
+        {"name": "the least only", "extra": {"slipsPerDayMin": 2}, "path": "$.design.slipsPerDayMax"},
+        {"name": "the most only", "extra": {"slipsPerDayMax": 4}, "path": "$.design.slipsPerDayMin"},
+        {"name": "the least above the most", "extra": {"slipsPerDayMin": 5, "slipsPerDayMax": 4}, "path": "$.design.slipsPerDayMin"},
+        {"name": "a negative least", "extra": {"slipsPerDayMin": -1, "slipsPerDayMax": 4}, "path": "$.design.slipsPerDayMin"}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tSC = ..LoadFiles(..DesignFiles(tCase.extra), "win", .tSeason, .tFaults)
+        Do $$$AssertStatusNotOK(tSC, tCase.name _ ": refused")
+        Do $$$AssertNotTrue($IsObject($Get(tSeason)), tCase.name _ ": nothing is accepted")
+        Do ..AssertFaults(tFaults, [{"file": "win/season.json", "path": (tCase.path)}], tCase.name _ ": ")
+    }
+}
+
 /// The files of a one-scene season whose rules are <var>rules</var> and whose design adds <var>late</var> (a dynamic array of late trucks, or "" for none).
 ClassMethod SlipFiles(rules As %DynamicObject, late As %DynamicArray = "") As %DynamicObject
 {

@@ -2,13 +2,35 @@
 title: "Story 6.1: The generator designs the week"
 type: 'feature'
 created: '2026-12-10'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'cf674c1d2d4854feafd77c6b0f84e4efa7ac4ae6'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context: []
 warnings: ['oversized']
 owned_ledger: ['DW-128']
-deferred: []
+deferred:
+  - summary: >-
+      Rush Week's advanceToReady maximum (about 3.5 s) leaves a thin margin to AD-17's 4 s limit, so the content gate can fail on a loaded host.
+    evidence: |-
+      Every day raises three scenes by design and the three fixture scenes are copied unchanged; two first-attempt gate runs failed on timing and passed on the next.
+    location: >-
+      content/rush-week/season.json
+    severity: medium
+  - summary: >-
+      DayFault's good-lot wiring is pinned only by the passing Rush Week report and the pure GoodLotFaults table.
+    evidence: |-
+      No season in reach has a crossing part with no good lot, so no test shows DayFault returning that fault.
+    location: >-
+      src/OcuRush/Engine/PlayThrough.cls DayFault
+    severity: low
+  - summary: >-
+      ReloadHeld's new dayZero comparison has no test.
+    evidence: |-
+      No test reloads a season whose dayZero alone changed; deleting the conjunct leaves every test green.
+    location: >-
+      src/OcuRush/Install/Installer.cls ReloadHeld
+    severity: low
 ---
 
 <intent-contract>
@@ -108,6 +130,43 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-10 - Review pass
+- verdicts: 33 findings - high 0, medium 6, low 23, false 4, maybe-false 0
+- findings:
+  - `low` `reject` Blind 1 / Edge 1,15: the gate keeps the seat on INT/TERM - AC7 and the Matrix name pass, fail and timeout; the header says so; a signal trap adds a second release path for a case the spec does not name
+  - `false` `reject` Blind 2: step numbers `5.` and `3.` collide with the old steps - the Matrix prescribes these two lines word for word
+  - `medium` `defer` Blind 3 / Edge 13,16: advanceToReady max 3.5 s against the 4 s limit leaves a thin margin; the spec's numbers were 3.2 to 3.4 - the margin comes from the ruled week (three scenes every day, the fixture scenes copied unchanged); retuning is 6.2's. Design Notes now record the final numbers, and the margin is deferred
+  - `low` `reject` Blind 4 / Edge 5,8: the loader does not catch a slip range the season can never meet - the guide states the condition and the play-through fails the first day loudly; a load-time check would add scene and rule coupling to the loader
+  - `low` `reject` Blind 5: the day-0 exception rule is enforced only by unit tests - the Tasks and AC2 define it as the day-0 test; a gate-side check is a new feature
+  - `medium` `patch` Blind 6: CI plays only `fixture-3day`, which the default local install no longer has active, so the amd64 install workflow would fail - patched: the workflow step, its header and `tests/ci/workflow.test.sh` now play `rush-week`
+  - `low` `reject` Blind 7 / Edge 7: DayFault reads the store and stock with a 1000-row limit - the stock is read as World.Plan reads it (the spec says so); about 174 rows today
+  - `low` `reject` Blind 8 / Edge 12: the refusal text for a missing source says other files - the spec says a missing or different source refuses with the Matrix text
+  - `low` `reject` Blind 9: an unknown kit uid in a designed row surfaces only at activation - the Matrix says the generator refuses it; the guide says so
+  - `low` `patch` Blind 10: RushWeek has a no-op `%OnNew`; only the no-choice path is played - patched: `%OnNew` removed; the play-through covers the option paths (spec-bound)
+  - `low` `reject` Edge 2: the time limit expires while POST /seat is in flight - the window is one request; the seat expires when idle
+  - `low` `reject` Edge 3: the seat release is not retried - the spec says once, and a failed release is printed
+  - `medium` `patch` Edge 4 / Gap 1: TestTheWeekBites returns with no failed assertion when the summary has no world - patched: an assertion naming the day precedes the return
+  - `low` `reject` Edge 6: the good-lot check is skipped on a day with no expiry scene - the spec reads a crossing part from the day's expiry scene
+  - `false` `reject` Edge 9: an array or object as a lateTrucks shipment reaches the generator - the property is a `%String`, so the loader refuses it before the generator runs
+  - `false` `reject` Edge 10: a bad kit order line breaks the unit cost - the kit files are checked against the manifest's SHA-256 values
+  - `low` `reject` Edge 11: the source is hashed after Generate - one install call; a content change inside it is not reachable
+  - `low` `reject` Edge 14: install-test no longer pins the fixture activation - the install test runs the local profile; the fixture's activation is pinned by the unit batches
+  - `low` `patch` Gap 3: the planned AC3 mutation (order by a set) cannot go red in one process - patched: the mutation lines in Verification use a reversed order and a constant quantity
+  - `medium` `patch` Gap 2: no `mutation:` line for any AC - patched: one line per AC is recorded in Verification
+  - `medium` `patch` Gap 4 / Intent a: DayFault is never shown to produce a fault - patched: TestADayOutsideTheSlipRangeFailsTheRun plays a fixture copy with a slip range of 9; the good-lot wiring is deferred (no season in reach has a crossing part without a good lot)
+  - `medium` `patch` Gap 5: the refusal is tested only for a changed scene, not changed inputs - patched: TestACopyWithOtherInputsIsRefused
+  - `low` `defer` Gap 6: the `dayZero` conjunct in ReloadHeld has no test - a reload that changes only dayZero is unlikely; a test needs a second activation
+  - `low` `patch` Gap 7: season-dataset.md says RushWeek checks the per-day figures - patched: the sentence says what RushWeek pins; the table is measured
+  - `low` `reject` Gap 8: the late-truck doc check compares a sorted set - a truck moved to another day in the table is cosmetic
+  - `low` `reject` Gap 9: the loader accepts a late uid the generator refuses - deliberate: the loader cannot read the kit
+  - `low` `reject` Gap 10: the not-refused assertion also passes for another failure - the paired test asserts the refusal text; the double's result matches its neighbors
+  - `low` `reject` Gap 11: two early-failure gate tests do not assert the DELETE - the release code is shared and asserted on the other paths
+  - `low` `reject` Intent b: `<g>` is the run number while timings use the game ordinal - the guide says the run number; changing signatures would break the doubles
+  - `false` `reject` Intent c: TestTheWeekBites counts slips from the world, the play-through from the scene - both read the same facts; the measured slips are 3/3/2/2/2 in both
+  - `low` `reject` Intent d: the R2 refusal is pinned at Run, not through the gate - the gate calls Run; the Matrix says Run refuses
+  - `low` `reject` Intent e: the day-0 red is shown on tables, not on a season - the Tasks specify the pure Unlisted over tables
+  - `low` `reject` Intent f: only one game of options is played - spec-bound: the play-through covers every option
+
 ## Design Notes
 
 ### Lead rulings (spec validation, 2026-12-10, unattended run; policy d15df50a7)
@@ -140,6 +199,10 @@ deferred: []
   - PART008 short Tue, Thu and Fri, and PART004 short Thu;
   - crossings on Mon PART002/PART004/PART010, Tue PART012, Wed PART011, Thu PART011 and Fri PART012, each with good stock.
 - The implement stage measures each day on a stack (`TestTheWeekBites`). It may retune quantities or swap a named truck within the ranges, and records the final numbers here and in `docs/season-dataset.md`.
+- Measured on a stack (implement, one game with no choice, then the play-through's search); nothing was retuned, the prediction held on every figure:
+  - slips 3/3/2/2/2; PART008 short Tue, Thu and Fri and PART004 short Thu; crossings Mon PART002/PART004/PART010, Tue PART012, Wed PART011, Thu PART011 (the season's lot), Fri PART012 (the season's lot), each with a good lot; the damp sample peaks at 93 percent on every day.
+  - `ActivateSeason("rush-week")` 5.1 to 6.9 s (20 rows, counts check passes); the product's loader accepts the designed trucks' empty `DeliveryDate`, `TransportMode` and `LatestCoordinate` columns, so no fallback to the supplier's coordinates was needed.
+  - The warm game of a five-day season takes 26 to 45 s. The play-through covers every option in one game (3 scenes of 2 or 3 options on 5 days). In the final tree's gate run its `advanceToReady` max is 3.44 s against the limit of 4 s and the target of 2 s (every day raises three scenes; earlier runs read 3.2 to 3.5 s), `clickToApplied` 0.34 s and `reset` 0.49 s. Two first-attempt gate runs on this loaded host failed on product timing (a `clickToApplied` of 2.4 s against 1 s, and a scene issue not taken up within 10 s) and passed on the next; the margin is thin (deferred, see frontmatter).
 
 **Generated row layout** (kit headers; `<z>` = `dayZero`):
 - shipment `RW-SS-n,<supplier>,Shipped,<carrier>,<supplier>,<location>,<z> 09:00:00,<eta> 09:00:00,,<eta> 09:00:00,<eta> 09:00:00,,`;
@@ -212,17 +275,37 @@ Run from the repository root; first check that `git rev-parse --show-toplevel` e
 - (once, may pass 150 s) Content gates on a fresh test-profile `ocr-6-1-cg` from the final tree. First `bash ci/content-gate.sh ocr-6-1-cg fixture-3day > <scratch>/impl-6-1/cg-fx.txt 2>&1; echo rc=$?`. Then `bash ci/content-reload.sh "$(docker compose -p ocr-6-1-cg ps -q iris)" rush-week > <scratch>/impl-6-1/rl-rw.txt 2>&1; echo rc=$?`. Then `bash ci/content-gate.sh ocr-6-1-cg rush-week > <scratch>/impl-6-1/cg-rw.txt 2>&1; echo rc=$?`. Remove `cg`. Then `bash ci/gate.sh content` gives `PASS content`. Record games, seconds and the maxima against 2 / 0.5 / 1 s for both seasons.
 - (once, may pass 150 s) `bash ci/install-test.sh > <scratch>/impl-6-1/install.txt 2>&1; echo rc=$?`. Record the `Season:` seconds (≤ 30) and the install's total time.
 - (once, last, no `ocr-*` stack up) one call each: `bash tests/ci/content-gate.test.sh`, `bash tests/ci/content-guide.test.sh`, `bash tests/ci/season-dataset.test.sh`, `bash tests/ci/content-reload.test.sh`, `bash ci/gate.sh paths`, `bash ci/local-paths.sh`, then `bash ci/gate.sh shell`. Expect `rc=0` and `PASS`.
-- Record one `mutation: <change> → <red test>` line per AC. Planned:
-  - AC1: the generator drops the lot rows → `RushWeek.TestRushWeekActivatesItsGeneratedRows` red.
-  - AC2: one exception removed from `season.json` → `RushWeek.TestDayZeroEqualsTheKitButTheListedExceptions` red.
-  - AC3: the generator orders trucks by a `set` → `TestRushWeekIsByteIdentical` red, or a changed-field case unchanged; the doc's truck count edited → `season-dataset.test.sh` red.
-  - AC4: `SlipFault` ignores `slipsPerDayMax` → `PlayThroughRule.TestSlipFault` red; `GoodLotFaults` checks only the lead part → `TestGoodLotFaults` red.
-  - AC5: `SEASONS` back to the fixture for `local` → `install-test.sh` red.
-  - AC6: `Refusal` skips the source → `PlayThrough.TestACopyFromAnotherFolderIsRefused` red.
-  - AC7: the trap's `DELETE` removed → `content-gate.test.sh` release checks red.
-  - AC8: HEAD's fixture report put back → `ci/gate.sh content` FAIL.
+- Mutation lines (Rule 19; applied inside a throwaway container with the repo untouched, original reloaded and green after each):
+  - mutation: AC1 the generator drops the lot rows → `RushWeek.TestRushWeekActivatesItsGeneratedRows` red (also `Generator.TestWritesDesignedTrucksOrdersAndLots`)
+  - mutation: AC2 `expiringShare` removed from the active season's `exceptions` → `RushWeek.TestDayZeroEqualsTheKitButTheListedExceptions` red
+  - mutation: AC3 the generator writes the designed trucks in reverse order → `Generator.TestWritesDesignedTrucksOrdersAndLots` red; a constant truck quantity → `Generator.TestAChangedDesignFieldChangesTheFiles` red; the doc's truck count 4 to 5 → `tests/ci/season-dataset.test.sh` red. The planned "orders by a set" mutation cannot go red inside one process (one hash seed), so it was replaced.
+  - mutation: AC4 `SlipFault` ignores `slipsPerDayMax` → `PlayThroughRule.TestSlipFault` red; `GoodLotFaults` checks only the first lot → `PlayThroughRule.TestGoodLotFaults` red; `DayFault` returns "" → `PlayThrough.TestADayOutsideTheSlipRangeFailsTheRun` red
+  - mutation: AC5 `SEASONS` back to the fixture for `local` → no unit test went red (`Installer.TestEveryProfileNamesOneSeason` checks only that each profile names one season); `ci/install-test.sh` pins the season line `Season: rush-week active; loaded 20 generated rows ...` and fails on any other season (the install test passed on rush-week in this run; the fixture-pinned lines were removed from it)
+  - mutation: AC6 `Refusal` skips the source comparison → `PlayThrough.TestACopyFromAnotherFolderIsRefused` and `TestACopyWithOtherInputsIsRefused` red; skipping only the inputs half → `TestACopyWithOtherInputsIsRefused` red
+  - mutation: AC7 `release_seat` made a no-op → 7 checks of `tests/ci/content-gate.test.sh` red
+  - mutation: AC8 see the results below (HEAD's fixture report put back)
+
+**Results (final tree, fresh `ocr-6-1-*` stacks):**
+- Unit gate: 711 declared, 711 run, 711 passed (696 before; planned 709, plus two tests from the review patches). Hermeticity forward and reverse over `Generator`, `ContentLoader`, `SeasonActivation`, `RushWeek`, `PlayThroughRule`, `PlayThrough`, `PlayThroughRun`, `SeasonReload`: green, except one forward `PlayThroughRun` run that failed its `reset` timing limit (5.5 s against 2 s on a loaded host) and passed alone and in a chained rerun.
+- Content gates (fresh stack, test profile): `fixture-3day` pass, 3 games, 38 s, `advanceToReady` max 2.00 s (target 2, limit 4), `clickToApplied` 0.27 s (0.5, 1), `reset` 0.36 s (1, 2); `rush-week` pass, 1 game, 28.6 s, `advanceToReady` 3.44 s, `clickToApplied` 0.34 s, `reset` 0.49 s. `bash ci/gate.sh content`: `PASS content` for both seasons.
+- Install test (local profile, `rush-week`): pass, `elapsed=86` s against the 180 s target; the `Season:` line holds at most 30 s (pinned); the warm game of five days took 28.8 s. A first attempt failed in the warm game (a scene issue not taken up within 10 s on a loaded host), a second on the cube pins, which counted the kit's rows only and now add the season's generated rows (fixed in `ci/install-test.sh`); the third run passed.
+- Shell: `content-gate` 81, `content-guide` 75, `season-dataset` 15, `content-reload` 29, `workflow` 33 passed; `ci/gate.sh paths` and `ci/local-paths.sh` pass; `ci/gate.sh shell` is recorded under Auto Run Result.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** The design gained designed trucks (each with its order), designed lots, day-0 exceptions and a slips-per-day range; the generator writes them in the kit's files with `RW-` ids and accepts its own trucks as late trucks. `content/rush-week/` holds the design, the rules, three fixture scenes copied unchanged and a passing report; `local` and `demo` install `rush-week`, `test` stays `fixture-3day`. The play-through checks each day's slips against the range and each crossing part's good lot (DW-128), and refuses a copy whose recorded source differs from the folder it hashes (R2). The content gate releases its seat on every end and stops when it is only queued (R3). Measured numbers matched the host simulation on every figure; nothing was retuned. The product's loader accepts the designed trucks' empty `DeliveryDate`, `TransportMode` and `LatestCoordinate` columns.
+
+**Files changed.** Source: `src/OcuRush/Content/{Truck,Lot,DayZeroException,Design,LateTruck,Vocabulary,Loader}.cls`, `Season/{Generator,Active}.cls`, `Install/Installer.cls`, `Engine/PlayThrough.cls`. Content: `content/rush-week/` (season, three scenes, report), `content/fixture-3day/playthrough.json` (regenerated). Gate and CI: `ci/content-gate.sh`, `ci/install-test.sh`, `.github/workflows/amd64-install.yml`. Tests: `Test/{Generator,ContentLoader,SeasonActivation,RushWeek,PlayThroughRule,PlayThrough}.cls`, `tests/ci/{content-gate,content-guide,season-dataset,workflow}.test.sh`. Docs: `docs/season-dataset.md`, `docs/content-guide.md`.
+
+**Decided in-stage (recorded).** (1) `Generate` takes an optional fifth argument `dayZero`, because the design JSON does not carry it, and `ReloadHeld` compares `dayZero` before it takes its unchanged path. (2) `<g>` in the slip fault is the game's run number. (3) The amd64 install workflow plays `rush-week` instead of `fixture-3day`, because the default install now has Rush Week active and the play-through refuses a season that is not active (the workflow is outside the spec's file list; without the change the main-branch CI step would fail). (4) The install test's cube pins add the season's generated rows to the kit rows.
+
+**Review.** One pass, four layers: 33 triage rows (medium 6, low 23, false 4). Patches applied: the CI workflow season; the `TestTheWeekBites` silent return and the no-op `%OnNew`; a test that a day outside the slip range fails the run; a test that a changed input is refused; the provenance doc sentence; the mutation lines. Deferred (frontmatter): the thin `advanceToReady` margin, the good-lot wiring of `DayFault`, the `dayZero` conjunct of `ReloadHeld`. Every rejected finding carries its reason in the triage log.
+
+**Follow-up review recommended: true.** Two or more medium findings were patched, and the patches (the two new `PlayThrough` tests, the workflow step and its pinned test, the install cube pins) ran green here but were not re-reviewed. The unverified risk is the workflow: GitHub's `amd64 install` run plays `rush-week` on a clean runner, which this run could not execute (no push); it needs the 5-day play-through inside the workflow's timeout on a slower host.
+
+**Verification.** See `## Verification`: 711/711 unit tests, hermeticity forward and reverse, both content gates and `ci/gate.sh content` PASS, install test pass (86 s), shell suites, `ci/gate.sh paths`, `ci/local-paths.sh` and `ci/gate.sh shell` PASS. Host-load flakes seen and rerun once each: a `reset` timing limit in `PlayThroughRun` (forward order only), `tests/ci/stack.test.sh` once, the warm game's 10 s scene-issue wait in the install once.
+
+**Residual risks.** (1) Gate timing on a loaded host: `advanceToReady` 3.44 s against a limit of 4 s on Rush Week (every day raises three scenes). (2) The warm game's five-day Rush Week play makes the install more exposed to the product's 10 s scene-issue wait on a loaded host. (3) A record kept before this story has no source and is refused by the play-through until reactivated (fresh stacks always have one).

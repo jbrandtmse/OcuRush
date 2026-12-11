@@ -84,6 +84,126 @@ Method TestThePlayThroughRefusesAnotherSeasonOrAMismatchedSnapshot()
     Do ..AssertNothingHappened(tDir, tRun, "a mismatched snapshot")
 }
 
+/// An active copy that was loaded from another folder is refused by a run on the installed folder, and a run on the folder it was loaded from is not (AD-7): the fixture is reloaded from a scratch copy with
+/// one scene's text changed, which keeps the same design and so loads only the scenes and rules. A run for the installed folder then returns an error and a report whose result is <b>refused</b>, whose fault names the
+/// season and the folder (<method>OcuRush.Engine.PlayThrough.Refusal</method>); it makes no call, leaves the game at day 0 and writes no report (the installed report is as it was). A run for the scratch folder, by a double
+/// that plays one game, is not refused. The fixture is loaded again from the installed folder at the end.
+Method TestACopyFromAnotherFolderIsRefused()
+{
+    Set tDir = ..ContentCopy()
+    Set tScene = ..#SEASON _ "/scenes/expiry-short-dated.json"
+    Set tText = ..Bytes(tDir _ tScene)
+    Set tChanged = $Replace(tText, "Clear the lot before it expires.", "Clear the lot before it is too late.")
+    Do $$$AssertNotEquals(tChanged, tText, "the scene's text is changed in the scratch copy")
+    Set tFiles = {}
+    Do tFiles.%Set(tScene, tChanged)
+    Do ..WriteFiles(tDir, tFiles)
+    Set tInstalled = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
+    Set tReport = ..Bytes(tInstalled _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE)
+    Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tOut, ..#SEASON, tDir)
+    Do $$$AssertStatusOK(tSC, "the fixture is reloaded from the scratch copy: " _ tOut)
+    Do $$$AssertTrue(tOut [ "scenes and rules loaded", "the reload took the scenes-and-rules path: " _ tOut)
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..MarkCallLog()
+    Set tSC = ##class(OcuRush.Engine.PlayThrough).Run(..#SEASON, .tRefused)
+    Do $$$AssertStatusNotOK(tSC, "a run for the installed folder is an error")
+    Do $$$AssertEquals(tRefused.result, "refused", "the report says refused")
+    Set tWant = "The active season '" _ ..#SEASON _ "' was loaded from other files than " _ tInstalled _ " holds, so the play-through refused to run. Nothing was played or written."
+    Do $$$AssertEquals(tRefused.faults.%Get(0), tWant, "the fault names the season and the folder")
+    Do $$$AssertEquals(tRefused.faults.%Size(), 1, "it is the only fault")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 0, "the game is still at day 0")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the same")
+    Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no call was made")
+    Do $$$AssertEquals(..Bytes(tInstalled _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), tReport, "the installed report is as it was")
+    Set tSC = ##class(OcuRush.Test.PlayThroughDouble).Run(..#SEASON, .tPlayed, tDir)
+    Do $$$AssertEquals(tPlayed.result, "fail", "a run for the folder the copy was loaded from is not refused: the double's one game does not cover every option")
+    Do $$$AssertEquals(tPlayed.games, 1, "it played its one game")
+    Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "and wrote no report to the scratch folder")
+    Do $$$AssertStatusOK(..RestoreFixture(), "the fixture is loaded again from the installed folder")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).Hash(tInstalled, ..#SEASON, .tHash), "the installed folder is hashed")
+    Do $$$AssertStatusOK(##class(OcuRush.Content.Loader).FilesHash(tInstalled, ##class(OcuRush.Content.Loader).Inputs(tSeason), .tInputs), "its inputs are hashed")
+    Do $$$AssertEquals(##class(OcuRush.Season.Active).Source(), $ListBuild(tHash, tInputs), "the record holds the source of the installed folder again")
+}
+
+/// A copy whose design asks for a slip range that the fixture's trucks cannot satisfy fails the run at the first day's advance (<method>OcuRush.Engine.PlayThrough.DayFault</method>, which <b>PlayDay</b> calls right after each
+/// advance): the fixture is reloaded from a scratch copy whose design carries <b>slipsPerDayMin</b> and <b>slipsPerDayMax</b> of 9, and a run for the scratch folder, by a double that plays one game, is an error whose report
+/// says <b>fail</b> and whose first fault is the text of <method>OcuRush.Engine.PlayThrough.SlipFault</method> (the day, game and date, the slips counted, and the range 9 to 9), and which writes no report. The fixture is loaded
+/// again from the installed folder at the end, whatever the run did.
+Method TestADayOutsideTheSlipRangeFailsTheRun()
+{
+    Set tDir = ..ContentCopy()
+    Set tFile = ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE
+    Set tCopy = {}.%FromJSON(..Bytes(tDir _ tFile))
+    Do tCopy.design.%Set("slipsPerDayMin", 9)
+    Do tCopy.design.%Set("slipsPerDayMax", 9)
+    Set tFiles = {}
+    Do tFiles.%Set(tFile, tCopy)
+    Do ..WriteFiles(tDir, tFiles)
+    Set tError = ""
+    Try {
+        Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tOut, ..#SEASON, tDir)
+        Do $$$AssertStatusOK(tSC, "the fixture is reloaded from the scratch copy with the slip range 9 to 9")
+        If $$$ISOK(tSC) {
+            Set tRun = ##class(OcuRush.Engine.Reset).Run()
+            Set tSC = ##class(OcuRush.Test.PlayThroughDouble).Run(..#SEASON, .tReport, tDir)
+            Do $$$AssertStatusNotOK(tSC, "the run is an error")
+            Do $$$AssertEquals(tReport.result, "fail", "the report says fail")
+            Set tFault = tReport.faults.%Get(0)
+            Do $$$AssertEquals($Extract(tFault, 1, 6), "Day 1 ", "the first fault names day 1")
+            Do $$$AssertTrue(tFault [ " of game ", "it names the game")
+            Do $$$AssertTrue(tFault [ " (" _ tCopy.days.%Get(0).date _ ") had ", "it names the date of the day")
+            Do $$$AssertTrue(tFault [ " slips; the design asks for 9 to 9.", "it names the range the design asks for")
+            Do $$$AssertNotTrue(##class(%File).Exists(tDir _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), "no report was written to the scratch folder")
+        }
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    Do $$$AssertStatusOK(..RestoreFixture(), "the fixture is loaded again from the installed folder")
+    Do $$$AssertEquals(tError, "", "the test stopped on no runtime error")
+}
+
+/// An active copy that was loaded with other input files than the installed ones is refused, though the season folder is the same (AD-7): the fixture is reloaded from a scratch copy that differs from the installed
+/// folder only in a weather sample its design names (the time it was fetched, one digit), which keeps the design and so loads only the scenes and rules. A run for the installed folder then returns an error and a report whose result is
+/// <b>refused</b>, with the fault of <method>OcuRush.Engine.PlayThrough.Refusal</method> that names the season and the folder; it makes no call, leaves the game at day 0 and writes no report. The fixture is loaded again from the
+/// installed folder at the end, whatever the run did.
+Method TestACopyWithOtherInputsIsRefused()
+{
+    Set tDir = ..ContentCopy()
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
+    Set tSample = ##class(OcuRush.Content.Loader).Inputs(tSeason).%Get(1)
+    Set tText = ..Bytes(tDir _ tSample)
+    Set tChanged = $Replace(tText, "2026-12-06T10:57:29Z", "2026-12-06T10:57:30Z")
+    Do $$$AssertNotEquals(tChanged, tText, "the sample's fetch time is changed in the scratch copy")
+    Set tFiles = {}
+    Do tFiles.%Set(tSample, tChanged)
+    Do ..WriteFiles(tDir, tFiles)
+    Set tInstalled = ##class(%File).NormalizeDirectory(##class(OcuRush.Engine.Config).Root() _ "content")
+    Set tReport = ..Bytes(tInstalled _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE)
+    Set tError = ""
+    Try {
+        Set tSC = ..CallText("OcuRush.Install.Installer", "ReloadContent", .tOut, ..#SEASON, tDir)
+        Do $$$AssertStatusOK(tSC, "the fixture is reloaded from the scratch copy: " _ tOut)
+        Do $$$AssertTrue(tOut [ "scenes and rules loaded", "the reload took the scenes-and-rules path: " _ tOut)
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Do ..MarkCallLog()
+        Set tSC = ##class(OcuRush.Engine.PlayThrough).Run(..#SEASON, .tRefused)
+        Do $$$AssertStatusNotOK(tSC, "a run for the installed folder is an error")
+        Do $$$AssertEquals(tRefused.result, "refused", "the report says refused")
+        Set tWant = "The active season '" _ ..#SEASON _ "' was loaded from other files than " _ tInstalled _ " holds, so the play-through refused to run. Nothing was played or written."
+        Do $$$AssertEquals(tRefused.faults.%Get(0), tWant, "the fault names the season and the folder")
+        Do $$$AssertEquals(tRefused.faults.%Size(), 1, "it is the only fault")
+        Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Day, 0, "the game is still at day 0")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the same")
+        Do $$$AssertEquals(..CallLogRowsSince().%Size(), 0, "no call was made")
+        Do $$$AssertEquals(..Bytes(tInstalled _ ..#SEASON _ "/" _ ##class(OcuRush.Content.Loader).#REPORTFILE), tReport, "the installed report is as it was")
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    Do $$$AssertStatusOK(..RestoreFixture(), "the fixture is loaded again from the installed folder")
+    Do $$$AssertEquals(tError, "", "the test stopped on no runtime error")
+}
+
 /// Asserts that nothing was played or written since the test began: the game row is at day 0 of run <var>run</var>, the call log has no row
 /// since the mark, and the scratch content folder <var>dir</var> holds no report.
 Method AssertNothingHappened(dir As %String, run As %Integer, label As %String)

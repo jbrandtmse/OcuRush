@@ -19,7 +19,7 @@ Parameter PROFILES = "local,demo,test";
 Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepWarm,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
-Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
+Parameter SEASONS = "local:rush-week,demo:rush-week,test:fixture-3day";
 
 /// The source folder, under <b>root</b>/src/OcuRush/, that the package compile leaves out: the cube
 /// classes over the custom objects, which compile only once the objects exist (<method>StepLateCubes</method>).
@@ -385,7 +385,8 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// then load the <b>additions/</b> folder with only the loaders of the files that hold generated rows
 /// (<method>OcuRush.Product.Dataset.LoadKit</method>); the product's loader inserts and rejects a row that is
 /// already there, so the kit is never loaded twice.</li>
-/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
+/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>, with the hashes of the files it was loaded from,
+/// <method>Source</method>), so that a run that stops
 /// after the rows loaded is finished by the next one.</li>
 /// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
 /// <li>Create or update the KPI definition of each event kind the season's scenes use and each business KPI (<method>EnsureKpis</method>), and make
@@ -421,7 +422,9 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
         Set tSC = tSeason.design.%JSONExportToString(.tDesign)
         If $$$ISERR(tSC) Return tSC
         Set tOut = ##class(%File).NormalizeDirectory(##class(OcuRush.Install.Kit).WorkDir() _ "season/" _ id)
-        Set tSC = ##class(OcuRush.Season.Generator).Generate(tDesign, tLoadDir, tOut, .tSummary)
+        Set tSC = ##class(OcuRush.Season.Generator).Generate(tDesign, tLoadDir, tOut, .tSummary, tSeason.dayZero)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..Source(contentDir, id, tSeason, .tSource)
         If $$$ISERR(tSC) Return tSC
         Set tDataset = tSummary.dataset
         Kill tByName, tGenerated, tLoaders
@@ -497,7 +500,7 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
             Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tOut _ "additions", tLoaders)
             If $$$ISERR(tSC) Return tSC
         }
-        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated, tSource)
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..CheckSeasonCounts(tPrefix, .tGenerated)
         If $$$ISERR(tSC) Return tSC
@@ -529,6 +532,21 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
     } Catch ex {
         Return $$$ERROR($$$GeneralError, "ActivateSeason stopped on a runtime error: " _ ex.DisplayString())
     }
+    Return $$$OK
+}
+
+/// The hashes of the files the season <var>id</var> was loaded from in the content folder <var>contentDir</var>: <var>source</var> is
+/// <b>$ListBuild(&lt;season folder hash&gt;, &lt;inputs hash&gt;)</b> (<method>OcuRush.Content.Loader.Hash</method>, and <method>OcuRush.Content.Loader.FilesHash</method>
+/// of the files <method>OcuRush.Content.Loader.Inputs</method> names for <var>season</var>), which <method>OcuRush.Season.Active.Keep</method>
+/// records and <method>OcuRush.Engine.PlayThrough.Run</method> compares. An error, and <var>source</var> "", when a file cannot be read.
+ClassMethod Source(contentDir As %String, id As %String, season As %RegisteredObject, Output source As %List) As %Status
+{
+    Set source = ""
+    Set tSC = ##class(OcuRush.Content.Loader).Hash(contentDir, id, .tHash)
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ##class(OcuRush.Content.Loader).FilesHash(contentDir, ##class(OcuRush.Content.Loader).Inputs(season), .tInputs)
+    If $$$ISERR(tSC) Return tSC
+    Set source = $ListBuild(tHash, tInputs)
     Return $$$OK
 }
 
@@ -609,8 +627,10 @@ ClassMethod ReloadHeld(id As %String, contentDir As %String) As %Status [ Privat
         If $$$ISERR(tSC) Return tSC
         Set tDataset = ##class(OcuRush.Season.Active).Dataset()
         Do ##class(OcuRush.Season.Active).Generated(.tGenerated)
-        If (tActive = id) && (tDesign = tActiveDesign) && ##class(OcuRush.Engine.Snapshot).Matches(tDataset) && ##class(OcuRush.Engine.Config).ProductCubesBuilt() && $$$ISOK(..CheckSeasonCounts(##class(OcuRush.Season.Active).Prefix(), .tGenerated)) {
-            Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        If (tActive = id) && (tDesign = tActiveDesign) && (tSeason.dayZero = tCopy.dayZero) && ##class(OcuRush.Engine.Snapshot).Matches(tDataset) && ##class(OcuRush.Engine.Config).ProductCubesBuilt() && $$$ISOK(..CheckSeasonCounts(##class(OcuRush.Season.Active).Prefix(), .tGenerated)) {
+            Set tSC = ..Source(contentDir, id, tSeason, .tSource)
+            If $$$ISERR(tSC) Return tSC
+            Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated, tSource)
             If $$$ISERR(tSC) Return tSC
             Set tSC = ..EnsureKpis(tSeason)
             If $$$ISERR(tSC) Return tSC

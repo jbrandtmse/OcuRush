@@ -9,7 +9,11 @@
 /// (<method>OcuRush.Content.Loader.Hash</method>), the SHA-256 of the content files outside it that the season is played with (<b>inputsHash</b>:
 /// <method>OcuRush.Content.Loader.Inputs</method> and <method>OcuRush.Content.Loader.FilesHash</method>) and the SHA-256 of the engine's source (<b>engineHash</b>: <parameter>SOURCEDIR</parameter> without its
 /// <parameter>SOURCESKIP</parameter> folder, <method>OcuRush.Content.Loader.TreeHash</method>), and writes nothing otherwise. After each day's scenes it reads the state once more: the day must hold its board, and on the season's
-/// last day the phase must be <b>seasonEnd</b> and the state must hold the season's result (Story 3.4b).
+/// last day the phase must be <b>seasonEnd</b> and the state must hold the season's result (Story 3.4b). Right after each day's advance it checks the
+/// day's facts (<method>DayFault</method>): when the design gives a slip range (<b>slipsPerDayMin</b> and <b>slipsPerDayMax</b>) the trucks of the day's
+/// <b>supplier</b> scene are counted against it (<method>SlipFault</method>), and each part that crosses the expiry line that day must keep a good lot
+/// (<method>GoodLotFaults</method>, DW-128); the first fault ends the game like any other. It refuses to run, and writes nothing, on a copy that was loaded from other files than
+/// the content folder holds now (<method>Refusal</method>): the report would otherwise vouch for files that were not played.
 /// <p>The search. The first game is greedy: in each scene it takes the option taken least so far. A scene whose trigger holds an <b>option-chosen</b> condition can occur only in a
 /// game that took the named option on an earlier day, which a greedy game does by chance only. So after a game the search asks <method>Target</method> for such a scene that was not
 /// seen, or was seen with options untaken, and plays a game that takes, at their first chance, the options that scene's conditions name and, as far as those options
@@ -35,7 +39,7 @@
 /// <p>The class takes no lock and opens no transaction (<class>OcuRush.Engine.Turn</class> holds the turn of each call), writes
 /// nothing but the report file, calls the product only through <b>OcuRush.Product.*</b>, reads the clock only through
 /// <method>OcuRush.Engine.Advance.Now</method> by name (<parameter>COUNTER</parameter>), and reads the season's content only through
-/// <method>OcuRush.Season.Active.Copy</method> (and, for the refusal, the active season's id and dataset through
+/// <method>OcuRush.Season.Active.Copy</method> (and, for the refusal, the active season's id, dataset and source through
 /// <class>OcuRush.Season.Active</class>): it holds no day count, date or season fact.</p>
 Class OcuRush.Engine.PlayThrough Extends %RegisteredObject
 {
@@ -90,18 +94,19 @@ Parameter ELSEWHERE = "ci/install-test.sh";
 
 /// Plays the season <var>seasonId</var> and returns the report in <var>report</var> (described in the class description). Returns OK
 /// for a pass; otherwise an error that names the first fault, and nothing is written. It refuses, plays nothing and writes
-/// nothing when <var>seasonId</var> is not the active season or the starting snapshot does not match the active season's dataset.
+/// nothing when <var>seasonId</var> is not the active season, the starting snapshot does not match the active season's dataset, or the active copy was loaded
+/// from other files than <var>contentDir</var> holds (<method>OcuRush.Season.Active.Source</method>).
 /// <var>contentDir</var> is the content folder that holds the season folder and receives the report; "" means the installed
 /// <b>content/</b> folder. Whatever the run found, it ends with a new game, so that the instance is left at day 0.
 ClassMethod Run(seasonId As %String, Output report As %DynamicObject, contentDir As %String = "") As %Status
 {
     Set report = {"season": (seasonId), "result": "refused", "faults": []}
-    Set tProblem = ..Refusal(seasonId)
+    If contentDir = "" Set contentDir = ##class(OcuRush.Engine.Config).Root() _ "content/"
+    Set tProblem = ..Refusal(seasonId, contentDir)
     If tProblem '= "" {
         Do report.faults.%Push(tProblem)
         Return $$$ERROR($$$GeneralError, tProblem)
     }
-    If contentDir = "" Set contentDir = ##class(OcuRush.Engine.Config).Root() _ "content/"
     Set tBegun = ..Tick()
     Set tTally = ..Tally()
     Do ##class(OcuRush.Engine.Weather).Recorded(1)
@@ -350,9 +355,11 @@ ClassMethod Finish(report As %DynamicObject, faults As %DynamicArray) As %Status
     Return $$$ERROR($$$GeneralError, "The play-through found " _ faults.%Size() _ $Select(faults.%Size() = 1: " fault", 1: " faults") _ "; the first: " _ faults.%Get(0))
 }
 
-/// Why the play-through may not run for <var>seasonId</var>, in plain words, or "" when it may: the season is not the active one, or the
-/// starting snapshot is not the one for the active season's dataset (<method>OcuRush.Engine.Snapshot.Problem</method>).
-ClassMethod Refusal(seasonId As %String) As %String [ Private ]
+/// Why the play-through may not run for <var>seasonId</var> on the content folder <var>contentDir</var>, in plain words, or "" when it may: the season is not the active one, the
+/// starting snapshot is not the one for the active season's dataset (<method>OcuRush.Engine.Snapshot.Problem</method>), or the files the active copy was loaded from
+/// (<method>OcuRush.Season.Active.Source</method>: the season folder and its inputs) are not the files <var>contentDir</var> holds now, hashed as <method>Run</method>
+/// hashes them for the report, or no source was kept. The checks run in that order, and the first that fails gives the text.
+ClassMethod Refusal(seasonId As %String, contentDir As %String) As %String [ Private ]
 {
     Set tActive = ##class(OcuRush.Season.Active).Id()
     If seasonId '= tActive {
@@ -360,7 +367,13 @@ ClassMethod Refusal(seasonId As %String) As %String [ Private ]
     }
     Set tProblem = ##class(OcuRush.Engine.Snapshot).Problem(##class(OcuRush.Season.Active).Dataset())
     If tProblem '= "" Return tProblem _ ", so the play-through refused to run. Nothing was played or written."
-    Return ""
+    Set tSource = $Select($$$ISOK(##class(OcuRush.Season.Active).Copy(.tSeason)): ##class(OcuRush.Season.Active).Source(), 1: "")
+    If tSource '= "" {
+        Set tHashed = ##class(OcuRush.Content.Loader).Hash(contentDir, seasonId, .tHash)
+        If $$$ISOK(tHashed) Set tHashed = ##class(OcuRush.Content.Loader).FilesHash(contentDir, ##class(OcuRush.Content.Loader).Inputs(tSeason), .tInputs)
+        If $$$ISOK(tHashed) && ($ListBuild(tHash, tInputs) = tSource) Return ""
+    }
+    Return "The active season '" _ seasonId _ "' was loaded from other files than " _ contentDir _ " holds, so the play-through refused to run. Nothing was played or written."
 }
 
 /// Plays one game through <class>OcuRush.Engine.Turn</class>: a new game, then, for each day of the active season, an advance, reads of
@@ -448,6 +461,8 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
     Set tBegun = ..Tick()
     Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
     If $$$ISERR(tSC) Return "Turn.Advance to day " _ day _ " failed: " _ ..Why(tSC, tReply)
+    Set tFault = ..DayFault(day, record, tReply)
+    If tFault '= "" Return tFault
     For {
         Set tSC = ##class(OcuRush.Engine.Turn).State(.tReply)
         If $$$ISERR(tSC) Return "Turn.State on day " _ day _ " failed: " _ ..Why(tSC, tReply)
@@ -464,6 +479,63 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
         If tFault '= "" Return tFault
     }
     Return ..CheckBoard(day, record)
+}
+
+/// The first fault of the day <var>day</var> that the advance just made (<var>reply</var> is the advance's reply), read before the day's scenes are chosen in, or "": the day's
+/// slips against the design's range (<method>SlipFault</method>) and, when the day has an expiry scene, each crossing part's good lot
+/// (<method>GoodLotFaults</method>), over the facts the store holds for the day's <b>supplier</b> and <b>expiry</b> scenes and the stock the
+/// product holds now, read once as <method>OcuRush.Engine.World.Plan</method> reads it. The game is named by its run number, <var>record</var>'s <b>run</b>.
+ClassMethod DayFault(day As %Integer, record As %DynamicObject, reply As %DynamicObject) As %String [ Private ]
+{
+    Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
+    If $$$ISERR(tSC) Return "The active season could not be read: " _ $System.Status.GetOneStatusText(tSC)
+    Set tDate = $Select($IsObject(reply.game): reply.game.date, 1: "")
+    Set tSlips = 0, tLots = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Facts FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ? AND Kind IN ('supplier', 'expiry')", record.run, day)
+    While tRS.%Next() {
+        Set tFacts = $Select(tRS.%GetData(2) '= "": {}.%FromJSON(tRS.%GetData(2)), 1: {})
+        If tRS.%GetData(1) = "supplier" {
+            If tFacts.%GetTypeOf("trucks") = "array" Set tSlips = tSlips + tFacts.trucks.%Size()
+        } ElseIf tFacts.%GetTypeOf("lots") = "array" {
+            Set tLots = tFacts.lots
+        }
+    }
+    Set tFault = ..SlipFault(tSeason.design, record.run, day, tDate, tSlips)
+    If tFault '= "" Return tFault
+    If '$IsObject(tLots) Return ""
+    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, {"run": (record.run)})
+    If $$$ISERR(tSC) Return "The stock of day " _ day _ " could not be read: " _ $System.Status.GetOneStatusText(tSC)
+    Set tFaults = ..GoodLotFaults(tLots, tStock, record.run, day, tDate)
+    Return $Select(tFaults.%Size(): tFaults.%Get(0), 1: "")
+}
+
+/// The fault of a game day whose slips are outside the design's range, or "". <var>design</var> is the season's <class>OcuRush.Content.Design</class>; <var>game</var>, <var>day</var>
+/// and <var>date</var> name the day in the words, and <var>count</var> is the number of trucks that slipped that day (the length of the <b>trucks</b> of the day's
+/// <b>supplier</b> scene, 0 with no such scene). A design with no range (<b>slipsPerDayMin</b> and <b>slipsPerDayMax</b> unset) has no fault. Pure.
+ClassMethod SlipFault(design, game As %String, day As %Integer, date As %String, count As %Integer) As %String
+{
+    If (design.slipsPerDayMin = "") || (design.slipsPerDayMax = "") Return ""
+    If (count >= design.slipsPerDayMin) && (count <= design.slipsPerDayMax) Return ""
+    Return "Day " _ day _ " of game " _ game _ " (" _ date _ ") had " _ count _ " slips; the design asks for " _ design.slipsPerDayMin _ " to " _ design.slipsPerDayMax _ "."
+}
+
+/// The faults of the parts that cross the expiry line on a game day, as a dynamic array of text (empty for none): one for each distinct part of <var>lots</var> (the day's <b>expiry</b>
+/// scene's <b>facts.lots</b>, a dynamic array of objects with <b>item</b>) that <class>OcuRush.Engine.Lots</class>.<method>Next</method> finds no good lot for in <var>stock</var> (the lots as the data API lists them) on
+/// <var>date</var>, in the order the parts first appear. <var>game</var>, <var>day</var> and <var>date</var> name the day in the words. Pure.
+ClassMethod GoodLotFaults(lots As %DynamicArray, stock As %DynamicArray, game As %String, day As %Integer, date As %String) As %DynamicArray
+{
+    Set tFaults = []
+    Kill tSeen
+    Set tIter = lots.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tItem = tLot.item
+        If $Data(tSeen(tItem)) Continue
+        Set tSeen(tItem) = ""
+        If '$IsObject(##class(OcuRush.Engine.Lots).Next(stock, tItem, date)) {
+            Do tFaults.%Push("Day " _ day _ " of game " _ game _ " (" _ date _ "): the part " _ tItem _ " has a lot crossing the expiry line and no good lot left.")
+        }
+    }
+    Return tFaults
 }
 
 /// Reads the state once after the scenes of day <var>day</var> were carried out and checks the day's board: it holds <b>board</b> with <b>day</b> equal to <var>day</var>. On the season's last

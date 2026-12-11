@@ -264,4 +264,74 @@ Method TestEveryLiteralTextFieldIsListedWithItsFileAndPath()
     Do $$$AssertEquals(tList.%ToJSON(), [{"file": (tFile), "path": "$"}, {"file": (tFile), "path": "$.days[1]"}, {"file": (tSceneFile), "path": "$"}, {"file": (tSceneFile), "path": "$.options[1]"}].%ToJSON(), "each marked object is listed in the loader's form")
 }
 
+/// A design that gives the slip range <var>min</var> to <var>max</var> ("" for none).
+ClassMethod RangeDesign(min As %String, max As %String) As OcuRush.Content.Design
+{
+    Set tDesign = ##class(OcuRush.Content.Design).%New()
+    Set tDesign.slipsPerDayMin = min, tDesign.slipsPerDayMax = max
+    Return tDesign
+}
+
+/// <method>OcuRush.Engine.PlayThrough.SlipFault</method> is "" for a day whose slips are in the design's range, ends included, and for a design with no range or with
+/// only one end of it, and otherwise one sentence that names the day, the game, the date, the count and the range.
+Method TestSlipFault()
+{
+    Set tCases = [
+        {"name": "in the range", "min": 2, "max": 4, "count": 3, "fault": ""},
+        {"name": "at the least", "min": 2, "max": 4, "count": 2, "fault": ""},
+        {"name": "at the most", "min": 2, "max": 4, "count": 4, "fault": ""},
+        {"name": "below", "min": 2, "max": 4, "count": 1, "fault": "Day 2 of game 7 (2026-12-15) had 1 slips; the design asks for 2 to 4."},
+        {"name": "none", "min": 2, "max": 4, "count": 0, "fault": "Day 2 of game 7 (2026-12-15) had 0 slips; the design asks for 2 to 4."},
+        {"name": "above", "min": 2, "max": 4, "count": 5, "fault": "Day 2 of game 7 (2026-12-15) had 5 slips; the design asks for 2 to 4."},
+        {"name": "a range of zero to zero holds no slip", "min": 0, "max": 0, "count": 0, "fault": ""},
+        {"name": "no range", "min": "", "max": "", "count": 9, "fault": ""},
+        {"name": "the least only", "min": 2, "max": "", "count": 0, "fault": ""},
+        {"name": "the most only", "min": "", "max": 4, "count": 9, "fault": ""}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tFault = ##class(OcuRush.Engine.PlayThrough).SlipFault(..RangeDesign(tCase.min, tCase.max), 7, 2, "2026-12-15", tCase.count)
+        Do $$$AssertEquals(tFault, tCase.fault, tCase.name)
+    }
+}
+
+/// The stock of lots <var>lots</var> as the data API lists them: each entry is <b>{part, quantity, expires}</b>.
+ClassMethod Stock(lots As %DynamicArray) As %DynamicArray
+{
+    Set tStock = [], tN = 0
+    Set tIter = lots.%GetIterator()
+    While tIter.%GetNext(, .tLot) {
+        Set tN = tN + 1
+        Do tStock.%Push({"uid": ("lot-" _ tN), "productId": (tLot.part), "siteLocationId": "LOC-WARE-001", "quantity": (tLot.quantity), "expirationDate": (tLot.expires _ "T00:00:00Z")})
+    }
+    Return tStock
+}
+
+/// <method>OcuRush.Engine.PlayThrough.GoodLotFaults</method> gives no fault for a day that no lot crosses and for crossing parts that each have a good lot on the date (more than
+/// 21 days to expiry, some quantity), and one fault for each crossing part that has none, in the order the parts first appear, a part named once however many of its lots cross.
+Method TestGoodLotFaults()
+{
+    Set tDate = "2026-12-17"
+    Set tStock = ..Stock([
+        {"part": "PART011", "quantity": 287, "expires": "2027-01-07"},
+        {"part": "PART011", "quantity": 500, "expires": "2027-02-01"},
+        {"part": "PART012", "quantity": 250, "expires": "2027-01-08"},
+        {"part": "PART012", "quantity": 0, "expires": "2027-03-01"},
+        {"part": "PART013", "quantity": 40, "expires": "2027-01-07"}
+    ])
+    Set tCases = [
+        {"name": "none crossing", "lots": [], "faults": []},
+        {"name": "a part with a good lot", "lots": [{"item": "PART011"}], "faults": []},
+        {"name": "a lot that expires after the line and holds stock is good", "lots": [{"item": "PART012"}], "faults": []},
+        {"name": "one part without", "lots": [{"item": "PART011"}, {"item": "PART013"}], "faults": ["Day 4 of game 3 (2026-12-17): the part PART013 has a lot crossing the expiry line and no good lot left."]},
+        {"name": "a part with no lot at all", "lots": [{"item": "PART099"}], "faults": ["Day 4 of game 3 (2026-12-17): the part PART099 has a lot crossing the expiry line and no good lot left."]},
+        {"name": "each part without, named once", "lots": [{"item": "PART099"}, {"item": "PART013"}, {"item": "PART099"}], "faults": ["Day 4 of game 3 (2026-12-17): the part PART099 has a lot crossing the expiry line and no good lot left.", "Day 4 of game 3 (2026-12-17): the part PART013 has a lot crossing the expiry line and no good lot left."]}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Set tFaults = ##class(OcuRush.Engine.PlayThrough).GoodLotFaults(tCase.lots, tStock, 3, 4, tDate)
+        Do $$$AssertEquals(tFaults.%ToJSON(), tCase.faults.%ToJSON(), tCase.name)
+    }
+}
+
 }

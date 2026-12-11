@@ -1,0 +1,14 @@
+{
+  "id": "humidity-damp-air",
+  "on": {"kind": "humidity"},
+  "art": "damp-dock-door",
+  "mood": "tense",
+  "situation": "Damp air is on the way. This reading comes from {forecast}, fetched on {fetchedAt} from {source}: humidity peaks at {peak}, at or above the {threshold} line this season treats as damp.",
+  "stakes": "{units} units of {item} in lot {lot} are in stock, worth {value} at cost. Damp air makes soft goods sticky or stale.",
+  "recommendation": "Protect the {item} before the damp gets in.",
+  "options": [
+    {"id": "damp-air-wait", "label": "Leave the lot where it is", "outcome": "Lot {lot} stays where it is, and nothing is spent today.", "effects": []},
+    {"id": "damp-air-dry", "label": "Run the dehumidifiers", "outcome": "The dehumidifiers run all day to keep lot {lot} dry. Running them costs a fee.", "effects": [{"verb": "dry-lot", "fee": 2}, {"verb": "dry-lot", "fee": 1, "after": 1, "overnight": "The dehumidifiers kept running through the night to hold lot {lot} dry, which cost another {amount}."}]},
+    {"id": "damp-air-sell", "label": "Sell half of the lot at a markdown", "outcome": "Half of lot {lot} is sold today at a lower price, before the damp gets to it. The rest stays in stock.", "effects": [{"verb": "sell-damp-lot", "share": 50, "price": 70}]}
+  ]
+}

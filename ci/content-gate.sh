@@ -16,7 +16,9 @@
 #      names, ci/season-hash.sh --inputs) and the hash of src/OcuRush without its Test folder;
 #   2. POST /ocurush/api/seat, then POST /ocurush/api/game and POST /ocurush/api/day/advance over HTTP, each of which must
 #      answer 200 (the seat's token is read with jq into a temporary header file that the next two requests send as
-#      X-OcuRush-Seat, and it is printed nowhere); on anything else the script prints the application errors of the day, the last
+#      X-OcuRush-Seat, and it is printed nowhere). The seat's answer must also say that the gate holds the seat (seat.status
+#      seated): when it only queued the gate, the script prints "3. the stack's seat is taken: queued at position <n>; free it
+#      and run again" and stops before the game. On anything else the script prints the application errors of the day, the last
 #      40 rows of the production's event log, the last 40 rows of the call log and the last 40
 #      rows of the engine log (OcuRush.Engine.Log: refusals and route failures), read in an iris
 #      session, and fails before the play-through (the first advance once answered a 500 that was
@@ -34,6 +36,10 @@
 #      report with no inputsHash or engineHash, as an early failure of the play-through writes, is only a failure);
 #   5. on a pass, /opt/ocurush/content/<season>/playthrough.json is copied from the container to
 #      content/<season>/playthrough.json.
+# However the script ends (pass, fail or the time limit), once a seat token was received it sends DELETE /ocurush/api/seat with
+# that token, once, so that the gate keeps neither the seat nor a place in the queue: the stack's seat is free for the next player and
+# for a reload (which refuses while a player holds the seat). On a pass the line "5. the seat was given up" follows; when the answer is not 200
+# the line "the seat could not be given up (HTTP <code>)" is printed and the exit status stays what the run made it.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 420: the play-through's 300 s
 # search bound plus the seat, the game and the advance). Exit 0 only on a pass;
 # 1 for any failure; 2 for a refused argument.
@@ -140,13 +146,21 @@ post() {
   CODE=$(curl -sS --noproxy '*' --max-time 120 -X POST -d '' -H "@$HDRFILE" -o "$BODYFILE" -w '%{http_code}' "$BASE$1" 2>"$ERRFILE") || CODE=000
 }
 
-# join_seat: POST /seat and keep the token only in the header file the later posts read. The token is printed nowhere, and the
-# body that holds it is emptied at once. Fails the gate, after the captures, unless the answer is 200 with a token.
+# join_seat: POST /seat and keep the token only in the header file the later posts and the release read. The token is printed nowhere,
+# and the body that holds it is emptied at once. Fails the gate, after the captures, unless the answer is 200 with a token; fails it
+# at once, with the place given up by the release, when the answer says the gate is queued and not seated.
 join_seat() {
+  local status position
   post /ocurush/api/seat
   if [ "$CODE" = 200 ] && jq -e '.token | type == "string"' "$BODYFILE" >/dev/null 2>&1; then
     jq -r '"X-OcuRush-Seat: " + .token' "$BODYFILE" >"$HDRFILE"
+    status=$(jq -r '.seat.status // ""' "$BODYFILE")
+    position=$(jq -r '.seat.position // ""' "$BODYFILE")
     : >"$BODYFILE"
+    if [ "$status" != seated ]; then
+      say "3. the stack's seat is taken: ${status:-no seat status}${position:+ at position $position}; free it and run again"
+      return 1
+    fi
     say "POST /ocurush/api/seat answered 200 with a seat"
     return 0
   fi
@@ -175,8 +189,7 @@ main() {
   BODYFILE=$(mktemp) || return 1
   ERRFILE=$(mktemp) || return 1
   OUTFILE=$(mktemp) || return 1
-  HDRFILE=$(mktemp) || return 1
-  trap 'rm -f "$BODYFILE" "$ERRFILE" "$OUTFILE" "$HDRFILE"' RETURN
+  trap 'rm -f "$BODYFILE" "$ERRFILE" "$OUTFILE"' RETURN
 
   hosthash=$(bash "$REPO/ci/season-hash.sh" "$REPO/content/$SEASON") || { echo "content-gate: the host hash of content/$SEASON failed" >&2; return 1; }
   say "1. the hash of content/$SEASON is $hosthash"
@@ -196,6 +209,7 @@ main() {
     return 1
   fi
   BASE=http://127.0.0.1:$port
+  printf '%s' "$BASE" >"$BASEFILE"
   join_seat || return 1
   must_answer_200 /ocurush/api/game || return 1
   must_answer_200 /ocurush/api/day/advance || return 1
@@ -243,15 +257,39 @@ main() {
   return 0
 }
 
+# release_seat: gives up the seat, or the place in the queue, that main took, once; the token is in the header file and the address in the
+# base file, both of which main fills (it runs in the background, so the release runs here, after it, whatever ended it). Does nothing when no token was received. Prints
+# "5. the seat was given up" when <ok> is 1 and the answer is 200; prints "the seat could not be given up (HTTP <code>)" when it is not.
+release_seat() {
+  local ok=$1 code
+  [ -s "$HDRFILE" ] && [ -s "$BASEFILE" ] || return 0
+  code=$(curl -sS --noproxy '*' --max-time 30 -X DELETE -H "@$HDRFILE" -o /dev/null -w '%{http_code}' "$(cat "$BASEFILE")/ocurush/api/seat" 2>/dev/null) || code=000
+  if [ "$code" = 200 ]; then
+    [ "$ok" -eq 1 ] && say "5. the seat was given up"
+  else
+    say "the seat could not be given up (HTTP $code)" >&2
+  fi
+  return 0
+}
+
+HDRFILE=$(mktemp) || exit 1
+BASEFILE=$(mktemp) || exit 1
+: >"$HDRFILE"
 run_bounded "$TIMEOUT" main
 rc=$?
 if [ "$RUN_BOUNDED_EXPIRED" -eq 1 ]; then
+  release_seat 0
+  rm -f "$HDRFILE" "$BASEFILE"
   echo "content-gate: the gate passed its time limit of $TIMEOUT seconds" >&2
   exit 1
 fi
 if [ "$rc" -eq 0 ]; then
+  release_seat 1
+  rm -f "$HDRFILE" "$BASEFILE"
   echo "content-gate: PASS $SEASON"
   exit 0
 fi
+release_seat 0
+rm -f "$HDRFILE" "$BASEFILE"
 echo "content-gate: FAIL $SEASON" >&2
 exit 1

@@ -310,14 +310,117 @@ Method AssertFiguresEqualTheReference(rows As %DynamicArray, zero As %String, la
     Return tReference
 }
 
+/// <var>pairs</var> (a dynamic object of item to text) as one text, <b>item=text;</b> for each item in item order, so that two objects of the same pairs give the same text whatever
+/// their order.
+ClassMethod Sorted(pairs As %DynamicObject) As %String
+{
+    Kill tPairs
+    Set tIter = pairs.%GetIterator()
+    While tIter.%GetNext(.tKey, .tValue) {
+        Set tPairs(tKey) = tValue
+    }
+    Set tText = "", tKey = ""
+    For {
+        Set tKey = $Order(tPairs(tKey), 1, tValue)
+        Quit:tKey=""
+        Set tText = tText _ tKey _ "=" _ tValue _ ";"
+    }
+    Return tText
+}
+
+/// The day-0 figures of the vocabulary's <b>figures</b> (<method>OcuRush.Content.Vocabulary.Get</method>) as a dynamic object, from the stock figures <var>stock</var> (<method>Figures</method>'s
+/// object, or the reference's: <b>units</b>, <b>lots</b>, <b>expiredLots</b>, <b>expiredUnits</b>, <b>soonLots</b>, <b>soonUnits</b>, <b>items</b> and <b>next</b>) and the suppliers' counts
+/// <var>onTime</var> (a dynamic object of supplier name to <b>{onTime, delivered}</b>): the soon figures are <b>expiringLots</b> and <b>expiringUnits</b>, <b>expiringShare</b> is
+/// the expiring units in percent of the units, to one decimal, <b>nextLots</b> is the next-expiring lot of each item (<method>Sorted</method>) and <b>onTime</b> the suppliers'
+/// counts as text, in name order. Pure.
+ClassMethod Named(stock As %DynamicObject, onTime As %DynamicObject) As %DynamicObject
+{
+    Kill tCounts
+    Set tIter = onTime.%GetIterator()
+    While tIter.%GetNext(.tName, .tCount) {
+        Set tCounts(tName) = tCount.onTime _ "/" _ tCount.delivered
+    }
+    Set tOnTime = "", tName = ""
+    For {
+        Set tName = $Order(tCounts(tName), 1, tCount)
+        Quit:tName=""
+        Set tOnTime = tOnTime _ $Select(tOnTime = "": "", 1: "|") _ tName _ " " _ tCount
+    }
+    Return {"units": (stock.units), "lots": (stock.lots), "expiredLots": (stock.expiredLots), "expiredUnits": (stock.expiredUnits), "expiringLots": (stock.soonLots), "expiringUnits": (stock.soonUnits), "expiringShare": ($Number(100 * stock.soonUnits / stock.units, 1)), "items": (stock.items), "nextLots": (..Sorted(stock.next)), "onTime": (tOnTime)}
+}
+
+/// The day-0 figures of the active season as the product holds them now, keyed by the vocabulary's <b>figures</b> (<method>Named</method>). It resets the game first and
+/// stops with an error, from <method>OcuRush.Test.GameCase.Unclean</method>, unless the start is clean, so that the figures are day 0's whatever ran before it.
+ClassMethod DayZeroFigures() As %DynamicObject
+{
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    $$$ThrowOnError(##class(OcuRush.Engine.Reset).Reset())
+    Set tUnclean = ##class(OcuRush.Test.GameCase).Unclean()
+    If tUnclean '= "" $$$ThrowStatus($$$ERROR($$$GeneralError, "The start is not clean: " _ tUnclean))
+    $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows))
+    $$$ThrowOnError(##class(OcuRush.Engine.Suppliers).OnTime(.tShares))
+    Return ..Named(..Figures(tRows, tSeason.dayZero), tShares)
+}
+
+/// The kit's own day-0 figures at <var>dayZero</var>, computed from the kit's files in Python (<method>Reference</method> and <method>OnTimeReference</method>), keyed as
+/// <method>DayZeroFigures</method> keys them.
+ClassMethod ReferenceFigures(dayZero As %String) As %DynamicObject
+{
+    Set tDir = ##class(OcuRush.Install.Kit).KitDir()
+    Set tStock = {}.%FromJSON(..Reference(tDir _ "productInventory.csv", dayZero))
+    Return ..Named(tStock, {}.%FromJSON(..OnTimeReference(tDir _ "supplyShipments.csv", tDir _ "suppliers.csv")))
+}
+
+/// What differs between the day-0 figures of a season and the kit's, in words, or "" when nothing does: the figures of the vocabulary (in its order) in <var>figures</var> that differ from
+/// those of <var>reference</var> (the kit's, as <method>ReferenceFigures</method> gives them) and that <var>exceptions</var> (a dynamic array of figure names, the design's) does not list
+/// give <b>moved but not listed: </b> and their names, and the listed figures that do not differ give <b>listed but not moved: </b> and their names, the two parts joined by <b>; </b>.
+/// A figure moves when its value, as text, is not the reference's. Pure.
+ClassMethod Unlisted(reference As %DynamicObject, figures As %DynamicObject, exceptions As %DynamicArray) As %String
+{
+    Kill tListed
+    Set tIter = exceptions.%GetIterator()
+    While tIter.%GetNext(, .tName) {
+        Set tListed(tName) = ""
+    }
+    Set tMoved = "", tStale = ""
+    Set tIter = ##class(OcuRush.Content.Vocabulary).Get().figures.%GetIterator()
+    While tIter.%GetNext(, .tName) {
+        Set tDiffers = (figures.%Get(tName) '= reference.%Get(tName))
+        If tDiffers && '$Data(tListed(tName)) Set tMoved = tMoved _ $Select(tMoved = "": "", 1: ", ") _ tName
+        If 'tDiffers && $Data(tListed(tName)) Set tStale = tStale _ $Select(tStale = "": "", 1: ", ") _ tName
+        Kill tListed(tName)
+    }
+    Set tName = ""
+    For {
+        Set tName = $Order(tListed(tName))
+        Quit:tName=""
+        Set tStale = tStale _ $Select(tStale = "": "", 1: ", ") _ tName
+    }
+    Set tText = $Select(tMoved = "": "", 1: "moved but not listed: " _ tMoved)
+    If tStale '= "" Set tText = tText _ $Select(tText = "": "", 1: "; ") _ "listed but not moved: " _ tStale
+    Return tText
+}
+
+/// The names of the figures the design of <var>season</var> lists as exceptions, as a dynamic array.
+ClassMethod Listed(season As OcuRush.Content.Season) As %DynamicArray
+{
+    Set tNames = []
+    For i = 1:1:season.design.exceptions.Count() {
+        Do tNames.%Push(season.design.exceptions.GetAt(i).figure)
+    }
+    Return tNames
+}
+
 /// AC 3: the inventory figures read through the product's data API at day 0 equal the reference computed from the
-/// kit's file, and the reference is the published figures.
+/// kit's file, and the reference is the published figures. Every day-0 figure of the vocabulary equals the kit's, except the figures the design lists as exceptions
+/// (the fixture lists none).
 Method TestDayZeroEqualsTheKit()
 {
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the accepted copy is read")
     Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tRows)
     Do $$$AssertStatusOK(tSC, "the inventory is read through the data API")
     If $$$ISERR(tSC) Return
+    Do $$$AssertEquals(..Unlisted(..ReferenceFigures(tSeason.dayZero), ..DayZeroFigures(), ..Listed(tSeason)), "", "every day-0 figure equals the kit's, but the listed exceptions")
     Set tReference = ..AssertFiguresEqualTheReference(tRows, tSeason.dayZero, "day 0")
     Do $$$AssertEquals(tReference.units _ "|" _ tReference.lots _ "|" _ tReference.expiredLots _ "|" _ tReference.expiredUnits _ "|" _ tReference.soonLots _ "|" _ tReference.soonUnits _ "|" _ tReference.items, "122783|120|8|5091|54|64569|16", "the reference is the published figures")
     Set tWant = 0, tIter = tReference.next.%GetIterator()
@@ -354,6 +457,28 @@ Method TestDayZeroOnTimeSharesEqualTheKit()
         Set tPin = tPin _ $Select(tPin = "": "", 1: "|") _ tName _ " " _ tHave.onTime _ "/" _ tHave.delivered
     }
     Do $$$AssertEquals(tPin, "Cocoa Ridge Chocolatiers 247/276|Golden Oven Bakery 186/292|Harvest Hollow Nut Co. 240/259|North Pole Confections 287/304|Prairie Crunch Snacks 159/267|Ribbon & Box Packaging 262/269", "the six suppliers hold the published counts")
+}
+
+/// <method>Unlisted</method> over a table of figures: equal figures and no exception give "", a figure that moved and is not listed is named whatever else is listed, a listed figure that did not move is
+/// named as stale, the moved figures are named in the vocabulary's order and the exceptions that list exactly the moved figures give "".
+Method TestAnUnlistedOrStaleExceptionFails()
+{
+    Set tKit = {"units": 122783, "lots": 120, "expiredLots": 8, "expiredUnits": 5091, "expiringLots": 54, "expiringUnits": 64569, "expiringShare": 52.6, "items": 16, "nextLots": "a=1;", "onTime": "x 1/2"}
+    Set tAdded = {"units": 123333, "lots": 122, "expiredLots": 8, "expiredUnits": 5091, "expiringLots": 54, "expiringUnits": 64569, "expiringShare": 52.4, "items": 16, "nextLots": "a=1;", "onTime": "x 1/2"}
+    Set tCases = [
+        {"name": "the kit's own figures, no exception", "figures": (tKit), "listed": [], "text": ""},
+        {"name": "three figures moved, none listed", "figures": (tAdded), "listed": [], "text": "moved but not listed: units, lots, expiringShare"},
+        {"name": "three figures moved, one listed", "figures": (tAdded), "listed": ["lots"], "text": "moved but not listed: units, expiringShare"},
+        {"name": "three figures moved, all listed", "figures": (tAdded), "listed": ["expiringShare", "units", "lots"], "text": ""},
+        {"name": "a listed figure that did not move", "figures": (tAdded), "listed": ["units", "lots", "expiringShare", "onTime"], "text": "listed but not moved: onTime"},
+        {"name": "nothing moved, one listed", "figures": (tKit), "listed": ["onTime"], "text": "listed but not moved: onTime"},
+        {"name": "one moved unlisted, another listed and not moved", "figures": (tAdded), "listed": ["units", "lots", "items"], "text": "moved but not listed: expiringShare; listed but not moved: items"},
+        {"name": "a name that is no figure never moves", "figures": (tKit), "listed": ["bogus"], "text": "listed but not moved: bogus"}
+    ]
+    Set tIter = tCases.%GetIterator()
+    While tIter.%GetNext(, .tCase) {
+        Do $$$AssertEquals(..Unlisted(tKit, tCase.figures, tCase.listed), tCase.text, tCase.name)
+    }
 }
 
 /// AC 3, the rules at their edges: the kit's lots do not sit on day 0's own bounds, so two other days are read the

@@ -564,13 +564,16 @@ sys.stdout.write("".join(out))
 PYEOF
 
 # The stub web server: the status of each POST is the number in <dir>/seat.status, <dir>/game.status and <dir>/advance.status. POST /seat
-# answers a fixed test token; game and advance log a line SEATHEADER when the request carries it.
+# answers a fixed test token, as seated, or as queued at position 2 while <dir>/seat.queued exists; game and advance log a line SEATHEADER
+# when the request carries the token. DELETE /seat logs a line DELETE and its path, and a line SEATHEADER when it carries the token, and answers
+# the status in <dir>/delete.status.
 SERVE="$WORK/serve"
 mkdir -p "$SERVE"
 SEATTOKEN=Tt0123456789abcdefghijklmnopqrstuvwxyz_-ABC
 printf '200' >"$SERVE/seat.status"
 printf '200' >"$SERVE/game.status"
 printf '200' >"$SERVE/advance.status"
+printf '200' >"$SERVE/delete.status"
 PORTFILE="$WORK/port"
 python3 -I -c '
 import http.server, os, sys
@@ -584,7 +587,19 @@ class H(http.server.BaseHTTPRequestHandler):
             log.write("POST " + self.path + "\n")
             if name in ("advance", "game") and self.headers.get("X-OcuRush-Seat") == token:
                 log.write("SEATHEADER " + self.path + "\n")
-        body = ("{\"token\":\"" + token + "\",\"seat\":{\"status\":\"seated\",\"position\":null}}").encode() if name == "seat" and code == 200 else b"{\"stub\":true}"
+        seat = "{\"status\":\"queued\",\"position\":2}" if os.path.exists(os.path.join(root, "seat.queued")) else "{\"status\":\"seated\",\"position\":null}"
+        body = ("{\"token\":\"" + token + "\",\"seat\":" + seat + "}").encode() if name == "seat" and code == 200 else b"{\"stub\":true}"
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_DELETE(self):
+        code = int(open(os.path.join(root, "delete.status")).read())
+        with open(os.path.join(root, "requests.log"), "a") as log:
+            log.write("DELETE " + self.path + "\n")
+            if self.headers.get("X-OcuRush-Seat") == token:
+                log.write("SEATHEADER " + self.path + "\n")
+        body = b"{\"seat\":{\"status\":\"none\",\"position\":null}}"
         self.send_response(code)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -728,9 +743,9 @@ stops_on_a_refused_seat() {
   printf '200' >"$SERVE/seat.status"
   [ "$RC" -eq 1 ] && out_has 'POST /ocurush/api/seat answered 503, not 200 with a seat token' \
     && [ "$(grep -c '^----$' "$SHIM_STDIN")" -eq 4 ] && ! grep -q PlayThrough "$SHIM_STDIN" \
-    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && ! grep -q '^SEATHEADER' "$SERVE/requests.log"
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && ! grep -q '^SEATHEADER' "$SERVE/requests.log" && ! grep -q '^DELETE' "$SERVE/requests.log"
 }
-check "a POST /seat that answers 503 ends with exit 1 after the four captures, sends no game or advance and runs no play-through" stops_on_a_refused_seat
+check "a POST /seat that answers 503 ends with exit 1 after the four captures, sends no game, advance or delete (no seat was received) and runs no play-through" stops_on_a_refused_seat
 
 passes_and_copies() {
   cp "$WORK/pass.json" "$SHIM_REPORT"
@@ -746,10 +761,12 @@ passes_and_copies() {
     && out_has '^content-gate: literal: fx/season\.json \$$' && out_has '^content-gate: timing advanceToReady: max 1\.5 s, target 2 s, limit 4 s$' \
     && out_has '^content-gate:   slowest 1\.5 s: game 2, day 3$' && out_has '^content-gate:   slowest 0\.3 s: after game 2$' \
     && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 3 ] \
-    && [ "$(grep -c '^SEATHEADER' "$SERVE/requests.log")" -eq 2 ] && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN" \
+    && [ "$(grep -c '^SEATHEADER' "$SERVE/requests.log")" -eq 3 ] && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN" \
+    && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && [ "$(tail -n 2 "$SERVE/requests.log" | head -1)" = "DELETE /ocurush/api/seat" ] \
+    && out_has '^content-gate: 5\. the seat was given up$' && ! out_has 'could not be given up' \
     && grep -q -F -- "-p ocr-9-x" "$SHIM_LOG" && grep -q -F -- "cp iris:/opt/ocurush/content/fx/playthrough.json" "$SHIM_LOG"
 }
-check "a 200 for the seat, the game and the advance, with the seat header on the last two and the token printed nowhere, and a passing report with the host's hash, inputs hash and engine hash end with exit 0, the host's inputs hash and the summary printed and the report copied" passes_and_copies
+check "a 200 for the seat, the game and the advance, with the seat header on the last two and on the seat's release after them, the token printed nowhere, and a passing report with the host's hash, inputs hash and engine hash end with exit 0, the host's inputs hash and the summary printed, the report copied and the seat given up once" passes_and_copies
 
 prints_each_fault() {
   rm -f "$TREE/content/fx/playthrough.json"
@@ -860,6 +877,67 @@ hung_play_through_hits_the_time_limit() {
     && grep -q PlayThrough "$SHIM_STDIN" && [ "$took" -lt 15 ]
 }
 check "a play-through that runs past OCR_CONTENT_GATE_TIMEOUT ends with exit 1 and the time-limit line, copies nothing and returns within 15 seconds" hung_play_through_hits_the_time_limit
+
+gives_the_seat_up_after_a_failed_play_through() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%s","result":"fail","games":1,"faults":["a fault"],"fingerprint":"starting"}' "$HOSTHASH" >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  rm -f "$SHIM_REPORT"
+  [ "$RC" -eq 1 ] && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && [ "$(grep -c '^SEATHEADER /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] \
+    && [ "$(tail -n 1 "$SERVE/requests.log")" = "SEATHEADER /ocurush/api/seat" ] && ! out_has 'the seat was given up' && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN"
+}
+check "a play-through that fails ends with exit 1 and the seat given up once, with the token's header and no printed token" gives_the_seat_up_after_a_failed_play_through
+
+gives_the_seat_up_after_a_stale_report() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%064d","result":"pass","games":3,"faults":[],"fingerprint":"starting"}' 7 >"$SHIM_REPORT"
+  gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && ! out_has 'the seat was given up'
+}
+check "a report of other content ends with exit 1 and the seat given up once" gives_the_seat_up_after_a_stale_report
+
+gives_the_seat_up_after_the_time_limit() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  SHIM_HANG=1 OCR_CONTENT_GATE_TIMEOUT=2 gate ocr-9-x fx
+  [ "$RC" -eq 1 ] && out_has 'passed its time limit of 2 seconds' && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] \
+    && [ "$(grep -c '^SEATHEADER /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN"
+}
+check "a play-through that passes the time limit ends with exit 1 and the seat given up once" gives_the_seat_up_after_the_time_limit
+
+a_queued_gate_stops_before_the_game_and_gives_its_place_up() {
+  : >"$SERVE/seat.queued"
+  gate ocr-9-x fx
+  rm -f "$SERVE/seat.queued"
+  [ "$RC" -eq 1 ] && out_has "^content-gate: 3\. the stack's seat is taken: queued at position 2; free it and run again\$" \
+    && [ "$(grep -c '^POST' "$SERVE/requests.log")" -eq 1 ] && grep -q '^POST /ocurush/api/seat$' "$SERVE/requests.log" && ! grep -q '/game' "$SERVE/requests.log" \
+    && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && [ "$(grep -c '^SEATHEADER /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] \
+    && ! grep -q PlayThrough "$SHIM_STDIN" && [ ! -s "$SHIM_STDIN" ] && ! out_has 'the seat was given up' && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN" \
+    && [ ! -e "$TREE/content/fx/playthrough.json" ]
+}
+check "a POST /seat that answers 200 as queued ends with exit 1 and the queue line, sends no game or advance, runs no session and gives its place up once" a_queued_gate_stops_before_the_game_and_gives_its_place_up
+
+a_failed_release_is_printed_and_changes_no_exit_code() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '500' >"$SERVE/delete.status"
+  gate ocr-9-x fx
+  printf '200' >"$SERVE/delete.status"
+  [ "$RC" -eq 0 ] && out_has '^content-gate: the seat could not be given up \(HTTP 500\)$' && out_has '^content-gate: PASS fx$' && ! out_has 'the seat was given up' \
+    && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN"
+}
+check "a release that answers 500 is printed as 'the seat could not be given up (HTTP 500)', is sent once, and leaves the passing exit code" a_failed_release_is_printed_and_changes_no_exit_code
+
+a_failed_release_leaves_a_failing_exit_code() {
+  rm -f "$TREE/content/fx/playthrough.json"
+  printf '{"season":"fx","hash":"%s","result":"fail","games":1,"faults":["a fault"],"fingerprint":"starting"}' "$HOSTHASH" >"$SHIM_REPORT"
+  printf '500' >"$SERVE/delete.status"
+  gate ocr-9-x fx
+  printf '200' >"$SERVE/delete.status"
+  rm -f "$SHIM_REPORT"
+  [ "$RC" -eq 1 ] && out_has '^content-gate: the seat could not be given up \(HTTP 500\)$' && out_has '^content-gate: FAIL fx$'
+}
+check "a release that answers 500 after a failed play-through is printed and leaves exit 1" a_failed_release_leaves_a_failing_exit_code
 
 bad_time_limit_is_refused() {
   OCR_CONTENT_GATE_TIMEOUT=abc gate ocr-9-x fx

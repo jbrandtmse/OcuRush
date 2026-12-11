@@ -20,7 +20,9 @@
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
-/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, a scene of the kind
+/// later than the date of day 0, and so does each designed truck's <b>eta</b> and each designed lot's <b>expires</b>; no late truck is listed twice, and one whose uid is of the
+/// form <b>&lt;prefix&gt;-SS-&lt;nnn&gt;</b> numbers a designed truck; late trucks need a slip rule; each day-0 exception names a figure of the vocabulary once
+/// (<method>CheckDesignedRows</method>); the slip range of the design names both ends or neither, the least not above the most; the damp-air rule lists at least one part, a scene of the kind
 /// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind; a season that lists scenes needs the score rule
 /// <b>rules.score</b> (<method>CheckScoreRule</method>).</li>
 /// <li>Each scene has two or three options.</li>
@@ -746,6 +748,7 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
             Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be later than day 0, " _ tZero _ ".")
         }
     }
+    Do ..CheckDesignedRows(season, tPrefix, tZero, tZeroH)
     Set tLate = ..Arr(..Obj(season, "design"), "lateTrucks")
     If (tLate.%Size() > 0) && ('$IsObject(..Obj(..Obj(season, "rules"), "slip"))) {
         Do ..Fault(tFile, "$.design.lateTrucks", "Late trucks need a slip rule in $.rules.slip.")
@@ -763,9 +766,67 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
             Do ..Fault(tFile, "$.design.lateTrucks[" _ tIndex _ "].shipment", "The shipment " _ tShipment _ " is listed twice.")
         }
         Set tSeenTruck(tShipment) = ""
+        If (tPrefix '= "") && $Match(tShipment, tPrefix _ "-SS-[0-9]{3,}") && '..IsDesignedTruck(tShipment, tPrefix, ..Arr(..Obj(season, "design"), "trucks").%Size()) {
+            Do ..Fault(tFile, "$.design.lateTrucks[" _ tIndex _ "].shipment", "The shipment " _ tShipment _ " is not one of the " _ ..Arr(..Obj(season, "design"), "trucks").%Size() _ " trucks of $.design.trucks, which are numbered " _ tPrefix _ "-SS-001 onward.")
+        }
     }
     Do ..CheckWeather(season)
     Do ..CheckText(season, ..#SCHEMA _ "Season", tFile, "$", "")
+}
+
+/// The checks of the rows the design adds and of the figures it changes, which read the season's values: each truck's <b>eta</b> and each lot's <b>expires</b>
+/// is a real date later than day 0 (<var>zero</var>, with the horolog date <var>zeroH</var>, or -1 when it is not a real date); each exception names a figure of the vocabulary's
+/// <b>figures</b>, once, and its reason passes the narrative text checks; the slip range names both its ends or neither, and its least is not above its most.
+/// <var>prefix</var> is the design's id prefix, "" when it has none.
+Method CheckDesignedRows(season As %DynamicObject, prefix As %String, zero As %String, zeroH As %Integer) [ Private ]
+{
+    Set tFile = ..SeasonRel, tDesign = ..Obj(season, "design")
+    For tRow = $ListBuild("trucks", "eta"), $ListBuild("lots", "expires") {
+        Set tIter = ..Arr(tDesign, $List(tRow, 1)).%GetIterator()
+        While tIter.%GetNext(.tIndex, .tEntry, .tType) {
+            If tType '= "object" Continue
+            Set tDate = ..Str(tEntry, $List(tRow, 2))
+            If tDate = "" Continue
+            Set tPath = "$.design." _ $List(tRow, 1) _ "[" _ tIndex _ "]." _ $List(tRow, 2)
+            Set tH = ..DateH(tDate)
+            If tH < 0 {
+                Do ..Fault(tFile, tPath, "The date must be a real date written YYYY-MM-DD.")
+            } ElseIf (zeroH >= 0) && (tH <= zeroH) {
+                Do ..Fault(tFile, tPath, "The date must be later than day 0, " _ zero _ ".")
+            }
+        }
+    }
+    Set tIter = ..Arr(tDesign, "exceptions").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tEntry, .tType) {
+        If tType '= "object" Continue
+        Set tPath = "$.design.exceptions[" _ tIndex _ "]"
+        Set tFigure = ..Str(tEntry, "figure")
+        If tFigure '= "" {
+            If '..InList(..Vocab.figures, tFigure) {
+                Do ..Fault(tFile, tPath _ ".figure", "The figure " _ tFigure _ " is not one of the day-0 figures.")
+            } ElseIf $Data(tFigures(tFigure)) {
+                Do ..Fault(tFile, tPath _ ".figure", "The figure " _ tFigure _ " is listed twice.")
+            }
+            Set tFigures(tFigure) = ""
+        }
+        Do ..CheckText(tEntry, ..#SCHEMA _ "DayZeroException", tFile, tPath, "")
+    }
+    Set tHasMin = (tDesign '= "") && (tDesign.%GetTypeOf("slipsPerDayMin") = "number"), tHasMax = (tDesign '= "") && (tDesign.%GetTypeOf("slipsPerDayMax") = "number")
+    If tHasMin && 'tHasMax && (tDesign.%GetTypeOf("slipsPerDayMax") = "unassigned") {
+        Do ..Fault(tFile, "$.design.slipsPerDayMax", "The slip range needs both ends: slipsPerDayMax is missing.")
+    } ElseIf tHasMax && 'tHasMin && (tDesign.%GetTypeOf("slipsPerDayMin") = "unassigned") {
+        Do ..Fault(tFile, "$.design.slipsPerDayMin", "The slip range needs both ends: slipsPerDayMin is missing.")
+    } ElseIf tHasMin && tHasMax && ..IsInteger(tDesign.slipsPerDayMin) && ..IsInteger(tDesign.slipsPerDayMax) && (tDesign.slipsPerDayMin > tDesign.slipsPerDayMax) {
+        Do ..Fault(tFile, "$.design.slipsPerDayMin", "The least number of slips a day must not be above the most, " _ tDesign.slipsPerDayMax _ ".")
+    }
+}
+
+/// 1 when <var>uid</var>, which is of the form <b>&lt;prefix&gt;-SS-&lt;nnn&gt;</b> (three or more digits), names one of the <var>count</var> designed trucks of a season whose id prefix is <var>prefix</var>:
+/// numbered from 001, in the form the generator writes. Pure.
+ClassMethod IsDesignedTruck(uid As %String, prefix As %String, count As %Integer) As %Boolean [ Private ]
+{
+    Set tN = +$Piece(uid, "-", 3)
+    Return (tN >= 1) && (tN <= count) && (uid = (prefix _ "-SS-" _ $Translate($Justify(tN, 3), " ", "0")))
 }
 
 /// The checks of <b>design.weather</b>, which read the season's values: each entry's date is a day of the season and no day has two
