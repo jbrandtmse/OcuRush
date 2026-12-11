@@ -1359,6 +1359,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
 - evidence: amd64 runs 47498968939..48725567649 install-step durations 142,187,164,172,227,205,174,170,248,159,219,205 s (step = image build + compose up --wait on a 2-CPU runner)
 - 2026-12-11T06:12:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=harvest note=U-136(4): measure before 8.2 ships the demo profile, then fix or set a budget from the measured data with its basis, and bring it to the Planner; a bare limit raise is not a fix
+- 2026-12-11T11:36:20Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=amd64 run 48773544856 on e29800b: install step 213 s (11:29:38Z-11:33:11Z) against AD-17's 180 s; run green
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
