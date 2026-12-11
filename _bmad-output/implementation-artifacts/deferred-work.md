@@ -820,6 +820,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T20:33:23Z occurrence=5-0-epic-4-deferred-cleanup
 - 2026-12-10T05:50:23Z occurrence=epic5-amd64_48480677902@59f617c:adv2.648,click0.601,reset1.081(all_over_target,inside_limits;reset_was_0.632_at_epic4_head) by=lead
 - 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T00:36:30Z occurrence=6-1-the-generator-designs-the-week note=Rush Week advanceToReady max 3.44 s (limit 4 s; three scenes a day; copied fixture scenes); two first-attempt gate runs failed on timing on a loaded host and passed on the next
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1293,3 +1294,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-5-retro-2026-12-10.md (code lenses R8, R11, R14) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: ci/content-gate.sh:80-83 vs ci/content-reload.sh; content-reload.sh:99-111; ci/gate.sh:67-72
 - 2026-12-10T21:28:12Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a committed report with result pass carries faults or stopped other than covered, or a reload pass is taken for a gate pass in a content session
+
+### DW-199: PlayThrough.DayFault's good-lot fault (DW-128) is pinned only by the passing Rush Week report and the pure GoodLotFaults table; no test shows DayFault returning it
+- source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Engine/PlayThrough.cls DayFault; no season in reach has a crossing part with no good lot
+- 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
+
+### DW-200: Installer.ReloadHeld's new dayZero comparison has no test: deleting the conjunct leaves every test green
+- source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Install/Installer.cls ReloadHeld; no test reloads a season whose dayZero alone changed
+- 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
