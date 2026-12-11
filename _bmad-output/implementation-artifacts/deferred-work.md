@@ -570,6 +570,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T05:32:36Z occurrence=6-1-the-generator-designs-the-week by=harvest note=rework2_fix:maxScenesPerDay_3->6_gives_12_jobs;26/27_rush-week_gates_pass;1_run_2.316s_day4_game2_with_no_job_queue_(unexplained,probe_off);10.1s_holds_in_~6%_of_220_choices_(cause_unknown,inference:product_closes_issue_late)
 - 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: completeissueworkflow 5.0 s in all 220 calls; 10.1 s holds (~6%, 2 pre-fix runs) wait after it; handoff 5.1 s close
 - 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3 measured: rush-week pools 12 add 11-13 irisdb, +0.07-0.09 GiB (2.0 GiB total); for the U-50 memory record
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -829,6 +830,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T01:33:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr 2CPU: 1 analysis per 1s poll; CallInterval<1 acts as 1; pool 3 double-dispatch; 3 scenes 3.1-3.5s, 2 scenes 1.6-1.9s
 - 2026-12-11T04:17:45Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1, two scenes a day (U-135): advanceToReady max rush-week 2.254 s, fixture 2.308 s; 2 CPUs 2.04-2.51 s; replaces 6.1's 3.44 s; amd64 rerun owed
 - 2026-12-11T05:32:36Z note=6.1_rework2_harvest:frontmatter_item1(3.5s_advance_margin)_stale:rework1_measured_advanceToReady_max_2.25-2.32s by=harvest
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1339,11 +1341,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3: veto item via lead; ProductionItems doc keeps AD-15's 1-day reason; guide row says 2x cap, min 3; 6.2 updates both
 - 2026-12-11T05:59:19Z note=owner_veto_item_U-136(keep_cap_6_interim_or_amend_AD-15) by=lead
 - 2026-12-11T06:12:11Z note=U-136_answered_keep_interim:6.2_brings_an_AD-15_pool-sizing_amendment_to_the_Planner_as_a_veto_item_with_measured_numbers_and_returns_Rush_Week's_cap_to_3_before_8.2_ships_the_demo_profile(a_reason_to_keep_6_goes_into_the_AD_and_to_the_Planner);a_one-line_note_at_the_cap_says_it_sizes_the_AD-15_pools_until_DW-204_lands by=owner
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 
 ### DW-205: One Rush Week gate run after 6.1's pool fix read clickToApplied 2.316 s (game 2, day 4) with no OcuRush Choice job queue; cause unknown
 - source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred; U-136 condition 3) | severity: med | fix-risk: med | footprint: in-epic
 - evidence: 1 of 27 runs, probe off; headers show the day's choices created 0.09 s after the scenes and both tasks done within 0.2 s; day 5's advance came 1.9 s late
 - 2026-12-11T06:12:01Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=U-136(3): investigate in 6.2 (probe on every gate run); on a hosted run it is a defect, never rerun to green
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
