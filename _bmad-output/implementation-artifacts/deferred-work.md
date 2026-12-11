@@ -834,6 +834,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
 - 2026-12-11T09:18:22Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=6.2 rework 1 lets humidity-thursday match days 1-4, so in LIVE weather a damp Monday to Wednesday raises all three kinds (U-135's 4.118 s amd64 case); the recorded week is unchanged. 6.2b's timing work must cover a live three-kind day or say why it cannot occur on the demo host.
 - 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide); plan input: 6.2b spec M2/M6 advance numbers, 1.0 s analysis spacing, 5.9 s lock wait
+- 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=hosted amd64 run 48829607263 (1a7631f): advanceToReady max 3.003 s, reset max 1.481 s (both over target, inside limits)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1365,6 +1366,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: amd64 runs 47498968939..48725567649 install-step durations 142,187,164,172,227,205,174,170,248,159,219,205 s (step = image build + compose up --wait on a 2-CPU runner)
 - 2026-12-11T06:12:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=harvest note=U-136(4): measure before 8.2 ships the demo profile, then fix or set a budget from the measured data with its basis, and bring it to the Planner; a bare limit raise is not a fix
 - 2026-12-11T11:36:20Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=amd64 run 48773544856 on e29800b: install step 213 s (11:29:38Z-11:33:11Z) against AD-17's 180 s; run green
+- 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=run 48829607263: install step 182 s (16:51:09-16:54:11Z) against 180 s
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
@@ -1392,3 +1394,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: high | footprint: out-of-footprint
 - evidence: 6.2b plan M1/M5/M6: the holds are the product's ~5.0 s completion wait; V1 prototype cut the Scene hold but hit one unexplained 30 s hold; proposed AD text in the 6.2b spec Design Notes
 - 2026-12-11T16:51:45Z status=wontfix-accepted owner=6-2b-rush-week-meets-its-timing-targets by=lead note=owner U-138 (2): not for the contest release; recorded as a post-contest backlog item, not a story in Epics 6-8; reopen_if=post-contest work on the choice path, or a hosted click over 1 s traced to a Scene job wait
+
+### DW-212: On the hosted amd64 runner Rush Week's clicks miss the 0.5 s target (0.677 s at 12 jobs, 6.2b's tree; 0.603 s before): the probe spreads the time over every step, sent ~0.12 s, facts ~0.23-0.28 s, read ~0.23-0.26 s
+- source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: run 48829607263 (1a7631f): clickToApplied max 0.677/0.673/0.635 s, limit 1 s kept and passed; local 2-CPU stacks read sent 0.04, facts 0.07, read 0.11-0.14 s on the same tree
+- 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
