@@ -1387,3 +1387,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Warm exercises Look/Seen/StatusOf/Unsent/Copy/one list read in the caller's process; Apply runs in OcuRush Scene; AC3's 0.188->0.092 s also includes the 0.1->0.02 s poll cut
 - 2026-12-11T16:34:06Z status=wontfix-accepted owner=6-2b-rush-week-meets-its-timing-targets by=cr note=reopen_if=a restarted stack's or hosted run's clickToApplied.first[0] is over 0.5 s or over twice its other first clicks
+
+### DW-211: V1 (post-contest backlog): move the action-status report from the scene process to OcuRush Choice so a choice no longer holds its OcuRush Scene job 5-10 s, letting Rush Week's maxScenesPerDay return to 3; amends AD-1 (f), AD-2 and AD-3
+- source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: high | footprint: out-of-footprint
+- evidence: 6.2b plan M1/M5/M6: the holds are the product's ~5.0 s completion wait; V1 prototype cut the Scene hold but hit one unexplained 30 s hold; proposed AD text in the 6.2b spec Design Notes
+- 2026-12-11T16:51:45Z status=wontfix-accepted owner=6-2b-rush-week-meets-its-timing-targets by=lead note=owner U-138 (2): not for the contest release; recorded as a post-contest backlog item, not a story in Epics 6-8; reopen_if=post-contest work on the choice path, or a hosted click over 1 s traced to a Scene job wait
