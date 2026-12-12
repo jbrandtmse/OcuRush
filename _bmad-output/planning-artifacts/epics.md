@@ -1364,6 +1364,7 @@ So that judges always find a working game.
 - DW-225: `ci/content-gate.sh` refuses a report with a later effect applied in no game (the check `ci/gate.sh content` makes, with one `content-gate.test.sh` case) and gives up the seat on EXIT, INT and TERM (U-140; ledger; Epic 6 retro F3, F11)
 - DW-227: one smoke plays the season the default `local` install ships (`OCR_STACK_PROFILE=local`) (U-140; ledger; Epic 6 retro F7)
 - DW-228: a stack test runs the product's real cube sync tasks and asserts every event row each call wrote has a finish time, pinning `Cubes.CheckEventRows`' premise (U-140; ledger; Epic 6 retro F8)
+- The teaser (Contest Planner, 2026-12-12; veto U-143): if the demo profile serves a landing or queue page, that page may link the teaser (https://www.youtube.com/watch?v=Ejkxns9Mv6c) with the same provenance line; a link only, never autoplay with sound, never on the seated player's clock
 
 ### Story 8.3: The README
 
@@ -1385,6 +1386,7 @@ So that I can judge the entry, not its setup.
 - The bonus table follows the contest staff's posted template exactly (lead ruling, veto U-77, 2026-12-08): a three-column table `Bonus Title | Proof | Added` with all 12 rows in this order: Build Your Own Dataset; Business Intelligence Visualization; Embedded Python; Docker Container Usage; IPM Package Deployment; Online Demo; Implement an InterSystems Community Idea; Find a Bug in Supply Chain Orchestrator; Complete the Survey; First Article on Developer Community; Second Article on Developer Community; Video. Proof holds the links or evidence; Added holds a `+` for each claimed bonus; an unclaimed row stays with Proof and Added empty.
 - U-51 (Planner, 2026-12-06): where the README or a tooltip explains a supplier's on-time score, it says the score is the product's on-time KPI value as the product rounds it
 - DW-226: the content guide and `docs/season-dataset.md` say the one-problem-off rule holds in recorded weather only, give one unambiguous reload-then-play path, name the re-advance fault and the later-effect gate line, say a `dayZero`-only change takes the slow reload, and word check 10 as the per-day check it is (DW-207) (U-140; ledger; Epic 6 retro F5, F15, F18, F20)
+- The teaser (Contest Planner, 2026-12-12; lead ruling, veto U-143): near the top, the README links the owner's published 30-second teaser, https://www.youtube.com/watch?v=Ejkxns9Mv6c, as "Teaser (30 s)", with its provenance line (made by the owner with Google Gemini (Veo), AI-generated; see `docs/handoff/teaser-asset.md`); ASSETS.md lists it as the owner's own asset with the same line. A link only: no video file in the repository or the IPM package. It is not the contest video and is not claimed for the Video bonus; the README does not suggest Santa is in the game
 
 ## Epic 9: A second season (if time allows)
 
