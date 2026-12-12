@@ -1548,3 +1548,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: high | footprint: in-epic
 - evidence: 7.2 plan M5: the product locks the issue's analysis until completeissueworkflow returns; 5.0 s before 7.2, 2.9 s instead of 8.2 s when the reset starts 2 s after the choices
 - 2026-12-12T14:57:34Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=lead note=the product's own lock, no safe way around it; reopen_if=a new game after a choice fails, or takes over 10 s, on the demo host
+
+### DW-236: The page shows no waiting line while a new game is being set up or a seat is handed over: the New game button is only marked disabled, for an ordinary reset, for the up to 5 s after a choice (DW-235) and for DW-230's fallback of up to 30 s
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: web/js/main.js render() sets aria-disabled for the busy key new-game and no text (read at f19cd91); 7.2's long-reset check held POST /game and a give-up 19.5 s with no error line; Contest Planner, 2026-12-12: a page that looks frozen reads as a broken demo
+- 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=lead note=fix in 7.2: QA records what the player and the next visitor see, the review patches one plain line (new public text, veto item)
+
+### DW-237: A fresh stack's install failed in its warm-up game: the product did not raise a scene's issue within 10 seconds; the second attempt passed
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: 7.2 implement's review pass, once, on a busy host (cause: host load, inference); a failed warm-up fails the whole install; compare DW-224 (StepWarm's re-advance)
+- 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=harvest note=lead adjudicates at 7.2's close
