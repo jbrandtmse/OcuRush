@@ -1420,6 +1420,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: 6.1 hosted run 48683197354: 4.118 s; 6.2c plan M1 (2 CPU local): 2.79 s, the product's queue starts one analysis per second
 - 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
+- 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-139 kept (inbox #437), condition (1): the 4 s limit is hard; a hosted amd64 run or the demo-host measurement over 4 s on a live three-kind day is a defect, goes to the Contest Planner with the numbers, and gets no rerun-to-green
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1473,6 +1474,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: ocr-6-3-m1 (local, 2 CPU), first gate run after the fix: advanceToReady.max 6.013 s (probe call 3.896, queue 1.938, scenes 2, reraised 0), next slowest 2.217/2.127 s; runs 2-7 passed (adv.max 2.004-2.279 s); advance code not touched by 6.3; recorded in the spec's Verification, Results
 - 2026-12-12T01:50:40Z status=open owner=6-3-epic-6-burn-down by=impl note=unexplained first-advance stall; QA to watch the first gate run of each fresh stack and probe; a second occurrence or a hosted one is a defect per U-138 (3)
 - 2026-12-12T03:46:09Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=not reproduced: QA's first gate run straight after a fresh stack came up passed (adv.max 2.032 s, g1d1), 9 more local runs passed; CR: 6.3's diff cannot cause it (inference); re-owned with the hosted timing entries (DW-212, DW-213): a second occurrence, or any on the hosted runner or demo host, is a defect per U-138 (3) and is investigated with the advance probe (call vs queue) and that advance's engine log rows
+- 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=U-139 condition (1) applies: any advance over 4 s on the hosted runner or the demo host is a defect, goes to the Contest Planner with the numbers, no rerun-to-green
 
 ### DW-223: CubeTaskDouble.StartWriter/StopWriter repeat SynchDouble.Start/Stop's job shape (Job ::5, a 10 s wait on a state global, a stop flag) instead of sharing one helper
 - source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story

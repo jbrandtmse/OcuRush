@@ -1306,6 +1306,7 @@ So that I can see the product is not a prop.
 **And** a value the product computes from the real clock carries "computed by the product as of <real date>"
 **And** the panel works by keyboard and in reduced motion (Playwright test)
 - DW-156: the panel counts a later effect's product reads on the day they run (they are logged with the original scene's eventUid today, so dayCalls miss them) (ledger; Epic 3 retro R10, routed by x0 2026-12-07)
+- U-139 (2) (owner decision, 2026-12-12): the panel, or else the README's known-limits section (Story 8.3), says plainly that a busy day takes a second or two longer because the product starts one issue analysis per second; plain words, no blame
 
 ## Epic 8: Ship it: IPM, the single-seat demo, the README
 
