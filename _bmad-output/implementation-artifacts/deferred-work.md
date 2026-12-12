@@ -1373,6 +1373,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
 - 2026-12-12T04:01:13Z status=resolved-by:6-3-epic-6-burn-down by=lead note=U-138 (3) click-path evidence: the 2 s RetryOnLock in Board.Close's SyncCubes (measured 2.069 s in 6.2c CR) is removed by the CheckEventRows rule; board sync after the fix 0.042-0.062 s at 11 minute-task offsets; clickToApplied.max 0.233-0.306 s over 14 local Rush Week runs with the click probe on every run; the probe stays on every gate run; reopen_if=any click over 1 s, or a hosted click whose probe puts the time in Board.Close (a hosted occurrence is a defect, U-138 (3)); hosted proof follows in this story's amd64 run
 - 2026-12-12T04:01:18Z status=resolved-by:6-3-epic-6-burn-down by=lead note=correction to the line above: 13 local Rush Week runs after the fix (implement 7, QA 3, lead smoke 3), not 14
+- 2026-12-12T04:08:22Z status=resolved-by:6-3-epic-6-burn-down by=lead note=hosted proof: run 48928460913 amd64 rush-week clickToApplied.max 0.496 s, reset.max 0.996 s
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1381,6 +1382,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T11:36:20Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=amd64 run 48773544856 on e29800b: install step 213 s (11:29:38Z-11:33:11Z) against AD-17's 180 s; run green
 - 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=run 48829607263: install step 182 s (16:51:09-16:54:11Z) against 180 s
 - 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919: install step 192 s (22:50:51-22:54:03Z) against 180 s
+- 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913: install step 213 s (04:02:22-04:05:55Z) against 180 s
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
@@ -1415,6 +1417,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: run 48829607263 (1a7631f): clickToApplied max 0.677/0.673/0.635 s, limit 1 s kept and passed; local 2-CPU stacks read sent 0.04, facts 0.07, read 0.11-0.14 s on the same tree
 - 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
 - 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919 hosted amd64 rush-week: clickToApplied.max 0.689 s (target 0.5, limit 1 kept); advanceToReady.max 3.179 s; reset.max 1.372 s (target 1, limit 2)
+- 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913 hosted amd64 rush-week after 6.3's cube-sync fix: clickToApplied.max 0.496 s (under the 0.5 s target; 0.689 s on 6.2c's run), advanceToReady.max 2.582 s, reset.max 0.996 s
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
