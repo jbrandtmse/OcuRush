@@ -1457,3 +1457,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 1 of 3 fresh runs of the class red: 'the issue is read' HTTP 500 <UNDEFINED>GetIssueById+2^datamodelAPI.impl.1 *statusCode, then INVALID OREF at +24; rerun on the same stack 36/36; reverse on fresh ocr-6-2c-v3-fresh 74/74; forward 74/74; test unchanged since 2.4c (cf7382d)
 - 2026-12-11T22:50:00Z status=routed owner=burndown by=lead note=fix: wait until the issue's analysis is no longer running (or read through the list for status) instead of Hang 2; not caused by 6.2c
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+
+### DW-222: A Rush Week gate run's first advance (game 1, day 1) took 6.013 s past AD-17's 4 s limit on a 2-CPU local stack, call 3.896 s and queue 1.938 s; the next six runs on the same stack passed
+- source: spec-6-3-epic-6-burn-down.md (implement) | severity: medium | fix-risk: medium | footprint: in-story
+- evidence: ocr-6-3-m1 (local, 2 CPU), first gate run after the fix: advanceToReady.max 6.013 s (probe call 3.896, queue 1.938, scenes 2, reraised 0), next slowest 2.217/2.127 s; runs 2-7 passed (adv.max 2.004-2.279 s); advance code not touched by 6.3; recorded in the spec's Verification, Results
+- 2026-12-12T01:50:40Z status=open owner=6-3-epic-6-burn-down by=impl note=unexplained first-advance stall; QA to watch the first gate run of each fresh stack and probe; a second occurrence or a hosted one is a defect per U-138 (3)
