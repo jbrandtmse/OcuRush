@@ -1543,3 +1543,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Security.Users has the property; EnsureAccountInSys sets roles and flags only, and nothing of ours or of the product sets an escalation role.
 - 2026-12-12T11:49:11Z status=wontfix-theoretical owner=7-1-the-warehouse-dashboard-task-4 by=cr note=real only when an administrator gives ocurushviewer an escalation role by hand
+
+### DW-235: A new game or handover started within about 5 s of a choice waits for the product's completion to return (4.8 s measured 0.1 s after a choice), over AD-17's 2 s reset limit; it succeeds, and the content gate does not time that case
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: high | footprint: in-epic
+- evidence: 7.2 plan M5: the product locks the issue's analysis until completeissueworkflow returns; 5.0 s before 7.2, 2.9 s instead of 8.2 s when the reset starts 2 s after the choices
+- 2026-12-12T14:57:34Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=lead note=the product's own lock, no safe way around it; reopen_if=a new game after a choice fails, or takes over 10 s, on the demo host
