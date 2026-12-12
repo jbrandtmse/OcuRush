@@ -84,6 +84,24 @@ Method TestAnAnalysisLeftCreatedAcrossAResetIsGone()
     Do $$$AssertEquals(tLeft, "", "after " _ ..#WAIT _ " seconds the product holds nothing of the old game: " _ tLeft)
 }
 
+/// With the analysis queue polling every 30 seconds, the play-through's reset (<method>OcuRush.Engine.PlayThrough.Reset</method>, which runs <method>OcuRush.Engine.Turn.NewGame</method> in this process)
+/// waits for the analysis the product holds: it reports that wait as <b>settleSeconds</b>, at least <parameter>SETTLEMIN</parameter>, and leaves it out of <b>resetSeconds</b>, which stays below the wait and within the gate's reset limit (AD-17).
+Method TestThePlayThroughsResetLeavesOutTheSettleWait()
+{
+    Do ..HoldAnalysisQueue()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Turn).Advance(.tAdvance), "a day is advanced in this process")
+    Hang 1
+    Do $$$AssertTrue(##class(OcuRush.Product.Issues).UnsettledAnalysisCount() > 0, "an analysis is waiting in the product when the new game starts")
+    Set tRecord = {"run": "", "resetSeconds": "", "settleSeconds": "", "differences": ""}
+    Set tFault = ##class(OcuRush.Engine.PlayThrough).Reset(tRecord)
+    Do $$$AssertEquals(tFault, "", "the play-through's new game finds the starting fingerprint")
+    Do $$$AssertTrue(tRecord.settleSeconds >= ..#SETTLEMIN, "the wait for the product's analysis is reported: " _ tRecord.settleSeconds _ " s")
+    Do $$$AssertTrue(tRecord.resetSeconds < tRecord.settleSeconds, "the reset's seconds leave it out: " _ tRecord.resetSeconds _ " s against " _ tRecord.settleSeconds _ " s")
+    Set tLimit = ##class(OcuRush.Engine.PlayThrough).#RESETTARGET * ##class(OcuRush.Engine.PlayThrough).#LIMITFACTOR
+    Do $$$AssertTrue(tRecord.resetSeconds <= tLimit, "and are within the gate's reset limit of " _ tLimit _ " s: " _ tRecord.resetSeconds _ " s")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Production).EnsureProductionItems(##class(OcuRush.Install.ProductionItems).ForActiveSeason(), .tChanges), "the queue polls every second again")
+}
+
 /// Plays day 1 and waits until the product's analyses of the day have settled, then clears the work the scenes left and the game's analyses, so that the product holds no analysis.
 Method PlayDayAndClearAnalyses()
 {

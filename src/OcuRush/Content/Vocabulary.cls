@@ -6,7 +6,7 @@
 Class OcuRush.Content.Vocabulary Extends %RegisteredObject
 {
 
-/// The vocabulary as a dynamic object: <b>kinds</b>, <b>moods</b>, <b>conditions</b> (name to
+/// The vocabulary as a dynamic object: <b>kinds</b>, <b>figures</b> (the day-0 figures a season's design may list as exceptions), <b>moods</b>, <b>conditions</b> (name to
 /// <b>kinds</b>; for a day condition, <b>day</b> as <b>from</b> or <b>to</b>: the condition holds on the game
 /// days from its value on, or up to its value, both included, where game day 1 is the first day after day 0; and <b>takes</b>, what the
 /// condition's object holds besides its name: <b>value</b> (the default, an integer) or <b>option</b> (the id of an option of the season: the condition holds when
@@ -65,6 +65,7 @@ XData Vocabulary [ MimeType = application/json ]
 {
 {
   "kinds": ["supplier", "expiry", "humidity"],
+  "figures": ["units", "lots", "expiredLots", "expiredUnits", "expiringLots", "expiringUnits", "expiringShare", "items", "nextLots", "onTime"],
   "moods": ["calm", "tense", "urgent"],
   "conditions": {
     "day-at-least": {"kinds": ["*"], "day": "from"},

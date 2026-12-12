@@ -19,7 +19,7 @@ Parameter PROFILES = "local,demo,test";
 Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepWarm,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
-Parameter SEASONS = "local:fixture-3day,demo:fixture-3day,test:fixture-3day";
+Parameter SEASONS = "local:rush-week,demo:rush-week,test:fixture-3day";
 
 /// The source folder, under <b>root</b>/src/OcuRush/, that the package compile leaves out: the cube
 /// classes over the custom objects, which compile only once the objects exist (<method>StepLateCubes</method>).
@@ -312,7 +312,9 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 /// it began, are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>, <method>OcuRush.Engine.Log.RemoveAfter</method>); during an install the
 /// warm-up is the only work that writes them. The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
 /// &lt;season&gt; played in &lt;s.s&gt; s; new game, run &lt;n&gt;, at the starting fingerprint</b>, where <b>n</b> is the run of the warm-up's last new game
-/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install.
+/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install; a fault of the game, when phase 2 of an
+/// advance logged failures since the step began, ends with " Phase 2: " and <method>RaiseWords</method> of them. The play-through advances again while a scene is
+/// still <b>raising</b>, so a failure of phase 2 that passes does not stop the install.
 ClassMethod StepWarm(root As %String, profile As %String) As %Status
 {
     Set tRunBefore = ##class(OcuRush.Engine.Reset).Run()
@@ -332,13 +334,30 @@ ClassMethod StepWarm(root As %String, profile As %String) As %Status
         If tFault = "" Set tFault = "the warm-up stopped on a runtime error: " _ ex.DisplayString()
     }
     Do ##class(OcuRush.Engine.Weather).Recorded(0)
-    If tFault '= "" Return ..StepError("StepWarm", "the warm-up game", $$$ERROR($$$GeneralError, tFault))
+    If tFault '= "" {
+        Set tWords = ..RaiseWords(tLogMark)
+        If tWords '= "" Set tFault = tFault _ " Phase 2: " _ tWords
+        Return ..StepError("StepWarm", "the warm-up game", $$$ERROR($$$GeneralError, tFault))
+    }
     Set tSC = ##class(OcuRush.Engine.Reset).RestoreRun(tRunBefore)
     If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Store.CallLog).RemoveAfter(tCallMark)
     If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Log).RemoveAfter(tLogMark)
     If $$$ISERR(tSC) Return ..StepError("StepWarm", "the clean-up of the warm-up (the run number and the log rows)", tSC)
     Write "Warm: one game of ", ##class(OcuRush.Season.Active).Id(), " played in ", tSeconds, " s; new game, run ", tRun, ", at the starting fingerprint", !
     Return $$$OK
+}
+
+/// The words of phase 2's failures since <var>mark</var> (an <method>OcuRush.Engine.Log.LastId</method>): for each engine log row after it whose kind is <b>failure</b> and whose source is
+/// <parameter>OcuRush.Engine.Advance.RAISESOURCE</parameter>, its subject and ": " (none when the row has no subject) and its text up to the first ": " (OcuRush's own sentence, without the product's text that
+/// follows it), the rows joined by "; ", in id order. "" when there is none.
+ClassMethod RaiseWords(mark As %Integer) As %String
+{
+    Set tWords = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? AND Kind = 'failure' AND Source = ? ORDER BY ID", +mark, ##class(OcuRush.Engine.Advance).#RAISESOURCE)
+    While tRS.%Next() {
+        Set tWords = tWords _ $Select(tWords = "": "", 1: "; ") _ $Select(tRS.%GetData(1) = "": "", 1: tRS.%GetData(1) _ ": ") _ $Piece(tRS.%GetData(2), ": ", 1)
+    }
+    Return tWords
 }
 
 /// Starts a new game through <method>OcuRush.Engine.Turn.NewGame</method>, which takes the turn, AD-15's "reset to day 0": the game is at day 0
@@ -385,7 +404,8 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// then load the <b>additions/</b> folder with only the loaders of the files that hold generated rows
 /// (<method>OcuRush.Product.Dataset.LoadKit</method>); the product's loader inserts and rejects a row that is
 /// already there, so the kit is never loaded twice.</li>
-/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>), so that a run that stops
+/// <li>Keep the accepted copy and the record (<method>OcuRush.Season.Active.Keep</method>, with the hashes of the files it was loaded from,
+/// <method>Source</method>), so that a run that stops
 /// after the rows loaded is finished by the next one.</li>
 /// <li>Check the counts: the kit rows equal the manifest and the season's rows equal the generated rows.</li>
 /// <li>Create or update the KPI definition of each event kind the season's scenes use and each business KPI (<method>EnsureKpis</method>), and make
@@ -400,6 +420,8 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
 /// <li>When a game row exists, arm the forecast fetch for the game's next day
 /// (<method>OcuRush.Engine.Weather.Ahead</method>, live mode only): a forecast is kept for the run, not for the season, so at a
 /// fresh install, where the next step's new game would discard it, none is armed.</li>
+/// <li>Do the choice path's reads once (<method>OcuRush.Engine.Choice.Warm</method>), so that the first click of a game is not the first use of that code; its
+/// errors are logged and never fail the activation.</li>
 /// <li>Print one <b>Season:</b> line, its time covering the whole activation.</li>
 /// </ol>
 ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As %Boolean = 0) As %Status
@@ -421,7 +443,9 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
         Set tSC = tSeason.design.%JSONExportToString(.tDesign)
         If $$$ISERR(tSC) Return tSC
         Set tOut = ##class(%File).NormalizeDirectory(##class(OcuRush.Install.Kit).WorkDir() _ "season/" _ id)
-        Set tSC = ##class(OcuRush.Season.Generator).Generate(tDesign, tLoadDir, tOut, .tSummary)
+        Set tSC = ##class(OcuRush.Season.Generator).Generate(tDesign, tLoadDir, tOut, .tSummary, tSeason.dayZero)
+        If $$$ISERR(tSC) Return tSC
+        Set tSC = ..Source(contentDir, id, tSeason, .tSource)
         If $$$ISERR(tSC) Return tSC
         Set tDataset = tSummary.dataset
         Kill tByName, tGenerated, tLoaders
@@ -497,7 +521,7 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
             Set tSC = ##class(OcuRush.Product.Dataset).LoadKit(tOut _ "additions", tLoaders)
             If $$$ISERR(tSC) Return tSC
         }
-        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated, tSource)
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..CheckSeasonCounts(tPrefix, .tGenerated)
         If $$$ISERR(tSC) Return tSC
@@ -513,6 +537,7 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
         If $$$ISERR(tSC) Return tSC
         Set tGame = ##class(OcuRush.Store.Game).Current()
         If $IsObject(tGame) Do ##class(OcuRush.Engine.Weather).Ahead(##class(OcuRush.Engine.Reset).Run(), tGame.Day, $Select(tGame.Day + 1 <= tSeason.days.Count(): tGame.Day + 1, 1: ""))
+        Do ##class(OcuRush.Engine.Choice).Warm()
         Set tHash = $Extract(tDataset, 1, 12)
         If 'tLoad {
             Write "Season: ", id, " active; dataset ", tHash, " already loaded", !
@@ -529,6 +554,21 @@ ClassMethod ActivateSeason(id As %String, contentDir As %String = "", replace As
     } Catch ex {
         Return $$$ERROR($$$GeneralError, "ActivateSeason stopped on a runtime error: " _ ex.DisplayString())
     }
+    Return $$$OK
+}
+
+/// The hashes of the files the season <var>id</var> was loaded from in the content folder <var>contentDir</var>: <var>source</var> is
+/// <b>$ListBuild(&lt;season folder hash&gt;, &lt;inputs hash&gt;)</b> (<method>OcuRush.Content.Loader.Hash</method>, and <method>OcuRush.Content.Loader.FilesHash</method>
+/// of the files <method>OcuRush.Content.Loader.Inputs</method> names for <var>season</var>), which <method>OcuRush.Season.Active.Keep</method>
+/// records and <method>OcuRush.Engine.PlayThrough.Run</method> compares. An error, and <var>source</var> "", when a file cannot be read.
+ClassMethod Source(contentDir As %String, id As %String, season As %RegisteredObject, Output source As %List) As %Status
+{
+    Set source = ""
+    Set tSC = ##class(OcuRush.Content.Loader).Hash(contentDir, id, .tHash)
+    If $$$ISERR(tSC) Return tSC
+    Set tSC = ##class(OcuRush.Content.Loader).FilesHash(contentDir, ##class(OcuRush.Content.Loader).Inputs(season), .tInputs)
+    If $$$ISERR(tSC) Return tSC
+    Set source = $ListBuild(tHash, tInputs)
     Return $$$OK
 }
 
@@ -609,8 +649,10 @@ ClassMethod ReloadHeld(id As %String, contentDir As %String) As %Status [ Privat
         If $$$ISERR(tSC) Return tSC
         Set tDataset = ##class(OcuRush.Season.Active).Dataset()
         Do ##class(OcuRush.Season.Active).Generated(.tGenerated)
-        If (tActive = id) && (tDesign = tActiveDesign) && ##class(OcuRush.Engine.Snapshot).Matches(tDataset) && ##class(OcuRush.Engine.Config).ProductCubesBuilt() && $$$ISOK(..CheckSeasonCounts(##class(OcuRush.Season.Active).Prefix(), .tGenerated)) {
-            Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated)
+        If (tActive = id) && (tDesign = tActiveDesign) && (tSeason.dayZero = tCopy.dayZero) && ##class(OcuRush.Engine.Snapshot).Matches(tDataset) && ##class(OcuRush.Engine.Config).ProductCubesBuilt() && $$$ISOK(..CheckSeasonCounts(##class(OcuRush.Season.Active).Prefix(), .tGenerated)) {
+            Set tSC = ..Source(contentDir, id, tSeason, .tSource)
+            If $$$ISERR(tSC) Return tSC
+            Set tSC = ##class(OcuRush.Season.Active).Keep(tSeason, tDataset, .tGenerated, tSource)
             If $$$ISERR(tSC) Return tSC
             Set tSC = ..EnsureKpis(tSeason)
             If $$$ISERR(tSC) Return tSC

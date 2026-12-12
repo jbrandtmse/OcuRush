@@ -20,7 +20,9 @@
 /// option ids are unique in the season.</li>
 /// <li>Dates are real ISO dates, the days are not empty and strictly ascend after the date of day 0.</li>
 /// <li>The id prefix is two to four uppercase letters and not OCR; each designed forecast starts on a real date
-/// later than the date of day 0; no late truck is listed twice; late trucks need a slip rule; the damp-air rule lists at least one part, a scene of the kind
+/// later than the date of day 0, and so does each designed truck's <b>eta</b> and each designed lot's <b>expires</b>; no late truck is listed twice, and one whose uid is of the
+/// form <b>&lt;prefix&gt;-SS-&lt;nnn&gt;</b> numbers a designed truck; late trucks need a slip rule; each day-0 exception names a figure of the vocabulary once
+/// (<method>CheckDesignedRows</method>); the slip range of the design names both ends or neither, the least not above the most; the damp-air rule lists at least one part, a scene of the kind
 /// <b>humidity</b> needs the damp-air rule, and the damp-air rule needs at least one scene of that kind; a season that lists scenes needs the score rule
 /// <b>rules.score</b> (<method>CheckScoreRule</method>).</li>
 /// <li>Each scene has two or three options.</li>
@@ -33,6 +35,8 @@
 /// <li>No day can produce more scenes than <b>maxScenesPerDay</b>, counting one scene per event kind.</li>
 /// <li>On each day, each kind that has a scene has one whose only conditions are day conditions, so no event
 /// can match no scene.</li>
+/// <li>Later effects: on the latest day a scene can occur (read from its day conditions alone), each later effect falls due on or before the
+/// season's last day (<method>CheckLaterInSeason</method>).</li>
 /// <li>Weather: each entry of <b>design.weather</b> is a day of the season, no day has two, each day has one when the list is not
 /// empty, and each sample name is kebab-case and has a file <b>weather/&lt;name&gt;.json</b>. That file is read once, checked
 /// against the schema classes, and its source, fetch time, coordinates, hourly periods, times and unit are checked
@@ -342,6 +346,7 @@ Method Run() [ Private ]
     Do ..ReadSamples(tSeason)
     Do ..CheckFolder(.tListed)
     Do ..CheckDays(tSeason)
+    Do ..CheckLaterInSeason(tSeason)
 }
 
 /// What each condition of each read scene holds besides its name (run once every scene is read, so that an option id of a later scene is known): a
@@ -729,6 +734,7 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
     If tPrefix '= "" {
         If '$Match(tPrefix, "[A-Z]{2,4}") {
             Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must be two to four uppercase letters.")
+            Set tPrefix = ""
         } ElseIf tPrefix = "OCR" {
             Do ..Fault(tFile, "$.design.idPrefix", "The id prefix must not be OCR: game rows own that prefix.")
         }
@@ -746,6 +752,7 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
             Do ..Fault(tFile, "$.design.forecasts[" _ tIndex _ "].start", "The date must be later than day 0, " _ tZero _ ".")
         }
     }
+    Do ..CheckDesignedRows(season, tPrefix, tZero, tZeroH)
     Set tLate = ..Arr(..Obj(season, "design"), "lateTrucks")
     If (tLate.%Size() > 0) && ('$IsObject(..Obj(..Obj(season, "rules"), "slip"))) {
         Do ..Fault(tFile, "$.design.lateTrucks", "Late trucks need a slip rule in $.rules.slip.")
@@ -763,9 +770,67 @@ Method CheckSeason(season As %DynamicObject) [ Private ]
             Do ..Fault(tFile, "$.design.lateTrucks[" _ tIndex _ "].shipment", "The shipment " _ tShipment _ " is listed twice.")
         }
         Set tSeenTruck(tShipment) = ""
+        If (tPrefix '= "") && $Match(tShipment, tPrefix _ "-SS-[0-9]{3,}") && '..IsDesignedTruck(tShipment, tPrefix, ..Arr(..Obj(season, "design"), "trucks").%Size()) {
+            Do ..Fault(tFile, "$.design.lateTrucks[" _ tIndex _ "].shipment", "The shipment " _ tShipment _ " is not one of the " _ ..Arr(..Obj(season, "design"), "trucks").%Size() _ " trucks of $.design.trucks, which are numbered " _ tPrefix _ "-SS-001 onward.")
+        }
     }
     Do ..CheckWeather(season)
     Do ..CheckText(season, ..#SCHEMA _ "Season", tFile, "$", "")
+}
+
+/// The checks of the rows the design adds and of the figures it changes, which read the season's values: each truck's <b>eta</b> and each lot's <b>expires</b>
+/// is a real date later than day 0 (<var>zero</var>, with the horolog date <var>zeroH</var>, or -1 when it is not a real date); each exception names a figure of the vocabulary's
+/// <b>figures</b>, once, and its reason passes the narrative text checks; the slip range names both its ends or neither, and its least is not above its most.
+/// <var>prefix</var> is the design's id prefix, "" when it has none.
+Method CheckDesignedRows(season As %DynamicObject, prefix As %String, zero As %String, zeroH As %Integer) [ Private ]
+{
+    Set tFile = ..SeasonRel, tDesign = ..Obj(season, "design")
+    For tRow = $ListBuild("trucks", "eta"), $ListBuild("lots", "expires") {
+        Set tIter = ..Arr(tDesign, $List(tRow, 1)).%GetIterator()
+        While tIter.%GetNext(.tIndex, .tEntry, .tType) {
+            If tType '= "object" Continue
+            Set tDate = ..Str(tEntry, $List(tRow, 2))
+            If tDate = "" Continue
+            Set tPath = "$.design." _ $List(tRow, 1) _ "[" _ tIndex _ "]." _ $List(tRow, 2)
+            Set tH = ..DateH(tDate)
+            If tH < 0 {
+                Do ..Fault(tFile, tPath, "The date must be a real date written YYYY-MM-DD.")
+            } ElseIf (zeroH >= 0) && (tH <= zeroH) {
+                Do ..Fault(tFile, tPath, "The date must be later than day 0, " _ zero _ ".")
+            }
+        }
+    }
+    Set tIter = ..Arr(tDesign, "exceptions").%GetIterator()
+    While tIter.%GetNext(.tIndex, .tEntry, .tType) {
+        If tType '= "object" Continue
+        Set tPath = "$.design.exceptions[" _ tIndex _ "]"
+        Set tFigure = ..Str(tEntry, "figure")
+        If tFigure '= "" {
+            If '..InList(..Vocab.figures, tFigure) {
+                Do ..Fault(tFile, tPath _ ".figure", "The figure " _ tFigure _ " is not one of the day-0 figures.")
+            } ElseIf $Data(tFigures(tFigure)) {
+                Do ..Fault(tFile, tPath _ ".figure", "The figure " _ tFigure _ " is listed twice.")
+            }
+            Set tFigures(tFigure) = ""
+        }
+        Do ..CheckText(tEntry, ..#SCHEMA _ "DayZeroException", tFile, tPath, "")
+    }
+    Set tHasMin = (tDesign '= "") && (tDesign.%GetTypeOf("slipsPerDayMin") = "number"), tHasMax = (tDesign '= "") && (tDesign.%GetTypeOf("slipsPerDayMax") = "number")
+    If tHasMin && 'tHasMax && (tDesign.%GetTypeOf("slipsPerDayMax") = "unassigned") {
+        Do ..Fault(tFile, "$.design.slipsPerDayMax", "The slip range needs both ends: slipsPerDayMax is missing.")
+    } ElseIf tHasMax && 'tHasMin && (tDesign.%GetTypeOf("slipsPerDayMin") = "unassigned") {
+        Do ..Fault(tFile, "$.design.slipsPerDayMin", "The slip range needs both ends: slipsPerDayMin is missing.")
+    } ElseIf tHasMin && tHasMax && ..IsInteger(tDesign.slipsPerDayMin) && ..IsInteger(tDesign.slipsPerDayMax) && (tDesign.slipsPerDayMin > tDesign.slipsPerDayMax) {
+        Do ..Fault(tFile, "$.design.slipsPerDayMin", "The least number of slips a day must not be above the most, " _ tDesign.slipsPerDayMax _ ".")
+    }
+}
+
+/// 1 when <var>uid</var>, which is of the form <b>&lt;prefix&gt;-SS-&lt;nnn&gt;</b> (three or more digits), names one of the <var>count</var> designed trucks of a season whose id prefix is <var>prefix</var>:
+/// numbered from 001, in the form the generator writes. Pure.
+ClassMethod IsDesignedTruck(uid As %String, prefix As %String, count As %Integer) As %Boolean [ Private ]
+{
+    Set tN = +$Piece(uid, "-", 3)
+    Return (tN >= 1) && (tN <= count) && (uid = (prefix _ "-SS-" _ $Translate($Justify(tN, 3), " ", "0")))
 }
 
 /// The checks of <b>design.weather</b>, which read the season's values: each entry's date is a day of the season and no day has two
@@ -1166,6 +1231,40 @@ Method CheckDays(season As %DynamicObject) [ Private ]
     While tKindIter.%GetNext(, .tKind) {
         If $Data(tNoCatchAll(tKind)) {
             Do ..Fault(..SeasonRel, "$.scenes", "On day " _ tNoCatchAll(tKind) _ " every scene of the kind " _ tKind _ " has a condition besides the day, so an event of that kind could match no scene.")
+        }
+    }
+}
+
+/// The check that a later effect falls due inside the season, for each scene, option and effect with a whole <b>after</b>: the latest game day <i>d</i>
+/// from 1 to the number of days that <method>DayAllowed</method> allows for the scene is the day the scene can occur on at the latest, and the effect
+/// is faulted, once, when <i>d</i> plus <b>after</b> is more than the number of days, because it would never be applied. An effect whose verb is not a later verb,
+/// an <b>after</b> that is not a whole number and an <b>after</b> outside the limits of the parameter type <b>days</b> are left out here: <method>CheckEffect</method>,
+/// the schema walk or <method>CheckLater</method> already faults such an effect, and this check adds no fault to theirs. Only day conditions bound a scene, so a
+/// scene gated on an option is bounded by its day conditions alone. A scene that no day allows has no fault here.
+Method CheckLaterInSeason(season As %DynamicObject) [ Private ]
+{
+    Set tDays = $Select(season.%GetTypeOf("days") = "array": season.days.%Size(), 1: 0)
+    Set tLimits = ..Vocab.paramTypes.days
+    Set tIter = ..Parsed.%GetIterator()
+    While tIter.%GetNext(, .tEntry) {
+        Set tWhen = ..Arr(..Obj(tEntry.obj, "on"), "when")
+        Set tLast = 0
+        For tDay = tDays:-1:1 {
+            If ..DayAllowed(tWhen, tDay) Set tLast = tDay Quit
+        }
+        If 'tLast Continue
+        Set tOptionIter = ..Arr(tEntry.obj, "options").%GetIterator()
+        While tOptionIter.%GetNext(.tOption, .tOptionObj, .tOptionType) {
+            If tOptionType '= "object" Continue
+            Set tEffectIter = ..Arr(tOptionObj, "effects").%GetIterator()
+            While tEffectIter.%GetNext(.tEffect, .tEffectObj, .tEffectType) {
+                If (tEffectType '= "object") || '..InList(..Vocab.later.verbs, ..Str(tEffectObj, "verb")) Continue
+                If (tEffectObj.%GetTypeOf("after") '= "number") || '..IsInteger(tEffectObj.%Get("after")) Continue
+                If (tEffectObj.%Get("after") < tLimits.min) || (tEffectObj.%Get("after") > tLimits.max) Continue
+                If tLast + tEffectObj.%Get("after") > tDays {
+                    Do ..Fault(tEntry.file, "$.options[" _ tOption _ "].effects[" _ tEffect _ "].after", "On day " _ tLast _ " this later effect would fall due on day " _ (tLast + tEffectObj.%Get("after")) _ ", after the season's last day, day " _ tDays _ ", so it would never be applied.")
+                }
+            }
         }
     }
 }

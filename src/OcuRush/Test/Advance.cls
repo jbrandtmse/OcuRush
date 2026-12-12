@@ -183,7 +183,7 @@ Method TestAnAdvanceRaisesTheDaysIssue()
 
 /// Phase 2 stopped before it opened the day (the double's last step fails) leaves the day <b>raising</b>, the scene <b>raising</b>, one
 /// issue and one analysis. Running phase 2 again leaves one issue with the same uid and one analysis, starts no second
-/// analysis, raises the scene and opens the day; a failed analysis leaves its issue <b>open</b>. A further run sends nothing and
+/// analysis, raises the scene and opens the day; a failed analysis leaves its issue <b>open</b>, read once the product's analyses of the missing process have ended. A further run sends nothing and
 /// changes no row.
 Method TestRerunningPhaseTwoChangesNothing()
 {
@@ -208,9 +208,9 @@ Method TestRerunningPhaseTwoChangesNothing()
     Do $$$AssertEquals(tAgain.%Size() _ "|" _ tAgain.%Get(0).uid, "1|" _ tIssue, "still one issue, with the same uid")
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 2, "still two analyses")
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised and the day open")
-    Hang 2
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("issues", tIssue, .tRecord), "the issue is read")
-    Do $$$AssertEquals(tRecord.status, "open", "the issue is still open after its analysis failed")
+    Do $$$AssertTrue(..AnalysesStarted(), "the issue's analyses have ended")
+    Set tLast = ##class(OcuRush.Test.Issues).IssuesOf(tUid)
+    Do $$$AssertEquals(tLast.%Size() _ "|" _ tLast.%Get(0).status, "1|open", "the issue is still open after its analysis failed")
     Set tState = ..State()
     Do ..MarkCallLog()
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Raise(), "a further run succeeds")
@@ -376,6 +376,32 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).IssuesOf(tUid).%Size(), 1, "the product holds one issue for day 1's event")
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(.tNext), "the advance after it succeeds")
     Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|2|2", "and goes on to day 2")
+}
+
+/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: <method>OcuRush.Engine.PlayThrough.Ready</method> advances again (the engine's own phase 2 finishes the day), so that every scene
+/// of the state reads <b>ready</b> before the scene time, <b>reraised</b> of the day's probe counts the advance and the day's seconds are below <parameter>OcuRush.Engine.Advance.SCENESECONDS</parameter>.
+Method TestThePlayThroughAdvancesAgainWhileASceneIsRaising()
+{
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(1)
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(1)
+    Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance()
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(0)
+    Do $$$AssertStatusNotOK(tSC, "phase 2 stops when it cannot open the day")
+    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "raising", "day 1 is left raising")
+    Set tRecord = {"run": (##class(OcuRush.Engine.Reset).Run()), "advance": []}
+    Set tDay = {"day": 1, "readySeconds": "", "scenes": []}
+    Set tFault = ##class(OcuRush.Engine.PlayThrough).Ready(1, tRecord, tDay, $ClassMethod(##class(OcuRush.Engine.PlayThrough).#COUNTER, "Now"), tMark, "", .tReply)
+    Do $$$AssertEquals(tFault, "", "the play-through's wait for the day ends with no fault")
+    Set tStates = "", tIter = tReply.state.scenes.%GetIterator()
+    While tIter.%GetNext(, .tScene) {
+        Set tStates = tStates _ $Select(tStates = "": "", 1: ",") _ tScene.status
+    }
+    Do $$$AssertEquals(tStates, "ready,ready", "both scenes of day 1 read ready: " _ tStates)
+    Do $$$AssertTrue(tDay.probe.reraised >= 1, "the advance again is counted: " _ tDay.probe.%ToJSON())
+    Do $$$AssertTrue((tDay.readySeconds '= "") && (tDay.readySeconds < ##class(OcuRush.Engine.Advance).#SCENESECONDS), "the day was ready before the scene time: " _ tDay.readySeconds _ " s")
+    Do $$$AssertEquals(tRecord.advance.%Size(), 1, "the day's seconds are recorded")
 }
 
 /// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's

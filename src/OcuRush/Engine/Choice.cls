@@ -24,8 +24,11 @@ Class OcuRush.Engine.Choice Extends %RegisteredObject
 /// The class whose <b>Now</b> is the elapsed-time counter (AD-19): the one reading of time that a decision keeps.
 Parameter COUNTER = "OcuRush.Engine.Advance";
 
-/// The <b>Source</b> of the engine log's rows of <method>Apply</method>.
+/// The <b>Source</b> of the engine log's rows of <method>Apply</method>, and of <method>Warm</method>'s <b>warm-error</b> rows.
 Parameter LOGSOURCE = "OcuRush.Engine.Choice:Apply";
+
+/// The scene id <method>Warm</method> reads with: no row holds it.
+Parameter WARMSCENE = "OCR-warm";
 
 /// The seconds after which a decision still <b>pending</b> reads as <b>failed</b> (AD-3).
 Parameter EXPIRESECONDS = 15;
@@ -383,6 +386,32 @@ ClassMethod Seen(sceneId As %String, letter As %String, Output chosenAt As %Stri
         Do tSeen.effects.%Push(tObject)
     }
     Return tSeen
+}
+
+/// Does the reads of the choice path once, on a scene id no row holds (<parameter>WARMSCENE</parameter>), so that a game's first click
+/// is not the first use of that code and of the product's issue list: <method>Look</method>, <method>Seen</method>, the status read of
+/// <method>OcuRush.Store.Decision.StatusOf</method>, the list of <method>OcuRush.Store.Decision.Unsent</method>, the season copy, and one list read of the
+/// product's issues. It takes no lock and opens no transaction, and writes nothing but the call-log row of that one list read. On success it adds 1 to
+/// the process-private counter <b>^||OcuRush.Warmed</b>. It always returns OK: an error is written once to the engine log, as a failure with the code
+/// <b>warm-error</b>, and nothing else.
+ClassMethod Warm() As %Status
+{
+    Set tRun = "", tDay = ""
+    Try {
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Set tId = ..#WARMSCENE
+        Set tLook = ..Look(tId, "")
+        Set tDay = tLook.day
+        Do ..Seen(tId, "", .tChosenAt)
+        Do ##class(OcuRush.Store.Decision).StatusOf(tId, tRun, 0)
+        Do ##class(OcuRush.Store.Decision).Unsent()
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("issues", .tFound, 1000, {"run": (tRun)}, {"uid": (tId)}))
+        Set tCount = $Increment(^||OcuRush.Warmed)
+    } Catch ex {
+        Do ##class(OcuRush.Engine.Log).Failure(..#LOGSOURCE, "warm-error", ex.DisplayString(), tRun, tDay)
+    }
+    Return $$$OK
 }
 
 /// The facts the effects of the scene <var>sceneId</var> need, read from the product with no lock, in <var>facts</var>; public since Story 3.4, since <method>OcuRush.Engine.Later.Work</method> reads them

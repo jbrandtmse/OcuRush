@@ -4,8 +4,11 @@
 /// object: <b>items</b> (each with name and className, and optionally poolSize, 1 when left out,
 /// and settings, each with target, name and value) and <b>shipped</b> (each with item, target, name
 /// and value, for an item the product already has). The pool of each item of <parameter>SEASONPOOLED</parameter> is
-/// the season's: <method>List</method> sets it to <b>max(3, 2 * maxScenesPerDay)</b> (AD-15, U-50: a choice holds its job about 5.5 s, so one day's
-/// clicks and the next day's can be in flight together). <b>OcuRush Entry</b> keeps one job,
+/// the season's: <method>List</method> sets it to <b>max(3, 2 * maxScenesPerDay)</b> (AD-15, U-50, U-136, U-138, measured in Story 6.2b: a choice holds its
+/// <b>OcuRush Scene</b> job 5 to 10 s and its <b>OcuRush Choice</b> job about 5.5 s, both waiting, because the product's completion waits about 5 s before it
+/// answers; a machine plays a day in about 2 s, so the choices of several days are in flight together, and with 6 jobs a Rush Week gate run had a click of
+/// 1.286 s). Rush Week's <b>maxScenesPerDay</b> is 6 for pool size alone: no day raises more than three scenes, one of each kind, so the 6 changes nothing a player sees.
+/// <b>OcuRush Entry</b> keeps one job,
 /// the one that polls for decisions and weather calls. <b>OcuRush Weather</b> has two jobs, no adapter and no polling: <b>OcuRush Entry</b>
 /// sends it the day's weather call and the forecast fetched ahead (AD-14). One job fetches at a time
 /// (<parameter>OcuRush.Engine.Weather.FETCHLOCK</parameter>), so the other answers a reading.

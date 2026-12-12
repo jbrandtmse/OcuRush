@@ -1,0 +1,73 @@
+{
+  "id": "rush-week",
+  "title": "Rush Week",
+  "dayZero": "2026-12-11",
+  "days": [
+    {"date": "2026-12-14", "label": "Monday"},
+    {"date": "2026-12-15", "label": "Tuesday"},
+    {"date": "2026-12-16", "label": "Wednesday"},
+    {"date": "2026-12-17", "label": "Thursday"},
+    {"date": "2026-12-18", "label": "Friday"}
+  ],
+  "design": {
+    "seed": 1218,
+    "idPrefix": "RW",
+    "forecasts": [
+      {"product": "PROD008", "location": "LOC-WARE-001", "start": "2026-12-15", "days": 1, "quantity": 150},
+      {"product": "PROD008", "location": "LOC-WARE-001", "start": "2026-12-17", "days": 1, "quantity": 450}
+    ],
+    "trucks": [
+      {"supplier": "SUP-0002", "carrier": "CAR001", "location": "LOC-WARE-001", "eta": "2026-12-15", "part": "PART008", "quantity": 300},
+      {"supplier": "SUP-0005", "carrier": "CAR002", "location": "LOC-WARE-001", "eta": "2026-12-15", "part": "PART004", "quantity": 250},
+      {"supplier": "SUP-0002", "carrier": "CAR001", "location": "LOC-WARE-001", "eta": "2026-12-18", "part": "PART008", "quantity": 240},
+      {"supplier": "SUP-0005", "carrier": "CAR002", "location": "LOC-WARE-001", "eta": "2026-12-18", "part": "PART004", "quantity": 180}
+    ],
+    "lots": [
+      {"part": "PART011", "location": "LOC-WARE-001", "quantity": 300, "expires": "2027-01-12"},
+      {"part": "PART012", "location": "LOC-WARE-001", "quantity": 250, "expires": "2027-01-14"}
+    ],
+    "lateTrucks": [
+      {"shipment": "edfb787c-8f6c-40d4-b024-dbcf19349821"},
+      {"shipment": "460f6db3-9b81-45dd-860a-d4a97f3da18a"},
+      {"shipment": "83cec37e-62fb-4075-854b-37ca435dac44"},
+      {"shipment": "RW-SS-001"},
+      {"shipment": "RW-SS-002"},
+      {"shipment": "26bf8cbf-13f4-4a16-b39c-dccc47304b4d"},
+      {"shipment": "deb80f67-33ec-4ed7-ad3d-f3abb1e9ebde"},
+      {"shipment": "33c6541d-2dec-482a-91db-e9a2901f1ccd"},
+      {"shipment": "10596417-dd97-4670-b28b-33cf6ec09863"},
+      {"shipment": "39871243-8948-4337-b61f-3e991f78ceb7"},
+      {"shipment": "RW-SS-003"},
+      {"shipment": "RW-SS-004"}
+    ],
+    "exceptions": [
+      {"figure": "units", "because": "The two designed lots stand in stock on the snapshot date, so the units on hand go up by their quantity."},
+      {"figure": "lots", "because": "The two designed lots are two more lots in stock."},
+      {"figure": "expiringShare", "because": "The two designed lots are not near their expiry on the snapshot date, so the share of units that are near it falls a little."}
+    ],
+    "slipsPerDayMin": 2,
+    "slipsPerDayMax": 4,
+    "weather": [
+      {"date": "2026-12-14", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-15", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-16", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-17", "sample": "nws-2026-12-07"},
+      {"date": "2026-12-18", "sample": "nws-2026-12-07"}
+    ]
+  },
+  "rules": {"maxScenesPerDay": 6, "slip": {"threshold": 89, "days": 1}, "humidity": {"threshold": 88, "items": ["PART001", "PART002"]}, "score": {"start": 100000}},
+  "scenes": [
+    "supplier-monday",
+    "supplier-tuesday-rushed-again",
+    "supplier-tuesday",
+    "supplier-wednesday",
+    "supplier-thursday",
+    "supplier-friday",
+    "expiry-monday",
+    "expiry-tuesday",
+    "expiry-wednesday",
+    "humidity-thursday",
+    "humidity-friday-dried",
+    "humidity-friday"
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "supplier-monday",
+  "on": {
+    "kind": "supplier",
+    "when": [
+      {
+        "condition": "day-at-most",
+        "value": 1
+      }
+    ]
+  },
+  "art": "late-truck-bay",
+  "mood": "calm",
+  "situation": "A truck from {supplier} with {units} units of parts was due on {due}. It is now expected on {arrives}.",
+  "stakes": "The parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, a share of {share} percent.",
+  "recommendation": "Rush it only if the shelves cannot wait.",
+  "options": [
+    {
+      "id": "monday-truck-wait",
+      "label": "Wait for the truck",
+      "outcome": "The truck stays on the road and is expected on {arrives}.",
+      "effects": []
+    },
+    {
+      "id": "monday-truck-rush",
+      "label": "Pay to rush it in today",
+      "outcome": "The truck lands today, {date}, and its parts go into stock. The rush costs a fee.",
+      "effects": [
+        {
+          "verb": "expedite-truck",
+          "fee": 10
+        }
+      ]
+    },
+    {
+      "id": "monday-truck-reorder",
+      "label": "Cancel it and buy elsewhere",
+      "outcome": "The truck is canceled and the same parts are bought elsewhere, arriving today. They cost a fee on top of their price, and so does the cancellation.",
+      "effects": [
+        {
+          "verb": "cancel-truck",
+          "fee": 5
+        },
+        {
+          "verb": "reorder-elsewhere",
+          "fee": 20
+        }
+      ]
+    }
+  ]
+}

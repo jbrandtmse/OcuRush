@@ -1,6 +1,6 @@
 {
   "id": "humidity-damp-air",
-  "on": {"kind": "humidity"},
+  "on": {"kind": "humidity", "when": [{"condition": "day-at-most", "value": 2}]},
   "art": "damp-dock-door",
   "mood": "tense",
   "situation": "Damp air is on the way. This reading comes from {forecast}, fetched on {fetchedAt} from {source}: humidity peaks at {peak}, at or above the {threshold} line this season treats as damp.",

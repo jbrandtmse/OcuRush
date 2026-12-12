@@ -1173,7 +1173,7 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 
 **Acceptance Criteria:**
 
-**Given** `content/rush-week/season.json` with a design (seed; firm demand for two or three key parts above stock on set days; two to four late trucks a day carrying the short parts from flaggable suppliers; purchase orders to act on; lots crossing the 21-day line each day; the recorded weather sample per day)
+**Given** `content/rush-week/season.json` with a design (seed; firm demand for two or three key parts above stock on set days; two to four late trucks a day carrying the short parts from flaggable suppliers; purchase orders to act on; lots crossing the 21-day line on at least three days, and no day raising all three problems at once [AMENDED 2026-12-11, Story 6.1, unattended ruling U-135: a day with all three scene kinds waits at least 2 s in the product's one-analysis-per-second queue and passes AD-17's 4 s advance limit on a 2-CPU host; measured in 6.1's code review]; the recorded weather sample per day)
 **When** `ActivateSeason("rush-week")` runs
 **Then** the generator keeps every kit row as it stands on the snapshot date and generates only what lies after it, with `RW-` ids, in the kit's file names and headers; the product's loader loads it unchanged and the counts check
 **And** the day-0 test still passes against the kit's reference figures; any designed change that moves a snapshot-date figure is listed in the design as an exception and fails the test if unlisted
@@ -1187,41 +1187,87 @@ So that late trucks, expiring stock and damp weather all bite, and day 0 still e
 - 6.1's design names its two to four late trucks a day in `design.lateTrucks`, choosing trucks of suppliers expected to stay under `rules.slip.threshold`, and the generator's in-transit check accepts the shipments it designs (DW-8; Story 3.1b, U-48)
 - The content gate checks that each Rush Week day really produces two to four slips (U-48)
 - DW-128 (Planner, 2026-12-06): the design keeps a good lot of every part whose lot crosses the expiry line on a Rush Week day, and the content gate fails if any such part has no good lot that day (DW-128)
+- Epic 5 retro R2 (AD-7): the play-through refuses, naming the season, when the active season's stored copy did not come from the folder it hashes, so a reload from another folder followed by the content gate on the same stack cannot write a passing report for files that were not played (retro; routed by Epic 6 retro review 2026-12-10)
+- Epic 5 retro R3: `ci/content-gate.sh` gives up the seat when it ends, pass or fail, and stops if `POST /seat` does not answer with a seat (it may be queued), so a later reload on the same stack is not refused (retro; routed by Epic 6 retro review 2026-12-10)
 
-### Story 6.2: A first draft of Rush Week, Monday to Wednesday
+### Story 6.2: A first draft of Rush Week, the whole week and the result
 
 As the owner,
-I want a complete first draft of the season's first three days,
-So that my content sessions rewrite a working season instead of starting from nothing.
+I want a complete first draft of the whole week, playable start to finish,
+So that my content sessions rewrite a working season, and the entry is complete even if they run short.
+[AMENDED 2026-12-10: Stories 6.2 (Monday to Wednesday) and 6.3 (Thursday, Friday and the result) merged into this story with all their acceptance criteria, owner decision U-78 (pace levers, kept 2026-12-08).]
 
 **Acceptance Criteria:**
 
 **Given** the designed week
 **When** the story closes
-**Then** `content/rush-week/` holds scenes for days 1 to 3 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
-**And** the play-through passes on the season with its report committed; this story's content is a first draft (the story says so; the files carry no draft marker)
-- DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
+**Then** `content/rush-week/` holds scenes for days 1 to 5 covering all three problems, each with two or three real choices whose effects use the engine's verbs and whose consequences land on later days, in plain words with every figure from a slot
+**And** the season ends with a result screen whose score rules come from the season's rules, and the whole season plays in about ten minutes by a person
+**And** the play-through passes with every scene and option covered and its report committed; the busiest day meets the AD-17 timing test; this story's content is a first draft (the story says so; the files carry no draft marker)
+**And** cutting days 4 and 5 is shown to be a content edit only (test: a copy of the season with three days loads and plays)
 - The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
-- U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85)
-- U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
-- DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
 - DW-175: scene text prints a lot's raw UUID; name a lot by something a person can read (its expiry date or a short label) or omit it (ledger; routed by lead smoke 2026-12-09)
 - DW-176: every scene file names an art id from `web/art/catalog.json` (4.5's strict content check in `art.spec.js`; ruled U-103); 6.3's scenes likewise (ledger; routed by lead 2026-12-09)
+- DW-201: the full unit suite runs on this story's final tree, covering 6.1's AC8 after its rework changed `PlayThrough.DayFault` and `Loader.CheckSeason` (ledger; routed by cr 2026-12-11)
+- DW-202: plan to 6.1's amended AC (U-135): no Rush Week day raises all three problems, and `PlayThrough.ThreeKindFault` fails a day that does; each problem still shows at least once in the week (ledger; routed by cr 2026-12-11)
+- U-136 (owner decision, 2026-12-11), interim note: a plain sentence at the scene limit (in `docs/season-dataset.md`, since `season.json` takes no comment) says Rush Week's `maxScenesPerDay` 6 sizes the AD-15 pools until DW-204 lands, so no reader takes it for game design
+- [AMENDED 2026-12-11: the timing bullets (DW-85, both U-50 bullets, DW-124, DW-204 with U-136's amendment and cap return, DW-205, Epic 5 retro R1) moved to Story 6.2b, split decided at 6.2's plan (Rule 5 tier-2, unattended veto U-137)]
+- Epic 5 retro R4 and R12: `docs/content-guide.md` says how a new season gets its first `playthrough.json` (make it the active season, by reload or profile, then run the content gate), and that the first matching scene of a kind wins, so a gated scene listed after its kind's catch-all never occurs (retro; routed by Epic 6 retro review 2026-12-10)
 
-### Story 6.3: A first draft of Rush Week, Thursday and Friday, and the result
+### Story 6.2b: Rush Week meets its timing targets
 
 As the owner,
-I want the whole week playable start to finish,
-So that the entry is complete even if the content sessions run short.
+I want Rush Week's busiest day measured and brought inside AD-17's targets on the drafted week, with the pool rule stated honestly,
+So that a judge's clicks and advances are quick on the demo and no content value is set only to size a pool.
+[AMENDED 2026-12-11: split from Story 6.2 at its plan (Rule 5 tier-2, unattended veto U-137); every bullet below moved unchanged.]
 
 **Acceptance Criteria:**
 
-**Given** days 1 to 3 from Story 6.2
+**Given** Story 6.2's drafted Rush Week on a fresh stack
+**When** the content gate plays it
+**Then** it passes on the measures below, each measured first, with AD-17's numbers unchanged
+- DW-85: the content gate's play-through of Rush Week shows every choice `applied` within the 0.5 s target on its busiest day, or the `OcuRush Scene` pool is sized so it does (ledger; re-owned from 2.7 2026-12-05: the fixture has one scene a day)
+- U-50 (Planner, 2026-12-06): why a choice keeps its `OcuRush Choice` job about 5.5 s is measured (waiting or work); if it is waiting, it is shortened, since a wider pool only hides it (DW-85) [AMENDED 2026-12-11, 6.2b spec gate, lead ruling, veto: measured here (the holds are waiting); the "shortened" half needs the AD-1 (f)/AD-2/AD-3 change (V1) and moved to Story 8.2, conditional on the owner's approval of V1; AMENDED 2026-12-11, owner U-138: V1 not approved for the release, the "shortened" half dropped from Story 8.2 and recorded as post-contest backlog DW-211]
+- U-50 (Planner, 2026-12-06): the choice path is warmed at `ActivateSeason` and at new game, so a game's first click (the one a judge makes on the demo) meets the 0.5 s target; the content gate keeps sampling the first click
+- DW-204: AD-15 sizes the `OcuRush Scene` and `OcuRush Choice` pools from one day (2 x `maxScenesPerDay`) while about five days of choices are in flight; 6.1 set Rush Week's `maxScenesPerDay` to 6 only to get 12 jobs. Settle it with DW-85 and U-50 (why a choice holds its job 5-10 s); any AD-15 amendment goes to the Planner as a veto item with the measured numbers (ledger; routed by harvest 2026-12-11)
+- U-136 (owner decision, 2026-12-11): DW-204 is resolved in this story: an AD-15 pool-sizing amendment goes to the Planner as a veto item with measured numbers, and Rush Week's `maxScenesPerDay` returns to 3 (a reason to keep 6 is written into the AD and goes to the Planner too); until then a one-line note at the cap setting says it sizes the AD-15 pools until DW-204 lands, so no reader takes it for game design [AMENDED 2026-12-11, 6.2b spec gate: without V1 the measured reason to keep 6 (6 jobs failed the gate at 1.286 s) is this story's AD-15 proposal]
+- DW-205: the one Rush Week gate run that read clickToApplied 2.316 s with no job queue is investigated (a probe on every gate run); on a hosted run it is a defect, never rerun to green (owner decision U-136; ledger; routed by harvest 2026-12-11)
+- [AMENDED 2026-12-11: DW-124, DW-209 and Epic 5 retro R1 moved unchanged to Story 6.2c at this story's plan (split, decide)]
+
+### Story 6.2c: The advance and the reset meet their timing targets
+
+As the owner,
+I want Rush Week's advance and reset measured and brought inside AD-17's targets,
+So that a judge's day advances and new games are quick on the demo.
+[AMENDED 2026-12-11: split from Story 6.2b at its plan (Rule 5 tier-2, unattended ruling, decide); every bullet below moved unchanged.]
+
+**Acceptance Criteria:**
+
+**Given** Rush Week on a fresh stack
+**When** the content gate plays it, and a live three-kind day is played on a 2-CPU stack
+**Then** each measure below is met, each measured first, with AD-17's numbers unchanged
+- DW-124 (Planner, 2026-12-06): the advance meets the 2 s target on Rush Week's busiest day, measured first; if the product's 1 s issue-analysis poll prevents it, the fix (for example how the day's issues are analyzed or queued) is measured and brought to the Planner as a veto item before AD-15 or the queuing changes; the 2 s target stays
+- DW-209: an image build's install failed once in its warm-up game (scene `OCR-1-D1-expiry-1` not raised within 10 s, `StepWarm`); 1 of 2 builds, cause unknown; same issue-raise path as DW-124 — measured and explained, or fixed (ledger; routed by cr 2026-12-11)
+- Epic 5 retro R1 (AD-17 as amended, U-121): the play-through's reset timing leaves out the reset's wait for the product's analyses to settle, as AD-17 says, and a test pins it (retro; routed by Epic 6 retro review 2026-12-10)
+- DW-205: a Rush Week click over the 1 s limit whose time is in the `Turn.State` read that shows it applied (6.2b's code review: 1.193 s, read 1.14 s in `Advance.Settle`, `Board.Close`, `State.Read`; the first, 2.316 s, unprobed) is explained with the probe and fixed, or attributed with numbers; it stays open until then, and on a hosted run it is a defect, never rerun to green (owner decision U-138 (3); ledger; routed by lead at 6.2b's adjudication 2026-12-11)
+
+### Story 6.3: Epic 6 burn-down
+
+As the project,
+I want Epic 6's open ledger entries closed before the epic merges,
+So that no known timing spike or flake rides into the next epic.
+
+**Acceptance Criteria:**
+
+**Given** the Epic 6 burn-down gate's charter (ledger entries owned by `burndown`, one with two occurrences)
 **When** the story closes
-**Then** days 4 and 5 have scenes, the season ends with a result screen whose score rules come from the season's rules, and the whole season plays in about ten minutes by a person
-**And** the play-through passes with every scene and option covered and its report committed; the busiest day meets the AD-17 timing test
-**And** cutting days 4 and 5 is shown to be a content edit only (test: a copy of the season with three days loads and plays)
-- The season's text is original, plain US English, and names no real company or person (owner condition U-16, 2026-12-05)
+**Then** each entry below is fixed with a test that pins it, or closed with evidence, at its ledger adjudication
+- DW-215: a play-through reset reached 2.523 s, past its 2 s limit, when the product's minute task started beside it: `OcuRush.Product.Cubes.SynchProductCubes` reads the minute task's unfinished sync row as a lost lock and `RetryOnLock` waits 2 s (reproduced in 6.2c's review: 5.679 s whole, `settle` 3.095 s, remainder 2.49 s). Stop the cube sync treating another process's unfinished sync as a lost lock, measured with the minute task started inside a reset before and after; no pause, wait, pool or limit changes (ledger; chartered by burndown 2026-12-11)
+- DW-205: a Rush Week click read 2.316 s (6.1) and 1.193 s (6.2b); 6.2c's review measured the same 2 s retry in the board's cube sync when the minute task starts beside a click (2.069 s). The DW-215 fix is measured on the click path with the click probe; on a hosted run a click over 1 s stays a defect, never rerun to green (owner decision U-138 (3); ledger; chartered by burndown 2026-12-11)
+- DW-221: flake: `Advance.TestRerunningPhaseTwoChangesNothing` reads the single issue after a fixed `Hang 2`, and the product answers 500 while the issue's analysis runs (platform facts), so a cold fresh stack went red once; make the test wait for the analysis to finish (or read status through the list) instead of a fixed pause (ledger; chartered by burndown 2026-12-11)
+- DW-199: `PlayThrough.DayFault`'s good-lot fault (DW-128) is pinned only by the passing Rush Week report and the pure `GoodLotFault`; pin the fault through `DayFault` (ledger; chartered by burndown 2026-12-11)
+- DW-200: `Installer.ReloadHeld`'s `dayZero` comparison has no test (deleting the conjunct leaves every test green); pin it with a reload of a season whose `dayZero` alone changed (ledger; chartered by burndown 2026-12-11)
+**And** the product targets (advance 2 s, click 0.5 s, reset 1 s) and limits (4 s, 1 s, 2 s) are unchanged
 
 ## Epic 7: The dashboard and "What is real here"
 
@@ -1244,6 +1290,8 @@ So that I see on Monday morning what the week holds.
 **When** the result screen's dashboard link is opened on a local install
 **Then** the dashboard shows the same score and supplier on-time figures as the game's board (test)
 
+- DW-190: `Scene.TestAStaleOrResettingRequestWritesNothing` reports each extra scene-process log row's code and source when it fails, so its next red names the extra request; a red with that output is fixed in this story (ledger; second red in 6.3's QA, routed by lead at 6.3's adjudication 2026-12-12)
+
 ### Story 7.2: The "What is real here" panel
 
 As a judge,
@@ -1258,6 +1306,7 @@ So that I can see the product is not a prop.
 **And** a value the product computes from the real clock carries "computed by the product as of <real date>"
 **And** the panel works by keyboard and in reduced motion (Playwright test)
 - DW-156: the panel counts a later effect's product reads on the day they run (they are logged with the original scene's eventUid today, so dayCalls miss them) (ledger; Epic 3 retro R10, routed by x0 2026-12-07)
+- U-139 (2) (owner decision, 2026-12-12): the panel, or else the README's known-limits section (Story 8.3), says plainly that a busy day takes a second or two longer because the product starts one issue analysis per second; plain words, no blame
 
 ## Epic 8: Ship it: IPM, the single-seat demo, the README
 
@@ -1306,6 +1355,10 @@ So that judges always find a working game.
 - DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
 - DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 - DW-180 (owner decision U-107): while someone is waiting, a seat whose holder has made no game action (`POST /game`, `POST /day/advance`, `POST /scenes/<sceneId>/choice` or a reset; `GET /state`, the heartbeat and other polls do not count — they keep the seat alive as AD-10 activity but do not reset this idle clock) for 5 minutes shows a visible notice and passes to the next in queue 60 seconds later unless the holder acts; no limit while nobody waits; an active player is never cut off; the notice words are ruled in this story; AD-10 carries the same rule [AMENDED 2026-12-09: U-113] (ledger; owner decision 2026-12-09)
+- DW-206: the amd64 install step (205 s on run 48725567649 against AD-17's 180 s; 5 of the last 12 runs over) is measured before the demo profile ships, then fixed or given a budget from the measured data with its basis written down, and brought to the Planner; a bare limit raise is not a fix (owner decision U-136; ledger; routed by harvest 2026-12-11)
+- DW-212: on the hosted amd64 runner Rush Week's clicks miss the 0.5 s target (0.677 s on run 48829607263; the probe spreads it over every step); measured on the demo host before the demo profile ships, with the result written down; the 1 s gate stays (owner decision U-138 (4); ledger; routed by lead at 6.2b's CI 2026-12-11)
+- DW-213: a live-weather day that raises all three problems advanced in 4.118 s on the hosted amd64 runner, past the 4 s limit; its advance is measured on the demo host against the 4 s limit before the demo profile ships, with the result written down (ledger; routed by lead at 6.2c's spec gate 2026-12-11, veto U-139)
+- DW-222: a Rush Week gate run's first advance took 6.013 s on a fresh 2-CPU local stack (game 1, day 1; `call` 3.896 s, `queue` 1.938 s) and did not recur in 9 later runs; a second occurrence, or any on the hosted runner or the demo host, is investigated with the advance probe and that advance's engine log rows before the demo profile ships (U-138 (3); ledger; routed by lead at 6.3's adjudication 2026-12-12)
 - epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
 
 ### Story 8.3: The README

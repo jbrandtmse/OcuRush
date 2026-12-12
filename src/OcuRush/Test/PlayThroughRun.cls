@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each advance with its probe <b>{call, queue, scenes, reraised}</b>, each click with its probe, <b>{sent, completing, facts, read, settle, close, state, at}</b>: it was seen sent and completing, the choices' reads took time and the state read that showed it applied has its three parts and the time of the click's first call), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -63,15 +63,42 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
             If i > 0 Do $$$AssertTrue(tStep.seconds <= tSlowest.%Get(i - 1).seconds, tName _ " step " _ i _ " is not slower than the one before")
             If tName = "reset" {
                 Do $$$AssertNotTrue(tStep.%IsDefined("day"), "a reset step has no day")
+                Do $$$AssertTrue(tStep.%IsDefined("settle") && (tStep.settle '= "") && (tStep.settle >= 0), "a reset step carries the settle wait it leaves out: " _ tStep.%ToJSON())
                 Continue
             }
             Do $$$AssertTrue(tStep.day >= 1, tName _ " step " _ i _ " has its day")
+            If tName = "advanceToReady" {
+                Set tAdvanceProbe = tStep.probe
+                If '$$$AssertTrue($IsObject(tAdvanceProbe), "the advance step " _ i _ " has its probe") Continue
+                Do $$$AssertTrue((tAdvanceProbe.call > 0) && (tAdvanceProbe.call <= tStep.seconds), "the first call took part of the advance's seconds: " _ tAdvanceProbe.%ToJSON() _ " of " _ tStep.seconds)
+                Do $$$AssertTrue(tAdvanceProbe.scenes >= 1, "the day has a scene: " _ tAdvanceProbe.scenes)
+                Do $$$AssertEquals(tAdvanceProbe.%GetTypeOf("reraised"), "number", "the advances again are counted")
+                If tAdvanceProbe.scenes >= 2 {
+                    Set tTwoScenes = $Get(tTwoScenes) + 1
+                    Do $$$AssertTrue((tAdvanceProbe.queue '= "") && (tAdvanceProbe.queue > 0) && (tAdvanceProbe.queue < tStep.seconds), "a day of " _ tAdvanceProbe.scenes _ " scenes waited in the product's queue for part of its seconds: " _ tAdvanceProbe.%ToJSON() _ " of " _ tStep.seconds)
+                }
+            }
             If tName = "clickToApplied" {
                 Do $$$AssertTrue(tSceneIds [ ("," _ tStep.scene _ ","), "the click step " _ i _ " names a scene of the season")
                 Do $$$AssertTrue(tStep.option '= "", "and its option")
+                Set tProbe = tStep.probe
+                Do $$$AssertTrue($IsObject(tProbe), "and its probe")
+                Do $$$AssertEquals(tProbe.%IsDefined("sent") + tProbe.%IsDefined("completing") + tProbe.%IsDefined("facts") + tProbe.%IsDefined("read"), 4, "which holds sent, completing, facts and read: " _ tProbe.%ToJSON())
+                Do $$$AssertTrue(tProbe.read > 0, "the seconds of the state read that showed the click applied are measured: " _ tProbe.read)
+                Do $$$AssertTrue((tProbe.sent '= "") && (tProbe.completing '= ""), "an applied click was seen sent and completing: " _ tProbe.%ToJSON())
+                Set tFactSeconds = $Get(tFactSeconds) + tProbe.facts
+                Set tParts = tProbe.%GetTypeOf("settle") _ "/" _ tProbe.%GetTypeOf("close") _ "/" _ tProbe.%GetTypeOf("state")
+                Do $$$AssertEquals(tParts, "number/number/number", "the state read that showed the click applied is split into settle, close and state: " _ tProbe.%ToJSON())
+                If tParts = "number/number/number" Do $$$AssertTrue(tProbe.settle + tProbe.close + tProbe.state <= (tProbe.read + 0.005), "the parts add up to at most the read: " _ tProbe.%ToJSON())
+                Do $$$AssertTrue(tProbe.state > 0, "the state read itself took measured time: " _ tProbe.state)
+                Do $$$AssertTrue(tProbe.at ? 4N1"-"2N1"-"2N1"T".E, "the click's first call has its time: " _ tProbe.at)
             }
         }
     }
+    Do $$$AssertTrue($Get(tTwoScenes) >= 1, "at least one of the slowest advances is a day of two scenes or more")
+    Do $$$AssertTrue($Get(tFactSeconds) > 0, "the choices' product reads of the slowest clicks took measured time: " _ $Get(tFactSeconds))
+    Do $$$AssertEquals(tTimings.clickToApplied.first.%Size(), tReport.games, "the report holds the first click of each game")
+    Do $$$AssertTrue(tTimings.clickToApplied.first.%Get(0) > 0, "and the first game's is a number of seconds: " _ tTimings.clickToApplied.first.%ToJSON())
     Kill tResetGame
     Set tResetIter = tTimings.reset.slowest.%GetIterator()
     While tResetIter.%GetNext(, .tResetStep) {

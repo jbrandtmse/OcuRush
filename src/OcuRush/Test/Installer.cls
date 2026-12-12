@@ -113,6 +113,26 @@ Method TestEveryProfileNamesOneSeason()
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "StepActivateSeason", "the message names the step")
 }
 
+/// Which season each install profile activates (Story 6.1, AC 5), read from <parameter>SEASONS</parameter> with no install: <b>local</b> and <b>demo</b> activate <b>rush-week</b>, and <b>test</b>
+/// stays on <b>fixture-3day</b>, which every unit, contract and end-to-end test uses; and each of the two seasons has its folder with a season file under the installed content.
+Method TestEachProfileActivatesItsSeason()
+{
+    Set tPairs = ##class(OcuRush.Install.Installer).#SEASONS
+    Kill tSeason
+    For i = 1:1:$Length(tPairs, ",") {
+        Set tSeason($Piece($Piece(tPairs, ",", i), ":", 1)) = $Piece($Piece(tPairs, ",", i), ":", 2)
+    }
+    Do $$$AssertEquals($Get(tSeason("local")), "rush-week", "the local profile activates Rush Week")
+    Do $$$AssertEquals($Get(tSeason("demo")), "rush-week", "the demo profile activates Rush Week")
+    Do $$$AssertEquals($Get(tSeason("test")), "fixture-3day", "the test profile stays on the fixture")
+    Set tName = ""
+    For {
+        Set tName = $Order(tSeason(tName), 1, tId)
+        Quit:tName=""
+        Do $$$AssertTrue(##class(%File).Exists(##class(OcuRush.Engine.Config).Root() _ "content/" _ tId _ "/" _ ##class(OcuRush.Content.Loader).#SEASONFILE), "the " _ tName _ " profile's season has its folder and season file")
+    }
+}
+
 Method TestClassFilesFindsNestedFilesInOrder()
 {
     Set tRoot = ..NewDir()

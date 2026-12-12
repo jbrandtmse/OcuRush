@@ -35,6 +35,8 @@ EFFECT=$CONTENT/Effect.cls
 RELOAD=ci/content-reload.sh
 EXAMPLE=content/fixture-3day/scenes/supplier-late-truck.json
 PLAYTHROUGH=src/OcuRush/Engine/PlayThrough.cls
+CUT=src/OcuRush/Test/RushWeekCut.cls
+GENERATOR=src/OcuRush/Season/Generator.cls
 
 # vocab_json <Vocabulary.cls>: the JSON of the class's XData Vocabulary.
 vocab_json() {
@@ -115,6 +117,13 @@ ranges_agree() {
 }
 later_verbs_agree() { same "later verbs" "$(vocab_json "$2" | jq -r '.later.verbs[]')" "$(table "$1" '### Later verbs' | cut -f1)"; }
 later_slots_agree() { same "later slots" "$(vocab_json "$2" | jq -r '.later.slots[]')" "$(table "$1" '### Later slots' | cut -f1)"; }
+figures_agree() { same "day-0 figures" "$(vocab_json "$2" | jq -r '.figures[]')" "$(table "$1" '### Day-0 figures' | cut -f1)"; }
+# ids_agree <guide> <Generator.cls>: the id patterns the guide gives, <idPrefix>-<kind>-<nnn>, are the kinds the generator writes (the "-KIND-" strings of its Python), each of them.
+ids_agree() {
+  same "ids the generator writes" \
+    "$(grep -o -E '"-[A-Z]+-"' "$2" | tr -d '"' | sort -u)" \
+    "$(grep -o -E '<idPrefix>-[A-Z]+-<nnn>' "$1" | sed -E 's/^<idPrefix>//; s/<nnn>$//' | sort -u)"
+}
 art_agree() { same "art ids" "$(jq -r '.[]' "$3")" "$(table "$1" '### Art ids' | cut -f1)"; }
 
 # The fields of the objects of the season and scene files: <schema class>|<the guide's heading>.
@@ -122,6 +131,9 @@ OBJECTS='Season|The season object
 Day|A day
 Design|The design
 Forecast|A forecast
+Truck|A designed truck
+Lot|A designed lot
+DayZeroException|A day-0 exception
 LateTruck|A late truck
 WeatherDay|A weather day
 Rules|The rules
@@ -252,6 +264,56 @@ gate_agrees() {
   return "$rc"
 }
 
+# three_kind_agrees <guide> <PlayThrough.cls>: the sentence of the three-kind fault in "Before you save" is the class's, from "raised" on, and the guide says that a design with a slip range keeps one
+# of the three kinds away from every day.
+three_kind_agrees() {
+  local guide=$1 class=$2 rc=0 section want
+  section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$guide")
+  want=$(sed -n -E 's/.*_ date _ "\) raised ([^"]*)".*/\1/p' "$class" | head -1)
+  [ -n "$want" ] || { echo "three kinds: the fault sentence was not read from $class"; return 1; }
+  grep -q -F -- "raised $want" <<<"$section" || { echo "three kinds: 'Before you save' does not give the fault sentence '$want'"; rc=1; }
+  grep -q -F -- 'a day that raises all three fails the play-through' "$guide" || { echo "three kinds: the guide does not say that a day with all three kinds fails the play-through"; rc=1; }
+  return "$rc"
+}
+
+# later_agrees <guide> <Loader.cls>: the guide gives the loader's fault for a later effect that falls due after the season's last day, piece by piece (the loader's
+# string literals after the path, which the guide writes around its <d>, <n> and <last>).
+later_agrees() {
+  local guide=$1 class=$2 line piece rc=0
+  line=$(grep -F -- 'this later effect would fall due' "$class" | head -1)
+  [ -n "$line" ] || { echo "later effect: the fault sentence was not read from $class"; return 1; }
+  while IFS= read -r piece; do
+    piece=${piece#\"}
+    piece=${piece%\"}
+    case $piece in
+      '$'*|']'*|"On day ") ;;
+      *) grep -q -F -- "$piece" "$guide" || { echo "later effect: the guide does not give '$piece' of the loader's fault sentence"; rc=1; } ;;
+    esac
+  done < <(grep -o '"[^"]*"' <<<"$line")
+  return "$rc"
+}
+
+# statements_agree <guide> <RushWeekCut.cls>: the guide says that the first scene of a kind that matches wins in the order of the scene list, so a gated scene goes before its kind's
+# catch-all; that the first playthrough.json of a new season needs the season active before the gate; and, under "Cutting days", every scene that RushWeekCut removes and the rule
+# removed with them.
+statements_agree() {
+  local guide=$1 class=$2 rc=0 section removed id
+  grep -q -F -- 'in the order of `scenes`, whose conditions all hold' "$guide" && grep -q -F -- 'List a gated or narrower scene before its kind' "$guide" \
+    || { echo "statements: the guide does not say that the first matching scene of a kind wins in the order of scenes"; rc=1; }
+  grep -q -F -- 'a scene listed after the catch-all of its days never occurs' "$guide" || { echo "statements: the guide does not say that a scene listed after the catch-all never occurs"; rc=1; }
+  grep -q -F -- 'The first `playthrough.json` of a new season' "$guide" && grep -q -F -- 'Make the new season the active one first' "$guide" \
+    || { echo "statements: the guide does not say that a new season is made active before its first content gate"; rc=1; }
+  section=$(awk '/^#/ { on = ($0 == "## Cutting days"); next } on { print }' "$guide")
+  [ -n "$section" ] || { echo "statements: the guide has no section 'Cutting days'"; return 1; }
+  grep -q -F -- 'rules.humidity' <<<"$section" || { echo "statements: 'Cutting days' does not name rules.humidity"; rc=1; }
+  removed=$(sed -n -E 's/^Parameter REMOVED = "([^"]*)";$/\1/p' "$class" | tr ',' ' ')
+  [ -n "$removed" ] || { echo "statements: the removed scenes were not read from $class"; return 1; }
+  for id in $removed; do
+    grep -q -F -- "\`$id\`" <<<"$section" || { echo "statements: 'Cutting days' does not name the scene $id that the cut removes"; rc=1; }
+  done
+  return "$rc"
+}
+
 # reload_agrees <guide> <script>: the usage line, the timeout default and the exit codes.
 reload_agrees() {
   local guide=$1 script=$2 usage want have rc=0
@@ -306,6 +368,8 @@ check "the guide's parameter ranges are the vocabulary's" ranges_agree "$GUIDE" 
 check "the guide's later verbs are the vocabulary's" later_verbs_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's later slots are the vocabulary's" later_slots_agree "$GUIDE" "$VOCAB" "$ART"
 check "the guide's art ids are content/art-ids.json" art_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's day-0 figures are the vocabulary's" figures_agree "$GUIDE" "$VOCAB" "$ART"
+check "the guide's id patterns (-DP-, -SS-, -PO-, -LOT-) are the ones the generator writes" ids_agree "$GUIDE" "$GENERATOR"
 check "the guide's field tables hold the fields, the required flags and the limits of the schema classes" all_fields_agree "$GUIDE"
 check "every schema class of the season and scene files has a field table in the guide, but the weather sample's" objects_listed "$CONTENT"
 check "the guide's text fields and slot rule are the schema classes' NARRATIVE and SLOTTED" narrative_agree "$GUIDE"
@@ -313,6 +377,9 @@ check "the guide's option count, overnight limit, id prefix length and weather n
 check "the guide's example scene is the fixture's supplier-late-truck.json" example_agrees "$GUIDE" "$EXAMPLE"
 check "the guide's usage line, timeout default and exit codes are ci/content-reload.sh's" reload_agrees "$GUIDE" "$RELOAD"
 check "the guide's \"Before you save\" names the art ids and the weather samples, and its count of slowest steps is PlayThrough's SLOWEST" gate_agrees "$GUIDE" "$PLAYTHROUGH"
+check "the guide gives the play-through's three-kind fault sentence and the rule of a designed week" three_kind_agrees "$GUIDE" "$PLAYTHROUGH"
+check "the guide gives the loader's fault for a later effect that falls due after the season" later_agrees "$GUIDE" "$LOADER"
+check "the guide gives the first-match rule, the first report of a new season and the three-day cut" statements_agree "$GUIDE" "$CUT"
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 
@@ -340,6 +407,10 @@ sed -E 's/overnight line is at most 512 characters/overnight line is at most 500
 sed -E 's/"mood": "tense"/"mood": "calm"/' "$GUIDE" >"$SCRATCH/guide-example.md"
 sed -E 's/\(default 420\)/(default 200)/' "$GUIDE" >"$SCRATCH/guide-timeout.md"
 sed -E '/^\| `calm` \|$/d' "$GUIDE" >"$SCRATCH/guide-mood-row-deleted.md"
+sed -E 's/"figures": \["units", /"figures": [/' "$VOCAB" >"$SCRATCH/vocab-figure-removed.cls"
+sed -E '/^\| `nextLots` \|$/d' "$GUIDE" >"$SCRATCH/guide-figure-deleted.md"
+sed -E 's/<idPrefix>-LOT-<nnn>/<idPrefix>-BIN-<nnn>/g' "$GUIDE" >"$SCRATCH/guide-id-renamed.md"
+sed -E 's/"-LOT-"/"-LT-"/g' "$GENERATOR" >"$SCRATCH/generator-id-renamed.cls"
 awk '/^#/ { skip = ($0 == "### Event kinds") } skip && /^\|/ { next } { print }' "$GUIDE" >"$SCRATCH/guide-kinds-table-removed.md"
 
 check "a verb removed from the vocabulary is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$GUIDE" "$SCRATCH/vocab-verb-removed.cls" "$ART"
@@ -348,6 +419,10 @@ check "a mood added to the vocabulary is found" fails_with "moods" moods_agree "
 check "a later verb removed from the vocabulary is found" fails_with "later verbs" later_verbs_agree "$GUIDE" "$SCRATCH/vocab-later-verb-removed.cls" "$ART"
 check "an art id added to the JSON is found" fails_with "art ids" art_agree "$GUIDE" "$VOCAB" "$SCRATCH/art-added.json"
 check "a verb row deleted from the guide is found" fails_with "verbs, their event kinds and parameters" verbs_agree "$SCRATCH/guide-verb-row-deleted.md" "$VOCAB" "$ART"
+check "a day-0 figure removed from the vocabulary is found" fails_with "day-0 figures" figures_agree "$GUIDE" "$SCRATCH/vocab-figure-removed.cls" "$ART"
+check "a day-0 figure row deleted from the guide is found" fails_with "day-0 figures" figures_agree "$SCRATCH/guide-figure-deleted.md" "$VOCAB" "$ART"
+check "an id pattern the guide renamed is found" fails_with "ids the generator writes" ids_agree "$SCRATCH/guide-id-renamed.md" "$GENERATOR"
+check "an id kind the generator renamed is found" fails_with "ids the generator writes" ids_agree "$GUIDE" "$SCRATCH/generator-id-renamed.cls"
 check "a mood row deleted from the guide is found" fails_with "moods" moods_agree "$SCRATCH/guide-mood-row-deleted.md" "$VOCAB" "$ART"
 check "a condition whose event kind the guide changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$SCRATCH/guide-condition-kind.md" "$VOCAB" "$ART"
 check "a condition whose \"Takes\" the guide changed is found" fails_with "conditions, their event kinds, day bounds and what they take" conditions_agree "$SCRATCH/guide-condition-takes.md" "$VOCAB" "$ART"
@@ -445,5 +520,19 @@ check "a count of slowest steps the guide changed in 'Before you save' is found"
 check "a count of slowest steps the guide changed in the reload's text is found" fails_with "count of slowest steps" gate_agrees "$SCRATCH/guide-slowest-count-reload.md" "$PLAYTHROUGH"
 check "a guide that no longer names content/art-ids.json is found" fails_with "content/art-ids.json" gate_agrees "$SCRATCH/guide-no-art-ids.md" "$PLAYTHROUGH"
 check "a SLOWEST the class changed is found" fails_with "count of slowest steps" gate_agrees "$GUIDE" "$SCRATCH/playthrough-slowest.cls"
+
+# The later-effect fault and the three statements: a sentence the loader changed, a sentence the guide lost, and a scene the cut removes that the guide does not name.
+sed -E 's/, so it would never be applied\./, so it never applies./' "$LOADER" >"$SCRATCH/loader-later-sentence.cls"
+sed -E 's/after the season.s last day, day <last>/after the end, day <last>/' "$GUIDE" >"$SCRATCH/guide-later-sentence.md"
+sed -E 's/List a gated or narrower scene before its kind/List scenes in any order, even before a kind/' "$GUIDE" >"$SCRATCH/guide-first-match.md"
+sed -E 's/^The first `playthrough.json` of a new season/The first report of a new season/' "$GUIDE" >"$SCRATCH/guide-first-report.md"
+sed -E 's/`humidity-friday-dried`/`humidity-friday-wet`/' "$GUIDE" >"$SCRATCH/guide-cut-scene.md"
+sed -E 's/^Parameter REMOVED = "([^"]*)";$/Parameter REMOVED = "\1,supplier-wednesday";/' "$CUT" >"$SCRATCH/cut-removed.cls"
+check "a loader fault sentence for a later effect that the guide does not give is found" fails_with "never applies" later_agrees "$GUIDE" "$SCRATCH/loader-later-sentence.cls"
+check "a fault sentence the guide changed is found" fails_with "season's last day" later_agrees "$SCRATCH/guide-later-sentence.md" "$LOADER"
+check "a first-match rule the guide lost is found" fails_with "first matching scene" statements_agree "$SCRATCH/guide-first-match.md" "$CUT"
+check "a first report the guide no longer explains is found" fails_with "first content gate" statements_agree "$SCRATCH/guide-first-report.md" "$CUT"
+check "a scene of the cut that the guide does not name is found" fails_with "humidity-friday-dried" statements_agree "$SCRATCH/guide-cut-scene.md" "$CUT"
+check "a scene the cut removes that the guide does not know is found" fails_with "supplier-wednesday" statements_agree "$GUIDE" "$SCRATCH/cut-removed.cls"
 
 finish

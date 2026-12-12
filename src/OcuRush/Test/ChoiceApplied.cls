@@ -9,7 +9,8 @@
 /// <method>OcuRush.Test.ApiCase.Send</method>, and every test that makes a real choice ends only once its scene process has ended
 /// (<method>OcuRush.Test.Choice.WaitCompleted</method>). A completion that errors on the scene's own decision twice fails the scene and its decision; one
 /// with another letter, of another run or during a reset counts for nothing, and so does a late one with the decision's letter while the decision is
-/// not completing, refused before it reads anything from the product; an error after the decision was read is still counted. It resets and starts
+/// not completing, refused before it reads anything from the product; an error after the decision was read is still counted. The choice path's warm
+/// (<method>OcuRush.Engine.Choice.Warm</method>) changes nothing the game keeps and runs at each new game. It resets and starts
 /// games, so it runs only on a throwaway stack.
 Class OcuRush.Test.ChoiceApplied Extends OcuRush.Test.ApiCase
 {
@@ -346,6 +347,54 @@ Method TestAnErrorAfterTheDecisionWasReadIsStillCounted()
     Do $$$AssertEquals(+..Text(tErrors, tUid), 1, "and the error is counted")
     Do $$$AssertEquals(..Frozen(tUid, tLot), tBefore, "nothing else changed")
     Do $$$AssertNotTrue(##class(OcuRush.Engine.WorldLock).Held(), "and this process holds no world lock")
+}
+
+/// The row count of each table of the store, as <b>table=count</b> words in table order, <b>CallLog</b> left out (a read of the product writes a row there).
+ClassMethod StoreCounts() As %String
+{
+    Set tText = "", tTables = ""
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'OcuRush_Store' AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME")
+    While tRS.%Next() {
+        Set tTables = tTables _ $ListBuild(tRS.%GetData(1))
+    }
+    Set tPointer = 0
+    While $ListNext(tTables, tPointer, tTable) {
+        If tTable = "CallLog" Continue
+        Set tCount = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store." _ tTable)
+        Set tText = tText _ $Select(tText = "": "", 1: ",") _ tTable _ "=" _ $Select(tCount.%Next(): tCount.%GetData(1), 1: "?")
+    }
+    Return tText
+}
+
+/// The number of rows of the call log.
+ClassMethod CallLogCount() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Store.CallLog")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// <method>OcuRush.Engine.Choice.Warm</method> at day 0 returns OK and changes nothing the game keeps: the row count of every store table but the call log is as it was, the
+/// call log gained one row (the warm's one product read), and the fingerprint and the product's option count are as they were. A new game
+/// (<method>OcuRush.Engine.Reset.NewGame</method>) runs it once more, which the process counter <b>^||OcuRush.Warmed</b> shows, and no <b>warm-error</b> row is in the engine log.
+/// The default of the entry item's <b>PollSeconds</b> is at most 0.02 s.
+Method TestTheChoicePathIsWarmedWithNoChange()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tBefore), "the fingerprint is read before")
+    Set tOptions = ##class(OcuRush.Product.Issues).OptionCount(), tCounts = ..StoreCounts(), tCalls = ..CallLogCount()
+    Do $$$AssertTrue((tCounts [ "Decision=") && (tCounts [ "Scene=") && '(tCounts [ "=?"), "every store table is counted: " _ tCounts)
+    Set tWarmed = +$Get(^||OcuRush.Warmed)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Choice).Warm(), "the warm returns OK")
+    Do $$$AssertEquals(+$Get(^||OcuRush.Warmed), tWarmed + 1, "and counts itself once")
+    Do $$$AssertEquals(..StoreCounts(), tCounts, "no store table but the call log gained or lost a row")
+    Do $$$AssertEquals(..CallLogCount() - tCalls, 1, "the call log gained one row, the warm's one product read")
+    Do $$$AssertEquals(##class(OcuRush.Product.Issues).OptionCount(), tOptions, "the product's option count is as it was")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tAfter), "the fingerprint is read after")
+    Do $$$AssertEquals(tAfter.%ToJSON(), tBefore.%ToJSON(), "the fingerprint is as it was")
+    Set tWarmed = +$Get(^||OcuRush.Warmed)
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(.tRun), "a new game starts")
+    Do $$$AssertEquals(+$Get(^||OcuRush.Warmed), tWarmed + 1, "and warms the choice path once")
+    Do $$$AssertEquals(..LogRows("OcuRush.Engine.Choice:Apply", "warm-error").%Size(), 0, "no warm-error row is in the engine log")
+    Do $$$AssertTrue(+##class(%Dictionary.CompiledProperty).%OpenId("OcuRush.Production.DecisionAdapter||PollSeconds").InitialExpression <= 0.02, "the entry item's poll waits at most 0.02 s between passes")
 }
 
 }

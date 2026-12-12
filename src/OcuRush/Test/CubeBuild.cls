@@ -1,7 +1,8 @@
-/// Tests of the gateway's product cube rebuild when another process holds a cube's lock, on
-/// <b>SalesShipmentCube</b>. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
+/// Tests of the gateway's product cube rebuild and synchronization when another process holds a cube's lock (on
+/// <b>SalesShipmentCube</b>) or is still writing its own cube event rows. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
 /// minute synch, and <class>OcuRush.Test.CubeTaskDouble</class> stands in for the product's cube task
-/// where a test needs a build the product does not make. Needs an installed instance. After each test the
+/// where a test needs a build the product does not make, and, with its writer, for another process that keeps writing unfinished
+/// <b>synch</b> rows. Needs an installed instance. After each test the
 /// doubles are stopped and their log rows deleted, a cube a test left unbuilt is rebuilt and
 /// <b>ProductCubesBuilt</b> is put back.
 Class OcuRush.Test.CubeBuild Extends OcuRush.Test.ScratchCase
@@ -35,7 +36,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Lets the lock go, deletes the rows the task double wrote, rebuilds the product cubes when the
+/// Lets the lock go, stops the task double's writer and deletes every row the task double wrote, rebuilds the product cubes when the
 /// cube's latest build did not succeed, and restores <b>ProductCubesBuilt</b>; returns the status of
 /// all of it with the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
@@ -167,16 +168,51 @@ Method TestASynchThatWritesNoRowFails()
     Do $$$AssertEquals(tAttempts, 1, "it is not retried")
 }
 
-/// A <b>synch</b> row with no finish time, which another process is still writing, is retried as a lock failure and is
-/// not returned at once as a failure.
-Method TestAnUnfinishedSynchRowIsRetried()
+/// A row with no finish time is another process's, still being written: the product's task has finished every row it wrote when it returns. It is
+/// ignored, so a task whose only other rows are OK succeeds on its first attempt, for <b>synch</b> and <b>build</b>. A finished row that lost its lock
+/// beside it is still a lock failure and is retried to the last attempt; a task whose only rows are unfinished wrote none of its own, which is an error that is not retried.
+Method TestAnotherProcesssUnfinishedRowIsNotALostLock()
 {
     Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished", "synch")
     Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "SynchAllCubes", 2, 0, .tAttempts)
-    Do $$$AssertStatusNotOK(tSC, "a row that stays unfinished on every attempt is an error")
+    Do $$$AssertStatusOK(tSC, "an unfinished row beside an OK row is no failure")
+    Do $$$AssertEquals(tAttempts, 1, "no attempt was repeated")
+    Do ##class(OcuRush.Test.CubeTaskDouble).Reset()
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished-locked", "synch")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "SynchAllCubes", 2, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "a lost lock of the task's own row is still an error")
     Do $$$AssertEquals(tAttempts, 2, "it is retried")
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Do $$$AssertTrue((tText [ "locked on all 2 attempts") && (tText [ "was unfinished"), "the message says the row was unfinished on every attempt: " _ tText)
+    Do $$$AssertTrue(tText [ "locked on all 2 attempts", "the message says every attempt was locked: " _ tText)
+    Do ##class(OcuRush.Test.CubeTaskDouble).Reset()
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished-only", "synch")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "SynchAllCubes", 2, 0, .tAttempts)
+    Do $$$AssertStatusNotOK(tSC, "a task whose rows are all unfinished wrote none of its own")
+    Do $$$AssertEquals(tAttempts, 1, "it is not retried")
+    Set tText = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tText [ "wrote no synch row", "the message says no synch row was written: " _ tText)
+    Do ##class(OcuRush.Test.CubeTaskDouble).Reset()
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished", "build")
+    Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "RebuildAllCubes", 2, 0, .tAttempts)
+    Do $$$AssertStatusOK(tSC, "an unfinished build row beside an OK row is no failure")
+    Do $$$AssertEquals(tAttempts, 1, "no attempt was repeated")
+}
+
+/// The board's cube synchronization (<method>OcuRush.Engine.Reset.SyncCubes</method> of the ledger cube alone, the call a supplier click's state read makes) does not wait on
+/// another process's unfinished <b>synch</b> rows: while <class>OcuRush.Test.CubeTaskDouble</class>'s writer keeps writing them, the call returns OK in under 1 second, and the
+/// writer wrote rows while it ran. Needs an installed instance.
+Method TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows()
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).StartWriter(), "the writer of unfinished rows runs")
+    Set tBefore = ##class(OcuRush.Test.CubeTaskDouble).WrittenCount()
+    Set tStart = $ZHorolog
+    Set tSC = ##class(OcuRush.Engine.Reset).SyncCubes([(##class(OcuRush.Engine.Board).#CUBE)])
+    Set tSeconds = $ZHorolog - tStart
+    Set tAfter = ##class(OcuRush.Test.CubeTaskDouble).WrittenCount()
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).StopWriter(), "the writer stops")
+    Do $$$AssertStatusOK(tSC, "the sync succeeds beside the writer: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
+    Do $$$AssertTrue(tSeconds < 1, "the sync took under 1 second: " _ tSeconds)
+    Do $$$AssertTrue(tAfter > tBefore, "the writer wrote rows while the sync ran: " _ tBefore _ " to " _ tAfter)
 }
 
 /// A task that returns its own error is answered with that error at once, even when the build rows

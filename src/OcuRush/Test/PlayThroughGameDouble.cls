@@ -5,7 +5,8 @@
 /// of day 1 is made twice, and the product refuses the second, <b>day-in-play</b>), <b>choose</b> (the pick is an option the scene does not
 /// have, which <class>OcuRush.Engine.Turn</class> refuses), <b>failed-scene</b> and <b>pending-scene</b> (the state's scene reads
 /// <b>failed</b> or <b>pending</b> instead of <b>ready</b>), <b>failed-decision</b> (the decision reads <b>failed</b> after the choice),
-/// <b>action-error</b> (the product's confirmation of a decision ends <b>actionError</b>) and <b>quiet</b> (a decision still awaits the
+/// <b>action-error</b> (the product's confirmation of a decision ends <b>actionError</b>), <b>reraised</b> (the probe of day 1's advance counts one advance again, which fails a <b>Run</b> and no <b>Game</b>), <b>no-good-lot</b> (the store's expiry
+/// scene of day 1 lists a part with no lot in stock, so the engine's own day check finds a part with a lot crossing the expiry line and no good lot left) and <b>quiet</b> (a decision still awaits the
 /// product when the game ends, and the wait is one second). With no mode it is the engine's own game. Everything else is the engine's own and
 /// runs for real, so a test uses it only on a throwaway stack. This class has no tests of its own.
 Class OcuRush.Test.PlayThroughGameDouble Extends OcuRush.Engine.PlayThrough
@@ -14,6 +15,9 @@ Class OcuRush.Test.PlayThroughGameDouble Extends OcuRush.Engine.PlayThrough
 /// One second, so that the <b>quiet</b> mode ends the wait at once and a game that stopped early does not wait the engine's forty seconds; the
 /// modes that play on wait for the product's work to finish first (<method>Settle</method>).
 Parameter QUIETSECONDS = 1;
+
+/// A part id that no stock holds: the part the <b>no-good-lot</b> mode adds to the day's expiring lots.
+Parameter NOLOTPART = "OCR-NO-SUCH-PART";
 
 /// The mode of this process: "" or one of the names in the class description.
 ClassMethod Mode() As %String
@@ -38,12 +42,38 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
     Return ##super(day, .coverage, record)
 }
 
+/// <b>no-good-lot</b>: on day 1, before the engine's own check of the day (<method>OcuRush.Engine.PlayThrough.DayFault</method>, which runs whole), the
+/// store's <b>expiry</b> scene row of the game's run and day 1 gains a lot of the part <parameter>NOLOTPART</parameter> in its facts' <b>lots</b>.
+ClassMethod DayFault(day As %Integer, record As %DynamicObject, reply As %DynamicObject) As %String [ Private ]
+{
+    If (..Mode() = "no-good-lot") && (day = 1) {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM OcuRush_Store.Scene WHERE Run = ? AND Day = 1 AND Kind = 'expiry' ORDER BY SceneId", record.run)
+        If tRS.%Next() {
+            Set tScene = ##class(OcuRush.Store.Scene).%OpenId(tRS.%GetData(1))
+            Set tFacts = $Select(tScene.Facts '= "": {}.%FromJSON(tScene.Facts), 1: {})
+            If tFacts.%GetTypeOf("lots") '= "array" Set tFacts.lots = []
+            Do tFacts.lots.%Push({"item": (..#NOLOTPART)})
+            Set tScene.Facts = tFacts.%ToJSON()
+            Do tScene.%Save()
+        }
+    }
+    Return ##super(day, record, reply)
+}
+
 /// <b>failed-scene</b> and <b>pending-scene</b>: the scene reads as the mode says whatever the product holds.
 ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage As %DynamicObject, record As %DynamicObject, dayRecord As %DynamicObject) As %String [ Private ]
 {
     If ..Mode() = "failed-scene" Set scene.status = "failed", scene.message = "a double says so"
     If ..Mode() = "pending-scene" Set scene.status = "pending"
     Return ##super(scene, day, .coverage, record, dayRecord)
+}
+
+/// <b>reraised</b>: the wait for day 1 reports one advance again in its probe, as if phase 2 had left a scene <b>raising</b>.
+ClassMethod Ready(day As %Integer, record As %DynamicObject, dayRecord As %DynamicObject, begun As %Numeric, mark As %Integer, call As %Numeric, Output reply As %DynamicObject) As %String
+{
+    Set tFault = ##super(day, record, dayRecord, begun, mark, call, .reply)
+    If (tFault = "") && (..Mode() = "reraised") && (day = 1) Set dayRecord.probe.reraised = 1
+    Return tFault
 }
 
 /// <b>choose</b>: the pick is an option no scene has.
@@ -73,7 +103,7 @@ ClassMethod Settle(run As %Integer)
 }
 
 /// For <b>action-error</b> and <b>quiet</b>, lets the product finish its work (<method>Settle</method>) and then ends each decision of the run
-/// <b>actionError</b> or makes each await the product again; then the engine's own wait. Another mode leaves the wait as it is, one second
+/// <b>actionError</b> or makes each await the product again; for <b>reraised</b> it only lets the product finish (the game plays on to its end); then the engine's own wait. Another mode leaves the wait as it is, one second
 /// long, because a game that stopped at its first scene has a process waiting that only a reset removes.
 ClassMethod Quiet(record As %DynamicObject) As %String [ Private ]
 {
@@ -83,6 +113,8 @@ ClassMethod Quiet(record As %DynamicObject) As %String [ Private ]
     } ElseIf ..Mode() = "quiet" {
         Do ..Settle(record.run)
         Do ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = 'awaiting' WHERE Run = ?", +record.run)
+    } ElseIf ..Mode() = "reraised" {
+        Do ..Settle(record.run)
     }
     Return ##super(record)
 }

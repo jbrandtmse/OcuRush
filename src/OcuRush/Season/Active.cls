@@ -4,6 +4,8 @@
 /// <ul>
 /// <li><b>("id")</b>, <b>("prefix")</b>, <b>("dataset")</b>: the season's id, id prefix and dataset hash;</li>
 /// <li><b>("generated", &lt;table&gt;)</b>: the number of rows the season added to the table;</li>
+/// <li><b>("source")</b>: <b>$ListBuild(&lt;season folder hash&gt;, &lt;inputs hash&gt;)</b> of the content folder the copy was loaded from
+/// (<method>OcuRush.Content.Loader.Hash</method> and <method>OcuRush.Content.Loader.FilesHash</method>), "" when the copy was kept with no source;</li>
 /// <li><b>("season")</b>: the season's JSON text (<b>%JSONExportToString</b> of the accepted copy);</li>
 /// <li><b>("scene", n)</b>: the JSON text of each scene, in the season's declared order;</li>
 /// <li><b>("sample", &lt;name&gt;)</b>: the JSON text of each weather sample the design names.</li>
@@ -13,8 +15,9 @@ Class OcuRush.Season.Active Extends %RegisteredObject
 
 /// Keeps <var>season</var> (the accepted <class>OcuRush.Content.Season</class> with its scenes in
 /// <b>sceneObjects</b>, and its weather samples in <b>sampleObjects</b>) as the active season, with <var>dataset</var> (the dataset hash) and <var>generated</var>
-/// (the generated row count by table name, only the tables that hold season rows). Replaces whatever was kept.
-ClassMethod Keep(season As %RegisteredObject, dataset As %String, ByRef generated) As %Status
+/// (the generated row count by table name, only the tables that hold season rows) and <var>source</var>, the hashes of the files the copy was loaded from
+/// (<method>Source</method>; "" for none). Replaces whatever was kept.
+ClassMethod Keep(season As %RegisteredObject, dataset As %String, ByRef generated, source As %List = "") As %Status
 {
     Set tSC = season.%JSONExportToString(.tJSON)
     If $$$ISERR(tSC) Return tSC
@@ -37,6 +40,7 @@ ClassMethod Keep(season As %RegisteredObject, dataset As %String, ByRef generate
     Set ^OcuRush.Season("id") = season.id
     Set ^OcuRush.Season("prefix") = season.design.idPrefix
     Set ^OcuRush.Season("dataset") = dataset
+    If source '= "" Set ^OcuRush.Season("source") = source
     Set tTable = ""
     For {
         Set tTable = $Order(generated(tTable))
@@ -75,6 +79,13 @@ ClassMethod Prefix() As %String
 ClassMethod Dataset() As %String
 {
     Return $Get(^OcuRush.Season("dataset"))
+}
+
+/// The hashes of the content files the active copy was loaded from, as <method>Keep</method> recorded them: <b>$ListBuild(&lt;season folder hash&gt;, &lt;inputs hash&gt;)</b>, or ""
+/// when none is active or the copy was kept with no source.
+ClassMethod Source() As %List
+{
+    Return $Get(^OcuRush.Season("source"))
 }
 
 /// <var>byTable</var>, subscripted by table name, returns the number of rows the active season added to each table that holds season rows, as

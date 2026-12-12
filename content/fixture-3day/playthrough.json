@@ -1,10 +1,10 @@
 {
   "season":"fixture-3day",
-  "hash":"34e68923f752c15c8393898f58bc0f2fb2586d1232fbd46f4ce090e10df5af22",
+  "hash":"78f063f571242b39ac6d3ffec0a60639e7def2d2d20c21449f38ef249c5ddc00",
   "inputsHash":"74ed96e10321c7b0fbda1a55115d7a697d7cfbc51f821db24b4947bb379d264f",
-  "engineHash":"59fc3d811ceb70ea427e7955b9e488489bd97e3585cb6dea15232db34c970b83",
+  "engineHash":"0fe695a591c38c30fd85c2eaff20f5963b57ebe58d58bf0745f5ff2dd56321e1",
   "result":"pass",
-  "seconds":44,
+  "seconds":43.1,
   "stopped":"covered",
   "games":3,
   "scenes":[
@@ -103,72 +103,128 @@
     "advanceToReady":{
       "target":2,
       "limit":4,
-      "max":2.403,
+      "max":2.16,
       "samples":9,
       "slowest":[
         {
-          "seconds":2.403,
-          "game":1,
-          "day":2
-        },
-        {
-          "seconds":2.241,
-          "game":2,
-          "day":1
-        },
-        {
-          "seconds":2.08,
+          "seconds":2.16,
           "game":3,
-          "day":1
+          "day":1,
+          "probe":{
+            "call":0.312,
+            "queue":1.694,
+            "scenes":2,
+            "reraised":0
+          }
+        },
+        {
+          "seconds":1.883,
+          "game":1,
+          "day":1,
+          "probe":{
+            "call":0.357,
+            "queue":1.433,
+            "scenes":2,
+            "reraised":0
+          }
+        },
+        {
+          "seconds":1.749,
+          "game":1,
+          "day":2,
+          "probe":{
+            "call":0.285,
+            "queue":1.298,
+            "scenes":2,
+            "reraised":0
+          }
         }
       ]
     },
     "clickToApplied":{
       "target":0.5,
       "limit":1,
-      "max":0.283,
+      "max":0.281,
       "samples":18,
       "slowest":[
         {
-          "seconds":0.283,
+          "seconds":0.281,
           "game":1,
           "day":3,
           "scene":"supplier-late-truck",
-          "option":"late-truck-rush"
+          "option":"late-truck-rush",
+          "probe":{
+            "sent":0.039,
+            "completing":0.039,
+            "facts":0.085,
+            "read":0.118,
+            "settle":0,
+            "close":0.084,
+            "state":0.034,
+            "at":"2026-12-12T03:46:19.286Z"
+          }
         },
         {
-          "seconds":0.278,
+          "seconds":0.231,
           "game":3,
-          "day":1,
-          "scene":"humidity-damp-air",
-          "option":"damp-air-sell"
+          "day":3,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-reorder",
+          "probe":{
+            "sent":0.036,
+            "completing":0.036,
+            "facts":0.078,
+            "read":0.123,
+            "settle":0,
+            "close":0.094,
+            "state":0.028,
+            "at":"2026-12-12T03:46:48.288Z"
+          }
         },
         {
-          "seconds":0.274,
-          "game":1,
-          "day":1,
-          "scene":"humidity-damp-air",
-          "option":"damp-air-wait"
+          "seconds":0.23,
+          "game":2,
+          "day":2,
+          "scene":"supplier-late-truck",
+          "option":"late-truck-reorder",
+          "probe":{
+            "sent":0.038,
+            "completing":0.038,
+            "facts":0.042,
+            "read":0.118,
+            "settle":0,
+            "close":0.085,
+            "state":0.033,
+            "at":"2026-12-12T03:46:29.195Z"
+          }
         }
+      ],
+      "first":[
+        0.102,
+        0.104,
+        0.103
       ]
     },
     "reset":{
       "target":1,
       "limit":2,
-      "max":0.348,
+      "max":0.335,
       "samples":3,
       "slowest":[
         {
-          "seconds":0.348,
-          "game":3
+          "seconds":0.335,
+          "game":1,
+          "settle":0
         },
         {
-          "seconds":0.319,
-          "game":2
+          "seconds":0.32,
+          "game":3,
+          "settle":0
         },
         {
-          "seconds":0.306,
-          "game":1
+          "seconds":0.31,
+          "game":2,
+          "settle":0
         }
       ]
     },

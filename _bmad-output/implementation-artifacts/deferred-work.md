@@ -564,6 +564,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr fresh 0.75-CPU gates, final tree: cr1 0.440 s, cr2 0.400 s (clickToApplied max, 18 samples; target 0.5 s, limit 1 s)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=amd64 run 47928822231: clickToApplied.max 0.442 s, 0.478 s (was 1.351/1.516 s before 3.5); target 0.5 s met
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: clickToApplied max 0.437 s (18 samples; target 0.5 s, limit 1 s); host load 7.9
+- 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T04:17:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1 Rush Week gates: clickToApplied past the 1 s limit in 3 of about 6 loaded-host runs (1.52 s; 1.08, 1.63 s at 2 CPUs); rerun max 0.304 s
+- 2026-12-11T04:25:24Z occurrence=6-1-the-generator-designs-the-week note=lead_smoke_fresh_local_stack:rush-week_gate_red_twice:clickToApplied_1.705s,1.705s,1.669s_on_day4/5_supplier-late-truck(damp_days);others_0.26-0.30s(bimodal);pulled_into_6.1_rework_2_as_[Smoke]_HIGH
+- 2026-12-11T05:32:36Z occurrence=6-1-the-generator-designs-the-week by=harvest note=rework2_fix:maxScenesPerDay_3->6_gives_12_jobs;26/27_rush-week_gates_pass;1_run_2.316s_day4_game2_with_no_job_queue_(unexplained,probe_off);10.1s_holds_in_~6%_of_220_choices_(cause_unknown,inference:product_closes_issue_late)
+- 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: completeissueworkflow 5.0 s in all 220 calls; 10.1 s holds (~6%, 2 pre-fix runs) wait after it; handoff 5.1 s close
+- 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3 measured: rush-week pools 12 add 11-13 irisdb, +0.07-0.09 GiB (2.0 GiB total); for the U-50 memory record
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T16:50:10Z status=resolved-by:6-2b-rush-week-meets-its-timing-targets owner=6-2b-rush-week-meets-its-timing-targets by=lead note=at 12 jobs per item (cap 6, U-138) every Rush Week gate click applied within 0.5 s on 2-CPU fresh stacks: implement 8/8 (0.219-0.261 s), QA 2/2 (0.268, 0.208), lead smoke 3/3 (0.310, 0.271, 0.276); probe sent 0.03-0.04 s on every slowest click, so the pools do not delay a choice (even the CR reload's 1.193 s click was sent in 0.032 s, see DW-205)
 
 ### DW-86: No test shows SceneProcess.OnResponse returning ReportAction's error after an applied choice (the scene request would not be marked an error)
 - source: spec-2-6b-the-choice-is-carried-out.md | severity: low | fix-risk: med | footprint: in-story
@@ -818,6 +826,16 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-08T05:51:51Z occurrence=4-0-epic-3-deferred-cleanup note=cr fresh 0.75-CPU gate ocr-4-0-cr2: advanceToReady max 2.690 s (9 samples; target 2 s, limit 4 s); host load 7.9
 - 2026-12-09T20:33:23Z occurrence=5-0-epic-4-deferred-cleanup
 - 2026-12-10T05:50:23Z occurrence=epic5-amd64_48480677902@59f617c:adv2.648,click0.601,reset1.081(all_over_target,inside_limits;reset_was_0.632_at_epic4_head) by=lead
+- 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T00:36:30Z occurrence=6-1-the-generator-designs-the-week note=Rush Week advanceToReady max 3.44 s (limit 4 s; three scenes a day; copied fixture scenes); two first-attempt gate runs failed on timing on a loaded host and passed on the next
+- 2026-12-11T01:33:43Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr 2CPU: 1 analysis per 1s poll; CallInterval<1 acts as 1; pool 3 double-dispatch; 3 scenes 3.1-3.5s, 2 scenes 1.6-1.9s
+- 2026-12-11T04:17:45Z occurrence=6-1-the-generator-designs-the-week by=cr note=rework 1, two scenes a day (U-135): advanceToReady max rush-week 2.254 s, fixture 2.308 s; 2 CPUs 2.04-2.51 s; replaces 6.1's 3.44 s; amd64 rerun owed
+- 2026-12-11T05:32:36Z note=6.1_rework2_harvest:frontmatter_item1(3.5s_advance_margin)_stale:rework1_measured_advanceToReady_max_2.25-2.32s by=harvest
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T09:18:22Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=6.2 rework 1 lets humidity-thursday match days 1-4, so in LIVE weather a damp Monday to Wednesday raises all three kinds (U-135's 4.118 s amd64 case); the recorded week is unchanged. 6.2b's timing work must cover a live three-kind day or say why it cannot occur on the demo host.
+- 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide); plan input: 6.2b spec M2/M6 advance numbers, 1.0 s analysis spacing, 5.9 s lock wait
+- 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=hosted amd64 run 48829607263 (1a7631f): advanceToReady max 3.003 s, reset max 1.481 s (both over target, inside limits)
+- 2026-12-11T22:22:31Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=U-139 veto (B): AD-17, NFR1 and the gate unchanged; 6.2c reports the product-queue wait beside each advance (probe.queue: 2-scene days wait 1.40-1.95 s of 1.88-2.47 s; without it 0.37-0.57 s); the 2 s target miss is recorded as measured; click 0.5 s target misses stay tracked under DW-212 (8-2) and DW-205 (burndown); reopen_if=owner reverses U-139 (option A: AD-17+NFR1 amendment)
 
 ### DW-125: SeasonActivation failed 6 of 15 methods once on a fresh stack (TestReloadsTheSeasonRowWhenTheRecordIsKeptAndTheRowIsGone first) and left a second season active; passed 6 times after
 - source: spec-3-1c-a-late-truck-is-a-supplier-scene.md | severity: med | fix-risk: med | footprint: in-epic
@@ -845,6 +863,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-2b-the-expiry-scene-names-the-next-good-lot.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
 - evidence: plan 3.2b Design Notes 7: the event carries no next, the composer refuses, final-state rules fail the scene; every fixture part has a good lot on days 1-3
 - 2026-12-06T08:18:14Z status=routed owner=6-1-the-generator-designs-the-week by=plan note=lead ruling U-53: 6.1's design keeps a good lot of every part whose lot crosses the expiry line, and its content gate shows it; Planner asked before a 6.1 bullet is written
+- 2026-12-11T01:33:43Z status=resolved-by:6-1-the-generator-designs-the-week owner=6-1-the-generator-designs-the-week by=cr note=RushWeek.TestTheWeekBites: every crossing part keeps a good lot; GoodLotFaults fails the gate otherwise; report pass
 
 ### DW-129: Engine.Weather.Take's branch for an insert that failed while the product already holds the row has no test
 - source: spec-3-3-humidity-readings-from-the-weather-service-task-3.md | severity: low | fix-risk: low | footprint: in-story
@@ -965,6 +984,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Choice.cls:548 Consequence.Schedule has no due-day limit; season-over rows are never applied; Board.cls:194 result omits them; ruled in-story by 3.4 (spec line 55), not revisited by 3.4b's score rule
 - 2026-12-07T16:34:44Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=unattended note=veto ruling: season content gives no later effect among the last day's options (a loader check where 6.2 writes Rush Week); the score rule (U-62) stays
 - 2026-12-07T16:34:44Z note=inbox=U-67
+- 2026-12-10T21:27:33Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=Loader.CheckLaterInSeason refuses a later effect due after the last day (ContentLoader.TestALaterEffectMustFallDueInTheSeason, mutations shown); fixture bounded day-at-most 2; ci/gate.sh content fails a later row applied in no game; rush-week later rows applied 1/1/2
 
 ### DW-146: The warm-up's recorded-weather guard (Weather.Recorded(1) in Installer.StepWarm) has no test that can fail
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md | severity: med | fix-risk: low | footprint: in-story
@@ -991,6 +1012,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:11Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=cr OCR_STACK_CPUS=0.75 fresh gates both pass: cr1 2.718/0.440/0.818, cr2 2.514/0.400/0.752 s (adv/click/reset)
 - 2026-12-07T22:07:32Z occurrence=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus note=not reproduced: cr gates 0.75 CPU click max 0.440/0.400 s; amd64 0.442/0.478 s
 - 2026-12-07T22:07:32Z status=wontfix-accepted owner=3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus by=adjudication note=reopen_if=any content gate's clickToApplied max passes 1 s (amd64, demo host or a 0.75-CPU local gate); single local spike, cause inferred as the product's minute task under 0.75 CPU
+- 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: 6.1 R2 uncapped local gate click 2.316 s, no job queue, cause unknown (also DW-85); outside reopen_if list
 
 ### DW-150: ci/stack.sh refuses an OCR_STACK_CPUS outside Docker's range (0.01 to the host's CPUs) only after the image build and the healthy up, then removes the stack
 - source: spec-3-5-epic-3-fix-forward-the-content-gate-passes-on-two-cpus.md (code review) | severity: low | fix-risk: low | footprint: in-story
@@ -1146,12 +1168,16 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead smoke 4.4 (fixture-3day short-dated scene) | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: fresh ocr-4-4-fc stack, day 1 short-dated-shelf scene body shows two 36-character lot ids; screenshot in session only
 - 2026-12-09T12:23:19Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=the release text should name a lot by something a person can read (its expiry date, or a short label), or omit it; check the slot that fills it
+- 2026-12-10T21:27:34Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=no {lot}/{nextLot} in any Rush Week text; RushWeekContent.TestNoLotIsNamedByItsId with mutation (expiry-monday stakes) red
 
 ### DW-176: Epic 6 scene files must each name an art id from web/art/catalog.json (4.5's strict Playwright content check fails otherwise)
 - source: spec-4-5-illustrations-for-every-scene-kind-and-item.md (code review) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: tests/e2e/art.spec.js content check reads every scene file under content/; content/rush-week/ is empty today; ruled U-103
 - 2026-12-09T14:09:49Z status=routed owner=6-2-a-first-draft-of-rush-week-monday-to-wednesday by=lead note=6.2 and 6.3 scene files: art set to a catalog id (or add the drawing first); run art.spec.js
 - 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
+- 2026-12-10T21:27:34Z owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=load note=retitle_repair(6.2+6.3 merged, U-78)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=all 12 scenes name late-truck-bay, short-dated-shelf or damp-dock-door, each in web/art/catalog.json; art.spec.js 38 pass on rework 1's tree
 
 ### DW-177: flake: Production:TestADriftedItemIsReconciled red once in batch 3 (after ten single-class runs on the same stack), green on two batch reruns and alone
 - source: 4.6 QA (lead harvest) | severity: med | fix-risk: med | footprint: in-epic
@@ -1219,6 +1245,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Blind Hunter, cr 5.1b: the slot tables give names only; no season.json example or JSON types; the Weather* sample classes are undocumented; Engine.Scenes' first-match order and PlayThrough's failure causes are absent; content-gate.sh's stack naming is absent. R1 ruled the sections, so more text is public text beyond the ruled texts.
 - 2026-12-10T08:50:39Z status=escalated owner=burndown by=cr note=owner rules the guide's scope (public text beyond R1); the candidates are in the evidence
 - 2026-12-10T21:16:19Z status=routed owner=9-1-a-second-season by=unattended note=decision sheet Epic 5 (veto, public text): the guide's fuller writer reference is built where a second season is written, after Epic 8 (Planner: no new scope before Epic 8); DW-187 bullet under Story 9.1
+- 2026-12-11T04:17:47Z occurrence=6-1-the-generator-designs-the-week by=cr note=the guide exempts a season with no slip range from the three-kind rule and never says a three-scene day waits 2 s or more in the product's queue
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1238,6 +1265,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Not caused by 5.1b: the test counts only rows of source SceneProcess:OnRequest, and the new settle-wait-expired row's source is Reset:SettleAnalyses; DeleteIssues makes the same calls in the same order; RunStale's EnsureProductionItems saves a changed item and updates before and after the story. A third scene request in one mode, source unknown.
 - 2026-12-10T08:50:49Z status=routed owner=burndown by=cr note=the next red needs its row codes and subjects (kind:code) kept to name where the 7th request came from
 - 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=one red at host load 9.7, green alone; not seen since across 5.2/5.2b fresh checks and CI; reopen_if=a second red of Scene:TestAStaleOrResettingRequestWritesNothing (keep row codes and sources, kind:code, to name the 7th request)
+- 2026-12-12T03:24:54Z occurrence=6-3-epic-6-burn-down by=qa note=QA 6.3 full suite on a fresh ocr-6-3-qa stack: red once in the Scene SceneFinal SceneResponse call after RushWeek RushWeekCut, engine log held 2 extra scene-process refusal rows; Scene alone 12/12 on rerun; row codes not kept
+- 2026-12-12T03:24:54Z status=open owner=6-3-epic-6-burn-down by=lead note=reopen_if met (second red); lead adjudicates at 6.3 (re-own with residual: keep row codes and sources on the next red)
+- 2026-12-12T03:46:09Z status=routed owner=7-1-the-warehouse-dashboard-task-4 by=lead note=second red (6.3 QA), not caused by 6.3 (CR, inference); residual: make Scene.TestAStaleOrResettingRequestWritesNothing report each extra scene-process row's code and source when it fails, so the next red names the extra request; a third red with that output is fixed in the owning story
 
 ### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
@@ -1278,3 +1308,179 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: git grep -l /private/tmp/claude lists 19 tracked files (no user name in them); 5.2b's own spec was fixed by the lead
 - 2026-12-10T20:53:40Z status=open owner=burndown by=lead note=release cleanup candidate: replace with <scratch>/ and widen local-paths.sh to /private/tmp, before the repo goes public
 - 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=content fixed by the lead at Epic 5 burn-down: every /private/tmp/claude-501/s/<n>/scratchpad/ in tracked specs replaced with <scratch>/ (git grep finds only this ledger's own two mentions); ci/local-paths.sh not widened (no new scope); reopen_if=git grep -n /private/tmp/claude-501/s/ finds a tracked file before the repo goes public
+
+### DW-197: Reload robustness on throwaway stacks (Epic 5 retro R5, R6, R7, R9, R10, R13): a timed-out reload keeps running in the container and the next run's staging rm can pull files from under it; a reload failing partway leaves the game on changed content; no test holds the turn for the whole reload; 'did not succeed' after a good reload whose play-through refused; no guard on the target container; a content folder without weather/ cannot be reloaded
+- source: epic-5-retro-2026-12-10.md (code lenses R5-R10, R13) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: ci/bounded.sh kills only docker exec; Installer.cls ReloadSeason order (Keep before EnsureKpis; no StepNewGame on error); content-reload.sh staging, tar of weather/; SeasonReload.cls calls ReloadSeason only on refusal paths
+- 2026-12-10T21:28:12Z status=wontfix-accepted owner=burndown by=x0 note=reload is a content-session tool on throwaway stacks, not in the release path; Planner: no new scope before Epic 8; reopen_if=a reload leaves a stack unusable, or the owner's content sessions hit any of these
+
+### DW-198: content-reload.sh and content-gate.sh duplicate season/timeout/report handling and differ on a bad timeout; a reload pass never compares engineHash/inputsHash with the host; ci/gate.sh content trusts result: pass without checking faults/stopped (Epic 5 retro R8, R11, R14)
+- source: epic-5-retro-2026-12-10.md (code lenses R8, R11, R14) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: ci/content-gate.sh:80-83 vs ci/content-reload.sh; content-reload.sh:99-111; ci/gate.sh:67-72
+- 2026-12-10T21:28:12Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=a committed report with result pass carries faults or stopped other than covered, or a reload pass is taken for a gate pass in a content session
+
+### DW-199: PlayThrough.DayFault's good-lot fault (DW-128) is pinned only by the passing Rush Week report and the pure GoodLotFaults table; no test shows DayFault returning it
+- source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Engine/PlayThrough.cls DayFault; no season in reach has a crossing part with no good lot
+- 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T03:46:14Z status=resolved-by:6-3-epic-6-burn-down by=lead note=PlayThroughFault.TestADayWhosePartHasNoGoodLotIsAFault (PlayThroughGameDouble mode no-good-lot) drives DayFault on the play-through's real path; DayFault guard mutation red (implement, QA); CR: pins what it claims
+
+### DW-200: Installer.ReloadHeld's new dayZero comparison has no test: deleting the conjunct leaves every test green
+- source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Install/Installer.cls ReloadHeld; no test reloads a season whose dayZero alone changed
+- 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T03:46:14Z status=resolved-by:6-3-epic-6-burn-down by=lead note=SeasonReload.TestAChangedDayZeroActivatesTheSeasonAgain (EditedCopy dayZero arg); ReloadHeld dayZero conjunct deleted -> red (implement, QA)
+
+### DW-201: Story 6.1's AC8 is not re-proved on its final tree: after rework 1 changed PlayThrough.DayFault and Loader.CheckSeason, the whole-suite unit batches were not rerun
+- source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-story
+- evidence: Rework 1 Results: 'the whole-suite batches were not rerun'; about 22 of about 150 classes ran on the final tree, every DayFault consumer among them (PlayThroughBoardFault 5/5 rerun by cr on fresh ocr-6-1cr2-u1); 716 declared, never run as one suite
+- 2026-12-11T04:17:32Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=6.2 changes PlayThrough and the season again; its full unit gate on its own final tree supersedes 6.1's AC8 run
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=whole unit suite 723/723 on fresh ocr-6-2-f1 (covers 6.1's final code) and again 723/723 on fresh ocr-6-2r-f1 on rework 1's tree
+
+### DW-202: Story 6.2's planning inputs predate U-135: epic-6-context.md says every problem bites every day with lots crossing each day, and 6.1's 'What 6.2 inherits' omits the three-kind rule
+- source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: epic-6-context.md line 17 last changed at 6b582e1, before the U-135 amendment of epics.md Story 6.1; PlayThrough.ThreeKindFault now fails a day of a design with a slip range that raises supplier, expiry and humidity scenes; Rush Week's crossings are all kit lots, Mon-Wed
+- 2026-12-11T04:17:36Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=6.2 plans to the amended AC (no day with all three kinds, ThreeKindFault); the lead re-runs the epic-context pre-warm (Rule 5)
+- 2026-12-11T11:18:39Z status=resolved-by:6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=6.2 planned on the recompiled epic-6 context (U-135 shape); recorded week keeps Mon-Wed supplier+expiry, Thu-Fri supplier+damp air; live-weather damp Mon-Wed covered by humidity-thursday days 1-4 (CR-1 HIGH fixed, CR-2 confirmed)
+
+### DW-203: PlayThrough.TestADayWithAllThreeKindsFailsTheRun repeats most of TestADayOutsideTheSlipRangeFailsTheRun (Rule 2 copy, weak reason)
+- source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: low | fix-risk: low | footprint: in-story
+- evidence: src/OcuRush/Test/PlayThrough.cls:133-164 and :170-200 differ only in the design edits and the expected fault text; the spec names the sibling as the pattern
+- 2026-12-11T04:17:40Z status=wontfix-accepted owner=6-1-the-generator-designs-the-week by=cr note=reopen_if=a third fixture-copy DayFault test is added to OcuRush.Test.PlayThrough (then extract one helper for all)
+
+### DW-204: AD-15 sizes the OcuRush Scene and Choice pools from one day (2 x maxScenesPerDay) while a machine has about five days of choices in flight; Rush Week raises its maxScenesPerDay to 6 only to get 12 jobs
+- source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: measured rework 2: a choice holds its job 5.0-10.1 s, a day cycle about 2 s; 6 jobs -> 4 of 12 Rush Week gate runs failed clickToApplied, 12 jobs -> 26 of 27 passed; an AD-15 rule such as 'the scenes of up to six days' would state it honestly (amendment not made)
+- 2026-12-11T05:32:36Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=6.2 settles it with DW-85/U-50 (why the hold lasts 5-10 s); any AD-15 amendment goes to the Planner as a veto item with numbers; until then season caps must not be raised for pool size alone
+- 2026-12-11T05:56:22Z occurrence=6-1-the-generator-designs-the-week by=cr note=cr3: cap>3 inert (1 event per kind, 3 kinds; loader count<=3), sole effect pools=12; U-50 (3.1c) rejected this lever
+- 2026-12-11T05:56:22Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=cr3: veto item via lead; ProductionItems doc keeps AD-15's 1-day reason; guide row says 2x cap, min 3; 6.2 updates both
+- 2026-12-11T05:59:19Z note=owner_veto_item_U-136(keep_cap_6_interim_or_amend_AD-15) by=lead
+- 2026-12-11T06:12:11Z note=U-136_answered_keep_interim:6.2_brings_an_AD-15_pool-sizing_amendment_to_the_Planner_as_a_veto_item_with_measured_numbers_and_returns_Rush_Week's_cap_to_3_before_8.2_ships_the_demo_profile(a_reason_to_keep_6_goes_into_the_AD_and_to_the_Planner);a_one-line_note_at_the_cap_says_it_sizes_the_AD-15_pools_until_DW-204_lands by=owner
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T16:50:10Z status=resolved-by:6-2b-rush-week-meets-its-timing-targets owner=6-2b-rush-week-meets-its-timing-targets by=lead note=owner U-138 (1): keep 6; AD-15's pool reason rewritten in the spine at 6.2b's commit with the measured basis (completion waits ~5.0 s, a choice holds its Scene job 5-10 s, a machine plays a day in ~2 s, so 12 jobs; at 12, peak 6 scene and 8 choice jobs busy) and the cap stated as set for pool size with no player-visible effect; same reason in docs/season-dataset.md and ProductionItems (season-dataset.test.sh pins it)
+
+### DW-205: One Rush Week gate run after 6.1's pool fix read clickToApplied 2.316 s (game 2, day 4) with no OcuRush Choice job queue; cause unknown
+- source: spec-6-1-the-generator-designs-the-week.md (rework 2 deferred; U-136 condition 3) | severity: med | fix-risk: med | footprint: in-epic
+- evidence: 1 of 27 runs, probe off; headers show the day's choices created 0.09 s after the scenes and both tasks done within 0.2 s; day 5's advance came 1.9 s late
+- 2026-12-11T06:12:01Z status=routed owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=harvest note=U-136(3): investigate in 6.2 (probe on every gate run); on a hosted run it is a defect, never rerun to green
+- 2026-12-11T06:24:05Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=lead note=split_from_6.2_at_plan(U-137)
+- 2026-12-11T16:34:02Z occurrence=6-2b-rush-week-meets-its-timing-targets by=cr note=cr reload play, test profile: 1.193s g4 d4 supplier-thursday wait; probe sent .032 facts 0 read 1.14 (State read)
+- 2026-12-11T16:50:10Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=stays open under its probe (owner U-138 (3); a hosted occurrence is a defect). 6.2b's probe placed the CR occurrence (1.193 s, local test profile, uncapped) in the Turn.State read that shows the click applied (read 1.14 s: Advance.Settle, Board.Close, State.Read), not the choice path (sent 0.032 s); the advance/settle path is 6.2c's (Epic 5 R1, DW-124). Lead smoke 3/3 and fixture 1/1 green after it
+- 2026-12-11T22:20:49Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=mechanism measured in CR (DW-215): Board.Close's SyncCubes took 2.069 s with the minute task 0.012 s in; 2.316 s fits
+- 2026-12-11T22:22:31Z status=routed owner=burndown by=lead note=re-owned with DW-215: CR measured the same 2 s RetryOnLock in the board's SyncCubes when the minute task starts beside a click (2.069 s); stays open under its probe per U-138 (3); the cube-sync fix closes both
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T04:01:13Z status=resolved-by:6-3-epic-6-burn-down by=lead note=U-138 (3) click-path evidence: the 2 s RetryOnLock in Board.Close's SyncCubes (measured 2.069 s in 6.2c CR) is removed by the CheckEventRows rule; board sync after the fix 0.042-0.062 s at 11 minute-task offsets; clickToApplied.max 0.233-0.306 s over 14 local Rush Week runs with the click probe on every run; the probe stays on every gate run; reopen_if=any click over 1 s, or a hosted click whose probe puts the time in Board.Close (a hosted occurrence is a defect, U-138 (3)); hosted proof follows in this story's amd64 run
+- 2026-12-12T04:01:18Z status=resolved-by:6-3-epic-6-burn-down by=lead note=correction to the line above: 13 local Rush Week runs after the fix (implement 7, QA 3, lead smoke 3), not 14
+- 2026-12-12T04:08:22Z status=resolved-by:6-3-epic-6-burn-down by=lead note=hosted proof: run 48928460913 amd64 rush-week clickToApplied.max 0.496 s, reset.max 0.996 s
+
+### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
+- source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
+- evidence: amd64 runs 47498968939..48725567649 install-step durations 142,187,164,172,227,205,174,170,248,159,219,205 s (step = image build + compose up --wait on a 2-CPU runner)
+- 2026-12-11T06:12:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=harvest note=U-136(4): measure before 8.2 ships the demo profile, then fix or set a budget from the measured data with its basis, and bring it to the Planner; a bare limit raise is not a fix
+- 2026-12-11T11:36:20Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=lead note=amd64 run 48773544856 on e29800b: install step 213 s (11:29:38Z-11:33:11Z) against AD-17's 180 s; run green
+- 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=run 48829607263: install step 182 s (16:51:09-16:54:11Z) against 180 s
+- 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919: install step 192 s (22:50:51-22:54:03Z) against 180 s
+- 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913: install step 213 s (04:02:22-04:05:55Z) against 180 s
+
+### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
+- source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
+- evidence: Loader check 10 (CheckDays) covers only kinds with a scene on the day and DW-136's check only the whole season; probe on ocr-6-2cr-probe: fixture-3day day 3 damp -> Advance.Events 'matches no scene' (the fixture runs only on the recorded test profile, so its exposure is theoretical); docs/content-guide.md:450
+- 2026-12-11T09:15:35Z status=escalated owner=burndown by=cr note=for the user at the decision sheet: a per-day guard refuses fixture-3day (day-3 sample, humidity bounded to day 2); AD-7 recorded reachability vs AD-14 live
+- 2026-12-11T11:16:09Z occurrence=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result
+- 2026-12-12T04:21:45Z status=wontfix-accepted owner=burndown by=unattended note=decision sheet (decide): no shipped exposure - Rush Week's humidity scenes cover every day (humidity-thursday day-at-most 4, humidity-friday day-at-least 5), and fixture-3day runs only on the recorded test profile; a per-day loader guard would refuse fixture-3day (fix-risk high) for a theoretical case; the guide's check-10 wording is corrected with the Epic 6 retro's doc items (epic-6-retro item 3); reopen_if=a season installed by the local or demo profile leaves a day with no scene for a kind its rules can raise live, or any 'matches no scene' on the demo host
+
+### DW-208: Rush Week's ten-minute estimate reads 13.3 minutes for a live-weather game with damp air on Monday to Wednesday, over AC4's 13
+- source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: TestOneGamePlaysInAboutTenMinutes counts the designed week (WeekKinds): 10.5 min after cr2; counting humidity-thursday on days 1-3 (live damp, rework 1 ruling) reads 13.3 min, about 0.9 a damp early day
+- 2026-12-11T11:16:09Z status=wontfix-accepted owner=6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result by=cr note=reopen_if=the AC4 smoke or a hand-played live-weather Rush Week game takes over 13 minutes
+
+### DW-209: An image build's install failed once in its warm-up game: the scene OCR-1-D1-expiry-1 was not raised within 10 s (StepWarm), so the build stopped
+- source: code-review 6-2 rework 1 | severity: med | fix-risk: med | footprint: in-epic
+- evidence: ci/stack.sh up 6-2cr2 cg, test profile, fixture-3day warm-up unchanged by the diff: StepWarm stopped 83 s into the install step; the immediate second up was green; 9 containers on the host, load about 2.5
+- 2026-12-11T11:17:04Z status=routed owner=6-2b-rush-week-meets-its-timing-targets by=cr note=seen 1 of 2 builds; cause unknown; same 10 s issue-raise path as the product's 1 s poll (DW-124)
+- 2026-12-11T12:18:17Z status=routed owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=moved with its epics bullet at 6.2b's plan (split, decide)
+- 2026-12-11T22:22:31Z status=resolved-by:6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=PlayThrough.Ready advances again (once per RERAISESECONDS, within 15 s) while a scene reads raising, for the warm-up game; pinned by Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising (mutation red); install-test rc 0 in 74 s; a content gate still fails on any reraised (PlayThroughFault)
+
+### DW-210: Choice.Warm's effect on a player's first click is unmeasured: it runs in the resetting process, not the REST or production jobs, and AC3 changed the warm and the poll together
+- source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Warm exercises Look/Seen/StatusOf/Unsent/Copy/one list read in the caller's process; Apply runs in OcuRush Scene; AC3's 0.188->0.092 s also includes the 0.1->0.02 s poll cut
+- 2026-12-11T16:34:06Z status=wontfix-accepted owner=6-2b-rush-week-meets-its-timing-targets by=cr note=reopen_if=a restarted stack's or hosted run's clickToApplied.first[0] is over 0.5 s or over twice its other first clicks
+
+### DW-211: V1 (post-contest backlog): move the action-status report from the scene process to OcuRush Choice so a choice no longer holds its OcuRush Scene job 5-10 s, letting Rush Week's maxScenesPerDay return to 3; amends AD-1 (f), AD-2 and AD-3
+- source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: high | footprint: out-of-footprint
+- evidence: 6.2b plan M1/M5/M6: the holds are the product's ~5.0 s completion wait; V1 prototype cut the Scene hold but hit one unexplained 30 s hold; proposed AD text in the 6.2b spec Design Notes
+- 2026-12-11T16:51:45Z status=wontfix-accepted owner=6-2b-rush-week-meets-its-timing-targets by=lead note=owner U-138 (2): not for the contest release; recorded as a post-contest backlog item, not a story in Epics 6-8; reopen_if=post-contest work on the choice path, or a hosted click over 1 s traced to a Scene job wait
+
+### DW-212: On the hosted amd64 runner Rush Week's clicks miss the 0.5 s target (0.677 s at 12 jobs, 6.2b's tree; 0.603 s before): the probe spreads the time over every step, sent ~0.12 s, facts ~0.23-0.28 s, read ~0.23-0.26 s
+- source: spec-6-2b-rush-week-meets-its-timing-targets.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: run 48829607263 (1a7631f): clickToApplied max 0.677/0.673/0.635 s, limit 1 s kept and passed; local 2-CPU stacks read sent 0.04, facts 0.07, read 0.11-0.14 s on the same tree
+- 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
+- 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919 hosted amd64 rush-week: clickToApplied.max 0.689 s (target 0.5, limit 1 kept); advanceToReady.max 3.179 s; reset.max 1.372 s (target 1, limit 2)
+- 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913 hosted amd64 rush-week after 6.3's cube-sync fix: clickToApplied.max 0.496 s (under the 0.5 s target; 0.689 s on 6.2c's run), advanceToReady.max 2.582 s, reset.max 0.996 s
+
+### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: 6.1 hosted run 48683197354: 4.118 s; 6.2c plan M1 (2 CPU local): 2.79 s, the product's queue starts one analysis per second
+- 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
+- 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-139 kept (inbox #437), condition (1): the 4 s limit is hard; a hosted amd64 run or the demo-host measurement over 4 s on a live three-kind day is a defect, goes to the Contest Planner with the numbers, and gets no rerun-to-green
+
+### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: deleting the StepWarm line that appends Phase 2 and the words leaves every test green; a pin needs a raise-error row written after the step's log mark while the warm-up game runs
+- 2026-12-11T20:22:37Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=harvest note=two-way door: assigned to 6.2c's QA stage to pin at the step
+- 2026-12-11T22:22:31Z status=resolved-by:6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=pinned at the step by WarmUp.TestAFaultInTheWarmUpFailsTheStepAndGivesTheModeBack (QA's phase-2 row during the game; CR added no-row and row-before-step checks); deleting the Phase 2 line in StepWarm turns it red
+
+### DW-215: A play-through reset whose settle wait expires (3 s ANALYSISWAIT) then spends 2.5 s more, past the reset limit of 2 s
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md (QA) | severity: medium | fix-risk: medium | footprint: in-story
+- evidence: QA AC1 run 1 on fresh 2-CPU local ocr-6-2c-qa stack, rush-week: final reset after game 5 took 5.670 s whole, settle 3.147 s (wait expired), remainder 2.523 s against 0.42-0.45 s for every other reset; content gate FAIL 'timing reset reached 2.523 s, past its limit of 2 s'; run 2 same tree passed (reset.max 0.451 s, settle 0); engine log empty afterwards
+- 2026-12-11T21:50:43Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=qa note=unexplained; CR to root-cause (does the remainder after an expired settle wait contend with the still-running analysis?); a hosted occurrence would be a defect per U-138 (3)
+- 2026-12-11T22:20:49Z status=routed owner=burndown by=cr note=cause measured: minute task meets reset; Cubes.SynchProductCubes reads its unfinished sync row as lost lock, waits 2 s
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T04:01:13Z status=resolved-by:6-3-epic-6-burn-down by=lead note=Cubes.CheckEventRows ignores another process's unfinished event row (own lost lock and finished 20005 still retried); CubeBuild board-sync test with the old branch back 8.1-8.2 s + error (implement, QA); QA saw 12/140 real other-process unfinished rows beside the minute task that the old rule would have retried; resets after the fix: reset.max 0.38-0.48 s over 14 local Rush Week runs (implement 7, QA 3, lead smoke 3) and fixture 0.33 s; reopen_if=a reset over 2 s whose probe shows SyncCubes over 1 s
+- 2026-12-12T04:01:18Z status=resolved-by:6-3-epic-6-burn-down by=lead note=correction to the line above: 13 local Rush Week runs after the fix (implement 7, QA 3, lead smoke 3), not 14
+
+### DW-216: AC1's results lack probe numbers for 1-scene days and a live-weather dispatch re-read
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Results: 1 scene 'not produced by any run of this stage'; 'the dispatch spacing was not re-read'; both live games faulted at a three-kind day (PlayThrough.Game's own check). CR re-read the queue's spacing on a reset: 0.93 to 1.03 s
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=owner asks for 1-scene numbers before ruling U-139, or a gate report shows a 1-scene advance over 1 s
+
+### DW-217: StepWarm's doc says only a game fault gains the Phase 2 words; the code adds them to the closing new game's fault too
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Installer.StepWarm appends RaiseWords to any tFault (the new game's, a runtime error); WarmUp.CheckPhaseTwoWords pins the new-game path. A doc edit there changes engineHash, so both reports would need regenerating
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=the next change to src/OcuRush/Install/Installer.cls; fold in the one-line doc fix
+
+### DW-218: The click probe's settle, close and state could be swapped in Turn or PlayScene with every test green
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: PlayThroughRun checks the three parts are numbers summing to at most read and state above 0; no seam makes one part slow on demand without a production change
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=a DW-205 probe attribution names a part whose seconds disagree with a rerun of that click
+
+### DW-219: Ready's limit of one advance again per RERAISESECONDS is not pinned by a test
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Advance.TestThePlayThroughAdvancesAgainWhileASceneIsRaising raises on the first advance again, so reraised is 1 with or without the limit; Turn.Advance is the engine's own and no double keeps phase 2 failing
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=a report shows a day whose reraised is above 10
+
+### DW-220: A reset whose settle wait ran out is not named by the content gate; only its settle seconds and an engine-log row show it
+- source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: PlayThrough.Run faults on no settle-wait-expired row; measured in CR (DW-215) an expiry recurs when the minute task meets a reset; the fingerprint check after every reset catches late work
+- 2026-12-11T22:20:49Z status=wontfix-accepted owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=reopen_if=a fingerprint difference follows a reset whose settle reached Reset.ANALYSISWAIT
+
+### DW-221: flake: Advance.TestRerunningPhaseTwoChangesNothing reads the single issue after a fixed Hang 2; the product answers 500 <UNDEFINED> GetIssueById while the issue's analysis still runs (platform-facts item), so a cold fresh stack can go red
+- source: lead fresh check after 6.2c review (ci/unit-test.sh reverse order, ocr-6-2c-v2-fresh, Advance first) | severity: medium | fix-risk: low | footprint: in-epic
+- evidence: 1 of 3 fresh runs of the class red: 'the issue is read' HTTP 500 <UNDEFINED>GetIssueById+2^datamodelAPI.impl.1 *statusCode, then INVALID OREF at +24; rerun on the same stack 36/36; reverse on fresh ocr-6-2c-v3-fresh 74/74; forward 74/74; test unchanged since 2.4c (cf7382d)
+- 2026-12-11T22:50:00Z status=routed owner=burndown by=lead note=fix: wait until the issue's analysis is no longer running (or read through the list for status) instead of Hang 2; not caused by 6.2c
+- 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T03:46:14Z status=resolved-by:6-3-epic-6-burn-down by=lead note=Advance.TestRerunningPhaseTwoChangesNothing waits with GameCase.AnalysesStarted and reads status via the list call; AnalysesStarted(1) mutation red; Advance first on fresh stacks 36/36 (implement, QA); CR: no false green; reopen_if=the test reds again on a 500 GetIssueById
+
+### DW-222: A Rush Week gate run's first advance (game 1, day 1) took 6.013 s past AD-17's 4 s limit on a 2-CPU local stack, call 3.896 s and queue 1.938 s; the next six runs on the same stack passed
+- source: spec-6-3-epic-6-burn-down.md (implement) | severity: medium | fix-risk: medium | footprint: in-story
+- evidence: ocr-6-3-m1 (local, 2 CPU), first gate run after the fix: advanceToReady.max 6.013 s (probe call 3.896, queue 1.938, scenes 2, reraised 0), next slowest 2.217/2.127 s; runs 2-7 passed (adv.max 2.004-2.279 s); advance code not touched by 6.3; recorded in the spec's Verification, Results
+- 2026-12-12T01:50:40Z status=open owner=6-3-epic-6-burn-down by=impl note=unexplained first-advance stall; QA to watch the first gate run of each fresh stack and probe; a second occurrence or a hosted one is a defect per U-138 (3)
+- 2026-12-12T03:46:09Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=not reproduced: QA's first gate run straight after a fresh stack came up passed (adv.max 2.032 s, g1d1), 9 more local runs passed; CR: 6.3's diff cannot cause it (inference); re-owned with the hosted timing entries (DW-212, DW-213): a second occurrence, or any on the hosted runner or demo host, is a defect per U-138 (3) and is investigated with the advance probe (call vs queue) and that advance's engine log rows
+- 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=U-139 condition (1) applies: any advance over 4 s on the hosted runner or the demo host is a defect, goes to the Contest Planner with the numbers, no rerun-to-green
+
+### DW-223: CubeTaskDouble.StartWriter/StopWriter repeat SynchDouble.Start/Stop's job shape (Job ::5, a 10 s wait on a state global, a stop flag) instead of sharing one helper
+- source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: src/OcuRush/Test/CubeTaskDouble.cls StartWriter/StopWriter vs src/OcuRush/Test/SynchDouble.cls Start/Stop; the spec's Design Notes say the writer follows SynchDouble's job shape and give no reason not to share it (Rule 2)
+- 2026-12-12T03:40:00Z status=wontfix-accepted owner=6-3-epic-6-burn-down by=cr note=reopen_if=a third test double copies the Job-and-wait-for-a-state shape, or a fix lands in one copy and not the other

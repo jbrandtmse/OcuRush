@@ -1,6 +1,6 @@
 {
   "id": "expiry-whole-lot",
-  "on": {"kind": "expiry", "when": [{"condition": "units-at-least", "value": 1000}]},
+  "on": {"kind": "expiry", "when": [{"condition": "units-at-least", "value": 1000}, {"condition": "day-at-most", "value": 2}]},
   "art": "short-dated-shelf",
   "mood": "urgent",
   "situation": "{units} units of {item} in lot {lot} expire on {expiresOn}, too soon to ship to customers. Packing now takes the next good lot, {nextLot}: {nextUnits} units with {nextDaysLeft} days left.",

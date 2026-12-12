@@ -1,0 +1,52 @@
+{
+  "id": "expiry-wednesday",
+  "on": {
+    "kind": "expiry",
+    "when": [
+      {
+        "condition": "day-at-least",
+        "value": 3
+      },
+      {
+        "condition": "day-at-most",
+        "value": 3
+      }
+    ]
+  },
+  "art": "short-dated-shelf",
+  "mood": "urgent",
+  "situation": "{units} units of {item} expire on {expiresOn}, with {daysLeft} days left, too few to ship to customers. Packing now takes the next good lot instead: {nextUnits} units that expire on {nextExpiresOn}.",
+  "stakes": "That is {value} at cost, and nothing about the date will change by itself.",
+  "recommendation": "Decide today, or the lot just sits there.",
+  "options": [
+    {
+      "id": "wednesday-lot-markdown",
+      "label": "Mark the whole lot down",
+      "outcome": "The whole lot is sold at a deep markdown, for much less than it cost, and leaves stock.",
+      "effects": [
+        {
+          "verb": "sell-lot",
+          "share": 100,
+          "price": 55
+        }
+      ]
+    },
+    {
+      "id": "wednesday-lot-donate",
+      "label": "Give the whole lot to a food bank",
+      "outcome": "The whole lot goes to a food bank and leaves stock at its cost.",
+      "effects": [
+        {
+          "verb": "donate-lot",
+          "share": 100
+        }
+      ]
+    },
+    {
+      "id": "wednesday-lot-keep",
+      "label": "Keep it on the shelf",
+      "outcome": "The lot stays in stock for now. Packing still takes the next good lot first.",
+      "effects": []
+    }
+  ]
+}

@@ -76,8 +76,24 @@ The design's id prefix (`idPrefix`) is 2 to 4 capital letters, and it is not `OC
 | `seed` | The generator's seed. | yes | at least 0 |
 | `idPrefix` | The prefix of the ids the generator makes. | yes | up to 4 characters |
 | `forecasts` | The demand-plan rows the season adds, in the order the generator numbers them. | no | |
-| `lateTrucks` | The trucks in transit that may run late. | no | |
+| `trucks` | The trucks the season adds, each with its purchase order, in the order the generator numbers them. | no | |
+| `lots` | The lots the season adds to the stock at day 0, in the order the generator numbers them. | no | |
+| `lateTrucks` | The trucks that may run late: trucks in transit that the kit holds, and the season's own `trucks`. | no | |
+| `exceptions` | The day-0 figures the season changes from the kit's, each with its reason. | no | |
+| `slipsPerDayMin` | The fewest trucks that slip on each game day. Give it with `slipsPerDayMax`, or not at all. | no | at least 0 |
+| `slipsPerDayMax` | The most trucks that slip on each game day. | no | at least 0 |
 | `weather` | The recorded weather sample of each game day. A season with no entry has no humidity reading. | no | |
+
+The generator keeps every row of the kit as it is and adds the rows of the design after them. Every id it writes starts with the design's `idPrefix`, a
+dash, a two- or three-letter kind and a number of three digits counted from 1 in the order of the list: `<idPrefix>-DP-<nnn>` for a forecast,
+`<idPrefix>-SS-<nnn>` for a truck (its line is `<idPrefix>-SS-<nnn>-10`), `<idPrefix>-PO-<nnn>` for the purchase order of a truck (its line is
+`<idPrefix>-PO-<nnn>-10`) and `<idPrefix>-LOT-<nnn>` for a lot. The same kit, design and seed give the same files, byte for byte. The seed is kept
+with the design and changes no row yet, because every row is designed.
+
+A season that gives a slip range makes the play-through fail a game day on which a number of trucks outside the range slip. The slips of a day are
+counted from the day's `supplier` scene, so a season with a range must let that scene happen: its `maxScenesPerDay` is at least the number of event kinds the season raises.
+A season with a range is a designed week, and it keeps at least one of the three kinds of scene (`supplier`, `expiry` and `humidity`) away from every day: a day that raises all three fails the play-through. Set the weather
+and the lots' expiry dates so that a day with a lot crossing the expiry line has a sample under the humidity threshold.
 
 ### A forecast
 
@@ -91,11 +107,45 @@ The generator writes each forecast to the product's demand plan as `<idPrefix>-D
 | `days` | How many days the forecast covers. | yes | at least 1 |
 | `quantity` | The forecast quantity. | yes | at least 1 |
 
+### A designed truck
+
+The generator writes each truck as a shipment in transit of the part to the location, shipped on day 0 and due at 09:00 on `eta`, and the
+purchase order that the truck fills, with one line each. The order and its line are worth the quantity at the kit's unit cost of the part. The
+supplier's scenes act on that order. A truck carries one part.
+
+| Field | Holds | Required | Limit |
+|---|---|---|---|
+| `supplier` | The uid of a supplier the kit holds. | yes | up to 64 characters |
+| `carrier` | The uid of a carrier the kit holds. | yes | up to 64 characters |
+| `location` | The uid of a location the kit holds, where the truck delivers. | yes | up to 64 characters |
+| `eta` | The day the truck is due, later than `dayZero`. | yes | a date, up to 10 characters |
+| `part` | The uid of a part the kit holds. | yes | up to 64 characters |
+| `quantity` | The units on the truck. | yes | at least 1 |
+
+### A designed lot
+
+| Field | Holds | Required | Limit |
+|---|---|---|---|
+| `part` | The uid of a part the kit holds. | yes | up to 64 characters |
+| `location` | The uid of a location the kit holds, where the lot stands. | yes | up to 64 characters |
+| `quantity` | The units in the lot. | yes | at least 1 |
+| `expires` | The day the lot expires, later than `dayZero`. | yes | a date, up to 10 characters |
+
+### A day-0 exception
+
+At day 0 the game equals the kit's figures, except the ones the design lists here. A figure that moves and is not listed fails the day-0 test, and so does a
+listed figure that does not move. A season that adds a lot moves the stock figures, so it lists them.
+
+| Field | Holds | Required | Limit |
+|---|---|---|---|
+| `figure` | The figure that differs, one of the day-0 figures below. It is listed once. | yes | up to 64 characters |
+| `because` | Why it differs, in words. It is narrative text, so it holds no digit. | yes | up to 1000 characters |
+
 ### A late truck
 
 | Field | Holds | Required | Limit |
 |---|---|---|---|
-| `shipment` | The uid of a kit shipment that is in transit. On the day it would land, the slip rule decides whether it slips, and it slips at most once. A truck is listed once. | yes | up to 64 characters |
+| `shipment` | The uid of a kit shipment that is in transit, or of one of the design's own trucks (`<idPrefix>-SS-<nnn>`, a number of the design's `trucks`). On the day it would land, the slip rule decides whether it slips, and it slips at most once. A truck is listed once. | yes | up to 64 characters |
 
 ### A weather day
 
@@ -110,7 +160,7 @@ When the list is not empty, every day of the season has exactly one entry.
 
 | Field | Holds | Required | Limit |
 |---|---|---|---|
-| `maxScenesPerDay` | The most scenes one game day may produce. | yes | at least 1 |
+| `maxScenesPerDay` | The most scenes one game day may produce. The installer also gives the production's scene and choice items their jobs from it: twice this number, and never fewer than 3. | yes | at least 1 |
 | `slip` | The rule for the late trucks. Without it no truck slips, and the design lists no late truck. | no | |
 | `humidity` | The damp-air rule. Without it no scene of the kind `humidity` may be listed. | no | |
 | `score` | The score rule. A season that lists scenes needs it. | no | |
@@ -166,6 +216,8 @@ the player reads, and the options the player chooses from. A scene has 2 or 3 op
 |---|---|---|---|
 | `kind` | The event kind, one of the event kinds below. | yes | up to 64 characters |
 | `when` | The conditions an event must all meet. Without them the scene matches every event of the kind. | no | |
+
+A season lists its scenes in `scenes`, and the order matters: for an event, the game takes the first scene of the event's kind, in the order of `scenes`, whose conditions all hold. List a gated or narrower scene before its kind's catch-all; a scene listed after the catch-all of its days never occurs, and the play-through fails and names it as unreachable.
 
 ### A condition
 
@@ -237,6 +289,25 @@ A scene's `on.kind` is one of these.
 | `supplier` |
 | `expiry` |
 | `humidity` |
+
+### Day-0 figures
+
+| Figure |
+|---|
+| `units` |
+| `lots` |
+| `expiredLots` |
+| `expiredUnits` |
+| `expiringLots` |
+| `expiringUnits` |
+| `expiringShare` |
+| `items` |
+| `nextLots` |
+| `onTime` |
+
+The stock figures count the lots of the stock at day 0: the units and the lots, the lots and units already expired, the lots and units that expire within 21 days of day 0
+(`expiringLots` and `expiringUnits`, and `expiringShare`, their units in percent of all units, to one decimal), the number of parts (`items`) and the next-expiring lot of each part
+(`nextLots`). `onTime` is each supplier's count of on-time and delivered trucks.
 
 ### Moods
 
@@ -311,6 +382,8 @@ Only these verbs may carry `after` and `overnight`. The value of `after` is of t
 | `write-off-lot` |
 | `dry-lot` |
 
+A later effect must fall due inside the season. The loader takes the last game day on which the scene can occur, read from the scene's day conditions alone (only day conditions bound a scene, so a scene behind `option-chosen` is bounded by its day conditions or, with none, by the season's last day), and refuses the effect when that day plus `after` is past the season's last day, at the effect's `after`: `On day <d> this later effect would fall due on day <n>, after the season's last day, day <last>, so it would never be applied.` Bound the scene with a `day-at-most` condition, or lower `after`.
+
 ### Later slots
 
 The overnight line of a later effect may use these slots only.
@@ -350,10 +423,11 @@ The loader checks these texts. The slot form `{name}` is allowed only where the 
 |---|---|---|
 | Season | `title` | no |
 | Day | `label` | no |
+| DayZeroException | `because` | no |
 | Scene | `situation`, `stakes`, `recommendation` | yes |
 | Option | `label`, `outcome` | yes |
 
-- Where slots are not allowed, the season's title and a day's label, a brace is a fault.
+- Where slots are not allowed, the season's title, a day's label and a day-0 exception's reason, a brace is a fault.
 - Where slots are allowed, each slot must be one of the scene's event kind (or of every kind), and the braces must balance.
 - `"literal": true` exempts only the object that carries it. A scene's `literal` covers the scene's three texts and not its options, and each option
   has its own `literal`. It is not inherited. The play-through report lists every literal field, so that a reviewer can see where figures were written by hand.
@@ -368,13 +442,14 @@ nothing is loaded and nothing changes. The checks, in this order:
 2. Shape: no unknown field, no missing required field, the right JSON type, no `null`, no empty required string, no string over its length limit, no whole number outside its range.
 3. Ids: lowercase kebab-case; the season's id equals its folder, a scene's id equals its file name, and scene ids and option ids are unique in the season.
 4. Dates: real dates, with the days not empty and strictly ascending after `dayZero`.
-5. The id prefix is 2 to 4 capital letters and is not `OCR`. Each forecast starts on a real date later than `dayZero`. No late truck is listed twice, and late trucks need a slip rule. The humidity rule lists at least one part, a scene of the kind `humidity` needs the humidity rule, and the humidity rule needs at least one scene of that kind. A season that lists scenes needs the score rule.
+5. The id prefix is 2 to 4 capital letters and is not `OCR`. Each forecast starts on a real date later than `dayZero`, and so does each designed truck's `eta` and each designed lot's `expires`. No late truck is listed twice, a late truck of the form `<idPrefix>-SS-<nnn>` is one of the design's `trucks`, and late trucks need a slip rule. Each exception names a day-0 figure once, and its reason holds no digit. A slip range names both ends or neither, and its least is not above its most. The humidity rule lists at least one part, a scene of the kind `humidity` needs the humidity rule, and the humidity rule needs at least one scene of that kind. A season that lists scenes needs the score rule.
 6. Each scene has 2 or 3 options.
 7. Vocabulary: the event kind, the mood and the art id are listed, each condition is allowed for the kind, holds the `value` or the `option` its "Takes" says and not the other, and an `option` is the id of an option of the season, each verb exists and is allowed for the kind, and an effect has exactly its verb's parameters, each inside its type's range. A later effect has `after` and `overnight` together, `after` within the range of `days`, and an overnight line of the later slots only.
 8. Text: slots, braces and digits, as the digit rule says.
 9. No day can produce more scenes than `maxScenesPerDay`, counting one scene per event kind.
 10. On each day, each kind that has a scene has one whose only conditions are day conditions, so that no event can match no scene.
-11. Weather: each entry of `design.weather` is a day of the season, no day has two, every day has one when the list is not empty, and each sample name is kebab-case and has a file `weather/<name>.json`. A sample file must name its source (an address starting `https://api.weather.gov/`), its fetch time and coordinates, at least 24 hourly periods with times, and humidity in percent.
+11. Later effects: each later effect falls due on or before the season's last day, counted from the last day its scene can occur (see "Later verbs").
+12. Weather: each entry of `design.weather` is a day of the season, no day has two, every day has one when the list is not empty, and each sample name is kebab-case and has a file `weather/<name>.json`. A sample file must name its source (an address starting `https://api.weather.gov/`), its fetch time and coordinates, at least 24 hourly periods with times, and humidity in percent.
 
 ## Reloading a season
 
@@ -408,6 +483,17 @@ What the reload does depends on what you changed:
 The report of the play-through stays in the container. The play-through's result and one line for each fault are printed, then the literal fields and each timing with its three slowest steps. Writing
 `content/<season>/playthrough.json` in the repository is the content gate's job, not the reload's.
 
+## Cutting days
+
+A season is cut to fewer days by a content edit alone. This is the edit that cuts Rush Week to its first three days:
+
+- In `season.json`, keep the first three entries of `days` and of `design.weather`.
+- Remove `rules.humidity`, because the loader requires a damp-air scene for that rule, and the cut removes every damp-air scene of Rush Week.
+- Remove from `scenes` in `season.json`, and delete from `scenes/`, the scenes that occur only on days 4 and 5: `supplier-thursday`, `supplier-friday`, `humidity-friday-dried` and `humidity-friday`. Remove `humidity-thursday` too, though it is allowed on days 1 to 4 (live weather can be damp early in the week): in a three-day season its latest day is day 3, and the later effect of `thursday-damp-dry` (`after` 1) would fall due on day 4, after the last day, which the loader refuses.
+- Change nothing else. The late trucks listed for days 4 and 5 stay, because they never land in a three-day game.
+
+The loader then finds no fault, and the reload's play-through passes with every game played for three days. `OcuRush.Test.RushWeekCut` makes this edit on a scratch copy and plays it. A cut that needs a change to the engine, and not only to the content, is not a content edit.
+
 ## Before you save
 
 Before you commit a season, play it through on a throwaway stack with the content gate:
@@ -420,6 +506,18 @@ It plays the season through the real product and, on a pass, writes `content/<se
 season's report exists, passed, and was played on the season's folder as it is now and on the engine as it is now. A change to `content/art-ids.json`
 or to a weather sample the season names also makes its report stale. `ci/gate.sh content` lists each season's literal fields and
 its three slowest steps of each timing against its target, and fails a timing past twice its target. Run `ci/gate.sh content` before you save.
+
+The first `playthrough.json` of a new season has no report to start from, and the gate plays the stack's active season. Make the new season the active one first, by `ci/content-reload.sh` on a running stack or by the install profile's season (`Installer.SEASONS` names it), and then run the content gate, which writes the season's first `playthrough.json`.
+
+The play-through also checks the facts of each day of each game, right after the day's advance: when the design gives a slip range, a day on which fewer or more trucks slip
+than the range allows fails with `Day <d> of game <g> (<date>) had <n> slips; the design asks for <min> to <max>.`, and a part of the day's expiry scene (a part with a lot crossing the expiry line) that has no good lot left fails with
+`Day <d> of game <g> (<date>): the part <item> has a lot crossing the expiry line and no good lot left.` (`<g>` is the game's run number.) So every path the options open must keep the range and
+a good lot of each crossing part. When the design gives a slip range, a day that raises a `supplier`, an `expiry` and a `humidity` scene together also fails, with
+`Day <d> of game <g> (<date>) raised a late truck, an expiring lot and damp air together; a designed week keeps one of the three away.` A season with no range, such as a small test season, is not held to it.
+
+The play-through refuses to run, plays nothing and writes nothing when the game holds a copy of the season that was loaded from other files than the folder it is asked to play holds now
+(`The active season '<id>' was loaded from other files than <folder> holds, so the play-through refused to run. Nothing was played or written.`): reload the folder you are about to save, then play it. The content
+gate gives up the seat it took when it ends, and it stops with `3. the stack's seat is taken: queued at position <n>; free it and run again` when the stack's seat is held by a player.
 
 The play-through plays the season in at most 20 games and at most 5 minutes. The first game takes, in each scene, the option taken least so far. A scene behind
 `option-chosen` can occur only in a game that took the named option on an earlier day, so the play-through then plays a game that takes the named options at their
