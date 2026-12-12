@@ -1425,6 +1425,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 6.1 hosted run 48683197354: 4.118 s; 6.2c plan M1 (2 CPU local): 2.79 s, the product's queue starts one analysis per second
 - 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-139 kept (inbox #437), condition (1): the 4 s limit is hard; a hosted amd64 run or the demo-host measurement over 4 s on a live three-kind day is a defect, goes to the Contest Planner with the numbers, and gets no rerun-to-green
+- 2026-12-12T04:23:31Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=Epic 6 retro F6 (U-140 item 5): the busiest day a player can meet, a live three-kind day, is gated nowhere; AD-17 names the busiest fixture day
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1484,3 +1485,33 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: src/OcuRush/Test/CubeTaskDouble.cls StartWriter/StopWriter vs src/OcuRush/Test/SynchDouble.cls Start/Stop; the spec's Design Notes say the writer follows SynchDouble's job shape and give no reason not to share it (Rule 2)
 - 2026-12-12T03:40:00Z status=wontfix-accepted owner=6-3-epic-6-burn-down by=cr note=reopen_if=a third test double copies the Job-and-wait-for-a-state shape, or a fix lands in one copy and not the other
+
+### DW-224: A phase-2 miss on the season's last day fails the play-through: PlayThrough.Ready accepts only a day-in-play refusal of the re-advance, but Advance.Refusal answers season-over first on the last day, so Installer.StepWarm fails the install; and a warm-up that needed a re-advance leaves no trace (StepWarm never reads probe.reraised and removes the log rows on a pass)
+- source: epic-6-retro-2026-12-12.md (F1, F2) | severity: high | fix-risk: med | footprint: out-of-footprint
+- evidence: PlayThrough.cls Ready ~529 (only day-in-play tolerated); Advance.cls Refusal ~625 (season-over before day-in-play); Installer.cls StepWarm ~343-344 (RemoveAfter on pass); re-checked by lead at HEAD 053ec2e
+- 2026-12-12T04:23:30Z status=routed owner=8-1-the-ipm-package by=retro note=owner U-140: fix in 8.1 (the IPM install judges run) with a test of a last-day miss, and print the re-advance count on the Warm: line
+
+### DW-225: ci/content-gate.sh passes and copies a report with a later effect applied in no game (only gate.sh content checks it), and has no EXIT/INT/TERM trap, so a cancelled run keeps the seat
+- source: epic-6-retro-2026-12-12.md (F3, F11) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: ci/content-gate.sh ~230-256 checks result and hashes only; release_seat ~263 runs only on normal ends
+- 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 2 accepted; not Epic 7 scope: the jq check gate.sh uses plus one content-gate.test.sh case, and a signal trap
+
+### DW-226: Content guide and dataset doc wording: the one-problem-off-per-day rule holds in recorded weather only; reload-then-play after a staging reload is ambiguous; the re-advance fault and the later-effect gate line are undocumented; a dayZero-only change takes the slow reload path; guide check 10 claims no event can match no scene (DW-207)
+- source: epic-6-retro-2026-12-12.md (F5, F15, F18, F20; DW-207) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: docs/content-guide.md ~95, 450, 478, 514-524; docs/season-dataset.md ~62
+- 2026-12-12T04:23:30Z status=routed owner=8-3-the-readme by=retro note=U-140 item 3 accepted; docs only, with the README work
+
+### DW-227: No contract or e2e suite plays the season the default local and demo installs ship (Rush Week): ci/stack.sh and the suites default to the test profile and fixture-3day
+- source: epic-6-retro-2026-12-12.md (F7) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: Installer.cls SEASONS ~22; ci/stack.sh ~43/145; tests/e2e, tests/contract
+- 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: one smoke with OCR_STACK_PROFILE=local in 8.2's demo checks
+
+### DW-228: Cubes.CheckEventRows skips every unfinished event row on an inferred premise (a real product sync finishes its own rows before it returns); no committed test runs the real sync tasks to pin it
+- source: epic-6-retro-2026-12-12.md (F8) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: Cubes.cls ~116-118; CubeTaskDouble writes its unfinished row inside OnTask; 6.3 QA scratch measurement 34 calls all finished
+- 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: a stack test asserting every row a real SynchCube/SynchIssueCube/BuildCubes call wrote has a FinishTime
+
+### DW-229: Epic 6 retro lows F9, F10, F12-F14, F16, F17, F19, F21-F23 (pool test asserts 10 not the measured 12 jobs; timed-out gate releases the seat while the container play-through runs; slipsPerDayMin with nothing to slip; Active.Copy error masked; day checks only after advances; ShelfLife skips only OCR- lots; day-0 exceptions only season-tested; ClickAt any process's row; install-test literals; per-day slips unchecked; AD-7 omits the Source refusal and warm-error rows log as Choice:Apply)
+- source: epic-6-retro-2026-12-12.md (lows) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: epic-6-retro-2026-12-12.md Code lenses F9-F23 with file and line
+- 2026-12-12T04:23:31Z status=wontfix-accepted owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 6 accepted; reopen_if=any of these is seen failing a gate, an install or a player's game (each named finding is its own probe)

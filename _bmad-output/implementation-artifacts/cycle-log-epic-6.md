@@ -201,3 +201,4 @@
 2026-12-12T04:22:10Z	Epic 6	epic_merge_started	head=pending_this_commit feature=feature/OCR_OcuRush_Build conditions=all_done(6.1,6.2,6.2b,6.2c,6.3),burndown_logged,verdict_accepted-with-open-items(U-140),decision_sheet_recorded,open_vetoes=0<20,feature_ancestor(be1ff68)
 2026-12-12T04:22:28Z	Epic 6	epic_merged_to_feature	repos=. feature_sha=6d33afa merge_sha=6d33afa epic_head=3b2339c submodules= branch_deleted=OCR-epic6(local+origin) inbox_snapshot=yes(redacted)
 2026-12-12T04:22:28Z	Epic 6	epic_branches_deleted	repos=. branch=OCR-epic6(local+origin) note=epic_head_3b2339c_pushed_before_merge;ci-check/epic6-amd64_kept
+2026-12-12T04:24:08Z	Epic 6	planner_report	to=Contest_Planner what=epic6_merged_3h_ahead_of_forecast(04:25Z);6.3_hosted_click0.496/reset0.996/adv2.582;U-139_applied;retro_U-140;DW-207_decided
