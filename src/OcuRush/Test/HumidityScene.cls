@@ -177,7 +177,7 @@ Method TestADampDayRaisesTheHumidityScene()
     }
     Do $$$AssertEquals(tKinds, "expiry", "day 1: the only event row is the expiry's")
     Do ..AssertTheScene(tState, tScene, 1, "a recorded forecast", ..#FETCHEDAT, ..#SOURCE, "api.weather.gov", "recorded", "")
-    Do $$$AssertEquals(..Keys(tScene.real), "issue,kpi,figures,calls,dayCalls,weather", "day 1: the real block keeps its keys and adds weather")
+    Do $$$AssertEquals(..Keys(tScene.real), "issue,kpi,figures,rules,calls,dayCalls,weather", "day 1: the real block keeps its keys and adds the game rules and weather")
     Do $$$AssertEquals(..Keys(tState), "seat,game,scenes,board,result,weather,overnight,dashboard", "day 1: the state keeps its keys and adds weather and overnight")
     Do $$$AssertEquals(..Keys(tState.weather), "date,peakHumidity,threshold,damp,mode,source,fetchedAt,peakAt,fallback,text", "day 1: the state's weather holds its ten members")
     Set tExpiry = ..SceneOf(tState, "expiry")

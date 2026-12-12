@@ -45,6 +45,41 @@ export const WORDS = Object.freeze({
   gaveUp: 'You gave up the seat.',
   leftQueue: 'You left the queue.',
   join: 'Join the game',
+  real: 'What is real here',
+  realAbout: "OcuRush runs on InterSystems Supply Chain Orchestrator. This panel shows what the product holds for this scene, and which rules are the game's own.",
+  realIssue: "The product's issue",
+  realIssueUid: 'Issue',
+  realIssueStatus: 'Status',
+  realNoIssue: 'The product has no issue for this scene.',
+  realNoStatus: 'No status to show.',
+  realKpi: 'The KPI that raised it',
+  realKpiName: 'KPI',
+  realKpiValue: 'Value',
+  realWatching: 'Watching threshold',
+  realWarning: 'Warning threshold',
+  realNoKpi: 'No KPI to show.',
+  realNoValue: 'No value',
+  realAsOf: 'computed by the product as of',
+  realFigures: 'The figures and where each one came from',
+  realNoFigures: 'No figures yet.',
+  realField: 'field',
+  realReads: 'Reads:',
+  realRules: 'Game rules used',
+  realRule: 'Game rule:',
+  realWeather: 'The forecast behind this scene',
+  realMode: 'Mode',
+  realFetched: 'Fetched',
+  realForecast: 'Forecast',
+  realPeakAt: 'Hour of the peak',
+  realFallback: 'Why a recorded forecast was used',
+  realCalls: 'Calls to the product for this scene',
+  realDayCalls: 'Calls to the product for the whole day',
+  realNoCalls: 'None.',
+  realMethod: 'Method',
+  realPath: 'Path',
+  realHttp: 'HTTP status',
+  realMs: 'Milliseconds',
+  realBusy: 'A busy day takes a second or two longer, because the product starts one issue analysis per second.',
 });
 
 // The art ids of the day's board and of the season's result: the state names an art id only on a scene.
@@ -119,11 +154,118 @@ function optionNodes(options, id, disabled) {
   return parent('fieldset', `options:${id}`, buttons);
 }
 
-function sceneNode(scene, busy) {
+// ---- "What is real here": the reply's real block of a scene, shown as it is. Nothing is computed, rounded, sorted or reworded; a member that is missing or malformed is left out. ----
+
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// A key and value row of a list of facts.
+const fact = (key, label, value) => parent('div', key, [node('dt', 'label', label), node('dd', 'value', value)]);
+
+// A section of the panel: a heading and its parts.
+const panelSection = (key, heading, parts) => parent('section', key, [node('h3', 'heading', heading), ...parts]);
+
+function issuePart(issue) {
+  if (!isObject(issue) || !isText(issue.uid)) return panelSection('issue', WORDS.realIssue, [node('p', 'none', WORDS.realNoIssue)]);
+  const status = isText(issue.status) ? issue.status : WORDS.realNoStatus;
+  return panelSection('issue', WORDS.realIssue, [parent('dl', 'facts', [fact('uid', WORDS.realIssueUid, issue.uid), fact('status', WORDS.realIssueStatus, status)])]);
+}
+
+function kpiPart(kpi) {
+  if (!isObject(kpi) || !isText(kpi.name)) return panelSection('kpi', WORDS.realKpi, [node('p', 'none', WORDS.realNoKpi)]);
+  const rows = [fact('name', WORDS.realKpiName, kpi.name), fact('value', WORDS.realKpiValue, isNumber(kpi.value) ? String(kpi.value) : WORDS.realNoValue)];
+  if (isNumber(kpi.watchingThreshold)) rows.push(fact('watching', WORDS.realWatching, String(kpi.watchingThreshold)));
+  if (isNumber(kpi.warningThreshold)) rows.push(fact('warning', WORDS.realWarning, String(kpi.warningThreshold)));
+  const parts = [parent('dl', 'facts', rows)];
+  if (isText(kpi.asOf)) parts.push(node('p', 'as-of', `${WORDS.realAsOf} ${kpi.asOf}`));
+  return panelSection('kpi', WORDS.realKpi, parts);
+}
+
+// Where a figure comes from: a product read ("GET path, field name") or a rule of the game ("Game rule: ..." and the paths it reads).
+function sourceNodes(source) {
+  if (!isObject(source)) return [];
+  if (isText(source.method) && isText(source.path)) {
+    return [node('p', 'source', isText(source.field) ? `${source.method} ${source.path}, ${WORDS.realField} ${source.field}` : `${source.method} ${source.path}`)];
+  }
+  if (isText(source.rule)) {
+    const nodes = [node('p', 'source', `${WORDS.realRule} ${source.rule}`)];
+    const reads = Array.isArray(source.from) ? source.from.filter(isText) : [];
+    if (reads.length) nodes.push(node('p', 'reads', `${WORDS.realReads} ${reads.join(', ')}`));
+    return nodes;
+  }
+  return [];
+}
+
+function figuresPart(figures) {
+  const items = [];
+  (Array.isArray(figures) ? figures : []).forEach((f, i) => {
+    if (!isObject(f) || !isText(f.slot) || typeof f.text !== 'string') return;
+    const parts = [node('p', 'label', isText(f.label) ? f.label : f.slot), node('p', 'value', f.text)];
+    if (isText(f.asOf)) parts.push(node('p', 'as-of', `${WORDS.realAsOf} ${f.asOf}`));
+    items.push(parent('li', `figure:${i}`, [...parts, ...sourceNodes(f.source)]));
+  });
+  return panelSection('figures', WORDS.realFigures, [items.length ? parent('ul', 'list', items) : node('p', 'none', WORDS.realNoFigures)]);
+}
+
+function rulesPart(rules) {
+  const items = [];
+  (Array.isArray(rules) ? rules : []).forEach((r, i) => {
+    if (isObject(r) && isText(r.text)) items.push(node('li', `rule:${i}`, `${WORDS.realRule} ${r.text}`));
+  });
+  return items.length ? panelSection('rules', WORDS.realRules, [parent('ul', 'list', items)]) : null;
+}
+
+function weatherPart(weather) {
+  if (!isObject(weather)) return null;
+  const rows = [];
+  if (isText(weather.mode)) rows.push(fact('mode', WORDS.realMode, weather.mode));
+  if (isText(weather.fetchedAt)) rows.push(fact('fetched', WORDS.realFetched, weather.fetchedAt));
+  if (isText(weather.source)) rows.push(fact('forecast', WORDS.realForecast, weather.source));
+  if (isText(weather.peakAt)) rows.push(fact('peak', WORDS.realPeakAt, weather.peakAt));
+  if (isText(weather.fallback)) rows.push(fact('fallback', WORDS.realFallback, weather.fallback));
+  return rows.length ? panelSection('weather', WORDS.realWeather, [parent('dl', 'facts', rows)]) : null;
+}
+
+// A table of calls with headers, in a region of its own that scrolls inside itself when the window is too narrow.
+function callsPart(key, heading, calls, tail = []) {
+  const rows = [];
+  (Array.isArray(calls) ? calls : []).forEach((c, i) => {
+    if (!isObject(c) || !isText(c.method) || !isText(c.path) || !isNumber(c.status) || !isNumber(c.ms)) return;
+    rows.push(parent('tr', `call:${i}`, [node('td', 'method', c.method), node('td', 'path', c.path), node('td', 'status', String(c.status)), node('td', 'ms', String(c.ms))]));
+  });
+  const head = parent('thead', 'head', [
+    parent('tr', 'row', [
+      node('th', 'method', WORDS.realMethod, { scope: 'col' }),
+      node('th', 'path', WORDS.realPath, { scope: 'col' }),
+      node('th', 'status', WORDS.realHttp, { scope: 'col' }),
+      node('th', 'ms', WORDS.realMs, { scope: 'col' }),
+    ]),
+  ]);
+  const table = rows.length
+    ? parent('div', 'scroll', [parent('table', 'table', [head, parent('tbody', 'body', rows)])], { tabindex: '0', role: 'region', 'aria-label': heading })
+    : node('p', 'none', WORDS.realNoCalls);
+  return panelSection(key, heading, [table, ...tail]);
+}
+
+// The button that opens and closes the panel of a scene, and the panel while it is open (id is the scene's id).
+function realNodes(scene, id, open) {
+  const attrs = { type: 'button', 'data-real': id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `real-panel-${id}` };
+  const nodes = [node('button', 'real-toggle', WORDS.real, attrs)];
+  if (!open) return nodes;
+  const real = isObject(scene.real) ? scene.real : {};
+  const parts = [node('p', 'about', WORDS.realAbout), issuePart(real.issue), kpiPart(real.kpi), figuresPart(real.figures)];
+  for (const part of [rulesPart(real.rules), weatherPart(real.weather)]) if (part) parts.push(part);
+  parts.push(callsPart('calls', WORDS.realCalls, real.calls));
+  parts.push(callsPart('day-calls', WORDS.realDayCalls, real.dayCalls, [node('p', 'busy', WORDS.realBusy)]));
+  nodes.push(parent('section', 'real-panel', parts, { id: `real-panel-${id}` }));
+  return nodes;
+}
+
+function sceneNode(scene, busy, open) {
   const id = String(scene.id);
   const kids = [node('h2', 'kind', KIND_WORDS[scene.kind] ?? WORDS.kindOther)];
   if (scene.status === 'failed') {
     kids.push(node('p', 'failed', isText(scene.message) ? scene.message : WORDS.sceneFailed));
+    kids.push(...realNodes(scene, id, open.has(id)));
     return parent('section', `scene:${id}`, kids);
   }
   if (isText(scene.art)) kids.push(artSlot(scene.art));
@@ -148,13 +290,15 @@ function sceneNode(scene, busy) {
     if (decision.status === 'failed') kids.push(node('p', 'not-in-time', WORDS.notInTime));
     kids.push(optionNodes(options, id, pending || busy.has(`scene:${id}`)));
   }
+  kids.push(...realNodes(scene, id, open.has(id)));
   return parent('section', `scene:${id}`, kids);
 }
 
 // The nodes of the page for a state. ui.busy is the set of action keys sent and not yet answered
-// ("new-game", "next-day", "scene:<id>").
+// ("new-game", "next-day", "scene:<id>"); ui.open is the set of the ids of the scenes whose "What is real here" panel is open.
 export function build(state, ui = {}) {
   const busy = ui.busy ?? new Set();
+  const open = ui.open ?? new Set();
   const game = isObject(state) ? state.game : null;
   if (!isObject(game)) return [node('p', 'line:waiting', WORDS.waiting)];
   const phase = game.phase;
@@ -177,7 +321,7 @@ export function build(state, ui = {}) {
   if (phase !== 'dayStart') {
     const scenes = Array.isArray(state.scenes) ? state.scenes : [];
     scenes.forEach((s) => {
-      if (isObject(s) && isText(s.id)) nodes.push(sceneNode(s, busy));
+      if (isObject(s) && isText(s.id)) nodes.push(sceneNode(s, busy, open));
     });
   }
   if (phase === 'outcome' || phase === 'seasonEnd') {

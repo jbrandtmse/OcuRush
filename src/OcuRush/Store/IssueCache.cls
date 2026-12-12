@@ -31,6 +31,16 @@ Property Kpi As %String(MAXLEN = 128);
 
 Index IssueIdIdx On IssueId [ Unique ];
 
+/// The <b>Status</b> of the row of the issue <var>issueId</var> in run <var>run</var>, "" when there is no such row (a reset or a new game cleared it, or the run is another). One SQL
+/// <b>SELECT</b> with no lock and no transaction. Throws a status when the statement fails.
+ClassMethod StatusOf(issueId As %String, run As %Integer) As %String
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ? AND Run = ?", issueId, run)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the status of the issue " _ issueId _ " in the cache failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    If 'tRS.%Next() Return ""
+    Return tRS.%GetData(1)
+}
+
 /// Sets <b>Status</b> of the row of the issue <var>issueId</var> in run <var>run</var> to <var>status</var>, in one SQL <b>UPDATE</b> with
 /// no transaction around it. Never inserts: an issue with no row in that run (a reset or a new game cleared it) changes nothing. Returns the
 /// number of rows changed (0 or 1). Throws a status when the statement fails.

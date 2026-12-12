@@ -2,7 +2,8 @@
 title: 'Story 7.2: The "What is real here" panel'
 type: 'feature'
 created: '2026-12-12'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'c153376ad7d31f1bca1c0f5dc20e2e97ece6e9da'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -148,6 +149,40 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-12 -- Review pass
+- verdicts: 30 findings -- high 0, medium 1, low 29, false 0, maybe-false 0
+- findings:
+  - `[low]` `[reject]` `ClearSceneWork` can run past its 30 s bound (an attempt started late waits about 10 s on the lock) and has no pause in its retry loop (blind-hunter; edge-case-hunter x2) -- the product's own wait ends by itself within 25 s, so the retry succeeds before the bound in every measured case (M5, the 19.5 s long-reset check); a spin needs a 5803 that answers at once, which no run showed (every measured one answered after 10.01 s); the fix adds a branch and a pause for a case nobody met
+  - `[low]` `[reject]` The rule and label texts are parsed on every `GET /state` (blind-hunter) -- measured on the busiest day: 50.4 ms before and 50.8 ms after, so no visible growth; caching adds state to the engine for no measured gain
+  - `[low]` `[reject]` The day's calls are copied into every scene and repeated in each panel (blind-hunter) -- the spec's D4 and the recorded growth (23,287 B to 26,521 B on day 3) are the design; the state's time did not move
+  - `[low]` `[reject]` `asOf` and `realClock` are inert today; the guard test asserts no entry is marked and matches the cube spec by text; `ClockMarked` rebuilds the definitions list per KPI read (blind-hunter) -- inert by the spec's D3 and the lead's note (build the mark and its tests, no more); the guard is meant to fail when a KPI is marked so that the marking story must revisit it; the rebuild is not measurable in the state's time
+  - `[low]` `[reject]` The rule texts are fixed prose that can drift from the engine's selection (blind-hunter) -- the texts are the spec's own Design Notes table filed for the owner's veto; the numbers come from the season and the engine, as the spec requires
+  - `[low]` `[reject]` `RuleSlots` does not guard a season rule that lacks its members (blind-hunter) -- (inference) the seasons are ours and both content gates play them, none lacks these members; a guard would guard a content fault the gates already show
+  - `[low]` `[reject]` The page falls back to the slot name without a label, `aria-controls` points at a node that exists only while open, `ui.open` is never pruned (blind-hunter) -- the fallback is the spec's D6 for a view stored before the update; (inference) a reference to an absent id while `aria-expanded` is false is allowed by ARIA; the set holds a few short scene ids
+  - `[medium]` `[patch]` The poll loop of `AwaitReport` and the no-signal branch of the process have no test through the process; only the pure `ReportStep` table pins them, so the matrix row 'No signal' is covered at the decision, not the behavior (blind-hunter; verification-gap) -- verified: no `SceneResponse` or `SceneWork` test completes a task with no cache row. Patched: `SceneResponse.TestASceneProcessWithNoCacheRowReportsAtOnce` (a decision with no cache row; the process ends within 3 s of the completion's return, 0.1 s measured, and the issue is closed). Mutation: `ReportStep` waits for a missing row (`(tCached = "")` changed) -> that test red (10.1 s), reverted
+  - `[low]` `[reject]` `realBusy` states a product behavior as fact on every scene (blind-hunter) -- the sentence is AC7 and U-139 (2) as filed in the spec's veto-window table; the product's task interval is the one the install sets and the spec measured
+  - `[low]` `[reject]` `docs/api.md` omits that a rule is left out when the season lacks it, words the `dayCalls` rule as 'a scene of another day', and M17 lacks the no-signal case (blind-hunter) -- the wording covers the rows the selection returns and the rule texts are listed per kind; the no-signal case is documented in the class doc of `OnResponse`
+  - `[low]` `[reject]` A throw of `IssueCache.StatusOf` or `Reset.InProgress` inside the poll would end the wait with an error (edge-case-hunter) -- both are local reads of the store; no failure of either was met in any run, and a guard would hide a store fault as a report
+  - `[low]` `[reject]` Spin of the delete loop on an immediate 5803 (edge-case-hunter) -- same root cause as the first row; no immediate 5803 was measured
+  - `[low]` `[reject]` The delete loop can end near 40 s (edge-case-hunter) -- same root cause as the first row
+  - `[low]` `[reject]` A figure's `asOf` is fixed at compose time while a KPI's is taken at each read (edge-case-hunter) -- no value is marked today (D3); the day it is, the two are the same UTC date except across midnight
+  - `[low]` `[reject]` `ClockMarked` rebuilds the list per KPI read and has no guard on a failing `List()` (edge-case-hunter) -- same root cause as the fourth row; `List()` is a literal built in memory
+  - `[low]` `[reject]` The removal of `scenesSettled` and `scenesAtWork` from `dashboard.spec.js` leaves no wait if a process lingers (edge-case-hunter) -- the removal is the spec's own task; three runs passed with no wait, and a lingering process shows as a failed reset
+  - `[low]` `[reject]` The wiring of `asOf` through `Composer.Figures` and `State.Kpi` is not pinned by a test; only `Dated` and `ClockMarked` are (verification-gap) -- real: removing the `Dated` call keeps every test green, because no entry is marked. No user meets it today (D3); the story that marks the first KPI adds the entry and must read both lines; fixing it needs a list argument on `Figures` and `Kpi`, which changes the engine and its hash for a case that does not exist. reopen_if: a KPI of `KpiDefinitions` carries `realClock`
+  - `[low]` `[reject]` The `stale-run` branch of `AwaitReport` (`..Run '= Reset.Run()`) and the 15 s fallback run in no test (verification-gap) -- the branch's result goes through the same `ReportStep` row as `resetting`, which is pinned; a process of an old run cannot outlive its reset (AD-5, pinned); the 15 s case is a 15 s test for a path the no-row test now covers at its first half
+  - `[low]` `[patch]` The AC9 integration test has no mutation line; its only recorded mutation hits the pure table (verification-gap) -- verified. Patched: mutation `AwaitReport` never reads `InProgress()` -> `TestAPlainResetDuringACompletionLeavesNothingBehind` red ('the processes' own endings are one row each: 0 row(s)'), reverted; line written in `## Verification`
+  - `[low]` `[patch]` `LaterScene` compares `CallRows` with the list it just took from the same call (verification-gap) -- verified, it cannot fail. Patched: the line is removed; the uid and day claim stays with the earlier assertion that the rows are found by the scene's uid on day 2
+  - `[low]` `[patch]` The day-2 loop in `LaterScene` asserts nothing when `scenes` is empty (verification-gap) -- verified. Patched: an assertion that day 2 has scenes
+  - `[low]` `[reject]` The new tests assert wall-clock limits (2 s, 3 s) and fixed hangs, which can flake on a loaded host (verification-gap) -- the limits are the spec's (AD-17 and M-numbers); every one of these tests passed in the implement stage's runs and again in this pass; (inference) the limits leave room, since the measured values are 0.2 s and 0.1 s
+  - `[low]` `[reject]` `TestAnIssueClosedEarlyEndsTheProcessAtOnce` takes its error baseline from a class-wide count (verification-gap) -- `OnBeforeOneTest` resets the game and the count is read after the staging; (inference) a process of an earlier test ends with its game's reset
+  - `[low]` `[reject]` `State.Kpi` and `Figures` build the definitions list on the polled path (verification-gap) -- same root cause as the fourth row; measured state time unchanged
+  - `[low]` `[reject]` `asOf` reaches the page on no live reply (intent-alignment) -- the spec's D3 and the lead's note; the matrix row is met at the page and unit surfaces and the mark exists for the first KPI that needs it
+  - `[low]` `[reject]` The panel's tests run on fixtures, not on a live game (intent-alignment) -- `state-real.json` is a recorded live reply, `Test.State` checks the live shape against the contract, and the tablet spec plays a day on a live stack with the panel open
+  - `[low]` `[reject]` DW-230 is exercised with a data-API close in place of the product's own task (intent-alignment) -- the spec's own test way (M3: same state, and `CleanUpIssues` is not one of AD-1's listed calls)
+  - `[low]` `[reject]` No test covers a block that lasts beyond 30 s (intent-alignment) -- the matrix row says the error of today stays; the product's wait ends within 25 s, so the case needs a stuck product
+  - `[low]` `[reject]` `dayCalls` is broader than the later effect's rows (intent-alignment) -- the spec's D4 names it, and the contract text says it
+  - `[low]` `[reject]` The page owns its labels and one fixed sentence outside the value, source and call texts (intent-alignment) -- the spec's table of words, filed for the owner's veto
+
 ## Design Notes
 
 **Governing decisions:** AD-1 (f, g), AD-3, AD-5, AD-8, AD-9, AD-11, AD-12, AD-13, AD-14, AD-17, AD-19. No AD changes.
@@ -258,7 +293,7 @@ Game rules (server; each slot is filled from the season or the engine's paramete
 - the engine log's refusal rows during a reset (`EngineLog`, `SceneResponse`, `ChoiceConfirmed`, `Scene`);
 - the issue cache's row as a signal (`SceneResponse`, `ChoiceRepaired`, `ChoiceAgain`);
 - `EngineTexts` (`Boundary`), the member map (`ProductMemberMap`) and the engine hash (`content/*/playthrough.json`);
-- the unit total: 748 before, **756 declared** after (`SceneWork` 5, `ComposerRule` 3). QA and review state the new total when they add a test.
+- the unit total: 748 before, **757 declared** after (`SceneWork` 5, `ComposerRule` 3, and `SceneResponse` 1 added in the review pass). QA and review state the new total when they add a test.
 
 Every test added or changed passes on a fresh environment, in either order.
 
@@ -290,12 +325,57 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 - AC9: `ReportStep` ignores `refused` → `TestTheStepOfTheReport` red.
 - AC10: needs no mutation; the gate's own limits are pinned by `PlayThroughRule`.
 
+Recorded by the implement stage (each applied on a dev-loop stack, red observed, reverted, the tracked tree byte-identical afterwards):
+- mutation: AC1: `kpiPart` in `web/js/view.js` no longer pushes the warning-threshold row → `e2e/real.spec.js` "the issue, the KPI, every figure with its label and source, the game rules, the calls and the busy-day line equal the reply" red (1 failed, 12 passed).
+- mutation: AC2 (page): `figuresPart` and `kpiPart` ignore `asOf` → `e2e/real.spec.js` "the fallback of a forecast shows when the reply has one, and the real date only where the reply sends asOf" red (1 failed, 12 passed).
+- mutation: AC2 (server): `Composer.ClockMarked` skips every entry (the mark is ignored) → `ComposerRule.TestAFigureAndAKpiOfAMarkedDefinitionCarryTheRealDate` red (four assertions: a figure of a marked KPI carries a date, the real date, the KPI's own read, the other list's marked KPI).
+- mutation: AC3: the page's `readOnce` clears `ui.open` before each render (the open state is not kept across polls) → `e2e/real.spec.js` "three polls later the panel is still open, shows the new values, and the button still has focus" red (1 failed, 12 passed).
+- mutation: AC4: `animation: scene-in var(--motion-scene) var(--motion-ease) both` on the panel in `web/theme/frame.css` (an animation, not a transition, because a transition does not run on an element that is inserted) → `e2e/real.spec.js` "reduced motion › the panel is all there at once and nothing animates" red (`document.getAnimations()` not empty).
+- mutation: AC5: the path cells set `white-space: nowrap` in place of wrapping → `e2e/tablet.spec.js` red ("no table scrolls inside itself at this width": 125 px of scroll; the page itself would not scroll sideways, since the table's region catches the overflow).
+- mutation: AC6: `State.DayCalls` selects only rows with an empty event uid (the old condition) → `LaterScene.TestAKeptLotIsWrittenOffTheNextMorning` red (both day-2 scenes miss the later effect's reads in `dayCalls`).
+- mutation: AC7: the busy-day node is not built → `e2e/real.spec.js` red in two tests (the equal-to-reply test and the plain-lines test, 2 failed, 11 passed).
+- mutation: AC8 (wait): `OnResponse` no longer calls `AwaitReport` → `SceneWork.TestANewGameAfterAnEarlyCloseTakesTheOrdinaryTime` red (the new game took 20095.61 ms, limit 2000; the backstop still gives 200).
+- mutation: AC8 (retry): `ClearSceneWork` throws the first delete failure at once → `SceneWork.TestAHandoverWaitsForABlockedReportAndSucceeds` red (five assertions: the fingerprint after the handover and 5 seconds later, the waiting process count twice, the waiter seated at day 0).
+- mutation: AC9: `ReportStep` no longer returns `end` for a refused run → `SceneWork.TestTheStepOfTheReport` red (three assertions).
+- mutation: AC9 (integration): `AwaitReport` never reads `Reset.InProgress()` (the code is `0` in its place) → `SceneWork.TestAPlainResetDuringACompletionLeavesNothingBehind` red ("the processes' own endings are one row each: 0 row(s)"); reverted, the file's checksum equal to before.
+- mutation: matrix row "No signal": `ReportStep` no longer answers `report` for a missing row → `SceneResponse.TestASceneProcessWithNoCacheRowReportsAtOnce` red (the process ended 10.1 s after the completion returned, at most 3); reverted, the file's checksum equal to before.
+
 **Manual checks:**
 - Open the panel on one scene of each kind on a local stack, at 1280 and 820 pixels: it reads as part of the frame, and each figure's source is true when its path is opened.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned on 2026-12-12 from branch `OCR-epic7` at 053f4a1. The measurements ran on one throwaway stack, `ocr-7-2p-measure`, which is removed. Nothing was implemented and nothing was committed.
+**Implemented.** DW-230 is fixed in design (d): `OcuRush.Production.SceneProcess` waits in its own code (`AwaitReport`, `ReportStep`) on the `IssueCache` signal that `OcuRush Choice` notes, between `Apply` and `ReportAction`; it ends with no report when the run is refused (one refusal row) or the cache says `closed` or `workflow action error`, and reports as before with no row or after 15 s. `WorkflowActionStatus` stays in `OnResponse`. `OcuRush.Product.Analysis.ClearSceneWork` retries a delete that fails with 5803 for at most 30 s over the call (the backstop). The panel's data (`real.rules`, `figures[].label`, the `asOf` mark through `realClock` in `KpiDefinitions`, and DW-156's `dayCalls` selection) and the page (button, panel, `ui.open`, styles) are built as the spec's tables say. No visible string was changed, so nothing needs refiling. `asOf` shows on no live value (D3), as the spec says.
+
+**Files changed (one line each).**
+- `src/OcuRush/Production/SceneProcess.cls`, `src/OcuRush/Product/Analysis.cls`, `src/OcuRush/Store/IssueCache.cls`, `src/OcuRush/Engine/Reset.cls` (class doc only): the wait, the retry and the signal's reader.
+- `src/OcuRush/Engine/Composer.cls`, `State.cls`, `src/OcuRush/Install/KpiDefinitions.cls`: texts, labels, rules, `asOf`, the `dayCalls` selection.
+- `web/js/view.js`, `web/js/main.js`, `web/theme/frame.css`: the panel.
+- `tests/contract/state-shape.json`, `docs/api.md`, nine `tests/e2e/fixtures/state-*.json`, new `tests/e2e/fixtures/state-real.json`: the contract and fixtures.
+- New `src/OcuRush/Test/SceneWork.cls` (5 tests); changed `Test/SceneResponse.cls` (signal noted in two tests; one test added in review), `ComposerRule` (3 tests), `State`, `StateRule`, `LaterScene`, `HumidityScene`, `Boundary`, `SeatHandover`, `ApiCase`, `Clock` (the allowed-clock list gains `Analysis:ClearSceneWork`).
+- New `tests/e2e/real.spec.js`; changed `support.js`, `phases.spec.js`, `frame.spec.js`, `tablet.spec.js`, `dashboard.spec.js` (the scene-process wait removed).
+- `docs/handoff/platform-facts.md` (M17 corrected, M18 to M22); `content/fixture-3day/playthrough.json`, `content/rush-week/playthrough.json` (regenerated on the final engine).
+
+**Review.** Four layers, 30 findings: high 0, medium 1, low 29 (the rows are in the triage log). Patches applied: 4 (1 medium, 3 low), all in tests: `SceneResponse.TestASceneProcessWithNoCacheRowReportsAtOnce` (the "No signal" row had no test through the process), the AC9 integration test's mutation line, and two assertions in `LaterScene` (a self-comparison removed, an empty-loop guard added). No engine file changed in the review pass, so the engine hash and both `playthrough.json` reports are those of the implement stage's final tree. Deferred: none. Rejected: 26, each with its reason in the log. Follow-up review recommended: false (one medium patched, no high; patches are tests only).
+
+**Verification (implement stage, on stacks named `ocr-7-2-*`, all removed).**
+- Unit totals: 756 planned and declared, 756 passed at the implement stage's gate (13 batches on a fresh `f1`; batch 6, the PlayThrough classes, took 649 s; `Clock` failed once on `Analysis:ClearSceneWork` and passed after the allowed-list entry); 757 declared after the review's one added test; the review pass re-ran `SceneResponse` (6 of 6), `SceneWork` (5 of 5) and `LaterScene` (4 of 4) green on a fresh stack (the first `ci/stack.sh up` of that stack failed in the install's warm-up game, "did not raise this scene's issue within 10 seconds", and the second succeeded; host load, not the change). Hermeticity (`SceneWork SceneResponse State ComposerRule`, then reversed): 32 of 32 both ways.
+- DW-230 reproduction, test profile, issue closed over the data API 0.5 s after the choice. Before (base engine): `POST /game` failed after 10.01 s, game left `resetting`, fingerprint not restored (2 issues, 2 analyses, 2 tasks, 2 processes); the scene process ended 19.94 s after `confirmed`. After: `POST /game` 200 in 0.204 s with the starting fingerprint; the process ended 0.0001 s after `confirmed`, no error row. Handover while a report is blocked inside the product's 25 s wait: 200 after 23.8 s, fingerprint exact, still exact 5 s later.
+- Long-reset check (Chromium through the stack's own web server, report held inside the product's wait): a new game and a give-up with a visitor waiting each answered 200 after 19.5 s; no error line, exactly one `POST /game`, the waiting visitor's polls started no second reset (run +1 only), fingerprint exact, button enabled again. The hosted demo's front end may time out differently (not measured here).
+- State size and time, busiest Rush Week day (day 3, three scenes, median of five reads): 23,287 B and 50.4 ms before; 26,521 B and 50.8 ms after.
+- Rush Week gate, alternating on one host, 2 CPUs (before is the base tree, after the final tree). `advanceToReady.max`: 2.355, 2.024, 2.101 before; 1.857, 1.945, 2.102 after. `clickToApplied.max`: 0.264, 0.214, 0.225 before; 0.241, 0.226, 0.257 after. `reset.max`: 0.486, 0.448, 0.505 before; 0.437, 0.413, 0.424 after. Slowest click before (run 1, game 3 day 3, `supplier-wednesday` / `wednesday-truck-reorder`): sent 0.029, completing 0.029, facts 0.059, read 0.114, settle 0, close 0.089, state 0.025. Slowest click after (run 3, game 4 day 1, `supplier-monday` / `monday-truck-reorder`): sent 0.033, completing 0.033, facts 0.069, read 0.104, settle 0, close 0.078, state 0.025. No gate run failed on a timing limit; the three "before" runs exit 1 only because that stack's engine hash is the base tree's (their results read pass).
+- Fixture gate on a fresh test-profile stack: pass, `advanceToReady.max` 2.11, `clickToApplied.max` 0.236, `reset.max` 0.327; Rush Week on the same stack after `content-reload.sh`: pass (1.948, 0.237, 0.365); `bash ci/gate.sh content`: `PASS content`.
+- Playwright (each on a fresh stack): contract 37, frame 31, tablet 1, motion 5, season 1, seat-fixtures 30, art 38, phases 77, real 13, all passed; `dashboard.spec.js` three times on a local stack, 2 passed each (45.4, 41.1, 44.9 s), with no wait for the scene processes in the file.
+- Install test: rc=0, `elapsed=69`. `ci/gate.sh shell` and `ci/gate.sh paths`: PASS. `tests/ci` web, api-docs and platform-facts checks: 23, 45 and 7 passed in the review pass.
+- Mutations (each applied, red observed, reverted, tracked tree unchanged; the lines are in `## Verification`): AC1 to AC9 as listed, plus the AC9 integration test and the "No signal" test added in review. AC4 used an animation because a transition does not run on an inserted element; AC5's red is the "no table scrolls inside itself" assertion; AC8 (wait) went red on the 20,095 ms timing assertion while the backstop still gave 200.
+- Failed gate runs: none on a timing limit.
+
+**Residual risks and notes for the lead.**
+- The wiring of `asOf` through `Composer.Figures` and `State.Kpi` is pinned only through `Dated` and `ClockMarked` (triage row, low, `reopen_if`: a KPI of `KpiDefinitions` carries `realClock`). The story that marks the first KPI should add a test through `Figures` and `Kpi`; it needs a list argument on both.
+- A reset within about 5 s of a choice still waits for the product's own completion lock (M5), known and recorded by the lead.
+- If the product closes the issue in the at most 0.1 s between the signal and the report, the process is blocked as before and the backstop makes the reset take up to about 20 s.
+- Any later change to a non-test class under `src/OcuRush` changes the engine hash: regenerate both `content/*/playthrough.json` reports from gate runs on that tree.
+- Rule 22: the implement stage ran one `rm -f` on two non-existent paths with `$N` (a zsh splitting slip); no effect.

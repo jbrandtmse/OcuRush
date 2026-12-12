@@ -251,6 +251,7 @@
               "issue",
               "kpi",
               "figures",
+              "rules",
               "calls",
               "dayCalls",
               "weather"
@@ -310,6 +311,10 @@
                   },
                   "warningThreshold": {
                     "type": "number"
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "description": "The real date (YYYY-MM-DD, UTC) the product computed the value from its own clock; present only when the KPI's value counts something the product works out from the real clock."
                   }
                 }
               },
@@ -319,6 +324,7 @@
                   "type": "object",
                   "required": [
                     "slot",
+                    "label",
                     "value",
                     "text",
                     "source"
@@ -326,6 +332,10 @@
                   "properties": {
                     "slot": {
                       "type": "string"
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "The figure's words, from the server."
                     },
                     "value": {
                       "type": [
@@ -338,6 +348,29 @@
                     },
                     "source": {
                       "type": "object"
+                    },
+                    "asOf": {
+                      "type": "string",
+                      "description": "The real date (YYYY-MM-DD, UTC) the product computed the value from its own clock; present only on a value that counts something the product works out from the real clock."
+                    }
+                  }
+                }
+              },
+              "rules": {
+                "type": "array",
+                "description": "The game rules the scene's kind states, each worded by the server with the season's values filled in: the rules of the game itself, apart from what the product holds.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
                     }
                   }
                 }
@@ -371,7 +404,7 @@
               },
               "dayCalls": {
                 "type": "array",
-                "description": "The call log rows of the day that name no scene, in the order they were written.",
+                "description": "The call log rows of the day that belong to no scene of that day, in the order they were written: those with no event uid, and those whose uid is a scene of another day (the product reads of a later effect, on the day they run).",
                 "items": {
                   "type": "object",
                   "required": [

@@ -13,6 +13,9 @@
 /// The entry <b>ledger</b> (Story 3.4b) is the sum of the signed <b>Amount</b> of OcuRush's ledger cube <b>OcuRushLedgerCube</b>, which the season's score and the day's board
 /// read, expandable by the <b>account</b> and <b>day</b> dimensions. It holds no <b>kpiConditions</b> key: the product drops an empty list, so a definition that held one would read as changed on every
 /// activation.
+/// An entry of either list may carry <b>"realClock": true</b>, beside its <b>kind</b> or <b>task</b> and its <b>definition</b> (never inside the definition, which goes to the product as it is): the KPI's value counts something the product
+/// works out from the real clock, so that "What is real here" shows the value with the real date it was computed (<method>OcuRush.Engine.Composer.ClockMarked</method>). No entry has the mark today: the entries that
+/// count arrival categories count delivered shipments only, so their value does not move with the real clock.
 /// <b>analysisService</b> names the production item that analyzes the KPI's issues (<b>OcuRush Scene</b>); the product starts no analysis for a KPI that names none.
 /// A boolean is a JSON boolean: the product refuses the number 1 for <b>issueKpi</b>. A description holds no
 /// characters the product refuses (a plain sentence is safe).

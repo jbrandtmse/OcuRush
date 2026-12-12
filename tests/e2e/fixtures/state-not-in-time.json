@@ -44,6 +44,10 @@
         "issue": null,
         "kpi": null,
         "figures": [],
+        "rules": [
+          {"id": "good-stock", "text": "A lot is good stock while it expires more than 21 days after the game date."},
+          {"id": "expiring-lot", "text": "The scene is about the largest lot that stopped being good stock on this game day."}
+        ],
         "calls": [],
         "dayCalls": [],
         "weather": null
@@ -88,6 +92,10 @@
         "issue": null,
         "kpi": null,
         "figures": [],
+        "rules": [
+          {"id": "late-truck", "text": "A truck the season marks as late slips when its supplier's on-time share is under 89%. Days it slips: 1."},
+          {"id": "largest-truck", "text": "The scene is about the late truck with the most units."}
+        ],
         "calls": [],
         "dayCalls": [],
         "weather": null

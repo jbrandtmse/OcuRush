@@ -114,7 +114,7 @@ test.describe('the rows of the I/O matrix', () => {
       const section = page.locator(`[data-key="scene:${scene.id}"]`);
       await expect(section.locator('p')).toHaveText([scene.text.situation, scene.text.stakes, scene.text.recommendation]);
       await expect(section.locator('legend')).toHaveText(R1.options);
-      await expect(section.locator('button')).toHaveText(scene.options.map((o) => `${o.letter}. ${o.label}`));
+      await expect(section.locator('button[data-option]')).toHaveText(scene.options.map((o) => `${o.letter}. ${o.label}`));
     }
     await expect(enabledOptions(page)).toHaveCount(5);
     await expect(nextDay(page)).toHaveCount(0);
@@ -136,7 +136,7 @@ test.describe('the rows of the I/O matrix', () => {
     const first = scenes.scenes[0];
     const answer = { run: 3, scene: first.id, decision: { status: 'pending', productStatus: 'awaiting', outcome: null, option: { id: first.options[0].id, letter: 'A' } } };
     const serve = await open(page, { state: ['state-scenes', 'state-pending'], choice: [{ status: 202, body: answer }] });
-    const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button`);
+    const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button[data-option]`);
     await expect(sceneOptions).toHaveCount(2);
     await sceneOptions.first().focus();
     await page.keyboard.press('Enter');
@@ -179,7 +179,7 @@ test.describe('the rows of the I/O matrix', () => {
       { status: 400, body: { error: { code: 'no-such-option', message: 'This scene has no such option.' } } },
     ]) {
       const serve = await open(page, { state: ['state-scenes'], choice: [refusal] });
-      const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button`);
+      const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button[data-option]`);
       await sceneOptions.first().click();
       await expect(status(page)).toHaveText(refusal.body.error.message);
       await expect(sceneOptions.first()).not.toHaveAttribute('aria-disabled', 'true');
@@ -237,7 +237,7 @@ test.describe('the rows of the I/O matrix', () => {
     await open(page, { state: ['state-not-in-time'] });
     const section = page.locator(`[data-key="scene:${state.scenes[0].id}"]`);
     await expect(section.locator('[data-key="not-in-time"]')).toHaveText(R1.notInTime);
-    await expect(section.locator('button')).toHaveCount(2);
+    await expect(section.locator('button[data-option]')).toHaveCount(2);
     await expect(section.locator('button[aria-disabled="true"]')).toHaveCount(0);
   });
 
@@ -246,8 +246,8 @@ test.describe('the rows of the I/O matrix', () => {
     await open(page, { state: ['state-scene-failed'] });
     await expect(page.locator(`[data-key="scene:${state.scenes[0].id}"] [data-key="failed"]`)).toHaveText(state.scenes[0].message);
     await expect(page.locator(`[data-key="scene:${state.scenes[1].id}"] [data-key="failed"]`)).toHaveText(R1.sceneFailed);
-    await expect(page.locator(`[data-key^="scene:"][data-key$="${state.scenes[0].id}"] button, [data-key="scene:${state.scenes[1].id}"] button`)).toHaveCount(0);
-    await expect(page.locator(`[data-key="scene:${state.scenes[2].id}"] button`)).toHaveCount(state.scenes[2].options.length);
+    await expect(page.locator(`[data-key^="scene:"][data-key$="${state.scenes[0].id}"] button[data-option], [data-key="scene:${state.scenes[1].id}"] button[data-option]`)).toHaveCount(0);
+    await expect(page.locator(`[data-key="scene:${state.scenes[2].id}"] button[data-option]`)).toHaveCount(state.scenes[2].options.length);
   });
 
   test('day settled: the board heading, each figure as label and text, Next day, and a read every second while the product awaits', async ({ page }) => {

@@ -193,6 +193,13 @@ function contrastReport() {
   return { checked, roles: [...roles].sort(), failures };
 }
 
+// Opens the "What is real here" panel of every scene on the page.
+async function openEveryPanel(page) {
+  await expect(page.locator('#game button[data-key="real-toggle"]').first()).toBeVisible();
+  for (const toggle of await page.locator('#game button[data-key="real-toggle"]').all()) await toggle.click();
+}
+
+// [name, plan, the locator that shows the state is on the page, the least number of texts checked, the undrawn art ids, a step that runs before the state is checked]
 const CONTRAST_STATES = [
   ['state-scenes', { state: ['state-scenes'] }, '#game button[data-option]', 8],
   ['state-pending', { state: ['state-pending'] }, '#game [data-key="pending"]', 6],
@@ -206,12 +213,15 @@ const CONTRAST_STATES = [
   ['state-raising (overnight consequences)', { state: ['state-raising'] }, '#game [data-key="consequence:0"]', 6],
   ['a refused join with Join', { seat: ['error-queue-full'] }, '#seat button[data-key="join"]', 3],
   ['an undrawn art id (the placeholder)', { state: ['state-scenes'] }, '#game figure[data-key="art"] > p', 8, ['short-dated-shelf', 'late-truck-bay']],
+  ['state-real with the "What is real here" panel of every scene open', { state: ['state-real'] }, '#game section[data-key="real-panel"]', 100, undefined, openEveryPanel],
+  ['state-scenes with the panel of every scene open and nothing in it yet', { state: ['state-scenes'] }, '#game section[data-key="real-panel"] [data-key="none"]', 20, undefined, openEveryPanel],
 ];
 
 test.describe('WCAG AA text contrast', () => {
-  for (const [name, plan, ready, least, undrawn] of CONTRAST_STATES) {
+  for (const [name, plan, ready, least, undrawn, prepare] of CONTRAST_STATES) {
     test(`every text of ${name} is checkable and has a ratio of 4.5 (3 when large)`, async ({ page }) => {
       await open(page, plan, undrawn);
+      if (prepare) await prepare(page);
       await expect(page.locator(ready).first()).toBeVisible();
       if (name === 'a network-failed read') await expect(page.locator('#status')).toHaveText(R1.networkRead);
       const report = await page.evaluate(contrastReport);
@@ -230,27 +240,47 @@ const TEXT_KINDS = [
   'button[next-day]',
   'button[option]',
   'button[option]!disabled',
+  'button[real-toggle]',
   'dd[text]',
+  'dd[value]',
   'dt[label]',
   'h2[heading]',
   'h2[kind]',
   'h2[overnight-heading]',
+  'h3[heading]',
   'legend[legend]',
   'li[consequence]',
   'li[line]',
+  'li[rule]',
   'p[#status]',
+  'p[about]',
+  'p[as-of]',
+  'p[busy]',
   'p[chosen]',
   'p[day]',
   'p[failed]',
+  'p[label]',
   'p[line]',
+  'p[none]',
   'p[not-in-time]',
   'p[outcome]',
   'p[overnight-empty]',
   'p[pending]',
   'p[product-status]',
+  'p[reads]',
   'p[seat]',
+  'p[source]',
   'p[text]',
+  'p[value]',
   'p[weather]',
+  'td[method]',
+  'td[ms]',
+  'td[path]',
+  'td[status]',
+  'th[method]',
+  'th[ms]',
+  'th[path]',
+  'th[status]',
   // the art placeholder: the alt text of an undrawn picture
   'p[]',
   'span[]',
@@ -265,8 +295,9 @@ test.describe('the contrast states cover the text of the page', () => {
         sessionStorage.clear();
       } catch {}
     });
-    for (const [, plan, ready, , undrawn] of CONTRAST_STATES) {
+    for (const [, plan, ready, , undrawn, prepare] of CONTRAST_STATES) {
       const serve = await open(page, plan, undrawn);
+      if (prepare) await prepare(page);
       await expect(page.locator(ready).first()).toBeVisible();
       for (const role of (await page.evaluate(contrastReport)).roles) seen.add(role);
       // the page is left before its plan goes, so none of its reads reaches the next plan or the stack
@@ -469,6 +500,12 @@ test.describe('no sideways scroll', () => {
         await expect(page.locator(ready).first()).toBeVisible();
         expect(await sideways(page)).toBeLessThanOrEqual(0);
       }
+      // every scene's "What is real here" panel open, with its long paths and addresses
+      serve.set('state', ['state-real']);
+      await page.reload();
+      await openEveryPanel(page);
+      await expect(page.locator('#game td[data-key="path"]').first()).toBeVisible();
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
     });
   }
 });

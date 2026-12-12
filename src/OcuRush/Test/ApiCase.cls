@@ -200,6 +200,14 @@ ClassMethod GameIssues() As %String
     Return tText
 }
 
+/// Asserts that the world reads the starting fingerprint (<method>OcuRush.Engine.Snapshot.Differences</method> is "").
+Method AssertStarting(label As %String)
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow), label _ ": the fingerprint is read")
+    Set tDifferences = ##class(OcuRush.Engine.Snapshot).Differences(tNow, ##class(OcuRush.Engine.Snapshot).Starting())
+    Do $$$AssertEquals(tDifferences, "", label _ ": the world reads the starting fingerprint: " _ tDifferences)
+}
+
 /// Checks that the answer <var>body</var> fits the shape file as the install copied it.
 Method AssertFits(body)
 {

@@ -1,5 +1,6 @@
 // The read loop and the actions. The page only renders what GET /state answers and sends the
-// player's three actions and its seat requests (api.js); which controls show follows the reply's fields (see view.js).
+// player's three actions and its seat requests (api.js); which controls show follows the reply's fields (see view.js). A scene's "What is real here"
+// panel opens and closes from what the last answer holds, and sends no request.
 // The seat status is the seat object of the last answer the page accepted, plus how it ended; only a seated
 // page shows New game and the game, reads while its tab is visible (a heartbeat when nothing else is due), and
 // sends nothing while its tab is hidden.
@@ -16,7 +17,7 @@ const SOON = 1000;
 const SLOW = 5000;
 const HEARTBEAT = 30000;
 
-const ui = { busy: new Set() };
+const ui = { busy: new Set(), open: new Set() }; // open: the ids of the scenes whose "What is real here" panel is open
 let reply = null; // the last state the server answered
 let noGame = false;
 let answered = false; // a first answer arrived
@@ -335,6 +336,14 @@ document.addEventListener('click', (event) => {
     leaveSeat(key);
   } else if (key === 'join') {
     joinSeat();
+  } else if (key === 'real-toggle') {
+    // Opens or closes the panel of a scene: a render only, no request.
+    const sceneId = button.getAttribute('data-real');
+    if (sceneId) {
+      if (ui.open.has(sceneId)) ui.open.delete(sceneId);
+      else ui.open.add(sceneId);
+      render();
+    }
   } else if (key.startsWith('option:')) {
     const sceneId = button.getAttribute('data-scene');
     const optionId = button.getAttribute('data-option');

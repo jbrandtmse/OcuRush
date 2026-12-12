@@ -754,7 +754,7 @@ Method TestOnlyTheInstallListsAreReadOutsideInstall()
     Do $$$AssertEquals(tFound, "", "no class outside Install and the tests uses more than its data lists")
 }
 
-/// The texts that a class parameter whose name ends in <b>TEXT</b> holds, in every class of <b>OcuRush.Engine</b>, and the labels and lines of <class>OcuRush.Engine.Board</class>'s <b>Texts</b>,
+/// The texts that a class parameter whose name ends in <b>TEXT</b> holds, in every class of <b>OcuRush.Engine</b>, the labels and lines of <class>OcuRush.Engine.Board</class>'s <b>Texts</b> and the figure labels and game rules of <class>OcuRush.Engine.Composer</class>'s,
 /// as a dynamic array of <b>{name, text}</b>.
 ClassMethod EngineTexts() As %DynamicArray
 {
@@ -775,6 +775,18 @@ ClassMethod EngineTexts() As %DynamicArray
     Set tIter = tBoard.lines.%GetIterator()
     While tIter.%GetNext(, .tLine) {
         Do tTexts.%Push({"name": ("OcuRush.Engine.Board.Texts.lines." _ tLine.id), "text": (tLine.text)})
+    }
+    Set tComposer = ##class(OcuRush.Engine.Composer).Texts()
+    Set tKinds = tComposer.labels.%GetIterator()
+    While tKinds.%GetNext(.tKind, .tLabels) {
+        Set tIter = tLabels.%GetIterator()
+        While tIter.%GetNext(.tSlot, .tLabel) {
+            Do tTexts.%Push({"name": ("OcuRush.Engine.Composer.Texts.labels." _ tKind _ "." _ tSlot), "text": (tLabel)})
+        }
+    }
+    Set tIter = tComposer.rules.%GetIterator()
+    While tIter.%GetNext(, .tRule) {
+        Do tTexts.%Push({"name": ("OcuRush.Engine.Composer.Texts.rules." _ tRule.id), "text": (tRule.text)})
     }
     Return tTexts
 }
@@ -803,6 +815,12 @@ Method TestNoEngineTextHoldsADigit()
     Do $$$AssertEquals(..DigitTexts(tFixture), " OcuRush.Fixture.WITHDIGIT OcuRush.Fixture.OUTSIDE", "a digit outside a slot is found, and a digit in a slot's name is not")
     Set tTexts = ..EngineTexts()
     Do $$$AssertTrue(tTexts.%Size() > 15, "the engine's texts were read: " _ tTexts.%Size())
+    Set tRules = 0, tLabels = 0, tIter = tTexts.%GetIterator()
+    While tIter.%GetNext(, .tText) {
+        If tText.name [ "OcuRush.Engine.Composer.Texts.rules." Set tRules = tRules + 1
+        If tText.name [ "OcuRush.Engine.Composer.Texts.labels." Set tLabels = tLabels + 1
+    }
+    Do $$$AssertTrue((tRules = 6) && (tLabels = 29), "the composer's six game rules and 29 figure labels are among them: " _ tRules _ " and " _ tLabels)
     Do $$$AssertEquals(..DigitTexts(tTexts), "", "no engine text holds a digit outside a slot")
 }
 

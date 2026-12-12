@@ -54,24 +54,10 @@ function unitsOnHand() {
   return units;
 }
 
-// The number of scene processes still at work on a choice: processes the product has not ended whose scene has a decision (one that waits for a choice has none), read from the stack. A process
-// can outlive its choice's productStatus confirmed by about 20 s, and a reset cannot delete one that is at work (DW-230), so the status alone does not say that a reset can begin.
-function scenesAtWork() {
-  const out = stackExec('Set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Production.SceneProcess WHERE %IsCompleted = 0 AND SceneId IN (SELECT SceneId FROM OcuRush_Store.Decision)") Do rs.%Next() Write "at-work:", rs.%GetData(1), !');
-  const count = Number(/at-work:([0-9]+)/.exec(out)?.[1]);
-  if (!Number.isInteger(count)) throw new Error('the scene processes of the stack were not counted');
-  return count;
-}
-
 // Skips the test on a stack that was not installed with the local profile. A run that asks for a local stack (OCR_STACK_PROFILE=local) never skips, so it cannot pass with nothing run.
 function onlyOnALocalStack() {
   const profile = /profile:([a-z]*)/.exec(stackExec('Write "profile:",##class(OcuRush.Engine.Config).Profile(),!'))?.[1];
   test.skip(profile !== 'local' && process.env.OCR_STACK_PROFILE !== 'local', `the dashboard link and the viewer exist only on a stack installed with the local profile; this one is ${profile}`);
-}
-
-// Waits until no scene process is at work on a choice, so that the next reset finds nothing it cannot delete.
-async function scenesSettled() {
-  await expect.poll(() => scenesAtWork(), { timeout: 90000, intervals: [2000], message: 'the scene process of every choice ended' }).toBe(0);
 }
 
 // Records the page's state answers; latest(pred) is the newest answer with a game that pred accepts.
@@ -124,8 +110,6 @@ async function playToSeasonEnd(page, { latest }) {
   const figure = (slot) => final.result.figures.find((f) => f.slot === slot).value;
   const board = { score: figure('score'), share: figure('share'), onTime: figure('onTime'), delivered: figure('delivered') };
   for (const [slot, value] of Object.entries(board)) expect(typeof value, `the board's ${slot} is a number`).toBe('number');
-  // The scene process of a choice works on for some seconds after the choice is applied. The game is left only when none does, so that the next reset can begin.
-  await scenesSettled();
   return board;
 }
 
@@ -172,7 +156,6 @@ test('Rush Week is played to the result, its link opens the dashboard, and the v
   test.setTimeout(540000);
   const password = readmePassword();
   expect(password.length, 'the README gives the viewer a password').toBeGreaterThan(0);
-  await scenesSettled();
   clearSeat();
 
   const watch = watchState(page);
@@ -221,7 +204,6 @@ test('after a game is played and a new game is started, every widget of the dash
   test.setTimeout(540000);
   const password = readmePassword();
   expect(password.length, 'the README gives the viewer a password').toBeGreaterThan(0);
-  await scenesSettled();
   clearSeat();
   const watch = watchState(page);
   await page.goto('/ocurush/');

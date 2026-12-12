@@ -67,6 +67,17 @@ Method TestTheStateOfAReadySceneMatchesTheContract()
     Do $$$AssertEquals(tReal.kpi.value _ "|" _ tReal.kpi.watchingThreshold _ "|" _ tReal.kpi.warningThreshold, "1|0|1", "which are 1, 0 and 1 on day 1 of the fixture")
     Do $$$AssertEquals(tReal.figures.%ToJSON(), tView.figures.%ToJSON(), "the figures are the view's as stored")
     Do $$$AssertTrue(tReal.figures.%Size() > 0, "and there are some")
+    Set tLabels = 0, tIter = tReal.figures.%GetIterator()
+    While tIter.%GetNext(, .tFigure) {
+        If tFigure.label = ##class(OcuRush.Engine.Composer).Label("expiry", tFigure.slot) Set tLabels = tLabels + 1
+    }
+    Do $$$AssertEquals(tLabels, tReal.figures.%Size(), "each figure carries the server's label of its slot")
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    Do $$$AssertEquals(tReal.rules.%ToJSON(), ##class(OcuRush.Engine.Composer).Rules("expiry", tSeason.rules).%ToJSON(), "the game rules are the composer's for the kind and the season's rules")
+    Do $$$AssertEquals(tReal.rules.%Get(0).id _ "|" _ tReal.rules.%Get(1).id, "good-stock|expiring-lot", "the expiry scene states its two rules")
+    Do $$$AssertTrue(tReal.rules.%Get(0).text [ ##class(OcuRush.Engine.Lots).#MINDAYS, "and the good-stock rule holds the engine's days: " _ tReal.rules.%Get(0).text)
+    Do $$$AssertEquals(tBody.scenes.%Get(1).real.rules.%Get(1).id _ "|" _ tBody.scenes.%Get(1).real.rules.%Get(1).text, "damp-day|A day is damp when its peak humidity is " _ tSeason.rules.humidity.threshold _ "% or more.", "the humidity scene states the season's damp-air line")
+    Do $$$AssertTrue('tReal.kpi.%IsDefined("asOf"), "no figure or KPI of the game is marked, so the KPI has no asOf")
     Do $$$AssertEquals(tReal.calls.%ToJSON(), ..CallRows(tRun, 1, tUid), "the scene's calls are the scene's call log rows")
     Do $$$AssertEquals(tReal.dayCalls.%ToJSON(), ..CallRows(tRun, 1, ""), "the day's calls are the day's rows with no scene")
     Set tCalls = tReal.calls.%ToJSON(), tDayCalls = tReal.dayCalls.%ToJSON()
@@ -210,6 +221,9 @@ Method TestASceneNotYetComposedShowsItsStatusAndNoView()
     Do $$$AssertEquals(tScene.%GetTypeOf("art") _ "|" _ tScene.%GetTypeOf("mood") _ "|" _ tScene.%GetTypeOf("text") _ "|" _ tScene.%GetTypeOf("options"), "null|null|null|null", "its art, mood, text and options are null")
     Do $$$AssertEquals(tScene.real.issue.status, "open", "its issue is open in the product")
     Do $$$AssertEquals(tScene.real.figures.%ToJSON(), "[]", "and it has no figures")
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    Do $$$AssertEquals(tScene.real.rules.%ToJSON(), ##class(OcuRush.Engine.Composer).Rules(tScene.kind, tSeason.rules).%ToJSON(), "its game rules are there before its view is written")
+    Do $$$AssertTrue(tScene.real.rules.%Size() > 0, "and there are some")
     Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null,""option"":null}", "the decision's members are null")
 }
 

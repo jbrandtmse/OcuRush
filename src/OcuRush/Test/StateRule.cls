@@ -30,7 +30,8 @@ ClassMethod ReadyScene() As %DynamicObject
         "options": [{"id": "whole-lot-markdown", "letter": "A", "label": "Mark it down"}, {"id": "whole-lot-donate", "letter": "B", "label": "Donate it"}],
         "decision": {"status": null, "productStatus": null, "outcome": null, "option": null},
         "real": {"issue": {"uid": "u-1", "status": "workflow", "kpi": "OcuRushExpiry"}, "kpi": {"name": "OcuRushExpiry", "value": 1, "watchingThreshold": 0, "warningThreshold": 1},
-            "figures": [{"slot": "units", "value": 1804, "text": "1,804", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/LOT-1", "field": "quantity"}}, {"slot": "date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}],
+            "figures": [{"slot": "units", "label": "Units in the lot", "value": 1804, "text": "1,804", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/LOT-1", "field": "quantity"}}, {"slot": "date", "label": "Game date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}],
+            "rules": [{"id": "good-stock", "text": "A lot is good stock while it expires more than 21 days after the game date."}, {"id": "expiring-lot", "text": "The scene is about the largest lot that stopped being good stock on this game day."}],
             "calls": [(tCall)], "dayCalls": [], "weather": null}})
     Set tState.weather = {"date": "2026-12-14", "peakHumidity": 93, "threshold": 88, "damp": true, "mode": "recorded", "source": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly", "fetchedAt": "2026-12-06T10:57:29Z", "peakAt": "2026-12-07T05:00:00Z", "fallback": null, "text": null}
     Set tState.overnight = {"day": 1, "date": "2026-12-14", "consequences": [{"scene": "OCR-1-D0-expiry-1", "option": "whole-lot-keep", "verb": "write-off-lot", "decidedOn": "2026-12-13", "text": "Lot LOT-1 was written off overnight.",
@@ -85,6 +86,12 @@ Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
     Do $$$AssertEquals(tSchema.required.%ToJSON(), "[""seat"",""game"",""scenes"",""board"",""result"",""weather"",""overnight"",""dashboard""]", "the top level requires seat, game, scenes, board, result, weather, overnight and dashboard")
     Do $$$AssertEquals(tSchema.properties.weather.type.%ToJSON() _ tSchema.properties.weather.required.%ToJSON(), "[""object"",""null""][""date"",""peakHumidity"",""threshold"",""damp"",""mode"",""source"",""fetchedAt"",""peakAt"",""fallback"",""text""]", "the weather is an object or null with its ten members")
     Do $$$AssertEquals(tSchema.properties.scenes.items.properties.real.properties.weather.type.%ToJSON() _ tSchema.properties.scenes.items.properties.real.properties.weather.required.%ToJSON(), "[""object"",""null""][""mode"",""fetchedAt"",""source"",""peakAt"",""fallback""]", "a scene's real weather is an object or null with its five members")
+    Set tReal = tSchema.properties.scenes.items.properties.real
+    Do $$$AssertEquals(tReal.required.%ToJSON(), "[""issue"",""kpi"",""figures"",""rules"",""calls"",""dayCalls"",""weather""]", "a scene's real block requires its seven members, the game rules among them")
+    Do $$$AssertEquals(tReal.properties.figures.items.required.%ToJSON(), "[""slot"",""label"",""value"",""text"",""source""]", "a figure of real requires its label")
+    Do $$$AssertTrue(tReal.properties.figures.items.properties.%IsDefined("asOf") && (tReal.properties.figures.items.required.%ToJSON() '[ "asOf"), "a figure's asOf is described and not required")
+    Do $$$AssertTrue(tReal.properties.kpi.properties.%IsDefined("asOf") && (tReal.properties.kpi.required.%ToJSON() '[ "asOf"), "the KPI's asOf is described and not required")
+    Do $$$AssertEquals(tReal.properties.rules.items.required.%ToJSON(), "[""id"",""text""]", "a game rule is its id and its text")
     Do $$$AssertEquals(tSchema.properties.game.properties.phase.enum.%ToJSON(), "[""queue"",""dayStart"",""scenes"",""outcome"",""seasonEnd"",""resetting""]", "the phases are AD-9's six")
     Set tScene = tSchema.properties.scenes.items
     Do $$$AssertEquals(tScene.properties.kind.enum.%ToJSON(), "[""supplier"",""expiry"",""humidity""]", "the kinds are supplier, expiry and humidity")
@@ -118,7 +125,7 @@ Method TestEveryKeyOfAFullStateIsRequired()
     Do tState.scenes.%Get(0).real.dayCalls.%Push({"method": "POST", "path": "/api/SC/scbi/v1/kpiissues", "status": 200, "ms": 9.5})
     Set tTried = 0
     Do ..EachKeyRequired(tState, tState, "$", tSchema, .tTried)
-    Do $$$AssertEquals(tTried, 88, "every key of the state was taken out once")
+    Do $$$AssertEquals(tTried, 95, "every key of the state was taken out once")
 }
 
 /// Takes each key of <var>node</var>, the object or array at <var>path</var> in <var>root</var>, out in turn, asserts that <var>root</var> then

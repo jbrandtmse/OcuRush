@@ -10,7 +10,9 @@
 /// is made when there is none), and <method>NewGame</method> adds one to the run.</li>
 /// <li>Outside the lock, the work the scenes left is cleared (<method>ClearWork</method>) right after the game is marked: the
 /// queues of the production items that hold a message, the waiting processes and the workflow tasks. A process that starts while
-/// the game is <b>resetting</b> writes nothing.</li>
+/// the game is <b>resetting</b> writes nothing, and a scene process that waits in its own code to report an action status (<method>OcuRush.Production.SceneProcess.OnResponse</method>) ends by itself
+/// when it sees the reset, so the deletion finds it ended; one that is already inside the product's wait for an action status is deleted by the retry of
+/// <method>OcuRush.Product.Analysis.ClearSceneWork</method>, which takes up to about 25 seconds.</li>
 /// <li>Outside the lock, with the run in the call context: each registry table's rows are listed (only the rows in the scope for a
 /// table whose registry entry has a <b>scope</b>) through the documented data API, and in a table the snapshot holds rows for each row whose
 /// listed columns differ from the snapshot's is put back. A kit lot's quantity is set back through
