@@ -1267,6 +1267,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T21:16:03Z status=wontfix-accepted by=burndown note=one red at host load 9.7, green alone; not seen since across 5.2/5.2b fresh checks and CI; reopen_if=a second red of Scene:TestAStaleOrResettingRequestWritesNothing (keep row codes and sources, kind:code, to name the 7th request)
 - 2026-12-12T03:24:54Z occurrence=6-3-epic-6-burn-down by=qa note=QA 6.3 full suite on a fresh ocr-6-3-qa stack: red once in the Scene SceneFinal SceneResponse call after RushWeek RushWeekCut, engine log held 2 extra scene-process refusal rows; Scene alone 12/12 on rerun; row codes not kept
 - 2026-12-12T03:24:54Z status=open owner=6-3-epic-6-burn-down by=lead note=reopen_if met (second red); lead adjudicates at 6.3 (re-own with residual: keep row codes and sources on the next red)
+- 2026-12-12T03:46:09Z status=routed owner=7-1-the-warehouse-dashboard-task-4 by=lead note=second red (6.3 QA), not caused by 6.3 (CR, inference); residual: make Scene.TestAStaleOrResettingRequestWritesNothing report each extra scene-process row's code and source when it fails, so the next red names the extra request; a third red with that output is fixed in the owning story
 
 ### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
@@ -1323,12 +1324,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: src/OcuRush/Engine/PlayThrough.cls DayFault; no season in reach has a crossing part with no good lot
 - 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T03:46:14Z status=resolved-by:6-3-epic-6-burn-down by=lead note=PlayThroughFault.TestADayWhosePartHasNoGoodLotIsAFault (PlayThroughGameDouble mode no-good-lot) drives DayFault on the play-through's real path; DayFault guard mutation red (implement, QA); CR: pins what it claims
 
 ### DW-200: Installer.ReloadHeld's new dayZero comparison has no test: deleting the conjunct leaves every test green
 - source: spec-6-1-the-generator-designs-the-week.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Install/Installer.cls ReloadHeld; no test reloads a season whose dayZero alone changed
 - 2026-12-11T00:36:30Z status=open owner=burndown by=harvest note=Epic 6 burn-down candidate
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T03:46:14Z status=resolved-by:6-3-epic-6-burn-down by=lead note=SeasonReload.TestAChangedDayZeroActivatesTheSeasonAgain (EditedCopy dayZero arg); ReloadHeld dayZero conjunct deleted -> red (implement, QA)
 
 ### DW-201: Story 6.1's AC8 is not re-proved on its final tree: after rework 1 changed PlayThrough.DayFault and Loader.CheckSeason, the whole-suite unit batches were not rerun
 - source: spec-6-1-the-generator-designs-the-week.md (cr rework re-review) | severity: med | fix-risk: low | footprint: in-story
@@ -1368,6 +1371,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T22:20:49Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=cr note=mechanism measured in CR (DW-215): Board.Close's SyncCubes took 2.069 s with the minute task 0.012 s in; 2.316 s fits
 - 2026-12-11T22:22:31Z status=routed owner=burndown by=lead note=re-owned with DW-215: CR measured the same 2 s RetryOnLock in the board's SyncCubes when the minute task starts beside a click (2.069 s); stays open under its probe per U-138 (3); the cube-sync fix closes both
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T04:01:13Z status=resolved-by:6-3-epic-6-burn-down by=lead note=U-138 (3) click-path evidence: the 2 s RetryOnLock in Board.Close's SyncCubes (measured 2.069 s in 6.2c CR) is removed by the CheckEventRows rule; board sync after the fix 0.042-0.062 s at 11 minute-task offsets; clickToApplied.max 0.233-0.306 s over 14 local Rush Week runs with the click probe on every run; the probe stays on every gate run; reopen_if=any click over 1 s, or a hosted click whose probe puts the time in Board.Close (a hosted occurrence is a defect, U-138 (3)); hosted proof follows in this story's amd64 run
+- 2026-12-12T04:01:18Z status=resolved-by:6-3-epic-6-burn-down by=lead note=correction to the line above: 13 local Rush Week runs after the fix (implement 7, QA 3, lead smoke 3), not 14
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1428,6 +1433,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T21:50:43Z status=open owner=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=qa note=unexplained; CR to root-cause (does the remainder after an expired settle wait contend with the still-running analysis?); a hosted occurrence would be a defect per U-138 (3)
 - 2026-12-11T22:20:49Z status=routed owner=burndown by=cr note=cause measured: minute task meets reset; Cubes.SynchProductCubes reads its unfinished sync row as lost lock, waits 2 s
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T04:01:13Z status=resolved-by:6-3-epic-6-burn-down by=lead note=Cubes.CheckEventRows ignores another process's unfinished event row (own lost lock and finished 20005 still retried); CubeBuild board-sync test with the old branch back 8.1-8.2 s + error (implement, QA); QA saw 12/140 real other-process unfinished rows beside the minute task that the old rule would have retried; resets after the fix: reset.max 0.38-0.48 s over 14 local Rush Week runs (implement 7, QA 3, lead smoke 3) and fixture 0.33 s; reopen_if=a reset over 2 s whose probe shows SyncCubes over 1 s
+- 2026-12-12T04:01:18Z status=resolved-by:6-3-epic-6-burn-down by=lead note=correction to the line above: 13 local Rush Week runs after the fix (implement 7, QA 3, lead smoke 3), not 14
 
 ### DW-216: AC1's results lack probe numbers for 1-scene days and a live-weather dispatch re-read
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: med | footprint: in-story
@@ -1459,8 +1466,15 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 1 of 3 fresh runs of the class red: 'the issue is read' HTTP 500 <UNDEFINED>GetIssueById+2^datamodelAPI.impl.1 *statusCode, then INVALID OREF at +24; rerun on the same stack 36/36; reverse on fresh ocr-6-2c-v3-fresh 74/74; forward 74/74; test unchanged since 2.4c (cf7382d)
 - 2026-12-11T22:50:00Z status=routed owner=burndown by=lead note=fix: wait until the issue's analysis is no longer running (or read through the list for status) instead of Hang 2; not caused by 6.2c
 - 2026-12-11T22:58:22Z status=routed owner=6-3-epic-6-burn-down by=burndown note=chartered into Epic 6 burn-down (Story 6.3)
+- 2026-12-12T03:46:14Z status=resolved-by:6-3-epic-6-burn-down by=lead note=Advance.TestRerunningPhaseTwoChangesNothing waits with GameCase.AnalysesStarted and reads status via the list call; AnalysesStarted(1) mutation red; Advance first on fresh stacks 36/36 (implement, QA); CR: no false green; reopen_if=the test reds again on a 500 GetIssueById
 
 ### DW-222: A Rush Week gate run's first advance (game 1, day 1) took 6.013 s past AD-17's 4 s limit on a 2-CPU local stack, call 3.896 s and queue 1.938 s; the next six runs on the same stack passed
 - source: spec-6-3-epic-6-burn-down.md (implement) | severity: medium | fix-risk: medium | footprint: in-story
 - evidence: ocr-6-3-m1 (local, 2 CPU), first gate run after the fix: advanceToReady.max 6.013 s (probe call 3.896, queue 1.938, scenes 2, reraised 0), next slowest 2.217/2.127 s; runs 2-7 passed (adv.max 2.004-2.279 s); advance code not touched by 6.3; recorded in the spec's Verification, Results
 - 2026-12-12T01:50:40Z status=open owner=6-3-epic-6-burn-down by=impl note=unexplained first-advance stall; QA to watch the first gate run of each fresh stack and probe; a second occurrence or a hosted one is a defect per U-138 (3)
+- 2026-12-12T03:46:09Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=not reproduced: QA's first gate run straight after a fresh stack came up passed (adv.max 2.032 s, g1d1), 9 more local runs passed; CR: 6.3's diff cannot cause it (inference); re-owned with the hosted timing entries (DW-212, DW-213): a second occurrence, or any on the hosted runner or demo host, is a defect per U-138 (3) and is investigated with the advance probe (call vs queue) and that advance's engine log rows
+
+### DW-223: CubeTaskDouble.StartWriter/StopWriter repeat SynchDouble.Start/Stop's job shape (Job ::5, a 10 s wait on a state global, a stop flag) instead of sharing one helper
+- source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: src/OcuRush/Test/CubeTaskDouble.cls StartWriter/StopWriter vs src/OcuRush/Test/SynchDouble.cls Start/Stop; the spec's Design Notes say the writer follows SynchDouble's job shape and give no reason not to share it (Rule 2)
+- 2026-12-12T03:40:00Z status=wontfix-accepted owner=6-3-epic-6-burn-down by=cr note=reopen_if=a third test double copies the Job-and-wait-for-a-state shape, or a fix lands in one copy and not the other

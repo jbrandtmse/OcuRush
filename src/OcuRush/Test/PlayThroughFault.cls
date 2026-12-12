@@ -3,7 +3,7 @@
 /// error that names the fault and keeps it in the record, and <b>Run</b> ends <b>fail</b> with that fault first after that one game (the
 /// double keeps the engine's limit of games, so the run stops because of the fault), writes no report, and leaves the game at day 0 with the
 /// starting fingerprint. The faults are a refused advance, a refused choice, a scene that is failed or not ready, a decision that fails, a
-/// decision that is not applied within its wait, a product confirmation that ends <b>actionError</b> and a decision that still awaits the
+/// decision that is not applied within its wait, a product confirmation that ends <b>actionError</b>, a decision that still awaits the
 /// product when the game ends and a day whose expiring part has no good lot left. A run that ends on a fault still plays in recorded weather mode and gives the stored mode back. It resets and plays, so it runs
 /// only on a throwaway stack.
 Class OcuRush.Test.PlayThroughFault Extends OcuRush.Test.GameCase

@@ -74,14 +74,19 @@ ClassMethod WriteBuild(status As %Status, event As %String = "build", unfinished
 }
 
 /// Starts the writer process (<method>Write</method>) and waits up to 10 seconds until it has written its first row; an error
-/// when it does not. <b>^OcuRush.Test.CubeTaskDouble(</b>"writer"<b>)</b> reads "running" from then on and "stopped" after it ends.
+/// when it does not. <b>^OcuRush.Test.CubeTaskDouble(</b>"writer"<b>)</b> reads "starting" once the process is started, "running" once it has
+/// written its first row and "stopped" after it ends.
 ClassMethod StartWriter() As %Status
 {
     Kill ^OcuRush.Test.CubeTaskDouble("writer")
+    Set ^OcuRush.Test.CubeTaskDouble("writer") = "starting"
     Job ##class(OcuRush.Test.CubeTaskDouble).Write()::5
-    If '$Test Return $$$ERROR($$$GeneralError, "The writer of unfinished rows did not start.")
+    If '$Test {
+        Kill ^OcuRush.Test.CubeTaskDouble("writer")
+        Return $$$ERROR($$$GeneralError, "The writer of unfinished rows did not start.")
+    }
     Set tEnd = $ZHorolog + 10
-    While ($ZHorolog < tEnd) && ($Get(^OcuRush.Test.CubeTaskDouble("writer")) = "") {
+    While ($ZHorolog < tEnd) && ($Get(^OcuRush.Test.CubeTaskDouble("writer")) = "starting") {
         Hang 0.01
     }
     If $Get(^OcuRush.Test.CubeTaskDouble("writer")) '= "running" {
@@ -135,17 +140,18 @@ ClassMethod StopWriter() As %Status
 }
 
 /// Stops the writer, then deletes every row the double wrote, the writer's included, and clears its mode; an error status when a row cannot be deleted
-/// or the writer does not stop.
+/// or the writer does not stop, and then its stop request is kept, so that it still stops.
 ClassMethod Reset() As %Status
 {
-    Set tSC = ..StopWriter()
-    Set tN = ""
+    Set tStop = ..StopWriter()
+    Set tSC = tStop, tN = ""
     For {
         Set tN = $Order(^OcuRush.Test.CubeTaskDouble("writer", tN), 1, tId)
         If (tN = "") || '$IsValidNum(tN) Quit
         Set tSC = $$$ADDSC(tSC, ##class(%DeepSee.CubeManager.CubeEvent).%DeleteId(tId))
+        Kill ^OcuRush.Test.CubeTaskDouble("writer", tN)
     }
-    Kill ^OcuRush.Test.CubeTaskDouble("writer")
+    If $$$ISOK(tStop) Kill ^OcuRush.Test.CubeTaskDouble("writer")
     Set tN = ""
     For {
         Set tN = $Order(^||OcuRush.Test.CubeTaskRows(tN), 1, tId)

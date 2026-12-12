@@ -111,7 +111,7 @@ Method Reload(id As %String, dir As %String, Output text As %String) As %Status
 }
 
 /// Writes a scratch copy of the active season to a new folder and returns it, with the edits of <var>recommendation</var> (the text of the scene <parameter>SCENE</parameter>'s
-/// <b>recommendation</b>, when not ""), <var>threshold</var> (<b>rules.humidity.threshold</b>, when not "") and <var>maxScenes</var> (<b>rules.maxScenesPerDay</b>, when not "") and <var>dayZero</var> (the season's <b>dayZero</b>, when not "").
+/// <b>recommendation</b>, when not ""), <var>threshold</var> (<b>rules.humidity.threshold</b>, when not ""), <var>maxScenes</var> (<b>rules.maxScenesPerDay</b>, when not "") and <var>dayZero</var> (the season's <b>dayZero</b>, when not "").
 Method EditedCopy(recommendation As %String = "", threshold As %Integer = "", maxScenes As %Integer = "", dayZero As %String = "") As %String
 {
     Set tDir = ..NewDir()

@@ -1,7 +1,8 @@
-/// Tests of the gateway's product cube rebuild when another process holds a cube's lock, on
-/// <b>SalesShipmentCube</b>. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
+/// Tests of the gateway's product cube rebuild and synchronization when another process holds a cube's lock (on
+/// <b>SalesShipmentCube</b>) or is still writing its own cube event rows. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
 /// minute synch, and <class>OcuRush.Test.CubeTaskDouble</class> stands in for the product's cube task
-/// where a test needs a build the product does not make. Needs an installed instance. After each test the
+/// where a test needs a build the product does not make, and, with its writer, for another process that keeps writing unfinished
+/// <b>synch</b> rows. Needs an installed instance. After each test the
 /// doubles are stopped and their log rows deleted, a cube a test left unbuilt is rebuilt and
 /// <b>ProductCubesBuilt</b> is put back.
 Class OcuRush.Test.CubeBuild Extends OcuRush.Test.ScratchCase
@@ -35,7 +36,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Lets the lock go, deletes the rows the task double wrote, rebuilds the product cubes when the
+/// Lets the lock go, stops the task double's writer and deletes every row the task double wrote, rebuilds the product cubes when the
 /// cube's latest build did not succeed, and restores <b>ProductCubesBuilt</b>; returns the status of
 /// all of it with the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
