@@ -4,7 +4,7 @@
 /// double keeps the engine's limit of games, so the run stops because of the fault), writes no report, and leaves the game at day 0 with the
 /// starting fingerprint. The faults are a refused advance, a refused choice, a scene that is failed or not ready, a decision that fails, a
 /// decision that is not applied within its wait, a product confirmation that ends <b>actionError</b> and a decision that still awaits the
-/// product when the game ends. A run that ends on a fault still plays in recorded weather mode and gives the stored mode back. It resets and plays, so it runs
+/// product when the game ends and a day whose expiring part has no good lot left. A run that ends on a fault still plays in recorded weather mode and gives the stored mode back. It resets and plays, so it runs
 /// only on a throwaway stack.
 Class OcuRush.Test.PlayThroughFault Extends OcuRush.Test.GameCase
 {
@@ -119,6 +119,13 @@ Method TestAnActionErrorConfirmationIsAFault()
 Method TestADecisionThatNeverQuietsIsAFault()
 {
     Do ..CheckFault("quiet", "decision(s) still await the product")
+}
+
+/// A day whose expiry scene lists a part with no lot in stock is a fault that names the part: the double adds the part to the day's expiry scene
+/// facts in the store and the engine's own check of the day (<method>OcuRush.Engine.PlayThrough.DayFault</method>) finds it.
+Method TestADayWhosePartHasNoGoodLotIsAFault()
+{
+    Do ..CheckFault("no-good-lot", "the part " _ ##class(OcuRush.Test.PlayThroughGameDouble).#NOLOTPART _ " has a lot crossing the expiry line and no good lot left.")
 }
 
 /// A decision that does not read <b>applied</b> within its wait is a fault that says what it reads

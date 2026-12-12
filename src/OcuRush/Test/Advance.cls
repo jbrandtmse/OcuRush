@@ -183,7 +183,7 @@ Method TestAnAdvanceRaisesTheDaysIssue()
 
 /// Phase 2 stopped before it opened the day (the double's last step fails) leaves the day <b>raising</b>, the scene <b>raising</b>, one
 /// issue and one analysis. Running phase 2 again leaves one issue with the same uid and one analysis, starts no second
-/// analysis, raises the scene and opens the day; a failed analysis leaves its issue <b>open</b>. A further run sends nothing and
+/// analysis, raises the scene and opens the day; a failed analysis leaves its issue <b>open</b>, read once the product's analyses of the missing process have ended. A further run sends nothing and
 /// changes no row.
 Method TestRerunningPhaseTwoChangesNothing()
 {
@@ -208,9 +208,9 @@ Method TestRerunningPhaseTwoChangesNothing()
     Do $$$AssertEquals(tAgain.%Size() _ "|" _ tAgain.%Get(0).uid, "1|" _ tIssue, "still one issue, with the same uid")
     Do $$$AssertEquals(##class(OcuRush.Test.Issues).Fingerprint().analyses, 2, "still two analyses")
     Do $$$AssertEquals(..SceneOf(tUid).Status _ "|" _ ..SceneOf(tUid).IssueId _ "|" _ ##class(OcuRush.Store.Game).Current().Status, "raised|" _ tIssue _ "|open", "the scene is raised and the day open")
-    Hang 2
-    Do $$$AssertStatusOK(##class(OcuRush.Product.Dataset).GetRecord("issues", tIssue, .tRecord), "the issue is read")
-    Do $$$AssertEquals(tRecord.status, "open", "the issue is still open after its analysis failed")
+    Do $$$AssertTrue(..AnalysesStarted(), "the issue's analyses have ended")
+    Set tLast = ##class(OcuRush.Test.Issues).IssuesOf(tUid)
+    Do $$$AssertEquals(tLast.%Size() _ "|" _ tLast.%Get(0).status, "1|open", "the issue is still open after its analysis failed")
     Set tState = ..State()
     Do ..MarkCallLog()
     Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Raise(), "a further run succeeds")

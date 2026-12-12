@@ -2,7 +2,8 @@
 title: "Story 6.3: Epic 6 burn-down"
 type: 'bugfix'
 created: '2026-12-11'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '111e966ec0284fdd48eab99120baa9c3ca59beab'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
@@ -89,6 +90,38 @@ The source is 6.2c's final tree (HEAD `c551be4`).
 
 ## Review Triage Log
 
+### 2026-12-11 - Review pass
+- verdicts: 28 findings - high 0, medium 0, low 25, false 3, maybe-false 0 (several low rows are descriptive or restate a spec-decided point and carry no defect)
+- findings:
+  - `[low]` `[reject]` blind-hunter: the rule rests on an unverified claim about the deployed sync (every row it wrote is finished when it returns) - the spec's Design Notes decide it as option A and the matrix row "Only unfinished rows" states the consequence; the claim is labeled an inference where it is stated, and 7 gate runs, the install test and the 6.2c board syncs (0.043 to 0.053 s) all read the task's own rows as finished. Fix would alter the specified behavior (by-design).
+  - `[low]` `[reject]` blind-hunter: `settle-wait-expired` rows read 1, 1, 0, 0, 0, 0 before the fix and 0 in all six after it - the settle wait is the minute task's KPI raise (cause 2), which the spec leaves unchanged and which depends on where the task lands; six samples each do not tie it to the rule. Recorded in Results (settle is outside AD-17's reset seconds, U-121).
+  - `[low]` `[patch]` blind-hunter, edge-case-hunter (claim): the "Fixed (Story 6.3)" text did not say cause (2) is untouched - one sentence added to `docs/handoff/platform-facts.md` (cause (2) unchanged; settle 1.055 to 1.878 s in five of the six measured resets).
+  - `[low]` `[reject]` blind-hunter, edge-case-hunter (claim): the first gate run after the fix failed (6.013 s) and was cleared by a rerun - the lead's timing rule orders exactly this; both the red and the six passes (runs 2 to 7) are recorded in Results with their probes, and the lead adjudicates. No code change can address an unreproduced first-advance stall.
+  - `[low]` `[reject]` blind-hunter: `PlayThroughFault` takes 191 to 196 s against a 140 s class budget - the budget is a note of the 4.2 spec, the class is under the 10 minute cap, and the time is the new full-game test; a split is a new story-sized change. Recorded in Results.
+  - `[low]` `[patch]` blind-hunter, edge-case-hunter, verification-gap: `StopWriter` did not set the stop flag when the writer's first row was not written yet, so a writer whose start timed out could run on - the flag is now set first, always (`CubeTaskDouble.StopWriter`); `CubeBuild` 11 of 11 and `Clock` 3 of 3 on a fresh `ocr-6-3-r1`.
+  - `[low]` `[reject]` blind-hunter, edge-case-hunter: `StartWriter` kills the writer node without resetting a writer that an earlier test left - the after hook calls `Reset` on every path, and a guard adds a branch for a state only a killed process leaves (the 20 s cap bounds it).
+  - `[low]` `[reject]` blind-hunter, edge-case-hunter: `Write` swallows an exception and does not record it - `WriteBuild` returns a status rather than throwing, and `StartWriter`'s error names the state; a record adds code for a case that shows as a clear red already.
+  - `[low]` `[reject]` blind-hunter: the 1 s wall-clock assertion can flake on a loaded host - the bound is the spec's (Matrix row "Board's sync beside another process"), and the margin measured is 0.05 s against 1 s (the old rule reads 8 s).
+  - `[low]` `[reject]` blind-hunter: the writer members and the new test are listed in `Clock.Allowed` as "call timing" - it is the only use the clock test allows for `$ZHorolog` read as an elapsed time, and the member names are what the scan reports.
+  - `[low]` `[reject]` blind-hunter, edge-case-hunter: `AnalysesStarted` is named for "started" and the assertion says "ended" - the helper is the shared one, the spec fixes the call and the text (Tasks: `AnalysesStarted()` and "the issue's analyses have ended"), and `UnsettledAnalysisCount` counts created, in progress and running analyses, so 0 means the missing-process analysis has failed (verification-gap read the same).
+  - `[low]` `[reject]` blind-hunter: the doc comment of the Advance test is one long line - style only.
+  - `[low]` `[reject]` edge-case-hunter: another process's finished failed row (or a finished 20005 row of the minute task) counts as ours - rows carry no process, so only "finished" can be told apart (Design Notes option C rejected); matrix row 2 states that a finished 20005 row is retried.
+  - `[low]` `[reject]` edge-case-hunter: the task's own row stays unfinished (crash) and is ignored - matrix row 3 ("Only unfinished rows" is the existing "wrote no row" error, not retried); a partial case is an accepted limit the spec names.
+  - `[low]` `[reject]` edge-case-hunter: `IssuesOf` returning no issue makes `tLast.%Get(0)` empty and the assertion error - the test is red either way, and the issue exists (it was created in the test); a guard adds a branch.
+  - `[low]` `[reject]` edge-case-hunter: the literal `dayZero` 2026-12-10 may equal the fixture's later - the spec fixes the value (one day before 2026-12-11), and an equal value would make the reload keep the season and turn the test red, not green.
+  - `[low]` `[reject]` edge-case-hunter: the `no-good-lot` double injects nothing silently when no day-1 expiry row exists - the test then goes red ("no fault") and `fixture-3day` has the row (the mutation shows it reached).
+  - `[low]` `[reject]` edge-case-hunter: the status read may precede the analysis result - same as the `AnalysesStarted` row: the wait ends on the product's own count, and the mutation with 1 round turns the test red.
+  - `[low]` `[reject]` edge-case-hunter (deletion): no test pins a task that returns OK with only unfinished rows of its own - `unfinished-only` pins it (1 attempt, "wrote no synch row").
+  - `[low]` `[reject]` edge-case-hunter (claim): AC2's "6 times, every run passes" - seven runs were made, one red then six green, all recorded; no second red followed.
+  - `[low]` `[reject]` edge-case-hunter (claim): "Fixed" reads as measured on the real task - Results and platform-facts say the 2 s retry did not reproduce before the fix and the evidence is the deterministic test; the platform-facts text states this.
+  - `[false]` `[reject]` verification-gap: the rule holds for every consumer only if the task finishes its rows - same as row 1, an accepted limit, no test gap.
+  - `[low]` `[reject]` verification-gap: the `unfinished-only` branch and the `status` read have no mutation of their own - one mutation per AC (Rule 19); the AC1 and AC3 mutations are recorded and the branch is pinned by its assertion.
+  - `[low]` `[reject]` verification-gap: the 1 s bound could stall on a loaded host - see the wall-clock row.
+  - `[false]` `[reject]` verification-gap: `StartWriter` races an earlier live writer - see the kill row; covered by the after hook.
+  - `[false]` `[reject]` intent-alignment (descriptive): the before and after on the real surface does not discriminate - recorded as the spec directs (no reproduction, evidence is the deterministic test); the lead adjudicates DW-205 and DW-215.
+  - `[low]` `[reject]` intent-alignment (descriptive): the rule covers `build` as well as `synch` - the spec says so (Tasks: "Matrix: `RebuildAllCubes` for `build`").
+  - `[low]` `[reject]` intent-alignment (descriptive): the click path is measured by the gates and the board sync, not by a click with the minute task started - the spec's AC2 asks for exactly these; no click passed 0.3 s.
+
 ## Design Notes
 
 **The fix, and why this one (decided in-stage).**
@@ -133,6 +166,7 @@ Run every command from the repository root. First check that `git rev-parse --sh
 - `SeasonReload.EditedCopy`'s signature: its callers in `SeasonReload` (the new argument is last and optional).
 - The renamed `CubeBuild` test: no list, script or doc names it (searched `src`, `ci`, `docs`, `tests/ci`).
 - Both `content/*/playthrough.json` (engine hash). The unit total goes from 729 to 732.
+- `Clock`'s `Allowed` block (the members that read `$ZHorolog`): the new test and the writer job's members are listed.
 
 Every test added or changed passes on a fresh environment, in either order.
 
@@ -151,12 +185,66 @@ Every test added or changed passes on a fresh environment, in either order.
   - AC4: `DayFault`'s `If '$IsObject(tLots) Return ""` made `Return ""` -> `PlayThroughFault.TestADayWhosePartHasNoGoodLotIsAFault` red; `ReloadHeld`'s `(tSeason.dayZero = tCopy.dayZero) &&` deleted -> `SeasonReload.TestAChangedDayZeroActivatesTheSeasonAgain` red.
   - AC5: HEAD's Rush Week report put back -> `ci/gate.sh content` `FAIL`.
 
+**Mutations demonstrated (implement stage, throwaway stack `ocr-6-3-h1`; each applied to the stack's copy of the class, the repo file untouched):**
+- mutation: `Cubes` put back to HEAD's version (the unfinished row counted as a lock failure) -> `CubeBuild.TestAnotherProcesssUnfinishedRowIsNotALostLock` red (`unfinished` not OK, 2 attempts) and `TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows` red (8.105 s, an error after 5 attempts); 9 of 11 passed.
+- mutation: the 20005 branch of `CheckEventRows` made a no-op (`Set tLocked = tLocked`) -> `CubeBuild.TestAnotherProcesssUnfinishedRowIsNotALostLock` red (`unfinished-locked` not retried), and `TestALockedCubeIsBuiltOnRetry` and `TestALockThatNeverClearsFailsNamingTheCube` red as well.
+- mutation: `..AnalysesStarted()` given 1 round in `Advance.TestRerunningPhaseTwoChangesNothing` -> that test red on "the issue's analyses have ended"; 35 of 36 passed.
+- mutation: `DayFault`'s `If '$IsObject(tLots) Return ""` made `Return ""` -> `PlayThroughFault.TestADayWhosePartHasNoGoodLotIsAFault` red (three assertions); 9 of 10 passed.
+- mutation: `ReloadHeld`'s `(tSeason.dayZero = tCopy.dayZero) && ` deleted -> `SeasonReload.TestAChangedDayZeroActivatesTheSeasonAgain` red (the reload printed the scenes-and-rules line); 14 of 15 passed.
+- Unmutated tree on `ocr-6-3-h1`, one class per call: `CubeBuild` 11 of 11, `PlayThroughFault` 10 of 10, `SeasonReload` 15 of 15, `Advance` 36 of 36 (not the first class on that stack).
+- mutation: HEAD's Rush Week report put back (`git checkout -- content/rush-week/playthrough.json`) -> `ci/gate.sh content` `FAIL content` (rc 1); the regenerated report copied back byte for byte, `PASS content`.
+
+**Results (implement stage; every number is measured on the stack named, unless marked (inference)).**
+- **Surface the plan missed.** `Clock.Allowed` (a shared surface: `TestNoClassReadsTheClockOutsideTheAllowedUses`) lists the members that read `$ZHorolog`. The new test and the writer job read it, so `Clock.cls` gained four allowed members (call timing): `CubeBuild.TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows`, `CubeTaskDouble.StartWriter`, `StopWriter` and `Write`. The first batch-1 run (`Clock`: 1 failed of 130) found it; the batch was rerun on a fresh stack (130 of 130).
+- **AC1, reset, `ocr-6-3-m1` (2 CPUs, `local` profile, Rush Week, the 6.2c routine `ZCRDW215` with its instrumented `Reset`; `Play()` then `Reset(30, f)`, the minute task jobbed `f` s after the reset began).**
+  - Before (HEAD's `Cubes.cls`), f = 0.19, 0.21, 0.23, 0.25, 0.27, 0.29: `SyncCubes` step 0.140, 0.150, 0.136, 0.171, 0.146, 0.155 s; `resetSeconds` 0.511, 0.477, 0.414, 0.418, 0.427, 0.443; whole 3.685, 3.712, 1.869, 2.394, 1.770, 2.008; `settle` 3.085, 3.142, 1.363, 1.884, 1.234, 1.472; `settle-wait-expired` rows 1, 1, 0, 0, 0, 0; the minute task ran 0.190 to 0.225, 0.210 to 0.351, 0.236 to 0.283, 0.252 to 0.281, 0.270 to 0.297 and 0.291 to 0.321 s in. **The 2 s retry did not reproduce at any offset** (no `SyncCubes` step over 1.5 s), so the before evidence is the deterministic test with the old rule put back (8.105 s, an error after 5 attempts; `ocr-6-3-h1`).
+  - After (the tree's `Cubes.cls`), same offsets: `SyncCubes` 0.147, 0.140, 0.149, 0.176, 0.149, 0.146 s; `resetSeconds` 0.422, 0.44, 0.439, 0.432, 0.442, 0.421; `settle` 1.674, 1.878, 1.055, 1.342, 1.476, 0; `settle-wait-expired` rows 0 in all six. No remainder over 1 s and no `SyncCubes` step over 0.5 s. The settle seconds (the minute task's KPI raise, outside AD-17's reset seconds, U-121) are as before the fix: they are not what this story changes.
+- **AC2, board sync, same stack, `Sync(d, "board")`, d = 0 to 0.040 s in 0.004 s steps (11 calls):** before 0.043 to 0.059 s (all OK, none over 1.5 s: no reproduction); after 0.042 to 0.062 s. With the old branch put back, `CubeBuild.TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows` is red (8.105 s, an error after 5 attempts); with the rule it passes (`ocr-6-3-h1`, `ocr-6-3-f1`).
+- **AC2, Rush Week gate, `ocr-6-3-m1`, after tree.** The first run on the stack failed on a timing limit, then six runs passed (each run's `advanceToReady.max`, `clickToApplied.max` with the slowest click's probe, `reset.max`):
+  - Run 1 (FAIL, kept as evidence): `advanceToReady.max` 6.013 s past the 4 s limit (game 1, day 1; probe `call` 3.896, `queue` 1.938, `scenes` 2, `reraised` 0; the next two slowest 2.217 and 2.127 s); `clickToApplied.max` 0.294 s (game 3, day 3, `supplier-wednesday`, `wednesday-truck-reorder`; `sent` 0.036, `completing` 0.036, `facts` 0.07, `read` 0.127, `settle` 0, `close` 0.099, `state` 0.027, `at` 2026-12-12T00:00:48.605Z); `reset.max` 0.449 s. The stack had just run 12 probe games and resets (inference: a loaded first advance; not reproduced). Run once more, as the lead's timing rule says: it passed, and no second red followed.
+  - Run 2: 2.222 s (game 4, day 1; `call` 0.328, `queue` 1.692) / 0.233 s (game 3, day 4, `supplier-thursday-reorder`: `sent` 0.038, `completing` 0.038, `facts` 0.071, `read` 0.115, `settle` 0, `close` 0.083, `state` 0.032, `at` 2026-12-12T00:02:28.955Z) / 0.479 s.
+  - Run 3: 2.004 s (game 1, day 1; `call` 0.35, `queue` 1.535) / 0.240 s (game 2, day 5, `friday-truck-rush`: 0.039, 0.039, 0.041, 0.124, 0, 0.089, 0.034, `at` 2026-12-12T00:03:58.234Z) / 0.448 s.
+  - Run 4: 2.279 s (game 5, day 1; `call` 0.347, `queue` 1.75) / 0.265 s (game 3, day 1, `monday-truck-rush`: 0.079, 0.079, 0.066, 0.114, 0, 0.084, 0.03, `at` 2026-12-12T00:05:38.559Z) / 0.445 s.
+  - Run 5: 2.267 s (game 2, day 1; `call` 0.317, `queue` 1.82) / 0.241 s (game 5, day 4, `thursday-truck-rush`: 0.035, 0.035, 0.068, 0.119, 0, 0.086, 0.033, `at` 2026-12-12T00:08:35.257Z) / 0.447 s.
+  - Run 6: 2.260 s (game 2, day 1; `call` 0.356, `queue` 1.732) / 0.236 s (game 2, day 3, `wednesday-truck-rush`: 0.034, 0.034, 0.067, 0.117, 0, 0.087, 0.03, `at` 2026-12-12T00:09:15.437Z) / 0.434 s.
+  - Run 7: 2.273 s (game 5, day 1; `call` 0.332, `queue` 1.817) / 0.241 s (game 3, day 4, `thursday-truck-reorder`: 0.039, 0.039, 0.07, 0.119, 0, 0.086, 0.033, `at` 2026-12-12T00:11:42.090Z) / 0.468 s.
+  - No click over 0.3 s in any run (the 1 s limit and the 0.5 s target hold). The `advanceToReady` maxima of 2.0 to 2.3 s are over the 2 s target and under the 4 s limit, as in 6.2c.
+- **AC3:** `Advance` as the first class on a fresh `ocr-6-3-a1`: 36 of 36; `TestRerunningPhaseTwoChangesNothing` holds no `Hang` (checked in the method's body).
+- **AC5 unit totals:** declared 732 (93 classes). Fresh `ocr-6-3-f1`, batches 1 to 7 (130, 53, 52, 33, 68, 7, 16 = 359) and 50 single classes (367), 726 passed, 0 failed of 726 declared; `LaterScene` (4 methods) and `BoardScene` (2) each `All PASSED` = 6; 732 run, 732 passed. The `(loop)` classes `CubeBuild` 11, `Advance` 36, `PlayThroughFault` 10, `SeasonReload` 15, `Kit` 23 and `Reset` 28 passed on `ocr-6-3-u1`. Slowest classes on `f1` (one call each): `PlayThroughFault` 191 s (194 and 196 s on `f2` and `f3`: with the new test; over the 140 s class budget of the 4.2 spec, not split here), `PlayThroughRun` 121 s, `SceneFinal` 108 s, `RushWeekCut` 103 s.
+- **Hermeticity:** fresh `ocr-6-3-f2`, forward `CubeBuild`, `Advance`, `PlayThroughFault`, `SeasonReload`: 11, 36, 10, 15, all passed. Fresh `ocr-6-3-f3`, reverse (`SeasonReload`, `PlayThroughFault`, `Advance`, `CubeBuild`): all passed.
+- **Reports:** fresh test-profile `ocr-6-3-cg`: `content-gate fixture-3day` PASS (`advanceToReady.max` 2.073 s, `clickToApplied.max` 0.236 s, `reset.max` 0.331 s), `content-reload rush-week` PASS, `content-gate rush-week` PASS (2.454 s, slowest click 0.247 s (game 5, day 2, `supplier-tuesday`, `tuesday-truck-reorder`), `reset.max` 0.382 s). Both `playthrough.json` carry `engineHash` f6df6b74e01d...; `ci/gate.sh content` PASS.
+- **Install test:** `OCR_STORY_KEY=6-3 bash ci/install-test.sh` ok, `install-test: ok, elapsed=76` (s; the whole script 168 s with the image build); the install's warm game 22.4 s.
+- **Shell suites (no `ocr-*` stack up):** `content-gate.test.sh` 83, `platform-facts.test.sh` 7, `repo.test.sh` 46 passed; `ci/gate.sh paths`, `ci/local-paths.sh` and `ci/gate.sh shell` PASS.
+
 **Manual checks:**
 - Doc comments state the contract, not the history (Rule 14): the docs of `CheckEventRows`, `SynchProductCubes` and the doubles match the new rule and modes.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned (halt after planning). The plan ran no stack: the 6.2c code review's measurement stands, and the implement stage measures before and after. Owned ledger: DW-199, DW-200, DW-205, DW-215 and DW-221 are all addressed, and none is declined. Governing ADs: AD-1, AD-5, AD-7, AD-12, AD-15 and AD-17, with no conflict. Declared unit total after the story: 732.
+**Summary.** `Cubes.CheckEventRows` ignores a row with no finish time: it is another process's, not a lost lock and not one of the task's own rows. A finished row with error 20005, or the task's own 20005 status, is still retried; only unfinished rows give the existing "wrote no synch row" (or "built no cube") error, not retried. Test side: `CubeTaskDouble` modes `unfinished-locked` and `unfinished-only` and a writer job of unfinished rows; `CubeBuild` rewrites the old test and adds the board-sync integration test (DW-215, DW-205); `Advance.TestRerunningPhaseTwoChangesNothing` waits for the analyses with `AnalysesStarted()` and reads the status through the list (DW-221); `PlayThroughGameDouble` mode `no-good-lot` with `PlayThroughFault.TestADayWhosePartHasNoGoodLotIsAFault` (DW-199); `SeasonReload.EditedCopy` takes `dayZero` and `TestAChangedDayZeroActivatesTheSeasonAgain` (DW-200). Declared unit total 732 (729 plus three), 732 run and passed.
+
+**Files changed.**
+- `src/OcuRush/Product/Cubes.cls`: the rule and the docs of `CheckEventRows` and `SynchProductCubes`.
+- `src/OcuRush/Test/CubeTaskDouble.cls`: two modes, the writer job, `Reset` stops the writer and deletes its rows.
+- `src/OcuRush/Test/CubeBuild.cls`: renamed and rewritten test; the new board-sync test.
+- `src/OcuRush/Test/Advance.cls`: the wait for the analyses.
+- `src/OcuRush/Test/PlayThroughGameDouble.cls`, `src/OcuRush/Test/PlayThroughFault.cls`: the good-lot fault.
+- `src/OcuRush/Test/SeasonReload.cls`: the `dayZero` argument and test.
+- `src/OcuRush/Test/Clock.cls`: four members that read `$ZHorolog` listed as allowed (found by the first unit batch, not in the plan).
+- `docs/handoff/platform-facts.md`: "Fixed (Story 6.3)" with the rule, the measured numbers and what stays open (cause 2).
+- `content/fixture-3day/playthrough.json`, `content/rush-week/playthrough.json`: regenerated (engine hash `f6df6b74e0...`).
+
+**Review.** 28 findings from four layers; patches applied 2 (low: the `StopWriter` stop flag, the platform-facts note on cause 2), deferred 0, every other finding rejected with its reason in the Review Triage Log (no high or medium). Follow-up review recommended: false (no patched high, and under two patched mediums).
+
+**Verification performed** (full numbers under `## Verification`, Results):
+- AC1/AC2 measured before and after on `ocr-6-3-m1` (2 CPUs, `local` profile). The 2 s retry did not reproduce before the fix at any of 6 reset offsets (`SyncCubes` 0.136 to 0.171 s) or 11 board-sync offsets (0.043 to 0.059 s); after: `SyncCubes` 0.140 to 0.176 s, remainder 0.421 to 0.442 s, board sync 0.042 to 0.062 s. The deterministic test with the old branch put back reads 8.105 s and an error after 5 attempts (the before evidence).
+- Six Rush Week gate runs after the fix passed: `advanceToReady.max` 2.222, 2.004, 2.279, 2.267, 2.260, 2.273 s; `clickToApplied.max` 0.233, 0.240, 0.265, 0.241, 0.236, 0.241 s (slowest click probes in Results); `reset.max` 0.479, 0.448, 0.445, 0.447, 0.434, 0.468 s. One earlier run on the same tree failed: `advanceToReady` 6.013 s (game 1, day 1; `call` 3.896, `queue` 1.938) past the 4 s limit, `clickToApplied.max` 0.294 s, `reset.max` 0.449 s. It was run once more as the lead's timing rule says and passed; no second red.
+- Fixture gate 2.073 s / 0.236 s / 0.331 s; `content-reload` and the Rush Week gate on `ocr-6-3-cg` passed; `ci/gate.sh content` PASS. Install test ok (`elapsed=76` s). Shell suites and `paths`, `local-paths`, `shell` gates PASS.
+- Unit: 732 declared, 732 run, 732 passed on a fresh `ocr-6-3-f1` (first batch 1 run found the `Clock` allow-list; rerun on a fresh stack 130 of 130). Hermeticity forward (`f2`) and reverse (`f3`) green; `Advance` first on a fresh `ocr-6-3-a1` 36 of 36. After the two review patches: `CubeBuild` 11 of 11 and `Clock` 3 of 3 on `ocr-6-3-r1`.
+- Mutations (Rule 19), one per AC, recorded under `## Verification`: AC1/AC2 (old branch back; 20005 branch no-op), AC3 (`AnalysesStarted(1)`), AC4 (`DayFault` guard; `ReloadHeld` conjunct), AC5 (HEAD's report put back -> `FAIL content`).
+- All `ocr-6-3-*` stacks started by this run were removed.
+
+**Residual risks.** (1) The fix rests on an inference about the deployed sync (its own rows are finished when it returns), supported by every real run so far but not by source. (2) The 2 s retry was not reproduced before the fix, so DW-215 and DW-205 are closed on the deterministic test, not on a measured before and after; the lead adjudicates. (3) The unreproduced 6.013 s first advance on the stack's first gate run is an open timing observation (advance is not touched by this story). (4) `PlayThroughFault` runs 191 to 196 s (one class per call, under the 10 minute cap). (5) The minute task's KPI-raise settle wait (cause 2) is unchanged.

@@ -32,8 +32,9 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Inte
 /// (<parameter>SYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once through
 /// <method>SynchAllCubes</method>, which brings every product cube up to date with its fact table and checks the
 /// <b>synch</b> row each cube's synchronization writes to the cube event log. It goes through
-/// <method>RetryOnLock</method>, so a cube lock held by another process, or a <b>synch</b> row another process has not
-/// finished, costs a retry (5 attempts, 2 seconds apart). Nothing is written to the current device: what the task
+/// <method>RetryOnLock</method>, so a cube lock held by another process costs a retry (5 attempts, 2 seconds apart). The
+/// task returns only after it has finished every row it wrote, so a <b>synch</b> row with no finish time belongs to another
+/// process and is ignored (<method>CheckEventRows</method>). Nothing is written to the current device: what the task
 /// prints, a line per cube, is captured and discarded.
 ClassMethod SynchProductCubes() As %Status
 {
@@ -97,12 +98,12 @@ Method RebuildAllCubes() As %Status
 }
 
 /// Exception (c) and (a), a read of the cube event log: checks every row of the kind <var>event</var> (<b>build</b>
-/// or <b>synch</b>) written after the event ID <var>last</var>. No row is an error that says the task wrote none
-/// (for <b>build</b>, that it built no cube); a failed row whose error is not the lock error
+/// or <b>synch</b>) written after the event ID <var>last</var>. The product's task has finished every row it wrote
+/// when it returns, so a row with no finish time belongs to another process that is still writing it: it is ignored,
+/// neither a failure nor a lock failure, and does not count as a row of the task's own. No row of the task's own is an error that
+/// says the task wrote none (for <b>build</b>, that it built no cube); a failed row whose error is not the lock error
 /// <parameter>LOCKERROR</parameter> is returned at once, with every such failure combined; otherwise the lock
-/// failures combined, so that <method>RetryOnLock</method> retries; otherwise OK. A row with no finish time is one
-/// that another process is still writing (the product saves each row with an "in progress" error first and finishes it
-/// later), so it counts as a lock failure and not as a failure.
+/// failures of the task's own rows combined, so that <method>RetryOnLock</method> retries; otherwise OK.
 ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Private ]
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND CubeEvent = ? ORDER BY ID", last, event)
@@ -111,15 +112,13 @@ ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Priv
     }
     Set tRows = 0, tLocked = $$$OK, tOther = $$$OK
     While tRS.%Next() {
-        Set tRows = tRows + 1
         Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%OpenId(tRS.%GetData(1))
+        If $IsObject(tEvent), tEvent.FinishTime = "" Continue
+        Set tRows = tRows + 1
         If '$IsObject(tEvent) Continue
         Set tStatus = tEvent.EventStatus
         If $$$ISOK(tStatus) Continue
-        If tEvent.FinishTime = "" {
-            Set tUnfinished = $$$ERROR($$$GeneralError, "The " _ event _ " row " _ tEvent.%Id() _ " of the cube " _ tEvent.CubeKey _ " was unfinished: another process was still writing it.")
-            Set tLocked = $$$ADDSC(tLocked, $$$ADDSC(tUnfinished, $System.Status.Error(..#LOCKERROR, tEvent.CubeKey, $CLASSNAME())))
-        } ElseIf ("," _ $System.Status.GetErrorCodes(tStatus) _ ",") [ ("," _ ..#LOCKERROR _ ",") {
+        If ("," _ $System.Status.GetErrorCodes(tStatus) _ ",") [ ("," _ ..#LOCKERROR _ ",") {
             Set tLocked = $$$ADDSC(tLocked, tStatus)
         } Else {
             Set tOther = $$$ADDSC(tOther, tStatus)

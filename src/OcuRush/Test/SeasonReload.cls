@@ -4,7 +4,7 @@
 /// kit rows as they were; another season's rows replace the fixture's, and the fixture comes back from the installed folder; content with a fault is refused with one line for
 /// each fault and nothing changes; a seat that a player holds refuses, and one past its idle time does not; a queued place survives and is admitted at day 0 of the new content;
 /// a busy turn refuses; a snapshot that is not for the registry is taken again; the replace removes the planted rows of five tables and both prefixes and leaves a planted game
-/// row alone (the test drops what it planted in its own cleanup); a reload of the same design over a stray season row or a season row that is gone puts the rows in line. The
+/// row alone (the test drops what it planted in its own cleanup); a reload of the same design over a stray season row or a season row that is gone puts the rows in line; a reload whose only change is the season's <b>dayZero</b> activates the season again. The
 /// rows are planted, read and deleted through the documented data API (AD-1). Each test starts only when the fixture's rows are intact (<method>OcuRush.Test.SeasonActivation.Precondition</method>), which the hook that starts it restores first from the installed <b>fixture-3day</b> when they are not (<method>RestoreFixture</method>), and,
 /// when it left another season, design or copy active or the fixture's rows out of line, loads the installed <b>fixture-3day</b> again before the base class puts the snapshot and
 /// the record back; a load that fails is reported as the error of that test. The class
@@ -111,8 +111,8 @@ Method Reload(id As %String, dir As %String, Output text As %String) As %Status
 }
 
 /// Writes a scratch copy of the active season to a new folder and returns it, with the edits of <var>recommendation</var> (the text of the scene <parameter>SCENE</parameter>'s
-/// <b>recommendation</b>, when not ""), <var>threshold</var> (<b>rules.humidity.threshold</b>, when not "") and <var>maxScenes</var> (<b>rules.maxScenesPerDay</b>, when not "").
-Method EditedCopy(recommendation As %String = "", threshold As %Integer = "", maxScenes As %Integer = "") As %String
+/// <b>recommendation</b>, when not ""), <var>threshold</var> (<b>rules.humidity.threshold</b>, when not "") and <var>maxScenes</var> (<b>rules.maxScenesPerDay</b>, when not "") and <var>dayZero</var> (the season's <b>dayZero</b>, when not "").
+Method EditedCopy(recommendation As %String = "", threshold As %Integer = "", maxScenes As %Integer = "", dayZero As %String = "") As %String
 {
     Set tDir = ..NewDir()
     Do ..WriteContent(tDir, ..#SEASON)
@@ -123,11 +123,12 @@ Method EditedCopy(recommendation As %String = "", threshold As %Integer = "", ma
         Set tScene.recommendation = recommendation
         Do tFiles.%Set(tRel, tScene)
     }
-    If (threshold '= "") || (maxScenes '= "") {
+    If (threshold '= "") || (maxScenes '= "") || (dayZero '= "") {
         Set tRel = ..#SEASON _ "/" _ ..ContentNames().season
         Set tSeason = {}.%FromJSON(..Bytes(tDir _ tRel))
         If threshold '= "" Set tSeason.rules.humidity.threshold = threshold
         If maxScenes '= "" Set tSeason.rules.maxScenesPerDay = maxScenes
+        If dayZero '= "" Set tSeason.dayZero = dayZero
         Do tFiles.%Set(tRel, tSeason)
     }
     Do ..WriteFiles(tDir, tFiles)
@@ -576,6 +577,24 @@ Method TestAStaleSnapshotIsTakenAgain()
     Do $$$AssertTrue(##class(OcuRush.Engine.Snapshot).Matches(tDataset), "the snapshot matches again")
     Do $$$AssertEquals(##class(OcuRush.Season.Active).Dataset(), tDataset, "the dataset is unchanged")
     Do $$$AssertEquals(##class(OcuRush.Test.SeasonActivation).Counts(), tCounts, "every row count is unchanged")
+}
+
+/// A copy of the season whose only change is its <b>dayZero</b> (one day earlier, still before day 1) is no reload of scenes and rules: the reload activates the season again (a
+/// <b>Season:</b> line, no scenes-and-rules line), the accepted copy holds the new <b>dayZero</b>, the game is at day 0 of the next run, ready, and the start is clean.
+Method TestAChangedDayZeroActivatesTheSeasonAgain()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tDir = ..EditedCopy("", "", "", "2026-12-10")
+    Set tSC = ..Reload(..#SEASON, tDir, .tOut)
+    Do $$$AssertStatusOK(tSC, "the reload succeeds: " _ tOut)
+    Do $$$AssertTrue(tOut [ ("Season: " _ ..#SEASON _ " active"), "the season was activated again: " _ tOut)
+    Do $$$AssertNotTrue(tOut [ "scenes and rules loaded", "the scenes-and-rules path was not taken")
+    Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tCopy), "the accepted copy is read")
+    Do $$$AssertEquals(tCopy.dayZero, "2026-12-10", "the copy holds the new dayZero")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is at day 0, ready")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "the run is one higher")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean, at the starting fingerprint")
 }
 
 }
