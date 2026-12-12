@@ -1307,6 +1307,7 @@ So that I can see the product is not a prop.
 **And** the panel works by keyboard and in reduced motion (Playwright test)
 - DW-156: the panel counts a later effect's product reads on the day they run (they are logged with the original scene's eventUid today, so dayCalls miss them) (ledger; Epic 3 retro R10, routed by x0 2026-12-07)
 - U-139 (2) (owner decision, 2026-12-12): the panel, or else the README's known-limits section (Story 8.3), says plainly that a busy day takes a second or two longer because the product starts one issue analysis per second; plain words, no blame
+- DW-230: a new game or a seat handover that starts while the product still confirms earlier choices succeeds: the reset waits for or retries the scene processes it clears, within AD-17's reset limit where it can, and never leaves the game on "The last reset did not finish" for that cause (ledger; 7.1 QA, routed by qa 2026-12-12)
 
 ## Epic 8: Ship it: IPM, the single-seat demo, the README
 

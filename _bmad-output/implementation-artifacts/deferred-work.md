@@ -1515,3 +1515,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-6-retro-2026-12-12.md (lows) | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: epic-6-retro-2026-12-12.md Code lenses F9-F23 with file and line
 - 2026-12-12T04:23:31Z status=wontfix-accepted owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 6 accepted; reopen_if=any of these is seen failing a gate, an install or a player's game (each named finding is its own probe)
+
+### DW-230: A reset or new game that starts while scene processes still confirm earlier choices fails on their instance lock and leaves the game resetting (page: The last reset did not finish) until another new game succeeds
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: QA 7.1: three times on one local stack (runs 72, 129/131, 139), through the new-game route and Seat:Handover, each right after a played game with unconfirmed choices; error 'Failed to acquire exclusive lock on instance of OcuRush.Production.SceneProcess'; src/OcuRush/Product/Analysis.cls ClearSceneWork deletes each process once, with no retry (cause: inference)
+- 2026-12-12T11:08:37Z status=routed owner=7-2-the-what-is-real-here-panel by=qa note=pre-existing path, not in 7.1's diff; a player or the demo host's handover can reach it; dashboard.spec.js waits for confirmed choices so it does not hit it
