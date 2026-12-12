@@ -144,7 +144,7 @@ ClassMethod StepConfig(root As %String, profile As %String) As %Status
 {
     Do ##class(OcuRush.Engine.Config).Store(root, profile)
     Do ##class(OcuRush.Engine.Config).StoreSeat(profile)
-    Do ##class(OcuRush.Engine.Config).StoreDashboard(profile)
+    Do ##class(OcuRush.Engine.Config).StoreDashboard(profile, ##class(OcuRush.BI.Dashboard).#LINK)
     Return $$$OK
 }
 
@@ -312,14 +312,17 @@ ClassMethod StepDashboard(root As %String, profile As %String) As %Status
 
 /// Makes the dashboard's read-only viewer (<method>OcuRush.Product.Viewer.EnsureViewer</method>) in the <b>local</b> profile only, and prints
 /// <b>Viewer: ocurushviewer ready (role &lt;role&gt;)</b>, or <b>Viewer: unchanged (ocurushviewer, role &lt;role&gt;)</b> when it was as wanted. The <b>demo</b> and
-/// <b>test</b> profiles make no viewer and print <b>Viewer: none (profile &lt;profile&gt;)</b>. It prints the user's name and role, never the password.
+/// <b>test</b> profiles make no viewer, remove the one an earlier <b>local</b> install of the same instance made (<method>OcuRush.Product.Viewer.DeleteViewer</method>) and print
+/// <b>Viewer: none (profile &lt;profile&gt;)</b>. It prints the user's name and role, never the password.
 ClassMethod StepViewer(root As %String, profile As %String) As %Status
 {
+    Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER, tRole = ##class(OcuRush.Product.Viewer).#VIEWERROLE
     If profile '= "local" {
+        Set tSC = ##class(OcuRush.Product.Viewer).DeleteViewer()
+        If $$$ISERR(tSC) Return ..StepError("StepViewer", "the viewer " _ tUser, tSC)
         Write "Viewer: none (profile ", profile, ")", !
         Return $$$OK
     }
-    Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER, tRole = ##class(OcuRush.Product.Viewer).#VIEWERROLE
     Set tSC = ##class(OcuRush.Product.Viewer).EnsureViewer(.tChanged)
     If $$$ISERR(tSC) Return ..StepError("StepViewer", "the viewer " _ tUser, tSC)
     Write "Viewer: ", $Select(tChanged: tUser _ " ready (role " _ tRole _ ")", 1: "unchanged (" _ tUser _ ", role " _ tRole _ ")"), !

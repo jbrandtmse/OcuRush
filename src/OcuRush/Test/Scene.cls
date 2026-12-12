@@ -398,12 +398,12 @@ ClassMethod LastSubjects(rows As %DynamicArray, count As %Integer) As %String
     Return tText
 }
 
-/// The detail form of <method>OcuRush.Test.GameCase.RowCodes</method> that a count mismatch prints (DW-190) lists every row as <b>kind:code source run day subject</b>, separated
+/// The detail form of <method>OcuRush.Test.GameCase.RowCodes</method> that a count mismatch prints (DW-190) lists every row as <b>kind:code source run day subject at</b>, separated
 /// by a semicolon and a space, and never a row's <b>Text</b>; the short form lists the codes alone; and an empty list says no rows.
 Method TestRowCodesDetailListsEveryRow()
 {
-    Set tRows = [{"kind": "refusal", "code": "stale-run", "source": "OcuRush.Production.SceneProcess:OnRequest", "run": 27, "day": 1, "subject": "OCR-27-D1-expiry-1", "text": "a text that is never listed"}, {"kind": "failure", "code": "board-not-made", "source": "OcuRush.Engine.Board:Close", "run": 27, "day": 2, "subject": "", "text": "another"}]
-    Do $$$AssertEquals(..RowCodes(tRows, 1), "2 row(s): refusal:stale-run OcuRush.Production.SceneProcess:OnRequest 27 1 OCR-27-D1-expiry-1; failure:board-not-made OcuRush.Engine.Board:Close 27 2 ", "every row is listed with its source, run, day and subject")
+    Set tRows = [{"kind": "refusal", "code": "stale-run", "source": "OcuRush.Production.SceneProcess:OnRequest", "run": 27, "day": 1, "subject": "OCR-27-D1-expiry-1", "at": "2026-12-12T03:24:54.123Z", "text": "a text that is never listed"}, {"kind": "failure", "code": "board-not-made", "source": "OcuRush.Engine.Board:Close", "run": 27, "day": 2, "subject": "", "at": "2026-12-12T03:24:55.456Z", "text": "another"}]
+    Do $$$AssertEquals(..RowCodes(tRows, 1), "2 row(s): refusal:stale-run OcuRush.Production.SceneProcess:OnRequest 27 1 OCR-27-D1-expiry-1 2026-12-12T03:24:54.123Z; failure:board-not-made OcuRush.Engine.Board:Close 27 2  2026-12-12T03:24:55.456Z", "every row is listed with its source, run, day, subject and time")
     Do $$$AssertEquals(..RowCodes(tRows), "2 row(s): refusal:stale-run,failure:board-not-made", "the short form lists the codes alone")
     Do $$$AssertEquals(..RowCodes([], 1), "0 row(s)", "an empty list says no rows")
 }

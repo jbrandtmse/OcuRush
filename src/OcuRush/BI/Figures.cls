@@ -1,7 +1,7 @@
 /// The dashboard's one place for what its KPI classes share (<class>OcuRush.BI.ScoreKpi</class>, <class>OcuRush.BI.SupplierKpi</class>, <class>OcuRush.BI.ExpiringKpi</class>
 /// and <class>OcuRush.BI.HumidityKpi</class>): the MDX they ask a cube, built from the cube, measure and conditions of OcuRush's own KPI definitions
-/// (<class>OcuRush.Install.KpiDefinitions</class>, read and never copied), and the two pure rules that turn counts into a figure. Every figure of the dashboard comes from a
-/// cube, and the dashboard makes no rule of its own besides these (AD-14). The class calls no product class.
+/// (<class>OcuRush.Install.KpiDefinitions</class>, read and never copied), and the three pure rules that turn counts into a figure (<method>Share</method>, <method>Percent</method> and
+/// <method>ExpiringUnits</method>). The dashboard makes no rule of its own besides these (AD-14). The class calls no product class.
 Class OcuRush.BI.Figures Extends %RegisteredObject
 {
 

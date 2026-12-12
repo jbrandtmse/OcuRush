@@ -91,9 +91,29 @@ gate_suites_run_their_scripts() {
     grep -q '^suite_content() {$' ci/gate.sh &&
     grep -q '^suite_paths() { bash "\$REPO/ci/local-paths.sh"; }$' ci/gate.sh &&
     grep -q '^suite_contract() { bash "\$REPO/ci/e2e.sh" contract; }$' ci/gate.sh &&
-    grep -q '^suite_browser() { bash "\$REPO/ci/e2e.sh" browser; }$' ci/gate.sh
+    grep -q '^suite_browser() {$' ci/gate.sh
 }
 check "ci/gate.sh's unit suite runs ci/unit-test.sh, its install suite ci/install-test.sh, it has a content suite, its paths suite runs ci/local-paths.sh and its contract and browser suites run ci/e2e.sh" gate_suites_run_their_scripts
+
+# The browser suite runs every spec on a stack of the default profile and then the dashboard's on one of the local profile, and fails when either does: the real
+# function, with a stub in place of ci/e2e.sh that logs its call and ends with the status the case gives for that call.
+browser_suite_runs_the_dashboard_on_a_local_stack() {
+  local dir fails out rc
+  dir=$(mktemp -d) || return 1
+  mkdir -p "$dir/ci"
+  printf '%s\n' 'echo "stack=${OCR_E2E_STACK-} profile=${OCR_STACK_PROFILE-} $*" >>"$CALLS"' '[ "$(wc -l <"$CALLS" | tr -d " ")" != "$FAILS" ]' >"$dir/ci/e2e.sh"
+  sed -n '/^suite_browser() {$/,/^}$/p' ci/gate.sh >"$dir/suite.sh"
+  for fails in 0 1 2; do
+    : >"$dir/calls"
+    out=0
+    (unset OCR_STACK_PROFILE; REPO=$dir; export CALLS="$dir/calls" FAILS=$fails OCR_E2E_STACK=ocr-9-9-x; . "$dir/suite.sh"; suite_browser) || out=1
+    rc=$([ "$fails" -eq 0 ] && echo 0 || echo 1)
+    [ "$out" -eq "$rc" ] || { echo "with call $fails failing the suite ended with $out"; rm -r "$dir"; return 1; }
+    [ "$(cat "$dir/calls")" = "$(printf '%s\n%s' 'stack=ocr-9-9-x profile= browser' 'stack= profile=local browser e2e/dashboard.spec.js')" ] || { echo "the suite ran: $(cat "$dir/calls")"; rm -r "$dir"; return 1; }
+  done
+  rm -r "$dir"
+}
+check "ci/gate.sh's browser suite runs every spec, then the dashboard's on a stack of the local profile, and fails when either does" browser_suite_runs_the_dashboard_on_a_local_stack
 
 # The spine's resolved Deferred item says how classes are loaded before Run.
 SPINE=_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md
@@ -160,19 +180,31 @@ check "README never puts the port variable before sudo" readme_no_var_before_sud
 # (the LINK parameter of the dashboard class), under its own heading.
 viewer_password() { sed -n -E 's/^Parameter VIEWERPASSWORD = "([^"]*)";$/\1/p' src/OcuRush/Product/*.cls | head -1; }
 dashboard_link() { sed -n -E 's/^Parameter LINK = "([^"]*)";$/\1/p' src/OcuRush/BI/Dashboard.cls | head -1; }
-readme_dashboard_section() { sed -n '/^## The warehouse dashboard$/,$p' README.md; }
+readme_dashboard_section() { awk '/^## / { inside = ($0 == "## The warehouse dashboard") } inside' README.md; }
+readme_other_sections() { awk '/^## / { inside = ($0 == "## The warehouse dashboard") } !inside' README.md; }
 readme_has_password() {
   local pw
   pw=$(viewer_password)
-  [ -n "$pw" ] && readme_dashboard_section | grep -qF "password \`$pw\`"
+  [ -n "$pw" ] && readme_dashboard_section | grep -qF "password \`$pw\`" && ! readme_other_sections | grep -qF -e "$pw" -e ocurushviewer
 }
 readme_has_link() {
   local link
   link=$(dashboard_link)
   [ -n "$link" ] && readme_dashboard_section | grep -qF "$link"
 }
-check "README's dashboard section gives the viewer's password from VIEWERPASSWORD" readme_has_password
+check "README's dashboard section, and no other, gives the viewer's name and its password from VIEWERPASSWORD" readme_has_password
 check "README's dashboard section gives the dashboard's link from BI/Dashboard.cls" readme_has_link
+
+# The viewer's password is in the VIEWERPASSWORD parameter and the README (and in the story specs under _bmad-output) and in no other file of the repository, tracked or not yet
+# tracked, so that no log, script, test or document of ours carries it (owner condition U-141). The check names files, never the password.
+viewer_password_only_where_allowed() {
+  local pw files
+  pw=$(viewer_password)
+  [ -n "$pw" ] || { echo "no VIEWERPASSWORD in src/OcuRush/Product/*.cls"; return 1; }
+  files=$(git ls-files -co --exclude-standard | grep -v -e '^_bmad-output/' | while IFS= read -r f; do [ -f "$f" ] && grep -lF -- "$pw" "$f"; done)
+  [ "$files" = "$(printf '%s\n%s' README.md src/OcuRush/Product/Viewer.cls)" ] || { echo "files holding the viewer's password: $files"; return 1; }
+}
+check "the viewer's password is only in README.md and in the VIEWERPASSWORD class" viewer_password_only_where_allowed
 
 SEED_DIRS="
 src/OcuRush/Content src/OcuRush/Season src/OcuRush/Engine src/OcuRush/Store

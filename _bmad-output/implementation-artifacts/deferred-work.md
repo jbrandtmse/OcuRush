@@ -1268,6 +1268,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T03:24:54Z occurrence=6-3-epic-6-burn-down by=qa note=QA 6.3 full suite on a fresh ocr-6-3-qa stack: red once in the Scene SceneFinal SceneResponse call after RushWeek RushWeekCut, engine log held 2 extra scene-process refusal rows; Scene alone 12/12 on rerun; row codes not kept
 - 2026-12-12T03:24:54Z status=open owner=6-3-epic-6-burn-down by=lead note=reopen_if met (second red); lead adjudicates at 6.3 (re-own with residual: keep row codes and sources on the next red)
 - 2026-12-12T03:46:09Z status=routed owner=7-1-the-warehouse-dashboard-task-4 by=lead note=second red (6.3 QA), not caused by 6.3 (CR, inference); residual: make Scene.TestAStaleOrResettingRequestWritesNothing report each extra scene-process row's code and source when it fails, so the next red names the extra request; a third red with that output is fixed in the owning story
+- 2026-12-12T14:12:14Z status=wontfix-accepted owner=7-1-the-warehouse-dashboard-task-4 by=lead note=residual delivered: the assertion now lists every extra row's kind:code, source, run, day, subject and time (pinned by Scene.TestRowCodesDetailListsEveryRow); cause still unknown, no red in 7 Scene runs in 7.1 (QA 3, CR 1, lead 3); reopen_if=a third red of Scene:TestAStaleOrResettingRequestWritesNothing, whose message then names the request
 
 ### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
@@ -1419,6 +1420,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
 - 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919 hosted amd64 rush-week: clickToApplied.max 0.689 s (target 0.5, limit 1 kept); advanceToReady.max 3.179 s; reset.max 1.372 s (target 1, limit 2)
 - 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913 hosted amd64 rush-week after 6.3's cube-sync fix: clickToApplied.max 0.496 s (under the 0.5 s target; 0.689 s on 6.2c's run), advanceToReady.max 2.582 s, reset.max 0.996 s
+- 2026-12-12T14:12:14Z occurrence=7-1-the-warehouse-dashboard-task-4 by=lead note=local stack at host load 14-24: click max 0.288-0.874 s over 7 gates (limit 1 s, all passed); reset max 0.41-1.02 s, the outliers measured step by step in Reset.RestoreTables (0.44-0.61 s against about 0.15 s), the product's data API calls; hosted 7.1 build 0.409 / 0.818 s
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1520,3 +1522,24 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: QA 7.1: three times on one local stack (runs 72, 129/131, 139), through the new-game route and Seat:Handover, each right after a played game with unconfirmed choices; error 'Failed to acquire exclusive lock on instance of OcuRush.Production.SceneProcess'; src/OcuRush/Product/Analysis.cls ClearSceneWork deletes each process once, with no retry (cause: inference)
 - 2026-12-12T11:08:37Z status=routed owner=7-2-the-what-is-real-here-panel by=qa note=pre-existing path, not in 7.1's diff; a player or the demo host's handover can reach it; dashboard.spec.js waits for confirmed choices so it does not hit it
+- 2026-12-12T12:17:29Z occurrence=7-1-the-warehouse-dashboard-task-4 by=cr note=cause measured: scene processes held OnResponse 20 s past confirmed; the delete gives up at 10 s (3 of 8 runs)
+
+### DW-231: The installer makes ocurushviewer, whose password is in the README, on every local-profile install; on a judge's own instance (the IPM package) the web port may be reachable from the network
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: Installer.StepViewer makes the account for the local profile and knows nothing of the port; Viewer.cls and the README rest the published password on 127.0.0.1, which only docker-compose.yml gives. Story 8.1 calls the same Installer.Run on an instance it did not start, and its criteria do not mention the account.
+- 2026-12-12T11:48:57Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 decides: no viewer on an IPM install, a password of its own, or a stated warning; the Docker install is as U-141 allows
+
+### DW-232: The BI classes read Engine, Store and Season (Board.Score, Clock.Today, Lots.MINDAYS, the game and scene rows, the active season); the spine's layer diagram gives BI one arrow, to the product gateway
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: The spec's Always section requires these reads so that the dashboard makes no second rule; the review removed the reverse arrow (Engine.Config no longer reads BI.Dashboard). Only the spine's diagram is behind.
+- 2026-12-12T11:49:11Z status=by-design owner=7-1-the-warehouse-dashboard-task-4 by=cr note=spec-bound; the lead adds the arrow BI --> Engine to the spine's diagram with the next amendment
+
+### DW-233: A library copy of the dashboard that somebody locked is not replaced by the installer's step, which still prints ready
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: The import replaces an unlocked copy only; our XData sets locked=false and the viewer holds no edit resource, so only an administrator can lock it.
+- 2026-12-12T11:49:11Z status=wontfix-theoretical owner=7-1-the-warehouse-dashboard-task-4 by=cr note=real only when an administrator locks OcuRush/Warehouse.dashboard by hand and then installs again
+
+### DW-234: The viewer's rerun does not compare or clear the account's EscalationRoles
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Security.Users has the property; EnsureAccountInSys sets roles and flags only, and nothing of ours or of the product sets an escalation role.
+- 2026-12-12T11:49:11Z status=wontfix-theoretical owner=7-1-the-warehouse-dashboard-task-4 by=cr note=real only when an administrator gives ocurushviewer an escalation role by hand

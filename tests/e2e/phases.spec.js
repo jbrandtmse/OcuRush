@@ -302,6 +302,9 @@ test.describe('the rows of the I/O matrix', () => {
     const anchor = page.locator('[data-key="result"] a[data-key="dashboard"]');
     await expect(anchor).toHaveText(R1.dashboard);
     await expect(anchor).toHaveAttribute('href', link);
+    // A tab of its own: leaving the page at the season's end gives up the seat, and the result would be gone on the way back.
+    await expect(anchor).toHaveAttribute('target', '_blank');
+    await expect(anchor).toHaveAttribute('rel', 'noopener');
   });
 
   test('season over with no dashboard link: the result has no link', async ({ page }) => {
@@ -314,6 +317,16 @@ test.describe('the rows of the I/O matrix', () => {
     test(`season over with a link to another site (${JSON.stringify(other)}): the result shows no link`, async ({ page }) => {
       await open(page, { state: [{ body: { ...fixture('state-season-end'), dashboard: other } }] });
       await expect(page.locator('[data-key="result"] li')).not.toHaveCount(0);
+      await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
+    });
+  }
+
+  // The link belongs to the result screen alone: whatever the state's dashboard says, no other phase of the page shows it.
+  for (const name of ['state-day0', 'state-scenes', 'state-outcome', 'state-season-end-no-result']) {
+    test(`${name} with a dashboard link in the state: the page shows no link`, async ({ page }) => {
+      const serve = await open(page, { state: [{ body: { ...fixture(name), dashboard: '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard' } }] });
+      await expect.poll(() => serve.count('state')).toBeGreaterThan(0);
+      await expect(page.locator('#game [data-key]').first()).toBeAttached();
       await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
     });
   }

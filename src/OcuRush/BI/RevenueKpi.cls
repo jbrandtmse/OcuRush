@@ -1,4 +1,5 @@
-/// The dashboard's revenue by product figure: the sum of <b>lineValue</b> of the product's <b>SalesOrderLineCube</b> for each product name.
+/// The dashboard's revenue by product figure: the sum of <b>lineValue</b> of the product's <b>SalesOrderLineCube</b> for each product name, over every sales order line
+/// whatever the status of its order. The game changes no sales order, so the figure does not move with the game.
 Class OcuRush.BI.RevenueKpi Extends %DeepSee.KPI
 {
 

@@ -92,14 +92,14 @@ Method TestStepOrder()
     Do $$$AssertEquals(tGame, $ListLength(tSteps), "the new game is the last step")
 }
 
-/// Each install profile stores its own dashboard link (AD-18): the <b>local</b> profile the link of <class>OcuRush.BI.Dashboard</class>, the <b>demo</b> and
-/// <b>test</b> profiles "" (the state then has no link and the result screen no anchor). The link stored by the install is put back after the test.
+/// Each install profile's configuration step stores its own dashboard link (AD-18): the <b>local</b> profile the link of <class>OcuRush.BI.Dashboard</class>, the <b>demo</b> and
+/// <b>test</b> profiles "" (the state then has no link and the result screen no anchor). The instance's own profile and link are put back after the test.
 Method TestEachProfileStoresItsDashboardLink()
 {
-    Set tKept = ##class(OcuRush.Engine.Config).DashboardLink(), tFault = ""
+    Set tKept = ##class(OcuRush.Engine.Config).DashboardLink(), tRoot = ##class(OcuRush.Engine.Config).Root(), tInstalled = ##class(OcuRush.Engine.Config).Profile(), tFault = ""
     Try {
         For tProfile = "local", "demo", "test" {
-            Do ##class(OcuRush.Engine.Config).StoreDashboard(tProfile)
+            Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile), "the " _ tProfile _ " profile's configuration step succeeds")
             Set tLink = ##class(OcuRush.Engine.Config).DashboardLink()
             Do $$$AssertEquals(tLink, $Select(tProfile = "local": ##class(OcuRush.BI.Dashboard).#LINK, 1: ""), "the " _ tProfile _ " profile stores " _ $Select(tProfile = "local": "the dashboard's link", 1: "no link"))
         }
@@ -107,7 +107,8 @@ Method TestEachProfileStoresItsDashboardLink()
     } Catch ex {
         Set tFault = ex.DisplayString()
     }
-    Do ##class(OcuRush.Engine.Config).Put("dashboardLink", tKept)
+    Do ##class(OcuRush.Install.Installer).StepConfig(tRoot, tInstalled)
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).Profile() _ "|" _ ##class(OcuRush.Engine.Config).DashboardLink(), tInstalled _ "|" _ tKept, "the instance's own configuration is put back")
     Do $$$AssertEquals(tFault, "", "the test ran to its end")
 }
 

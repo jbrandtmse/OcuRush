@@ -1,7 +1,7 @@
 /// The dashboard's viewer (AD-1 exception (i), AD-13): the read-only account that signs in to the product's web application
 /// <parameter>OcuRush.Product.Security.BIAPP</parameter> to open the warehouse dashboard on a <b>local</b> install, the role that account holds
-/// and the SQL privileges of that role, with the test support that reads, drifts or removes them. The install makes them in the <b>local</b>
-/// profile only (<method>OcuRush.Install.Installer.StepViewer</method>).
+/// and the SQL privileges of that role, with the test support that reads or drifts them. The install makes them in the <b>local</b>
+/// profile only, and removes them in every other (<method>OcuRush.Install.Installer.StepViewer</method>).
 Class OcuRush.Product.Viewer Extends OcuRush.Product.Security
 {
 
@@ -67,7 +67,8 @@ ClassMethod EnsureViewer(Output changed As %Boolean) As %Status
 
 /// Exception (i), security setup, for a caller already in the namespace <parameter>OcuRush.Product.Security.APPNAMESPACE</parameter>: gives the role
 /// <parameter>VIEWERROLE</parameter> each clause of <method>Grants</method>, checking the SQL status of each, and revokes every privilege the role holds
-/// that is not one of them. Returns 1 when the role's privileges changed, else 0. Throws a status when a grant or a revoke fails.
+/// that is not one of them, whoever granted it (<method>RevokeOthers</method>). Returns 1 when the role's privileges changed, else 0. Throws a status when a grant or a
+/// revoke fails.
 ClassMethod EnsureGrants() As %Boolean [ Private ]
 {
     Set tBefore = ..RolePrivileges(..#VIEWERROLE).%ToJSON()
@@ -76,12 +77,7 @@ ClassMethod EnsureGrants() As %Boolean [ Private ]
     While tIter.%GetNext(, .tClause) {
         Set tWanted($ZConvert($Piece(tClause, " ON ", 2) _ " " _ $Piece(tClause, " ON ", 1), "U")) = ""
     }
-    Set tIter = ..RolePrivileges(..#VIEWERROLE).%GetIterator()
-    While tIter.%GetNext(, .tRow) {
-        Set tType = $Piece(tRow, " ", 1), tName = $Piece(tRow, " ", 2), tPrivilege = $Piece(tRow, " ", 3, *)
-        If $Data(tWanted($ZConvert(tName _ " " _ tPrivilege, "U"))) Continue
-        Do ..Revoke(tType, tName, tPrivilege)
-    }
+    Do ..RevokeOthers(.tWanted)
     Set tIter = ..Grants().%GetIterator()
     While tIter.%GetNext(, .tClause) {
         Set tResult = ##class(%SQL.Statement).%ExecDirect(, "GRANT " _ tClause _ " TO " _ ..#VIEWERROLE)
@@ -92,11 +88,28 @@ ClassMethod EnsureGrants() As %Boolean [ Private ]
     Return ..RolePrivileges(..#VIEWERROLE).%ToJSON() '= tBefore
 }
 
+/// Exception (i), security setup, for a caller already in the namespace <parameter>OcuRush.Product.Security.APPNAMESPACE</parameter>: revokes
+/// (<method>Revoke</method>) each SQL privilege of the role <parameter>VIEWERROLE</parameter> that is not in <var>wanted</var>, an array subscripted by
+/// <b>&lt;SCHEMA.TABLE&gt; &lt;PRIVILEGE&gt;</b> in upper case. IRIS keeps a privilege once for each account that granted it, so each is revoked as its own grantor.
+/// Throws a status when the privileges cannot be listed or a revoke fails.
+ClassMethod RevokeOthers(ByRef wanted) [ Private ]
+{
+    Set tRS = ##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges")
+    $$$ThrowOnError(tRS.Execute(..#VIEWERROLE))
+    Set tHeld = 0
+    While tRS.Next() {
+        If '$Data(wanted($ZConvert(tRS.GetData(2) _ " " _ tRS.GetData(3), "U"))) Set tHeld($Increment(tHeld)) = $ListBuild(tRS.GetData(1), tRS.GetData(2), tRS.GetData(3), tRS.GetData(4))
+    }
+    For i = 1:1:tHeld {
+        Do ..Revoke($List(tHeld(i), 1), $List(tHeld(i), 2), $List(tHeld(i), 3), $List(tHeld(i), 4))
+    }
+}
+
 /// Exception (i), security setup, for a caller already in the namespace <parameter>OcuRush.Product.Security.APPNAMESPACE</parameter>: revokes from the role
-/// <parameter>VIEWERROLE</parameter> the privilege <var>privilege</var> on <var>name</var>, as <method>OcuRush.Product.Security.RolePrivileges</method>
+/// <parameter>VIEWERROLE</parameter> the privilege <var>privilege</var> on <var>name</var> that the account <var>grantor</var> granted, as the IRIS catalog
 /// lists it: <var>type</var> <b>TABLE</b> with a table (<b>schema.table</b>) or a column (<b>schema.table.column</b>), or <b>SCHEMA</b>. Throws a status when the
-/// revoke fails or the type is not one of those.
-ClassMethod Revoke(type As %String, name As %String, privilege As %String) [ Private ]
+/// revoke fails or removes nothing, or the type is not one of those.
+ClassMethod Revoke(type As %String, name As %String, privilege As %String, grantor As %String) [ Private ]
 {
     If type = "SCHEMA" {
         Set tSQL = "REVOKE " _ privilege _ " ON SCHEMA " _ name _ " FROM " _ ..#VIEWERROLE
@@ -107,8 +120,8 @@ ClassMethod Revoke(type As %String, name As %String, privilege As %String) [ Pri
     } Else {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "The privilege " _ type _ " " _ name _ " " _ privilege _ " of " _ ..#VIEWERROLE _ " is of a kind that cannot be revoked here."))
     }
-    Set tResult = ##class(%SQL.Statement).%ExecDirect(, tSQL)
-    If tResult.%SQLCODE < 0 {
+    Set tResult = ##class(%SQL.Statement).%ExecDirect(, tSQL _ " CASCADE AS """ _ grantor _ """")
+    If tResult.%SQLCODE '= 0 {
         $$$ThrowStatus($$$ERROR($$$GeneralError, "Revoking the privilege " _ privilege _ " on " _ name _ " from " _ ..#VIEWERROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message))
     }
 }
@@ -155,17 +168,19 @@ ClassMethod ViewerState() As %DynamicObject
 }
 
 /// Exception (i), security setup, <b>test support</b>: gives the viewer a second role (<parameter>OcuRush.Product.Security.PLAYERROLE</parameter>), turns it
-/// off, forces a password change and lets its password expire, gives the role <parameter>VIEWERROLE</parameter> a second resource
-/// (<b>%DeepSee_Analyzer:U</b>) and an <b>INSERT</b> privilege on the store's board table, so that a test can show <method>EnsureViewer</method> repairs the
-/// drift. Never part of an install. Switches to %SYS and back.
+/// off, forces a password change and lets its password and its account expire, gives the role <parameter>VIEWERROLE</parameter> a second resource
+/// (<b>%DeepSee_Analyzer:U</b>) and three SQL privileges, one of each kind a role can hold: <b>INSERT</b> on the store's board table, <b>SELECT</b> on one column of its scene
+/// table and <b>SELECT</b> on a schema, so that a test can show <method>EnsureViewer</method> repairs the drift. Never part of an install. Switches to %SYS and back.
 ClassMethod DriftViewer() As %Status
 {
     Set tNs = $NAMESPACE, tSC = $$$OK
     New $NAMESPACE
     Try {
         Set $NAMESPACE = ..#APPNAMESPACE
-        Set tResult = ##class(%SQL.Statement).%ExecDirect(, "GRANT INSERT ON OcuRush_Store.Board TO " _ ..#VIEWERROLE)
-        If tResult.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Granting INSERT on OcuRush_Store.Board to " _ ..#VIEWERROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message))
+        For tClause = "INSERT ON OcuRush_Store.Board", "SELECT (Day) ON OcuRush_Store.Scene", "SELECT ON SCHEMA OcuRush_Store" {
+            Set tResult = ##class(%SQL.Statement).%ExecDirect(, "GRANT " _ tClause _ " TO " _ ..#VIEWERROLE)
+            If tResult.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Granting " _ tClause _ " to " _ ..#VIEWERROLE _ " failed: SQLCODE " _ tResult.%SQLCODE _ " " _ tResult.%Message))
+        }
         Set $NAMESPACE = "%SYS"
         Set tRole("Resources") = ..#VIEWERRESOURCES _ ",%DeepSee_Analyzer:U"
         $$$ThrowOnError(..ModifyInSys("role", ..#VIEWERROLE, .tRole))
@@ -173,6 +188,7 @@ ClassMethod DriftViewer() As %Status
         Set tUser("Enabled") = 0
         Set tUser("ChangePassword") = 1
         Set tUser("PasswordNeverExpires") = 0
+        Set tUser("AccountNeverExpires") = 0
         $$$ThrowOnError(..ModifyInSys("user", ..#VIEWER, .tUser))
     } Catch ex {
         Set $NAMESPACE = tNs
@@ -182,7 +198,8 @@ ClassMethod DriftViewer() As %Status
     Return tSC
 }
 
-/// Exception (i), security setup, <b>test support</b>: removes the viewer, its role and the role's SQL privileges, so that a test leaves the instance as
+/// Exception (i), security setup: removes the viewer, its role and the role's SQL privileges. The install of a profile that has no viewer runs it
+/// (<method>OcuRush.Install.Installer.StepViewer</method>), so that a viewer an earlier <b>local</b> install made does not stay, and a test runs it to leave the instance as
 /// it found it. Succeeds when there is nothing to remove. Switches to %SYS and back.
 ClassMethod DeleteViewer() As %Status
 {
@@ -193,10 +210,7 @@ ClassMethod DeleteViewer() As %Status
         If ##class(Security.Users).Exists(..#VIEWER) $$$ThrowOnError(##class(Security.Users).Delete(..#VIEWER))
         If ##class(Security.Roles).Exists(..#VIEWERROLE) {
             Set $NAMESPACE = ..#APPNAMESPACE
-            Set tIter = ..RolePrivileges(..#VIEWERROLE).%GetIterator()
-            While tIter.%GetNext(, .tRow) {
-                Do ..Revoke($Piece(tRow, " ", 1), $Piece(tRow, " ", 2), $Piece(tRow, " ", 3, *))
-            }
+            Do ..RevokeOthers()
             Set $NAMESPACE = "%SYS"
             $$$ThrowOnError(##class(Security.Roles).Delete(..#VIEWERROLE))
         }

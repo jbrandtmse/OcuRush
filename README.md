@@ -38,4 +38,4 @@ On a local install, the season's result screen links to the warehouse dashboard,
 
 Sign in as `ocurushviewer` with the password `ocurush-dashboard`. The account is a read-only viewer for a local install, and the install's web port is reachable on 127.0.0.1 only.
 
-The online demo has no dashboard link and no viewer account. It shows the same score and on-time figures on the board and on the result screen.
+The online demo has no dashboard link. It shows the same score and on-time figures on the board and on the result screen.

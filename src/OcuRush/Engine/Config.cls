@@ -81,11 +81,11 @@ ClassMethod StoreSeat(profile As %String)
     Do ..Put("queueIdleSeconds", ..#QUEUEIDLE)
 }
 
-/// Stores the dashboard link for the install profile <var>profile</var> under <b>dashboardLink</b> (AD-18): the dashboard's address
-/// (<parameter>OcuRush.BI.Dashboard.LINK</parameter>) for the <b>local</b> profile, the one that makes the dashboard's viewer, and "" for every other profile.
-ClassMethod StoreDashboard(profile As %String)
+/// Stores the dashboard link for the install profile <var>profile</var> under <b>dashboardLink</b> (AD-18): <var>link</var>, the dashboard's address, which the installer
+/// gives (the engine does not read the BI layer), for the <b>local</b> profile, the one that makes the dashboard's viewer, and "" for every other profile.
+ClassMethod StoreDashboard(profile As %String, link As %String)
 {
-    Do ..Put("dashboardLink", $Select(profile = "local": ##class(OcuRush.BI.Dashboard).#LINK, 1: ""))
+    Do ..Put("dashboardLink", $Select(profile = "local": link, 1: ""))
 }
 
 /// The stored dashboard link (<method>StoreDashboard</method>): a path on this instance's web port, or "" when the profile has no dashboard

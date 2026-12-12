@@ -1,6 +1,7 @@
 /// The dashboard's score figure: the season's starting score plus the sum of the ledger cube's <b>Amount</b>, through the rule the board uses
 /// (<method>OcuRush.Engine.Board.Score</method>), so the dashboard and the board give one score. The cube and measure are those of the ledger KPI in
-/// <class>OcuRush.Install.KpiDefinitions</class>. The ledger cube is as current as the game's last board: the board and every reset build it.
+/// <class>OcuRush.Install.KpiDefinitions</class>. The ledger cube is as current as its last build: every reset, every advance and every board build it, so the score is the
+/// board's once the day's board is made, and a choice made since the last build is not in it yet.
 Class OcuRush.BI.ScoreKpi Extends %DeepSee.KPI
 {
 

@@ -1327,6 +1327,7 @@ So that I can add it to my own instance.
 **And** running the command twice leaves the instance unchanged
 - DW-45: the installer checks it runs in namespace SC, stops when UnknownUser holds %All, reads the web port instead of a fixed 52773, and reports OcuRush classes no longer under src/ (ledger; routed by x0 2026-12-03)
 - DW-115: the IPM package and the demo install leave out `OcuRush.Test` and the test probe web application (whose echo route returns the caller's credentials), and a check fails if either gets back in (ledger; routed by Story 3.0's re-review 2026-12-05; Planner condition 2026-12-05)
+- DW-231: an IPM install on an instance whose web port may be reachable from the network does not create `ocurushviewer` with the password the README publishes: no viewer there, or a password of its own (ledger; 7.1 review, routed by cr 2026-12-12)
 - DW-224: a phase-2 miss on the season's last day no longer fails the install's warm-up: the play-through accepts the `season-over` refusal of the re-advance once the scene has left `raising` (test: a last-day miss), and `StepWarm` prints the re-advance count on its `Warm:` line (owner decision U-140; ledger; Epic 6 retro F1, F2)
 
 ### Story 8.2: The demo profile runs unattended

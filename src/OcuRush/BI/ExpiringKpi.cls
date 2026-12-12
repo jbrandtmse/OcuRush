@@ -1,7 +1,7 @@
 /// The dashboard's figure of stock that expires soon: the units on hand whose expiry date is after the game date
 /// (<method>OcuRush.Engine.Clock.Today</method>) and not after the game date plus <parameter>OcuRush.Engine.Lots.MINDAYS</parameter> days, as a share of all
 /// units on hand, from the cube <b>OcuRushStockCube</b> (<class>OcuRush.BI.Late.StockCube</class>). The rule of the window is
-/// <method>OcuRush.BI.Figures.ExpiringUnits</method>. With no unit on hand it shows no share and says why. The cube is as current as the install, the last reset
+/// <method>OcuRush.BI.Figures.ExpiringUnits</method>. With no unit on hand it shows no share and says why, first. The cube is as current as the install, the last reset
 /// and the board that ends the season (<method>OcuRush.Engine.Reset.DashboardCubes</method>), and the figure's note says so (<parameter>ASOF</parameter>).
 Class OcuRush.BI.ExpiringKpi Extends %DeepSee.KPI
 {
@@ -10,13 +10,13 @@ Class OcuRush.BI.ExpiringKpi Extends %DeepSee.KPI
 Parameter CUBE = "OcuRushStockCube";
 
 /// The words under the figure that say how current the stock is: the cube is built at the install, at each new game and by the board that ends the season, so the units on
-/// hand are those of the last of them, while the game date is the game's now.
-Parameter ASOF = "The units are the stock as of the last new game or the end of the season.";
+/// hand are those of the last of them, while the game date is the game's now. Short, so that the widget shows it whole on a screen 1,280 pixels wide.
+Parameter ASOF = "Stock as of the last new game or the season's end.";
 
 XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 {
 <kpi xmlns="http://www.intersystems.com/deepsee/kpi" name="OcuRushWarehouseExpiring" sourceType="manual" caption="OcuRush stock expiring soon">
-<property name="Percent" displayName="Expiring (percent of units on hand)"/>
+<property name="Percent" displayName="Expiring (percent)"/>
 <property name="Expiring" displayName="Units expiring"/>
 <property name="OnHand" displayName="Units on hand"/>
 <property name="AsOf" displayName="Game date"/>
@@ -54,7 +54,7 @@ Method %OnLoadKPI() As %Status
         Set ..%data(1, "Expiring") = tExpiring
         Set ..%data(1, "OnHand") = tOnHand
         Set ..%data(1, "AsOf") = tToday
-        Set ..%data(1, "Note") = ..#ASOF _ $Select(tPercent = "": " " _ ##class(OcuRush.BI.Figures).#NOSTOCK, 1: "")
+        Set ..%data(1, "Note") = $Select(tPercent = "": ##class(OcuRush.BI.Figures).#NOSTOCK _ " ", 1: "") _ ..#ASOF
     } Catch ex {
         Set tSC = ex.AsStatus()
     }

@@ -159,7 +159,7 @@ Method TestTheStateCarriesTheProfilesDashboardLink()
     Set tKept = ##class(OcuRush.Engine.Config).DashboardLink(), tFault = ""
     Try {
         For tProfile = "local", "demo", "test" {
-            Do ##class(OcuRush.Engine.Config).StoreDashboard(tProfile)
+            Do ##class(OcuRush.Engine.Config).StoreDashboard(tProfile, ##class(OcuRush.BI.Dashboard).#LINK)
             Do ..Read(.tBody)
             If tProfile = "local" {
                 Do $$$AssertEquals(tBody.%GetTypeOf("dashboard") _ "|" _ tBody.dashboard, "string|" _ ##class(OcuRush.BI.Dashboard).#LINK, "the local profile's state carries the dashboard's link")

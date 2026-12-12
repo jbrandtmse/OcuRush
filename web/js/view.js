@@ -194,7 +194,8 @@ export function build(state, ui = {}) {
         if (isObject(l) && isText(l.text)) lines.push(node('li', `line:${i}`, l.text));
       });
       const parts = [node('h2', 'heading', WORDS.result), artSlot(RESULT_ART), parent('ul', 'lines', lines)];
-      if (isDashboardLink(state.dashboard)) parts.push(node('a', 'dashboard', WORDS.dashboard, { href: state.dashboard }));
+      // A tab of its own: leaving this page at the season's end gives up the seat (js/main.js), and the result would be gone on the way back.
+      if (isDashboardLink(state.dashboard)) parts.push(node('a', 'dashboard', WORDS.dashboard, { href: state.dashboard, target: '_blank', rel: 'noopener' }));
       nodes.push(parent('section', 'result', parts));
     } else {
       nodes.push(node('p', 'line:last-day', WORDS.lastDayNoResult));

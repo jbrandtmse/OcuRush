@@ -2,7 +2,7 @@
 /// the state is read, makes the board of the game day once, when every scene of the day is <b>applied</b> or <b>failed</b>, and keeps it in
 /// <class>OcuRush.Store.Board</class>; on the season's last day it makes the season's result in the same step. A later read of the state shows the kept
 /// board and result and makes nothing.
-/// <p>Making a board syncs the product's cubes and rebuilds the ledger cube (<method>OcuRush.Engine.Reset.SyncCubes</method>; on the season's last day also the cubes that only the dashboard reads, <method>Cubes</method>), then reads, through the gateway, the
+/// <p>Making a board syncs the product's cubes and rebuilds the ledger cube (<method>OcuRush.Engine.Reset.SyncCubes</method>), then reads, through the gateway, the
 /// business KPI <b>OcuRushLedger</b> (the total, expanded by <b>account</b> and expanded by <b>day</b>) and the task-1 KPI over all suppliers
 /// (<method>OcuRush.Engine.Suppliers.Overall</method>), each with the run alone as the call context (<method>Read</method>), and composes the figures with their labels and
 /// sources (<method>Compose</method>, pure). A failure to make or keep the board is counted for the run and day (<class>OcuRush.Store.BoardFailure</class>) and is not returned: the state then
@@ -123,34 +123,23 @@ ClassMethod Close() As %Status
 
 /// Makes the board of day <var>day</var> (dated <var>date</var>) of run <var>run</var> and, on the season's last day, the result: it synchronizes the product's cubes and rebuilds the ledger cube, reads
 /// the KPIs with the run alone as the call context (<method>Read</method>), copies the active season and composes (<method>Compose</method>). The board and the result are in <var>board</var> and <var>result</var>, "" on an error,
-/// which is returned. Keeps nothing.
+/// which is returned. Once the result is made, it also rebuilds the cubes that only the dashboard reads (<method>OcuRush.Engine.Reset.BuildDashboardCubes</method>), so that the
+/// dashboard the result screen links to is current at the season's end; no other day's board pays for it, and one that cannot be rebuilt costs neither the board nor the
+/// result. Keeps nothing.
 ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output board, Output result) As %Status
 {
     Set board = "", result = ""
     Try {
-        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
-        $$$ThrowOnError(##class(OcuRush.Engine.Reset).SyncCubes(..Cubes(day >= tSeason.days.Count())))
+        $$$ThrowOnError(##class(OcuRush.Engine.Reset).SyncCubes([(..#CUBE)]))
         $$$ThrowOnError(..Read({"run": (run)}, .tAnswers))
+        $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
         $$$ThrowOnError(..Compose(day, date, tAnswers, tSeason, .board, .result))
+        If $IsObject(result) Do ##class(OcuRush.Engine.Reset).BuildDashboardCubes()
     } Catch ex {
         Set board = "", result = ""
         Return ex.AsStatus()
     }
     Return $$$OK
-}
-
-/// The cubes a board rebuilds, as a dynamic array of names: <parameter>CUBE</parameter>, and on the season's last day (<var>last</var> 1) also the cubes that only the dashboard reads
-/// (<method>OcuRush.Engine.Reset.DashboardCubes</method>), so that the dashboard the result screen links to is current at the season's end and no other day's board pays for it.
-ClassMethod Cubes(last As %Boolean) As %DynamicArray [ Private ]
-{
-    Set tCubes = [(..#CUBE)]
-    If last {
-        Set tIter = ##class(OcuRush.Engine.Reset).DashboardCubes().%GetIterator()
-        While tIter.%GetNext(, .tCube) {
-            Do tCubes.%Push(tCube)
-        }
-    }
-    Return tCubes
 }
 
 /// <b>resetting</b> while a reset or new game is under way, <b>stale-run</b> when the current run is not <var>run</var>, else "". Reads only.

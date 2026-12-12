@@ -227,12 +227,61 @@ deferred: []
 *DW-190*
 - Given `Scene.TestAStaleOrResettingRequestWritesNothing` with a row count other than expected, when it fails, then its message lists every counted row's `kind:code`, source, run, day and subject (DW-190).
 
+### Review Findings
+
+Code review, 2026-12-12 (first full review; `d853829` to the working tree; four layers, each on the reviewer's own model). The layers reported 48 findings; the reviewer added 2. Grouped by root cause: 28 entries, high 1, medium 13, low 14. No decision was needed. 27 patched, 1 routed. Each line gives severity and fix-risk.
+
+**Patched**
+
+- [x] [Review][Patch] [high, risk low] No gate ran the test of the Integration AC: `dashboard.spec.js` skipped on the default `test` stack and `ci/gate.sh browser` still passed (AD-12: the gate runs every browser test). The browser suite now also runs that spec on a stack of the `local` profile, and the skip asks the stack for its profile. [ci/gate.sh, tests/e2e/dashboard.spec.js]
+- [x] [Review][Patch] [medium, risk low] Opening the dashboard gave up the seat and lost the result: the link opened in the game's own tab, and the page gives its seat up when it is left at the season's end, so Back started a new game, and a waiting visitor's game reset the figures. The link opens in a tab of its own. [web/js/view.js:198]
+- [x] [Review][Patch] [medium, risk low] A stock cube that could not be built stopped a new game, and after three tries the season's result for good, for a figure only the dashboard shows. The build is now best effort: one engine log row `dashboard-cube-not-built`, and the game goes on. The board's steps are back in their order of before the story, and the build comes after the result is composed. [src/OcuRush/Engine/Reset.cls, src/OcuRush/Engine/Board.cls]
+- [x] [Review][Patch] [medium, risk low] The stock widget's note (D7) and the status of the humidity issue's scene were cut off by the widget's edge at 1,280 pixels; the tests read the whole text from the page and did not see it. Shorter headers and a shorter note; the browser test now fails on any text its frame cuts. [src/OcuRush/BI/Dashboard.cls, src/OcuRush/BI/ExpiringKpi.cls]
+- [x] [Review][Patch] [medium, risk low] The late-orders widget did not say what late means (D3): its column now reads "Delivered or due over a day after the requested date". [src/OcuRush/BI/Dashboard.cls:29]
+- [x] [Review][Patch] [medium, risk low] An SQL privilege that another account had granted to the viewer's role survived a rerun, which printed `unchanged` (shown on a stack). Each privilege that is not on the list is revoked as its own grantor, and a revoke that removes nothing is an error. [src/OcuRush/Product/Viewer.cls]
+- [x] [Review][Patch] [medium, risk low] The plain line of a zero denominator (I/O matrix) had no test. [src/OcuRush/Test/Dashboard.cls]
+- [x] [Review][Patch] [medium, risk low] The queue view's `dashboard: null` could not fail, because the test profile stores no link. [src/OcuRush/Test/SeatRule.cls]
+- [x] [Review][Patch] [medium, risk low] Nothing pinned that an advance does not build the stock cube. [src/OcuRush/Test/Dashboard.cls]
+- [x] [Review][Patch] [medium, risk low] The password scan read one global and could pass over empty logs. It now reads every global of OcuRush and is shown to find the password in one and in an engine log row. [src/OcuRush/Test/Viewer.cls]
+- [x] [Review][Patch] [medium, risk low] The repair of a column and of a schema privilege, and of an account that can expire, had no test. [src/OcuRush/Product/Viewer.cls, src/OcuRush/Test/Viewer.cls]
+- [x] [Review][Patch] [medium, risk low] Both dashboard browser tests could start a reset while scene processes were at work: they did not wait before their first join, and the wait after a played game watched `productStatus`, which reads `confirmed` up to 20 s before the process ends (platform fact M17, DW-230). They now wait for the processes; 3 of 8 runs failed before, none of 12 after. [tests/e2e/dashboard.spec.js]
+- [x] [Review][Patch] [medium, risk low] The browser test could leave a day before its options were drawn. [tests/e2e/dashboard.spec.js]
+- [x] [Review][Patch] [low, risk low] The revenue title did not say that the figure is the value of every sales order line, open orders included. [src/OcuRush/BI/Dashboard.cls]
+- [x] [Review][Patch] [low, risk low] The supplier title called our KPI "the product's on-time KPI" and did not say that its percent is rounded up. [src/OcuRush/BI/Dashboard.cls]
+- [x] [Review][Patch] [low, risk low] The dashboard's description said every figure is read from a cube; the issue, its scene, the damp-air line and the starting score are not. [src/OcuRush/BI/Dashboard.cls]
+- [x] [Review][Patch] [low, risk low] The score KPI's comment left out that every advance builds the ledger cube too. [src/OcuRush/BI/ScoreKpi.cls]
+- [x] [Review][Patch] [low, risk low] `demo` and `test` printed `Viewer: none` without looking, so a viewer an earlier `local` install made would have stayed. The step removes it. [src/OcuRush/Install/Installer.cls]
+- [x] [Review][Patch] [low, risk low] A humidity scene whose issue the product did not raise read "No issue."; it reads "Issue not raised, scene <status>". [src/OcuRush/BI/HumidityKpi.cls]
+- [x] [Review][Patch] [low, risk low] `docs/api.md` said only a `local` install has a dashboard; only the link is `local`. [docs/api.md:117]
+- [x] [Review][Patch] [low, risk low] The title test did not look for the cube of two of the six widgets. [src/OcuRush/Test/Dashboard.cls]
+- [x] [Review][Patch] [low, risk low] Comments that no longer matched the code (`Board.Compute`, `Reset.SyncCubes`, `Figures`, the platform facts' introduction).
+- [x] [Review][Patch] [low, risk low] `OcuRush.Engine.Config` read the BI layer, an arrow the spine does not have; the installer now gives it the link. [src/OcuRush/Engine/Config.cls]
+- [x] [Review][Patch] [low, risk low] The README check read to the end of the file, so the password could have moved to a later section. [tests/ci/repo.test.sh]
+- [x] [Review][Patch] [low, risk low] The README said one thing more about accounts than the owner's condition allows ("and no viewer account"). [README.md]
+- [x] [Review][Patch] [low, risk low] DW-190: the detail form could not tell two requests for the same scene apart, because the games of the test share their run and scene ids; it now ends with the time the row was written. [src/OcuRush/Test/GameCase.cls]
+- [x] [Review][Patch] [low, risk low] Checks without a `mutation:` line (the save refusal, the interoperability page, the REST API, the wrong password, the zero denominator): shown red and recorded under `## Verification`.
+
+**Routed**
+
+- [x] [Review][Defer] [medium, risk low] On an IPM install of the `local` profile the viewer's published password may be reachable from the network; nothing tells Story 8.1. [src/OcuRush/Install/Installer.cls] - deferred: DW-231, owner `8-1-the-ipm-package`.
+
+**Rejected or closed**
+
+- The stock cube is built on `demo` and `test` too, where nobody sees the dashboard: the lead ruled that the build stays; a failed build no longer costs the player anything.
+- The score widget has no note on how current it is: its title names exactly what it adds up, and at each board it equals the board's score.
+- The BI classes read `Engine`, `Store` and `Season`: by design, the spec requires it; the spine's diagram is behind (DW-232).
+- A locked library copy is not replaced (DW-233) and a hand-given escalation role is not cleared (DW-234): theoretical, only an administrator can make either.
+- `Viewer.Revoke` refuses a privilege of type `VIEW` or `STORED PROCEDURE`: it stops the install and names the privilege, which is the safe side.
+- The password assertions after an exact comparison of the viewer's state cannot fail on their own: the spec asks for the check; the scan of every global is the one that can fail.
+- `Test.Viewer`'s first assertion sees the install's own state only on the first run of a stack: the unit gate runs on a fresh stack, and a red there is reported.
+
 ## Spec Change Log
 
 - 2026-12-11, implement stage: the viewer's role is named `OcuRushViewerRole`, not `OcuRushViewer`. IRIS keeps users and roles in one name space and refuses `Security.Users.Create` with `ERROR #942: Username and Role cannot have the same name` for the user `ocurushviewer` while a role `OcuRushViewer` exists (any case). Every place the spec names the role (install lines, tests, U-141) reads `OcuRushViewerRole`; the user name, the resources, the privileges and the password are as specified.
 - 2026-12-11, implement stage: the late-orders and revenue figures are two more KPI classes (`OcuRush.BI.LateOrdersKpi` and `OcuRush.BI.RevenueKpi`, `sourceType="mdx"` with the MDX in the XData) so that every widget is a scorecard over a KPI and the end-to-end test reads all of them the same way; no `.pivot` is shipped. The score, supplier, expiring and humidity KPIs are `sourceType="manual"` classes that run the MDX `OcuRush.BI.Figures.Mdx` builds, because the supplier figure needs two differently filtered counts. Unit total unchanged: 742 declared (Dashboard 6, Viewer 2, State 1, Installer 1 new).
 - 2026-12-11, implement stage: the viewer needs exactly one SQL privilege, `SELECT` on `OcuRush_Store.Game`; the humidity KPI opens the scene row by its unique index, which needs none (platform facts M10).
 - 2026-12-12, review pass: the review patches add two `Test` methods (`Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube`, `Scene.TestRowCodesDetailListsEveryRow`): the unit total is 744 declared. `Board.Compute` is public so that the season-end board's cube list can be tested. The stock widget's Note always says how current the stock is (D7).
+- 2026-12-12, QA stage: three `Test` methods added (unit total 747 declared); a second `dashboard.spec.js` test, four `phases.spec.js` cases and one `repo.test.sh` check added; see `## Verification`, QA stage.
 
 ## Review Triage Log
 
@@ -355,7 +404,7 @@ deferred: []
 
 **DW-190:** addressed by the DW-190 Execution item and AC. It must also be fixed if a red appears here.
 
-**Unit total:** 732 + 10 new `Test` methods (Dashboard 6, Viewer 2, State 1, Installer 1) = 742 declared; the review patches add 2 (`Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` and `Scene.TestRowCodesDetailListsEveryRow`) = **744 declared**.
+**Unit total:** 732 + 10 new `Test` methods (Dashboard 6, Viewer 2, State 1, Installer 1) = 742 declared; the review patches add 2 (`Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` and `Scene.TestRowCodesDetailListsEveryRow`) = **744 declared**; QA adds 3 (`Dashboard.TestLateOrdersAndRevenueMatchTheProductsRecords`, `Dashboard.TestAResetBuildsTheStockCube`, `Viewer.TestThePasswordIsInNoStateConfigOrLogRow`) = **747 declared**; the code review adds 1 (`Dashboard.TestAStockCubeThatCannotBeBuiltStopsNoGame`) = **748 declared**.
 
 ## Verification
 
@@ -367,7 +416,7 @@ deferred: []
 - the roles and users the installer makes (`WebApps`, `ServiceUser`, `Boundary`);
 - `README.md` (`repo.test.sh`, the install-block tests);
 - the engine hash (`content/*/playthrough.json`);
-- the unit total (744).
+- the unit total (748: 744 after the review patches, 3 added by QA and 1 by the code review).
 
 Every test added or changed passes on a fresh environment, in either order.
 
@@ -403,7 +452,7 @@ Every test added or changed passes on a fresh environment, in either order.
   - Keep the Rush Week report from a `local`-profile, 2-CPU stack as 6.3 did (`OCR_STACK_PROFILE=local OCR_STACK_CPUS=2 bash ci/stack.sh up 7-1 m1`).
   - Record the advance, click and reset seconds against 6.3's 2.11-2.15 s / ≤ 0.28 s / ≤ 0.41 s.
   - Remove the stacks, then `bash ci/gate.sh content`. Expected: `PASS content`.
-- (once) Full unit gate on a fresh, uncapped `ocr-7-1-f1`, one call per batch or class: the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus 6.2's additions (`spec-6-2-...md` line 296). Add `Dashboard` and `Viewer` alone. Expected: 744 declared, 744 passed (742 before the review patches). Remove `f1`.
+- (once) Full unit gate on a fresh, uncapped `ocr-7-1-f1`, one call per batch or class: the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus 6.2's additions (`spec-6-2-...md` line 296). Add `Dashboard` and `Viewer` alone. Expected: 748 declared, 748 passed (742 before the review patches, 744 before QA, 747 before the code review). Remove `f1`.
 - (once) Hermeticity: on a fresh stack, run `Dashboard Viewer State Installer` in that order, then in reverse. Expected: all green.
 - (once) `bash ci/gate.sh shell`, then `bash ci/gate.sh paths`, with no `ocr-*` stack up. Expected: PASS.
 
@@ -437,6 +486,70 @@ Every test added or changed passes on a fresh environment, in either order.
   - mutation: `Board.Cubes` always adds the dashboard's cubes -> `Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` red (`it did not build the stock cube`); restored, `cmp` identical.
 - AC "DW-190" (review pass; a committed test now pins the detail form).
   - mutation: the detail line of `GameCase.RowCodes` removed -> `Scene.TestRowCodesDetailListsEveryRow` red (`every row is listed with its source, run, day and subject`); restored, `cmp` identical.
+
+**QA stage (2026-12-12; every stack named `ocr-7-1-qa-*` and removed; the working tree was identical before and after each mutation):**
+
+Files (QA):
+- `src/OcuRush/Test/Dashboard.cls` (2 `Test` methods added: `TestLateOrdersAndRevenueMatchTheProductsRecords`, `TestAResetBuildsTheStockCube`; the first compares the revenue rows with the `value` of every sales order line and the late count with the kit's 1,715 and the order count with the product's data API, the second removes the stock cube's facts after a played day and expects a reset to build them and the widget to be the reference's).
+- `src/OcuRush/Test/Viewer.cls` (1 `Test` method added: `TestThePasswordIsInNoStateConfigOrLogRow`: the state's answer, every configuration value, every engine log row and every call log row hold no part of the viewer's password).
+- `tests/e2e/dashboard.spec.js` (a second test, "after a game is played and a new game is started...", and shared helpers; the stock widget is compared with the units the product holds, read from the product's lot list; the played game's choices are all confirmed before the game is left).
+- `tests/e2e/phases.spec.js` (4 cases: a state that carries a dashboard link on the day-0, scenes, outcome and season-end-without-result phases shows no link).
+- `tests/ci/repo.test.sh` (1 check: the viewer's password is in `README.md` and the `VIEWERPASSWORD` class and in no other file outside `_bmad-output/`).
+- Unit total: 744 + 3 = **747 declared**.
+
+Mutations (QA; each applied to a compiled copy on a throwaway stack or to a scratch copy of the file, observed red, reverted):
+- mutation: `RevenueKpi` counts the lines (`[Measures].[%COUNT]`) -> `Dashboard.TestLateOrdersAndRevenueMatchTheProductsRecords` red (`the revenue rows add up to the value of the product's sales order lines, to the cent`) and `TestTheDashboardShowsTheSixFigures` red.
+- mutation: `LateOrdersKpi` reads the `OnTime` member -> `Dashboard.TestLateOrdersAndRevenueMatchTheProductsRecords` red (`the late sales orders are the count measured on the kit's orders`) and `TestTheDashboardShowsTheSixFigures` red.
+- mutation: `Viewer.VIEWERRESOURCES` gains `%DeepSee_Analyzer:U` -> `Viewer.TestTheViewerHoldsOnlyItsAccess` red (3 assertions).
+- mutation: the `If profile '= "local"` branch of `Installer.StepViewer` replaced by `If 0` -> `Viewer.TestOnlyTheLocalProfileMakesTheViewer` red (4 assertions).
+- mutation: `Viewer.EnsureViewer` stores the password in `^OcuRush.Config` -> `Viewer.TestThePasswordIsInNoStateConfigOrLogRow` red (`no configuration key or value holds it`).
+- mutation: the password written into `docs/api.md` -> `tests/ci/repo.test.sh` red (`the viewer's password is only in README.md and in the VIEWERPASSWORD class`); restored from a copy, `cmp` identical.
+- mutation: `Figures.Share` rounds half up -> `Dashboard.TestTheShareIsTheProductsCeiling` red (4 assertions).
+- mutation: `Figures.Share` answers 0 for an empty denominator -> `Dashboard.TestTheShareIsTheProductsCeiling` red (`no delivered shipment, no number`).
+- mutation: `Figures.ExpiringUnits` counts a lot that expires on the game date -> `Dashboard.TestTheExpiringShareUsesTheGameDate` red (3 assertions).
+- mutation: `Reset.Execute` without the `BuildDashboardCubes` call -> `Dashboard.TestAResetBuildsTheStockCube` red (the 744 declared tests all passed this mutation before QA) and `dashboard.spec.js` "after a game is played and a new game is started" red (`the stock widget after a new game counts the units the product holds now`, expected 123,333, received 155,886).
+- mutation: `Board.Cubes` never adds the stock cube -> `Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` red (`it built the stock cube: 0`).
+- mutation: `ScoreKpi` shows the ledger total as the score -> `dashboard.spec.js` "Rush Week is played" red (`the dashboard score is the board score`, expected 92,996.85, received -7,003.15).
+- mutation: `web/js/view.js` pushes the dashboard link in every phase -> `phases.spec.js` red on the 4 new cases (`a[data-key="dashboard"]` count 1, expected 0); the stack's copy was put back and compared with `cmp`.
+- mutation: `GameCase.RowCodes` ignores `detail` -> `Scene.TestRowCodesDetailListsEveryRow` red.
+- 15 mutations demonstrated in the QA pass.
+
+Results (QA):
+- (once) `dashboard.spec.js` on a fresh `local` stack straight after it was up: passed (19.5 s); all six widgets read. After the QA additions: both tests passed on 5 runs in a row, and red under the mutations above. Widget values compared with a reference by a test: score (board and ledger cube), supplier share, on-time and delivered counts (board and the product's own KPI), expiring units, units on hand and percent (the product's lot list at the game date), humidity peak, mode, line and issue (recorded sample and the scene row), revenue rows (every sales order line's value) and late orders (the kit's count 1,715 and the order total). Only shown, not compared in the browser: late orders, revenue, humidity and the expiring percent (unit tests compare their KPIs).
+- (once) Demo profile: a real `demo` stack (`ocr-7-1-qa-d`, removed) has no user `ocurushviewer` and no role (`ViewerState` all false), `GET /ocurush/api/state` has `dashboard: null`, `DashboardLink()` is empty, and `/csp/sc` with the viewer's name and password gives the login page (`ERROR #822`).
+- (once) Stock-cube cost, one `local` 2-CPU stack, A (the tree) and B (`Reset.Execute` without `BuildDashboardCubes` and `Board.Cubes` without the stock cube), compiled on that stack only; blocks A B B A A B B A A B, each of 1 discarded warm game and 5 counted games (25 per variant), each game one advanced day then `OcuRush.Engine.PlayThrough.Reset` as the gate times it (new game less the settle wait), the board of the last day by `Board.Compute`; host load averages (1 min) 4.6 to 11.6. Reset (s): A median 0.2910, mean 0.2906, max 0.2980; B median 0.2610, mean 0.2602, max 0.2830; difference median +0.030, mean +0.030, max +0.015. Board of the season's last day (s): A median 0.1128, mean 0.1132, max 0.1208; B median 0.0825, mean 0.0826, max 0.0960; difference median +0.030, mean +0.031, max +0.025. The season-end click over HTTP was not repeated (the board's own seconds were measured instead). The build was not moved.
+- (once) Rush Week gate on a `local` 2-CPU stack: `advanceToReady.max` 2.054 s, `clickToApplied.max` 0.269 s, `reset.max` 0.511 s: PASS (the report file restored with `git checkout`).
+- (once) Full unit gate on a fresh `ocr-7-1-qa-f1`: the batches and single classes of this section's Commands plus `Dashboard` 9 and `Viewer` 3 alone, and the 6 `LaterScene` and `BoardScene` methods each `All PASSED`: **747 declared, 747 passed**. `Scene` passed 3 times (the first straight after `Advance`, then twice alone); no red, so no DW-190 rows to record.
+- (once) Hermeticity: `Dashboard Viewer` on a fresh stack, `Viewer Dashboard` on another: 12 passed each way.
+- (once) `phases.spec.js` 77 passed, `contract` 36 passed (on a `local` stack, where the state's `dashboard` is a string), `bash ci/gate.sh shell paths`: `PASS shell`, `PASS paths`, `repo.test.sh` 49.
+
+**Code review (2026-12-12; every stack named `ocr-7-1cr-*` and removed; every mutation applied to a copy on a throwaway stack, observed red and put back; mutations that reach different assertions shared a run; the stack's file compared with the tree's):**
+
+Mutations (code review):
+- mutation: the dashboard link without `target` and `rel` -> `phases.spec.js` red (`target` expected `_blank`) and `dashboard.spec.js` "Rush Week is played" red (no new tab within 30 s).
+- mutation: the stock widget's note made longer than its column -> `dashboard.spec.js` red (`the widgets show all of every text`, naming the text).
+- mutation: `Reset.Execute` returns the error of `BuildDashboardCubes` -> `Dashboard.TestAStockCubeThatCannotBeBuiltStopsNoGame` red (`the reset succeeds without the cube`, `and the game is ready at day 0`).
+- mutation: `Board.Compute` throws that error -> the same test red (`the board of the last day is made without the cube`, `with the season's result`).
+- AC row "Zero denominator": mutation: `ExpiringKpi`'s note without `NOSTOCK` -> `Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` red (`it has no percent and says that no unit is on hand`); mutation: `SupplierKpi.Note` always "" -> `Dashboard.TestTheShareIsTheProductsCeiling` red (`and the figure's note says why`).
+- mutation: `HumidityKpi.IssueWords` says `NOISSUE` for a scene with no issue -> `Dashboard.TestTheHumidityFigureNamesTheDaysIssue` red (`the figure says so, with the scene's status`).
+- mutation: the late-orders title without `SalesOrderCube` -> `Dashboard.TestTheDashboardShowsTheSixFigures` red.
+- mutation: the default cube list of `Reset.SyncCubes` with the stock cube -> `Dashboard.TestAResetBuildsTheStockCube` red (`and the advance to day 1 built none`).
+- mutation: `Installer.StepViewer` without `DeleteViewer` -> `Viewer.TestOnlyTheLocalProfileMakesTheViewer` red (`and leaves no user, no role and no privilege`).
+- mutation: `EnsureViewer` stores the password in `^OcuRush.Viewer` -> `Viewer.TestThePasswordIsInNoStateConfigOrLogRow` red (`no global of OcuRush holds it`).
+- mutations: the schema `REVOKE` without `SCHEMA`, the column branch of `Viewer.Revoke` never taken, and `AccountNeverExpires` left out of `EnsureAccountInSys` -> `Viewer.TestTheViewerHoldsOnlyItsAccess` red (`the viewer is exactly as wanted again`).
+- mutation: `Seat.QueueView` answers the stored link -> `SeatRule.TestTheQueueViewHoldsNothingOfTheGame` red (`dashboard is null`).
+- mutation: `Installer.StepConfig` gives no link -> `Installer.TestEachProfileStoresItsDashboardLink` red (`the local profile stores the dashboard's link`).
+- AC "viewer access", the checks of `ci/install-test.sh`, run one by one against a `local` stack with the viewer changed: the role with `%DeepSee_PortalEdit:U` -> the access line reads `1|1|0|0` (wanted `1|0|0|0`); with `%Ens_ProductionConfig:RWU` -> the production configuration page no longer says `Insufficient privileges`; the user with the role `SC_SC_API_RO` -> `/api/SC/scdata/v1/issues` answers 200 (wanted 403); the password changed to the wrong one -> no `ERROR #822`. `StepViewer` put each back (`ready`).
+- The browser suite's second run: `repo.test.sh` runs the real `suite_browser` with a stub for `ci/e2e.sh` and fails each of the two calls in turn; the suite ends with an error both times.
+
+Results (code review):
+- (loop) Unit classes on `ocr-7-1cr-u1` (test profile, built from the patched tree), one call at a time: `Dashboard` 10, `Viewer` 3, `Installer State SeatRule` 44, `Boundary Clock EngineLog` 30, `Scene` 13, `BoardClose` 6, `Reset` 28, `ServiceUser WebApps CustomObjects` 48, `HumidityScene` 4, `BoardContract` 2, `BoardBound` 1, `BoardRoles` 2, `Seat` 11, `SeatHandover` 10, `SeatLate` 7, `WarmUp` 5, `PlayThroughBoardFault` 5, and the two `BoardScene` methods (`All PASSED` each): all passed. One call of `BoardClose` and `BoardRule` ran beside `Scene` on the same stack by mistake (two suites at once) and lost a cube's lock; `BoardClose` and `Scene` were run again alone and passed, and `BoardRule`'s 4 passed in the mixed call. The whole suite was not rerun: 748 declared.
+- (once) Install test: `install-test: ok, elapsed=98` at a host load average of 15 (79 in the review pass at a load of 6 to 7).
+- (once) `phases.spec.js` 77 passed. The dashboard read as the viewer at 1,280 by 1,000 pixels, at day 0, on a day without and on a day with a humidity issue: every title, header and value is whole.
+- (once) `bash ci/gate.sh browser`, the first run of the changed suite: the run on the `test` stack 186 passed and 2 skipped (the dashboard's); the new run on a `local` stack red once, in "after a game is played and a new game is started", on `The last reset did not finish`. Cause: the test's own wait (see the Review Findings), not the dashboard. After the fix `dashboard.spec.js` passed 12 runs in a row on one stack, 8 of them with both tests, at load averages of 14 to 26, and then both tests on a fresh stack, started as the gate starts it (1.0 min). The whole suite was not run again after the fix, which touches that spec only.
+- (once) `repo.test.sh` 50, `web.test.sh` 23, `api-docs.test.sh` 45, `platform-facts.test.sh` 7, `gate.test.sh` 8, `e2e.test.sh` 18 passed.
+- **The engine hash changed** (`240896a587d9...`): both `content/*/playthrough.json` are stale until the lead regenerates them, and `bash ci/gate.sh content` is red until then. No limit, pool, poll period or retry count changed.
+- The viewer's reach, read on a `local` stack: beyond the public resources (`%DeepSee_Portal:U` is one) it holds only `%Ens_Portal:U`; `_PUBLIC` holds no SQL privilege in `SC`; every application under `/api/SC/` and `/api/interop-editors`, `/api/admin` and `/api/mgmnt` answer 403 to it and `/api/atelier` 401, a `POST` to `/api/SC/scdata/v1/suppliers` included; the rule, transformation and process editors answer 403; only the web port is published.
 
 ## Auto Run Result
 

@@ -19,7 +19,8 @@
 #            no stack; ci/content-gate.sh makes the report
 #   paths    ci/local-paths.sh: no tracked file holds an absolute home-directory path; no stack
 #   contract ci/e2e.sh contract: the state's shape checked from outside the container, on its own throwaway stack
-#   browser  ci/e2e.sh browser: the page played by keyboard and by touch in Chromium, on its own throwaway stack
+#   browser  ci/e2e.sh browser: the page played by keyboard and by touch in Chromium, on its own throwaway stack; then the dashboard's spec
+#            (tests/e2e/dashboard.spec.js) on a second one, installed with the local profile, the only one with a dashboard link and a viewer
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
 # Needs: bash, git, jq, curl and docker with the compose plugin; for contract and browser also
@@ -124,7 +125,12 @@ suite_paths() { bash "$REPO/ci/local-paths.sh"; }
 
 suite_contract() { bash "$REPO/ci/e2e.sh" contract; }
 
-suite_browser() { bash "$REPO/ci/e2e.sh" browser; }
+suite_browser() {
+  local rc=0
+  bash "$REPO/ci/e2e.sh" browser || rc=1
+  OCR_E2E_STACK='' OCR_STACK_PROFILE=local bash "$REPO/ci/e2e.sh" browser e2e/dashboard.spec.js || rc=1
+  return "$rc"
+}
 
 list_suites() { echo "suites: $SUITES" >&2; }
 

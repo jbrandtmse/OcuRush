@@ -26,6 +26,12 @@ ClassMethod Counts(Output onTime As %Integer, Output delivered As %Integer)
     Set onTime = ##class(OcuRush.BI.Figures).Single(##class(OcuRush.BI.Figures).Mdx(tSpec.cube, tSpec.kpiMeasure, ##class(OcuRush.BI.Figures).Both(tSpec.baseConditions, tSpec.kpiConditions)))
 }
 
+/// The words of the figure's note: why there is no share when <var>share</var> is "" (no shipment is delivered yet), else none. Pure.
+ClassMethod Note(share As %Integer) As %String
+{
+    Return $Select(share = "": ##class(OcuRush.BI.Figures).#NOSHARE, 1: "")
+}
+
 Method %OnLoadKPI() As %Status
 {
     Set tSC = $$$OK
@@ -37,7 +43,7 @@ Method %OnLoadKPI() As %Status
         Set ..%data(1, "Share") = tShare
         Set ..%data(1, "OnTime") = tOnTime
         Set ..%data(1, "Delivered") = tDelivered
-        Set ..%data(1, "Note") = $Select(tShare = "": ##class(OcuRush.BI.Figures).#NOSHARE, 1: "")
+        Set ..%data(1, "Note") = ..Note(tShare)
     } Catch ex {
         Set tSC = ex.AsStatus()
     }

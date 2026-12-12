@@ -18,6 +18,8 @@
 # Environment:
 #   OCR_STORY_KEY    the story key of the stack's name (default gate).
 #   OCR_E2E_STACK    optional: the name of an ocr-* compose project that is already up.
+#   OCR_STACK_PROFILE  the install profile of the stack it starts (ci/stack.sh; default test). e2e/dashboard.spec.js needs local
+#                    and skips on any other stack.
 #   OCR_E2E_TIMEOUT  seconds the Playwright run may take (default 600); see ci/bounded.sh.
 # Exit status: 2 for an unknown suite, 1 for a refusal or a failed run, else the run's status.
 # Needs: bash, curl, jq, node 26 or newer, and docker with the compose plugin.

@@ -22,7 +22,8 @@
 /// (<method>PatchBack</method>, which the installer's removal of a season's rows calls too), and any call or write that fails stops the reset; a row that is neither a game row nor in the snapshot also
 /// stops the reset.</li>
 /// <li>The product's cubes are synchronized and OcuRush's own cubes are rebuilt; then the cubes that only the dashboard reads
-/// (<method>DashboardCubes</method>) are rebuilt too, here and in the board that ends the season, never in an advance.</li>
+/// (<method>DashboardCubes</method>) are rebuilt too, here and in the board that ends the season, never in an advance. One of those that cannot be rebuilt is written to the
+/// engine log and does not stop the reset (<method>BuildDashboardCubes</method>).</li>
 /// <li>Outside the lock, first the wait for the analyses the product has queued or is running in its own engine (<method>SettleAnalyses</method>: at most
 /// <parameter>ANALYSISWAIT</parameter> seconds, none when none is unfinished; the seconds it took are kept in the process-private node <b>^||OcuRush.Settled</b>), so that an analysis the product starts a moment later cannot
 /// write into the next game; a wait that runs out is written to the engine log as one <b>failure</b> row, code <b>settle-wait-expired</b>
@@ -132,8 +133,7 @@ ClassMethod Execute(newRun As %Boolean, oldRegistry As %Boolean, Output run As %
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..SyncCubes()
         If $$$ISERR(tSC) Return tSC
-        Set tSC = ..BuildDashboardCubes()
-        If $$$ISERR(tSC) Return tSC
+        Do ..BuildDashboardCubes()
         Set ^||OcuRush.Settled = 0
         Set tSC = ..SettleAnalyses()
         If $$$ISERR(tSC) Return tSC
@@ -407,7 +407,7 @@ ClassMethod SyncIssueCube() As %Status [ Private ]
 
 /// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4): those named in <var>cubes</var> (a dynamic array of cube names),
 /// every one of <class>OcuRush.Install.CustomObjects</class> when <var>cubes</var> is "". The advance's phase 2 calls it too, so the
-/// event cube lists the day's new rows, and <method>OcuRush.Engine.Board.Close</method> calls it with the ledger cube alone.
+/// event cube lists the day's new rows, and <method>OcuRush.Engine.Board.Compute</method> calls it with the ledger cube alone.
 ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
 {
     Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
@@ -418,8 +418,8 @@ ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
 }
 
 /// The names of the cubes that only the dashboard reads, as a dynamic array: <b>OcuRushStockCube</b>, the stock figure's cube
-/// (<class>OcuRush.BI.Late.StockCube</class>). A reset builds them (<method>BuildDashboardCubes</method>), the board that ends the season builds them with the
-/// ledger cube (<method>OcuRush.Engine.Board.Compute</method>) and the installer builds them with OcuRush's other cubes. The advance never does, so its seconds
+/// (<class>OcuRush.BI.Late.StockCube</class>). A reset builds them (<method>BuildDashboardCubes</method>), the board that ends the season builds them
+/// (<method>OcuRush.Engine.Board.Compute</method>) and the installer builds them with OcuRush's other cubes. The advance never does, so its seconds
 /// do not move (AD-17).
 ClassMethod DashboardCubes() As %DynamicArray
 {
@@ -427,12 +427,21 @@ ClassMethod DashboardCubes() As %DynamicArray
 }
 
 /// Rebuilds the cubes of <method>DashboardCubes</method>, each retried when it loses its lock
-/// (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>). An error names the cube that could not be rebuilt.
+/// (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>). Only the dashboard reads them, so a cube that cannot be rebuilt stops neither a new game nor the season's result: an
+/// error writes one engine log row (<method>OcuRush.Engine.Log.Failure</method>, source <b>OcuRush.Engine.Reset:BuildDashboardCubes</b>, code
+/// <b>dashboard-cube-not-built</b>, the current run) that names the cube, and is returned; the reset and the board do not read the status and go on.
 ClassMethod BuildDashboardCubes() As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(..DashboardCubes(), 5, 2, .tAttempts, .tFacts, .tFailed)
-    If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The cube " _ tFailed _ " could not be rebuilt: " _ $System.Status.GetOneStatusText(tSC))
-    Return $$$OK
+    Set tFailed = ""
+    Try {
+        Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(..DashboardCubes(), 5, 2, .tAttempts, .tFacts, .tFailed)
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    If $$$ISOK(tSC) Return $$$OK
+    Set tSC = $$$ERROR($$$GeneralError, "The cube " _ tFailed _ ", which only the dashboard reads, could not be rebuilt: " _ ##class(OcuRush.Engine.Log).StatusText(tSC))
+    Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Reset:BuildDashboardCubes", "dashboard-cube-not-built", ##class(OcuRush.Engine.Log).StatusText(tSC), ..Run())
+    Return tSC
 }
 
 /// Clears the work the scenes left (the steps named in the class description): the queues of OcuRush's production items that hold a message, the waiting OcuRush

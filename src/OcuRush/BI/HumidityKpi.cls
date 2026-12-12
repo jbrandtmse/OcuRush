@@ -1,7 +1,8 @@
 /// The dashboard's humidity figure: the current game day's peak humidity and the mode of its reading (live or recorded) from the cube <b>OcuRushHumidityCube</b>, the
 /// season's damp-air line as a game rule (<b>rules.humidity.threshold</b>), and that day's humidity issue, with its uid and the status of its scene
 /// (<class>OcuRush.Store.Scene</class>). The day and the date are the game's (<method>OcuRush.Engine.Clock.Today</method>); the issue and scene are those of the reading's
-/// own uid (<method>OcuRush.Engine.Weather.Uid</method>). At day 0, on a day with no reading and on a day with no issue it says so in plain words.
+/// own uid (<method>OcuRush.Engine.Weather.Uid</method>). At day 0, on a day with no reading, on a day with no issue and on a day whose issue the product did not raise it says
+/// so in plain words.
 Class OcuRush.BI.HumidityKpi Extends %DeepSee.KPI
 {
 
@@ -14,12 +15,15 @@ Parameter NOREADING = "No reading yet.";
 /// The words of a day whose reading raised no humidity issue.
 Parameter NOISSUE = "No issue.";
 
+/// The words of a day whose scene holds no issue, because the product has not raised it: the status of the scene follows them.
+Parameter NOTRAISED = "Issue not raised, scene ";
+
 XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 {
 <kpi xmlns="http://www.intersystems.com/deepsee/kpi" name="OcuRushWarehouseHumidity" sourceType="manual" caption="OcuRush humidity">
-<property name="Peak" displayName="Peak humidity today (percent)"/>
+<property name="Peak" displayName="Peak (percent)"/>
 <property name="Mode" displayName="Reading"/>
-<property name="Line" displayName="Damp-air line (a game rule, percent)"/>
+<property name="Line" displayName="Damp-air line (percent)"/>
 <property name="Issue" displayName="Humidity issue"/>
 </kpi>
 }
@@ -47,13 +51,14 @@ ClassMethod Read(Output figures As %DynamicObject)
     Set figures = {"day": (tDay), "date": (tDate), "peak": (tPeak), "mode": (tMode), "line": (tLine), "issue": (..IssueWords(tRun, tDay))}
 }
 
-/// The words for the humidity issue of day <var>day</var> of run <var>run</var>: its uid and the status of its scene, or <parameter>NOISSUE</parameter> when the scene has no
-/// issue, and <parameter>NOREADING</parameter> at day 0.
+/// The words for the humidity issue of day <var>day</var> of run <var>run</var>: its uid and the status of its scene; <parameter>NOTRAISED</parameter> and the status
+/// when the scene has no issue; <parameter>NOISSUE</parameter> when the day has no humidity scene; and <parameter>NOREADING</parameter> at day 0.
 ClassMethod IssueWords(run As %Integer, day As %Integer) As %String
 {
     If day < 1 Return ..#NOREADING
     Set tScene = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(##class(OcuRush.Engine.Weather).Uid(run, day))
-    If '$IsObject(tScene) || (tScene.IssueId = "") Return ..#NOISSUE
+    If '$IsObject(tScene) Return ..#NOISSUE
+    If tScene.IssueId = "" Return ..#NOTRAISED _ tScene.Status
     Return tScene.IssueId _ ", scene " _ tScene.Status
 }
 
