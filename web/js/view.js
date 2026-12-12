@@ -31,6 +31,7 @@ export const WORDS = Object.freeze({
   boardMissing: "The day's board could not be loaded, but you can still go on to the next day.",
   lastDayNoResult: "The season's result could not be loaded. You can start a new game.",
   result: "The season's result",
+  dashboard: 'Open the warehouse dashboard',
   resetting: 'The last reset did not finish. Start a new game to go on.',
   waiting: 'Waiting for the game.',
   joining: 'Asking for a seat at the game.',
@@ -61,6 +62,9 @@ const KNOWN_PHASES = ['queue', 'dayStart', 'scenes', 'outcome', 'seasonEnd'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
+// The dashboard link the server sends: a path on this origin (one slash, then neither another slash nor a backslash, which a browser reads as a
+// host, and no control character), never an address of another site.
+const isDashboardLink = (v) => isText(v) && /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(v);
 
 // A node: { tag, key, text } for a leaf, { tag, key, children } for a parent; attrs is optional. An opaque node is
 // { tag, key, attrs, opaque: true }: patch() sets its attributes only and never reads, writes or removes its children,
@@ -189,7 +193,9 @@ export function build(state, ui = {}) {
       state.result.lines.forEach((l, i) => {
         if (isObject(l) && isText(l.text)) lines.push(node('li', `line:${i}`, l.text));
       });
-      nodes.push(parent('section', 'result', [node('h2', 'heading', WORDS.result), artSlot(RESULT_ART), parent('ul', 'lines', lines)]));
+      const parts = [node('h2', 'heading', WORDS.result), artSlot(RESULT_ART), parent('ul', 'lines', lines)];
+      if (isDashboardLink(state.dashboard)) parts.push(node('a', 'dashboard', WORDS.dashboard, { href: state.dashboard }));
+      nodes.push(parent('section', 'result', parts));
     } else {
       nodes.push(node('p', 'line:last-day', WORDS.lastDayNoResult));
     }

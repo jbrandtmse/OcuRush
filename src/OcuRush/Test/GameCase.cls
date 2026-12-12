@@ -139,12 +139,15 @@ Method LogRows(source As %String = "", code As %String = "") As %DynamicArray
 }
 
 /// The rows <var>rows</var> (of <method>LogRows</method>) for an assertion's words: their number and each row's <b>kind:code</b>, as
-/// <b>n row(s): kind:code,...</b>. A row's text never goes into an assertion's words, because a failed assertion is printed.
-ClassMethod RowCodes(rows As %DynamicArray) As %String
+/// <b>n row(s): kind:code,...</b>. With <var>detail</var> 1 each row is <b>kind:code source run day subject</b> instead, the rows joined by semicolons, so that a count
+/// that is off says which request wrote each row. A row's text never goes into an assertion's words, because a failed assertion is printed.
+ClassMethod RowCodes(rows As %DynamicArray, detail As %Boolean = 0) As %String
 {
     Set tCodes = "", tIter = rows.%GetIterator()
     While tIter.%GetNext(, .tRow) {
-        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
+        Set tText = tRow.kind _ ":" _ tRow.code
+        If detail Set tText = tText _ " " _ tRow.source _ " " _ tRow.run _ " " _ tRow.day _ " " _ tRow.subject
+        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: $Select(detail: "; ", 1: ",")) _ tText
     }
     Return rows.%Size() _ " row(s)" _ $Select(tCodes = "": "", 1: ": " _ tCodes)
 }

@@ -2,9 +2,10 @@
 title: 'Story 7.1: The warehouse dashboard (task 4)'
 type: 'feature'
 created: '2026-12-11'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'd85382907e7f9738db3b3a2e9495393d3c44e84f'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/handoff/platform-facts.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-7-context.md'
@@ -227,7 +228,52 @@ deferred: []
 
 ## Spec Change Log
 
+- 2026-12-11, implement stage: the viewer's role is named `OcuRushViewerRole`, not `OcuRushViewer`. IRIS keeps users and roles in one name space and refuses `Security.Users.Create` with `ERROR #942: Username and Role cannot have the same name` for the user `ocurushviewer` while a role `OcuRushViewer` exists (any case). Every place the spec names the role (install lines, tests, U-141) reads `OcuRushViewerRole`; the user name, the resources, the privileges and the password are as specified.
+- 2026-12-11, implement stage: the late-orders and revenue figures are two more KPI classes (`OcuRush.BI.LateOrdersKpi` and `OcuRush.BI.RevenueKpi`, `sourceType="mdx"` with the MDX in the XData) so that every widget is a scorecard over a KPI and the end-to-end test reads all of them the same way; no `.pivot` is shipped. The score, supplier, expiring and humidity KPIs are `sourceType="manual"` classes that run the MDX `OcuRush.BI.Figures.Mdx` builds, because the supplier figure needs two differently filtered counts. Unit total unchanged: 742 declared (Dashboard 6, Viewer 2, State 1, Installer 1 new).
+- 2026-12-11, implement stage: the viewer needs exactly one SQL privilege, `SELECT` on `OcuRush_Store.Game`; the humidity KPI opens the scene row by its unique index, which needs none (platform facts M10).
+- 2026-12-12, review pass: the review patches add two `Test` methods (`Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube`, `Scene.TestRowCodesDetailListsEveryRow`): the unit total is 744 declared. `Board.Compute` is public so that the season-end board's cube list can be tested. The stock widget's Note always says how current the stock is (D7).
+
 ## Review Triage Log
+
+### 2026-12-12 — Review pass
+- verdicts: 36 findings — high 0, medium 8, low 25, false 3, maybe-false 0 (a finding that two layers reported keeps a row for each; the Intent Alignment layer's descriptive divergences are rows (a) to (g); a layer's finding with a second part has a row `b`)
+- findings:
+  - `[low]` `[patch]` Blind Hunter 1: the page's dashboard-link guard accepts `/\host` and `/<tab>host`, which a browser reads as another site — the guard is now `/^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/`; `phases.spec.js` has a case for each of `//`, `/\`, `/<tab>` and `https://` (the link is our own config value, so low).
+  - `[low]` `[reject]` Blind Hunter 2: the result link leads to a login form with no hint — the credentials appear only in the README by the owner's condition (U-141, README only); a line on the result screen would be new public text about an account, which the veto ruling did not allow.
+  - `[low]` `[reject]` Blind Hunter 3: a failed stock-cube rebuild fails the season-end board or the reset — the same exposure the ledger cube already has through the same `BuildOwnCubes` retry (5 attempts), and a best-effort branch would add state to the player's path for a failure not shown to be reachable.
+  - `[medium]` `[patch]` Blind Hunter 4: the stock widget pairs the live game date with stock as of the last reset — the Note column now always says the units are the stock as of the last new game or the end of the season (`ExpiringKpi.ASOF`); `TestTheExpiringShareUsesTheGameDate` asserts it.
+  - `[low]` `[patch]` Blind Hunter 5: the README says the online demo has no dashboard, but the definition is installed on every profile — the sentence now says the demo has no dashboard link and no viewer account.
+  - `[false]` `[reject]` Blind Hunter 6: the README's "reachable on 127.0.0.1 only" has no warning — `docker-compose.yml` binds every published port to 127.0.0.1, so the claim is the install's, as the spec's README task words it.
+  - `[low]` `[patch]` Blind Hunter 7: `ci/install-test.sh` reads the first `password` line of the whole README — it now reads the README's dashboard section only, as `repo.test.sh` does.
+  - `[low]` `[reject]` Blind Hunter 8: `Test.Viewer` deletes a real viewer when run on a local install — unit tests run on throwaway test-profile stacks (`ci/unit-test.sh`); the new first assertion of `TestOnlyTheLocalProfileMakesTheViewer` states the profile.
+  - `[low]` `[reject]` Blind Hunter 9: `TestStepDashboardRunsTwice` can leave the library without the dashboard when it fails — no other test relies on the library's copy without installing it first (`TestTheDashboardShowsTheSixFigures` installs it), and a failure is a red run on a throwaway stack.
+  - `[low]` `[patch]` Edge Case Hunter 1: the same link-guard bypass as Blind Hunter 1 — one fix.
+  - `[low]` `[reject]` Edge Case Hunter 2: the same cube-failure exposure as Blind Hunter 3.
+  - `[medium]` `[patch]` Edge Case Hunter 3: a day with no reading in the cube showed a peak of 0 and an empty mode, not "no reading yet" — reproduced on a stack (an MDX filter on a member no fact has answers one row with an empty value; platform fact M14); `HumidityKpi.Read` treats an empty value as no reading, and `TestTheHumidityFigureNamesTheDaysIssue` removes the cube's readings and asserts the words.
+  - `[low]` `[reject]` Edge Case Hunter 4: `StepViewer` does not remove a viewer when an instance installed `local` is installed again as `demo` or `test` — each profile is its own image and durable data; no flow reinstalls another profile over a local install.
+  - `[low]` `[reject]` Edge Case Hunter 5: `ViewerState` swallows an error and returns defaults — the sibling test reads a made viewer through the same method on the same stack (exact JSON), so a read that always fails turns that test red.
+  - `[low]` `[reject]` Edge Case Hunter 6: a failed run keeps the viewer's session — the stacks are throwaway and a license-exhausted stack is replaced (platform fact M4).
+  - `[medium]` `[patch]` Edge Case Hunter 7: the stale-stock pairing again — fixed with Blind Hunter 4.
+  - `[low]` `[reject]` Edge Case Hunter 8: the role is `OcuRushViewerRole`, the spec says `OcuRushViewer` — IRIS refuses a user and a role of one name (M8); the Spec Change Log and Design Notes D6 record the decision for the lead.
+  - `[low]` `[patch]` Edge Case Hunter 9: the dashboard is installed on every profile — the README sentence fixed with Blind Hunter 5; the library item has no viewer or link outside `local`.
+  - `[medium]` `[patch]` Verification Gap 1: `dashboard.spec.js` runs in `ci/gate.sh browser` on a test stack, where the state's `dashboard` is `null` and the spec fails — it now skips unless `OCR_STACK_PROFILE` is `local`, and says so.
+  - `[medium]` `[patch]` Verification Gap 2: nothing pins that the season-end board builds the stock cube and an earlier board does not — `Board.Compute` is public and `TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` removes the cube's facts, makes the board of the day before the last (no facts) and of the last day (facts).
+  - `[low]` `[patch]` Verification Gap 3: five acceptance criteria had no `mutation:` line (the six widgets, the closing lines, the state's link, the rerun of the viewer, the integration test) — each now has a mutation, demonstrated red and reverted byte-identical, in `## Verification`.
+  - `[medium]` `[patch]` Verification Gap 4: no committed test pins the DW-190 detail form — `TestRowCodesDetailListsEveryRow` pins it, with a mutation line.
+  - `[low]` `[patch]` Verification Gap 5: `Test.Viewer` removes the state the demo and test AC is about before it looks — `TestOnlyTheLocalProfileMakesTheViewer` first asserts what the instance's own test-profile install left (read in `OnBeforeAllTests`).
+  - `[low]` `[reject]` Verification Gap 5b: nothing asserts that `demo` and `test` print no closing lines — a full `Run` per profile for a line the AC does not name.
+  - `[low]` `[reject]` Verification Gap 6: the viewer's password repair is not exercised — the helper's password line is pinned by the service user's rotation test (a changed `passwordDigest` on each run) and the viewer passes its fixed password to the same helper; the sign-in after a fresh install is in the install test.
+  - `[low]` `[reject]` Verification Gap 7: the password-absence assertion after an exact-state comparison cannot fail on its own — it is the spec's own check (install test: "check it does not hold the password") and costs one line.
+  - `[medium]` `[patch]` Verification Gap 7b: nothing asserts the expiring reference is above 0, so an always-0 KPI could agree with an empty reference — `AssertAgainstReference` asserts units on hand above 0 and the test asserts units expiring in the window across the two dates.
+  - `[low]` `[patch]` Verification Gap 8: the install test's comment said the stock cube holds 122 lots on its first `Cubes:` line, which counts the kit's 120 — a comment states it.
+  - `[low]` `[reject]` Verification Gap 8b: `page.waitForNavigation` is deprecated in Playwright — it works in the pinned 1.65.2 and the spec waits on the dashboard URL after it.
+  - `[medium]` `[patch]` Intent Alignment (a): four of six widgets are never read in the browser as the viewer — `dashboard.spec.js` now waits for all six widgets and fails naming each widget that shows no value (`lateOrders` shown by the mutation).
+  - `[false]` `[reject]` Intent Alignment (b): the stock-cube before/after measurement is not in the diff — it is this section's `## Auto Run Result` and `## Verification` Results (the numbers are measured, not code).
+  - `[low]` `[reject]` Intent Alignment (c): the cube's `Quantity` sum has no quantity-above-0 filter — a lot with quantity 0 adds 0 to both sums and no lot has a negative quantity; the test's reference skips those lots and agrees.
+  - `[low]` `[patch]` Intent Alignment (d): the DW-190 test is missing — fixed with Verification Gap 4.
+  - `[false]` `[reject]` Intent Alignment (e): "computes no rule of its own" against `Figures.Share`/`Percent`/`ExpiringUnits` — those are the product's ceiling and the rule's window that the spec names; they are the narrow reading.
+  - `[low]` `[reject]` Intent Alignment (f): the demo and test rows are checked on stubs and direct step calls — the state and the stored link are asserted per profile (`TestEachProfileStoresItsDashboardLink`, `TestTheStateCarriesTheProfilesDashboardLink`), and the Viewer test now reads the instance's own install.
+  - `[low]` `[reject]` Intent Alignment (g): the dashboard's save refusal is checked through the viewer's resources and `canModify="false"`, not an HTTP save — the refusal is the missing `%DeepSee_PortalEdit` resource (M11), asserted by the exact resource list.
 
 ## Design Notes
 
@@ -303,10 +349,12 @@ deferred: []
   - [AMENDED 2026-12-12, spec gate, lead ruling (decide)] Built on the season-end board only, not every day's board (see Boundaries, "When the stock cube is built"): the hosted click is 0.496 s against its 0.5 s target and the hosted reset 0.996 s against 1 s (run 48928460913), so a build on every supplier click would undo Story 6.3's gain for a figure the page shows only at the season's end.
 - **Owner conditions (U-141, U-142 kept, 2026-12-12; added by the lead at the spec gate):** a test that `demo` and `test` create no `ocurushviewer` user and no `OcuRushViewer` role; a test that the role holds exactly the listed resources and `SELECT` grants and nothing else; the README gives the user name and password only in the local install's dashboard step, calls it a read-only viewer for a local install, and says nothing else about accounts; `docs/handoff/platform-facts.md` records the residual (any signed-in `/csp/sc` user sees the IRIS BI user portal and the management portal home page), accepted for a local install; the late figure's label says plainly it is the product's count.
 - **D5. Where the link appears.** The link is shown on the result screen only (UX: "The result screen carries the dashboard link"). It is a relative path, because the page and `/csp/sc` share the instance's origin.
+- **D6. The viewer's role is `OcuRushViewerRole` (veto window; the lead files it).** IRIS keeps users and roles in one name space and refuses a user `ocurushviewer` while a role `OcuRushViewer` exists (`ERROR #942`, platform fact M8), so the role named in D1, the install lines and the U-141 condition (1) reads `OcuRushViewerRole`; the user name, its one role, the resources, the one `SELECT` and the password are as specified. The tests of U-141's conditions assert that `demo` and `test` create neither the user nor `OcuRushViewerRole`. The alternative, renaming the user, would change the account the README and the owner's answer name.
+- **D7. How current the stock figure says it is (decided in-stage).** The stock widget's Note always says the units are the stock as of the last new game or the end of the season, because the cube is built only then (D4) and a viewer may open the dashboard at any time; the game date beside it is the game's now.
 
 **DW-190:** addressed by the DW-190 Execution item and AC. It must also be fixed if a red appears here.
 
-**Unit total:** 732 + 10 new `Test` methods (Dashboard 6, Viewer 2, State 1, Installer 1) = **742 declared**. If the implement stage changes the list, it states the new total and why.
+**Unit total:** 732 + 10 new `Test` methods (Dashboard 6, Viewer 2, State 1, Installer 1) = 742 declared; the review patches add 2 (`Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` and `Scene.TestRowCodesDetailListsEveryRow`) = **744 declared**.
 
 ## Verification
 
@@ -318,9 +366,28 @@ deferred: []
 - the roles and users the installer makes (`WebApps`, `ServiceUser`, `Boundary`);
 - `README.md` (`repo.test.sh`, the install-block tests);
 - the engine hash (`content/*/playthrough.json`);
-- the unit total (742).
+- the unit total (744).
 
 Every test added or changed passes on a fresh environment, in either order.
+
+**Results (implement stage, 2026-12-11):**
+- (loop) on a fresh `ocr-7-1-u1` (test profile, built from the final tree): `Dashboard` 6 passed, `Viewer` 2, `Installer` 13, `State` 13, `WebApps` 16, `ServiceUser` 16, `Boundary Clock` 20, `Scene` 12; also `CustomObjects`, `StateRule`, `SeatRule` 39 and `HumidityScene` 4 (the classes whose assertions changed), all passed. `repo.test.sh` 48, `web.test.sh` 23, `api-docs.test.sh` 45 passed.
+- Install test on the final tree: `install-test: ok, elapsed=96` (an earlier run of the same code, before the last test-only edits: elapsed=76; before the story: 75, last install-step line stamped 55.89 s; after: 56.97 s on the 76 s run).
+- `dashboard.spec.js` on a local stack: passed (21 s). `phases.spec.js` 70 passed, `contract` 36 passed.
+- Rush Week on a local 2-CPU stack, three gate runs each (before / after; `reset.max` is the gate's, the click is the season's last click read by a probe over HTTP): `advanceToReady.max` 2.077, 2.230, 2.155 / 2.039, 2.254, 2.362 s; `clickToApplied.max` 0.302, 0.238, 0.284 / 0.314, 0.299, 0.279 s; `reset.max` 0.479, 0.441, 0.462 / 0.526, 0.493, 0.495 s (growth of the maximum 0.047 s, of the mean 0.044 s); the season-end click (five games) 0.167 to 0.175 s before and 0.177 to 0.184 s after (+0.008 s); `POST /game` 0.123 to 0.144 s before and 0.139 to 0.152 s after (+0.015 s). The stock cube stays on the reset and the season-end board.
+
+**Results (review and verification pass, 2026-12-12, final tree; every stack named `ocr-7-1-*` and removed):**
+- (loop) on fresh `ocr-7-1-u3` (test profile, final tree), one class per call: `Dashboard` 7 passed, `Viewer` 2, `Installer` 13, `State` 13, `WebApps` 16, `ServiceUser` 16, `Boundary Clock` 20, `Scene` 13, all passed (the mutations ran on `ocr-7-1-u2` with the changed file copied and compiled in, each reverted byte-identical). `repo.test.sh` 48, `web.test.sh` 23, `api-docs.test.sh` 45 passed.
+- (once) Install test, final tree: `elapsed=79` against 75 before the story (the implement stage's two runs: 76 and 96); the build log's `Warm:` line is stamped 59.79 s against 55.62 s before (`Game:` 55.89 s before; the implement stage's run read 56.97 s), so the install step grew by about 1 to 4 s on a host with a load average of 6 to 7, inside AD-17's 180 s. The test passes the viewer checks (dashboard 200 "Dashboard Viewer"; Analyzer and Architect 403; `EnsPortal.ProductionConfig.zen` 403 "Insufficient privileges"; `/api/SC/scdata/v1/issues` 403; a wrong password gets `ERROR #822`; the viewer's state is exactly its role `OcuRushViewerRole`, resources `%DeepSee_Portal:U,%Ens_Portal:U` and the one privilege `TABLE OcuRush_Store.Game SELECT`, with no password in it; the second run prints `Dashboard: unchanged` and `Viewer: unchanged`).
+- (once) `dashboard.spec.js` on a local stack: passed (20.1 s), all six widgets read. `phases.spec.js` 73 passed (70 and three more cases for links to other sites). `contract` 36 passed.
+- (once) Engine-hash reports: `ocr-7-1-cg` (test profile): `content-gate fixture-3day` PASS (`advanceToReady.max` 2.257 s, `clickToApplied.max` 0.315 s, `reset.max` 0.368 s), `content-reload rush-week` PASS, `content-gate rush-week` PASS (2.113 s, 0.272 s, 0.435 s). The kept Rush Week report is run 3 of the local 2-CPU stack below. `bash ci/gate.sh content`: `PASS content`.
+- (once) Rush Week gate on a local-profile, 2-CPU stack (`advanceToReady.max`, `clickToApplied.max` with its slowest click and probe, `reset.max`; limits 4 s, 1 s and 2 s):
+  - Before (`ocr-7-1-m0`, base tree, fresh stack): run 1: 2.077 s, 0.302 s (game 3, day 3, `supplier-wednesday`, `wednesday-truck-reorder`; `sent` 0.037, `completing` 0.037, `facts` 0.071, `read` 0.138, `settle` 0, `close` 0.107, `state` 0.031), 0.479 s; run 2: 2.230 s, 0.238 s (game 3, day 4, `supplier-thursday`), 0.441 s; run 3: 2.155 s, 0.284 s (game 2, day 3, `supplier-wednesday`), 0.462 s.
+  - After (`ocr-7-1-m1`, final tree, fresh stack; the first gate run is the stack's first, DW-222: its first advances were 1.989 s (game 1, day 1) and the slowest 2.203 s in game 4, so no slow first advance): run 1: 2.203 s (game 4, day 1; `call` 0.361, `queue` 1.659), 0.331 s (game 3, day 3, `supplier-wednesday`, `wednesday-truck-reorder`; `sent` 0.038, `completing` 0.038, `facts` 0.076, `read` 0.161, `settle` 0, `close` 0.124, `state` 0.036), 0.602 s (after game 1, `settle` 0); run 2: 2.485 s (game 2, day 2; `call` 0.296, `queue` 2.017), 0.346 s (game 2, day 1, `supplier-monday`, `monday-truck-rush`; `sent` 0.037, `facts` 0.075, `read` 0.17, `close` 0.128, `state` 0.041), 0.508 s; run 3: 2.091 s, 0.304 s (game 5, day 5, `supplier-friday`, `friday-truck-rush`; `read` 0.185, `close` 0.15), 0.483 s. No gate run failed; no click was over 1 s.
+  - The three gate runs after read slower than the three before on all three figures, with the host at a load average of 6 to 7 from other work (the advance, which this story does not touch, moved with them: +0.0 to +0.3 s). The stock cube's own cost was measured apart: `Reset.BuildDashboardCubes` 0.029 s warm (0.079 s the first build of a process) over 12 builds on a 2-CPU test stack, against `SyncCubes` 0.092 to 0.117 s. On the same local stack type the probe over HTTP gave: the season-end click (the last click of day 5, to the board and result) 0.167, 0.173, 0.173 and 0.175 s before and 0.182, 0.185, 0.179 and 0.189 s after (+0.011 s on average); `POST /game` 0.123 to 0.144 s before and 0.144 to 0.148 s after (+0.014 s). The implement stage's three-run comparison gave a growth of the reset maximum of 0.047 s. So the reset and the season-end click each grow by less than the 0.05 s the lead set, by the direct measures; the gate's own maxima carry the host's noise (the first run's 0.602 s reset after game 1 was +0.123 s against the base's slowest, with run 3 at +0.004 s). The build stays on the reset and on the season-end board (both numbers are reported as asked); if the lead reads the gate maxima as the test, the build moves off the timed path.
+- (once) Full unit gate on a fresh, uncapped `ocr-7-1-f1`: batches 1 to 7 (130, 53, 52, 33, 69, 7, 16), each class of the list alone, `Dashboard` 7 and `Viewer` 2 alone, and `LaterScene` (4 methods) and `BoardScene` (2) per method: **744 declared, 744 passed** (738 through `ci/unit-test.sh`, 6 per-method runs, each `All PASSED`). The longest call was `PlayThroughFault` at 191 s.
+- (once) Hermeticity on a fresh `ocr-7-1-h1`: `Dashboard Viewer State Installer` forward, then `Installer State Viewer Dashboard` in reverse: all green (7, 2, 13, 13 passed each way).
+- (once) `bash ci/gate.sh shell`: `PASS shell`; `bash ci/gate.sh paths`: `PASS paths`, with no `ocr-*` stack up.
 
 **Commands:**
 - (loop) `bash ci/stack.sh up 7-1 u1` once, then one call per class: `OCR_UNIT_STACK=ocr-7-1-u1 OCR_UNIT_CLASSES='<class>' bash ci/unit-test.sh > <scratch>/impl-7-1/u-<class>.txt 2>&1; echo rc=$?` for `Dashboard`, `Viewer`, `Installer`, `State`, `WebApps`, `ServiceUser`, `Boundary Clock`, and `Scene`. Expected: all passed. Remove `u1` when the loop ends.
@@ -335,18 +402,62 @@ Every test added or changed passes on a fresh environment, in either order.
   - Keep the Rush Week report from a `local`-profile, 2-CPU stack as 6.3 did (`OCR_STACK_PROFILE=local OCR_STACK_CPUS=2 bash ci/stack.sh up 7-1 m1`).
   - Record the advance, click and reset seconds against 6.3's 2.11-2.15 s / ≤ 0.28 s / ≤ 0.41 s.
   - Remove the stacks, then `bash ci/gate.sh content`. Expected: `PASS content`.
-- (once) Full unit gate on a fresh, uncapped `ocr-7-1-f1`, one call per batch or class: the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus 6.2's additions (`spec-6-2-...md` line 296). Add `Dashboard` and `Viewer` alone. Expected: 742 declared, 742 passed. Remove `f1`.
+- (once) Full unit gate on a fresh, uncapped `ocr-7-1-f1`, one call per batch or class: the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus 6.2's additions (`spec-6-2-...md` line 296). Add `Dashboard` and `Viewer` alone. Expected: 744 declared, 744 passed (742 before the review patches). Remove `f1`.
 - (once) Hermeticity: on a fresh stack, run `Dashboard Viewer State Installer` in that order, then in reverse. Expected: all green.
 - (once) `bash ci/gate.sh shell`, then `bash ci/gate.sh paths`, with no `ocr-*` stack up. Expected: PASS.
 
 **Pinning mutations (to record as `mutation:` lines):**
 - AC "matching figures": make the supplier KPI round half up instead of using the ceiling → `dashboard.spec.js` or `TestTheShareIsTheProductsCeiling` goes red.
+  - mutation: `Figures.Share` changed to `(200 * part + whole) \ (2 * whole)` (round half up) → `Dashboard.TestTheShareIsTheProductsCeiling` went red on 247/276, 287/304, 262/269 and 1/3 (4 assertions); reverted, file byte-identical (`cmp`), green again.
 - AC "viewer access": add `%DeepSee_Analyzer:U` to the viewer role → `TestTheViewerHoldsOnlyItsAccess` and the install test go red.
+  - mutation: `Viewer.VIEWERRESOURCES` given `%DeepSee_Analyzer:U` → `Viewer.TestTheViewerHoldsOnlyItsAccess` red (3 assertions) and `ci/install-test.sh` red ("`/csp/sc/_DeepSee.UI.Analyzer.zen` answered 200 to the viewer; expected 403"); reverted, byte-identical.
 - AC "demo/test": make `StepViewer` ignore the profile → `TestOnlyTheLocalProfileMakesTheViewer` goes red.
+  - mutation: the `If profile '= "local"` branch of `Installer.StepViewer` replaced by `If 0` → `Viewer.TestOnlyTheLocalProfileMakesTheViewer` red (the `test` and `demo` steps made a viewer: 4 assertions); reverted, byte-identical.
 - AC "rerun": make `StepDashboard` always report "ready" → `TestStepDashboardRunsTwice` goes red.
+  - mutation: `$Select(tChanged: ...ready, 1: ...unchanged)` of `Installer.StepDashboard` replaced by `$Select(1: ...ready, ...)` → `Dashboard.TestStepDashboardRunsTwice` red ("and says unchanged"); reverted, byte-identical.
 - AC "DW-190": drop the detail form from the message → a forced count mismatch in a scratch copy shows the bare codes.
+  - mutation: the expected count of `Scene.TestAStaleOrResettingRequestWritesNothing` forced to 3 more than the first case's → the message listed `refusal:stale-run OcuRush.Production.SceneProcess:OnRequest 27 1 OCR-27-D1-expiry-1; refusal:stale-run ... OCR-27-D1-humidity-1`; with `RowCodes(tRows)` (no detail) in the same scratch copy the same mismatch printed `2 row(s): refusal:stale-run,refusal:stale-run`; reverted, byte-identical.
+- AC "install: the six widgets" (review pass): the `Revenue` widget removed from `Dashboard`'s XData.
+  - mutation: the widget `Revenue` taken out of the XData of `OcuRush.BI.Dashboard` -> `Dashboard.TestTheDashboardShowsTheSixFigures` red (`the dashboard has six widgets`, `the dashboard has the widget Revenue`); restored, `cmp` identical.
+- AC "install: the closing lines" (review pass).
+  - mutation: the README line of `Installer.ClosingLines` removed -> `Viewer.TestOnlyTheLocalProfileMakesTheViewer` red (`the closing lines name the user and the README and not the password`); restored, `cmp` identical.
+- AC "demo/test: the state's link and the stored link" (review pass).
+  - mutation: `Config.StoreDashboard` stores the link for every profile -> `Installer.TestEachProfileStoresItsDashboardLink` red (`the demo profile stores no link`, `the test profile stores no link`); restored, `cmp` identical.
+- AC "demo/test: no link for another site" (review pass).
+  - mutation: `isDashboardLink` of `web/js/view.js` put back to "starts with / and not //" -> `phases.spec.js` red on the `/\other.invalid/x` and `/<tab>other.invalid/x` cases (2 failed); restored, `cmp` identical.
+- AC "rerun: the viewer is unchanged" (review pass).
+  - mutation: `Viewer.EnsureViewer` always sets `changed` to 1 -> `Viewer.TestTheViewerHoldsOnlyItsAccess` red (`and changes nothing`) and `Viewer.TestOnlyTheLocalProfileMakesTheViewer` red (`a second run says unchanged`); restored, `cmp` identical.
+- AC "Integration: the link and the matching figures" (review pass; the implement stage's mutation above names unit tests).
+  - mutation: `ScoreKpi` sets the score to the ledger total alone -> `dashboard.spec.js` red (`the dashboard score is the board score`, expected 93511.65, received -6488.35); restored, `cmp` identical.
+  - mutation: `LateOrdersKpi` reads `[SalesOrderCubeX]` -> `dashboard.spec.js` red (`every widget of the dashboard shows its values; the widgets named here do not`, received `lateOrders`); restored, `cmp` identical.
+- AC "Dry day: no reading yet" (review pass).
+  - mutation: `HumidityKpi.Read` takes a row with an empty value as a reading -> `Dashboard.TestTheHumidityFigureNamesTheDaysIssue` red (`a day whose reading the cube does not hold has no peak and no mode`, `and says there is no reading yet`); restored, `cmp` identical.
+- AC "the board that ends the season builds the stock cube" (review pass).
+  - mutation: `Board.Cubes` always adds the dashboard's cubes -> `Dashboard.TestOnlyTheBoardThatEndsTheSeasonBuildsTheStockCube` red (`it did not build the stock cube`); restored, `cmp` identical.
+- AC "DW-190" (review pass; a committed test now pins the detail form).
+  - mutation: the detail line of `GameCase.RowCodes` removed -> `Scene.TestRowCodesDetailListsEveryRow` red (`every row is listed with its source, run, day and subject`); restored, `cmp` identical.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary of the change.** The installer has two new steps between `StepWebApps` and `StepActivateSeason`: `StepDashboard` puts the IRIS BI dashboard `OcuRush/Warehouse.dashboard` (six scorecards, each titled with its source cube, each driven by a KPI class of ours under `src/OcuRush/BI`) into namespace `SC`, in every profile, and `StepViewer` makes the read-only viewer `ocurushviewer` with the role `OcuRushViewerRole` in the `local` profile only (`demo` and `test` print `Viewer: none (profile <p>)` and make nothing). The profile's config carries the dashboard link (`Config.StoreDashboard`), the state has the new top-level key `dashboard` (`null` outside `local`), and the result screen shows the link `a[data-key="dashboard"]` only when the state carries a path on its own origin. The new stock cube `OcuRushStockCube` is built at install, by every reset and by the board that ends the season, never by the advance. The README has the dashboard section only. DW-190: `GameCase.RowCodes` has the detail form `kind:code source run day subject`, used in `Scene`'s count messages. The Playwright test `tests/e2e/dashboard.spec.js` plays Rush Week on a `local` stack, opens the link, signs in once as the viewer and compares the dashboard's score, share, on-time and delivered figures with the board's (and requires every widget to show its values).
+
+**Files changed.**
+- `src/OcuRush/BI/` (new): `Dashboard.cls` (the dashboard XData, `Install`, `LINK`), `Figures.cls` (MDX from `KpiDefinitions`, the product's ceiling, the percent and the 21-day window rules), `ScoreKpi`, `SupplierKpi`, `ExpiringKpi`, `HumidityKpi`, `LateOrdersKpi`, `RevenueKpi`, and `Late/StockCube.cls` (the stock cube).
+- `src/OcuRush/Product/Viewer.cls` (new, extends `Security`, letter (i)): `EnsureViewer`, `ViewerState`, `DriftViewer`, `DeleteViewer`; `Security.cls` holds the shared `EnsureAccountInSys` and `RolesDiffer`, and `ServiceUser.cls` calls the shared helper.
+- `src/OcuRush/Install/Installer.cls`, `Engine/Config.cls`, `Engine/State.cls`, `Engine/Seat.cls`, `Engine/Reset.cls`, `Engine/Board.cls`: the steps and closing lines, the stored link, the state key, the dashboard cube build at reset and at the season-end board (`Board.Compute` is public so its cube list can be tested).
+- `web/js/view.js`, `web/theme/frame.css`, `tests/e2e/support.js`, `tests/e2e/phases.spec.js`, 14 `tests/e2e/fixtures/state-*.json`, `tests/contract/state-shape.json`, `tests/contract/seat.spec.js`, `docs/api.md`: the `dashboard` key and the result's link.
+- Tests: `Test/Dashboard.cls`, `Test/Viewer.cls` (new), `Test/Installer.cls`, `Test/State.cls`, `Test/Scene.cls`, `Test/GameCase.cls`, `Test/CustomObjects.cls`, `Test/HumidityScene.cls`, `Test/SeatRule.cls`, `Test/StateRule.cls`, `tests/e2e/dashboard.spec.js` (new), `tests/ci/repo.test.sh`, `ci/install-test.sh`.
+- `README.md` (the dashboard section), `docs/handoff/platform-facts.md` (M1 to M14 and the accepted residual), `content/fixture-3day/playthrough.json` and `content/rush-week/playthrough.json` (engine hash regenerated; the Rush Week report is from the local 2-CPU stack).
+
+**Review findings.** 36 findings from four layers: high 0, medium 8, low 25, false 3. Patched (all in this pass): the link guard (`/\host`, `/<tab>host`), the stale-stock Note (`ExpiringKpi.ASOF`), the empty-value humidity reading (platform fact M14), `dashboard.spec.js` skipping off a `local` stack and reading all six widgets, a test of the season-end board's cube list, a committed test of the `RowCodes` detail form, the `Viewer` test's first-state assertion, the units-above-0 assertions, the README demo sentence, the install test's password scope and comment, and nine new `mutation:` lines. Deferred: none (`deferred: []`). Rejected, each with its reason in the triage log: the result screen's login hint (owner condition), a best-effort stock-cube build, the real-viewer deletion by a unit test on a local install, the library item left empty after a failed test, the viewer left after a profile change, `ViewerState`'s swallowed error, the viewer's session on a failed run, the role name (decided, D6), the password-repair test (the shared helper is pinned by the service user's rotation test), the redundant password-absence assertions (the spec's own check), the closing lines for `demo` and `test`, the deprecated `waitForNavigation`, and the quantity-above-0 filter, the narrow "no rule of its own" reading, the stubbed demo and test rows and the indirect save refusal (Intent Alignment).
+
+**Decisions for the lead (veto window, recorded under Design Notes).** D6: the role is `OcuRushViewerRole`, not `OcuRushViewer` (IRIS refuses a user and a role of one name; U-141's condition (1) is asserted on `OcuRushViewerRole`). D7: the stock widget's Note always says how current the stock is. The viewer holds exactly one SQL privilege, `SELECT` on `OcuRush_Store.Game` (measured: the humidity KPI opens the scene row by its unique index, which needs none; platform fact M10). Late orders and revenue are two more KPI classes, not `.pivot` files (Spec Change Log).
+
+**Follow-up review recommendation: true.** First pass with 7 medium root causes patched; the named unverified risk is that the patches (the humidity empty-value branch, the stock Note, the six-widget text parsing in `dashboard.spec.js`, the now-public `Board.Compute` and the link guard's regex) were verified by their tests, by demonstrated mutations and by the full gate, but were not read again by the review layers.
+
+**Verification performed.** See `## Verification` Results: unit total 744 declared, 744 passed on a fresh uncapped stack; the install test passes at 79 s (75 s before); `dashboard.spec.js`, `phases.spec.js` (73) and `contract` (36) pass; the content gates pass and both reports carry the final engine hash; the Rush Week gate before and after on the local 2-CPU stack is in the Results with every run's `advanceToReady.max`, `clickToApplied.max` with its slowest click's probe and `reset.max`; the viewer's measured grant set is `SELECT ON OcuRush_Store.Game` and nothing else; hermeticity forward and reverse green; `gate.sh shell`, `paths` and `content` pass; 15 mutations are recorded and each was reverted byte-identical.
+
+**Residual risks.** The gate maxima of the three runs after read slower than before on all three figures, on a loaded host; the direct measures of the cube's cost and of the season-end click and `POST /game` are +0.029 s, +0.011 s and +0.014 s (the build stays on the timed path unless the lead reads the gate maxima as the test). The stock cube is stale between a reset and the season-end board by design (D4, D7). `dashboard.spec.js` runs only with `OCR_STACK_PROFILE=local` and skips otherwise, so `ci/gate.sh browser` on a test stack does not run the integration test. Any signed-in `/csp/sc` user sees the IRIS BI user portal and the management portal's home page (accepted for a local install; `docs/handoff/platform-facts.md`).

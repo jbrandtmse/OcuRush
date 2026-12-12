@@ -398,6 +398,16 @@ ClassMethod LastSubjects(rows As %DynamicArray, count As %Integer) As %String
     Return tText
 }
 
+/// The detail form of <method>OcuRush.Test.GameCase.RowCodes</method> that a count mismatch prints (DW-190) lists every row as <b>kind:code source run day subject</b>, separated
+/// by a semicolon and a space, and never a row's <b>Text</b>; the short form lists the codes alone; and an empty list says no rows.
+Method TestRowCodesDetailListsEveryRow()
+{
+    Set tRows = [{"kind": "refusal", "code": "stale-run", "source": "OcuRush.Production.SceneProcess:OnRequest", "run": 27, "day": 1, "subject": "OCR-27-D1-expiry-1", "text": "a text that is never listed"}, {"kind": "failure", "code": "board-not-made", "source": "OcuRush.Engine.Board:Close", "run": 27, "day": 2, "subject": "", "text": "another"}]
+    Do $$$AssertEquals(..RowCodes(tRows, 1), "2 row(s): refusal:stale-run OcuRush.Production.SceneProcess:OnRequest 27 1 OCR-27-D1-expiry-1; failure:board-not-made OcuRush.Engine.Board:Close 27 2 ", "every row is listed with its source, run, day and subject")
+    Do $$$AssertEquals(..RowCodes(tRows), "2 row(s): refusal:stale-run,failure:board-not-made", "the short form lists the codes alone")
+    Do $$$AssertEquals(..RowCodes([], 1), "0 row(s)", "an empty list says no rows")
+}
+
 /// A request for a scene whose row is gone, of another run, or of a game that is being reset ends at once: the store keeps no view, the
 /// analysis holds no option, no task is sent and no process waits; the engine log holds one refusal row of the scene process for each of the day's two scenes in each case:
 /// <b>stale-run</b> for the first two cases and <b>resetting</b> for the third.
@@ -413,7 +423,7 @@ Method TestAStaleOrResettingRequestWritesNothing()
         Do $$$AssertEquals(##class(OcuRush.Product.Issues).AnalysisCount(), 2, tMode _ ": the analyses are still the two the advance started")
         If tMode = "resetting" Do $$$AssertTrue(##class(OcuRush.Engine.Reset).InProgress(), tMode _ ": the request did not touch the game")
         Set tRows = ..LogRows("OcuRush.Production.SceneProcess:OnRequest"), tN = tN + 2
-        Do $$$AssertEquals(tRows.%Size(), tN, tMode _ ": the engine log holds two more rows from the scene process: " _ ..RowCodes(tRows))
+        Do $$$AssertEquals(tRows.%Size(), tN, tMode _ ": the engine log holds two more rows from the scene process: " _ ..RowCodes(tRows, 1))
         For i = 1, 2 {
             Set tRow = tRows.%Get(tRows.%Size() - i)
             Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "refusal|" _ $Select(tMode = "resetting": "resetting", 1: "stale-run"), tMode _ ": it is a refusal with the code of the case")
@@ -443,7 +453,7 @@ Method TestARequestForASettledSceneOrAnotherIssueWritesNothing()
         Do $$$AssertEquals(##class(OcuRush.Product.Analysis).TaskCount() _ "|" _ ##class(OcuRush.Product.Analysis).WaitingProcessCount() _ "|" _ ##class(OcuRush.Product.Issues).OptionCount(), "0|0|0", tMode _ ": no task was sent, no process waits and no option was written")
         Do $$$AssertEquals(..Number("SELECT COUNT(*) FROM OcuRush_Store.Scene WHERE ""View"" IS NOT NULL AND ""View"" <> ''"), 0, tMode _ ": the store keeps no view")
         Set tRows = ..LogRows("OcuRush.Production.SceneProcess:OnRequest"), tN = tN + 2
-        Do $$$AssertEquals(tRows.%Size(), tN, tMode _ ": the engine log holds two more rows from the scene process: " _ ..RowCodes(tRows))
+        Do $$$AssertEquals(tRows.%Size(), tN, tMode _ ": the engine log holds two more rows from the scene process: " _ ..RowCodes(tRows, 1))
         For i = 1, 2 {
             Set tRow = tRows.%Get(tRows.%Size() - i)
             Do $$$AssertEquals(tRow.kind _ "|" _ tRow.code, "refusal|" _ $Select(tMode = "issue": "not-its-issue", 1: "scene-settled"), tMode _ ": it is a refusal with the code of the case")

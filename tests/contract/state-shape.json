@@ -11,7 +11,8 @@
     "board",
     "result",
     "weather",
-    "overnight"
+    "overnight",
+    "dashboard"
   ],
   "properties": {
     "seat": {
@@ -705,6 +706,13 @@
           }
         }
       }
+    },
+    "dashboard": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The install profile's link to the warehouse dashboard, a path on the instance's web port: a string on a local install and null on every other profile, and in the queue's view."
     }
   }
 }

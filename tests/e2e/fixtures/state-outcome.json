@@ -304,5 +304,6 @@
     "day": 2,
     "date": "2026-12-15",
     "consequences": []
-  }
+  },
+  "dashboard": null
 }

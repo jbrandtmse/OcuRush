@@ -362,6 +362,15 @@ button[aria-disabled="true"] {
   font-variant-numeric: tabular-nums;
 }
 
+/* the link to the warehouse dashboard, shown on a local install's result */
+#game a[data-key="dashboard"] {
+  display: inline-block;
+  margin-top: var(--space-3);
+  color: var(--color-warm);
+  font-weight: var(--weight-label);
+  text-decoration: underline;
+}
+
 /* ---- the frame's drawing: fills by class ---- */
 
 #frame .sky-1,

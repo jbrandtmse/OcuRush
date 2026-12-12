@@ -15,7 +15,7 @@ Method %OnNew(initvalue As %String = "") As %Status
 /// A state at day 0, as the engine answers it.
 ClassMethod DayZero() As %DynamicObject
 {
-    Return {"seat": null, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11", "phase": "dayStart"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null}
+    Return {"seat": null, "game": {"season": "fixture-3day", "day": 0, "date": "2026-12-11", "phase": "dayStart"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null, "dashboard": null}
 }
 
 /// A state with one ready scene, as the engine answers it on day 1, except that its <b>overnight</b> holds one consequence, as only a later day's can, so that every
@@ -82,7 +82,7 @@ Method TestTheShapeFileUsesOnlyCheckedKeywordsAndTheArchitecturesEnums()
         If tFault [ "keyword" Set tKeyword = tKeyword _ tFault _ " "
     }
     Do $$$AssertEquals(tKeyword, "", "the file uses no keyword the checker does not apply")
-    Do $$$AssertEquals(tSchema.required.%ToJSON(), "[""seat"",""game"",""scenes"",""board"",""result"",""weather"",""overnight""]", "the top level requires seat, game, scenes, board, result, weather and overnight")
+    Do $$$AssertEquals(tSchema.required.%ToJSON(), "[""seat"",""game"",""scenes"",""board"",""result"",""weather"",""overnight"",""dashboard""]", "the top level requires seat, game, scenes, board, result, weather, overnight and dashboard")
     Do $$$AssertEquals(tSchema.properties.weather.type.%ToJSON() _ tSchema.properties.weather.required.%ToJSON(), "[""object"",""null""][""date"",""peakHumidity"",""threshold"",""damp"",""mode"",""source"",""fetchedAt"",""peakAt"",""fallback"",""text""]", "the weather is an object or null with its ten members")
     Do $$$AssertEquals(tSchema.properties.scenes.items.properties.real.properties.weather.type.%ToJSON() _ tSchema.properties.scenes.items.properties.real.properties.weather.required.%ToJSON(), "[""object"",""null""][""mode"",""fetchedAt"",""source"",""peakAt"",""fallback""]", "a scene's real weather is an object or null with its five members")
     Do $$$AssertEquals(tSchema.properties.game.properties.phase.enum.%ToJSON(), "[""queue"",""dayStart"",""scenes"",""outcome"",""seasonEnd"",""resetting""]", "the phases are AD-9's six")
@@ -118,7 +118,7 @@ Method TestEveryKeyOfAFullStateIsRequired()
     Do tState.scenes.%Get(0).real.dayCalls.%Push({"method": "POST", "path": "/api/SC/scbi/v1/kpiissues", "status": 200, "ms": 9.5})
     Set tTried = 0
     Do ..EachKeyRequired(tState, tState, "$", tSchema, .tTried)
-    Do $$$AssertEquals(tTried, 87, "every key of the state was taken out once")
+    Do $$$AssertEquals(tTried, 88, "every key of the state was taken out once")
 }
 
 /// Takes each key of <var>node</var>, the object or array at <var>path</var> in <var>root</var>, out in turn, asserts that <var>root</var> then

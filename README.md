@@ -31,3 +31,11 @@ To remove the container and the image the build made:
 ```
 docker compose down --rmi local
 ```
+
+## The warehouse dashboard
+
+On a local install, the season's result screen links to the warehouse dashboard, which shows the state of the warehouse on one screen. The dashboard is also at `http://127.0.0.1:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard` (use the port you chose in place of 52773).
+
+Sign in as `ocurushviewer` with the password `ocurush-dashboard`. The account is a read-only viewer for a local install, and the install's web port is reachable on 127.0.0.1 only.
+
+The online demo has no dashboard link and no viewer account. It shows the same score and on-time figures on the board and on the result screen.

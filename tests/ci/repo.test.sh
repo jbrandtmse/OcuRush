@@ -156,6 +156,24 @@ readme_no_var_before_sudo() {
 check "README shows the port override after sudo" readme_sudo_form
 check "README never puts the port variable before sudo" readme_no_var_before_sudo
 
+# Story 7.1: the README's dashboard section holds the viewer's exact password (the VIEWERPASSWORD parameter of the Product classes) and the dashboard's link
+# (the LINK parameter of the dashboard class), under its own heading.
+viewer_password() { sed -n -E 's/^Parameter VIEWERPASSWORD = "([^"]*)";$/\1/p' src/OcuRush/Product/*.cls | head -1; }
+dashboard_link() { sed -n -E 's/^Parameter LINK = "([^"]*)";$/\1/p' src/OcuRush/BI/Dashboard.cls | head -1; }
+readme_dashboard_section() { sed -n '/^## The warehouse dashboard$/,$p' README.md; }
+readme_has_password() {
+  local pw
+  pw=$(viewer_password)
+  [ -n "$pw" ] && readme_dashboard_section | grep -qF "password \`$pw\`"
+}
+readme_has_link() {
+  local link
+  link=$(dashboard_link)
+  [ -n "$link" ] && readme_dashboard_section | grep -qF "$link"
+}
+check "README's dashboard section gives the viewer's password from VIEWERPASSWORD" readme_has_password
+check "README's dashboard section gives the dashboard's link from BI/Dashboard.cls" readme_has_link
+
 SEED_DIRS="
 src/OcuRush/Content src/OcuRush/Season src/OcuRush/Engine src/OcuRush/Store
 src/OcuRush/Product src/OcuRush/Production src/OcuRush/Api src/OcuRush/BI

@@ -369,7 +369,7 @@ Method TestTheQueueViewHoldsNothingOfTheGame()
     Do $$$AssertEquals(tState.seat.%ToJSON(), tSeat.%ToJSON(), "its seat is the one given")
     Do $$$AssertEquals(tState.game.%ToJSON(), {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}.%ToJSON(), "its game is the season at day 0 in the phase queue")
     Do $$$AssertEquals(tState.scenes.%Size(), 0, "it has no scene")
-    For tKey = "board", "result", "weather", "overnight" {
+    For tKey = "board", "result", "weather", "overnight", "dashboard" {
         Do $$$AssertEquals(tState.%GetTypeOf(tKey), "null", tKey _ " is null")
     }
     Set tKeys = ""
@@ -377,7 +377,7 @@ Method TestTheQueueViewHoldsNothingOfTheGame()
     While tIter.%GetNext(.tName) {
         Set tKeys = tKeys _ "," _ tName
     }
-    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight", "it has exactly the keys of the state")
+    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight,dashboard", "it has exactly the keys of the state")
     Set tCode = ##class(%Dictionary.MethodDefinition).%OpenId("OcuRush.Engine.Seat||QueueView").Implementation
     Set tText = ""
     While 'tCode.AtEnd {

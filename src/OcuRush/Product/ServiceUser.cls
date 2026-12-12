@@ -55,17 +55,7 @@ ClassMethod EnsureUserInSys(password As %String) As %Status [ Private ]
     Try {
         Set $NAMESPACE = "%SYS"
         $$$ThrowOnError(..EnsureRoleInSys(..#KPIROLE, "Reads the listing tables of OcuRush's cubes for the KPI raise", ""))
-        If '##class(Security.Users).Exists(..#SERVICEUSER) {
-            Set tSC = ##class(Security.Users).Create(..#SERVICEUSER, ..#SERVICEROLES, password, "OcuRush service user", , , , 0, 1, "The OcuRush product gateway signs in as this user", , , , , 1, 1)
-        } Else {
-            Set tProps("Password") = password
-            Set tProps("Roles") = ..#SERVICEROLES
-            Set tProps("Enabled") = 1
-            Set tProps("ChangePassword") = 0
-            Set tProps("PasswordNeverExpires") = 1
-            Set tProps("AccountNeverExpires") = 1
-            Set tSC = ..ModifyInSys("user", ..#SERVICEUSER, .tProps)
-        }
+        Set tSC = ..EnsureAccountInSys(..#SERVICEUSER, ..#SERVICEROLES, password, "OcuRush service user", "The OcuRush product gateway signs in as this user")
     } Catch ex {
         Set $NAMESPACE = tNs
         Set tSC = ex.AsStatus()

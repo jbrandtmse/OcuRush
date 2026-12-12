@@ -99,7 +99,7 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 
 ## The state
 
-`GET /state` answers `{"seat", "game", "scenes", "board", "result", "weather", "overnight"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
+`GET /state` answers `{"seat", "game", "scenes", "board", "result", "weather", "overnight", "dashboard"}`. `tests/contract/state-shape.json` is the same shape in a machine-readable form (JSON Schema): it lists the keys a reader may rely on and the values of the fixed lists. New keys may be added to the state; a key is not renamed or removed without changing this file and the shape file together.
 
 - `seat` is the visitor's seat (see "Answers").
 - `game` is `{"season", "day", "date", "phase"}`: the season being played, the game day (0 before the first advance), the game date (`YYYY-MM-DD`) and the phase.
@@ -114,6 +114,7 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 - `result` is `null` until the season's last day is settled, and it stays `null` when the board of that day cannot be made. Then it is `{"season", "lines", "figures"}`: `lines` is `[{"id", "text"}]` (`end`, `score`, `madeOf`, `suppliers`), each a plain line filled from `figures`. `figures` are the board's figures without `today`: `score`, `sales`, `stock`, `fees`, `purchases`, `share`, `onTime` and `delivered`, with `days`, `first`, `last` and `start` added, each `{"slot", "value", "text", "source"}`.
 - `weather` is `null` at day 0, while a reset is in progress and when the game day has no reading. Otherwise it is `{"date", "peakHumidity", "threshold", "damp", "mode", "source", "fetchedAt", "peakAt", "fallback", "text"}`: the game date, the day's peak humidity as a whole percent, the season's damp-air line (`null` when the season has none), whether the peak is at or above that line, how the reading was made (`live` or `recorded`), the address of the forecast, when it was fetched (ISO 8601 UTC with `Z`), the hour of the peak, the code of the fallback when a recorded sample stood in for the live forecast (`null` otherwise), and `text`, the plain line for a day with no damp air, its humidity figures shown with a percent sign, for example "peaks at 82% humidity, under the 88% line" (`null` on a damp day and when the season has no damp-air line). The humidity scene's text shows its `peak` and `threshold` figures the same way, for example "peaks at 93%".
 - `overnight` is `null` at day 0 and while a reset is in progress. Otherwise it is `{"day", "date", "consequences"}`: the game day and date, and what earlier choices brought about overnight, before the day's events, in the order of the scenes that made them (`[]` when nothing came back that night). A consequence is `{"scene", "option", "verb", "decidedOn", "text", "figures", "ledger"}`: the id of the scene whose choice made it, the option chosen, the effect's verb, the game date the choice was made on, the plain line that says what happened, its figures (`{"slot", "value", "text", "source"}`, as in a scene's `real.figures`) and the uids of the ledger lines it wrote. A consequence that came to nothing, such as a write-off of a lot with no units left, is not listed. A consequence that cannot be applied makes the advance fail; after two such failures it is marked failed, recorded in the server's log and not listed, and the next advance goes on without it.
+- `dashboard` is the link to the warehouse dashboard: a path on the instance's web port, which the page shows on the result screen, or `null` when the install profile has no dashboard. Only a `local` install has one, so it is `null` on the `demo` and `test` profiles, and in the queue's view.
 
 ### The phase
 
@@ -121,7 +122,7 @@ The answer is `{"itemId", "asOf", "minDays", "lot"}`: the item id, and the date 
 
 | Phase | When |
 | --- | --- |
-| `queue` | The request does not carry the seat's token. The state is then the queue's: game is the active season at day 0 on its day-0 date, scenes is [], and board, result, weather and overnight are null. |
+| `queue` | The request does not carry the seat's token. The state is then the queue's: game is the active season at day 0 on its day-0 date, scenes is [], and board, result, weather, overnight and dashboard are null. |
 | `resetting` | A reset stopped part way and `POST /game` has not ended it yet. The state then has no scenes and the server asks the product nothing. |
 | `dayStart` | The game is at day 0, or the day's issues are still being raised, or a scene of the day is still `raising` or `raised`. |
 | `scenes` | The day is open, no scene is `raising` or `raised`, and at least one scene is `ready` (waiting for a choice). |

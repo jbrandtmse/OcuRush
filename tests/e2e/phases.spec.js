@@ -296,6 +296,28 @@ test.describe('the rows of the I/O matrix', () => {
     await expect(page.locator('[data-key="line:last-day"]')).toHaveCount(0);
   });
 
+  test('season over on a local install: the result carries the dashboard link as the server sent it', async ({ page }) => {
+    const link = '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard';
+    await open(page, { state: [{ body: { ...fixture('state-season-end'), dashboard: link } }] });
+    const anchor = page.locator('[data-key="result"] a[data-key="dashboard"]');
+    await expect(anchor).toHaveText(R1.dashboard);
+    await expect(anchor).toHaveAttribute('href', link);
+  });
+
+  test('season over with no dashboard link: the result has no link', async ({ page }) => {
+    await open(page, { state: ['state-season-end'] });
+    await expect(page.locator('[data-key="result"] li')).not.toHaveCount(0);
+    await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
+  });
+
+  for (const other of ['//other.invalid/x', '/\\other.invalid/x', '/\tother.invalid/x', 'https://other.invalid/x']) {
+    test(`season over with a link to another site (${JSON.stringify(other)}): the result shows no link`, async ({ page }) => {
+      await open(page, { state: [{ body: { ...fixture('state-season-end'), dashboard: other } }] });
+      await expect(page.locator('[data-key="result"] li')).not.toHaveCount(0);
+      await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
+    });
+  }
+
   test('season over without a result: the last-day line, New game, never Next day or the board line', async ({ page }) => {
     await open(page, { state: ['state-season-end-no-result'] });
     await expect(page.locator('[data-key="line:last-day"]')).toHaveText(R1.lastDayNoResult);

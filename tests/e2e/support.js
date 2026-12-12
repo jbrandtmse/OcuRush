@@ -266,6 +266,7 @@ export const R1 = Object.freeze({
   boardMissing: "The day's board could not be loaded, but you can still go on to the next day.",
   lastDayNoResult: "The season's result could not be loaded. You can start a new game.",
   result: "The season's result",
+  dashboard: 'Open the warehouse dashboard',
   resetting: 'The last reset did not finish. Start a new game to go on.',
   waiting: 'Waiting for the game.',
   joining: 'Asking for a seat at the game.',
