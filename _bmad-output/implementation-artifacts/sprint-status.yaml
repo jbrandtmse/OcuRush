@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-12-2026 04:08
+last_updated: 12-11-2026 20:21
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -107,7 +107,7 @@ development_status:
   6-2b-rush-week-meets-its-timing-targets: done
   6-2c-the-advance-and-the-reset-meet-their-timing-targets: done
   6-3-epic-6-burn-down: done
-  epic-6-retrospective: optional
+  epic-6-retrospective: done
 
   epic-7: backlog
   7-1-the-warehouse-dashboard-task-4: backlog
@@ -527,3 +527,62 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-5-retro-2026-12-10.md"
+  - id: "epic-6-retro-item-52-f1-f2-via-epic-7-retro-review-owner-stor"
+    epic: 6
+    action: "F1+F2 (via Epic 7 retro review, owner Story 8.1 or 8.2): the play-through
+      accepts a season-over refusal of the last-day re-advance once the scene left
+      raising, with a test; StepWarm prints the re-advance count"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-53-f3-f11-epic-7-retro-review-ci-content-ga"
+    epic: 6
+    action: "F3+F11 (Epic 7 retro review): ci/content-gate.sh applies gate.sh content
+      later-effect check and releases the seat on EXIT/INT/TERM"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-54-f5-f15-f18-f20-guide-and-dataset-doc-wor"
+    epic: 6
+    action: "F5+F15+F18+F20: guide and dataset doc wording (one-problem-off rule is
+      recorded weather only; reload-then-play after staging; re-advance fault and
+      later-effect gate line; dayZero-only change takes the slow path)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-55-f4-epic-7-retro-review-decide-whether-th"
+    epic: 6
+    action: "F4 (Epic 7 retro review): decide whether the gated advance leaves DayFault
+      out or the overstatement is noted in platform facts"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-56-f6-f7-f8-into-story-8-2-live-three-kind"
+    epic: 6
+    action: "F6+F7+F8 into Story 8.2: live three-kind day on the demo host against
+      4 s (DW-213); one smoke of the default local install season; a stack test of
+      the cube-sync premise"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-57-ledger-f9-f10-f12-f14-f16-f17-f19-f21-f2"
+    epic: 6
+    action: "Ledger F9, F10, F12-F14, F16, F17, F19, F21-F23 for the Epic 7 burn-down
+      or Epic 8 hardening"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-58-process-anchor-lead-edits-of-epics-md-on"
+    epic: 6
+    action: "Process: anchor lead edits of epics.md on whole heading lines and run
+      the heading-uniqueness check after each edit (carries epic-1-retro-item-10)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-6-retro-item-59-process-probe-a-timing-red-against-the-p"
+    epic: 6
+    action: "Process: probe a timing red against the product scheduled tasks (minute
+      task) as well as OcuRush own steps"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
