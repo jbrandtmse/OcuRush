@@ -199,3 +199,5 @@
 2026-12-12T04:21:45Z	Epic 6	decision_sheet_recorded	decided=1(DW-207_wontfix-accepted) to_action_items=0 to_x0=0 parked=0 veto=0 by=unattended
 2026-12-12T04:22:10Z	Epic 6	ci_green_verified	runs=48928460913 head=9a55839 result=success via=ci-check/epic6-amd64(epic_branch_no_push_trigger;without_ci=local_green) note=since_9a55839_bookkeeping+docs/handoff/platform-facts.md_only(7f20afc,U-139;platform-facts.test.sh_7/7,gate_content+paths_PASS)
 2026-12-12T04:22:10Z	Epic 6	epic_merge_started	head=pending_this_commit feature=feature/OCR_OcuRush_Build conditions=all_done(6.1,6.2,6.2b,6.2c,6.3),burndown_logged,verdict_accepted-with-open-items(U-140),decision_sheet_recorded,open_vetoes=0<20,feature_ancestor(be1ff68)
+2026-12-12T04:22:28Z	Epic 6	epic_merged_to_feature	repos=. feature_sha=6d33afa merge_sha=6d33afa epic_head=3b2339c submodules= branch_deleted=OCR-epic6(local+origin) inbox_snapshot=yes(redacted)
+2026-12-12T04:22:28Z	Epic 6	epic_branches_deleted	repos=. branch=OCR-epic6(local+origin) note=epic_head_3b2339c_pushed_before_merge;ci-check/epic6-amd64_kept
