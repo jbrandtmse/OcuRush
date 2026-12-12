@@ -1,0 +1,351 @@
+---
+title: 'Story 7.1: The warehouse dashboard (task 4)'
+type: 'feature'
+created: '2026-12-11'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/docs/handoff/platform-facts.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-7-context.md'
+warnings: [oversized]
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** Contest task 4 asks for a warehouse dashboard: "Sam sees the state of the warehouse on one screen". OcuRush has no IRIS BI dashboard, no link to one from the game, and no account a judge can sign in with to see one. Separately, ledger item DW-190 reports that `Scene.TestAStaleOrResettingRequestWritesNothing` has gone red twice without saying which request wrote the extra row.
+
+**Approach:** The installer gets a new step that installs one IRIS BI dashboard, `OcuRush/Warehouse.dashboard`, in namespace `SC`, read through `/csp/sc`. It shows six figures, each read from a cube: the product's `SupplyShipmentCube`, `SalesOrderCube` and `SalesOrderLineCube`, our `OcuRushLedgerCube` and `OcuRushHumidityCube`, and a new cube of ours, `OcuRushStockCube`, over the product's inventory table. In the `local` profile only, the installer also creates the read-only viewer `ocurushviewer`. The profile's config carries the dashboard link, the state hands it to the page, and the result screen shows it. A Playwright test on a `local` stack opens that link, signs in as the viewer and checks that the score and supplier on-time match the board.
+
+## Boundaries & Constraints
+
+**Always:**
+- **Figures come from cubes, and the dashboard computes no rule of its own.**
+  - Score: the season's starting score plus `SUM(Amount)` of `OcuRushLedgerCube`, through `OcuRush.Engine.Board.Score`.
+  - Supplier on-time: the overall `OcuRushSupplierOnTime` KPI, built from the cube, measure and conditions of its definition in `OcuRush.Install.KpiDefinitions` (not copied). The share is the product's ceiling of `100*onTime/delivered`, and `onTime` and `delivered` are the counts.
+  - Expiring stock: the units on hand whose expiry date is after the game date and on or before game date + `OcuRush.Engine.Lots.MINDAYS` (21) days, over all units on hand. Both sums count only lots with quantity above 0.
+  - Late sales orders: the `Late` member of `SalesOrderCube` `[latestDeliveryVsRequested]`, labeled as the product's count (Design Notes D3).
+  - Revenue by product: `SalesOrderLineCube` `lineValue` by product name.
+  - Humidity: the current game day's `PeakHumidity` and mode from `OcuRushHumidityCube`, the season's humidity threshold labeled as a game rule, and that day's humidity issue (uid and scene status from `OcuRush.Store.Scene`), or a plain "no reading yet" / "no issue" line.
+- **The game date.** The game date is `OcuRush.Engine.Clock.Today()` and the day is the game row's day (AD-19). No figure reads a real clock.
+- **Guards.** Every percentage is guarded against a zero denominator: it shows no number, and a plain line says why.
+- **The viewer (`local` profile only).**
+  - The user `ocurushviewer` holds exactly one role, `OcuRushViewer`. Its resources are exactly `%Ens_Portal:U,%DeepSee_Portal:U`. Its SQL privileges are exactly the `SELECT`s on `OcuRush_Store` tables that the dashboard's KPI classes are measured to need when they run as the viewer. The role has no `INSERT`, `UPDATE` or `DELETE`, no `SC_*` table, no `%DeepSee_PortalEdit`, `%DeepSee_Analyzer*`, `%DeepSee_Architect*` or `%DeepSee_Admin`, and no `%All`.
+  - The user has `ChangePassword` 0, `Enabled` 1 and never expires.
+  - Its fixed password is the parameter `VIEWERPASSWORD` and appears in the README.
+  - Every rerun of the installer restores exactly this state.
+- **Code placement.** Every `Security.*` call sits in `OcuRush.Product.*` and carries letter (i) in its doc comment. Every class, cube and KPI name starts with `OcuRush`. Public text is plain US English.
+- **Installer steps.** The new steps run between `StepWebApps` and `StepActivateSeason` (AD-15). Each prints one line, prints `unchanged` on a repeat run, and is idempotent.
+- **When the stock cube is built.** [AMENDED 2026-12-12, spec gate, lead ruling (decide)] `OcuRushStockCube` is built at install, by every reset, and by the board that ends the season (the board the result screen shows, where the dashboard link is), not by every day's board: the link appears only on the result screen (D5), so the figure must be current at day 0 and at the season's end. The advance never builds it, so the advance's path does not move (AD-17). Measure the reset and the season-end click before and after on the same 2-CPU local stack type; if either `reset.max` or the season-end click grows by more than 0.05 s, move the build off the player's timed path (for example after the reply, or when the result screen's state is first read) and measure again; report both numbers.
+
+**Never:**
+- No OcuRush class calls an `SC.*` class, and no OcuRush class runs SQL on an `SC_*` table outside `OcuRush.Product` with a letter (AD-1).
+- Do not grant the viewer, or `OcuRushPlayer`, anything beyond the list above.
+- Do not change a shipped account, the product's cubes or the product's production class.
+- Do not create a viewer in `demo` or `test`.
+- Do not serve the dashboard under `/ocurush` or open it on the demo's proxy (AD-13, AD-14).
+- Do not ship the dashboard as a `%DeepSee.UserLibrary.Container` subclass, because compiling one installs it before its step.
+- Do not relax an AD-17 number, add a pause, or rerun a red until it turns green.
+- In the README, add only the dashboard section (Story 8.3 owns the rest).
+- Never put the viewer password in a log row, a global other than the security database's own hash, or a REST reply.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Day 0, empty ledger | `local` install, new game | The score reads the starting score (Rush Week 100,000). Supplier on-time reads 83%, 1,381 of 1,667. | No error |
+| Season end (Integration AC) | `local` stack, Rush Week played to the result screen | The result screen's link opens the dashboard after the viewer signs in. Its score, share, on-time count and delivered count equal the board's `score`, `share`, `onTime` and `delivered` values. | A widget with no value fails the test, with the widget named |
+| Zero denominator | No delivered shipment, or no stock on hand | The share or expiring percentage shows no number and a plain line. | No 500, no divide error |
+| Dry day / day 0 | No humidity reading or no issue for the current day | The humidity widget says there is no reading yet, or no issue that day. | No error |
+| `demo` / `test` profile | Install | No `ocurushviewer` user and no `OcuRushViewer` role. The `Viewer: none (profile <p>)` line is printed. The state's `dashboard` is `null`, and the result screen has no link. | No error |
+| Viewer reaches outside the dashboard | Viewer signs in, then asks for the Analyzer, the Architect, `EnsPortal.ProductionConfig.zen`, `/api/SC/scdata/v1/issues`, or saves the dashboard | 403, "Insufficient privileges", or the save is refused | Asserted by the install test |
+| Wrong viewer password | `/csp/sc` sign-in | The login page with `ERROR #822` | Nothing else changes |
+| Second install run | `Installer.Run` again, `local` | `Dashboard: unchanged …` and `Viewer: unchanged …`. One dashboard definition. The viewer's roles, resources and privileges exactly as listed. | No error |
+| DW-190 red | `TestAStaleOrResettingRequestWritesNothing` counts more rows than expected | The failure message lists every counted row as `kind:code source run day subject`, never `Text` | A red seen in this story is fixed here |
+
+</intent-contract>
+
+## Code Map
+
+**Installer and configuration**
+- `src/OcuRush/Install/Installer.cls`
+  - `STEPS` (line 19): add the new steps here.
+  - `Run` (35-53) prints `Install: done` at line 48. The closing lines go after it.
+  - `StepEnableBI` (152), `StepWebApps` (265) and `StepWeather` (240) are the profile-branch sibling.
+  - `StepLateCubes` (204) prints the `Cubes:` line.
+  - `StepError` (819).
+- `src/OcuRush/Engine/Config.cls`
+  - `Get`/`Put` (32-43), `StoreSeat(profile)` (74-81) is the sibling for the new per-profile dashboard link, and `Profile` (90).
+  - It has no dashboard key today, although AD-18 requires one.
+
+**Security**
+- `src/OcuRush/Product/Security.cls` (letter (i))
+  - Parameters at lines 8-48: `BIAPP`, `PLAYERROLE`, `ENGINEGRANTS`.
+  - `EnsureRoleInSys` (92, exact resources), `EnsureRoutineApplication`/`EnsureEngineAccess` (159/188; grants plus `RolePrivileges` (212) as the sibling for the viewer's `SELECT` grants), `ModifyInSys` (463, `kind "user"`), `AccountFingerprint` (489), and `DeleteTestApplication` (522; the test-support pattern).
+  - The namespace switch pattern runs through the whole class.
+- `src/OcuRush/Product/ServiceUser.cls`
+  - `EnsureUserInSys` (51-75) creates or corrects a user with exact roles, `ChangePassword` 0 and never-expire. This is the sibling the viewer extends (Design Notes, Rule 2).
+
+**BI: cubes, KPI definitions and board rules**
+- `src/OcuRush/BI/Late/LedgerCube.cls` is the shape sibling for `BI/Late/StockCube.cls`. `src/OcuRush/Product/Cubes.cls` `BuildOwnCubes` (199, letter (d), lock retry). `src/OcuRush/Install/CustomObjects.cls` XData `cubes` (66) is the custom-object list that the advance builds; the stock cube stays out of it.
+- `src/OcuRush/Engine/Reset.cls`: `SyncCubes(cubes)` (405), called with all custom-object cubes by `Execute` (117) and by `Advance.Find` (306). `src/OcuRush/Engine/Board.cls`: `Compute` (127) syncs with `[CUBE]`, `Score` (75), `Compose` (193, figure slots), and `Texts` labels (43-64).
+- `src/OcuRush/Install/KpiDefinitions.cls`: `OcuRushSupplierOnTime` (97-119; base condition Delivered, KPI condition Early/OnTime on `actualVsRequestedDelivery`) and `OcuRushLedger` (121-141). Read them through `Require(task)`. That accessor is on `OcuRush.Test.Boundary` `INSTALLLISTS` (line 675); `List`/`ForKind` are allowed too.
+- `src/OcuRush/Engine/Suppliers.cls` `Overall` (64) is the board's read. `src/OcuRush/Engine/Lots.cls` `MINDAYS` (11) and `Good` (23) define the 21-day line. `src/OcuRush/Engine/Clock.cls` `Today` (7) reads `OcuRush.Store.Game.Current()`, which is dynamic SQL; the measured consequence is in Design Notes M3. `src/OcuRush/Engine/Weather.cls` (104-107) has the humidity uid `OCR-<run>-D<day>-humidity-1`. `src/OcuRush/Store/Scene.cls` has `SceneId`, `IssueId`, `Status`, `Run`, `Day` and `Kind`.
+- Reference only (cite, never copy): `irislib/SC/Core/Analytics/Cube/` (`SupplyShipmentCube`, `SalesOrderCube`, `SalesOrderLineCube`, `ProductInventoryCube`); `irislib/%DeepSee/KPI.cls`, `%DeepSee/AbstractKPI.cls` (`sourceType`, `%OnGetMDX`, `%OnLoadKPI`, `RESOURCE`); `%DeepSee/UserLibrary/Utils.cls` (`%Import`), `%DeepSee/Dashboard/Definition.cls`, `Widget.cls`; `%DeepSee/UserPortal/DashboardViewer.zen` URL `?DASHBOARD=`.
+
+**API, page and contract**
+- `src/OcuRush/Engine/State.cls` builds the state. The new top-level key `dashboard` goes here, and must also be added to `src/OcuRush/Api/Game.cls` if it filters keys, `docs/api.md`, `tests/contract/state-shape.json` and `web/js/view.js` (AD-9).
+- `web/js/view.js`: `WORDS` (6-46; no digits, which `tests/ci/web.test.sh` checks) and the result section (186-195, phase `seasonEnd`). No `http://` may appear in `web/` (`web.test.sh` line 181), so the link is the relative path the server sends.
+
+**Tests to reuse and update**
+- `src/OcuRush/Test/BoardScene.cls` (`AssertBoard` 59, `Slot` 47, `ScoreText` 41) is the board side. `tests/e2e/season.spec.js` (selectors `[data-key="board"] dt/dd`, `[data-key="result"] li`, lines 123-135) plays fixture-3day by keyboard. `tests/e2e/phases.spec.js` (288-293, fixture `tests/e2e/fixtures/state-season-end.json`).
+- `src/OcuRush/Test/Scene.cls` `TestAStaleOrResettingRequestWritesNothing` (404-431; the message at line 416 uses `RowCodes`). `src/OcuRush/Test/GameCase.cls` `LogRows` (129-139), `RowCodes` (143-150), and the rule at 142 that `Text` is never asserted. `src/OcuRush/Engine/Log.cls` (53-75) has the fields.
+
+**Shared surfaces that pin step order, lines, roles and scans**
+- `src/OcuRush/Test/Installer.cls` `TestStepOrder` (69-90; line 82 pins `StepActivateSeason = StepWebApps + 1`) and `TestEachProfileActivatesItsSeason` (118).
+- `src/OcuRush/Test/WebApps.cls`: `TestStepsReportUnchanged` (103) and `TestProductBIIsOn` (68).
+- `src/OcuRush/Test/ServiceUser.cls`: `SHIPPED` (15) and `TestNoShippedAccountChanges` (153).
+- `src/OcuRush/Test/Boundary.cls`: `PRODUCT` (23), `SQLSCHEMA` (27), `ClassNames` (408-430), `TestRealTreeHasNoFindings` (924), and `TestOnlyTheCredentialReadAndTheEngineTurnAddARole` (612).
+- `src/OcuRush/Test/Clock.cls`: `TestNoClassReadsTheClockOutsideTheAllowedUses` (244).
+- `ci/install-test.sh` (the local profile):
+  - required lines 129-143, including `Cubes: compiled 3 classes`;
+  - the second-run grep (420) and the `unchanged` loop (433-435);
+  - our cubes' latest build "size 0";
+  - `UnknownUser` (400-405).
+- `tests/ci/repo.test.sh` (README lines 149-157) and `tests/ci/api-docs.test.sh` (199-212).
+
+**Tooling, and where the README section goes**
+- `ci/stack.sh` (`OCR_STACK_PROFILE`), `ci/e2e.sh` (a `local` stack via the inherited `OCR_STACK_PROFILE`), `ci/unit-test.sh`, `ci/content-gate.sh` / `ci/content-reload.sh` (engine-hash reports `content/*/playthrough.json`), and `ci/gate.sh`.
+- `README.md` has `## Install` only. The dashboard section goes after it.
+
+## Tasks & Acceptance
+
+**Execution:**
+
+*BI*
+- `src/OcuRush/BI/Late/StockCube.cls` (new): `OcuRushStockCube`, over `SC.Data.ProductInventory`, built like `LedgerCube`.
+  - It has a `Quantity` SUM measure and an `ExpirationDate` time dimension with a day level.
+  - It has no `DSTIME` and no resource.
+- `src/OcuRush/BI/*.cls` (new): one `%DeepSee.KPI` class per figure (score, supplier on-time, expiring, humidity), each with a KPI name starting `OcuRush`.
+  - Each builds its MDX in `%OnGetMDX`/`%OnLoadKPI` from the sources in Always. The share's ceiling and the expiring rule go in small pure class methods, so unit tests can call them.
+  - They call no `SC.*` class.
+  - Late orders and revenue are widgets or pivots over the product's cubes. A pivot is a `.pivot` definition in the same XData if one is needed.
+- `src/OcuRush/BI/Dashboard.cls` (new, a plain class, not a Container): an XData holding `OcuRush/Warehouse.dashboard`, with one titled widget per figure and plain labels that show each figure's source.
+  - `Install(.changed)` imports the XData through `%DeepSee.UserLibrary.Utils`, replacing any earlier copy, and reports whether anything changed.
+  - It exposes `#LINK` = `/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard`.
+
+*Product*
+- `src/OcuRush/Product/Security.cls` (or a new `Product/Viewer.cls` extending it), all letter (i):
+  - `EnsureViewer(.changed)`: the role `OcuRushViewer` with the exact resources (via `EnsureRoleInSys`), its exact `SELECT` grants (an XData `ViewerPrivileges` read back by `RolePrivileges`), and the user with `VIEWERPASSWORD` (via the shared user helper below).
+  - `ViewerState()`: test support, returning the user's roles, `ChangePassword`, `Enabled`, the role's resources and its privileges.
+  - `DeleteViewer()`: test support.
+- `src/OcuRush/Product/ServiceUser.cls`: lift `EnsureUserInSys`'s create-or-correct core into one shared helper that both the service user and the viewer call (Rule 2). The service user's behavior stays unchanged, including its password rotation.
+- `src/OcuRush/Product/Cubes.cls` or `src/OcuRush/Engine/Reset.cls`: a dashboard-cube list `["OcuRushStockCube"]`.
+  - `Reset.Execute` builds it after `SyncCubes()`.
+  - `Board.Compute` passes `[LedgerCube, StockCube]` to `SyncCubes` only for the board that ends the season; every other day's board keeps `[LedgerCube]` [AMENDED 2026-12-12, spec gate, lead ruling (decide); see Boundaries].
+  - `StepLateCubes` builds it too, and its line names it.
+  - `Advance.Find` stays unchanged.
+
+*Installer*
+- `src/OcuRush/Install/Installer.cls`:
+  - `STEPS` becomes `…,StepWebApps,StepDashboard,StepViewer,StepActivateSeason,…`.
+  - `StepDashboard` prints `Dashboard: OcuRush/Warehouse.dashboard ready` or `Dashboard: unchanged (OcuRush/Warehouse.dashboard)`.
+  - `StepViewer` runs `EnsureViewer` only for `local` and prints `Viewer: ocurushviewer ready (role OcuRushViewer)` or `Viewer: unchanged (ocurushviewer, role OcuRushViewer)`. For `demo` and `test` it prints `Viewer: none (profile <p>)`.
+  - `StepConfig` also stores the profile's dashboard link: `Dashboard.#LINK` for `local`, "" otherwise.
+  - In `local` only, `Run` prints two closing lines after `Install: done`:
+    - `Dashboard: open <LINK> on this instance's web port and sign in as ocurushviewer.`
+    - `Viewer: ocurushviewer is read-only; its password is in README.md, under "The warehouse dashboard".`
+- `src/OcuRush/Engine/Config.cls`: `StoreDashboard(profile)` and `DashboardLink()` (key `dashboardLink`), siblings of `StoreSeat`.
+
+*State and page*
+- `src/OcuRush/Engine/State.cls`, `docs/api.md`, `tests/contract/state-shape.json`, `web/js/view.js`:
+  - The top-level state key is `dashboard`: the link text, or `null` when the profile stores "".
+  - On `seasonEnd`, with a string, the result section adds `a[data-key="dashboard"]` with `href` = the value and the text `WORDS.dashboard` = "Open the warehouse dashboard".
+  - The fixture `tests/e2e/fixtures/state-season-end.json` gains `"dashboard": null`. `phases.spec.js` adds one case with a link and one without.
+
+*README*
+- `README.md`: a new `## The warehouse dashboard` section after Install, and nothing else. It says that:
+  - on a local install, the result screen links to the dashboard, which is also at `http://127.0.0.1:52773<LINK>` (or the chosen port);
+  - you sign in as `ocurushviewer` with the password `VIEWERPASSWORD`;
+  - the account is read-only and reachable only on 127.0.0.1;
+  - the online demo has no dashboard and shows the same score and on-time figures on the board and the result.
+- `tests/ci/repo.test.sh`: asserts that the README holds the exact password from `VIEWERPASSWORD` in `src/OcuRush/Product/*.cls` and the link from `src/OcuRush/BI/Dashboard.cls`.
+
+*DW-190*
+- `src/OcuRush/Test/GameCase.cls` + `src/OcuRush/Test/Scene.cls`:
+  - Extend `RowCodes` with a detail form, `kind:code source run day subject` for each row and never `Text`.
+  - Use it in the message at Scene line 416 and in the count assertions.
+  - If any run in this story shows that red, record the rows and fix the cause in this story.
+
+*Tests*
+- `src/OcuRush/Test/Dashboard.cls` (new, test-profile stack): `TestTheDashboardShowsTheSixFigures`, `TestStepDashboardRunsTwice`, `TestTheShareIsTheProductsCeiling` (pure: 247/276→90, 287/304→95, 262/269→98, 1381/1667→83, 0/0→no number), `TestTheScoreIsStartPlusTheLedgerCube`, `TestTheExpiringShareUsesTheGameDate` (compared with a reference computed from `Dataset.ListRecords` and `Lots.MINDAYS` at the stack's game date), and `TestTheHumidityFigureNamesTheDaysIssue` (on a fixture-3day day whose recorded sample raises the humidity issue).
+- `src/OcuRush/Test/Viewer.cls` (new): `TestOnlyTheLocalProfileMakesTheViewer` (`StepViewer` for `test` and `demo` prints `none` and leaves no user or role) and `TestTheViewerHoldsOnlyItsAccess` (`EnsureViewer`, assert `ViewerState` exactly, `TestNoShippedAccountChanges`' fingerprints unchanged, `DeleteViewer` in `OnAfterOneTest`).
+- `src/OcuRush/Test/State.cls` `TestTheStateCarriesTheProfilesDashboardLink`, and `src/OcuRush/Test/Installer.cls` `TestEachProfileStoresItsDashboardLink`. Update `TestStepOrder`.
+- `ci/install-test.sh`:
+  - Require the `Dashboard:` and `Viewer:` step lines and the two closing lines.
+  - Update the `Cubes:` line (4 classes; stock cube built) and our cubes' build-size check (the stock cube's size is the lot count, 122 at install).
+  - Add `Dashboard` and `Viewer` to the second-run `unchanged` loop.
+  - With one cookie jar, sign in once as the viewer, using the password read from `README.md`:
+    - the dashboard URL answers 200 with title "Dashboard Viewer";
+    - the Analyzer and Architect answer 403;
+    - `EnsPortal.ProductionConfig.zen` says "Insufficient privileges";
+    - `/api/SC/scdata/v1/issues` answers 403;
+    - a wrong password gets the login page.
+  - Then log out (M4).
+  - Print `ViewerState`, and check it does not hold the password.
+- `tests/e2e/dashboard.spec.js` (new, run on a `local` stack): play Rush Week to the result screen and read the board's `score`, `share`, `onTime` and `delivered` values. Then click `a[data-key="dashboard"]`, sign in on `/csp/sc`'s login form as `ocurushviewer` with the README's password, and wait for the widgets. Compare the four numbers parsed from the dashboard with the board's. Use one browser context, so one session.
+
+**Acceptance Criteria:**
+
+*Install*
+- Given a `local` install, when it finishes:
+  - the build log shows `BI: IRIS BI enabled for /csp/sc`, a `Dashboard:` line, a `Viewer: ocurushviewer ready` line, and the two closing lines after `Install: done`;
+  - `OcuRush/Warehouse.dashboard` exists in `SC` with widgets for the score, supplier on-time, % of stock expiring within 21 days of the game date, late sales orders, revenue by product, and the current humidity and its issue;
+  - the viewer holds exactly the access listed under Always.
+- Given a `demo` or `test` install, when it finishes, then no viewer user or role exists, the state's `dashboard` is `null`, and the result screen shows no dashboard link.
+
+*Viewer access*
+- Given the viewer signed in on a `local` install, when it opens the dashboard link, then the dashboard renders. When it asks for the Analyzer, the Architect, an interoperability page or the product's REST API, then it is refused. It cannot save the dashboard.
+
+*Integration AC: the link and the matching figures*
+- Given a Rush Week game played to the result screen on a `local` stack, when the result screen's link is opened and the viewer signs in, then the dashboard's score, share, on-time count and delivered count equal the board's (`tests/e2e/dashboard.spec.js`).
+
+*Rerun*
+- Given a second `Installer.Run` on a `local` install, when it ends, then `Dashboard` and `Viewer` print `unchanged`, one dashboard definition exists, and the viewer's access is still exactly the list.
+
+*Timing*
+- Given the final tree, when the timing is measured, then:
+  - the install test's elapsed time and the install step's time are recorded before (78996f6) and after, and the install stays within AD-17's 180 s target on the local run;
+  - the Rush Week reset, advance and click on the local 2-CPU gate are recorded before and after, and stay inside AD-17's gate limits;
+  - a reset or outcome that grows by more than 0.1 s is reported in `## Auto Run Result`, not designed around.
+
+*DW-190*
+- Given `Scene.TestAStaleOrResettingRequestWritesNothing` with a row count other than expected, when it fails, then its message lists every counted row's `kind:code`, source, run, day and subject (DW-190).
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+**Governing ADs:**
+- AD-14 (task 4: the dashboard over the product's cubes and ours, opened from the game; the test that the board and the dashboard give the same score).
+- AD-13 (`ocurushviewer` in `local` only; read-only on the dashboard and its cubes; never `%All`; no shipped account changes).
+- AD-15 (step position and idempotence; the install test).
+- AD-18 (the profile config carries the dashboard link).
+- AD-19 (the game date only).
+- AD-8 / AD-9 (figures with their sources; a new state key touches the Api, the page and the contract).
+- AD-1 (no `SC.*` call outside lettered `Product` methods; `%DeepSee.*` is the platform, not the product, and `Boundary.PRODUCT` does not flag it).
+- AD-12 (throwaway `ocr-7-1-*` stacks).
+- AD-17 (no timing moves).
+
+**Integration ACs:**
+- Consumed-by:
+  - the result screen's link (this story; the Integration AC above);
+  - Story 8.3 (the README documents the viewer and the dashboard; this story writes only the dashboard section);
+  - Story 8.1 (IPM runs the same `Installer.Run`, with the new steps).
+- Consumes: `Board.Score`, `KpiDefinitions.Require`, `Clock.Today`, `Lots.MINDAYS`, `Cubes.BuildOwnCubes`, `Reset.SyncCubes`, `Security.EnsureRoleInSys`/`RolePrivileges`, and `ServiceUser.EnsureUserInSys`.
+
+**Extend, don't copy (Rule 2):**
+- The viewer user reuses the service user's create-or-correct core (lifted into one helper).
+- The viewer role reuses `EnsureRoleInSys` and the engine grant and read-back mechanism.
+- The stock cube follows `LedgerCube`'s shape.
+- The supplier and ledger MDX come from `KpiDefinitions`, never copied.
+- The score uses `Board.Score`, and the 21-day line uses `Lots.MINDAYS`.
+- `Config.StoreDashboard` mirrors `StoreSeat`.
+- `RowCodes` gains a detail form; no second helper.
+
+**Measured on throwaway stack `ocr-7-1p-viewer`** (local profile, HEAD 78996f6, 2026-12-11, removed). The implement stage adds these to the platform facts.
+- **M1. Signing in to `/csp/sc`.** `/csp/sc` has `AutheEnabled` 32, `Resource` `%Ens_Portal`, `MatchRoles` `:%DB_SC` and `DeepSeeEnabled` 1 after install.
+  - A user whose only resource is `%DeepSee_Portal:U` gets the login page (`ERROR #822`).
+  - With `%DeepSee_Portal:U,%Ens_Portal:U`, `DashboardViewer.zen` answers 200 ("Dashboard Viewer"). HTTP Basic is accepted, and the page runs with roles `%DB_SC,<role>`.
+  - `%DeepSee_Portal` is public `U`, and `%Service_WebGateway` is public `U`.
+- **M2. What that user can and cannot reach.**
+  - Refused: `_DeepSee.UI.Analyzer.zen` and `Architect.zen` (403); `EnsPortal.ProductionConfig`, `MessageViewer` and `Credentials` (403, "Insufficient privileges"); `/api/SC/scdata/v1/issues` and `/api/SC/scbi/v1/kpi/values/...` (403); `/api/deepsee/v1/SC/...` (`#20121`: there it has no `%DB_SC`); the management portal's SQL page (login).
+  - Reachable: the IRIS BI user portal home (200) and the management portal home (`/csp/sys/%CSP.Portal.Home.zen`, 200 for any signed-in user, all actions gated).
+- **M3. Reads inside `/csp/sc` as that user.**
+  - Dynamic SQL on `OcuRush_Store.Game` fails with SQLCODE -99, so `Clock.Today()` fails without a `SELECT` grant.
+  - `%OpenId` and embedded SQL work, and `Season.Active.Id()` works.
+  - MDX on `OcuRushLedgerCube`, `SupplyShipmentCube` and `OcuRushHumidityCube` works.
+  - A `DRILLTHROUGH` listing on `ProductInventoryCube` fails with -99.
+- **M4. License.** About 25 cookie-less Basic-auth requests to `/csp/sc` in a few minutes exhausted the Community Edition license. Web and `iris session` both answered `<LICENSE LIMIT EXCEEDED>`. Tests must sign in once per cookie jar or browser context and log out.
+- **M5. The product's percentage rounding.** The product's percentage KPI value is the ceiling of `100*raw/base`. Per supplier: 247/276→90, 186/292→64, 240/259→93, 287/304→95, 159/267→60, 262/269→98. Overall: 1381/1667→83.
+- **M6. Sales orders and the product's sales and inventory cubes.**
+  - Kit sales orders by `orderStatus`: OPEN 400, PARTIALSHIP 120, CLOSED 2950, FULLSHIP 150. `requestedShipDate` is a timestamp string.
+  - The spine's day-0 rule (OPEN or PARTIALSHIP, requested before 2026-12-11) gives 16 + 91 = 107. Open orders requested before 14 to 19 December: 150, 165, 172, 181, 193, 203.
+  - `SalesOrderCube`: `latestDeliveryVsRequested` OnTime 1505 / Late 1715 / Unknown 400; `latestShipVsCommitted` Late 1933; `latestDeliveryVsCommitted` Late 1004.
+  - Sales shipments: 3934 DELIVERED, 270 SHIPPED with no arrival.
+  - `SalesOrderCube` has no requested-date level. `ProductInventoryCube`'s expiry levels are year and month only.
+- **M7. Build times.** `ProductInventoryCube` 0.087 s (122 lots), `OcuRushLedgerCube` 0.034 s, `OcuRushEventCube` 0.029 s; product inventory sync 0.002 s.
+
+**Decided in-stage (veto window). The lead files these.**
+- **D1. The viewer's access.**
+  - The role `OcuRushViewer` holds `%Ens_Portal:U` (needed to enter `/csp/sc`, M1) and `%DeepSee_Portal:U` (stated even though it is public).
+  - Its SQL privileges are only the `SELECT`s on `OcuRush_Store` tables that the KPI classes need as the viewer (expected `Game` for `Clock.Today()` and `Scene` for the humidity issue; measured and pinned in an XData), rather than reads that avoid privilege checks.
+  - Residual read-only reach, from the product's shipped `/csp/sc` configuration that every signed-in user gets:
+    - the IRIS BI user portal, listing public items, including the product's `Ens/Analytics/ActivityVolumeAndDuration.dashboard`;
+    - the management portal home page.
+  - The viewer gets no edit, Analyzer, Architect, interoperability, REST or SQL-page access.
+- **D2. The viewer's password.**
+  - It is a fixed value in a class parameter, `VIEWERPASSWORD` = `ocurush-dashboard`. It is not a secret under AC and AD-13.
+  - IRIS keeps only its PBKDF2 hash.
+  - Each run sets it again.
+- **D3. Late sales orders.** The figure is the product's own count: `SalesOrderCube` `latestDeliveryVsRequested` `Late`, 1,715 on a fresh install. It is labeled as the product's count of orders delivered, or due, more than a day after the customer's requested date.
+  - The spine's world-step rule (late at day 0: 107; later days: orders short of a part) is not implemented by the engine: no shortfall or order is kept. It cannot be shown without new storage on the advance's path. Showing "open past the requested date at the game date" would contradict that rule from day 1 (M6).
+  - If the owner wants the game-rule count, that is a new story.
+- **D4. The expiring figure's cube.**
+  - Expiring stock reads a new cube of ours, `OcuRushStockCube`. It is built at install, reset and board, not at the advance.
+  - The rejected option was a listing on the product's inventory cube. It needs a `SELECT` grant on `SC_Data.ProductInventory` for the viewer (M3).
+  - Cost: about one small cube build on the reset and on the board (M7 sizes, inference), measured under Timing.
+  - [AMENDED 2026-12-12, spec gate, lead ruling (decide)] Built on the season-end board only, not every day's board (see Boundaries, "When the stock cube is built"): the hosted click is 0.496 s against its 0.5 s target and the hosted reset 0.996 s against 1 s (run 48928460913), so a build on every supplier click would undo Story 6.3's gain for a figure the page shows only at the season's end.
+- **D5. Where the link appears.** The link is shown on the result screen only (UX: "The result screen carries the dashboard link"). It is a relative path, because the page and `/csp/sc` share the instance's origin.
+
+**DW-190:** addressed by the DW-190 Execution item and AC. It must also be fixed if a red appears here.
+
+**Unit total:** 732 + 10 new `Test` methods (Dashboard 6, Viewer 2, State 1, Installer 1) = **742 declared**. If the implement stage changes the list, it states the new total and why.
+
+## Verification
+
+**Shared surfaces:**
+- the installer's `STEPS` list (`TestStepOrder`);
+- the install output lines and the second-run grep (`ci/install-test.sh`);
+- the `Cubes:` line, our cubes' build-size check and the reset's or board's cube list;
+- the state's top-level keys (`state-shape.json`, `docs/api.md`, `api-docs.test.sh`, `BoardContract`, `phases.spec.js` fixtures);
+- the roles and users the installer makes (`WebApps`, `ServiceUser`, `Boundary`);
+- `README.md` (`repo.test.sh`, the install-block tests);
+- the engine hash (`content/*/playthrough.json`);
+- the unit total (742).
+
+Every test added or changed passes on a fresh environment, in either order.
+
+**Commands:**
+- (loop) `bash ci/stack.sh up 7-1 u1` once, then one call per class: `OCR_UNIT_STACK=ocr-7-1-u1 OCR_UNIT_CLASSES='<class>' bash ci/unit-test.sh > <scratch>/impl-7-1/u-<class>.txt 2>&1; echo rc=$?` for `Dashboard`, `Viewer`, `Installer`, `State`, `WebApps`, `ServiceUser`, `Boundary Clock`, and `Scene`. Expected: all passed. Remove `u1` when the loop ends.
+- (loop) `bash tests/ci/repo.test.sh`, `bash tests/ci/web.test.sh`, `bash tests/ci/api-docs.test.sh`, one call each. Expected: all pass.
+- (once) Before any change (HEAD 78996f6) and on the final tree: `OCR_STORY_KEY=7-1 bash ci/install-test.sh > <scratch>/impl-7-1/install-<before|after>.txt 2>&1; echo rc=$?`. Expected rc=0 after. Record `elapsed=` and the install step's seconds for both runs.
+- (once) `OCR_STACK_PROFILE=local OCR_STORY_KEY=7-1 bash ci/e2e.sh browser e2e/dashboard.spec.js` with `timeout: 600000`. Expected: passed.
+- (once) `OCR_STORY_KEY=7-1 bash ci/e2e.sh browser e2e/phases.spec.js`, then `OCR_STORY_KEY=7-1 bash ci/e2e.sh contract`. Expected: passed.
+- (once) Engine-hash reports, on a fresh test-profile `ocr-7-1-cg`:
+  - `bash ci/content-gate.sh ocr-7-1-cg fixture-3day`;
+  - `bash ci/content-reload.sh <its iris container> rush-week`;
+  - `bash ci/content-gate.sh ocr-7-1-cg rush-week`.
+  - Keep the Rush Week report from a `local`-profile, 2-CPU stack as 6.3 did (`OCR_STACK_PROFILE=local OCR_STACK_CPUS=2 bash ci/stack.sh up 7-1 m1`).
+  - Record the advance, click and reset seconds against 6.3's 2.11-2.15 s / ≤ 0.28 s / ≤ 0.41 s.
+  - Remove the stacks, then `bash ci/gate.sh content`. Expected: `PASS content`.
+- (once) Full unit gate on a fresh, uncapped `ocr-7-1-f1`, one call per batch or class: the batches, single classes and per-method runs of `spec-4-2-one-seat-a-queue-and-a-reset-between-players.md`'s `## Verification`, plus 6.2's additions (`spec-6-2-...md` line 296). Add `Dashboard` and `Viewer` alone. Expected: 742 declared, 742 passed. Remove `f1`.
+- (once) Hermeticity: on a fresh stack, run `Dashboard Viewer State Installer` in that order, then in reverse. Expected: all green.
+- (once) `bash ci/gate.sh shell`, then `bash ci/gate.sh paths`, with no `ocr-*` stack up. Expected: PASS.
+
+**Pinning mutations (to record as `mutation:` lines):**
+- AC "matching figures": make the supplier KPI round half up instead of using the ceiling → `dashboard.spec.js` or `TestTheShareIsTheProductsCeiling` goes red.
+- AC "viewer access": add `%DeepSee_Analyzer:U` to the viewer role → `TestTheViewerHoldsOnlyItsAccess` and the install test go red.
+- AC "demo/test": make `StepViewer` ignore the profile → `TestOnlyTheLocalProfileMakesTheViewer` goes red.
+- AC "rerun": make `StepDashboard` always report "ready" → `TestStepDashboardRunsTwice` goes red.
+- AC "DW-190": drop the detail form from the message → a forced count mismatch in a scratch copy shows the bare codes.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
