@@ -40,6 +40,9 @@
 # that token, once, so that the gate keeps neither the seat nor a place in the queue: the stack's seat is free for the next player and
 # for a reload (which refuses while a player holds the seat). On a pass the line "5. the seat was given up" follows; when the answer is not 200
 # the line "the seat could not be given up (HTTP <code>)" is printed and the exit status stays what the run made it.
+# A report that passes but lists a later effect (its "later" list) that no game applied is refused after the hash checks, with one line "4. the later effect of the option <id> was applied in no game; nothing
+# was copied" for each such option (ci/playthrough-report.sh, unapplied_later), and the script exits 1; nothing is copied. On INT or TERM the script ends every process it started, sends the seat's DELETE once
+# (when a token was received), removes its temporary files and exits 130 or 143; nothing is copied.
 # The run is bounded by OCR_CONTENT_GATE_TIMEOUT seconds (default 420: the play-through's 300 s
 # search bound plus the seat, the game and the advance). Exit 0 only on a pass;
 # 1 for any failure; 2 for a refused argument.
@@ -182,14 +185,10 @@ must_answer_200() {
 }
 
 main() {
-  local hosthash hostinputs hostengine addr port report result hash inputshash enginehash
+  local hosthash hostinputs hostengine addr port report result hash inputshash enginehash unapplied option
   command -v docker >/dev/null || { echo "content-gate: docker is required" >&2; return 1; }
   command -v curl >/dev/null || { echo "content-gate: curl is required" >&2; return 1; }
   command -v jq >/dev/null || { echo "content-gate: jq is required" >&2; return 1; }
-  BODYFILE=$(mktemp) || return 1
-  ERRFILE=$(mktemp) || return 1
-  OUTFILE=$(mktemp) || return 1
-  trap 'rm -f "$BODYFILE" "$ERRFILE" "$OUTFILE"' RETURN
 
   hosthash=$(bash "$REPO/ci/season-hash.sh" "$REPO/content/$SEASON") || { echo "content-gate: the host hash of content/$SEASON failed" >&2; return 1; }
   say "1. the hash of content/$SEASON is $hosthash"
@@ -248,6 +247,13 @@ main() {
     return 1
   fi
   say "4. the report's hash, inputs hash and engine hash are the host's"
+  unapplied=$(unapplied_later <(printf '%s' "$report"))
+  if [ -n "$unapplied" ]; then
+    while read -r option; do
+      say "4. the later effect of the option $option was applied in no game; nothing was copied"
+    done <<<"$unapplied"
+    return 1
+  fi
 
   if ! dc cp "iris:$REMOTE/$SEASON/playthrough.json" "$REPO/content/$SEASON/playthrough.json" >/dev/null 2>"$ERRFILE"; then
     echo "content-gate: the report could not be copied from the stack: $(head -1 "$ERRFILE")" >&2
@@ -262,7 +268,9 @@ main() {
 # "5. the seat was given up" when <ok> is 1 and the answer is 200; prints "the seat could not be given up (HTTP <code>)" when it is not.
 release_seat() {
   local ok=$1 code
+  [ "$SEAT_RELEASED" -eq 0 ] || return 0
   [ -s "$HDRFILE" ] && [ -s "$BASEFILE" ] || return 0
+  SEAT_RELEASED=1
   code=$(curl -sS --noproxy '*' --max-time 30 -X DELETE -H "@$HDRFILE" -o /dev/null -w '%{http_code}' "$(cat "$BASEFILE")/ocurush/api/seat" 2>/dev/null) || code=000
   if [ "$code" = 200 ]; then
     [ "$ok" -eq 1 ] && say "5. the seat was given up"
@@ -272,24 +280,69 @@ release_seat() {
   return 0
 }
 
+# stop_children: ends every process this script started (main, the time watchdog and what they run), TERM first and KILL for any that stays after 2 seconds.
+stop_children() {
+  local pids p tries=0 left
+  pids=$(tree_pids "$$" 2>/dev/null | grep -v -x "$$")
+  [ -n "$pids" ] || return 0
+  # shellcheck disable=SC2086
+  kill -TERM $pids 2>/dev/null
+  while [ "$tries" -lt 20 ]; do
+    left=
+    for p in $pids; do
+      kill -0 "$p" 2>/dev/null && left="$left $p"
+    done
+    [ -n "$left" ] || return 0
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  # shellcheck disable=SC2086
+  kill -KILL $left 2>/dev/null
+  return 0
+}
+
+cleanup_files() {
+  rm -f "$HDRFILE" "$BASEFILE" "$BODYFILE" "$ERRFILE" "$OUTFILE"
+  [ -z "$RUN_BOUNDED_MARKER" ] || rm -f "$RUN_BOUNDED_MARKER"
+}
+
+# on_signal <status>: INT or TERM. Ends the children, gives the seat up once (release_seat), removes the temporary files and exits with <status> (130 or 143).
+on_signal() {
+  local status=$1
+  trap '' INT TERM
+  stop_children
+  release_seat 0
+  cleanup_files
+  trap - EXIT
+  echo "content-gate: stopped by a signal; nothing was copied" >&2
+  exit "$status"
+}
+
+SEAT_RELEASED=0
 HDRFILE=$(mktemp) || exit 1
 BASEFILE=$(mktemp) || exit 1
+BODYFILE=$(mktemp) || exit 1
+ERRFILE=$(mktemp) || exit 1
+OUTFILE=$(mktemp) || exit 1
 : >"$HDRFILE"
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
+trap cleanup_files EXIT
 run_bounded "$TIMEOUT" main
 rc=$?
 if [ "$RUN_BOUNDED_EXPIRED" -eq 1 ]; then
   release_seat 0
-  rm -f "$HDRFILE" "$BASEFILE"
+  cleanup_files
   echo "content-gate: the gate passed its time limit of $TIMEOUT seconds" >&2
   exit 1
 fi
 if [ "$rc" -eq 0 ]; then
   release_seat 1
-  rm -f "$HDRFILE" "$BASEFILE"
+  cleanup_files
   echo "content-gate: PASS $SEASON"
   exit 0
 fi
 release_seat 0
-rm -f "$HDRFILE" "$BASEFILE"
+cleanup_files
 echo "content-gate: FAIL $SEASON" >&2
 exit 1

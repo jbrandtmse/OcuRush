@@ -155,4 +155,45 @@ Method TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs()
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
 }
 
+/// <method>OcuRush.Engine.PlayThrough.TimeAdvance</method> in recorded weather: it returns OK with exactly the keys <b>seconds, call, queue, scenes, kinds, reraised, run, day, mode, fallback, log</b>,
+/// times one advance of day 1 (<b>seconds</b> a positive number that is not below <b>call</b>), counts the fixture's 2 scenes of the day and names their kinds, reads the reading as <b>recorded</b> with no
+/// fallback, holds the engine log rows of the advance as an array, and leaves the game at day 1 of the run it started.
+Method TestTimeAdvanceTimesOneDayWithoutTheDayChecks()
+{
+    Set tSC = ##class(OcuRush.Engine.PlayThrough).TimeAdvance(.tResult)
+    Do $$$AssertStatusOK(tSC, "the advance is timed: " _ $Select($IsObject($Get(tResult)): tResult.%ToJSON(), 1: "no result"))
+    Set tKeys = "", tIter = tResult.%GetIterator()
+    While tIter.%GetNext(.tKey) {
+        Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ",") _ tKey
+    }
+    Do $$$AssertEquals(tKeys, "seconds,call,queue,scenes,kinds,reraised,run,day,mode,fallback,log", "the result holds exactly the documented keys")
+    Do $$$AssertTrue((tResult.seconds > 0) && (tResult.seconds >= tResult.call), "the advance took " _ tResult.seconds _ " s, not less than its call of " _ tResult.call _ " s")
+    Do $$$AssertEquals(tResult.scenes, 2, "the fixture's day 1 holds 2 scenes")
+    Do $$$AssertEquals(tResult.kinds.%ToJSON(), "[""expiry"",""humidity""]", "and the result names them in the scenes' order")
+    Do $$$AssertEquals(tResult.reraised, 0, "no advance was repeated")
+    Do $$$AssertEquals(tResult.mode _ "|" _ tResult.fallback, "recorded|", "the reading is recorded, with no fallback")
+    Do $$$AssertEquals(tResult.%GetTypeOf("log"), "array", "the engine log rows of the advance are an array")
+    Do $$$AssertEquals(tResult.day, 1, "the result is for day 1")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertEquals(tGame.Day, 1, "the game is at day 1")
+    Do $$$AssertEquals(tResult.run, ##class(OcuRush.Engine.Reset).Run(), "of the run the call started")
+}
+
+/// <method>OcuRush.Engine.PlayThrough.TimeAdvance</method> follows the stored mode, <b>live</b> included: with an address that nothing listens at (127.0.0.1, port 1) the forecast fetch of the
+/// new game fails at once, <b>AwaitForecast</b> sees its outcome, the day's reading is the recorded one with the fallback code <b>not-reached</b>, and <b>log</b> holds the
+/// engine log's <b>weather-fallback</b> row that the advance wrote. The settings are put back after the test.
+Method TestTimeAdvanceFollowsTheStoredLiveModeAndReportsAFallback()
+{
+    Do ..KeepWeather()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", ..#CLOSED, "40.2641,-76.7954"), "the stored mode is live, with an address nothing listens at")
+    Set tSC = ##class(OcuRush.Engine.PlayThrough).TimeAdvance(.tResult)
+    Do $$$AssertStatusOK(tSC, "the advance is timed: " _ $Select($IsObject($Get(tResult)): tResult.%ToJSON(), 1: "no result"))
+    Do $$$AssertEquals(tResult.mode _ "|" _ tResult.fallback, "recorded|not-reached", "the reading's mode and fallback code")
+    Set tFound = 0, tIter = tResult.log.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If (tRow.Source = "OcuRush.Engine.Weather:Take") && (tRow.Code = "weather-fallback") Set tFound = tFound + 1
+    }
+    Do $$$AssertEquals(tFound, 1, "the log holds the advance's weather-fallback row: " _ tResult.log.%ToJSON())
+}
+
 }

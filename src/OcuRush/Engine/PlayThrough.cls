@@ -59,6 +59,9 @@ Parameter POLLSECONDS = 0.05;
 /// The most seconds a day may take to leave <b>dayStart</b>.
 Parameter READYSECONDS = 15;
 
+/// The most seconds <method>TimeAdvance</method> waits for the forecast fetch of its new game to have an outcome.
+Parameter FORECASTSECONDS = 10;
+
 /// The most often, in seconds, that <method>Ready</method> advances again while a scene of the day reads <b>raising</b>.
 Parameter RERAISESECONDS = 1;
 
@@ -495,14 +498,7 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
 {
     Set tDay = {"day": (day), "readySeconds": "", "scenes": []}
     Do record.days.%Push(tDay)
-    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
-    Set tBegun = ..Tick()
-    Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tReply)
-    Set tCall = ..Seconds(tBegun)
-    If $$$ISERR(tSC) Return "Turn.Advance to day " _ day _ " failed: " _ ..Why(tSC, tReply)
-    Set tFault = ..DayFault(day, record, tReply)
-    If tFault '= "" Return tFault
-    Set tFault = ..Ready(day, record, tDay, tBegun, tMark, tCall, .tReply)
+    Set tFault = ..TimeDay(day, record, tDay, 1, .tReply)
     If tFault '= "" Return tFault
     Set tIter = tReply.state.scenes.%GetIterator()
     While tIter.%GetNext(, .tScene) {
@@ -510,6 +506,88 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
         If tFault '= "" Return tFault
     }
     Return ..CheckBoard(day, record)
+}
+
+/// The timed part of a day's advance, shared by <method>PlayDay</method> and <method>TimeAdvance</method>: takes the call-log mark, advances through
+/// <method>OcuRush.Engine.Turn.Advance</method> with the counter running, checks the day's facts (<method>DayFault</method>) when <var>checks</var> is 1, and waits
+/// for the day to be ready (<method>Ready</method>, which sets <var>dayRecord</var>'s <b>readySeconds</b> and <b>probe</b> and adds to <var>record</var>'s <b>advance</b>).
+/// <var>reply</var> is the state's reply that showed the day ready. Returns the first fault, or "".
+ClassMethod TimeDay(day As %Integer, record As %DynamicObject, dayRecord As %DynamicObject, checks As %Boolean, Output reply As %DynamicObject) As %String [ Private ]
+{
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
+    Set tBegun = ..Tick()
+    Set tSC = ##class(OcuRush.Engine.Turn).Advance(.reply)
+    Set tCall = ..Seconds(tBegun)
+    If $$$ISERR(tSC) Return "Turn.Advance to day " _ day _ " failed: " _ ..Why(tSC, reply)
+    If checks {
+        Set tFault = ..DayFault(day, record, reply)
+        If tFault '= "" Return tFault
+    }
+    Return ..Ready(day, record, dayRecord, tBegun, tMark, tCall, .reply)
+}
+
+/// Times one advance of day 1 of a new game, as a host measurement and not a gate (the stored weather mode applies, <b>live</b> included): starts a new game
+/// (<method>OcuRush.Engine.Turn.NewGame</method>), waits at most <parameter>FORECASTSECONDS</parameter> for the forecast fetch that game armed ahead of day 1 to have an outcome
+/// (<method>AwaitForecast</method>), then times the advance of day 1 as <method>PlayDay</method> times one (<method>TimeDay</method>), without the day's fact checks, so
+/// that a day that raises all three kinds of scene is timed instead of faulted. <var>result</var> is <b>{seconds, call, queue, scenes, kinds, reraised, run, day,
+/// mode, fallback, log}</b>: <b>seconds</b> the advance's seconds to ready, <b>call</b>, <b>queue</b>, <b>scenes</b> and <b>reraised</b> its probe (<method>Ready</method>), <b>kinds</b> the kinds of the
+/// day's scenes, <b>mode</b> and <b>fallback</b> the day's weather reading's mode and fallback code ("" for none), and <b>log</b> the rows of <class>OcuRush.Engine.Log</class>
+/// written during the advance, each <b>{ID, Kind, Code, Source, Run, Day, Subject, Text}</b> as the log holds it (<method>OcuRush.Engine.Log.Record</method> redacted its text when it
+/// was written). A caller that prints the rows checks them against the service password first, as <b>ci/host-timings.sh</b> does: no class outside <b>OcuRush.Test</b> calls the gateway's
+/// test-support search. Returns an error naming the fault when the advance did not
+/// finish; <var>result</var> then holds what was read.
+ClassMethod TimeAdvance(Output result As %DynamicObject) As %Status
+{
+    Set result = {"seconds": "", "call": "", "queue": "", "scenes": "", "kinds": [], "reraised": "", "run": "", "day": 1, "mode": "", "fallback": "", "log": []}
+    Set tFault = ""
+    Try {
+        Set tSC = ##class(OcuRush.Engine.Turn).NewGame(.tNew)
+        If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "Turn.NewGame failed: " _ ..Why(tSC, tNew))
+        Set result.run = tNew.run
+        Do ..AwaitForecast(tNew.run, ..#FORECASTSECONDS)
+        Set tRecord = {"run": (tNew.run), "advance": [], "days": []}, tDay = {"day": 1, "readySeconds": "", "scenes": []}
+        Set tLogMark = ##class(OcuRush.Engine.Log).LastId()
+        Set tFault = ..TimeDay(1, tRecord, tDay, 0, .tReply)
+        Set tLogEnd = ##class(OcuRush.Engine.Log).LastId()
+        If tFault '= "" Return $$$ERROR($$$GeneralError, tFault)
+        Set result.seconds = tDay.readySeconds
+        Set result.call = tDay.probe.call, result.queue = tDay.probe.queue, result.scenes = tDay.probe.scenes, result.reraised = tDay.probe.reraised
+        Set result.day = ##class(OcuRush.Store.Game).Current().Day
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind FROM OcuRush_Store.Scene WHERE Run = ? AND Day = 1 ORDER BY ID", tNew.run)
+        While tRS.%Next() {
+            Do result.kinds.%Push(tRS.%GetData(1))
+        }
+        Set tUid = ##class(OcuRush.Engine.Weather).Uid(tNew.run, 1)
+        Set tSC = ##class(OcuRush.Product.Dataset).GetRecord(##class(OcuRush.Engine.Weather).#READINGS, tUid, .tReading, {"run": (tNew.run), "day": 1, "eventUid": (tUid)}, .tHttp)
+        If $$$ISERR(tSC) || '$IsObject(tReading) Return $$$ERROR($$$GeneralError, "The weather reading of day 1 was not read back (HTTP " _ $Get(tHttp) _ ").")
+        Set result.mode = tReading.mode
+        Set tPayload = $Select(tReading.payload '= "": {}.%FromJSON(tReading.payload), 1: {})
+        Set result.fallback = tPayload.%Get("fallback")
+        Set tRows = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, Kind, Code, Source, Run, Day, Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? AND ID <= ? ORDER BY ID", tLogMark, tLogEnd)
+        While tRows.%Next() {
+            Set tRow = {"ID": (+tRows.%GetData(1)), "Kind": (tRows.%GetData(2)), "Code": (tRows.%GetData(3)), "Source": (tRows.%GetData(4)), "Run": (tRows.%GetData(5)), "Day": (tRows.%GetData(6)), "Subject": (tRows.%GetData(7)), "Text": (tRows.%GetData(8))}
+            Do result.log.%Push(tRow)
+        }
+    } Catch tEx {
+        Return tEx.AsStatus()
+    }
+    Return $$$OK
+}
+
+/// Waits for the forecast fetch that the new game of run <var>run</var> armed ahead of its day 1 to have an outcome, for at most <var>seconds</var> (the elapsed-time
+/// counter), polling every <parameter>POLLSECONDS</parameter>. Returns at once when the run holds no forecast call (the weather is recorded) or every one has an outcome. Reads the store only.
+ClassMethod AwaitForecast(run As %Integer, seconds As %Numeric) [ Private ]
+{
+    Set tBegun = ..Tick()
+    For {
+        Set tPending = 0, tIter = ##class(OcuRush.Store.WeatherCall).Forecasts(run).%GetIterator()
+        While tIter.%GetNext(, .tRow) {
+            If tRow.outcome = "" Set tPending = 1
+        }
+        If 'tPending Return
+        If ..Seconds(tBegun) >= seconds Return
+        Hang ..#POLLSECONDS
+    }
 }
 
 /// Waits for the day <var>day</var>, whose advance began at the counter value <var>begun</var> (<method>Tick</method>) and returned after <var>call</var> seconds, to leave

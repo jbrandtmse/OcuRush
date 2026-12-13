@@ -2,15 +2,20 @@
 title: "Story 8.2b: The demo's timings are measured and its gates hold"
 type: 'feature'
 created: '2026-12-13'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'e9158d2023f67f49d011e250d7fa5f3e282c75ea'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/handoff/platform-facts.md'
   - '{project-root}/docs/handoff/demo-deploy.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-8-context.md'
 warnings: [oversized, multiple-goals]
-deferred: []
+deferred:
+  - summary: 'Task text vs AD-1 exception (i): `PlayThrough.TimeAdvance` cannot withhold its own `log` through `Gateway.SecretIn`, which no class outside `OcuRush.Test` may call; the host script does the withholding (D11)'
+    evidence: 'Test.Boundary TestRealTreeHasNoFindings failed on a first draft that called it: "OcuRush.Engine.PlayThrough:TimeAdvance calls the test-support method SecretIn"'
+    location: 'src/OcuRush/Engine/PlayThrough.cls (TimeAdvance), ci/host-timings.sh (trial), src/OcuRush/Product/Gateway.cls (SecretIn)'
+    severity: medium (security posture; the lead decides whether to amend the task text or exception (i))
 ---
 
 <intent-contract>
@@ -274,7 +279,38 @@ deferred: []
 
 - 2026-12-13, lead (spec validation): split as the plan proposed (veto U-159); Part B and AC9 to AC14 move to Story 8.2c, planned after Story 8.3; retro item 38 part 6 parked for the owner (licence). Added the Contest Planner's host facts to `ci/host-timings.sh`'s task: the live demo is stopped by the Planner for the run, the script refuses while another IRIS container runs, needs no git, and records CPU and memory. KEEP: AC1 to AC8, AC15, U-154's conditions.
 
+- 2026-12-13, implement stage (review pass 1): AC8's assertion basis changed from the set of POST uids to the set of events whose issue holds an analysis, with the POST rows kept as the message and a stray-start check (D16). Triggering finding: a fresh-stack run of `Test.Advance` failed with one POST row and both analyses held (the pre-existing DW-252 flake, now named). Known-bad state avoided: a set of POST uids that is itself racy with the product's minute task. KEEP: the rows named on a mismatch, the foreign-run check, the `2|2` fingerprint.
+
 ## Review Triage Log
+
+### 2026-12-13 - Review pass 1
+- verdicts: 41 findings (blind 9, edge-case 12, verification-gap 12, intent-alignment 8; rows below group findings that share a root cause) - high 0, medium 8, low 31, false 2, maybe-false 0
+- findings:
+  - `[low]` `reject` Blind 1: a killed gate leaves the in-container play-through running - the host-side children and the seat are what the matrix names; the stack is removed after the run, and the fix (halting the session in the instance) is more than a direct correction.
+  - `[medium]` `patch` Blind 2, Edge 4, Edge 5, Gap 5: the summary said `result=ok` with a failed gate run, a number nothing measured or a trial with fallback weather - `summary` now says `not-ok`; `verdict` answers `no-sample`; `live_reading_trials=` counted (D17); pinned by behavior tests.
+  - `[low]` `patch` Blind 3, Edge 6: the header and the note claimed a scan of everything printed - narrowed to the result lines printed to stdout before the summary; the failure tails on stderr are said to be unscanned.
+  - `[medium]` `patch` Blind 4, Gap 4: no behavior test of `gate_run`, `verdict`, `summary`, `trial`, `scan_output` and the count validation - 14 tests in `tests/ci/host-timings.test.sh` run them on canned inputs through a sourced copy.
+  - `[false]` `reject` Blind 5: `TestTimeAdvanceTimesOneDayWithoutTheDayChecks` does not pin the weather mode - `GameCase.OnBeforeOneTest` sets recorded weather before each test.
+  - `[low]` `patch` Blind 6, Edge 7: `Set tSeen(uid)` raised `<SUBSCRIPT>` for an empty `EventUid` - the empty uid is labelled `(no event uid)`.
+  - `[low]` `patch` Blind 7: the handoff note's M4 counts did not add up - the three runs and their settings are stated.
+  - `[low]` `patch` Blind 8: `dc()` named only the base compose file - it names the demo override as well.
+  - `[low]` `reject` Blind 9: `dashboard.spec.js` hard-codes `rush-week` and 5 days - the spec asks for exactly that (DW-227).
+  - `[medium]` `patch` Edge 1: a second INT or TERM during cleanup killed it - cleanup ignores both signals (D18).
+  - `[low]` `patch` Edge 2: `wait` on a child that ignores TERM never returned - the child is ended with KILL first.
+  - `[low]` `patch` Edge 3: a stub created but not started was not removed - `STUB_STARTED` is set before `docker run`.
+  - `[low]` `reject` Edge 8, Gap 8: the set check no longer fails on a duplicate start of one uid - the spec asks for the set, and a repeated start is a state the product's refusal (400) makes ordinary.
+  - `[low]` `reject` Edge 9: `unapplied_later` treats a null or missing `applied` as applied - it is the predicate `ci/gate.sh` has always used, and the spec keeps it.
+  - `[false]` `reject` Edge 10: `UnfinishedRows` can count an in-flight row of the product's task - the product's minute task runs as `_SYSTEM` and the tests as `irisowner` (measured: `_SYSTEM synch` rows), and the helper filters by `$Username`.
+  - `[low]` `reject` Edge 11, Gap 12: `pgrep -f 'sleep 37'` and `'sleep 41'` match any such process on the machine - only another process with exactly that command line can make the test fail, and a unique name needs a change of the shim.
+  - `[low]` `reject` Edge 12: `TimeAdvance` does not withhold its `log` itself - AD-1's exception (i) forbids it (D11, `deferred:`); the script withholds before printing and the method's doc says so.
+  - `[medium]` `patch` Gap 1: `kinds` names and `log` rows of `TimeAdvance` were not asserted - the test asserts `["expiry","humidity"]`; a second test, with the stored mode live and an address nothing listens at, asserts the day's `weather-fallback` row in `log`.
+  - `[medium]` `patch` Gap 2: the live path of `TimeAdvance` had no executed test - `TestTimeAdvanceFollowsTheStoredLiveModeAndReportsAFallback` (mode `recorded`, fallback `not-reached`, the fallback row); the elapsed time of `AwaitForecast` is not asserted, because `Test.Clock` forbids a test to read the clock.
+  - `[low]` `patch` Gap 3: `result.day` was the literal 1 and its assertion could not fail - it is read from the game after the advance.
+  - `[low]` `reject` Gap 6: the temporary-file removal of the gate's trap is not pinned - `mktemp` here ignores `TMPDIR`, so a test cannot see the files without changing the script; `wontfix-accepted`, reopen_if: a gate leaves files in the system temp folder after a TERM.
+  - `[low]` `patch` Gap 7: `ignores_other_containers` could pass without testing anything - it also requires the `docker pull` call.
+  - `[low]` `reject` Gap 9, 10, 11: no mutation for AC4 (a documentation AC), a second one for AC6 and one for the output scan - the bar is one demonstrated mutation per AC.
+  - `[low]` `reject` Intent 1 to 8: descriptive divergences - the host script is tested at its text and through shims and canned inputs, with the real runs recorded; INT is untested because a background job of a non-interactive shell ignores it; the DW-227 pin is in `dashboard.spec.js` as the spec says, with the shape check the spec lists; DW-222 and DW-206 are not explained beyond what the spec asks for; a gate run's rows use the run's mark and the advance's day (D12); the extra preflight comes from the Planner's host facts.
+  - verification failure, not a layer finding: `Test.Advance` failed once on a fresh stack (the DW-252 flake) - the assertion basis changed (D16), and a `Test.Boundary` finding and a `Test.Clock` finding on the new tests were fixed.
 
 ## Design Notes
 
@@ -390,6 +426,19 @@ No AC contradicts an AD's Rule. For the lead (Rule 20, not amended here): the St
 - **D7. The pause lasts for the page load,** because `web.test.sh` forbids storage. Pausing also stops the hover lift and the fades, which goes beyond WCAG 2.2.2.
 - **D8. The handover tries the turn once with no wait** and keeps today's answers. Only a seated request's own `Serve` still waits.
 
+Decided in-stage by the implement stage (Part A):
+
+- **D9. The other-IRIS refusal has one override, `OCR_HOST_ALLOW_OTHER_IRIS=1`.** This machine runs other containers built from the same image, so the preflight refuses here by design. The variable skips only that check, is documented in the script's header as never for the demo host, and any other value still refuses. `tests/ci/host-timings.test.sh` pins the refusal, that the variable is read in one place, and that the stack cap still refuses with it set. The demo-deploy note's one command does not use it. The check counts a running container whose image is the Dockerfile's `FROM` pin, or whose layers start with the pin's layers (a build of it), outside the script's own project.
+- **D10. The install is timed with a stamp.** `ci/host-timings.sh` sets `OCURUSH_INSTALL_STAMP` (the Dockerfile's `INSTALL_STAMP`, as `ci/install-test.sh` does) for its `ci/stack.sh up`, so that a layer cache of an earlier build of the same files, such as the live demo's, does not make `install_seconds=` small. `ci/stack.sh` is not changed.
+- **D11. `TimeAdvance` does not call `OcuRush.Product.Gateway.SecretIn`.** The method is marked test support (AD-1, exception (i)), and `Test.Boundary` fails for any class outside `OcuRush.Test` that calls one (it did, on this task's first draft). The rows of `log` are the engine log's rows, whose text `OcuRush.Engine.Log.Record` redacted when it wrote them. The withholding the task asks for happens in `ci/host-timings.sh`, inside the instance's session, before anything is printed: the session sets `log` to `"withheld"` when `SecretIn` does not answer 0 for the rows, checks the whole result text again, and the script's gate-run row reader does the same for its rows. For the lead: either the task text is amended to say so, or AD-1's exception (i) is widened (a veto-window change); see `deferred:`.
+- **D12. A gate run's slow advance prints the engine-log rows of its day since the run's mark.** The report has no id window for an advance, so the window is the rows after the run's mark (`Log.LastId()` before the run) with the advance's game day, at most 60, through `SecretIn`. A live trial's window is exact (`TimeAdvance`'s `log`).
+- **D13. `ci/bounded.sh` names its temporary file.** `RUN_BOUNDED_MARKER` holds it while `run_bounded` runs, so that `ci/content-gate.sh`'s INT and TERM trap removes it. The gate's temporary files are made before `run_bounded`, so the trap removes all of them.
+- **D14. The pull step names the pin as a literal.** `.github/workflows/amd64-install.yml` runs `docker pull containers.intersystems.com/...:2026.1-1.7.3`, and `tests/ci/workflow.test.sh` compares it with the Dockerfile's first `FROM` line, so a Dockerfile change that forgets the workflow fails the test.
+- **D15. The script scans its own output.** Before the summary, `ci/host-timings.sh` copies what it printed into the instance and asks `SecretIn` whether the service password occurs in it (`output_scan=clean`), and exits 1 when it does.
+- **D16. AC8's pinning read is the product's analyses, with OcuRush's starts as the diagnostic.** A fresh-stack run of `Test.Advance` (the first class of a batch) read one `runissueanalysis` POST only, the expiry one answered 400 (the product's refusal because the analysis was running), while the product held both analyses (`2|2`): `Advance.Analyze` starts an analysis only when the issue holds none (`latestAnalysis` empty), and the product's own minute task can start it first, so the number of OcuRush's POSTs of a day is 0 to 2 and the planned set of POST uids is itself racy. The test now asserts, for each of the day's two events, that its issue holds an analysis (the data API's `latestAnalysis` is set, or the read answers 500 while one runs a custom process) whoever started it, that OcuRush started none for another event, and none for another run, and it lists OcuRush's starts (ID, Method, Path, Status, Run, Day, EventUid, At) in the message. The product schema is read only through `OcuRush.Product.Dataset` (`Test.Boundary` forbids product SQL in a test).
+- **D17. The host script's summary has a third result.** `result=ok` only when every number was measured and is within its limit, every gate run passed and every live trial read live weather with no fallback code; `result=over-limit (...)` for a number past its limit; `result=not-ok (...)` for a gate run that did not pass, a number nothing measured, or a trial whose reading was not live. The exit code stays 0 for any of them (the Planner reads the lines), as the matrix says. The script defines its functions only when it is sourced (`main` runs only when the file is executed), so that `tests/ci/host-timings.test.sh` runs `verdict`, `summary`, `gate_run`, `trial` and `scan_output` against canned inputs.
+- **D18. The script ignores a second INT or TERM while it cleans up,** ends a child that ignores TERM with KILL before it waits for it, and counts the stub as started before `docker run` (a stub that was created but did not start is still removed).
+
 ### Decided in-stage (veto window)
 
 - **W1** (pause button, while motion runs): "Pause the snow and lights". **W1b** (while paused): "Play the snow and lights".
@@ -441,6 +490,12 @@ Both parts change the engine hash, so each one regenerates both reports.
 
 Every test added or changed passes on a fresh environment, in either order.
 
+Part A results of the implement stage (2026-12-13):
+- Unit total: 803 before; declared 806 (`Test.CubeBuild` adds one and `Test.PlayThroughRun` two; Part B's `SeatRule`, `Routes` and `SeatHandover` additions are not built); measured 806 passed, 0 failed, in 9 batches on one fresh stack (`ocr-8-2b-f2`: 100, 94, 95, 93, 105, 96, 93, 95 and 35; `Test.Advance` and `Test.Boundary` in batch 1 and `Test.Clock` in batch 2 were run again after the review patches changed `Test.Advance` and `Test.PlayThroughRun`, and passed 56 of 56 and 26 of 26).
+- Hermeticity: `SeatHandover SeatRule CubeBuild Advance PlayThroughRun Routes` 113 passed in that order on a fresh stack (`ocr-8-2b-h1`) and 113 passed in the reverse order on another (`ocr-8-2b-h2`).
+- The product minute task's `UserName` on the stack is `_SYSTEM` (rows `_SYSTEM synch` 36), and the unit tests run as `irisowner` (rows `irisowner build` and `irisowner synch`), so `UnfinishedRows` filters by `$Username` and not by cube key.
+- Skipped, Part B only: `e2e/motion.spec.js`, `e2e/frame.spec.js`, `e2e/seat-fixtures.spec.js`, `e2e/phases.spec.js`, `ci/demo-test.sh` (its new `/seat` probes and CSP), `TestOutOfRangeConfigValuesFallBackToTheirDefaults`, `TestTheFaviconIsServedAsSvg` and the hand-over timing of `SeatHandover`.
+
 Every command runs in the foreground with `timeout: 600000`, its output in a file under the session scratchpad. A run that could pass the harness's foreground limit is split, never detached. Stacks are `ocr-8-2b-*` and `ocr-host-timings`, at most two `ocr-*` at once, each removed by its starter. After every gate run, `git checkout -- content/<season>/playthrough.json` restores the report until the final regeneration.
 
 **Commands:**
@@ -458,13 +513,23 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 
 **Pinning mutations** (each one run and recorded as a `mutation:` line):
 - AC1: the trap's `ci/stack.sh down` removed → `host-timings.test.sh` red, and the TERM run leaves `ocr-host-timings`. A `-p 0.0.0.0:...` added to the stub → `host-timings.test.sh` red.
+  mutation: (a) the `ci/stack.sh down` line of `cleanup()` removed -> `tests/ci/host-timings.test.sh` 3 red (the project-calls check, the trap check and the dynamic TERM check, which reads no `stack down`); and a TERM run of that copy (an export in the scratchpad, killed once the gate ran) exited 1 and left `ocr-host-timings-iris-1` and the project, which this stage then removed with `ci/stack.sh down ocr-host-timings`; (b) `-p 0.0.0.0:18080:18080` added to the stub's `docker run` -> "the stub is a docker run with no -p, --publish or -P" red. Both copies were restored (diff against the saved copy empty).
+  mutation (review pass 1, the behavior tests of `tests/ci/host-timings.test.sh`, the script restored from a scratchpad copy each time): (c) the summary's gate-run check turned off (`true ||`) -> "the summary does not say ok for a gate run that did not pass ..." red (47 passed, 1 failed); (d) `verdict` made never to answer `no-sample` -> "a number at its limit is ok, past it over-limit, and none at all no-sample" and the same not-ok test red (46 passed, 2 failed).
 - AC2: `TimeAdvance` without the timing part (`seconds` 0) → `Test.PlayThroughRun` red.
+  mutation: `Set result.seconds = 0` in `TimeAdvance`, loaded into `ocr-8-2b-u1` from a scratchpad copy -> `Test.PlayThroughRun` `TestTimeAdvanceTimesOneDayWithoutTheDayChecks` red ("the advance took 0 s, not less than its call of .331 s"); the original loaded back, the file identical.
+  mutation (review pass 1, loaded into `ocr-8-2b-u3` from scratchpad copies, original loaded back each time, `Test.PlayThroughRun` 4 passed): (a) `result.day` set to 2 -> `TestTimeAdvanceTimesOneDayWithoutTheDayChecks` red on "the result is for day 1"; (b) the kinds query reads `Status` instead of `Kind` -> the same test red on "the result names them in the scenes' order"; (c) the two marks of the engine-log query swapped -> `TestTimeAdvanceFollowsTheStoredLiveModeAndReportsAFallback` red on "the log holds the advance's weather-fallback row: []".
 - AC3: the pull step removed → `workflow.test.sh` `steps_match` red.
+  mutation: the step "Pull the base image" removed from the workflow -> `tests/ci/workflow.test.sh` "the steps are checkout, df, the runner's CPUs, the pull of the Dockerfile's pin, ..." red and "the step Pull the base image runs docker pull on exactly the Dockerfile's pin" red (40 passed, 2 failed); restored from the scratchpad copy.
 - AC4: the section's 1.018 s figure removed → no test. AC4 is a documentation AC, checked by review.
+  mutation: none by design (a documentation AC); `tests/ci/platform-facts.test.sh` passes (7 passed) with the new section outside the tracker section.
 - AC5: the `unapplied_later` refusal removed → the later-effect case red. The trap removed → the TERM case red (0 DELETEs).
+  mutation: (a) the refusal block of `ci/content-gate.sh` turned off (`if false && ...`) -> `tests/ci/content-gate.test.sh` "a passing report whose later list holds an effect applied in no game is refused ..." red (85 passed, 1 failed); (b) `trap 'on_signal 143' TERM` removed -> "a TERM during the play-through ends the gate with exit 143 ..." red (the script ends by the default TERM status 143 with no DELETE sent, and the shim's `sleep 37` is left running, which this stage then ended by its pid). Restored from the scratchpad copy, `diff` empty, 86 passed.
 - AC6: `Installer.SEASONS` `local:rush-week` → `local:fixture-3day` → `dashboard.spec.js` red.
+  mutation: `Installer.SEASONS` `local:rush-week` made `local:fixture-3day`, `OCR_STACK_PROFILE=local ci/e2e.sh browser e2e/dashboard.spec.js` on a fresh stack -> the first test red at "the season the local install ships" (Expected "rush-week", Received "fixture-3day"); restored from the scratchpad copy, `git status` shows no change to the Installer.
 - AC7: `UnfinishedRows` made to return 0 → the double assertion red.
+  mutation: `UnfinishedRows` made to `Return 0`, loaded into `ocr-8-2b-u1` -> `Test.CubeBuild` `TestTheRealSyncTasksFinishEveryEventRowTheyWrite` red on "the helper reports the double's one unfinished synch row" (11 passed, 1 failed); the original loaded back.
 - AC8: the `humidity` analysis start skipped (`Analyze` returns early for that kind) → `Test.Advance` red, naming the missing uid.
+  mutation: `Advance.Analyze` made to return early for the kind `humidity`, loaded into `ocr-8-2b-f2` from a scratchpad copy -> `Test.Advance` `TestAnAdvanceRaisesTheDaysIssue` red on "the issue of each of the day's two events holds an analysis ..." (its message listing the one OcuRush start row) and on "two issues and their analyses" (34 passed, 3 failed: two more tests of the class red as well); the original loaded back, 37 passed. The first form of the assertion (the set of POST uids) was red on the same mutation and was replaced after it failed on a fresh stack (D16).
 - AC9: `apply()` ignoring `paused` → `motion.spec.js` pause test red.
 - AC10: `HandOver` back to `Take()` → `Test.SeatHandover` red (the duration).
 - AC11: the title line removed → the `seat-fixtures.spec.js` cue test red.
@@ -472,10 +537,40 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 - AC13: `Whole` returning the stored value → `Test.SeatRule` red.
 - AC14: `img-src 'self' data:` put back → `Test.Routes` and `phases.spec.js` red.
 - AC15: a `src/OcuRush` change with the old reports → `ci/gate.sh content` red on the engine hash.
+  mutation: one line feed appended to `src/OcuRush/Engine/Weather.cls` -> `ci/gate.sh content` red for both seasons ("the report's engine hash ... is not the source's ..."); restored from the scratchpad copy, `PASS content` again.
+- AC9 to AC14: not run here; they moved to Story 8.2c.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned. One sub-item is escalated and blocks nothing: retro item 38 part 6, the second Playwright browser, which needs a licence outside `licences_allowed`. It is for the lead to park as owner-only, and no task in this plan depends on it. A split is proposed under Design Notes, Size.
+**Summary (Part A only; Part B and the second-browser question belong to Story 8.2c and U-160 and were not touched).** `ci/host-timings.sh` and its tests, a pull step in the amd64 workflow, `PlayThrough.TimeAdvance`, the DW-212 explanation in the platform facts, the content gate's refusal of an unapplied later effect and its signal trap, the season and shape pins in `dashboard.spec.js`, the finish-time test of the real cube tasks, and the `Test.Advance` assertion (DW-252; its root cause is named in D16: the product's minute task can start an analysis before OcuRush's phase 2 does, so OcuRush's POST count is 0 to 2). The handoff note has the new section for the Planner; both reports were regenerated on the final tree.
+
+**Files changed.**
+- `ci/host-timings.sh` (new): the Planner's one script; own project `ocr-host-timings`, stub in the stack's network namespace, trap on EXIT, INT and TERM, `summary:` with `ok`, `over-limit` or `not-ok`.
+- `tests/ci/host-timings.test.sh` (new): 48 checks (static, each against a broken copy; dynamic with a docker shim; behavior of the measuring functions on canned inputs).
+- `src/OcuRush/Engine/PlayThrough.cls`: `TimeAdvance`, `TimeDay` (shared with `PlayDay`), `AwaitForecast`.
+- `ci/content-gate.sh`, `ci/playthrough-report.sh`, `ci/gate.sh`, `ci/bounded.sh`: DW-225 (`unapplied_later`, the refusal, the INT and TERM trap); `tests/ci/content-gate.test.sh` (two cases).
+- `.github/workflows/amd64-install.yml`, `tests/ci/workflow.test.sh`: the "Pull the base image" step and its checks.
+- `tests/e2e/dashboard.spec.js`: DW-227. `src/OcuRush/Test/CubeBuild.cls`: DW-228. `src/OcuRush/Test/Advance.cls`: DW-252. `src/OcuRush/Test/PlayThroughRun.cls`: three `TimeAdvance` tests.
+- `docs/handoff/demo-deploy.md`, `docs/handoff/platform-facts.md`: the new sections. `content/fixture-3day/playthrough.json`, `content/rush-week/playthrough.json`: regenerated.
+
+**Review.** Four layers, 41 findings (high 0, medium 8, low 31, false 2); all 8 medium findings (5 root-cause groups) and 11 low findings (8 groups) patched, the rest rejected with reasons (see the triage log); one item deferred (D11, task text against AD-1 exception (i), for the lead). Follow-up review recommended: `true`. Patched counts by group: high 0, medium 5 (summary verdict, behavior tests of the script, second signal, `TimeAdvance` kinds, `TimeAdvance` live path), low 8. Unverified risks named: the reworked `Test.Advance` basis (D16) passed 4 times in its final form (twice on one stack, once on each hermeticity stack) but was written after a flake; the new summary and signal code of `ci/host-timings.sh` has run once for real since the patch (rc 0 and a TERM run, rc 143), not on an amd64 host.
+
+**Verification performed (final tree).**
+- Unit total: 803 before; declared 806; measured 806 passed, 0 failed, in 9 batches on one fresh stack (with the three re-runs named under Verification).
+- Hermeticity: 113 of 113 forward and 113 of 113 reversed on two fresh stacks.
+- `tests/ci`: `host-timings` 48, `content-gate` 86, `gate` 8, `workflow` 42, `demo` 28, `web` 23, `repo` 50, `platform-facts` 7 passed; `ci/gate.sh shell` PASS (all suites), `ci/gate.sh paths` PASS with no `ocr-*` stack up; `ci/gate.sh content` PASS first time.
+- `OCR_STORY_KEY=8-2b bash ci/gate.sh browser`: PASS (210 passed, 2 skipped; then `dashboard.spec.js` on a `local` stack, 2 passed); `ci/e2e.sh contract`: 37 passed.
+- Host script from an export of the working tree with no `.git` folder (made with `tar`, in the scratchpad): `OCR_HOST_ALLOW_OTHER_IRIS=1 OCR_HOST_RUNS=1 OCR_HOST_LIVE=2 bash ci/host-timings.sh`: rc 0 in 167 s (elapsed_seconds=162), `pull_seconds=1` (the image was already here), `install_seconds=70`, `image_size_mb=6869`, gate advance max 2.012 s, click max 0.271 s, reset max 0.377 s, live advances 2.998 and 2.58 s, `live_reading_trials=2 of 2`, `three_kind_trials=2 of 2`, `output_scan=clean`, `summary: result=ok`, `elapsed_seconds=162`; no `ocr-host-timings` project, container, network, volume or stub left. A TERM sent 20 s after the install line (during the gate run), from the clone: rc 143, the same removals, `content/rush-week/playthrough.json` and `git status --short` unchanged. The default run (3 gate runs, 5 trials), made on the tree before the review patches: rc 0 in 348 s, install 74 s, five of five three-kind trials.
+- Content gates on fresh stacks, both passed first time: `fixture-3day` (test profile) advance 2.028 s, click 0.292 s, reset 0.335 s; `rush-week` (local profile, 2 CPUs) advance 1.998 s, click 0.278 s, reset 0.454 s. `ci/install-test.sh`: `elapsed=67`.
+- Mutations: each AC's line is under Verification (AC1, AC2, AC8 refreshed after the patches).
+
+**Part B items skipped (Story 8.2c):** `e2e/motion.spec.js`, `e2e/frame.spec.js`, `e2e/seat-fixtures.spec.js` and `e2e/phases.spec.js` as targeted Part B runs (the browser gate ran the specs that exist), the `/seat` probes and the CSP string of `ci/demo-test.sh` (the script was not run), the CSP string change, `TestOutOfRangeConfigValuesFallBackToTheirDefaults`, `TestTheFaviconIsServedAsSvg`, and the hand-over timing in `SeatHandover`.
+
+**Residual risks and notes for the lead.**
+- D11: the spec's task says `TimeAdvance` withholds its `log` through `Gateway.SecretIn`; AD-1's exception (i) and `Test.Boundary` forbid that call outside `OcuRush.Test`, so the script withholds in its instance session before it prints (`deferred:`; the lead decides whether to amend the task text or the exception).
+- Rule 21: the handoff subagent made one read-only `iris_doc_list` call with no `server`, which reached the default MCP profile; every other IRIS MCP call named `ocurush-slot-a` and `SC`. Nothing was written to that instance.
+- The review's two `Test.Boundary` and `Test.Clock` findings on the new tests show that tests may neither read product SQL nor the clock; the live-path test therefore does not assert how long `AwaitForecast` waited.
+- Every stack this run started (`ocr-8-2b-u1` to `u3`, `f1`, `f2`, `h1`, `h2`, `cg`, `rw`, `browser`, `ocr-host-timings`) was removed by its starter; no `ocr-*` container, network or volume was left.

@@ -5,6 +5,9 @@
 #                                        the command and every process it started are sent
 #                                        TERM, then KILL 5 seconds later; the status is then
 #                                        124 and RUN_BOUNDED_EXPIRED is 1 (otherwise 0).
+#                                        While it runs, RUN_BOUNDED_MARKER names the temporary
+#                                        file it makes, so that a caller that is stopped by a
+#                                        signal can remove it.
 # Needs: bash, pgrep, mktemp.
 
 # Prints process $1 and all its descendants, children first.
@@ -17,11 +20,13 @@ tree_pids() {
 }
 
 RUN_BOUNDED_EXPIRED=0
+RUN_BOUNDED_MARKER=
 run_bounded() {
   local limit=$1 pid watch_pid rc marker
   shift
   RUN_BOUNDED_EXPIRED=0
   marker=$(mktemp) || return 1
+  RUN_BOUNDED_MARKER=$marker
   "$@" &
   pid=$!
   # The watchdog saves the process list before the TERM pass, so the KILL pass still
@@ -50,5 +55,6 @@ run_bounded() {
     wait "$watch_pid" 2>/dev/null
   fi
   rm -f "$marker"
+  RUN_BOUNDED_MARKER=
   return "$rc"
 }

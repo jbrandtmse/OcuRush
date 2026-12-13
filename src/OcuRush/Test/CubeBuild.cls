@@ -225,4 +225,55 @@ Method TestATaskErrorIsReturnedAtOnce()
     Do $$$AssertEquals(tAttempts, 1, "a task error is not retried")
 }
 
+/// The greatest ID of the cube event log, 0 when it holds no row.
+ClassMethod LastEventId() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM %DeepSee_CubeManager.CubeEvent")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The number of rows of the cube event log in the window <var>before</var> (exclusive) to <var>after</var> (inclusive) that are of the event kind <var>event</var>
+/// (<b>build</b> or <b>synch</b>), were written by this process's user and have no finish time. <var>named</var> returns those rows, one a line:
+/// <b>ID, CubeKey, StartTime</b>.
+ClassMethod UnfinishedRows(before As %Integer, after As %Integer, event As %String, Output named As %String) As %Integer
+{
+    Set named = "", tCount = 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, CubeKey, StartTime FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND ID <= ? AND CubeEvent = ? AND UserName = ? AND FinishTime IS NULL ORDER BY ID", +before, +after, event, $Username)
+    While tRS.%Next() {
+        Set tCount = tCount + 1
+        Set named = named _ "id " _ tRS.%GetData(1) _ ", cube " _ tRS.%GetData(2) _ ", started " _ tRS.%GetData(3) _ $Char(10)
+    }
+    Return tCount
+}
+
+/// The number of rows of the event kind <var>event</var> in the window <var>before</var> (exclusive) to <var>after</var> (inclusive) of the cube event log.
+ClassMethod EventRows(before As %Integer, after As %Integer, event As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND ID <= ? AND CubeEvent = ?", +before, +after, event)
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The product's real synchronization of its cubes (<method>OcuRush.Product.Cubes.SynchProductCubes</method>), of its issue cube (<method>OcuRush.Product.Cubes.SynchIssueCube</method>) and its
+/// cube rebuild (<method>OcuRush.Product.Cubes.BuildProductCubes</method>) each leave at least one row of their event kind in the cube event log, and every such row that was written by
+/// this process's user has a finish time: the premise of <method>OcuRush.Product.Cubes.CheckEventRows</method>, which ignores a row with no finish time as another process's. A row
+/// that fails is named by ID, cube and start time. <method>UnfinishedRows</method> reports the one unfinished <b>synch</b> row that <class>OcuRush.Test.CubeTaskDouble</class> writes, so the assertion can fail.
+Method TestTheRealSyncTasksFinishEveryEventRowTheyWrite()
+{
+    For tCall = "SynchProductCubes|synch", "SynchIssueCube|synch", "BuildProductCubes|build" {
+        Set tMethod = $Piece(tCall, "|", 1), tEvent = $Piece(tCall, "|", 2)
+        Set tBefore = ..LastEventId()
+        Set tSC = $ClassMethod("OcuRush.Product.Cubes", tMethod)
+        Set tAfter = ..LastEventId()
+        Do $$$AssertStatusOK(tSC, tMethod _ " succeeds: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
+        Do $$$AssertTrue(..EventRows(tBefore, tAfter, tEvent) >= 1, tMethod _ " left at least one " _ tEvent _ " row in the cube event log (ID " _ tBefore _ " to " _ tAfter _ ")")
+        Set tUnfinished = ..UnfinishedRows(tBefore, tAfter, tEvent, .tNamed)
+        Do $$$AssertEquals(tUnfinished, 0, tMethod _ ": every " _ tEvent _ " row written by " _ $Username _ " has a finish time; the rows with none are:" _ $Char(10) _ tNamed)
+    }
+    Set tBefore = ..LastEventId()
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished", "synch")
+    Do ##class(OcuRush.Test.GatewayDouble).%New().SynchAllCubes()
+    Set tAfter = ..LastEventId()
+    Do $$$AssertEquals(..UnfinishedRows(tBefore, tAfter, "synch", .tNamed), 1, "the helper reports the double's one unfinished synch row: " _ tNamed)
+}
+
 }

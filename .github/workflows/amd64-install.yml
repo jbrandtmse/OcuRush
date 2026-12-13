@@ -33,6 +33,9 @@ jobs:
       - name: Show the runner's CPUs
         run: nproc && grep -m1 'model name' /proc/cpuinfo
 
+      - name: Pull the base image
+        run: docker pull containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+
       - name: Install with the README command
         run: docker compose up -d --build --wait
 

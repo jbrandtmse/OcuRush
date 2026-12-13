@@ -5,7 +5,8 @@
 # ci-check/** only; top-level permissions are contents: read and no job sets its own; one job
 # on ubuntu-24.04 with a time limit and the bash shell; no secret or token text; every action
 # is pinned to a full commit SHA and the only action is actions/checkout without persisted
-# credentials; the steps are checkout, df, the runner's CPUs (nproc and the model name), the README's install block (from
+# credentials; the steps are checkout, df, the runner's CPUs (nproc and the model name), the pull of the Dockerfile's FROM pin (the check also fails on a pull of
+# another image, a workflow without the pull and a pull after the install), the README's install block (from
 # ci/readme-block.sh), the health check, the content gate (bash ci/content-gate.sh . rush-week,
 # with no condition) and the failure diagnostics, last; no step continues on
 # error or sets its own shell or folder; the workflow, its job and its steps use only known
@@ -130,22 +131,37 @@ bad_block_name_fails() {
 check "readme-block refuses a block name that is not lower-case letters and hyphens" bad_block_name_fails
 readme_has_ipm_command() { [ "$(bash ci/readme-block.sh README.md ipm-commands)" = 'zpm "install ocurush"' ]; }
 check "the README's ipm-commands block is the one command zpm \"install ocurush\"" readme_has_ipm_command
-steps_match() {
-  jq -e --arg block "$BLOCK" '
+PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)
+steps_match_in() {
+  jq -e --arg block "$BLOCK" --arg pin "$PIN" '
     .jobs | to_entries[0].value.steps as $s
-    | ($s | length) == 7
+    | ($s | length) == 8
       and ($s[0].uses | startswith("actions/checkout@"))
       and ($s[1].run | rtrimstr("\n")) == "df -h /"
       and $s[2].name == "Show the runner'"'"'s CPUs"
       and ($s[2].run | rtrimstr("\n")) == "nproc && grep -m1 '"'"'model name'"'"' /proc/cpuinfo"
-      and ($s[3].run | rtrimstr("\n")) == $block
-      and ($s[4].run | rtrimstr("\n")) == "bash ci/health-check.sh"
-      and ($s[5].run | rtrimstr("\n")) == "bash ci/content-gate.sh . rush-week"
-      and $s[6].if == "failure()"
-      and ($s[6].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
-      and ([$s[1], $s[2], $s[3], $s[4], $s[5]] | all(has("if") | not))' "$J" >/dev/null
+      and $s[3].name == "Pull the base image"
+      and ($s[3].run | rtrimstr("\n")) == ("docker pull " + $pin)
+      and ($s[4].run | rtrimstr("\n")) == $block
+      and ($s[5].run | rtrimstr("\n")) == "bash ci/health-check.sh"
+      and ($s[6].run | rtrimstr("\n")) == "bash ci/content-gate.sh . rush-week"
+      and $s[7].if == "failure()"
+      and ($s[7].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
+      and ([$s[1], $s[2], $s[3], $s[4], $s[5], $s[6]] | all(has("if") | not))' "$1" >/dev/null
 }
-check "the steps are checkout, df, the runner's CPUs, the README block, the health check, the content gate and the failure diagnostics" steps_match
+steps_match() { steps_match_in "$J"; }
+check "the steps are checkout, df, the runner's CPUs, the pull of the Dockerfile's pin, the README block, the health check, the content gate and the failure diagnostics, in that order" steps_match
+# The pull step pulls exactly the Dockerfile's FROM pin, and the check fails on a copy with another image, a copy without the step and a copy with the step moved after the install.
+check "the Dockerfile has a FROM pin" test -n "$PIN"
+pull_step_is_the_pin() { [ "$(jq -r '.jobs | to_entries[0].value.steps[] | select(.name == "Pull the base image") | .run' "$J" | sed 's/[[:space:]]*$//')" = "docker pull $PIN" ]; }
+check "the step Pull the base image runs docker pull on exactly the Dockerfile's pin" pull_step_is_the_pin
+broken_copy_fails() {
+  local filter=$1
+  jq "$filter" "$J" >"$WORK/broken.json" && ! steps_match_in "$WORK/broken.json"
+}
+check "the step check fails on a pull of another image" broken_copy_fails '.jobs |= with_entries(.value.steps |= map(if .name == "Pull the base image" then .run = "docker pull example.invalid/other:1" else . end))'
+check "the step check fails on a workflow without the pull step" broken_copy_fails '.jobs |= with_entries(.value.steps |= map(select(.name != "Pull the base image")))'
+check "the step check fails on a pull after the install" broken_copy_fails '.jobs |= with_entries(.value.steps |= (.[0:3] + [.[4], .[3]] + .[5:]))'
 check "no step continues on error or sets its own shell or folder" \
   jq_ok '[.jobs[].steps[] | has("continue-on-error") or has("working-directory") or has("shell")] | any | not'
 # Only known keys at each level, so no env, job-level if, continue-on-error or defaults can let

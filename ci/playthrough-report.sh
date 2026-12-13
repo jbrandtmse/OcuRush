@@ -16,6 +16,11 @@
 # "timing <name>: max <max> s, target <target> s, limit <limit> s" (or "timing <name>: no samples, target <target> s, limit <limit> s" when it has no max), and,
 # for each entry of that timing's slowest list, "  slowest <seconds> s: game <game>, day <day>[, scene <scene>, option <option>]" (a reset: "slowest <seconds> s: after game <game>").
 # A report with no literal list prints no literal line, one with no timings prints no timing line, and a timing with no slowest list no slowest line.
+#
+#   unapplied_later <report-json-file>
+#
+# Prints, one a line, the id of each option of the report's later list (the later effects of the season's options) that no game applied (applied 0). Prints nothing for a report
+# with no later list or with every effect applied.
 # Needs: grep, cut, jq, sed.
 
 print_report() {
@@ -50,4 +55,8 @@ print_summary() {
            else "  slowest \(.seconds) s: game \(.game), day \(.day)" + (if .scene != null then ", scene \(.scene), option \(.option)" else "" end) end)
          else empty end))
       else empty end)' | sed "s/^/$prefix: /"
+}
+
+unapplied_later() {
+  jq -r '(.later // [])[]? | select(.applied == 0) | .option' "$1"
 }

@@ -109,7 +109,7 @@ suite_content() {
       done <<<"$over"
       srcrc=1
     fi
-    unapplied=$(jq -r '(.later // [])[]? | select(.applied == 0) | .option' "$report")
+    unapplied=$(unapplied_later "$report")
     if [ -n "$unapplied" ]; then
       while read -r name; do
         echo "content: $season: the later effect of the option $name was applied in no game"

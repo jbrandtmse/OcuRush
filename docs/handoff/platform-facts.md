@@ -443,6 +443,34 @@ P1 to P10 were measured in the plan stage on an arm64 Mac with a throwaway stack
 - **M2. The demo suite.** `ci/demo-test.sh` took 77 s and 76 s in two runs on the same host (the demo image build included, with the layers cached; two restarts, the weather, the log, the idle rule, the flood and the proxy).
 - **M3. The install.** `ci/install-test.sh` read `elapsed=69` and `elapsed=74` in two runs on this tree, against 72 and 73 on the base tree, on the same host (the command returns once health says `ready`, which the start duty adds about a second to).
 
+## Timings on slower CPUs (measured, Story 8.2b)
+
+M1 to M3 were measured on 2026-12-13 for the question why a hosted click once read 1.018 s (DW-212), where the install step's time goes on the hosted runner (DW-206) and which CPU the runner had. M4 is the host script's own measurement. The AD-17 numbers did not change: advance 2 s target and 4 s limit, click 0.5 s and 1 s, reset 1 s and 2 s, install 180 s after the image is pulled. No click and no advance is excluded, and the queue wait is never subtracted from an advance.
+
+- **M1. The click against the CPU the instance gets.** One stack of the `local` profile (arm64 Mac, Docker with 16 CPUs), `ci/content-gate.sh` on Rush Week once for each CPU quota, with `docker update --cpus` between the runs and `content/rush-week/playthrough.json` restored after each run. Seconds:
+
+  | CPU quota | click max | sent | facts | read (close / state) | advance max (call / queue) | reset max | result |
+  |---|---|---|---|---|---|---|---|
+  | 2 | 0.302 | .037-.043 | .039-.107 | .112-.146 (.081-.112 / .031-.034) | 2.212 | 0.538 | pass |
+  | 1 | 0.332 | .038-.043 | .085-.126 | .117-.163 (.083-.126 / .034-.037) | 2.513 (.33-.36 / 1.94-1.97) | 0.709 | pass |
+  | 0.5 | 0.655 | .106-.151 | .102-.280 | .265-.364 (.173-.278 / .085-.095) | 2.904 | 1.705 | pass |
+  | 0.35 | 1.099 | .109-.194 | .397-.584 | .378-.384 (.274-.282 / .100-.109) | 3.697 (.91-.97 / 1.96-2.00) | 3.389 | fail: click, reset |
+
+  Reading: every probe step of the click (sent, facts, read) grows as the quota falls, so the click's time is CPU time on every step of its path (inference from the scaling). Two CPUs against one changed little, so the click path runs one process at a time (inference). The product's queue wait inside the advance (1.94 to 2.00 s) does not scale with the CPU. The hosted run 49086815188, attempt 1 (an EPYC 7763 runner), read a click of 1.018 s with sent .196, facts .353 and read .434 (close .316, state .116), an advance of 3.132 s and a reset of 1.461 s: its parts line up with this Mac's 0.35 to 0.5 CPU quota. A hosted click past 1 s stays a red: the limit is not raised and the click is not excluded.
+- **M2. The install step on the hosted runner.** Read from the step logs of five runs, with `nproc` 2 on each. Seconds:
+
+  | Run | CPU model | Step | Pull | Build RUN | of which: install / Warm | Export | Up to healthy | Step without the pull |
+  |---|---|---|---|---|---|---|---|---|
+  | 49139064925 | 9V45 | 182.8 | 74.7 | 82.1 | 67.6 / 25.4 | 8.1 | 15.7 | 108.1 |
+  | 49086815188 a2 | 9V45 | 170.5 | 71.1 | 79.4 | 65.2 / 23.8 | 7.6 | 10.7 | 99.4 |
+  | 49086815188 a1 | 7763 | 209.7 | 54.7 | 135.0 | 122.9 / 31.1 | 11.5 | 6.8 | 155.0 |
+  | 48928460913 | Xeon 6973P-C | 212.6 | 69.9 | 123.5 | 107.8 / 44.2 | 6.4 | 10.8 | 142.7 |
+  | 48892684919 | 7763 | 192.1 | 56.3 | 116.4 | 104.4 / 28.7 | 10.7 | 6.3 | 135.8 |
+
+  The pull is about 1.6 GB downloaded in 12 to 23 s, then unpacked. The pull took 55 to 75 s of the step, and without it every measured run took 99 to 155 s. AD-17 counts the install after the image is pulled, so the workflow pulls the base image in a step of its own and the install step no longer holds the pull. `ci/install-test.sh` already pulls before its clock.
+- **M3. The hosted click by CPU model.** The slowest clicks were 1.018, 0.705 and 0.701 s on the 7763 (run 49086815188, attempt 1) and 0.534, 0.438 and 0.427 s on the 9V45 (run 49139064925). The build's RUN step follows the same split: about 80 s on the 9V45 and 116 to 135 s on the 7763 and the Xeon.
+- **M4. `ci/host-timings.sh` on this Mac** (arm64, Apple M4 Max, 16 CPUs, Docker with 16 CPUs and 64 GB; the base image was already pulled). Three runs, each on a new demo-profile stack (one with the defaults, 3 gate runs and 5 trials, and two with `OCR_HOST_RUNS=1 OCR_HOST_LIVE=2`, so 5 gate runs and 9 trials in all): the install took 70, 71 and 74 s. The five content-gate runs passed first time, with advance maxima of 1.961, 2.073, 2.549, 1.957 and 1.964 s, click maxima of 0.292, 0.311, 0.309, 0.251 and 0.249 s and reset maxima of 0.387, 0.450, 0.541, 0.479 and 0.410 s; no advance read over 4 s. The nine live trials, each a new game and one timed advance of day 1 with every hour of the stub's forecast at 95 percent, raised the supplier, expiry and humidity scenes in all nine, read the forecast as `live` with no fallback code, and took 2.48 to 3.58 s (the queue wait was 2.05 to 3.01 s of it in the eight trials that read it). The 4.118 s of run 48683197354 was, by that run's logs, a content gate in recorded weather of an early Rush Week draft with three-scene days, not a live day. The full default run (3 gate runs, 5 trials) took 348 s.
+
 ## Public tracker facts (Story 4.0b)
 
 Six reports from the public bug tracker, as the tracker states them (summarized in the Contest Planner's brief of December 7). "(tracker)" marks what the project takes from the tracker and has not measured on its own instance; "measured" marks what it has.

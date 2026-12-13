@@ -44,7 +44,9 @@
 # a play-through session that runs past OCR_CONTENT_GATE_TIMEOUT (a shim whose session sleeps 30 seconds,
 # SHIM_HANG, with a limit of 2) ends with exit 1, the line "passed its time limit of 2 seconds", nothing
 # copied and a return within 15 seconds; a limit that is not a positive number (abc) exits 2 with its
-# line and calls docker and the stub server never.
+# line and calls docker and the stub server never; a passing report whose later list holds an effect applied in no game (applied 0) exits 1 with "4. the later effect of the option <id> was applied in no game;
+# nothing was copied", copies nothing and sends one DELETE, while one whose effects were all applied is copied; a TERM during the play-through (SHIM_HANG) ends the script with exit 143 within 10 seconds,
+# one DELETE with the seat's token, nothing copied and no sleep of the shim left running.
 # Needs: bash, python3, jq, curl.
 
 set -uo pipefail
@@ -520,7 +522,7 @@ case "$*" in
     input=$(cat)
     printf '%s\n----\n' "$input" >>"$SHIM_STDIN"
     if printf '%s' "$input" | grep -q PlayThrough; then
-      [ -n "${SHIM_HANG:-}" ] && sleep 30
+      [ -n "${SHIM_HANG:-}" ] && sleep "${SHIM_HANG_SECONDS:-30}"
       [ -f "$SHIM_REPORT" ] && { printf 'SC>\nREPORT='; cat "$SHIM_REPORT"; echo; }
     elif [ -n "${SHIM_WITHHELD:-}" ]; then
       echo "withheld: the capture held the service password"
@@ -955,6 +957,52 @@ a_failed_release_leaves_a_failing_exit_code() {
   [ "$RC" -eq 1 ] && out_has '^content-gate: the seat could not be given up \(HTTP 500\)$' && out_has '^content-gate: FAIL fx$'
 }
 check "a release that answers 500 after a failed play-through is printed and leaves exit 1" a_failed_release_leaves_a_failing_exit_code
+
+an_unapplied_later_effect_is_refused_and_nothing_is_copied() {
+  jq -c '.later = [{option: "o-a", verb: "keep", applied: 2}, {option: "o-b", verb: "dry", applied: 0}]' "$WORK/pass.json" >"$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  gate ocr-9-x fx
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  [ "$RC" -eq 1 ] && out_has '^content-gate: 4\. the later effect of the option o-b was applied in no game; nothing was copied$' && ! out_has 'option o-a' \
+    && out_has '^content-gate: FAIL fx$' && ! out_has 'PASS fx' && [ ! -e "$TREE/content/fx/playthrough.json" ] && ! grep -q 'cp iris:' "$SHIM_LOG" \
+    && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && ! out_has 'the seat was given up' && ! printf '%s' "$OUT" | grep -q -F -- "$SEATTOKEN"
+}
+check "a passing report whose later list holds an effect applied in no game is refused with the option's line, exit 1, nothing copied and the seat given up once" an_unapplied_later_effect_is_refused_and_nothing_is_copied
+
+a_report_whose_later_effects_were_all_applied_is_copied() {
+  jq -c '.later = [{option: "o-a", verb: "keep", applied: 2}]' "$WORK/pass.json" >"$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  gate ocr-9-x fx
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  [ "$RC" -eq 0 ] && out_has '^content-gate: PASS fx$' && [ -s "$TREE/content/fx/playthrough.json" ] && ! out_has 'applied in no game'
+}
+check "a passing report whose later effects were each applied is copied" a_report_whose_later_effects_were_all_applied_is_copied
+
+# TERM while the play-through runs: the script ends its children, sends one DELETE with the token, copies nothing, exits 143 within 10 seconds and leaves no sleep of the shim behind.
+# (A background job of a non-interactive shell ignores INT, so only TERM is sent.)
+a_terminated_gate_gives_the_seat_up_once_and_leaves_nothing_running() {
+  cp "$WORK/pass.json" "$SHIM_REPORT"
+  rm -f "$TREE/content/fx/playthrough.json"
+  : >"$SHIM_LOG"
+  : >"$SHIM_STDIN"
+  : >"$SERVE/requests.log"
+  (cd "$WORK" && SHIM_HANG=1 SHIM_HANG_SECONDS=37 PATH="$SHIM:$PATH" exec bash "$TREE/ci/content-gate.sh" ocr-9-x fx >"$WORK/term.out" 2>&1) &
+  local gpid=$! tries=0 started=$SECONDS rc
+  while ! grep -q PlayThrough "$SHIM_STDIN" && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  grep -q PlayThrough "$SHIM_STDIN" || { kill -KILL "$gpid" 2>/dev/null; echo "the play-through never started"; return 1; }
+  kill -TERM "$gpid"
+  wait "$gpid"
+  rc=$?
+  local took=$((SECONDS - started))
+  [ "$rc" -eq 143 ] && [ "$took" -lt 10 ] && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] \
+    && [ "$(grep -c '^SEATHEADER /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && [ ! -e "$TREE/content/fx/playthrough.json" ] \
+    && ! grep -q 'cp iris:' "$SHIM_LOG" && ! pgrep -f 'sleep 37' >/dev/null && ! grep -q -F -- "$SEATTOKEN" "$WORK/term.out" \
+    || { echo "rc=$rc took=$took"; cat "$WORK/term.out"; return 1; }
+}
+check "a TERM during the play-through ends the gate with exit 143 within 10 seconds, one DELETE with the seat's token, nothing copied and no child left running" a_terminated_gate_gives_the_seat_up_once_and_leaves_nothing_running
 
 bad_time_limit_is_refused() {
   OCR_CONTENT_GATE_TIMEOUT=abc gate ocr-9-x fx
