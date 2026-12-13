@@ -1666,3 +1666,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: smoke-8-2 | severity: med | fix-risk: low | footprint: in-epic
 - evidence: s82-full.log: Advance 36/37, assertion 'two analyses were started: each kind names the scene process'; reruns on fresh ocr-8-2-r1-adv 37/37 x3; Advance.cls untouched by 8.2
 - 2026-12-13T17:13:24Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=8.2b (gates hold): count distinct uids, as PlayThrough does, or show why a repost happened, with the call-log rows; Rule 19
+
+### DW-253: PlayThrough.TimeAdvance cannot withhold its own log through Gateway.SecretIn (test-support only under AD-1 exception (i)); the host script withholds the log in its instance session before printing (D11); the spec's task text still says TimeAdvance withholds
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Test.Boundary TestRealTreeHasNoFindings red on a draft that called SecretIn from PlayThrough
+- 2026-12-13T22:36:55Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=harvest note=lead ruling: keep the host-script withholding and AD-1 as it is; 8.2b's code review checks no path prints a log unwithheld and amends the task text
