@@ -1429,6 +1429,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-139 kept (inbox #437), condition (1): the 4 s limit is hard; a hosted amd64 run or the demo-host measurement over 4 s on a live three-kind day is a defect, goes to the Contest Planner with the numbers, and gets no rerun-to-green
 - 2026-12-12T04:23:31Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=Epic 6 retro F6 (U-140 item 5): the busiest day a player can meet, a live three-kind day, is gated nowhere; AD-17 names the busiest fixture day
+- 2026-12-13T00:18:56Z occurrence=8-2-the-demo-profile-runs-unattended by=x0 note=Epic 7 retro R13: AwaitReport can hold a scene job up to 15 s plus the product's wait (SceneProcess.cls:23-26,109-116), past the 5-10 s the pool formula assumes (ProductionItems.cls:7-10); re-measure the pool with the busiest live day on the demo host
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1583,3 +1584,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: src/OcuRush/Engine/Composer.cls Texts() and src/OcuRush/Engine/Board.cls:67-72 Texts() are the same four lines (Rule 2); a shared reader would change Board, an Epic 3 file
 - 2026-12-12T22:41:18Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a third class adds a reader of its own XData Texts block
+
+### DW-242: The result screen's dashboard link opens a new tab, and a hidden seated tab sends nothing, so the idle rule can end the seat and the season's result (local installs: 180 s with a queue, 1800 s alone)
+- source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: web/js/view.js:344 target _blank; web/js/main.js:108,359-363 hidden tab clears its timer; Engine/Config.cls:25,28; Engine/Seat.cls:119
+- 2026-12-13T00:18:56Z status=routed owner=8-3-the-readme by=x0 note=Epic 7 retro R1: the README's dashboard section says to come back to the game tab within the idle time (recommended), or the result screen keeps the seat while hidden; 8.3 decides
+
+### DW-243: Viewer.ViewerState swallows every error and returns its all-false defaults, which the demo and test installs' no-viewer checks assert, so a failed read passes as viewer removed
+- source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: Product/Viewer.cls:163-165 Catch only restores the namespace; Test/Viewer.cls:51,63 assert the defaults
+- 2026-12-13T00:18:56Z status=routed owner=8-1-the-ipm-package by=x0 note=Epic 7 retro R3: return a failure flag and assert the read succeeded; read with DW-231
+
+### DW-244: The dashboard's expiring figure writes its own good-stock window instead of reading Lots, and its title types 21 days; nothing ties the dashboard to Lots.Good
+- source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: BI/Figures.cls:84-89; Engine/Lots.cls:1-5 the one rule for good stock; Test/Dashboard.cls:224; BI/Dashboard.cls:43 types 21 days
+- 2026-12-13T00:18:56Z status=routed owner=9-1-a-second-season by=x0 note=Epic 7 retro R2+R5: a second season is when the window could change; the figure and title read Lots (MINDAYS and the window), or a test ties them
+
+### DW-245: Epic 7 retro lows R8-R12, R14: empty cube name in dashboard-cube-not-built rows; ClearSceneWork's shared 30 s budget with no deadline test; open panels never pruned; a stale read notice outranks the waiting lines; no test of a failed give-up that resumes reading; duplicated watchState and Errors helpers
+- source: epic-7-retro-2026-12-13.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Reset.cls:436-446; Product/Analysis.cls:123,136-140; web/js/main.js:20,51,90-93,296-298,345-349; tests/e2e/dashboard.spec.js:64 vs seat.spec.js:58; Test/SceneWork.cls:75 vs SceneResponse.cls:27
+- 2026-12-13T00:18:56Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=x0 note=reopen_if=any of them shows in a played game, a gate or a red test

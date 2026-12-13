@@ -1286,7 +1286,7 @@ So that I see on Monday morning what the week holds.
 **Then** an IRIS BI dashboard over the product's cubes and ours shows at least: % of inventory expiring within 21 days of the game date, late sales orders, revenue by product, supplier on-time, the current humidity and its issue, and the season score
 **And** in the `local` profile only, the viewer account `ocurushviewer` exists with read-only access to the dashboard and its cubes and nothing else; its fixed password is in the README; the install's closing lines name the account and point to the README; the `demo` and `test` profiles create no viewer
 
-**Given** a game in progress
+**Given** a finished season (the link is on the result screen) [AMENDED 2026-12-13, Epic 7 retro S4: the link and the stock cube follow spec 7.1 decisions D4 and D5; the figures compared are unchanged]
 **When** the result screen's dashboard link is opened on a local install
 **Then** the dashboard shows the same score and supplier on-time figures as the game's board (test)
 
@@ -1330,6 +1330,7 @@ So that I can add it to my own instance.
 - DW-231: an IPM install on an instance whose web port may be reachable from the network does not create `ocurushviewer` with the password the README publishes: no viewer there, or a password of its own (ledger; 7.1 review, routed by cr 2026-12-12)
 - DW-224: a phase-2 miss on the season's last day no longer fails the install's warm-up: the play-through accepts the `season-over` refusal of the re-advance once the scene has left `raising` (test: a last-day miss), and `StepWarm` prints the re-advance count on its `Warm:` line (owner decision U-140; ledger; Epic 6 retro F1, F2)
 - DW-237: a fresh install failed once because its warm-up game missed one scene's issue for 10 s (the same message as DW-209, after its re-advance); 8.1 handles it together with DW-224 (ledger; routed by lead 2026-12-12)
+- DW-243: `Viewer.ViewerState` reports a failed read, and the checks that an install carries no viewer assert that the read succeeded (ledger; routed by x0 2026-12-13)
 
 ### Story 8.2: The demo profile runs unattended
 
@@ -1389,6 +1390,7 @@ So that I can judge the entry, not its setup.
 - The bonus table follows the contest staff's posted template exactly (lead ruling, veto U-77, 2026-12-08): a three-column table `Bonus Title | Proof | Added` with all 12 rows in this order: Build Your Own Dataset; Business Intelligence Visualization; Embedded Python; Docker Container Usage; IPM Package Deployment; Online Demo; Implement an InterSystems Community Idea; Find a Bug in Supply Chain Orchestrator; Complete the Survey; First Article on Developer Community; Second Article on Developer Community; Video. Proof holds the links or evidence; Added holds a `+` for each claimed bonus; an unclaimed row stays with Proof and Added empty.
 - U-51 (Planner, 2026-12-06): where the README or a tooltip explains a supplier's on-time score, it says the score is the product's on-time KPI value as the product rounds it
 - DW-226: the content guide and `docs/season-dataset.md` say the one-problem-off rule holds in recorded weather only, give one unambiguous reload-then-play path, name the re-advance fault and the later-effect gate line, say a `dayZero`-only change takes the slow reload, and word check 10 as the per-day check it is (DW-207) (U-140; ledger; Epic 6 retro F5, F15, F18, F20)
+- DW-242: the README's dashboard section tells the reader to come back to the game tab within the idle time, or the result screen keeps the seat while it is hidden; this story decides which (ledger; routed by x0 2026-12-13)
 - The teaser (Contest Planner, 2026-12-12; lead ruling, veto U-143): near the top, the README links the owner's published 30-second teaser, https://www.youtube.com/watch?v=Ejkxns9Mv6c, as "Teaser (30 s)", with its provenance line (made by the owner with Google Gemini (Veo), AI-generated; see `docs/handoff/teaser-asset.md`); ASSETS.md lists it as the owner's own asset with the same line. A link only: no video file in the repository or the IPM package. It is not the contest video and is not claimed for the Video bonus; the README does not suggest Santa is in the game
 
 ## Epic 9: A second season (if time allows)
@@ -1408,6 +1410,7 @@ So that I can play again and see other choices hold up.
 **Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
 **And** the installer's profile or the README names how to choose it
 - DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
+- DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
 
 ## Epic 10: External BI report (Superset)
 
