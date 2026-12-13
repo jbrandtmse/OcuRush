@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-13-2026 00:07
+last_updated: 12-12-2026 16:16
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -112,7 +112,7 @@ development_status:
   epic-7: done
   7-1-the-warehouse-dashboard-task-4: done
   7-2-the-what-is-real-here-panel: done
-  epic-7-retrospective: optional
+  epic-7-retrospective: done
 
   epic-8: backlog
   8-1-the-ipm-package: backlog
@@ -586,3 +586,53 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-12.md"
+  - id: "epic-7-retro-item-60-r1-via-epic-8-retro-review-owner-story-8"
+    epic: 7
+    action: "R1 (via Epic 8 retro review, owner Story 8.3): the README dashboard section
+      says to return to the game tab within the idle time, or the result screen keeps
+      the seat while hidden; decide which"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-7-retro-item-61-r3-story-8-1-with-dw-231-viewer-viewerst"
+    epic: 7
+    action: "R3 (Story 8.1, with DW-231): Viewer.ViewerState reports a failed read
+      and the no-viewer checks assert the read succeeded"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-7-retro-item-62-r2-r5-epic-8-retro-review-the-dashboard"
+    epic: 7
+    action: "R2 + R5 (Epic 8 retro review): the dashboard expiring figure and its
+      title read Lots (MINDAYS and the window), or a test ties the dashboard to Lots.Good"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-7-retro-item-63-r13-story-8-2-re-measure-the-scene-pool"
+    epic: 7
+    action: "R13 (Story 8.2): re-measure the scene pool on the demo host busiest day
+      now that AwaitReport holds a job longer (with DW-213)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-7-retro-item-64-r8-r12-r14-ledger-them-as-lows-for-the-e"
+    epic: 7
+    action: "R8-R12, R14: ledger them as lows for the Epic 8 retro review; none blocks
+      the release"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-7-retro-item-65-s4-spec-reconciliation-amend-story-7-1-s"
+    epic: 7
+    action: "S4 spec reconciliation: amend Story 7.1 second AC in epics.md to Given
+      a finished season (link on the result screen, spec D5), with an AMENDED marker"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-7-retro-item-66-process-run-tracker-and-ledger-commands"
+    epic: 7
+    action: "Process: run tracker and ledger commands literally or through shell functions,
+      never through a variable holding a command (zsh does not split words)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
