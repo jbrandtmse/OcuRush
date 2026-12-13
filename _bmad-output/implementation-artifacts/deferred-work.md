@@ -1167,6 +1167,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T09:13:21Z status=decision-pending owner=burndown by=cr note=public text (veto): a labeled pause control needs new WORDS; AD-11 names prefers-reduced-motion; the owner decides
 - 2026-12-09T17:57:00Z status=routed owner=8-2-the-demo-profile-runs-unattended by=unattended note=decided(veto):a_pause_control_for_snow_and_twinkle_in_8.2;its_words_ruled_there
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-13T17:40:13Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=lead note=8.2b split after its plan (veto U-159): the pause control moves to 8.2c, planned after 8.3; 8.2b spec Part B is the starting point
 
 ### DW-174: The art placeholder text is outside frame.spec's contrast check: no contrast state shows a placeholder p and TEXT_KINDS does not list it
 - source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
@@ -1304,6 +1305,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T21:16:03Z owner=8-2-the-demo-profile-runs-unattended by=burndown note=runner part verified twice (amd64 runs 48608620007, 48648391010 green with the sysctl); demo host remains: the 8.2 deploy verifies it (docker compose up accepts the sysctl and ReservedPort passes or /proc/sys/net/ipv4/ip_local_reserved_ports lists 53274); named in the Planner's 8.2 deploy note; ledger-only (8.2 holds 8 DW bullets > routed_story_max 6)
 - 2026-12-10T21:16:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=burndown note=status set with the re-own above
 - 2026-12-13T15:41:12Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=ci/demo-test.sh asserts the reserved port inside the container; the host check is in docs/handoff/demo-deploy.md for the Planner's first deployment
+- 2026-12-13T17:41:19Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold note=host check done by the Contest Planner on the demo host (x86_64) running 2560b8e: ip_local_reserved_ports lists 53274
 
 ### DW-194: PlayThrough.Run's 'inputs could not be hashed' fault has no unit test (its two sibling hash faults have none either)
 - source: spec-5-2b-the-hard-gate.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic

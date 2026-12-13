@@ -239,7 +239,7 @@ sequenceDiagram
 | Playwright (`@playwright/test`, test only) | 1.65.2, pinned exactly (Apache-2.0) |
 | Node.js (test only) | 26 LTS |
 | IPM (package format; not on the image) | 0.10.11; the package installs into namespace `SC`, while IPM itself loads only in `%SYS` and is mapped to every namespace (`zpm "enable -map -globally"`) on this image [AMENDED 2026-12-13, Story 8.1 plan, measured M1] |
-| nginx (test and the demo proxy sample only; not in the image) | `nginx:1.28.0-alpine`, pinned by digest (BSD-2-Clause) [AMENDED 2026-12-13, Story 8.2, unattended ruling: veto window] |
+| nginx (test, the demo proxy sample and the host-timing script's forecast stub only; not in the image) | `nginx:1.28.0-alpine`, pinned by digest (BSD-2-Clause) [AMENDED 2026-12-13, Story 8.2, unattended ruling: veto window] [AMENDED 2026-12-13, Story 8.2b spec validation: the host script's stub] |
 | Contest kit | commit `90f15b90705043aab2cd79092db925acc3604a62` |
 | Weather source | National Weather Service API, `api.weather.gov` hourly forecast (no key; `User-Agent` required) |
 | Docker Compose | the `docker compose` plugin, v2 or later (v5.8.1 current) |

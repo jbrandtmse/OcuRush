@@ -154,7 +154,22 @@ A judge opens a prebuilt Apache Superset dashboard over the game's SC data and, 
 **FRs covered:** the contest's external-BI bonus (owner decision U-24)
 **Depends on:** Epic 8. **Opens after:** Epic 8; runs before Epic 9.
 
-### Epic 9: A second season (if time allows)
+#### Story 8.2c: The page's motion and the public demo's edges are hardened
+
+As the owner,
+I want a visible control that pauses the page's motion and the public demo's remaining edges hardened,
+So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors use it at once.
+[AMENDED 2026-12-13: split from Story 8.2b after its plan (unattended veto U-159); both bullets below moved unchanged. Its plan starts from Part B of `spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md`.]
+
+**Acceptance Criteria:**
+
+**Given** Story 8.2's demo profile and Story 8.2b's gates
+**When** the page plays and the public-demo edges are exercised
+**Then** each item below holds, with AD-17's numbers unchanged
+- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
+- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
+
+## Epic 9: A second season (if time allows)
 A second, shorter season from the same generator, chosen at install or by reload.
 **FRs covered:** FR24
 **Depends on:** Epic 6. **Opens after:** Epic 10 (owner decision U-24: Epic 10 runs after Epic 8 and before Epic 9).
@@ -1367,19 +1382,17 @@ So that judges always find a working game.
 As the owner,
 I want the install, click and advance timings measured where the demo runs, the content gate and smokes made to fail when they should, and the page's motion and public-demo edges hardened,
 So that what the demo promises is measured, not assumed, before judges arrive.
-[AMENDED 2026-12-13: split from Story 8.2 before its plan (Rule 5 tier-2, unattended veto); every bullet below moved unchanged.]
+[AMENDED 2026-12-13: split from Story 8.2 before its plan (Rule 5 tier-2, unattended veto); every bullet below moved unchanged.] [AMENDED 2026-12-13: split again after its plan (unattended veto U-159): DW-173 and epic-4-retro-item-38 moved unchanged to Story 8.2c, planned after Story 8.3.]
 
 **Acceptance Criteria:**
 
 **Given** Story 8.2's demo profile on a fresh stack, the hosted amd64 runner, and the demo host once it is deployed
 **When** the gates and smokes run
 **Then** each measure below is taken first and written down, with AD-17's numbers unchanged
-- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 - DW-206: the amd64 install step (205 s on run 48725567649 against AD-17's 180 s; 5 of the last 12 runs over) is measured before the demo profile ships, then fixed or given a budget from the measured data with its basis written down, and brought to the Planner; a bare limit raise is not a fix (owner decision U-136; ledger; routed by harvest 2026-12-11)
 - DW-212: on the hosted amd64 runner Rush Week's clicks miss the 0.5 s target (0.677 s on run 48829607263; the probe spreads it over every step); measured on the demo host before the demo profile ships, with the result written down; the 1 s gate stays (owner decision U-138 (4); ledger; routed by lead at 6.2b's CI 2026-12-11)
 - DW-213: a live-weather day that raises all three problems advanced in 4.118 s on the hosted amd64 runner, past the 4 s limit; its advance is measured on the demo host against the 4 s limit before the demo profile ships, with the result written down (ledger; routed by lead at 6.2c's spec gate 2026-12-11, veto U-139)
 - DW-222: a Rush Week gate run's first advance took 6.013 s on a fresh 2-CPU local stack (game 1, day 1; `call` 3.896 s, `queue` 1.938 s) and did not recur in 9 later runs; a second occurrence, or any on the hosted runner or the demo host, is investigated with the advance probe and that advance's engine log rows before the demo profile ships (U-138 (3); ledger; routed by lead at 6.3's adjudication 2026-12-12)
-- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
 - DW-225: `ci/content-gate.sh` refuses a report with a later effect applied in no game (the check `ci/gate.sh content` makes, with one `content-gate.test.sh` case) and gives up the seat on EXIT, INT and TERM (U-140; ledger; Epic 6 retro F3, F11)
 - DW-227: one smoke plays the season the default `local` install ships (`OCR_STACK_PROFILE=local`) (U-140; ledger; Epic 6 retro F7)
 - DW-228: a stack test runs the product's real cube sync tasks and asserts every event row each call wrote has a finish time, pinning `Cubes.CheckEventRows`' premise (U-140; ledger; Epic 6 retro F8)
