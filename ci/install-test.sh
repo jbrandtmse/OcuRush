@@ -14,12 +14,13 @@
 # generated rows (SC_Data.DemandPlan 2, SC_Data.ProductInventory 2, SC_Data.PurchaseOrder 4, SC_Data.PurchaseOrderLine 4, SC_Data.SupplyShipment 4,
 # SC_Data.SupplyShipmentLine 4) in <n.n> s; dataset <12 hex>", with n at most 30 (AD-17), and Active.Report() must print "season rush-week RW <64 hex>" and
 # the six lines "generated <table> <n>" of the season's rows, and no other. The local profile also makes the dashboard and its read-only viewer (Story 7.1): the build log
-# must hold "Dashboard: OcuRush/Warehouse.dashboard ready" and "Viewer: ocurushviewer ready (role OcuRushViewerRole)" and, after "Install: done", the two closing lines that name
+# must hold "Classes: every OcuRush class has its file", "Dashboard: OcuRush/Warehouse.dashboard ready" and "Viewer: ocurushviewer ready (role OcuRushViewerRole)" and, after "Install: done", the two closing lines that name
 # the dashboard's link, the viewer and the README; the password the README gives signs the viewer in to /csp/sc once (one cookie jar, then a logout, so the license is
 # spared), the dashboard answers 200 titled "Dashboard Viewer", the Analyzer, the Architect and an interoperability page are refused and the product's REST API answers
 # 403, a wrong password gets the login page, and the viewer holds exactly its resources and privileges, can edit nothing and its state holds no password. It must also
 # hold, before that line, "Snapshot: taken for dataset <the same 12 hex> (SC_Data.ProductInventory 122 rows, SC_Data.SupplyShipment 114 rows)" and, after
-# it, "Warm: one game of rush-week played in <n.n> s (re-advances <n>); new game, run 2, at the starting fingerprint" (the warm-up game of
+# it, "Warm: one game of rush-week played in <n.n> s (re-advances <n>); new game, run 2, at the starting fingerprint" (or, when the game was played once
+# more after a missed scene, "run 3, at the starting fingerprint; played again after: <the first fault>", and one higher on the later runs too) (the warm-up game of
 # Story 3.5, five days long) and then "Game: new game, run 1, day 0 (2026-12-11) in <n.n> s"; a session then reads Clock.Today() as 2026-12-11 and
 # the run as 1, the engine log empty, no call log row of a run above 1 or of a day above 0, an empty store (but the first game's
 # own forecast row) and the starting fingerprint: nothing of the warm-up is left for the first player. A session then reads the KPI definition OcuRushExpiry through the product's documented call and prints
@@ -213,7 +214,7 @@ game_line=$(tr -d '\r' <"$LOG" | grep -E 'Game: new game, run 1, day 0 \(2026-12
   rm -f "$LOG"
   fail "the build log has no line 'Game: new game, run 1, day 0 (2026-12-11) in <n.n> s'"
 }
-warm_line=$(tr -d '\r' <"$LOG" | grep -E 'Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run 2, at the starting fingerprint(; played again after: .*)?$' | head -1)
+warm_line=$(tr -d '\r' <"$LOG" | grep -E 'Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run (2, at the starting fingerprint|3, at the starting fingerprint; played again after: .*)$' | head -1)
 [ -n "$warm_line" ] || {
   tail -30 "$LOG" >&2
   rm -f "$LOG"
@@ -507,7 +508,7 @@ printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did n
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | tr -d '\r' | grep -qx "Season: rush-week active; dataset $HASH12 already loaded" || fail "the second run did not report 'Season: rush-week active; dataset $HASH12 already loaded'"
 printf '%s\n' "$second" | tr -d '\r' | grep -qx "Snapshot: dataset $HASH12 already taken" || fail "the second run did not report 'Snapshot: dataset $HASH12 already taken'"
-printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run 3, at the starting fingerprint(; played again after: .*)?$' || fail "the second run did not report 'Warm: one game of <season> played in <n.n> s (re-advances <n>); new game, run 3, at the starting fingerprint'"
+printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run (3, at the starting fingerprint|4, at the starting fingerprint; played again after: .*)$' || fail "the second run did not report 'Warm: one game of <season> played in <n.n> s (re-advances <n>); new game, run 3, at the starting fingerprint'"
 printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Game: new game, run 2, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the second run did not report 'Game: new game, run 2, day 0 (2026-12-11) in <n.n> s'"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
 printf '%s\n' "$second" | grep -q "^Dashboard: unchanged (OcuRush/Warehouse.dashboard)" || fail "the second run did not report the dashboard as unchanged"
@@ -558,7 +559,7 @@ printf '%s\n' "$third" | grep -qx 'Kit: already loaded; the product cubes are no
 printf '%s\n' "$third" | grep -qx 'Kit: product cubes built' || fail "the run after the stopped activation did not build the product cubes"
 printf '%s\n' "$third" | grep -qx "Season: rush-week active; dataset $HASH12 already loaded" || fail "the run after the stopped activation did not report the season as already loaded"
 printf '%s\n' "$third" | grep -qE "^Snapshot: taken for dataset $HASH12 \(SC_Data\.ProductInventory 122 rows, SC_Data\.SupplyShipment 114 rows\)$" || fail "the run after the stopped activation did not take the snapshot"
-printf '%s\n' "$third" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run 4, at the starting fingerprint(; played again after: .*)?$' || fail "the run after the stopped activation did not report 'Warm: ... new game, run 4, at the starting fingerprint'"
+printf '%s\n' "$third" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run (4, at the starting fingerprint|5, at the starting fingerprint; played again after: .*)$' || fail "the run after the stopped activation did not report 'Warm: ... new game, run 4, at the starting fingerprint'"
 printf '%s\n' "$third" | grep -qE '^Game: new game, run 3, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the run after the stopped activation did not start 'Game: new game, run 3'"
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the stopped activation and its resume"
 [ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the stopped activation and its resume"

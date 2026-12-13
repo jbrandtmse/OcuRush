@@ -268,7 +268,8 @@ Method TestTheWeatherLineStatesOnlyTrueReasons()
 
 /// <method>OcuRush.Install.Installer.PreflightWords</method> refuses each wrong state in plain words and passes a good one: the namespace is not SC, a transaction is open, UnknownUser holds <b>%All</b>
 /// (alone or among other roles), the web server is off, and the web server has no port. The namespace is decided first, then the transaction. A call made before the system's settings are read
-/// (both empty) skips the last two clauses. <method>Preflight</method> passes in this session, and inside a transaction it refuses, and <method>Run</method> then stops before its first step.
+/// (both empty) skips the last two clauses. <method>Preflight</method> passes in this session, and inside a transaction it refuses, and <method>Run</method> then stops before its first step, naming the
+/// transaction. That <method>Run</method> is given a scratch root whose one class file cannot load, so a <method>Run</method> that did not check first would stop at its class load and change nothing.
 Method TestPreflightRefusesEachCase()
 {
     Set tClass = "OcuRush.Install.Installer"
@@ -290,11 +291,12 @@ Method TestPreflightRefusesEachCase()
     Do $$$AssertTrue($ClassMethod(tClass, "PreflightWords", "SC", 1, "%All", 0, 0) [ "transaction", "then the transaction")
     Do $$$AssertEquals($ClassMethod(tClass, "PreflightWords", "SC", 0, "%All", "", ""), "", "settings not read yet skip the last two clauses")
     Do $$$AssertStatusOK($ClassMethod(tClass, "Preflight"), "this session, in SC outside a transaction, passes the preflight")
-    Set tFault = ""
+    Set tFault = "", tText = "", tSC2 = $$$OK, tScratch = ..NewDir()
+    Do ..Touch(tScratch, "Engine/Y.cls")
     TStart
     Try {
         Set tSC = $ClassMethod(tClass, "Preflight")
-        Set tSC2 = ..CallText(tClass, "Run", .tText, ##class(OcuRush.Engine.Config).Root(), "test")
+        If $$$ISERR(tSC) Set tSC2 = ..CallText(tClass, "Run", .tText, tScratch, "test")
     } Catch ex {
         Set tFault = ex.DisplayString()
     }
@@ -304,7 +306,8 @@ Method TestPreflightRefusesEachCase()
     If '$$$AssertEquals(tFault, "", "the calls inside the transaction ran to their end") Return
     Do $$$AssertStatusNotOK(tSC, "inside a transaction the preflight refuses")
     Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "transaction", "and names it")
-    Do $$$AssertStatusNotOK(tSC2, "inside a transaction Run refuses")
+    Do $$$AssertStatusNotOK(tSC2, "inside a transaction Run refuses (it is called only when the preflight refused, so a missing refusal never runs a real install here)")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC2) [ "transaction", "and names the transaction: " _ $System.Status.GetOneStatusText(tSC2))
     Do $$$AssertEquals($ZStrip(tText, "<>W"), "", "and writes no step line")
 }
 
@@ -340,7 +343,8 @@ Method TestClassesWithNoFileAreReported()
 }
 
 /// The configuration step stores the instance's web port (read from the instance's own setting, not the one already stored) and the package flag, and the step called with no flag stores 0:
-/// a stored port that is not the instance's is replaced, <method>OcuRush.Engine.Config.WebPort</method> and <method>OcuRush.Engine.Config.Package</method> read them back. The instance's own settings are put back after the test.
+/// a stored port that is not the instance's is replaced, <method>OcuRush.Engine.Config.WebPort</method> and <method>OcuRush.Engine.Config.Package</method> read them back. On an instance whose web server is on
+/// another port than the image's (<class>OcuRush.Test.InstallerFactsDouble</class>) the step stores that port. The instance's own settings are put back after the test.
 Method TestThePackageFlagAndWebPortAreStored()
 {
     Set tRoot = ##class(OcuRush.Engine.Config).Root(), tProfile = ##class(OcuRush.Engine.Config).Profile()
@@ -351,6 +355,8 @@ Method TestThePackageFlagAndWebPortAreStored()
         Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile, 1), "the configuration step with the package flag succeeds")
         Do $$$AssertEquals(##class(OcuRush.Engine.Config).Package(), 1, "the package flag is stored")
         Do $$$AssertEquals(##class(OcuRush.Engine.Config).WebPort(), tPort, "the web port is the instance's own, in place of the one stored before")
+        Do $$$AssertStatusOK(##class(OcuRush.Test.InstallerFactsDouble).StepConfig(tRoot, tProfile, 1), "the step on an instance whose web server is on another port succeeds")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).WebPort(), ##class(OcuRush.Test.InstallerFactsDouble).#WEBPORT, "it stores that port, not a fixed one")
         Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile), "the step with no flag succeeds")
         Do $$$AssertEquals(##class(OcuRush.Engine.Config).Package(), 0, "the flag is 0 without it")
     } Catch ex {

@@ -9,7 +9,7 @@
 #   - ci/ipm-test.sh pins the IPM release URL and its SHA-256.
 # Each check of the module is also run on a copy that breaks it, and must fail there: a module that copies Test/, one that misses a source folder, one without
 # NoTransaction, one with a second Resource, one with other Invoke arguments.
-# Needs: bash, awk, grep, sed, ls.
+# Needs: bash, awk, grep, sed, sort, diff, paste, mktemp and git.
 
 set -uo pipefail
 # shellcheck source=tests/ci/lib.sh

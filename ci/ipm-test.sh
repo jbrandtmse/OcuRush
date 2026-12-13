@@ -12,9 +12,13 @@
 #   3. the package: no OcuRush.Test class, no /ocurush-test-probe web application, no src/OcuRush/Test folder under the installed root, the BI.Late
 #      classes compiled (by the installer's cube step), no ocurushviewer user or role and the read of its state OK, the stored package flag and web port,
 #      and GET /ocurush/api/health answering 200 with the release's version;
+#      and the viewer's grants are absent: no user (any user of the instance) holds the role OcuRushViewerRole, no role has it among its granted roles,
+#      no web application lists it in its matching roles, and neither ocurushviewer nor OcuRushViewerRole holds an SQL privilege in SC (each read is printed,
+#      with a positive control: the product's engine role does hold privileges, so the privilege read can see them);
 #   4. the instance's state is written down (the OcuRush classes, web applications, users, roles, config keys and values, OcuRush production items,
 #      kit and season counts), the same command runs again (the second install's time is printed), the season reads already loaded and the snapshot
 #      already taken, and the state is written down again and equal, the first difference named;
+#   4b. a viewer an earlier Docker install made (made here) is removed by the same command, with its role, its role grants and its SQL privileges;
 #   5. OcuRush.Engine.PlayThrough.Run("rush-week") in recorded weather passes;
 #   6. OcuRush.Install.Installer.ReloadSeason("fixture-3day") in recorded weather passes.
 # Prints elapsed=<seconds of the first install> and the second install's seconds. The stack and its volumes are removed on exit, also on failure,
@@ -157,6 +161,9 @@ UNKNOWN_ROLES=$(printf '%s\n' 'Do ##class(Security.Users).Get("UnknownUser",.p) 
 install SC "$SCRATCH/install-all.log"
 [ "$(unknown_roles "$UNKNOWN_ROLES")" = 1 ] || fail "cannot put UnknownUser's roles back"
 tr -d '\r' <"$SCRATCH/install-all.log" | grep -q 'ERROR!' || { tail -20 "$SCRATCH/install-all.log" >&2; fail "the install with UnknownUser holding %All did not end in ERROR!"; }
+if tr -d '\r' <"$SCRATCH/install-all.log" | grep -q 'it is running inside a transaction'; then
+  fail "the install ran inside a transaction (module.xml must set NoTransaction); the %All check was not reached"
+fi
 tr -d '\r' <"$SCRATCH/install-all.log" | grep -q 'UnknownUser holds %All' || { tail -20 "$SCRATCH/install-all.log" >&2; fail "the install with UnknownUser holding %All did not say so"; }
 if tr -d '\r' <"$SCRATCH/install-all.log" | grep -q '^Install: profile'; then
   fail "the install with UnknownUser holding %All ran a step"
@@ -208,7 +215,42 @@ check_install() {
 check_install "$SCRATCH/install-1.log" first
 echo "install: SUCCESS in SC with no ERROR!, the Classes: line, no viewer and no password in the output"
 
+# viewer_grants <label>: what the Docker local install's viewer step makes, read back (AD-13, U-151): the user ocurushviewer, the role OcuRushViewerRole, the
+# role among any user's roles, among any role's granted roles and in any web application's matching roles, and SQL privileges in SC held by the user or by the
+# role. The package install leaves none. Prints what it read and fails on the first difference from "none".
+viewer_grants() {
+  local label=$1 reads want_grants got_grants control n
+  reads=$(printf '%s\n' \
+    'Set $NAMESPACE="%SYS" Set (u,h,k)=0,hl="" Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Name, Roles FROM Security.Users") While rs.%Next() { Set u=u+1,r=rs.%GetData(2),r=$Select($ListValid(r):$ListToString(r,","),1:r) If r["%All" { Set k=k+1 } If r["OcuRushViewerRole" { Set h=h+1,hl=hl_" "_rs.%GetData(1) } } Write "users-read=",u,!,"control-users-holding-all=",k,!,"viewer-role-holders=",h,hl,!' \
+    'Set (u,h,k)=0,hl="" Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Name, GrantedRoles FROM Security.Roles") While rs.%Next() { Set u=u+1,r=rs.%GetData(2),r=$Select($ListValid(r):$ListToString(r,","),1:r) If $Length(r) { Set k=k+1 } If r["OcuRushViewerRole" { Set h=h+1,hl=hl_" "_rs.%GetData(1) } } Write "roles-read=",u,!,"control-roles-with-granted-roles=",k,!,"viewer-role-granted-to-roles=",h,hl,!' \
+    'Set (u,h,k)=0,hl="" Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Name, MatchRoles FROM Security.Applications") While rs.%Next() { Set u=u+1,r=rs.%GetData(2),r=$Select($ListValid(r):$ListToString(r,","),1:r) If r["OcuRushPlayer" { Set k=k+1 } If r["OcuRushViewerRole" { Set h=h+1,hl=hl_" "_rs.%GetData(1) } } Write "apps-read=",u,!,"control-apps-matching-the-player-role=",k,!,"viewer-role-in-app-match-roles=",h,hl,!' \
+    'Set $NAMESPACE="SC" For g="ocurushviewer","OcuRushViewerRole" { Set rs=##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges") Set e=rs.Execute(g) Set c=0,cl="" While rs.Next() { Set c=c+1,cl=cl_" "_rs.GetData(1)_" "_rs.GetData(2)_" "_rs.GetData(3) } Write "sql-read-status-",g,"=",e,!,"viewer-sql-privileges-",g,"=",c,cl,! }' \
+    'Set rs=##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges") Set e=rs.Execute(##class(OcuRush.Product.Security).#ENGINEROLE) Set c=0 While rs.Next() { Set c=c+1 } Write "control-sql-read-status=",e,!,"control-sql-privileges=",c,!' \
+    'Halt' | session SC 2>&1 | tr -d '\r' | grep -E '^(users-read|roles-read|apps-read|control-[a-z-]*|viewer-[A-Za-z-]*|sql-read-status-[A-Za-z]*)=')
+  want_grants='viewer-role-holders=0
+viewer-role-granted-to-roles=0
+viewer-role-in-app-match-roles=0
+sql-read-status-ocurushviewer=1
+viewer-sql-privileges-ocurushviewer=0
+sql-read-status-OcuRushViewerRole=1
+viewer-sql-privileges-OcuRushViewerRole=0
+control-sql-read-status=1'
+  got_grants=$(printf '%s\n' "$reads" | grep -E '^(viewer-|sql-read-status-|control-sql-read-status=)')
+  if [ "$got_grants" != "$want_grants" ]; then
+    printf '%s\n' "$reads" >&2
+    diff <(printf '%s\n' "$want_grants") <(printf '%s\n' "$got_grants") >&2
+    fail "the $label install left a viewer grant behind, or a read of one failed (expected on the left)"
+  fi
+  for n in users-read roles-read apps-read control-users-holding-all control-roles-with-granted-roles control-apps-matching-the-player-role control-sql-privileges; do
+    control=$(printf '%s\n' "$reads" | sed -n "s/^$n=//p")
+    [[ $control =~ ^[0-9]+$ ]] && [ "$control" -gt 0 ] || { printf '%s\n' "$reads" >&2; fail "the viewer-grant read of $n saw nothing ($control); the check would pass on an empty read"; }
+  done
+  val() { printf '%s\n' "$reads" | sed -n "s/^$1=//p"; }
+  echo "viewer grants ($label): none. Read $(val users-read) users ($(val control-users-holding-all) hold %All), $(val roles-read) roles ($(val control-roles-with-granted-roles) grant roles), $(val apps-read) web applications ($(val control-apps-matching-the-player-role) match the player role) and the SQL privileges of ocurushviewer, OcuRushViewerRole and the engine role ($(val control-sql-privileges)); holders of OcuRushViewerRole $(val viewer-role-holders), roles granting it $(val viewer-role-granted-to-roles), applications matching it $(val viewer-role-in-app-match-roles), SQL privileges of ocurushviewer $(val viewer-sql-privileges-ocurushviewer) and of OcuRushViewerRole $(val viewer-sql-privileges-OcuRushViewerRole)"
+}
+
 # 3. The package.
+viewer_grants first
 facts=$(printf '%s\n' \
   'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ?","OcuRush.Test.") Do rs.%Next() Write "test-classes=",rs.%GetData(1),!' \
   'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/Test"),!' \
@@ -273,6 +315,21 @@ if ! cmp -s "$SCRATCH/state-1.txt" "$SCRATCH/state-2.txt"; then
   fail "the state after the second install differs from the state after the first (first difference named above)"
 fi
 echo "second install: identical state ($(grep -c . "$SCRATCH/state-1.txt") lines: OcuRush classes, web applications, users, roles, config keys and values, production items, kit and season counts); the season is already loaded and the snapshot already taken"
+
+viewer_grants second
+
+# 4b. A viewer that an earlier Docker install made is removed by the package command, with its role and every grant of it.
+made=$(printf '%s\n' 'Set sc=##class(OcuRush.Product.Viewer).EnsureViewer() Write "viewer-made=",sc,!' 'Set v=##class(OcuRush.Product.Viewer).ViewerState(.vsc) Write "viewer-state=",vsc,"|",v.userExists,"|",v.roleExists,"|",v.privileges.%Size(),!' 'Halt' | session SC 2>&1 | tr -d '\r' | grep -E '^viewer-(made|state)=')
+[ "$made" = "viewer-made=1
+viewer-state=1|1|1|1" ] || { printf '%s\n' "$made" >&2; fail "an earlier install's viewer could not be made for the removal check (expected the user, the role and one privilege)"; }
+timed_install "$SCRATCH/install-3.log" "$LIMIT"
+rc=$?
+[ "$RUN_BOUNDED_EXPIRED" -eq 0 ] && [ "$rc" -eq 0 ] || { tail -20 "$SCRATCH/install-3.log" >&2; fail "the install over an earlier viewer did not end in time and cleanly"; }
+check_install "$SCRATCH/install-3.log" third
+viewer_grants "third, over an earlier viewer"
+facts=$(printf '%s\n' 'Set v=##class(OcuRush.Product.Viewer).ViewerState(.vsc) Write "viewer=",vsc,"|",v.userExists,"|",v.roleExists,"|",v.privileges.%Size(),!' 'Halt' | session SC 2>&1 | tr -d '\r' | grep -E '^viewer=')
+[ "$facts" = "viewer=1|0|0|0" ] || { printf '%s\n' "$facts" >&2; fail "the install over an earlier viewer left it behind (state read $facts; expected viewer=1|0|0|0)"; }
+echo "an earlier install's viewer: removed by the package command (user, role and privilege gone, state read OK)"
 
 # 5 and 6. The package's season and the fixture, played through in recorded weather.
 play() {

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-13-2026 04:21
+last_updated: 12-13-2026 06:58
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -115,7 +115,7 @@ development_status:
   epic-7-retrospective: done
 
   epic-8: in-progress
-  8-1-the-ipm-package: review
+  8-1-the-ipm-package: done
   8-2-the-demo-profile-runs-unattended: backlog
   8-3-the-readme: backlog
   epic-8-retrospective: optional

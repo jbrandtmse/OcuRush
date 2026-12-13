@@ -9,7 +9,7 @@
 /// scene of day 1 lists a part with no lot in stock, so the engine's own day check finds a part with a lot crossing the expiry line and no good lot left) and <b>quiet</b> (a decision still awaits the
 /// product when the game ends, and the wait is one second), <b>not-raised-once</b> (the first game of the process, and only it, returns the fault of a scene the product did not raise for the scene time
 /// (<parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>) without playing, and the next game is the engine's own) and <b>not-raised</b> (every game returns that fault without playing; the fault names the game it
-/// is, <b>double-1</b>, <b>double-2</b>) and <b>other-fault</b> (every game returns a fault that is not that one, "Turn.NewGame failed: a double says so", without playing, and counts the games it was asked for). With no mode it is the engine's own game. Everything else is the engine's own and
+/// is, <b>double-1</b>, <b>double-2</b>) and <b>other-fault</b> (every game returns a fault that is not that one, a day that stayed at dayStart, which quotes that fault's words among its scenes' states as <method>OcuRush.Engine.PlayThrough.Ready</method> does, without playing, and counts the games it was asked for). With no mode it is the engine's own game. Everything else is the engine's own and
 /// runs for real, so a test uses it only on a throwaway stack. This class has no tests of its own.
 Class OcuRush.Test.PlayThroughGameDouble Extends OcuRush.Engine.PlayThrough
 {
@@ -38,13 +38,14 @@ ClassMethod SetMode(mode As %String = "")
     }
 }
 
-/// <b>not-raised-once</b>, <b>not-raised</b> and <b>other-fault</b>: the game returns the fault of a scene that was not raised for the scene time, as <method>OcuRush.Engine.PlayThrough.Game</method> words it, and its record holds no day.
+/// <b>not-raised-once</b> and <b>not-raised</b>: the game returns the fault of a scene that was not raised for the scene time, as <method>OcuRush.Engine.PlayThrough.Game</method> words it; <b>other-fault</b>: the
+/// fault of a day that stayed at dayStart, as <method>OcuRush.Engine.PlayThrough.Ready</method> words it, quoting those words among its scenes' states. The record holds no day.
 ClassMethod Game(ByRef coverage As %DynamicObject, Output record As %DynamicObject, wanted As %DynamicObject = "") As %Status
 {
     If ..Mode() = "other-fault" {
         Set ^||OcuRushPlayThroughMisses = $Get(^||OcuRushPlayThroughMisses) + 1
         Set record = {"days": [], "fault": ""}
-        Return $$$ERROR($$$GeneralError, "Turn.NewGame failed: a double says so")
+        Return $$$ERROR($$$GeneralError, "Day 1 was still at dayStart after 15 s: double-1 failed (" _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT) _ "); double-2 raised.")
     }
     If (..Mode() = "not-raised") || ((..Mode() = "not-raised-once") && '$Data(^||OcuRushPlayThroughMisses)) {
         Set ^||OcuRushPlayThroughMisses = $Get(^||OcuRushPlayThroughMisses) + 1

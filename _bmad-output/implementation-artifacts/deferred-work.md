@@ -297,6 +297,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-1-retro-2026-12-03.md | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: retro epic 1 action item 7
 - 2026-12-03T20:53:27Z status=routed owner=8-1-the-ipm-package by=x0 note=from epic-1-retro-item-7
+- 2026-12-13T07:00:09Z status=resolved-by:8-1-the-ipm-package owner=8-1-the-ipm-package by=lead note=Preflight (namespace SC, TLevel 0, %All on UnknownUser via the SystemFacts list fix, web server and port) stops before any step; stored web port; Classes: report; pinned by TestPreflightRefusesEachCase and ipm-test step 1b
 
 ### DW-46: Leave src/OcuRush/Test out of the local and demo images, and check PROFILE against local, demo and test in the Dockerfile RUN step before iris session
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -748,6 +749,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Installer.ClassFiles leaves out only BI/Late and itself; Story 8.1's module.xml calls the same Run; the images are DW-46 (8.2). Seen in the 3.0 rework re-review (probe echo route)
 - 2026-12-05T12:38:43Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 leaves src/OcuRush/Test out of the package, or the installer loads it only for the test profile
 - 2026-12-05T13:03:57Z note=Planner_condition:a_check_fails_if_OcuRush.Test_or_the_probe_app_gets_back_into_the_package
+- 2026-12-13T07:00:09Z status=resolved-by:8-1-the-ipm-package owner=8-1-the-ipm-package by=lead note=module.xml FileCopy skips Test/ (TESTONLY); ipm-test.sh asserts 0 OcuRush.Test classes, no Test folder, no /ocurush-test-probe; package.test.sh mutation red
 
 ### DW-116: The engine log has no row cap or rate limit: a burst of failing public requests through Turn.Failed can grow OcuRush_Engine.Log without bound (U-41 condition b, half met: Text and Subject are capped)
 - source: spec-3-0-epic-2-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-epic
@@ -1495,6 +1497,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: PlayThrough.cls Ready ~529 (only day-in-play tolerated); Advance.cls Refusal ~625 (season-over before day-in-play); Installer.cls StepWarm ~343-344 (RemoveAfter on pass); re-checked by lead at HEAD 053ec2e
 - 2026-12-12T04:23:30Z status=routed owner=8-1-the-ipm-package by=retro note=owner U-140: fix in 8.1 (the IPM install judges run) with a test of a last-day miss, and print the re-advance count on the Warm: line
 - 2026-12-12T22:44:22Z occurrence=7-2-the-what-is-real-here-panel by=lead note=DW-237: a warm-up still failed once on an unraised scene after DW-209's re-advance
+- 2026-12-13T07:00:09Z status=resolved-by:8-1-the-ipm-package owner=8-1-the-ipm-package by=lead note=PlayThrough.Ready accepts season-over from the re-advance (Advance.Refusal gives it only at or past the last day); Warm: line counts re-advances
 
 ### DW-225: ci/content-gate.sh passes and copies a report with a later effect applied in no game (only gate.sh content checks it), and has no EXIT/INT/TERM trap, so a cancelled run keeps the seat
 - source: epic-6-retro-2026-12-12.md (F3, F11) | severity: medium | fix-risk: low | footprint: out-of-footprint
@@ -1532,6 +1535,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: Installer.StepViewer makes the account for the local profile and knows nothing of the port; Viewer.cls and the README rest the published password on 127.0.0.1, which only docker-compose.yml gives. Story 8.1 calls the same Installer.Run on an instance it did not start, and its criteria do not mention the account.
 - 2026-12-12T11:48:57Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 decides: no viewer on an IPM install, a password of its own, or a stated warning; the Docker install is as U-141 allows
+- 2026-12-13T07:00:09Z status=resolved-by:8-1-the-ipm-package owner=8-1-the-ipm-package by=lead note=no viewer on a package install whatever the profile (AD-13 amended; owner kept U-151, its test condition met by the ipm-test grant checks and step 4b)
 
 ### DW-232: The BI classes read Engine, Store and Season (Board.Score, Clock.Today, Lots.MINDAYS, the game and scene rows, the active season); the spine's layer diagram gives BI one arrow, to the product gateway
 - source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
@@ -1564,6 +1568,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: 7.2 implement's review pass, once, on a busy host (cause: host load, inference); a failed warm-up fails the whole install; compare DW-224 (StepWarm's re-advance)
 - 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=harvest note=lead adjudicates at 7.2's close
 - 2026-12-12T22:44:22Z status=routed owner=8-1-the-ipm-package by=lead note=same message as DW-209 (resolved in 6.2c by the warm-up's re-advance), so the re-advance did not save this warm-up; not seen in 3 later fresh builds; 8.1 owns StepWarm with DW-224: read both together
+- 2026-12-13T07:00:09Z status=resolved-by:8-1-the-ipm-package owner=8-1-the-ipm-package by=lead note=one replay after a scene's own NOISSUETEXT miss, named on the Warm: line; a second miss fails naming both; gate patterns accept the replayed run
 
 ### DW-238: The asOf wiring through Composer.Figures and State.Kpi is pinned only by a source-text scan (Boundary), which a disabled or inverted condition passes
 - source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: med | footprint: in-story
@@ -1594,6 +1599,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: Product/Viewer.cls:163-165 Catch only restores the namespace; Test/Viewer.cls:51,63 assert the defaults
 - 2026-12-13T00:18:56Z status=routed owner=8-1-the-ipm-package by=x0 note=Epic 7 retro R3: return a failure flag and assert the read succeeded; read with DW-231
+- 2026-12-13T07:00:09Z status=resolved-by:8-1-the-ipm-package owner=8-1-the-ipm-package by=lead note=ViewerState returns its read error and the no-viewer checks assert it; residual Exists-reads-error-as-absent judged theoretical, reopen_if=a no-viewer check passes on a stack where the viewer exists
 
 ### DW-244: The dashboard's expiring figure writes its own good-stock window instead of reading Lots, and its title types 21 days; nothing ties the dashboard to Lots.Good
 - source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -1604,3 +1610,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-7-retro-2026-12-13.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Reset.cls:436-446; Product/Analysis.cls:123,136-140; web/js/main.js:20,51,90-93,296-298,345-349; tests/e2e/dashboard.spec.js:64 vs seat.spec.js:58; Test/SceneWork.cls:75 vs SceneResponse.cls:27
 - 2026-12-13T00:18:56Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=x0 note=reopen_if=any of them shows in a played game, a gate or a red test
+
+### DW-246: A package install serves /ocurush and /ocurush/api without sign-in on the instance's own web port, which may face the network, and neither its closing line nor the README's IPM section tells the judge
+- source: spec-8-1-the-ipm-package.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: StepWebApps makes both applications unauthenticated (AutheEnabled 64, OcuRushPlayer) on the IPM path as on Docker, where ports bind to 127.0.0.1; AD-13 allows the routes; ClosingLines' package form and README ## Install with IPM say nothing of it
+- 2026-12-13T06:58:09Z status=routed owner=8-3-the-readme by=cr note=the IPM paragraph says the game's routes answer without sign-in on the instance's web port (AD-13); veto-window words
+
+### DW-247: The test-only folder is named in three places (Installer.TESTONLY, PlayThrough.SOURCESKIP for the engine hash, ci/content-gate.sh's host hash) though the spec defines it once
+- source: spec-8-1-the-ipm-package.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: src/OcuRush/Engine/PlayThrough.cls:99 SOURCESKIP = Test and ci/content-gate.sh:198 season-hash.sh ... Test predate TESTONLY; Boundary forbids Engine reading Install, so one cannot read the other
+- 2026-12-13T06:58:09Z status=wontfix-accepted owner=8-1-the-ipm-package by=cr note=reopen_if=the Test folder is renamed or a second test-only folder appears, so TESTONLY and SOURCESKIP or the gate's hash differ

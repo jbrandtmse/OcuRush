@@ -121,17 +121,17 @@ ClassMethod Preflight() As %Status
 ClassMethod PreflightWords(namespace As %String, tlevel As %Integer, unknownRoles As %String, webServer As %String, webPort As %String) As %String
 {
     If namespace '= "SC" {
-        Return "The install stopped before any step: it installs into the namespace SC and this session is in the namespace " _ namespace _ ", so run it in the namespace SC; nothing was changed."
+        Return "The install stopped before any step: it installs into the namespace SC and this session is in the namespace " _ namespace _ ", so run it in the namespace SC."
     }
     If tlevel > 0 {
-        Return "The install stopped before any step: it is running inside a transaction (level " _ tlevel _ "), and the install must run outside one. Run it again outside a transaction; nothing was changed."
+        Return "The install stopped before any step: it is running inside a transaction (level " _ tlevel _ "), and the install must run outside one. Run it again outside a transaction."
     }
     If (webServer = "") && (webPort = "") Return ""
     If $ListFind($ListFromString(unknownRoles, ","), "%All") {
-        Return "The install stopped before any step: UnknownUser holds %All, and the game's pages run with UnknownUser's rights without a sign-in. Take %All away from UnknownUser and run the install again; nothing was changed."
+        Return "The install stopped before any step: UnknownUser holds %All, and the game's pages run with UnknownUser's rights without a sign-in. Take %All away from UnknownUser and run the install again."
     }
     If 'webServer || (+webPort < 1) {
-        Return "The install stopped before any step: this instance's web server is off or has no port, and the game calls the product through it. Turn the web server on, give it a port and run the install again; nothing was changed."
+        Return "The install stopped before any step: this instance's web server is off or has no port, and the game calls the product through it. Turn the web server on, give it a port and run the install again."
     }
     Return ""
 }
@@ -488,7 +488,8 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 /// warm-up is the only work that writes them. The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
 /// &lt;season&gt; played in &lt;s.s&gt; s (re-advances &lt;n&gt;); new game, run &lt;r&gt;, at the starting fingerprint</b>, where <b>r</b> is the run of the warm-up's last new game,
 /// <b>n</b> is the number of times the game advanced a day again because a scene was still <b>raising</b> (the sum of its days' <b>probe.reraised</b>) and the seconds, a call timing (AD-19), are the game's.
-/// A game that faults on a scene the product did not raise within the scene time (<parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>) is played once more, and the line, for the game
+/// A game whose fault is a scene that failed because the product did not raise it within the scene time (the fault holds ") failed: " and <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>'s words;
+/// a fault that only quotes those words among the states of a day's scenes is another fault) is played once more, its new game making <b>r</b> one higher, and the line, for the game
 /// that passed, ends with <b>; played again after: &lt;the first game's fault&gt;</b>; a second game that faults at all fails the step with both faults. Any other fault of the game, a
 /// fault of the new game or of the clean-up stops the install; a fault of the game, when phase 2 of an
 /// advance logged failures since the step began, ends with " Phase 2: " and <method>RaiseWords</method> of them. The play-through advances again while a scene is
@@ -506,7 +507,7 @@ ClassMethod StepWarm(root As %String, profile As %String, playThrough As %String
             Set tSC = $ClassMethod(playThrough, "Game", .tCoverage, .tRecord)
             Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
             Set tFault = $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: "")
-            If (tFault '= "") && (tGame = 1) && (tFault [ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT)) {
+            If (tFault '= "") && (tGame = 1) && (tFault [ (") failed: " _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT))) {
                 Set tFirst = tFault
                 Continue
             }
