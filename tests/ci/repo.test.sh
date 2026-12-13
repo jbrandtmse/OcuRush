@@ -52,12 +52,12 @@ no_bind_mount() {
 check "compose has no bind mount" no_bind_mount
 
 IMAGE_PIN=containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
-# The pin is the Dockerfile's FROM line; the service has no image: key (Compose would tag
+# The pin is every FROM line of the Dockerfile (the source stage and the image); the service has no image: key (Compose would tag
 # the built image with the upstream pin).
 image_is_pinned() {
-  [ "$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)" = "$IMAGE_PIN" ]
+  [ "$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | sort -u)" = "$IMAGE_PIN" ]
 }
-check "the Dockerfile builds on the pinned image" image_is_pinned
+check "every FROM line of the Dockerfile names the pinned image" image_is_pinned
 
 service_builds_without_image_key() {
   compose_json unset | jq -e '.services.iris | has("build") and (has("image") | not)'

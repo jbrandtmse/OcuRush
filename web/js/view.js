@@ -105,7 +105,7 @@ const isText = (v) => typeof v === 'string' && v !== '';
 const isDashboardLink = (v) => isText(v) && /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(v);
 
 // The words of the teaser link in the queue view: the video's length is its own, not a figure of the game, so they stand outside WORDS, which holds no digit.
-export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the owner with Google Gemini (Veo), AI-generated.' });
+export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the author with Google Gemini (Veo), AI-generated.' });
 
 // A node: { tag, key, text } for a leaf, { tag, key, children } for a parent; attrs is optional. An opaque node is
 // { tag, key, attrs, opaque: true }: patch() sets its attributes only and never reads, writes or removes its children,

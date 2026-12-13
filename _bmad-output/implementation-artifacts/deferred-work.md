@@ -265,6 +265,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-03T18:38:12Z status=escalated owner=burndown by=cr note=owner: read 'files' as authored files (as AD-13's 'never written to a file') or rotate the password at container start
 - 2026-12-03T20:48:12Z status=wontfix-accepted by=unattended note=reopen_if=an_OcuRush_image_is_pushed_to_a_registry_or_copied_off_the_building_machine;veto_U-11
 - 2026-12-04T11:09:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-11:keep_for_images_built_on_a_player's_own_machine;reopen_condition_met_by_the_approved_release_plan_gate_4;fix_in_8.2_before_any_image_leaves_the_machine_that_built_it
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=Seal in the image RUN step (Installer.Run image 1); AC7 restated: throwaway build password leftover in 3 image files signs in nowhere (veto U-157); running password in 0 files of a fresh container
 
 ### DW-41: POST /api/SC/scbi/v1/kpiissues via Gateway.Rest as ocurushsvc answers HTTP 500 (no body) for an issue-raising KPI over a custom-object cube; in-process KpiIssueUtil.updateIssuesForKpi raises them
 - source: spec-1-6-the-game-s-custom-objects-and-their-cubes.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -303,6 +304,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-1-retro-2026-12-03.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: retro epic 1 action item 8
 - 2026-12-03T20:53:27Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=from epic-1-retro-item-8
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=source stage leaves Test out of local and demo; PROFILE checked with P2 before iris session (QA, demo suite)
 
 ### DW-47: Loader.Load can still throw: %New parses the vocabulary before the Try, and a season id or content string past the 32 KB subscript limit makes Fault throw again inside the Catch
 - source: spec-2-1-the-content-schema-the-loader-and-the-fixture.md | severity: low | fix-risk: low | footprint: in-story
@@ -698,6 +700,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: retro R9: Engine/Reset.cls:239; Product/Dataset.cls:76-77
 - 2026-12-05T08:47:01Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=retro action item 8: page or filter ClearIssues and measure the product's issue count on a long-running instance
 - 2026-12-10T08:50:49Z occurrence=5-1b-the-content-guide-and-the-reset-s-settle-wait
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=Reset pages product issues (ListAllRecords); paged-read mutation red (QA)
 
 ### DW-107: No cube sync for issues: AD-1 (a) lists SynchIssueCube and AD-5 step 4 asks reset to sync every cube the board reads, but no OcuRush class calls it
 - source: epic-2-retro-2026-12-05.md | severity: med | fix-risk: low | footprint: in-epic
@@ -860,6 +863,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T07:58:00Z occurrence=3-2-the-next-expiring-lot-api-task-2 note=cr 3.2: no cap on parallel reads either; view part fixed here (reads log run only); CallLog has no Run/Day index
 - 2026-12-06T08:00:14Z note=3.2 code review: public reads now log with the run only (out of the seated player's day-call lists; the Planner's 'keep public reads out of the view' is met); residuals for 8.2: State.Calls scans the call log (no Run/Day index; an index is a stored-data change), no cap on parallel public reads
 - 2026-12-08T20:14:57Z occurrence=4-2-one-seat-a-queue-and-a-reset-between-players note=4.2 R-3: a cross-site simple POST /seat can fill queue places (each expires after queueIdleSeconds 120 s); 8.2 proxy per-address limits cover /seat too
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=app cap via ^OcuRush.PublicCalls (1000 per run, no call-log row past it) plus nginx 5 r/s burst 10 in any letter case; probes in ci/demo-test.sh
 
 ### DW-128: An expiry scene whose lead part has no good lot left cannot be composed and fails after 10 s (no next lot to name); unreachable on fixture-3day, reachable in a season with designed shortages
 - source: spec-3-2b-the-expiry-scene-names-the-next-good-lot.md (plan) | severity: med | fix-risk: low | footprint: out-of-epic
@@ -1056,6 +1060,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-3-retro-2026-12-07.md (R11, item 32) | severity: low | fix-risk: med | footprint: in-epic
 - evidence: retro diff review R11
 - 2026-12-07T22:11:36Z status=routed owner=8-2-the-demo-profile-runs-unattended by=x0 note=the demo runs live weather unattended; a stuck claim must expire or be visible
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=WeatherCall.ArmedAt; a claim with no outcome within 60 s is armed again (unit pin TestAClaimWithNoOutcomeExpiresAndIsArmedAgain)
 
 ### DW-158: Store.WeatherCall.Unsent/Claim copy Store.Decision.Unsent/Claim line for line (Rule 2)
 - source: epic-3-retro-2026-12-07.md (A5, item 32) | severity: low | fix-risk: low | footprint: in-epic
@@ -1113,6 +1118,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-08T17:13:53Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=8.2 demo hardening: add a default-src 'self' CSP on /ocurush and a test that the page still plays
 - 2026-12-08T19:44:03Z occurrence=4-1-the-page-plays-the-season note=cr: index.html's data: favicon (Task 2) is not 'self'; the policy needs img-src 'self' data: or a same-origin icon (inference)
 - 2026-12-09T03:14:50Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=mandatory before the public demo (U-83): 8.2 lands the default-src 'self' CSP; not optional
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=CSP default-src 'self'; img-src 'self' data: on every /ocurush answer (the epics bullet's data: option covers the favicon); browser suite sees a violation (QA mutation)
 
 ### DW-167: docs/api.md says the page reads every 30 s while visible, but the Part A page sends no heartbeat: a seated reader loses the seat after 3 min while someone waits
 - source: spec-4-2-one-seat-a-queue-and-a-reset-between-players.md (deferred, build review) | severity: med | fix-risk: low | footprint: in-epic
@@ -1210,6 +1216,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=retro note=owner: a maximum seat time is a product number; if chosen, Story 8.2 builds it
 - 2026-12-09T17:57:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-107
 - 2026-12-09T17:59:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-107(b):idle_limit_while_someone_waits:5min_no_game_action->notice;seat_passes_60s_later;heartbeats_do_not_count;no_limit_alone;words_ruled_in_8.2
+- 2026-12-13T15:41:11Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=idle rule: 5-minute notice while someone waits, then a 60 s pass; the clock restarts when the queue empties (review patch)
 
 ### DW-181: A failed handover's retry stamp is not written when the world lock cannot be taken right after the failed reset; that request answers 500 and the next one retries at once
 - source: spec-5-0-epic-4-deferred-cleanup.md (code review) | severity: low | fix-risk: low | footprint: in-story
@@ -1296,6 +1303,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T17:59:07Z status=open owner=burndown by=lead note=runner_verified:amd64_run_48608620007_compose_up_with_sysctl_green;demo_host_remains(8.2_deploy)
 - 2026-12-10T21:16:03Z owner=8-2-the-demo-profile-runs-unattended by=burndown note=runner part verified twice (amd64 runs 48608620007, 48648391010 green with the sysctl); demo host remains: the 8.2 deploy verifies it (docker compose up accepts the sysctl and ReservedPort passes or /proc/sys/net/ipv4/ip_local_reserved_ports lists 53274); named in the Planner's 8.2 deploy note; ledger-only (8.2 holds 8 DW bullets > routed_story_max 6)
 - 2026-12-10T21:16:07Z status=routed owner=8-2-the-demo-profile-runs-unattended by=burndown note=status set with the re-own above
+- 2026-12-13T15:41:12Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=ci/demo-test.sh asserts the reserved port inside the container; the host check is in docs/handoff/demo-deploy.md for the Planner's first deployment
 
 ### DW-194: PlayThrough.Run's 'inputs could not be hashed' fault has no unit test (its two sibling hash faults have none either)
 - source: spec-5-2b-the-hard-gate.md (implement review; deferred) | severity: low | fix-risk: low | footprint: in-epic
@@ -1629,3 +1637,29 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-1-the-ipm-package.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: src/OcuRush/Engine/PlayThrough.cls:99 SOURCESKIP = Test and ci/content-gate.sh:198 season-hash.sh ... Test predate TESTONLY; Boundary forbids Engine reading Install, so one cannot read the other
 - 2026-12-13T06:58:09Z status=wontfix-accepted owner=8-1-the-ipm-package by=cr note=reopen_if=the Test folder is renamed or a second test-only folder appears, so TESTONLY and SOURCESKIP or the gate's hash differ
+
+### DW-248: Spine text lags Story 8.2's decisions: AD-1 (h)/(i) say 'at install' (the start duty rotates and reads at runtime), AD-8 'logs every call' (public reads past the per-run cap write no row), AD-14 'once per game day' (an expired claim is armed again), AD-15's step list (StepJournal, StepStart), AD-18 'resets the world' (an untouched day 0 is kept, D2), AD-19 'all gating tests recorded' (the demo suite plays live)
+- source: spec-8-2-the-demo-profile-runs-unattended.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: Code follows the spec (D1, D2, D5, the StepJournal/StepStart Tasks, DW-157's matrix row) and the epic (DW-127's cap, AD-18's demo-profile suite); the lead's Rule 20 pass amended AD-13, AD-15 (image, source stage) and AD-18 only, so these six Rule texts now contradict the amended ADs or the epic
+- 2026-12-13T15:37:40Z status=escalated owner=burndown by=cr note=lead: Rule 20 amendment of the six AD texts (veto window) or a ruling to change code; spine is lead-only
+- 2026-12-13T15:41:12Z status=resolved-by:8-2-the-demo-profile-runs-unattended owner=8-2-the-demo-profile-runs-unattended by=lead note=Rule 20 amendment of AD-1 (h)(i), AD-8, AD-14, AD-15 steps, AD-18 restart, AD-19 demo suite; lint ok; veto U-158
+
+### DW-249: A failed engine-log purge fails the whole start duty (Restart.Run throws on Log.Purge), so ready stays false and every 30 s retry rotates the password and clears the seat again, while Reset.Finish only logs log-purge-failed
+- source: spec-8-2-the-demo-profile-runs-unattended.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Restart.cls ThrowOnError(Log.Purge) against Reset.cls Finish's log-and-continue; a purge fails only when a %DeleteId of a log row fails, which nothing in the product or engine provokes today; making it non-fatal needs a purge double to pin it (over 15 lines)
+- 2026-12-13T15:37:49Z status=wontfix-accepted owner=8-2-the-demo-profile-runs-unattended by=cr note=reopen_if=an engine-log restart-failed row whose text names the purge, or health ready false with logFull true on the demo host
+
+### DW-250: Health's ready can read true for the moment between an instance start and the production's auto-start, because Restart.Ready compares the start record with ProductionStartedAt, which still holds the previous start until StartProduction runs
+- source: spec-8-2-the-demo-profile-runs-unattended.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Code-wise the window exists (Ens.Director sets started only in StartProduction). Measured on ocr-8-2cr-u1, 3 docker restarts polling health every 0.05-0.1 s inside the container: the first answer came 70-110 ms after the new ProductionStartedAt and after the duty's restart row, every time
+- 2026-12-13T15:37:49Z status=wontfix-theoretical owner=8-2-the-demo-profile-runs-unattended by=cr note=real if /ocurush/api/health answers before the production's auto-start (a ready:true seen with ProductionStartedAt still the old start)
+
+### DW-251: Seat.Status restates the end conditions of Seat.Gate and Seat.Expire (activity limit, notice pass, place expiry) as a pure read instead of sharing predicates with them
+- source: spec-8-2-the-demo-profile-runs-unattended.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Seat.cls Status against Gate and Expire: three one-line predicates, negated; Test.SeatRule.TestTheStatusFollowsTheIdleRulesAndWritesNothing ages the seat past each limit and pins their agreement; sharing them means a refactor of the gated hot path (about 18 lines) and a new engine hash
+- 2026-12-13T15:37:49Z status=wontfix-accepted owner=8-2-the-demo-profile-runs-unattended by=cr note=reopen_if=a change to Gate's or Expire's end conditions lands without the same change in Status, or health's seat disagrees with the gate
+
+### DW-252: Test.Advance.TestAnAdvanceRaisesTheDaysIssue failed once on a fresh stack (first class of a full run): CallsTo(runissueanalysis) was not 2 although the fingerprint showed 2 issues and 2 analyses; 3 reruns passed. A repost of the same uid (PlayThrough.cls:569 counts only a uid's first POST) or a late call-log row would explain it (inference)
+- source: smoke-8-2 | severity: med | fix-risk: low | footprint: in-epic
+- evidence: s82-full.log: Advance 36/37, assertion 'two analyses were started: each kind names the scene process'; reruns on fresh ocr-8-2-r1-adv 37/37 x3; Advance.cls untouched by 8.2
+- 2026-12-13T17:13:24Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=8.2b (gates hold): count distinct uids, as PlayThrough does, or show why a repost happened, with the call-log rows; Rule 19

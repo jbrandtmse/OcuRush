@@ -4,7 +4,9 @@
 #     services.iris.restart;
 #   - deploy/nginx-ocurush.conf forwards only /ocurush/ (every location that has a proxy_pass starts /ocurush and the catch-all location / has none), limits
 #     /ocurush/api/lots/next/ with limit_req, listens with ssl and sets one proxy_read_timeout of at least 120 s;
-#   - the Dockerfile reads TESTONLY and PROFILES from Installer.cls, with the same sed as tests/ci/package.test.sh, and names no test folder itself;
+#   - the Dockerfile reads TESTONLY and PROFILES from Installer.cls, with the same sed as tests/ci/package.test.sh, and names no test folder itself, and its final stage
+#     takes src only from the source stage (so no layer of the image holds the folder the source stage removes);
+#   - ci/demo-test.sh calls no Ens or Security class and reads no password field itself, and every read of the service password goes only into a count of files;
 #   - docs/handoff/demo-deploy.md names the proxy_read_timeout of the sample, the December 15 deadline of the amd64 check, the override's command and the health keys.
 # Each check is also run on a copy that breaks it, and must fail there.
 # Needs: bash, grep, sed, awk, jq and docker with the compose plugin.
@@ -90,6 +92,25 @@ reads_the_parameters() {
 }
 check "the Dockerfile reads TESTONLY and PROFILES from Installer.cls and names no test folder" reads_the_parameters Dockerfile
 
+# final_stage_takes_src_from_source <Dockerfile>: the lines after the last FROM copy src only from the source stage.
+final_stage_takes_src_from_source() {
+  awk '/^FROM /{ buf = ""; next } { buf = buf $0 "\n" } END { printf "%s", buf }' "$1" >"$WORK/final-stage" || return 1
+  grep -qE '^COPY --from=source .*/opt/ocurush/src /opt/ocurush/src$' "$WORK/final-stage" || { echo "the final stage does not copy src from the source stage"; return 1; }
+  ! grep -E '^(COPY|ADD) ' "$WORK/final-stage" | grep -v -- '--from=source' | grep -qE '[[:space:]]src(/|[[:space:]]|$)' || { echo "the final stage copies src from the build context"; return 1; }
+}
+check "the Dockerfile's final stage takes src only from the source stage" final_stage_takes_src_from_source Dockerfile
+
+# counts_the_secret_only <script>: no Ens or Security class and no password field is read in the script itself, and every command that reads the service password
+# (continuation lines joined) pipes it into a count of the files that hold it.
+counts_the_secret_only() {
+  ! grep -qE '##class\((Ens|Security)\.' "$1" || { echo "the script calls an Ens or Security class itself"; return 1; }
+  ! grep -qE '\.Password([^A-Za-z]|$)' "$1" || { echo "the script reads a password field itself"; return 1; }
+  awk '{ if (sub(/\\$/, "")) { buf = buf $0; next } print buf $0; buf = "" }' "$1" | grep -F 'StoredPassword()' >"$WORK/secret-reads"
+  [ -s "$WORK/secret-reads" ] || { echo "the script reads no service password"; return 1; }
+  ! grep -vE 'grep -rlaF -f - .*\| *wc -l' "$WORK/secret-reads" | grep -q . || { echo "a read of the service password goes elsewhere than a count of files"; return 1; }
+}
+check "ci/demo-test.sh reads the service password only into a count of files and calls no Ens or Security class" counts_the_secret_only ci/demo-test.sh
+
 seals_the_image() { grep -q 'Installer).Run(.*,0,1)' "$1"; }
 check "the Dockerfile calls the installer with the image flag, which seals the service user" seals_the_image Dockerfile
 
@@ -135,6 +156,15 @@ sed 's/,0,1)/,0,0)/' Dockerfile >"$WORK/Dockerfile.noimage"
 check "a Dockerfile that names the test folder fails the Dockerfile check" breaks reads_the_parameters "$WORK/Dockerfile.literal"
 check "a Dockerfile that calls the installer without the image flag fails the seal check" breaks seals_the_image "$WORK/Dockerfile.noimage"
 check "a Dockerfile that does not read PROFILES fails the Dockerfile check" breaks reads_the_parameters "$WORK/Dockerfile.noprofiles"
+sed 's|^COPY --from=source --chown=irisowner:irisowner /opt/ocurush/src /opt/ocurush/src$|COPY --chown=irisowner:irisowner src /opt/ocurush/src|' Dockerfile >"$WORK/Dockerfile.context-src"
+check "a Dockerfile whose final stage copies src from the build context fails the stage check" breaks final_stage_takes_src_from_source "$WORK/Dockerfile.context-src"
+
+{ cat ci/demo-test.sh; printf '%s\n' "sx 'Write \"r:\",##class(OcuRush.Product.ServiceUser).StoredPassword(),!'"; } >"$WORK/demo-prints.sh"
+{ cat ci/demo-test.sh; printf '%s\n' "sx 'Set sc=##class(Ens.Director).StopProduction(30)'"; } >"$WORK/demo-ens.sh"
+{ cat ci/demo-test.sh; printf '%s\n' "sx 'Write ##class(Ens.Config.Credentials).%OpenId(\"x\").Password,!'"; } >"$WORK/demo-field.sh"
+check "a demo suite that prints the service password fails the secret check" breaks counts_the_secret_only "$WORK/demo-prints.sh"
+check "a demo suite that calls Ens.Director itself fails the secret check" breaks counts_the_secret_only "$WORK/demo-ens.sh"
+check "a demo suite that reads a password field fails the secret check" breaks counts_the_secret_only "$WORK/demo-field.sh"
 
 sed 's/proxy_read_timeout [0-9]*s/proxy_read_timeout 90s/' "$NOTE" >"$WORK/note-timeout.md"
 grep -v 'December 15' "$NOTE" >"$WORK/note-no-date.md"

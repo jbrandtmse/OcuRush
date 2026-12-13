@@ -217,46 +217,11 @@ Method TestRemoveAfterGivesTheIdsBack()
     Do $$$AssertEquals(..LogRows(..#SOURCE).%Size(), 1, "and it is the only row of the test")
 }
 
-/// Sets the engine log's rows aside (the data and index globals, in a process-private global) and leaves it empty, so that a test sees the first row it makes as the first id.
-Method SetAside()
-{
-    Kill ^||EngineLogAside
-    Merge ^||EngineLogAside("D") = ^OcuRush.Engine.LogD
-    Merge ^||EngineLogAside("I") = ^OcuRush.Engine.LogI
-    Kill ^OcuRush.Engine.LogD, ^OcuRush.Engine.LogI
-}
-
-/// Puts back the rows <method>SetAside</method> kept, and does nothing when it kept none.
-Method PutBack()
-{
-    If '$Data(^||EngineLogAside) Return
-    Kill ^OcuRush.Engine.LogD, ^OcuRush.Engine.LogI
-    Merge ^OcuRush.Engine.LogD = ^||EngineLogAside("D")
-    Merge ^OcuRush.Engine.LogI = ^||EngineLogAside("I")
-    Kill ^||EngineLogAside
-}
-
 /// Puts the rows a test set aside back, also when it failed, then the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
 {
-    Do ..PutBack()
+    Do ..PutLogBack()
     Return ##super(testname)
-}
-
-/// The provenance time <var>days</var> days before now (UTC, as the log writes it).
-ClassMethod Ago(days As %Integer) As %String
-{
-    Set tNow = $ZTimeStamp
-    Return $Translate($ZDateTime(($Piece(tNow, ",", 1) - days) _ "," _ $Piece(tNow, ",", 2), 3, 1, 3), " ", "T") _ "Z"
-}
-
-/// Makes a row with the time <var>loggedAt</var> and the text <var>text</var> straight in the table, as an old row would be.
-Method PutRow(loggedAt As %String, text As %String, code As %String = "filler") As %Integer
-{
-    Set tRow = ##class(OcuRush.Engine.Log).%New()
-    Set tRow.LoggedAt = loggedAt, tRow.Kind = "refusal", tRow.Code = code, tRow.Source = ..#SOURCE, tRow.Text = text
-    Do $$$AssertStatusOK(tRow.%Save(), "the row '" _ text _ "' is saved")
-    Return tRow.%Id()
 }
 
 /// Fills the log with <var>count</var> rows of the time <var>loggedAt</var> by SQL.
@@ -284,12 +249,12 @@ Method Texts() As %String
 /// that follows the kept one and one new, the first two go and the last three stay, in order. Rows exactly inside the kept days are kept.
 Method TestThePurgeRemovesTheOldRowsOldestFirstAndStopsAtTheFirstNewerRow()
 {
-    Do ..SetAside()
-    Do ..PutRow(..Ago(5), "old one")
-    Do ..PutRow(..Ago(4), "old two")
-    Do ..PutRow(..Ago(2), "kept")
-    Do ..PutRow(..Ago(10), "old but after a newer row")
-    Do ..PutRow(..Ago(0), "new")
+    Do ..SetLogAside()
+    Do ..PutLogRow(..LogAgo(5), "old one")
+    Do ..PutLogRow(..LogAgo(4), "old two")
+    Do ..PutLogRow(..LogAgo(2), "kept")
+    Do ..PutLogRow(..LogAgo(10), "old but after a newer row")
+    Do ..PutLogRow(..LogAgo(0), "new")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Purge(3), "the purge runs")
     Do $$$AssertEquals(..Texts(), "kept|old but after a newer row|new", "the two oldest rows went; the purge stopped at the first newer row")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Purge(3), "a second purge runs")
@@ -302,8 +267,8 @@ Method TestThePurgeRemovesTheOldRowsOldestFirstAndStopsAtTheFirstNewerRow()
 Method TestThePurgeRemovesTheMarkerAndRowsAreWrittenAgain()
 {
     Set tMax = ##class(OcuRush.Engine.Log).#ROWMAX
-    Do ..SetAside()
-    Do ..Fill(tMax, ..Ago(5))
+    Do ..SetLogAside()
+    Do ..Fill(tMax, ..LogAgo(5))
     Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 0, "a log at the cap with no marker is not yet full")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "after-the-cap", "The first entry kept out."), "an entry at the cap is accepted")
     Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 1, "it wrote the marker, so the log is full")
@@ -322,8 +287,8 @@ Method TestThePurgeRemovesTheMarkerAndRowsAreWrittenAgain()
 Method TestAFullLogWithinTheKeptDaysStaysFull()
 {
     Set tMax = ##class(OcuRush.Engine.Log).#ROWMAX
-    Do ..SetAside()
-    Do ..Fill(tMax, ..Ago(1))
+    Do ..SetLogAside()
+    Do ..Fill(tMax, ..LogAgo(1))
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "after-the-cap", "The first entry kept out."), "an entry at the cap is accepted")
     Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 1, "the log is full")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Purge(3), "the purge runs")
@@ -331,6 +296,25 @@ Method TestAFullLogWithinTheKeptDaysStaysFull()
     Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tMax + 1, "and no row was removed")
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "still-kept-out", "Kept out."), "a later entry is accepted")
     Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tMax + 1, "and writes no row")
+}
+
+/// A new game purges the log as the start duty does (<method>OcuRush.Engine.Reset.NewGame</method>, <method>OcuRush.Engine.Log.Purge</method>): of a log at its cap with a marker, the rows older than the kept days
+/// and the marker go, the row inside the kept days stays, health's <b>logFull</b> reads false and a row is written again.
+Method TestANewGamePurgesTheRowsOlderThanTheKeptDays()
+{
+    Set tMax = ##class(OcuRush.Engine.Log).#ROWMAX
+    Do ..SetLogAside()
+    Do ..Fill(tMax - 1, ..LogAgo(5))
+    Do ..PutLogRow(..LogAgo(1), "inside the kept days", "kept")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "after-the-cap", "The first entry kept out."), "an entry at the cap is accepted")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 1, "the log is full")
+    Do $$$AssertEquals(..LogCount("filler"), tMax - 1, "and holds the old rows")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(), "a new game starts")
+    Do $$$AssertEquals(..LogCount("filler"), 0, "the rows older than the kept days are gone")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 0, "the marker is gone, so the log is not full")
+    Do $$$AssertEquals(..LogCount("kept"), 1, "the row inside the kept days stays")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "written-again", "A row after the new game."), "an entry is accepted")
+    Do $$$AssertEquals(..LogCount("written-again"), 1, "and is written")
 }
 
 /// Rows in the log are still there after a new game, and the start is clean.

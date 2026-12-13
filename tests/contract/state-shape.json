@@ -44,6 +44,9 @@
             "object",
             "null"
           ],
+          "required": [
+            "passesIn"
+          ],
           "properties": {
             "passesIn": {
               "type": "integer"

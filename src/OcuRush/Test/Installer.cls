@@ -187,7 +187,7 @@ ClassMethod SetDays(days As %Integer)
 /// it also seals the service user; here it runs without the image flag, so the credential is still there. The record the instance held is put back after the test.
 Method TestTheLastStepRecordsTheStartAsDone()
 {
-    Set tHad = $Data(^OcuRush.Start("done")), tKept = $Get(^OcuRush.Start("done"))
+    Merge tKept = ^OcuRush.Start
     Kill ^OcuRush.Start("done")
     Set tStart = ##class(OcuRush.Product.Production).ProductionStartedAt()
     Do $$$AssertTrue(tStart '= "", "the production runs and has a start")
@@ -197,26 +197,20 @@ Method TestTheLastStepRecordsTheStartAsDone()
     Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Due(), 0, "so the duty is not due")
     Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Ready(), 1, "and the server is ready")
     Do $$$AssertTrue(##class(OcuRush.Product.ServiceUser).ServiceUserState().credentialExists, "the credential is still there, as it is without the image flag")
-    If tHad {
-        Set ^OcuRush.Start("done") = tKept
-    } Else {
-        Kill ^OcuRush.Start("done")
-    }
+    Kill ^OcuRush.Start
+    Merge ^OcuRush.Start = tKept
 }
 
 /// The last step seals the service user only for the Docker build (the image flag, <b>Run</b>'s fourth argument): with the flag the credential is gone and the user remains; the pair is put back after the test.
 Method TestTheImageFlagSealsTheServiceUser()
 {
-    Set tHad = $Data(^OcuRush.Start("done")), tKept = $Get(^OcuRush.Start("done"))
+    Merge tKept = ^OcuRush.Start
     Set tSC = ##class(OcuRush.Install.Installer).StepStart("", "local", 1)
     Set tState = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
     Do ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
     Set tBack = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
-    If tHad {
-        Set ^OcuRush.Start("done") = tKept
-    } Else {
-        Kill ^OcuRush.Start("done")
-    }
+    Kill ^OcuRush.Start
+    Merge ^OcuRush.Start = tKept
     Do $$$AssertStatusOK(tSC, "the step runs with the image flag")
     Do $$$AssertEquals(tState.exists _ "|" _ tState.credentialExists, "1|0", "the user remains and the credential is gone")
     Do $$$AssertEquals(tBack.exists _ "|" _ tBack.credentialExists, "1|1", "the pair is put back after the test")

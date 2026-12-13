@@ -372,6 +372,49 @@ ClassMethod Count(sql As %String, arg1 As %String = "", arg2 As %String = "") As
     Return +tRS.%GetData(1)
 }
 
+/// Sets the engine log's rows aside (the data and index globals, in a process-private global) and leaves the log empty, so that the rows a test makes are its first ids and the oldest
+/// rows a purge reads. A class that calls it calls <method>PutLogBack</method> in its <b>OnAfterOneTest</b>, before the clean-up of this class.
+Method SetLogAside()
+{
+    Kill ^||OcuRush.Test.LogAside
+    Merge ^||OcuRush.Test.LogAside("D") = ^OcuRush.Engine.LogD
+    Merge ^||OcuRush.Test.LogAside("I") = ^OcuRush.Engine.LogI
+    Kill ^OcuRush.Engine.LogD, ^OcuRush.Engine.LogI
+}
+
+/// Puts back the rows <method>SetLogAside</method> kept, and does nothing when it kept none.
+Method PutLogBack()
+{
+    If '$Data(^||OcuRush.Test.LogAside) Return
+    Kill ^OcuRush.Engine.LogD, ^OcuRush.Engine.LogI
+    Merge ^OcuRush.Engine.LogD = ^||OcuRush.Test.LogAside("D")
+    Merge ^OcuRush.Engine.LogI = ^||OcuRush.Test.LogAside("I")
+    Kill ^||OcuRush.Test.LogAside
+}
+
+/// The provenance time <var>days</var> days before now (UTC, as the engine log writes it).
+ClassMethod LogAgo(days As %Integer) As %String
+{
+    Set tNow = $ZTimeStamp
+    Return $Translate($ZDateTime(($Piece(tNow, ",", 1) - days) _ "," _ $Piece(tNow, ",", 2), 3, 1, 3), " ", "T") _ "Z"
+}
+
+/// Makes an engine log row with the time <var>loggedAt</var>, the text <var>text</var> and the code <var>code</var> straight in the table, as an old row would be, with the source
+/// <b>&lt;test class&gt;:Test</b>. Returns its id.
+Method PutLogRow(loggedAt As %String, text As %String, code As %String = "filler") As %Integer
+{
+    Set tRow = ##class(OcuRush.Engine.Log).%New()
+    Set tRow.LoggedAt = loggedAt, tRow.Kind = "refusal", tRow.Code = code, tRow.Source = ..%ClassName(1) _ ":Test", tRow.Text = text
+    Do $$$AssertStatusOK(tRow.%Save(), "the row '" _ text _ "' is saved")
+    Return tRow.%Id()
+}
+
+/// The number of engine log rows whose code is <var>code</var>.
+ClassMethod LogCount(code As %String) As %Integer
+{
+    Return ..Count("SELECT COUNT(*) FROM OcuRush_Engine.Log WHERE Code = ?", code)
+}
+
 /// Inserts a pending decision of the scene id <var>sceneId</var> by SQL, of the run <var>run</var>, the day 1, the option
 /// <var>optionId</var> with the letter <var>letter</var> and the issue uid <var>issueId</var>, unsent when <var>sent</var> is 0 and
 /// marked sent, and as completing (<b>Completing</b> = <var>sent</var>), when it is 1. Its <b>ChosenAt</b> is the <b>RaisedAt</b> of the store's scene of that id and run, so that the decision is as

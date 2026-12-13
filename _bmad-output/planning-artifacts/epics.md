@@ -1383,6 +1383,7 @@ So that what the demo promises is measured, not assumed, before judges arrive.
 - DW-225: `ci/content-gate.sh` refuses a report with a later effect applied in no game (the check `ci/gate.sh content` makes, with one `content-gate.test.sh` case) and gives up the seat on EXIT, INT and TERM (U-140; ledger; Epic 6 retro F3, F11)
 - DW-227: one smoke plays the season the default `local` install ships (`OCR_STACK_PROFILE=local`) (U-140; ledger; Epic 6 retro F7)
 - DW-228: a stack test runs the product's real cube sync tasks and asserts every event row each call wrote has a finish time, pinning `Cubes.CheckEventRows`' premise (U-140; ledger; Epic 6 retro F8)
+- DW-252: `Test.Advance.TestAnAdvanceRaisesTheDaysIssue`'s count of analysis starts failed once in a full unit run (3 reruns passed); count what the assertion means (distinct uids) or show why a repost happened (ledger; routed by lead at 8.2's smoke 2026-12-13)
 
 ### Story 8.3: The README
 

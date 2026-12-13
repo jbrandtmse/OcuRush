@@ -239,7 +239,7 @@ export async function recordFetchInit(page) {
 
 // Every word the page shows that the server does not send, byte for byte as the stories' specs set them.
 // The words of the teaser link: outside R1, as in the page, because WORDS holds no digit.
-export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the owner with Google Gemini (Veo), AI-generated.' });
+export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the author with Google Gemini (Veo), AI-generated.' });
 
 export const R1 = Object.freeze({
   loading: 'Loading the game.',

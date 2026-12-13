@@ -1,7 +1,7 @@
 /// Pins the start duty (<class>OcuRush.Engine.Restart</class>, AD-18) on an installed instance whose active season is <b>fixture-3day</b>: when the duty is due (<b>^OcuRush.Start("done")</b>
 /// defined and not the start of the production now, no failure within 30 seconds), that an install is never due, that a run clears the seat and the queue, resets a game that left its start,
-/// gives the service user a new password that signs in, records the start as done and writes one <b>restart</b> row; that a game at day 0 that is not <b>resetting</b> runs no reset; and that a
-/// failure writes a <b>restart-failed</b> row, keeps the start undone and is tried again after 30 seconds. Each test puts back the record of the start, the seat, the snapshot's signature and the
+/// gives the service user a new password that signs in, records the start as done and writes one <b>restart</b> row; that a game at day 0 that is not <b>resetting</b> runs no reset, and one that is gets a new game; that
+/// the duty purges the engine log; and that a failure writes a <b>restart-failed</b> row, keeps the start undone and is tried again after 30 seconds. Each test puts back the record of the start, the seat, the snapshot's signature and the
 /// service user's pair as it found them (the pair is made again by a run of the duty). It resets, so it runs only on a throwaway stack.
 Class OcuRush.Test.Restart Extends OcuRush.Test.GameCase
 {
@@ -31,6 +31,7 @@ Method OnAfterOneTest(testname As %String) As %Status
         Set ^OcuRush.Snapshot("signature") = ..Signature
         Set ..Broken = 0
     }
+    Do ..PutLogBack()
     Kill ^OcuRush.Start
     Merge ^OcuRush.Start = ^||OcuRush.Test.Restart
     Kill ^||OcuRush.Test.Restart
@@ -137,6 +138,39 @@ Method TestAnUntouchedDayZeroStartRunsNoReset()
     Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Status().seat _ "|" _ ##class(OcuRush.Engine.Seat).Status().queue, "free|0", "the queue is cleared")
     Do $$$AssertTrue((..Digest() '= "") && (..Digest() '= tDigest), "the service user has a new password")
     Do $$$AssertEquals(..LogRows("OcuRush.Engine.Restart:Run", "restart").%Size(), 1, "one restart row is written")
+}
+
+/// The duty purges the engine log (<method>OcuRush.Engine.Log.Purge</method>, the kept days of the config): with a log of a row five days old and a row one day old, a run removes the old row and keeps the other.
+Method TestTheDutyPurgesTheLogRowsOlderThanTheKeptDays()
+{
+    Do ..SetLogAside()
+    Do ..PutLogRow(..LogAgo(5), "a row of the purge test", "purge-old")
+    Do ..PutLogRow(..LogAgo(1), "a row of the purge test", "purge-kept")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..MakeDue()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Restart).Run(), "the duty runs")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Ready(), 1, "the server is ready")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "no new game ran, whose finish would also purge: the purge is the duty's own")
+    Do $$$AssertEquals(..LogCount("purge-old"), 0, "the row older than the kept days is gone")
+    Do $$$AssertEquals(..LogCount("purge-kept"), 1, "the row inside the kept days stays")
+}
+
+/// A start that finds a game at day 0 still marked <b>resetting</b> (a new game that the stop cut short) is not an untouched start: the duty starts a new game, so the run is one higher, the game is
+/// <b>ready</b> and no reset is in progress.
+Method TestADayZeroGameStillResettingGetsANewGame()
+{
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertTrue($IsObject(tGame) && (tGame.Day = 0), "the game is at day 0")
+    Set tGame.Status = "resetting"
+    Do $$$AssertStatusOK(tGame.%Save(), "and is marked resetting")
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..MakeDue()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Restart).Run(), "the duty runs")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "it started a new game: the run is one higher")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "0|ready", "the game is at day 0, ready")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).InProgress(), 0, "and no reset is in progress")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Ready(), 1, "the server is ready")
 }
 
 /// A duty that fails (the snapshot's signature is broken, so the game that left its start cannot be reset) returns the error, writes one <b>restart-failed</b> row, leaves the start undone (the server

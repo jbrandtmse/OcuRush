@@ -249,7 +249,7 @@ numbers_agree() {
   [ $((action * 60)) = "$(numparam "$CONFIG" SEATACTIONIDLE)" ] || { echo "the idle rule's 5 minutes are not Config.SEATACTIONIDLE"; return 1; }
   [ "$notice" = "$(numparam "$CONFIG" SEATNOTICE)" ] && [ "$passes" = "$notice" ] || { echo "the idle rule's 60 seconds are not Config.SEATNOTICE"; return 1; }
 }
-check "the document's 20, 3 minutes, 30 minutes and 2 minutes are Config's defaults" numbers_agree
+check "the document's 20, 3 minutes, 30 minutes and 2 minutes, and the idle rule's 5 minutes and 60 seconds, are Config's defaults" numbers_agree
 
 # jsconst <file> <NAME>: the number of the top-level `const NAME = <n>;` of a page module.
 jsconst() { sed -n -E "s/^const $2 = ([0-9]+);\$/\1/p" "$1"; }

@@ -4,13 +4,14 @@
 #   1. the images (DW-46): a build with the profile test keeps the test folder in its source stage, one with local does not, and a build with the profile prod fails
 #      with the installer's words before any iris session; the demo image holds no src/OcuRush/Test folder, no OcuRush.Test class and no /ocurush-test-probe;
 #   2. the sealed image (DW-40): the password the running container's service user signs in with occurs in no file of a fresh container of the image whose instance
-#      was never started (only a count is printed, the password goes through a pipe and is never shown or stored);
+#      was never started, searched as root (only a count is printed; the password, read through OcuRush.Product.ServiceUser.StoredPassword, goes through a pipe and is never
+#      shown or written to a file, and a read that gives no password fails the check); the service password is otherwise compared by its digest only;
 #   3. the instance: the demo's journal days (1), the stored profile and teaser link, the container's reserved port 53274 (DW-193), the health keys, ci/health-check.sh;
 #   4. a restart (AC1), twice: a player seated on day 2 and a visitor queued; after `docker restart`, and then after a stop and start of the production, the health says
 #      ready with the seat free and nobody queued, the old token reads none, the service password's digest changed and the gateway signs in, the next visitor is seated at
 #      day 0 of a higher run at the starting fingerprint;
 #   5. the weather (AC2): live mode with an address that cannot be reached names its fallback code in the day's reading while health still says live, and a forecast
-#      claimed 2 minutes ago with no outcome gives the code forecast-expired and a new fetch;
+#      claimed long ago with no outcome gives the code forecast-expired and a new fetch;
 #   6. the engine log (AC3): a log at its cap with a marker, old rows and a production restart: the old rows and the marker are gone, health says logFull false;
 #   7. the idle rule (AC11) with the config lowered: the holder is given the notice, the waiter is seated after the pass, and the config is put back;
 #   8. the teaser (AC12) in the queue view;
@@ -18,7 +19,8 @@
 #      the flood is applied within 1 s;
 #  10. the proxy sample (AC5, AC9, AC10): nginx 1.28.0 in the container's network namespace with deploy/nginx-ocurush.conf and a self-signed certificate made here:
 #      TLS answers, /ocurush/ passes, /ocurush answers 301, the paths the product serves answer 404, lots/next answers 429 past the limit and each address has its own,
-#      and every /ocurush answer carries the Content-Security-Policy header.
+#      and the page, its script and a missing file under /ocurush/ carry the Content-Security-Policy header.
+# The production is stopped and started through OcuRush.Product.Production.RestartProduction; the script calls no Ens or Security class itself.
 # Prints elapsed=<seconds>. The stack, the proxy and the images made here are removed on exit, also on failure. Fails on any miss.
 # OCR_STORY_KEY: the story key of the stack's name (default gate). OCR_DEMO_LIMIT: seconds the whole run may take (default 1800).
 # Needs: docker with the compose plugin, curl, jq, openssl, perl, bash.
@@ -147,11 +149,11 @@ ok "the demo image holds no test folder, no OcuRush.Test class and no /ocurush-t
 
 # --- 2. The sealed image ---------------------------------------------------------------------------------------------------------------------------------------
 docker run -d --name "$FRESH" --entrypoint sleep "$IMAGE" 3600 >/dev/null || fail "cannot start a fresh container of the demo image"
-hits=$(printf '%s\n' 'Write "r:",##class(Ens.Config.Credentials).%OpenId(##class(OcuRush.Product.ServiceUser).#CREDENTIAL).Password,!' 'Halt' \
+hits=$(printf '%s\n' 'Write "r:",##class(OcuRush.Product.ServiceUser).StoredPassword(),!' 'Halt' \
   | docker exec -i -u irisowner "$CID" iris session IRIS -U SC 2>/dev/null | tr -d '\r' | sed -n 's/^r://p' \
-  | docker exec -i "$FRESH" sh -c 'grep -rlaF -f - /usr/irissys/mgr /opt/ocurush /home/irisowner 2>/dev/null | wc -l' | tr -d ' ')
+  | docker exec -i -u 0 "$FRESH" sh -c 'p=$(cat); if [ -z "$p" ]; then echo no-password-read; else printf "%s\n" "$p" | grep -rlaF -f - /usr/irissys/mgr /opt/ocurush /home/irisowner 2>/dev/null | wc -l; fi' | tr -d ' ')
 [ "$hits" = 0 ] || fail "$hits file(s) of the demo image hold the running container's service password (expected 0)"
-control=$(printf '%s\n' 'Write "r:",##class(Ens.Config.Credentials).%OpenId(##class(OcuRush.Product.ServiceUser).#CREDENTIAL).Password,!' 'Halt' \
+control=$(printf '%s\n' 'Write "r:",##class(OcuRush.Product.ServiceUser).StoredPassword(),!' 'Halt' \
   | docker exec -i -u irisowner "$CID" iris session IRIS -U SC 2>/dev/null | tr -d '\r' | sed -n 's/^r://p' \
   | docker exec -i -u irisowner "$CID" sh -c 'grep -rlaF -f - /usr/irissys/mgr 2>/dev/null | wc -l' | tr -d ' ')
 [ "${control:-0}" -ge 1 ] || fail "control: the search finds the running password in no file of the running container's manager folder, so it cannot show the image holds none"
@@ -205,7 +207,7 @@ play_day() {
   done
   fail "the day did not reach its outcome (phase $phase)"
 }
-digest() { sx 'Write "r:",$System.Encryption.Base64Encode($System.Encryption.SHAHash(256,##class(Ens.Config.Credentials).%OpenId(##class(OcuRush.Product.ServiceUser).#CREDENTIAL).Password)),!'; }
+digest() { sx 'Write "r:",##class(OcuRush.Product.ServiceUser).ServiceUserState().passwordDigest,!'; }
 run_number() { sx 'Write "r:",##class(OcuRush.Engine.Reset).Run(),!'; }
 at_start() { sx 'Do ##class(OcuRush.Engine.Snapshot).Fingerprint(.f) Write "r:",(f.%ToJSON()=##class(OcuRush.Engine.Snapshot).Starting().%ToJSON()),!'; }
 gateway_ok() { sx 'Set sc=##class(OcuRush.Product.Gateway).Rest("GET","/api/SC/scmodel/v1/objects",,.r) Write "r:",$Select(sc:"ok",1:"error"),!'; }
@@ -234,7 +236,7 @@ restart_case() {
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$CID")" = healthy ] || fail "$label: the container did not become healthy again"
     read_port
   else
-    sx 'Set sc=##class(Ens.Director).StopProduction(30) Write "r:",sc,!' 'Set sc=##class(Ens.Director).StartProduction("SC.Core.BP.SCDefaultProduction") Write "r:",sc,!' >/dev/null
+    [ "$(sx 'Set sc=##class(OcuRush.Product.Production).RestartProduction() Write "r:",+sc,!')" = 1 ] || fail "$label: the production did not stop and start again"
   fi
   wait_ready 120 || fail "$label: health did not say ready after the restart"
   body=$(health)
@@ -286,7 +288,7 @@ sx 'Kill ^OcuRush.Engine.LogD,^OcuRush.Engine.LogI' \
   'Do ##class(OcuRush.Engine.Log).Failure("demo-test","after-the-cap","The first entry kept out.")' >/dev/null
 [ "$(health | jq -r '.logFull')" = true ] || fail "health does not say logFull true with the log at its cap"
 sx 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
-sx 'Set sc=##class(Ens.Director).StopProduction(30) Write "r:",sc,!' 'Set sc=##class(Ens.Director).StartProduction("SC.Core.BP.SCDefaultProduction") Write "r:",sc,!' >/dev/null
+[ "$(sx 'Set sc=##class(OcuRush.Product.Production).RestartProduction() Write "r:",+sc,!')" = 1 ] || fail "the production did not stop and start again for the log's purge"
 wait_ready 120 || fail "health did not say ready after the restart that purges the log"
 [ "$(health | jq -r '.logFull')" = false ] || fail "health still says logFull true after the start duty purged the log"
 rows=$(sx 'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*), SUM(CASE WHEN Code = ? THEN 1 ELSE 0 END) FROM OcuRush_Engine.Log","restart") Do rs.%Next() Write "r:",rs.%GetData(1),"|",rs.%GetData(2),!')
@@ -307,7 +309,7 @@ r=$(state "$b" | jq -r '"\(.seat.status) \(.game.day)"')
 sx 'Do ##class(OcuRush.Engine.Config).Put("seatActionIdleSeconds",300)' 'Do ##class(OcuRush.Engine.Config).Put("seatNoticeSeconds",60)' >/dev/null
 [ "$r" = "seated 0" ] || fail "the waiter reads '$r' after the pass; expected seated 0"
 [ "$(state "$a" | jq -r '.seat.status')" = none ] || fail "the holder still has the seat after the pass"
-ok "the idle rule (5 s and 3 s here): the holder was given the notice with 3 seconds and the waiter was seated at day 0 after the pass; the config is put back"
+ok "the idle rule (4 s and 3 s here): the holder was given the notice with 3 seconds and the waiter was seated at day 0 after the pass; the config is put back"
 
 # --- 8. The teaser ---------------------------------------------------------------------------------------------------------------------------------------------
 c=$(join | jq -r '.token')
@@ -386,7 +388,7 @@ for p in /ocurush/ /ocurush/js/main.js /ocurush/missing.js; do
   h=$(docker exec "$CID" curl -sk -o /dev/null -D - "https://127.0.0.1$p" | tr -d '\r' | grep -i '^content-security-policy:' | sed 's/^[^:]*: *//')
   [ "$h" = "default-src 'self'; img-src 'self' data:" ] || fail "$p through the proxy carries the policy '$h'"
 done
-ok "every /ocurush answer through the proxy carries the Content-Security-Policy header"
+ok "the page, its script and a missing file under /ocurush/ carry the Content-Security-Policy header through the proxy"
 sx 'Do ##class(OcuRush.Engine.Config).Put("publicCallCap",1000)' 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
 
 elapsed=$(($(date +%s) - START))

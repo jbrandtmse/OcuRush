@@ -240,6 +240,6 @@ gate_lists_paths() {
   RC=$?
   [ "$RC" -ne 0 ] && out_has '^suites: shell unit install content paths contract browser demo$'
 }
-check "gate.sh nosuch lists the suites shell, unit, install, content, paths, contract and browser" gate_lists_paths
+check "gate.sh nosuch lists the suites shell, unit, install, content, paths, contract, browser and demo" gate_lists_paths
 
 finish

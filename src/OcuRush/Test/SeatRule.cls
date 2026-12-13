@@ -461,6 +461,30 @@ Method TestAGameActionClearsTheNoticeAndTheQueueEmptyingDoesToo()
     Do $$$AssertEquals(..Show(tSeated), "seated|", "and the holder keeps the seat")
 }
 
+/// The 300 seconds count only while a place waits: a holder alone for 400 seconds without a game action, then joined by a waiter, is given no notice until 300 seconds after the join; and when
+/// the queue empties during a notice, the clock starts again, so the next waiter's arrival brings no notice at once.
+Method TestTheGameActionClockCountsOnlyWhileSomeoneWaits()
+{
+    Set tSeated = ..Seated()
+    For i = 1:1:4 {
+        Do ##class(OcuRush.Engine.Seat).Age(100)
+        Do $$$AssertEquals(..Notice(tSeated), "none", "alone after " _ (i * 100) _ " seconds without a game action")
+    }
+    Set tB = ..Join()
+    Do $$$AssertEquals(..Notice(tSeated), "none", "a waiter joins: the holder's next request carries no notice")
+    Do ..Pass(tSeated, tB, 299)
+    Do $$$AssertEquals(..Notice(tSeated), "none", "299 seconds after the join there is none")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Notice(tSeated), 60, "301 seconds after the join the notice comes")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(tB), "the waiter leaves")
+    Do $$$AssertEquals(..Notice(tSeated), "none", "the queue is empty: the notice is cleared")
+    Set tC = ..Join()
+    Do $$$AssertEquals(..Notice(tSeated), "none", "the next waiter's arrival brings no notice: the clock started again")
+    Do ..Pass(tSeated, tC, 299)
+    Do $$$AssertEquals(..Notice(tSeated), "none", "nor 299 seconds later")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "and the holder keeps the seat")
+}
+
 /// The seat passes 60 seconds after the notice began and not before: kept at 59 seconds, and ended by any request at 61, with a handover due for the waiter.
 Method TestTheSeatPassesSixtySecondsAfterTheNoticeAndNotBefore()
 {

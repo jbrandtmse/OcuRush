@@ -3,8 +3,8 @@
 /// written as 43 characters of base64url without padding (<method>NewToken</method>, <method>Valid</method>). The class stores and
 /// finds a token only by <method>Hash</method>, the SHA-256 of the token in hex, and no token or hash is written to a log, an error
 /// text or a reply: the one place a token is ever given out is the answer of <b>POST /seat</b> (<method>OcuRush.Engine.Turn.Join</method>).
-/// <p>Storage: <b>("seat")</b> holds <b>$ListBuild(hash, admittedAt, lastActive, lastAction, noticeAt)</b> (<b>lastAction</b> is the second of the holder's last game action, <b>noticeAt</b> the second
-/// at which the idle notice began, "" for none); <b>("queue", seq)</b> holds <b>$ListBuild(hash, joinedAt,
+/// <p>Storage: <b>("seat")</b> holds <b>$ListBuild(hash, admittedAt, lastActive, lastAction, noticeAt)</b> (<b>lastAction</b> is the second of the holder's last game action, or of the last gated
+/// request that found no place waiting, <b>noticeAt</b> the second at which the idle notice began, "" for none); <b>("queue", seq)</b> holds <b>$ListBuild(hash, joinedAt,
 /// lastSeen)</b>, with <b>seq</b> from <b>("next")</b>; <b>("token", hash)</b> holds <b>"seat"</b> or the <b>seq</b> of the place; <b>("retry")</b> holds the second of
 /// <method>Now</method> at which the last handover's reset failed (the stamp that makes <method>Gate</method> and <method>Handover</method> wait
 /// <parameter>RETRYSECONDS</parameter> before they try again). Times are the seconds of <method>Now</method>, which reads <b>$ZHorolog</b>, the instance's elapsed-time counter (AD-19's
@@ -16,7 +16,8 @@
 /// (1800 seconds) and <method>OcuRush.Engine.Config.QueueIdle</method> (120 seconds). The idle rule for a holder who plays no game action (AD-10, DW-180): while a live place waits and the holder has made
 /// no game action for <method>OcuRush.Engine.Config.SeatActionIdle</method> seconds (300), the holder's next request sets <b>noticeAt</b>, which <method>ViewOf</method> shows as <b>idleNotice</b>; any request ends the seat
 /// <method>OcuRush.Engine.Config.SeatNotice</method> seconds (60) after <b>noticeAt</b> while a place still waits. A game action (<b>action</b> 1 of <method>Gate</method>) stamps <b>lastAction</b> and clears the notice;
-/// a heartbeat or a state read never does; nobody waiting clears the notice. The callers are the engine's routes
+/// a heartbeat or a state read never does. A gated request that finds no place waiting clears the notice and starts the game-action clock again (it stamps <b>lastAction</b>), so the 300
+/// seconds count only while a place waits. The callers are the engine's routes
 /// (<method>OcuRush.Engine.Turn.Route</method>), which run in the privileged routine application's role, and tests. <method>OcuRush.Engine.Restart</method> clears the seat at every production start.
 /// <method>Age</method> is called by the unit classes, and by the contract and page specs
 /// through an iris session on a throwaway stack; no route and no <b>Turn.Route</b> action reaches it. The class writes nothing to the current device
@@ -144,7 +145,7 @@ ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handove
                 Set tAction = $ListGet(tSeat, 4, $List(tSeat, 2)), tNoticeAt = $ListGet(tSeat, 5)
                 If action Set tAction = tNow, tNoticeAt = ""
                 If 'tWaiting {
-                    Set tNoticeAt = ""
+                    Set tAction = tNow, tNoticeAt = ""
                 } ElseIf (tNoticeAt = "") && ((tNow - tAction) >= ##class(OcuRush.Engine.Config).SeatActionIdle()) {
                     Set tNoticeAt = tNow
                 }
@@ -154,9 +155,9 @@ ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handove
                 Set ^OcuRush.Seat("queue", tWhere) = $ListBuild($List(tPlace, 1), $List(tPlace, 2), tNow)
             }
         }
-        If ($Get(^OcuRush.Seat("seat")) '= "") && 'tWaiting && ($ListGet(^OcuRush.Seat("seat"), 5) '= "") {
+        If ($Get(^OcuRush.Seat("seat")) '= "") && 'tWaiting {
             Set tSeat = ^OcuRush.Seat("seat")
-            Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2), $List(tSeat, 3), $ListGet(tSeat, 4, $List(tSeat, 2)), "")
+            Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2), $List(tSeat, 3), tNow, "")
         }
         Set view = ..ViewOf(tHash)
         Set handover = ($Get(^OcuRush.Seat("seat")) = "") && ($Order(^OcuRush.Seat("queue", "")) '= "") && '..RetryWaiting(tNow)

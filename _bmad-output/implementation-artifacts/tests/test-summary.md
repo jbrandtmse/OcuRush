@@ -1,16 +1,18 @@
-# Test Automation Summary: Story 2.6b
+# Test Automation Summary: Story 8.2
 
 ## Generated Tests
 
-### Unit tests (%UnitTest, `OcuRush.Test.SceneResponse`, real HTTP plus the real production)
-- [x] `TestARefusedApplyLeavesTheSceneReadyAndReportsNothing` - the game is `resetting`, so `Apply` refuses; the scene stays `ready`, the decision `pending`, the lot and ledger unchanged, the issue not `closed`, no error response
-- [x] `TestAnErroringApplyLeavesTheSceneReadyAndReportsNothing` - a letter that is not the decision's; same state, no report, and the error is returned (an error response is counted)
-- [x] `TestAnApplyThatFailsPartWayWritesNothingAndReportsNothing` - the second ledger line collides with a staged uid after the lot and first line were written; all rolled back, no report, error returned
+### Unit tests (%UnitTest, real stack)
+- [x] `OcuRush.Test.EngineLog.TestANewGamePurgesTheRowsOlderThanTheKeptDays` - a log at its cap with a marker: a new game removes the rows older than the kept days and the marker, keeps the row inside the kept days, `logFull` reads false and a row is written again
+- [x] `OcuRush.Test.Restart.TestTheDutyPurgesTheLogRowsOlderThanTheKeptDays` - the start duty removes the row five days old and keeps the row one day old
 
 ## Coverage
-- DW-84 closed: `SceneProcess.OnResponse` over a refused and over an erroring `Apply`. The tests run the real host in the production's job and complete the task with `Product.Issues.CompleteWorkflow`; no host object is made in the test process.
-- Mutations (4, each red then reverted): report whatever `Apply` applied; ignore `Apply`'s error and report; swallow the error; `Carry` commits instead of rolling back.
-- AC 1 to AC 7 and every matrix row were already pinned (`ChoiceApplied`, `Choice`, `ChoiceRule`, `StateRule`, `EffectRule`, static classes); the next-day AC is pinned over the product's data API (lot 902 on day 2, day-1 ledger line). Nothing else added.
+- Gaps found by mutation and closed: the purge at a new game's finish and the purge step of `Restart.Run` each went green when removed (only the demo suite pinned the second). Both are red now.
+- 29 mutations shown red and restored byte-identical across the ACs (recorded in the spec's `## Verification`). One survived by design: removing only the re-arm line of `Weather.Ahead` leaves the demo suite green (a new row is made instead); the unit test pins it.
+- The browser suite sees a CSP violation: a tightened header turns `phases.spec.js` red, and with the header check removed, an `img-src 'none'` header turns the violation counter to 1.
+- Declared unit total: 800.
 
 ## Run
-- `OcuRush.Test.SceneResponse` 3 of 3 on `ocr-2-6b-qa` (removed afterwards), also in reverse method order; `Boundary` 14, `ChoiceApplied` 4, `tests/ci/repo.test.sh` and `tests/ci/unit-test.test.sh` pass.
+- Unit suite: 798 of 798 on a fresh stack (97 classes, five calls), then `EngineLog` 14 of 14 and `Restart` 6 of 6; hermeticity on a fresh stack, `SeatRule SeatHandover EngineLog Restart Reset`, 84 of 84 forward and in reverse.
+- `ci/demo-test.sh` `elapsed=140`; `ci/e2e.sh contract` 37 passed; `ci/gate.sh shell`, `paths` and `content` pass; Rush Week gate on `local` with 2 CPUs: 1.995 s, 0.302 s, 0.479 s.
+- DW-239 through the final proxy sample: `POST /game` maximum 23.77 s, `DELETE /seat` maximum 23.70 s (3 trials each).
