@@ -86,3 +86,5 @@
 2026-12-13T00:16:59Z	Epic 7	decision_sheet_skipped	reason=empty escalated=0 decision_pending=0 by=unattended
 2026-12-13T00:17:13Z	Epic 7	ci_green_verified	runs=49043382384 head=409075c result=success via=ci-check/epic7-amd64(epic_branch_no_push_trigger;without_ci=local_green) note=since_409075c_bookkeeping_only(64a597b,8717845:cycle_log,tracker,retro_doc)
 2026-12-13T00:17:13Z	Epic 7	epic_merge_started	head=pending_this_commit feature=feature/OCR_OcuRush_Build conditions=all_done(7.1,7.2),burndown_logged(skipped_empty),verdict_accepted-with-open-items(U-150),decision_sheet_recorded(skipped_empty),open_vetoes=1(U-149)<20,feature_ancestor(79cc66e)
+2026-12-13T00:17:35Z	Epic 7	epic_merged_to_feature	repos=. feature_sha=3ced66b merge_sha=3ced66b epic_head=05f97ed submodules= branch_deleted=OCR-epic7(local+origin) inbox_snapshot=yes(redacted)
+2026-12-13T00:17:35Z	Epic 7	epic_branches_deleted	repos=. branch=OCR-epic7(local+origin) note=epic_head_05f97ed_pushed_before_merge;ci-check/epic7-amd64_kept
