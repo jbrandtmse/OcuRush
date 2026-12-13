@@ -43,3 +43,4 @@
 2026-12-13T08:35:32Z	Epic 8	ruling	q=split_8.2_before_plan choice=8.2(demo_profile_ACs,DW-40,DW-46,DW-106,DW-127,DW-157,DW-166,DW-180,DW-193,engine_log_items,teaser)+8.2b(DW-206,DW-212,DW-213,DW-222,DW-225,DW-227,DW-228,DW-173,epic-4-item-38;moved_unchanged) rejected=one_story(16_items+ACs) category=veto reversal=fold_back inbox=U-154
 2026-12-13T08:35:32Z	Epic 8	deps_hash_rerecorded	reason=split(8.2->8.2,8.2b)+ledger_routed(DW-246->8.3_bullet)
 2026-12-13T08:35:32Z	Epic 8	ledger_reowned	entries=DW-206,DW-212,DW-213,DW-222,DW-225,DW-227,DW-228,DW-173 to=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead
+2026-12-13T08:35:54Z	Story 8.2	stage_spawned	stage=plan spawn_at=2026-12-13T08:35:54Z model=opus effort=high agent_name=8-2-plan-1 cycle_iteration=1 story_base=0afb54e prompt=scratchpad/plan-8-2-prompt.txt prev_story_ci=success(8.1,run49086815188_attempt2) ledger_inbox=DW-40,DW-46,DW-106,DW-127,DW-157,DW-166,DW-180,DW-193
