@@ -160,6 +160,27 @@ Method TestRestTransportFailure()
     Do $$$AssertEquals(tRow.eventUid, tUid, "the row holds the event uid")
 }
 
+/// The gateway calls the web port the install stored (<method>OcuRush.Engine.Config.WebPort</method>), not a fixed one: with a stored port where nothing listens, the call fails in
+/// transport and its error names that port; with the instance's own port stored again, the same call succeeds. The stored port is put back after the test.
+Method TestTheGatewayCallsTheStoredWebPort()
+{
+    Set tKept = ##class(OcuRush.Engine.Config).WebPort(), tFault = ""
+    Try {
+        Do ##class(OcuRush.Engine.Config).Put("webPort", 1)
+        Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"eventUid": (..NewUid())}, .tReply, .tHttp)
+        Do $$$AssertStatusNotOK(tSC, "nothing listens on the stored port 1, so the call fails")
+        Do $$$AssertEquals(tHttp, 0, "no answer came")
+        Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "127.0.0.1:1 ", "the error names the stored port: " _ $System.Status.GetOneStatusText(tSC))
+        Do ##class(OcuRush.Engine.Config).Put("webPort", tKept)
+        Set tSC = ..Send("OcuRush.Product.Gateway", "GET", ..#OBJECTS, "", {"eventUid": (..NewUid())}, .tReply, .tHttp)
+        Do $$$AssertStatusOK(tSC, "with the instance's own port stored the call succeeds")
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Config).Put("webPort", tKept)
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
+}
+
 /// Paths, methods, bodies and contexts the gateway does not send are refused before anything is sent and with no row, and a refusal that
 /// names a path holding the login of a URL names it without the login.
 Method TestRestRefusesPathsOutsideTheProductApi()

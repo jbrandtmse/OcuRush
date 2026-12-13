@@ -26,7 +26,8 @@ Parameter CREDENTIALAPP = "OcuRushCredentialRead";
 /// The host the product's REST API is called on: the instance itself.
 Parameter HOST = "127.0.0.1";
 
-/// The web server port of the instance, as the image fixes it inside the container.
+/// The web server port that <method>Rest</method> calls when the instance's stored web port (<method>OcuRush.Engine.Config.WebPort</method>) is not asked: the image's own. A class that
+/// extends this one and sets another <b>PORT</b> is called on its own port; every other class is called on the stored one.
 Parameter PORT = 52773;
 
 /// The seconds <method>Rest</method> waits for the product's answer.
@@ -84,7 +85,7 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 }
 
 /// Sends the request <var>method</var> <var>path</var> to the product's documented REST API on
-/// <parameter>HOST</parameter>:<parameter>PORT</parameter>, signed in as <parameter>OcuRush.Product.ServiceUser.SERVICEUSER</parameter> from its
+/// <parameter>HOST</parameter>:<parameter>PORT</parameter> (the instance's stored web port unless the class sets its own <parameter>PORT</parameter>), signed in as <parameter>OcuRush.Product.ServiceUser.SERVICEUSER</parameter> from its
 /// credential, and returns the parsed JSON answer in <var>reply</var> (<b>%DynamicAbstractObject</b>; "" when
 /// the answer has no body). <var>httpStatus</var> returns the HTTP status of the answer, 0 when no answer came (the
 /// request was refused, the credential could not be read or the product did not answer). <var>path</var> must start with <parameter>RESTPREFIX</parameter> and, with <var>method</var>,
@@ -112,7 +113,8 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     }
     Set tRequest = ##class(%Net.HttpRequest).%New()
     Set tRequest.Server = ..#HOST
-    Set tRequest.Port = ..#PORT
+    Set tPort = $Select(..#PORT '= ##class(OcuRush.Product.Gateway).#PORT: ..#PORT, 1: ##class(OcuRush.Engine.Config).WebPort())
+    Set tRequest.Port = tPort
     Set tRequest.Timeout = ..#TIMEOUT
     Set tRequest.Username = tUser
     Set tRequest.Password = tPassword
@@ -140,12 +142,12 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
             }
         } Else {
             Set tStatus = 0
-            Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ ..#PORT _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage($System.Status.GetOneStatusText(tSC)))
+            Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ tPort _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage($System.Status.GetOneStatusText(tSC)))
         }
     } Catch ex {
         Set tMs = $Number(($ZHorolog - tStart) * 1000, 1)
         Set tStatus = 0
-        Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ ..#PORT _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage(ex.DisplayString()))
+        Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ tPort _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage(ex.DisplayString()))
     }
     Do ..CaptureStop(tCapture)
     Set httpStatus = tStatus

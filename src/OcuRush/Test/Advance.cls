@@ -404,6 +404,39 @@ Method TestThePlayThroughAdvancesAgainWhileASceneIsRaising()
     Do $$$AssertEquals(tRecord.advance.%Size(), 1, "the day's seconds are recorded")
 }
 
+/// The season's last day left <b>raising</b> by a phase 2 that failed at its last step: the advance again that <method>OcuRush.Engine.PlayThrough.Ready</method> makes finishes the day's phase 2 and is then refused
+/// <b>season-over</b>, which the wait takes as it takes <b>day-in-play</b>: it ends with no fault once every scene of day 3 reads <b>ready</b>, before the scene time, and its probe counts the advance again. Days 1 and 2 advance with
+/// <class>OcuRush.Test.AdvanceDouble</class>, whose scene time of 0 fails an earlier day's scene that is not ready at once, as <method>TestTheSeasonEndsAfterItsLastDay</method> does.
+Method TestThePlayThroughAcceptsTheSeasonOverRefusalOnTheLastDay()
+{
+    For tDay = 1:1:2 {
+        Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(), "day " _ tDay _ " advances")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day " _ tDay)
+    }
+    Set tMark = ##class(OcuRush.Store.CallLog).LastId()
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(1)
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(1)
+    Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance()
+    Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
+    Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(0)
+    Do $$$AssertStatusNotOK(tSC, "phase 2 stops when it cannot open the last day")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, "3|raising", "day 3, the season's last, is left raising")
+    Set tRecord = {"run": (##class(OcuRush.Engine.Reset).Run()), "advance": []}
+    Set tDay = {"day": 3, "readySeconds": "", "scenes": []}
+    Set tFault = ##class(OcuRush.Engine.PlayThrough).Ready(3, tRecord, tDay, $ClassMethod(##class(OcuRush.Engine.PlayThrough).#COUNTER, "Now"), tMark, "", .tReply)
+    If '$$$AssertEquals(tFault, "", "the play-through's wait for the last day ends with no fault") Return
+    Set tStates = "", tIter = tReply.state.scenes.%GetIterator()
+    While tIter.%GetNext(, .tScene) {
+        Set tStates = tStates _ $Select(tStates = "": "", 1: ",") _ tScene.status
+    }
+    Do $$$AssertEquals(tStates, "ready,ready", "both scenes of day 3 read ready: " _ tStates)
+    Do $$$AssertTrue(tDay.probe.reraised >= 1, "the advance again is counted: " _ tDay.probe.%ToJSON())
+    Do $$$AssertTrue((tDay.readySeconds '= "") && (tDay.readySeconds < ##class(OcuRush.Engine.Advance).#SCENESECONDS), "the day was ready before the scene time: " _ tDay.readySeconds _ " s")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Turn).Advance(.tAgain), "an advance after the last day is refused")
+    Do $$$AssertEquals(tAgain.refusal, "season-over", "with the code season-over")
+}
+
 /// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's
 /// issue; returns the scene's id.
 Method AdvancedDayOne(class As %String = {..#STEP}) As %String

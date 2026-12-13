@@ -515,7 +515,8 @@ ClassMethod PlayDay(day As %Integer, ByRef coverage As %DynamicObject, record As
 /// Waits for the day <var>day</var>, whose advance began at the counter value <var>begun</var> (<method>Tick</method>) and returned after <var>call</var> seconds, to leave
 /// <b>dayStart</b> (at most <parameter>READYSECONDS</parameter>), reading the state every <parameter>POLLSECONDS</parameter>; <var>reply</var> is the state's reply that showed
 /// it. While a scene of the state reads <b>raising</b> (phase 2 did not get it going) it advances again, as AD-2 provides, at most once per
-/// <parameter>RERAISESECONDS</parameter>; a refusal <b>day-in-play</b> of that advance is normal, any other error is the day's fault. A page does not advance again, so the number of
+/// <parameter>RERAISESECONDS</parameter>; a refusal <b>day-in-play</b> of that advance is normal, and so is <b>season-over</b>, which the advance gives on the season's last day after its own phase 2 ran again
+/// (the wait goes on until the scene leaves <b>raising</b>, or fails at <parameter>READYSECONDS</parameter>); any other error is the day's fault. A page does not advance again, so the number of
 /// advances it took is reported (<b>reraised</b>) and <method>Run</method> fails a report that has one. On ready it sets <var>dayRecord</var>'s <b>readySeconds</b>, adds the seconds to
 /// <var>record</var>'s <b>advance</b> and sets <var>dayRecord</var>'s <b>probe</b>: <b>{call, queue, scenes, reraised}</b>: <var>call</var>, the seconds the day's analyses
 /// waited in the product's queue (<method>QueueSeconds</method> over the call log after <var>mark</var>, an <method>OcuRush.Store.CallLog.LastId</method> taken before the advance), the
@@ -533,7 +534,7 @@ ClassMethod Ready(day As %Integer, record As %DynamicObject, dayRecord As %Dynam
             Set tAgain = ""
             Set tSC = ##class(OcuRush.Engine.Turn).Advance(.tAgain)
             Set tLast = ..Tick(), tReraised = tReraised + 1
-            If $$$ISERR(tSC) && '($IsObject(tAgain) && (tAgain.refusal = "day-in-play")) Return "Turn.Advance to day " _ day _ " again failed: " _ ..Why(tSC, tAgain)
+            If $$$ISERR(tSC) && '($IsObject(tAgain) && ((tAgain.refusal = "day-in-play") || (tAgain.refusal = "season-over"))) Return "Turn.Advance to day " _ day _ " again failed: " _ ..Why(tSC, tAgain)
         }
         Hang ..#POLLSECONDS
     }

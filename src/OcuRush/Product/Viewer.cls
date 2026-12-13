@@ -129,16 +129,21 @@ ClassMethod Revoke(type As %String, name As %String, privilege As %String, grant
 /// Exception (i), a read of the security setup, <b>test support</b>: the viewer's account and role as a dynamic object with <b>userExists</b>, <b>enabled</b>,
 /// <b>changePassword</b>, <b>passwordNeverExpires</b>, <b>accountNeverExpires</b>, <b>roles</b> (sorted, comma separated), <b>roleExists</b>, <b>resources</b>,
 /// <b>grantedRoles</b> and <b>privileges</b> (the role's SQL privileges in the namespace <parameter>OcuRush.Product.Security.APPNAMESPACE</parameter> as a sorted
-/// array of <b>TYPE NAME PRIVILEGE</b> texts). Never returns the password or its hash. Switches to %SYS and back.
-ClassMethod ViewerState() As %DynamicObject
+/// array of <b>TYPE NAME PRIVILEGE</b> texts). Never returns the password or its hash. <var>status</var> is OK when every read worked, else the error of the first one that did not; the object then
+/// holds the defaults (nothing exists) for what was not read, so a check that nothing exists asserts the status is OK too. Switches to %SYS and back.
+ClassMethod ViewerState(Output status As %Status) As %DynamicObject
 {
     Set tResult = {"userExists": false, "enabled": false, "changePassword": false, "passwordNeverExpires": false, "accountNeverExpires": false, "roles": "", "roleExists": false, "resources": "", "grantedRoles": "", "privileges": []}, tNs = $NAMESPACE
+    Set status = $$$OK
     New $NAMESPACE
     Try {
         Set $NAMESPACE = ..#APPNAMESPACE
-        Set tResult.privileges = ..RolePrivileges(..#VIEWERROLE)
+        Set tPrivileges = ..RolePrivileges(..#VIEWERROLE, .tReadSC)
+        $$$ThrowOnError(tReadSC)
+        Set tResult.privileges = tPrivileges
         Set $NAMESPACE = "%SYS"
-        If ##class(Security.Users).Exists(..#VIEWER), $$$ISOK(##class(Security.Users).Get(..#VIEWER, .tProps)) {
+        If ##class(Security.Users).Exists(..#VIEWER) {
+            $$$ThrowOnError(##class(Security.Users).Get(..#VIEWER, .tProps))
             Kill tRoles
             For i = 1:1:$Length(tProps("Roles"), ",") {
                 If $Piece(tProps("Roles"), ",", i) '= "" Set tRoles($Piece(tProps("Roles"), ",", i)) = ""
@@ -156,12 +161,14 @@ ClassMethod ViewerState() As %DynamicObject
             Do tResult.%Set("accountNeverExpires", +tProps("AccountNeverExpires"), "boolean")
             Set tResult.roles = tText
         }
-        If ##class(Security.Roles).Exists(..#VIEWERROLE), $$$ISOK(##class(Security.Roles).Get(..#VIEWERROLE, .tRoleProps)) {
+        If ##class(Security.Roles).Exists(..#VIEWERROLE) {
+            $$$ThrowOnError(##class(Security.Roles).Get(..#VIEWERROLE, .tRoleProps))
             Do tResult.%Set("roleExists", 1, "boolean")
             Set tResult.resources = tRoleProps("Resources"), tResult.grantedRoles = tRoleProps("GrantedRoles")
         }
     } Catch ex {
         Set $NAMESPACE = tNs
+        Set status = ex.AsStatus()
     }
     Set $NAMESPACE = tNs
     Return tResult

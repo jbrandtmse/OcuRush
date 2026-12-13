@@ -368,7 +368,7 @@ Method ProbeAnswer(path As %String) As %DynamicObject
 {
     Set tRequest = ##class(%Net.HttpRequest).%New()
     Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
-    Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
+    Set tRequest.Port = ##class(OcuRush.Engine.Config).WebPort()
     Set tRequest.Timeout = 30
     Set tSC = tRequest.Get(..#PROBEAPP _ path)
     Do $$$AssertStatusOK(tSC, "the request with no credentials is answered: " _ path)

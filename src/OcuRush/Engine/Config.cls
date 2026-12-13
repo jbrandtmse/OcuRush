@@ -4,7 +4,7 @@
 /// Every path the engine builds starts from <method>Root</method>. The seat's limits (<method>QueueCap</method>,
 /// <method>SeatIdleWaiting</method>, <method>SeatIdleAlone</method>, <method>QueueIdle</method>) are stored under
 /// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18). The dashboard's link (<method>DashboardLink</method>) is
-/// stored under <b>dashboardLink</b> (AD-18).
+/// stored under <b>dashboardLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install.
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
@@ -93,6 +93,25 @@ ClassMethod StoreDashboard(profile As %String, link As %String)
 ClassMethod DashboardLink() As %String
 {
     Return ..Get("dashboardLink")
+}
+
+/// The port of this instance's web server, which the gateway calls the product on: <b>webPort</b>, <method>OcuRush.Product.Gateway</method>'s <parameter>PORT</parameter> when none is stored.
+ClassMethod WebPort() As %Integer
+{
+    Return +..Get("webPort", ##class(OcuRush.Product.Gateway).#PORT)
+}
+
+/// 1 when the install was made by the IPM package (<b>package</b>), 0 when it was not or none is stored.
+ClassMethod Package() As %Boolean
+{
+    Return +..Get("package", 0)
+}
+
+/// Stores the instance's web port <var>webPort</var> and <var>package</var> (1 for an install by the IPM package).
+ClassMethod StoreInstance(webPort As %Integer, package As %Boolean)
+{
+    Do ..Put("webPort", +webPort)
+    Do ..Put("package", ''package)
 }
 
 /// The installed root folder, with its trailing separator; empty before the first install.

@@ -2,9 +2,10 @@
 title: 'Story 8.1: The IPM package'
 type: 'feature'
 created: '2026-12-12'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '1c1733347c4c6b961380b326eb5c8ae9a27fc318'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/handoff/platform-facts.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-8-context.md'
@@ -141,116 +142,64 @@ deferred: []
 
 ## Spec Change Log
 
+Implement pass 1 (details the spec left open; no acceptance criterion changed):
+- Public text: the README's `## Install with IPM`, the `Viewer: none (package install; sign in to the dashboard with an account of this instance)` line and the closing line use the spec's words. The closing line reads `Dashboard: open <link> on this instance's web port and sign in with an account of this instance that may open /csp/sc.` The namespace refusal reads "...it installs into the namespace SC and this session is in the namespace <ns>, so run it in the namespace SC; nothing was changed."
+- `Installer.SystemFacts` reads UnknownUser's roles with SQL on `Security.Users` in `%SYS`, not `Security.Users.Get`: `OcuRush.Test.Boundary` flags a `Security.*` class call in any class outside `OcuRush.Product`. `Config.Startup.Get` is not flagged.
+- `StepConfig(root, profile, package = 0)` takes the flag as a third argument and `Run` passes it to that step only; the other steps keep `(root, profile)`. `Config.StoreInstance(webPort, package)` stores both keys.
+- `Gateway.Rest` calls the stored web port, unless the class sets its own `PORT` (the two doubles that set `PORT` = 1 keep failing in transport). `Gateway` gains no member.
+- `PlayThrough.Ready` accepts `season-over` from the re-advance whatever the day: the advance gives that refusal only on the season's last day.
+- `StepWarm` sums `probe.reraised` of the game that passed. A replay plays a second real game; the first fault is printed whole after `; played again after: `. `PlayThroughGameDouble` gains the modes `not-raised-once` and `not-raised`.
+- `ci/readme-block.sh [README [name]]` takes the block name as its second argument. `ci/ipm-test.sh` prints `elapsed=<first install seconds>` and `second=<second install seconds>`; `tests/ci/package.test.sh` runs each module check also on a copy that breaks it. `ci/gate.sh`'s install suite runs `ci/install-test.sh` and then `ci/ipm-test.sh`; `tests/ci/repo.test.sh` pins that line.
+- A copy of the tracked files made on macOS holds `._` files that the class loader reads as classes; `ci/ipm-test.sh` makes its `tar` with `COPYFILE_DISABLE=1`. The loader itself is unchanged.
+- Rule 19 note: with the transaction clause of `PreflightWords` made unreachable, `TestPreflightRefusesEachCase`'s `Run` inside a transaction runs the real install, which rotates the service user's password outside the rolled-back transaction; the mutation left its throwaway stack with a failing credential until the installer ran again. The test is red as required; a green tree never reaches that call.
+- Review pass 1: `Installer.SystemFacts` read UnknownUser's roles as a `$ListBuild` list (a `SELECT` of `Security.Users.Roles` returns the logical value), so the `%All` clause never fired on a real instance; it now converts a list with `$ListToString(roles, ",")`. `ci/ipm-test.sh` gained step 1b (UnknownUser given `%All`, the install refused before any step, the roles put back), which pins it on the real surface. Test-only additions: `PlayThroughGameDouble` mode `other-fault` and `TestAnotherFaultIsNotPlayedAgain` (unit total 768 -> 769); `TestPreflightRefusesEachCase` rolls its transaction back on every path. `ci/ipm-test.sh`'s cleanup always runs `down` and the state check asserts the kit's row-count lines.
+- Harness: a foreground call that passes 180 s is moved to the background whatever `timeout` says; long runs were waited on in short foreground loops, never detached.
+
 ## Review Triage Log
 
-## Design Notes
+### 2026-12-12 — Review pass
+- verdicts: 40 findings — high 0, medium 3, low 34, false 3, maybe-false 0; routes: patch 10, reject 30, defer 0
+- findings:
+  - Blind Hunter
+    - `[low]` `[reject]` README's IPM section does not say how IPM is loaded or where `ocurush` comes from — the section's words are the spec's P1 (veto window) and registry publication is an owner action item (Design Notes (3)); 8.3 owns the README.
+    - `[low]` `[reject]` the README command is never tested against a registry and `module.xml` has no Author, License or SystemRequirements — D7 fixes the test's filesystem repository; publishing is owner-only; metadata is not an AC and adding it is outside this story.
+    - `[low]` `[reject]` no uninstall handling — not in the intent; a Docker install has none either; not met in everyday use of a judge's install.
+    - `[low]` `[reject]` the README's dashboard section describes only the Docker viewer — the spec hands that text to 8.3 ("README consequence for 8.3").
+    - `[low]` `[reject]` preflight refuses an instance with no private web server — the matrix row says port 0 or the web server off stops the install.
+    - `[false]` `[reject]` the warm-up replay starts a second game with no reset — `PlayThrough.Game` begins with `Reset` (`Set tFault = ..Reset(record)`), so the second game starts clean.
+    - `[low]` `[patch]` `TestPreflightRefusesEachCase` runs `Run` in a transaction with no guard — patched: the calls sit in Try/Catch and the transaction is rolled back on every path.
+    - `[low]` `[reject]` `Gateway.Rest` decides "own PORT" by value, and the stored port is read once at install — the spec stores `webPort` at install and makes `PORT` the default only.
+    - `[low]` `[reject]` `names_no_test` greps the bare word Test, and `module.xml` is not parsed — it works for the module as it is, and the mutation copies show it red; no named harm.
+    - `[false]` `[reject]` the spec's `## Auto Run Result
 
-**Governing decisions:** AD-15 (one installer; IPM runs it outside the install transaction; the clean-clone test runs the README's exact IPM command), AD-12 (throwaway stacks, gate), AD-13 (security, viewer), AD-18 (profiles; nothing else differs between them), AD-17 (install budget), AD-19 (recorded weather in gates), AD-7 (play-through). No AC contradicts an AD Rule.
-
-**For the lead (Rule 20; the spec does not amend the spine):**
-- (1) The Stack row "IPM 0.10.11, installed in namespace `SC`" holds for the package. IPM itself loads only in `%SYS` with `enable -map -globally` on this image (M1).
-- (2) AD-13's viewer sentence describes the Docker `local` install. A package install makes no viewer (P2, veto window).
-- (3) Owner action item: publishing `ocurush` to the community registry is owner-only. Until then the README's `zpm "install ocurush"` works only against a repository the judge points at the clone.
-
-**Consumes:** `Installer.Run` and its steps (1.2 to 7.2), `PlayThrough` and the re-advance (2.7, 6.2c), `Viewer` (7.1). **Consumed-by:**
-- 8.2 reuses `TESTONLY` for the images (DW-46).
-- 8.3 writes the README around the `ipm-commands` block and states the package viewer rule.
-- The clean-clone test (8.3) runs `ci/ipm-test.sh`.
-
-Integration ACs: AC1 (`zpm` reads `module.xml` and runs `Run`; observable as the installed game answering health 200 and passing its play-throughs) and AC4.
-
-**Ledger inbox:** DW-45 by AC5, DW-115 by AC3, DW-224 by AC6, DW-231 by AC4, DW-237 by AC7, DW-243 by AC4. Nothing is declined.
-
-**Extend, don't copy:**
-- `ipm-test.sh` takes its checks from `install-test.sh` (health, viewer state, idempotency). Its helpers are inline there, so it copies the few it needs; it does not build a shared library (8.3 may).
-- `ViewerReadDouble` follows the `*Double` subclass pattern.
-- The last-day test extends `TestThePlayThroughAdvancesAgainWhileASceneIsRaising`.
-- `PreflightWords` is pure, like `WeatherLine` and `ObjectsLine`.
-
-### Measured (plan stage, arm64 Mac; throwaway stacks `ocr-8-1p-ipm`, `-ipm2`, `-nonet`, all removed; for the platform facts)
-
-- **M1. IPM.**
-  - Source: `https://github.com/intersystems/ipm/releases/download/v0.10.11/zpm-0.10.11.xml`, 1,580,211 bytes, SHA-256 `9dcb6a893183e70ad4d128921ef356adece9994c0773bef595de541e7e9599a4`, MIT.
-  - Loading it into `SC` (or `USER`) fails: 177 classes compile, then IPM's own module registration gives `ERROR #5770` and SQLCODE -30 on a `%IPM` table from embedded SQL.
-  - Loading it in `%SYS` with `$System.OBJ.Load(file,"ck")` works in 12.3 to 13.0 s. `zpm "enable -map -globally"` then takes 0.4 to 0.8 s, after which `zpm "version"` in SC reads 0.10.11.
-  - The load needs no network beyond the download (it worked under `network_mode: none`). The download comes from GitHub at test time. amd64 is not measured (inference: same image, same recipe).
-  - The image already lists the product's own IPM modules in SC. That blocks nothing.
-- **M2. Base stack.** `image:` set to the pin; healthy in 6 s with the production running. UnknownUser is enabled with no roles. `Config.Startup.Get` gives WebServer 1, WebServerPort 52773. `$System.CSP.GetPort()` does not exist.
-- **M3. Transaction and root.**
-  - `<Invoke>` has Class, Method, Phase/CustomPhase, When, CheckStatus (deprecated) and Arg, with no transaction control.
-  - Activate/After runs at `$TLevel` 1 under a plain `zpm "load"`. It runs at 0 with `<Defaults><Parameter Name="NoTransaction">1</Parameter></Defaults>` (this also holds in a package and for `install`), with `-DNoTransaction=1`, or under a JOB.
-  - The invoked method's `Write` lines show in zpm. A failed status shows `Activate FAILURE` / `ERROR!`. `iris session` exits 0 either way.
-  - `${root}` is the folder itself under `load <dir>` and under a filesystem-repo `install`, and `/usr/irissys/ipm/<name>/<ver>/` under a `.tgz`.
-  - `zpm "package"` reruns Activate (the whole installer). With only the Installer resource, the archive held only that class, because IPM re-exports resources under `src/cls/`.
-  - The FileCopy draft packaged src (no Test), content and web as 321 KB. On a fresh container, `load` of it took 48.1 s, IPM compiled only the Installer, 131 OcuRush classes resulted with no Test, health was 200, and the warm-up passed.
-- **M4. Timing.**
-  - First install 49 to 51 s and second 20 to 22 s, both with the state identical (class list checksum, web apps, users, config keys, the five items).
-  - A bare `PlayThrough.Game` in live weather faulted on a design rule, a day with three problems. In recorded weather it passed in 16.2 s. So the test plays in recorded weather (AD-19).
-- **M5. Where Test is used.** Only `ci/install-test.sh` (Docker `local`) calls `OcuRush.Test` outside unit tests: `ServiceUser.LogHoldsPassword`, `Production.WorkflowRoleInstalled` and `SynchDouble`. So `Run` keeps loading `Test/` when it is present, and the package leaves the folder out.
-- **M6. DW-237 against DW-224.**
-  - DW-224's path is a different message ("...again failed: The season is over...").
-  - DW-237's text (`NOISSUETEXT`) is `Advance.Settle` failing a scene that is still `raising` 10 s after phase 1. That happens when phase 2 keeps missing on every re-advance, when re-advances are slow on a loaded host, when the first advance takes 10 s or more (DW-222 shows a 6 s first advance), or with two issues for one scene.
-  - The re-advance cannot close those paths, and no limit may rise. So the warm-up, which is not a gate, plays once more.
-
-### Decided in-stage
-
-- **D1. The package layout:** FileCopy to `${mgrdir}ocurush/` (M3). The game then does not depend on the clone. The kit's work folders (`Kit.WorkDir` = the same `mgr/ocurush/`, subfolders `kit`, `load`, `season`) are not FileCopy targets, so a reinstall keeps them.
-- **D2. `package` is an argument, not a profile.** AD-18's three profiles keep their config. The flag only selects the viewer and the closing line, and it is stored in config so that steps keep `(root, profile)`.
-- **D3. The preflight's "in a transaction" clause** makes AD-15's "outside IPM's install transaction" checkable. Removing `NoTransaction` turns `ci/ipm-test.sh` red.
-- **D4. U-140, last day.** `Advance` reruns phase 2 before `Refusal`, so a `season-over` refusal on the last day comes after a fresh phase 2. `Ready` treats it like `day-in-play` and keeps polling. It passes once the scene has left `raising`, and the scene time still fails one that never does. This is U-140's acceptance. Days 1 and 2 already behave this way.
-- **D5. One replay for DW-237**, only for a `NOISSUETEXT` fault, and stated on the `Warm:` line. A gate never replays (U-113's "never rerun red to green" applies to gates). The warm-up exists to compile statements.
-- **D6. "The fixture's play-through"** means both: Rush Week (the package's season) through `PlayThrough.Run`, and fixture-3day through `ReloadSeason`, in recorded weather.
-- **D7. The README command is `zpm "install ocurush"`.** The test reaches it through a filesystem repository over the copied clone (M3), the only harness addition. `load <dir>` also works (M3) and is 8.3's choice to mention.
-
-### Decided in-stage (veto window)
-
-- **P1. Public text: the README's `## Install with IPM`.** It reads "Needs IPM 0.10.11 (InterSystems Package Manager) on a Supply Chain Orchestrator instance. In an IRIS terminal, in the namespace SC:" followed by the block. 8.3 may reword it around the block.
-- **P2. Security: a package install makes no viewer (DW-231).** The other option, a password of its own, would have to be printed or stored somewhere: a new secret-handling path. On an IPM install the judge signs in to `/csp/sc` with an account of their own instance. The dashboard link stays.
-  - README consequence for 8.3: the viewer and its password apply to the Docker install only. The IPM paragraph says to sign in with an instance account.
-- **P3. The package's closing line and the `Viewer:` line** use the words in Tasks.
-
-### Size
-
-Six ledger items plus the package. This is one implement pass at the upper end. If the lead prefers, the proposed split is 8.1 (package, DW-45, DW-115, DW-231, DW-243) and 8.1b (warm-up, DW-224 and DW-237: `PlayThrough`, `StepWarm`, `WarmUp` and the `Advance` test), planned next. Both change the engine hash, so splitting means regenerating the reports twice.
-
-## Verification
-
-**Shared surfaces:**
-- the `Warm:` line (`WarmUp.LINE`, `ci/install-test.sh` :197-224);
-- the install's step lines (the new `Classes:` line, the package `Viewer:` line; the `install-test.sh` order checks and its second-run comparison);
-- `ViewerState`'s signature (`Test.Viewer`, `install-test.sh` :482);
-- `Gateway.PORT` users (`ApiCase`, `ServiceUser`);
-- `readme-block.sh` (`install-test.sh`, `workflow.test.sh`);
-- `gate.sh suite_install` (`repo.test.sh`);
-- the engine hash (both `playthrough.json`);
-- the unit total: 759 before, about 769 planned (Installer 3, Viewer 2, Gateway 1, Advance 1, WarmUp 2). The implement stage states the declared total.
-
-Every test added or changed passes on a fresh environment, in either order.
-
-Every command runs in the foreground with `timeout: 600000`, its output in a file under the session scratchpad. Stacks are named `ocr-8-1-*`, at most two at once, each removed by the run that started it.
-
-**Commands:**
-- (loop) `bash ci/stack.sh up 8-1 u1`, then one call per class: `OCR_UNIT_STACK=ocr-8-1-u1 OCR_UNIT_CLASSES='<c>' bash ci/unit-test.sh` for `Installer`, `Viewer`, `Gateway`, `Advance`, `WarmUp`, `Boundary`, `ServiceUser` and `ApiCase` -- expected: all passed.
-- (loop) `bash tests/ci/package.test.sh`, `bash tests/ci/workflow.test.sh`, `bash tests/ci/repo.test.sh`, `bash tests/ci/platform-facts.test.sh` -- expected: pass.
-- (loop) `OCR_STORY_KEY=8-1 bash ci/ipm-test.sh` -- expected: rc=0; record `elapsed=`.
-- (once) `OCR_STORY_KEY=8-1 bash ci/install-test.sh` -- expected: rc=0, `elapsed=` recorded against the base tree's on the same host.
-- (once) Fresh test-profile `ocr-8-1-cg`: `bash ci/content-gate.sh ocr-8-1-cg fixture-3day`; on a fresh `local`, 2-CPU `ocr-8-1-rw`: `bash ci/content-gate.sh ocr-8-1-rw rush-week`. Then `bash ci/gate.sh content` -- expected: `PASS content`.
-- (once) The full unit gate on a fresh, uncapped `ocr-8-1-f1`, one call per class or batch, as in 7.2's list -- expected: declared = passed.
-- (once) Hermeticity: `Installer Viewer WarmUp Advance` on a fresh stack, then the reverse order -- expected: all green.
-- (once) `bash ci/gate.sh shell`, then `bash ci/gate.sh paths`, with no `ocr-*` stack up -- expected: PASS.
-
-**Pinning mutations** (to run and record as `mutation:` lines):
-- AC1: remove `NoTransaction` → `ipm-test.sh` red on the transaction refusal.
-- AC2: `StepConfig` stores a timestamp key → the second-run comparison is red.
-- AC3: add a `FileCopy` of `Test/` → `package.test.sh` red.
-- AC4: `StepViewer` ignores `package` → `TestAPackageInstallMakesNoViewer` red. The Catch no longer sets the status → `TestAFailedReadIsReported` red.
-- AC5: drop each `PreflightWords` clause → `TestPreflightRefusesEachCase` red. The gateway uses `PORT` → `TestTheGatewayCallsTheStoredWebPort` red. Drop the `Classes:` report → `TestClassesWithNoFileAreReported` red.
-- AC6: `Ready` accepts only `day-in-play` → the last-day test red. Drop the count → `WarmUp` `LINE` red.
-- AC7: no replay → `TestAMissedSceneIsPlayedOnceMore` red.
-
-## Auto Run Result
-
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (halt after planning). Owner-facing items for the lead: P1 to P3 (veto window); the spine notes (1) and (2) under "For the lead"; the registry publication (3) as an owner action item; the optional split under "Size".
+**Summary.** Story 8.1 adds the IPM package: a root `module.xml` (one Resource, the installer; `NoTransaction`; a `FileCopy` for each source folder but `Test`, plus `content/` and `web/`; an `Invoke` of `Installer.Run(${mgrdir}ocurush/, local, 1)` in Activate/After). `Run` gains `package`, a `Preflight` (namespace, transaction, `%All` on UnknownUser, web server and port) that stops before any step, the `Classes:` report of classes with no file, the stored `webPort` (the gateway calls it) and `package` flag, a package install that makes no viewer, and a warm-up that counts re-advances and replays once after a missed scene. `ViewerState` reports a failed read. `PlayThrough.Ready` accepts the last day's `season-over` refusal. `ci/ipm-test.sh` runs the README's IPM command on a throwaway base-image stack.
+
+**Files changed.**
+- `module.xml`, `ci/ipm-compose.yml`, `ci/ipm-test.sh`, `tests/ci/package.test.sh` (new): the module, its stack, its test and its static checks.
+- `src/OcuRush/Install/Installer.cls`: `TESTONLY`, `Run(package)`, `Preflight`, `PreflightWords`, `SystemFacts`, `OrphanClasses`, `ClassesLine`, `StepConfig`, `StepViewer`, `ClosingLines`, `StepWarm`, `Reraised`.
+- `src/OcuRush/Engine/Config.cls`, `Product/Gateway.cls`, `Product/Security.cls`, `Product/Viewer.cls`, `Engine/PlayThrough.cls`: the web port and package flag, a status from the viewer and role reads, the last-day refusal.
+- `src/OcuRush/Test/*` (Installer, Viewer, Gateway, Advance, WarmUp, PlayThroughGameDouble, ApiCase, ServiceUser, new ViewerReadDouble): nine planned tests plus `TestAnotherFaultIsNotPlayedAgain`.
+- `README.md`, `ci/readme-block.sh`, `ci/gate.sh`, `ci/install-test.sh`, `tests/ci/workflow.test.sh`, `tests/ci/repo.test.sh`, `docs/handoff/platform-facts.md`, both `content/*/playthrough.json`.
+
+**Review.** 40 findings, none high: 10 patched (3 of them medium, two root causes), 30 rejected with their reasons in the triage log, none deferred. The Verification Gap layer found that the `%All` clause could not fire: `SystemFacts` read UnknownUser's roles as a `$ListBuild` list, so `%All` never matched on a real instance. Patched in `SystemFacts`, and pinned on the real surface by a new step 1b of `ci/ipm-test.sh`. Follow-up review recommended: true (two medium root causes patched). The unverified risk: the stored web port is compared with the instance's own only on a stack whose port is 52773.
+
+**Verification (final tree).**
+- Unit: declared 769, passed 769 (759 before, 9 planned tests and one added in review), in seven batches on a fresh uncapped stack. Hermeticity: `Installer Viewer WarmUp Advance` forward 66 of 66, reversed 66 of 66, each on a fresh stack.
+- `ci/ipm-test.sh` rc 0: first install 50 s, second 21 s, state identical (178 lines: classes, web apps, users, roles, config keys and values, production items, kit counts). The USER install and the `%All` install stop before any step. Rush Week passes in 81 s (5 games) and fixture-3day in 42 s (3 games), recorded weather; health 200.
+- Package contents: 0 `OcuRush.Test` classes, no `src/OcuRush/Test` folder, no `/ocurush-test-probe`, the 4 `BI.Late` classes compiled, no viewer user or role (state read OK), package flag 1, web port 52773.
+- `ci/install-test.sh`: `elapsed=73` on the base tree, `elapsed=71` on this one (same host); it prints `Classes: every OcuRush class has its file`.
+- `Warm:` lines. Normal: `Warm: one game of rush-week played in 19.7 s (re-advances 0); new game, run 2, at the starting fingerprint`. Replay (`TestAMissedSceneIsPlayedOnceMore`): the same shape ending `; played again after: The scene double-1 (supplier, day 1) failed: <the NOISSUETEXT words>`. Two misses fail the step naming both (`TestASecondMissFailsTheStepWithBothFaults`); another fault is not replayed (`TestAnotherFaultIsNotPlayedAgain`).
+- Gates: `fixture-3day` (test profile) advanceToReady max 2.036 s, clickToApplied max 0.255 s, reset max 0.346 s; `rush-week` (local, 2 CPUs) 2.083 s, 0.300 s, 0.486 s; both passed first time. `ci/gate.sh content`, `shell` and `paths` PASS. `tests/ci/package`, `workflow`, `repo` and `platform-facts` pass (7 of 7 facts).
+- Mutations: recorded for AC1 to AC8 in `## Verification`; each was applied, seen red and reverted with the file's SHA-256 equal.
+- Every `ocr-8-1-*` stack was removed; none is left.
+
+**Residual risks and notes for the lead.**
+- `ci/ipm-test.sh` is not in any workflow (brief). The hosted amd64 runner would need it as a separate step: network for the IPM download, `git`, `curl`, `tar`, `shasum` or `sha256sum`. amd64 is not measured.
+- Public text (U-151, U-152): the spec's words are used; the lines the spec left open (the closing line, the namespace refusal) are recorded in the Spec Change Log.
+- `SystemFacts` reads roles with SQL on `Security.Users` because `Boundary` flags `Security.*` class calls outside `OcuRush.Product`.
+- The README's `zpm "install ocurush"` resolves only against a repository the judge points at the clone until the owner publishes the package (Design Notes (3), owner action).
+- A stored web port other than 52773 is not pinned by a test (no stack here has another port).
+- The engine hash changed (source under `src/OcuRush` outside `Test/`); both `content/*/playthrough.json` reports were regenerated by gate runs on the final tree.

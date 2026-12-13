@@ -107,6 +107,29 @@ check "readme-block fails on two marked blocks" block_fails "$WORK/two.md"
 check "readme-block fails on a marker inside a line" block_fails "$WORK/inline.md"
 block_prints_unfenced() { [ "$(bash ci/readme-block.sh "$WORK/fenced.md")" = "docker compose up" ]; }
 check "readme-block prints a fenced block without its fences" block_prints_unfenced
+
+# A second block, named: the README's ipm-commands block prints on its own, the default block is untouched by it, a name that is not lower-case letters and hyphens is refused,
+# and a block of another name is not read as the default one.
+printf 'x\n<!-- install-commands -->\n```\ndocker compose up\n```\n<!-- /install-commands -->\n<!-- ipm-commands -->\n```\nzpm "install a"\n```\n<!-- /ipm-commands -->\n' >"$WORK/named.md"
+printf 'x\n<!-- ipm-commands -->\n```\nzpm "install a"\n```\n<!-- /ipm-commands -->\n' >"$WORK/only-ipm.md"
+named_block_prints() { [ "$(bash ci/readme-block.sh "$WORK/named.md" ipm-commands)" = 'zpm "install a"' ] && [ "$(bash ci/readme-block.sh "$WORK/named.md")" = "docker compose up" ]; }
+check "readme-block prints the named block, and the default block beside it" named_block_prints
+named_block_missing_fails() {
+  local out rc
+  out=$(bash ci/readme-block.sh "$WORK/only-ipm.md" 2>/dev/null)
+  rc=$?
+  [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
+}
+check "readme-block fails for the default block when the README has only the IPM block" named_block_missing_fails
+bad_block_name_fails() {
+  local out rc
+  out=$(bash ci/readme-block.sh "$WORK/named.md" 'ipm.*' 2>/dev/null)
+  rc=$?
+  [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
+}
+check "readme-block refuses a block name that is not lower-case letters and hyphens" bad_block_name_fails
+readme_has_ipm_command() { [ "$(bash ci/readme-block.sh README.md ipm-commands)" = 'zpm "install ocurush"' ]; }
+check "the README's ipm-commands block is the one command zpm \"install ocurush\"" readme_has_ipm_command
 steps_match() {
   jq -e --arg block "$BLOCK" '
     .jobs | to_entries[0].value.steps as $s

@@ -7,7 +7,9 @@
 /// <b>failed</b> or <b>pending</b> instead of <b>ready</b>), <b>failed-decision</b> (the decision reads <b>failed</b> after the choice),
 /// <b>action-error</b> (the product's confirmation of a decision ends <b>actionError</b>), <b>reraised</b> (the probe of day 1's advance counts one advance again, which fails a <b>Run</b> and no <b>Game</b>), <b>no-good-lot</b> (the store's expiry
 /// scene of day 1 lists a part with no lot in stock, so the engine's own day check finds a part with a lot crossing the expiry line and no good lot left) and <b>quiet</b> (a decision still awaits the
-/// product when the game ends, and the wait is one second). With no mode it is the engine's own game. Everything else is the engine's own and
+/// product when the game ends, and the wait is one second), <b>not-raised-once</b> (the first game of the process, and only it, returns the fault of a scene the product did not raise for the scene time
+/// (<parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>) without playing, and the next game is the engine's own) and <b>not-raised</b> (every game returns that fault without playing; the fault names the game it
+/// is, <b>double-1</b>, <b>double-2</b>) and <b>other-fault</b> (every game returns a fault that is not that one, "Turn.NewGame failed: a double says so", without playing, and counts the games it was asked for). With no mode it is the engine's own game. Everything else is the engine's own and
 /// runs for real, so a test uses it only on a throwaway stack. This class has no tests of its own.
 Class OcuRush.Test.PlayThroughGameDouble Extends OcuRush.Engine.PlayThrough
 {
@@ -28,11 +30,28 @@ ClassMethod Mode() As %String
 /// Sets the mode of this process (<var>mode</var> "" turns it off).
 ClassMethod SetMode(mode As %String = "")
 {
+    Kill ^||OcuRushPlayThroughMisses
     If mode = "" {
         Kill ^||OcuRushPlayThroughMode
     } Else {
         Set ^||OcuRushPlayThroughMode = mode
     }
+}
+
+/// <b>not-raised-once</b>, <b>not-raised</b> and <b>other-fault</b>: the game returns the fault of a scene that was not raised for the scene time, as <method>OcuRush.Engine.PlayThrough.Game</method> words it, and its record holds no day.
+ClassMethod Game(ByRef coverage As %DynamicObject, Output record As %DynamicObject, wanted As %DynamicObject = "") As %Status
+{
+    If ..Mode() = "other-fault" {
+        Set ^||OcuRushPlayThroughMisses = $Get(^||OcuRushPlayThroughMisses) + 1
+        Set record = {"days": [], "fault": ""}
+        Return $$$ERROR($$$GeneralError, "Turn.NewGame failed: a double says so")
+    }
+    If (..Mode() = "not-raised") || ((..Mode() = "not-raised-once") && '$Data(^||OcuRushPlayThroughMisses)) {
+        Set ^||OcuRushPlayThroughMisses = $Get(^||OcuRushPlayThroughMisses) + 1
+        Set record = {"days": [], "fault": ""}
+        Return $$$ERROR($$$GeneralError, "The scene double-" _ ^||OcuRushPlayThroughMisses _ " (supplier, day 1) failed: " _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT))
+    }
+    Return ##super(.coverage, .record, wanted)
 }
 
 /// <b>advance</b>: makes the advance of day 1 once before the game's own, which the product refuses while the day is in play.
@@ -103,7 +122,7 @@ ClassMethod Settle(run As %Integer)
 }
 
 /// For <b>action-error</b> and <b>quiet</b>, lets the product finish its work (<method>Settle</method>) and then ends each decision of the run
-/// <b>actionError</b> or makes each await the product again; for <b>reraised</b> it only lets the product finish (the game plays on to its end); then the engine's own wait. Another mode leaves the wait as it is, one second
+/// <b>actionError</b> or makes each await the product again; for <b>reraised</b> and <b>not-raised-once</b> it only lets the product finish (the game plays on to its end); then the engine's own wait. Another mode leaves the wait as it is, one second
 /// long, because a game that stopped at its first scene has a process waiting that only a reset removes.
 ClassMethod Quiet(record As %DynamicObject) As %String [ Private ]
 {
@@ -113,7 +132,7 @@ ClassMethod Quiet(record As %DynamicObject) As %String [ Private ]
     } ElseIf ..Mode() = "quiet" {
         Do ..Settle(record.run)
         Do ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Decision SET ProductStatus = 'awaiting' WHERE Run = ?", +record.run)
-    } ElseIf ..Mode() = "reraised" {
+    } ElseIf (..Mode() = "reraised") || (..Mode() = "not-raised-once") {
         Do ..Settle(record.run)
     }
     Return ##super(record)

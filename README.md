@@ -32,6 +32,17 @@ To remove the container and the image the build made:
 docker compose down --rmi local
 ```
 
+## Install with IPM
+
+Needs IPM 0.10.11 (InterSystems Package Manager) on a Supply Chain Orchestrator instance.
+In an IRIS terminal, in the namespace SC:
+
+<!-- ipm-commands -->
+```
+zpm "install ocurush"
+```
+<!-- /ipm-commands -->
+
 ## The warehouse dashboard
 
 On a local install, the season's result screen links to the warehouse dashboard, which shows the state of the warehouse on one screen. The dashboard is also at `http://127.0.0.1:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard` (use the port you chose in place of 52773).

@@ -8,7 +8,7 @@
 # Suites:
 #   shell    every tests/ci/*.test.sh, in name order, each in its own process
 #   unit     ci/unit-test.sh: the OcuRush.Test.* classes on a throwaway stack
-#   install  ci/install-test.sh: the README's install command on a throwaway stack
+#   install  ci/install-test.sh: the README's install command on a throwaway stack; then ci/ipm-test.sh: the README's IPM command on another (it downloads IPM, so it needs the network)
 #   content  every content/<season>/ folder that has a season.json has a playthrough.json
 #            whose result is pass, whose hash is the folder's current hash, whose inputsHash is the
 #            hash of the art ids and the weather samples the season names (ci/season-hash.sh --inputs)
@@ -50,7 +50,7 @@ suite_shell() {
 
 suite_unit() { bash "$REPO/ci/unit-test.sh"; }
 
-suite_install() { bash "$REPO/ci/install-test.sh"; }
+suite_install() { bash "$REPO/ci/install-test.sh" && bash "$REPO/ci/ipm-test.sh"; }
 
 # content: a line for each season whose report is missing, failed, stale, past a timing limit or holding a later effect that no game applied; the suite fails on any.
 suite_content() {

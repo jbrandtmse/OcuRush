@@ -87,13 +87,13 @@ check "ci/gate.sh lists the suites shell, unit, install, content, paths, contrac
 # Each new suite runs its own script (the content suite checks the committed reports and runs no stack).
 gate_suites_run_their_scripts() {
   grep -q '^suite_unit() { bash "\$REPO/ci/unit-test.sh"; }$' ci/gate.sh &&
-    grep -q '^suite_install() { bash "\$REPO/ci/install-test.sh"; }$' ci/gate.sh &&
+    grep -q '^suite_install() { bash "\$REPO/ci/install-test.sh" && bash "\$REPO/ci/ipm-test.sh"; }$' ci/gate.sh &&
     grep -q '^suite_content() {$' ci/gate.sh &&
     grep -q '^suite_paths() { bash "\$REPO/ci/local-paths.sh"; }$' ci/gate.sh &&
     grep -q '^suite_contract() { bash "\$REPO/ci/e2e.sh" contract; }$' ci/gate.sh &&
     grep -q '^suite_browser() {$' ci/gate.sh
 }
-check "ci/gate.sh's unit suite runs ci/unit-test.sh, its install suite ci/install-test.sh, it has a content suite, its paths suite runs ci/local-paths.sh and its contract and browser suites run ci/e2e.sh" gate_suites_run_their_scripts
+check "ci/gate.sh's unit suite runs ci/unit-test.sh, its install suite ci/install-test.sh and then ci/ipm-test.sh, it has a content suite, its paths suite runs ci/local-paths.sh and its contract and browser suites run ci/e2e.sh" gate_suites_run_their_scripts
 
 # The browser suite runs every spec on a stack of the default profile and then the dashboard's on one of the local profile, and fails when either does: the real
 # function, with a stub in place of ci/e2e.sh that logs its call and ends with the status the case gives for that call.
