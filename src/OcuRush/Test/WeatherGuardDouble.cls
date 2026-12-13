@@ -66,10 +66,10 @@ ClassMethod Stale(run As %Integer) As %String [ Private ]
 }
 
 /// The engine's rule, except that in the mode <b>throw-needs</b> it throws.
-ClassMethod Needs(forecasts As %DynamicArray, next As %Integer) As %Boolean
+ClassMethod Needs(forecasts As %DynamicArray, next As %Integer, now As %String = "") As %Boolean
 {
     If $Get(^||OcuRush.WeatherGuard("mode")) = "throw-needs" $$$ThrowStatus($$$ERROR($$$GeneralError, "the double stopped the rule"))
-    Return ##super(forecasts, next)
+    Return ##super(forecasts, next, now)
 }
 
 }

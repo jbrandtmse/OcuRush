@@ -67,6 +67,9 @@ Parameter CALLLOG = "OcuRush.Store.CallLog";
 /// The most seconds <method>SettleAnalyses</method> waits for analyses the product has not finished.
 Parameter ANALYSISWAIT = 3;
 
+/// The class that reads and deletes the product's issues through the documented data API (<method>DeleteIssues</method>).
+Parameter DATASET = "OcuRush.Product.Dataset";
+
 /// The most worker jobs that delete and patch a table's rows at once (<method>PatchBack</method>).
 Parameter WORKERS = 4;
 
@@ -493,17 +496,17 @@ ClassMethod ClearIssues(context As %DynamicObject) As %Status [ Private ]
     Return ..DeleteIssues(context, tKpis)
 }
 
-/// Lists the product's issues through the documented data API and deletes each game issue, with <var>context</var> on every REST call. A game issue is one that
+/// Lists every one of the product's issues through the documented data API (<method>OcuRush.Product.Dataset.ListAllRecords</method>: pages of 1000, at most 50, so a longer list fails the reset and names the page limit) and deletes each game issue, with <var>context</var> on every REST call. A game issue is one that
 /// <method>OcuRush.Product.Issues.IsGameIssue</method> names: its impacted object starts
 /// <b>OCR-</b>, or it has none and one of OcuRush's own KPIs (<class>OcuRush.Install.KpiDefinitions</class>, <var>kpis</var> as a <b>$List</b> of their names) raised it.
 ClassMethod DeleteIssues(context As %DynamicObject, kpis As %List) As %Status [ Private ]
 {
-    Set tSC = ##class(OcuRush.Product.Dataset).ListRecords("issues", .tIssues, 1000, context)
+    Set tSC = $ClassMethod(..#DATASET, "ListAllRecords", "issues", .tIssues, context)
     If $$$ISERR(tSC) Return tSC
     Set tIter = tIssues.%GetIterator()
     While tIter.%GetNext(, .tIssue) {
         If '##class(OcuRush.Product.Issues).IsGameIssue(tIssue.impactedObjectId, tIssue.triggerObjectId, kpis) Continue
-        Set tSC = ##class(OcuRush.Product.Dataset).DeleteRecord("issues", tIssue.uid, context)
+        Set tSC = $ClassMethod(..#DATASET, "DeleteRecord", "issues", tIssue.uid, context)
         If $$$ISERR(tSC) Return tSC
     }
     Return $$$OK
@@ -552,13 +555,18 @@ ClassMethod Finish(newGame As %Boolean = 0) As %Status [ Private ]
         Set tSC = ex.AsStatus()
     }
     Do ##class(OcuRush.Engine.WorldLock).Release()
+    If $$$ISOK(tSC) {
+        Set tPurge = ##class(OcuRush.Engine.Log).Purge(##class(OcuRush.Engine.Config).LogKeptDays())
+        If $$$ISERR(tPurge) Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Reset:Finish", "log-purge-failed", ##class(OcuRush.Engine.Log).StatusText(tPurge))
+    }
     Return tSC
 }
 
 /// Deletes every row of every persistent, concrete <b>OcuRush.Store.*</b> class except <parameter>GAME</parameter>;
-/// of <parameter>CALLLOG</parameter> only the rows that carry a run.
+/// of <parameter>CALLLOG</parameter> only the rows that carry a run. It also forgets the count of public call-log rows (<b>^OcuRush.PublicCalls</b>, <method>OcuRush.Engine.Lots.NextInStock</method>).
 ClassMethod ClearStore() As %Status [ Private ]
 {
+    Kill ^OcuRush.PublicCalls
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH ? ORDER BY Name", ..#STORE)
     If tRS.%SQLCODE < 0 {
         Return $$$ERROR($$$GeneralError, "Listing the store's classes failed, so the store was not cleared: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message)

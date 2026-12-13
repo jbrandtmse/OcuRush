@@ -91,8 +91,9 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 /// request was refused, the credential could not be read or the product did not answer). <var>path</var> must start with <parameter>RESTPREFIX</parameter> and, with <var>method</var>,
 /// match an entry of <parameter>ROUTES</parameter>, else nothing is sent and no row is written. <var>body</var> (a dynamic object or array) is sent as JSON when given.
 /// <var>context</var> (a dynamic object) may hold <b>run</b>, <b>day</b> and <b>eventUid</b>, which go to
-/// the call log unchanged. Refuses, before it sends anything and without a row, arguments <method>Refusal</method>
-/// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends,
+/// the call log unchanged, and <b>log</b>: the number 0 makes the call write no call-log row (the public reads past their cap,
+/// <method>OcuRush.Engine.Lots.NextInStock</method>); any other value, or none, writes the row. Refuses, before it sends anything and without a row, arguments <method>Refusal</method>
+/// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends (none when <b>context.log</b> is 0),
 /// with HTTP status 0 when no answer came. A status other than 2xx, and a failure to reach the product, come
 /// back as an error status in plain words that names the method and path, and holds the product's own
 /// message once. An error status it returns never holds the password it signed in with, an <b>Authorization</b> header or the login of a URL: where the
@@ -107,9 +108,10 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     If tRefusal '= "" Return $$$ERROR($$$GeneralError, ..Scrub(tRefusal _ " Nothing was sent."))
     Set tSC = ..ServiceCredential(.tUser, .tPassword)
     If $$$ISERR(tSC) Return tSC
-    Set tRun = "", tDay = "", tUid = ""
+    Set tRun = "", tDay = "", tUid = "", tWrite = 1
     If context '= "" {
         Set tRun = context.%Get("run"), tDay = context.%Get("day"), tUid = context.%Get("eventUid")
+        If context.%IsDefined("log") && (context.%Get("log") = 0) && (context.%Get("log") '= "") Set tWrite = 0
     }
     Set tRequest = ##class(%Net.HttpRequest).%New()
     Set tRequest.Server = ..#HOST
@@ -151,7 +153,7 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     }
     Do ..CaptureStop(tCapture)
     Set httpStatus = tStatus
-    Set tLog = $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid)
+    Set tLog = $Select(tWrite: $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid), 1: $$$OK)
     If $$$ISOK(tSC) {
         If $$$ISERR(tLog) {
             Set tSC = $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))

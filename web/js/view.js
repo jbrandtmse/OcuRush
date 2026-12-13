@@ -41,6 +41,7 @@ export const WORDS = Object.freeze({
   giveUpWait: 'Giving up the seat. Keep this page open.',
   queued: 'You are waiting for the seat. Your place in the queue:',
   queueWait: 'The game opens here when your turn comes. Keep this page open.',
+  idleNotice: 'Someone is waiting for the seat. To keep it, choose an option, press Next day or press New game within one minute.',
   leaveQueue: 'Leave the queue',
   seatEnded: 'Your seat has ended.',
   placeEnded: 'Your place in the queue has ended.',
@@ -103,10 +104,15 @@ const isText = (v) => typeof v === 'string' && v !== '';
 // host, and no control character), never an address of another site.
 const isDashboardLink = (v) => isText(v) && /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(v);
 
+// The words of the teaser link in the queue view: the video's length is its own, not a figure of the game, so they stand outside WORDS, which holds no digit.
+export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the owner with Google Gemini (Veo), AI-generated.' });
+
 // A node: { tag, key, text } for a leaf, { tag, key, children } for a parent; attrs is optional. An opaque node is
 // { tag, key, attrs, opaque: true }: patch() sets its attributes only and never reads, writes or removes its children,
 // because another module (js/art.js) fills it.
 const node = (tag, key, text, attrs) => ({ tag, key, text, attrs });
+// An address the page may link to: https, no spaces or quotes.
+const isHttpsLink = (v) => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v);
 const parent = (tag, key, children, attrs) => ({ tag, key, children, attrs });
 const slot = (tag, key, attrs) => ({ tag, key, attrs, opaque: true });
 
@@ -368,7 +374,13 @@ export function seatNodes(seat, busy = new Set()) {
   if (status === 'seated') return [node('p', 'seat:line', WORDS.seated), button('give-up', WORDS.giveUp)];
   if (status === 'queued') {
     const place = typeof seat.position === 'number' ? ` ${String(seat.position)}` : '';
-    return [node('p', 'seat:line', `${WORDS.queued}${place}`), node('p', 'seat:wait', WORDS.queueWait), button('leave-queue', WORDS.leaveQueue)];
+    const nodes = [node('p', 'seat:line', `${WORDS.queued}${place}`), node('p', 'seat:wait', WORDS.queueWait)];
+    // The teaser is a link to the video's page, opened in a tab of its own; the page never embeds it.
+    if (typeof seat.teaser === 'string' && isHttpsLink(seat.teaser)) {
+      nodes.push(parent('p', 'seat:teaser', [node('a', 'seat:teaser-link', TEASER.link, { href: seat.teaser, target: '_blank', rel: 'noopener noreferrer' }), node('span', 'seat:teaser-note', TEASER.note)]));
+    }
+    nodes.push(button('leave-queue', WORDS.leaveQueue));
+    return nodes;
   }
   const ended = { seatEnded: WORDS.seatEnded, placeEnded: WORDS.placeEnded, gaveUp: WORDS.gaveUp, leftQueue: WORDS.leftQueue };
   if (ended[status]) return [node('p', 'seat:line', ended[status]), button('join', WORDS.join)];

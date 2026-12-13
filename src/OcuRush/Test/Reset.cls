@@ -321,6 +321,30 @@ Method TestAResetThatCannotClearTheIssuesStaysResetting()
     Do ##class(OcuRush.Test.ResetDouble).Clear()
 }
 
+/// A product that holds more than 1000 issues is listed in pages (<method>OcuRush.Product.Dataset.ListAllRecords</method>): with 2003 issues over three pages, the last 3 of them
+/// the game's, the reset's step deletes exactly those 3, which lie on the third page, after reading pages 0, 1 and 2; and with a list that still has a full page after 50 pages the step fails and names the
+/// page limit. The product is a script (<class>OcuRush.Test.DatasetPageDouble</class>): nothing is sent.
+Method TestEveryGameIssueOnALaterPageIsDeleted()
+{
+    Set tDouble = "OcuRush.Test.DatasetPageDouble"
+    Do $ClassMethod(tDouble, "Script", $ListBuild(1000, 1000, 3))
+    Do $ClassMethod(tDouble, "GameFrom", 2001)
+    Do $$$AssertStatusOK(##class(OcuRush.Test.ResetPagedDouble).DeleteGameIssues(), "the step succeeds")
+    Do $$$AssertEquals($ClassMethod(tDouble, "Calls"), 6, "three pages were read and three issues deleted")
+    For tPage = 0:1:2 {
+        Do $$$AssertEquals($ClassMethod(tDouble, "Path", tPage + 1), "GET /api/SC/scdata/v1/issues?pageSize=1000&pageIndex=" _ tPage, "request " _ (tPage + 1) _ " is page " _ tPage)
+    }
+    For tNumber = 1:1:3 {
+        Do $$$AssertEquals($ClassMethod(tDouble, "Path", tNumber + 3), "DELETE /api/SC/scdata/v1/issues/" _ (2000 + tNumber), "the game issue " _ (2000 + tNumber) _ " of the third page is deleted")
+    }
+    Do $ClassMethod(tDouble, "Script", "", "", 1)
+    Do $ClassMethod(tDouble, "GameFrom", 2001)
+    Set tSC = ##class(OcuRush.Test.ResetPagedDouble).DeleteGameIssues()
+    Do $$$AssertStatusNotOK(tSC, "a list that never ends fails the step")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "after 50 pages", "and the error names the page limit: " _ $System.Status.GetOneStatusText(tSC))
+    Do $ClassMethod(tDouble, "Clear")
+}
+
 /// A snapshot taken for another dataset is refused by a new game and a reset, and by an old-registry reset too, with
 /// the cause and "run the installer again"; the run, the game row and the call log are as they were.
 Method TestASnapshotOfAnotherDatasetIsRefused()

@@ -97,7 +97,7 @@ check "a module of another version fails the version check" breaks has_version "
 
 compose_image_is_the_pin() {
   local pin image
-  pin=$(sed -n 's/^FROM //p' Dockerfile)
+  pin=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)
   image=$(sed -n 's/^ *image: *//p' ci/ipm-compose.yml)
   [ -n "$pin" ] && [ "$pin" = "$image" ]
 }

@@ -113,7 +113,7 @@ test.describe('(c) the live replies', () => {
       expect(res.status()).toBe(200);
       const body = await res.json();
       expect(check(body, schema).length).toBe(0);
-      expect(body.seat).toEqual({ status: 'seated', position: null });
+      expect(body.seat).toEqual({ status: 'seated', position: null, idleNotice: null });
       phases.add(body.game.phase);
       return body;
     }

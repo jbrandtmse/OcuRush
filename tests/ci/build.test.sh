@@ -23,7 +23,7 @@ STACK="$REPO/ci/stack.sh"
 PROBE_IMAGE=ocr-1-2-ctxprobe:local
 BAD_PROJECT=ocr-1-2-buildtest-badhash
 BROKEN_PROJECT=ocr-1-2-buildtest-broken
-PIN=$(sed -n 's/^FROM //p' Dockerfile)
+PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)
 WORK=$(mktemp -d) || exit 1
 
 cleanup() {

@@ -1,6 +1,6 @@
 // The page's seat, from fixtures (no live game): the seat line, the queue, the heartbeat and the pagehide leave, rendered on a paused clock. The
 // page files come from the stack; the six routes are answered by serveFixtures. The live seat is e2e/seat.spec.js. Failure messages hold counts and codes only.
-import { test, expect, fixture, R1, TEST_SEAT_TOKEN, emulateVisibility, setVisibility, recordFetchInit, hold, sleep, open, status, newGameButton, nextDay, enabledOptions, options, game, bodyText } from './support.js';
+import { test, expect, fixture, R1, TEASER, TEST_SEAT_TOKEN, emulateVisibility, setVisibility, recordFetchInit, hold, sleep, open, status, newGameButton, nextDay, enabledOptions, options, game, bodyText } from './support.js';
 
 // The seat, the queue and the heartbeat, from fixtures on a paused clock (the clock is installed and paused before the page
 // loads, so a timer fires only when runFor moves it). Each test answers the six routes itself and calls no live game.
@@ -126,6 +126,48 @@ test.describe('the page shows the seat and keeps it', () => {
       await serve.dispose();
       await page.evaluate(() => sessionStorage.clear());
     }
+  });
+
+  test('the idle notice shows while the seat carries it, and the page reads again half a second after the seat is due to pass', async ({ page }) => {
+    const noticed = fixture('state-scenes');
+    noticed.seat.idleNotice = { passesIn: 20 };
+    const serve = await openClock(page, { state: [{ body: noticed }, 'state-scenes'] }, scenesShown(page));
+    await expect(status(page)).toHaveText(R1.idleNotice);
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(20400);
+    await settle();
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(status(page)).toHaveText('');
+    expect(serve.unplanned).toEqual([]);
+  });
+
+  test('a seat with no notice shows no notice words', async ({ page }) => {
+    await open(page, { state: ['state-scenes'] });
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(status(page)).not.toHaveText(R1.idleNotice);
+  });
+
+  test('the queued view shows the teaser link only when the answer has one: a new tab, no embed, its note after it', async ({ page }) => {
+    const withTeaser = fixture('state-queue');
+    withTeaser.teaser = 'https://www.youtube.com/watch?v=Ejkxns9Mv6c';
+    await open(page, { seat: [joinAnswer('seat-queued')], state: [{ body: withTeaser }] });
+    await expect(queueWait(page)).toBeVisible();
+    const link = page.locator('#seat [data-key="seat:teaser-link"]');
+    await expect(link).toHaveText(TEASER.link);
+    await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=Ejkxns9Mv6c');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.locator('#seat [data-key="seat:teaser-note"]')).toHaveText(TEASER.note);
+    await expect(page.locator('#seat iframe, #seat video, #seat embed, #seat object')).toHaveCount(0);
+  });
+
+  test('the queued view shows no teaser when the answer has none', async ({ page }) => {
+    await open(page, { seat: [joinAnswer('seat-queued')], state: ['state-queue'] });
+    await expect(queueWait(page)).toBeVisible();
+    await expect(page.locator('#seat [data-key="seat:teaser-link"]')).toHaveCount(0);
+    await expect(page.locator('#seat [data-key="seat:teaser-note"]')).toHaveCount(0);
   });
 
   test('the seated line and Give up the seat show with New game and the game', async ({ page }) => {

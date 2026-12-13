@@ -38,8 +38,25 @@
             "integer",
             "null"
           ]
+        },
+        "idleNotice": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "passesIn": {
+              "type": "integer"
+            }
+          }
         }
       }
+    },
+    "teaser": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "game": {
       "type": "object",

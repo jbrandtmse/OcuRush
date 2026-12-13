@@ -33,7 +33,13 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     Set tSize = $Select($Get(^OcuRush.Test.DatasetPage("always")): ..#FULL, 1: $ListGet($Get(^OcuRush.Test.DatasetPage("sizes")), tIndex + 1, 0))
     Set reply = []
     For tRow = 1:1:tSize {
-        Do reply.%Push({"uid": (tIndex * ..#FULL + tRow)})
+        Set tNumber = tIndex * ..#FULL + tRow
+        Set tEntry = {"uid": (tNumber)}
+        If $Data(^OcuRush.Test.DatasetPage("gameFrom")) {
+            Set tEntry.impactedObjectId = $Select(tNumber '< ^OcuRush.Test.DatasetPage("gameFrom"): "OCR-1-D1-expiry-1", 1: "")
+            Set tEntry.triggerObjectId = "SomeProductKpi"
+        }
+        Do reply.%Push(tEntry)
     }
     Set httpStatus = 200
     Return $$$OK
@@ -49,6 +55,12 @@ ClassMethod Calls() As %Integer
 ClassMethod Path(n As %Integer) As %String
 {
     Return $Get(^OcuRush.Test.DatasetPage("path", n))
+}
+
+/// Makes the rows from the number <var>from</var> on (the rows are numbered from 1 over the pages) issues of a game, whose <b>impactedObjectId</b> starts <b>OCR-</b>; the others name another object.
+ClassMethod GameFrom(from As %Integer)
+{
+    Set ^OcuRush.Test.DatasetPage("gameFrom") = from
 }
 
 /// Forgets the script and the requests.

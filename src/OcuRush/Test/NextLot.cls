@@ -206,6 +206,39 @@ Method TestTheAnswerFollowsTheGameDateAcrossAdvances()
     Do ..AssertAnswers(tState.game.date, "day 2")
 }
 
+/// The public reads write no more call log rows than the cap (<method>OcuRush.Engine.Config.PublicCallCap</method>, 3 here) for a run, and every read is still answered 200 with its lot: of
+/// 7 requests, 3 wrote their read of the stock and 4 wrote none, and the engine log holds one <b>call-log-full</b> row for the run. A new game forgets the count: its first read writes a row again. The
+/// cap the instance stored is put back.
+Method TestTheReadsPastTheCapAreAnsweredAndWriteNoCallLogRowAndOneMarker()
+{
+    Set tKept = $Get(^OcuRush.Config("publicCallCap"))
+    Do ##class(OcuRush.Engine.Config).Put("publicCallCap", 3)
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMark = ..LastCall()
+    Set tAnswered = 0
+    Try {
+        For i = 1:1:7 {
+            If ..Ask("/lots/next/" _ ..#ITEM, .tBody) = 200 Set tAnswered = tAnswered + 1
+        }
+        Do $$$AssertEquals(tAnswered, 7, "every one of the 7 reads is answered 200")
+        Do $$$AssertEquals(..StockReads(tMark, tRun), "3|0", "only the first 3 wrote their read of the stock")
+        Do $$$AssertEquals(..LogRows("OcuRush.Engine.Lots:NextInStock", "call-log-full").%Size(), 1, "and the engine log holds one call-log-full row for the run")
+        Do $$$AssertEquals(+$Get(^OcuRush.PublicCalls(tRun)), 7, "the count of the run is 7")
+        Set tOldRun = tRun
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).NewGame(), "a new game starts")
+        Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMark = ..LastCall()
+        Do $$$AssertEquals($Data(^OcuRush.PublicCalls(tOldRun)) _ "|" _ $Data(^OcuRush.PublicCalls(tRun)), "0|0", "it forgets the count of the run before")
+        Do $$$AssertEquals(..Ask("/lots/next/" _ ..#ITEM, .tBody), 200, "a read in the new run is answered 200")
+        Do $$$AssertEquals(..StockReads(tMark, tRun), "1|0", "and writes its row again")
+    } Catch ex {
+        Do $$$AssertEquals(ex.DisplayString(), "", "the test ran to its end")
+    }
+    If tKept = "" {
+        Kill ^OcuRush.Config("publicCallCap")
+    } Else {
+        Set ^OcuRush.Config("publicCallCap") = tKept
+    }
+}
+
 /// Every refusal of the route has its exact status and body. A lot-less answer (an asOf past every expiry, any item, an unknown item, an item id
 /// of the wrong case, and the item ids of 50 characters and of dots, hyphens and underscores that are accepted) is 404 <b>not-found</b> with one call log
 /// row and nothing logged; every bad input (an item id of 51 characters, with an encoded space or a non-ASCII letter, an <b>asOf</b> that is no real date or is

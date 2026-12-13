@@ -102,7 +102,7 @@ GOT=$(sha256 "$SCRATCH/zpm.xml")
 [ "$GOT" = "$IPM_SHA256" ] || fail "the downloaded IPM has SHA-256 $GOT; expected $IPM_SHA256"
 echo "ipm: 0.10.11, SHA-256 $GOT"
 
-PIN=$(sed -n 's/^FROM //p' "$REPO/Dockerfile")
+PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' "$REPO/Dockerfile" | head -1)
 [ -n "$PIN" ] || fail "the Dockerfile has no FROM line"
 docker image inspect "$PIN" >/dev/null 2>&1 || docker pull -q "$PIN" >/dev/null || fail "cannot pull the base image $PIN"
 

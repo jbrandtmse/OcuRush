@@ -30,7 +30,7 @@ let readsStarted = 0;
 let justActed = false;
 let timer = null;
 let timerDue = 0;
-const seat = { status: 'unknown', position: null }; // see seatNodes in view.js for the statuses
+const seat = { status: 'unknown', position: null, idleNotice: null, teaser: '' }; // see seatNodes in view.js for the statuses; idleNotice is the seconds until the seat passes, while its notice runs
 let seatNotice = ''; // the server's message of a refused join or a 423, until the next action, join or leave
 let seatEpoch = 0; // counts the starts and ends of a join or leave, so that a read begun before one cannot change the status
 let again = false; // a read was asked for while one was on its way
@@ -62,12 +62,14 @@ function takeSeat(s) {
   if (s.status === 'seated' || s.status === 'queued') {
     seat.status = s.status;
     seat.position = typeof s.position === 'number' ? s.position : null;
+    seat.idleNotice = s.status === 'seated' && isObject(s.idleNotice) && typeof s.idleNotice.passesIn === 'number' ? s.idleNotice.passesIn : null;
   } else if (s.status === 'none') {
     if (seat.status === 'unknown') return 'stale';
     if (seat.status === 'seated') seat.status = 'seatEnded';
     else if (seat.status === 'queued') seat.status = 'placeEnded';
     else return '';
     seat.position = null;
+    seat.idleNotice = null;
     clearTimer();
   }
   return '';
@@ -87,7 +89,7 @@ function render() {
     if (newGameBusy) newGameEl.setAttribute('aria-disabled', 'true');
     else newGameEl.removeAttribute('aria-disabled');
   }
-  let line = readNotice || actionNotice || seatNotice;
+  let line = seated && seat.idleNotice !== null ? WORDS.idleNotice : readNotice || actionNotice || seatNotice;
   // A new game or a give-up on its way waits for the reset behind it: the line says what is happening until it is done.
   if (!line && ui.busy.has('new-game')) line = WORDS.newGameWait;
   else if (!line && ui.busy.has('give-up')) line = WORDS.giveUpWait;
@@ -129,6 +131,8 @@ function delayFor(outcome, fast) {
   const waits = [];
   if (fast) waits.push(FAST);
   if (seat.status === 'seated') waits.push(Math.max(0, HEARTBEAT - (Date.now() - lastCallAt())));
+  // While the idle notice runs, the page reads again half a second after the seat is due to pass, so the answer shows whether it did.
+  if (seat.status === 'seated' && seat.idleNotice !== null) waits.push(seat.idleNotice * 1000 + 500);
   if (outcome === 'nogame') return waits.length ? Math.min(...waits) : null;
   const game = reply && reply.game;
   const phase = game ? game.phase : null;
@@ -171,6 +175,7 @@ function handle(r) {
   }
   if (isObject(r.body.seat) && takeSeat(r.body.seat) === 'stale') return 'stale';
   reply = r.body;
+  seat.teaser = typeof r.body.teaser === 'string' ? r.body.teaser : '';
   noGame = false;
   readNotice = '';
   return 'ok';

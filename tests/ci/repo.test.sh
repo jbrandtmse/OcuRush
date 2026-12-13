@@ -55,7 +55,7 @@ IMAGE_PIN=containers.intersystems.com/intersystems/supplychainorchestrator-commu
 # The pin is the Dockerfile's FROM line; the service has no image: key (Compose would tag
 # the built image with the upstream pin).
 image_is_pinned() {
-  [ "$(sed -n 's/^FROM //p' Dockerfile)" = "$IMAGE_PIN" ]
+  [ "$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)" = "$IMAGE_PIN" ]
 }
 check "the Dockerfile builds on the pinned image" image_is_pinned
 
@@ -76,13 +76,13 @@ profile_arg_follows_environment() {
 }
 check "the PROFILE build argument follows OCURUSH_PROFILE" profile_arg_follows_environment
 
-# The gate's suites: shell, unit, install, content, paths, contract and browser (an unknown name lists them, runs nothing).
-gate_lists_seven_suites() {
+# The gate's suites: shell, unit, install, content, paths, contract, browser and demo (an unknown name lists them, runs nothing).
+gate_lists_eight_suites() {
   local out
   out=$(bash ci/gate.sh nosuch 2>&1)
-  [ "$(printf '%s\n' "$out" | grep -c '^suites: shell unit install content paths contract browser$')" -eq 1 ]
+  [ "$(printf '%s\n' "$out" | grep -c '^suites: shell unit install content paths contract browser demo$')" -eq 1 ]
 }
-check "ci/gate.sh lists the suites shell, unit, install, content, paths, contract and browser" gate_lists_seven_suites
+check "ci/gate.sh lists the suites shell, unit, install, content, paths, contract, browser and demo" gate_lists_eight_suites
 
 # Each new suite runs its own script (the content suite checks the committed reports and runs no stack).
 gate_suites_run_their_scripts() {
@@ -91,9 +91,10 @@ gate_suites_run_their_scripts() {
     grep -q '^suite_content() {$' ci/gate.sh &&
     grep -q '^suite_paths() { bash "\$REPO/ci/local-paths.sh"; }$' ci/gate.sh &&
     grep -q '^suite_contract() { bash "\$REPO/ci/e2e.sh" contract; }$' ci/gate.sh &&
-    grep -q '^suite_browser() {$' ci/gate.sh
+    grep -q '^suite_browser() {$' ci/gate.sh &&
+    grep -q '^suite_demo() { bash "\$REPO/ci/demo-test.sh"; }$' ci/gate.sh
 }
-check "ci/gate.sh's unit suite runs ci/unit-test.sh, its install suite ci/install-test.sh and then ci/ipm-test.sh, it has a content suite, its paths suite runs ci/local-paths.sh and its contract and browser suites run ci/e2e.sh" gate_suites_run_their_scripts
+check "ci/gate.sh's unit suite runs ci/unit-test.sh, its install suite ci/install-test.sh and then ci/ipm-test.sh, it has a content suite, its paths suite runs ci/local-paths.sh, its contract and browser suites run ci/e2e.sh and its demo suite runs ci/demo-test.sh" gate_suites_run_their_scripts
 
 # The browser suite runs every spec on a stack of the default profile and then the dashboard's on one of the local profile, and fails when either does: the real
 # function, with a stub in place of ci/e2e.sh that logs its call and ends with the status the case gives for that call.

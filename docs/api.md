@@ -6,7 +6,7 @@ The page calls only `/ocurush/api`. The routes hold no session and set no cookie
 
 | Method and path | What it does | Answer |
 | --- | --- | --- |
-| `GET /health` | Says the server is up. | `200` `{"status": "ok", "version": "<release version>"}` |
+| `GET /health` | Says the server is up and ready, and how busy it is. `ready` is true once the start duty has finished for this start of the server (see "A restart"). `weatherMode` is `live` or `recorded`. `seat` is `free` or `taken`, judged by the seat's idle rules without changing anything, and `queue` is the number of places that wait. `logFull` is true while the engine log has stopped writing rows. It counts as no seat activity. | `200` `{"status": "ok", "version": "<release version>", "ready": true, "weatherMode": "live", "seat": "taken", "queue": 2, "logFull": false}` |
 | `POST /seat` | Joins the game: takes the seat if nobody has it and nobody waits, otherwise a place at the end of the queue. With the token of a seat or place that has not ended, it answers that seat or place and makes no new token. | `200` `{"token", "seat"}` (no `token` for a seat or place that has not ended) |
 | `DELETE /seat` | Gives up the seat, or leaves the queue, for the token in X-OcuRush-Seat. It answers the same when the token names no seat or place. | `200` `{"seat"}` |
 | `POST /game` | Starts a new game: the world goes back to the season's starting state, the run number goes up by one and the game is at day 0. It is also accepted while a reset is in progress, because a new game is the way out of a reset that stopped. Started while the product is still completing a choice's workflow, which takes about 5 seconds and sometimes 10, a new game waits until it has finished. | `200` `{"run", "game"}` |
@@ -22,7 +22,8 @@ A `GET` to any path other than `/health`, `/state` and `/lots/next/<itemId>` ans
 - `run` is the run number: a whole number that goes up by one with every new game.
 - `game` is `{"season": "<season id>", "day": <whole number>, "date": "<YYYY-MM-DD>"}`: the season being played, the game day (0 before the first advance) and the game date.
 - `events` is an array of `{"id": "<event uid>", "kind": "<event kind>"}`, one for each event of the day the advance made.
-- `seat` is `{"status", "position"}`: status is `seated` for the visitor who has the seat, `queued` for a visitor in the queue and `none` for a visitor with neither; position is the place in the queue (1 is next) while queued, and `null` otherwise.
+- `seat` is `{"status", "position"}`: status is `seated` for the visitor who has the seat, `queued` for a visitor in the queue and `none` for a visitor with neither; position is the place in the queue (1 is next) while queued, and `null` otherwise. For the seated visitor it also holds `idleNotice`: `{"passesIn": <whole seconds>}` while the idle notice runs (see "The seat"), else `null`.
+- `teaser` (in the queue's answer to `GET /state`) is the address of the demo's teaser video when the install has one, else `null`. The page shows it as a link under the queue line and never plays it.
 - `token` is the seat token, sent once.
 - `scene` is the id of the scene the choice names, and `decision` is the scene's decision as the state shows it (see "A scene"): `{"status": "pending", "productStatus": "awaiting", "outcome": null, "option": {"id", "letter"}}` for a choice just made.
 
@@ -40,11 +41,17 @@ When the new game a handover starts fails, nobody gets the seat, and the handove
 
 A request to POST /seat, DELETE /seat, GET /state, POST /game, POST /day/advance or POST /scenes/<sceneId>/choice that carries a token counts as activity for that token, also when it is refused or answered busy. GET /lots/next/<itemId> and GET /health do not count, and neither does a choice whose body is answered 400 bad-request, because it is refused before the seat is checked. The seat ends when its player gives it up with DELETE /seat, or after 3 minutes with no activity while someone waits in the queue, otherwise after 30 minutes with no activity. While its tab is visible, the page that has the seat reads the state when 30 seconds have passed since its last request, so a player reading a scene keeps the seat; while its tab is hidden, it sends nothing. A page waiting in the queue reads the state every 5 seconds, also while its tab is hidden.
 
+While someone waits, a holder who makes no game action for 5 minutes is given a notice: the holder's next request answers `seat.idleNotice` with `{"passesIn": 60}`, and the seat passes to the first visitor in the queue 60 seconds later, with the same new game as above, unless the holder makes a game action first. A game action is a request to POST /game, POST /day/advance or POST /scenes/<sceneId>/choice with the seat's token, also when it is refused after the seat is checked (a choice answered 400 bad-request does not count); a read of the state, a heartbeat and a request to POST /seat never count. When nobody waits there is no notice and no limit on game actions.
+
 A place in the queue ends after 2 minutes with no request that counts as activity for its token, or with DELETE /seat.
 
 Before the next visitor gets the seat, the server starts a new game exactly as POST /game does: the world goes back to the season's starting state, so every player starts a fresh game at the beginning of the season. A visitor who finds the seat free also gets a new game first.
 
 A token is a random string of 43 letters, digits, - and _. The server keeps only a hash of it and never writes it to a log. A header that is not such a string counts as no token. GET /lots/next/<itemId> and GET /health need no seat.
+
+## A restart
+
+A game never survives a start of the server. At every start of the production, which an instance start also is, the engine gives its service user a new password, clears the seat and the queue, starts a new game unless the game is already at day 0, and purges the engine log of rows older than 3 days. `GET /health` answers `ready` false until it has done that, so the next visitor is seated at day 0 of a new game.
 
 ## Errors
 

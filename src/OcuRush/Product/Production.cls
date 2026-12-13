@@ -200,8 +200,8 @@ ClassMethod RunningSettled(timeout As %Numeric = 10) As %Boolean
     Return tSettled
 }
 
-/// Exception (h), a read of the production configuration, <b>test support</b>: the time the production was last started
-/// (UTC text), or "" when it never was. It changes with every start.
+/// Exception (h), a read of the production configuration: the time the production was last started
+/// (UTC text), or "" when it never was. It changes with every start. <method>OcuRush.Engine.Restart.Due</method> reads it on every pass of <b>OcuRush Entry</b>, and the installer records it when it finishes.
 ClassMethod ProductionStartedAt() As %String
 {
     Return $Get(^Ens.Configuration("csp", "Activity", ..#PRODUCTION, "started"))

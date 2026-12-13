@@ -22,7 +22,7 @@
 # it, "Warm: one game of rush-week played in <n.n> s (re-advances <n>); new game, run 2, at the starting fingerprint" (or, when the game was played once
 # more after a missed scene, "run 3, at the starting fingerprint; played again after: <the first fault>", and one higher on the later runs too) (the warm-up game of
 # Story 3.5, five days long) and then "Game: new game, run 1, day 0 (2026-12-11) in <n.n> s"; a session then reads Clock.Today() as 2026-12-11 and
-# the run as 1, the engine log empty, no call log row of a run above 1 or of a day above 0, an empty store (but the first game's
+# the run as 1, the engine log empty (but the one row of the start duty, code restart), no call log row of a run above 1 or of a day above 0, an empty store (but the first game's
 # own forecast row) and the starting fingerprint: nothing of the warm-up is left for the first player. A session then reads the KPI definition OcuRushExpiry through the product's documented call and prints
 # "kpi=<issueKpi>|<cube>", which must be "kpi=1|OcuRushEventCube" (the season's activation made it), again after the second
 # run. The second run must print "Season: rush-week active; dataset <the same 12 hex> already loaded", "Snapshot:
@@ -102,7 +102,7 @@ SCRATCH=$(mktemp -d) || fail "cannot make a scratch folder"
   [ -e "$f" ] && printf '%s\n' "$f"
 done | tar -cf - -T -) | tar -xf - -C "$SCRATCH" || fail "cannot copy the repository files to the scratch folder"
 
-PIN=$(sed -n 's/^FROM //p' "$REPO/Dockerfile")
+PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' "$REPO/Dockerfile" | head -1)
 [ -n "$PIN" ] || fail "the Dockerfile has no FROM line"
 docker image inspect "$PIN" >/dev/null 2>&1 || docker pull -q "$PIN" >/dev/null || fail "cannot pull the base image $PIN"
 
@@ -235,6 +235,28 @@ session() {
   docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U SC
 }
 
+# The image holds no test code (DW-46): no src/OcuRush/Test folder under the installed root, no OcuRush.Test class in the instance and no
+# /ocurush-test-probe web application (the same three reads as ci/ipm-test.sh's package check).
+image_reads=$(printf '%s\n' \
+  'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ?","OcuRush.Test.") Do rs.%Next() Write "test-classes=",rs.%GetData(1),!' \
+  'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/Test"),!' \
+  'Set $NAMESPACE="%SYS" Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM Security.Applications WHERE Name = ?","/ocurush-test-probe") Do rs.%Next() Write "probe-apps=",rs.%GetData(1),!' \
+  'Halt' | session 2>&1 | tr -d '\r' | grep -E '^(test-classes|test-folder|probe-apps)=')
+[ "$image_reads" = "$(printf 'test-classes=0\ntest-folder=0\nprobe-apps=0')" ] || fail "the local image holds test code; its reads: $(printf '%s' "$image_reads" | tr '\n' ' ')"
+if docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris sh -c 'find /opt/ocurush /usr/irissys/mgr/ocurush -path "*/OcuRush/Test*" -o -name "*test-probe*" 2>/dev/null | grep -q .'; then
+  fail "a Test folder or a test-probe file is in the local image"
+fi
+echo "image: no src/OcuRush/Test folder, no OcuRush.Test class, no /ocurush-test-probe (local profile)"
+
+# The checks below call test helpers (OcuRush.Test.ServiceUser, Production and SynchDouble): the folder is copied into the container and compiled now, after the image was
+# checked. It sits where the installer's own folder would, so the second run's list of classes with no file is the same.
+CID=$(docker compose -f "$REPO/docker-compose.yml" -p "$NAME" ps -q iris)
+[ -n "$CID" ] || fail "no iris container in $NAME"
+docker cp "$SCRATCH/src/OcuRush/Test" "$CID:/opt/ocurush/src/OcuRush/Test" >/dev/null || fail "cannot copy src/OcuRush/Test into the container"
+loaded=$(printf '%s\n' 'Set sc=$System.OBJ.LoadDir("/opt/ocurush/src/OcuRush/Test","ck-d",,1) Write "test-load=",sc,!' 'Halt' | session 2>&1 | tr -d '\r' | grep '^test-load=')
+[ "$loaded" = "test-load=1" ] || fail "the test classes did not compile in the container ($loaded)"
+echo "test helpers: src/OcuRush/Test copied into the container and compiled"
+
 # Whether the service user's password occurs in a text the install printed: the text is copied into the
 # container and searched there; prints 0 or 1, never the password.
 holds_password() {
@@ -305,7 +327,7 @@ echo "game: Clock.Today() 2026-12-11, run 1"
 # warm-up left, so this checks the start the first player gets; the warm-up's own clean-up (the run set back, its call log rows
 # that carry no run and its engine log rows removed) is pinned by OcuRush.Test.WarmUp and OcuRush.Test.Reset.
 left=$(printf '%s\n' \
-  'Set a=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Engine.Log") Do a.%Next()' \
+  'Set a=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Engine.Log WHERE Code <> ?","restart") Do a.%Next()' \
   'Set b=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run > 1 OR Day > 0") Do b.%Next()' \
   'Set c=0 For t="Scene","Decision","IssueCache","Consequence","Board","BoardFailure" { Set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store."_t) If r.%SQLCODE<0 { Set c="sql"_r.%SQLCODE Quit } Do r.%Next() Set c=c+r.%GetData(1) }' \
   'Set w=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run <> 1") Do w.%Next()' \
@@ -413,7 +435,7 @@ fetch /ocurush/api/health
 [ "$CODE" = 200 ] || fail "GET /ocurush/api/health answered $CODE; expected 200 with no credentials"
 case $CTYPE in application/json*) ;; *) fail "GET /ocurush/api/health answered the content type '$CTYPE'";; esac
 [ "$COOKIES" -eq 0 ] || fail "GET /ocurush/api/health set a cookie"
-[ "$BODY" = "{\"status\":\"ok\",\"version\":\"$version\"}" ] || fail "GET /ocurush/api/health answered '$BODY'"
+printf '%s' "$BODY" | jq -e --arg v "$version" '.status == "ok" and .version == $v and .ready == true and (.weatherMode == "live" or .weatherMode == "recorded") and .seat == "free" and .queue == 0 and .logFull == false and (keys | length) == 7' >/dev/null || fail "GET /ocurush/api/health answered '$BODY'"
 echo "http: /ocurush/api/health 200 $BODY, no cookie"
 
 # The workflow's step 4 on this stack: no argument; COMPOSE_PROJECT_NAME names the project.

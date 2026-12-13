@@ -34,6 +34,9 @@ Parameter USERAGENT = "OcuRush";
 /// The seconds after which a live fetch gives up (AD-14).
 Parameter FETCHSECONDS = 3;
 
+/// The seconds after which a forecast call that has no outcome counts as expired: <method>Needs</method> no longer waits for it and <method>Choose</method> names it <b>forecast-expired</b>.
+Parameter CLAIMSECONDS = 60;
+
 /// The hours a reading holds: the first hourly periods of a forecast, as UTC hours.
 Parameter HOURS = 24;
 
@@ -250,13 +253,14 @@ ClassMethod Slice(hours As %DynamicArray, anchor As %Integer, day As %Integer) A
 
 /// 1 when a forecast should be fetched ahead of game day <var>next</var> (a refresh): <var>forecasts</var> is the run's forecast rows
 /// (<method>OcuRush.Store.WeatherCall.Forecasts</method>). 0 when <var>next</var> is "" (no such day), when a row has no outcome yet (a fetch is pending)
-/// and when a kept forecast covers <var>next</var>; 1 otherwise (no row, a failed or refused row, or a kept forecast that does not cover the day). Pure.
-ClassMethod Needs(forecasts As %DynamicArray, next As %Integer) As %Boolean
+/// and when a kept forecast covers <var>next</var>; 1 otherwise (no row, a failed or refused row, a row that has expired, or a kept forecast that does not cover the day). A row with no outcome has
+/// expired (<method>Expired</method>) when its <b>armedAt</b> is more than <parameter>CLAIMSECONDS</parameter> before <var>now</var> (an ISO time, as <method>OcuRush.Store.CallLog.Stamp</method> writes it; "" means no row expires). Pure.
+ClassMethod Needs(forecasts As %DynamicArray, next As %Integer, now As %String = "") As %Boolean
 {
     If next = "" Return 0
     Set tIter = forecasts.%GetIterator()
     While tIter.%GetNext(, .tRow) {
-        If tRow.outcome = "" Return 0
+        If (tRow.outcome = "") && '..Expired(tRow, now) Return 0
         If (tRow.outcome = "kept") && $IsObject(tRow.series) && ..Covers(tRow.series.hours.%Size(), tRow.day, next) Return 0
     }
     Return 1
@@ -265,12 +269,17 @@ ClassMethod Needs(forecasts As %DynamicArray, next As %Integer) As %Boolean
 /// The forecast that gives the reading of game day <var>day</var>: <var>forecasts</var> is the run's forecast rows, newest first
 /// (<method>OcuRush.Store.WeatherCall.Forecasts</method>). Returns <b>{hours, source, fetchedAt, fetchMs, coordinates}</b> of the first kept one that covers the day
 /// (<method>Covers</method>), with <b>hours</b> the day's 24 hours (<method>Slice</method>), and <var>code</var> "". With none, returns "" and <var>code</var> is the
-/// error code of the newest row that has an outcome when it <b>failed</b> and has one, else <b>no-series</b> (a kept or refused newest row, no row, or only rows with no outcome). Pure.
-ClassMethod Choose(forecasts As %DynamicArray, day As %Integer, Output code As %String) As %DynamicObject
+/// error code of the newest row that has an outcome when it <b>failed</b> and has one, <b>forecast-expired</b> when the newest row that has an outcome or has expired is a row that has expired
+/// (<method>Expired</method>, with <var>now</var> as for <method>Needs</method>), else <b>no-series</b> (a kept or refused newest row, no row, or only rows with no outcome that have not expired). Pure.
+ClassMethod Choose(forecasts As %DynamicArray, day As %Integer, Output code As %String, now As %String = "") As %DynamicObject
 {
     Set code = "no-series", tFinished = 0
     Set tIter = forecasts.%GetIterator()
     While tIter.%GetNext(, .tRow) {
+        If 'tFinished && (tRow.outcome = "") && ..Expired(tRow, now) {
+            Set tFinished = 1, code = "forecast-expired"
+            Continue
+        }
         If (tRow.outcome = "kept") && $IsObject(tRow.series) && ..Covers(tRow.series.hours.%Size(), tRow.day, day) {
             Set code = ""
             Return {"hours": (..Slice(tRow.series.hours, tRow.day, day)), "source": (tRow.series.source), "fetchedAt": (tRow.series.fetchedAt), "fetchMs": (tRow.series.fetchMs), "coordinates": (tRow.series.coordinates)}
@@ -281,6 +290,16 @@ ClassMethod Choose(forecasts As %DynamicArray, day As %Integer, Output code As %
         }
     }
     Return ""
+}
+
+/// 1 when the forecast row <var>row</var> (as <method>OcuRush.Store.WeatherCall.Forecasts</method> gives it) has no outcome and its <b>armedAt</b> is more than <parameter>CLAIMSECONDS</parameter> seconds
+/// before <var>now</var>; 0 for a row with an outcome, with no <b>armedAt</b>, and when <var>now</var> is "" or either is not a time. Pure.
+ClassMethod Expired(row As %DynamicObject, now As %String) As %Boolean
+{
+    If (row.outcome '= "") || (row.%Get("armedAt") = "") || (now = "") Return 0
+    Set tThen = ..Seconds(row.armedAt), tNow = ..Seconds(now)
+    If (tThen = "") || (tNow = "") Return 0
+    Return (tNow - tThen) > ..#CLAIMSECONDS
 }
 
 /// The kept forecast a new game reuses, as a dynamic object, or "": the series of the newest kept forecast call in the store
@@ -322,14 +341,24 @@ ClassMethod Seconds(iso As %String) As %Integer
 
 /// Arms a forecast fetch for run <var>run</var> on game day <var>day</var> (<method>OcuRush.Store.WeatherCall.Ahead</method>) and returns 1 when a row
 /// was made. Only in <b>live</b> mode, only when <var>next</var> (the game day the forecast is for, "" when there is none) is given and
-/// <method>Needs</method> says a forecast is wanted, and at most one row for each run and day. Never throws: an error is logged as a
+/// <method>Needs</method> says a forecast is wanted, and at most one row for each run and day; the run's row for <var>day</var> that has expired (<method>Expired</method>) is armed again instead, and that counts as made. Never throws: an error is logged as a
 /// <b>weather-error</b> failure from <parameter>AHEADSOURCE</parameter> and 0 is returned.
 ClassMethod Ahead(run As %Integer, day As %Integer, next As %Integer = "") As %Boolean
 {
     Set tMade = 0
     Try {
-        If (..Mode() = "live") && (next '= "") && ..Needs(##class(OcuRush.Store.WeatherCall).Forecasts(run), next) {
-            Set tMade = ##class(OcuRush.Store.WeatherCall).Ahead(run, day)
+        If (..Mode() = "live") && (next '= "") {
+            Set tNow = ##class(OcuRush.Store.CallLog).Stamp()
+            Set tRows = ##class(OcuRush.Store.WeatherCall).Forecasts(run)
+            If ..Needs(tRows, next, tNow) {
+                Set tMade = ##class(OcuRush.Store.WeatherCall).Ahead(run, day)
+                If 'tMade {
+                    Set tIter = tRows.%GetIterator()
+                    While tIter.%GetNext(, .tRow) {
+                        If (tRow.day = day) && ..Expired(tRow, tNow) Set tMade = (##class(OcuRush.Store.WeatherCall).Rearm(tRow.id, tNow) > 0)
+                    }
+                }
+            }
         }
     } Catch ex {
         Set tMade = 0
@@ -436,13 +465,13 @@ ClassMethod Make(run As %Integer, day As %Integer, date As %String, mode As %Str
 {
     Set row = {"error": ""}, tFallback = "", tHours = "", tFetchMs = ""
     If mode = "live" {
-        Set tPick = ..Choose(##class(OcuRush.Store.WeatherCall).Forecasts(run), day, .tCode)
+        Set tPick = ..Choose(##class(OcuRush.Store.WeatherCall).Forecasts(run), day, .tCode, ##class(OcuRush.Store.CallLog).Stamp())
         If $IsObject(tPick) {
             Set tHours = tPick.hours, tFetchMs = tPick.fetchMs, tPoint = tPick.coordinates
             Set row.mode = "live", row.source = tPick.source, row.fetchedAt = tPick.fetchedAt
         } Else {
             Set tFallback = tCode
-            Set tDetail = $Select(tCode = "no-series": "no kept forecast covers day " _ day, 1: "the forecast fetched ahead of day " _ day _ " failed")
+            Set tDetail = $Select(tCode = "no-series": "no kept forecast covers day " _ day, tCode = "forecast-expired": "the forecast fetch ahead of day " _ day _ " had no outcome within " _ ..#CLAIMSECONDS _ " seconds", 1: "the forecast fetched ahead of day " _ day _ " failed")
         }
     }
     If tHours = "" {

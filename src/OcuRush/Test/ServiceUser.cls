@@ -31,7 +31,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Set tSC = ##class(OcuRush.Product.Security).DeleteTestApplication(..#PROBEAPP)
-    If testname [ "Repairs" Set tSC = $$$ADDSC(tSC, ..RunStep(.tText))
+    If (testname [ "Repairs") || (testname [ "Seal") || (testname [ "FailedCredentialWrite") Set tSC = $$$ADDSC(tSC, ..RunStep(.tText))
     Return $$$ADDSC(tSC, ##super(testname))
 }
 
@@ -74,6 +74,38 @@ Method TestStepRunsTwiceAndTheUserStillSignsIn()
         Do $$$AssertTrue((tNext '= "") && (tNext '= tDigest), "run " _ tRun _ " gave the credential a new password")
         Set tDigest = tNext
     }
+}
+
+/// When the write of the credential fails, <b>EnsureServiceUser</b> returns that error and the user and the credential still hold the same working password: the credential's
+/// digest is what it was and the old password still signs in (the control is a run that works: it gives a new digest, and that password signs in).
+Method TestAFailedCredentialWriteKeepsThePairOnItsOldWorkingPassword()
+{
+    Set tBefore = ##class(OcuRush.Product.ServiceUser).ServiceUserState().passwordDigest
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).SignIn(##class(OcuRush.Product.ServiceUser).StoredPassword()), 200, "before: the stored password signs in")
+    Set tSC = ##class(OcuRush.Test.ServiceUserFailDouble).EnsureServiceUser()
+    Do $$$AssertStatusNotOK(tSC, "the run returns the error")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ ##class(OcuRush.Test.ServiceUserFailDouble).#FAILURE, "and it is the credential write's own")
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).ServiceUserState().passwordDigest, tBefore, "the credential still holds the old password")
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).SignIn(##class(OcuRush.Product.ServiceUser).StoredPassword()), 200, "and the user still signs in with it")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.ServiceUser).EnsureServiceUser(), "control: a run whose writes work")
+    Set tAfter = ##class(OcuRush.Product.ServiceUser).ServiceUserState().passwordDigest
+    Do $$$AssertTrue((tAfter '= "") && (tAfter '= tBefore), "gives the pair a new password")
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).SignIn(##class(OcuRush.Product.ServiceUser).StoredPassword()), 200, "which signs in")
+}
+
+/// <b>Seal</b> leaves the user and no credential: the credential is gone, the gateway cannot read one, the user still exists with its roles, and the password the pair held before does not
+/// sign in. A run of the step puts the pair back after the test.
+Method TestSealLeavesNoPasswordThatSignsIn()
+{
+    Set tOld = ##class(OcuRush.Product.ServiceUser).StoredPassword()
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).SignIn(tOld), 200, "before: the stored password signs in")
+    Do $$$AssertStatusOK(##class(OcuRush.Product.ServiceUser).Seal(), "the seal runs")
+    Set tState = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
+    Do $$$AssertNotTrue(tState.credentialExists, "the credential is gone")
+    Do $$$AssertTrue(tState.exists && tState.enabled, "the user still exists and is enabled")
+    Do $$$AssertEquals(tState.roles, "OcuRushKpiRead,SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel_Admin", "with its roles")
+    Do $$$AssertEquals(##class(OcuRush.Product.ServiceUser).SignIn(tOld), 401, "the password it held does not sign in")
+    Do $$$AssertStatusNotOK(##class(OcuRush.Product.Gateway).Rest("GET", "/api/SC/scmodel/v1/objects", , .tReply), "and the gateway has no credential to sign in with")
 }
 
 /// After the listing access is granted for the event cube and the humidity cube, the KPI listing role holds no resource and no granted role, and exactly two SQL

@@ -238,6 +238,9 @@ export async function recordFetchInit(page) {
 }
 
 // Every word the page shows that the server does not send, byte for byte as the stories' specs set them.
+// The words of the teaser link: outside R1, as in the page, because WORDS holds no digit.
+export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the owner with Google Gemini (Veo), AI-generated.' });
+
 export const R1 = Object.freeze({
   loading: 'Loading the game.',
   networkRead: 'The game could not be reached. The page keeps trying.',
@@ -276,6 +279,7 @@ export const R1 = Object.freeze({
   giveUpWait: 'Giving up the seat. Keep this page open.',
   queued: 'You are waiting for the seat. Your place in the queue:',
   queueWait: 'The game opens here when your turn comes. Keep this page open.',
+  idleNotice: 'Someone is waiting for the seat. To keep it, choose an option, press Next day or press New game within one minute.',
   leaveQueue: 'Leave the queue',
   seatEnded: 'Your seat has ended.',
   placeEnded: 'Your place in the queue has ended.',

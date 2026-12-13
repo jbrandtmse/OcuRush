@@ -65,7 +65,7 @@ test.describe('ci/content-reload.sh', () => {
     expect(reloadState()).toBe(before);
     const read = await request.get('/ocurush/api/state', { headers: seatHeader(token) });
     expect(read.status()).toBe(200);
-    expect((await read.json()).seat).toEqual({ status: 'seated', position: null });
+    expect((await read.json()).seat).toEqual({ status: 'seated', position: null, idleNotice: null });
     expect(valueOf('edited', editedCommand(EDIT))).toBe('0');
   });
 

@@ -13,7 +13,7 @@
 # OCR_STACK_READY_TIMEOUT: seconds to wait for a healthy instance (default 300).
 # OCR_STACK_BUILD_TIMEOUT: seconds the image build may take (default 900).
 # OCR_STACK_PROFILE: install profile, local, demo or test (default test), passed to the
-# build as OCURUSH_PROFILE.
+# build as OCURUSH_PROFILE. The demo profile also applies docker-compose.demo.yml.
 # OCR_STACK_CPUS: a positive number (for example 0.75, 1.5 or 2); after the healthy up,
 # the stack's iris container is capped at that many CPUs with docker update, and a line
 # cpus=<value> cpu.max=<quota> <period> is printed before project= and web=. A failed
@@ -38,9 +38,11 @@ usage() {
 }
 
 compose() {
-  local name=$1
+  local name=$1 files=(-f "$COMPOSE_FILE")
   shift
-  OCURUSH_WEB_PORT= OCURUSH_PROFILE=${OCR_STACK_PROFILE:-test} docker compose -f "$COMPOSE_FILE" -p "$name" "$@"
+  # The demo profile runs with the demo host's override (docker-compose.demo.yml), as the host does.
+  [ "${OCR_STACK_PROFILE:-test}" = demo ] && files+=(-f "$REPO/docker-compose.demo.yml")
+  OCURUSH_WEB_PORT= OCURUSH_PROFILE=${OCR_STACK_PROFILE:-test} docker compose "${files[@]}" -p "$name" "$@"
 }
 
 # Names of the ocr-* compose projects that have a container in any state.

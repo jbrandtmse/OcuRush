@@ -65,7 +65,7 @@ Method TestLateClassFilesListsOnlyLate()
 
 /// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
 /// the objects, the production after the cubes, the weather settings right after the production, the dashboard and its viewer right after the web
-/// applications, the season's activation right after the viewer, the warm-up game right after the activation, and the new game right after the warm-up, as the last step.
+/// applications, the season's activation right after the viewer, the warm-up game right after the activation, the new game right after the warm-up, and the record of the production's start as the last step.
 Method TestStepOrder()
 {
     Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
@@ -89,7 +89,9 @@ Method TestStepOrder()
     Set tGame = $ListFind(tSteps, "StepNewGame")
     Do $$$AssertTrue(tGame > 0, "the new game is a step")
     Do $$$AssertEquals(tGame, tWarm + 1, "the new game comes right after the warm-up game")
-    Do $$$AssertEquals(tGame, $ListLength(tSteps), "the new game is the last step")
+    Do $$$AssertEquals($ListFind(tSteps, "StepStart"), tGame + 1, "the record of the production's start comes right after the new game")
+    Do $$$AssertEquals($ListFind(tSteps, "StepStart"), $ListLength(tSteps), "the record of the start is the last step")
+    Do $$$AssertTrue($ListFind(tSteps, "StepJournal") > 0, "the journal setting is a step")
 }
 
 /// Each install profile's configuration step stores its own dashboard link (AD-18): the <b>local</b> profile the link of <class>OcuRush.BI.Dashboard</class>, the <b>demo</b> and
@@ -110,6 +112,114 @@ Method TestEachProfileStoresItsDashboardLink()
     Do ##class(OcuRush.Install.Installer).StepConfig(tRoot, tInstalled)
     Do $$$AssertEquals(##class(OcuRush.Engine.Config).Profile() _ "|" _ ##class(OcuRush.Engine.Config).DashboardLink(), tInstalled _ "|" _ tKept, "the instance's own configuration is put back")
     Do $$$AssertEquals(tFault, "", "the test ran to its end")
+}
+
+/// Each install profile's configuration step stores its own teaser link and the numbers of the new rules (AD-18): the <b>demo</b> profile the video's link, <b>local</b> and <b>test</b> none
+/// (so the queue view's <b>teaser</b> is null there), and every profile the idle rule's 300 and 60 seconds, the log's 3 days and the public call cap of 1000. The instance's own values are put back after the test.
+Method TestEachProfileStoresItsTeaserLinkAndTheNewLimits()
+{
+    Set tRoot = ##class(OcuRush.Engine.Config).Root(), tInstalled = ##class(OcuRush.Engine.Config).Profile(), tFault = ""
+    Try {
+        For tProfile = "local", "demo", "test" {
+            Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile), "the " _ tProfile _ " profile's configuration step succeeds")
+            Do $$$AssertEquals(##class(OcuRush.Engine.Config).TeaserLink(), $Select(tProfile = "demo": "https://www.youtube.com/watch?v=Ejkxns9Mv6c", 1: ""), "the " _ tProfile _ " profile stores " _ $Select(tProfile = "demo": "the teaser link", 1: "no teaser link"))
+            Do $$$AssertEquals(##class(OcuRush.Engine.Config).SeatActionIdle() _ "|" _ ##class(OcuRush.Engine.Config).SeatNotice() _ "|" _ ##class(OcuRush.Engine.Config).LogKeptDays() _ "|" _ ##class(OcuRush.Engine.Config).PublicCallCap(), "300|60|3|1000", "the " _ tProfile _ " profile stores the new limits")
+        }
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Install.Installer).StepConfig(tRoot, tInstalled)
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
+}
+
+/// The journal step sets the instance's <b>DaysBeforePurge</b> to <method>OcuRush.Engine.Config.DemoJournalDays</method> (1) for the <b>demo</b> profile and changes nothing for <b>local</b>
+/// and <b>test</b>, which keep the value the instance had. The instance's own value is put back after the test.
+Method TestTheJournalSettingIsTheDemosAndNoOthers()
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Do ##class(Config.Journal).Get(.tProps)
+    Set tKept = tProps("DaysBeforePurge")
+    Set $NAMESPACE = tNs
+    Try {
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).DemoJournalDays(), 1, "the demo keeps 1 day")
+        Do ..SetDays(2)
+        For tProfile = "local", "test" {
+            Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepJournal("", tProfile), "the " _ tProfile _ " step runs")
+            Do $$$AssertEquals(..Days(), 2, "the " _ tProfile _ " profile leaves the instance's value")
+        }
+        Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepJournal("", "demo"), "the demo step runs")
+        Do $$$AssertEquals(..Days(), 1, "the demo profile sets 1 day")
+        Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepJournal("", "demo"), "the demo step runs again")
+        Do $$$AssertEquals(..Days(), 1, "and it stays 1")
+        Do $$$AssertEquals($NAMESPACE, tNs, "the step leaves the namespace as it found it")
+    } Catch ex {
+        Do $$$AssertEquals(ex.DisplayString(), "", "the test ran to its end")
+    }
+    Do ..SetDays(tKept)
+}
+
+/// <b>Config.Journal</b>'s <b>DaysBeforePurge</b>, read in <b>%SYS</b>.
+ClassMethod Days() As %Integer
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Do ##class(Config.Journal).Get(.tProps)
+    Set $NAMESPACE = tNs
+    Return tProps("DaysBeforePurge")
+}
+
+/// Sets <b>Config.Journal</b>'s <b>DaysBeforePurge</b> to <var>days</var>, in <b>%SYS</b>.
+ClassMethod SetDays(days As %Integer)
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Do ##class(Config.Journal).Get(.tProps)
+    Set tProps("DaysBeforePurge") = days
+    Do ##class(Config.Journal).Modify(.tProps)
+    Set $NAMESPACE = tNs
+}
+
+/// The last step records the start of the production as the start the duty has finished for (<b>^OcuRush.Start("done")</b>), prints a <b>Start:</b> line and no password, and for an image
+/// it also seals the service user; here it runs without the image flag, so the credential is still there. The record the instance held is put back after the test.
+Method TestTheLastStepRecordsTheStartAsDone()
+{
+    Set tHad = $Data(^OcuRush.Start("done")), tKept = $Get(^OcuRush.Start("done"))
+    Kill ^OcuRush.Start("done")
+    Set tStart = ##class(OcuRush.Product.Production).ProductionStartedAt()
+    Do $$$AssertTrue(tStart '= "", "the production runs and has a start")
+    Set tSC = ##class(OcuRush.Install.Installer).StepStart("", "local")
+    Do $$$AssertStatusOK(tSC, "the step runs")
+    Do $$$AssertEquals($Get(^OcuRush.Start("done")), tStart, "it records the start now")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Due(), 0, "so the duty is not due")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Ready(), 1, "and the server is ready")
+    Do $$$AssertTrue(##class(OcuRush.Product.ServiceUser).ServiceUserState().credentialExists, "the credential is still there, as it is without the image flag")
+    If tHad {
+        Set ^OcuRush.Start("done") = tKept
+    } Else {
+        Kill ^OcuRush.Start("done")
+    }
+}
+
+/// The last step seals the service user only for the Docker build (the image flag, <b>Run</b>'s fourth argument): with the flag the credential is gone and the user remains; the pair is put back after the test.
+Method TestTheImageFlagSealsTheServiceUser()
+{
+    Set tHad = $Data(^OcuRush.Start("done")), tKept = $Get(^OcuRush.Start("done"))
+    Set tSC = ##class(OcuRush.Install.Installer).StepStart("", "local", 1)
+    Set tState = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
+    Do ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
+    Set tBack = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
+    If tHad {
+        Set ^OcuRush.Start("done") = tKept
+    } Else {
+        Kill ^OcuRush.Start("done")
+    }
+    Do $$$AssertStatusOK(tSC, "the step runs with the image flag")
+    Do $$$AssertEquals(tState.exists _ "|" _ tState.credentialExists, "1|0", "the user remains and the credential is gone")
+    Do $$$AssertEquals(tBack.exists _ "|" _ tBack.credentialExists, "1|1", "the pair is put back after the test")
 }
 
 /// Each install profile names exactly one season, and a profile that names none stops the step with a message that

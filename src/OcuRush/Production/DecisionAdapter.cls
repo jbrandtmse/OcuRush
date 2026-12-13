@@ -8,8 +8,9 @@
 /// ahead. It then waits <property>PollSeconds</property> (0.02 s by default, so that a click waits at most that long, plus the rest of the pass, to be sent)
 /// itself and asks the service to call it again at once, because the service never waits less than one second between calls. A
 /// claim is not undone by the adapter: a request whose send failed is not sent again (a forecast request the item cannot take yet is put back
-/// by the item, <method>OcuRush.Store.WeatherCall.Unclaim</method>). The adapter takes no lock, opens no transaction and makes no
-/// product call, and it returns the error, if any, for the service to log.
+/// by the item, <method>OcuRush.Store.WeatherCall.Unclaim</method>). Before its pass, when <method>OcuRush.Engine.Restart.Due</method> says the production has started since
+/// the last start duty, it runs the duty (<method>OcuRush.Engine.Restart.Run</method>), which makes product calls and takes the turn and the world lock; the pass itself takes no lock, opens no
+/// transaction and makes no product call. It returns the error, if any, for the service to log.
 Class OcuRush.Production.DecisionAdapter Extends Ens.InboundAdapter
 {
 
@@ -24,6 +25,7 @@ Method OnTask() As %Status
 {
     Set tSC = $$$OK
     Try {
+        If ##class(OcuRush.Engine.Restart).Due() Do ##class(OcuRush.Engine.Restart).Run()
         If '##class(OcuRush.Engine.Reset).InProgress() {
             Set tIds = ##class(OcuRush.Store.Decision).Unsent(), tPointer = 0
             While $ListNext(tIds, tPointer, tId) {

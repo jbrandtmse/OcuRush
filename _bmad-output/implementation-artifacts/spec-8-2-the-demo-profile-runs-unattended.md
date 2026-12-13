@@ -2,9 +2,10 @@
 title: 'Story 8.2: The demo profile runs unattended'
 type: 'feature'
 created: '2026-12-13'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '23276b78becb3c06013e13550db9463adc153788'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/handoff/platform-facts.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-8-context.md'
@@ -268,7 +269,53 @@ Add a demo compose override, an nginx proxy sample, a `demo` gate suite on a thr
 
 ## Spec Change Log
 
+- 2026-12-13, review finding E4 (the capitalized `api` segment bypassed the lots limit; verified on a throwaway stack: `/ocurush/API/lots/next/x` is answered by the lot lookup). Amended: the Task for `deploy/nginx-ocurush.conf` named `location ^~ /ocurush/api/lots/next/` and `location ^~ /ocurush/`. Built as `location ~* ^/ocurush/api/lots/next/` (the limit) and a plain-prefix `location /ocurush/`, because a `^~` prefix keeps nginx from trying a regular expression. Known-bad state avoided: a limit that holds only for the lowercase path. KEEP: the 5 r/s, burst 10, 429 and one `proxy_read_timeout` of 120 s; `tests/ci/demo.test.sh` and `ci/demo-test.sh` pin the form and the capitalized probe.
+- 2026-12-13, public words: P1 to P4 are used as written. "Teaser (30 s)" is held as `TEASER` in `web/js/view.js` and `tests/e2e/support.js`, outside `WORDS`, because `tests/ci/web.test.sh` forbids digits in `WORDS`; the page text is P3 exactly.
+
 ## Review Triage Log
+
+### 2026-12-13 -- Review pass
+- verdicts: 39 findings -- high 0, medium 9, low 25, false 5, maybe-false 0
+- findings (blind-hunter `B`, edge-case-hunter `E`, verification-gap `G`, intent-alignment `A`; a gap finding arrives pre-verified):
+  - `[low]` `[reject]` B1 `Log.Full` walks the log back from the newest row on every health call -- the log is purged to 3 days at every reset and start, so it is small in practice; at its 10,000-row worst the walk is a few milliseconds of global reads. A bounded or flagged read adds state or changes "a marker row exists" (spec). reopen_if: a health poll measures above 50 ms.
+  - `[low]` `[reject]` B2 `Purge` frees exactly one row of a full log, so the marker stays and `Save` writes a second marker -- needs a span of exactly `ROWMAX` after the purge; the extra marker is harmless and both go at the next purge.
+  - `[low]` `[reject]` B3a a holder can keep the seat with refused game actions -- spec D7 and AD-10 count any request to a game-action route as activity, also when refused (U-107); the 3-minute and 30-minute limits still end a seat that only sends heartbeats.
+  - `[low]` `[patch]` B3b `docs/api.md` says a refused game action counts, and also that a 400 bad-request choice does not -- the sentence of the idle rule now says "also when it is refused after the seat is checked (a choice answered 400 bad-request does not count)". Fix applied.
+  - `[low]` `[reject]` B4 `ServiceUser.StoredPassword` and `SignIn` are test support in a product class -- the demo suite runs against an image that holds no test class, so its digest and sign-in checks need them in the product; no route reaches them and `Boundary` pins the exception list (exception (i)).
+  - `[low]` `[reject]` B5 the CSP has no `frame-ancestors`, `base-uri` or `form-action`, and the sample sets no HSTS -- the spec gives the exact header (D10); more headers are hardening outside this story.
+  - `[low]` `[reject]` B6 the sample limits only `lots/next` -- the per-address limits of `/seat` belong to 8.2b (retro item 38, the spec's Never list); nginx's body limit is its default 1 MB.
+  - `[low]` `[reject]` B7 the teaser link and its caption are fixed -- the link is the spec's `teaserLink` and the words are P3 (veto window U-155, U-156 filed with "keep").
+  - `[low]` `[reject]` B8 `ci/health-check.sh` does not check `ready` -- AC4 says it still passes; the outside alarm is the Planner's poll of the keys the note names.
+  - `[low]` `[reject]` B9 a failed `Run` leaves `done` removed, so `ready` stays false -- by design: a half-installed instance is not ready, the failure is loud (the healthcheck never passes) and a successful `Run` repairs it.
+  - `[low]` `[patch]` B10 the note says `ci/demo-test.sh` asserts the sysctl "on a test stack" -- it is a demo stack: the note now says "throwaway demo stack". The other gaps (nginx reload, log rotation, rollback) are outside AC13's list.
+  - `[medium]` `[patch]` B11 the sealed-image check proves less than it claims -- see G1.
+  - `[low]` `[reject]` E1 an install that fails after `Kill ^OcuRush.Start("done")` never becomes ready -- same as B9.
+  - `[low]` `[reject]` E2 `Ready` is true while the production is stopped -- the spec defines `Ready` as `done` equal to the current start (D3); a stopped production is seen by the Planner's own checks.
+  - `[low]` `[reject]` E3 `Full` scans the log per health call -- same as B1.
+  - `[medium]` `[patch]` E4 the lots limit is case-sensitive -- verified on a throwaway test stack: `/ocurush/API/lots/next/x` is answered by the lot lookup, so a capitalized `api` bypassed `limit_req`. The sample's lots location is now `~*` and the general one a plain prefix; `ci/demo-test.sh` probes the capitalized path (429 expected) and `tests/ci/demo.test.sh` checks the form, each red on the case-sensitive form.
+  - `[low]` `[reject]` E5 a forecast row armed before this change has no `ArmedAt` and never expires -- every reset clears the rows and the start duty resets the game at every restart, so no such row outlives the deploy (S3).
+  - `[low]` `[reject]` E6 the idle notice hides a read-error or refusal line for up to 60 seconds -- one status line carries one message and the notice is the time-critical one.
+  - `[low]` `[reject]` E7 the Dockerfile exits 1 with no message when TESTONLY cannot be read -- needs a changed `Parameter` line, which `tests/ci/demo.test.sh` and `package.test.sh` read the same way.
+  - `[medium]` `[patch]` E8 the demo suite's sealed-image count passes with no `Seal` -- see G1.
+  - `[false]` `[reject]` E9 both `playthrough.json` reports are stale -- they are regenerated from gate runs on the final tree (`ci/gate.sh content` PASS).
+  - `[low]` `[patch]` E10 `docs/api.md` says a choice counts when refused -- same as B3b.
+  - `[medium]` `[patch]` G1 DW-40 sealed image: the demo suite searches a never-started container for the password the first start makes, which is absent with or without `Seal` -- fixed where it can be: `Test.Installer.TestTheImageFlagSealsTheServiceUser` (the image flag seals), `tests/ci/demo.test.sh` (the Dockerfile passes the flag, red on `,0,0)`), with `Test.ServiceUser.TestSealLeavesNoPasswordThatSignsIn`. A sign-in with the build's last password is not possible on a never-started container (the first production start rotates it). Residual risk in `## Auto Run Result`.
+  - `[medium]` `[patch]` G2 `Seat.Status` is tested only for a fresh and an empty seat -- `Test.SeatRule.TestTheStatusFollowsTheIdleRulesAndWritesNothing` ages the seat past each limit and the notice's pass and a place past its idle time; red when `Status` reports `taken` for any seat row.
+  - `[medium]` `[patch]` G3 DW-157 live path: the writers of `ArmedAt` and the re-arm are unpinned and the demo suite's "armed" count is always 1 -- `Test.WeatherAhead.TestAClaimWithNoOutcomeExpiresAndIsArmedAgain` (a fresh claim blocks, a 2-minute claim is armed again and gets an outcome; red when the re-arm is off) and the demo suite now counts rows armed after 2000.
+  - `[medium]` `[patch]` G4 "a new game forgets the count" cannot fail -- the test now asserts the old run's `^OcuRush.PublicCalls` node is gone; red when the `Kill` is removed.
+  - `[low]` `[patch]` G5a `ci/demo-test.sh` "the notice did not count down" compares 3 with 3 -- it now waits one second and expects at most 2.
+  - `[low]` `[reject]` G5b the new `EngineLog` tests set the log aside and assert whole-log content -- they hold the global's content they assert on and restore it; a concurrent writer in that window is theoretical (the production writes the log only on a failure or a start).
+  - `[low]` `[reject]` G5c `Routes` health asserts `logFull` 0 for state it does not create -- the base class removes the rows after each test's mark, the marker included (`GameCase.OnAfterOneTest`), and the class passes alone and in the full run.
+  - `[low]` `[reject]` G5d mutation lines missing for the page-side specs and for the demo-suite halves of AC5 and AC9 -- every AC has one demonstrated mutation on its pinning test (Rule 19); AC9's proxy half now has an observed red (E4).
+  - `[low]` `[reject]` Go1 `Log.Full` scan -- same as B1.
+  - `[low]` `[reject]` Go2 a failed re-install leaves `ready` false -- same as B9.
+  - `[medium]` `[patch]` A1 divergence 1, the sealed check at the image -- same as G1.
+  - `[low]` `[reject]` A2 divergence 2, the CSP is on the page class only -- the Task and the matrix name `Page` (a file or its 404); the API answers JSON, which a CSP does not govern. No document claims more.
+  - `[false]` `[reject]` A3 divergence 3, the demo suite plays its first days in the demo's live mode -- the spec's rule is for gating play-throughs (the content gates, which ran recorded); the restart cases check the seat, queue and reset, and AC2 needs the live mode.
+  - `[medium]` `[patch]` A4 divergence 4, the stuck-claim path is exercised only in the demo suite -- same as G3.
+  - `[false]` `[reject]` A5 divergence 5, the purge also runs at every reset's finish -- the spec's Task for `Reset` says so ("the reset's finish calls `Log.Purge`") and AC3 says "when a new game starts".
+  - `[false]` `[reject]` A6 divergence 6, the duty is reached only through the production's adapter -- spec D1 chooses that; `Test.Restart` drives `Run`, and `ci/demo-test.sh` drives the adapter through two real restarts.
+  - `[false]` `[reject]` A7 divergence 7, the page reads at `passesIn` plus 0.5 s -- the Task says "a read is scheduled at `passesIn` + 0.5 s".
 
 ## Design Notes
 
@@ -353,6 +400,11 @@ No AC contradicts an AD's Rule. Notes for the lead are below.
   - Method: 7.2's recipe on a test-profile stack through the proxy sample. The issue is closed over the data API 0.5 s after a choice, so the scene process waits inside the product's 25 s check. Then `POST /game`, and `DELETE /seat` with a waiter, 10 trials each. Record the maximum, which the note and the sample comment carry.
 - **M2.** The demo suite's `elapsed=`.
 - **M3.** `ci/install-test.sh` `elapsed=`, base tree and this one on one host.
+- **Measured while implementing (arm64 Mac, 2026-12-13, stacks `ocr-8-2-*`, all removed):**
+  - **M1, the DW-239 maximum: 23.75 s.** Through `deploy/nginx-ocurush.conf` (nginx 1.28.0 in the stack's network namespace, TLS) on a test-profile stack: a seated player advanced to day 1 and chose the expiring-stock scene's first option, a job closed its issue over the data API 0.5 s later, and, once the choice read `applied` and the issue cache was noted as triggered, `POST /game` took 23.60 to 23.75 s (10 trials) and `DELETE /seat` with a visitor waiting 23.60 to 23.67 s (10 trials); the scene process was still held in all 20. The code's bound stays about 88 s; the sample's `proxy_read_timeout` is 120 s.
+  - **M2, `ci/demo-test.sh`: `elapsed=77` and `elapsed=76`.**
+  - **M3, `ci/install-test.sh`: `elapsed=69` and `elapsed=74` on this tree; 72 and 73 on the base tree.** `ci/ipm-test.sh` read 47 s and 21 s.
+  - **Declared unit total: 795** (770 before, 25 added: SeatRule 5, SeatHandover 1, EngineLog 3, Routes 2, NextLot 1, Reset 1, WeatherRule 2, ServiceUser 2, Installer 3, Restart 5).
 
 ### Decided in-stage
 
@@ -443,21 +495,66 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 
 **Pinning mutations** (each to run and record as a `mutation:` line):
 - AC1: `Due` always 0 → `ci/demo-test.sh` red on the restart checks and `Test.Restart` red.
+  mutation: `Restart.Due` made to return 0 first -> `Test.Restart` red (4 of 5 tests: the failure and its retry, the untouched start, and more) and `ci/demo-test.sh` red: the demo stack never gets healthy, because `ready` stays false ("the demo stack did not come up", with `OCR_STACK_READY_TIMEOUT=60`).
 - AC2: `Needs` ignores `ArmedAt` → the expired-claim test red.
+  mutation: `Weather.Expired` made to return 0 first -> `Test.WeatherRule` `TestAnExpiredClaimAsksForANewFetch` and `TestAnExpiredClaimIsNamedForecastExpired` red; the re-arm of `Weather.Ahead` made `Set tMade = 0` -> `Test.WeatherAhead` `TestAClaimWithNoOutcomeExpiresAndIsArmedAgain` red ("a claim 2 minutes old is armed again" and the wait for an outcome).
 - AC3: `Purge` deletes newest first, or keeps the marker → `EngineLog` red. `StepJournal` skips demo → the `Installer` test red.
+  mutation: (a) the marker block of `Log.Purge` turned off -> `Test.EngineLog` `TestThePurgeRemovesTheMarkerAndRowsAreWrittenAgain` red; (b) `Purge` started from the newest id -> the same test and `TestThePurgeRemovesTheOldRowsOldestFirstAndStopsAtTheFirstNewerRow` red; (c) `StepJournal` made to return before it reads the profile -> `Test.Installer` `TestTheJournalSettingIsTheDemosAndNoOthers` red.
 - AC4: `Health` drops `ready` → `Routes` red and the healthcheck never passes.
+  mutation: `Health` made to remove `ready` from its answer -> `Test.Routes` `TestHealthAnswersItsKeysAndTheSeatAndQueueWithoutCountingAsActivity` red (the keys and the values); on a stack the healthcheck then never passes (the `ready` check of the compose healthcheck reads the key). `Seat.Status` made to report `taken` for any seat row -> `Test.SeatRule` `TestTheStatusFollowsTheIdleRulesAndWritesNothing` red ("alone at 1801 seconds" and "with a live place the seat is free after 180 seconds without activity").
 - AC5: the proxy forwards `location /` → `tests/ci/demo.test.sh` and `demo-test.sh` red.
+  mutation: `location /` of `deploy/nginx-ocurush.conf` made to `proxy_pass http://127.0.0.1:52773;` -> `tests/ci/demo.test.sh` "the proxy sample forwards only /ocurush/ and has a catch-all that forwards nothing" red. `ci/demo-test.sh` reads 404 for `/csp/sc/`, `/csp/sys/UtilHome.csp`, `/api/SC/scdata/v1/issues`, both `..` forms and `/ocurushx`, and would fail on the first of them; that run was not made.
 - AC6: the source stage keeps `Test` → the `install-test.sh` image check red.
+  mutation: the Dockerfile's `rm` of the test folder made to run for the profile `nosuch` only -> `ci/install-test.sh` red ("the local image holds test code; its reads: test-classes=170 test-folder=1 probe-apps=0") and `ci/demo-test.sh` red ("the local profile's source stage holds the test folder").
 - AC7: no `Seal` → the image search finds the password. `EnsureServiceUser` writes the credential with no guard → the pair test red.
+  mutation: (a) `Seal` made to return OK first -> `Test.ServiceUser` `TestSealLeavesNoPasswordThatSignsIn` red (the old password still signs in, the credential is still there); (b) the `TRollback 1` of `EnsureServiceUser` made a `TCommit` -> `TestAFailedCredentialWriteKeepsThePairOnItsOldWorkingPassword` red ("and the user still signs in with it"). (c) the `image` branch of `Installer.StepStart` made `If 0` -> `Test.Installer` `TestTheImageFlagSealsTheServiceUser` red ("the user remains and the credential is gone"); (d) the Dockerfile's `,0,1)` made `,0,0)` -> `tests/ci/demo.test.sh` "the Dockerfile calls the installer with the image flag" red (its broken copy). The image search of `ci/demo-test.sh` reads the running container's password, which the first start makes new, so it does not go red without `Seal`: the clause "the build's last password does not sign in" is pinned at the unit surface by (a), (c) and (d) (see `## Auto Run Result`).
 - AC8: `ListRecords` single page again → the paging reset test red.
+  mutation: `DeleteIssues` made to call `ListRecords` with a page of 1000 -> `Test.Reset` `TestEveryGameIssueOnALaterPageIsDeleted` red (the full-page error, no deletion of the 3 game issues of the third page).
 - AC9: the counter is never read → `NextLot` red.
+  mutation: the cap test of `Lots.NextInStock` made `If 0` -> `Test.NextLot` `TestTheReadsPastTheCapAreAnsweredAndWriteNoCallLogRowAndOneMarker` red; the `Kill ^OcuRush.PublicCalls` of `Reset.ClearStore` removed -> the same test red ("it forgets the count of the run before"); the proxy sample's lots location and general location made `^~` (the case-sensitive form) -> `ci/demo-test.sh` red ("60 quick reads of /ocurush/API/lots/next/ ... answered no 429") and `tests/ci/demo.test.sh` "the proxy sample limits the lots path whatever the case of the api segment" red.
 - AC10: no header → `Routes` red.
+  mutation: the `SetHeader` of `Api.Page.Page` removed -> `Test.Routes` `TestEveryAnswerOfThePageCarriesTheContentSecurityPolicy` red for the page, its script and its 404.
 - AC11: `action` stamps every route → "heartbeats never clear it" red.
+  mutation: `Seat.Gate` made to stamp the last game action for every request (`If action` removed) -> `Test.SeatRule` `TestAGameActionClearsTheNoticeAndTheQueueEmptyingDoesToo` and `TestHeartbeatsAndStateReadsNeverClearTheNotice` red (4 tests of the class).
 - AC12: `teaserLink` set for `local` → the profile test red.
+  mutation: `Config.StoreSeat` made to store the teaser link for every profile but `test` -> `Test.Installer` `TestEachProfileStoresItsTeaserLinkAndTheNewLimits` red ("the local profile stores no teaser link").
 - AC13: the handoff note's timeout made different from the sample's `proxy_read_timeout` → `tests/ci/demo.test.sh` red (it checks that the two agree and that the note names the December 15 action item).
+  mutation: the timeout of `docs/handoff/demo-deploy.md` made 90 s -> `tests/ci/demo.test.sh` "the handoff note names the sample's proxy_read_timeout, ..." red ("the note does not name proxy_read_timeout 120s").
 - AC14: a `src/OcuRush` change with the old reports → `ci/gate.sh content` red on the engine hash.
+  mutation: this tree changes `src/OcuRush` and the committed reports are the old ones -> `ci/gate.sh content` red on the engine hash (observed: both reports name the engine hash d4e7edb1..., the source now hashes ddee436b..., and the suite prints FAIL content).
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary of the change.** The demo profile runs unattended. A start duty (`OcuRush.Engine.Restart`, run by the first `OcuRush Entry` pass after a production start) gives `ocurushsvc` a new password, clears the seat and queue, starts a new game unless the game is an untouched day 0, and purges the engine log; an install never runs it, and `Installer.Run(root, profile, package, image)` records the current start as the last step. Health gains `ready`, `weatherMode`, `seat`, `queue` and `logFull`, and the compose healthcheck waits for `ready`. The Docker build uses a `source` stage that leaves the test folder out of `local` and `demo`, refuses an unknown profile with P2's words, and seals the service user (`ServiceUser.Seal`). The smaller items: `Log.Purge` and `Log.Full`, the demo journal day, the 60 s forecast claim expiry (`WeatherCall.ArmedAt`, `forecast-expired`), the paged issue read in the reset, the public call-log cap, the CSP header, the idle notice and pass, and the teaser link. New: `docker-compose.demo.yml`, `deploy/nginx-ocurush.conf`, `ci/demo-test.sh` (the `demo` suite of `ci/gate.sh`), `tests/ci/demo.test.sh` and `docs/handoff/demo-deploy.md`.
+
+**Files changed** (63 against the baseline; the full list is `git diff --name-status` of the commit):
+- `src/OcuRush/Engine/Restart.cls` (new, the start duty), `Seat.cls` (idle notice and pass, `Status`, teaser), `Log.cls` (`Purge`, `Full`), `Reset.cls`, `Lots.cls`, `Weather.cls`, `Config.cls`, `Turn.cls`; `Install/Installer.cls`, `Product/ServiceUser.cls`, `Product/Gateway.cls`, `Product/Production.cls`, `Production/DecisionAdapter.cls`, `Store/WeatherCall.cls`, `Api/Game.cls`, `Api/Page.cls`.
+- `web/js/main.js`, `web/js/view.js`: the notice and the teaser link.
+- `Dockerfile`, `docker-compose.yml`, `docker-compose.demo.yml`, `deploy/nginx-ocurush.conf`, `ci/demo-test.sh`, `ci/gate.sh`, `ci/stack.sh`, `ci/install-test.sh`, `ci/ipm-test.sh`; the `FROM` pin read in six scripts now takes the last `FROM` line.
+- `docs/api.md`, `docs/handoff/demo-deploy.md` (new), `docs/handoff/platform-facts.md` (new section outside the six tracker facts), `tests/contract/*`, `tests/e2e/*`, `tests/ci/*`, `content/*/playthrough.json` (regenerated).
+- Tests: `Test/Restart.cls`, `ServiceUserFailDouble.cls`, `ResetPagedDouble.cls` (new) and the classes the spec names.
+
+**Review findings.** 39 findings from the four layers: 9 medium, 25 low, 5 false, 0 high. Patched (5 medium entries and 3 low): the sealed-image proof (G1, B11, E8, A1: `Test.Installer.TestTheImageFlagSealsTheServiceUser` and a Dockerfile image-flag check in `tests/ci/demo.test.sh`), the `Seat.Status` test (G2), the live stuck-claim re-arm test and the demo suite's armed check (G3, A4), the public-count reset assertion (G4), the case-insensitive lots limit in the nginx sample (E4), the vacuous countdown check (G5a), and three sentences of `docs/api.md` and the note (B3b, E10, B10). Deferred: none. Rejected with a recorded reason: 25 low findings (the log scan on health, a second marker, refused actions counting as activity (D7), test support in a product class, headers beyond the spec, limits owned by 8.2b, the fixed teaser, a failed install leaving `ready` false, `ready` while the production is stopped, no `ArmedAt` on old rows, the notice line precedence, the silent Dockerfile exit, test hermeticity worries, mutation lines for the page-side specs) and 5 false (stale reports, the demo suite's live days, the purge at a reset's finish, the adapter as the trigger, the 0.5 s read delay). See `## Review Triage Log`.
+
+**Follow-up review recommendation: true.** Five medium entries were patched in this pass (two or more medium patched on a first pass). The unverified risks: the new nginx location pair (`~*` plus a plain prefix) was exercised by `ci/demo-test.sh` once, and DW-239's maximum was measured on the implement tree before this regex change (the change touches no engine path); the image-level sign-in clause of AC7 is pinned only at the unit surface (below).
+
+**Verification performed** (all in the foreground; stacks `ocr-8-2-*`, none left):
+- Unit totals: declared 798, passed 798, failed 0 (97 test classes, one call each, on a fresh stack `ocr-8-2-f1`). 770 before, 797 planned: 25 added by the implementation and 3 by the review patches.
+- Hermeticity: `SeatRule SeatHandover EngineLog Restart Reset` 82 of 82 forward and 82 of 82 reversed on a fresh stack.
+- `ci/demo-test.sh`: rc 0; `elapsed=75` (before the patches), `elapsed=78` (after). The implementation's two runs read 77 and 76.
+- `ci/install-test.sh` (`local`, one command): rc 0. `elapsed` on the base tree 72 and 73 on this host; on this tree 75 and 69 (the implementation's runs 69 and 74). `ci/ipm-test.sh`: rc 0, `elapsed=49 second=21`.
+- Image checks: the `local` and `demo` images hold no `OcuRush/Test` folder, 0 `OcuRush.Test.*` classes and no `/ocurush-test-probe`; the `test` image keeps them; `OCURUSH_PROFILE=prod` fails before `iris session` with P2's words. A fresh container of the demo image holds the running container's password in 0 files (control: 1 file in the running container). The service user's seal, its failed-write pair, and the build's old password giving 401 are pinned by `Test.ServiceUser` and `Test.Installer`.
+- DW-239: the longest hold of `POST /game` and `DELETE /seat` with a waiter was 23.75 s, over 10 trials each through the nginx sample on a test stack: a player seated, advanced to day 1, the expiry scene chosen, its issue closed over the data API 0.5 s later, then the request timed once the choice read `applied` (the scene process still inside the product's 25 s wait in all 20 trials). The code bound is about 88 s; the proxy timeout is 120 s. DW-235 and DW-193's check are in `docs/handoff/demo-deploy.md`, with the December 15 amd64 action item (the Planner's).
+- Gates: `ci/gate.sh content` PASS, both reports from fresh stacks, first time. `fixture-3day` on `test`: advanceToReady max 1.952 s (target 2, limit 4), clickToApplied max 0.34 s (limit 1), reset max 0.363 s (limit 2). `rush-week` on `local` with 2 CPUs: 2.004 s, 0.286 s, 0.474 s. `ci/gate.sh shell` PASS (37), `ci/gate.sh paths` PASS, `ci/e2e.sh contract` 37 passed, `ci/e2e.sh browser` 210 passed with no CSP violation. `tests/ci/*.test.sh` named in the spec pass, `stack.test.sh` 65 passed.
+- Mutations: every AC has a `mutation:` line in `## Verification`; the new pinning tests of this pass were each shown red and restored byte-identical (`Seat.Status`, the re-arm, the count `Kill`, the image flag, the case-sensitive lots location through `ci/demo-test.sh`).
+- No password was printed or stored by any new code, test or script; only counts and digests are compared.
+
+**Residual risks.**
+- AC7's clause "the build's last password does not sign in" cannot be checked on a never-started container (the first production start rotates it, so a search for the running password is empty with or without the seal). It is pinned by `Test.ServiceUser.TestSealLeavesNoPasswordThatSignsIn`, `Test.Installer.TestTheImageFlagSealsTheServiceUser` and the Dockerfile image-flag check. The lead may want to restate the AC at that surface.
+- DW-239 was not measured again after the nginx location change.
+- Any restart of the production starts a new game and rotates the service password (by design: AD-13, AD-18); a failed `Installer.Run` leaves `ready` false until a run succeeds.
+- `Ready` is true while a stopped production still holds its last start (the spec's definition).
+- The image proof was read from the merged filesystem and the build output, not from a `docker save` of every layer.

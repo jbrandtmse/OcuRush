@@ -61,7 +61,7 @@ test.describe('the seat and the queue', () => {
     const a = await joinSeat(request);
     expect(a.status).toBe(200);
     expect(TOKEN.test(a.token)).toBe(true);
-    expect(a.body.seat).toEqual({ status: 'seated', position: null });
+    expect(a.body.seat).toEqual({ status: 'seated', position: null, idleNotice: null });
 
     const b = await joinSeat(request);
     expect(b.status).toBe(200);
@@ -98,7 +98,7 @@ test.describe('the seat and the queue', () => {
     const own = await stateOf(request, a.token);
     expect(own.status).toBe(200);
     expect(check(own.body, schema).length).toBe(0);
-    expect(own.body.seat).toEqual({ status: 'seated', position: null });
+    expect(own.body.seat).toEqual({ status: 'seated', position: null, idleNotice: null });
     expect(own.body.game.day).toBe(1);
 
     const view = await stateOf(request, b.token);
@@ -165,7 +165,7 @@ test.describe('the seat and the queue', () => {
 
     const next = await stateOf(request, b.token);
     expect(next.status).toBe(200);
-    expect(next.body.seat).toEqual({ status: 'seated', position: null });
+    expect(next.body.seat).toEqual({ status: 'seated', position: null, idleNotice: null });
     expect(next.body.game.day).toBe(0);
     expect(next.body.game.phase).toBe('dayStart');
     expect(next.body.scenes).toEqual([]);
@@ -217,7 +217,7 @@ test.describe('the seat and the queue', () => {
 
     ageSeat(31);
     const seated = await stateOf(request, b.token);
-    expect(seated.body.seat).toEqual({ status: 'seated', position: null });
+    expect(seated.body.seat).toEqual({ status: 'seated', position: null, idleNotice: null });
     expect(seated.body.game.day).toBe(0);
     expect(seated.body.game.phase).toBe('dayStart');
     expect(runNumber()).toBe(run + 1);

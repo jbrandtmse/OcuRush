@@ -113,6 +113,29 @@ Method TestAnIdleSeatIsHandedOverToTheWaiter()
     Do $$$AssertEquals(tStatus _ "|" _ tRefused.error.code _ "|" _ tRefused.error.%GetTypeOf("position"), "423|not-seated|null", "the old player's advance is refused with no place")
 }
 
+/// A holder who plays no game action while a visitor waits is given the idle notice and then loses the seat to the waiter, over HTTP: the holder's reads keep the seat alive for 300 seconds
+/// (the times move through <method>OcuRush.Engine.Seat.Age</method>, and the waiter polls so that its place stays alive), the read that makes it 300 seconds since the admission answers <b>seat.idleNotice</b> with
+/// <b>{passesIn}</b> of at most 60, and 61 seconds on the waiter's poll hands over: the waiter is seated at day 0 of a new game, the run is one higher, and the old holder's advance is refused 423 not-seated.
+Method TestAHolderWhoPlaysNothingLosesTheSeatToTheWaiterAfterTheNotice()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..Visitor(.tB)
+    For i = 1:1:3 {
+        Do ##class(OcuRush.Engine.Seat).Age(100)
+        Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "the waiter polls at " _ (i * 100) _ " seconds")
+        Do $$$AssertEquals(..SeatOf(..SeatToken), "seated||dayStart|0", "the holder reads at " _ (i * 100) _ " seconds and keeps the seat")
+    }
+    Do $$$AssertEquals(..Get("/state", .tNotice, , ..SeatToken), 200, "the holder's next read is answered 200")
+    Set tPasses = $Select($IsObject(tNotice) && $IsObject(tNotice.seat.idleNotice): tNotice.seat.idleNotice.passesIn, 1: "")
+    Do $$$AssertTrue((tPasses '= "") && (tPasses > 50) && (tPasses '> 60), "its seat carries the idle notice, with at most 60 seconds left: " _ tPasses)
+    Do ##class(OcuRush.Engine.Seat).Age(61)
+    Do $$$AssertEquals(..SeatOf(tB), "seated||dayStart|0", "61 seconds after the notice the waiter's poll hands over: it is seated at day 0")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "the run is one higher")
+    Do ..AssertStarting("after the idle pass")
+    Set tStatus = ..Post("/day/advance", .tRefused)
+    Do $$$AssertEquals(tStatus _ "|" _ tRefused.error.code, "423|not-seated", "the old holder's advance is refused")
+}
+
 /// Alone, an idle seat is kept after 181 seconds (the player's own poll counts as activity) and ends after more than 1800 seconds with no reset; the next visitor to join is
 /// seated after a new game.
 Method TestAnIdleSeatAloneIsKeptThenEnds()

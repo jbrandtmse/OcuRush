@@ -3,8 +3,10 @@
 /// (<b>weatherMode</b>, <b>weatherUrl</b>, <b>weatherPoint</b>, set by the installer's weather step, AD-18).
 /// Every path the engine builds starts from <method>Root</method>. The seat's limits (<method>QueueCap</method>,
 /// <method>SeatIdleWaiting</method>, <method>SeatIdleAlone</method>, <method>QueueIdle</method>) are stored under
-/// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18). The dashboard's link (<method>DashboardLink</method>) is
-/// stored under <b>dashboardLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install.
+/// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18); the idle rule's two numbers
+/// (<method>SeatActionIdle</method>, <method>SeatNotice</method>) are <b>seatActionIdleSeconds</b> and <b>seatNoticeSeconds</b>. The engine log's kept days
+/// (<method>LogKeptDays</method>, <b>logKeptDays</b>) and the public call-log cap (<method>PublicCallCap</method>, <b>publicCallCap</b>) are stored the same way. The dashboard's link (<method>DashboardLink</method>) is
+/// stored under <b>dashboardLink</b> and the teaser link (<method>TeaserLink</method>) under <b>teaserLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install.
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
@@ -29,6 +31,24 @@ Parameter SEATIDLEALONE = 1800;
 
 /// The seconds without a request that carries its token after which a place in the queue ends.
 Parameter QUEUEIDLE = 120;
+
+/// The seconds without a game action after which, while someone waits, the seat's holder is given a notice (AD-10, DW-180).
+Parameter SEATACTIONIDLE = 300;
+
+/// The seconds between the notice and the end of the seat when the holder makes no game action.
+Parameter SEATNOTICE = 60;
+
+/// The days the engine log keeps its rows when it is purged.
+Parameter LOGKEPTDAYS = 3;
+
+/// The most call-log rows the public <b>lots/next</b> reads may write in one run.
+Parameter PUBLICCALLCAP = 1000;
+
+/// The demo profile's days of journal before the instance purges one (AD-18).
+Parameter DEMOJOURNALDAYS = 1;
+
+/// The teaser video's address, stored for the demo profile only (AD-18).
+Parameter DEMOTEASER = "https://www.youtube.com/watch?v=Ejkxns9Mv6c";
 
 /// The value stored under <var>key</var>, or <var>default</var> when there is none.
 ClassMethod Get(key As %String, default As %String = "") As %String
@@ -72,13 +92,55 @@ ClassMethod QueueIdle() As %Integer
     Return +..Get("queueIdleSeconds", ..#QUEUEIDLE)
 }
 
-/// Stores the seat's four limits for the install profile <var>profile</var>. Every profile stores the defaults today (AD-18).
+/// The seconds without a game action after which a seated holder, with someone waiting, gets the idle notice: <b>seatActionIdleSeconds</b>, <parameter>SEATACTIONIDLE</parameter> when none is stored.
+ClassMethod SeatActionIdle() As %Integer
+{
+    Return +..Get("seatActionIdleSeconds", ..#SEATACTIONIDLE)
+}
+
+/// The seconds from the idle notice to the end of the seat: <b>seatNoticeSeconds</b>, <parameter>SEATNOTICE</parameter> when none is stored.
+ClassMethod SeatNotice() As %Integer
+{
+    Return +..Get("seatNoticeSeconds", ..#SEATNOTICE)
+}
+
+/// The days the engine log keeps its rows: <b>logKeptDays</b>, <parameter>LOGKEPTDAYS</parameter> when none is stored.
+ClassMethod LogKeptDays() As %Integer
+{
+    Return +..Get("logKeptDays", ..#LOGKEPTDAYS)
+}
+
+/// The cap of public call-log rows in one run: <b>publicCallCap</b>, <parameter>PUBLICCALLCAP</parameter> when none is stored.
+ClassMethod PublicCallCap() As %Integer
+{
+    Return +..Get("publicCallCap", ..#PUBLICCALLCAP)
+}
+
+/// The demo profile's journal days (<parameter>DEMOJOURNALDAYS</parameter>).
+ClassMethod DemoJournalDays() As %Integer
+{
+    Return ..#DEMOJOURNALDAYS
+}
+
+/// Stores the seat's limits, the idle rule's numbers, the log's kept days and the public call cap for the install profile <var>profile</var>, and the teaser link
+/// (<b>teaserLink</b>: the demo profile's, "" for every other profile). Every profile stores the same defaults for the numbers (AD-18).
 ClassMethod StoreSeat(profile As %String)
 {
     Do ..Put("queueCap", ..#QUEUECAP)
     Do ..Put("seatIdleWaitingSeconds", ..#SEATIDLEWAITING)
     Do ..Put("seatIdleSeconds", ..#SEATIDLEALONE)
     Do ..Put("queueIdleSeconds", ..#QUEUEIDLE)
+    Do ..Put("seatActionIdleSeconds", ..#SEATACTIONIDLE)
+    Do ..Put("seatNoticeSeconds", ..#SEATNOTICE)
+    Do ..Put("logKeptDays", ..#LOGKEPTDAYS)
+    Do ..Put("publicCallCap", ..#PUBLICCALLCAP)
+    Do ..Put("teaserLink", $Select(profile = "demo": ..#DEMOTEASER, 1: ""))
+}
+
+/// The stored teaser link (<b>teaserLink</b>), or "" when the profile has none.
+ClassMethod TeaserLink() As %String
+{
+    Return ..Get("teaserLink")
 }
 
 /// Stores the dashboard link for the install profile <var>profile</var> under <b>dashboardLink</b> (AD-18): <var>link</var>, the dashboard's address, which the installer

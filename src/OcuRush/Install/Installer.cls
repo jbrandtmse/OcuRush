@@ -14,9 +14,9 @@ Parameter PROFILES = "local,demo,test";
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
 /// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, the
 /// dashboard and its viewer right after the web applications, and the season's activation right after the viewer, the warm-up game right after the activation, and the new game, AD-15's "reset to
-/// day 0", last (it is also the last step of <method>ReloadContent</method>, which runs it with the turn held). Each is a class method
+/// day 0", right after the warm-up game (it is also the last step of <method>ReloadContent</method>, which runs it with the turn held), and the record of the production's start last (<method>StepStart</method>). Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepDashboard,StepViewer,StepActivateSeason,StepWarm,StepNewGame";
+Parameter STEPS = "StepConfig,StepServiceUser,StepJournal,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepDashboard,StepViewer,StepActivateSeason,StepWarm,StepNewGame,StepStart";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:rush-week,demo:rush-week,test:fixture-3day";
@@ -35,17 +35,20 @@ Parameter TESTONLY = "Test";
 
 /// Installs OcuRush under <var>root</var> (a folder holding src/, content/ and web/) with
 /// <var>profile</var> (local, demo or test). <var>package</var> 1 is an install by the IPM package: it makes no viewer
-/// and its closing line asks for an account of the instance (<method>StepViewer</method>, <method>ClosingLines</method>). Returns a status whose text is plain words;
+/// and its closing line asks for an account of the instance (<method>StepViewer</method>, <method>ClosingLines</method>). <var>image</var> 1 is the Docker build: its last step seals the
+/// service user's password (<method>StepStart</method>). The start duty (<class>OcuRush.Engine.Restart</class>) never runs during an install: <method>Run</method> removes the record
+/// of the last start the duty finished for when it begins, and its last step records the start now. Returns a status whose text is plain words;
 /// writes progress lines to the current device. Running it again is safe. It stops before any step, changing nothing, when the arguments are wrong
 /// (<method>Check</method>) or the instance is not ready for it (<method>Preflight</method>); it then loads the classes, prints which OcuRush classes have no file
 /// (<method>ClassesLine</method>) and runs the steps.
-ClassMethod Run(root As %String, profile As %String, package As %Boolean = 0) As %Status
+ClassMethod Run(root As %String, profile As %String, package As %Boolean = 0, image As %Boolean = 0) As %Status
 {
     Try {
         Set tSC = ..Check(.root, profile)
         If $$$ISERR(tSC) Return tSC
         Set tSC = ..Preflight()
         If $$$ISERR(tSC) Return tSC
+        Kill ^OcuRush.Start("done")
         Write "Install: profile ", profile, ", root ", root, !
         Set tSC = ..LoadClasses(root)
         If $$$ISERR(tSC) Return tSC
@@ -55,6 +58,8 @@ ClassMethod Run(root As %String, profile As %String, package As %Boolean = 0) As
             Set tStep = $Piece(..#STEPS, ",", i)
             If tStep = "StepConfig" {
                 Set tSC = ..StepConfig(root, profile, package)
+            } ElseIf tStep = "StepStart" {
+                Set tSC = ..StepStart(root, profile, image)
             } Else {
                 Set tSC = $ClassMethod($CLASSNAME(), tStep, root, profile)
             }
@@ -254,7 +259,7 @@ ClassMethod LoadClasses(root As %String, late As %Boolean = 0, Output count As %
     Return $$$OK
 }
 
-/// Stores the root, the profile, the seat's limits (<method>OcuRush.Engine.Config.StoreSeat</method>), the profile's dashboard link
+/// Stores the root, the profile, the seat's limits, the idle rule's numbers, the log's kept days, the public call cap and the teaser link (<method>OcuRush.Engine.Config.StoreSeat</method>), the profile's dashboard link
 /// (<method>OcuRush.Engine.Config.StoreDashboard</method>), the instance's web port (<b>webPort</b>, read by <method>SystemFacts</method>, which the game calls
 /// the product on) and <var>package</var> (<b>package</b>: 1 for an install by the IPM package) in the engine's config.
 ClassMethod StepConfig(root As %String, profile As %String, package As %Boolean = 0) As %Status
@@ -277,6 +282,31 @@ ClassMethod StepServiceUser(root As %String, profile As %String) As %Status
     Set tSC = ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
     If $$$ISERR(tSC) Return ..StepError("StepServiceUser", "the service user " _ tUser, tSC)
     Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.ServiceUser).#SERVICEROLES, ")", !
+    Return $$$OK
+}
+
+/// The <b>demo</b> profile's journal setting (AD-18): sets <b>DaysBeforePurge</b> of <b>Config.Journal</b> to <method>OcuRush.Engine.Config.DemoJournalDays</method> in <b>%SYS</b> and prints a
+/// <b>Journal:</b> line. Every other profile changes nothing and keeps the instance's own value. Switches to %SYS and back.
+ClassMethod StepJournal(root As %String, profile As %String) As %Status
+{
+    If profile '= "demo" Return $$$OK
+    Set tDays = ##class(OcuRush.Engine.Config).DemoJournalDays()
+    Set tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        $$$ThrowOnError(##class(Config.Journal).Get(.tProps))
+        If +$Get(tProps("DaysBeforePurge")) '= tDays {
+            Set tProps("DaysBeforePurge") = tDays
+            $$$ThrowOnError(##class(Config.Journal).Modify(.tProps))
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    If $$$ISERR(tSC) Return ..StepError("StepJournal", "the journal setting", tSC)
+    Write "Journal: keeps ", tDays, " day", $Select(tDays = 1: "", 1: "s"), " (profile demo)", !
     Return $$$OK
 }
 
@@ -574,6 +604,22 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
         Return ..StepError("StepNewGame", "the new game", tSC)
     }
     Write "Game: new game, run ", tReply.run, ", day 0 (", ##class(OcuRush.Engine.Clock).Today(), ") in ", $FNumber($ZHorolog - tStart, "", 1), " s", !
+    Return $$$OK
+}
+
+/// The last step: records the start of the production now as the start the duty has finished for (<b>^OcuRush.Start("done")</b>, <class>OcuRush.Engine.Restart</class>), so that the first start after the install runs the duty and an
+/// install never does. With <var>image</var> 1 (the Docker build) it then seals the service user (<method>OcuRush.Product.ServiceUser.Seal</method>), so that the image holds no password that signs in.
+/// Prints a <b>Start:</b> line, and an <b>Image:</b> line after a seal; never a password.
+ClassMethod StepStart(root As %String, profile As %String, image As %Boolean = 0) As %Status
+{
+    Set ^OcuRush.Start("done") = ##class(OcuRush.Product.Production).ProductionStartedAt()
+    Kill ^OcuRush.Start("retry")
+    Write "Start: the production's start is recorded as set up", !
+    If image {
+        Set tSC = ##class(OcuRush.Product.ServiceUser).Seal()
+        If $$$ISERR(tSC) Return ..StepError("StepStart", "the seal of the service user " _ ##class(OcuRush.Product.ServiceUser).#SERVICEUSER, tSC)
+        Write "Image: the service user's password is sealed; the first start makes a new one", !
+    }
     Return $$$OK
 }
 
