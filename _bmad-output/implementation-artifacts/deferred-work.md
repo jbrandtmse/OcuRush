@@ -1160,6 +1160,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: web/js/motion.js starts the snow and web/theme/motion.css the twinkle at load; both loop without end beside the text panels, and the page offers no pause, stop or hide control. prefers-reduced-motion is the technique for 2.3.3, not 2.2.2
 - 2026-12-09T09:13:21Z status=decision-pending owner=burndown by=cr note=public text (veto): a labeled pause control needs new WORDS; AD-11 names prefers-reduced-motion; the owner decides
 - 2026-12-09T17:57:00Z status=routed owner=8-2-the-demo-profile-runs-unattended by=unattended note=decided(veto):a_pause_control_for_snow_and_twinkle_in_8.2;its_words_ruled_there
+- 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-174: The art placeholder text is outside frame.spec's contrast check: no contrast state shows a placeholder p and TEXT_KINDS does not list it
 - source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
@@ -1387,6 +1388,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T16:57:41Z occurrence=6-2b-rush-week-meets-its-timing-targets by=lead note=run 48829607263: install step 182 s (16:51:09-16:54:11Z) against 180 s
 - 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919: install step 192 s (22:50:51-22:54:03Z) against 180 s
 - 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913: install step 213 s (04:02:22-04:05:55Z) against 180 s
+- 2026-12-13T08:24:40Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
@@ -1424,6 +1426,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919 hosted amd64 rush-week: clickToApplied.max 0.689 s (target 0.5, limit 1 kept); advanceToReady.max 3.179 s; reset.max 1.372 s (target 1, limit 2)
 - 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913 hosted amd64 rush-week after 6.3's cube-sync fix: clickToApplied.max 0.496 s (under the 0.5 s target; 0.689 s on 6.2c's run), advanceToReady.max 2.582 s, reset.max 0.996 s
 - 2026-12-12T14:12:14Z occurrence=7-1-the-warehouse-dashboard-task-4 by=lead note=local stack at host load 14-24: click max 0.288-0.874 s over 7 gates (limit 1 s, all passed); reset max 0.41-1.02 s, the outliers measured step by step in Reset.RestoreTables (0.44-0.61 s against about 0.15 s), the product's data API calls; hosted 7.1 build 0.409 / 0.818 s
+- 2026-12-13T08:24:40Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-13T08:30:34Z occurrence=8-1-the-ipm-package by=lead note=hosted amd64 run 49086815188 (ba2769b): clickToApplied 1.018 s past the 1 s limit (g2 d3 supplier-wednesday; sent .196 facts .353 read .434 close .316 state .116), next 0.705 s; the whole run ~25 pct slower (install 210 s, warm 31.1 s); a hosted click past the limit is a defect (U-136), 8.2b measures and fixes it
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1432,6 +1436,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-139 kept (inbox #437), condition (1): the 4 s limit is hard; a hosted amd64 run or the demo-host measurement over 4 s on a live three-kind day is a defect, goes to the Contest Planner with the numbers, and gets no rerun-to-green
 - 2026-12-12T04:23:31Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=Epic 6 retro F6 (U-140 item 5): the busiest day a player can meet, a live three-kind day, is gated nowhere; AD-17 names the busiest fixture day
 - 2026-12-13T00:18:56Z occurrence=8-2-the-demo-profile-runs-unattended by=x0 note=Epic 7 retro R13: AwaitReport can hold a scene job up to 15 s plus the product's wait (SceneProcess.cls:23-26,109-116), past the 5-10 s the pool formula assumes (ProductionItems.cls:7-10); re-measure the pool with the busiest live day on the demo host
+- 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1486,6 +1491,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T01:50:40Z status=open owner=6-3-epic-6-burn-down by=impl note=unexplained first-advance stall; QA to watch the first gate run of each fresh stack and probe; a second occurrence or a hosted one is a defect per U-138 (3)
 - 2026-12-12T03:46:09Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=not reproduced: QA's first gate run straight after a fresh stack came up passed (adv.max 2.032 s, g1d1), 9 more local runs passed; CR: 6.3's diff cannot cause it (inference); re-owned with the hosted timing entries (DW-212, DW-213): a second occurrence, or any on the hosted runner or demo host, is a defect per U-138 (3) and is investigated with the advance probe (call vs queue) and that advance's engine log rows
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=U-139 condition (1) applies: any advance over 4 s on the hosted runner or the demo host is a defect, goes to the Contest Planner with the numbers, no rerun-to-green
+- 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-223: CubeTaskDouble.StartWriter/StopWriter repeat SynchDouble.Start/Stop's job shape (Job ::5, a 10 s wait on a state global, a stop flag) instead of sharing one helper
 - source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
@@ -1503,6 +1509,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-6-retro-2026-12-12.md (F3, F11) | severity: medium | fix-risk: low | footprint: out-of-footprint
 - evidence: ci/content-gate.sh ~230-256 checks result and hashes only; release_seat ~263 runs only on normal ends
 - 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 2 accepted; not Epic 7 scope: the jq check gate.sh uses plus one content-gate.test.sh case, and a signal trap
+- 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-226: Content guide and dataset doc wording: the one-problem-off-per-day rule holds in recorded weather only; reload-then-play after a staging reload is ambiguous; the re-advance fault and the later-effect gate line are undocumented; a dayZero-only change takes the slow reload path; guide check 10 claims no event can match no scene (DW-207)
 - source: epic-6-retro-2026-12-12.md (F5, F15, F18, F20; DW-207) | severity: medium | fix-risk: low | footprint: out-of-footprint
@@ -1513,11 +1520,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-6-retro-2026-12-12.md (F7) | severity: medium | fix-risk: low | footprint: out-of-footprint
 - evidence: Installer.cls SEASONS ~22; ci/stack.sh ~43/145; tests/e2e, tests/contract
 - 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: one smoke with OCR_STACK_PROFILE=local in 8.2's demo checks
+- 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-228: Cubes.CheckEventRows skips every unfinished event row on an inferred premise (a real product sync finishes its own rows before it returns); no committed test runs the real sync tasks to pin it
 - source: epic-6-retro-2026-12-12.md (F8) | severity: medium | fix-risk: low | footprint: out-of-footprint
 - evidence: Cubes.cls ~116-118; CubeTaskDouble writes its unfinished row inside OnTask; 6.3 QA scratch measurement 34 calls all finished
 - 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: a stack test asserting every row a real SynchCube/SynchIssueCube/BuildCubes call wrote has a FinishTime
+- 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 
 ### DW-229: Epic 6 retro lows F9, F10, F12-F14, F16, F17, F19, F21-F23 (pool test asserts 10 not the measured 12 jobs; timed-out gate releases the seat while the container play-through runs; slipsPerDayMin with nothing to slip; Active.Copy error masked; day checks only after advances; ShelfLife skips only OCR- lots; day-0 exceptions only season-tested; ClickAt any process's row; install-test literals; per-day slips unchecked; AD-7 omits the Source refusal and warm-error rows log as Choice:Apply)
 - source: epic-6-retro-2026-12-12.md (lows) | severity: low | fix-risk: low | footprint: out-of-footprint

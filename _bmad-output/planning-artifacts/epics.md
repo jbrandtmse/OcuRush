@@ -1358,8 +1358,23 @@ So that judges always find a working game.
 - DW-127 (Planner, 2026-12-06): the public lots/next read's call-log rows are capped in the app (oldest first or a log-full marker, as U-46 rules for the engine log), and the demo proxy rate-limits the route per client address; tests show a flood cannot grow the call log past the cap or slow the seated player's turn (DW-127)
 - DW-157: a forecast fetch that is claimed but never finishes expires or is visible, so unattended live play does not fall back to recorded weather quietly (ledger; Epic 3 retro R11, routed by x0 2026-12-07)
 - DW-166: `/ocurush` is served with a `default-src 'self'` Content-Security-Policy (with `img-src 'self' data:` or a same-origin icon for the favicon) and a test shows the page still plays; mandatory before the public demo, not optional (owner condition U-83) (ledger; routed by merge_gate-equivalent owner answer 2026-12-09)
-- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 - DW-180 (owner decision U-107): while someone is waiting, a seat whose holder has made no game action (`POST /game`, `POST /day/advance`, `POST /scenes/<sceneId>/choice` or a reset; `GET /state`, the heartbeat and other polls do not count — they keep the seat alive as AD-10 activity but do not reset this idle clock) for 5 minutes shows a visible notice and passes to the next in queue 60 seconds later unless the holder acts; no limit while nobody waits; an active player is never cut off; the notice words are ruled in this story; AD-10 carries the same rule [AMENDED 2026-12-09: U-113] (ledger; owner decision 2026-12-09)
+- The teaser (Contest Planner, 2026-12-12; veto U-143): if the demo profile serves a landing or queue page, that page may link the teaser (https://www.youtube.com/watch?v=Ejkxns9Mv6c) with the same provenance line; a link only, never autoplay with sound, never on the seated player's clock
+- [AMENDED 2026-12-13: DW-206, DW-212, DW-213, DW-222, DW-225, DW-227, DW-228, DW-173 and Epic 4 retro item 38 moved unchanged to Story 8.2b before this story's plan (split, unattended veto)]
+
+### Story 8.2b: The demo's timings are measured and its gates hold
+
+As the owner,
+I want the install, click and advance timings measured where the demo runs, the content gate and smokes made to fail when they should, and the page's motion and public-demo edges hardened,
+So that what the demo promises is measured, not assumed, before judges arrive.
+[AMENDED 2026-12-13: split from Story 8.2 before its plan (Rule 5 tier-2, unattended veto); every bullet below moved unchanged.]
+
+**Acceptance Criteria:**
+
+**Given** Story 8.2's demo profile on a fresh stack, the hosted amd64 runner, and the demo host once it is deployed
+**When** the gates and smokes run
+**Then** each measure below is taken first and written down, with AD-17's numbers unchanged
+- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 - DW-206: the amd64 install step (205 s on run 48725567649 against AD-17's 180 s; 5 of the last 12 runs over) is measured before the demo profile ships, then fixed or given a budget from the measured data with its basis written down, and brought to the Planner; a bare limit raise is not a fix (owner decision U-136; ledger; routed by harvest 2026-12-11)
 - DW-212: on the hosted amd64 runner Rush Week's clicks miss the 0.5 s target (0.677 s on run 48829607263; the probe spreads it over every step); measured on the demo host before the demo profile ships, with the result written down; the 1 s gate stays (owner decision U-138 (4); ledger; routed by lead at 6.2b's CI 2026-12-11)
 - DW-213: a live-weather day that raises all three problems advanced in 4.118 s on the hosted amd64 runner, past the 4 s limit; its advance is measured on the demo host against the 4 s limit before the demo profile ships, with the result written down (ledger; routed by lead at 6.2c's spec gate 2026-12-11, veto U-139)
@@ -1368,7 +1383,6 @@ So that judges always find a working game.
 - DW-225: `ci/content-gate.sh` refuses a report with a later effect applied in no game (the check `ci/gate.sh content` makes, with one `content-gate.test.sh` case) and gives up the seat on EXIT, INT and TERM (U-140; ledger; Epic 6 retro F3, F11)
 - DW-227: one smoke plays the season the default `local` install ships (`OCR_STACK_PROFILE=local`) (U-140; ledger; Epic 6 retro F7)
 - DW-228: a stack test runs the product's real cube sync tasks and asserts every event row each call wrote has a finish time, pinning `Cubes.CheckEventRows`' premise (U-140; ledger; Epic 6 retro F8)
-- The teaser (Contest Planner, 2026-12-12; veto U-143): if the demo profile serves a landing or queue page, that page may link the teaser (https://www.youtube.com/watch?v=Ejkxns9Mv6c) with the same provenance line; a link only, never autoplay with sound, never on the seated player's clock
 
 ### Story 8.3: The README
 
