@@ -377,7 +377,7 @@ Method TestObjectsLineFormats()
     Do $$$AssertEquals($ClassMethod(tInstaller, "ObjectsLine", tObjects, ["created RushEvent", "added RushLedger.note"]), "Objects: created RushEvent; added RushLedger.note", "both")
 }
 
-/// The cubes step compiles the late classes, builds every cube and says so.
+/// The cubes step compiles the late classes, builds every cube of ours (the dashboard's stock cube too) and says so.
 Method TestLateStepReportsCubes()
 {
     Set tSC = ..CallText("OcuRush.Install.Installer", "StepLateCubes", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
@@ -386,11 +386,11 @@ Method TestLateStepReportsCubes()
     Set tCompiled = 0, tCubes = 0
     For i = 1:1:$Length(tText, $Char(10)) {
         Set tLine = $Piece(tText, $Char(10), i)
-        If tLine = "Install: loaded and compiled 3 late classes" Set tCompiled = 1
-        If $Match(tLine, "Cubes: compiled 3 classes; built OcuRushEventCube [0-9]+, OcuRushLedgerCube [0-9]+, OcuRushHumidityCube [0-9]+ facts") Set tCubes = 1
+        If tLine = "Install: loaded and compiled 4 late classes" Set tCompiled = 1
+        If $Match(tLine, "Cubes: compiled 4 classes; built OcuRushEventCube [0-9]+, OcuRushLedgerCube [0-9]+, OcuRushHumidityCube [0-9]+, OcuRushStockCube [0-9]+ facts") Set tCubes = 1
     }
-    Do $$$AssertTrue(tCompiled, "the step says it compiled the three classes: " _ tText)
-    Do $$$AssertTrue(tCubes, "the step lists the three cubes with their facts: " _ tText)
+    Do $$$AssertTrue(tCompiled, "the step says it compiled the four classes: " _ tText)
+    Do $$$AssertTrue(tCubes, "the step lists the four cubes with their facts: " _ tText)
 }
 
 /// A row written through the data API reaches its cube (AC 4): each cube counts one more fact after the rebuild,

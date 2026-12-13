@@ -124,27 +124,30 @@ Method MarkEngineLog()
 }
 
 /// The engine log rows made after <method>MarkEngineLog</method>, in order, as a dynamic array of <b>{kind, code, source, run, day,
-/// subject, text}</b>; only those whose source is <var>source</var> when it is not "", and whose code is <var>code</var> when it is not "".
+/// subject, at, text}</b> (<b>at</b> is when the row was written); only those whose source is <var>source</var> when it is not "", and whose code is <var>code</var> when it is not "".
 /// Entries <class>OcuRush.Engine.Log</class> holds in this process are not rows yet.
 Method LogRows(source As %String = "", code As %String = "") As %DynamicArray
 {
     Set tRows = []
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Code, Source, Run, Day, Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? ORDER BY ID", +..EngineLogMark)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Kind, Code, Source, Run, Day, Subject, LoggedAt, Text FROM OcuRush_Engine.Log WHERE ID > ? ORDER BY ID", +..EngineLogMark)
     While tRS.%Next() {
         If (source '= "") && (tRS.%Get("Source") '= source) Continue
         If (code '= "") && (tRS.%Get("Code") '= code) Continue
-        Do tRows.%Push({"kind": (tRS.%Get("Kind")), "code": (tRS.%Get("Code")), "source": (tRS.%Get("Source")), "run": (tRS.%Get("Run")), "day": (tRS.%Get("Day")), "subject": (tRS.%Get("Subject")), "text": (tRS.%Get("Text"))})
+        Do tRows.%Push({"kind": (tRS.%Get("Kind")), "code": (tRS.%Get("Code")), "source": (tRS.%Get("Source")), "run": (tRS.%Get("Run")), "day": (tRS.%Get("Day")), "subject": (tRS.%Get("Subject")), "at": (tRS.%Get("LoggedAt")), "text": (tRS.%Get("Text"))})
     }
     Return tRows
 }
 
 /// The rows <var>rows</var> (of <method>LogRows</method>) for an assertion's words: their number and each row's <b>kind:code</b>, as
-/// <b>n row(s): kind:code,...</b>. A row's text never goes into an assertion's words, because a failed assertion is printed.
-ClassMethod RowCodes(rows As %DynamicArray) As %String
+/// <b>n row(s): kind:code,...</b>. With <var>detail</var> 1 each row is <b>kind:code source run day subject at</b> instead, the rows joined by semicolons, so that a count
+/// that is off says which request wrote each row and when (the scenes of two games of one run have the same ids). A row's text never goes into an assertion's words, because a failed assertion is printed.
+ClassMethod RowCodes(rows As %DynamicArray, detail As %Boolean = 0) As %String
 {
     Set tCodes = "", tIter = rows.%GetIterator()
     While tIter.%GetNext(, .tRow) {
-        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: ",") _ tRow.kind _ ":" _ tRow.code
+        Set tText = tRow.kind _ ":" _ tRow.code
+        If detail Set tText = tText _ " " _ tRow.source _ " " _ tRow.run _ " " _ tRow.day _ " " _ tRow.subject _ " " _ tRow.at
+        Set tCodes = tCodes _ $Select(tCodes = "": "", 1: $Select(detail: "; ", 1: ",")) _ tText
     }
     Return rows.%Size() _ " row(s)" _ $Select(tCodes = "": "", 1: ": " _ tCodes)
 }

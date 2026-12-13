@@ -76,14 +76,6 @@ Method PlayADay()
     Do $$$AssertTrue(..ReadUntilApplied(.tConfirmed, , "applied", "confirmed", 600, 0.1), "and the product confirmed the choice")
 }
 
-/// Asserts that the world reads the starting fingerprint (<method>OcuRush.Engine.Snapshot.Differences</method> is "").
-Method AssertStarting(label As %String)
-{
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Snapshot).Fingerprint(.tNow), label _ ": the fingerprint is read")
-    Set tDifferences = ##class(OcuRush.Engine.Snapshot).Differences(tNow, ##class(OcuRush.Engine.Snapshot).Starting())
-    Do $$$AssertEquals(tDifferences, "", label _ ": the world reads the starting fingerprint: " _ tDifferences)
-}
-
 /// After a day with choices that changed the warehouse, the seated player gives up: the answer is 200 <b>none</b>, the world reads the starting fingerprint, the run is one higher, the
 /// waiting visitor is seated at day 0, and the visitor who gave up holds nothing.
 Method TestGivingUpAfterADayWithChoicesHandsOverAFreshGame()

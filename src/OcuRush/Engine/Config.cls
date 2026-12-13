@@ -3,7 +3,8 @@
 /// (<b>weatherMode</b>, <b>weatherUrl</b>, <b>weatherPoint</b>, set by the installer's weather step, AD-18).
 /// Every path the engine builds starts from <method>Root</method>. The seat's limits (<method>QueueCap</method>,
 /// <method>SeatIdleWaiting</method>, <method>SeatIdleAlone</method>, <method>QueueIdle</method>) are stored under
-/// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18).
+/// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18). The dashboard's link (<method>DashboardLink</method>) is
+/// stored under <b>dashboardLink</b> (AD-18).
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
@@ -78,6 +79,20 @@ ClassMethod StoreSeat(profile As %String)
     Do ..Put("seatIdleWaitingSeconds", ..#SEATIDLEWAITING)
     Do ..Put("seatIdleSeconds", ..#SEATIDLEALONE)
     Do ..Put("queueIdleSeconds", ..#QUEUEIDLE)
+}
+
+/// Stores the dashboard link for the install profile <var>profile</var> under <b>dashboardLink</b> (AD-18): <var>link</var>, the dashboard's address, which the installer
+/// gives (the engine does not read the BI layer), for the <b>local</b> profile, the one that makes the dashboard's viewer, and "" for every other profile.
+ClassMethod StoreDashboard(profile As %String, link As %String)
+{
+    Do ..Put("dashboardLink", $Select(profile = "local": link, 1: ""))
+}
+
+/// The stored dashboard link (<method>StoreDashboard</method>): a path on this instance's web port, or "" when the profile has no dashboard
+/// link or none is stored.
+ClassMethod DashboardLink() As %String
+{
+    Return ..Get("dashboardLink")
 }
 
 /// The installed root folder, with its trailing separator; empty before the first install.

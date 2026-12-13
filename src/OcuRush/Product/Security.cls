@@ -105,6 +105,56 @@ ClassMethod EnsureRoleInSys(name As %String, description As %String, resources A
     Return tSC
 }
 
+/// 1 when the comma-separated role lists <var>a</var> and <var>b</var> do not name the same roles, whatever their order. Makes no product call.
+ClassMethod RolesDiffer(a As %String, b As %String) As %Boolean
+{
+    Kill tA, tB
+    For i = 1:1:$Length(a, ",") {
+        If $Piece(a, ",", i) '= "" Set tA($Piece(a, ",", i)) = ""
+    }
+    For i = 1:1:$Length(b, ",") {
+        If $Piece(b, ",", i) '= "" Set tB($Piece(b, ",", i)) = ""
+    }
+    Set tName = ""
+    For {
+        Set tName = $Order(tA(tName))
+        Quit:tName=""
+        If '$Data(tB(tName)) Return 1
+    }
+    Set tName = ""
+    For {
+        Set tName = $Order(tB(tName))
+        Quit:tName=""
+        If '$Data(tA(tName)) Return 1
+    }
+    Return 0
+}
+
+/// Exception (i), security setup, for a caller already in %SYS: makes the user <var>name</var> exist, enabled, with no forced password change,
+/// a password and an account that never expire, exactly the roles <var>roles</var> (comma separated) and the password <var>password</var>, with the full name
+/// <var>fullName</var> and the comment <var>comment</var> when it is made. An existing user is corrected and its password is set again. <var>changed</var> is 1 when the user was
+/// created or any of its roles or flags was corrected; setting the password again does not count. The one create-or-correct that the service user and
+/// the dashboard's viewer share.
+ClassMethod EnsureAccountInSys(name As %String, roles As %String, password As %String, fullName As %String, comment As %String, Output changed As %Boolean) As %Status [ Private ]
+{
+    Set changed = 0
+    If '##class(Security.Users).Exists(name) {
+        Set tSC = ##class(Security.Users).Create(name, roles, password, fullName, , , , 0, 1, comment, , , , , 1, 1)
+        Set changed = ''$$$ISOK(tSC)
+        Return tSC
+    }
+    Set tSC = ##class(Security.Users).Get(name, .tOld)
+    If $$$ISERR(tSC) Return tSC
+    Set changed = ..RolesDiffer($Get(tOld("Roles")), roles) || (+$Get(tOld("Enabled")) '= 1) || (+$Get(tOld("ChangePassword")) '= 0) || (+$Get(tOld("PasswordNeverExpires")) '= 1) || (+$Get(tOld("AccountNeverExpires")) '= 1)
+    Set tProps("Password") = password
+    Set tProps("Roles") = roles
+    Set tProps("Enabled") = 1
+    Set tProps("ChangePassword") = 0
+    Set tProps("PasswordNeverExpires") = 1
+    Set tProps("AccountNeverExpires") = 1
+    Return ..ModifyInSys("user", name, .tProps)
+}
+
 /// Exception (i), security setup, for a caller already in %SYS: makes the application <var>name</var> exist
 /// with every property in <var>want</var>, and the description <var>description</var> when it is made; when
 /// any of those properties differs, sets them all again. <var>changed</var> is 1 when it was created or

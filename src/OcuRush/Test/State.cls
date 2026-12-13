@@ -67,8 +67,19 @@ Method TestTheStateOfAReadySceneMatchesTheContract()
     Do $$$AssertEquals(tReal.kpi.value _ "|" _ tReal.kpi.watchingThreshold _ "|" _ tReal.kpi.warningThreshold, "1|0|1", "which are 1, 0 and 1 on day 1 of the fixture")
     Do $$$AssertEquals(tReal.figures.%ToJSON(), tView.figures.%ToJSON(), "the figures are the view's as stored")
     Do $$$AssertTrue(tReal.figures.%Size() > 0, "and there are some")
+    Set tLabels = 0, tIter = tReal.figures.%GetIterator()
+    While tIter.%GetNext(, .tFigure) {
+        If tFigure.label = ##class(OcuRush.Engine.Composer).Label("expiry", tFigure.slot) Set tLabels = tLabels + 1
+    }
+    Do $$$AssertEquals(tLabels, tReal.figures.%Size(), "each figure carries the server's label of its slot")
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    Do $$$AssertEquals(tReal.rules.%ToJSON(), ##class(OcuRush.Engine.Composer).Rules("expiry", tSeason.rules).%ToJSON(), "the game rules are the composer's for the kind and the season's rules")
+    Do $$$AssertEquals(tReal.rules.%Get(0).id _ "|" _ tReal.rules.%Get(1).id, "good-stock|expiring-lot", "the expiry scene states its two rules")
+    Do $$$AssertTrue(tReal.rules.%Get(0).text [ ##class(OcuRush.Engine.Lots).#MINDAYS, "and the good-stock rule holds the engine's days: " _ tReal.rules.%Get(0).text)
+    Do $$$AssertEquals(tBody.scenes.%Get(1).real.rules.%Get(1).id _ "|" _ tBody.scenes.%Get(1).real.rules.%Get(1).text, "damp-day|A day is damp when its peak humidity is " _ tSeason.rules.humidity.threshold _ "% or more.", "the humidity scene states the season's damp-air line")
+    Do $$$AssertTrue('tReal.kpi.%IsDefined("asOf"), "no figure or KPI of the game is marked, so the KPI has no asOf")
     Do $$$AssertEquals(tReal.calls.%ToJSON(), ..CallRows(tRun, 1, tUid), "the scene's calls are the scene's call log rows")
-    Do $$$AssertEquals(tReal.dayCalls.%ToJSON(), ..CallRows(tRun, 1, ""), "the day's calls are the day's rows with no scene")
+    Do $$$AssertEquals(tReal.dayCalls.%ToJSON(), ..CallRows(tRun, 1, "", 1), "the day's calls are the day's rows that belong to no scene of the day")
     Set tCalls = tReal.calls.%ToJSON(), tDayCalls = tReal.dayCalls.%ToJSON()
     Do $$$AssertTrue(tCalls [ "products/PART010", "the scene's calls hold the read of the part")
     Do $$$AssertTrue(tCalls [ "runissueanalysis", "and the start of the analysis: " _ tCalls)
@@ -152,6 +163,28 @@ Method TestTheStateAtDayZeroAndDuringAStoppedReset()
     Do $$$AssertEquals(..TurnFree(), 1, "the turn is given back")
 }
 
+/// The state carries the install profile's dashboard link as the config stores it (AD-18): <b>dashboard</b> is the link, a path, for the <b>local</b> profile and <b>null</b> for the
+/// <b>demo</b> and <b>test</b> profiles, over HTTP (<method>Read</method> checks that the state fits the shape file). The link the install stored is put back after the test.
+Method TestTheStateCarriesTheProfilesDashboardLink()
+{
+    Set tKept = ##class(OcuRush.Engine.Config).DashboardLink(), tFault = ""
+    Try {
+        For tProfile = "local", "demo", "test" {
+            Do ##class(OcuRush.Engine.Config).StoreDashboard(tProfile, ##class(OcuRush.BI.Dashboard).#LINK)
+            Do ..Read(.tBody)
+            If tProfile = "local" {
+                Do $$$AssertEquals(tBody.%GetTypeOf("dashboard") _ "|" _ tBody.dashboard, "string|" _ ##class(OcuRush.BI.Dashboard).#LINK, "the local profile's state carries the dashboard's link")
+            } Else {
+                Do $$$AssertEquals(tBody.%GetTypeOf("dashboard"), "null", "the " _ tProfile _ " profile's state carries no link")
+            }
+        }
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Config).Put("dashboardLink", tKept)
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
+}
+
 /// A day that phase 2 left <b>raising</b>, with its scene <b>raising</b> and no issue yet (set by SQL on a day whose scene was ready): the
 /// state is <b>dayStart</b> and shows the scene <b>raising</b> with a <b>null</b> issue and KPI, the read asks the product nothing, and the
 /// game is still <b>raising</b> after it (a read of the state does not rerun phase 2, AD-2).
@@ -188,6 +221,9 @@ Method TestASceneNotYetComposedShowsItsStatusAndNoView()
     Do $$$AssertEquals(tScene.%GetTypeOf("art") _ "|" _ tScene.%GetTypeOf("mood") _ "|" _ tScene.%GetTypeOf("text") _ "|" _ tScene.%GetTypeOf("options"), "null|null|null|null", "its art, mood, text and options are null")
     Do $$$AssertEquals(tScene.real.issue.status, "open", "its issue is open in the product")
     Do $$$AssertEquals(tScene.real.figures.%ToJSON(), "[]", "and it has no figures")
+    $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
+    Do $$$AssertEquals(tScene.real.rules.%ToJSON(), ##class(OcuRush.Engine.Composer).Rules(tScene.kind, tSeason.rules).%ToJSON(), "its game rules are there before its view is written")
+    Do $$$AssertTrue(tScene.real.rules.%Size() > 0, "and there are some")
     Do $$$AssertEquals(tScene.decision.%ToJSON(), "{""status"":null,""productStatus"":null,""outcome"":null,""option"":null}", "the decision's members are null")
 }
 

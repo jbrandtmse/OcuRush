@@ -12,11 +12,11 @@ Class OcuRush.Install.Installer Extends %RegisteredObject
 Parameter PROFILES = "local,demo,test";
 
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
-/// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, and the
-/// season's activation right after the web applications, the warm-up game right after the activation, and the new game, AD-15's "reset to
+/// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, the
+/// dashboard and its viewer right after the web applications, and the season's activation right after the viewer, the warm-up game right after the activation, and the new game, AD-15's "reset to
 /// day 0", last (it is also the last step of <method>ReloadContent</method>, which runs it with the turn held). Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepActivateSeason,StepWarm,StepNewGame";
+Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepDashboard,StepViewer,StepActivateSeason,StepWarm,StepNewGame";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:rush-week,demo:rush-week,test:fixture-3day";
@@ -46,9 +46,19 @@ ClassMethod Run(root As %String, profile As %String) As %Status
             If $$$ISERR(tSC) Return tSC
         }
         Write "Install: done", !
+        If profile = "local" Do ..ClosingLines()
     } Catch ex {
         Return $$$ERROR($$$GeneralError, "The install stopped on a runtime error: " _ ex.DisplayString())
     }
+    Return $$$OK
+}
+
+/// The two lines a <b>local</b> install ends with, after <b>Install: done</b>: where the dashboard is and who signs in to it. The password is in the README, never here.
+ClassMethod ClosingLines() As %Status
+{
+    Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER
+    Write "Dashboard: open ", ##class(OcuRush.BI.Dashboard).#LINK, " on this instance's web port and sign in as ", tUser, ".", !
+    Write "Viewer: ", tUser, " is read-only; its password is in README.md, under ""The warehouse dashboard"".", !
     Return $$$OK
 }
 
@@ -128,11 +138,13 @@ ClassMethod LoadClasses(root As %String, late As %Boolean = 0, Output count As %
     Return $$$OK
 }
 
-/// Stores the root, the profile and the seat's limits (<method>OcuRush.Engine.Config.StoreSeat</method>) in the engine's config.
+/// Stores the root, the profile, the seat's limits (<method>OcuRush.Engine.Config.StoreSeat</method>) and the profile's dashboard link
+/// (<method>OcuRush.Engine.Config.StoreDashboard</method>) in the engine's config.
 ClassMethod StepConfig(root As %String, profile As %String) As %Status
 {
     Do ##class(OcuRush.Engine.Config).Store(root, profile)
     Do ##class(OcuRush.Engine.Config).StoreSeat(profile)
+    Do ##class(OcuRush.Engine.Config).StoreDashboard(profile, ##class(OcuRush.BI.Dashboard).#LINK)
     Return $$$OK
 }
 
@@ -198,12 +210,18 @@ ClassMethod ObjectsLine(objects As %DynamicArray, changes As %DynamicArray) As %
 
 /// Loads and compiles the cube classes under src/OcuRush/BI/Late/ (the cubes over the custom objects, which
 /// compile only once the objects exist, so only after <method>StepCustomObjects</method>) and builds every cube
-/// of <class>OcuRush.Install.CustomObjects</class> (<method>OcuRush.Product.Cubes.BuildOwnCubes</method>,
-/// which retries a build that loses its lock); prints the class count and each cube's fact count. Stops at the
+/// of <class>OcuRush.Install.CustomObjects</class> and the cube that only the dashboard reads (<method>OcuRush.Engine.Reset.DashboardCubes</method>), with
+/// <method>OcuRush.Product.Cubes.BuildOwnCubes</method>, which retries a build that loses its lock; prints the class count and each cube's fact count. Stops at the
 /// first cube that is not built, so the install never reports success over an unbuilt cube.
 ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
 {
-    Set tCubes = ##class(OcuRush.Install.CustomObjects).List().cubes
+    Set tCubes = []
+    For tList = ##class(OcuRush.Install.CustomObjects).List().cubes, ##class(OcuRush.Engine.Reset).DashboardCubes() {
+        Set tCubeIter = tList.%GetIterator()
+        While tCubeIter.%GetNext(, .tName) {
+            Do tCubes.%Push(tName)
+        }
+    }
     Set tSC = ..LoadClasses(root, 1, .tCount)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", "the cube classes", tSC)
     Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
@@ -278,6 +296,36 @@ ClassMethod StepWebApps(root As %String, profile As %String) As %Status
     } Else {
         Write "Web: unchanged (/ocurush and /ocurush/api, role ", tRole, ")", !
     }
+    Return $$$OK
+}
+
+/// Puts the warehouse dashboard into the IRIS BI library (<method>OcuRush.BI.Dashboard.Install</method>) in every profile and prints
+/// <b>Dashboard: OcuRush/Warehouse.dashboard ready</b>, or <b>unchanged</b> when the library already held it as the class gives it.
+ClassMethod StepDashboard(root As %String, profile As %String) As %Status
+{
+    Set tName = ##class(OcuRush.BI.Dashboard).#NAME
+    Set tSC = ##class(OcuRush.BI.Dashboard).Install(.tChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepDashboard", "the dashboard " _ tName, tSC)
+    Write "Dashboard: ", $Select(tChanged: tName _ " ready", 1: "unchanged (" _ tName _ ")"), !
+    Return $$$OK
+}
+
+/// Makes the dashboard's read-only viewer (<method>OcuRush.Product.Viewer.EnsureViewer</method>) in the <b>local</b> profile only, and prints
+/// <b>Viewer: ocurushviewer ready (role &lt;role&gt;)</b>, or <b>Viewer: unchanged (ocurushviewer, role &lt;role&gt;)</b> when it was as wanted. The <b>demo</b> and
+/// <b>test</b> profiles make no viewer, remove the one an earlier <b>local</b> install of the same instance made (<method>OcuRush.Product.Viewer.DeleteViewer</method>) and print
+/// <b>Viewer: none (profile &lt;profile&gt;)</b>. It prints the user's name and role, never the password.
+ClassMethod StepViewer(root As %String, profile As %String) As %Status
+{
+    Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER, tRole = ##class(OcuRush.Product.Viewer).#VIEWERROLE
+    If profile '= "local" {
+        Set tSC = ##class(OcuRush.Product.Viewer).DeleteViewer()
+        If $$$ISERR(tSC) Return ..StepError("StepViewer", "the viewer " _ tUser, tSC)
+        Write "Viewer: none (profile ", profile, ")", !
+        Return $$$OK
+    }
+    Set tSC = ##class(OcuRush.Product.Viewer).EnsureViewer(.tChanged)
+    If $$$ISERR(tSC) Return ..StepError("StepViewer", "the viewer " _ tUser, tSC)
+    Write "Viewer: ", $Select(tChanged: tUser _ " ready (role " _ tRole _ ")", 1: "unchanged (" _ tUser _ ", role " _ tRole _ ")"), !
     Return $$$OK
 }
 

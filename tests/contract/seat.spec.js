@@ -109,7 +109,7 @@ test.describe('the seat and the queue', () => {
     expect(view.body.game.day).toBe(0);
     expect(view.body.game.season).toBe(own.body.game.season);
     expect(view.body.scenes).toEqual([]);
-    for (const key of ['board', 'result', 'weather', 'overnight']) expect(view.body[key]).toBeNull();
+    for (const key of ['board', 'result', 'weather', 'overnight', 'dashboard']) expect(view.body[key]).toBeNull();
     expect(JSON.stringify(view.body)).not.toContain('OCR-');
 
     const nobody = await request.get('/ocurush/api/state');

@@ -1,14 +1,15 @@
 /// The state of the game as the page reads it (AD-8, AD-9): <method>Read</method> builds
-/// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather, overnight}</b> from the store and, for each scene, its <b>real</b> block
+/// <b>{seat, game: {season, day, date, phase}, scenes, board, result, weather, overnight, dashboard}</b> from the store and, for each scene, its <b>real</b> block
 /// from the product through the gateway. <b>seat</b> is the visitor's seat view <b>{status, position}</b> that the gate gave (<var>seat</var> of <method>Read</method>), and <b>null</b> for an in-process read that gives none. <b>board</b> is the kept board of the game day (<class>OcuRush.Store.Board</class>, made by <method>OcuRush.Engine.Board.Close</method>
 /// when every scene of the day was settled) and <b>result</b> the kept result of the season's last day; each is <b>null</b> at day 0, while the game is <b>resetting</b> and until it is made, and for good when
 /// the board of the day could not be made (<method>OcuRush.Engine.Board.Close</method> counts the failure and tries a limited number of times; the phase of a settled day is still <b>outcome</b> or <b>seasonEnd</b>). <b>weather</b> is the game day's weather as
 /// <method>OcuRush.Engine.Humidity.Day</method> makes it from the day's reading (read through the gateway with the run alone as the context): <b>{date, peakHumidity, threshold, damp,
 /// mode, source, fetchedAt, peakAt, fallback, text}</b>, and <b>null</b> at day 0, when the day has no reading, while the game is <b>resetting</b>. <b>overnight</b> is
 /// <b>null</b> at day 0 and while the game is <b>resetting</b>, else <b>{day, date, consequences}</b> (Story 3.4): the game day and date and the overnight entries of the
-/// consequences that earlier choices set for the day and phase 1 applied (<method>OcuRush.Store.Consequence.Overnight</method>), <b>[]</b> when none came back. A scene is
+/// consequences that earlier choices set for the day and phase 1 applied (<method>OcuRush.Store.Consequence.Overnight</method>), <b>[]</b> when none came back. <b>dashboard</b> is the
+/// install profile's dashboard link (<method>OcuRush.Engine.Config.DashboardLink</method>), a path on the instance's web port, and <b>null</b> when the profile stores none. A scene is
 /// <b>{id, kind, status, message, art, mood, text: {situation, stakes, recommendation}, options: [{id, letter, label}], decision:
-/// {status, productStatus, outcome, option}, real: {issue, kpi, figures, calls, dayCalls, weather}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
+/// {status, productStatus, outcome, option}, real: {issue, kpi, figures, rules, calls, dayCalls, weather}}</b>. <b>art</b>, <b>mood</b>, <b>text</b> and
 /// <b>options</b> are <b>null</b> until the scene process wrote the view. <b>decision</b> comes from the scene's
 /// <class>OcuRush.Store.Decision</class> row (<method>DecisionView</method>): all four members are <b>null</b> while no choice exists,
 /// and <b>outcome</b> is <b>null</b> until the choice is applied, then the chosen option's outcome text from the scene's stored view. <b>real.issue</b> is <b>{uid, status, kpi}</b> (<b>null</b> while the
@@ -16,8 +17,9 @@
 /// product status that is neither <b>confirmed</b> nor <b>repaired</b>, the issue is the copy in <class>OcuRush.Store.IssueCache</class>
 /// (<b>status</b> and <b>kpi</b> <b>null</b> when there is no row), which follows the status of the issue as <b>OcuRush Choice</b> read it
 /// from the product, or as the scene process or the advance's repair noted it closed, and is not read from the product here. <b>real.kpi</b> is <b>{name, value, watchingThreshold,
-/// warningThreshold}</b> of the issue's raising KPI, <b>real.figures</b> are the view's figures as stored, <b>real.weather</b> the view's weather block (<method>OcuRush.Engine.Humidity.Weather</method>; <b>null</b> for a scene that has none), <b>real.calls</b> the call
-/// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day that name no scene, each <b>{method, path, status,
+/// warningThreshold}</b> of the issue's raising KPI (and <b>asOf</b>, the real date, when <class>OcuRush.Install.KpiDefinitions</class> marks the KPI <b>realClock</b>), <b>real.figures</b> are the view's figures as stored
+/// (each with its <b>label</b>, and <b>asOf</b> where the composer set it), <b>real.rules</b> the game rules of the scene's kind as <method>OcuRush.Engine.Composer.Rules</method> fills them from the season's rules, <b>{id, text}</b> each, for every scene (also one whose view is not written yet), <b>real.weather</b> the view's weather block (<method>OcuRush.Engine.Humidity.Weather</method>; <b>null</b> for a scene that has none), <b>real.calls</b> the call
+/// log rows of the scene's own calls and <b>real.dayCalls</b> those of the day whose event uid is empty or is not a scene of that day (the product reads of a later effect, which carry the uid of the scene that set it, count on the day they run), each <b>{method, path, status,
 /// ms}</b> in the order they were written. The class settles nothing, takes no lock, writes nothing of its own and reads the elapsed-time
 /// counter once per read (<parameter>COUNTER</parameter>), for AD-3's 15 second rule: a decision still <b>pending</b> that long after it was
 /// recorded shows <b>failed</b> (<method>OcuRush.Engine.Choice.DecisionStatus</method>). The turn that calls it (<class>OcuRush.Engine.Turn</class>) holds the turn and has settled the day. Its product reads go through the
@@ -56,7 +58,7 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
             $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tActive))
             Set tDayCount = tActive.days.Count()
             Do ..Rows(tRun, tDay, .tRows, .tStatuses)
-            Do ..Scenes(tRun, tDay, .tRows, tScenes, $ClassMethod(..#COUNTER, "Now"))
+            Do ..Scenes(tRun, tDay, .tRows, tScenes, $ClassMethod(..#COUNTER, "Now"), tActive.rules)
             $$$ThrowOnError(..Weather(tRun, tDay, tActive.rules.humidity, .tWeather))
             If tDay >= 1 {
                 Set tOvernight = {"day": (tDay), "date": (tDate), "consequences": (##class(OcuRush.Store.Consequence).Overnight(tRun, tDay))}
@@ -64,7 +66,9 @@ ClassMethod Read(Output state As %DynamicObject, Output code As %String, Output 
             }
         }
         Set tPhase = ..Phase(tStatus, tDay, +$Get(tDayCount), tStatuses)
-        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null, "weather": null, "overnight": null}
+        Set tLink = ##class(OcuRush.Engine.Config).DashboardLink()
+        Set state = {"seat": null, "game": {"season": (tSeason), "day": (tDay), "date": (tDate), "phase": (tPhase)}, "scenes": (tScenes), "board": null, "result": null, "weather": null, "overnight": null, "dashboard": null}
+        If tLink '= "" Set state.dashboard = tLink
         If $IsObject(seat) Set state.seat = seat
         If $IsObject(tWeather) Set state.weather = tWeather
         If $IsObject(tOvernight) Set state.overnight = tOvernight
@@ -149,22 +153,24 @@ ClassMethod Rows(run As %Integer, day As %Integer, Output rows, Output statuses 
 }
 
 /// Adds the scene of each of <var>rows</var> (see <method>Rows</method>) to <var>scenes</var>, in order, with the counter's reading
-/// <var>now</var>. A KPI is read from the product at most once for all of them.
-ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %DynamicArray, now As %Numeric) [ Private ]
+/// <var>now</var> and the season's rules <var>rules</var> (<class>OcuRush.Content.Rules</class>), whose game rules each scene states. A KPI is read from the product at most once for all of them, and the
+/// day's calls (<method>DayCalls</method>) are read once.
+ClassMethod Scenes(run As %Integer, day As %Integer, ByRef rows, scenes As %DynamicArray, now As %Numeric, rules) [ Private ]
 {
     Kill tKpis
+    Set tDayCalls = ..DayCalls(run, day).%ToJSON()
     Set tN = ""
     For {
         Set tN = $Order(rows(tN), 1, tRow)
         Quit:tN=""
-        Do scenes.%Push(..Scene(run, day, tRow, now, .tKpis))
+        Do scenes.%Push(..Scene(run, day, tRow, now, .tKpis, rules, tDayCalls))
     }
 }
 
 /// The scene of <var>row</var> (a <b>$List</b> as <method>Rows</method> makes it) of day <var>day</var> of run <var>run</var>.
 /// <var>now</var> is the counter's reading, which turns a decision still <b>pending</b> 15 seconds after its record into <b>failed</b>.
-/// <var>kpis</var> holds the KPIs read so far, by name.
-ClassMethod Scene(run As %Integer, day As %Integer, row As %List, now As %Numeric, ByRef kpis) As %DynamicObject [ Private ]
+/// <var>kpis</var> holds the KPIs read so far, by name; <var>rules</var> is the season's rules and <var>dayCalls</var> the JSON text of the day's calls (<method>DayCalls</method>).
+ClassMethod Scene(run As %Integer, day As %Integer, row As %List, now As %Numeric, ByRef kpis, rules, dayCalls As %String) As %DynamicObject [ Private ]
 {
     Set tId = $List(row, 1), tView = $List(row, 6)
     Set tScene = {"id": (tId), "kind": ($List(row, 2)), "status": ($List(row, 3)), "message": ($List(row, 4)), "art": null, "mood": null, "text": null, "options": null, "decision": null, "real": {}}
@@ -188,7 +194,7 @@ ClassMethod Scene(run As %Integer, day As %Integer, row As %List, now As %Numeri
     Set tContext = {"run": (run)}
     Set tUnconfirmed = ($List(row, 7) '= "") && ($List(row, 10) '= "confirmed") && ($List(row, 10) '= "repaired")
     Set tIssue = $Select(tUnconfirmed: ..CachedIssue($List(row, 5), run), 1: ..Issue($List(row, 5), tContext))
-    Set tScene.real = {"issue": null, "kpi": null, "figures": (tFigures), "calls": (..Calls(run, day, tId)), "dayCalls": (..Calls(run, day, "")), "weather": null}
+    Set tScene.real = {"issue": null, "kpi": null, "figures": (tFigures), "rules": (##class(OcuRush.Engine.Composer).Rules($List(row, 2), rules)), "calls": (..Calls(run, day, tId)), "dayCalls": ({}.%FromJSON(dayCalls)), "weather": null}
     If $IsObject(tWeatherBlock) Do tScene.real.%Set("weather", tWeatherBlock)
     If $IsObject(tIssue) {
         Do tScene.real.%Set("issue", tIssue)
@@ -226,7 +232,7 @@ ClassMethod CachedIssue(uid As %String, run As %Integer) As %DynamicObject [ Pri
     Return tIssue
 }
 
-/// The KPI <var>name</var> as <b>{name, value, watchingThreshold, warningThreshold}</b>, the value from
+/// The KPI <var>name</var> as <b>{name, value, watchingThreshold, warningThreshold}</b> (and <b>asOf</b>, the real date, when the KPI's entry in <class>OcuRush.Install.KpiDefinitions</class> is marked <b>realClock</b>, <method>OcuRush.Engine.Composer.ClockMarked</method>), the value from
 /// <method>OcuRush.Product.Issues.KpiValue</method> (<b>null</b> when the product has no entry for it) and the thresholds from
 /// <method>OcuRush.Product.Issues.KpiDefinition</method>, read with <var>context</var> the first time and kept in <var>kpis</var> after.
 ClassMethod Kpi(name As %String, context As %DynamicObject, ByRef kpis) As %DynamicObject [ Private ]
@@ -238,20 +244,29 @@ ClassMethod Kpi(name As %String, context As %DynamicObject, ByRef kpis) As %Dyna
     }
     Set tKpi = {"name": (name), "value": null, "watchingThreshold": ($List(kpis(name), 2)), "warningThreshold": ($List(kpis(name), 3))}
     If $List(kpis(name), 1) '= "" Do tKpi.%Set("value", $List(kpis(name), 1), "number")
+    If ##class(OcuRush.Engine.Composer).ClockMarked(##class(OcuRush.Product.Issues).KpiValuesPath(name)) Set tKpi.asOf = ##class(OcuRush.Engine.Composer).RealDate()
     Return tKpi
 }
 
-/// The call log rows of run <var>run</var> and day <var>day</var> whose event uid is <var>eventUid</var>, or has none when
-/// <var>eventUid</var> is "", as an array of <b>{method, path, status, ms}</b> in the order they were written.
+/// The call log rows of run <var>run</var> and day <var>day</var> that belong to no scene of that day: whose event uid is empty or is not the id of a scene of that day (<class>OcuRush.Store.Scene</class>), as an
+/// array of <b>{method, path, status, ms}</b> in the order they were written. The product reads of a later effect carry the uid of the scene that set it and the day it is due, so they count here on that day.
+ClassMethod DayCalls(run As %Integer, day As %Integer) As %DynamicArray [ Private ]
+{
+    Set tCalls = []
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path, Status, Ms FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? AND (EventUid IS NULL OR EventUid = '' OR EventUid NOT IN (SELECT SceneId FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ?)) ORDER BY ID", run, day, run, day)
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the call log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    While tRS.%Next() {
+        Do tCalls.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
+    }
+    If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the call log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    Return tCalls
+}
+
+/// The call log rows of run <var>run</var> and day <var>day</var> whose event uid is <var>eventUid</var>, the scene's own calls, as an array of <b>{method, path, status, ms}</b> in the order they were written.
 ClassMethod Calls(run As %Integer, day As %Integer, eventUid As %String) As %DynamicArray [ Private ]
 {
     Set tCalls = []
-    Set tSQL = "SELECT Method, Path, Status, Ms FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? AND " _ $Select(eventUid = "": "(EventUid IS NULL OR EventUid = '')", 1: "EventUid = ?") _ " ORDER BY ID"
-    If eventUid = "" {
-        Set tRS = ##class(%SQL.Statement).%ExecDirect(, tSQL, run, day)
-    } Else {
-        Set tRS = ##class(%SQL.Statement).%ExecDirect(, tSQL, run, day, eventUid)
-    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path, Status, Ms FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? AND EventUid = ? ORDER BY ID", run, day, eventUid)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the call log failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     While tRS.%Next() {
         Do tCalls.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})

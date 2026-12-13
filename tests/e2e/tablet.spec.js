@@ -31,6 +31,18 @@ test('a day is played by touch and the page never scrolls sideways', async ({ pa
   await expect(firstOption).toBeVisible({ timeout: 30000 });
   await step();
 
+  // The "What is real here" panel of the first scene, open at this width and left open for the rest of the day: the page never scrolls sideways, and
+  // the calls' tables fit the panel, so none has to scroll inside itself.
+  const toggle = page.locator('#game button[data-key="real-toggle"]').first();
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#game [data-key="real-panel"]').first()).toBeVisible();
+  await expect(page.locator('#game [data-key="real-panel"] td[data-key="path"]').first()).toBeVisible();
+  await step();
+  const inside = await page.evaluate(() => Array.from(document.querySelectorAll('#game [data-key="real-panel"] [data-key="scroll"]')).map((el) => el.scrollWidth - el.clientWidth));
+  expect(inside.length, 'the panel holds the calls tables').toBeGreaterThan(0);
+  expect(Math.max(...inside), 'no table scrolls inside itself at this width').toBeLessThanOrEqual(0);
+
   const sceneId = await firstOption.getAttribute('data-scene');
   await firstOption.tap();
   const section = page.locator(`[data-key="scene:${sceneId}"]`);

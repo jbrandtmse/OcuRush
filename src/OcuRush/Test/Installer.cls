@@ -64,8 +64,8 @@ Method TestLateClassFilesListsOnlyLate()
 }
 
 /// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
-/// the objects, the production after the cubes, the weather settings right after the production, the season's activation right after the web
-/// applications, the warm-up game right after the activation, and the new game right after the warm-up, as the last step.
+/// the objects, the production after the cubes, the weather settings right after the production, the dashboard and its viewer right after the web
+/// applications, the season's activation right after the viewer, the warm-up game right after the activation, and the new game right after the warm-up, as the last step.
 Method TestStepOrder()
 {
     Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
@@ -78,8 +78,11 @@ Method TestStepOrder()
     Set tWeather = $ListFind(tSteps, "StepWeather")
     Do $$$AssertEquals(tWeather, tProduction + 1, "the weather settings come right after the production")
     Set tWeb = $ListFind(tSteps, "StepWebApps"), tSeason = $ListFind(tSteps, "StepActivateSeason")
+    Set tDashboard = $ListFind(tSteps, "StepDashboard"), tViewer = $ListFind(tSteps, "StepViewer")
     Do $$$AssertTrue(tWeb > 0, "the web applications are a step")
-    Do $$$AssertEquals(tSeason, tWeb + 1, "the season's activation comes right after the web applications")
+    Do $$$AssertEquals(tDashboard, tWeb + 1, "the dashboard comes right after the web applications")
+    Do $$$AssertEquals(tViewer, tDashboard + 1, "the viewer comes right after the dashboard")
+    Do $$$AssertEquals(tSeason, tViewer + 1, "the season's activation comes right after the viewer")
     Set tWarm = $ListFind(tSteps, "StepWarm")
     Do $$$AssertTrue(tWarm > 0, "the warm-up game is a step")
     Do $$$AssertEquals(tWarm, tSeason + 1, "the warm-up game comes right after the season's activation")
@@ -87,6 +90,26 @@ Method TestStepOrder()
     Do $$$AssertTrue(tGame > 0, "the new game is a step")
     Do $$$AssertEquals(tGame, tWarm + 1, "the new game comes right after the warm-up game")
     Do $$$AssertEquals(tGame, $ListLength(tSteps), "the new game is the last step")
+}
+
+/// Each install profile's configuration step stores its own dashboard link (AD-18): the <b>local</b> profile the link of <class>OcuRush.BI.Dashboard</class>, the <b>demo</b> and
+/// <b>test</b> profiles "" (the state then has no link and the result screen no anchor). The instance's own profile and link are put back after the test.
+Method TestEachProfileStoresItsDashboardLink()
+{
+    Set tKept = ##class(OcuRush.Engine.Config).DashboardLink(), tRoot = ##class(OcuRush.Engine.Config).Root(), tInstalled = ##class(OcuRush.Engine.Config).Profile(), tFault = ""
+    Try {
+        For tProfile = "local", "demo", "test" {
+            Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile), "the " _ tProfile _ " profile's configuration step succeeds")
+            Set tLink = ##class(OcuRush.Engine.Config).DashboardLink()
+            Do $$$AssertEquals(tLink, $Select(tProfile = "local": ##class(OcuRush.BI.Dashboard).#LINK, 1: ""), "the " _ tProfile _ " profile stores " _ $Select(tProfile = "local": "the dashboard's link", 1: "no link"))
+        }
+        Do $$$AssertEquals(##class(OcuRush.BI.Dashboard).#LINK, "/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard", "the link is a path to the dashboard viewer of the product's web application")
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Install.Installer).StepConfig(tRoot, tInstalled)
+    Do $$$AssertEquals(##class(OcuRush.Engine.Config).Profile() _ "|" _ ##class(OcuRush.Engine.Config).DashboardLink(), tInstalled _ "|" _ tKept, "the instance's own configuration is put back")
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
 }
 
 /// Each install profile names exactly one season, and a profile that names none stops the step with a message that

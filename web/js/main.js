@@ -1,5 +1,6 @@
 // The read loop and the actions. The page only renders what GET /state answers and sends the
-// player's three actions and its seat requests (api.js); which controls show follows the reply's fields (see view.js).
+// player's three actions and its seat requests (api.js); which controls show follows the reply's fields (see view.js). A scene's "What is real here"
+// panel opens and closes from what the last answer holds, and sends no request.
 // The seat status is the seat object of the last answer the page accepted, plus how it ended; only a seated
 // page shows New game and the game, reads while its tab is visible (a heartbeat when nothing else is due), and
 // sends nothing while its tab is hidden.
@@ -16,7 +17,7 @@ const SOON = 1000;
 const SLOW = 5000;
 const HEARTBEAT = 30000;
 
-const ui = { busy: new Set() };
+const ui = { busy: new Set(), open: new Set() }; // open: the ids of the scenes whose "What is real here" panel is open
 let reply = null; // the last state the server answered
 let noGame = false;
 let answered = false; // a first answer arrived
@@ -45,8 +46,9 @@ function stateKey() {
 }
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-// The statuses in which the page reads: a status that ended, a refused join and a join on its way read nothing.
-const reads = () => !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
+// The statuses in which the page reads: a status that ended, a refused join and a join on its way read nothing. Nor does a page
+// whose Give up is on its way: the answer to it, not a read, ends the seat on the page.
+const reads = () => !ui.busy.has('give-up') && !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
 const hiddenSeated = () => seat.status === 'seated' && document.visibilityState === 'hidden';
 
 function clearTimer() {
@@ -86,6 +88,9 @@ function render() {
     else newGameEl.removeAttribute('aria-disabled');
   }
   let line = readNotice || actionNotice || seatNotice;
+  // A new game or a give-up on its way waits for the reset behind it: the line says what is happening until it is done.
+  if (!line && ui.busy.has('new-game')) line = WORDS.newGameWait;
+  else if (!line && ui.busy.has('give-up')) line = WORDS.giveUpWait;
   if (!line && !answered) line = WORDS.loading;
   setText(statusEl, line);
 
@@ -335,6 +340,14 @@ document.addEventListener('click', (event) => {
     leaveSeat(key);
   } else if (key === 'join') {
     joinSeat();
+  } else if (key === 'real-toggle') {
+    // Opens or closes the panel of a scene: a render only, no request.
+    const sceneId = button.getAttribute('data-real');
+    if (sceneId) {
+      if (ui.open.has(sceneId)) ui.open.delete(sceneId);
+      else ui.open.add(sceneId);
+      render();
+    }
   } else if (key.startsWith('option:')) {
     const sceneId = button.getAttribute('data-scene');
     const optionId = button.getAttribute('data-option');

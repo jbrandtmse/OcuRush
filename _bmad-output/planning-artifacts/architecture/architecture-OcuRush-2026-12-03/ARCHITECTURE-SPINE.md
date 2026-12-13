@@ -7,7 +7,7 @@ paradigm: 'ports and adapters around a data-driven content interpreter'
 scope: 'The whole OcuRush entry: install, day engine on Supply Chain Orchestrator, season generator, content schema and tooling, the themed page, the dashboard, the IPM package and the single-seat online demo'
 status: final
 created: '2026-12-03'
-updated: 2026-12-11
+updated: 2026-12-12
 binds: [handoff-s2-owner, handoff-s3-tasks, handoff-s4-split, handoff-s5-q1-q7, handoff-s6-look, handoff-s7-build-order, handoff-s10-public-text]
 sources:
   - docs/handoff/ocurush-bmad-handoff.md
@@ -52,11 +52,14 @@ flowchart LR
   Engine --> Product[Product gateway]
   Production --> Product
   BI --> Product
+  BI -->|reads only| Engine
+  BI -->|reads only| Season
+  BI -->|reads only| Store
   Install -.->|may call every layer| Engine
   Product -->|documented REST, listed in-process calls| SCO[(Supply Chain Orchestrator, namespace SC)]
 ```
 
-Arrows are the only allowed dependencies. The gateway's arrow to Store is for writing `OcuRush.Store.CallLog` only [AMENDED 2026-12-03, Story 1.3, U-3 kept by the owner]. Install may call every layer. Content depends on nothing of ours. Nothing depends on Api or Page. Nothing depends on Install except to read its data lists, which run no install step and call no product: `OcuRush.Install.ListData` (as a superclass), `KpiDefinitions` (`List`, `ForKind`, `Require`), `CustomObjects.List`, `ProductionItems` (`List`, `SCENEITEM`), `KitManifest.Get` and `Kit.Tables`; a unit test fails on any other use outside Install and the tests [AMENDED 2026-12-07, Story 4.0, unattended ruling: retro A2].
+Arrows are the only allowed dependencies. The gateway's arrow to Store is for writing `OcuRush.Store.CallLog` only [AMENDED 2026-12-03, Story 1.3, U-3 kept by the owner]. BI reads Engine, Season and Store so that the dashboard shows the game's own rules and day instead of a second copy of them; it writes nothing, and none of them depends on BI [AMENDED 2026-12-12, Story 7.1, unattended ruling]. Install may call every layer. Content depends on nothing of ours. Nothing depends on Api or Page. Nothing depends on Install except to read its data lists, which run no install step and call no product: `OcuRush.Install.ListData` (as a superclass), `KpiDefinitions` (`List`, `ForKind`, `Require`), `CustomObjects.List`, `ProductionItems` (`List`, `SCENEITEM`), `KitManifest.Get` and `Kit.Tables`; a unit test fails on any other use outside Install and the tests [AMENDED 2026-12-07, Story 4.0, unattended ruling: retro A2].
 
 ## Invariants & Rules
 

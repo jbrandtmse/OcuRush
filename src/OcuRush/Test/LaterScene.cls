@@ -159,6 +159,20 @@ Method TestAKeptLotIsWrittenOffTheNextMorning()
     Do $$$AssertEquals({}.%FromJSON(tRow.payload).%ToJSON(), "{""lot"":""" _ tLot _ """,""item"":""PART010"",""share"":50,""decidedDay"":1}", "its payload names the lot, the part, the share and the day of the choice")
     Do $$$AssertEquals(..Rows(tRun), tScene.id _ "|1|whole-lot-keep|2|applied|1", "the row is applied")
     Do $$$AssertEquals(tTwo.overnight.day _ "|" _ tTwo.overnight.date _ "|" _ tTwo.overnight.consequences.%Size(), "2|2026-12-15|1", "day 2's overnight holds one consequence")
+    Set tLaterReads = {}.%FromJSON(##class(OcuRush.Test.ApiCase).CallRows(tRun, 2, tScene.id))
+    Do $$$AssertTrue(tLaterReads.%Size() > 0, "the write-off's product reads are in the call log under the causing scene's uid and day 2: " _ tLaterReads.%Size())
+    Do $$$AssertTrue(tTwo.scenes.%Size() > 0, "day 2 has scenes to list the reads")
+    Set tTwoIter = tTwo.scenes.%GetIterator()
+    While tTwoIter.%GetNext(, .tTwoScene) {
+        Set tText = tTwoScene.real.dayCalls.%ToJSON()
+        Set tHolds = 1, tAt = 0, tReadIter = tLaterReads.%GetIterator()
+        While tReadIter.%GetNext(, .tRead) {
+            Set tFrom = $Find(tText, tRead.%ToJSON(), tAt + 1)
+            If tFrom = 0 Set tHolds = 0 Quit
+            Set tAt = tFrom - 1
+        }
+        Do $$$AssertTrue(tHolds, "the day-2 scene " _ tTwoScene.id _ " lists every one of the later effect's reads in dayCalls, in log order")
+    }
     Set tEntry = tTwo.overnight.consequences.%Get(0)
     Do ..AssertEntry(tEntry, tScene.id, "whole-lot-keep", "write-off-lot", tUid, "the write-off: ")
     Do $$$AssertEquals(tEntry.text, "Lot " _ tLot _ " stayed on the shelf, too close to its expiry date to ship to customers. Overnight, 902 units of " _ ..PartName(tItem) _ " were pulled and written off, worth " _ ..Dollars(tCost) _ " at cost.", "the line names the lot, the units, the part and the cost")

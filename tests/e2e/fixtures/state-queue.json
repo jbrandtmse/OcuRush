@@ -10,5 +10,6 @@
   "board": null,
   "result": null,
   "weather": null,
-  "overnight": null
+  "overnight": null,
+  "dashboard": null
 }

@@ -4,7 +4,8 @@
 /// <method>Fill</method>, which is pure. The view is a dynamic object
 /// <b>{sceneId, run, contentId, kind, art, mood, situation, stakes, recommendation, options, figures}</b>: <b>options</b> is
 /// an array of <b>{id, letter, label, outcome}</b> in the content's order, with the letters A, B and C; <b>figures</b> is an array of
-/// <b>{slot, value, text, source}</b>, one for each slot of the kind and <b>date</b>. A source is <b>{method, path, field}</b> for a
+/// <b>{slot, label, value, text, source}</b>, one for each slot of the kind and <b>date</b>, plus <b>asOf</b> (the real date, <b>YYYY-MM-DD</b> in UTC) on a figure whose source is the value of a KPI that
+/// <class>OcuRush.Install.KpiDefinitions</class> marks <b>realClock</b> (<method>Dated</method>); <b>label</b> is the figure's words in <method>Texts</method>. A source is <b>{method, path, field}</b> for a
 /// value read from a record of the product, or <b>{rule, from}</b> for a value a game rule makes (<b>from</b> lists the paths the rule
 /// reads). A slot's text is its value in one of three forms: whole numbers with commas (<b>1,804</b>), dollars (<b>$7,667.24</b>)
 /// and dates (<b>January 3, 2027</b>). A scene that cannot be composed is an error that names it and writes nothing: a slot that is unknown
@@ -34,8 +35,155 @@ Parameter OUTCOMEMAX = 512;
 /// The most characters of a consequence's overnight line (Story 3.4): the figure of <parameter>OcuRush.Content.Effect.OVERNIGHTMAX</parameter>, which the loader checks on the template.
 Parameter OVERNIGHTMAX As COSEXPRESSION = "##class(OcuRush.Content.Effect).#OVERNIGHTMAX";
 
+/// The most characters of a game rule's text once its slots are filled.
+Parameter RULEMAX = 256;
+
 /// The names of the months, for the text of a date.
 Parameter MONTHS = "January,February,March,April,May,June,July,August,September,October,November,December";
+
+/// The words of the "What is real here" panel that the server owns: <b>labels</b>, the label of each figure's slot by event kind (<b>all</b> holds the slots every kind has), and <b>rules</b>, the game rules
+/// each as <b>{id, kinds, text}</b>, whose slots in braces <method>Rules</method> fills from the season's rules and the engine's parameter. Public text: plain US English, no digit outside a slot.
+XData Texts [ MimeType = application/json ]
+{
+{
+  "labels": {
+    "all": {"date": "Game date"},
+    "expiry": {
+      "item": "Product",
+      "lot": "Lot",
+      "units": "Units in the lot",
+      "expiresOn": "Expires on",
+      "daysLeft": "Days left",
+      "value": "Value at cost",
+      "nextLot": "Next good lot",
+      "nextUnits": "Units in the next good lot",
+      "nextExpiresOn": "Next good lot expires on",
+      "nextDaysLeft": "Days left on the next good lot"
+    },
+    "supplier": {
+      "supplier": "Supplier",
+      "units": "Units on the truck",
+      "worth": "Value at cost",
+      "due": "Was due",
+      "arrives": "Now arrives",
+      "onTime": "Deliveries on time",
+      "delivered": "Deliveries counted",
+      "share": "On-time share in percent"
+    },
+    "humidity": {
+      "peak": "Peak humidity",
+      "threshold": "Damp-air line",
+      "forecast": "Forecast used",
+      "fetchedAt": "Forecast fetched at",
+      "source": "Forecast address",
+      "item": "Product",
+      "lot": "Lot",
+      "units": "Units in the lot",
+      "value": "Value at cost",
+      "expiresOn": "Expires on"
+    }
+  },
+  "rules": [
+    {"id": "good-stock", "kinds": ["expiry", "humidity"], "text": "A lot is good stock while it expires more than {days} days after the game date."},
+    {"id": "expiring-lot", "kinds": ["expiry"], "text": "The scene is about the largest lot that stopped being good stock on this game day."},
+    {"id": "late-truck", "kinds": ["supplier"], "text": "A truck the season marks as late slips when its supplier's on-time share is under {threshold}%. Days it slips: {days}."},
+    {"id": "largest-truck", "kinds": ["supplier"], "text": "The scene is about the late truck with the most units."},
+    {"id": "damp-day", "kinds": ["humidity"], "text": "A day is damp when its peak humidity is {threshold}% or more."},
+    {"id": "damp-lot", "kinds": ["humidity"], "text": "The scene is about the largest good lot of the parts the season lists for damp air."}
+  ]
+}
+}
+
+/// The texts of the XData block <b>Texts</b> as a dynamic object <b>{labels, rules}</b>. Throws a status when the block is missing.
+ClassMethod Texts() As %DynamicObject
+{
+    Set tXData = ##class(%Dictionary.CompiledXData).%OpenId($CLASSNAME() _ "||Texts")
+    If '$IsObject(tXData) $$$ThrowStatus($$$ERROR($$$GeneralError, "The texts XData is missing from " _ $CLASSNAME() _ "."))
+    Return {}.%FromJSON(tXData.Data)
+}
+
+/// The label of the slot <var>slot</var> of an event of the kind <var>kind</var>: the kind's own words for it, else the words every kind shares. Throws a status that names the slot when there are none.
+ClassMethod Label(kind As %String, slot As %String) As %String
+{
+    Set tLabels = ..Texts().labels
+    Set tOwn = tLabels.%Get(kind)
+    If $IsObject(tOwn) && tOwn.%IsDefined(slot) Return tOwn.%Get(slot)
+    If tLabels.all.%IsDefined(slot) Return tLabels.all.%Get(slot)
+    $$$ThrowStatus($$$ERROR($$$GeneralError, "The slot " _ slot _ " of the event kind " _ kind _ " has no label in " _ $CLASSNAME() _ "."))
+}
+
+/// The game rules of an event of the kind <var>kind</var> as an array of <b>{id, text}</b>, in the order of <method>Texts</method>, with the slots of each text filled: the days of good stock from
+/// <parameter>OcuRush.Engine.Lots.MINDAYS</parameter>, the share and days of a slip from <var>rules</var>'s <b>slip</b> and the damp-air line from its <b>humidity</b> (<var>rules</var> is the season's
+/// <class>OcuRush.Content.Rules</class>). A rule whose season rule is absent is left out; no number is typed into a text. Pure: it reads only its arguments and the texts.
+ClassMethod Rules(kind As %String, rules) As %DynamicArray
+{
+    Set tList = []
+    Set tIter = ..Texts().rules.%GetIterator()
+    While tIter.%GetNext(, .tRule) {
+        Set tHolds = 0, tKinds = tRule.kinds.%GetIterator()
+        While tKinds.%GetNext(, .tKind) {
+            If tKind = kind Set tHolds = 1
+        }
+        If 'tHolds Continue
+        Kill tBy, tKnown
+        If '..RuleSlots(tRule.id, rules, .tBy) Continue
+        Set tSlot = ""
+        For {
+            Set tSlot = $Order(tBy(tSlot))
+            Quit:tSlot=""
+            Set tKnown(tSlot) = ""
+        }
+        Do tList.%Push({"id": (tRule.id), "text": (..Filled("the rule " _ tRule.id, "text", tRule.text, .tBy, .tKnown, ..#RULEMAX))})
+    }
+    Return tList
+}
+
+/// The values of the slots of the game rule <var>id</var> in <var>by</var>, by slot name, from <var>rules</var> and the engine's parameter. Returns 0 when the season's rule the game rule states is absent. Pure.
+ClassMethod RuleSlots(id As %String, rules, Output by) As %Boolean [ Private ]
+{
+    Kill by
+    If id = "good-stock" {
+        Set by("days") = ##class(OcuRush.Engine.Lots).#MINDAYS
+    } ElseIf id = "late-truck" {
+        If '$IsObject(rules) || '$IsObject(rules.slip) Return 0
+        Set by("threshold") = rules.slip.threshold, by("days") = rules.slip.days
+    } ElseIf id = "damp-day" {
+        If '$IsObject(rules) || '$IsObject(rules.humidity) Return 0
+        Set by("threshold") = rules.humidity.threshold
+    }
+    Return 1
+}
+
+/// 1 when <var>path</var> is the path of a read of a KPI whose entry in <var>list</var> (<class>OcuRush.Install.KpiDefinitions</class>'s <method>OcuRush.Install.KpiDefinitions.List</method>, which is read when it is "") carries
+/// <b>realClock</b> true: the value counts something the product works out from the real clock. The path is the KPI's values path, with or without a query. Pure for a given <var>list</var>.
+ClassMethod ClockMarked(path As %String, list As %DynamicObject = "") As %Boolean
+{
+    If path = "" Return 0
+    If '$IsObject(list) Set list = ##class(OcuRush.Install.KpiDefinitions).List()
+    For tGroup = "kpis", "business" {
+        If '$IsObject(list.%Get(tGroup)) Continue
+        Set tIter = list.%Get(tGroup).%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            If 'tEntry.%Get("realClock", 0) || '$IsObject(tEntry.%Get("definition")) Continue
+            Set tBase = ##class(OcuRush.Product.Issues).KpiValuesPath(tEntry.definition.name)
+            If (path = tBase) || ($Extract(path, 1, $Length(tBase) + 1) = (tBase _ "?")) Return 1
+        }
+    }
+    Return 0
+}
+
+/// The real date, <b>YYYY-MM-DD</b> in UTC: the first ten characters of the store's provenance stamp (<method>OcuRush.Store.CallLog.Stamp</method>). It says when the product computed a value from its own clock, never a game date (AD-19).
+ClassMethod RealDate() As %String
+{
+    Return $Extract(##class(OcuRush.Store.CallLog).Stamp(), 1, 10)
+}
+
+/// The figure <var>figure</var> with <b>asOf</b> set to <method>RealDate</method> when its source reads a KPI that <var>list</var> marks <b>realClock</b> (<method>ClockMarked</method>), else as it was. Returns the figure.
+ClassMethod Dated(figure As %DynamicObject, list As %DynamicObject = "") As %DynamicObject
+{
+    If $IsObject(figure.source) && ..ClockMarked(figure.source.%Get("path"), list) Set figure.asOf = ..RealDate()
+    Return figure
+}
 
 /// The view of <var>scene</var> (an <class>OcuRush.Store.Scene</class>) in <var>view</var>, a dynamic object described in the class
 /// description. The content scene is the scene row's <b>ContentId</b>; the composer never chooses one. Returns an error that
@@ -70,7 +218,7 @@ ClassMethod Compose(scene As OcuRush.Store.Scene, Output view As %DynamicObject)
 }
 
 /// The figures of <var>scene</var>, of the event kind <var>kind</var>, in <var>figures</var>: a dynamic array of
-/// <b>{slot, value, text, source}</b>, one for each slot of <method>OcuRush.Content.Vocabulary.Slots</method> of the kind, in that order,
+/// <b>{slot, label, value, text, source}</b> (and <b>asOf</b> where <method>Dated</method> sets it), one for each slot of <method>OcuRush.Content.Vocabulary.Slots</method> of the kind, in that order,
 /// with <b>date</b> among them. <var>context</var> goes to every gateway call. <var>weather</var> is the reading's weather block for a humidity scene and "" for
 /// any other kind. An error when there is no game date (checked before any
 /// figure is read), the kind has no resolution here, or a slot of the vocabulary has no figure.
@@ -92,13 +240,15 @@ ClassMethod Figures(scene As OcuRush.Store.Scene, kind As %String, context As %D
             $$$ThrowStatus($$$ERROR($$$GeneralError, "the composer resolves no slots for the event kind " _ kind))
         }
         Set tBy("date") = ..Figure("date", tToday, ..FormatDate(tToday), {"rule": "the game date", "from": []})
-        Set tList = []
+        Set tList = [], tMarks = ##class(OcuRush.Install.KpiDefinitions).List()
         Set tSlots = ##class(OcuRush.Content.Vocabulary).Slots(kind).%GetIterator()
         While tSlots.%GetNext(, .tSlot) {
             If '$Data(tBy(tSlot)) {
                 $$$ThrowStatus($$$ERROR($$$GeneralError, "the slot {" _ tSlot _ "} of the event kind " _ kind _ " has no figure"))
             }
-            Do tList.%Push(tBy(tSlot))
+            Set tFigure = tBy(tSlot)
+            Set tFigure.label = ..Label(kind, tSlot)
+            Do tList.%Push(..Dated(tFigure, tMarks))
         }
         Set figures = tList
     } Catch ex {

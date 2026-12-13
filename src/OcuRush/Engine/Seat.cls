@@ -300,14 +300,14 @@ ClassMethod EndSeat() [ Private ]
 }
 
 /// The state a visitor without the seat reads (the phase <b>queue</b>): <b>{seat: <var>seat</var>, game: {season: the active season's id, day: 0, date: the season's day-0 date,
-/// phase: "queue"}, scenes: [], board: null, result: null, weather: null, overnight: null}</b>. It reads no game row and makes no product call, so it holds nothing of the game
+/// phase: "queue"}, scenes: [], board: null, result: null, weather: null, overnight: null, dashboard: null}</b>. It reads no game row and makes no product call, so it holds nothing of the game
 /// being played. Returns an error when no season is active.
 ClassMethod QueueView(seat As %DynamicObject, Output state As %DynamicObject) As %Status
 {
     Set state = ""
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
     If $$$ISERR(tSC) Return tSC
-    Set state = {"seat": (seat), "game": {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null}
+    Set state = {"seat": (seat), "game": {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null, "dashboard": null}
     Return $$$OK
 }
 

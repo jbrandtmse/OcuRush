@@ -360,16 +360,20 @@ Method TestTheLimitsAreTheDefaultsAndCanBeOverridden()
 }
 
 /// The queue view is the season's start with nothing of the game: the seat as given, the active season at day 0 on its day-0 date, the phase <b>queue</b>, no scenes and
-/// nothing else, and its code reads no table of the game's store.
+/// nothing else, also on an instance that stores a dashboard link, and its code reads no table of the game's store.
 Method TestTheQueueViewHoldsNothingOfTheGame()
 {
     Set tSeat = {"status": "queued", "position": 3}
-    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).QueueView(tSeat, .tState), "the view is made")
+    Set tLink = ##class(OcuRush.Engine.Config).DashboardLink()
+    Do ##class(OcuRush.Engine.Config).StoreDashboard("local", "/a/link")
+    Set tSC = ##class(OcuRush.Engine.Seat).QueueView(tSeat, .tState)
+    Do ##class(OcuRush.Engine.Config).Put("dashboardLink", tLink)
+    Do $$$AssertStatusOK(tSC, "the view is made")
     Do $$$AssertStatusOK(##class(OcuRush.Season.Active).Copy(.tSeason), "the active season is read")
     Do $$$AssertEquals(tState.seat.%ToJSON(), tSeat.%ToJSON(), "its seat is the one given")
     Do $$$AssertEquals(tState.game.%ToJSON(), {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}.%ToJSON(), "its game is the season at day 0 in the phase queue")
     Do $$$AssertEquals(tState.scenes.%Size(), 0, "it has no scene")
-    For tKey = "board", "result", "weather", "overnight" {
+    For tKey = "board", "result", "weather", "overnight", "dashboard" {
         Do $$$AssertEquals(tState.%GetTypeOf(tKey), "null", tKey _ " is null")
     }
     Set tKeys = ""
@@ -377,7 +381,7 @@ Method TestTheQueueViewHoldsNothingOfTheGame()
     While tIter.%GetNext(.tName) {
         Set tKeys = tKeys _ "," _ tName
     }
-    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight", "it has exactly the keys of the state")
+    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight,dashboard", "it has exactly the keys of the state")
     Set tCode = ##class(%Dictionary.MethodDefinition).%OpenId("OcuRush.Engine.Seat||QueueView").Implementation
     Set tText = ""
     While 'tCode.AtEnd {

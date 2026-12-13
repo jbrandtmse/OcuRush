@@ -14,6 +14,12 @@ Parameter ROLE = "OcuRush Workflow";
 /// The start of the name of every production item OcuRush adds.
 Parameter ITEMPREFIX = "OcuRush ";
 
+/// The error code of a lock that was not acquired within its time (the deletion of a process that is still running gives up after about 10 seconds with it).
+Parameter LOCKTIMEOUT = 5803;
+
+/// The seconds, over the whole of <method>ClearSceneWork</method>, for which the deletion of a still running process is tried again; above the 25 seconds of the product's own wait for an action status.
+Parameter CLEARSECONDS = 30;
+
 /// Exception (a), analysis-status stamping: runs the product's status task (<parameter>STAMPTASK</parameter>, its OnTask
 /// method; the product has no REST call for it) once. It moves each analysis that waits on a workflow task, and its issue, to
 /// <b>workflow</b>, which the product otherwise does once a minute. A caller whose roles lack SQL <b>SELECT</b> on
@@ -37,8 +43,9 @@ ClassMethod StampAnalyses() As %Status
 /// product's list of issues shows at <b>workflow action triggered</b>: on a <b>closed</b> issue the product blocks for 25 seconds and fails. Calls the product's
 /// <b>SC.Core.Util.IssueUtil.WorkflowActionStatus</b> with the issue <var>issueUid</var> and the run status <var>status</var> of the
 /// workflow action (<b>$$$OK</b> closes the issue; an error status puts it in <b>workflow action error</b>), without opening the
-/// issue object. Called outside the world lock, and by the scene process after the choice's effects are committed. The product answers only once its
-/// completion of the workflow has returned (about 5 seconds, sometimes 10), so the caller waits that long. Nothing is written to the current
+/// issue object. Called outside the world lock, and by the scene process after the choice's effects are committed and the issue cache says that the product's completion has returned
+/// (<method>OcuRush.Production.SceneProcess.AwaitReport</method>). The product answers only once its completion of the workflow has returned and waits for it for at most 25 seconds, so a caller that
+/// reports before that waits until then. Nothing is written to the current
 /// device: what the product prints is captured and discarded. An empty <var>issueUid</var> is an error and nothing is called.
 ClassMethod ReportAction(issueUid As %String, status As %Status) As %Status
 {
@@ -106,12 +113,14 @@ ClassMethod WriteScene(analysisId As %Integer, processName As %String, view As %
 /// workflow task of the role <parameter>ROLE</parameter>, its worklist rows first. <var>cleared</var> returns
 /// <b>{queues, processes, tasks}</b>, the number of each removed. A first error stops the clearing and is returned; a second
 /// call finishes what it left. The deletion of a process waits while the process is still running (a scene process in its
-/// <b>OnResponse</b>, up to the product's completion, which takes about 5 seconds and sometimes 10) and then fails because the process has ended and its row is gone: a
-/// deletion that fails and leaves no such row counts as removed, and one that fails with the row still there is the error. The engine role needs <b>%Ens_Queues:W</b> for the queue abort and SQL <b>SELECT</b> on the
+/// <b>OnResponse</b>, which ends by itself once it sees the reset, or, blocked in the product's own wait for an action status, within 25 seconds) and then fails because the process has ended and its row is gone: a
+/// deletion that fails and leaves no such row counts as removed. One that fails with a lock timeout (<parameter>LOCKTIMEOUT</parameter>, after about 10 seconds) while the row is still there is tried again, for at most
+/// <parameter>CLEARSECONDS</parameter> seconds over the whole call; any other failure with the row still there, and the time running out, is the error. The engine role needs <b>%Ens_Queues:W</b> for the queue abort and SQL <b>SELECT</b> on the
 /// process, task and worklist tables.
 ClassMethod ClearSceneWork(Output cleared As %DynamicObject) As %Status
 {
     Set cleared = {"queues": 0, "processes": 0, "tasks": 0}
+    Set tBegan = $ZHorolog
     Set tCapture = ..CaptureStart()
     Set tSC = $$$OK
     Try {
@@ -124,8 +133,11 @@ ClassMethod ClearSceneWork(Output cleared As %DynamicObject) As %Status
         }
         Set tList = ..Ids("SELECT ID FROM Ens.BusinessProcess WHERE %ConfigName %STARTSWITH ? AND %IsCompleted = 0", ..#ITEMPREFIX), tPointer = 0
         While $ListNext(tList, tPointer, tId) {
-            Set tDelete = ##class(Ens.BusinessProcess).%DeleteId(tId)
-            If $$$ISERR(tDelete) && ##class(Ens.BusinessProcess).%ExistsId(tId) $$$ThrowStatus(tDelete)
+            For {
+                Set tDelete = ##class(Ens.BusinessProcess).%DeleteId(tId)
+                If $$$ISOK(tDelete) || '##class(Ens.BusinessProcess).%ExistsId(tId) Quit
+                If '$System.Status.Equals(tDelete, ..#LOCKTIMEOUT) || ($ZHorolog - tBegan >= ..#CLEARSECONDS) $$$ThrowStatus(tDelete)
+            }
             Set cleared.processes = cleared.processes + 1
         }
         Set tTasks = ..Ids("SELECT ID FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ?", ..#ROLE), tTaskPointer = 0

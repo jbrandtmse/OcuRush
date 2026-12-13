@@ -32,6 +32,9 @@ ClassMethod Errors() As %Integer
 /// The most seconds to wait for the scene process to end after the product's completion has answered.
 Parameter ENDWAIT = 10;
 
+/// The seconds after its completion returned in which a scene process with no cache row has reported and ended.
+Parameter NOSIGNALSECONDS = 3;
+
 /// The status the product's list gives the issue <var>issueUid</var>.
 ClassMethod IssueStatus(issueUid As %String) As %String
 {
@@ -60,11 +63,13 @@ Method AssertFactsRead(paths As %String, sceneId As %String, lot As %String)
 
 /// Completes the workflow task of the scene <var>sceneId</var> with the letter <var>letter</var>, as <b>OcuRush Choice</b> does (it answers after
 /// about 5 seconds), then waits at most <parameter>ENDWAIT</parameter> seconds for the scene process of that scene to end (the day's other scene keeps its own
-/// process waiting). Returns 1 when the completion was answered 2xx and no scene process of the scene waits any more.
-ClassMethod Complete(sceneId As %String, letter As %String) As %Boolean
+/// process waiting). With <var>signal</var> 1, it notes <b>workflow action triggered</b> in the issue's cache row as soon as the completion has answered, which is what <b>OcuRush Choice</b> does with its first read of
+/// the issue and what the scene process's own wait is for. Returns 1 when the completion was answered 2xx and no scene process of the scene waits any more.
+ClassMethod Complete(sceneId As %String, letter As %String, signal As %Boolean = 0) As %Boolean
 {
     Set tScene = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(sceneId)
     Set tSC = ##class(OcuRush.Product.Issues).CompleteWorkflow(tScene.IssueId, letter, {"run": (tScene.Run), "day": 1, "eventUid": (sceneId)}, .tHttp)
+    If signal Do ##class(OcuRush.Store.IssueCache).Note(tScene.IssueId, tScene.Run, ##class(OcuRush.Store.IssueCache).#TRIGGERED)
     For i = 1:1:(..#ENDWAIT * 5) {
         If ##class(OcuRush.Test.Choice).Waiting(sceneId) = 0 Quit
         Hang 0.2
@@ -165,7 +170,7 @@ Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
     Do $$$AssertEquals(..InsertCache(tIssue, tRun, "workflow"), 0, "a cache row of its issue at workflow is stored")
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.Scene SET Status = 'failed', Message = ? WHERE SceneId = ?", ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#FAILEDTEXT), $Replace(tUid, "-expiry-", "-humidity-"))
     Do $$$AssertEquals(tRS.%ROWCOUNT, 1, "the day's humidity scene is put failed, so that the expiry scene alone holds the day")
-    Do $$$AssertTrue(..Complete(tUid, "A"), "the product's completion has answered and the scene process has ended")
+    Do $$$AssertTrue(..Complete(tUid, "A", 1), "the product's completion has answered, the signal is noted in the cache and the scene process has ended")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "closed", "the scene process noted the issue closed in the cache")
     Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the product's issue is closed")
@@ -177,11 +182,33 @@ Method TestASceneProcessThatClosesTheIssueNotesItSoTheAdvanceOnlyMarksIt()
     Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the issue is still closed")
 }
 
+/// The same staging with no cache row for the issue, so that the scene process has no signal to wait for (a choice that <b>OcuRush Choice</b> did not record):
+/// the product's completion with the letter <b>A</b> reaches <b>OnResponse</b>, which carries the choice out and reports the action status OK at once. The
+/// product's issue is closed, and the scene process has ended within <parameter>NOSIGNALSECONDS</parameter> seconds of the completion's return.
+Method TestASceneProcessWithNoCacheRowReportsAtOnce()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Set tUid = ..ReadyScene(.tState), tIssue = ##class(OcuRush.Store.Scene).SceneIdIdxOpen(tUid).IssueId
+    Do $$$AssertEquals(..InsertDecision(tUid, tRun, tIssue, "A", .tId, ..#MARKDOWN, 1), 0, "a decision of the first option is stored, marked sent")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT COUNT(*) FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), 0, "the issue has no cache row")
+    Set tBegan = ##class(OcuRush.Test.WorldLock).Seconds()
+    Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).CompleteWorkflow(tIssue, "A", {"run": (tRun), "day": 1, "eventUid": (tUid)}), "the product's completion is sent")
+    Set tReturned = ##class(OcuRush.Test.WorldLock).Seconds() - tBegan
+    For i = 1:1:300 {
+        If ##class(OcuRush.Test.Choice).Waiting(tUid) = 0 Quit
+        Hang 0.1
+    }
+    Set tEnded = ##class(OcuRush.Test.WorldLock).Seconds() - tBegan
+    Do $$$AssertTrue((tEnded - tReturned) < ..#NOSIGNALSECONDS, "the scene process ended " _ (tEnded - tReturned) _ " seconds after the completion returned (at most " _ ..#NOSIGNALSECONDS _ "), not after the wait for a signal")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
+    Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the scene process reported the action status, which closed the product's issue")
+}
+
 /// The same staging with the world lock held by another job while the test completes the task itself (it answers after about 5 seconds): the
-/// scene process's <b>Apply</b> waits for the lock. The test then reports the action status OK itself, which closes the issue, and lets go of the
+/// scene process's <b>Apply</b> waits for the lock. The test notes the signal in the cache, then reports the action status OK itself, which closes the issue, and lets go of the
 /// lock. <b>Apply</b> applies the choice, and the scene process's own report of the action status, now on a closed issue, is refused by the product after
 /// 25 seconds: <b>OnResponse</b> returns that error (the responses marked as an error go up), and the cache row is not noted closed, so
-/// it still reads <b>workflow</b>. The product's list says the issue is <b>closed</b>.
+/// it still reads <b>workflow action triggered</b>, the signal the test noted. The product's list says the issue is <b>closed</b>.
 Method TestASceneProcessWhoseReportFailsReturnsTheError()
 {
     Set tRun = ##class(OcuRush.Engine.Reset).Run()
@@ -191,6 +218,7 @@ Method TestASceneProcessWhoseReportFailsReturnsTheError()
     Set tErrors = ..Errors()
     Do $$$AssertStatusOK(##class(OcuRush.Test.WorldLock).StartHolder(), "another job holds the world lock")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Issues).CompleteWorkflow(tIssue, "A", {"run": (tRun), "day": 1, "eventUid": (tUid)}), "the test completes the task, which answers after about 5 seconds")
+    Do $$$AssertEquals(##class(OcuRush.Store.IssueCache).Note(tIssue, tRun, ..#TRIGGERED), 1, "the test notes the signal in the cache, as OcuRush Choice does once the completion has answered")
     Do $$$AssertStatusOK(##class(OcuRush.Product.Analysis).ReportAction(tIssue, $$$OK), "the test reports the action status OK, which closes the issue")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()
     For i = 1:1:200 {
@@ -200,7 +228,7 @@ Method TestASceneProcessWhoseReportFailsReturnsTheError()
     Do $$$AssertEquals(##class(OcuRush.Test.Choice).Waiting(tUid), 0, "within 40 seconds no scene process of the scene waits any more")
     Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.Decision WHERE SceneId = ?", tUid), "applied", "the choice was carried out")
     Do $$$AssertTrue(..Errors() > tErrors, "the report failed and OnResponse returned its error: the response to the scene process is marked an error")
-    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), "workflow", "the cache row was not noted closed")
+    Do $$$AssertEquals(##class(OcuRush.Test.ChoiceApplied).Text("SELECT Status FROM OcuRush_Store.IssueCache WHERE IssueId = ?", tIssue), ..#TRIGGERED, "the cache row was not noted closed")
     Do $$$AssertEquals(..IssueStatus(tIssue), "closed", "and the product's issue is closed")
 }
 

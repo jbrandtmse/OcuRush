@@ -1,6 +1,6 @@
 // Every phase and edge state of the page, rendered from fixtures: no live game. The page files come from the
 // stack; the six routes are answered by serveFixtures (POST /seat gives the test token unless a plan says otherwise). Failure messages hold counts and codes only.
-import { test, expect, fixture, R1, TEST_SEAT_TOKEN, sleep, clone, open, game, status, newGameButton, nextDay, options, enabledOptions, bodyText, advanceUntilNotBusy } from './support.js';
+import { test, expect, fixture, R1, TEST_SEAT_TOKEN, sleep, clone, hold, open, game, status, newGameButton, nextDay, options, enabledOptions, bodyText, advanceUntilNotBusy } from './support.js';
 
 // The gaps in milliseconds between the logged state reads from index <from>.
 const gaps = (serve, from) => {
@@ -114,7 +114,7 @@ test.describe('the rows of the I/O matrix', () => {
       const section = page.locator(`[data-key="scene:${scene.id}"]`);
       await expect(section.locator('p')).toHaveText([scene.text.situation, scene.text.stakes, scene.text.recommendation]);
       await expect(section.locator('legend')).toHaveText(R1.options);
-      await expect(section.locator('button')).toHaveText(scene.options.map((o) => `${o.letter}. ${o.label}`));
+      await expect(section.locator('button[data-option]')).toHaveText(scene.options.map((o) => `${o.letter}. ${o.label}`));
     }
     await expect(enabledOptions(page)).toHaveCount(5);
     await expect(nextDay(page)).toHaveCount(0);
@@ -136,7 +136,7 @@ test.describe('the rows of the I/O matrix', () => {
     const first = scenes.scenes[0];
     const answer = { run: 3, scene: first.id, decision: { status: 'pending', productStatus: 'awaiting', outcome: null, option: { id: first.options[0].id, letter: 'A' } } };
     const serve = await open(page, { state: ['state-scenes', 'state-pending'], choice: [{ status: 202, body: answer }] });
-    const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button`);
+    const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button[data-option]`);
     await expect(sceneOptions).toHaveCount(2);
     await sceneOptions.first().focus();
     await page.keyboard.press('Enter');
@@ -179,7 +179,7 @@ test.describe('the rows of the I/O matrix', () => {
       { status: 400, body: { error: { code: 'no-such-option', message: 'This scene has no such option.' } } },
     ]) {
       const serve = await open(page, { state: ['state-scenes'], choice: [refusal] });
-      const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button`);
+      const sceneOptions = page.locator(`[data-key="scene:${first.id}"] button[data-option]`);
       await sceneOptions.first().click();
       await expect(status(page)).toHaveText(refusal.body.error.message);
       await expect(sceneOptions.first()).not.toHaveAttribute('aria-disabled', 'true');
@@ -237,7 +237,7 @@ test.describe('the rows of the I/O matrix', () => {
     await open(page, { state: ['state-not-in-time'] });
     const section = page.locator(`[data-key="scene:${state.scenes[0].id}"]`);
     await expect(section.locator('[data-key="not-in-time"]')).toHaveText(R1.notInTime);
-    await expect(section.locator('button')).toHaveCount(2);
+    await expect(section.locator('button[data-option]')).toHaveCount(2);
     await expect(section.locator('button[aria-disabled="true"]')).toHaveCount(0);
   });
 
@@ -246,8 +246,8 @@ test.describe('the rows of the I/O matrix', () => {
     await open(page, { state: ['state-scene-failed'] });
     await expect(page.locator(`[data-key="scene:${state.scenes[0].id}"] [data-key="failed"]`)).toHaveText(state.scenes[0].message);
     await expect(page.locator(`[data-key="scene:${state.scenes[1].id}"] [data-key="failed"]`)).toHaveText(R1.sceneFailed);
-    await expect(page.locator(`[data-key^="scene:"][data-key$="${state.scenes[0].id}"] button, [data-key="scene:${state.scenes[1].id}"] button`)).toHaveCount(0);
-    await expect(page.locator(`[data-key="scene:${state.scenes[2].id}"] button`)).toHaveCount(state.scenes[2].options.length);
+    await expect(page.locator(`[data-key^="scene:"][data-key$="${state.scenes[0].id}"] button[data-option], [data-key="scene:${state.scenes[1].id}"] button[data-option]`)).toHaveCount(0);
+    await expect(page.locator(`[data-key="scene:${state.scenes[2].id}"] button[data-option]`)).toHaveCount(state.scenes[2].options.length);
   });
 
   test('day settled: the board heading, each figure as label and text, Next day, and a read every second while the product awaits', async ({ page }) => {
@@ -295,6 +295,41 @@ test.describe('the rows of the I/O matrix', () => {
     await expect(newGameButton(page)).toBeVisible();
     await expect(page.locator('[data-key="line:last-day"]')).toHaveCount(0);
   });
+
+  test('season over on a local install: the result carries the dashboard link as the server sent it', async ({ page }) => {
+    const link = '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard';
+    await open(page, { state: [{ body: { ...fixture('state-season-end'), dashboard: link } }] });
+    const anchor = page.locator('[data-key="result"] a[data-key="dashboard"]');
+    await expect(anchor).toHaveText(R1.dashboard);
+    await expect(anchor).toHaveAttribute('href', link);
+    // A tab of its own: leaving the page at the season's end gives up the seat, and the result would be gone on the way back.
+    await expect(anchor).toHaveAttribute('target', '_blank');
+    await expect(anchor).toHaveAttribute('rel', 'noopener');
+  });
+
+  test('season over with no dashboard link: the result has no link', async ({ page }) => {
+    await open(page, { state: ['state-season-end'] });
+    await expect(page.locator('[data-key="result"] li')).not.toHaveCount(0);
+    await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
+  });
+
+  for (const other of ['//other.invalid/x', '/\\other.invalid/x', '/\tother.invalid/x', 'https://other.invalid/x']) {
+    test(`season over with a link to another site (${JSON.stringify(other)}): the result shows no link`, async ({ page }) => {
+      await open(page, { state: [{ body: { ...fixture('state-season-end'), dashboard: other } }] });
+      await expect(page.locator('[data-key="result"] li')).not.toHaveCount(0);
+      await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
+    });
+  }
+
+  // The link belongs to the result screen alone: whatever the state's dashboard says, no other phase of the page shows it.
+  for (const name of ['state-day0', 'state-scenes', 'state-outcome', 'state-season-end-no-result']) {
+    test(`${name} with a dashboard link in the state: the page shows no link`, async ({ page }) => {
+      const serve = await open(page, { state: [{ body: { ...fixture(name), dashboard: '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard' } }] });
+      await expect.poll(() => serve.count('state')).toBeGreaterThan(0);
+      await expect(page.locator('#game [data-key]').first()).toBeAttached();
+      await expect(page.locator('a[data-key="dashboard"]')).toHaveCount(0);
+    });
+  }
 
   test('season over without a result: the last-day line, New game, never Next day or the board line', async ({ page }) => {
     await open(page, { state: ['state-season-end-no-result'] });
@@ -400,6 +435,45 @@ test.describe('actions and keys', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-key="line:raising"]')).toBeVisible();
     expect(serve.count('advance')).toBe(1);
+  });
+
+  test('while New game is on its way the status line says a new game is being set up, and it is sent once', async ({ page }) => {
+    const gate = hold();
+    const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: gate.until }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(status(page)).toHaveText('');
+    await newGameButton(page).click();
+    await expect(status(page)).toHaveText(R1.newGameWait);
+    await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await newGameButton(page).dispatchEvent('click');
+    expect(serve.count('game')).toBe(1);
+    serve.set('state', ['state-day0']);
+    gate.release();
+    await expect(page.locator('[data-key="line:day-zero"]')).toHaveText(R1.dayZero);
+    await expect(status(page)).toHaveText('');
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    expect(serve.count('game')).toBe(1);
+  });
+
+  test('while Give up is on its way the status line says the seat is being given up, and no read ends the seat before its answer', async ({ page }) => {
+    // a pending choice makes the page read every 250 ms, and from the click on every read says the seat is gone
+    const gate = hold();
+    const serve = await open(page, { state: ['state-pending'], leave: [{ status: 200, body: { seat: { status: 'none', position: null } }, until: gate.until }] });
+    const seatLine = page.locator('#seat [data-key="seat:line"]');
+    await expect(page.locator('[data-key="pending"]')).toBeVisible();
+    await expect(seatLine).toHaveText(R1.seated);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    serve.set('state', ['state-none']);
+    await expect(status(page)).toHaveText(R1.giveUpWait);
+    await expect(page.locator('#seat button[data-key="give-up"]')).toHaveAttribute('aria-disabled', 'true');
+    await sleep(1000);
+    await expect(seatLine).toHaveText(R1.seated);
+    await expect(page.locator('[data-key="pending"]')).toBeVisible();
+    expect(serve.count('leave')).toBe(1);
+    gate.release();
+    await expect(seatLine).toHaveText(R1.gaveUp);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('leave')).toBe(1);
   });
 
   test('a change of phase moves focus to the first enabled option; a poll that changes nothing moves nothing', async ({ page }) => {

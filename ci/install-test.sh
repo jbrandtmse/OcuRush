@@ -6,14 +6,18 @@
 # Prints elapsed=<seconds>, whether the install step ran, the 17 row counts, the size each
 # product cube over a kit table had after its latest build, the stored root and profile, and the result
 # of running the installer a second time, the service-user step line and the product-object step lines
-# (IRIS BI, the custom objects, the cubes over them, the production items, the web applications, the season), the latest build
-# of each of OcuRush's own cubes (size 0), the three POSTs that made the custom objects (call log), whether the
+# (IRIS BI, the custom objects, the cubes over them, the production items, the web applications, the dashboard, the viewer, the season), the latest build
+# of each of OcuRush's own cubes (size 0; the dashboard's stock cube holds the 122 lots), the three POSTs that made the custom objects (call log), whether the
 # service user's password occurs in the Docker build log or in the second run's output (only 0 or 1 is printed, never the password), the HTTP
 # answers of /ocurush and /ocurush/api read from the host with no credentials, UnknownUser as the image
 # shipped it and the workflow role. The local profile installs Rush Week (Story 6.1): the build log must hold the season line, "Season: rush-week active; loaded 20
 # generated rows (SC_Data.DemandPlan 2, SC_Data.ProductInventory 2, SC_Data.PurchaseOrder 4, SC_Data.PurchaseOrderLine 4, SC_Data.SupplyShipment 4,
 # SC_Data.SupplyShipmentLine 4) in <n.n> s; dataset <12 hex>", with n at most 30 (AD-17), and Active.Report() must print "season rush-week RW <64 hex>" and
-# the six lines "generated <table> <n>" of the season's rows, and no other. It must also
+# the six lines "generated <table> <n>" of the season's rows, and no other. The local profile also makes the dashboard and its read-only viewer (Story 7.1): the build log
+# must hold "Dashboard: OcuRush/Warehouse.dashboard ready" and "Viewer: ocurushviewer ready (role OcuRushViewerRole)" and, after "Install: done", the two closing lines that name
+# the dashboard's link, the viewer and the README; the password the README gives signs the viewer in to /csp/sc once (one cookie jar, then a logout, so the license is
+# spared), the dashboard answers 200 titled "Dashboard Viewer", the Analyzer, the Architect and an interoperability page are refused and the product's REST API answers
+# 403, a wrong password gets the login page, and the viewer holds exactly its resources and privileges, can edit nothing and its state holds no password. It must also
 # hold, before that line, "Snapshot: taken for dataset <the same 12 hex> (SC_Data.ProductInventory 122 rows, SC_Data.SupplyShipment 114 rows)" and, after
 # it, "Warm: one game of rush-week played in <n.n> s; new game, run 2, at the starting fingerprint" (the warm-up game of
 # Story 3.5, five days long) and then "Game: new game, run 1, day 0 (2026-12-11) in <n.n> s"; a session then reads Clock.Today() as 2026-12-11 and
@@ -134,19 +138,44 @@ else
   rm -f "$LOG"
   fail "the build log has no 'Install: done' line; the install step did not run"
 fi
+# The first run's Cubes line counts the kit's 120 lots; the season's 2 lots arrive at its activation, after that step.
 for line in \
   'Service user: ocurushsvc ready' \
   'BI: IRIS BI enabled for /csp/sc' \
   'Objects: created RushEvent, RushLedger, HumidityReading' \
-  'Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts' \
+  'Cubes: compiled 4 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0, OcuRushStockCube 120 facts' \
   'Production: added OcuRush Workflow; added OcuRush Scene; added OcuRush Entry; added OcuRush Choice; added OcuRush Weather; Queue Issue Analysis Adapter CallInterval 30 -> 1' \
-  'Web: /ocurush and /ocurush/api ready (role OcuRushPlayer)'; do
+  'Web: /ocurush and /ocurush/api ready (role OcuRushPlayer)' \
+  'Dashboard: OcuRush/Warehouse.dashboard ready' \
+  'Viewer: ocurushviewer ready (role OcuRushViewerRole)'; do
   if ! grep -qF "$line" "$LOG"; then
     tail -30 "$LOG" >&2
     rm -f "$LOG"
     fail "the build log has no line '$line'"
   fi
 done
+
+# The viewer's password is the one the README gives in its dashboard section (the local install's one account), read from the README as a reader would.
+VIEWER=ocurushviewer
+VIEWER_PASSWORD=$(sed -n '/^## The warehouse dashboard$/,$p' "$REPO/README.md" | sed -n 's/^.*password `\([^`]*\)`.*$/\1/p' | head -1)
+[ -n "$VIEWER_PASSWORD" ] || { rm -f "$LOG"; fail "README.md gives no password in backticks for the dashboard's viewer"; }
+DASHBOARD_LINK=$(sed -n 's/^Parameter LINK = "\(.*\)";$/\1/p' "$REPO/src/OcuRush/BI/Dashboard.cls")
+[ -n "$DASHBOARD_LINK" ] || { rm -f "$LOG"; fail "src/OcuRush/BI/Dashboard.cls has no LINK parameter"; }
+
+# The two closing lines of a local install come right after "Install: done" and name the dashboard's link, the viewer and the README, never the password.
+done_at=$(tr -d '\r' <"$LOG" | grep -nF 'Install: done' | head -1 | cut -d: -f1)
+open_at=$(tr -d '\r' <"$LOG" | grep -nF "Dashboard: open $DASHBOARD_LINK on this instance's web port and sign in as $VIEWER." | head -1 | cut -d: -f1)
+readme_at=$(tr -d '\r' <"$LOG" | grep -nF "Viewer: $VIEWER is read-only; its password is in README.md, under \"The warehouse dashboard\"." | head -1 | cut -d: -f1)
+if [ -z "$done_at" ] || [ -z "$open_at" ] || [ -z "$readme_at" ] || [ "$open_at" -ne $((done_at + 1)) ] || [ "$readme_at" -ne $((done_at + 2)) ]; then
+  tail -30 "$LOG" >&2
+  rm -f "$LOG"
+  fail "the two closing lines (the dashboard's link and the viewer's README) do not follow 'Install: done' (lines $done_at, $open_at, $readme_at)"
+fi
+if grep -qF "$VIEWER_PASSWORD" "$LOG"; then
+  rm -f "$LOG"
+  fail "the Docker build log holds the viewer's password"
+fi
+echo "closing lines: the dashboard's link and the viewer's README line follow 'Install: done'; the log holds no viewer password"
 
 # The season line of the build, with its seconds checked against AD-17's 30 s; sets HASH12 (the dataset's first
 # 12 hex digits, which the second run must repeat).
@@ -311,9 +340,10 @@ if [ "$built" != "$want" ]; then
 fi
 
 # OcuRush's own cubes, compiled after the custom objects existed, were built by the install: each latest
-# build is a finished build of 0 facts, since no record has been written.
-OWN_CUBES="OcuRushEventCube OcuRushLedgerCube OcuRushHumidityCube"
-want_own=$(for c in $OWN_CUBES; do printf 'own-cube-built %s=0\n' "$c"; done)
+# build is a finished build of 0 facts, since no record has been written. The dashboard's stock cube is over the product's inventory table and holds
+# one fact for each of its 122 lots (the kit's 120 and the season's 2) after the install's last reset.
+OWN_CUBES="OcuRushEventCube OcuRushLedgerCube OcuRushHumidityCube OcuRushStockCube"
+want_own=$(for c in $OWN_CUBES; do printf 'own-cube-built %s=%s\n' "$c" "$([ "$c" = OcuRushStockCube ] && echo 122 || echo 0)"; done)
 built_own=$(for c in $OWN_CUBES; do
   printf '%s\n' \
     "Set rs=##class(%SQL.Statement).%ExecDirect(,\"SELECT TOP 1 CubeSize FROM %DeepSee_CubeManager.CubeEvent WHERE CubeKey=? AND CubeEvent=? ORDER BY ID DESC\",\$ZConvert(\"$c\",\"U\"),\"build\")" \
@@ -322,7 +352,7 @@ done | { cat; echo 'Halt'; } | session 2>&1 | grep '^own-cube-built ')
 printf '%s\n' "$built_own"
 if [ "$built_own" != "$want_own" ]; then
   diff <(printf '%s\n' "$want_own") <(printf '%s\n' "$built_own") >&2
-  fail "OcuRush's own cubes' latest builds are not 0 facts each (expected on the left)"
+  fail "OcuRush's own cubes' latest builds are not 0 facts each, the stock cube's 122 (expected on the left)"
 fi
 
 # The three custom objects were made by POST /objects through the gateway as the service user (call log rows);
@@ -337,8 +367,17 @@ object_posts() {
 [ "$(object_posts)" = 3 ] || fail "the call log does not hold exactly 3 answered POSTs to /api/SC/scmodel/v1/ (the three objects)"
 echo "custom objects: 3 answered POSTs to the data model API in the call log"
 
+# The number of definitions the IRIS BI library holds under the dashboard's name.
+dashboards() {
+  printf '%s\n' 'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM %DeepSee_UserLibrary.FolderItem WHERE fullName = ?","OcuRush/Warehouse.dashboard") Do rs.%Next() Write "dashboards=",rs.%GetData(1),!' 'Halt' | session 2>&1 | sed -n 's/^dashboards=//p' | tr -d '\r'
+}
+[ "$(dashboards)" = 1 ] || fail "the library does not hold exactly one definition of OcuRush/Warehouse.dashboard"
+echo "dashboard: one definition in the library"
+
 config=$(printf '%s\n' 'Write "config=",##class(OcuRush.Engine.Config).Root(),"|",##class(OcuRush.Engine.Config).Profile(),!' 'Halt' | session 2>&1 | grep '^config=')
 [ "$config" = "config=/opt/ocurush/|local" ] || fail "the config holds '$config'; expected config=/opt/ocurush/|local"
+link=$(printf '%s\n' 'Write "link=",##class(OcuRush.Engine.Config).DashboardLink(),!' 'Halt' | session 2>&1 | tr -d '\r' | sed -n 's/^link=//p')
+[ "$link" = "$DASHBOARD_LINK" ] || fail "the config's dashboard link reads '$link'; expected $DASHBOARD_LINK"
 echo "$config"
 
 # The HTTP surface, read from the host with no credentials: health, the not-found error, the
@@ -415,11 +454,48 @@ done
 [ "$role" = 1 ] || fail "the workflow role 'OcuRush Workflow' does not exist 30 s after the install"
 echo "workflow role: OcuRush Workflow exists"
 
+# The dashboard's viewer, over HTTP from the host (Story 7.1, AD-13). One cookie jar: the viewer signs in once with the README's password, every later
+# request carries the session's cookie, and a logout ends it, because about 25 cookie-less sign-ins in a few minutes use up the Community Edition license.
+VIEWER_JAR=$SCRATCH/.viewer-jar
+viewer_get() { curl -s --max-time 60 -c "$VIEWER_JAR" -b "$VIEWER_JAR" "$@"; }
+viewer_code=$(viewer_get -u "$VIEWER:$VIEWER_PASSWORD" -o "$SCRATCH/.viewer-body" -w '%{http_code}' "$BASE$DASHBOARD_LINK") || fail "no answer from $BASE$DASHBOARD_LINK"
+[ "$viewer_code" = 200 ] || fail "the dashboard answered $viewer_code to the viewer; expected 200"
+grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.viewer-body" || fail "the dashboard's page is not titled 'Dashboard Viewer'"
+echo "viewer: $DASHBOARD_LINK 200 'Dashboard Viewer'"
+for path in /csp/sc/_DeepSee.UI.Analyzer.zen /csp/sc/_DeepSee.UI.Architect.zen; do
+  viewer_code=$(viewer_get -o "$SCRATCH/.viewer-body" -w '%{http_code}' "$BASE$path") || fail "no answer from $BASE$path"
+  [ "$viewer_code" = 403 ] || fail "$path answered $viewer_code to the viewer; expected 403"
+  echo "viewer: $path 403"
+done
+viewer_code=$(viewer_get -o "$SCRATCH/.viewer-body" -w '%{http_code}' "$BASE/csp/sc/EnsPortal.ProductionConfig.zen") || fail "no answer from the production configuration page"
+grep -q 'Insufficient privileges' "$SCRATCH/.viewer-body" || fail "the production configuration page answered $viewer_code to the viewer without 'Insufficient privileges'"
+echo "viewer: EnsPortal.ProductionConfig.zen $viewer_code Insufficient privileges"
+viewer_code=$(viewer_get -u "$VIEWER:$VIEWER_PASSWORD" -o "$SCRATCH/.viewer-body" -w '%{http_code}' "$BASE/api/SC/scdata/v1/issues") || fail "no answer from the product's REST API"
+[ "$viewer_code" = 403 ] || fail "GET /api/SC/scdata/v1/issues answered $viewer_code to the viewer; expected 403"
+echo "viewer: /api/SC/scdata/v1/issues 403"
+viewer_get -o /dev/null "$BASE$DASHBOARD_LINK&IRISLogout=end" || fail "the viewer's logout failed"
+wrong_code=$(curl -s --max-time 60 -u "$VIEWER:not-the-password" -o "$SCRATCH/.viewer-body" -w '%{http_code}' "$BASE$DASHBOARD_LINK") || fail "no answer to the wrong password"
+grep -q 'ERROR #822' "$SCRATCH/.viewer-body" && ! grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.viewer-body" || fail "a wrong password ($wrong_code) did not get the login page with ERROR #822"
+echo "viewer: a wrong password gets the login page ($wrong_code, ERROR #822)"
+rm -f "$VIEWER_JAR"
+# What the viewer holds, read back from the instance: exactly its one role, two resources and one privilege, and no password.
+viewer_state=$(printf '%s\n' 'Write "viewer-state=",##class(OcuRush.Product.Viewer).ViewerState().%ToJSON(),!' 'Halt' | session 2>&1 | tr -d '\r' | sed -n 's/^viewer-state=//p')
+echo "viewer-state: $viewer_state"
+want_state='{"userExists":true,"enabled":true,"changePassword":false,"passwordNeverExpires":true,"accountNeverExpires":true,"roles":"OcuRushViewerRole","roleExists":true,"resources":"%DeepSee_Portal:U,%Ens_Portal:U","grantedRoles":"","privileges":["TABLE OcuRush_Store.Game SELECT"]}'
+[ "$viewer_state" = "$want_state" ] || fail "the viewer's state differs from its listed access (expected $want_state)"
+case $viewer_state in *"$VIEWER_PASSWORD"*) fail "the viewer's state holds the password" ;; esac
+echo "viewer: holds exactly its role, resources and privilege, and its state holds no password"
+# Signed in as the viewer in one line of a session (the next prompt would refuse it), the user portal's own gate for saving a dashboard, %DeepSee_PortalEdit, the Analyzer's resource and %All
+# are all refused, and the roles are the viewer's own: it cannot save the dashboard.
+viewer_access=$(printf '%s\n' "Set ok=\$SYSTEM.Security.Login(\"$VIEWER\",\"$VIEWER_PASSWORD\") Write \"viewer-access=\",ok,\"|\",\$SYSTEM.Security.Check(\"%DeepSee_PortalEdit\",\"USE\"),\"|\",\$SYSTEM.Security.Check(\"%DeepSee_Analyzer\",\"USE\"),\"|\",\$SYSTEM.Security.Check(\"%All\",\"USE\"),\"|\",\$ROLES,! Halt" | session 2>&1 | tr -d '\r' | sed -n 's/^viewer-access=//p')
+[ "$viewer_access" = "1|0|0|0|OcuRushViewerRole" ] || fail "the viewer's access reads '$viewer_access'; expected 1|0|0|0|OcuRushViewerRole (signed in, no edit, no Analyzer, no %All, its own role only)"
+echo "viewer: signed in, it has no edit, Analyzer or %All resource, so it cannot save the dashboard"
+
 second=$(printf '%s\n' \
   'Set sc=##class(OcuRush.Install.Installer).Run("/opt/ocurush/","local")' \
   'Write "second-run=",$Select(sc:"ok",1:$System.Status.GetOneStatusText(sc)),!' \
   'Halt' | session 2>&1)
-printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web|Season|Snapshot|Game):'
+printf '%s\n' "$second" | grep -E '^(Kit|Install|Service user|BI|Objects|Cubes|Production|Web|Dashboard|Viewer|Season|Snapshot|Game):'
 printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did not succeed: $(printf '%s\n' "$second" | grep '^second-run=')"
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | tr -d '\r' | grep -qx "Season: rush-week active; dataset $HASH12 already loaded" || fail "the second run did not report 'Season: rush-week active; dataset $HASH12 already loaded'"
@@ -427,16 +503,21 @@ printf '%s\n' "$second" | tr -d '\r' | grep -qx "Snapshot: dataset $HASH12 alrea
 printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s; new game, run 3, at the starting fingerprint$' || fail "the second run did not report 'Warm: one game of <season> played in <n.n> s; new game, run 3, at the starting fingerprint'"
 printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Game: new game, run 2, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the second run did not report 'Game: new game, run 2, day 0 (2026-12-11) in <n.n> s'"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
+printf '%s\n' "$second" | grep -q "^Dashboard: unchanged (OcuRush/Warehouse.dashboard)" || fail "the second run did not report the dashboard as unchanged"
+printf '%s\n' "$second" | grep -q "^Viewer: unchanged ($VIEWER, role OcuRushViewerRole)" || fail "the second run did not report the viewer as unchanged"
+printf '%s\n' "$second" | grep -q "^Dashboard: open $DASHBOARD_LINK " || fail "the second run did not print the two closing lines"
+printf '%s\n' "$second" | grep -qF "$VIEWER_PASSWORD" && fail "the second run's output holds the viewer's password"
 printf '%s\n' "$second" | grep -q '^Service user: ocurushsvc ready' || fail "the second run did not report 'Service user: ocurushsvc ready'"
 holds=$(holds_password /tmp/ocurush-second.log "$second") || fail "cannot check the second run's output for the service user's password"
 [ "$holds" = 0 ] || fail "the second run's output holds the service user's password"
 echo "second run output holds the service user's password: 0"
-for step in BI Objects Production Web; do
+for step in BI Objects Production Web Dashboard Viewer; do
   printf '%s\n' "$second" | grep -q "^$step: unchanged" || fail "the second run did not report '$step: unchanged'"
 done
 printf '%s\n' "$second" | grep -q '^Objects: unchanged (RushEvent, RushLedger, HumidityReading)' || fail "the second run did not name the three objects as unchanged"
-printf '%s\n' "$second" | grep -q '^Cubes: compiled 3 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0 facts' || fail "the second run did not rebuild the three cubes at 0 facts"
+printf '%s\n' "$second" | grep -q '^Cubes: compiled 4 classes; built OcuRushEventCube 0, OcuRushLedgerCube 0, OcuRushHumidityCube 0, OcuRushStockCube 122 facts' || fail "the second run did not rebuild the four cubes at 0, 0, 0 and 122 facts"
 [ "$(object_posts)" = 3 ] || fail "the second run sent another POST to /api/SC/scmodel/v1/"
+[ "$(dashboards)" = 1 ] || fail "the library does not hold exactly one dashboard definition after the second run"
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the second run"
 [ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the second run"
 echo "second run: ok, counts unchanged"

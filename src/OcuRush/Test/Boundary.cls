@@ -754,7 +754,7 @@ Method TestOnlyTheInstallListsAreReadOutsideInstall()
     Do $$$AssertEquals(tFound, "", "no class outside Install and the tests uses more than its data lists")
 }
 
-/// The texts that a class parameter whose name ends in <b>TEXT</b> holds, in every class of <b>OcuRush.Engine</b>, and the labels and lines of <class>OcuRush.Engine.Board</class>'s <b>Texts</b>,
+/// The texts that a class parameter whose name ends in <b>TEXT</b> holds, in every class of <b>OcuRush.Engine</b>, the labels and lines of <class>OcuRush.Engine.Board</class>'s <b>Texts</b> and the figure labels and game rules of <class>OcuRush.Engine.Composer</class>'s,
 /// as a dynamic array of <b>{name, text}</b>.
 ClassMethod EngineTexts() As %DynamicArray
 {
@@ -775,6 +775,18 @@ ClassMethod EngineTexts() As %DynamicArray
     Set tIter = tBoard.lines.%GetIterator()
     While tIter.%GetNext(, .tLine) {
         Do tTexts.%Push({"name": ("OcuRush.Engine.Board.Texts.lines." _ tLine.id), "text": (tLine.text)})
+    }
+    Set tComposer = ##class(OcuRush.Engine.Composer).Texts()
+    Set tKinds = tComposer.labels.%GetIterator()
+    While tKinds.%GetNext(.tKind, .tLabels) {
+        Set tIter = tLabels.%GetIterator()
+        While tIter.%GetNext(.tSlot, .tLabel) {
+            Do tTexts.%Push({"name": ("OcuRush.Engine.Composer.Texts.labels." _ tKind _ "." _ tSlot), "text": (tLabel)})
+        }
+    }
+    Set tIter = tComposer.rules.%GetIterator()
+    While tIter.%GetNext(, .tRule) {
+        Do tTexts.%Push({"name": ("OcuRush.Engine.Composer.Texts.rules." _ tRule.id), "text": (tRule.text)})
     }
     Return tTexts
 }
@@ -803,6 +815,12 @@ Method TestNoEngineTextHoldsADigit()
     Do $$$AssertEquals(..DigitTexts(tFixture), " OcuRush.Fixture.WITHDIGIT OcuRush.Fixture.OUTSIDE", "a digit outside a slot is found, and a digit in a slot's name is not")
     Set tTexts = ..EngineTexts()
     Do $$$AssertTrue(tTexts.%Size() > 15, "the engine's texts were read: " _ tTexts.%Size())
+    Set tRules = 0, tLabels = 0, tIter = tTexts.%GetIterator()
+    While tIter.%GetNext(, .tText) {
+        If tText.name [ "OcuRush.Engine.Composer.Texts.rules." Set tRules = tRules + 1
+        If tText.name [ "OcuRush.Engine.Composer.Texts.labels." Set tLabels = tLabels + 1
+    }
+    Do $$$AssertTrue((tRules = 6) && (tLabels = 29), "the composer's six game rules and 29 figure labels are among them: " _ tRules _ " and " _ tLabels)
     Do $$$AssertEquals(..DigitTexts(tTexts), "", "no engine text holds a digit outside a slot")
 }
 
@@ -928,6 +946,51 @@ Method TestRealTreeHasNoFindings()
     Do $$$AssertTrue(tScanned.flagged > 10, "the scan found the gateway's product calls: " _ tScanned.flagged)
     Do $$$AssertTrue(tScanned.testSupport.%Size() > 10, "the scan found the test-support methods: " _ tScanned.testSupport.%Size())
     Do $$$AssertEquals(tFindings.%Size(), 0, "findings: " _ tFindings.%ToJSON())
+}
+
+/// The code of the method <var>method</var> of the class <var>class</var>, comments removed; "" when the class or the method is not on the instance.
+ClassMethod MethodCode(class As %String, method As %String) As %String
+{
+    Set tDef = ##class(%Dictionary.MethodDefinition).%OpenId(class _ "||" _ method)
+    If '$IsObject(tDef) Return ""
+    Return ..StripComments(..Text(tDef.Implementation))
+}
+
+/// The pattern, as one regular expression, of a number typed in code: a slot of a game rule set to a literal number, bare or in quotes, or a whole number other than 0 and 1 outside a name,
+/// also in quotes.
+Parameter TYPEDNUMBER = "(?i)\bby\(""[a-z]+""\)\s*=\s*""?-?[0-9]|(?<![A-Za-z0-9_.#$])([2-9]|[1-9][0-9]+)(?![A-Za-z0-9_])";
+
+/// U-147: no figure, threshold or day count is typed in a game rule: the code that fills the rules' slots (<method>OcuRush.Engine.Composer.RuleSlots</method> and <method>OcuRush.Engine.Composer.Rules</method>) holds no typed number,
+/// and reads the days of good stock from <parameter>OcuRush.Engine.Lots.MINDAYS</parameter>. A typed value equal to the season's or the engine's own would pass every test of the filled texts, so this scan is what fails when one is typed.
+/// The detector is shown on code that types a slot, code that types a number and code that does neither.
+Method TestNoGameRuleSlotHoldsATypedNumber()
+{
+    Set tPattern = ..#TYPEDNUMBER
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(tPattern, "Set by(""days"") = 21").Locate(), "a slot set to a number is found")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(tPattern, "Set by(""days"") = 1").Locate(), "also when the number is 1")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(tPattern, "Set by(""days"") = ""1""").Locate(), "also when the number is typed as a string")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(tPattern, "Set tDays = ""21"", by(""days"") = tDays").Locate(), "and when a quoted number is set aside first")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New(tPattern, "If x > 88 Return 0").Locate(), "a typed threshold is found")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tPattern, "Set by(""days"") = ##class(OcuRush.Engine.Lots).#MINDAYS").Locate(), "a parameter is not")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tPattern, "Set by(""threshold"") = rules.slip.threshold If 'tHolds Return 0 Return 1").Locate(), "a season's value, 0 and 1 are not")
+    Set tSlots = ..MethodCode("OcuRush.Engine.Composer", "RuleSlots"), tRules = ..MethodCode("OcuRush.Engine.Composer", "Rules")
+    Do $$$AssertTrue(($Length(tSlots) > 200) && ($Length(tRules) > 200), "the scan read both methods: " _ $Length(tSlots) _ " and " _ $Length(tRules) _ " characters")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tPattern, tSlots).Locate(), "RuleSlots types no number")
+    Do $$$AssertNotTrue(##class(%Regex.Matcher).%New(tPattern, tRules).Locate(), "Rules types no number")
+    Do $$$AssertTrue(tSlots [ "OcuRush.Engine.Lots).#MINDAYS", "the days of good stock are the engine's parameter")
+}
+
+/// Wiring of <b>asOf</b> (the real date of a value the product computes from its clock): no entry of <class>OcuRush.Install.KpiDefinitions</class> is marked <b>realClock</b> today, so the date shows on no value of a game, and
+/// only a read of the code can tell that the two places that build a value still ask the mark: <method>OcuRush.Engine.Composer.Figures</method> passes each figure through <method>OcuRush.Engine.Composer.Dated</method> with the definitions' list,
+/// and the KPI of <method>OcuRush.Engine.State.Kpi</method> is dated from <method>OcuRush.Engine.Composer.ClockMarked</method> of its values path and <method>OcuRush.Engine.Composer.RealDate</method>.
+Method TestTheRealClockMarkIsAskedWhereAFigureAndAKpiAreBuilt()
+{
+    Set tFigures = ..MethodCode("OcuRush.Engine.Composer", "Figures"), tKpi = ..MethodCode("OcuRush.Engine.State", "Kpi")
+    Do $$$AssertTrue(($Length(tFigures) > 200) && ($Length(tKpi) > 200), "the scan read both methods: " _ $Length(tFigures) _ " and " _ $Length(tKpi) _ " characters")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New("\.\.Dated\(\s*tFigure\s*,\s*tMarks\s*\)", tFigures).Locate(), "each figure goes through Dated with the marks")
+    Do $$$AssertTrue(tFigures [ "OcuRush.Install.KpiDefinitions).List()", "the marks are the definitions' list")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New("ClockMarked\(\s*##class\(OcuRush\.Product\.Issues\)\.KpiValuesPath\(name\)\s*\)", tKpi).Locate(), "the KPI asks the mark of its values path")
+    Do $$$AssertTrue(##class(%Regex.Matcher).%New("tKpi\.asOf\s*=\s*##class\(OcuRush\.Engine\.Composer\)\.RealDate\(\)", tKpi).Locate(), "and takes the real date when it is marked")
 }
 
 }

@@ -362,6 +362,132 @@ button[aria-disabled="true"] {
   font-variant-numeric: tabular-nums;
 }
 
+/* the link to the warehouse dashboard, shown on a local install's result */
+#game a[data-key="dashboard"] {
+  display: inline-block;
+  margin-top: var(--space-3);
+  color: var(--color-warm);
+  font-weight: var(--weight-label);
+  text-decoration: underline;
+}
+
+/* ---- "What is real here": the button and the panel of each scene ---- */
+
+#game button[data-key="real-toggle"] {
+  margin-top: var(--space-4);
+  border-color: var(--color-warm);
+  background: var(--color-deep);
+  color: var(--color-warm);
+}
+
+#game button[data-key="real-toggle"][aria-expanded="true"] {
+  background: var(--color-warm);
+  color: var(--color-text-on-paper);
+}
+
+#game section[data-key="real-panel"] {
+  min-width: 0;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-deep);
+  color: var(--color-text-on-navy);
+}
+
+#game section[data-key="real-panel"] > p[data-key="about"] {
+  color: var(--color-text-soft-on-navy);
+}
+
+#game section[data-key="real-panel"] section {
+  margin-top: var(--space-4);
+}
+
+#game section[data-key="real-panel"] h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-warm);
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+#game section[data-key="real-panel"] ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+/* a figure: its label, its value, and where it came from, with long paths wrapping inside the panel */
+#game section[data-key="real-panel"] li[data-key^="figure:"] {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-hairline);
+}
+
+#game section[data-key="real-panel"] li[data-key^="figure:"]:first-child {
+  border-top: 0;
+}
+
+#game section[data-key="real-panel"] li[data-key^="figure:"] p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#game section[data-key="real-panel"] p[data-key="label"],
+#game section[data-key="real-panel"] p[data-key="source"],
+#game section[data-key="real-panel"] p[data-key="reads"],
+#game section[data-key="real-panel"] p[data-key="as-of"] {
+  color: var(--color-text-soft-on-navy);
+}
+
+#game section[data-key="real-panel"] p[data-key="value"] {
+  font-weight: var(--weight-label);
+  font-variant-numeric: tabular-nums;
+}
+
+#game section[data-key="real-panel"] dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* the calls: a table that fits the panel, with long paths breaking, and at the narrowest a region that scrolls inside itself */
+#game section[data-key="real-panel"] div[data-key="scroll"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+#game section[data-key="real-panel"] table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+#game section[data-key="real-panel"] th,
+#game section[data-key="real-panel"] td {
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--color-hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+#game section[data-key="real-panel"] th {
+  overflow-wrap: normal;
+  color: var(--color-text-soft-on-navy);
+  font-size: var(--size-label);
+  font-weight: var(--weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+#game section[data-key="real-panel"] td[data-key="path"] {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+#game section[data-key="real-panel"] td[data-key="status"],
+#game section[data-key="real-panel"] td[data-key="ms"] {
+  text-align: right;
+}
+
 /* ---- the frame's drawing: fills by class ---- */
 
 #frame .sky-1,

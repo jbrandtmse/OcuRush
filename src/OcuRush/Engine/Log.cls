@@ -1,6 +1,7 @@
 /// The engine log (AD-5, AD-18, Conventions Output): one row for each refusal the engine decides on stale or reset work, for each failure
 /// that a route turns into a 500, for each error of phase 2 of a day, for each scene that moves to <b>failed</b> and for each reset whose wait for the
-/// product's issue analyses ran out (<b>settle-wait-expired</b>, <method>OcuRush.Engine.Reset.SettleAnalyses</method>), so that a refusal or a failure
+/// product's issue analyses ran out (<b>settle-wait-expired</b>, <method>OcuRush.Engine.Reset.SettleAnalyses</method>) and for each rebuild of a cube only the dashboard reads
+/// that failed (<b>dashboard-cube-not-built</b>, <method>OcuRush.Engine.Reset.BuildDashboardCubes</method>), so that a refusal or a failure
 /// the player only sees as a plain answer can still be found. A row is a
 /// <b>refusal</b> (work that was refused and changed nothing) or a <b>failure</b> (an error of a route or of a choice, an error of the product or a
 /// missing KPI definition in phase 2 of a day, a scene that moved to <b>failed</b>, or a reset's wait for the product's analyses that ran out), has a short kebab-case <b>Code</b>, the

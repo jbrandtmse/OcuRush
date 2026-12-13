@@ -1307,6 +1307,7 @@ So that I can see the product is not a prop.
 **And** the panel works by keyboard and in reduced motion (Playwright test)
 - DW-156: the panel counts a later effect's product reads on the day they run (they are logged with the original scene's eventUid today, so dayCalls miss them) (ledger; Epic 3 retro R10, routed by x0 2026-12-07)
 - U-139 (2) (owner decision, 2026-12-12): the panel, or else the README's known-limits section (Story 8.3), says plainly that a busy day takes a second or two longer because the product starts one issue analysis per second; plain words, no blame
+- DW-230: a new game or a seat handover that starts while the product still confirms earlier choices succeeds: the reset waits for or retries the scene processes it clears, within AD-17's reset limit where it can, and never leaves the game on "The last reset did not finish" for that cause (ledger; 7.1 QA, routed by qa 2026-12-12)
 
 ## Epic 8: Ship it: IPM, the single-seat demo, the README
 
@@ -1326,6 +1327,9 @@ So that I can add it to my own instance.
 **And** running the command twice leaves the instance unchanged
 - DW-45: the installer checks it runs in namespace SC, stops when UnknownUser holds %All, reads the web port instead of a fixed 52773, and reports OcuRush classes no longer under src/ (ledger; routed by x0 2026-12-03)
 - DW-115: the IPM package and the demo install leave out `OcuRush.Test` and the test probe web application (whose echo route returns the caller's credentials), and a check fails if either gets back in (ledger; routed by Story 3.0's re-review 2026-12-05; Planner condition 2026-12-05)
+- DW-231: an IPM install on an instance whose web port may be reachable from the network does not create `ocurushviewer` with the password the README publishes: no viewer there, or a password of its own (ledger; 7.1 review, routed by cr 2026-12-12)
+- DW-224: a phase-2 miss on the season's last day no longer fails the install's warm-up: the play-through accepts the `season-over` refusal of the re-advance once the scene has left `raising` (test: a last-day miss), and `StepWarm` prints the re-advance count on its `Warm:` line (owner decision U-140; ledger; Epic 6 retro F1, F2)
+- DW-237: a fresh install failed once because its warm-up game missed one scene's issue for 10 s (the same message as DW-209, after its re-advance); 8.1 handles it together with DW-224 (ledger; routed by lead 2026-12-12)
 
 ### Story 8.2: The demo profile runs unattended
 
@@ -1360,6 +1364,10 @@ So that judges always find a working game.
 - DW-213: a live-weather day that raises all three problems advanced in 4.118 s on the hosted amd64 runner, past the 4 s limit; its advance is measured on the demo host against the 4 s limit before the demo profile ships, with the result written down (ledger; routed by lead at 6.2c's spec gate 2026-12-11, veto U-139)
 - DW-222: a Rush Week gate run's first advance took 6.013 s on a fresh 2-CPU local stack (game 1, day 1; `call` 3.896 s, `queue` 1.938 s) and did not recur in 9 later runs; a second occurrence, or any on the hosted runner or the demo host, is investigated with the advance probe and that advance's engine log rows before the demo profile ships (U-138 (3); ledger; routed by lead at 6.3's adjudication 2026-12-12)
 - epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
+- DW-225: `ci/content-gate.sh` refuses a report with a later effect applied in no game (the check `ci/gate.sh content` makes, with one `content-gate.test.sh` case) and gives up the seat on EXIT, INT and TERM (U-140; ledger; Epic 6 retro F3, F11)
+- DW-227: one smoke plays the season the default `local` install ships (`OCR_STACK_PROFILE=local`) (U-140; ledger; Epic 6 retro F7)
+- DW-228: a stack test runs the product's real cube sync tasks and asserts every event row each call wrote has a finish time, pinning `Cubes.CheckEventRows`' premise (U-140; ledger; Epic 6 retro F8)
+- The teaser (Contest Planner, 2026-12-12; veto U-143): if the demo profile serves a landing or queue page, that page may link the teaser (https://www.youtube.com/watch?v=Ejkxns9Mv6c) with the same provenance line; a link only, never autoplay with sound, never on the seated player's clock
 
 ### Story 8.3: The README
 
@@ -1380,6 +1388,8 @@ So that I can judge the entry, not its setup.
 - The README meets the contest's published bonus criteria (owner decision U-24): after the Docker launch commands it walks the judge through trying a warehouse task; it explains how a reviewer verifies that the IPM install succeeded; it gives the online demo's URL and any demo credentials; if the community idea is claimed, it shows how the game helps Sam manage the warehouse; and it names the seeded season as the entry's own dataset. No README text claims the Business Intelligence Visualization bonus unless the owner's BI decision (inbox U-76) delivers something that qualifies.
 - The bonus table follows the contest staff's posted template exactly (lead ruling, veto U-77, 2026-12-08): a three-column table `Bonus Title | Proof | Added` with all 12 rows in this order: Build Your Own Dataset; Business Intelligence Visualization; Embedded Python; Docker Container Usage; IPM Package Deployment; Online Demo; Implement an InterSystems Community Idea; Find a Bug in Supply Chain Orchestrator; Complete the Survey; First Article on Developer Community; Second Article on Developer Community; Video. Proof holds the links or evidence; Added holds a `+` for each claimed bonus; an unclaimed row stays with Proof and Added empty.
 - U-51 (Planner, 2026-12-06): where the README or a tooltip explains a supplier's on-time score, it says the score is the product's on-time KPI value as the product rounds it
+- DW-226: the content guide and `docs/season-dataset.md` say the one-problem-off rule holds in recorded weather only, give one unambiguous reload-then-play path, name the re-advance fault and the later-effect gate line, say a `dayZero`-only change takes the slow reload, and word check 10 as the per-day check it is (DW-207) (U-140; ledger; Epic 6 retro F5, F15, F18, F20)
+- The teaser (Contest Planner, 2026-12-12; lead ruling, veto U-143): near the top, the README links the owner's published 30-second teaser, https://www.youtube.com/watch?v=Ejkxns9Mv6c, as "Teaser (30 s)", with its provenance line (made by the owner with Google Gemini (Veo), AI-generated; see `docs/handoff/teaser-asset.md`); ASSETS.md lists it as the owner's own asset with the same line. A link only: no video file in the repository or the IPM package. It is not the contest video and is not claimed for the Video bonus; the README does not suggest Santa is in the game
 
 ## Epic 9: A second season (if time allows)
 

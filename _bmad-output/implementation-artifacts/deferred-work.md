@@ -1048,6 +1048,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-3-retro-2026-12-07.md (R10, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro diff review R10
 - 2026-12-07T22:11:36Z status=routed owner=7-2-the-what-is-real-here-panel by=x0 note=the panel shows dayCalls; it must count the later effect's reads on their day
+- 2026-12-12T22:44:22Z status=resolved-by:7-2-the-what-is-real-here-panel owner=7-2-the-what-is-real-here-panel by=lead note=the state's dayCalls take a later effect's reads on their day (D4); State test checks the new rule after review
 
 ### DW-157: A forecast fetch claimed but never finished stops refetching for the run (Weather.cls:252); live play falls back to recorded weather quietly
 - source: epic-3-retro-2026-12-07.md (R11, item 32) | severity: low | fix-risk: med | footprint: in-epic
@@ -1268,6 +1269,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T03:24:54Z occurrence=6-3-epic-6-burn-down by=qa note=QA 6.3 full suite on a fresh ocr-6-3-qa stack: red once in the Scene SceneFinal SceneResponse call after RushWeek RushWeekCut, engine log held 2 extra scene-process refusal rows; Scene alone 12/12 on rerun; row codes not kept
 - 2026-12-12T03:24:54Z status=open owner=6-3-epic-6-burn-down by=lead note=reopen_if met (second red); lead adjudicates at 6.3 (re-own with residual: keep row codes and sources on the next red)
 - 2026-12-12T03:46:09Z status=routed owner=7-1-the-warehouse-dashboard-task-4 by=lead note=second red (6.3 QA), not caused by 6.3 (CR, inference); residual: make Scene.TestAStaleOrResettingRequestWritesNothing report each extra scene-process row's code and source when it fails, so the next red names the extra request; a third red with that output is fixed in the owning story
+- 2026-12-12T14:12:14Z status=wontfix-accepted owner=7-1-the-warehouse-dashboard-task-4 by=lead note=residual delivered: the assertion now lists every extra row's kind:code, source, run, day, subject and time (pinned by Scene.TestRowCodesDetailListsEveryRow); cause still unknown, no red in 7 Scene runs in 7.1 (QA 3, CR 1, lead 3); reopen_if=a third red of Scene:TestAStaleOrResettingRequestWritesNothing, whose message then names the request
 
 ### DW-191: Flake: SeasonReload went red once (4 of 14: OnBeforeOneTest fixture restore x3, OnAfterOneTest x1) right after PlayThrough on a fresh unit stack in 5.2's evidence verification; green on a rerun in the same order and alone on a fresh stack
 - source: spec-5-2-full-coverage-and-a-hard-gate.md (lead verification of U-125 evidence) | severity: med | fix-risk: med | footprint: in-story
@@ -1419,12 +1421,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T16:57:41Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=AD-17 target, not limit; measure on the demo host before 8.2 ships and say whether the host meets 0.5 s (inference: the runner is about 3x slower on every step, so no single wait to remove); U-138 (4): hosted click gate stays at 1 s
 - 2026-12-11T22:57:22Z occurrence=6-2c-the-advance-and-the-reset-meet-their-timing-targets by=lead note=run 48892684919 hosted amd64 rush-week: clickToApplied.max 0.689 s (target 0.5, limit 1 kept); advanceToReady.max 3.179 s; reset.max 1.372 s (target 1, limit 2)
 - 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913 hosted amd64 rush-week after 6.3's cube-sync fix: clickToApplied.max 0.496 s (under the 0.5 s target; 0.689 s on 6.2c's run), advanceToReady.max 2.582 s, reset.max 0.996 s
+- 2026-12-12T14:12:14Z occurrence=7-1-the-warehouse-dashboard-task-4 by=lead note=local stack at host load 14-24: click max 0.288-0.874 s over 7 gates (limit 1 s, all passed); reset max 0.41-1.02 s, the outliers measured step by step in Reset.RestoreTables (0.44-0.61 s against about 0.15 s), the product's data API calls; hosted 7.1 build 0.409 / 0.818 s
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: 6.1 hosted run 48683197354: 4.118 s; 6.2c plan M1 (2 CPU local): 2.79 s, the product's queue starts one analysis per second
 - 2026-12-11T17:32:28Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=measure a live three-kind day's advance on the demo host before the demo profile ships, against the 4 s limit; veto item with DW-124's proposal
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=owner note=U-139 kept (inbox #437), condition (1): the 4 s limit is hard; a hosted amd64 run or the demo-host measurement over 4 s on a live three-kind day is a defect, goes to the Contest Planner with the numbers, and gets no rerun-to-green
+- 2026-12-12T04:23:31Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=Epic 6 retro F6 (U-140 item 5): the busiest day a player can meet, a live three-kind day, is gated nowhere; AD-17 names the busiest fixture day
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1484,3 +1488,98 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: src/OcuRush/Test/CubeTaskDouble.cls StartWriter/StopWriter vs src/OcuRush/Test/SynchDouble.cls Start/Stop; the spec's Design Notes say the writer follows SynchDouble's job shape and give no reason not to share it (Rule 2)
 - 2026-12-12T03:40:00Z status=wontfix-accepted owner=6-3-epic-6-burn-down by=cr note=reopen_if=a third test double copies the Job-and-wait-for-a-state shape, or a fix lands in one copy and not the other
+
+### DW-224: A phase-2 miss on the season's last day fails the play-through: PlayThrough.Ready accepts only a day-in-play refusal of the re-advance, but Advance.Refusal answers season-over first on the last day, so Installer.StepWarm fails the install; and a warm-up that needed a re-advance leaves no trace (StepWarm never reads probe.reraised and removes the log rows on a pass)
+- source: epic-6-retro-2026-12-12.md (F1, F2) | severity: high | fix-risk: med | footprint: out-of-footprint
+- evidence: PlayThrough.cls Ready ~529 (only day-in-play tolerated); Advance.cls Refusal ~625 (season-over before day-in-play); Installer.cls StepWarm ~343-344 (RemoveAfter on pass); re-checked by lead at HEAD 053ec2e
+- 2026-12-12T04:23:30Z status=routed owner=8-1-the-ipm-package by=retro note=owner U-140: fix in 8.1 (the IPM install judges run) with a test of a last-day miss, and print the re-advance count on the Warm: line
+- 2026-12-12T22:44:22Z occurrence=7-2-the-what-is-real-here-panel by=lead note=DW-237: a warm-up still failed once on an unraised scene after DW-209's re-advance
+
+### DW-225: ci/content-gate.sh passes and copies a report with a later effect applied in no game (only gate.sh content checks it), and has no EXIT/INT/TERM trap, so a cancelled run keeps the seat
+- source: epic-6-retro-2026-12-12.md (F3, F11) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: ci/content-gate.sh ~230-256 checks result and hashes only; release_seat ~263 runs only on normal ends
+- 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 2 accepted; not Epic 7 scope: the jq check gate.sh uses plus one content-gate.test.sh case, and a signal trap
+
+### DW-226: Content guide and dataset doc wording: the one-problem-off-per-day rule holds in recorded weather only; reload-then-play after a staging reload is ambiguous; the re-advance fault and the later-effect gate line are undocumented; a dayZero-only change takes the slow reload path; guide check 10 claims no event can match no scene (DW-207)
+- source: epic-6-retro-2026-12-12.md (F5, F15, F18, F20; DW-207) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: docs/content-guide.md ~95, 450, 478, 514-524; docs/season-dataset.md ~62
+- 2026-12-12T04:23:30Z status=routed owner=8-3-the-readme by=retro note=U-140 item 3 accepted; docs only, with the README work
+
+### DW-227: No contract or e2e suite plays the season the default local and demo installs ship (Rush Week): ci/stack.sh and the suites default to the test profile and fixture-3day
+- source: epic-6-retro-2026-12-12.md (F7) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: Installer.cls SEASONS ~22; ci/stack.sh ~43/145; tests/e2e, tests/contract
+- 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: one smoke with OCR_STACK_PROFILE=local in 8.2's demo checks
+
+### DW-228: Cubes.CheckEventRows skips every unfinished event row on an inferred premise (a real product sync finishes its own rows before it returns); no committed test runs the real sync tasks to pin it
+- source: epic-6-retro-2026-12-12.md (F8) | severity: medium | fix-risk: low | footprint: out-of-footprint
+- evidence: Cubes.cls ~116-118; CubeTaskDouble writes its unfinished row inside OnTask; 6.3 QA scratch measurement 34 calls all finished
+- 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: a stack test asserting every row a real SynchCube/SynchIssueCube/BuildCubes call wrote has a FinishTime
+
+### DW-229: Epic 6 retro lows F9, F10, F12-F14, F16, F17, F19, F21-F23 (pool test asserts 10 not the measured 12 jobs; timed-out gate releases the seat while the container play-through runs; slipsPerDayMin with nothing to slip; Active.Copy error masked; day checks only after advances; ShelfLife skips only OCR- lots; day-0 exceptions only season-tested; ClickAt any process's row; install-test literals; per-day slips unchecked; AD-7 omits the Source refusal and warm-error rows log as Choice:Apply)
+- source: epic-6-retro-2026-12-12.md (lows) | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: epic-6-retro-2026-12-12.md Code lenses F9-F23 with file and line
+- 2026-12-12T04:23:31Z status=wontfix-accepted owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 6 accepted; reopen_if=any of these is seen failing a gate, an install or a player's game (each named finding is its own probe)
+
+### DW-230: A reset or new game that starts while scene processes still confirm earlier choices fails on their instance lock and leaves the game resetting (page: The last reset did not finish) until another new game succeeds
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: QA 7.1: three times on one local stack (runs 72, 129/131, 139), through the new-game route and Seat:Handover, each right after a played game with unconfirmed choices; error 'Failed to acquire exclusive lock on instance of OcuRush.Production.SceneProcess'; src/OcuRush/Product/Analysis.cls ClearSceneWork deletes each process once, with no retry (cause: inference)
+- 2026-12-12T11:08:37Z status=routed owner=7-2-the-what-is-real-here-panel by=qa note=pre-existing path, not in 7.1's diff; a player or the demo host's handover can reach it; dashboard.spec.js waits for confirmed choices so it does not hit it
+- 2026-12-12T12:17:29Z occurrence=7-1-the-warehouse-dashboard-task-4 by=cr note=cause measured: scene processes held OnResponse 20 s past confirmed; the delete gives up at 10 s (3 of 8 runs)
+- 2026-12-12T22:44:22Z status=resolved-by:7-2-the-what-is-real-here-panel owner=7-2-the-what-is-real-here-panel by=lead note=own wait on the issue cache's signal plus a delete retry backstop (build f19cd91); new game after an early close 200 in 0.21 s; the reviewed tests now prove the early close and the retry
+
+### DW-231: The installer makes ocurushviewer, whose password is in the README, on every local-profile install; on a judge's own instance (the IPM package) the web port may be reachable from the network
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: Installer.StepViewer makes the account for the local profile and knows nothing of the port; Viewer.cls and the README rest the published password on 127.0.0.1, which only docker-compose.yml gives. Story 8.1 calls the same Installer.Run on an instance it did not start, and its criteria do not mention the account.
+- 2026-12-12T11:48:57Z status=routed owner=8-1-the-ipm-package by=cr note=8.1 decides: no viewer on an IPM install, a password of its own, or a stated warning; the Docker install is as U-141 allows
+
+### DW-232: The BI classes read Engine, Store and Season (Board.Score, Clock.Today, Lots.MINDAYS, the game and scene rows, the active season); the spine's layer diagram gives BI one arrow, to the product gateway
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: The spec's Always section requires these reads so that the dashboard makes no second rule; the review removed the reverse arrow (Engine.Config no longer reads BI.Dashboard). Only the spine's diagram is behind.
+- 2026-12-12T11:49:11Z status=by-design owner=7-1-the-warehouse-dashboard-task-4 by=cr note=spec-bound; the lead adds the arrow BI --> Engine to the spine's diagram with the next amendment
+
+### DW-233: A library copy of the dashboard that somebody locked is not replaced by the installer's step, which still prints ready
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: The import replaces an unlocked copy only; our XData sets locked=false and the viewer holds no edit resource, so only an administrator can lock it.
+- 2026-12-12T11:49:11Z status=wontfix-theoretical owner=7-1-the-warehouse-dashboard-task-4 by=cr note=real only when an administrator locks OcuRush/Warehouse.dashboard by hand and then installs again
+
+### DW-234: The viewer's rerun does not compare or clear the account's EscalationRoles
+- source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Security.Users has the property; EnsureAccountInSys sets roles and flags only, and nothing of ours or of the product sets an escalation role.
+- 2026-12-12T11:49:11Z status=wontfix-theoretical owner=7-1-the-warehouse-dashboard-task-4 by=cr note=real only when an administrator gives ocurushviewer an escalation role by hand
+
+### DW-235: A new game or handover started within about 5 s of a choice waits for the product's completion to return (4.8 s measured 0.1 s after a choice), over AD-17's 2 s reset limit; it succeeds, and the content gate does not time that case
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: high | footprint: in-epic
+- evidence: 7.2 plan M5: the product locks the issue's analysis until completeissueworkflow returns; 5.0 s before 7.2, 2.9 s instead of 8.2 s when the reset starts 2 s after the choices
+- 2026-12-12T14:57:34Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=lead note=the product's own lock, no safe way around it; reopen_if=a new game after a choice fails, or takes over 10 s, on the demo host
+
+### DW-236: The page shows no waiting line while a new game is being set up or a seat is handed over: the New game button is only marked disabled, for an ordinary reset, for the up to 5 s after a choice (DW-235) and for DW-230's fallback of up to 30 s
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: web/js/main.js render() sets aria-disabled for the busy key new-game and no text (read at f19cd91); 7.2's long-reset check held POST /game and a give-up 19.5 s with no error line; Contest Planner, 2026-12-12: a page that looks frozen reads as a broken demo
+- 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=lead note=fix in 7.2: QA records what the player and the next visitor see, the review patches one plain line (new public text, veto item)
+- 2026-12-12T22:41:07Z status=resolved-by:7-2-the-what-is-real-here-panel owner=7-2-the-what-is-real-here-panel by=cr note=newGameWait and giveUpWait in #status; no read while Give up is on its way; 2 phases.spec pins, both mutations red
+
+### DW-237: A fresh stack's install failed in its warm-up game: the product did not raise a scene's issue within 10 seconds; the second attempt passed
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: 7.2 implement's review pass, once, on a busy host (cause: host load, inference); a failed warm-up fails the whole install; compare DW-224 (StepWarm's re-advance)
+- 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=harvest note=lead adjudicates at 7.2's close
+- 2026-12-12T22:44:22Z status=routed owner=8-1-the-ipm-package by=lead note=same message as DW-209 (resolved in 6.2c by the warm-up's re-advance), so the re-advance did not save this warm-up; not seen in 3 later fresh builds; 8.1 owns StepWarm with DW-224: read both together
+
+### DW-238: The asOf wiring through Composer.Figures and State.Kpi is pinned only by a source-text scan (Boundary), which a disabled or inverted condition passes
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Boundary.TestTheRealClockMarkIsAskedWhereAFigureAndAKpiAreBuilt regex-matches method text; If 0 && ClockMarked(...) stays green; no KPI is marked (D3), so a behavioral test needs a seam on Figures and Kpi (engine hash)
+- 2026-12-12T22:41:13Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a KpiDefinitions entry carries realClock (that story adds a test through Figures and Kpi)
+
+### DW-239: A reset that meets a blocked scene process can hold POST /game or DELETE /seat about 40 s, past the 25 to 30 s the class docs give; the demo front end's request timeout is unmeasured
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Analysis.ClearSceneWork starts a new %DeleteId while under CLEARSECONDS (30) and each waits about 10 s on the lock; Analysis and Reset docs say 30 s and about 25 s; the spec left the hosted front end unmeasured
+- 2026-12-12T22:41:13Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a reset or handover answers after 30 s, or a request held 30 s through the demo host answers 502 or 504
+
+### DW-240: Two spec-approved choices of 7.2 are not in the spine: ClearSceneWork's 30 s retry is a second wait outside AD-17's reset target, and the good-stock rule's days come from the engine (Lots.MINDAYS), not content (AD-8)
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: Analysis.CLEARSECONDS=30 (spec Tasks, matrix row Process already blocked); AD-17 exempts only ANALYSISWAIT; Composer.RuleSlots fills good-stock from Lots.MINDAYS; AD-8 says the rules come from content
+- 2026-12-12T22:41:18Z status=by-design owner=7-2-the-what-is-real-here-panel by=cr note=spec-bound; Rule 20 candidates for the lead: an AD-17 note like U-121's, and AD-8's rules from content or the engine's rule
+
+### DW-241: Composer.Texts() repeats Board.Texts() line for line (read the class's own XData Texts as JSON); the spec names Board's as the pattern but gives no reason not to share one reader
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: src/OcuRush/Engine/Composer.cls Texts() and src/OcuRush/Engine/Board.cls:67-72 Texts() are the same four lines (Rule 2); a shared reader would change Board, an Epic 3 file
+- 2026-12-12T22:41:18Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a third class adds a reader of its own XData Texts block

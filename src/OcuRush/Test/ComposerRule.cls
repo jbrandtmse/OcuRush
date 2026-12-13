@@ -187,4 +187,120 @@ Method TestTheFixtureScenesFitTheProductFields()
     }
 }
 
+/// Every slot of every event kind has a label in the composer's texts, and no label names a slot the vocabulary does not list for that kind: the panel never shows a bare slot name, and a label never outlives its slot.
+Method TestEverySlotOfEveryKindHasALabel()
+{
+    Set tTexts = ##class(OcuRush.Engine.Composer).Texts()
+    For tKind = "expiry", "supplier", "humidity" {
+        Kill tLabeled
+        Set tSlots = ##class(OcuRush.Content.Vocabulary).Slots(tKind).%GetIterator()
+        While tSlots.%GetNext(, .tSlot) {
+            Try {
+                Set tLabel = ##class(OcuRush.Engine.Composer).Label(tKind, tSlot)
+            } Catch ex {
+                Set tLabel = ""
+            }
+            Do $$$AssertTrue(tLabel '= "", "the slot " _ tSlot _ " of " _ tKind _ " has a label")
+            Set tLabeled(tSlot) = ""
+        }
+        Set tOwn = tTexts.labels.%Get(tKind).%GetIterator(), tStray = ""
+        While tOwn.%GetNext(.tSlot) {
+            If '$Data(tLabeled(tSlot)) Set tStray = tStray _ " " _ tSlot
+        }
+        Do $$$AssertEquals(tStray, "", "no label of " _ tKind _ " names a slot it does not have")
+    }
+    Do $$$AssertEquals(tTexts.labels.all.%Size(), 1, "the labels every kind shares are the game date's")
+    Set tFailed = 0
+    Try {
+        Do ##class(OcuRush.Engine.Composer).Label("expiry", "noSuchSlot")
+    } Catch ex {
+        Set tFailed = 1
+    }
+    Do $$$AssertTrue(tFailed, "a slot with no label is an error, never a bare slot name")
+}
+
+/// The game rules of each kind are filled from the season's rules and the engine's parameter, never typed: with rules whose slip line is 70 percent and 3 days and whose damp-air line is 95, the expiry
+/// scene's good-stock rule holds <parameter>OcuRush.Engine.Lots.MINDAYS</parameter>, the supplier scene's late-truck rule 70 and 3, and the humidity scene's damp-day rule 95; with 71 in their place the
+/// texts change with them; a season with no slip rule leaves out the late-truck rule, and one with no damp-air rule the damp-day rule; and each kind lists exactly its own rules in the order of the texts.
+Method TestEachKindsRulesAreFilledFromTheRulesGiven()
+{
+    Set tClass = "OcuRush.Engine.Composer"
+    Set tRules = ..RulesOf(70, 3, 95)
+    Set tExpiry = $ClassMethod(tClass, "Rules", "expiry", tRules), tSupplier = $ClassMethod(tClass, "Rules", "supplier", tRules), tHumidity = $ClassMethod(tClass, "Rules", "humidity", tRules)
+    Do $$$AssertEquals(..Ids(tExpiry) _ "|" _ ..Ids(tSupplier) _ "|" _ ..Ids(tHumidity), "good-stock,expiring-lot|late-truck,largest-truck|good-stock,damp-day,damp-lot", "each kind lists its own rules")
+    Do $$$AssertEquals(tExpiry.%Get(0).text, "A lot is good stock while it expires more than " _ ##class(OcuRush.Engine.Lots).#MINDAYS _ " days after the game date.", "good stock holds the engine's days")
+    Do $$$AssertEquals(tSupplier.%Get(0).text, "A truck the season marks as late slips when its supplier's on-time share is under 70%. Days it slips: 3.", "the late-truck rule holds the season's line and days")
+    Do $$$AssertEquals(tHumidity.%Get(1).text, "A day is damp when its peak humidity is 95% or more.", "the damp-day rule holds the season's line")
+    Do $$$AssertEquals(tHumidity.%Get(0).text, tExpiry.%Get(0).text, "the good-stock rule reads the same for both kinds that state it")
+    Set tOther = ..RulesOf(71, 4, 96)
+    Do $$$AssertEquals($ClassMethod(tClass, "Rules", "supplier", tOther).%Get(0).text, "A truck the season marks as late slips when its supplier's on-time share is under 71%. Days it slips: 4.", "a changed slip line and days change the text")
+    Do $$$AssertEquals($ClassMethod(tClass, "Rules", "humidity", tOther).%Get(1).text, "A day is damp when its peak humidity is 96% or more.", "a changed damp-air line changes the text")
+    Set tNoSlip = ..RulesOf("", "", 95), tNoHumidity = ..RulesOf(70, 3, "")
+    Do $$$AssertEquals(..Ids($ClassMethod(tClass, "Rules", "supplier", tNoSlip)), "largest-truck", "a season with no slip rule states no late-truck rule")
+    Do $$$AssertEquals(..Ids($ClassMethod(tClass, "Rules", "humidity", tNoHumidity)), "good-stock,damp-lot", "a season with no damp-air rule states no damp-day rule")
+    Do $$$AssertEquals(..Ids($ClassMethod(tClass, "Rules", "humidity", "")), "good-stock,damp-lot", "and no rules at all leaves the rules that need none")
+}
+
+/// A season's rules (<class>OcuRush.Content.Rules</class>) with the slip line <var>threshold</var> and <var>days</var> and the damp-air line <var>damp</var>; a "" leaves that rule out.
+ClassMethod RulesOf(threshold As %String, days As %String, damp As %String) As OcuRush.Content.Rules
+{
+    Set tJSON = {"maxScenesPerDay": 2}
+    If threshold '= "" Set tJSON.slip = {"threshold": (threshold), "days": (days)}
+    If damp '= "" Set tJSON.humidity = {"threshold": (damp), "items": ["PART010"]}
+    Set tRules = ##class(OcuRush.Content.Rules).%New()
+    $$$ThrowOnError(tRules.%JSONImport(tJSON.%ToJSON()))
+    Return tRules
+}
+
+/// The ids of the game rules <var>rules</var> (a dynamic array of <b>{id, text}</b>), in order, joined with commas.
+ClassMethod Ids(rules As %DynamicArray) As %String
+{
+    Set tIds = "", tIter = rules.%GetIterator()
+    While tIter.%GetNext(, .tRule) {
+        Set tIds = tIds _ $Select(tIds = "": "", 1: ",") _ tRule.id
+    }
+    Return tIds
+}
+
+/// A value the product works out from the real clock carries the real date, and nothing else does: a figure whose source reads a KPI that its list marks <b>realClock</b> gets <b>asOf</b>, the real date
+/// (<b>YYYY-MM-DD</b>), and so does that KPI's own value read; a figure of an unmarked KPI, of a record and of a rule gets none, and neither does a KPI whose name only starts like a marked one's.
+/// No KPI of the installed list is marked today, and no KPI that counts an arrival category (the product computes those from the real clock for a truck in transit) without the delivered filter is left unmarked.
+Method TestAFigureAndAKpiOfAMarkedDefinitionCarryTheRealDate()
+{
+    Set tClass = "OcuRush.Engine.Composer"
+    Set tList = {"kpis": [{"kind": "expiry", "realClock": true, "definition": {"name": "MarkedKpi"}}], "business": [{"task": "plain", "definition": {"name": "PlainKpi"}}, {"task": "marked", "realClock": true, "definition": {"name": "MarkedTwo"}}]}
+    Set tIssues = "OcuRush.Product.Issues"
+    Set tFigure = {"slot": "share", "label": "Share", "value": 1, "text": "1", "source": {"method": "GET", "path": ($ClassMethod(tIssues, "KpiValuesPath", "MarkedKpi", "supplier")), "field": "value"}}
+    Set tDated = $ClassMethod(tClass, "Dated", tFigure, tList)
+    Do $$$AssertTrue(tDated.%IsDefined("asOf") && (tDated.asOf ? 4N1"-"2N1"-"2N), "a figure of a marked KPI carries a date: " _ tDated.%Get("asOf"))
+    Do $$$AssertEquals(tDated.asOf, $ClassMethod(tClass, "RealDate"), "which is the real date, in UTC")
+    Set tFigure = {"slot": "share", "label": "Share", "value": 1, "text": "1", "source": {"method": "GET", "path": ($ClassMethod(tIssues, "KpiValuesPath", "MarkedTwo")), "field": "value"}}
+    Do $$$AssertTrue($ClassMethod(tClass, "Dated", tFigure, tList).%IsDefined("asOf"), "the marked KPI of the other list carries one too")
+    For tName = "PlainKpi", "MarkedKpiExtra" {
+        Set tFigure = {"slot": "share", "label": "Share", "value": 1, "text": "1", "source": {"method": "GET", "path": ($ClassMethod(tIssues, "KpiValuesPath", tName, "supplier")), "field": "value"}}
+        Do $$$AssertTrue('$ClassMethod(tClass, "Dated", tFigure, tList).%IsDefined("asOf"), "a figure of " _ tName _ " carries none")
+    }
+    Set tFigure = {"slot": "lot", "label": "Lot", "value": "L", "text": "L", "source": {"method": "GET", "path": "/api/SC/scdata/v1/productinventories/L", "field": "uid"}}
+    Do $$$AssertTrue('$ClassMethod(tClass, "Dated", tFigure, tList).%IsDefined("asOf"), "a figure of a record carries none")
+    Set tFigure = {"slot": "date", "label": "Game date", "value": "2026-12-14", "text": "December 14, 2026", "source": {"rule": "the game date", "from": []}}
+    Do $$$AssertTrue('$ClassMethod(tClass, "Dated", tFigure, tList).%IsDefined("asOf"), "a figure of a rule carries none")
+    Do $$$AssertTrue($ClassMethod(tClass, "ClockMarked", $ClassMethod(tIssues, "KpiValuesPath", "MarkedKpi"), tList), "the KPI's own read, with no query, is marked")
+    Do $$$AssertTrue('$ClassMethod(tClass, "ClockMarked", $ClassMethod(tIssues, "KpiValuesPath", "MarkedKpiExtra"), tList), "a KPI whose name only starts like a marked one's is not")
+    Do $$$AssertTrue('$ClassMethod(tClass, "ClockMarked", "", tList), "and no path is not")
+    Set tInstalled = ##class(OcuRush.Install.KpiDefinitions).List(), tMarked = 0, tCounting = 0
+    For tGroup = "kpis", "business" {
+        Set tIter = tInstalled.%Get(tGroup).%GetIterator()
+        While tIter.%GetNext(, .tEntry) {
+            Set tSpec = tEntry.definition.deepseeKpiSpec.%ToJSON()
+            If tEntry.%Get("realClock", 0) Set tMarked = tMarked + 1
+            If '##class(%Regex.Matcher).%New("Vs(Committed|Requested)Delivery", tSpec).Locate() Continue
+            Set tCounting = tCounting + 1
+            If tSpec [ "[actualTimeOfArrival].[H1].[value].&[Delivered]" Continue
+            Do $$$AssertTrue(tEntry.%Get("realClock", 0), "the KPI " _ tEntry.definition.name _ " counts an arrival category without the delivered filter, so it is marked realClock")
+        }
+    }
+    Do $$$AssertTrue(tCounting > 0, "the check looked at a KPI that counts arrival categories: " _ tCounting)
+    Do $$$AssertEquals(tMarked, 0, "no installed KPI is marked today, because the one that counts arrival categories counts delivered shipments only")
+}
+
 }

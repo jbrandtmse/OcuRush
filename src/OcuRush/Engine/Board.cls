@@ -123,8 +123,10 @@ ClassMethod Close() As %Status
 
 /// Makes the board of day <var>day</var> (dated <var>date</var>) of run <var>run</var> and, on the season's last day, the result: it synchronizes the product's cubes and rebuilds the ledger cube, reads
 /// the KPIs with the run alone as the call context (<method>Read</method>), copies the active season and composes (<method>Compose</method>). The board and the result are in <var>board</var> and <var>result</var>, "" on an error,
-/// which is returned. Keeps nothing.
-ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output board, Output result) As %Status [ Private ]
+/// which is returned. Once the result is made, it also rebuilds the cubes that only the dashboard reads (<method>OcuRush.Engine.Reset.BuildDashboardCubes</method>), so that the
+/// dashboard the result screen links to is current at the season's end; no other day's board pays for it, and one that cannot be rebuilt costs neither the board nor the
+/// result. Keeps nothing.
+ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output board, Output result) As %Status
 {
     Set board = "", result = ""
     Try {
@@ -132,6 +134,7 @@ ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output bo
         $$$ThrowOnError(..Read({"run": (run)}, .tAnswers))
         $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
         $$$ThrowOnError(..Compose(day, date, tAnswers, tSeason, .board, .result))
+        If $IsObject(result) Do ##class(OcuRush.Engine.Reset).BuildDashboardCubes()
     } Catch ex {
         Set board = "", result = ""
         Return ex.AsStatus()
