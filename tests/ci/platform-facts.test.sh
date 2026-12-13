@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # docs/handoff/platform-facts.md, the section "Public tracker facts (Story 4.0b)" (QA). The section is there once, before the section of leads
-# not yet verified, and holds five facts, one for each of tracker issues 49, 39, 46, 48 and 41, in that order. Every fact says where it comes from:
+# not yet verified, and holds six facts, one for each of tracker issues 49, 39, 46, 48, 41 and 59, in that order. Every fact says where it comes from:
 # "(tracker)" for what the project takes from the tracker, "Measured" for what it measured on its own instance. Every class of this repository the
 # section names in backticks has its source file, and CustomCubes, which the issue-39 fact names, holds the issue-KPI test. The section holds no
 # absolute home-directory path.
@@ -32,11 +32,11 @@ before_leads() {
 }
 check "the section comes before the leads not yet verified" before_leads
 
-five_facts() { [ "$(facts | wc -l | tr -d ' ')" -eq 5 ]; }
-check "the section holds five facts" five_facts
+six_facts() { [ "$(facts | wc -l | tr -d ' ')" -eq 6 ]; }
+check "the section holds six facts" six_facts
 
-issues_in_order() { [ "$(facts | sed -n -E 's/.*\(tracker issue ([0-9]+)\)\.?\*\*.*/\1/p' | paste -s -d, -)" = "49,39,46,48,41" ]; }
-check "the facts name tracker issues 49, 39, 46, 48 and 41, in that order, each in the bold lead of its bullet" issues_in_order
+issues_in_order() { [ "$(facts | sed -n -E 's/.*\(tracker issue ([0-9]+)\)\.?\*\*.*/\1/p' | paste -s -d, -)" = "49,39,46,48,41,59" ]; }
+check "the facts name tracker issues 49, 39, 46, 48, 41 and 59, in that order, each in the bold lead of its bullet" issues_in_order
 
 every_fact_has_its_source() {
   local bad

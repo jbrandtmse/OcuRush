@@ -1,6 +1,6 @@
 // Every phase and edge state of the page, rendered from fixtures: no live game. The page files come from the
 // stack; the six routes are answered by serveFixtures (POST /seat gives the test token unless a plan says otherwise). Failure messages hold counts and codes only.
-import { test, expect, fixture, R1, TEST_SEAT_TOKEN, sleep, clone, open, game, status, newGameButton, nextDay, options, enabledOptions, bodyText, advanceUntilNotBusy } from './support.js';
+import { test, expect, fixture, R1, TEST_SEAT_TOKEN, sleep, clone, hold, open, game, status, newGameButton, nextDay, options, enabledOptions, bodyText, advanceUntilNotBusy } from './support.js';
 
 // The gaps in milliseconds between the logged state reads from index <from>.
 const gaps = (serve, from) => {
@@ -435,6 +435,45 @@ test.describe('actions and keys', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-key="line:raising"]')).toBeVisible();
     expect(serve.count('advance')).toBe(1);
+  });
+
+  test('while New game is on its way the status line says a new game is being set up, and it is sent once', async ({ page }) => {
+    const gate = hold();
+    const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: gate.until }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(status(page)).toHaveText('');
+    await newGameButton(page).click();
+    await expect(status(page)).toHaveText(R1.newGameWait);
+    await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await newGameButton(page).dispatchEvent('click');
+    expect(serve.count('game')).toBe(1);
+    serve.set('state', ['state-day0']);
+    gate.release();
+    await expect(page.locator('[data-key="line:day-zero"]')).toHaveText(R1.dayZero);
+    await expect(status(page)).toHaveText('');
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    expect(serve.count('game')).toBe(1);
+  });
+
+  test('while Give up is on its way the status line says the seat is being given up, and no read ends the seat before its answer', async ({ page }) => {
+    // a pending choice makes the page read every 250 ms, and from the click on every read says the seat is gone
+    const gate = hold();
+    const serve = await open(page, { state: ['state-pending'], leave: [{ status: 200, body: { seat: { status: 'none', position: null } }, until: gate.until }] });
+    const seatLine = page.locator('#seat [data-key="seat:line"]');
+    await expect(page.locator('[data-key="pending"]')).toBeVisible();
+    await expect(seatLine).toHaveText(R1.seated);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    serve.set('state', ['state-none']);
+    await expect(status(page)).toHaveText(R1.giveUpWait);
+    await expect(page.locator('#seat button[data-key="give-up"]')).toHaveAttribute('aria-disabled', 'true');
+    await sleep(1000);
+    await expect(seatLine).toHaveText(R1.seated);
+    await expect(page.locator('[data-key="pending"]')).toBeVisible();
+    expect(serve.count('leave')).toBe(1);
+    gate.release();
+    await expect(seatLine).toHaveText(R1.gaveUp);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('leave')).toBe(1);
   });
 
   test('a change of phase moves focus to the first enabled option; a poll that changes nothing moves nothing', async ({ page }) => {

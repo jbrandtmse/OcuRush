@@ -4,7 +4,7 @@
 /// takes the ordinary time and leaves the starting fingerprint; a handover that finds a process blocked in the product's own wait for the action status (<method>OcuRush.Product.Analysis.ClearSceneWork</method>
 /// retries the delete) succeeds with the starting fingerprint, and 5 seconds later it still holds; and a plain reset 2 seconds after the choices
 /// leaves nothing of the old game behind 20 seconds later. A test closes an issue early the way the documented data API allows, with <method>OcuRush.Product.Dataset.PatchRecord</method> from
-/// another job (<method>CloseIssue</method>). Each test makes and clears its own state.
+/// another job (<method>CloseIssue</method>), which records what came of the close, and a test that stages one checks that it happened (<method>ClosedEarly</method>). Each test makes and clears its own state.
 Class OcuRush.Test.SceneWork Extends OcuRush.Test.ApiCase
 {
 
@@ -17,18 +17,34 @@ Parameter NEWGAMESECONDS = 2;
 /// The seconds a test waits for a process to end before it gives up (the product's own wait is 25).
 Parameter WAITSECONDS = 40;
 
-/// The job of <method>CloseLater</method>: waits <var>delay</var> seconds, then closes the product's issue <var>issueUid</var> over the documented data API.
+/// The job of <method>CloseLater</method>: waits <var>delay</var> seconds, then closes the product's issue <var>issueUid</var> over the documented data API, and records in
+/// <b>^OcuRush.Test.SceneWork(issueUid)</b> what came of it: <b>closed</b>, or the error's text.
 ClassMethod CloseIssue(issueUid As %String, delay As %Numeric)
 {
     Hang delay
-    Do ##class(OcuRush.Product.Dataset).PatchRecord("issues", issueUid, {"status": "closed"})
+    Set tSC = ##class(OcuRush.Product.Dataset).PatchRecord("issues", issueUid, {"status": "closed"})
+    Set ^OcuRush.Test.SceneWork(issueUid) = $Select($$$ISOK(tSC): "closed", 1: $System.Status.GetOneStatusText(tSC))
 }
 
-/// Starts a job that closes the issue <var>issueUid</var> <var>delay</var> seconds from now.
+/// Starts a job that closes the issue <var>issueUid</var> <var>delay</var> seconds from now (<method>CloseIssue</method>).
 Method CloseLater(issueUid As %String, delay As %Numeric = 0.5)
 {
+    Kill ^OcuRush.Test.SceneWork(issueUid)
     Job ##class(OcuRush.Test.SceneWork).CloseIssue(issueUid, delay)::5
     Do $$$AssertTrue($Test, "the job that closes the issue " _ issueUid _ " started")
+}
+
+/// What the job of <method>CloseLater</method> recorded for the issue <var>issueUid</var>, waited for up to <parameter>WAITSECONDS</parameter> seconds: <b>closed</b> when the data API
+/// closed the issue, else the error's text; "" when the job recorded nothing. The record is removed, so a test that stages an early close can show that it happened.
+ClassMethod ClosedEarly(issueUid As %String) As %String
+{
+    For i = 1:1:(..#WAITSECONDS * 10) {
+        If $Data(^OcuRush.Test.SceneWork(issueUid)) Quit
+        Hang 0.1
+    }
+    Set tWhat = $Get(^OcuRush.Test.SceneWork(issueUid))
+    Kill ^OcuRush.Test.SceneWork(issueUid)
+    Return tWhat
 }
 
 /// The number of scene processes the product has not ended for the scene <var>sceneId</var>.
@@ -164,6 +180,7 @@ Method TestAnIssueClosedEarlyEndsTheProcessAtOnce()
     Do $$$AssertTrue(..ReadUntilApplied(.tBody, , "applied", "confirmed", 600, 0.1), "the choice is applied and the product's issue is closed")
     Set tEnded = ..SecondsUntilEnded($ListBuild(tExpiry))
     Do $$$AssertTrue((tEnded >= 0) && (tEnded < ..#ENDSECONDS), "the scene process ended " _ tEnded _ " seconds after the choice read confirmed (at most " _ ..#ENDSECONDS _ ")")
+    Do $$$AssertEquals(..ClosedEarly(tExpiryIssue), "closed", "the job closed the issue over the data API, so the early close happened")
     Hang 1
     Do $$$AssertEquals(..Errors(), tErrors, "and no response to the scene process is marked as an error")
     Do $$$AssertEquals(##class(OcuRush.Store.IssueCache).StatusOf(tExpiryIssue, ##class(OcuRush.Engine.Reset).Run()), "closed", "the cache holds the closed issue")
@@ -180,7 +197,8 @@ Method TestANewGameAfterAnEarlyCloseTakesTheOrdinaryTime()
     Set tStatus = ..Post("/game", .tNew, .tMs, , 60)
     Do $$$AssertEquals(tStatus, 200, "a new game is answered 200 (" _ ..LastCalls(2) _ ")")
     Do $$$AssertTrue(tMs < (..#NEWGAMESECONDS * 1000), "in " _ tMs _ " ms (at most " _ (..#NEWGAMESECONDS * 1000) _ ")")
-    If tStatus = 200 Do $$$AssertEquals(tNew.run, tRun + 1, "with the next run")
+    If tStatus = 200 Do $$$AssertEquals(tNew.run _ "|" _ tNew.game.day, (tRun + 1) _ "|0", "with the next run, at day 0")
+    Do $$$AssertEquals(..ClosedEarly(tExpiryIssue) _ "|" _ ..ClosedEarly(tDampIssue), "closed|closed", "the job had closed both issues over the data API, so the early closes happened")
     Do ..AssertStarting("after the new game")
     Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "no waiting process is left")
 }
@@ -203,6 +221,8 @@ Method TestAHandoverWaitsForABlockedReportAndSucceeds()
     Do $$$AssertEquals(##class(OcuRush.Test.SceneWork).ProcessesAt(tExpiry), 1, "the process is inside the product's wait for the action status of the closed issue")
     Set tStatus = ..Send("DELETE", "/seat", .tGone, .tMs, , 90)
     Do $$$AssertEquals(tStatus _ "|" _ $Select($IsObject(tGone): tGone.seat.status, 1: ""), "200|none", "giving up is answered 200 none (" _ tMs _ " ms)")
+    Do $$$AssertEquals(..ClosedEarly(tExpiryIssue), "closed", "the job had closed the issue over the data API, so the report met a closed issue")
+    Do $$$AssertTrue(tMs >= 10000, "the handover met the blocked process: a delete ran into the lock's 10-second wait and was tried again (" _ tMs _ " ms)")
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "the run is one higher")
     Do ..AssertStarting("after the handover")
     Do $$$AssertEquals(##class(OcuRush.Product.Analysis).WaitingProcessCount(), 0, "no waiting process is left")

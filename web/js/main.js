@@ -46,8 +46,9 @@ function stateKey() {
 }
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-// The statuses in which the page reads: a status that ended, a refused join and a join on its way read nothing.
-const reads = () => !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
+// The statuses in which the page reads: a status that ended, a refused join and a join on its way read nothing. Nor does a page
+// whose Give up is on its way: the answer to it, not a read, ends the seat on the page.
+const reads = () => !ui.busy.has('give-up') && !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
 const hiddenSeated = () => seat.status === 'seated' && document.visibilityState === 'hidden';
 
 function clearTimer() {
@@ -87,6 +88,9 @@ function render() {
     else newGameEl.removeAttribute('aria-disabled');
   }
   let line = readNotice || actionNotice || seatNotice;
+  // A new game or a give-up on its way waits for the reset behind it: the line says what is happening until it is done.
+  if (!line && ui.busy.has('new-game')) line = WORDS.newGameWait;
+  else if (!line && ui.busy.has('give-up')) line = WORDS.giveUpWait;
   if (!line && !answered) line = WORDS.loading;
   setText(statusEl, line);
 

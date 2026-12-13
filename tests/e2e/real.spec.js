@@ -180,6 +180,26 @@ test.describe('the open panel shows what the reply holds', () => {
     await expect(page.locator('#game')).not.toContainText(R1.realAsOf);
   });
 
+  test('the KPI value, both thresholds, a rule and a figure show as the reply sends them, whatever they are (nothing is typed in the page)', async ({ page }) => {
+    // The recorded replies hold 0 and 1 for the thresholds and 1 for the value, so a figure typed in the page would pass on them: these values are none of those.
+    const { state, expiry } = scenes();
+    const changed = clone(state);
+    const real = changed.scenes.find((s) => s.id === expiry.id).real;
+    real.kpi.value = 7;
+    real.kpi.watchingThreshold = 3;
+    real.kpi.warningThreshold = 5;
+    real.rules[0].text = 'A rule the season has not got';
+    real.figures[1].text = 'a figure the reply made up';
+    await open(page, { state: [{ body: changed }] });
+    await toggleOf(page, expiry.id).click();
+    const kpi = part(page, expiry.id, 'kpi');
+    await expect(kpi.locator('[data-key="value"] dd')).toHaveText('7');
+    await expect(kpi.locator('[data-key="watching"] dd')).toHaveText('3');
+    await expect(kpi.locator('[data-key="warning"] dd')).toHaveText('5');
+    await expect(part(page, expiry.id, 'rules').locator('li').first()).toHaveText(`${R1.realRule} A rule the season has not got`);
+    await expect(part(page, expiry.id, 'figures').locator('li[data-key="figure:1"] [data-key="value"]')).toHaveText('a figure the reply made up');
+  });
+
   test('a scene with nothing yet says so in plain lines, and an issue with no status still shows its uid', async ({ page }) => {
     const empty = fixture('state-scenes').scenes[0];
     await open(page, { state: ['state-scenes'] });

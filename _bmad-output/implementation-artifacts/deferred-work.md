@@ -1048,6 +1048,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-3-retro-2026-12-07.md (R10, item 32) | severity: low | fix-risk: low | footprint: in-epic
 - evidence: retro diff review R10
 - 2026-12-07T22:11:36Z status=routed owner=7-2-the-what-is-real-here-panel by=x0 note=the panel shows dayCalls; it must count the later effect's reads on their day
+- 2026-12-12T22:44:22Z status=resolved-by:7-2-the-what-is-real-here-panel owner=7-2-the-what-is-real-here-panel by=lead note=the state's dayCalls take a later effect's reads on their day (D4); State test checks the new rule after review
 
 ### DW-157: A forecast fetch claimed but never finished stops refetching for the run (Weather.cls:252); live play falls back to recorded weather quietly
 - source: epic-3-retro-2026-12-07.md (R11, item 32) | severity: low | fix-risk: med | footprint: in-epic
@@ -1492,6 +1493,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-6-retro-2026-12-12.md (F1, F2) | severity: high | fix-risk: med | footprint: out-of-footprint
 - evidence: PlayThrough.cls Ready ~529 (only day-in-play tolerated); Advance.cls Refusal ~625 (season-over before day-in-play); Installer.cls StepWarm ~343-344 (RemoveAfter on pass); re-checked by lead at HEAD 053ec2e
 - 2026-12-12T04:23:30Z status=routed owner=8-1-the-ipm-package by=retro note=owner U-140: fix in 8.1 (the IPM install judges run) with a test of a last-day miss, and print the re-advance count on the Warm: line
+- 2026-12-12T22:44:22Z occurrence=7-2-the-what-is-real-here-panel by=lead note=DW-237: a warm-up still failed once on an unraised scene after DW-209's re-advance
 
 ### DW-225: ci/content-gate.sh passes and copies a report with a later effect applied in no game (only gate.sh content checks it), and has no EXIT/INT/TERM trap, so a cancelled run keeps the seat
 - source: epic-6-retro-2026-12-12.md (F3, F11) | severity: medium | fix-risk: low | footprint: out-of-footprint
@@ -1523,6 +1525,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: QA 7.1: three times on one local stack (runs 72, 129/131, 139), through the new-game route and Seat:Handover, each right after a played game with unconfirmed choices; error 'Failed to acquire exclusive lock on instance of OcuRush.Production.SceneProcess'; src/OcuRush/Product/Analysis.cls ClearSceneWork deletes each process once, with no retry (cause: inference)
 - 2026-12-12T11:08:37Z status=routed owner=7-2-the-what-is-real-here-panel by=qa note=pre-existing path, not in 7.1's diff; a player or the demo host's handover can reach it; dashboard.spec.js waits for confirmed choices so it does not hit it
 - 2026-12-12T12:17:29Z occurrence=7-1-the-warehouse-dashboard-task-4 by=cr note=cause measured: scene processes held OnResponse 20 s past confirmed; the delete gives up at 10 s (3 of 8 runs)
+- 2026-12-12T22:44:22Z status=resolved-by:7-2-the-what-is-real-here-panel owner=7-2-the-what-is-real-here-panel by=lead note=own wait on the issue cache's signal plus a delete retry backstop (build f19cd91); new game after an early close 200 in 0.21 s; the reviewed tests now prove the early close and the retry
 
 ### DW-231: The installer makes ocurushviewer, whose password is in the README, on every local-profile install; on a judge's own instance (the IPM package) the web port may be reachable from the network
 - source: spec-7-1-the-warehouse-dashboard-task-4.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -1553,8 +1556,30 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-7-2-the-what-is-real-here-panel.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: web/js/main.js render() sets aria-disabled for the busy key new-game and no text (read at f19cd91); 7.2's long-reset check held POST /game and a give-up 19.5 s with no error line; Contest Planner, 2026-12-12: a page that looks frozen reads as a broken demo
 - 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=lead note=fix in 7.2: QA records what the player and the next visitor see, the review patches one plain line (new public text, veto item)
+- 2026-12-12T22:41:07Z status=resolved-by:7-2-the-what-is-real-here-panel owner=7-2-the-what-is-real-here-panel by=cr note=newGameWait and giveUpWait in #status; no read while Give up is on its way; 2 phases.spec pins, both mutations red
 
 ### DW-237: A fresh stack's install failed in its warm-up game: the product did not raise a scene's issue within 10 seconds; the second attempt passed
 - source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: med | footprint: in-epic
 - evidence: 7.2 implement's review pass, once, on a busy host (cause: host load, inference); a failed warm-up fails the whole install; compare DW-224 (StepWarm's re-advance)
 - 2026-12-12T18:03:55Z status=open owner=7-2-the-what-is-real-here-panel by=harvest note=lead adjudicates at 7.2's close
+- 2026-12-12T22:44:22Z status=routed owner=8-1-the-ipm-package by=lead note=same message as DW-209 (resolved in 6.2c by the warm-up's re-advance), so the re-advance did not save this warm-up; not seen in 3 later fresh builds; 8.1 owns StepWarm with DW-224: read both together
+
+### DW-238: The asOf wiring through Composer.Figures and State.Kpi is pinned only by a source-text scan (Boundary), which a disabled or inverted condition passes
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Boundary.TestTheRealClockMarkIsAskedWhereAFigureAndAKpiAreBuilt regex-matches method text; If 0 && ClockMarked(...) stays green; no KPI is marked (D3), so a behavioral test needs a seam on Figures and Kpi (engine hash)
+- 2026-12-12T22:41:13Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a KpiDefinitions entry carries realClock (that story adds a test through Figures and Kpi)
+
+### DW-239: A reset that meets a blocked scene process can hold POST /game or DELETE /seat about 40 s, past the 25 to 30 s the class docs give; the demo front end's request timeout is unmeasured
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Analysis.ClearSceneWork starts a new %DeleteId while under CLEARSECONDS (30) and each waits about 10 s on the lock; Analysis and Reset docs say 30 s and about 25 s; the spec left the hosted front end unmeasured
+- 2026-12-12T22:41:13Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a reset or handover answers after 30 s, or a request held 30 s through the demo host answers 502 or 504
+
+### DW-240: Two spec-approved choices of 7.2 are not in the spine: ClearSceneWork's 30 s retry is a second wait outside AD-17's reset target, and the good-stock rule's days come from the engine (Lots.MINDAYS), not content (AD-8)
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: Analysis.CLEARSECONDS=30 (spec Tasks, matrix row Process already blocked); AD-17 exempts only ANALYSISWAIT; Composer.RuleSlots fills good-stock from Lots.MINDAYS; AD-8 says the rules come from content
+- 2026-12-12T22:41:18Z status=by-design owner=7-2-the-what-is-real-here-panel by=cr note=spec-bound; Rule 20 candidates for the lead: an AD-17 note like U-121's, and AD-8's rules from content or the engine's rule
+
+### DW-241: Composer.Texts() repeats Board.Texts() line for line (read the class's own XData Texts as JSON); the spec names Board's as the pattern but gives no reason not to share one reader
+- source: spec-7-2-the-what-is-real-here-panel.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: src/OcuRush/Engine/Composer.cls Texts() and src/OcuRush/Engine/Board.cls:67-72 Texts() are the same four lines (Rule 2); a shared reader would change Board, an Epic 3 file
+- 2026-12-12T22:41:18Z status=wontfix-accepted owner=7-2-the-what-is-real-here-panel by=cr note=reopen_if=a third class adds a reader of its own XData Texts block

@@ -1329,6 +1329,7 @@ So that I can add it to my own instance.
 - DW-115: the IPM package and the demo install leave out `OcuRush.Test` and the test probe web application (whose echo route returns the caller's credentials), and a check fails if either gets back in (ledger; routed by Story 3.0's re-review 2026-12-05; Planner condition 2026-12-05)
 - DW-231: an IPM install on an instance whose web port may be reachable from the network does not create `ocurushviewer` with the password the README publishes: no viewer there, or a password of its own (ledger; 7.1 review, routed by cr 2026-12-12)
 - DW-224: a phase-2 miss on the season's last day no longer fails the install's warm-up: the play-through accepts the `season-over` refusal of the re-advance once the scene has left `raising` (test: a last-day miss), and `StepWarm` prints the re-advance count on its `Warm:` line (owner decision U-140; ledger; Epic 6 retro F1, F2)
+- DW-237: a fresh install failed once because its warm-up game missed one scene's issue for 10 s (the same message as DW-209, after its re-advance); 8.1 handles it together with DW-224 (ledger; routed by lead 2026-12-12)
 
 ### Story 8.2: The demo profile runs unattended
 

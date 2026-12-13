@@ -358,7 +358,7 @@
               },
               "rules": {
                 "type": "array",
-                "description": "The game rules the scene's kind states, each worded by the server with the season's values filled in: the rules of the game itself, apart from what the product holds.",
+                "description": "The game rules the scene's kind states, each worded by the server with its numbers filled in from the season's rules or the engine's own rule: the rules of the game itself, apart from what the product holds.",
                 "items": {
                   "type": "object",
                   "required": [
@@ -404,7 +404,7 @@
               },
               "dayCalls": {
                 "type": "array",
-                "description": "The call log rows of the day that belong to no scene of that day, in the order they were written: those with no event uid, and those whose uid is a scene of another day (the product reads of a later effect, on the day they run).",
+                "description": "The call log rows of the day that belong to no scene of that day, in the order they were written: those with no event uid, and those whose uid names no scene of that day (the product reads of a later effect, on the day they run, and the reading of a dry day's weather).",
                 "items": {
                   "type": "object",
                   "required": [

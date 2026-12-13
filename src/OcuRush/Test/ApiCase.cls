@@ -302,13 +302,26 @@ Method ReadyScene(Output body) As %String
 }
 
 /// The call log rows of run <var>run</var> and day <var>day</var> whose event uid is <var>eventUid</var> ("" for none), as the JSON text of
-/// an array of <b>{method, path, status, ms}</b> in the order they were written.
-ClassMethod CallRows(run As %Integer, day As %Integer, eventUid As %String) As %String
+/// an array of <b>{method, path, status, ms}</b> in the order they were written. With <var>noScene</var> 1, <var>eventUid</var> is not used and the rows are those that
+/// belong to no scene of that day, as the state's <b>dayCalls</b> lists them: an empty event uid, or one that is not the id of a scene of that run and day.
+ClassMethod CallRows(run As %Integer, day As %Integer, eventUid As %String, noScene As %Boolean = 0) As %String
 {
     Set tRows = []
+    If noScene {
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT SceneId FROM OcuRush_Store.Scene WHERE Run = ? AND Day = ?", run, day)
+        While tRS.%Next() {
+            Set tScene(tRS.%GetData(1)) = ""
+        }
+    }
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Method, Path, Status, Ms, EventUid FROM OcuRush_Store.CallLog WHERE Run = ? AND Day = ? ORDER BY ID", run, day)
     While tRS.%Next() {
-        If tRS.%GetData(5) = eventUid Do tRows.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
+        Set tUid = tRS.%GetData(5)
+        If noScene {
+            If (tUid '= "") && $Data(tScene(tUid)) Continue
+        } ElseIf tUid '= eventUid {
+            Continue
+        }
+        Do tRows.%Push({"method": (tRS.%GetData(1)), "path": (tRS.%GetData(2)), "status": (+tRS.%GetData(3)), "ms": (+tRS.%GetData(4))})
     }
     Return tRows.%ToJSON()
 }
