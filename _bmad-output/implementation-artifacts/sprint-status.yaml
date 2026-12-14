@@ -130,8 +130,8 @@ development_status:
   10-1-a-superset-report-that-helps-sam-decide: backlog
   epic-10-retrospective: optional
 
-  epic-11: backlog
-  11-0-epic-9-deferred-cleanup: ready-for-dev
+  epic-11: in-progress
+  11-0-epic-9-deferred-cleanup: in-progress
   11-1-a-second-season: backlog
   epic-11-retrospective: optional
 action_items:
