@@ -102,9 +102,9 @@ zpm "load /home/irisowner/OcuRush"
 
 It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush. Give the folder you cloned to, one the instance can read.
 
-Install it on a fresh instance of the contest image. The install changes the instance: it adds a service user, web applications without sign-in, production items, KPIs and cubes. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
+Install it on a fresh instance of the contest image. The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes and the kit's rows. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
 
-The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines include `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again changes no setting and starts a new game.
+The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines include `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password.
 
 A package install serves the game's pages (`/ocurush`) and its API (`/ocurush/api`) without sign-in on the instance's own web port. The Docker install binds its port to 127.0.0.1. On your instance, anyone who can reach the web port can play the game and call its API.
 

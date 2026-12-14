@@ -373,7 +373,7 @@ Method TestAResetOverAFullAgedLogTakesAtMostTwoSeconds()
 }
 
 /// A bad stored config value that a full log refused to record is not marked as logged: it reads its default and leaves no marker, and the next read, once the log has room, writes its row.
-/// The key's stored value and the rows the test set aside are put back after the test.
+/// The test clears the key, and so any marker under it, before it stores the bad value; the key's stored value and the rows the test set aside are put back after the test.
 Method TestAConfigFallbackTheFullLogRefusedIsLoggedByALaterRead()
 {
     Set tKey = "queueIdleSeconds"
@@ -383,6 +383,7 @@ Method TestAConfigFallbackTheFullLogRefusedIsLoggedByALaterRead()
     Try {
         Do ..SetLogAside()
         Do ..FillAgedLog()
+        Kill ^OcuRush.Config(tKey)
         Set ^OcuRush.Config(tKey) = "x"
         Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueIdle(), tDefault, "a bad value reads its default over a full log")
         Do $$$AssertEquals(..LogCount("config-default-used"), 0, "the full log took no config row")

@@ -19,7 +19,8 @@
 #      with a positive control: the product's engine role does hold privileges, so the privilege read can see them);
 #   4. the instance's state is written down (the OcuRush classes, web applications, users, roles, config keys and values, OcuRush production items,
 #      kit and season counts), the same command runs again (the second install's time is printed), the season reads already loaded and the snapshot
-#      already taken, and the state is written down again and equal, the first difference named;
+#      already taken, its Game: line names a run higher than the first install's (a new game), and the state is written down again and equal, the first
+#      difference named;
 #   4b. a viewer an earlier Docker install made (made here) is removed by the same command, with its role, its role grants and its SQL privileges;
 #   4c. an administrator account of the instance opens the package install's dashboard (U-153): a %All user made in %SYS on this stack, with a random
 #      password that lives in a shell variable only and is never printed, logged or written to a file, reads the dashboard's link with one cookie jar and
@@ -297,7 +298,7 @@ fi
 health_line=$(bash "$REPO/ci/health-check.sh" "$BASE") || fail "ci/health-check.sh failed on $NAME"
 echo "$health_line"
 
-# 4. The second run changes no setting: the state written down after it equals the first one's (it starts a new game, which the compared state does not hold).
+# 4. The second run changes no setting: the state written down after it equals the first one's; it starts a new game (a higher run in its Game: line), which the compared state does not hold.
 state() {
   printf '%s\n' \
     'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ? ORDER BY Name","OcuRush.") While rs.%Next() { Write "class ",rs.%GetData(1),! }' \
@@ -326,12 +327,15 @@ HASH12=$(tr -d '\r' <"$SCRATCH/install-1.log" | sed -n 's/^Season: rush-week act
 [ -n "$HASH12" ] || { tail -30 "$SCRATCH/install-1.log" >&2; fail "the first install printed no Season line with its dataset"; }
 tr -d '\r' <"$SCRATCH/install-2.log" | grep -qx "Season: rush-week active; dataset $HASH12 already loaded" || fail "the second install did not report 'Season: rush-week active; dataset $HASH12 already loaded'"
 tr -d '\r' <"$SCRATCH/install-2.log" | grep -qx "Snapshot: dataset $HASH12 already taken" || fail "the second install did not report 'Snapshot: dataset $HASH12 already taken'"
+run1=$(tr -d '\r' <"$SCRATCH/install-1.log" | sed -n 's/^Game: new game, run \([0-9][0-9]*\), day 0 .*/\1/p' | tail -1)
+run2=$(tr -d '\r' <"$SCRATCH/install-2.log" | sed -n 's/^Game: new game, run \([0-9][0-9]*\), day 0 .*/\1/p' | tail -1)
+[ -n "$run1" ] && [ -n "$run2" ] && [ "$run2" -gt "$run1" ] || fail "the second install started no new game: its Game: line gives run '$run2', after run '$run1' of the first install"
 state >"$SCRATCH/state-2.txt"
 if ! cmp -s "$SCRATCH/state-1.txt" "$SCRATCH/state-2.txt"; then
   diff "$SCRATCH/state-1.txt" "$SCRATCH/state-2.txt" | head -20 >&2
   fail "the state after the second install differs from the state after the first (first difference named above)"
 fi
-echo "second install: identical state ($(grep -c . "$SCRATCH/state-1.txt") lines: OcuRush classes, web applications, users, roles, config keys and values, production items, kit and season counts); the season is already loaded and the snapshot already taken"
+echo "second install: identical state ($(grep -c . "$SCRATCH/state-1.txt") lines: OcuRush classes, web applications, users, roles, config keys and values, production items, kit and season counts); the season is already loaded, the snapshot already taken, and a new game started (run $run1, then run $run2)"
 
 viewer_grants second
 

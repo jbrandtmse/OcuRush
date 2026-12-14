@@ -408,11 +408,11 @@ in four cases: in a namespace other than SC, inside a transaction, when UnknownU
 A package install makes no viewer account
 sign in with an administrator account of the instance
 Install it on a fresh instance of the contest image.
-The install changes the instance: it adds a service user, web applications without sign-in, production items, KPIs and cubes.
+The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes and the kit's rows.
 The kit load needs internet access.
 If the kit tables already hold other rows, the install stops part way.
 There is no uninstall: to remove OcuRush, remove the instance.
-Running the command again changes no setting and starts a new game.
+Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password.
 $link
 PIECES
   return "$rc"
@@ -499,7 +499,7 @@ sed -E 's/a one-minute notice/a two-minute notice/' README.md >"$README_SCRATCH/
 sed -E "s/without sign-in on the instance's own web port\\./with a sign-in./" README.md >"$README_SCRATCH/readme-open-routes.md"
 sed -E 's/ The kit load needs internet access\.//' README.md >"$README_SCRATCH/readme-no-internet.md"
 sed -E 's/ There is no uninstall: to remove OcuRush, remove the instance\.//' README.md >"$README_SCRATCH/readme-no-uninstall.md"
-sed -E 's/Running the command again changes no setting and starts a new game\./Running the command again changes nothing./' README.md >"$README_SCRATCH/readme-rerun-old.md"
+sed -E "s/Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password\\./Running the command again changes nothing./" README.md >"$README_SCRATCH/readme-rerun-old.md"
 sed -E 's/sign in with an administrator account of the instance/sign in with an account of the instance/' README.md >"$README_SCRATCH/readme-signin.md"
 sed -E 's/sign in with an administrator account of the instance\./sign in with an account of this instance that may open \/csp\/sc./' src/OcuRush/Install/Installer.cls >"$README_SCRATCH/Installer-signin.cls"
 { cat README.md; echo 'A Santa is in the game.'; } >"$README_SCRATCH/readme-santa.md"
@@ -551,7 +551,7 @@ check "a season of four days makes the README's number of days wrong" fails_with
 check "a README IPM section without the open-routes sentence is found" fails_with "without sign-in on the instance's own web port" readme_ipm_sentences "$README_SCRATCH/readme-open-routes.md"
 check "a README IPM section without the kit's internet sentence is found" fails_with "The kit load needs internet access." readme_ipm_sentences "$README_SCRATCH/readme-no-internet.md"
 check "a README IPM section without the no-uninstall sentence is found" fails_with "There is no uninstall" readme_ipm_sentences "$README_SCRATCH/readme-no-uninstall.md"
-check "a README IPM section that says a rerun changes nothing lacks the rerun sentence" fails_with "changes no setting and starts a new game" readme_ipm_sentences "$README_SCRATCH/readme-rerun-old.md"
+check "a README IPM section that says a rerun changes nothing lacks the rerun sentence" fails_with "starts a new game, puts the game's settings back" readme_ipm_sentences "$README_SCRATCH/readme-rerun-old.md"
 check "a README IPM section that says a rerun changes nothing is found" fails_with "still says that a rerun 'changes nothing'" readme_ipm_rerun "$README_SCRATCH/readme-rerun-old.md"
 check "a README whose sign-in words differ from the installer's are found" fails_with "does not say 'sign in with an administrator account of the instance'" signin_phrase_shared "$README_SCRATCH/readme-signin.md" src/OcuRush/Install/Installer.cls
 check "an installer whose package closing line has other sign-in words is found" fails_with "the installer's package closing line does not say" signin_phrase_shared README.md "$README_SCRATCH/Installer-signin.cls"

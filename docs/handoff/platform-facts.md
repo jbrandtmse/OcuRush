@@ -551,7 +551,7 @@ AD-17's numbers did not change: a reset has a 1 s target and a 2 s limit, and th
   | Handover, empty log | 0.216 | 0.201 | 0.241 | met | met |
   | `Log.Purge(3)` alone over 10,001 aged rows | 0.040 | 0.038 | 0.040 | part of a reset | part of a reset |
 
-- **Reading.** Measured: every number is under the 1 s target and the 2 s limit. The aged log adds about 0.04 s to a new game and to a handover, which is the purge's own time (0.038 to 0.040 s). The settle wait was 0 in every trial. The numbers are from an arm64 host with a 2-CPU cap; they are not a measurement of the amd64 demo host. Nothing was raised, excluded or changed, and no defect is recorded. `Test.EngineLog` pins both reset paths over a full aged log at 2 s.
+- **Reading.** Measured: every number is under the 1 s target and the 2 s limit, and so is the warm-up run left out (0.270 s). The aged log adds about 0.04 s to a new game and about 0.03 s to a handover (the difference of the three trials' means), close to the purge's own time (0.038 to 0.040 s); that the difference is the purge is an inference. The settle wait was 0 in every trial. The numbers are from an arm64 host with a 2-CPU cap; they are not a measurement of the amd64 demo host. Nothing was raised or changed, the one run left out is the warm-up named above with its time, and no defect is recorded. `Test.EngineLog` pins both reset paths over a full aged log at 2 s.
 
 ## Public tracker facts (Story 4.0b)
 

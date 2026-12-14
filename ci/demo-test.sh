@@ -22,8 +22,9 @@
 #  10. the proxy sample (AC5, AC9, AC10): nginx 1.28.0 in the container's network namespace with deploy/nginx-ocurush.conf and a self-signed certificate made here:
 #      TLS answers, /ocurush/ passes, /ocurush and / answer 301, the paths the product serves answer 404, lots/next answers 429 past the limit and each address has its own,
 #      the same for DELETE /ocurush/api/seat (in any letter case) and for POST /ocurush/api/seat from one address, GET /ocurush/api/state is limited per address by the
-#      API zone (DW-276: a flood from 127.0.0.4 gets its burst answered 200 and then 429, also with the api segment in capitals; a seated player on 127.0.0.5 chooses an
-#      option and reads the state every 250 ms through the proxy during that flood and every answer is 200 and the decision is applied within 1 s; 10 reads from an address whose
+#      API zone (DW-276: a flood from 127.0.0.4 gets its burst answered 200 and then 429 and no other code, also with the api segment in capitals; a seated player on
+#      127.0.0.5 chooses an option and reads the state every 250 ms through the proxy during that flood, which is shown refusing 127.0.0.4 before the click and still
+#      running after the last read, and every answer is 200 and the decision is applied within 1 s; 10 reads from an address whose
 #      /seat and lots budgets are spent give no 429, so a request is counted in one zone), and the page, its script, its icon and a missing file under
 #      /ocurush/ carry the Content-Security-Policy header default-src 'self'.
 # The production is stopped and started through OcuRush.Product.Production.RestartProduction; the script calls no Ens or Security class itself.
@@ -413,16 +414,16 @@ n429seatupper=$(printf '%s\n' "$codes" | grep -c '^429$')
 otherseat=$(docker exec "$CID" curl -sk --interface 127.0.0.2 -X DELETE -o /dev/null -w '%{http_code}' --max-time 30 https://127.0.0.1/ocurush/api/seat 2>/dev/null)
 [ "$otherseat" = 200 ] || fail "another address (127.0.0.2) got $otherseat from DELETE /seat; expected 200 from its own allowance"
 ok "/seat through the proxy: 20 quick DELETEs give $n429seat answers 429 (and $n429seatupper with the api segment in capitals) and another address has its own allowance"
-# The API zone (DW-276): one address that floods GET /state is refused past its burst of 20; a player on another address is not delayed; a request is counted in one zone.
-codes=$(docker exec "$CID" curl -sk --interface 127.0.0.4 -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/state?x=[1-100]')
+# The API zone (DW-276): one address that floods GET /state is refused past its burst of 20; a player on another address has its choice applied within 1 s; a request is counted in one zone.
+codes=$(docker exec "$CID" curl -sk --parallel --parallel-max 25 --interface 127.0.0.4 -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/state?x=[1-100]')
 n200state=$(printf '%s\n' "$codes" | grep -c '^200$')
 n429state=$(printf '%s\n' "$codes" | grep -c '^429$')
-[ "$n200state" -ge 20 ] && [ "$n429state" -ge 1 ] || fail "100 quick reads of /ocurush/api/state from one address answered $n200state x 200 and $n429state x 429; expected at least 20 (the burst) and 1"
+[ "$n200state" -ge 20 ] && [ "$n429state" -ge 1 ] && [ $((n200state + n429state)) -eq 100 ] || fail "100 quick reads of /ocurush/api/state from one address answered $n200state x 200 and $n429state x 429; expected at least 20 (the burst) and 1, and no other code"
 sleep 3
-codes=$(docker exec "$CID" curl -sk --interface 127.0.0.4 -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/API/state?x=[1-100]')
+codes=$(docker exec "$CID" curl -sk --parallel --parallel-max 25 --interface 127.0.0.4 -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/API/state?x=[1-100]')
 n200stateupper=$(printf '%s\n' "$codes" | grep -c '^200$')
 n429stateupper=$(printf '%s\n' "$codes" | grep -c '^429$')
-[ "$n200stateupper" -ge 20 ] && [ "$n429stateupper" -ge 1 ] || fail "100 quick reads of /ocurush/API/state (the api segment in capitals) answered $n200stateupper x 200 and $n429stateupper x 429; expected at least 20 and 1"
+[ "$n200stateupper" -ge 20 ] && [ "$n429stateupper" -ge 1 ] && [ $((n200stateupper + n429stateupper)) -eq 100 ] || fail "100 quick reads of /ocurush/API/state (the api segment in capitals) answered $n200stateupper x 200 and $n429stateupper x 429; expected at least 20 and 1, and no other code"
 ok "/state through the proxy: 100 quick reads from one address give $n200state answers 200 and $n429state answers 429 (with the api segment in capitals: $n200stateupper and $n429stateupper)"
 # A seated player on 127.0.0.5 chooses and reads every 250 ms (the page's pace) while 127.0.0.4 floods /state.
 sx 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
@@ -441,9 +442,21 @@ scene=$(printf '%s' "$s" | jq -r '[.scenes[] | select(.status == "ready")][0] | 
 sid=${scene% *}
 opt=${scene#* }
 [ -n "$sid" ] && [ "$sid" != null ] || fail "no scene is ready for the player on 127.0.0.5 to choose during the flood"
-docker exec "$CID" sh -c 'end=$(( $(date +%s) + 8 )); while [ "$(date +%s)" -lt "$end" ]; do curl -sk --interface 127.0.0.4 -o /dev/null -w "%{http_code}\n" "https://127.0.0.1/ocurush/api/state?x=[1-300]"; done' >"$SCRATCH/flood.out" 2>/dev/null &
+probe() { docker exec "$CID" curl -sk --interface 127.0.0.4 -o /dev/null -w '%{http_code}' --max-time 10 https://127.0.0.1/ocurush/api/state; }
+for i in $(seq 1 50); do
+  fl=$(probe)
+  [ "$fl" = 200 ] && break
+  sleep 0.1
+done
+[ "$fl" = 200 ] || fail "127.0.0.4 was still refused before its flood began (last probe answered $fl)"
+docker exec "$CID" sh -c 'end=$(( $(date +%s) + 8 )); while [ "$(date +%s)" -lt "$end" ]; do timeout 10 curl -sk --max-time 5 --interface 127.0.0.4 -o /dev/null -w "%{http_code}\n" "https://127.0.0.1/ocurush/api/state?x=[1-300]"; done' >"$SCRATCH/flood.out" 2>/dev/null &
 FLOODB=$!
-sleep 0.5
+for i in $(seq 1 50); do
+  fl=$(probe)
+  [ "$fl" = 429 ] && break
+  sleep 0.1
+done
+[ "$fl" = 429 ] || fail "the flood from 127.0.0.4 was not being refused before the player's click (last probe answered $fl)"
 t0=$(now)
 code=$(pb -o /dev/null -w '%{http_code}' -X POST -H "X-OcuRush-Seat: $b" -H "Content-Type: application/json" -d "{\"option\":\"$opt\"}" "$PX/scenes/$sid/choice")
 applied=
@@ -458,16 +471,21 @@ for i in $(seq 1 40); do
   [ "$d" = applied ] && { applied=$(elapsed_since "$t0"); break; }
   sleep 0.25
 done
+floodlive=1
+kill -0 "$FLOODB" 2>/dev/null || floodlive=0
 wait "$FLOODB"
 flood200=$(grep -c '^200$' "$SCRATCH/flood.out")
 flood429=$(grep -c '^429$' "$SCRATCH/flood.out")
+floodother=$(grep -cvE '^(200|429)$' "$SCRATCH/flood.out")
 [ "$flood429" -ge 100 ] || fail "the flood from 127.0.0.4 got only $flood429 x 429 ($flood200 x 200) while the player chose; it did not keep the zone refusing"
+[ "$floodother" -eq 0 ] || fail "the flood from 127.0.0.4 got $floodother answers that were neither 200 nor 429 ($flood200 x 200, $flood429 x 429)"
 [ "$code" = 202 ] || fail "the click of the player on 127.0.0.5 during the flood was answered $code"
 [ -z "$badreads" ] || fail "reads of the player on 127.0.0.5 during the flood answered$badreads; every read must answer 200"
 [ -n "$applied" ] || fail "the click of the player on 127.0.0.5 during the flood was not applied after $reads reads"
 within "$applied" 1 || fail "the click during the /state flood took $applied s to be applied; AD-17's limit is 1 s"
+[ "$floodlive" = 1 ] || fail "the flood from 127.0.0.4 had ended before the player's last read ($reads reads)"
 sx 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
-ok "a flood of /state from 127.0.0.4 ($flood200 x 200, $flood429 x 429): the player on 127.0.0.5 chose (202), read the state every 250 ms ($reads reads, all 200) and the decision was applied in $applied s"
+ok "a flood of /state from 127.0.0.4 ($flood200 x 200, $flood429 x 429, refusing before the click and running after the last read): the player on 127.0.0.5 chose (202), read the state every 250 ms ($reads reads, all 200) and the decision was applied in $applied s"
 # One zone for each request: an address whose /seat and lots budgets are spent still has its whole /state burst.
 codes=$(docker exec "$CID" curl -sk --interface 127.0.0.6 -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/lots/next/PART010?x=[1-60]')
 printf '%s\n' "$codes" | grep -q '^429$' || fail "the lots budget of 127.0.0.6 was not spent by 60 quick reads"

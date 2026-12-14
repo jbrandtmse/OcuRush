@@ -1766,6 +1766,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T15:31:52Z by=owner note=U-170 kept: the caveat wording as ruled; ships before the release, in Epic 9's X.0 pass
 - 2026-12-14T15:34:12Z by=x0 note=to Epic 9 X.0 (owner U-169, U-170: ships before the release); with retro R3, R11
 - 2026-12-14T15:34:31Z status=routed owner=9-0-epic-8-deferred-cleanup by=x0 note=moved from 9.1 to 9.0 (owner decision U-169: release work ahead of the season); its epics.md bullet moved with it
+- 2026-12-14T19:30:09Z status=resolved-by:9-0-epic-8-deferred-cleanup by=adjudication note=README.md:105-107 caveat paragraph and rerun sentence (owner words U-170, corrected by veto U-173); shared sign-in phrase in Installer ClosingLines and StepViewer; repo.test.sh 99
 
 ### DW-266: D9(2)'s release-day fill of the Survey, Article and Video bonus rows turns tests/ci/repo.test.sh red: EMPTY_BONUSES requires those rows empty (task 10)
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
@@ -1821,6 +1822,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow (as DW-271); U-168's change: an out-of-range config value logs one line (key, value given, default used), log only; an engine change, so both play-through reports are regenerated
 - 2026-12-14T15:34:12Z by=x0 note=Epic 8 retro R7 joins it: the ranges' lower bounds for QueueIdle and SeatIdleWaiting sit above the page's poll intervals (queued 5 s, seated 30 s); to Epic 9 X.0 (owner U-169: release work ahead of the season)
 - 2026-12-14T15:34:31Z status=routed owner=9-0-epic-8-deferred-cleanup by=x0 note=moved from 9.1 to 9.0 (owner decision U-169: release work ahead of the season); its epics.md bullet moved with it
+- 2026-12-14T19:30:09Z status=resolved-by:9-0-epic-8-deferred-cleanup by=adjudication note=Config.Whole config-default-used notice once per new bad value (marker set only when the row is written); bounds QueueIdle 15, seat idle 40/40 (Config.cls:107/113/119); SeatRule 27, EngineLog 16; demo-test section 7 live row
 
 ### DW-275: On the demo host's premium AMD cores every gate number meets AD-17 (3 of 3 gate runs pass), but the live three-scene advance is 4.086-4.724 s against the 4 s limit: its queue alone is 2.404-3.013 s at the product's one-analysis-per-second floor
 - source: Contest Planner host run 2026-12-14 (docs/handoff/host-timings/ce61f01-4vcpu-amd.log) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1834,20 +1836,54 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: deploy/nginx-ocurush.conf location /ocurush/ (no limit_req); src/OcuRush/Engine/Seat.cls:124; ci/demo-test.sh:333-355 floods lots/next only
 - 2026-12-14T15:34:12Z status=routed owner=burndown by=x0 note=owner decision U-169: release work, Epic 9 X.0; a limit generous enough for a seated page's real poll intervals, plus a /state flood check in demo-test.sh; the Contest Planner redeploys the sample
 - 2026-12-14T15:34:31Z owner=9-0-epic-8-deferred-cleanup by=x0 note=Story 9.0 item
+- 2026-12-14T19:30:09Z status=resolved-by:9-0-epic-8-deferred-cleanup by=adjudication note=nginx-ocurush.conf zone ocurush_api :41 (10 r/s, burst 20, 429, any case), location :89 after /seat and lots/next; demo-test section 10 floods (state 79 of 100 refused; choice applied 0.161 s); pace.spec.js; the Contest Planner redeploys the sample
 
 ### DW-277: ci/ipm-test.sh and ci/install-test.sh hard-code the Test folder while Installer.TESTONLY is the one definition; a rename would leave their checks passing while checking nothing
 - source: epic-8-retro-2026-12-14.md R13 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: ci/ipm-test.sh:271,292; ci/install-test.sh:244,248,257; src/OcuRush/Install/Installer.cls:32-34
 - 2026-12-14T15:34:12Z status=routed owner=burndown by=x0 note=Epic 9 X.0 (small)
 - 2026-12-14T15:34:31Z owner=9-0-epic-8-deferred-cleanup by=x0 note=Story 9.0 item
+- 2026-12-14T19:30:09Z status=resolved-by:9-0-epic-8-deferred-cleanup by=adjudication note=ci/install-test.sh and ci/ipm-test.sh read Installer.TESTONLY; pinned by tests/ci/package.test.sh (23, literal-folder copies fail)
 
 ### DW-278: Every reset's finish purges the engine log, but no timing covers a purge that deletes rows: the purge test times nothing and host-timings.sh runs on a fresh stack; a demo up more than 3 days is that case
 - source: epic-8-retro-2026-12-14.md R4 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: src/OcuRush/Engine/Reset.cls:564-567; src/OcuRush/Test/EngineLog.cls:301-315; ci/host-timings.sh:17-21
 - 2026-12-14T15:34:12Z status=routed owner=burndown by=x0 note=Epic 9 X.0: time a new game over a full aged log against AD-17's reset limit; no limit raised
 - 2026-12-14T15:34:31Z owner=9-0-epic-8-deferred-cleanup by=x0 note=Story 9.0 item
+- 2026-12-14T19:30:09Z status=resolved-by:9-0-epic-8-deferred-cleanup by=adjudication note=Test.EngineLog aged-log test (2 s limit); 2 CPUs: new game 0.244-0.249 s, handover 0.246-0.249 s, purge 0.038-0.040 s; platform-facts Story 9.0 section
 
 ### DW-279: Epic 8 retro lows accepted with reopen conditions: R2 proxy 120 s budget vs cube-lock retries; R5 Seat.Clear deletes without the world lock; R6 a failed rerun leaves Restart.Due 0; R8 web port read once; R9 IPM FileCopy may keep removed classes (inferred); R10 host-timings stack restarts with the demo override
 - source: epic-8-retro-2026-12-14.md R2,R5,R6,R8,R9,R10 | severity: low | fix-risk: med | footprint: out-of-footprint
 - evidence: see the retro's findings table for each source
 - 2026-12-14T15:34:12Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=R2 a 504 or a request over 88 s in the proxy log; R5 a token survives a restart; R6 a failed package rerun is reported; R8 a port-change report; R9 a version after 0.1.0 removes a class; R10 a leftover ocr-host-timings stack after a host restart
+
+### DW-280: README IPM caveats (owner-ruled words, U-170) understate the install and a rerun: the list omits roles, the stored credential and the kit rows; 'changes no setting' fails for a number changed by hand
+- source: spec-9-0-epic-8-deferred-cleanup.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Config.cls:156-163 StoreSeat (from Installer.cls:264-273 StepConfig) rewrites every number on a rerun; Installer.cls:278-281 rotates the service password; Security.cls makes roles
+- 2026-12-14T19:24:24Z status=decision-pending owner=burndown by=cr note=human=owner rules the README caveat words (U-170; veto U-172 open); code lines in the 9.0 spec Review Findings
+- 2026-12-14T19:29:53Z status=resolved-by:9-0-epic-8-deferred-cleanup by=adjudication note=veto U-173: README.md:105 and :107 corrected to the code (roles, stored credential, kit rows; a rerun puts the settings back and rotates the password); tests/ci/repo.test.sh pins and broken copy follow (99 passed)
+
+### DW-281: Proxy sample: GET, HEAD, PUT and OPTIONS of /ocurush/api/seat, and pages under /ocurush/, reach the instance in no limit zone
+- source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: deploy/nginx-ocurush.conf: the seat location matches first and its map keys only POST and DELETE; GET /seat answers NotFound (no world lock)
+- 2026-12-14T19:24:24Z status=wontfix-accepted owner=9-0-epic-8-deferred-cleanup by=cr note=reopen_if=a flood of GET /ocurush/api/seat or of /ocurush/ pages via the sample delays a seated click past 1 s
+
+### DW-282: No test makes Log.Notice fail with an error, so Config.Whole's 'failed save leaves the marker unset' branch is unpinned
+- source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Config.cls:91 guard; removing $$$ISOK(tSC) turns no test red; only the full-log half is pinned (EngineLog TestAConfigFallbackTheFullLogRefusedIsLoggedByALaterRead)
+- 2026-12-14T19:24:29Z status=wontfix-accepted owner=9-0-epic-8-deferred-cleanup by=cr note=reopen_if=an engine-log save fails with an error status on any stack, or Log gains a failure switch for tests
+
+### DW-283: Seat.Status's 'takes no lock, writes nothing' and Api.Game.Health's 'with no write' docs are stale: through Config.Whole they now try a log row and a marker
+- source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: Seat.cls:345-348 reads Config.QueueIdle; the health route runs as OcuRushPlayer (%DB_SC:R, Security.cls:19) so the write fails
+- 2026-12-14T19:24:30Z status=wontfix-accepted owner=9-0-epic-8-deferred-cleanup by=cr note=reopen_if=next change under src/OcuRush outside Test/, or Protect audit events from /health while a value is bad
+
+### DW-284: Config.Whole's check-then-write is unlocked: privileged readers outside the world lock (lots route, gateway jobs) can each log one new bad value
+- source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Lots.cls:97 PublicCallCap and Gateway.cls:118 WebPort read Config outside the world lock; Config.cls:89-91 has no lock
+- 2026-12-14T19:24:35Z status=by-design owner=9-0-epic-8-deferred-cleanup by=cr note=spec Decided in-stage accepts a duplicate row per simultaneous read; its 'Gate reads one at a time' premise misses these
+
+### DW-285: Config.Whole sets the marker on Notice OK and Full() 0, not on a saved row: a log-full row under the cap would log one row per read
+- source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Config.cls:91; Log.Full is 1 while a log-full row exists, which only Purge removes (Log.cls Purge)
+- 2026-12-14T19:24:35Z status=wontfix-theoretical owner=9-0-epic-8-deferred-cleanup by=cr note=real if anything but Log.Purge deletes engine-log rows on a live instance, or Purge's log-full delete fails

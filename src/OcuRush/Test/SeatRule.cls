@@ -401,6 +401,10 @@ Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
             Set tLast = ..LastFallback(tMark, tKey)
             Do $$$AssertEquals($List(tLast, 1) _ "|" _ $List(tLast, 2) _ "|" _ $List(tLast, 3) _ "|" _ $List(tLast, 4), "notice|OcuRush.Engine.Config:Whole|config-default-used|" _ tKey, tKey _ "'s row is a notice with the source, the code and the key as its subject")
             Do $$$AssertTrue(($List(tLast, 5) [ tKey) && ($List(tLast, 5) [ (tLow _ " to " _ tHigh)) && ($List(tLast, 5) [ ("default " _ tDefault)), tKey _ "'s text names the key, the range and the default: " _ $List(tLast, 5))
+            Set ^OcuRush.Config(tKey) = "x"
+            Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as 'x' reads its default")
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tExpected + 1, tKey _ " stored as 'x' after '': one row, so the marker holds 'x' before the reads in range")
+            Do $$$AssertTrue($List(..LastFallback(tMark, tKey), 5) [ ($Char(34) _ "x" _ $Char(34)), tKey _ "'s row names the value given, " _ $Char(34) _ "x" _ $Char(34))
             Set tBefore = ..FallbackRows(tMark, tKey)
             For tValue = tLow, tHigh {
                 Set ^OcuRush.Config(tKey) = tValue
@@ -409,7 +413,7 @@ Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
             }
             Set ^OcuRush.Config(tKey) = "x"
             Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as 'x' again reads its default")
-            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore + 1, tKey _ ": the earlier bad value 'x' logs again after a read in range")
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore + 1, tKey _ ": the earlier bad value 'x', which the marker held, logs again after a read in range")
             Kill ^OcuRush.Config(tKey)
             Set ^OcuRush.Config(tKey) = "x"
             Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as 'x' after a kill of the key reads its default")
@@ -425,6 +429,38 @@ Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
         Kill ^OcuRush.Config(tKey)
         If tSaved.%IsDefined(tKey) Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
     }
+    Do $$$AssertEquals(tError, "", "no error")
+}
+
+/// An empty stored value, or one that is not a whole number, is a value given even when it is the first bad value of a key that has no marker: it reads the default and the engine log gets one
+/// row for it, none for the repeated reads, and a key with no stored value logs nothing. A second, different bad value logs one more row. The test removes its rows and the markers of its key.
+Method TestAnEmptyOrNonNumericFirstValueIsLoggedOnce()
+{
+    Set tKey = "queueCap"
+    Set tDefault = ##class(OcuRush.Engine.Config).#QUEUECAP
+    Set tMark = ##class(OcuRush.Engine.Log).LastId()
+    Set tError = ""
+    Try {
+        For tValue = "", "x", "1.5" {
+            Kill ^OcuRush.Config(tKey)
+            Set tBefore = ..FallbackRows(tMark, tKey)
+            Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueCap(), tDefault, "queueCap with no stored value reads its default")
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore, "and a key with no stored value logs nothing, after a kill of '" _ tValue _ "' as well")
+            Set ^OcuRush.Config(tKey) = tValue
+            For tRead = 1:1:3 {
+                Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueCap(), tDefault, "queueCap stored as '" _ tValue _ "' as its first bad value reads its default")
+            }
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore + 1, "queueCap stored as '" _ tValue _ "' as its first bad value: one row, none for the repeated reads")
+            Set tOther = $Select(tValue = "x": "y", 1: "x")
+            Set ^OcuRush.Config(tKey) = tOther
+            Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueCap(), tDefault, "queueCap stored as the different bad value '" _ tOther _ "' reads its default")
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore + 2, "and the different bad value logs one more row")
+        }
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(tMark)
+    Kill ^OcuRush.Config(tKey)
     Do $$$AssertEquals(tError, "", "no error")
 }
 
