@@ -118,19 +118,13 @@ Play at https://demo.ocurush.com/ocurush/. There is nothing to sign in to. One p
 
 ## Bonuses
 
-Bonus points this entry claims, in the contest's table.
+Bonus points this entry claims, in the contest's table. A bonus is listed once it is complete.
 
 | Bonus Title | Proof | Added |
 | --- | --- | --- |
 | Build Your Own Dataset | Rush Week, made by `OcuRush.Season.Generator` over the supplied data: see "Rush Week: the entry's own dataset" and `docs/season-dataset.md` | + |
-| Business Intelligence Visualization | | |
 | Embedded Python | Python methods fetch and read the weather forecast (`OcuRush.Engine.Weather`), generate the season (`OcuRush.Season.Generator`), and download and check the supplied data (`OcuRush.Install.Kit`) | + |
 | Docker Container Usage | `Dockerfile` and `docker-compose.yml`: see "Install" | + |
 | IPM Package Deployment | `module.xml`: see "Install with IPM" | + |
 | Online Demo | https://demo.ocurush.com/ocurush/ | + |
-| Implement an InterSystems Community Idea | | |
 | Find a Bug in Supply Chain Orchestrator | Reported by the author: [issue 12](https://github.com/intersystems-community/sco-bug-reports/issues/12) and [issue 13](https://github.com/intersystems-community/sco-bug-reports/issues/13), also [issue 14](https://github.com/intersystems-community/sco-bug-reports/issues/14) | + |
-| Complete the Survey | | |
-| First Article on Developer Community | | |
-| Second Article on Developer Community | | |
-| Video | | |

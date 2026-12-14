@@ -242,12 +242,6 @@ Complete the Survey
 First Article on Developer Community
 Second Article on Developer Community
 Video'
-EMPTY_BONUSES='Business Intelligence Visualization
-Implement an InterSystems Community Idea
-Complete the Survey
-First Article on Developer Community
-Second Article on Developer Community
-Video'
 CLAIMED_BONUSES='Build Your Own Dataset
 Embedded Python
 Docker Container Usage
@@ -270,20 +264,20 @@ readme_bonus_table() {
   [ "$head" = '| Bonus Title | Proof | Added |' ] || { echo "bonus table: the header is not 'Bonus Title | Proof | Added' (it is: $head)"; return 1; }
   rows=$(bonus_rows "$1")
   titles=$(cut -f1 <<<"$rows")
-  [ "$titles" = "$BONUS_TITLES" ] || { echo "bonus table: the 12 rows are not the staff template's, in its order (they are: $(tr '\n' '|' <<<"$titles"))"; return 1; }
+  # Only completed bonuses are listed (owner, 2026-12-14): each row is one of the staff template's 12 titles, at most once, in the template's order.
+  local expect
+  expect=$(grep -x -F -f <(printf '%s\n' "$titles") <<<"$BONUS_TITLES")
+  [ "$titles" = "$expect" ] || { echo "bonus table: the rows are not the staff template's titles, each once, in its order (they are: $(tr '\n' '|' <<<"$titles"))"; return 1; }
   # Split on each tab: read with IFS set to a tab would join two tabs and lose an empty Proof cell.
   while IFS= read -r row; do
     title=${row%%$'\t'*} row=${row#*$'\t'}
     proof=${row%%$'\t'*} added=${row#*$'\t'}
     case $added in
       '+') [ -n "$proof" ] || { echo "bonus table: the claimed row '$title' has no proof"; return 1; } ;;
-      '') [ -z "$proof" ] || { echo "bonus table: the row '$title' has a proof and no '+'"; return 1; } ;;
+      '') echo "bonus table: the row '$title' is listed and not claimed; list only completed bonuses"; return 1 ;;
       *) echo "bonus table: the row '$title' has '$added' in Added; it is '+' or empty"; return 1 ;;
     esac
   done <<<"$rows"
-  while IFS= read -r title; do
-    awk -F'\t' -v t="$title" '$1 == t && $2 == "" && $3 == "" { found = 1 } END { exit !found }' <<<"$rows" || { echo "bonus table: the row '$title' is not empty"; return 1; }
-  done <<<"$EMPTY_BONUSES"
   while IFS= read -r title; do
     awk -F'\t' -v t="$title" '$1 == t && $3 == "+" { found = 1 } END { exit !found }' <<<"$rows" || { echo "bonus table: the row '$title' is not claimed"; return 1; }
   done <<<"$CLAIMED_BONUSES"
@@ -473,7 +467,7 @@ swap_rows() {
 }
 
 check "README has the nine '##' headings in order" readme_headings README.md
-check "README's bonus table has the staff template's 12 rows, Proof exactly where Added is +, and the six unclaimed rows empty" readme_bonus_table README.md
+check "README's bonus table lists only completed bonuses: template titles in its order, each with a proof and +, the six claimed ones present" readme_bonus_table README.md
 check "README's TL;DR holds the page's teaser line, ASSETS.md has its row, and the README never says Santa" readme_teaser README.md ASSETS.md "$VIEW" "$CONFIG"
 check "no video file is tracked or about to be" no_video_file
 check "README's idle minutes, queue size, action minutes and notice are Config's" readme_figures README.md
@@ -486,9 +480,9 @@ check "README's dashboard section holds R5's sentences on the new tab, the kept 
 check "README's IPM sentence on the clone folder goes with the ipm-commands block's form" readme_ipm_form README.md
 check "ASSETS.md names every recorded weather sample" weather_listed ASSETS.md
 
-swap_rows 'Complete the Survey' 'Video' README.md >"$README_SCRATCH/readme-swapped.md"
-sed -E 's/^(\| Video \|) \|/\1 a link |/' README.md >"$README_SCRATCH/readme-video-proof.md"
-sed -E 's/^\| Business Intelligence Visualization \| \| \|$/| Business Intelligence Visualization | a dashboard | + |/' README.md >"$README_SCRATCH/readme-bi.md"
+swap_rows 'Embedded Python' 'Docker Container Usage' README.md >"$README_SCRATCH/readme-swapped.md"
+awk '{ print } /^\| Find a Bug in Supply Chain Orchestrator \|/ { print "| Video | | |" }' README.md >"$README_SCRATCH/readme-unclaimed-row.md"
+awk '{ print } /^\| Find a Bug in Supply Chain Orchestrator \|/ { print "| Best Game Ever | a link | + |" }' README.md >"$README_SCRATCH/readme-other-title.md"
 sed -E 's/^\| Bonus Title \| Proof \| Added \|$/| Bonus | Proof | Added |/' README.md >"$README_SCRATCH/readme-bonus-head.md"
 sed -E 's/^## The online demo$/## Demo/' README.md >"$README_SCRATCH/readme-heading.md"
 sed -E 's/made by the author with/made by the owner with/' README.md >"$README_SCRATCH/readme-owner.md"
@@ -516,19 +510,19 @@ jq '.days |= .[0:4]' "$SEASON" >"$README_SCRATCH/season-four-days.json"
 grep -v -F -- 'nws-2026-12-08.json' ASSETS.md >"$README_SCRATCH/assets-weather.md"
 grep -v -F -- 'Ejkxns9Mv6c' ASSETS.md >"$README_SCRATCH/assets-teaser.md"
 sed -E 's/^(\| Online Demo \|) [^|]* (\| \+ \|)$/\1 \2/' README.md >"$README_SCRATCH/readme-demo-no-proof.md"
-sed -E 's/^(\| Find a Bug in Supply Chain Orchestrator \|).*$/\1 | |/' README.md >"$README_SCRATCH/readme-bug-unclaimed.md"
+grep -v -E '^\| Find a Bug in Supply Chain Orchestrator \|' README.md >"$README_SCRATCH/readme-bug-unclaimed.md"
 sed -E "s/ The game tab then still shows the season's result, and taking the seat again starts a new game\\.//" README.md >"$README_SCRATCH/readme-no-kept-result.md"
 sed -E 's#^zpm "load /home/irisowner/OcuRush"$#zpm "install ocurush"#' README.md >"$README_SCRATCH/readme-release-with-clone.md"
 sed -E 's#a clone of this repository in /home/irisowner/OcuRush\.#a clone of this repository in /home/irisowner/repo.#' README.md >"$README_SCRATCH/readme-other-clone.md"
 check "a claimed bonus row with no proof is found as such" fails_with "the claimed row 'Online Demo' has no proof" readme_bonus_table "$README_SCRATCH/readme-demo-no-proof.md"
-check "a claimed bonus row made empty is found" fails_with "the row 'Find a Bug in Supply Chain Orchestrator' is not claimed" readme_bonus_table "$README_SCRATCH/readme-bug-unclaimed.md"
+check "a claimed bonus row taken out is found" fails_with "the row 'Find a Bug in Supply Chain Orchestrator' is not claimed" readme_bonus_table "$README_SCRATCH/readme-bug-unclaimed.md"
 check "a dashboard section without the kept-result sentence is found" fails_with "The game tab then still shows the season's result" readme_dashboard_words "$README_SCRATCH/readme-no-kept-result.md"
 check "a release-form block whose section still names the clone folder is found" fails_with "still says to load from a clone" readme_ipm_form "$README_SCRATCH/readme-release-with-clone.md"
 check "a load-form block whose section names another folder is found" fails_with "does not name the load form's folder /home/irisowner/OcuRush" readme_ipm_form "$README_SCRATCH/readme-other-clone.md"
 check "a video file of another container format in the listing is found" fails_with "a video file is in the repository" no_video_file "media/teaser.mkv"
-check "a README with two bonus rows swapped is found" fails_with "bonus table: the 12 rows" readme_bonus_table "$README_SCRATCH/readme-swapped.md"
-check "a README whose Video row has a proof and no + is found" fails_with "has a proof and no '+'" readme_bonus_table "$README_SCRATCH/readme-video-proof.md"
-check "a README that claims Business Intelligence Visualization is found" fails_with "Business Intelligence Visualization" readme_bonus_table "$README_SCRATCH/readme-bi.md"
+check "a README with two bonus rows swapped is found" fails_with "bonus table: the rows are not the staff template's titles" readme_bonus_table "$README_SCRATCH/readme-swapped.md"
+check "a README that lists a bonus it does not claim is found" fails_with "listed and not claimed" readme_bonus_table "$README_SCRATCH/readme-unclaimed-row.md"
+check "a README with a bonus title outside the template is found" fails_with "bonus table: the rows are not the staff template's titles" readme_bonus_table "$README_SCRATCH/readme-other-title.md"
 check "a README with another bonus table header is found" fails_with "the header" readme_bonus_table "$README_SCRATCH/readme-bonus-head.md"
 check "a README with a renamed heading is found" fails_with "README headings" readme_headings "$README_SCRATCH/readme-heading.md"
 check "a teaser note that says the owner is found" fails_with "teaser:" readme_teaser "$README_SCRATCH/readme-owner.md" ASSETS.md "$VIEW" "$CONFIG"
