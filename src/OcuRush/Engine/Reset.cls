@@ -417,7 +417,7 @@ ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
 {
     Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The product's cubes could not be synchronized: " _ $System.Status.GetOneStatusText(tSC))
-    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes($Select($IsObject(cubes): cubes, 1: ##class(OcuRush.Install.CustomObjects).List().cubes), 5, 2, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes($Select($IsObject(cubes): cubes, 1: ##class(OcuRush.Install.CustomObjects).List().cubes), , , .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The cube " _ tFailed _ " could not be rebuilt: " _ $System.Status.GetOneStatusText(tSC))
     Return $$$OK
 }
@@ -439,7 +439,7 @@ ClassMethod BuildDashboardCubes() As %Status
 {
     Set tFailed = ""
     Try {
-        Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(..DashboardCubes(), 5, 2, .tAttempts, .tFacts, .tFailed)
+        Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(..DashboardCubes(), , , .tAttempts, .tFacts, .tFailed)
     } Catch ex {
         Set tSC = ex.AsStatus()
     }

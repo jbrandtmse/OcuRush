@@ -23,12 +23,21 @@ Parameter TASKERROR = "The double's cube task failed on its own.";
 /// Sets the mode: "mixed" writes two failed build rows, one for a lost lock and one that is not;
 /// "error" writes one OK row and returns <parameter>TASKERROR</parameter>; "unfinished" writes one OK row and one row
 /// with no finish time and an "in progress" error, as another process's row that is still being written; "unfinished-locked" writes
-/// one finished row that lost its lock (error 20005) and one such unfinished row; "unfinished-only" writes only the unfinished row; "none" writes no
+/// one finished row that lost its lock (error 20005) and one such unfinished row; "unfinished-only" writes only the unfinished row; "locked-once" writes one finished row
+/// that lost its lock (error 20005) at its first call and one OK row at each later call, as a product task does that loses a lock at once and finds it free the next time
+/// (<method>Calls</method> counts the calls); "none" writes no
 /// row. <var>event</var> is the event kind of the rows: <b>build</b> or <b>synch</b>.
 ClassMethod Arm(mode As %String, event As %String = "build")
 {
+    Kill ^||OcuRush.Test.CubeTask
     Set ^||OcuRush.Test.CubeTask = mode
     Set ^||OcuRush.Test.CubeTask("event") = event
+}
+
+/// How many times the task has run since <method>Arm</method>, in the "locked-once" mode.
+ClassMethod Calls() As %Integer
+{
+    Return +$Get(^||OcuRush.Test.CubeTask("calls"))
 }
 
 /// Prints a line, as the product's task prints its progress, then writes what the mode says.
@@ -47,6 +56,10 @@ Method OnTask() As %Status
     If $Get(^||OcuRush.Test.CubeTask) = "unfinished-locked" {
         Set tSC = ..WriteBuild($System.Status.Error(20005, ..#CUBEKEY, "OcuRush.Test.CubeTaskDouble"), tKind)
         Return $$$ADDSC(tSC, ..WriteBuild($$$ERROR($$$GeneralError, "Synchronize In Progress"), tKind, 1))
+    }
+    If $Get(^||OcuRush.Test.CubeTask) = "locked-once" {
+        If $Increment(^||OcuRush.Test.CubeTask("calls")) = 1 Return ..WriteBuild($System.Status.Error(20005, ..#CUBEKEY, "OcuRush.Test.CubeTaskDouble"), tKind)
+        Return ..WriteBuild($$$OK, tKind)
     }
     If $Get(^||OcuRush.Test.CubeTask) = "unfinished-only" Return ..WriteBuild($$$ERROR($$$GeneralError, "Synchronize In Progress"), tKind, 1)
     If $Get(^||OcuRush.Test.CubeTask) '= "mixed" Return $$$OK

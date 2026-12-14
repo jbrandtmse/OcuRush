@@ -374,7 +374,7 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
     }
     Set tSC = ..LoadClasses(root, 1, .tCount)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", "the cube classes", tSC)
-    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, , , .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", $Select(tFailed '= "": "the cube " _ tFailed, 1: "the cubes"), tSC)
     Set tText = "", tIter = tCubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {

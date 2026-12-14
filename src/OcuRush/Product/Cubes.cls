@@ -15,13 +15,26 @@ Parameter ISSUESYNCHTASK = "SC.Core.Tasks.SynchIssueCube";
 /// The product's error number for a cube lock that is held by another process.
 Parameter LOCKERROR = 20005;
 
+/// How many attempts the cube calls of the game make when a cube lock is lost (see <method>RetryOnLock</method>).
+Parameter LOCKATTEMPTS = 9;
+
+/// The longest pause, in seconds, between two attempts of those calls. The pauses are <parameter>LOCKSTEP</parameter>, twice that, and so on up to this
+/// (0.1, 0.2, 0.4, 0.8, 1.6, then 2 seconds), 9.1 seconds in all over <parameter>LOCKATTEMPTS</parameter> attempts.
+Parameter LOCKPAUSE = 2;
+
+/// The first pause, in seconds, after a lost cube lock. A lock that the product reports at once is retried this soon, so a player's click that meets it
+/// does not wait a longer step (AD-17: a click is read in 1 second).
+Parameter LOCKSTEP = 0.1;
+
 /// Exception (c), the dataset load's cube rebuild: runs the product's own rebuild of every
 /// product cube (see <method>RebuildAllCubes</method>), retrying when another process holds a cube
-/// lock (see <method>RetryOnLock</method>): up to <var>maxAttempts</var> attempts, <var>pauseSeconds</var>
-/// apart. <var>attempts</var> returns how many were made. The defaults are what the installer uses.
-/// Nothing is written to the current device.
-ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Integer = 2, Output attempts As %Integer) As %Status
+/// lock (see <method>RetryOnLock</method>): up to <var>maxAttempts</var> attempts, the pauses growing to <var>pauseSeconds</var>.
+/// <var>attempts</var> returns how many were made. The defaults ("") are <parameter>LOCKATTEMPTS</parameter> and
+/// <parameter>LOCKPAUSE</parameter>, which the installer uses. Nothing is written to the current device.
+ClassMethod BuildProductCubes(maxAttempts As %Integer = "", pauseSeconds As %Numeric = "", Output attempts As %Integer) As %Status
 {
+    If maxAttempts = "" Set maxAttempts = ..#LOCKATTEMPTS
+    If pauseSeconds = "" Set pauseSeconds = ..#LOCKPAUSE
     Set tCapture = ..CaptureStart()
     Set tSC = ..RetryOnLock($CLASSNAME(), "RebuildAllCubes", maxAttempts, pauseSeconds, .attempts)
     Do ..CaptureStop(tCapture)
@@ -34,13 +47,13 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = 5, pauseSeconds As %Inte
 /// <b>synch</b> row each cube's synchronization writes to the cube event log. A cube lock that another process holds makes the
 /// product's synchronization wait for it inside the task (its lock wait is 30 seconds); a lost lock that the task reports (the error
 /// <parameter>LOCKERROR</parameter> in its status or in a finished row it wrote) is retried through <method>RetryOnLock</method>
-/// (5 attempts, 2 seconds apart). The task returns only after it has finished every row it wrote, so a <b>synch</b> row with no finish time belongs to another
+/// (<parameter>LOCKATTEMPTS</parameter> attempts, the pauses growing from <parameter>LOCKSTEP</parameter> to <parameter>LOCKPAUSE</parameter>). The task returns only after it has finished every row it wrote, so a <b>synch</b> row with no finish time belongs to another
 /// process and is ignored (<method>CheckEventRows</method>). Nothing is written to the current device: what the task
 /// prints, a line per cube, is captured and discarded.
 ClassMethod SynchProductCubes() As %Status
 {
     Set tCapture = ..CaptureStart()
-    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", 5, 2)
+    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", ..#LOCKATTEMPTS, ..#LOCKPAUSE)
     Do ..CaptureStop(tCapture)
     Return tSC
 }
@@ -49,12 +62,12 @@ ClassMethod SynchProductCubes() As %Status
 /// (<parameter>ISSUESYNCHTASK</parameter>, its OnTask method; the product has no REST call for it) once through
 /// <method>SynchAllCubes</method>, which checks the <b>synch</b> rows the task wrote to the cube event log (<method>CheckEventRows</method>:
 /// an error when it wrote none or one failed; a row that another process has not finished is ignored). It goes through
-/// <method>RetryOnLock</method>, as <method>SynchProductCubes</method> does (5 attempts, 2 seconds apart). Nothing is written to the current
+/// <method>RetryOnLock</method>, as <method>SynchProductCubes</method> does. Nothing is written to the current
 /// device: what the task prints is captured and discarded.
 ClassMethod SynchIssueCube() As %Status
 {
     Set tCapture = ..CaptureStart()
-    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", 5, 2, , ..#ISSUESYNCHTASK)
+    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", ..#LOCKATTEMPTS, ..#LOCKPAUSE, , ..#ISSUESYNCHTASK)
     Do ..CaptureStop(tCapture)
     Return tSC
 }
@@ -163,16 +176,19 @@ ClassMethod LatestCubeBuild(cube As %String, event As %String = "build") As %Dyn
 
 /// Creates an instance of <var>class</var> and calls its <var>method</var> (with <var>args</var>, returning
 /// a status), up to <var>maxAttempts</var> times. A status whose error numbers include the lock
-/// error 20005 is retried after <var>pauseSeconds</var>; any other status or error is returned at
-/// once. <var>attempts</var> returns how many calls were made. When every attempt hit the lock the
+/// error 20005 is retried after a pause; any other status or error is returned at
+/// once. The pause after the first attempt is <parameter>LOCKSTEP</parameter>, and each later pause is twice the one before, up to
+/// <var>pauseSeconds</var> (no pause at all when that is 0), so that a lock lost at once costs a click a tenth of a second, and a lock that stays lost is still waited
+/// for. <var>attempts</var> returns how many calls were made. When every attempt hit the lock the
 /// status says so in plain words and ends with the last attempt's own text, closed with a period so
 /// that a caller can add a sentence. The product call this makes falls under its caller's exception:
 /// (c) when <method>BuildProductCubes</method> calls it, (a) when <method>SynchProductCubes</method> does and (d) when
 /// <method>BuildOwnCubes</method> does, and (a) when <method>SynchIssueCube</method> does.
-ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Integer, Output attempts As %Integer, args...) As %Status
+ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Integer, pauseSeconds As %Numeric, Output attempts As %Integer, args...) As %Status
 {
     Set attempts = 0
     Set tSC = $$$OK
+    Set tPause = ..#LOCKSTEP
     While attempts < maxAttempts {
         Set attempts = attempts + 1
         Try {
@@ -183,21 +199,27 @@ ClassMethod RetryOnLock(class As %String, method As %String, maxAttempts As %Int
         }
         If $$$ISOK(tSC) Return tSC
         If ("," _ $System.Status.GetErrorCodes(tSC) _ ",") '[ ("," _ ..#LOCKERROR _ ",") Return tSC
-        If attempts < maxAttempts Hang pauseSeconds
+        If attempts < maxAttempts {
+            Hang $Select(tPause < pauseSeconds: tPause, 1: pauseSeconds)
+            Set tPause = tPause * 2
+        }
     }
     Set tText = $System.Status.GetOneStatusText(tSC)
-    Return $$$ERROR($$$GeneralError, "The cube work " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, " _ pauseSeconds _ " seconds apart; the last attempt said: " _ tText _ $Select($Extract(tText, *) = ".": "", 1: "."))
+    Return $$$ERROR($$$GeneralError, "The cube work " _ class _ ":" _ method _ " was locked on all " _ maxAttempts _ " attempts, up to " _ pauseSeconds _ " seconds apart; the last attempt said: " _ tText _ $Select($Extract(tText, *) = ".": "", 1: "."))
 }
 
 /// Exception (d), building OcuRush's own cubes: builds each cube named in <var>cubes</var> (a dynamic
 /// array of cube names, for example <b>OcuRushEventCube</b>) in order with <method>BuildOwnCube</method>,
 /// retrying a build that loses its lock to another process (see <method>RetryOnLock</method>): up to
-/// <var>maxAttempts</var> attempts per cube, <var>pauseSeconds</var> apart. <var>attempts</var> returns the most
+/// <var>maxAttempts</var> attempts per cube, the pauses growing to <var>pauseSeconds</var> (the defaults, "", are <parameter>LOCKATTEMPTS</parameter> and
+/// <parameter>LOCKPAUSE</parameter>). <var>attempts</var> returns the most
 /// attempts any one cube needed. <var>facts</var>, subscripted by cube name as listed, returns the fact count of
 /// each cube's latest build. Stops at the first cube that fails; <var>failed</var> returns its name, "" when none
 /// failed. Nothing is written to the current device.
-ClassMethod BuildOwnCubes(cubes As %DynamicArray, maxAttempts As %Integer = 5, pauseSeconds As %Integer = 2, Output attempts As %Integer, Output facts, Output failed As %String) As %Status
+ClassMethod BuildOwnCubes(cubes As %DynamicArray, maxAttempts As %Integer = "", pauseSeconds As %Numeric = "", Output attempts As %Integer, Output facts, Output failed As %String) As %Status
 {
+    If maxAttempts = "" Set maxAttempts = ..#LOCKATTEMPTS
+    If pauseSeconds = "" Set pauseSeconds = ..#LOCKPAUSE
     Kill facts
     Set attempts = 0, failed = ""
     Set tIter = cubes.%GetIterator()

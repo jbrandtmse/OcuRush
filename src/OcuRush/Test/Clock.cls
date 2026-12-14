@@ -57,6 +57,8 @@ XData Allowed [ MimeType = application/json ]
       {"member": "OcuRush.Test.Advance:TimedAdvance", "use": "call timing"},
       {"member": "OcuRush.Test.ApiCase:Send", "use": "call timing"},
       {"member": "OcuRush.Test.CubeBuild:TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows", "use": "call timing"},
+      {"member": "OcuRush.Test.CubeBuild:TestTheRetryPausesDoubleUpToTheCap", "use": "call timing"},
+      {"member": "OcuRush.Test.CubeBuild:Timed", "use": "call timing"},
       {"member": "OcuRush.Test.CubeTaskDouble:StartWriter", "use": "call timing"},
       {"member": "OcuRush.Test.CubeTaskDouble:StopWriter", "use": "call timing"},
       {"member": "OcuRush.Test.CubeTaskDouble:Write", "use": "call timing"},
