@@ -1168,6 +1168,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-09T17:57:00Z status=routed owner=8-2-the-demo-profile-runs-unattended by=unattended note=decided(veto):a_pause_control_for_snow_and_twinkle_in_8.2;its_words_ruled_there
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-13T17:40:13Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=lead note=8.2b split after its plan (veto U-159): the pause control moves to 8.2c, planned after 8.3; 8.2b spec Part B is the starting point
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=#motion_button+paused_in_apply();motion.spec_pause_test(mutation_AC1)
 
 ### DW-174: The art placeholder text is outside frame.spec's contrast check: no contrast state shows a placeholder p and TEXT_KINDS does not list it
 - source: spec-4-4-the-art-catalog-and-the-key-illustrations.md (code review) | severity: med | fix-risk: low | footprint: in-epic
@@ -1394,6 +1395,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T01:50:26Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=reopened: smoke red, rework iteration 1 of 8.2b ([Smoke] item); inference: the 2 s RetryOnLock pause in Board.Compute's SyncCubes (SynchProductCubes or BuildOwnCubes, 5 attempts 2 s apart) after a real lock loss to the product's minute task
 - 2026-12-14T03:27:10Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=cr r1: fix not shown on the trigger; sync waits 30 s for its lock, no at-once 20005 found; 2.4 s fits a lock wait
 - 2026-12-14T03:27:10Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=rework 1 did not identify or fix the trigger; with DW-258 (8.2c measures and fixes a Board.Close click over 1 s)
+- 2026-12-14T13:32:40Z status=wontfix-accepted owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=the_probe_now_classifies_a_slow_click;the_2.316s_click_was_not_reproduced;every_demo-host_slow_click_reads_sync_1/1,lock_rows_0(M2,M3) reopen_if=a_gate_or_host_click_over_1s_whose_probe_reads_attempts>1_or_lock_rows>0
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1406,6 +1408,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-13T08:24:40Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-13T17:19:10Z occurrence=8-2-the-demo-profile-runs-unattended note=run 49139064925 (2560b8e): install step 183 s against 180 s; warm-up 25.4 s
 - 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=pull_step_built(amd64-install.yml;workflow.test.sh);residual:record_the_demo_host's_and_next_hosted_install_numbers_vs_180s(Planner_run_of_ci/host-timings.sh)
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=residual_recorded:demo_host_runs_M2,M3_in_platform-facts(ce61f01,2+4vCPU,verbatim_logs);the_over-limit_numbers_are_carried_by_DW-270(Planner,decision-pending)
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
@@ -1446,6 +1449,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-13T08:24:40Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-13T08:30:34Z occurrence=8-1-the-ipm-package by=lead note=hosted amd64 run 49086815188 (ba2769b): clickToApplied 1.018 s past the 1 s limit (g2 d3 supplier-wednesday; sent .196 facts .353 read .434 close .316 state .116), next 0.705 s; the whole run ~25 pct slower (install 210 s, warm 31.1 s); a hosted click past the limit is a defect (U-136), 8.2b measures and fixes it
 - 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=explained_in_platform-facts_M1-M3(D4);residual:record_the_demo_host's_click_maxima_from_the_Planner's_run
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=residual_recorded:demo_host_runs_M2,M3_in_platform-facts(ce61f01,2+4vCPU,verbatim_logs);the_over-limit_numbers_are_carried_by_DW-270(Planner,decision-pending)
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1456,6 +1460,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-13T00:18:56Z occurrence=8-2-the-demo-profile-runs-unattended by=x0 note=Epic 7 retro R13: AwaitReport can hold a scene job up to 15 s plus the product's wait (SceneProcess.cls:23-26,109-116), past the 5-10 s the pool formula assumes (ProductionItems.cls:7-10); re-measure the pool with the busiest live day on the demo host
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=TimeAdvance+stub_three-kind_trials_built(11/11_raised_all_three_here);residual:record_the_demo_host's_live_advances_vs_4s
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=residual_recorded:demo_host_runs_M2,M3_in_platform-facts(ce61f01,2+4vCPU,verbatim_logs);the_over-limit_numbers_are_carried_by_DW-270(Planner,decision-pending)
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1512,6 +1517,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=U-139 condition (1) applies: any advance over 4 s on the hosted runner or the demo host is a defect, goes to the Contest Planner with the numbers, no rerun-to-green
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=over-4s_advances_now_print_probe+rows;no_recurrence;residual:read_the_Planner's_run_for_an_over-limit_block
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=residual_recorded:demo_host_runs_M2,M3_in_platform-facts(ce61f01,2+4vCPU,verbatim_logs);the_over-limit_numbers_are_carried_by_DW-270(Planner,decision-pending)
 
 ### DW-223: CubeTaskDouble.StartWriter/StopWriter repeat SynchDouble.Start/Stop's job shape (Job ::5, a 10 s wait on a state global, a stop flag) instead of sharing one helper
 - source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
@@ -1714,11 +1720,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: rework 1 on ocr-8-2b-rw1 (local, 2 CPU): held lock 1.05/1.5/2.5 s -> board sync 1.16/1.53/2.53 s with the new retry (3.06 s before); minute task at 31+300 offsets never overlapped a lost lock
 - 2026-12-14T02:59:20Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=harvest note=reopen_if a hosted or smoke click over 1 s whose probe puts the time in Board.Close; 8.2c reads the Planner's host run for click maxima (with DW-212)
 - 2026-12-14T03:27:10Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=cr r1: med per cr (AD-17 click path seen twice in play); holder unknown, OcuRush's own ledger builds not ruled out
+- 2026-12-14T13:32:41Z status=wontfix-accepted owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=the_product's_1s_build-lock_wait_is_not_OcuRush's_to_change;the_probe_now_tells_it_apart reopen_if=a_gate_or_host_click_over_1s_whose_probe_reads_build_attempts>1_or_lock_rows>0
 
 ### DW-259: The click probe records no cube-retry attempts or lost locks for the board's sync, so a Board.Close over 1 s cannot be told apart as a lock wait or a retry pause
 - source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: med | fix-risk: med | footprint: in-story
 - evidence: Reset.SyncCubes drops BuildOwnCubes' attempts and SynchProductCubes returns none; the smoke's 2.399 s close (DW-205) could not be attributed
 - 2026-12-14T03:27:10Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=add the board sync's attempts and lost-lock rows to the click probe before the Planner's host run (DW-205, DW-258)
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=probe_chain(synchAttempts,buildAttempts,lockRows)_built;CubeBuild+PlayThroughRun_pin_it;host-timings.sh_prints_it
 
 ### DW-260: Cube-lock retry defaults: no test pins LOCKATTEMPTS 9 and LOCKPAUSE 2, and the cost of a lock that never clears grew (about 18 s per own cube, 46 s per install rebuild) unmeasured against before
 - source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
@@ -1734,11 +1742,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-3-the-readme.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Loader.cls:1203-1235 (CheckDays) and Advance.cls:207 (the runtime fault); AD-16
 - 2026-12-14T07:43:44Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=harvest note=correct the doc comment in a story that already changes src/OcuRush (the engine hash and both play-through reports change with it)
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=Loader.cls_class_doc_sentence_replaced(task9)
 
 ### DW-263: The demo proxy sample answers 404 at / while the teaser's end card and other public text name the bare host demo.ocurush.com; the README now links /ocurush/
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: deploy/nginx-ocurush.conf:63-65 returns 404 for every path but /ocurush/ and the lots path; docs/handoff/teaser-asset.md:23 says the demo plan must serve that hostname
 - 2026-12-14T08:32:31Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=add a root redirect to /ocurush/ in the sample (no new route reaches the instance, AD-13); the Planner redeploys the proxy
+- 2026-12-14T13:32:40Z status=resolved-by:8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=nginx_sample_location_=/_return_301_/ocurush/;demo.test.sh+demo-test.sh_pin_it;redeploy_is_the_Planner's(U-166)
 
 ### DW-264: The README's TL;DR, demo section and Online Demo bonus row say the demo can be played now; nothing in this repository shows the host serves the release
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -1779,3 +1789,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: platform-facts.md 8.2c M2, M3 and Reading; hosted run 49251269085 slowest advances call .777/.579/.586, queue 1.911/1.997/1.999
 - 2026-12-14T13:05:24Z status=routed owner=burndown by=lead note=measure where the advance call's time goes on a CPU-capped stack (docker --cpus, as 8.2b M1) and cut OcuRush's own share if measurable; no limit, pool, poll or queue changed; asked by the Contest Planner 2026-12-14
+- 2026-12-14T13:30:44Z occurrence=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=SyncCubes now also runs LastCubeEventId and LockRows on advance phase 2 and reset step 4 (probe discarded); local 2-CPU: no growth; include in the measurement
+
+### DW-272: The doc comments of Turn.Join and Turn.Leave still say a join that finds the seat free is seated before the answer and a leave's handover runs before it; since D12 a busy turn skips the handover at once
+- source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Turn.cls:105-116; HandOver calls TurnLock.Take(0) (Turn.cls:333), so with the turn busy a join gets queued place 1 (Test.SeatHandover); the class doc and docs/api.md now say so; a comment edit changes the engine hash and both play-through reports
+- 2026-12-14T13:30:44Z status=wontfix-accepted owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=reopen_if=src/OcuRush/Engine/Turn.cls changes for another reason (correct both docs in that change, which regenerates the reports anyway)
+
+### DW-273: Cubes.LockRows repeats CheckEventRows's cube-event row loop (SELECT ID after a mark, %OpenId, skip an unfinished row, the LOCKERROR code test); the spec named LatestCubeBuild as its sibling, not CheckEventRows
+- source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Cubes.cls:122-148 and 160-173 (Rule 2: a weak stated reason); unifying them changes src/OcuRush outside Test, so both play-through reports would be regenerated
+- 2026-12-14T13:30:44Z status=wontfix-accepted owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=reopen_if=a third copy of the CubeEvent row loop or a change to how Cubes detects the lock error (unify the loops then)

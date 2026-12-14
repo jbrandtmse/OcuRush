@@ -19,7 +19,7 @@
 #      the flood is applied within 1 s;
 #  10. the proxy sample (AC5, AC9, AC10): nginx 1.28.0 in the container's network namespace with deploy/nginx-ocurush.conf and a self-signed certificate made here:
 #      TLS answers, /ocurush/ passes, /ocurush and / answer 301, the paths the product serves answer 404, lots/next answers 429 past the limit and each address has its own,
-#      the same for DELETE /ocurush/api/seat (in any letter case, with GET /ocurush/api/state never limited), and the page, its script, its icon and a missing file under
+#      the same for DELETE /ocurush/api/seat (in any letter case, with GET /ocurush/api/state never limited) and for POST /ocurush/api/seat from one address, and the page, its script, its icon and a missing file under
 #      /ocurush/ carry the Content-Security-Policy header default-src 'self'.
 # The production is stopped and started through OcuRush.Product.Production.RestartProduction; the script calls no Ens or Security class itself.
 # Prints elapsed=<seconds>. The stack, the proxy and the images made here are removed on exit, also on failure. Fails on any miss.
@@ -401,6 +401,14 @@ codes=$(docker exec "$CID" curl -sk -o /dev/null -w '%{http_code}\n' --max-time 
 n429state=$(printf '%s\n' "$codes" | grep -c '^429$')
 [ "$n429state" -eq 0 ] || fail "20 quick reads of /ocurush/api/state through the proxy answered $n429state x 429; a read is never limited"
 ok "/seat through the proxy: 20 quick DELETEs give $n429seat answers 429 (and $n429seatupper with the api segment in capitals), another address has its own allowance, and 20 quick reads of /state give no 429"
+sx 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
+codes=$(docker exec "$CID" curl -sk --interface 127.0.0.3 -X POST -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/seat?x=[1-20]')
+n429post=$(printf '%s\n' "$codes" | grep -c '^429$')
+n200post=$(printf '%s\n' "$codes" | grep -c '^200$')
+[ "$n429post" -ge 1 ] || fail "20 quick POSTs of /ocurush/api/seat through the proxy answered no 429"
+[ "$((n429post + n200post))" -eq 20 ] && [ "$n200post" -ge 1 ] || fail "20 quick POSTs of /ocurush/api/seat answered $n200post x 200 and $n429post x 429; every answer must be one of the two, with at least one 200"
+sx 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
+ok "POST /seat through the proxy: 20 quick POSTs with no body from one address give $n200post answers 200 (a join) and $n429post answers 429, and the seat and the queue are emptied after them"
 for p in /ocurush/ /ocurush/js/main.js /ocurush/missing.js /ocurush/favicon.svg; do
   h=$(docker exec "$CID" curl -sk -o /dev/null -D - "https://127.0.0.1$p" | tr -d '\r' | grep -i '^content-security-policy:' | sed 's/^[^:]*: *//')
   [ "$h" = "default-src 'self'" ] || fail "$p through the proxy carries the policy '$h'"

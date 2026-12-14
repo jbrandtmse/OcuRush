@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each advance with its probe <b>{call, queue, scenes, reraised}</b>, each click with its probe, <b>{sent, completing, facts, read, settle, close, state, at}</b>: it was seen sent and completing, the choices' reads took time and the state read that showed it applied has its three parts and the time of the click's first call), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each advance with its probe <b>{call, queue, scenes, reraised}</b>, each click with its probe, <b>{sent, completing, facts, read, settle, close, state, synchAttempts, buildAttempts, lockRows, at}</b>: it was seen sent and completing, the choices' reads took time and the state read that showed it applied has its three parts, its three sync counts, all "" or all counts (at least one of the slowest clicks made its board in that read), and the time of the click's first call), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -96,14 +96,16 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
                     Set tCount = tProbe.%Get(tKey)
                     Do $$$AssertTrue((tCount = "") || ((tCount ? 1.N) && ((tKey = "lockRows") || (tCount >= 1))), tKey _ " is empty or a count (attempts at least 1): '" _ tCount _ "'")
                 }
-                If (tProbe.synchAttempts '= "") && (tProbe.buildAttempts '= "") Set tSynced = $Get(tSynced) + 1
+                Set tFilled = (tProbe.synchAttempts '= "") + (tProbe.buildAttempts '= "") + (tProbe.lockRows '= "")
+                Do $$$AssertTrue((tFilled = 0) || (tFilled = 3), "the three sync counts are all empty (no board made in that read) or all counts: " _ tProbe.%ToJSON())
+                If tFilled = 3 Set tSynced = $Get(tSynced) + 1
                 Do $$$AssertTrue(tProbe.at ? 4N1"-"2N1"-"2N1"T".E, "the click's first call has its time: " _ tProbe.at)
             }
         }
     }
     Do $$$AssertTrue($Get(tTwoScenes) >= 1, "at least one of the slowest advances is a day of two scenes or more")
     Do $$$AssertTrue($Get(tFactSeconds) > 0, "the choices' product reads of the slowest clicks took measured time: " _ $Get(tFactSeconds))
-    Do $$$AssertTrue($Get(tSynced) >= 1, "at least one of the slowest clicks read a board made in that read, so its sync attempts are counts: " _ $Get(tSynced))
+    Do $$$AssertTrue($Get(tSynced) >= 1, "at least one of the slowest clicks read a board made in that read, so its three sync counts are counts: " _ $Get(tSynced))
     Do $$$AssertEquals(tTimings.clickToApplied.first.%Size(), tReport.games, "the report holds the first click of each game")
     Do $$$AssertTrue(tTimings.clickToApplied.first.%Get(0) > 0, "and the first game's is a number of seconds: " _ tTimings.clickToApplied.first.%ToJSON())
     Kill tResetGame

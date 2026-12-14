@@ -129,6 +129,18 @@ test.describe('the page shows the seat and keeps it', () => {
     await expect(page).toHaveTitle('OcuRush');
   });
 
+  test('a tab opened hidden that is seated by its join gets the cue in its title, and the title is back when the tab is visible', async ({ page }) => {
+    await emulateVisibility(page);
+    await page.addInitScript(() => {
+      window.__ocrVisibility = 'hidden';
+    });
+    await open(page, { state: ['state-scenes'] });
+    await expect(page).toHaveTitle(R1.seatedTitle);
+    await setVisibility(page, 'visible');
+    await expect(page).toHaveTitle('OcuRush');
+    await expect(scenesShown(page)).toBeVisible();
+  });
+
   test('the queued view: the place as the server sent it, the waiting line, Leave the queue, no game and no New game', async ({ page }) => {
     for (const position of [3, 17]) {
       const state = fixture('state-queue');
@@ -350,6 +362,39 @@ test.describe('the page shows the seat and keeps it', () => {
     await expect(seatButtons(page)).toHaveText([R1.join]);
     await sleep(900);
     expect(serve.count('state')).toBe(0);
+  });
+
+  // A proxy's 429 is not JSON: the page reads it as no message and shows its own words, and a press later is a new request.
+  const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+
+  test('a join the proxy refuses with a 429 that is not JSON shows the action line and Join, and the next press seats the visitor', async ({ page }) => {
+    const serve = await open(page, { seat: [refused, joinAnswer('seat-seated')], state: ['state-scenes'] });
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(newGameButton(page)).toBeHidden();
+    await sleep(900);
+    expect(serve.count('state')).toBe(0);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('seat')).toBe(2);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+  });
+
+  test('a leave the proxy refuses with a 429 that is not JSON keeps the seat and shows the action line, and the next press gives the seat up', async ({ page }) => {
+    const serve = await open(page, { state: ['state-scenes'], leave: [refused, { status: 200, body: { seat: { status: 'none', position: null } } }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(seatButtons(page)).toHaveText([R1.giveUp]);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(seatLine(page)).toHaveText(R1.gaveUp);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    expect(serve.count('leave')).toBe(2);
+    expect(await token(page)).toBeNull();
   });
 
   test('a leave that fails keeps the token and the seat and shows the message (network, then 500)', async ({ page }) => {

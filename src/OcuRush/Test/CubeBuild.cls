@@ -257,6 +257,25 @@ Method TestALockLostOnTheBoardsLedgerBuildIsRetriedAfterAShortPause()
     Do $$$AssertTrue(tProbe.lockRows >= 1, "the probe counts the lost lock row: " _ tProbe.lockRows)
 }
 
+/// <method>OcuRush.Product.Cubes.LockRows</method> counts the finished rows after an event ID that carry the lock error, and only those, of any event kind: rows the test writes with
+/// <class>OcuRush.Test.CubeTaskDouble</class> that are finished and OK, finished with an error that is not the lock error, or lock errors with no finish time are not counted, a finished lock
+/// error of the <b>build</b> kind and of the <b>synch</b> kind are, and a row at or before the ID given is not. Needs an installed instance.
+Method TestLockRowsCountsOnlyFinishedRowsWithTheLockError()
+{
+    Set tLock = $System.Status.Error(20005, ##class(OcuRush.Test.CubeTaskDouble).#CUBEKEY, "OcuRush.Test.CubeTaskDouble")
+    Set tBefore = ..LastEventId()
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 0, "no row is written after the ID: no lock row")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild($$$OK, "build"), "a finished OK row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild($$$ERROR($$$GeneralError, ##class(OcuRush.Test.CubeTaskDouble).#MESSAGE), "build"), "a finished row with another error is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild(tLock, "build", 1), "an unfinished row with the lock error is written")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 0, "a finished OK row, a finished row with another error and an unfinished lock row are no lock row")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild(tLock, "build", 0, .tFirst), "a finished build row with the lock error is written")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 1, "the finished build row with the lock error is the one lock row")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild(tLock, "synch"), "a finished synch row with the lock error is written")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 2, "a finished synch row with the lock error counts too")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tFirst), 1, "a row at the ID given is not counted: only the synch row after it")
+}
+
 /// The retry pauses start at <parameter>OcuRush.Product.Cubes.LOCKSTEP</parameter> and double up to the caller's cap: a call that loses its lock on four attempts and succeeds on
 /// the fifth, with a cap of 0.2 seconds, pauses 0.1, 0.2, 0.2 and 0.2 seconds (0.7 in all), not 0.4 (no doubling) and not 1.5 (no cap).
 Method TestTheRetryPausesDoubleUpToTheCap()

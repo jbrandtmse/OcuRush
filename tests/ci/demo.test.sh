@@ -145,7 +145,7 @@ note_agrees() {
   grep -q 'DELETE /ocurush/api/seat. are limited to 1 request a second' "$2" || { echo "the note does not name the /seat limit"; return 1; }
   grep -q '^- `/` answers 301 to `/ocurush/`' "$2" || { echo "the note does not name the root redirect"; return 1; }
 }
-check "the handoff note names the sample's proxy_read_timeout, the December 15 amd64 check, the override's command and the health keys" note_agrees "$CONF" "$NOTE"
+check "the handoff note names the sample's proxy_read_timeout, the December 15 amd64 check, the override's command, the health keys, the /seat limit and the root redirect" note_agrees "$CONF" "$NOTE"
 
 # --- The same checks on copies that break one thing each --------------------------------------------------------------------------------------------------
 breaks() {
@@ -214,5 +214,7 @@ check "a note whose timeout is not the sample's fails the note check" breaks not
 check "a note without the December 15 action item fails the note check" breaks note_agrees "$CONF" "$WORK/note-no-date.md"
 grep -v 'api/seat' "$NOTE" >"$WORK/note-no-seat.md"
 check "a note that does not name the /seat limit fails the note check" breaks note_agrees "$CONF" "$WORK/note-no-seat.md"
+grep -v '^- `/` answers 301' "$NOTE" >"$WORK/note-no-root.md"
+check "a note that does not name the root redirect fails the note check" breaks note_agrees "$CONF" "$WORK/note-no-root.md"
 
 finish

@@ -6,7 +6,7 @@
 /// an admission and <b>Clear</b> removing it), that a join whose handover step throws leaves no place and logs no token
 /// (<class>OcuRush.Test.TurnHandOverDouble</class>), the
 /// defaults and an override of <class>OcuRush.Engine.Config</class>, and that the queue view holds no field of the game's store. Each test empties the
-/// seat first and the end of the run empties it again; each test runs on the config's defaults, and the six config keys it found are put back. It needs an installed instance whose active season is on file and
+/// seat first and the end of the run empties it again; each test runs on the config's defaults, and the nine config keys it found are put back, so that the instance's stored config is the same after the class as before it. It needs an installed instance whose active season is on file and
 /// runs no reset.
 Class OcuRush.Test.SeatRule Extends %UnitTest.TestCase
 {
@@ -16,14 +16,14 @@ Method %OnNew(initvalue As %String = "") As %Status
     Return ##super(initvalue)
 }
 
-/// The six config keys the test found, as one JSON text, put back after the test.
+/// The nine config keys the test found (the nine <method>OcuRush.Engine.Config.StoreSeat</method> writes), as one JSON text, put back after the test.
 Property SavedConfig As %String(MAXLEN = "");
 
-/// Empties the seat, saves the six limits of the config and removes them, so that each test runs on <class>OcuRush.Engine.Config</class>'s defaults whatever the instance stored.
+/// Empties the seat, saves the nine keys <method>OcuRush.Engine.Config.StoreSeat</method> writes and removes them, so that each test runs on <class>OcuRush.Engine.Config</class>'s defaults whatever the instance stored.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Set tSaved = {}
-    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds", "seatActionIdleSeconds", "seatNoticeSeconds" {
+    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds", "seatActionIdleSeconds", "seatNoticeSeconds", "logKeptDays", "publicCallCap", "teaserLink" {
         If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
         Kill ^OcuRush.Config(tKey)
     }
@@ -32,12 +32,12 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Empties the seat and puts the six limits of the config back.
+/// Empties the seat and puts the nine keys of the config back.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Engine.Seat).Clear()
     Set tSaved = {}.%FromJSON(..SavedConfig)
-    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds", "seatActionIdleSeconds", "seatNoticeSeconds" {
+    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds", "seatActionIdleSeconds", "seatNoticeSeconds", "logKeptDays", "publicCallCap", "teaserLink" {
         If tSaved.%IsDefined(tKey) {
             Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
         } Else {
@@ -361,7 +361,7 @@ Method TestTheLimitsAreTheDefaultsAndCanBeOverridden()
 
 /// A stored numeric config value that is out of range, not a whole number or empty is read as the accessor's default, and an in-range value as it is stored. Each key of
 /// <class>OcuRush.Engine.Config</class> that holds a seat, log, cap or port number is tried at its low bound less one, its high bound plus one, "x", "1.5" and "", and at its low and its high bound.
-/// The test saves and puts back <b>logKeptDays</b>, <b>publicCallCap</b> and <b>webPort</b> itself (the six seat keys are the case's).
+/// The test saves and puts back <b>webPort</b> itself; the case puts back the other eight, which <method>OcuRush.Engine.Config.StoreSeat</method> writes.
 Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
 {
     Set tRows = $ListBuild(
@@ -375,7 +375,7 @@ Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
         $ListBuild("publicCallCap", "PublicCallCap", 1, 100000, ##class(OcuRush.Engine.Config).#PUBLICCALLCAP),
         $ListBuild("webPort", "WebPort", 1, 65535, ##class(OcuRush.Product.Gateway).#PORT))
     Set tSaved = {}
-    For tKey = "logKeptDays", "publicCallCap", "webPort" {
+    For tKey = "webPort" {
         If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
     }
     Set tError = ""
@@ -394,7 +394,7 @@ Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
     } Catch ex {
         Set tError = ex.DisplayString()
     }
-    For tKey = "logKeptDays", "publicCallCap", "webPort" {
+    For tKey = "webPort" {
         If tSaved.%IsDefined(tKey) {
             Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
         } Else {

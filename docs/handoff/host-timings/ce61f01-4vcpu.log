@@ -1,0 +1,97 @@
+host: architecture=x86_64
+host: cpus=4
+host: cpu_model=DO-Regular
+host: memory_total_mb=7941
+host: memory_available_mb=7391
+host: disk_free_mb=63836 (folder 63G free of 77G)
+host: load_average=1.00 0.29 0.10
+host: docker_cpus=4 docker_memory_mb=7941
+pull_seconds=0
+pull_note=the host already held the image, so only its check was timed; a pull of a missing image is not measured here
+install_seconds=212 (a demo-profile stack, built after the pull, web port bound to 127.0.0.1:32768)
+image_size_mb=6135
+gate run 1: result=fail exit=1 seconds=167 games=5
+gate run 1: fault: The timing advanceToReady reached 4.287 s, past its limit of 4 s.
+gate run 1: fault: The timing clickToApplied reached 1.218 s, past its limit of 1 s.
+gate run 1: fault: The timing reset reached 2.117 s, past its limit of 2 s.
+gate run 1: advance max=4.287 s (target 2, limit 4), click max=1.218 s (target 0.5, limit 1), reset max=2.117 s (target 1, limit 2)
+gate run 1: advance slowest 4.287 s: game 5, day 5, call 2.205 s, queue 1.513 s, scenes 2, reraised 0
+gate run 1: advance slowest 3.739 s: game 3, day 3, call 1.305 s, queue 1.753 s, scenes 2, reraised 0
+gate run 1: advance slowest 3.724 s: game 1, day 2, call 1.034 s, queue 1.988 s, scenes 2, reraised 0
+gate run 1: click slowest 1.218 s: game 3, day 3, scene supplier-wednesday, option wednesday-truck-reorder, sent 0.176, facts 0.368, read 0.518 (settle 0.001, close 0.393, state 0.124), sync attempts 1/1, lock rows 0
+gate run 1: click slowest 1.095 s: game 3, day 5, scene supplier-friday, option friday-truck-reorder, sent 0.179, facts 0.22, read 0.7 (settle 0.001, close 0.534, state 0.164), sync attempts 1/1, lock rows 0
+gate run 1: click slowest 1.031 s: game 3, day 1, scene supplier-monday, option monday-truck-rush, sent 0.18, facts 0.361, read 0.492 (settle 0.001, close 0.354, state 0.136), sync attempts 1/1, lock rows 0
+gate run 1: reset slowest 2.117 s: after game 1, settle wait 0 s (not counted)
+gate run 1: reset slowest 1.926 s: after game 4, settle wait 0 s (not counted)
+gate run 1: reset slowest 1.733 s: after game 2, settle wait 0 s (not counted)
+gate run 1: over-limit: an advance took 4.287 s on day 5; the engine-log rows since the run's mark (id 1) for that day:
+    | Node: 2c757ada69dc, Instance: IRIS
+gate run 2: result=fail exit=1 seconds=165 games=5
+gate run 2: fault: The timing advanceToReady reached 4.161 s, past its limit of 4 s.
+gate run 2: fault: The timing clickToApplied reached 1.211 s, past its limit of 1 s.
+gate run 2: fault: The timing reset reached 2.058 s, past its limit of 2 s.
+gate run 2: advance max=4.161 s (target 2, limit 4), click max=1.211 s (target 0.5, limit 1), reset max=2.058 s (target 1, limit 2)
+gate run 2: advance slowest 4.161 s: game 2, day 3, call 1.017 s, queue 1.988 s, scenes 2, reraised 0
+gate run 2: advance slowest 4.034 s: game 3, day 1, call 1.495 s, queue 1.897 s, scenes 2, reraised 0
+gate run 2: advance slowest 3.975 s: game 3, day 3, call 1.301 s, queue 1.845 s, scenes 2, reraised 0
+gate run 2: click slowest 1.211 s: game 2, day 4, scene supplier-thursday, option thursday-truck-rush, sent 0.229, facts 0.402, read 0.576 (settle 0.001, close 0.408, state 0.166), sync attempts 1/1, lock rows 0
+gate run 2: click slowest 1.119 s: game 4, day 1, scene supplier-monday, option monday-truck-reorder, sent 0.18, facts 0.387, read 0.557 (settle 0.001, close 0.399, state 0.157), sync attempts 1/1, lock rows 0
+gate run 2: click slowest 1.109 s: game 2, day 3, scene supplier-wednesday, option wednesday-truck-rush, sent 0.187, facts 0.375, read 0.553 (settle 0.001, close 0.401, state 0.15), sync attempts 1/1, lock rows 0
+gate run 2: reset slowest 2.058 s: after game 3, settle wait 0 s (not counted)
+gate run 2: reset slowest 2.057 s: after game 2, settle wait 0 s (not counted)
+gate run 2: reset slowest 1.871 s: after game 5, settle wait 0 s (not counted)
+gate run 2: over-limit: an advance took 4.161 s on day 3; the engine-log rows since the run's mark (id 2) for that day:
+    | Node: 2c757ada69dc, Instance: IRIS
+gate run 2: over-limit: an advance took 4.034 s on day 1; the engine-log rows since the run's mark (id 2) for that day:
+    | Node: 2c757ada69dc, Instance: IRIS
+    | 3 refusal resetting OcuRush.Production.SceneProcess:OnRequest run 12 day 1 79406C99-F7BD-11F1-8FA3-EA777F33002F The scene request for the issue 79406C99-F7BD-11F1-8FA3-EA777F33002F was ended: a reset is in progress.
+    | 4 refusal resetting OcuRush.Production.SceneProcess:OnRequest run 12 day 1 79455750-F7BD-11F1-8FA3-EA777F33002F The scene request for the issue 79455750-F7BD-11F1-8FA3-EA777F33002F was ended: a reset is in progress.
+gate run 3: result=fail exit=1 seconds=168 games=5
+gate run 3: fault: The timing advanceToReady reached 4.255 s, past its limit of 4 s.
+gate run 3: fault: The timing clickToApplied reached 1.213 s, past its limit of 1 s.
+gate run 3: advance max=4.255 s (target 2, limit 4), click max=1.213 s (target 0.5, limit 1), reset max=1.949 s (target 1, limit 2)
+gate run 3: advance slowest 4.255 s: game 1, day 1, call 1.433 s, queue 2.027 s, scenes 2, reraised 0
+gate run 3: advance slowest 3.981 s: game 3, day 1, call 1.452 s, queue 1.901 s, scenes 2, reraised 0
+gate run 3: advance slowest 3.964 s: game 5, day 1, call 1.388 s, queue 1.711 s, scenes 2, reraised 0
+gate run 3: click slowest 1.213 s: game 5, day 3, scene supplier-wednesday, option wednesday-truck-rush, sent 0.215, facts 0.418, read 0.595 (settle 0.001, close 0.424, state 0.169), sync attempts 1/1, lock rows 0
+gate run 3: click slowest 1.165 s: game 2, day 5, scene supplier-friday, option friday-truck-rush, sent 0.22, facts 0.239, read 0.724 (settle 0.001, close 0.568, state 0.155), sync attempts 1/1, lock rows 0
+gate run 3: click slowest 1.158 s: game 5, day 4, scene supplier-thursday, option thursday-truck-rush, sent 0.183, facts 0.388, read 0.582 (settle 0.001, close 0.432, state 0.148), sync attempts 1/1, lock rows 0
+gate run 3: reset slowest 1.949 s: after game 3, settle wait 0 s (not counted)
+gate run 3: reset slowest 1.919 s: after game 2, settle wait 0 s (not counted)
+gate run 3: reset slowest 1.895 s: after game 5, settle wait 0 s (not counted)
+gate run 3: over-limit: an advance took 4.255 s on day 1; the engine-log rows since the run's mark (id 4) for that day:
+    | Node: 2c757ada69dc, Instance: IRIS
+    | 5 refusal resetting OcuRush.Production.SceneProcess:OnRequest run 20 day 1 DCE6FC61-F7BD-11F1-8FA3-EA777F33002F The scene request for the issue DCE6FC61-F7BD-11F1-8FA3-EA777F33002F was ended: a reset is in progress.
+    | 6 refusal resetting OcuRush.Production.SceneProcess:OnRequest run 20 day 1 DCEC6845-F7BD-11F1-8FA3-EA777F33002F The scene request for the issue DCEC6845-F7BD-11F1-8FA3-EA777F33002F was ended: a reset is in progress.
+live weather: a damp forecast (every hour at 95 percent) is served at 127.0.0.1:18080 inside the stack, no port is published
+live trial 1: advance=4.639 s scenes=3 kinds=supplier,expiry,humidity call=1.484 s queue=2.321 s reraised=0 mode=live fallback=none log_rows=0
+live trial 1: over-limit: the advance took 4.639 s; the engine-log rows written during it:
+live trial 2: advance=6.382 s scenes=3 kinds=supplier,expiry,humidity call=1.449 s queue=2.994 s reraised=0 mode=live fallback=none log_rows=0
+live trial 2: over-limit: the advance took 6.382 s; the engine-log rows written during it:
+live trial 3: advance=5.604 s scenes=3 kinds=supplier,expiry,humidity call=1.964 s queue=2.687 s reraised=0 mode=live fallback=none log_rows=0
+live trial 3: over-limit: the advance took 5.604 s; the engine-log rows written during it:
+live trial 4: advance=5.697 s scenes=3 kinds=supplier,expiry,humidity call=1.916 s queue=2.893 s reraised=0 mode=live fallback=none log_rows=0
+live trial 4: over-limit: the advance took 5.697 s; the engine-log rows written during it:
+live trial 5: advance=4.968 s scenes=3 kinds=supplier,expiry,humidity call=1.661 s queue=2.561 s reraised=0 mode=live fallback=none log_rows=0
+live trial 5: over-limit: the advance took 4.968 s; the engine-log rows written during it:
+output_scan=clean (the service password occurs in no printed line)
+summary:
+summary: pull_seconds=0 (AD-17's install limit counts after the pull)
+summary: install_seconds=212 limit=180 over-limit
+summary: gate_advance_max=4.287 target=2 limit=4 over-limit
+summary: gate_click_max=1.218 target=0.5 limit=1 over-limit
+summary: gate_reset_max=2.117 target=1 limit=2 over-limit
+summary: live_advance_max=6.382 target=2 limit=4 over-limit
+summary: gate_runs_passed=0 of 3
+summary: live_reading_trials=5 of 5 (the day's reading was live, with no fallback code)
+summary: result=over-limit (install 212s, gate advance 4.287s, click 1.218s, reset 2.117s, live advance 6.382s; also: gate runs not passed 0 of 3)
+three_kind_trials=5 of 5
+elapsed_seconds=756
+ Container ocr-host-timings-iris-1 Stopping 
+ Container ocr-host-timings-iris-1 Stopped 
+ Container ocr-host-timings-iris-1 Removing 
+ Container ocr-host-timings-iris-1 Removed 
+ Network ocr-host-timings_default Removing 
+ Network ocr-host-timings_default Removed 
+ Image ocr-host-timings-iris:latest Removing 
+ Image ocr-host-timings-iris:latest Removed 

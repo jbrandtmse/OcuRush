@@ -75,6 +75,7 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 // answer 200 that says the visitor has no seat. An entry is:
 //   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
 //   { status, file | body, delayMs }    an answer of that status (after delayMs, and after the promise `until` is settled, when given)
+//   { status, raw, contentType }        an answer whose body is the text `raw`, sent as it is (a proxy's refusal is not JSON)
 //   'network'                           a request that fails the way a lost connection does
 // A request that is not one of the six routes on the stack's origin goes on to the network guard, which records it.
 // A route the plan has no entry for is aborted, never sent to the stack, listed in serve.unplanned and recorded by the
@@ -108,6 +109,7 @@ export async function serveFixtures(page, plan = {}) {
     const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
     if (spec.delayMs) await sleep(spec.delayMs);
     if (spec.until) await spec.until;
+    if (spec.raw !== undefined) return route.fulfill({ status: spec.status ?? 200, contentType: spec.contentType ?? 'text/plain', body: spec.raw });
     const body = spec.body ?? fixture(spec.file);
     return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
   };
