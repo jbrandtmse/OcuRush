@@ -37,7 +37,7 @@ test.describe('the words of the page', () => {
     expect(html).toContain(`>${R1.newGame}</button>`);
     expect(html).toContain('<div id="seat" aria-live="polite"></div>');
     expect(html).toContain('<html lang="en-US">');
-    expect(html).toContain('<link rel="icon" href="data:,">');
+    expect(html).toContain('<link rel="icon" href="/ocurush/favicon.svg" type="image/svg+xml">');
   });
 
   test('the loading line shows before the first answer, and then goes', async ({ page }) => {
@@ -188,7 +188,7 @@ test.describe('the rows of the I/O matrix', () => {
     const answer = { run: 3, scene: first.id, decision: { status: 'pending', productStatus: 'awaiting', outcome: null, option: { id: first.options[0].id, letter: 'A' } } };
     const serve = await open(page, { state: ['state-day0', 'state-scenes', 'state-pending', { body: appliedState('confirmed') }, 'state-outcome'], advance: [{ body: { run: 3, game: { season: 'fixture-3day', day: 1, date: '2026-12-14' }, events: [] } }], choice: [{ status: 202, body: answer }] });
     const response = await page.request.get('/ocurush/');
-    expect(response.headers()['content-security-policy']).toBe("default-src 'self'; img-src 'self' data:");
+    expect(response.headers()['content-security-policy']).toBe("default-src 'self'");
     await expect(page.locator('[data-key="line:day-zero"]')).toBeVisible();
     await nextDay(page).click();
     await expect(enabledOptions(page).first()).toBeVisible();

@@ -49,11 +49,11 @@ ClassMethod BuildProductCubes(maxAttempts As %Integer = "", pauseSeconds As %Num
 /// <parameter>LOCKERROR</parameter> in its status or in a finished row it wrote) is retried through <method>RetryOnLock</method>
 /// (<parameter>LOCKATTEMPTS</parameter> attempts, the pauses growing from <parameter>LOCKSTEP</parameter> to <parameter>LOCKPAUSE</parameter>). The task returns only after it has finished every row it wrote, so a <b>synch</b> row with no finish time belongs to another
 /// process and is ignored (<method>CheckEventRows</method>). Nothing is written to the current device: what the task
-/// prints, a line per cube, is captured and discarded.
-ClassMethod SynchProductCubes() As %Status
+/// prints, a line per cube, is captured and discarded. <var>attempts</var> returns how many calls <method>RetryOnLock</method> made.
+ClassMethod SynchProductCubes(Output attempts As %Integer) As %Status
 {
     Set tCapture = ..CaptureStart()
-    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", ..#LOCKATTEMPTS, ..#LOCKPAUSE)
+    Set tSC = ..RetryOnLock($CLASSNAME(), "SynchAllCubes", ..#LOCKATTEMPTS, ..#LOCKPAUSE, .attempts)
     Do ..CaptureStop(tCapture)
     Return tSC
 }
@@ -148,11 +148,28 @@ ClassMethod CheckEventRows(last As %Integer, event As %String) As %Status [ Priv
 }
 
 /// Exception (c), a read of the cube event log: the highest event ID, 0 when the log is empty.
-ClassMethod LastCubeEventId() As %Integer [ Private ]
+ClassMethod LastCubeEventId() As %Integer
 {
     Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM %DeepSee_CubeManager.CubeEvent")
     If (tRS.%SQLCODE < 0) || 'tRS.%Next() Return 0
     Return +tRS.%GetData(1)
+}
+
+/// Exception (c), a read of the cube event log: how many finished rows written after the event ID <var>after</var>, of any cube, event kind and user, carry the
+/// lock error <parameter>LOCKERROR</parameter> in their status. A row with no finish time is not counted.
+ClassMethod LockRows(after As %Integer) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? ORDER BY ID", +after)
+    If tRS.%SQLCODE < 0 Return 0
+    Set tCount = 0
+    While tRS.%Next() {
+        Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%OpenId(tRS.%GetData(1))
+        If '$IsObject(tEvent) || (tEvent.FinishTime = "") Continue
+        Set tStatus = tEvent.EventStatus
+        If $$$ISOK(tStatus) Continue
+        If ("," _ $System.Status.GetErrorCodes(tStatus) _ ",") [ ("," _ ..#LOCKERROR _ ",") Set tCount = tCount + 1
+    }
+    Return tCount
 }
 
 /// Exception (c), a read of the cube event log: the latest row of the event kind <var>event</var> (<b>build</b> or

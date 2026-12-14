@@ -6,7 +6,7 @@
 /// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18); the idle rule's two numbers
 /// (<method>SeatActionIdle</method>, <method>SeatNotice</method>) are <b>seatActionIdleSeconds</b> and <b>seatNoticeSeconds</b>. The engine log's kept days
 /// (<method>LogKeptDays</method>, <b>logKeptDays</b>) and the public call-log cap (<method>PublicCallCap</method>, <b>publicCallCap</b>) are stored the same way. The dashboard's link (<method>DashboardLink</method>) is
-/// stored under <b>dashboardLink</b> and the teaser link (<method>TeaserLink</method>) under <b>teaserLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install.
+/// stored under <b>dashboardLink</b> and the teaser link (<method>TeaserLink</method>) under <b>teaserLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install. A numeric value that is stored out of range, that is not a whole number or that is empty is read as its default, silently.
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
@@ -68,52 +68,62 @@ ClassMethod Version() As %String
     Return ..#VERSION
 }
 
+/// The stored whole number under <var>key</var>: its value when it is a string of digits from <var>low</var> to <var>high</var>, else <var>default</var>
+/// (a value that is out of range, not a whole number or empty falls back with no log row).
+ClassMethod Whole(key As %String, default As %Integer, low As %Integer, high As %Integer) As %Integer [ Private ]
+{
+    Set tValue = ..Get(key, default)
+    If tValue '? 1.N Return default
+    Set tValue = +tValue
+    Return $Select((tValue >= low) && (tValue <= high): tValue, 1: default)
+}
+
 /// The queue's cap: <b>queueCap</b>, <parameter>QUEUECAP</parameter> when none is stored.
 ClassMethod QueueCap() As %Integer
 {
-    Return +..Get("queueCap", ..#QUEUECAP)
+    Return ..Whole("queueCap", ..#QUEUECAP, 1, 100)
 }
 
 /// The seconds of idleness that end the seat while someone waits: <b>seatIdleWaitingSeconds</b>, <parameter>SEATIDLEWAITING</parameter> when none is stored.
 ClassMethod SeatIdleWaiting() As %Integer
 {
-    Return +..Get("seatIdleWaitingSeconds", ..#SEATIDLEWAITING)
+    Return ..Whole("seatIdleWaitingSeconds", ..#SEATIDLEWAITING, 1, 3600)
 }
 
 /// The seconds of idleness that end the seat when nobody waits: <b>seatIdleSeconds</b>, <parameter>SEATIDLEALONE</parameter> when none is stored.
 ClassMethod SeatIdleAlone() As %Integer
 {
-    Return +..Get("seatIdleSeconds", ..#SEATIDLEALONE)
+    Return ..Whole("seatIdleSeconds", ..#SEATIDLEALONE, 1, 86400)
 }
 
 /// The seconds without a request that end a place in the queue: <b>queueIdleSeconds</b>, <parameter>QUEUEIDLE</parameter> when none is stored.
 ClassMethod QueueIdle() As %Integer
 {
-    Return +..Get("queueIdleSeconds", ..#QUEUEIDLE)
+    Return ..Whole("queueIdleSeconds", ..#QUEUEIDLE, 1, 3600)
 }
 
 /// The seconds without a game action after which a seated holder, with someone waiting, gets the idle notice: <b>seatActionIdleSeconds</b>, <parameter>SEATACTIONIDLE</parameter> when none is stored.
 ClassMethod SeatActionIdle() As %Integer
 {
-    Return +..Get("seatActionIdleSeconds", ..#SEATACTIONIDLE)
+    Return ..Whole("seatActionIdleSeconds", ..#SEATACTIONIDLE, 1, 3600)
 }
 
 /// The seconds from the idle notice to the end of the seat: <b>seatNoticeSeconds</b>, <parameter>SEATNOTICE</parameter> when none is stored.
 ClassMethod SeatNotice() As %Integer
 {
-    Return +..Get("seatNoticeSeconds", ..#SEATNOTICE)
+    Return ..Whole("seatNoticeSeconds", ..#SEATNOTICE, 1, 600)
 }
 
 /// The days the engine log keeps its rows: <b>logKeptDays</b>, <parameter>LOGKEPTDAYS</parameter> when none is stored.
 ClassMethod LogKeptDays() As %Integer
 {
-    Return +..Get("logKeptDays", ..#LOGKEPTDAYS)
+    Return ..Whole("logKeptDays", ..#LOGKEPTDAYS, 1, 30)
 }
 
 /// The cap of public call-log rows in one run: <b>publicCallCap</b>, <parameter>PUBLICCALLCAP</parameter> when none is stored.
 ClassMethod PublicCallCap() As %Integer
 {
-    Return +..Get("publicCallCap", ..#PUBLICCALLCAP)
+    Return ..Whole("publicCallCap", ..#PUBLICCALLCAP, 1, 100000)
 }
 
 /// The demo profile's journal days (<parameter>DEMOJOURNALDAYS</parameter>).
@@ -160,7 +170,7 @@ ClassMethod DashboardLink() As %String
 /// The port of this instance's web server, which the gateway calls the product on: <b>webPort</b>, <method>OcuRush.Product.Gateway</method>'s <parameter>PORT</parameter> when none is stored.
 ClassMethod WebPort() As %Integer
 {
-    Return +..Get("webPort", ##class(OcuRush.Product.Gateway).#PORT)
+    Return ..Whole("webPort", ##class(OcuRush.Product.Gateway).#PORT, 1, 65535)
 }
 
 /// 1 when the install was made by the IPM package (<b>package</b>), 0 when it was not or none is stored.

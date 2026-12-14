@@ -182,8 +182,8 @@ Method TestTheSeatedPlayersNewGameGivesTheStartingFingerprint()
     Do $$$AssertEquals(..SeatOf(..SeatToken), "seated||dayStart|0", "the player keeps the seat at day 0")
 }
 
-/// A handover due while another process holds the turn is skipped plainly: the give-up waits the turn's 5 seconds and is answered 200, nobody is admitted and nothing in the world changes;
-/// once the turn is free, the waiter's next poll does the handover.
+/// A handover due while another process holds the turn is skipped at once: the give-up is answered 200 in under a second, the waiter's read is answered in under a second with the queue view and a join in under a second with a queued place,
+/// nobody is admitted and nothing in the world changes; once the turn is free, the waiter's next poll does the handover.
 Method TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt()
 {
     Do ..Visitor(.tB)
@@ -192,7 +192,13 @@ Method TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt()
     If $Get(^OcuRush.Test.WorldLock) '= "held" Return
     Set tStatus = ..Send("DELETE", "/seat", .tGone, .tMs)
     Do $$$AssertEquals(tStatus _ "|" _ tGone.seat.status, "200|none", "giving up is answered 200 none")
-    Do $$$AssertTrue((tMs >= 4500) && (tMs < 10000), "after the turn's wait: " _ tMs _ " ms")
+    Do $$$AssertTrue(tMs < 1000, "the give-up does not wait for the turn: " _ tMs _ " ms")
+    Set tStatus = ..Send("GET", "/state", .tQueue, .tQueueMs, , , tB)
+    Do $$$AssertEquals(tStatus _ "|" _ tQueue.seat.status _ "|" _ tQueue.game.phase, "200|queued|queue", "the waiter's read is answered with the queue view")
+    Do $$$AssertTrue(tQueueMs < 1000, "and does not wait for the turn: " _ tQueueMs _ " ms")
+    Set tStatus = ..Send("POST", "/seat", .tJoin, .tJoinMs, , , "")
+    Do $$$AssertEquals(tStatus _ "|" _ tJoin.seat.status _ "|" _ tJoin.seat.position, "200|queued|2", "a visitor who joins is given a queued place behind the waiter")
+    Do $$$AssertTrue(tJoinMs < 1000, "and does not wait for the turn: " _ tJoinMs _ " ms")
     Do $$$AssertEquals(##class(OcuRush.Engine.Seat).View(tB).status _ "|" _ ##class(OcuRush.Engine.Seat).View(tB).position, "queued|1", "the waiter is still first in the queue")
     Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()

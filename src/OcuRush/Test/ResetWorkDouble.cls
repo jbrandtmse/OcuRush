@@ -15,10 +15,10 @@ ClassMethod ClearWork() As %Status
 }
 
 /// Notes the synchronization of the cubes (<b>cubes</b>), then runs it.
-ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
+ClassMethod SyncCubes(cubes As %DynamicArray = "", Output probe) As %Status
 {
     Do ..Note("cubes")
-    Return ##super(cubes)
+    Return ##super(cubes, .probe)
 }
 
 /// Notes the clearing of the issues, then runs it.

@@ -5,7 +5,7 @@
 /// lot to pack (<method>NextLot</method>), which <method>Serve</method> serves without the turn. The player routes call <method>Route</method>,
 /// <method>Join</method> and <method>Leave</method>, which take the seat token of the request: under the engine role, before any turn, the gate
 /// (<method>OcuRush.Engine.Seat.Gate</method>) drops expired places, applies the seat's idle rule, stamps the token's activity and, when the seat is empty and a place
-/// waits, runs the handover (<method>OcuRush.Engine.Seat.Handover</method>: the turn, then the reset, then the admission; it is skipped when the turn is busy and tried again by the next
+/// waits, runs the handover (<method>OcuRush.Engine.Seat.Handover</method>: the turn, then the reset, then the admission; it does not wait for the turn: it is skipped when the turn is busy and tried again by the next
 /// request, and after a reset that failed it is tried again by the first request at least <parameter>OcuRush.Engine.Seat.RETRYSECONDS</parameter> later, the requests in between being answered as the queue). Then a request that changes the game (<b>newgame</b>, <b>advance</b>, <b>choose</b>) of a token that does not hold the seat is refused <b>not-seated</b> with its place and takes no turn; a
 /// <b>state</b> read of such a token is answered with the queue view (<method>OcuRush.Engine.Seat.QueueView</method>), takes no turn, calls no product and is never
 /// <b>busy</b>; and the seated token is served as below. <b>NewGame</b>, <b>Advance</b>, <b>State</b> and <b>Choose</b> stay ungated for in-process callers. A token and its hash
@@ -24,7 +24,7 @@
 /// <b>nextlot</b>, and then the answer of <method>OcuRush.Engine.Lots.NextInStock</method>. A status that is an error and a <b>refusal</b> that is "" mean a failure that has no public
 /// words; <method>Serve</method> records it in <class>OcuRush.Engine.Log</class> as a <b>failure</b> with the code <b>server-error</b>, the status text,
 /// the run and the game row's day, while the engine role is held. A failure of a route outside <method>Serve</method> is recorded the same way
-/// through <method>Failed</method> (the action <b>failed</b>). The class writes nothing to the current device and reads the elapsed-time counter only through <method>OcuRush.Engine.Advance.Now</method>, to time the three parts of a <b>state</b> read (<b>Settle</b>, <b>Board.Close</b>, <b>State.Read</b>), whose seconds, to three decimals, go to the process-private node <b>^||OcuRush.StateParts</b> as a <b>$List</b> (a part that did not run is "").</p>
+/// through <method>Failed</method> (the action <b>failed</b>). The class writes nothing to the current device and reads the elapsed-time counter only through <method>OcuRush.Engine.Advance.Now</method>, to time the three parts of a <b>state</b> read (<b>Settle</b>, <b>Board.Close</b>, <b>State.Read</b>), whose seconds, to three decimals, go to the process-private node <b>^||OcuRush.StateParts</b> as a <b>$List</b>, followed by the three counts of the board's cube synchronization (<b>synchAttempts</b>, <b>buildAttempts</b>, <b>lockRows</b>; a part that did not run or a board that was not made is "").</p>
 Class OcuRush.Engine.Turn Extends %RegisteredObject
 {
 
@@ -188,13 +188,13 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
                 } ElseIf action = "newgame" {
                     Set tSC = ##class(OcuRush.Engine.Reset).NewGame()
                 } ElseIf action = "state" {
-                    Set tPartSettle = "", tPartClose = "", tPartRead = ""
+                    Set tPartSettle = "", tPartClose = "", tPartRead = "", tSync = ""
                     Set tPartBegun = ..Tick()
                     Set tSC = ##class(OcuRush.Engine.Advance).Settle()
                     Set tPartSettle = +$FNumber(..Tick() - tPartBegun, "", 3)
                     If $$$ISOK(tSC) {
                         Set tPartBegun = ..Tick()
-                        Set tSC = ##class(OcuRush.Engine.Board).Close()
+                        Set tSC = ##class(OcuRush.Engine.Board).Close(.tSync)
                         Set tPartClose = +$FNumber(..Tick() - tPartBegun, "", 3)
                     }
                     If $$$ISOK(tSC) {
@@ -202,7 +202,7 @@ ClassMethod Serve(action As %String, Output reply As %DynamicObject, args As %Dy
                         Set tSC = ##class(OcuRush.Engine.State).Read(.tState, .tCode, .tText, $Select($IsObject(args): args.%Get("seat"), 1: ""))
                         Set tPartRead = +$FNumber(..Tick() - tPartBegun, "", 3)
                     }
-                    Set ^||OcuRush.StateParts = $ListBuild(tPartSettle, tPartClose, tPartRead)
+                    Set ^||OcuRush.StateParts = $ListBuild(tPartSettle, tPartClose, tPartRead, $Select($IsObject(tSync): tSync.synchAttempts, 1: ""), $Select($IsObject(tSync): tSync.buildAttempts, 1: ""), $Select($IsObject(tSync): tSync.lockRows, 1: ""))
                     If $$$ISOK(tSC) {
                         If tCode '= "" {
                             Set reply.refusal = tCode, reply.message = tText
@@ -324,13 +324,13 @@ ClassMethod NotSeated(view As %DynamicObject, ByRef reply As %DynamicObject) As 
     Return $$$ERROR($$$GeneralError, ..#NOTSEATEDTEXT)
 }
 
-/// Takes the turn (the usual wait), runs the handover (<method>OcuRush.Engine.Seat.Handover</method>) with it held and gives it back, and returns the view of <var>token</var> after it. A
-/// handover that finds the turn busy is skipped without a row, and the next gated request tries again. A reset that failed is recorded as one <b>failure</b> row of
+/// Tries the turn once, with no wait, runs the handover (<method>OcuRush.Engine.Seat.Handover</method>) with it held and gives it back, and returns the view of <var>token</var> after it. A
+/// handover that finds the turn busy is skipped at once and without a row, and the next gated request tries again. A reset that failed is recorded as one <b>failure</b> row of
 /// <class>OcuRush.Engine.Log</class> with the reset's status text (no token), and nobody is admitted; the handover is tried again by the first gated request at least
 /// <parameter>OcuRush.Engine.Seat.RETRYSECONDS</parameter> later, and the requests in between run no reset and write no row.
 ClassMethod HandOver(token As %String) As %DynamicObject [ Private ]
 {
-    If $$$ISOK(##class(OcuRush.Engine.TurnLock).Take()) {
+    If $$$ISOK(##class(OcuRush.Engine.TurnLock).Take(0)) {
         Try {
             Set tSC = ##class(OcuRush.Engine.Seat).Handover(.tDone, .tMessage)
             If (tMessage '= "") Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Seat:Handover", "server-error", tMessage, ##class(OcuRush.Engine.Reset).Run())

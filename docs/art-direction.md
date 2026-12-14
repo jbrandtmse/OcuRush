@@ -60,6 +60,7 @@ System font stacks only; no font files ship. `--font-sans` for everything, with 
 - Light: string lights may twinkle slowly; the warm pool may breathe. Nothing else loops.
 - Changes: a chosen card settles in 150 ms; a new scene's picture fades in over 250 ms. No bounces.
 - With "reduce motion" set, there is no snow, no twinkle and no fades.
+- A button in the page's header pauses the snow and the twinkle, and plays them again.
 
 ## What to draw
 

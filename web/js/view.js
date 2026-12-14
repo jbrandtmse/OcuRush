@@ -83,6 +83,9 @@ export const WORDS = Object.freeze({
   realHttp: 'HTTP status',
   realMs: 'Milliseconds',
   realBusy: 'A busy day takes a second or two longer, because the product starts one issue analysis per second.',
+  motionPause: 'Pause the snow and lights',
+  motionPlay: 'Play the snow and lights',
+  seatedTitle: 'Your turn: OcuRush',
 });
 
 // The art ids of the day's board and of the season's result: the state names an art id only on a scene.

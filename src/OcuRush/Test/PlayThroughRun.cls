@@ -91,12 +91,19 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
                 Do $$$AssertEquals(tParts, "number/number/number", "the state read that showed the click applied is split into settle, close and state: " _ tProbe.%ToJSON())
                 If tParts = "number/number/number" Do $$$AssertTrue(tProbe.settle + tProbe.close + tProbe.state <= (tProbe.read + 0.005), "the parts add up to at most the read: " _ tProbe.%ToJSON())
                 Do $$$AssertTrue(tProbe.state > 0, "the state read itself took measured time: " _ tProbe.state)
+                Do $$$AssertEquals(tProbe.%IsDefined("synchAttempts") + tProbe.%IsDefined("buildAttempts") + tProbe.%IsDefined("lockRows"), 3, "which holds synchAttempts, buildAttempts and lockRows: " _ tProbe.%ToJSON())
+                For tKey = "synchAttempts", "buildAttempts", "lockRows" {
+                    Set tCount = tProbe.%Get(tKey)
+                    Do $$$AssertTrue((tCount = "") || ((tCount ? 1.N) && ((tKey = "lockRows") || (tCount >= 1))), tKey _ " is empty or a count (attempts at least 1): '" _ tCount _ "'")
+                }
+                If (tProbe.synchAttempts '= "") && (tProbe.buildAttempts '= "") Set tSynced = $Get(tSynced) + 1
                 Do $$$AssertTrue(tProbe.at ? 4N1"-"2N1"-"2N1"T".E, "the click's first call has its time: " _ tProbe.at)
             }
         }
     }
     Do $$$AssertTrue($Get(tTwoScenes) >= 1, "at least one of the slowest advances is a day of two scenes or more")
     Do $$$AssertTrue($Get(tFactSeconds) > 0, "the choices' product reads of the slowest clicks took measured time: " _ $Get(tFactSeconds))
+    Do $$$AssertTrue($Get(tSynced) >= 1, "at least one of the slowest clicks read a board made in that read, so its sync attempts are counts: " _ $Get(tSynced))
     Do $$$AssertEquals(tTimings.clickToApplied.first.%Size(), tReport.games, "the report holds the first click of each game")
     Do $$$AssertTrue(tTimings.clickToApplied.first.%Get(0) > 0, "and the first game's is a number of seconds: " _ tTimings.clickToApplied.first.%ToJSON())
     Kill tResetGame

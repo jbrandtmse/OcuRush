@@ -17,7 +17,8 @@
 #   3. "install_seconds=": ci/stack.sh up host timings with the demo profile (the project is ocr-host-timings, its web port is bound to 127.0.0.1), timed. A stamp makes the
 #      install step run again, so that a layer cache of an earlier build of the same files does not make the number small.
 #   4. OCR_HOST_RUNS (default 3) runs of ci/content-gate.sh ocr-host-timings rush-week, in recorded weather, each with an engine-log mark. Each run prints its advance, click
-#      and reset maxima against AD-17's targets and limits and their slowest steps with their probes, after OcuRush.Product.Gateway.SecretIn, inside the instance, has found
+#      and reset maxima against AD-17's targets and limits and their slowest steps with their probes (a click's probe ends with the board's sync attempts, the product's
+#      synchronization and the ledger build, and the lock rows the cube event log gained meanwhile: n/a when that read made no board), after OcuRush.Product.Gateway.SecretIn, inside the instance, has found
 #      the service password nowhere in the run's report; otherwise the script prints nothing of the report and stops. The gate's own report file in the clone is saved
 #      first and put back.
 #   5. A forecast of damp air for the next week, in the shape the engine reads, served by the pinned nginx image on 127.0.0.1:18080 inside the stack's own network
@@ -384,7 +385,7 @@ print_slowest() {
     advanceToReady)
       printf '%s' "$report" | jq -r --arg p "$prefix" '.timings.advanceToReady.slowest[]? | "\($p): advance slowest \(.seconds) s: game \(.game), day \(.day), call \(.probe.call // "n/a") s, queue \(.probe.queue // "n/a") s, scenes \(.probe.scenes // "n/a"), reraised \(.probe.reraised // "n/a")"' ;;
     clickToApplied)
-      printf '%s' "$report" | jq -r --arg p "$prefix" '.timings.clickToApplied.slowest[]? | "\($p): click slowest \(.seconds) s: game \(.game), day \(.day), scene \(.scene), option \(.option), sent \(.probe.sent // "n/a"), facts \(.probe.facts // "n/a"), read \(.probe.read // "n/a") (settle \(.probe.settle // "n/a"), close \(.probe.close // "n/a"), state \(.probe.state // "n/a"))"' ;;
+      printf '%s' "$report" | jq -r --arg p "$prefix" 'def n: if . == null or . == "" then "n/a" else . end; .timings.clickToApplied.slowest[]? | "\($p): click slowest \(.seconds) s: game \(.game), day \(.day), scene \(.scene), option \(.option), sent \(.probe.sent // "n/a"), facts \(.probe.facts // "n/a"), read \(.probe.read // "n/a") (settle \(.probe.settle // "n/a"), close \(.probe.close // "n/a"), state \(.probe.state // "n/a")), sync attempts \(.probe.synchAttempts | n)/\(.probe.buildAttempts | n), lock rows \(.probe.lockRows | n)"' ;;
     reset)
       printf '%s' "$report" | jq -r --arg p "$prefix" '.timings.reset.slowest[]? | "\($p): reset slowest \(.seconds) s: after game \(.game), settle wait \(.settle // "n/a") s (not counted)"' ;;
   esac

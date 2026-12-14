@@ -218,14 +218,16 @@ Method TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows()
 
 /// A lost cube lock that a synchronization task reports at once (<class>OcuRush.Test.CubeTaskDouble</class>'s <b>locked-once</b> mode: a finished
 /// <b>synch</b> row with error 20005 at the first call, an OK row at the second) is retried after the first, short pause: <method>OcuRush.Product.Cubes.SynchProductCubes</method> and
-/// <method>OcuRush.Product.Cubes.SynchIssueCube</method> succeed in under half a second (AD-17's click target), with two calls of the task each. Needs an installed instance.
+/// <method>OcuRush.Product.Cubes.SynchIssueCube</method> succeed in under half a second (AD-17's click target), with two calls of the task each, and <method>OcuRush.Product.Cubes.SynchProductCubes</method>
+/// returns the two attempts in its <var>attempts</var>. Needs an installed instance.
 Method TestALockLostAtOnceOnTheBoardsProductSyncIsRetriedAfterAShortPause()
 {
     For tMethod = "SynchProductCubes", "SynchIssueCube" {
         Do ##class(OcuRush.Test.CubeTaskDouble).Arm("locked-once", "synch")
-        Set tSeconds = ..Timed(.tSC, "OcuRush.Test.GatewayDouble", tMethod)
+        Set tSeconds = ..Timed(.tSC, "OcuRush.Test.GatewayDouble", tMethod, , .tAttempts)
         Do $$$AssertStatusOK(tSC, tMethod _ " succeeds on the second attempt: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
         Do $$$AssertEquals(##class(OcuRush.Test.CubeTaskDouble).Calls(), 2, tMethod _ " made two attempts")
+        If tMethod = "SynchProductCubes" Do $$$AssertEquals(tAttempts, 2, tMethod _ " returns its two attempts")
         Do $$$AssertTrue(tSeconds < 0.5, tMethod _ " took under half a second: " _ tSeconds)
     }
 }
@@ -233,18 +235,26 @@ Method TestALockLostAtOnceOnTheBoardsProductSyncIsRetriedAfterAShortPause()
 /// A cube lock that the product holds on the ledger cube (<class>OcuRush.Test.SynchDouble</class> holds the lock the product's synchronization takes, until one build has failed on it)
 /// makes the board's sync (<method>OcuRush.Engine.Reset.SyncCubes</method> of the ledger cube alone, the call a supplier click's state read makes) lose the lock once: the product's
 /// build waits 1 second for it, and the retry then pauses for the short first step, not for 2 seconds. The sync succeeds in under 2.5 seconds with exactly one lost build row in
-/// the cube event log, and the ledger cube's latest build is OK. Needs an installed instance.
+/// the cube event log, and the ledger cube's latest build is OK. The sync's probe reads one synchronization attempt, two build attempts and at least one lock row, where a sync that loses no lock reads one attempt each and no lock row. Needs an installed instance.
 Method TestALockLostOnTheBoardsLedgerBuildIsRetriedAfterAShortPause()
 {
     Set tCube = ##class(OcuRush.Engine.Board).#CUBE
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes([(tCube)], .tClean), "a sync that loses no lock succeeds")
+    Do $$$AssertTrue($IsObject(tClean), "and returns its probe")
+    If $IsObject(tClean) Do $$$AssertEquals(tClean.synchAttempts _ "/" _ tClean.buildAttempts _ "/" _ tClean.lockRows, "1/1/0", "which reads one attempt each and no lock row: " _ tClean.%ToJSON())
     Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(tCube, 1, 60), "the ledger cube's lock is held until one build has failed on it")
     Set tBefore = ..LastEventId()
-    Set tSeconds = ..Timed(.tSC, "OcuRush.Engine.Reset", "SyncCubes", [(tCube)])
+    Set tSeconds = ..Timed(.tSC, "OcuRush.Engine.Reset", "SyncCubes", [(tCube)], .tProbe)
     Set tAfter = ..LastEventId()
     Do $$$AssertStatusOK(tSC, "the sync succeeds once the lock is let go: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
     Do $$$AssertEquals(..LostBuildRows(tBefore, tAfter, tCube), 1, "the lock was lost once (one build row of the cube with error 20005 in the window ID " _ tBefore _ " to " _ tAfter _ ")")
     Do $$$AssertTrue(tSeconds < 2.5, "the sync took under 2.5 seconds, the product's 1 second wait and a short pause: " _ tSeconds)
     Do $$$AssertTrue(##class(OcuRush.Product.Cubes).LatestCubeBuild(tCube).ok, "the cube's latest build is OK")
+    Do $$$AssertTrue($IsObject(tProbe), "the sync returns its probe")
+    If '$IsObject(tProbe) Return
+    Do $$$AssertEquals(tProbe.synchAttempts, 1, "the product's synchronization took one attempt")
+    Do $$$AssertEquals(tProbe.buildAttempts, 2, "the ledger build took two attempts")
+    Do $$$AssertTrue(tProbe.lockRows >= 1, "the probe counts the lost lock row: " _ tProbe.lockRows)
 }
 
 /// The retry pauses start at <parameter>OcuRush.Product.Cubes.LOCKSTEP</parameter> and double up to the caller's cap: a call that loses its lock on four attempts and succeeds on
@@ -279,11 +289,19 @@ Method TestATaskErrorIsReturnedAtOnce()
     Do $$$AssertEquals(tAttempts, 1, "a task error is not retried")
 }
 
-/// Calls the class method <var>method</var> of <var>class</var> with <var>arg</var> and returns the seconds it took; <var>status</var> returns its status.
-ClassMethod Timed(Output status As %Status, class As %String, method As %String, arg As %String = "") As %Numeric
+/// Calls the class method <var>method</var> of <var>class</var> with <var>arg</var> and returns the seconds it took; <var>status</var> returns its status. <var>result</var> returns the
+/// output argument of <b>SyncCubes</b> (its probe, called with a dynamic array) or of <b>SynchProductCubes</b> (its attempts), "" for another call.
+ClassMethod Timed(Output status As %Status, class As %String, method As %String, arg As %String = "", Output result) As %Numeric
 {
+    Set result = ""
     Set tStart = $ZHorolog
-    Set status = $Select($IsObject(arg): $ClassMethod(class, method, arg), 1: $ClassMethod(class, method))
+    If $IsObject(arg) {
+        Set status = $ClassMethod(class, method, arg, .result)
+    } ElseIf method = "SynchProductCubes" {
+        Set status = $ClassMethod(class, method, .result)
+    } Else {
+        Set status = $ClassMethod(class, method)
+    }
     Return $ZHorolog - tStart
 }
 

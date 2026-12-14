@@ -23,7 +23,9 @@ The proxy reaches the instance at `127.0.0.1:52773` on the host. That address co
 - TLS on 443. The certificate is read from `/etc/nginx/tls/fullchain.pem` and the key from `/etc/nginx/tls/privkey.pem`. Behind another proxy or TLS terminator, the listen port and the certificate lines follow what that terminator forwards to.
 - Only `/ocurush/` is forwarded to `http://127.0.0.1:52773`, and the lots path below in any letter case. `/ocurush` answers 301 to `/ocurush/`. Every other path, including `/csp/sc/`, `/csp/sys/...`, `/api/...`, the two forms of `..` and `/ocurushx`, answers 404.
 - `GET /ocurush/api/lots/next/...` is limited to 5 requests a second for each client address, with a burst of 10 and status 429 beyond it, whatever the letter case of the path: the product answers `/ocurush/API/lots/next/...` and `/OCURUSH/api/lots/next/...` as the same route, so the sample's lots location matches in any case and limits them all. The cost of those reads is also capped in the engine: past 1000 of them in one run, a read is answered and writes no call-log row.
-- Switch on the sample's two commented lines, `set_real_ip_from <the terminator's address>;` and `real_ip_header X-Forwarded-For;`, when another proxy or TLS terminator forwards to this nginx: without them every visitor shares the terminator's address, and so its one budget of 5 requests a second.
+- `POST` and `DELETE /ocurush/api/seat` are limited to 1 request a second for each client address, with a burst of 5 and status 429 beyond it, whatever the letter case of the path. `GET /ocurush/api/state`, which the page repeats, is not limited. Behind one shared address, 6 visitors can join in the same second (the request the rate allows and the burst of 5) and one more each second after; a seventh in that second sees "The game could not be reached. Try again." and the Join button, and a press a second later succeeds. A request that the proxy answers with 429 never reaches the game, so it counts as no activity. Redeploying the sample is the Planner's step.
+- `/` answers 301 to `/ocurush/` and forwards nothing. `/index.html` and every other path still answer 404.
+- Switch on the sample's two commented lines, `set_real_ip_from <the terminator's address>;` and `real_ip_header X-Forwarded-For;`, when another proxy or TLS terminator forwards to this nginx: without them every visitor shares the terminator's address, and so its one budget of 5 requests a second for the lots path and its one budget of 1 request a second (burst 5) for `/seat`.
 - `proxy_read_timeout 120s` in every proxying location.
 
 ### The timeout
@@ -58,5 +60,6 @@ AD-17's numbers are measured on the machine that runs the demo: an advance reads
 ## At the first deployment
 
 - Check that `docker compose up` accepted the sysctl: `/proc/sys/net/ipv4/ip_local_reserved_ports` inside the container must list `53274` (DW-193). `ci/demo-test.sh` asserts it on a throwaway demo stack.
+- The Planner opens the demo once in Firefox and once in Safari, plays a day and checks that the snow pause works (U-160, item 38 part 6). The build's browser tests run in Chromium only.
 - The amd64 check: the first demo deployment, no later than December 15, runs the install on the host's architecture. That check is the Planner's action item.
 - Journals on the demo are kept for 1 day (`Config.Journal` `DaysBeforePurge` 1); the instance's default is 2.

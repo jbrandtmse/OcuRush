@@ -18,8 +18,9 @@
 #   9. the public read cap and the player (AC9): a flood of GET /lots/next past a cap of 50 writes at most 50 call-log rows and one call-log-full row, and a click during
 #      the flood is applied within 1 s;
 #  10. the proxy sample (AC5, AC9, AC10): nginx 1.28.0 in the container's network namespace with deploy/nginx-ocurush.conf and a self-signed certificate made here:
-#      TLS answers, /ocurush/ passes, /ocurush answers 301, the paths the product serves answer 404, lots/next answers 429 past the limit and each address has its own,
-#      and the page, its script and a missing file under /ocurush/ carry the Content-Security-Policy header.
+#      TLS answers, /ocurush/ passes, /ocurush and / answer 301, the paths the product serves answer 404, lots/next answers 429 past the limit and each address has its own,
+#      the same for DELETE /ocurush/api/seat (in any letter case, with GET /ocurush/api/state never limited), and the page, its script, its icon and a missing file under
+#      /ocurush/ carry the Content-Security-Policy header default-src 'self'.
 # The production is stopped and started through OcuRush.Product.Production.RestartProduction; the script calls no Ens or Security class itself.
 # Prints elapsed=<seconds>. The stack, the proxy and the images made here are removed on exit, also on failure. Fails on any miss.
 # OCR_STORY_KEY: the story key of the stack's name (default gate). OCR_DEMO_LIMIT: seconds the whole run may take (default 1800).
@@ -371,7 +372,11 @@ printf '%s\n' "$loc" | grep -qi '^location: .*/ocurush/$' || fail "the 301 of /o
 for p in /csp/sc/ /csp/sys/UtilHome.csp /api/SC/scdata/v1/issues /ocurush/../csp/sys/UtilHome.csp /ocurush/%2e%2e/csp/sys/UtilHome.csp /ocurushx /ocurush-test-probe/; do
   [ "$(via "$p")" = 404 ] || fail "$p did not answer 404 through the proxy (got $(via "$p"))"
 done
-ok "the proxy: TLS answers, /ocurush/ and its health pass, /ocurush is a 301, and /csp/sc/, /csp/sys/UtilHome.csp, /api/SC/..., both '..' forms, /ocurushx and /ocurush-test-probe/ answer 404"
+root=$(docker exec "$CID" curl -sk -o /dev/null -D - https://127.0.0.1/ | tr -d '\r')
+printf '%s\n' "$root" | head -1 | grep -q ' 301' || fail "https://.../ did not answer 301"
+printf '%s\n' "$root" | grep -qi '^location: .*/ocurush/$' || fail "the 301 of / does not point at /ocurush/"
+[ "$(via /index.html)" = 404 ] || fail "/index.html did not answer 404 through the proxy (got $(via /index.html))"
+ok "the proxy: TLS answers, /ocurush/ and its health pass, /ocurush is a 301, / is a 301 to /ocurush/, and /index.html, /csp/sc/, /csp/sys/UtilHome.csp, /api/SC/..., both '..' forms, /ocurushx and /ocurush-test-probe/ answer 404"
 codes=$(docker exec "$CID" curl -sk -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/lots/next/PART010?x=[1-60]')
 ok200=$(printf '%s\n' "$codes" | grep -c '^200$')
 n429=$(printf '%s\n' "$codes" | grep -c '^429$')
@@ -384,11 +389,23 @@ n429upper=$(printf '%s\n' "$codes" | grep -c '^429$')
 rows_after=$(sx 'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE ID > ? AND Run = ? AND Method = ? AND Status = 200 AND Path %STARTSWITH ? AND Day IS NULL AND (EventUid IS NULL OR EventUid = ?)",'"$before_rows"','"$run"',"GET","/api/SC/scdata/v1/productinventories","") Do rs.%Next() Write "r:",rs.%GetData(1),!')
 [ "$rows_after" -le 50 ] || fail "the reads through the proxy raised the public call-log rows to $rows_after (cap 50)"
 ok "lots/next through the proxy: $ok200 answers 200 and $n429 answers 429 in 60 quick reads (and the same limit with the api segment in capitals), another address has its own allowance, and the public call-log rows stay at most 50 ($rows_after)"
-for p in /ocurush/ /ocurush/js/main.js /ocurush/missing.js; do
+codes=$(docker exec "$CID" curl -sk -o /dev/null -X DELETE -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/seat?x=[1-20]')
+n429seat=$(printf '%s\n' "$codes" | grep -c '^429$')
+[ "$n429seat" -ge 1 ] || fail "20 quick DELETEs of /ocurush/api/seat through the proxy answered no 429"
+codes=$(docker exec "$CID" curl -sk -o /dev/null -X DELETE -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/API/seat?x=[1-20]')
+n429seatupper=$(printf '%s\n' "$codes" | grep -c '^429$')
+[ "$n429seatupper" -ge 1 ] || fail "20 quick DELETEs of /ocurush/API/seat (the api segment in capitals) through the proxy answered no 429; the limit must hold in any case"
+otherseat=$(docker exec "$CID" curl -sk --interface 127.0.0.2 -X DELETE -o /dev/null -w '%{http_code}' --max-time 30 https://127.0.0.1/ocurush/api/seat 2>/dev/null)
+[ "$otherseat" = 200 ] || fail "another address (127.0.0.2) got $otherseat from DELETE /seat; expected 200 from its own allowance"
+codes=$(docker exec "$CID" curl -sk -o /dev/null -w '%{http_code}\n' --max-time 60 'https://127.0.0.1/ocurush/api/state?x=[1-20]')
+n429state=$(printf '%s\n' "$codes" | grep -c '^429$')
+[ "$n429state" -eq 0 ] || fail "20 quick reads of /ocurush/api/state through the proxy answered $n429state x 429; a read is never limited"
+ok "/seat through the proxy: 20 quick DELETEs give $n429seat answers 429 (and $n429seatupper with the api segment in capitals), another address has its own allowance, and 20 quick reads of /state give no 429"
+for p in /ocurush/ /ocurush/js/main.js /ocurush/missing.js /ocurush/favicon.svg; do
   h=$(docker exec "$CID" curl -sk -o /dev/null -D - "https://127.0.0.1$p" | tr -d '\r' | grep -i '^content-security-policy:' | sed 's/^[^:]*: *//')
-  [ "$h" = "default-src 'self'; img-src 'self' data:" ] || fail "$p through the proxy carries the policy '$h'"
+  [ "$h" = "default-src 'self'" ] || fail "$p through the proxy carries the policy '$h'"
 done
-ok "the page, its script and a missing file under /ocurush/ carry the Content-Security-Policy header through the proxy"
+ok "the page, its script, its icon and a missing file under /ocurush/ carry the Content-Security-Policy header through the proxy"
 sx 'Do ##class(OcuRush.Engine.Config).Put("publicCallCap",1000)' 'Do ##class(OcuRush.Engine.Seat).Clear()' >/dev/null
 
 elapsed=$(($(date +%s) - START))

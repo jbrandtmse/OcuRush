@@ -384,7 +384,7 @@ lib_has() { printf '%s\n' "$LIBOUT" | grep -q -E -- "$1"; }
 
 report_json() {
   jq -n -c --argjson adv "$1" --arg result "$2" '{result: $result, games: 5, faults: [], timings: {advanceToReady: {max: $adv, slowest: [{seconds: $adv, game: 2, day: 3, probe: {call: 1.1, queue: 3.1, scenes: 3, reraised: 0}}]},
-    clickToApplied: {max: 0.31, slowest: [{seconds: 0.31, game: 1, day: 1, scene: "s-1", option: "o-a", probe: {sent: 0.04, facts: 0.1, read: 0.14, settle: 0.01, close: 0.1, state: 0.03}}]},
+    clickToApplied: {max: 0.31, slowest: [{seconds: 0.31, game: 1, day: 1, scene: "s-1", option: "o-a", probe: {sent: 0.04, facts: 0.1, read: 0.14, settle: 0.01, close: 0.1, state: 0.03, synchAttempts: 1, buildAttempts: 2, lockRows: 1}}]},
     reset: {max: 0.4, slowest: [{seconds: 0.4, game: 1, settle: 0}]}}}'
 }
 
@@ -423,7 +423,7 @@ gate_run_reads_the_report() {
   lib 'secret_in() { echo 0; }; engine_mark() { echo 7; }; engine_rows() { echo "    | 8 warn code src run 1 day 3 subject text"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 1; echo "MAX=$ADVANCE_MAX CLICK=$CLICK_MAX RESET=$RESET_MAX PASSED=$GATE_PASSED DONE=$GATE_RUNS_DONE"'
   lib_has '^gate run 1: result=pass exit=0 ' && lib_has '^gate run 1: advance max=4.5 s \(target 2, limit 4\), click max=0.31 s \(target 0.5, limit 1\), reset max=0.4 s \(target 1, limit 2\)$' \
     && lib_has '^gate run 1: advance slowest 4.5 s: game 2, day 3, call 1.1 s, queue 3.1 s, scenes 3, reraised 0$' \
-    && lib_has '^gate run 1: click slowest 0.31 s: game 1, day 1, scene s-1, option o-a, sent 0.04, facts 0.1' \
+    && lib_has '^gate run 1: click slowest 0.31 s: game 1, day 1, scene s-1, option o-a, sent 0.04, facts 0.1, read 0.14 \(settle 0.01, close 0.1, state 0.03\), sync attempts 1/2, lock rows 1$' \
     && lib_has '^gate run 1: over-limit: an advance took 4.5 s on day 3; the engine-log rows since the run.s mark \(id 7\)' && lib_has '^    \| 8 warn code src run 1 day 3 subject text$' \
     && lib_has '^MAX=4.5 CLICK=0.31 RESET=0.4 PASSED=1 DONE=1$'
 }
@@ -435,6 +435,13 @@ gate_run_in_limits_prints_no_rows() {
   lib_has '^gate run 2: advance max=2.2 s' && ! lib_has 'over-limit' && ! lib_has '^    \| rows$'
 }
 check "a gate run within its limits prints no engine-log rows" gate_run_in_limits_prints_no_rows
+gate_run_prints_n_a_for_a_read_with_no_board() {
+  local fixture="$WORK/gate-out4.txt"
+  { echo 'content-gate: 3. playing'; printf '  | %s\n' "$(report_json 2.2 pass | jq -c '.timings.clickToApplied.slowest[0].probe |= (.synchAttempts = "" | .buildAttempts = null | .lockRows = 0)')"; } >"$fixture"
+  lib 'secret_in() { echo 0; }; engine_mark() { echo 7; }; engine_rows() { echo "    | rows"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 2'
+  lib_has '^gate run 2: click slowest 0.31 s: .*, sync attempts n/a/n/a, lock rows 0$'
+}
+check "a click's probe prints n/a for sync attempts that are empty or null and keeps a lock row count of 0" gate_run_prints_n_a_for_a_read_with_no_board
 gate_run_without_a_report_stops() {
   local fixture="$WORK/gate-out3.txt"
   echo 'content-gate: 1. nothing played' >"$fixture"

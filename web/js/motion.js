@@ -1,11 +1,14 @@
 // The one motion module. It turns all CSS motion on (data-motion="on" on the root element; theme/motion.css
 // applies only under it) and runs the snow on the #snow canvas, and it does neither while the visitor's system
-// asks for reduced motion. It follows the media query's change event. It reads the flake color and the pace from
+// asks for reduced motion or the visitor has paused it with the #motion button (kept for the page load only, in no
+// storage). It follows the media query's change event. It reads the flake color and the pace from
 // the tokens (--color-snow, --motion-snow-pace), holds no color of its own, and writes no DOM attribute per frame.
 //
 // The snow is the owner's soft snow in four depths (adapted from docs/art/reference/reference-style-a.html):
 // each flake has its own fall speed, a slow sway and a little wind. The table below is the drawing of that
 // effect, not a token.
+
+import { WORDS } from './view.js';
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 const REF_AREA = 700 * 437;
@@ -25,7 +28,10 @@ const media = window.matchMedia(QUERY);
 // The preference, read once here and then only from the change event: reading media.matches in a frame callback
 // can consume the change before the event is queued, and the module would never hear of it.
 let reduced = media.matches;
+// The visitor's pause, for the page load. Pausing removes data-motion, so the snow, the twinkle, the lift and the fades all stop.
+let paused = false;
 const canvas = document.querySelector('#snow');
+const button = document.querySelector('#motion');
 const ctx = canvas ? canvas.getContext('2d') : null;
 
 let flakes = [];
@@ -133,7 +139,7 @@ function draw(t) {
 
 function frame(now) {
   frameId = 0;
-  if (reduced) return;
+  if (reduced || paused) return;
   draw(((now - origin) / 1000) * pace);
   frameId = requestAnimationFrame(frame);
 }
@@ -144,7 +150,7 @@ function start() {
   build();
   if (!observer && typeof ResizeObserver === 'function') {
     observer = new ResizeObserver(() => {
-      if (!reduced) build();
+      if (!reduced && !paused) build();
     });
     observer.observe(canvas);
   }
@@ -160,15 +166,28 @@ function stop() {
   clear();
 }
 
-// Motion is on exactly while the preference is not "reduce".
+// Motion is on exactly while the preference is not "reduce" and the visitor has not paused it. The button shows
+// only while the preference allows motion, and its words say what pressing it does.
 function apply() {
-  if (reduced) {
+  if (button) {
+    const text = paused ? WORDS.motionPlay : WORDS.motionPause;
+    if (button.textContent !== text) button.textContent = text;
+    if (button.hidden !== reduced) button.hidden = reduced;
+  }
+  if (reduced || paused) {
     stop();
     if (root.hasAttribute('data-motion')) root.removeAttribute('data-motion');
   } else {
     if (root.getAttribute('data-motion') !== 'on') root.setAttribute('data-motion', 'on');
     start();
   }
+}
+
+if (button) {
+  button.addEventListener('click', () => {
+    paused = !paused;
+    apply();
+  });
 }
 
 media.addEventListener('change', (event) => {

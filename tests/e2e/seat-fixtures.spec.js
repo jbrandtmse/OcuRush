@@ -109,6 +109,26 @@ test.describe('the page shows the seat and keeps it', () => {
     await expect.poll(() => serve.count('state')).toBe(3);
   });
 
+  test('a queued tab that is hidden when a read seats it gets the cue in its title, and the title is back when the tab is visible', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue', 'state-scenes'] }, queueWait(page), true);
+    await expect(page).toHaveTitle('OcuRush');
+    await setVisibility(page, 'hidden');
+    await page.clock.runFor(5000);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(page).toHaveTitle(R1.seatedTitle);
+    await setVisibility(page, 'visible');
+    await expect(page).toHaveTitle('OcuRush');
+    await expect(scenesShown(page)).toBeVisible();
+  });
+
+  test('a queued tab that is visible when a read seats it keeps its title', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue', 'state-scenes'] }, queueWait(page), true);
+    await page.clock.runFor(5000);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(scenesShown(page)).toBeVisible();
+    await expect(page).toHaveTitle('OcuRush');
+  });
+
   test('the queued view: the place as the server sent it, the waiting line, Leave the queue, no game and no New game', async ({ page }) => {
     for (const position of [3, 17]) {
       const state = fixture('state-queue');

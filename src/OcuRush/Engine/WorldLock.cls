@@ -16,14 +16,16 @@ Parameter NAME = "^OcuRush.Lock(""world"")";
 /// What the lock is called in the text of the error <method>Take</method> returns.
 Parameter LABEL = "world lock";
 
-/// Takes the lock, waiting up to <parameter>SECONDS</parameter>. Returns an error, holding nothing more than before, when
-/// it was not taken in time. Each successful call is matched by one <method>Release</method>.
-ClassMethod Take() As %Status
+/// Takes the lock, waiting <var>seconds</var> when it is given (0 tries once and does not wait), else up to <parameter>SECONDS</parameter>.
+/// Returns an error, holding nothing more than before, when it was not taken in time; its text names the wait used. Each successful
+/// call is matched by one <method>Release</method>.
+ClassMethod Take(seconds As %Numeric = "") As %Status
 {
     Set tName = ..#NAME
-    Lock +@tName:(..#SECONDS)
+    Set tWait = $Select(seconds = "": ..#SECONDS, 1: +seconds)
+    Lock +@tName:(tWait)
     If '$Test {
-        Return $$$ERROR($$$GeneralError, "The " _ ..#LABEL _ " was not taken within " _ ..#SECONDS _ " seconds.")
+        Return $$$ERROR($$$GeneralError, "The " _ ..#LABEL _ " was not taken within " _ tWait _ " seconds.")
     }
     Return $$$OK
 }

@@ -34,9 +34,9 @@
 /// <parameter>SLOWEST</parameter> slowest steps, slowest first, as <b>{seconds, game, day, probe}</b> (an advance, <b>probe</b> where its seconds went, <b>{call, queue, scenes, reraised}</b>: the seconds of the first <b>Turn.Advance</b> call,
 /// the seconds the day's issue analyses waited in the product's queue (<method>QueueSeconds</method>: from the first analysis start to the last take-up by a scene process, from OcuRush's call log, "" when one is not logged; they stay in the advance's seconds), the day's
 /// scene count and the number of advances again (<method>Ready</method>); a report with a <b>reraised</b> above 0 is a <b>fail</b>, <method>ReraisedFaults</method>), <b>{seconds, game, day, scene, option, probe}</b> (a click, <b>scene</b> being the
-/// content scene id, <b>probe</b> where the click's seconds went: <b>{sent, completing, facts, read, settle, close, state, at}</b>, the seconds after the click at which the decision row first read <b>Sent</b> 1 and
+/// content scene id, <b>probe</b> where the click's seconds went: <b>{sent, completing, facts, read, settle, close, state, synchAttempts, buildAttempts, lockRows, at}</b>, the seconds after the click at which the decision row first read <b>Sent</b> 1 and
 /// <b>Completing</b> 1 ("" if never seen, and only as fine as one state read plus <parameter>CHOICEPOLL</parameter>), the seconds of the choice's own product reads
-/// (<b>GET</b>s of its event uid other than the issues, from OcuRush's call log), the seconds of the state read that showed the choice applied, split into its three parts, <b>settle</b>, <b>close</b> (the board) and <b>state</b> ("" for a part not timed), and the <b>At</b> of the click's first call-log row) or <b>{seconds, game, settle}</b> (a reset, <b>game</b> the game it ended, <b>seconds</b> without the <b>settle</b> wait that
+/// (<b>GET</b>s of its event uid other than the issues, from OcuRush's call log), the seconds of the state read that showed the choice applied, split into its three parts, <b>settle</b>, <b>close</b> (the board) and <b>state</b> ("" for a part not timed), the board's cube synchronization in that read (<method>OcuRush.Engine.Reset.SyncCubes</method>'s probe: <b>synchAttempts</b>, <b>buildAttempts</b> and <b>lockRows</b>, counts that are "" when that read made no board), and the <b>At</b> of the click's first call-log row) or <b>{seconds, game, settle}</b> (a reset, <b>game</b> the game it ended, <b>seconds</b> without the <b>settle</b> wait that
 /// <method>OcuRush.Engine.Reset.SettleAnalyses</method> took, AD-17; <method>Slowest</method>), and <b>elsewhere</b>, which names the
 /// script that gates activation and install, because the play-through runs neither. <b>fingerprint</b> is <b>starting</b>, or the keys
 /// in which a fingerprint after a reset differed.</p>
@@ -828,7 +828,7 @@ ClassMethod PlayScene(scene As %DynamicObject, day As %Integer, ByRef coverage A
     If tStatus = "failed" Return "The decision of the scene " _ tId _ " (option " _ tChosen _ ") failed: the choice was not carried out."
     Set tEntry.appliedSeconds = tSeconds
     Set tParts = $Get(^||OcuRush.StateParts)
-    Set tEntry.probe = {"sent": (tSentAt), "completing": (tCompletingAt), "facts": (..FactSeconds(tId, tMark)), "read": (tRead), "settle": ($ListGet(tParts, 1)), "close": ($ListGet(tParts, 2)), "state": ($ListGet(tParts, 3)), "at": (..ClickAt(tMark))}
+    Set tEntry.probe = {"sent": (tSentAt), "completing": (tCompletingAt), "facts": (..FactSeconds(tId, tMark)), "read": (tRead), "settle": ($ListGet(tParts, 1)), "close": ($ListGet(tParts, 2)), "state": ($ListGet(tParts, 3)), "synchAttempts": ($ListGet(tParts, 4)), "buildAttempts": ($ListGet(tParts, 5)), "lockRows": ($ListGet(tParts, 6)), "at": (..ClickAt(tMark))}
     Do record.click.%Push(tSeconds)
     Return ""
 }

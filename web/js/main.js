@@ -11,6 +11,7 @@ const statusEl = document.getElementById('status');
 const gameEl = document.getElementById('game');
 const newGameEl = document.getElementById('new-game');
 const seatEl = document.getElementById('seat');
+const loadedTitle = document.title; // restored when a tab that was seated while hidden becomes visible
 
 const FAST = 250;
 const SOON = 1000;
@@ -63,6 +64,8 @@ function clearTimer() {
 // status yet (a token the server no longer knows), else ''.
 function takeSeat(s) {
   if (s.status === 'seated' || s.status === 'queued') {
+    // A hidden tab that is seated gets a cue in its title; a visible tab's title never changes.
+    if (s.status === 'seated' && seat.status !== 'seated' && document.visibilityState === 'hidden') document.title = WORDS.seatedTitle;
     seat.status = s.status;
     seat.position = typeof s.position === 'number' ? s.position : null;
     seat.idleNotice = s.status === 'seated' && isObject(s.idleNotice) && typeof s.idleNotice.passesIn === 'number' ? s.idleNotice.passesIn : null;
@@ -367,6 +370,7 @@ document.addEventListener('click', (event) => {
 
 // A seated tab that is hidden sends nothing and has no timer; when it is visible again it reads at once.
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.title !== loadedTitle) document.title = loadedTitle;
   if (seat.status !== 'seated') return;
   if (document.visibilityState === 'hidden') clearTimer();
   else readOnce();

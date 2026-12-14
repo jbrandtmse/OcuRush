@@ -6,11 +6,12 @@
 #     one key 'ocurush.seat' (Story 4.2: the seat token);
 #   - fetch( appears only in web/js/api.js;
 #   - no http:// or https:// anywhere in web/, but the one line "const SVG_NS = 'http://www.w3.org/2000/svg';" in web/js/art.js
-#     (Story 4.4: the namespace name that createElementNS needs; it is a name, not a request);
+#     (Story 4.4: the namespace name that createElementNS needs; it is a name, not a request), and one line that starts with
+#     <svg xmlns="http://www.w3.org/2000/svg" in web/favicon.svg (a standalone SVG needs its namespace; no other URL on that line);
 #   - only .js modules (and dot files) under web/js, and under web/art only .js modules, catalog.json and dot files;
 #   - no non-ASCII byte in the .js modules of web/js and web/art (escape sequences instead) or in web/art/catalog.json;
 #   - every value of the WORDS object in web/js/view.js is free of digits;
-#   - index.html has no inline script, inline style or event-handler attribute, so a default-src 'self' policy fits later;
+#   - index.html has no inline script, inline style or event-handler attribute, so the default-src 'self' policy of the page is in place;
 #   - literal-color (Story 4.3): outside theme/tokens.css no file under web/ holds a hex color, a color function (rgb, hsl,
 #     oklch and the others, in any case) or a CSS named color (as a word not joined to a hyphen, in a CSS declaration
 #     value outside var(--name), a var() fallback included, in an SVG fill, stroke, stop-color, flood-color,
@@ -178,9 +179,10 @@ scan() {
   if [ -f "$root/art/catalog.json" ]; then
     LC_ALL=C grep -n "$(printf '[^\t -~]')" "$root/art/catalog.json" | sed 's|^|non-ascii catalog.json:|'
   fi
-  grep -rnE 'https?://' "$root" | awk -v allowed="$root/js/art.js" -v line="const SVG_NS = 'http://www.w3.org/2000/svg';" '{
-    i = index($0, ":"); rest = substr($0, i + 1); j = index(rest, ":")
-    if (substr($0, 1, i - 1) == allowed && substr(rest, j + 1) == line && !seen++) next
+  grep -rnE 'https?://' "$root" | awk -v allowed="$root/js/art.js" -v line="const SVG_NS = 'http://www.w3.org/2000/svg';" -v icon="$root/favicon.svg" -v tag='<svg xmlns="http://www.w3.org/2000/svg"' '{
+    i = index($0, ":"); rest = substr($0, i + 1); j = index(rest, ":"); text = substr(rest, j + 1)
+    if (substr($0, 1, i - 1) == allowed && text == line && !seen++) next
+    if (substr($0, 1, i - 1) == icon && index(text, tag) == 1 && substr(text, length(tag) + 1) ~ /^([[:space:]][^:]*)?\/?>?$/ && substr(text, length(tag) + 1) !~ /https?/ && !seen2++) next
     print "external-url " $0 }'
   find "$root/js" -type f ! -name '.*' ! -name '*.js' 2>/dev/null | sed 's|^|non-js-module |'
   find "$root/art" -type f ! -name '.*' ! -name '*.js' ! -name 'catalog.json' 2>/dev/null | sed 's|^|non-art-file |'
@@ -517,14 +519,28 @@ rule_svg_namespace_allowance() {
 }
 check "the scan lets the one SVG namespace line of js/art.js pass and finds that line elsewhere, a second copy of it and any other URL" rule_svg_namespace_allowance
 
+rule_favicon_namespace_allowance() {
+  local tag='<svg xmlns="http://www.w3.org/2000/svg"'
+  [ "$(grep -c -F -- "$tag" "$REPO/web/favicon.svg")" -eq 1 ] || { echo "favicon.svg does not hold its namespace line once"; return 1; }
+  ! grep -q '^external-url' <<<"$(scan "$REPO/web")" || { echo "the allowed line is found"; return 1; }
+  breaks_with external-url favicon.svg "$tag></svg>" || return 1
+  breaks_with external-url favicon.svg '<a href="http://example.invalid/"/>' || return 1
+  breaks_with external-url js/main.js "$tag>" || return 1
+  # a second URL on the allowed line itself is found, and so is a copy of the line in another file
+  make_tree fav
+  sed '1s|viewBox=|href="http://example.invalid/" viewBox=|' "$REPO/web/favicon.svg" >"$SCRATCH/fav/favicon.svg"
+  scan "$SCRATCH/fav" | grep -qF "external-url $SCRATCH/fav/favicon.svg:" || { echo "a second URL on the namespace line is not found"; return 1; }
+}
+check "the scan lets the one namespace line of web/favicon.svg pass and finds a second copy of it, any other URL and a second URL on that line" rule_favicon_namespace_allowance
+
 # art_is_listed <assets-file>: its "Art drawn in this repository" section has a row for web/index.html (naming every data-part of
-# #frame), for web/js/motion.js, for web/theme/*.css and for web/art/ (naming every drawing web/art/<id>.js but kit.js), each from
+# #frame), for web/js/motion.js, for web/theme/*.css, for web/favicon.svg and for web/art/ (naming every drawing web/art/<id>.js but kit.js), each from
 # "original, this repository" under MIT. Prints what is missing.
 art_is_listed() {
   local section name part row file
   section=$(awk '/^## Art drawn in this repository/ { on = 1; next } /^## / { on = 0 } on' "$1")
   [ -n "$section" ] || { echo "no section: Art drawn in this repository"; return 1; }
-  for name in 'web/index.html' 'web/js/motion.js' 'web/theme/*.css' 'web/art/'; do
+  for name in 'web/index.html' 'web/js/motion.js' 'web/theme/*.css' 'web/favicon.svg' 'web/art/'; do
     row=$(grep -F "| \`$name" <<<"$section" | head -n 1)
     [ -n "$row" ] || { echo "no row for $name"; return 1; }
     grep -qF 'original, this repository' <<<"$row" && grep -qF 'MIT' <<<"$row" || { echo "row for $name lacks its source or license"; return 1; }
@@ -547,7 +563,7 @@ check "ASSETS.md lists the drawn art: the frame, the snow, the stylesheets and t
 rule_art_listing() {
   local variant
   # each variant of ASSETS.md breaks one thing the listing promises; the listing check must name it
-  for variant in 's/^## Art drawn in this repository/## Pictures/' '/^| `web\/js\/motion.js`/d' '/^| `web\/theme\/\*.css`/d' '/^| `web\/index.html`/d' \
+  for variant in 's/^## Art drawn in this repository/## Pictures/' '/^| `web\/js\/motion.js`/d' '/^| `web\/theme\/\*.css`/d' '/^| `web\/favicon.svg`/d' '/^| `web\/index.html`/d' \
     's/^\(| `web\/js\/motion.js`.*\)original, this repository/\1taken from elsewhere/' '/^| `web\/index.html`/s/ MIT[^|]*/ unknown/' '/^| `web\/index.html`/s/lit bay/lit window/' \
     '/^| `web\/art\/`/d' '/^| `web\/art\/`/s/ MIT[^|]*/ unknown/' '/^| `web\/art\/`/s/original, this repository/taken from elsewhere/' '/^| `web\/art\/`/s/short-dated-shelf//' \
     '/^| `web\/art\/`/s/packing-line/packing-lines/'; do

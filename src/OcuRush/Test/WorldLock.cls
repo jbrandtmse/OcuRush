@@ -86,13 +86,20 @@ Method TestTheLockIsHeldFromTakeUntilItsRelease()
     Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "after the second release it is not held")
 }
 
-/// While another process holds the lock this process does not hold it, and <b>Take</b> waits 10 seconds and returns an error that names
+/// While another process holds the lock this process does not hold it, <b>Take(0)</b> is refused at once (under half a second) and <b>Take</b> waits 10 seconds and returns an error that names
 /// the wait and leaves this process holding nothing. Once the other process lets go, <b>Take</b> succeeds.
 Method TestAnotherProcessHoldingTheLockRefusesTake()
 {
     Do $$$AssertStatusOK(..StartHolder(), "another process holds the lock")
     If $Get(^OcuRush.Test.WorldLock) '= "held" Return
     Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "this process does not hold it")
+    Set tStart = ..Seconds()
+    Set tSC = ##class(OcuRush.Engine.WorldLock).Take(0)
+    Set tWaited = ..Seconds() - tStart
+    Do $$$AssertStatusNotOK(tSC, "a take that does not wait is refused")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "not taken within 0 seconds", "the error names the wait: " _ $System.Status.GetOneStatusText(tSC))
+    Do $$$AssertTrue(tWaited < 0.5, "it did not wait: " _ tWaited)
+    Do $$$AssertEquals(##class(OcuRush.Engine.WorldLock).Held(), 0, "this process holds nothing after it")
     Set tStart = ..Seconds()
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
     Set tWaited = ..Seconds() - tStart

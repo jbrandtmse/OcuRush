@@ -321,5 +321,8 @@ export const R1 = Object.freeze({
   realHttp: 'HTTP status',
   realMs: 'Milliseconds',
   realBusy: 'A busy day takes a second or two longer, because the product starts one issue analysis per second.',
+  motionPause: 'Pause the snow and lights',
+  motionPlay: 'Play the snow and lights',
+  seatedTitle: 'Your turn: OcuRush',
   noscript: 'This game needs JavaScript to run.',
 });

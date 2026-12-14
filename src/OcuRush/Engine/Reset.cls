@@ -412,13 +412,19 @@ ClassMethod SyncIssueCube() As %Status [ Private ]
 
 /// Synchronizes the product's cubes and rebuilds OcuRush's own cubes (step 4): those named in <var>cubes</var> (a dynamic array of cube names),
 /// every one of <class>OcuRush.Install.CustomObjects</class> when <var>cubes</var> is "". The advance's phase 2 calls it too, so the
-/// event cube lists the day's new rows, and <method>OcuRush.Engine.Board.Compute</method> calls it with the ledger cube alone.
-ClassMethod SyncCubes(cubes As %DynamicArray = "") As %Status
+/// event cube lists the day's new rows, and <method>OcuRush.Engine.Board.Compute</method> calls it with the ledger cube alone. <var>probe</var> is, when it
+/// succeeds, <b>{synchAttempts, buildAttempts, lockRows}</b>: the calls the product's synchronization made, the most calls any one cube's build made, and
+/// how many finished rows of the cube event log, written from before the synchronization to the end of the builds, carry the lock error
+/// (<method>OcuRush.Product.Cubes.LockRows</method>); "" when it fails. It counts and does not time.
+ClassMethod SyncCubes(cubes As %DynamicArray = "", Output probe) As %Status
 {
-    Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes()
+    Set probe = ""
+    Set tMark = ##class(OcuRush.Product.Cubes).LastCubeEventId()
+    Set tSC = ##class(OcuRush.Product.Cubes).SynchProductCubes(.tSynch)
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The product's cubes could not be synchronized: " _ $System.Status.GetOneStatusText(tSC))
     Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes($Select($IsObject(cubes): cubes, 1: ##class(OcuRush.Install.CustomObjects).List().cubes), , , .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return $$$ERROR($$$GeneralError, "The cube " _ tFailed _ " could not be rebuilt: " _ $System.Status.GetOneStatusText(tSC))
+    Set probe = {"synchAttempts": (+$Get(tSynch)), "buildAttempts": (+$Get(tAttempts)), "lockRows": (##class(OcuRush.Product.Cubes).LockRows(tMark))}
     Return $$$OK
 }
 

@@ -359,6 +359,51 @@ Method TestTheLimitsAreTheDefaultsAndCanBeOverridden()
     Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "1|none|", "with the limit at 40 the seat of 41 seconds ends")
 }
 
+/// A stored numeric config value that is out of range, not a whole number or empty is read as the accessor's default, and an in-range value as it is stored. Each key of
+/// <class>OcuRush.Engine.Config</class> that holds a seat, log, cap or port number is tried at its low bound less one, its high bound plus one, "x", "1.5" and "", and at its low and its high bound.
+/// The test saves and puts back <b>logKeptDays</b>, <b>publicCallCap</b> and <b>webPort</b> itself (the six seat keys are the case's).
+Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
+{
+    Set tRows = $ListBuild(
+        $ListBuild("queueCap", "QueueCap", 1, 100, ##class(OcuRush.Engine.Config).#QUEUECAP),
+        $ListBuild("seatIdleWaitingSeconds", "SeatIdleWaiting", 1, 3600, ##class(OcuRush.Engine.Config).#SEATIDLEWAITING),
+        $ListBuild("seatIdleSeconds", "SeatIdleAlone", 1, 86400, ##class(OcuRush.Engine.Config).#SEATIDLEALONE),
+        $ListBuild("queueIdleSeconds", "QueueIdle", 1, 3600, ##class(OcuRush.Engine.Config).#QUEUEIDLE),
+        $ListBuild("seatActionIdleSeconds", "SeatActionIdle", 1, 3600, ##class(OcuRush.Engine.Config).#SEATACTIONIDLE),
+        $ListBuild("seatNoticeSeconds", "SeatNotice", 1, 600, ##class(OcuRush.Engine.Config).#SEATNOTICE),
+        $ListBuild("logKeptDays", "LogKeptDays", 1, 30, ##class(OcuRush.Engine.Config).#LOGKEPTDAYS),
+        $ListBuild("publicCallCap", "PublicCallCap", 1, 100000, ##class(OcuRush.Engine.Config).#PUBLICCALLCAP),
+        $ListBuild("webPort", "WebPort", 1, 65535, ##class(OcuRush.Product.Gateway).#PORT))
+    Set tSaved = {}
+    For tKey = "logKeptDays", "publicCallCap", "webPort" {
+        If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
+    }
+    Set tError = ""
+    Try {
+        For i = 1:1:$ListLength(tRows) {
+            Set tRow = $List(tRows, i), tKey = $List(tRow, 1), tMethod = $List(tRow, 2), tLow = $List(tRow, 3), tHigh = $List(tRow, 4), tDefault = $List(tRow, 5)
+            For tValue = (tLow - 1), (tHigh + 1), "x", "1.5", "" {
+                Set ^OcuRush.Config(tKey) = tValue
+                Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as '" _ tValue _ "' reads its default " _ tDefault)
+            }
+            For tValue = tLow, tHigh {
+                Set ^OcuRush.Config(tKey) = tValue
+                Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tValue, tKey _ " stored as " _ tValue _ ", inside its range, is read as stored")
+            }
+        }
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    For tKey = "logKeptDays", "publicCallCap", "webPort" {
+        If tSaved.%IsDefined(tKey) {
+            Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
+        } Else {
+            Kill ^OcuRush.Config(tKey)
+        }
+    }
+    Do $$$AssertEquals(tError, "", "no error")
+}
+
 /// The queue view is the season's start with nothing of the game: the seat as given, the active season at day 0 on its day-0 date, the phase <b>queue</b>, no scenes and
 /// nothing else, also on an instance that stores a dashboard link, and its code reads no table of the game's store.
 Method TestTheQueueViewHoldsNothingOfTheGame()

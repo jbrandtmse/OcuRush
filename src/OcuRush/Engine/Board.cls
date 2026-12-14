@@ -84,9 +84,10 @@ ClassMethod Score(start As %Numeric, total As %Numeric) As %Numeric
 /// engine log, code <b>board-not-made</b>, source <parameter>LOGSOURCE</parameter>, when it is the first of the run and day, and still returns OK. When a reset is under way or the run
 /// changed, nothing is kept or counted, and one <b>refusal</b> row of the same source names the old run. A status of the log calls is dropped. Only an error of its reads of the game and the store (before the attempt: the game row, the run,
 /// <method>OcuRush.Store.Board.Has</method> and the settled check; after it: the run check before the keep) or of <method>OcuRush.Store.BoardFailure.Count</method> or
-/// <method>OcuRush.Store.BoardFailure.Add</method> is returned.
-ClassMethod Close() As %Status
+/// <method>OcuRush.Store.BoardFailure.Add</method> is returned. <var>sync</var> is the probe of the board's cube synchronization (<method>OcuRush.Engine.Reset.SyncCubes</method>), "" when no board was made.
+ClassMethod Close(Output sync) As %Status
 {
+    Set sync = ""
     Try {
         Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 Day, ""Date"", Status FROM OcuRush_Store.Game ORDER BY ID")
         If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the game row failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
@@ -97,7 +98,7 @@ ClassMethod Close() As %Status
         If ##class(OcuRush.Store.Board).Has(tRun, tDay) Return $$$OK
         If '..Settled(tRun, tDay) Return $$$OK
         If ##class(OcuRush.Store.BoardFailure).Count(tRun, tDay) >= ..#ATTEMPTS Return $$$OK
-        Set tSC = ..Compute(tRun, tDay, tDate, .tBoard, .tResult)
+        Set tSC = ..Compute(tRun, tDay, tDate, .tBoard, .tResult, .sync)
         Set tStale = ..Stale(tRun)
         If tStale '= "" {
             Do ##class(OcuRush.Engine.Log).Refusal(..#LOGSOURCE, tStale, "The game moved on while the board of day " _ tDay _ " was made, so nothing was kept.", tRun, tDay)
@@ -125,18 +126,18 @@ ClassMethod Close() As %Status
 /// the KPIs with the run alone as the call context (<method>Read</method>), copies the active season and composes (<method>Compose</method>). The board and the result are in <var>board</var> and <var>result</var>, "" on an error,
 /// which is returned. Once the result is made, it also rebuilds the cubes that only the dashboard reads (<method>OcuRush.Engine.Reset.BuildDashboardCubes</method>), so that the
 /// dashboard the result screen links to is current at the season's end; no other day's board pays for it, and one that cannot be rebuilt costs neither the board nor the
-/// result. Keeps nothing.
-ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output board, Output result) As %Status
+/// result. <var>sync</var> is the probe of the cube synchronization (<method>OcuRush.Engine.Reset.SyncCubes</method>), "" when no board was made. Keeps nothing.
+ClassMethod Compute(run As %Integer, day As %Integer, date As %String, Output board, Output result, Output sync) As %Status
 {
-    Set board = "", result = ""
+    Set board = "", result = "", sync = ""
     Try {
-        $$$ThrowOnError(##class(OcuRush.Engine.Reset).SyncCubes([(..#CUBE)]))
+        $$$ThrowOnError(##class(OcuRush.Engine.Reset).SyncCubes([(..#CUBE)], .sync))
         $$$ThrowOnError(..Read({"run": (run)}, .tAnswers))
         $$$ThrowOnError(##class(OcuRush.Season.Active).Copy(.tSeason))
         $$$ThrowOnError(..Compose(day, date, tAnswers, tSeason, .board, .result))
         If $IsObject(result) Do ##class(OcuRush.Engine.Reset).BuildDashboardCubes()
     } Catch ex {
-        Set board = "", result = ""
+        Set board = "", result = "", sync = ""
         Return ex.AsStatus()
     }
     Return $$$OK

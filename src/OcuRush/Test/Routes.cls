@@ -615,11 +615,11 @@ Method TestHealthAnswersItsKeysAndTheSeatAndQueueWithoutCountingAsActivity()
     Do ##class(OcuRush.Engine.Seat).Clear()
 }
 
-/// Every answer of <b>/ocurush</b> carries the header <b>Content-Security-Policy</b> with the value <b>default-src 'self'; img-src 'self' data:</b>: the page, a script of the page, and the plain 404 of a path
+/// Every answer of <b>/ocurush</b> carries the header <b>Content-Security-Policy</b> with the value <b>default-src 'self'</b>: the page, a script of the page, and the plain 404 of a path
 /// that is no file.
 Method TestEveryAnswerOfThePageCarriesTheContentSecurityPolicy()
 {
-    Set tWant = "default-src 'self'; img-src 'self' data:"
+    Set tWant = "default-src 'self'"
     Do $$$AssertEquals(##class(OcuRush.Api.Page).#CSP, tWant, "the page class holds the policy")
     For tPath = "/ocurush/", "/ocurush/js/main.js", "/ocurush/missing.js" {
         Do $$$AssertStatusOK(..Exchange("GET", tPath, .tResponse), "GET " _ tPath _ " is answered")
@@ -627,6 +627,18 @@ Method TestEveryAnswerOfThePageCarriesTheContentSecurityPolicy()
             Do $$$AssertEquals(tResponse.GetHeader("CONTENT-SECURITY-POLICY"), tWant, "GET " _ tPath _ " (" _ tResponse.StatusCode _ ") carries the policy")
         }
     }
+}
+
+/// <b>GET /ocurush/favicon.svg</b> is answered 200 with the content type <b>image/svg+xml</b> and the page's <b>Content-Security-Policy</b> header, and its body is an SVG document.
+Method TestTheFaviconIsServedAsSvg()
+{
+    Do $$$AssertStatusOK(..Exchange("GET", "/ocurush/favicon.svg", .tResponse), "GET /ocurush/favicon.svg is answered")
+    If '$IsObject(tResponse) Return
+    Do $$$AssertEquals(tResponse.StatusCode, 200, "it is answered 200")
+    Do $$$AssertEquals($Piece(tResponse.ContentType, ";", 1), "image/svg+xml", "as image/svg+xml")
+    Do $$$AssertEquals(tResponse.GetHeader("CONTENT-SECURITY-POLICY"), ##class(OcuRush.Api.Page).#CSP, "with the page's policy")
+    Set tBody = tResponse.Data.Read(200)
+    Do $$$AssertTrue($Extract(tBody, 1, 4) = "<svg", "the body is an SVG document")
 }
 
 /// The engine log's row cap (<parameter>OcuRush.Engine.Log.ROWMAX</parameter>) under a burst of failing public requests, over real HTTP under an

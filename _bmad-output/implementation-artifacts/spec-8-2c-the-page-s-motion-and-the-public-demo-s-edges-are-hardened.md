@@ -2,10 +2,10 @@
 title: "Story 8.2c: The page's motion and the public demo's edges are hardened"
 type: 'feature'
 created: '2026-12-14'
-status: 'ready-for-dev'
-baseline_revision: '82d12c27a9b1670ef7c1aa8788ec8da419daca4d'
+status: 'done'
+baseline_revision: 'af80f2ad20a3fd2f5f81babcf7fecd536ae2e35d'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-8-context.md'
   - '{project-root}/docs/handoff/demo-deploy.md'
@@ -244,7 +244,44 @@ deferred: []
 
 ## Spec Change Log
 
+- 2026-12-14, review pass: D5 reads "5 visitors can join in the same second ... a sixth sees ...". With `burst=5 nodelay` at 1 request a second nginx lets 6 through in a second and refuses the 7th (`ci/demo-test.sh`: 14 of 20 refused). The nginx sample comment and `docs/handoff/demo-deploy.md` now say 6 and a seventh; the numbers in D5 are the plan's and are left as written. No code or limit changed.
+
 ## Review Triage Log
+
+### 2026-12-14 -- Review pass
+- verdicts: 27 findings -- high 0, medium 4, low 16, false 7, maybe-false 0
+- findings:
+  - Blind Hunter
+    - `[low]` `[reject]` `LockRows` adds a MAX(ID) read and one read per new event row to every board close -- measured: the slowest local click is 0.263 s (0.25 s before), so the cost is not met in use, and the fix (a filtered SQL or a gate flag) is more than a direct correction.
+    - `[false]` `[reject]` the `/seat` limit is anchored with `$`, so `/seat/` is not limited -- probed on a unit stack: `DELETE` and `POST` `/ocurush/api/seat/` answer 405 `method-not-allowed` and `//ocurush/api/seat` answers 404, so no other path reaches the seat routes.
+    - `[low]` `[reject]` the favicon has no fill and draws black on a dark tab strip -- D9 decides it (AD-11 keeps colors in `tokens.css`; an owner-veto item, S2), and the spec states the dark-tab risk.
+    - `[low]` `[reject]` the art-direction line says the button pauses "the snow and the twinkle", while the pause also stops the lift and the fades -- the line is the spec's own text (task 1) and D7 records the wider effect.
+    - `[low]` `[reject]` the `Loader` doc names a hazard that no check covers -- DW-262 asks for the doc to claim no more than `CheckDays` checks, which the new sentence does; a new check is outside the intent.
+    - `[low]` `[patch]` `Config.Whole` ranges are repeated in the test and the low bound is never stored as an in-range value -- the silent fallback is D6; the repeated literals are the test's own table. Patched: the test stores the low bound and reads it back (mutation `>= low` to `> low` red).
+    - `[low]` `[reject]` the "Try again" text for a proxy 429 has no test -- `web/js/api.js` returns a null body for an answer that is not JSON, and `main.js` shows `errorMessage(body) || WORDS.networkAction` for a failed join or leave; read, not run, and the live flood in `ci/demo-test.sh` proves the 429 answer.
+    - `[false]` `[reject]` the "Your turn" title goes stale when the seat ends while the tab is hidden -- a hidden seated tab sends nothing and has no timer, so no read can change its status while hidden, and the `visibilitychange` handler restores the title first when it becomes visible.
+    - `[low]` `[reject]` the `note_agrees` check name and its grep strings are fragile -- the check is the spec's (task 12), and the name is a label.
+    - `[false]` `[reject]` the demo host's numbers are missing from `platform-facts.md` -- by design: L1 is the lead's task and the section says so.
+  - Edge Case Hunter
+    - `[false]` `[reject]` `Whole` fails with `<MAXNUMBER>` on a 146-digit stored value -- measured on the dev slot: `+` of a 201-digit string returns a huge number with no error, so it is above the high bound and falls back.
+    - `[low]` `[reject]` a failed event-log read gives a mark of 0 or a count of 0 in the probe -- the log is a product table that exists, the probe only counts, and the fix adds a branch for a state not shown.
+    - `[false]` `[reject]` the title cue stays after the seat ends -- same as the Blind Hunter's row: no read runs while the seated tab is hidden.
+    - `[low]` `[reject]` the favicon is invisible on a dark tab strip -- D9, as above.
+    - `[medium]` `[patch]` "5 visitors join in a second and a sixth is refused" is off by one -- `burst=5 nodelay` lets the request the rate allows and 5 more through (6 in a second): `ci/demo-test.sh` saw 14 of 20 refused. Patched: the nginx sample comment and the `demo-deploy.md` bullet now say 6 and a seventh (D5's text in this spec keeps its original numbers; see the Spec Change Log).
+  - Verification Gap Reviewer
+    - `[medium]` `[patch]` `Test.PlayThroughRun` accepts "" for all three probe fields, so a broken `Close` or `Turn` wiring passes -- patched: at least one slowest click must hold numeric `synchAttempts` and `buildAttempts`. Mutation: `Board.Close` calling `Compute` without `.sync` makes it red.
+    - `[medium]` `[patch]` `lockRows` is only checked as at least 1 and no clean sync is checked -- patched: `Test.CubeBuild` first runs a sync that loses no lock and expects 1/1/0. Mutation: `LockRows` counting every finished row makes it red (`lockRows` 6). Dropping only the `LOCKERROR` filter is not detectable without a non-lock error row, and is not claimed.
+    - `[low]` `[patch]` the out-of-range config test never stores the low bound -- patched (same as the Blind Hunter's row).
+    - `[low]` `[patch]` the `web/favicon.svg` row of `ASSETS.md` is not pinned by `art_is_listed` -- patched: the check names the row, and its variants delete it.
+    - `[low]` `[patch]` the join of the matrix row "Handover, turn busy" is not tested -- patched: `Test.SeatHandover` joins a third visitor while the turn is held and expects a queued place 2 in under 1 s.
+    - `[low]` `[patch]` `has_seat_limit` has no broken copy for the zone's rate or a missing zone -- patched: two broken copies in `tests/ci/demo.test.sh`.
+    - `[low]` `[reject]` several ACs have a mutation line for one half only -- Rule 19 asks for one demonstrated mutation per AC; the halves are pinned by their own assertions, which the layer found hermetic.
+  - Intent Alignment Auditor
+    - `[medium]` `[patch]` the matrix's "more than 5" against `burst=5 nodelay` (6 pass, the 7th is refused) -- the same root as the Edge Case Hunter's row; the behavior matches "the excess answers 429", and the wording is patched.
+    - `[low]` `[reject]` POST through the live proxy is not driven, only DELETE -- one location and one zone serve both methods, the map keys both, and `demo.test.sh` pins both keys.
+    - `[low]` `[reject]` the page specs run against the web app with a mocked `/state` and a forced visibility -- the spec names these specs for AC4 and AC1 to AC3; the real seat is covered by the unit and demo suites.
+    - `[false]` `[reject]` the favicon's content type rests on `Page` code this diff does not change -- `Test.Routes.TestTheFaviconIsServedAsSvg` asserts 200, `image/svg+xml` and the policy.
+    - `[false]` `[reject]` the reports may not be from the final tree -- the patches since the regeneration touch only `src/OcuRush/Test`, which `engineHash` leaves out (`PlayThrough` `SOURCESKIP`), and `ci/gate.sh content` checks the hash.
 
 ## Design Notes
 
@@ -384,36 +421,84 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 
 **Pinning mutations** (each one run, observed red, reverted, and recorded as a `mutation:` line):
 - AC1: `apply()` ignoring `paused` -> the `motion.spec.js` pause test red.
+  - mutation: `apply()` in `web/js/motion.js` tested only `reduced` (`if (reduced || paused)` became `if (reduced)`) → `motion.spec.js` "the pause button stops the snow and the twinkle and plays them again" red (`data-motion` stayed after the press), and the reduced-block test red; reverted, tree identical.
 - AC2: the button shown whatever the preference -> the `motion.spec.js` reduced test red.
+  - mutation: `apply()` set `button.hidden = false` whatever the preference (`if (button.hidden !== reduced) button.hidden = reduced;` became `if (button.hidden) button.hidden = false;`) → `motion.spec.js` "is hidden at load, shows when the preference allows motion again, and keeps its pause through a change of the preference" red (`toBeHidden()`); reverted, tree identical.
 - AC3: W1's text changed in `view.js` -> `phases.spec.js` `WORDS` red.
+  - mutation: `WORDS.motionPause` read 'Pause the snow and the lights' in `web/js/view.js` → `phases.spec.js` "WORDS holds the story table byte for byte, and index.html holds the static words" red; reverted, tree identical.
 - AC4: the title line removed from `takeSeat` -> the `seat-fixtures.spec.js` cue test red.
+  - mutation: the `document.title = WORDS.seatedTitle` line removed from `takeSeat` in `web/js/main.js` → `seat-fixtures.spec.js` "a queued tab that is hidden when a read seats it gets the cue in its title, and the title is back when the tab is visible" red (`toHaveTitle`); reverted, tree identical.
 - AC5: `HandOver` back to `Take()` -> `Test.SeatHandover` red (the duration).
+  - mutation: `HandOver` in `src/OcuRush/Engine/Turn.cls` called `TurnLock.Take()` instead of `Take(0)` → `Test.SeatHandover.TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt` red ("the give-up does not wait for the turn: 5002.409 ms" and the waiter's read 5007.638 ms); reverted, tree identical.
 - AC6: the seat location's `limit_req` removed -> `demo.test.sh` and `demo-test.sh` red.
+  - mutation: the line `limit_req zone=ocurush_seat burst=5 nodelay;` removed from `location ~* ^/ocurush/api/seat$` in `deploy/nginx-ocurush.conf` → `tests/ci/demo.test.sh` "the proxy sample limits POST and DELETE /ocurush/api/seat ..." red, and `ci/demo-test.sh` red ("20 quick DELETEs of /ocurush/api/seat through the proxy answered no 429"); reverted, tree identical.
 - AC7: `location = /` removed -> `demo.test.sh` and `demo-test.sh` red.
+  - mutation: the block `location = / { return 301 /ocurush/; }` removed from `deploy/nginx-ocurush.conf` → `tests/ci/demo.test.sh` "the proxy sample answers the root with 301 ..." red, and `ci/demo-test.sh` red ("https://.../ did not answer 301"); reverted, tree identical.
 - AC8: `Whole` returning the stored value -> `Test.SeatRule` red.
+  - mutation (review pass): `>= low` became `> low` in `Whole` (a scratch copy loaded into a throwaway unit stack, the tree untouched) → `Test.SeatRule.TestOutOfRangeConfigValuesFallBackToTheirDefaults` red ("seatNoticeSeconds stored as 1, inside its range, is read as stored"); the repository copy loaded back.
+  - mutation: the body of `Whole` in `src/OcuRush/Engine/Config.cls` replaced by `Return +..Get(key, default)` → `Test.SeatRule.TestOutOfRangeConfigValuesFallBackToTheirDefaults` red (for example "webPort stored as 'x' reads its default 52773"); reverted, tree identical.
 - AC9: `img-src 'self' data:` put back -> `Test.Routes` and `phases.spec.js` red.
+  - mutation: `Page.CSP` in `src/OcuRush/Api/Page.cls` set back to `default-src 'self'; img-src 'self' data:` → `Test.Routes.TestEveryAnswerOfThePageCarriesTheContentSecurityPolicy` red, and `phases.spec.js` "the page plays its phases under the Content-Security-Policy ..." red; reverted, tree identical.
 - AC10: `SyncCubes` leaving `buildAttempts` out of the probe -> `Test.CubeBuild` red, and the printed field removed -> `host-timings.test.sh` red.
+  - mutation (review pass): `Cubes.LockRows` counted every finished row (its status and `LOCKERROR` lines replaced by `Set tCount = tCount + 1`) → `Test.CubeBuild.TestALockLostOnTheBoardsLedgerBuildIsRetriedAfterAShortPause` red ("which reads one attempt each and no lock row: {..."lockRows":6}"); `Board.Close` calling `Compute` without `.sync` → `Test.PlayThroughRun.TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport` red ("at least one of the slowest clicks read a board made in that read"); each a scratch copy loaded into a throwaway unit stack, the tree untouched, the repository copy loaded back.
+  - mutation: `"buildAttempts": (+$Get(tAttempts)), ` removed from the probe `Reset.SyncCubes` builds → `Test.CubeBuild.TestALockLostOnTheBoardsLedgerBuildIsRetriedAfterAShortPause` red ("the ledger build took two attempts"); and `, sync attempts <s>/<b>, lock rows <n>` removed from the click line of `print_slowest` in `ci/host-timings.sh` → `tests/ci/host-timings.test.sh` red (the gate-run report test and the n/a test); each reverted, tree identical.
 - AC11: one `src/OcuRush` change with the old reports -> `ci/gate.sh content` red on the engine hash.
+  - mutation: this story's `src/OcuRush` changes with the committed (old) reports → `ci/gate.sh content` red for both seasons ("the report's engine hash c6c38632... is not the source's de315b8e..."); after the regeneration on fresh stacks the same gate passes. The reports are the regeneration, so nothing to revert.
 - AC12: none by design (a documentation AC, checked by review). `platform-facts.test.sh` passes.
 - AC13: covered by the suites above.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planning pass (2026-12-14), halted after planning as the dispatch asked. Nothing is implemented, and no stack was started.
-- **The plan:** Part B of the 8.2b spec, re-checked against this tree (baseline `82d12c27a9b1670ef7c1aa8788ec8da419daca4d`), plus DW-259's probe fields, DW-262's class doc, DW-263's root redirect, and the hosted facts readable now (runs 49215864264 and 49251269085, read only).
-- **Inbox:** all ten DW entries and retro item 38 are addressed (Design Notes, "Ledger inbox"). None is declined.
-- **For the lead:**
-  - **Veto-window items:** W1, W1b and W2; the docs and comments; S1 (the `/seat` limit of D5 with its shared-address reasoning, the narrowed CSP, the root 301, the handover with no wait, the silent config fallback); S2 (the favicon asset).
-  - **L1:** the host-run recording, when the Contest Planner's output arrives.
-  - **Changed from 8.2b's Part B plan:**
-    - `webPort` was added to the ranges (D6);
-    - the button is placed last in the header, and `season.spec.js`'s day-0 Tab sequence is updated (D8);
-    - the cue fires on any change to seated while hidden (D10);
-    - the favicon has no literal color, under AD-11 (D9);
-    - `web.test.sh` needs a one-line SVG namespace allowance;
-    - `docs/api.md`'s two handover sentences change.
-- **Measured fact worth noting:** run 49251269085's slowest hosted click read 0.98 s, under the 1 s limit, with its time spread over every probe step (close 0.291 s). That is no lock in `Board.Close`.
-- **Size:** one implement pass. A split seam is named under "Size", and no split is proposed.
+**Summary of the change.** Part B of the 8.2b plan, re-checked and built, plus the root redirect, the three probe fields, the `Loader` doc fix and the hosted facts.
+- **Page:** the header's `#motion` button (W1 and W1b) pauses and plays the snow and the twinkle, is hidden under reduced motion and keeps its pause through a change of the preference; a tab seated while hidden shows W2 in its title until it is visible; the favicon is `web/favicon.svg` (no literal color), and the CSP is `default-src 'self'`.
+- **Engine:** `WorldLock.Take(seconds)` and a handover that does not wait for the turn (`Take(0)`); `Config.Whole` for the eight seat, log and cap accessors and `WebPort`; `SynchProductCubes(Output attempts)`, `Cubes.LockRows`, `Reset.SyncCubes(cubes, Output probe)`, `Board.Compute` and `Board.Close` with a `sync` output, Turn's `StateParts` and the click probe's `synchAttempts`, `buildAttempts` and `lockRows`.
+- **Proxy and docs:** the `/seat` limit (1 r/s per address, burst 5, 429, POST and DELETE only), `location = /` answering 301, `ci/host-timings.sh` printing the sync fields, `docs/api.md`, `docs/art-direction.md`, `docs/handoff/demo-deploy.md`, `docs/handoff/platform-facts.md` (M1, hosted), `ASSETS.md`.
+- **Reports:** both `playthrough.json` files regenerated once on the final `src/OcuRush` (engine hash `de315b8e...`). Review patches touched only `src/OcuRush/Test`, which `engineHash` skips, so no second regeneration was needed.
+
+**Files changed (one line each).**
+- `web/index.html`, `web/js/motion.js`, `web/js/view.js`, `web/js/main.js`, `web/favicon.svg` (new): the button, the words, the title cue, the icon.
+- `src/OcuRush/Api/Page.cls`: the CSP. `src/OcuRush/Engine/{WorldLock,Turn,Config,Board,Reset,PlayThrough}.cls`, `src/OcuRush/Product/Cubes.cls`: the no-wait handover, `Whole`, the probe chain. `src/OcuRush/Content/Loader.cls`: the class doc.
+- `src/OcuRush/Test/{SeatHandover,WorldLock,SeatRule,Routes,CubeBuild,PlayThroughRun,ResetWorkDouble}.cls`: the pinning tests and the new signature of the double.
+- `deploy/nginx-ocurush.conf`, `tests/ci/demo.test.sh`, `ci/demo-test.sh`: the `/seat` limit and the root redirect, with broken copies and a live flood.
+- `ci/host-timings.sh`, `tests/ci/host-timings.test.sh`: the sync fields in the click line. `tests/ci/web.test.sh`: the one SVG namespace line and the favicon row check.
+- `tests/e2e/{support,motion,frame,phases,season,seat-fixtures}.spec.js`: the browser tests. `content/{fixture-3day,rush-week}/playthrough.json`: the reports.
+
+**Review findings.** 27 findings from four layers: high 0, medium 4, low 16, false 7 (see the Review Triage Log).
+- **Patches applied (9 rows, 3 entries at medium):**
+  - `Test.PlayThroughRun` now needs one numeric `synchAttempts` and `buildAttempts` among the slowest clicks (medium).
+  - `Test.CubeBuild` now checks a clean sync reads 1/1/0 (medium).
+  - The `/seat` capacity in the nginx sample comment and `demo-deploy.md` now says 6 and a seventh (medium; the Spec Change Log records that D5 keeps the plan's numbers).
+  - The config test stores the low bound; `art_is_listed` pins the favicon row; `Test.SeatHandover` pins a join while the turn is held; `demo.test.sh` has broken copies for the seat zone's rate and a missing zone (low).
+- **Deferred:** none.
+- **Rejected:** every other row, each with its reason in the log (among them: the favicon's default fill is D9; `/seat/` answers 405 and is no bypass, probed; a 201-digit config value falls back with no error, measured on the slot).
+- **Follow-up review recommended:** `true` in the frontmatter. Three medium entries were patched; the patched tests ran class by class on one unit stack, and the full unit suite and the browser suites were not run again after the patches (only test classes, shell tests and comments changed since).
+
+**Verification performed.**
+- **Unit:** 811 declared, 811 passed (up from 809) on a fresh `ocr-8-2c-f1`, in 9 batches, before the review patches. The loop classes passed on `u1`: SeatHandover 12, WorldLock 3, SeatRule 26, Routes 24, CubeBuild 15, PlayThroughRun 4, BoardClose 6, State 13, Reset 29, Dashboard 10, Clock 3, Boundary 19. After the review patches SeatHandover 12, SeatRule 26, CubeBuild 15 and PlayThroughRun 4 passed again (no method added, so the total stays 811). Hermeticity: `SeatHandover WorldLock SeatRule Routes CubeBuild PlayThroughRun` 84 of 84 forward and reversed on fresh stacks (before the patches).
+- **Browser:** 217 passed (170 + 45 + 2 dashboard; 211 before, 4 tests added, one more than the 3 planned: the visible-tab title test); contract 37 passed. `seat-fixtures` and `motion` passed in both orders.
+- **`ci/demo-test.sh`:** rc 0, `elapsed=78`, with the `/`, `/seat` (20 quick DELETEs gave 14 answers 429) and CSP probes. Not run again after the review patches, which changed only a comment in the nginx sample.
+- **Content gates (first time, both passed):**
+
+  | Season | Advance max | Click max | Reset max | Blob hash |
+  |---|---|---|---|---|
+  | `rush-week` (local, 2 CPUs) | 2.07 s | 0.263 s | 0.501 s | `0da31a1836cd4c6b9d03a5d395faaa124142612b` |
+  | `fixture-3day` | 1.964 s | 0.228 s | 0.302 s | `b3a5cfceb7bc3cbaa8aecf9dc6d32dbbe08b3dc4` |
+
+  No click was over 0.5 s; the slowest click of each report holds `synchAttempts` 1, `buildAttempts` 1 and `lockRows` 0.
+- **Gates after the last patch:** `ci/gate.sh shell` PASS, `ci/gate.sh paths` PASS, `ci/gate.sh content` PASS. `tests/ci/demo.test.sh` 41 passed, `tests/ci/web.test.sh` 24 passed.
+- **Mutations:** the ten `mutation:` lines under `## Verification` (AC1 to AC11) and the two review-pass lines under AC8 and AC10. Each was run red and reverted; the review-pass ones on scratch copies loaded into a throwaway stack, the tree untouched. `ocr-8-2c-u1` was removed (`ci/stack.sh names` shows none).
+- **Hosted facts:** runs 49215864264 and 49251269085 re-read read-only with `gh run view`; the numbers match the spec. L1 (the demo host's numbers) is not done, by design.
+
+**Where the code differed from the spec.**
+- `SyncCubes` sets `probe` only on success, and `Compute` and `Close` give `sync` "" whenever no board was made.
+- `Test.CubeBuild.Timed` takes an `Output result` (`Test.Clock` forbids `$ZH` in new test members), and `Test.ResetWorkDouble.SyncCubes` takes the new argument.
+- Four browser tests were added, not three.
+- D5's "5 visitors, a sixth refused" is one short: nginx lets 6 through in a second. The docs say 6 and a seventh (Spec Change Log).
+
+**Residual risks.**
+- The demo host's numbers (L1) and the proxy redeploy are the Contest Planner's steps; the Firefox and Safari hand check is recorded in `demo-deploy.md` (U-160).
+- Dropping only the `LOCKERROR` filter from `LockRows` is not detectable without a non-lock error row in a test.
+- The favicon takes the default fill (D9), dark on a dark tab bar.

@@ -33,8 +33,7 @@
 /// is a fault where it does not; braces balance; no ASCII digit outside a slot unless the object is marked
 /// <b>literal</b>.</li>
 /// <li>No day can produce more scenes than <b>maxScenesPerDay</b>, counting one scene per event kind.</li>
-/// <li>On each day, each kind that has a scene has one whose only conditions are day conditions, so no event
-/// can match no scene.</li>
+/// <li>On each day, each kind that has a scene on that day has one whose only conditions are day conditions. A kind with no scene on a day is not checked: an event of that kind on that day stops its advance (<class>OcuRush.Engine.Advance</class>).</li>
 /// <li>Later effects: on the latest day a scene can occur (read from its day conditions alone), each later effect falls due on or before the
 /// season's last day (<method>CheckLaterInSeason</method>).</li>
 /// <li>Weather: each entry of <b>design.weather</b> is a day of the season, no day has two, each day has one when the list is not
