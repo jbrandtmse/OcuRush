@@ -102,7 +102,7 @@ zpm "load /home/irisowner/OcuRush"
 
 It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush. Give the folder you cloned to, one the instance can read.
 
-Install it on a fresh instance of the contest image. The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes and the kit's rows. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
+Install it on a fresh instance of the contest image. The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows. It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges. The kit load needs internet access. If the kit tables already hold other rows, the install stops part way. There is no uninstall: to remove OcuRush, remove the instance.
 
 The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines include `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password.
 

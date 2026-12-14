@@ -408,7 +408,8 @@ in four cases: in a namespace other than SC, inside a transaction, when UnknownU
 A package install makes no viewer account
 sign in with an administrator account of the instance
 Install it on a fresh instance of the contest image.
-The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes and the kit's rows.
+The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows.
+It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges.
 The kit load needs internet access.
 If the kit tables already hold other rows, the install stops part way.
 There is no uninstall: to remove OcuRush, remove the instance.
