@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 14:37
+last_updated: 12-14-2026 14:38
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -131,6 +131,7 @@ development_status:
   epic-10-retrospective: optional
 
   epic-11: backlog
+  11-0-epic-9-deferred-cleanup: backlog
   11-1-a-second-season: backlog
   epic-11-retrospective: optional
 action_items:

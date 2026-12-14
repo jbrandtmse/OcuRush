@@ -1492,6 +1492,21 @@ So that I see an external BI tool helping Sam make a decision.
 
 A second, shorter season from the same generator. Governing decision: AD-4. [ADDED 2026-12-14, owner decision U-171 (relayed by the Contest Planner): moved unchanged from Epic 9 (Story 9.1). If time allows: done and green by December 19, otherwise it waits until after the contest; no partial season ships.]
 
+### Story 11.0: Epic 9 Deferred Cleanup
+
+As a player,
+I want an action the game accepted to stay busy until the game really answers,
+So that a refused read cannot let me press it twice.
+[ADDED 2026-12-14, Epic 11 retro review; owner decision U-174 (relayed by the Contest Planner): Epic 9 retro F2 goes to the next epic's X.0, ahead of the season.]
+
+**Acceptance Criteria:**
+
+**Given** a seated page whose action (for example New game) the server has accepted
+**When** the next `GET /state` read is refused (429 or any error)
+**Then** the action's control stays busy, and it is released only on an `ok` or `nogame` read
+**And** a `phases.spec.js` case shows it: an accepted action, then a 429 read, then the control is still busy; then a good read releases it
+- DW-286: Epic 9 retro F2: a refused read re-enables an accepted action (ledger; epic-9-retro item 79; owner decision U-174)
+
 ### Story 11.1: A second season
 
 As a returning player,

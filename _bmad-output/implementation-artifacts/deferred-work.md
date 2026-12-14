@@ -1887,3 +1887,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-9-0-epic-8-deferred-cleanup.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Config.cls:91; Log.Full is 1 while a log-full row exists, which only Purge removes (Log.cls Purge)
 - 2026-12-14T19:24:35Z status=wontfix-theoretical owner=9-0-epic-8-deferred-cleanup by=cr note=real if anything but Log.Purge deletes engine-log rows on a live instance, or Purge's log-full delete fails
+
+### DW-286: A refused GET /state read (429 or error) re-enables an accepted action's control before the game answers; release it only on an ok or nogame read
+- source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F2 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Epic 9 retro F2 (re-checked at source by the Epic 9 lead); epic-9-retro item 79
+- 2026-12-14T22:38:14Z status=routed owner=11-0-epic-9-deferred-cleanup by=x0 note=owner decision U-174: next epic's X.0; Story 11.0 AC
+
+### DW-287: The proxy sample's per-address arithmetic holds only up to a queue of 30 behind one address; a deployment with queueCap above 30 could see queued seats refused
+- source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F3 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Epic 9 retro F3; epic-9-retro item 80; the default and the demo profile keep queueCap at or below 30
+- 2026-12-14T22:38:14Z status=wontfix-accepted owner=11-0-epic-9-deferred-cleanup by=x0 note=reopen_if=a deployment stores queueCap above 30 (owner decision U-174: low, deferred as proposed)
