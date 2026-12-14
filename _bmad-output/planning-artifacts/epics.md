@@ -154,27 +154,6 @@ A judge opens a prebuilt Apache Superset dashboard over the game's SC data and, 
 **FRs covered:** the contest's external-BI bonus (owner decision U-24)
 **Depends on:** Epic 8. **Opens after:** Epic 8; runs before Epic 9.
 
-#### Story 8.2c: The page's motion and the public demo's edges are hardened
-
-As the owner,
-I want a visible control that pauses the page's motion and the public demo's remaining edges hardened,
-So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors use it at once.
-[AMENDED 2026-12-13: split from Story 8.2b after its plan (unattended veto U-159); both bullets below moved unchanged. Its plan starts from Part B of `spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md`.]
-
-**Acceptance Criteria:**
-
-**Given** Story 8.2's demo profile and Story 8.2b's gates
-**When** the page plays and the public-demo edges are exercised
-**Then** each item below holds, with AD-17's numbers unchanged
-- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
-- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
-- DW-206: record in docs/handoff/platform-facts.md the demo host's `pull_seconds=` and `install_seconds=` from the Contest Planner's `ci/host-timings.sh` run and the next hosted amd64 install step (now timed after its own pull step), against AD-17's 180 s; a number past it goes to the Planner (U-136) (ledger; routed by adjudication 2026-12-13)
-- DW-212: record the demo host's click maxima from the Planner's run against the 1 s gate (ledger; routed by adjudication 2026-12-13)
-- DW-213: record the demo host's three-kind live advances from the Planner's run against the 4 s limit (ledger; routed by adjudication 2026-12-13)
-- DW-222: read the Planner's run for an over-limit advance block; if one appears, investigate it with the printed probe and rows (ledger; routed by adjudication 2026-12-13)
-- DW-258: Board.Close still reads a click over 1 s when a ledger-cube lock is held past about 0.9 s; read the Planner's host run for click maxima with DW-212, and if a click over 1 s puts its time in Board.Close, measure and fix it (ledger; routed by harvest 2026-12-14)
-- DW-205: a Rush Week click read 2.59 s with 2.399 s in Board.Close in 8.2b's smoke, cause unknown (a retry pause or a wait on a product cube lock the minute task holds); first add the board sync's attempts and lost-lock rows to the click probe (DW-259, ledger-only), then read the Planner's host run (ledger; routed by code review 2026-12-14)
-
 ## Epic 9: A second season (if time allows)
 A second, shorter season from the same generator, chosen at install or by reload.
 **FRs covered:** FR24
@@ -1427,6 +1406,28 @@ So that I can judge the entry, not its setup.
 - DW-242: the README's dashboard section tells the reader to come back to the game tab within the idle time, or the result screen keeps the seat while it is hidden; this story decides which (ledger; routed by x0 2026-12-13)
 - DW-246: the README's IPM section says that a package install serves the game's pages and API without sign-in on the instance's own web port (AD-13), so a judge whose port faces the network knows it (ledger; routed by cr 2026-12-13)
 - The teaser (Contest Planner, 2026-12-12; lead ruling, veto U-143): near the top, the README links the owner's published 30-second teaser, https://www.youtube.com/watch?v=Ejkxns9Mv6c, as "Teaser (30 s)", with its provenance line (": made by the author with Google Gemini (Veo), AI-generated."; see `docs/handoff/teaser-asset.md`); ASSETS.md lists it as the author's own asset with the same line. [AMENDED 2026-12-13 lead, owner answer U-156: reader-facing text says "the author", not "the owner"; the same words as the demo's queue view] A link only: no video file in the repository or the IPM package. It is not the contest video and is not claimed for the Video bonus; the README does not suggest Santa is in the game
+
+### Story 8.2c: The page's motion and the public demo's edges are hardened
+
+As the owner,
+I want a visible control that pauses the page's motion and the public demo's remaining edges hardened,
+So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors use it at once.
+[AMENDED 2026-12-13: split from Story 8.2b after its plan (unattended veto U-159); both bullets below moved unchanged. Its plan starts from Part B of `spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md`.]
+[AMENDED 2026-12-14 lead: block moved from the Epic List to Epic 8's stories, after Story 8.3, where it belongs; no word changed.]
+
+**Acceptance Criteria:**
+
+**Given** Story 8.2's demo profile and Story 8.2b's gates
+**When** the page plays and the public-demo edges are exercised
+**Then** each item below holds, with AD-17's numbers unchanged
+- DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
+- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
+- DW-206: record in docs/handoff/platform-facts.md the demo host's `pull_seconds=` and `install_seconds=` from the Contest Planner's `ci/host-timings.sh` run and the next hosted amd64 install step (now timed after its own pull step), against AD-17's 180 s; a number past it goes to the Planner (U-136) (ledger; routed by adjudication 2026-12-13)
+- DW-212: record the demo host's click maxima from the Planner's run against the 1 s gate (ledger; routed by adjudication 2026-12-13)
+- DW-213: record the demo host's three-kind live advances from the Planner's run against the 4 s limit (ledger; routed by adjudication 2026-12-13)
+- DW-222: read the Planner's run for an over-limit advance block; if one appears, investigate it with the printed probe and rows (ledger; routed by adjudication 2026-12-13)
+- DW-258: Board.Close still reads a click over 1 s when a ledger-cube lock is held past about 0.9 s; read the Planner's host run for click maxima with DW-212, and if a click over 1 s puts its time in Board.Close, measure and fix it (ledger; routed by harvest 2026-12-14)
+- DW-205: a Rush Week click read 2.59 s with 2.399 s in Board.Close in 8.2b's smoke, cause unknown (a retry pause or a wait on a product cube lock the minute task holds); first add the board sync's attempts and lost-lock rows to the click probe (DW-259, ledger-only), then read the Planner's host run (ledger; routed by code review 2026-12-14)
 
 ## Epic 9: A second season (if time allows)
 
