@@ -105,7 +105,7 @@ FR20: Epic 4 - seat, queue, reset between players
 FR21: Epic 8 - IPM package
 FR22: Epic 8 - README
 FR23: Epic 7 - viewer account
-FR24: Epic 9 - a second season
+FR24: Epic 11 - a second season [AMENDED 2026-12-14, owner decision U-171 (relayed by the Contest Planner): Epic 9 holds Story 9.0 only and merges on its green hosted run; the second season moved to Epic 11, Story 11.1.]
 
 ## Epic List
 
@@ -154,10 +154,15 @@ A judge opens a prebuilt Apache Superset dashboard over the game's SC data and, 
 **FRs covered:** the contest's external-BI bonus (owner decision U-24)
 **Depends on:** Epic 8. **Opens after:** Epic 8; runs before Epic 9.
 
-## Epic 9: A second season (if time allows)
-A second, shorter season from the same generator, chosen at install or by reload.
+## Epic 9: Epic 8 deferred cleanup
+The release work Epic 8's retrospective found (Story 9.0 only), merged into the feature branch before the release. [AMENDED 2026-12-14, owner decision U-171 (relayed by the Contest Planner): Epic 9 holds Story 9.0 only and merges on its green hosted run; the second season moved to Epic 11, Story 11.1.]
+**FRs covered:** none new (Epic 8's cleanup)
+**Depends on:** Epic 8. **Opens after:** Epic 8.
+
+### Epic 11: A second season (if time allows)
+A second, shorter season from the same generator, chosen at install or by reload. [ADDED 2026-12-14, owner decision U-171: moved from Epic 9. If time allows: done and green by December 19, otherwise it waits until after the contest; no partial season ships. It runs in a run of its own, on the owner's attended launch.]
 **FRs covered:** FR24
-**Depends on:** Epic 6. **Opens after:** Epic 10 (owner decision U-24: Epic 10 runs after Epic 8 and before Epic 9).
+**Depends on:** Epic 6. **Opens after:** Epic 9.
 
 ## Epic 1: Install from a clean clone
 
@@ -1429,9 +1434,9 @@ So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors
 - DW-258: Board.Close still reads a click over 1 s when a ledger-cube lock is held past about 0.9 s; read the Planner's host run for click maxima with DW-212, and if a click over 1 s puts its time in Board.Close, measure and fix it (ledger; routed by harvest 2026-12-14)
 - DW-205: a Rush Week click read 2.59 s with 2.399 s in Board.Close in 8.2b's smoke, cause unknown (a retry pause or a wait on a product cube lock the minute task holds); first add the board sync's attempts and lost-lock rows to the click probe (DW-259, ledger-only), then read the Planner's host run (ledger; routed by code review 2026-12-14)
 
-## Epic 9: A second season (if time allows)
+## Epic 9: Epic 8 deferred cleanup
 
-A second, shorter season from the same generator. Governing decision: AD-4.
+The release work Epic 8's retrospective found, done and merged before the release. [AMENDED 2026-12-14, owner decision U-171 (relayed by the Contest Planner): Epic 9 holds Story 9.0 only and merges on its green hosted run; the second season moved to Epic 11, Story 11.1.]
 
 ### Story 9.0: Epic 8 Deferred Cleanup
 
@@ -1450,23 +1455,6 @@ So that the release does not wait on the season.
 - DW-274: an out-of-range config value still falls back to its default, and the server logs one line naming the key, the value given and the default used (log only, no public text), so a deployment typo is visible; an engine change, so both play-through reports are regenerated ; and the ranges' lower bounds for `QueueIdle` and `SeatIdleWaiting` sit above the page's poll intervals (Epic 8 retro R7) (ledger; routed by burndown 2026-12-14, owner decision U-168; to 9.0 by owner decision U-169)
 - DW-277: `ci/ipm-test.sh` and `ci/install-test.sh` read the test folder from `Installer.TESTONLY` instead of typing `Test` (ledger; Epic 8 retro R13)
 - DW-278: a new game is timed over a full engine log whose rows are older than the kept days, against AD-17's reset limit, and the number is written down; no limit is raised (ledger; Epic 8 retro R4)
-
-### Story 9.1: A second season
-
-As a returning player,
-I want a second season with a different week's trouble,
-So that I can play again and see other choices hold up.
-
-**Acceptance Criteria:**
-
-**Given** a second season folder with its own design and scenes
-**When** `ActivateSeason` or `ReloadSeason` selects it
-**Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
-**And** the installer's profile or the README names how to choose it
-- DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
-- DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
-- DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
-- DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s; measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14)
 
 ## Epic 10: External BI report (Superset)
 
@@ -1500,3 +1488,23 @@ So that I see an external BI tool helping Sam make a decision.
 **Then** it gives Superset's URL and the demo login (a documented read-only role, never an admin secret), and the README's bonus table gains the external-BI row
 **And** `SUPERSET_SECRET_KEY` is generated at install and never committed, and the demo host's memory headroom for Superset is checked
 
+## Epic 11: A second season (if time allows)
+
+A second, shorter season from the same generator. Governing decision: AD-4. [ADDED 2026-12-14, owner decision U-171 (relayed by the Contest Planner): moved unchanged from Epic 9 (Story 9.1). If time allows: done and green by December 19, otherwise it waits until after the contest; no partial season ships.]
+
+### Story 11.1: A second season
+
+As a returning player,
+I want a second season with a different week's trouble,
+So that I can play again and see other choices hold up.
+
+**Acceptance Criteria:**
+
+**Given** a second season folder with its own design and scenes
+**When** `ActivateSeason` or `ReloadSeason` selects it
+**Then** the generator builds its dataset from the same kit with day 0 equal to the supplied data, and the season plays start to finish with a passing, committed play-through report
+**And** the installer's profile or the README names how to choose it
+- DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
+- DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
+- DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
+- DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s; measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14)

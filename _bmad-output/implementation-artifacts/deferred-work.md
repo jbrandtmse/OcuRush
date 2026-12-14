@@ -1260,6 +1260,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T21:16:19Z status=routed owner=9-1-a-second-season by=unattended note=decision sheet Epic 5 (veto, public text): the guide's fuller writer reference is built where a second season is written, after Epic 8 (Planner: no new scope before Epic 8); DW-187 bullet under Story 9.1
 - 2026-12-11T04:17:47Z occurrence=6-1-the-generator-designs-the-week by=cr note=the guide exempts a season with no slip range from the three-kind rule and never says a three-scene day waits 2 s or more in the product's queue
 - 2026-12-14T08:32:31Z occurrence=8-3-the-readme
+- 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1645,6 +1646,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: BI/Figures.cls:84-89; Engine/Lots.cls:1-5 the one rule for good stock; Test/Dashboard.cls:224; BI/Dashboard.cls:43 types 21 days
 - 2026-12-13T00:18:56Z status=routed owner=9-1-a-second-season by=x0 note=Epic 7 retro R2+R5: a second season is when the window could change; the figure and title read Lots (MINDAYS and the window), or a test ties them
+- 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
 
 ### DW-245: Epic 7 retro lows R8-R12, R14: empty cube name in dashboard-cube-not-built rows; ClearSceneWork's shared 30 s budget with no deadline test; open panels never pruned; a stale read notice outranks the waiting lines; no test of a failed give-up that resumes reading; duplicated watchState and Errors helpers
 - source: epic-7-retro-2026-12-13.md | severity: low | fix-risk: low | footprint: in-epic
@@ -1775,6 +1777,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: med | footprint: out-of-footprint
 - evidence: Advance.cls:207 stops the advance; Installer.StepWeather stores live for local and demo; content/fixture-3day humidity scene is day-at-most 2 of 3 days; Rush Week covers every day
 - 2026-12-14T08:32:31Z status=routed owner=9-1-a-second-season by=cr note=a loader check (or a guide rule) that humidity has a day-only scene on every day when the season can play live; Rush Week is safe
+- 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
 
 ### DW-268: The README's and the season page's 'raise a late truck and an expiring lot' days are pinned only as the days that are not damp; no test reads which days have a crossing lot
 - source: spec-8-3-the-readme.md | severity: low | fix-risk: med | footprint: in-story
@@ -1799,6 +1802,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T13:05:24Z status=routed owner=burndown by=lead note=measure where the advance call's time goes on a CPU-capped stack (docker --cpus, as 8.2b M1) and cut OcuRush's own share if measurable; no limit, pool, poll or queue changed; asked by the Contest Planner 2026-12-14
 - 2026-12-14T13:30:44Z occurrence=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=SyncCubes now also runs LastCubeEventId and LockRows on advance phase 2 and reset step 4 (probe discarded); local 2-CPU: no growth; include in the measurement
 - 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow: remainder 2 under cap 8, no entry with 2 occurrences, so no burn-down story; Epic 9's X.0 fix-or-close pass takes it (measure the advance call on a CPU-capped stack; no limit, pool, poll or queue changed)
+- 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
 
 ### DW-272: The doc comments of Turn.Join and Turn.Leave still say a join that finds the seat free is seated before the answer and a leave's handover runs before it; since D12 a busy turn skips the handover at once
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
