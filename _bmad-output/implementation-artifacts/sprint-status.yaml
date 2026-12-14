@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 13:17
+last_updated: 12-14-2026 14:37
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -657,7 +657,7 @@ action_items:
       does (changes no setting; it starts a new game) and uses one dashboard sign-in
       wording shared with the installer last line (public text, veto window)"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-69-r1-epic-9-retro-review-a-per-address-lim"
     epic: 8
@@ -665,7 +665,7 @@ action_items:
       enough for a seated page, plus a /state flood check in demo-test.sh; the Contest
       Planner redeploys the proxy sample"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-70-r12-spec-reconciliation-amend-story-8-2c"
     epic: 8
@@ -673,7 +673,7 @@ action_items:
       part 6 is the Contest Planner Firefox and Safari hand check (U-160), with an
       AMENDED marker"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-71-r4-r7-r13-story-9-1-or-epic-9-x-0-time-a"
     epic: 8
@@ -681,21 +681,21 @@ action_items:
       log; config lower bounds above the page poll intervals with DW-274; install
       scripts read Installer.TESTONLY"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-72-r2-r5-r6-r8-r9-r10-ledger-each-as-wontfi"
     epic: 8
     action: "R2, R5, R6, R8, R9, R10: ledger each as wontfix-accepted with its reopen
       condition at Epic 9 retro review"
     owner: "lead"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-73-process-push-the-ci-proof-branch-only-th"
     epic: 8
     action: "Process: push the CI proof branch only through one shell function that
       never passes -f (a written correction did not hold twice)"
     owner: "lead"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
   - id: "epic-8-retro-item-74-confirm-https-demo-ocurush-com-ocurush-s"
     epic: 8
