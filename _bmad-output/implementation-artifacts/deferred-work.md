@@ -1725,3 +1725,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: pauses 0.1+0.2+0.4+0.8 s; each BuildOwnCube attempt still waits 1 s for a held lock, so 5 attempts span about 6.5 s against holds of 0.02-0.14 s measured
 - 2026-12-14T03:27:10Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a Test.Reset, CustomObjects or CustomCubes run fails with 'locked on all 5 attempts'
+
+### DW-262: The class doc of OcuRush.Content.Loader (Loader.cls:36-37) says no event can match no scene; CheckDays checks a kind only on a day that has a scene of it
+- source: spec-8-3-the-readme.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: Loader.cls:1203-1235 (CheckDays) and Advance.cls:207 (the runtime fault); AD-16
+- 2026-12-14T07:43:44Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=harvest note=correct the doc comment in a story that already changes src/OcuRush (the engine hash and both play-through reports change with it)
