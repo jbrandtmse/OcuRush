@@ -2,9 +2,10 @@
 title: 'Story 9.0: Epic 8 deferred cleanup'
 type: 'chore'
 created: '2026-12-14'
-status: 'ready-for-dev'
+status: 'done'
 review_loop_iteration: 0
-followup_review_recommended: false
+baseline_revision: 'dd88fe708ad14bf19ec9bf1549c199d3d1ee41a2'
+followup_review_recommended: true
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
 warnings: ['oversized', 'multiple-goals']
@@ -114,7 +115,45 @@ deferred: []
 
 ## Spec Change Log
 
+- 2026-12-14, implement stage. The Verification mutation "`FAST` = 25 in `main.js` → `pace.spec.js` red" is contradicted by the code: with `FAST` = 25 the page still reads only as fast as one answer comes back (about 13 requests in its busiest second, 50 reads over a 7-s play, greatest excess 4.74 of the burst of 20), so the replay through `rate=10r/s burst=20 nodelay` refuses nothing. `pace.spec.js` therefore also asserts that the peak count in any 1-s window is at most 9, the worst second that D1 and the conf's comment state (4 reads and 5 actions); the same mutation then goes red on that assertion. The assertion makes the test stricter, never more tolerant. The unmutated page's peak is 6 (23 to 25 requests, 16 to 18 reads, 7 actions, greatest excess 0.7 to 0.8 of 20).
+- 2026-12-14, implement stage. `ci/demo-test.sh` §7 counts the `config-default-used` rows with `SUM(CASE WHEN Subject = ? ...)`, not `MIN(Subject)`: the `Subject` column compares and sorts without regard to case, so `MIN` returned `QUEUEIDLESECONDS`.
+- 2026-12-14, implement stage. Counts after the change: `tests/ci/repo.test.sh` has 73 `check` lines (65 before) and prints 99 results, because some checks loop; `tests/ci/demo.test.sh` prints 50 (42 before: one `has_api_limit` check, six broken copies of it, one note broken copy); `tests/ci/package.test.sh` prints 23 (the two script checks and their two broken copies are new). The "65 checks" and "42 checks" in the Code Map count what they counted when written; no AC changes.
+
+- 2026-12-14, review stage. `tests/ci/build.test.sh` runs `ci/install-test.sh` from a scratch tree with no `src/`; the new `TESTONLY` read failed there ("the install test says the install passed its limit" red under `ci/gate.sh shell`). The scratch tree now gets `Installer.cls`. A shared surface (the install script's inputs) the plan did not list.
+- 2026-12-14, review stage. `Test.Clock` allows a clock read only in listed members; the aged-log test's `$ZHorolog` was outside the list. The handover timing moved into `Test.EngineLog:TimedHandover`, listed as "call timing" in `Test.Clock`'s `Allowed`.
+- 2026-12-14, review stage. `Config.Whole`'s marker is now set only when `Log.Notice` answers OK and `Log.Full()` is 0: a log at its cap drops rows with an OK status, so the status alone does not say a row was written. `phases.spec.js` gains one case (the page's read after a 429 that is not JSON), so the browser total is 220 + 2, not the 219 + 2 the spec expected.
+
 ## Review Triage Log
+
+### 2026-12-14 - Review pass
+- verdicts: 26 rows (the findings of the four layers, where one defect was reported by more than one layer it shares a row) - high 0, medium 3, low 16, false 5, maybe-false 2
+- findings:
+  - `[low]` `[patch]` (blind 1, edge 1, edge 9) the config marker was set before the row, so a row the log refused was never retried - `Config.Whole` now sets the marker only when `Log.Notice` returns OK and `Log.Full()` is 0 (a full log drops rows with an OK status); new `Test.EngineLog` test and mutation line.
+  - `[low]` `[reject]` (blind 2, edge 3) two readers at the same instant may each write a row - decided in-stage in Design Notes (reads run one at a time under the world lock in `Gate`); the spec's accepted risk.
+  - `[low]` `[reject]` (blind 3) the marker outlives its purged row - by design: the marker is the "value last logged" the matrix specifies; a log purge is not a change of value; fix would add a purge hook.
+  - `[medium]` `[patch]` (blind 4, edge 5, gap 4) `grep -q` after a `docker exec curl` pipe under `pipefail` can fail by SIGPIPE - `ci/demo-test.sh` captures the codes first, as its sibling floods do.
+  - `[false]` `[reject]` (blind 5) the `peak <= 9` assertion can fail on jitter - reads are at least 250 ms apart plus the answer time, and a half-open 1 s window holds at most 4 reads; D1 states 9 as the worst second; 3 runs measured 6.
+  - `[low]` `[reject]` (blind 6) a flooder behind the same address as a seated player refuses that player too - true of the 8.2c zones as well; the shared-address case is stated in D1 and the conf; no per-user identity exists to key on (AD-13).
+  - `[low]` `[reject]` (blind 7) no `Try` in the aged-log test - `OnAfterOneTest` puts the log back and no assertion throws; a thrown error is a red test.
+  - `[low]` `[patch]` (blind 8) platform-facts gaps - the purge row now says "part of a reset", the first-run exclusion names its reason as an inference, and the section says the numbers are arm64 and not the amd64 demo host.
+  - `[low]` `[reject]` (blind 9) no end-to-end check or operator note for the raised floors - D2 and the spec's decision; `heartbeat.spec.js` proves 40 live; the notice row names a rejected value.
+  - `[low]` `[reject]` (blind 10) README does not say what a part-way stop leaves - the caveat words are owner-ruled (U-170).
+  - `[low]` `[reject]` (edge 2) a digit string of over 300 digits can overflow `+tValue` - the old `Whole` did the same; a reachable value needs an operator to store 300 digits; no user path.
+  - `[maybe-false]` `[reject]` (edge 4) a transaction that rolls back after the marker is set - `Whole` runs under `Gate`'s world lock outside a transaction by the code read here; would need a transaction around a gated read; a low even if true.
+  - `[low]` `[patch]` (edge 6) the player-on-127.0.0.5 wait loop blamed a missing scene when the phase was never reached - one more line in `ci/demo-test.sh` names the phase.
+  - `[false]` `[reject]` (edge 7) the reports are not regenerated - task 17 runs once on the final tree, after review.
+  - `[low]` `[reject]` (edge 8) "never throws" claim covers only the Try - the old method had the same shape; see edge 2.
+  - `[medium]` `[patch]` (gap 1) the 429 recovery the conf and `demo-deploy.md` promise was unpinned - new `phases.spec.js` case and mutation line.
+  - `[medium]` `[patch]` (gap 2) the "a kill of the key clears its marker" assertion could not fail (`Kill` removes descendants) - it now stores 'x' again after the kill and expects one more row; mutation line.
+  - `[low]` `[reject]` (gap 3) `SeatRule` counts rows above a mark on a log that may be full - tests run one at a time and the log tests put the log back.
+  - `[low]` `[reject]` (gap 5) sub-rows of the live checks have no mutation line of their own - one demonstrated mutation per AC, as Rule 19 says; AC1 and AC3 each have two.
+  - `[false]` `[reject]` (gap 6) AC7 and task 17 are not in the diff - they run after review, once.
+  - `[low]` `[reject]` (gap 7) `ci/unit-test.sh` still types the test folder - out of the story's scope (DW-277 names two scripts).
+  - `[low]` `[reject]` (gap 8) `reads_testonly` reads source text only - the two scripts run in `install-test.sh` and `ipm-test.sh`, which pass.
+  - `[low]` `[patch]` (intent) the "never show the fallback row in a route reply" boundary had no assertion at the reply - `ci/demo-test.sh` section 7 keeps both reply bodies and fails if either holds `config-default-used`.
+  - `[false]` `[reject]` (intent, pace through nginx) the page-pace spec runs against the stack directly and replays through a model - the spec's task 5 says so; the live flood rows cover nginx itself.
+  - `[false]` `[reject]` (intent, no baseline run) the flood test has no run without the zone - the demo mutation `burst=200` is the baseline.
+  - `[maybe-false]` `[reject]` (intent) a `config-default-used` row could reach the play-through reports - the reports hold counts of rows the run wrote; no config key is stored out of range in a gate run; settled by the regeneration passing.
 
 ## Design Notes
 
@@ -245,14 +284,56 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 
 **Pinning mutations** (each run, observed red, reverted, the tree byte-identical, then recorded here as a `mutation:` line):
 - AC1: the API location moved before the seat location → `demo.test.sh` order check red. `burst=200` → `ci/demo-test.sh` flood row red.
+  - mutation: the `~* ^/ocurush/api/` block moved before the seat location in `deploy/nginx-ocurush.conf` → `bash tests/ci/demo.test.sh` 49 passed, 1 failed ("the API location does not come after the seat and lots locations"); reverted, `cmp` identical.
+  - mutation: `burst=20` → `burst=200` in the API location, run through the real §7 and §10 snippets of `ci/demo-test.sh` (nginx 1.28.0 in the namespace of the throwaway stack `ocr-9-0-u1`; the whole script is a (once) run for the spawning agent) → "100 quick reads of /ocurush/api/state from one address answered 100 x 200 and 0 x 429; expected at least 20 (the burst) and 1"; reverted, `cmp` identical.
 - AC2: `FAST` = 25 in `main.js` → `pace.spec.js` red.
+  - mutation: `FAST` = 25 in `web/js/main.js` → `pace.spec.js` red on the peak assertion (peak 13 in any 1-s window, 50 reads, 0 refused, greatest excess 4.74 of 20; "Expected: <= 9, Received: 13"); reverted, `cmp` identical. The replay alone stays green with `FAST` = 25 (see the Spec Change Log).
+  - mutation (review patch): `|| outcome === 'error'` removed from `delayFor` in `web/js/main.js` → `phases.spec.js` red on "a read the proxy refuses with a 429 that is not JSON shows the read notice and the next read comes after 5 s" (gap 254 ms, expected at least 4500); reverted, `cmp` identical, `git status --short web` clean.
 - AC3: the `logged` check removed from `Whole` → `SeatRule` "one row per new value" red. `QueueIdle` low back to 1 → `SeatRule` 14-row red.
+  - mutation: the `logged` condition in `Config.Whole` replaced by `If 1` → `SeatRule` red ("queueCap stored as '0': one row for the new value, none for the repeated reads (failed)" and the same for '101', 'x' and '1.5'); reverted, `cmp` identical, class loaded again, `SeatRule` 26 passed.
+  - mutation: `QueueIdle`'s low bound 15 → 1 → `SeatRule` red ("queueIdleSeconds stored as '14' reads its default 120 (failed)", and "stored as '14': one row for the new value" failed); reverted, `cmp` identical, `SeatRule` 26 passed.
+  - mutation (review patch): the marker moved out of the key's subtree in `Config.Whole` (`^OcuRush.Config(key, "logged")` to `^OcuRush.ConfigLogged(key)`, all four uses) → `SeatRule` red on every key's "a kill of the key cleared its marker, so the same value 'x' logs again" (25 passed, 1 failed); reverted, `cmp` identical, class loaded again.
+  - mutation (review patch): the `'##class(OcuRush.Engine.Log).Full()` guard removed from `Config.Whole` → `Test.EngineLog` red on `TestAConfigFallbackTheFullLogRefusedIsLoggedByALaterRead` ("and no marker says the value was logged", "and, with room in the log, writes the row"; 15 passed, 1 failed); reverted, `cmp` identical, class loaded again, `EngineLog` 16 passed.
 - AC4: the old :105 sentence restored → `repo.test.sh` red. The installer line's old wording → `Test.Viewer` and the shared-phrase check red.
+  - mutation: "Running the command again changes no setting and starts a new game." → "changes nothing." in `README.md` → `repo.test.sh` 97 passed, 2 failed (the IPM sentences check and the new "no longer says changes nothing" check); reverted, `cmp` identical.
+  - mutation: the package closing line of `Installer.ClosingLines` back to "sign in with an account of this instance that may open /csp/sc." → `repo.test.sh` 98 passed, 1 failed (the shared sign-in phrase check) and `Test.Viewer` red ("one dashboard line asks for an administrator account of the instance (failed)"); reverted, `cmp` identical, class loaded again, `Viewer` 5 passed.
 - AC5: `"src/OcuRush/Test"` restored in `ci/ipm-test.sh` → `package.test.sh` red.
+  - mutation: `src/OcuRush/'"$TESTONLY"'` → `src/OcuRush/Test` in `ci/ipm-test.sh` → `bash tests/ci/package.test.sh` 22 passed, 1 failed ("ci/ipm-test.sh reads TESTONLY from Installer.cls and names no test folder"); reverted, `cmp` identical.
 - AC6: `Hang 2.1` in `Log.Purge` → `Test.EngineLog` aged-log test red.
+  - mutation: `Hang 2.1` at the start of `Log.Purge`'s `Try` → `Test.EngineLog` red on `TestAResetOverAFullAgedLogTakesAtMostTwoSeconds` ("the new game took 2.369 s less the settle wait; the limit is 2 s" and "the handover took 2.376 s ..."); reverted, `cmp` identical, class loaded again, `EngineLog` 15 passed.
 - AC7: covered by `ci/gate.sh content` on the regenerated reports.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** All five Epic 8 items are done. DW-276: the proxy sample has a per-address zone for the API routes (`ocurush_api`, 10 r/s, burst 20, 429, any letter case, after the `/seat` and `lots/next` locations), tested statically, through nginx with real floods, and by the new `pace.spec.js`. DW-274: `Config.Whole` writes one `config-default-used` notice per new bad value, and the three lower bounds are 15, 40 and 40. DW-265: the README caveats and the shared sign-in wording. DW-277: the two install scripts read `TESTONLY`. DW-278: the aged-log reset and handover are pinned at 2 s and written up with measured numbers. Both play-through reports were regenerated once on the final `src/OcuRush` tree. Nothing was raised, excluded or made more tolerant; `deferred:` stays empty.
+
+**Files changed.**
+- `deploy/nginx-ocurush.conf`, `docs/handoff/demo-deploy.md`, `tests/ci/demo.test.sh`, `ci/demo-test.sh`: the API zone, its note and its checks (static, §10 floods, §7 fallback row through a real request).
+- `tests/e2e/pace.spec.js` (new), `tests/e2e/phases.spec.js`: the page's pace against the conf's numbers; the page's read after a 429.
+- `src/OcuRush/Engine/Config.cls`, `src/OcuRush/Engine/Log.cls`, `src/OcuRush/Test/SeatRule.cls`, `src/OcuRush/Test/EngineLog.cls`, `src/OcuRush/Test/Clock.cls`: the fallback row, the bounds, the tests.
+- `README.md`, `src/OcuRush/Install/Installer.cls`, `src/OcuRush/Test/Viewer.cls`, `ci/ipm-test.sh`, `tests/ci/repo.test.sh`: caveats and the shared sign-in phrase.
+- `ci/install-test.sh`, `ci/ipm-test.sh`, `tests/ci/package.test.sh`, `tests/ci/build.test.sh`: `TESTONLY`.
+- `docs/handoff/platform-facts.md`: the aged-log section.
+- `content/fixture-3day/playthrough.json`, `content/rush-week/playthrough.json`: regenerated.
+
+**Review.** Four layers, 26 triage rows: patches applied 7 (high 0, medium 3, low 4), rejected 17 and false 5 with their reasons in the Review Triage Log, none deferred. Medium patches: the `grep -q` after a `docker exec` pipe under `pipefail`; the unpinned page reaction to a 429 read (new `phases.spec.js` case); the `Kill` marker assertion that could not fail. Low patches: the marker only after the row was written and the log has room; the platform-facts wording; the phase message in the player wait loop; the no-fallback-row-in-a-reply check.
+
+**Follow-up review recommended: true.** Reason: three mediums were patched, and one of the patches (`Config.Whole` calling `Log.Full()` before it sets the marker) is unmeasured for its cost on a non-full 10,000-row log (inference: milliseconds, once per new bad value, under the world lock in `Gate`).
+
+**Verification (final tree).**
+- Unit: 814 declared, 814 passed (812 before, +2 in `Test.EngineLog`), in nine batches on a fresh `ocr-9-0-f1`; one batch (`Clock`) was red on the aged-log test's clock read and passed after the fix, `Clock` and `EngineLog` run again on the same stack with the two fixed classes loaded. Hermeticity: `SeatRule EngineLog Viewer` 47 passed, reversed 47 passed, each on a fresh stack.
+- Browser: 172 + 48 desktop and tablet, + 2 dashboard (218 + 2 before; 220 + 2 now, the spec's planned +1 and the 429 case). `pace.spec.js` printed 24 to 25 requests (17 to 18 reads, 7 actions), peak 6 in any 1-s window, 0 refused, greatest excess 0.78 to 0.96 of 20. `pace.spec.js` with `heartbeat.spec.js` passed together; each also passed alone in a batch of the suite.
+- Contract: 37 passed.
+- `ci/demo-test.sh`: rc 0, `elapsed=158`. 429 counts: lots 11 x 200 and 49 x 429 in 60; `/seat` DELETE 14 x 429 of 20; `/state` 21 x 200 and 79 x 429 of 100 (capitals the same); the flood during the player's choice 100 x 200 and 79,100 x 429, choice 202, applied in 0.161 s; 10 reads from the address with spent budgets 10 x 200, no 429; POST `/seat` 6 x 200 and 14 x 429.
+- `ci/install-test.sh`: rc 0, `elapsed=68`. `ci/ipm-test.sh`: rc 0, `elapsed=46 second=20` (rush-week 80 s, fixture-3day 42 s in its play-through).
+- DW-278 on 2 CPUs (`cpus=2 cpu.max=200000 100000`, arm64): new game over a full aged log 0.244 to 0.249 s, over an empty log 0.203 to 0.217 s; handover 0.246 to 0.249 s and 0.201 to 0.241 s; `Log.Purge(3)` alone 0.038 to 0.040 s. Measured before the review patches; none of them touch the reset path.
+- Content gate, `rush-week` (stack with `OCR_STACK_CPUS=2`): advanceToReady max 1.95 s (target 2, limit 4), clickToApplied max 0.306 s (0.5, 1), reset max 0.472 s (1, 2); report blob `52370890bea148c14296e7db7f9a08c770db7bda`. `fixture-3day`: 1.943 s, 0.308 s, 0.393 s; report blob `5b4f1eb6a97eb9a5336827e4bffbbeda4ffb2f74`. Both PASS first time; `ci/gate.sh content` PASS. Regenerated once, after the last change under `src/OcuRush` outside `Test/`.
+- Gates: `ci/gate.sh shell` PASS (the first run failed in `tests/ci/build.test.sh`, fixed, see the Spec Change Log, then PASS), `ci/gate.sh paths` PASS, `ci/gate.sh content` PASS. Shell suites: demo 50, package 23, repo 99, platform-facts 7, build 19, forward and reversed.
+- Mutations: the `mutation:` lines in `## Verification` (AC1 to AC6, plus three from review patches). AC7 rests on the content gate.
+
+**What the code contradicted.** The spec's AC2 mutation (`FAST` = 25 turns `pace.spec.js` red) does not hold on the replay alone; `pace.spec.js` also asserts the peak is at most 9 (D1's worst second). The spec's "a read is never limited" check in section 10 was replaced as planned. The spec's list of shared surfaces missed `tests/ci/build.test.sh` and `Test.Clock`.
+
+**Residual risks.** The review patches to `Config.Whole` and `phases.spec.js` came after the single `(loop)` runs; the (once) lines ran after them. The new section 10 player-during-flood check is a timing check (it applied in 0.161 s here). The numbers are from an arm64 host. Nothing was deployed, pushed or sent to the demo host.

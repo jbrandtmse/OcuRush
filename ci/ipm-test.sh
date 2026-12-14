@@ -10,8 +10,8 @@
 #      and no /ocurush web application exists;
 #   1b. the same lines in SC with UnknownUser holding %All (its roles are put back): the install stops before any step, in words that say so;
 #   2. the same lines in SC: "Activate SUCCESS", no "ERROR!", the step lines, the Classes: line, "Viewer: none (package install", the closing line
-#      that asks for an account of the instance, and no viewer password in the output; the install's time is printed (first install);
-#   3. the package: no OcuRush.Test class, no /ocurush-test-probe web application, no src/OcuRush/Test folder under the installed root, the BI.Late
+#      that asks for an administrator account of the instance, and no viewer password in the output; the install's time is printed (first install);
+#   3. the package: no OcuRush.Test class, no /ocurush-test-probe web application, no test-only folder (the installer's TESTONLY) under the installed root, the BI.Late
 #      classes compiled (by the installer's cube step), no ocurushviewer user or role and the read of its state OK, the stored package flag and web port,
 #      and GET /ocurush/api/health answering 200 with the release's version;
 #      and the viewer's grants are absent: no user (any user of the instance) holds the role OcuRushViewerRole, no role has it among its granted roles,
@@ -69,6 +69,8 @@ fail() {
   exit 1
 }
 
+TESTONLY=$(sed -n 's/^Parameter TESTONLY = "\([^"]*\)";.*/\1/p' "$REPO/src/OcuRush/Install/Installer.cls")
+[ -n "$TESTONLY" ] || fail "cannot read TESTONLY from Installer.cls"
 command -v git >/dev/null || fail "git is required"
 command -v curl >/dev/null || fail "curl is required"
 [[ $LIMIT =~ ^[1-9][0-9]*$ ]] || fail "OCR_IPM_LIMIT must be a positive number of seconds"
@@ -215,8 +217,8 @@ check_install() {
     printf '%s\n' "$text" | tail -30 >&2
     fail "the $which install printed ERROR!"
   fi
-  for line in 'Activate SUCCESS' 'Install: done' 'Classes: every OcuRush class has its file' 'Viewer: none (package install; sign in to the dashboard with an account of this instance)' \
-    'Dashboard: open '"$DASHBOARD_LINK"' on this instance'"'"'s web port and sign in with an account of this instance that may open /csp/sc.'; do
+  for line in 'Activate SUCCESS' 'Install: done' 'Classes: every OcuRush class has its file' 'Viewer: none (package install; sign in to the dashboard with an administrator account of the instance)' \
+    'Dashboard: open '"$DASHBOARD_LINK"' on this instance'"'"'s web port and sign in with an administrator account of the instance.'; do
     printf '%s\n' "$text" | grep -qF "$line" || { printf '%s\n' "$text" | tail -30 >&2; fail "the $which install printed no line '$line'"; }
   done
   if printf '%s\n' "$text" | grep -qF "$VIEWER_PASSWORD"; then
@@ -268,7 +270,7 @@ control-sql-read-status=1'
 viewer_grants first
 facts=$(printf '%s\n' \
   'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ?","OcuRush.Test.") Do rs.%Next() Write "test-classes=",rs.%GetData(1),!' \
-  'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/Test"),!' \
+  'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/'"$TESTONLY"'"),!' \
   'Write "late-classes=",##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.EventCube")+##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.HumidityCube")+##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.LedgerCube")+##class(%Dictionary.CompiledClass).%ExistsId("OcuRush.BI.Late.StockCube"),!' \
   'Set v=##class(OcuRush.Product.Viewer).ViewerState(.vsc) Write "viewer=",vsc,"|",v.userExists,"|",v.roleExists,!' \
   'Write "config=",##class(OcuRush.Engine.Config).Package(),"|",##class(OcuRush.Engine.Config).WebPort(),"|",##class(OcuRush.Engine.Config).Profile(),"|",##class(OcuRush.Engine.Config).Root(),!' \
@@ -288,14 +290,14 @@ if [ "$facts" != "$want_facts" ]; then
   diff <(printf '%s\n' "$want_facts") <(printf '%s\n' "$facts") >&2
   fail "the installed package differs from what a package install holds (expected on the left)"
 fi
-echo "package: no OcuRush.Test class, no src/OcuRush/Test folder, no /ocurush-test-probe, the 4 BI.Late classes compiled, no viewer user or role (state read OK), package flag 1, web port 52773"
-if docker exec -u irisowner "$CID" bash -c 'find /usr/irissys/mgr/ocurush -path "*/Test" -o -name "*test-probe*" | grep -q .'; then
-  fail "a Test folder or a test-probe file is in the installed tree"
+echo "package: no OcuRush.Test class, no test-only folder, no /ocurush-test-probe, the 4 BI.Late classes compiled, no viewer user or role (state read OK), package flag 1, web port 52773"
+if docker exec -u irisowner "$CID" bash -c 'find /usr/irissys/mgr/ocurush -path "*/'"$TESTONLY"'" -o -name "*test-probe*" | grep -q .'; then
+  fail "the test-only folder or a test-probe file is in the installed tree"
 fi
 health_line=$(bash "$REPO/ci/health-check.sh" "$BASE") || fail "ci/health-check.sh failed on $NAME"
 echo "$health_line"
 
-# 4. The second run changes nothing.
+# 4. The second run changes no setting: the state written down after it equals the first one's (it starts a new game, which the compared state does not hold).
 state() {
   printf '%s\n' \
     'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ? ORDER BY Name","OcuRush.") While rs.%Next() { Write "class ",rs.%GetData(1),! }' \

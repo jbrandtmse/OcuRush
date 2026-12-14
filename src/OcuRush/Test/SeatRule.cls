@@ -361,14 +361,17 @@ Method TestTheLimitsAreTheDefaultsAndCanBeOverridden()
 
 /// A stored numeric config value that is out of range, not a whole number or empty is read as the accessor's default, and an in-range value as it is stored. Each key of
 /// <class>OcuRush.Engine.Config</class> that holds a seat, log, cap or port number is tried at its low bound less one, its high bound plus one, "x", "1.5" and "", and at its low and its high bound.
-/// The test saves and puts back <b>webPort</b> itself; the case puts back the other eight, which <method>OcuRush.Engine.Config.StoreSeat</method> writes.
+/// The idle limits' low bounds are 15 (<b>queueIdleSeconds</b>) and 40 (<b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b>). The engine log gets one <b>notice</b> row with the code
+/// <b>config-default-used</b> for each new value given (its subject the key, its text the value, the range and the default), none for a repeated read of the same value, none for a key with no stored value
+/// and none for a read in range, which also clears the marker, so that the earlier bad value logs again after it.
+/// The test saves and puts back <b>webPort</b> itself, removes its rows and the markers of its keys, and the case puts back the other eight, which <method>OcuRush.Engine.Config.StoreSeat</method> writes.
 Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
 {
     Set tRows = $ListBuild(
         $ListBuild("queueCap", "QueueCap", 1, 100, ##class(OcuRush.Engine.Config).#QUEUECAP),
-        $ListBuild("seatIdleWaitingSeconds", "SeatIdleWaiting", 1, 3600, ##class(OcuRush.Engine.Config).#SEATIDLEWAITING),
-        $ListBuild("seatIdleSeconds", "SeatIdleAlone", 1, 86400, ##class(OcuRush.Engine.Config).#SEATIDLEALONE),
-        $ListBuild("queueIdleSeconds", "QueueIdle", 1, 3600, ##class(OcuRush.Engine.Config).#QUEUEIDLE),
+        $ListBuild("seatIdleWaitingSeconds", "SeatIdleWaiting", 40, 3600, ##class(OcuRush.Engine.Config).#SEATIDLEWAITING),
+        $ListBuild("seatIdleSeconds", "SeatIdleAlone", 40, 86400, ##class(OcuRush.Engine.Config).#SEATIDLEALONE),
+        $ListBuild("queueIdleSeconds", "QueueIdle", 15, 3600, ##class(OcuRush.Engine.Config).#QUEUEIDLE),
         $ListBuild("seatActionIdleSeconds", "SeatActionIdle", 1, 3600, ##class(OcuRush.Engine.Config).#SEATACTIONIDLE),
         $ListBuild("seatNoticeSeconds", "SeatNotice", 1, 600, ##class(OcuRush.Engine.Config).#SEATNOTICE),
         $ListBuild("logKeptDays", "LogKeptDays", 1, 30, ##class(OcuRush.Engine.Config).#LOGKEPTDAYS),
@@ -378,30 +381,87 @@ Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
     For tKey = "webPort" {
         If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
     }
+    Set tMark = ##class(OcuRush.Engine.Log).LastId()
     Set tError = ""
     Try {
         For i = 1:1:$ListLength(tRows) {
             Set tRow = $List(tRows, i), tKey = $List(tRow, 1), tMethod = $List(tRow, 2), tLow = $List(tRow, 3), tHigh = $List(tRow, 4), tDefault = $List(tRow, 5)
+            Kill ^OcuRush.Config(tKey)
+            Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " with no stored value reads its default " _ tDefault)
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), 0, tKey _ " with no stored value logs nothing")
+            Set tExpected = 0
             For tValue = (tLow - 1), (tHigh + 1), "x", "1.5", "" {
                 Set ^OcuRush.Config(tKey) = tValue
-                Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as '" _ tValue _ "' reads its default " _ tDefault)
+                For tRead = 1:1:3 {
+                    Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as '" _ tValue _ "' reads its default " _ tDefault)
+                }
+                Set tExpected = tExpected + 1
+                Do $$$AssertEquals(..FallbackRows(tMark, tKey), tExpected, tKey _ " stored as '" _ tValue _ "': one row for the new value, none for the repeated reads")
             }
+            Set tLast = ..LastFallback(tMark, tKey)
+            Do $$$AssertEquals($List(tLast, 1) _ "|" _ $List(tLast, 2) _ "|" _ $List(tLast, 3) _ "|" _ $List(tLast, 4), "notice|OcuRush.Engine.Config:Whole|config-default-used|" _ tKey, tKey _ "'s row is a notice with the source, the code and the key as its subject")
+            Do $$$AssertTrue(($List(tLast, 5) [ tKey) && ($List(tLast, 5) [ (tLow _ " to " _ tHigh)) && ($List(tLast, 5) [ ("default " _ tDefault)), tKey _ "'s text names the key, the range and the default: " _ $List(tLast, 5))
+            Set tBefore = ..FallbackRows(tMark, tKey)
             For tValue = tLow, tHigh {
                 Set ^OcuRush.Config(tKey) = tValue
                 Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tValue, tKey _ " stored as " _ tValue _ ", inside its range, is read as stored")
+                Do $$$AssertEquals(..FallbackRows(tMark, tKey) _ "|" _ $Data(^OcuRush.Config(tKey, "logged")), tBefore _ "|0", tKey _ " in range at " _ tValue _ " logs nothing and clears the marker")
             }
+            Set ^OcuRush.Config(tKey) = "x"
+            Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as 'x' again reads its default")
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore + 1, tKey _ ": the earlier bad value 'x' logs again after a read in range")
+            Kill ^OcuRush.Config(tKey)
+            Set ^OcuRush.Config(tKey) = "x"
+            Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as 'x' after a kill of the key reads its default")
+            Do $$$AssertEquals(..FallbackRows(tMark, tKey), tBefore + 2, tKey _ ": a kill of the key cleared its marker, so the same value 'x' logs again")
+            Kill ^OcuRush.Config(tKey)
         }
+        Do ..LowBounds(tMark)
     } Catch ex {
         Set tError = ex.DisplayString()
     }
+    Do ##class(OcuRush.Engine.Log).RemoveAfter(tMark)
     For tKey = "webPort" {
-        If tSaved.%IsDefined(tKey) {
-            Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
-        } Else {
-            Kill ^OcuRush.Config(tKey)
-        }
+        Kill ^OcuRush.Config(tKey)
+        If tSaved.%IsDefined(tKey) Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
     }
     Do $$$AssertEquals(tError, "", "no error")
+}
+
+/// The three raised low bounds: 14 seconds for <b>queueIdleSeconds</b> and 39 for <b>seatIdleWaitingSeconds</b> and <b>seatIdleSeconds</b> read their defaults (120, 180, 1800) and log one row each;
+/// 15, 40 and 40 are read as stored.
+Method LowBounds(mark As %Integer)
+{
+    Set tCases = $ListBuild(
+        $ListBuild("queueIdleSeconds", "QueueIdle", 14, 15, 120),
+        $ListBuild("seatIdleWaitingSeconds", "SeatIdleWaiting", 39, 40, 180),
+        $ListBuild("seatIdleSeconds", "SeatIdleAlone", 39, 40, 1800))
+    For i = 1:1:$ListLength(tCases) {
+        Set tCase = $List(tCases, i), tKey = $List(tCase, 1), tMethod = $List(tCase, 2)
+        Kill ^OcuRush.Config(tKey)
+        Set tBefore = ..FallbackRows(mark, tKey)
+        Set ^OcuRush.Config(tKey) = $List(tCase, 3)
+        Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), $List(tCase, 5), tKey _ " stored as " _ $List(tCase, 3) _ " reads its default " _ $List(tCase, 5))
+        Do $$$AssertEquals(..FallbackRows(mark, tKey), tBefore + 1, tKey _ " stored as " _ $List(tCase, 3) _ " logs one row")
+        Set ^OcuRush.Config(tKey) = $List(tCase, 4)
+        Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), $List(tCase, 4), tKey _ " stored as " _ $List(tCase, 4) _ " is read as stored")
+        Kill ^OcuRush.Config(tKey)
+    }
+}
+
+/// The number of <b>config-default-used</b> rows for <var>key</var> with an id above <var>mark</var>.
+ClassMethod FallbackRows(mark As %Integer, key As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM OcuRush_Engine.Log WHERE ID > ? AND Code = ? AND Subject = ?", mark, "config-default-used", key)
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The latest <b>config-default-used</b> row for <var>key</var> above <var>mark</var> as a list of kind, source, code, subject and text.
+ClassMethod LastFallback(mark As %Integer, key As %String) As %List
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 Kind, Source, Code, Subject, Text FROM OcuRush_Engine.Log WHERE ID > ? AND Code = ? AND Subject = ? ORDER BY ID DESC", mark, "config-default-used", key)
+    If 'tRS.%Next() Return $ListBuild("", "", "", "", "")
+    Return $ListBuild(tRS.%GetData(1), tRS.%GetData(2), tRS.%GetData(3), tRS.%GetData(4), tRS.%GetData(5))
 }
 
 /// The queue view is the season's start with nothing of the game: the seat as given, the active season at day 0 on its day-0 date, the phase <b>queue</b>, no scenes and

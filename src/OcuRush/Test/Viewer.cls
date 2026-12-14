@@ -141,7 +141,7 @@ Method TestAFailedReadIsReported()
 }
 
 /// A package install makes no viewer (DW-231): with the config's <b>package</b> flag on, <b>StepViewer</b> of the <b>local</b> profile prints <b>Viewer: none (package install; ...)</b>, removes a viewer an earlier
-/// install made, and leaves neither user nor role, the read of the state being OK; the closing line of a package install is the one dashboard line that asks for an account of the instance, names no
+/// install made, and leaves neither user nor role, the read of the state being OK; the closing line of a package install is the one dashboard line that asks for an administrator account of the instance, names no
 /// viewer and no password. The flag is put back after the test.
 Method TestAPackageInstallMakesNoViewer()
 {
@@ -151,13 +151,13 @@ Method TestAPackageInstallMakesNoViewer()
         Do ##class(OcuRush.Engine.Config).StoreInstance(##class(OcuRush.Engine.Config).WebPort(), 1)
         Set tSC = ..CallText("OcuRush.Install.Installer", "StepViewer", .tText, tRoot, "local")
         Do $$$AssertStatusOK(tSC, "the local profile's step of a package install succeeds")
-        Do $$$AssertEquals($ZStrip(tText, "<>C"), "Viewer: none (package install; sign in to the dashboard with an account of this instance)", "it says there is no viewer")
+        Do $$$AssertEquals($ZStrip(tText, "<>C"), "Viewer: none (package install; sign in to the dashboard with an administrator account of the instance)", "it says there is no viewer")
         Set tState = ##class(OcuRush.Product.Viewer).ViewerState(.tReadSC)
         Do $$$AssertStatusOK(tReadSC, "the read of the viewer's state worked")
         Do $$$AssertEquals(tState.userExists _ "|" _ tState.roleExists _ "|" _ tState.privileges.%Size(), "0|0|0", "and the earlier viewer, its role and its privilege are gone")
         Set tSC = ..CallText("OcuRush.Install.Installer", "ClosingLines", .tText)
         Do $$$AssertStatusOK(tSC, "the closing lines are written")
-        Do $$$AssertEquals($ZStrip(tText, "<>C"), "Dashboard: open " _ ##class(OcuRush.BI.Dashboard).#LINK _ " on this instance's web port and sign in with an account of this instance that may open /csp/sc.", "one dashboard line asks for an account of the instance")
+        Do $$$AssertEquals($ZStrip(tText, "<>C"), "Dashboard: open " _ ##class(OcuRush.BI.Dashboard).#LINK _ " on this instance's web port and sign in with an administrator account of the instance.", "one dashboard line asks for an administrator account of the instance")
         Do $$$AssertTrue((tText '[ ##class(OcuRush.Product.Viewer).#VIEWER) && (tText '[ ##class(OcuRush.Product.Viewer).#VIEWERPASSWORD), "it names no viewer and no password")
     } Catch ex {
         Set tFault = ex.DisplayString()

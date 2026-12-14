@@ -430,6 +430,19 @@ test.describe('the rows of the I/O matrix', () => {
     expect(g[1]).toBeLessThan(6500);
   });
 
+  // The proxy sample refuses a read past its per-address limit with a 429 that is not JSON (deploy/nginx-ocurush.conf).
+  test('a read the proxy refuses with a 429 that is not JSON shows the read notice and the next read comes after 5 s', async ({ page }) => {
+    const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+    const serve = await open(page, { state: ['state-pending', refused, { file: 'state-outcome', delayMs: 3000 }] });
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect.poll(() => serve.count('state'), { timeout: 9000 }).toBeGreaterThanOrEqual(3);
+    await expect(page.locator('[data-key="pending"]')).toHaveText(R1.pending);
+    await expect(status(page)).toHaveText(R1.networkRead);
+    const g = gaps(serve, 0);
+    expect(g[1]).toBeGreaterThanOrEqual(4500);
+    expect(g[1]).toBeLessThan(6500);
+  });
+
   test('an error answer shows the server message', async ({ page }) => {
     await open(page, { state: [{ status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } }] });
     await expect(status(page)).toHaveText('The server could not answer.');
