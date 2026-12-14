@@ -6,7 +6,7 @@
 /// <b>queueCap</b>, <b>seatIdleWaitingSeconds</b>, <b>seatIdleSeconds</b> and <b>queueIdleSeconds</b> (AD-10, AD-18); the idle rule's two numbers
 /// (<method>SeatActionIdle</method>, <method>SeatNotice</method>) are <b>seatActionIdleSeconds</b> and <b>seatNoticeSeconds</b>. The engine log's kept days
 /// (<method>LogKeptDays</method>, <b>logKeptDays</b>) and the public call-log cap (<method>PublicCallCap</method>, <b>publicCallCap</b>) are stored the same way. The dashboard's link (<method>DashboardLink</method>) is
-/// stored under <b>dashboardLink</b> and the teaser link (<method>TeaserLink</method>) under <b>teaserLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install. A numeric value that is stored out of range, that is not a whole number or that is empty is read as its default, silently.
+/// stored under <b>dashboardLink</b> and the teaser link (<method>TeaserLink</method>) under <b>teaserLink</b> (AD-18). The instance's web port (<method>WebPort</method>, <b>webPort</b>) and whether the install was made by the IPM package (<method>Package</method>, <b>package</b>) are stored by the install. A numeric value that is stored out of range, that is not a whole number or that is empty is read as its default, and the engine log gets one row for each new value of that kind (<method>Whole</method>). The idle limits keep a floor that the page's polls can meet: <b>queueIdleSeconds</b> 15 (a queued page reads every 5 seconds), <b>seatIdleWaitingSeconds</b> and <b>seatIdleSeconds</b> 40 (a seated page's heartbeat is sent at most every 30 seconds), each with up to 10 seconds of waiting for the world lock.
 Class OcuRush.Engine.Config Extends %RegisteredObject
 {
 
@@ -68,14 +68,31 @@ ClassMethod Version() As %String
     Return ..#VERSION
 }
 
-/// The stored whole number under <var>key</var>: its value when it is a string of digits from <var>low</var> to <var>high</var>, else <var>default</var>
-/// (a value that is out of range, not a whole number or empty falls back with no log row).
+/// The stored whole number under <var>key</var>: its value when it is a string of digits from <var>low</var> to <var>high</var>, else <var>default</var>.
+/// A key with no stored value reads <var>default</var> and logs nothing. A stored value that is out of range, not a whole number or empty also reads
+/// <var>default</var>, and the engine log gets one <b>notice</b> row for it (<method>OcuRush.Engine.Log.Notice</method>: source <b>OcuRush.Engine.Config:Whole</b>,
+/// code <b>config-default-used</b>, the key as its subject, and text that names the value given, the range and the default used). The value that was logged is kept in
+/// <b>^OcuRush.Config(key, "logged")</b>, so a read of the same value adds no row, a new bad value adds one, and a read in range clears the marker, so the earlier bad value
+/// logs again after it. A <b>Kill</b> of the key clears its marker. The row is for the people who run the instance: no route sends it to a player. This method never throws:
+/// a row that the log cannot take (a failed save, or a log that is full) leaves the marker unset, so a later read tries again, and the read still answers.
 ClassMethod Whole(key As %String, default As %Integer, low As %Integer, high As %Integer) As %Integer [ Private ]
 {
-    Set tValue = ..Get(key, default)
-    If tValue '? 1.N Return default
-    Set tValue = +tValue
-    Return $Select((tValue >= low) && (tValue <= high): tValue, 1: default)
+    If '($Data(^OcuRush.Config(key)) # 2) Return default
+    Set tValue = ^OcuRush.Config(key)
+    If tValue ? 1.N {
+        If (+tValue >= low) && (+tValue <= high) {
+            If $Data(^OcuRush.Config(key, "logged")) Try { Kill ^OcuRush.Config(key, "logged") } Catch ex { }
+            Return +tValue
+        }
+    }
+    Try {
+        If '($Data(^OcuRush.Config(key, "logged")) # 2) || (^OcuRush.Config(key, "logged") '= tValue) {
+            Set tSC = ##class(OcuRush.Engine.Log).Notice("OcuRush.Engine.Config:Whole", "config-default-used", "The stored value " _ $Char(34) _ tValue _ $Char(34) _ " of the setting " _ key _ " is not a whole number from " _ low _ " to " _ high _ ", so the default " _ default _ " is used.", , , key)
+            If $$$ISOK(tSC) && '##class(OcuRush.Engine.Log).Full() Set ^OcuRush.Config(key, "logged") = tValue
+        }
+    } Catch ex {
+    }
+    Return default
 }
 
 /// The queue's cap: <b>queueCap</b>, <parameter>QUEUECAP</parameter> when none is stored.
@@ -87,19 +104,19 @@ ClassMethod QueueCap() As %Integer
 /// The seconds of idleness that end the seat while someone waits: <b>seatIdleWaitingSeconds</b>, <parameter>SEATIDLEWAITING</parameter> when none is stored.
 ClassMethod SeatIdleWaiting() As %Integer
 {
-    Return ..Whole("seatIdleWaitingSeconds", ..#SEATIDLEWAITING, 1, 3600)
+    Return ..Whole("seatIdleWaitingSeconds", ..#SEATIDLEWAITING, 40, 3600)
 }
 
 /// The seconds of idleness that end the seat when nobody waits: <b>seatIdleSeconds</b>, <parameter>SEATIDLEALONE</parameter> when none is stored.
 ClassMethod SeatIdleAlone() As %Integer
 {
-    Return ..Whole("seatIdleSeconds", ..#SEATIDLEALONE, 1, 86400)
+    Return ..Whole("seatIdleSeconds", ..#SEATIDLEALONE, 40, 86400)
 }
 
 /// The seconds without a request that end a place in the queue: <b>queueIdleSeconds</b>, <parameter>QUEUEIDLE</parameter> when none is stored.
 ClassMethod QueueIdle() As %Integer
 {
-    Return ..Whole("queueIdleSeconds", ..#QUEUEIDLE, 1, 3600)
+    Return ..Whole("queueIdleSeconds", ..#QUEUEIDLE, 15, 3600)
 }
 
 /// The seconds without a game action after which a seated holder, with someone waiting, gets the idle notice: <b>seatActionIdleSeconds</b>, <parameter>SEATACTIONIDLE</parameter> when none is stored.

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 07:31
+last_updated: 12-14-2026 13:17
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -122,13 +122,17 @@ development_status:
   8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened: done
   epic-8-retrospective: done
 
-  epic-9: backlog
-  9-1-a-second-season: backlog
-  epic-9-retrospective: optional
+  epic-9: done
+  9-0-epic-8-deferred-cleanup: done
+  epic-9-retrospective: done
 
   epic-10: backlog
   10-1-a-superset-report-that-helps-sam-decide: backlog
   epic-10-retrospective: optional
+
+  epic-11: backlog
+  11-1-a-second-season: backlog
+  epic-11-retrospective: optional
 action_items:
   - id: "epic-1-retro-item-1-split-ocurush-product-gateway-1-359-line"
     epic: 1
@@ -726,3 +730,35 @@ action_items:
     owner: "owner (Contest Planner)"
     status: done
     ref: ""
+  - id: "epic-9-retro-item-78-f1-owner-words-before-the-release-readme"
+    epic: 9
+    action: "F1 (owner words, before the release): README.md:105 also names IRIS BI
+      turned on for the product web application, the objects added to the product
+      data model, the dashboard in the BI library and the engine routine application
+      and SQL privileges; repo.test.sh pins the words"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
+  - id: "epic-9-retro-item-79-f2-next-x-0-an-accepted-action-stays-bus"
+    epic: 9
+    action: "F2 (next X.0): an accepted action stays busy on a refused (429) read
+      and is released only on an ok or nogame read; add the phases.spec.js case"
+    owner: "next epic X.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
+  - id: "epic-9-retro-item-80-f3-next-x-0-ledger-the-queue-cap-above-3"
+    epic: 9
+    action: "F3 (next X.0): ledger the queue cap above 30 behind one address as wontfix-accepted
+      with reopen_if a stored queueCap above 30, or note the limit in the proxy sample
+      comment"
+    owner: "next epic X.0"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
+  - id: "epic-9-retro-item-81-process-p2-p4-edit-epics-md-only-through"
+    epic: 9
+    action: "Process (P2, P4): edit epics.md only through a whole-heading-line helper
+      that checks the heading count, and push the CI proof only through one shell
+      function without -f"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"

@@ -407,9 +407,29 @@ anyone who can reach the web port can play the game and call its API
 in four cases: in a namespace other than SC, inside a transaction, when UnknownUser holds %All, and when the instance's web server is off or has no port
 A package install makes no viewer account
 sign in with an administrator account of the instance
+Install it on a fresh instance of the contest image.
+The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes and the kit's rows.
+The kit load needs internet access.
+If the kit tables already hold other rows, the install stops part way.
+There is no uninstall: to remove OcuRush, remove the instance.
+Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password.
 $link
 PIECES
   return "$rc"
+}
+
+# readme_ipm_rerun <README>: the IPM section no longer says that running the command again "changes nothing" (a rerun starts a new game, DW-265).
+readme_ipm_rerun() {
+  ! grep -qF 'changes nothing' <<<"$(section "$1" '## Install with IPM')" || { echo "IPM section: it still says that a rerun 'changes nothing'"; return 1; }
+}
+
+# signin_phrase_shared <README> <Installer.cls>: the README's IPM section and the package line of the installer's closing lines tell the reader to sign in with
+# the same words (DW-265).
+signin_phrase_shared() {
+  local phrase='sign in with an administrator account of the instance' line
+  grep -qF -- "$phrase" <<<"$(section "$1" '## Install with IPM')" || { echo "IPM section: it does not say '$phrase'"; return 1; }
+  line=$(awk '/^ClassMethod ClosingLines\(/ { on = 1 } on && /Dashboard: open/ { print; exit }' "$2")
+  grep -qF -- "$phrase" <<<"$line" || { echo "the installer's package closing line does not say '$phrase'"; return 1; }
 }
 
 # readme_ipm_form <README>: the IPM section's sentence on the clone folder goes with the block's form (D3, D9): the load form's section names the block's
@@ -459,6 +479,8 @@ check "README's idle minutes, queue size, action minutes and notice are Config's
 SEASON=content/rush-week/season.json
 check "README's Rush Week section holds the season's days, dates, prefix, row counts and damp days (content/rush-week/season.json)" readme_rushweek README.md "$SEASON"
 check "README's IPM section holds the sentences on verifying, the open routes, the four stops and the administrator sign-in" readme_ipm_sentences README.md
+check "README's IPM section no longer says that running the command again changes nothing" readme_ipm_rerun README.md
+check "README's IPM section and the installer's package closing line share the sign-in phrase" signin_phrase_shared README.md src/OcuRush/Install/Installer.cls
 check "README's dashboard section holds R5's sentences on the new tab, the kept result and the rounded on-time figure" readme_dashboard_words README.md
 check "README's IPM sentence on the clone folder goes with the ipm-commands block's form" readme_ipm_form README.md
 check "ASSETS.md names every recorded weather sample" weather_listed ASSETS.md
@@ -475,6 +497,11 @@ sed -E 's/up to 20 more wait/up to 25 more wait/' README.md >"$README_SCRATCH/re
 sed -E 's/after 5 minutes without a game action/after 6 minutes without a game action/' README.md >"$README_SCRATCH/readme-action.md"
 sed -E 's/a one-minute notice/a two-minute notice/' README.md >"$README_SCRATCH/readme-notice.md"
 sed -E "s/without sign-in on the instance's own web port\\./with a sign-in./" README.md >"$README_SCRATCH/readme-open-routes.md"
+sed -E 's/ The kit load needs internet access\.//' README.md >"$README_SCRATCH/readme-no-internet.md"
+sed -E 's/ There is no uninstall: to remove OcuRush, remove the instance\.//' README.md >"$README_SCRATCH/readme-no-uninstall.md"
+sed -E "s/Running the command again starts a new game, puts the game's settings back to the install's values and gives the service user a new password\\./Running the command again changes nothing./" README.md >"$README_SCRATCH/readme-rerun-old.md"
+sed -E 's/sign in with an administrator account of the instance/sign in with an account of the instance/' README.md >"$README_SCRATCH/readme-signin.md"
+sed -E 's/sign in with an administrator account of the instance\./sign in with an account of this instance that may open \/csp\/sc./' src/OcuRush/Install/Installer.cls >"$README_SCRATCH/Installer-signin.cls"
 { cat README.md; echo 'A Santa is in the game.'; } >"$README_SCRATCH/readme-santa.md"
 sed -E 's/It is five game days/It is six game days/' README.md >"$README_SCRATCH/readme-rw-days.md"
 sed -E 's/to Friday, December 18, 2026/to Friday, December 19, 2026/' README.md >"$README_SCRATCH/readme-rw-last.md"
@@ -522,6 +549,12 @@ check "a README that names other damp days is found" fails_with "Thursday and Fr
 check "a season whose Wednesday is damp makes the README's damp days wrong" fails_with "damp air" readme_rushweek README.md "$README_SCRATCH/season-damp-wednesday.json"
 check "a season of four days makes the README's number of days wrong" fails_with "It is four game days" readme_rushweek README.md "$README_SCRATCH/season-four-days.json"
 check "a README IPM section without the open-routes sentence is found" fails_with "without sign-in on the instance's own web port" readme_ipm_sentences "$README_SCRATCH/readme-open-routes.md"
+check "a README IPM section without the kit's internet sentence is found" fails_with "The kit load needs internet access." readme_ipm_sentences "$README_SCRATCH/readme-no-internet.md"
+check "a README IPM section without the no-uninstall sentence is found" fails_with "There is no uninstall" readme_ipm_sentences "$README_SCRATCH/readme-no-uninstall.md"
+check "a README IPM section that says a rerun changes nothing lacks the rerun sentence" fails_with "starts a new game, puts the game's settings back" readme_ipm_sentences "$README_SCRATCH/readme-rerun-old.md"
+check "a README IPM section that says a rerun changes nothing is found" fails_with "still says that a rerun 'changes nothing'" readme_ipm_rerun "$README_SCRATCH/readme-rerun-old.md"
+check "a README whose sign-in words differ from the installer's are found" fails_with "does not say 'sign in with an administrator account of the instance'" signin_phrase_shared "$README_SCRATCH/readme-signin.md" src/OcuRush/Install/Installer.cls
+check "an installer whose package closing line has other sign-in words is found" fails_with "the installer's package closing line does not say" signin_phrase_shared README.md "$README_SCRATCH/Installer-signin.cls"
 check "an ASSETS.md that does not name a weather sample is found" fails_with "nws-2026-12-08.json" weather_listed "$README_SCRATCH/assets-weather.md"
 
 SEED_DIRS="

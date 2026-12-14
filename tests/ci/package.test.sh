@@ -6,9 +6,11 @@
 #   - nothing in it names Test or the test probe application;
 #   - its Invoke calls OcuRush.Install.Installer.Run in the Activate phase, after it, with the arguments ${mgrdir}ocurush/, local and 1;
 #   - ci/ipm-compose.yml's image is the Dockerfile's FROM line;
-#   - ci/ipm-test.sh pins the IPM release URL and its SHA-256.
+#   - ci/ipm-test.sh pins the IPM release URL and its SHA-256;
+#   - ci/ipm-test.sh and ci/install-test.sh each read TESTONLY from Installer.cls with the same sed as the Dockerfile and ci/demo-test.sh, and name no test folder
+#     themselves (DW-277).
 # Each check of the module is also run on a copy that breaks it, and must fail there: a module that copies Test/, one that misses a source folder, one without
-# NoTransaction, one with a second Resource, one with other Invoke arguments.
+# NoTransaction, one with a second Resource, one with other Invoke arguments. A copy of each script with the literal test folder put back fails its check.
 # Needs: bash, awk, grep, sed, sort, diff, paste, mktemp and git.
 
 set -uo pipefail
@@ -113,6 +115,17 @@ script_pins_ipm() {
     grep -q '^IPM_SHA256=9dcb6a893183e70ad4d128921ef356adece9994c0773bef595de541e7e9599a4$' ci/ipm-test.sh
 }
 check "ci/ipm-test.sh pins the IPM 0.10.11 release URL and its SHA-256" script_pins_ipm
+
+# reads_testonly <script>: the script reads the one parameter, TESTONLY, with the sed of the Dockerfile, and names no test folder (OcuRush/Test, or /Test not followed by a letter).
+reads_testonly() {
+  grep -qF 'sed -n '"'"'s/^Parameter TESTONLY = "\([^"]*\)";.*/\1/p'"'"' ' "$1" && ! grep -qE 'OcuRush/Test|/Test([^A-Za-z]|$)' "$1"
+}
+check "ci/ipm-test.sh reads TESTONLY from Installer.cls and names no test folder" reads_testonly ci/ipm-test.sh
+check "ci/install-test.sh reads TESTONLY from Installer.cls and names no test folder" reads_testonly ci/install-test.sh
+sed 's|OcuRush/\$TESTONLY|OcuRush/Test|; s|OcuRush/'"'"'"\$TESTONLY"'"'"'|OcuRush/Test|' ci/ipm-test.sh >"$WORK/ipm-literal.sh"
+sed 's|OcuRush/'"'"'"\$TESTONLY"'"'"'|OcuRush/Test|; s|OcuRush/\$TESTONLY|OcuRush/Test|g' ci/install-test.sh >"$WORK/install-literal.sh"
+check "ci/ipm-test.sh with the literal test folder put back fails the folder check" breaks reads_testonly "$WORK/ipm-literal.sh"
+check "ci/install-test.sh with the literal test folder put back fails the folder check" breaks reads_testonly "$WORK/install-literal.sh"
 
 no_ipm_file_in_the_repository() {
   ! git ls-files -co --exclude-standard | grep -i -E '(^|/)zpm[^/]*\.xml$'

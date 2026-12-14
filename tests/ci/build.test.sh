@@ -116,6 +116,7 @@ check "the failure says OcuRush's classes did not compile" out_has "classes unde
 SLOW=$WORK/slow
 mkdir -p "$SLOW/ci" || exit 1
 cp "$REPO"/ci/*.sh "$SLOW/ci/" && cp "$REPO/Dockerfile" "$SLOW/Dockerfile" || exit 1
+mkdir -p "$SLOW/src/OcuRush/Install" && cp "$REPO/src/OcuRush/Install/Installer.cls" "$SLOW/src/OcuRush/Install/Installer.cls" || exit 1
 printf '%s\n' '# x' '<!-- install-commands -->' '```' 'sleep 47' '```' '<!-- /install-commands -->' >"$SLOW/README.md"
 git -C "$SLOW" init -q || exit 1
 started=$(date +%s)

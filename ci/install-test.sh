@@ -78,6 +78,8 @@ fail() {
   exit 1
 }
 
+TESTONLY=$(sed -n 's/^Parameter TESTONLY = "\([^"]*\)";.*/\1/p' "$REPO/src/OcuRush/Install/Installer.cls")
+[ -n "$TESTONLY" ] || fail "cannot read TESTONLY from Installer.cls"
 command -v jq >/dev/null || fail "jq is required"
 [[ $LIMIT =~ ^[1-9][0-9]*$ ]] || fail "OCR_INSTALL_LIMIT must be a positive number of seconds"
 
@@ -237,27 +239,27 @@ session() {
   docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U SC
 }
 
-# The image holds no test code (DW-46): no src/OcuRush/Test folder under the installed root, no OcuRush.Test class in the instance and no
+# The image holds no test code (DW-46): no test-only folder (the installer's TESTONLY) under the installed root, no OcuRush.Test class in the instance and no
 # /ocurush-test-probe web application (the same three reads as ci/ipm-test.sh's package check).
 image_reads=$(printf '%s\n' \
   'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ?","OcuRush.Test.") Do rs.%Next() Write "test-classes=",rs.%GetData(1),!' \
-  'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/Test"),!' \
+  'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/'"$TESTONLY"'"),!' \
   'Set $NAMESPACE="%SYS" Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM Security.Applications WHERE Name = ?","/ocurush-test-probe") Do rs.%Next() Write "probe-apps=",rs.%GetData(1),!' \
   'Halt' | session 2>&1 | tr -d '\r' | grep -E '^(test-classes|test-folder|probe-apps)=')
 [ "$image_reads" = "$(printf 'test-classes=0\ntest-folder=0\nprobe-apps=0')" ] || fail "the local image holds test code; its reads: $(printf '%s' "$image_reads" | tr '\n' ' ')"
-if docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris sh -c 'find /opt/ocurush /usr/irissys/mgr/ocurush -path "*/OcuRush/Test*" -o -name "*test-probe*" 2>/dev/null | grep -q .'; then
-  fail "a Test folder or a test-probe file is in the local image"
+if docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris sh -c 'find /opt/ocurush /usr/irissys/mgr/ocurush -path "*/OcuRush/'"$TESTONLY"'*" -o -name "*test-probe*" 2>/dev/null | grep -q .'; then
+  fail "the test-only folder or a test-probe file is in the local image"
 fi
-echo "image: no src/OcuRush/Test folder, no OcuRush.Test class, no /ocurush-test-probe (local profile)"
+echo "image: no test-only folder, no OcuRush.Test class, no /ocurush-test-probe (local profile)"
 
 # The checks below call test helpers (OcuRush.Test.ServiceUser, Production and SynchDouble): the folder is copied into the container and compiled now, after the image was
 # checked. It sits where the installer's own folder would, so the second run's list of classes with no file is the same.
 CID=$(docker compose -f "$REPO/docker-compose.yml" -p "$NAME" ps -q iris)
 [ -n "$CID" ] || fail "no iris container in $NAME"
-docker cp "$SCRATCH/src/OcuRush/Test" "$CID:/opt/ocurush/src/OcuRush/Test" >/dev/null || fail "cannot copy src/OcuRush/Test into the container"
-loaded=$(printf '%s\n' 'Set sc=$System.OBJ.LoadDir("/opt/ocurush/src/OcuRush/Test","ck-d",,1) Write "test-load=",sc,!' 'Halt' | session 2>&1 | tr -d '\r' | grep '^test-load=')
+docker cp "$SCRATCH/src/OcuRush/$TESTONLY" "$CID:/opt/ocurush/src/OcuRush/$TESTONLY" >/dev/null || fail "cannot copy the test-only folder into the container"
+loaded=$(printf '%s\n' 'Set sc=$System.OBJ.LoadDir("/opt/ocurush/src/OcuRush/'"$TESTONLY"'","ck-d",,1) Write "test-load=",sc,!' 'Halt' | session 2>&1 | tr -d '\r' | grep '^test-load=')
 [ "$loaded" = "test-load=1" ] || fail "the test classes did not compile in the container ($loaded)"
-echo "test helpers: src/OcuRush/Test copied into the container and compiled"
+echo "test helpers: the test-only folder copied into the container and compiled"
 
 # Whether the service user's password occurs in a text the install printed: the text is copied into the
 # container and searched there; prints 0 or 1, never the password.

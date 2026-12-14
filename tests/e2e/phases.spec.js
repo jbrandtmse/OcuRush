@@ -430,6 +430,74 @@ test.describe('the rows of the I/O matrix', () => {
     expect(g[1]).toBeLessThan(6500);
   });
 
+  // The proxy sample refuses a read past its per-address limit with a 429 that is not JSON (deploy/nginx-ocurush.conf).
+  test('a read the proxy refuses with a 429 that is not JSON shows the read notice and the next read comes after 5 s', async ({ page }) => {
+    const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+    const serve = await open(page, { state: ['state-pending', refused, { file: 'state-outcome', delayMs: 3000 }] });
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect.poll(() => serve.count('state'), { timeout: 9000 }).toBeGreaterThanOrEqual(3);
+    await expect(page.locator('[data-key="pending"]')).toHaveText(R1.pending);
+    await expect(status(page)).toHaveText(R1.networkRead);
+    const g = gaps(serve, 0);
+    expect(g[1]).toBeGreaterThanOrEqual(4500);
+    expect(g[1]).toBeLessThan(6500);
+  });
+
+  // The same refusal on an action the proxy's API zone limits (POST /game, POST /day/advance, a choice): the page shows the action line, enables the control again, and a second press is sent.
+  test('a choice the proxy refuses with a 429 that is not JSON shows the action line, enables the options again and is sent again by a press', async ({ page }) => {
+    const first = fixture('state-scenes').scenes[0];
+    const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+    const serve = await open(page, { state: ['state-scenes'], choice: [refused, { body: fixture('state-pending').scenes[0].decision, status: 202 }] });
+    await page.locator(`[data-key="scene:${first.id}"] button`).first().click();
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await sleep(1000);
+    expect(serve.count('choice')).toBe(1);
+    await page.locator(`[data-key="scene:${first.id}"] button`).first().click();
+    await expect.poll(() => serve.count('choice')).toBe(2);
+    // The press clears the action line at once; the line is read after the second answer is handled.
+    await sleep(500);
+    await expect(status(page)).not.toHaveText(R1.networkAction);
+  });
+
+  test('Next day the proxy refuses with a 429 that is not JSON shows the action line, enables the button again and is sent again by a press', async ({ page }) => {
+    const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+    const serve = await open(page, {
+      state: ['state-day0'],
+      advance: [refused, { status: 200, body: { run: 4, game: fixture('state-raising').game, events: [] } }],
+    });
+    await expect(nextDay(page)).toBeVisible();
+    await nextDay(page).click();
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(nextDay(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await sleep(1000);
+    expect(serve.count('advance')).toBe(1);
+    await nextDay(page).click();
+    await expect.poll(() => serve.count('advance')).toBe(2);
+    // The press clears the action line at once; the line is read after the second answer is handled.
+    await sleep(500);
+    await expect(status(page)).not.toHaveText(R1.networkAction);
+  });
+
+  test('New game the proxy refuses with a 429 that is not JSON shows the action line, enables the button again and is sent again by a press', async ({ page }) => {
+    const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+    const serve = await open(page, {
+      state: ['state-scenes'],
+      game: [refused, { status: 200, body: { run: 4, game: fixture('state-day0').game } }],
+    });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await newGameButton(page).click();
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await sleep(1000);
+    expect(serve.count('game')).toBe(1);
+    await newGameButton(page).click();
+    await expect.poll(() => serve.count('game')).toBe(2);
+    // The press clears the action line at once; the line is read after the second answer is handled.
+    await sleep(500);
+    await expect(status(page)).not.toHaveText(R1.networkAction);
+  });
+
   test('an error answer shows the server message', async ({ page }) => {
     await open(page, { state: [{ status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } }] });
     await expect(status(page)).toHaveText('The server could not answer.');

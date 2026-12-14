@@ -35,7 +35,7 @@ Parameter TESTONLY = "Test";
 
 /// Installs OcuRush under <var>root</var> (a folder holding src/, content/ and web/) with
 /// <var>profile</var> (local, demo or test). <var>package</var> 1 is an install by the IPM package: it makes no viewer
-/// and its closing line asks for an account of the instance (<method>StepViewer</method>, <method>ClosingLines</method>). <var>image</var> 1 is the Docker build: its last step seals the
+/// and its closing line asks for an administrator account of the instance (<method>StepViewer</method>, <method>ClosingLines</method>). <var>image</var> 1 is the Docker build: its last step seals the
 /// service user's password (<method>StepStart</method>). The start duty (<class>OcuRush.Engine.Restart</class>) never runs during an install: <method>Run</method> removes the record
 /// of the last start the duty finished for when it begins, and its last step records the start now. Returns a status whose text is plain words;
 /// writes progress lines to the current device. Running it again is safe. It stops before any step, changing nothing, when the arguments are wrong
@@ -74,12 +74,11 @@ ClassMethod Run(root As %String, profile As %String, package As %Boolean = 0, im
 }
 
 /// The lines a <b>local</b> install ends with, after <b>Install: done</b>. A Docker install prints two: where the dashboard is and who signs in to it, and where the viewer's password is; the password
-/// is in the README, never here. A package install (<method>OcuRush.Engine.Config.Package</method>) makes no viewer and prints one: where the dashboard is and that the reader signs in with an account of this
-/// instance that may open /csp/sc.
+/// is in the README, never here. A package install (<method>OcuRush.Engine.Config.Package</method>) makes no viewer and prints one: where the dashboard is and that the reader signs in with an administrator account of the instance.
 ClassMethod ClosingLines() As %Status
 {
     If ##class(OcuRush.Engine.Config).Package() {
-        Write "Dashboard: open ", ##class(OcuRush.BI.Dashboard).#LINK, " on this instance's web port and sign in with an account of this instance that may open /csp/sc.", !
+        Write "Dashboard: open ", ##class(OcuRush.BI.Dashboard).#LINK, " on this instance's web port and sign in with an administrator account of the instance.", !
         Return $$$OK
     }
     Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER
@@ -464,7 +463,7 @@ ClassMethod StepDashboard(root As %String, profile As %String) As %Status
 /// <b>Viewer: ocurushviewer ready (role &lt;role&gt;)</b>, or <b>Viewer: unchanged (ocurushviewer, role &lt;role&gt;)</b> when it was as wanted. The <b>demo</b> and
 /// <b>test</b> profiles make no viewer, remove the one an earlier <b>local</b> install of the same instance made (<method>OcuRush.Product.Viewer.DeleteViewer</method>) and print
 /// <b>Viewer: none (profile &lt;profile&gt;)</b>. A package install (<method>OcuRush.Engine.Config.Package</method>), whatever its profile, does the same and prints
-/// <b>Viewer: none (package install; sign in to the dashboard with an account of this instance)</b>: its web port may face a network, so no account with a published password is made.
+/// <b>Viewer: none (package install; sign in to the dashboard with an administrator account of the instance)</b>: its web port may face a network, so no account with a published password is made.
 /// It prints the user's name and role, never the password.
 ClassMethod StepViewer(root As %String, profile As %String) As %Status
 {
@@ -474,7 +473,7 @@ ClassMethod StepViewer(root As %String, profile As %String) As %Status
         Set tSC = ##class(OcuRush.Product.Viewer).DeleteViewer()
         If $$$ISERR(tSC) Return ..StepError("StepViewer", "the viewer " _ tUser, tSC)
         If tPackage {
-            Write "Viewer: none (package install; sign in to the dashboard with an account of this instance)", !
+            Write "Viewer: none (package install; sign in to the dashboard with an administrator account of the instance)", !
         } Else {
             Write "Viewer: none (profile ", profile, ")", !
         }

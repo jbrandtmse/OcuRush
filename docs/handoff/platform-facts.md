@@ -531,6 +531,28 @@ AD-17's numbers did not change: advance 2 s target and 4 s limit, click 0.5 s an
   All three gate runs passed (3 of 3); live readings 5 of 5 and `three_kind_trials=5 of 5`; `output_scan=clean`. Probes: the gate's slowest advances (two-scene days) 3.133 to 3.405 s with `call` 0.712 to 0.943 s and `queue` 1.851 to 2.008 s; the live trials (three-scene days: supplier, expiry and humidity) `call` 1.058 to 1.215 s and `queue` 2.404 to 3.013 s, `reraised=0`, no engine-log row; clicks 0.717 to 0.797 s, each `sync attempts 1/1, lock rows 0`, `close` 0.23 to 0.392 s; resets 1.212 to 1.574 s, all with `settle wait 0 s` except run 3's 1.54 s reset after game 2 (`settle wait 3.015 s`, not counted).
 - **Reading of M4.** Measured: on these cores the gate's `call` (0.712 to 0.943 s) and `queue` (1.851 to 2.008 s) are close to the hosted runner's (0.579 to 0.777 s and 1.911 to 1.999 s, run 49251269085), and the click and reset maxima are under their limits, so the gate's numbers are met on this host. The live trials are three-scene days, and their `queue` alone is 2.404 to 3.013 s: the product starts one analysis per 1 s poll (U-139), so a three-scene day's last analysis is taken up about 2 s or more after the first, before the call and the time to ready are added. The hosted runner plays no live trial; the nearest three-kind measurement is the local three-kind day of Story 6.2c (2.79 s, the U-139 fact above). Inference (the Contest Planner's reading, 2026-12-14): a live three-scene day cannot fit under 4 s on any host, because of the product's queue floor that owner decision U-139 kept, not because of the host's size. By U-139 (1) a live three-kind day over 4 s on the demo host is a defect, sent to the Contest Planner with these numbers; it is ledgered, and nothing is rerun, raised or excluded here.
 
+## The reset over an aged engine log (measured, Story 9.0)
+
+AD-17's numbers did not change: a reset has a 1 s target and a 2 s limit, and the wait for the product's issue analyses to settle (`OcuRush.Engine.Reset` ANALYSISWAIT) is not counted. The question was whether the log purge, which a reset runs after it lets go of the world lock and inside the call that `PlayThrough.Reset` times (`Reset.Finish`), is slow when it deletes rows. `Log.Purge` deletes in id order, as objects, one row at a time, so a full log of aged rows is its worst case.
+
+- **Method.** On a throwaway stack of the test profile, `ocr-9-0-lt`, capped with `OCR_STACK_CPUS=2` (the stack printed `cpus=2 cpu.max=200000 100000`). The engine log was emptied, 10,000 rows (`Log` ROWMAX) dated 5 days back were inserted by SQL, and one entry was written, which the cap turns into the `log-full` marker: 10,001 rows, every one older than the 3 kept days. Then, each in its own call, the way `Test.EngineLog` runs them:
+  - a new game: `PlayThrough.Reset`, whose `resetSeconds` is the total less the settle wait;
+  - a handover: `Seat.Handover` with the seat empty and one place waiting, the turn held, timed from the call to its return, less the settle wait (`^||OcuRush.Settled`);
+  - the purge alone: `Log.Purge(3)` over the same 10,001 rows.
+
+  The new game and the handover were also run over an empty log. A first new game after the stack started was run and left out as a warm-up run (0.270 s; the reason is an inference). Three trials of each. After every trial over the aged log no aged row and no marker was left (`Log.Full()` 0), the handover answered `done` 1, and the settle wait was 0.
+- **The machine, as the stack's host reports it.** `architecture=arm64`, `cpus=16` (Apple M4 Max), `docker_cpus=16 docker_memory_mb=64182`; the stack's `iris` container capped at 2 CPUs.
+
+  | Measure (seconds) | Trial 1 | Trial 2 | Trial 3 | 1 s target | 2 s limit |
+  |---|---|---|---|---|---|
+  | New game, full aged log | 0.249 | 0.244 | 0.246 | met | met |
+  | New game, empty log | 0.217 | 0.203 | 0.204 | met | met |
+  | Handover, full aged log | 0.249 | 0.246 | 0.246 | met | met |
+  | Handover, empty log | 0.216 | 0.201 | 0.241 | met | met |
+  | `Log.Purge(3)` alone over 10,001 aged rows | 0.040 | 0.038 | 0.040 | part of a reset | part of a reset |
+
+- **Reading.** Measured: every number is under the 1 s target and the 2 s limit, and so is the warm-up run left out (0.270 s). The aged log adds about 0.04 s to a new game and about 0.03 s to a handover (the difference of the three trials' means), close to the purge's own time (0.038 to 0.040 s); that the difference is the purge is an inference. The settle wait was 0 in every trial. The numbers are from an arm64 host with a 2-CPU cap; they are not a measurement of the amd64 demo host. Nothing was raised or changed, the one run left out is the warm-up named above with its time, and no defect is recorded. `Test.EngineLog` pins both reset paths over a full aged log at 2 s.
+
 ## Public tracker facts (Story 4.0b)
 
 Six reports from the public bug tracker, as the tracker states them (summarized in the Contest Planner's brief of December 7). "(tracker)" marks what the project takes from the tracker and has not measured on its own instance; "measured" marks what it has.

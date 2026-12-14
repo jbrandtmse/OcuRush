@@ -317,6 +317,88 @@ Method TestANewGamePurgesTheRowsOlderThanTheKeptDays()
     Do $$$AssertEquals(..LogCount("written-again"), 1, "and is written")
 }
 
+/// Empties the log and fills it with <parameter>ROWMAX</parameter> rows dated 5 days back (older than the kept days), then writes one entry, which the cap turns into the <b>log-full</b> marker.
+/// The rows the test set aside are not touched.
+Method FillAgedLog()
+{
+    Kill ^OcuRush.Engine.LogD, ^OcuRush.Engine.LogI
+    Set tMax = ##class(OcuRush.Engine.Log).#ROWMAX
+    Do ..Fill(tMax, ..LogAgo(5))
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).Failure(..#SOURCE, "after-the-cap", "The first entry kept out."), "an entry at the cap is accepted")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 1, "the log is full")
+    Do $$$AssertEquals(..LogCount("filler"), tMax, "and holds the aged rows")
+}
+
+/// The seconds <method>OcuRush.Engine.Seat.Handover</method> takes, less the settle wait that is not counted (<b>^||OcuRush.Settled</b>); <var>done</var>, <var>message</var> and <var>status</var> return its answers.
+/// The caller holds the turn.
+Method TimedHandover(Output done, Output message, Output status) As %Numeric
+{
+    Kill ^||OcuRush.Settled
+    Set tBegun = $ZHorolog
+    Set status = ##class(OcuRush.Engine.Seat).Handover(.done, .message)
+    Set tSeconds = $ZHorolog - tBegun
+    Set tSettled = +$Get(^||OcuRush.Settled)
+    Return $Select(tSeconds > tSettled: tSeconds - tSettled, 1: 0)
+}
+
+/// A new game and a handover over a log of <parameter>ROWMAX</parameter> rows that are all older than the kept days, with its marker, delete every aged row and the marker, and take at most 2 seconds
+/// (AD-17's limit for a reset, less the settle wait that is not counted). The new game is <method>OcuRush.Engine.PlayThrough.Reset</method>'s measure, <b>resetSeconds</b>; the handover is
+/// <method>OcuRush.Engine.Seat.Handover</method> with the seat empty and one place waiting, which runs the same reset and admits the place. The seat is emptied and the log put back after the test.
+Method TestAResetOverAFullAgedLogTakesAtMostTwoSeconds()
+{
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..SetLogAside()
+    Do ..FillAgedLog()
+    Set tRecord = {}
+    Set tFault = ##class(OcuRush.Engine.PlayThrough).Reset(tRecord)
+    Do $$$AssertEquals(tFault, "", "the new game over the aged log starts clean")
+    Do $$$AssertEquals(..LogCount("filler"), 0, "every aged row is gone after the new game")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 0, "and so is the marker")
+    Do $$$AssertTrue(tRecord.resetSeconds '> 2, "the new game took " _ tRecord.resetSeconds _ " s less the settle wait; the limit is 2 s")
+    Do ..FillAgedLog()
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tToken = ..Queued()
+    Do $$$AssertNotEquals(tToken, "", "one place waits")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Places(), 1, "and the seat is empty")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.TurnLock).Take(), "the turn is taken")
+    Set tCounted = ..TimedHandover(.tDone, .tMessage, .tSC)
+    Do ##class(OcuRush.Engine.TurnLock).Release()
+    Do $$$AssertStatusOK(tSC, "the handover returns OK")
+    Do $$$AssertEquals(tDone _ "|" _ tMessage, "1|", "it admitted the place and has no message")
+    Do $$$AssertEquals(..LogCount("filler"), 0, "every aged row is gone after the handover")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Log).Full(), 0, "and so is the marker")
+    Do $$$AssertTrue(tCounted '> 2, "the handover took " _ $FNumber(tCounted, "", 3) _ " s less the settle wait; the limit is 2 s")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do ..PutLogBack()
+}
+
+/// A bad stored config value that a full log refused to record is not marked as logged: it reads its default and leaves no marker, and the next read, once the log has room, writes its row.
+/// The test clears the key, and so any marker under it, before it stores the bad value; the key's stored value and the rows the test set aside are put back after the test.
+Method TestAConfigFallbackTheFullLogRefusedIsLoggedByALaterRead()
+{
+    Set tKey = "queueIdleSeconds"
+    Set tHad = $Data(^OcuRush.Config(tKey)) # 2, tWas = $Get(^OcuRush.Config(tKey))
+    Set tDefault = ##class(OcuRush.Engine.Config).#QUEUEIDLE
+    Set tError = ""
+    Try {
+        Do ..SetLogAside()
+        Do ..FillAgedLog()
+        Kill ^OcuRush.Config(tKey)
+        Set ^OcuRush.Config(tKey) = "x"
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueIdle(), tDefault, "a bad value reads its default over a full log")
+        Do $$$AssertEquals(..LogCount("config-default-used"), 0, "the full log took no config row")
+        Do $$$AssertEquals($Data(^OcuRush.Config(tKey, "logged")), 0, "and no marker says the value was logged")
+        Kill ^OcuRush.Engine.LogD, ^OcuRush.Engine.LogI
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).QueueIdle(), tDefault, "the next read reads the default again")
+        Do $$$AssertEquals(..LogCount("config-default-used"), 1, "and, with room in the log, writes the row")
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    Kill ^OcuRush.Config(tKey)
+    If tHad Set ^OcuRush.Config(tKey) = tWas
+    Do $$$AssertEquals(tError, "", "no error")
+}
+
 /// Rows in the log are still there after a new game, and the start is clean.
 Method TestANewGameKeepsTheLog()
 {

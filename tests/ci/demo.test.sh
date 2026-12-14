@@ -3,12 +3,15 @@
 #   - docker-compose.demo.yml changes only the restart policy: the resolved configuration of the base file and of the base file with the override differ only in
 #     services.iris.restart;
 #   - deploy/nginx-ocurush.conf forwards only /ocurush/ (every location that has a proxy_pass starts /ocurush and the catch-all location / has none), limits
-#     /ocurush/api/lots/next/ with limit_req, limits POST and DELETE /ocurush/api/seat per client address (a GET has no key), answers the root with 301 to
-#     /ocurush/ and forwards nothing for it, listens with ssl and sets one proxy_read_timeout of at least 120 s;
+#     /ocurush/api/lots/next/ with limit_req, limits POST and DELETE /ocurush/api/seat per client address (a GET has no key), limits every other path under
+#     /ocurush/api/ (the state read above all) to 10 r/s with a burst of 20 in a case-insensitive location that comes after the seat and lots locations (DW-276),
+#     (the pace arithmetic that the conf's comment and the handoff note state, a seated page's worst second of 9 and a shared address's 8 requests a second, is derived from
+#     web/js/main.js's FAST and SLOW, Config's QUEUECAP and the zone's rate and burst),
+#     answers the root with 301 to /ocurush/ and forwards nothing for it, listens with ssl and sets one proxy_read_timeout of at least 120 s;
 #   - the Dockerfile reads TESTONLY and PROFILES from Installer.cls, with the same sed as tests/ci/package.test.sh, and names no test folder itself, and its final stage
 #     takes src only from the source stage (so no layer of the image holds the folder the source stage removes);
 #   - ci/demo-test.sh calls no Ens or Security class and reads no password field itself, and every read of the service password goes only into a count of files;
-#   - docs/handoff/demo-deploy.md names the proxy_read_timeout of the sample, the December 15 deadline of the amd64 check, the override's command, the health keys, the /seat limit and the root redirect.
+#   - docs/handoff/demo-deploy.md names the proxy_read_timeout of the sample, the December 15 deadline of the amd64 check, the override's command, the health keys, the /seat limit, the API limit and the root redirect.
 # Each check is also run on a copy that breaks it, and must fail there.
 # Needs: bash, grep, sed, awk, jq and docker with the compose plugin.
 
@@ -86,6 +89,56 @@ has_seat_limit() {
 }
 check "the proxy sample limits POST and DELETE /ocurush/api/seat to 1 r/s for each address with a burst of 5, in any letter case, and answers 429, and a GET has no key" has_seat_limit "$CONF"
 
+# has_api_limit <conf>: every path under /ocurush/api/ that the seat and lots locations do not take is limited per client address, in any letter case: the zone,
+# the burst, the status, and the place of its location after theirs (nginx takes the first regular expression location that matches, so one request is counted in
+# one zone only).
+has_api_limit() {
+  local locs seat lots api
+  grep -q '^ *limit_req_zone \$binary_remote_addr zone=ocurush_api:[0-9]*m rate=10r/s;' "$1" || { echo "no API zone at 10 r/s keyed by the client address"; return 1; }
+  locs=$(locations "$1")
+  printf '%s\n' "$locs" | grep -q '^~\* \^/ocurush/api/ http' || { echo "the API location is not a case-insensitive regular expression"; return 1; }
+  awk '/^[ \t]*location[ \t]+~\*[ \t]+\^\/ocurush\/api\/[ \t]*\{/{b=1} b&&/limit_req zone=ocurush_api burst=20 nodelay;/{lim=1} b&&/limit_req_status 429;/{st=1} b&&/^[ \t]*}/{b=0} END{exit (lim&&st)?0:1}' "$1" || { echo "the API location has no limit_req with burst 20, nodelay and status 429"; return 1; }
+  seat=$(printf '%s\n' "$locs" | grep -n '^~\* \^/ocurush/api/seat\$ http' | head -1 | cut -d: -f1)
+  lots=$(printf '%s\n' "$locs" | grep -n '^~\* \^/ocurush/api/lots/next/ http' | head -1 | cut -d: -f1)
+  api=$(printf '%s\n' "$locs" | grep -n '^~\* \^/ocurush/api/ http' | head -1 | cut -d: -f1)
+  { [ -n "$seat" ] && [ -n "$lots" ] && [ -n "$api" ] && [ "$api" -gt "$seat" ] && [ "$api" -gt "$lots" ]; } || { echo "the API location does not come after the seat and lots locations"; return 1; }
+}
+check "the proxy sample limits every other path under /ocurush/api/ to 10 r/s for each address with a burst of 20, in any letter case, answers 429, and its location comes after the seat and lots locations" has_api_limit "$CONF"
+
+# page_pace_agrees <conf> <note> <main.js> <Config.cls>: the arithmetic that the conf's comment and the note give for the API zone follows from the sources. A seated page reads once
+# every FAST ms at most (one read at a time, the next one FAST ms after the answer: 1000 / FAST reads a second) and has at most ACTIONS actions in flight (one for each of New game,
+# Next day and the three scenes a day raises, AD-15), so its worst second is reads + ACTIONS and it sustains reads. A queued page reads every SLOW ms, so a shared address with the
+# seated page and a full queue (Config's QUEUECAP) sends reads + QUEUECAP * 1000 / SLOW requests a second. The worst second must fit the burst and the shared figure the rate, and both files
+# must say these numbers in the words the check reads.
+ACTIONS=5
+page_pace_agrees() {
+  local conf=$1 note=$2 js=$3 cfg=$4 fast slow cap rate burst reads worst shared queued per squashed f
+  fast=$(sed -n 's/^const FAST = \([0-9][0-9]*\);.*/\1/p' "$js")
+  slow=$(sed -n 's/^const SLOW = \([0-9][0-9]*\);.*/\1/p' "$js")
+  cap=$(sed -n 's/^Parameter QUEUECAP = \([0-9][0-9]*\);.*/\1/p' "$cfg")
+  rate=$(sed -n 's/^ *limit_req_zone .*zone=ocurush_api:[0-9]*m rate=\([0-9][0-9]*\)r\/s;.*/\1/p' "$conf")
+  burst=$(sed -n 's/^ *limit_req zone=ocurush_api burst=\([0-9][0-9]*\) nodelay;.*/\1/p' "$conf")
+  [ -n "$fast" ] && [ -n "$slow" ] && [ -n "$cap" ] && [ -n "$rate" ] && [ -n "$burst" ] || { echo "FAST, SLOW, QUEUECAP, the API rate or the API burst could not be read"; return 1; }
+  [ $((1000 % fast)) -eq 0 ] && [ $((slow % 1000)) -eq 0 ] || { echo "FAST $fast and SLOW $slow are not whole reads a second and whole seconds"; return 1; }
+  reads=$((1000 / fast))
+  worst=$((reads + ACTIONS))
+  queued=$((cap * 1000 / slow))
+  per=$(awk -v s="$slow" 'BEGIN { print 1000 / s }')
+  [ $((cap * 1000 % slow)) -eq 0 ] || { echo "$cap queued pages at one read every $slow ms are not a whole number of requests a second"; return 1; }
+  shared=$((reads + queued))
+  [ "$worst" -le "$burst" ] || { echo "a seated page's worst second of $worst requests is over the burst of $burst"; return 1; }
+  [ "$shared" -lt "$rate" ] || { echo "a seated page and $cap queued pages send $shared requests a second, not under the rate of $rate"; return 1; }
+  squashed=$(sed -n 's/^# *//p' "$conf" | tr '\n' ' ' | sed 's/  */ /g')
+  for f in "$squashed" "$(tr '\n' ' ' <"$note" | sed 's/  */ /g')"; do
+    printf '%s' "$f" | grep -qF "limited to $rate requests a second for each client address, with a burst of $burst" || { echo "the text does not say the API limit is $rate a second with a burst of $burst"; return 1; }
+    printf '%s' "$f" | grep -qF "reads at most $reads times a second (every $fast ms) and has at most $ACTIONS actions in flight, so its worst second is $worst requests and it sustains $reads" || { echo "the text does not say a seated page reads $reads times a second with at most $ACTIONS actions, worst second $worst"; return 1; }
+    printf '%s' "$f" | grep -qiF "queued page reads every $((slow / 1000)) seconds" || { echo "the text does not say a queued page reads every $((slow / 1000)) seconds"; return 1; }
+    printf '%s' "$f" | grep -qF "$cap queued pages" || { echo "the text does not name the $cap queued pages of the queue cap"; return 1; }
+    printf '%s' "$f" | grep -qF "$reads + $cap * $per = $shared requests a second, under the rate of $rate" || { echo "the text does not say $reads + $cap * $per = $shared requests a second, under the rate of $rate"; return 1; }
+  done
+}
+check "the API limit's arithmetic in the conf and the note (a seated page's worst second, a shared address's rate) follows from main.js's FAST and SLOW, Config's QUEUECAP and the zone's rate and burst" page_pace_agrees "$CONF" "$NOTE" web/js/main.js src/OcuRush/Engine/Config.cls
+
 # root_redirects <conf>: the exact location / redirects to /ocurush/ and forwards nothing.
 root_redirects() {
   locations "$1" | grep -q '^= / -$' || { echo "there is no exact location / that forwards nothing"; return 1; }
@@ -143,9 +196,10 @@ note_agrees() {
   grep -q 'OCURUSH_PROFILE=demo' "$2" || { echo "the note does not name OCURUSH_PROFILE=demo"; return 1; }
   grep -q '`ready`' "$2" && grep -q '`logFull`' "$2" || { echo "the note does not name the health keys ready and logFull"; return 1; }
   grep -q 'DELETE /ocurush/api/seat. are limited to 1 request a second' "$2" || { echo "the note does not name the /seat limit"; return 1; }
+  grep -q 'is limited to 10 requests a second for each client address, with a burst of 20' "$2" || { echo "the note does not name the API limit"; return 1; }
   grep -q '^- `/` answers 301 to `/ocurush/`' "$2" || { echo "the note does not name the root redirect"; return 1; }
 }
-check "the handoff note names the sample's proxy_read_timeout, the December 15 amd64 check, the override's command, the health keys, the /seat limit and the root redirect" note_agrees "$CONF" "$NOTE"
+check "the handoff note names the sample's proxy_read_timeout, the December 15 amd64 check, the override's command, the health keys, the /seat limit, the API limit and the root redirect" note_agrees "$CONF" "$NOTE"
 
 # --- The same checks on copies that break one thing each --------------------------------------------------------------------------------------------------
 breaks() {
@@ -183,6 +237,34 @@ check "a proxy with no seat location fails the seat check" breaks has_seat_limit
 check "a proxy whose seat limit answers 503 fails the seat check" breaks has_seat_limit "$WORK/seat-503.conf"
 check "a proxy whose seat zone has another rate fails the seat check" breaks has_seat_limit "$WORK/seat-rate.conf"
 check "a proxy with no seat zone fails the seat check" breaks has_seat_limit "$WORK/seat-nozone.conf"
+# the broken copies of the API limit: each breaks one thing
+grep -v '^limit_req_zone \$binary_remote_addr zone=ocurush_api' "$CONF" >"$WORK/api-nozone.conf"
+sed 's/\(zone=ocurush_api:[0-9]*m rate=\)10r\/s;/\150r\/s;/' "$CONF" >"$WORK/api-rate.conf"
+sed 's/limit_req zone=ocurush_api burst=20 nodelay;/limit_req zone=ocurush_api burst=200 nodelay;/' "$CONF" >"$WORK/api-burst.conf"
+sed 's/location ~\* \^\/ocurush\/api\/ {/location ~ ^\/ocurush\/api\/ {/' "$CONF" >"$WORK/api-case.conf"
+sed '/^    location ~\* \^\/ocurush\/api\/ {$/,/^    }$/ s/limit_req_status 429;/limit_req_status 503;/' "$CONF" >"$WORK/api-503.conf"
+awk 'FNR == NR { if ($0 == "    location ~* ^/ocurush/api/ {") b = 1; if (b) blk = blk $0 "\n"; if (b && $0 == "    }") b = 0; next }
+  $0 == "    location ~* ^/ocurush/api/seat$ {" { printf "%s\n", blk }
+  $0 == "    location ~* ^/ocurush/api/ {" { skip = 1 }
+  skip { if ($0 == "    }") { skip = 0; getline } ; next }
+  { print }' "$CONF" "$CONF" >"$WORK/api-first.conf"
+check "a proxy with no API zone fails the API check" breaks has_api_limit "$WORK/api-nozone.conf"
+check "a proxy whose API zone has another rate fails the API check" breaks has_api_limit "$WORK/api-rate.conf"
+check "a proxy whose API limit has another burst fails the API check" breaks has_api_limit "$WORK/api-burst.conf"
+check "a proxy whose API location is case-sensitive fails the API check" breaks has_api_limit "$WORK/api-case.conf"
+check "a proxy whose API limit answers 503 fails the API check" breaks has_api_limit "$WORK/api-503.conf"
+check "a proxy whose API location comes before the seat location fails the API check" breaks has_api_limit "$WORK/api-first.conf"
+# the broken copies of the arithmetic: each changes one source figure, or the zone's rate
+sed 's/^const FAST = 250;/const FAST = 100;/' web/js/main.js >"$WORK/main-fast.js"
+sed 's/^const SLOW = 5000;/const SLOW = 1000;/' web/js/main.js >"$WORK/main-slow.js"
+sed 's/^Parameter QUEUECAP = 20;/Parameter QUEUECAP = 40;/' src/OcuRush/Engine/Config.cls >"$WORK/Config-cap.cls"
+sed 's/\(zone=ocurush_api:[0-9]*m rate=\)10r\/s;/\18r\/s;/' "$CONF" >"$WORK/api-rate8.conf"
+check "a page that reads every 100 ms fails the pace check, on the shared rate" fails_with "not under the rate of 10" page_pace_agrees "$CONF" "$NOTE" "$WORK/main-fast.js" src/OcuRush/Engine/Config.cls
+check "a queued page that reads every second fails the pace check, on the shared rate" fails_with "not under the rate of 10" page_pace_agrees "$CONF" "$NOTE" "$WORK/main-slow.js" src/OcuRush/Engine/Config.cls
+check "a queue cap of 40 fails the pace check, on the shared rate" fails_with "not under the rate of 10" page_pace_agrees "$CONF" "$NOTE" web/js/main.js "$WORK/Config-cap.cls"
+sed 's/4 + 20 \* 0.2 = 8 requests/4 + 20 * 0.2 = 9 requests/' "$NOTE" >"$WORK/note-shared.md"
+check "a note whose shared-address sum is not the derived one fails the pace check" fails_with "does not say 4 + 20 * 0.2 = 8" page_pace_agrees "$CONF" "$WORK/note-shared.md" web/js/main.js src/OcuRush/Engine/Config.cls
+check "an API zone of 8 r/s fails the pace check, on the shared rate" fails_with "not under the rate of 8" page_pace_agrees "$WORK/api-rate8.conf" "$NOTE" web/js/main.js src/OcuRush/Engine/Config.cls
 awk '/^    location = \/ \{$/ { skip = 1 } skip { if ($0 ~ /^    }$/) { skip = 0; getline } ; next } { print }' "$CONF" >"$WORK/root-none.conf"
 awk '/^    location = \/ \{$/ { print; print "        proxy_pass http://127.0.0.1:52773;"; next } { print }' "$CONF" >"$WORK/root-forward.conf"
 sed '/^    location = \/ {$/,/^    }$/ s|return 301 /ocurush/;|return 302 /ocurush/;|' "$CONF" >"$WORK/root-302.conf"
@@ -216,5 +298,7 @@ grep -v 'api/seat' "$NOTE" >"$WORK/note-no-seat.md"
 check "a note that does not name the /seat limit fails the note check" breaks note_agrees "$CONF" "$WORK/note-no-seat.md"
 grep -v '^- `/` answers 301' "$NOTE" >"$WORK/note-no-root.md"
 check "a note that does not name the root redirect fails the note check" breaks note_agrees "$CONF" "$WORK/note-no-root.md"
+grep -v 'is limited to 10 requests a second for each client address' "$NOTE" >"$WORK/note-no-api.md"
+check "a note that does not name the API limit fails the note check" breaks note_agrees "$CONF" "$WORK/note-no-api.md"
 
 finish
