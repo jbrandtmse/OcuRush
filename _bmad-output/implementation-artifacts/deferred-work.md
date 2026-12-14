@@ -1790,6 +1790,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: platform-facts.md 8.2c M2, M3 and Reading; hosted run 49251269085 slowest advances call .777/.579/.586, queue 1.911/1.997/1.999
 - 2026-12-14T13:05:24Z status=routed owner=burndown by=lead note=measure where the advance call's time goes on a CPU-capped stack (docker --cpus, as 8.2b M1) and cut OcuRush's own share if measurable; no limit, pool, poll or queue changed; asked by the Contest Planner 2026-12-14
 - 2026-12-14T13:30:44Z occurrence=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=SyncCubes now also runs LastCubeEventId and LockRows on advance phase 2 and reset step 4 (probe discarded); local 2-CPU: no growth; include in the measurement
+- 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow: remainder 2 under cap 8, no entry with 2 occurrences, so no burn-down story; Epic 9's X.0 fix-or-close pass takes it (measure the advance call on a CPU-capped stack; no limit, pool, poll or queue changed)
 
 ### DW-272: The doc comments of Turn.Join and Turn.Leave still say a join that finds the seat free is seated before the answer and a leave's handover runs before it; since D12 a busy turn skips the handover at once
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
@@ -1800,3 +1801,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: Cubes.cls:122-148 and 160-173 (Rule 2: a weak stated reason); unifying them changes src/OcuRush outside Test, so both play-through reports would be regenerated
 - 2026-12-14T13:30:44Z status=wontfix-accepted owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=reopen_if=a third copy of the CubeEvent row loop or a change to how Cubes detects the lock error (unify the loops then)
+
+### DW-274: An out-of-range config value falls back to its default without a word: the server should log one line naming the key, the value given and the default used (log only, no public text), so a deployment typo is visible
+- source: inbox U-168 (owner via Contest Planner, 2026-12-14) | severity: low | fix-risk: low | footprint: in-epic
+- evidence: U-168 answer #522: KEEP W1, W1b, W2, S1, S2 with one change; Config.Whole ranges from 8.2c (ce61f01) fall back silently
+- 2026-12-14T15:05:53Z status=routed owner=burndown by=lead note=veto change U-168: engine change (src/OcuRush/Engine/Config.cls), so both content/*/playthrough.json reports are regenerated; no public text
+- 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow (as DW-271); U-168's change: an out-of-range config value logs one line (key, value given, default used), log only; an engine change, so both play-through reports are regenerated

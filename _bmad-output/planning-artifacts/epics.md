@@ -1448,6 +1448,8 @@ So that I can play again and see other choices hold up.
 - DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
 - DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
 - DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
+- DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s; measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14)
+- DW-274: an out-of-range config value still falls back to its default, and the server logs one line naming the key, the value given and the default used (log only, no public text), so a deployment typo is visible; an engine change, so both play-through reports are regenerated (ledger; routed by burndown 2026-12-14, owner decision U-168)
 
 ## Epic 10: External BI report (Superset)
 
