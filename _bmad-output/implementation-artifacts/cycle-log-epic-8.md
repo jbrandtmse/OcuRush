@@ -161,3 +161,5 @@
 2026-12-14T08:35:53Z	Story 8.3	ledger_adjudicated	owned=3 resolved=3(DW-226,DW-242,DW-246) reowned=0 terminal=0 slice_after=empty new_by_cr=DW-263..269(routed2,decision-pending3,wontfix2)+DW-187_occurrence
 2026-12-14T09:09:46Z	Story 8.3	smoke_complete	result=pass iterations=1 defects_caught=0 story_base=4073a3e install=ok(69s,task-2_README_answer) ipm_load=ok(47s,second21,admin_Dashboard_Viewer,no_password_printed) browser=211+2(local_dashboard) contract=pass gates=shell,paths,content_PASS(engine_hash_unchanged;reports_restored) src_OcuRush_changed=none stacks_left=0 tree_unchanged_by_smoke=true
 2026-12-14T09:09:46Z	Story 8.3	fresh_check	tests=seat-fixtures35+phases80_each_order_on_fresh_stacks(fwd:seat,phases;rev:phases,seat)+shell_suites_fwd+rev(repo91,workflow53,content-guide99,season-dataset31,web23,platform-facts7) result=pass unit=809(no_class_changed;implement_full_run_809/809)
+2026-12-14T09:10:25Z	Story 8.3	committed	sha=3277d01 ci=pending runs=49251269085(ci-check/epic8-amd64) pushed=OCR-epic8,ci-check/epic8-amd64
+2026-12-14T09:10:25Z	Story 8.3	inbox_resolved	U-150,U-152 applied_in=3277d01
