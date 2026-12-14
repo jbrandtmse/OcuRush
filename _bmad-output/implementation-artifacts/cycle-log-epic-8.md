@@ -216,3 +216,5 @@
 2026-12-14T15:31:51Z	Epic 8	owner_decision	id=U-170 at=2026-12-14T15:25:40Z#534 via=inbox by=Contest_Planner(relay,quote=delegated_authority) answer=KEEP_the_caveat_wording;ships_before_release_in_Epic_9_X.0
 2026-12-14T15:32:00Z	Epic 8	ci_green_verified	runs=49321352418 head=131db1d result=success via=ci-check/epic8-amd64(epic_branch_no_push_trigger) note=since_131db1d_bookkeeping_only(cycle_log,ledger,tracker)
 2026-12-14T15:32:00Z	Epic 8	epic_merge_started	head=131db1d(+bookkeeping) feature=feature/OCR_OcuRush_Build conditions=all_done(8.1,8.2,8.2b,8.3,8.2c),burndown_logged(complete),verdict_accepted-with-open-items(U-169_accepted),decision_sheet_recorded(+supplement_DW-275),open_vetoes=0<20,feature_ancestor(8a6a4e8)
+2026-12-14T15:32:17Z	Epic 8	epic_merged_to_feature	repos=. feature_sha=d9bae9d merge_sha=d9bae9d epic_head=728d926 submodules= branch_deleted=OCR-epic8(local+origin) inbox_snapshot=yes(redacted)
+2026-12-14T15:32:17Z	Epic 8	epic_branches_deleted	repos=. branch=OCR-epic8(local+origin) note=ci-check/epic8-amd64_kept
