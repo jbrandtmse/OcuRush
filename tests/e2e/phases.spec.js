@@ -498,6 +498,59 @@ test.describe('the rows of the I/O matrix', () => {
     await expect(status(page)).not.toHaveText(R1.networkAction);
   });
 
+  // An accepted action releases its control only on a good read; a refused read (the proxy's 429, a 500) keeps it busy.
+  const refusedReads = [
+    { title: 'a 429 that is not JSON', entry: { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' }, line: R1.networkRead },
+    { title: 'a 500 with an error body', entry: { status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } }, line: 'The server could not answer.' },
+  ];
+  for (const { title, entry, line } of refusedReads) {
+    test(`an accepted New game stays busy through a read refused with ${title}, until a good read`, async ({ page }) => {
+      const action = hold();
+      const second = hold();
+      const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: action.until }] });
+      await expect(enabledOptions(page)).toHaveCount(5);
+      await newGameButton(page).click();
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+      serve.set('state', [entry, { file: 'state-day0', until: second.until }]);
+      action.release();
+      await expect(status(page)).toHaveText(line);
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await newGameButton(page).dispatchEvent('click');
+      await sleep(1000);
+      expect(serve.count('game')).toBe(1);
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+      second.release();
+      await expect(page.locator('[data-key="line:day-zero"]')).toHaveText(R1.dayZero);
+      await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(status(page)).toHaveText('');
+      expect(serve.count('game')).toBe(1);
+    });
+  }
+
+  test('an accepted New game still waiting when Give up is answered leaves no new-game line, and a rejoin releases it', async ({ page }) => {
+    const action = hold();
+    const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+    const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: action.until }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await newGameButton(page).click();
+    serve.set('state', [refused]);
+    action.release();
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(page.locator('#seat [data-key="seat:line"]')).toHaveText(R1.gaveUp);
+    await expect(status(page)).toHaveText('');
+    await sleep(500);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('leave')).toBe(1);
+    serve.set('state', ['state-scenes']);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(page.locator('#seat [data-key="seat:line"]')).toHaveText(R1.seated);
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(status(page)).toHaveText('');
+  });
+
   test('an error answer shows the server message', async ({ page }) => {
     await open(page, { state: [{ status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } }] });
     await expect(status(page)).toHaveText('The server could not answer.');

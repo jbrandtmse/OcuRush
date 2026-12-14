@@ -2,7 +2,8 @@
 title: 'Story 11.0: Epic 9 deferred cleanup'
 type: 'bugfix'
 created: '2026-12-14'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '0f3cec7aeb4c9b8b10cf61ccd1d022e9f9cc45d1'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -73,6 +74,20 @@ deferred: []
 ## Spec Change Log
 
 ## Review Triage Log
+### 2026-12-14 — Review pass
+- verdicts: 13 findings from the three finding layers (the intent layer is descriptive) — high 0, medium 1, low 11, false 1, maybe-false 0; rows below group findings that share a root cause
+- findings:
+  - `[low]` `patch` (blind, edge x2, gap) A Give up leaves `new-game` busy and the rejoin was untested -- the rejoin step was added to the Give-up case: after Join, New game is not `aria-disabled` and the status line is empty (green in the browser run).
+  - `[low]` `patch` (blind) The `act` comment was wrapped mid-sentence -- re-flowed.
+  - `[low]` `reject` (blind) The Auto Run Result block is stale -- rewritten at finalize.
+  - `[medium]` `reject` (blind, edge, intent) A persistent refusal keeps the control busy with no cap -- D1 and the intent ("no timer or count that releases a control without a good read"); by design.
+  - `[low]` `reject` (blind) The new cases use fixed sleeps for the negative checks -- the spec asks for "still busy after 1 s"; the waits sit far below the 5 s read.
+  - `[low]` `reject` (blind, intent) Only New game is pinned -- D3: Next day and choices share `act` and the release loop.
+  - `[low]` `reject` (edge) A dropped or hidden-tab read lengthens the busy window -- the unchanged `from <= number` rule.
+  - `[low]` `reject` (gap) The "no second POST" assertion has no mutation of its own -- Rule 19 asks for one mutation per AC; the AC1 mutation is recorded.
+  - `[low]` `reject` (gap) The held good read is released after the 1 s check, so the cases do not observe busy during a read in flight -- not required by AC1; the release is asserted after it.
+  - `[false]` `reject` (intent) Item 4 is fixed at the status-line surface while `ui.busy` keeps `new-game` -- intended (D2): the control is released by the next good read, now pinned by the rejoin step.
+  - `[low]` `reject` (intent x4) Descriptive notes: stubbed proxy, pacing pinned by existing cases, 409 and network paths unchanged -- no defect.
 
 ## Design Notes
 
@@ -120,9 +135,23 @@ Every command runs in the foreground with `timeout: 600000`, its output in a fil
 - AC1: `|| outcome === 'error'` put back in the release condition of `readOnce` → the new case red on "still busy" for both the 429 and the 500 rows.
 - AC2: the `seated` condition removed from the `newGameWait` line → the Give-up case red on the status line.
 
+mutation: AC1 -- `|| outcome === 'error'` put back in the release condition of `readOnce` -> all 3 new cases red (both the 429 and the 500 row at "still busy": New game expected `aria-disabled="true"`, received none; the Give-up case at the same assertion); reverted, `web/js/main.js` byte-identical to the fixed file.
+mutation: AC2 -- `seated &&` removed from the `newGameWait` line in `render` -> the Give-up case red on the status line (expected empty, received the new-game line), the two refused-read rows still green; reverted, `web/js/main.js` byte-identical to the fixed file.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned and halted after planning, as the dispatch asked. Ledger inbox: DW-286 addressed (tasks 1 and 3, AC1); none declined. Governing ADs: AD-9, AD-10, AD-12. Decided in-stage: D1 to D3 under Design Notes.
+Summary: an accepted action's control is now released only by an `ok` or no-game read that began after it; a refused read (429, 500) keeps it busy and shows its read notice. The `newGameWait` line shows only while seated.
+
+Files changed:
+- `web/js/main.js`: release condition without `error`; `newGameWait` only while seated; `act` comment.
+- `tests/e2e/phases.spec.js`: two table-driven cases (429 not JSON, 500 with error body) and the Give-up case with a rejoin step, all titled "an accepted New game ...".
+- This spec: mutation lines, triage log, result.
+
+Review: 13 findings from the three finding layers plus the intent report; 2 patched (rejoin step, comment re-flow), 0 deferred, the rest rejected with reasons in the triage log. Follow-up review recommended: false.
+
+Verification: `phases.spec.js` 87 passed after the patches; `demo.test.sh` 56, `api-docs.test.sh` 45; browser suite 178 + 48 + 2 = 228 passed (226 + 2 expected; unchanged cases pass); hermeticity run (`-g "an accepted New game"`) 3 passed; `ci/gate.sh shell` and `paths` PASS with no `ocr-*` stack up. The AC1 and AC2 mutations were observed red and reverted by the implement pass.
+
+Residual risk: a page whose reads keep failing keeps the control busy until a good read (D1).
