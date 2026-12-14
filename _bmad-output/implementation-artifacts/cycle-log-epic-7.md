@@ -88,3 +88,4 @@
 2026-12-13T00:17:13Z	Epic 7	epic_merge_started	head=pending_this_commit feature=feature/OCR_OcuRush_Build conditions=all_done(7.1,7.2),burndown_logged(skipped_empty),verdict_accepted-with-open-items(U-150),decision_sheet_recorded(skipped_empty),open_vetoes=1(U-149)<20,feature_ancestor(79cc66e)
 2026-12-13T00:17:35Z	Epic 7	epic_merged_to_feature	repos=. feature_sha=3ced66b merge_sha=3ced66b epic_head=05f97ed submodules= branch_deleted=OCR-epic7(local+origin) inbox_snapshot=yes(redacted)
 2026-12-13T00:17:35Z	Epic 7	epic_branches_deleted	repos=. branch=OCR-epic7(local+origin) note=epic_head_05f97ed_pushed_before_merge;ci-check/epic7-amd64_kept
+2026-12-13T00:18:00Z	Epic 7	ci_resolved	resolved_at=merge sha=3ced66b result=untriggered(feature_branch_no_push_trigger) note=merge_tree_equals_epic_head_05f97ed;code_proved_at_409075c(run49043382384);record_commit_8a6a4e8_bookkeeping_only

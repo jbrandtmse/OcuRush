@@ -120,13 +120,13 @@ ClassMethod Hours(count As %Integer, base As %Integer = 0) As %DynamicArray
 }
 
 /// A forecast row as <method>OcuRush.Store.WeatherCall.Forecasts</method> gives it: a <b>kept</b> row with <var>count</var> hours (humidity <var>base</var> + <i>n</i>) and the
-/// source <var>source</var>, kept on game day <var>day</var>, when <var>outcome</var> is <b>kept</b>; a <b>failed</b> row with the error code <var>source</var>; <b>pending</b> is a row with no outcome; any other outcome has no series.
-ClassMethod Row(day As %Integer, outcome As %String, source As %String = "", count As %Integer = 0, base As %Integer = 0) As %DynamicObject
+/// source <var>source</var>, kept on game day <var>day</var>, when <var>outcome</var> is <b>kept</b>; a <b>failed</b> row with the error code <var>source</var>; <b>pending</b> is a row with no outcome; any other outcome has no series. <var>armedAt</var> is the time the row was armed ("" for none).
+ClassMethod Row(day As %Integer, outcome As %String, source As %String = "", count As %Integer = 0, base As %Integer = 0, armedAt As %String = "") As %DynamicObject
 {
     Set tSeries = ""
     If outcome = "kept" Set tSeries = {"source": (source), "fetchedAt": "2026-12-14T10:00:00Z", "fetchMs": 120, "coordinates": "40.2641,-76.7954", "hours": (..Hours(count, base))}
     If outcome = "failed" Set tSeries = {"error": (source), "fetchMs": 15}
-    Return {"id": (day + 1), "day": (day), "outcome": ($Select(outcome = "pending": "", 1: outcome)), "series": (tSeries)}
+    Return {"id": (day + 1), "day": (day), "outcome": ($Select(outcome = "pending": "", 1: outcome)), "series": (tSeries), "armedAt": (armedAt)}
 }
 
 /// A forecast of 48 periods gives 48 hours, one of 200 gives <parameter>OcuRush.Engine.Weather.SERIESHOURS</parameter>, one of 23 is <b>bad-answer</b> (a series holds at least a day), and <b>Hours</b>
@@ -209,14 +209,52 @@ Method TestARefreshIsAskedOnlyWhenNothingCoversTheNextDay()
 {
     Set tClass = "OcuRush.Engine.Weather"
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [], 1), 1, "no row asks for a forecast")
-    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending"))], 1), 0, "a pending row asks for none")
+    Set tArmed = "2026-12-14T10:00:30.000Z", tNow = "2026-12-14T10:01:00.000Z"
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending", , , , tArmed))], 1, tNow), 0, "a pending row armed 30 seconds ago asks for none")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending"))], 1), 0, "a pending row with no time asks for none")
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], 2), 0, "a kept series that covers the next day asks for none")
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], 3), 1, "a kept series that does not cover it asks for one")
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "failed", "timeout"))], 1), 1, "a failed row asks for one")
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "refused"))], 1), 1, "a refused row asks for one")
-    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(2, "pending")), (..Row(0, "kept", "s", 48))], 3), 0, "a pending row asks for none, whatever is kept")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(2, "pending", , , , tArmed)), (..Row(0, "kept", "s", 48))], 3, tNow), 0, "a pending row asks for none, whatever is kept")
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [], ""), 0, "no next day asks for none")
     Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "kept", "s", 48))], ""), 0, "and a kept series with no next day asks for none")
+}
+
+/// A forecast call with no outcome that was armed more than 60 seconds ago (<parameter>OcuRush.Engine.Weather.CLAIMSECONDS</parameter>) has expired: <b>Needs</b> asks for a new fetch
+/// where a fresh pending row asks for none (at 59 and 60 seconds the row still waits, at 61 it has expired), also with a kept series that does not cover the day behind it, and an expired row
+/// does not hide a kept series that covers the next day. A row with no time never expires, and neither does one when no time is given.
+Method TestAnExpiredClaimAsksForANewFetch()
+{
+    Set tClass = "OcuRush.Engine.Weather", tArmed = "2026-12-14T10:00:00.000Z"
+    Set tSeconds = $Parameter(tClass, "CLAIMSECONDS")
+    Do $$$AssertEquals(tSeconds, 60, "a claim expires after 60 seconds")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending", , , , tArmed))], 1, "2026-12-14T10:00:59.000Z"), 0, "at 59 seconds the row still waits")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending", , , , tArmed))], 1, "2026-12-14T10:01:00.000Z"), 0, "at 60 seconds it still waits")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending", , , , tArmed))], 1, "2026-12-14T10:01:01.000Z"), 1, "at 61 seconds it has expired and a new fetch is asked for")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(1, "pending", , , , tArmed)), (..Row(0, "kept", "s", 48))], 3, "2026-12-14T10:05:00.000Z"), 1, "an expired row with a kept series that does not cover the day asks for a fetch")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(1, "pending", , , , tArmed)), (..Row(0, "kept", "s", 48))], 2, "2026-12-14T10:05:00.000Z"), 0, "and one that covers the day asks for none")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending"))], 1, "2026-12-14T10:05:00.000Z"), 0, "a row with no time never expires")
+    Do $$$AssertEquals($ClassMethod(tClass, "Needs", [(..Row(0, "pending", , , , tArmed))], 1), 0, "and no row expires when no time is given")
+}
+
+/// <b>Choose</b> names an expired claim <b>forecast-expired</b>, where a pending row is <b>no-series</b>: the newest row that has an outcome or has expired decides, a kept series that covers the
+/// day is still taken whatever the claim, a failed row keeps its own code, and an expired row newer than a failed one is the one named.
+Method TestAnExpiredClaimIsNamedForecastExpired()
+{
+    Set tClass = "OcuRush.Engine.Weather", tArmed = "2026-12-14T10:00:00.000Z", tLate = "2026-12-14T10:05:00.000Z"
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(0, "pending", , , , tArmed))], 1, .tCode, tLate)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|forecast-expired", "an expired claim with no series is forecast-expired")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(0, "pending", , , , tArmed))], 1, .tCode, "2026-12-14T10:00:30.000Z")
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|no-series", "a claim of 30 seconds is still no-series")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(0, "pending", , , , tArmed))], 1, .tCode)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|no-series", "with no time given nothing expires")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "pending", , , , tArmed)), (..Row(0, "kept", "older", 48, 0))], 1, .tCode, tLate)
+    Do $$$AssertEquals(tCode _ "|" _ tPick.source, "|older", "a kept series that covers the day is taken whatever the claim")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "pending", , , , tArmed)), (..Row(0, "failed", "timeout"))], 3, .tCode, tLate)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|forecast-expired", "an expired row newer than a failed one is the one named")
+    Set tPick = $ClassMethod(tClass, "Choose", [(..Row(2, "failed", "timeout")), (..Row(0, "pending", , , , tArmed))], 3, .tCode, tLate)
+    Do $$$AssertEquals(tPick _ "|" _ tCode, "|timeout", "a failed row newer than an expired one keeps its own code")
 }
 
 /// A kept forecast series as the call row keeps it: the address <var>source</var>, the fetch time <var>fetchedAt</var>, the point <var>coordinates</var> and <var>count</var> hours.

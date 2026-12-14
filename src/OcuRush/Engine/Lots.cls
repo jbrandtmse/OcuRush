@@ -71,7 +71,9 @@ ClassMethod Next(lots As %DynamicArray, item As %String, asOf As %String, minDay
 /// expirationDate, daysLeft}}</b>, where the lot is <method>Next</method>'s and <b>daysLeft</b> is the whole days from <var>asOf</var> to the date it
 /// expires. When there is no date to use, <var>code</var> is <b>no-game</b> and nothing is read; when no lot is good, <var>code</var> is
 /// <b>not-found</b>; <var>text</var> holds the words of either. A failed read is an error status, and <var>answer</var> and <var>code</var>
-/// are then "". Writes only the call log row of the gateway's read.
+/// are then "". Writes only the call log row of the gateway's read, and only for the first <method>OcuRush.Engine.Config.PublicCallCap</method> reads of a run: the reads are counted in
+/// <b>^OcuRush.PublicCalls(run)</b> (a new game forgets the count), and a read past the cap is answered and writes no row, while one <b>failure</b> row with the code <b>call-log-full</b> is written
+/// to <class>OcuRush.Engine.Log</class> for the run.
 ClassMethod NextInStock(itemId As %String, asOf As %String, minDays As %String, Output answer As %DynamicObject, Output code As %String, Output text As %String) As %Status
 {
     Set answer = "", code = "", text = ""
@@ -89,7 +91,16 @@ ClassMethod NextInStock(itemId As %String, asOf As %String, minDays As %String, 
             Set code = "no-game", text = ##class(OcuRush.Engine.State).#NOGAMETEXT
             Return $$$OK
         }
-        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, {"run": (##class(OcuRush.Engine.Reset).Run())}))
+        Set tRun = ##class(OcuRush.Engine.Reset).Run()
+        Set tCount = $Increment(^OcuRush.PublicCalls(tRun))
+        Set tContext = {"run": (tRun)}
+        If tCount > ##class(OcuRush.Engine.Config).PublicCallCap() {
+            Do tContext.%Set("log", 0, "number")
+            If tCount = (##class(OcuRush.Engine.Config).PublicCallCap() + 1) {
+                Do ##class(OcuRush.Engine.Log).Failure("OcuRush.Engine.Lots:NextInStock", "call-log-full", "The public reads of the next lot to pack have filled their share of the call log (" _ ##class(OcuRush.Engine.Config).PublicCallCap() _ " rows for this run), so further reads are answered and write no call-log row.", tRun)
+            }
+        }
+        $$$ThrowOnError(##class(OcuRush.Product.Dataset).ListRecords("productinventories", .tStock, 1000, tContext))
         Set tLot = ..Next(tStock, itemId, tAsOf, tMinDays)
         If '$IsObject(tLot) {
             Set code = "not-found", text = ..#NOLOTTEXT

@@ -73,11 +73,20 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 </Routes>
 }
 
-/// GET /health: {"status":"ok","version":"<the release version>"}.
+/// GET /health: {"status":"ok","version":"<the release version>","ready":<true once the start duty has finished for this start of the production>,"weatherMode":"live" or "recorded",
+/// "seat":"free" or "taken" (<method>OcuRush.Engine.Seat.Status</method>, judged by the seat's idle rules with no write),"queue":<the places that wait>,"logFull":<true while the engine log holds its cap marker>}.
+/// A read of the state only: it counts as no seat activity (AD-10).
 ClassMethod Health() As %Status
 {
+    Set tSeat = ##class(OcuRush.Engine.Seat).Status()
+    Set tHealth = {"status": "ok", "version": (##class(OcuRush.Engine.Config).Version())}
+    Do tHealth.%Set("ready", ''##class(OcuRush.Engine.Restart).Ready(), "boolean")
+    Set tHealth.weatherMode = ##class(OcuRush.Engine.Config).WeatherMode()
+    Set tHealth.seat = tSeat.seat
+    Set tHealth.queue = tSeat.queue
+    Do tHealth.%Set("logFull", ''##class(OcuRush.Engine.Log).Full(), "boolean")
     Set %response.Status = ..#HTTP200OK
-    Write {"status": "ok", "version": (##class(OcuRush.Engine.Config).Version())}.%ToJSON()
+    Write tHealth.%ToJSON()
     Return $$$OK
 }
 

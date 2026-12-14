@@ -585,6 +585,62 @@ Method TestARetriedAdvanceFinishesTheRaisingDayAndPlaysNoOther()
     Do $$$AssertEquals(..GameNow(), "2|open", "and the game is on day 2")
 }
 
+/// <b>GET /health</b> answers 200 with exactly the keys <b>status</b>, <b>version</b>, <b>ready</b>, <b>weatherMode</b>, <b>seat</b>, <b>queue</b> and <b>logFull</b>, in that order, each of its kind: the version is the release's, <b>ready</b> is true once the start duty
+/// has finished, the weather mode is the stored one, <b>seat</b> is <b>free</b> or <b>taken</b> and <b>queue</b> a number. With a visitor in the seat and one waiting it reads <b>taken</b> and 1; with nobody it reads <b>free</b> and 0; and the reads do
+/// not count as activity: the seat's stored times are the same after them. The base class's seat is ended first and put back.
+Method TestHealthAnswersItsKeysAndTheSeatAndQueueWithoutCountingAsActivity()
+{
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Do $$$AssertEquals(..Request("GET", ..#API _ "/health", .tFree), 200, "GET /health is answered 200")
+    Set tKeys = ""
+    If $IsObject(tFree) {
+        Set tIter = tFree.%GetIterator()
+        While tIter.%GetNext(.tKey) {
+            Set tKeys = tKeys _ "," _ tKey
+        }
+    }
+    Do $$$AssertEquals(tKeys, ",status,version,ready,weatherMode,seat,queue,logFull", "the keys")
+    Do $$$AssertEquals(tFree.status _ "|" _ tFree.version _ "|" _ tFree.%GetTypeOf("ready") _ "|" _ tFree.ready _ "|" _ tFree.weatherMode _ "|" _ tFree.seat _ "|" _ tFree.queue _ "|" _ tFree.%GetTypeOf("logFull") _ "|" _ tFree.logFull, "ok|" _ ##class(OcuRush.Engine.Config).Version() _ "|boolean|1|" _ ##class(OcuRush.Engine.Config).WeatherMode() _ "|free|0|boolean|0", "the values with the seat free")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tA = ##class(OcuRush.Engine.Seat).NewToken(), tB = ##class(OcuRush.Engine.Seat).NewToken()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Join(tA), "a visitor joins")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.WorldLock).Take(), "the world lock is taken")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Seat).Admit(), 1, "and is seated")
+    Do ##class(OcuRush.Engine.WorldLock).Release()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Join(tB), "another visitor joins")
+    Set tBefore = ^OcuRush.Seat("seat") _ "|" _ ^OcuRush.Seat("queue", $Order(^OcuRush.Seat("queue", "")))
+    Do $$$AssertEquals(..Request("GET", ..#API _ "/health", .tTaken), 200, "GET /health is answered 200 again")
+    Do $$$AssertEquals($Select($IsObject(tTaken): tTaken.seat _ "|" _ tTaken.queue, 1: ""), "taken|1", "it says the seat is taken and one place waits")
+    Do $$$AssertEquals(^OcuRush.Seat("seat") _ "|" _ ^OcuRush.Seat("queue", $Order(^OcuRush.Seat("queue", ""))), tBefore, "and changed no stored time")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+}
+
+/// Every answer of <b>/ocurush</b> carries the header <b>Content-Security-Policy</b> with the value <b>default-src 'self'</b>: the page, a script of the page, and the plain 404 of a path
+/// that is no file.
+Method TestEveryAnswerOfThePageCarriesTheContentSecurityPolicy()
+{
+    Set tWant = "default-src 'self'"
+    Do $$$AssertEquals(##class(OcuRush.Api.Page).#CSP, tWant, "the page class holds the policy")
+    For tPath = "/ocurush/", "/ocurush/js/main.js", "/ocurush/missing.js" {
+        Do $$$AssertStatusOK(..Exchange("GET", tPath, .tResponse), "GET " _ tPath _ " is answered")
+        If $IsObject(tResponse) {
+            Do $$$AssertEquals(tResponse.GetHeader("CONTENT-SECURITY-POLICY"), tWant, "GET " _ tPath _ " (" _ tResponse.StatusCode _ ") carries the policy")
+        }
+    }
+}
+
+/// <b>GET /ocurush/favicon.svg</b> is answered 200 with the content type <b>image/svg+xml</b> and the page's <b>Content-Security-Policy</b> header, and its body is an SVG document.
+Method TestTheFaviconIsServedAsSvg()
+{
+    Do $$$AssertStatusOK(..Exchange("GET", "/ocurush/favicon.svg", .tResponse), "GET /ocurush/favicon.svg is answered")
+    If '$IsObject(tResponse) Return
+    Do $$$AssertEquals(tResponse.StatusCode, 200, "it is answered 200")
+    Do $$$AssertEquals($Piece(tResponse.ContentType, ";", 1), "image/svg+xml", "as image/svg+xml")
+    Do $$$AssertEquals(tResponse.GetHeader("CONTENT-SECURITY-POLICY"), ##class(OcuRush.Api.Page).#CSP, "with the page's policy")
+    Set tBody = tResponse.Data.Read(200)
+    Do $$$AssertTrue($Extract(tBody, 1, 4) = "<svg", "the body is an SVG document")
+}
+
 /// The engine log's row cap (<parameter>OcuRush.Engine.Log.ROWMAX</parameter>) under a burst of failing public requests, over real HTTP under an
 /// application set up like <b>/ocurush/api</b>. The test fills the log by SQL with rows of the source <b>OcuRush.Test.Routes:filler</b> up to 3 rows
 /// short of the cap (and fails at once when the log holds that many already), then sends 20 requests to the probe route that records a failure: each

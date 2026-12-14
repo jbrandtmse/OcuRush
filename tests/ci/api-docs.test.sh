@@ -230,7 +230,7 @@ check "the routes table's DELETE /seat row answers the seat" \
 # seat_section: the lines of the document's section "The seat"; numbers_agree reads its four numbers.
 seat_section() { awk '/^## The seat$/ { on = 1; next } /^## / { on = 0 } on' "${1:-$DOC}"; }
 numbers_agree() {
-  local sec cap wait alone queue
+  local sec cap wait alone queue action notice passes
   sec=$(seat_section)
   [ -n "$sec" ] || { echo "the document has no section The seat"; return 1; }
   cap=$(sed -n -E 's/.*The queue holds at most ([0-9]+) visitors.*/\1/p' <<<"$sec")
@@ -242,8 +242,14 @@ numbers_agree() {
   [ $((wait * 60)) = "$(numparam "$CONFIG" SEATIDLEWAITING)" ] || { echo "the waiting limit is not Config.SEATIDLEWAITING"; return 1; }
   [ $((alone * 60)) = "$(numparam "$CONFIG" SEATIDLEALONE)" ] || { echo "the alone limit is not Config.SEATIDLEALONE"; return 1; }
   [ $((queue * 60)) = "$(numparam "$CONFIG" QUEUEIDLE)" ] || { echo "the place's limit is not Config.QUEUEIDLE"; return 1; }
+  action=$(sed -n -E 's/.*makes no game action for ([0-9]+) minutes is given a notice.*/\1/p' <<<"$sec")
+  notice=$(sed -n -E 's/.*seat passes to the first visitor in the queue ([0-9]+) seconds later.*/\1/p' <<<"$sec")
+  passes=$(sed -n -E 's/.*`\{"passesIn": ([0-9]+)\}`.*/\1/p' <<<"$sec")
+  [ -n "$action" ] && [ -n "$notice" ] && [ -n "$passes" ] || { echo "a number of the idle rule was not read: $action/$notice/$passes"; return 1; }
+  [ $((action * 60)) = "$(numparam "$CONFIG" SEATACTIONIDLE)" ] || { echo "the idle rule's 5 minutes are not Config.SEATACTIONIDLE"; return 1; }
+  [ "$notice" = "$(numparam "$CONFIG" SEATNOTICE)" ] && [ "$passes" = "$notice" ] || { echo "the idle rule's 60 seconds are not Config.SEATNOTICE"; return 1; }
 }
-check "the document's 20, 3 minutes, 30 minutes and 2 minutes are Config's defaults" numbers_agree
+check "the document's 20, 3 minutes, 30 minutes and 2 minutes, and the idle rule's 5 minutes and 60 seconds, are Config's defaults" numbers_agree
 
 # jsconst <file> <NAME>: the number of the top-level `const NAME = <n>;` of a page module.
 jsconst() { sed -n -E "s/^const $2 = ([0-9]+);\$/\1/p" "$1"; }

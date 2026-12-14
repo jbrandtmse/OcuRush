@@ -11,10 +11,10 @@ Class OcuRush.Test.WarmUp Extends OcuRush.Test.GameCase
 Parameter SOURCE = "OcuRush.Test.WarmUp:Test";
 
 /// The line <method>OcuRush.Install.Installer.StepWarm</method> prints, as a regular expression with the warm-up's last run number captured.
-Parameter LINE = "^Warm: one game of fixture-3day played in [0-9]+\.[0-9] s; new game, run ([0-9]+), at the starting fingerprint$";
+Parameter LINE = "^Warm: one game of fixture-3day played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run ([0-9]+), at the starting fingerprint$";
 
-/// Runs <method>OcuRush.Install.Installer.StepWarm</method> with its output captured into <var>text</var> and returns its status.
-Method Warm(Output text As %String) As %Status
+/// Runs <method>OcuRush.Install.Installer.StepWarm</method> over the play-through class <var>playThrough</var> with its output captured into <var>text</var> and returns its status.
+Method Warm(Output text As %String, playThrough As %String = "OcuRush.Engine.PlayThrough") As %Status
 {
     Set text = ""
     Set tFile = ##class(%File).TempFilename("txt"), tIO = $IO
@@ -22,7 +22,7 @@ Method Warm(Output text As %String) As %Status
     If '$Test Return $$$ERROR($$$GeneralError, "The output of the warm-up could not be captured.")
     Use tFile
     Try {
-        Set tSC = ##class(OcuRush.Install.Installer).StepWarm(##class(OcuRush.Engine.Config).Root(), "test")
+        Set tSC = ##class(OcuRush.Install.Installer).StepWarm(##class(OcuRush.Engine.Config).Root(), "test", playThrough)
     } Catch ex {
         Set tSC = ex.AsStatus()
     }
@@ -172,7 +172,8 @@ Method TestTheWarmUpRemovesTheEngineLogRowsItsWindowHolds()
     Do $$$AssertEquals(##class(OcuRush.Engine.Log).LastId(), tLog + 1, "its id is the greatest id before the step plus 1, with no gap")
 }
 
-/// The step returns OK and prints the <b>Warm:</b> line, whose run is two above the run before it (a game and a new game). Afterwards nothing of the warm-up is left for the first
+/// The step returns OK and prints the <b>Warm:</b> line, whose run is two above the run before it (a game and a new game), or three when the game was played once more after a missed scene and the
+/// line says so. Afterwards nothing of the warm-up is left for the first
 /// player (U-70): the run is the one before the step, and the next new game is that run plus 1 (the first game after the install reads as the install's run); the call log and the
 /// engine log hold the rows they held, by their greatest id and by their count (of the call log, the rows that carry no run: a reset clears the others, among them the row of the new game's warm), and the next engine log row has the id after the greatest, with no gap; the weather mode is the one
 /// before; and the start is clean (<method>OcuRush.Test.GameCase.Unclean</method>: day 0, <b>ready</b>, the starting fingerprint, so no issue, analysis, ledger row, task or process,
@@ -186,10 +187,11 @@ Method TestTheWarmUpPlaysAGameAndLeavesTheStart()
     Set tSC = ..Warm(.tText)
     Set tCallsAfter = ##class(OcuRush.Store.CallLog).LastId(), tLogAfter = ##class(OcuRush.Engine.Log).LastId()
     Do $$$AssertStatusOK(tSC, "the warm-up step returns OK")
-    Set tMatcher = ##class(%Regex.Matcher).%New(..#LINE, $ZStrip(tText, "<>W"))
+    Set tLine = $ZStrip(tText, "<>W"), tAgain = (tLine [ "; played again after: ")
+    Set tMatcher = ##class(%Regex.Matcher).%New($Replace(..#LINE, "$", "(; played again after: .*)?$"), tLine)
     Set tFound = tMatcher.Locate()
     Do $$$AssertTrue(tFound, "the step prints the Warm line")
-    Do $$$AssertEquals($Select(tFound: tMatcher.Group(1), 1: ""), tRun + 2, "the warm-up played a game and a new game: its last run is two above the run before it")
+    Do $$$AssertEquals($Select(tFound: tMatcher.Group(1), 1: ""), tRun + 2 + tAgain, "the warm-up played a game (once more after a missed scene) and a new game: its last run is two above the run before it, three after a replay: " _ tLine)
     Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
     Do $$$AssertEquals(tCallsAfter, tCalls, "the call log's greatest id is the one before the step")
     Do $$$AssertEquals(..Rows(tCallSQL), tCallRows, "the call log holds the rows with no run it held")
@@ -215,6 +217,87 @@ Method TestTheWarmUpPlaysRecordedWhateverModeIsStored()
     Do $$$AssertStatusOK(tSC, "the warm-up step returns OK")
     Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
     Do $$$AssertEquals(..Unclean(), "", "the new game that ended the step armed no forecast, and the start is clean")
+}
+
+/// A game that faults on a scene the product did not raise for the scene time (DW-237) is played once more: with the first game of
+/// <class>OcuRush.Test.PlayThroughGameDouble</class> returning that fault (mode <b>not-raised-once</b>), the step returns OK, plays the real game, and its <b>Warm:</b> line ends with
+/// <b>; played again after: </b> and the first game's fault; the start is clean, and the run and the weather mode are the ones before the step.
+Method TestAMissedSceneIsPlayedOnceMore()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMode = ##class(OcuRush.Engine.Weather).Mode()
+    Set tDouble = "OcuRush.Test.PlayThroughGameDouble"
+    Do $ClassMethod(tDouble, "SetMode", "not-raised-once")
+    Set tSC = ..Warm(.tText, tDouble)
+    Do $ClassMethod(tDouble, "SetMode", "")
+    Do $$$AssertStatusOK(tSC, "the warm-up returns OK after the second game passed")
+    Set tLine = $ZStrip($Piece($Translate(tText, $Char(13)), $Char(10), 1), "<>W")
+    Set tAgain = "; played again after: The scene double-1 (supplier, day 1) failed: " _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT)
+    Do $$$AssertEquals($Extract(tLine, $Length(tLine) - $Length(tAgain) + 1, $Length(tLine)), tAgain, "the line ends with the first game's fault: " _ tLine)
+    Set tMatcher = ##class(%Regex.Matcher).%New($Replace(..#LINE, "$", "; played again after: .*$"), tLine)
+    Do $$$AssertTrue(tMatcher.Locate(), "and is the Warm line, with its re-advance count and its run")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun, "the run is the one before the step")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode(), tMode, "the weather mode is the one before the step")
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// The <b>Warm:</b> line counts the advances again (DW-224): <method>OcuRush.Install.Installer.Reraised</method> sums the <b>probe.reraised</b> of a game record's days (a day with no probe adds none, and no record
+/// is none), and the step prints that sum, here with the double's mode <b>reraised</b>, whose day 1 reports one advance again, so the line's count is at least 1.
+Method TestTheWarmLineCountsTheReAdvances()
+{
+    Set tClass = "OcuRush.Install.Installer"
+    Do $$$AssertEquals($ClassMethod(tClass, "Reraised", ""), 0, "no record is no advance again")
+    Do $$$AssertEquals($ClassMethod(tClass, "Reraised", {"days": []}), 0, "a record with no day is none")
+    Do $$$AssertEquals($ClassMethod(tClass, "Reraised", {"days": [{"probe": {"reraised": 2}}, {"probe": {"reraised": 0}}, {}, {"probe": {"reraised": 3}}]}), 5, "the count is the sum of the days' probes, and a day with no probe adds none")
+    Set tDouble = "OcuRush.Test.PlayThroughGameDouble"
+    Do $ClassMethod(tDouble, "SetMode", "reraised")
+    Set tSC = ..Warm(.tText, tDouble)
+    Do $ClassMethod(tDouble, "SetMode", "")
+    Do $$$AssertStatusOK(tSC, "the warm-up returns OK")
+    Set tMatcher = ##class(%Regex.Matcher).%New("\(re-advances ([0-9]+)\)", $ZStrip(tText, "<>W"))
+    Set tFound = tMatcher.Locate()
+    Do $$$AssertTrue(tFound, "the step prints the count")
+    Do $$$AssertTrue($Select(tFound: tMatcher.Group(1), 1: 0) >= 1, "and it counts the double's advance again: " _ $ZStrip(tText, "<>W"))
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// A fault that is not a missed scene is not played again (DW-237): with every game of the double returning another fault (mode <b>other-fault</b>, a day that stayed at dayStart and quotes a missed
+/// scene's words among its scenes' states) the step fails at once after one game, and its error holds that fault and not the words of two faulted games; no <b>Warm:</b> line is printed, the weather mode is the one before the step, and the start is clean once the run is put back.
+Method TestAnotherFaultIsNotPlayedAgain()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMode = ##class(OcuRush.Engine.Weather).Mode()
+    Set tDouble = "OcuRush.Test.PlayThroughGameDouble"
+    Do $ClassMethod(tDouble, "SetMode", "other-fault")
+    Set tSC = ..Warm(.tText, tDouble)
+    Set tGames = $Get(^||OcuRushPlayThroughMisses)
+    Do $ClassMethod(tDouble, "SetMode", "")
+    Do $$$AssertStatusNotOK(tSC, "the warm-up fails")
+    Set tWords = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertEquals(tGames, 1, "one game was asked for")
+    Do $$$AssertTrue((tWords [ "StepWarm stopped on the warm-up game: ") && (tWords [ "Day 1 was still at dayStart after 15 s: double-1 failed ("), "the error names the step and the fault: " _ tWords)
+    Do $$$AssertNotTrue(tWords [ "faulted twice", "and does not say that two games faulted")
+    Do $$$AssertNotTrue(tText [ "Warm:", "no Warm line is printed")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode(), tMode, "the weather mode is the one before the step")
+    Do ##class(OcuRush.Engine.Reset).RestoreRun(tRun)
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
+}
+
+/// A second game that faults too fails the step (DW-237): with every game of the double returning the fault (mode <b>not-raised</b>) the step's error names the step, both faults (<b>double-1</b> and
+/// <b>double-2</b>) and no <b>Warm:</b> line is printed; the weather mode is the one before the step, and the start is clean once the run is put back.
+Method TestASecondMissFailsTheStepWithBothFaults()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run(), tMode = ##class(OcuRush.Engine.Weather).Mode()
+    Set tDouble = "OcuRush.Test.PlayThroughGameDouble"
+    Do $ClassMethod(tDouble, "SetMode", "not-raised")
+    Set tSC = ..Warm(.tText, tDouble)
+    Do $ClassMethod(tDouble, "SetMode", "")
+    Do $$$AssertStatusNotOK(tSC, "the warm-up fails")
+    Set tWords = $System.Status.GetOneStatusText(tSC)
+    Do $$$AssertTrue(tWords [ "StepWarm stopped on the warm-up game: ", "the error names the step and the warm-up game: " _ tWords)
+    Do $$$AssertTrue((tWords [ "The scene double-1 ") && (tWords [ "The scene double-2 "), "and both faults")
+    Do $$$AssertNotTrue(tText [ "Warm:", "no Warm line is printed")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode(), tMode, "the weather mode is the one before the step")
+    Do ##class(OcuRush.Engine.Reset).RestoreRun(tRun)
+    Do $$$AssertEquals(..Unclean(), "", "the start is clean")
 }
 
 }

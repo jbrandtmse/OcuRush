@@ -258,15 +258,19 @@ ClassMethod EnsureEngineAccess(Output changed As %Boolean) As %Status
 }
 
 /// The SQL privileges the role <var>role</var> holds in the caller's namespace, as a dynamic array of
-/// <b>TYPE NAME PRIVILEGE</b> texts in sorted order (empty when it holds none). Makes no product call.
-ClassMethod RolePrivileges(role As %String) As %DynamicArray
+/// <b>TYPE NAME PRIVILEGE</b> texts in sorted order (empty when it holds none); <var>status</var> is the error when the catalog query could not be run, OK otherwise. Makes no product call.
+ClassMethod RolePrivileges(role As %String, Output status As %Status) As %DynamicArray
 {
     Kill tRows
+    Set status = $$$OK
     Set tRS = ##class(%ResultSet).%New("%SQL.Manager.CatalogPriv:RolePrivileges")
-    If $$$ISOK(tRS.Execute(role)) {
+    Set tSC = tRS.Execute(role)
+    If $$$ISOK(tSC) {
         While tRS.Next() {
             Set tRows(tRS.GetData(1) _ " " _ tRS.GetData(2) _ " " _ tRS.GetData(3)) = ""
         }
+    } Else {
+        Set status = tSC
     }
     Set tList = [], tRow = ""
     For {

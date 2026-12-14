@@ -65,7 +65,7 @@ Method TestLateClassFilesListsOnlyLate()
 
 /// The steps run in AD-15's order: the custom objects after the kit load, the cube classes right after
 /// the objects, the production after the cubes, the weather settings right after the production, the dashboard and its viewer right after the web
-/// applications, the season's activation right after the viewer, the warm-up game right after the activation, and the new game right after the warm-up, as the last step.
+/// applications, the season's activation right after the viewer, the warm-up game right after the activation, the new game right after the warm-up, and the record of the production's start as the last step.
 Method TestStepOrder()
 {
     Set tSteps = $ListFromString(##class(OcuRush.Install.Installer).#STEPS, ",")
@@ -89,7 +89,9 @@ Method TestStepOrder()
     Set tGame = $ListFind(tSteps, "StepNewGame")
     Do $$$AssertTrue(tGame > 0, "the new game is a step")
     Do $$$AssertEquals(tGame, tWarm + 1, "the new game comes right after the warm-up game")
-    Do $$$AssertEquals(tGame, $ListLength(tSteps), "the new game is the last step")
+    Do $$$AssertEquals($ListFind(tSteps, "StepStart"), tGame + 1, "the record of the production's start comes right after the new game")
+    Do $$$AssertEquals($ListFind(tSteps, "StepStart"), $ListLength(tSteps), "the record of the start is the last step")
+    Do $$$AssertTrue($ListFind(tSteps, "StepJournal") > 0, "the journal setting is a step")
 }
 
 /// Each install profile's configuration step stores its own dashboard link (AD-18): the <b>local</b> profile the link of <class>OcuRush.BI.Dashboard</class>, the <b>demo</b> and
@@ -110,6 +112,108 @@ Method TestEachProfileStoresItsDashboardLink()
     Do ##class(OcuRush.Install.Installer).StepConfig(tRoot, tInstalled)
     Do $$$AssertEquals(##class(OcuRush.Engine.Config).Profile() _ "|" _ ##class(OcuRush.Engine.Config).DashboardLink(), tInstalled _ "|" _ tKept, "the instance's own configuration is put back")
     Do $$$AssertEquals(tFault, "", "the test ran to its end")
+}
+
+/// Each install profile's configuration step stores its own teaser link and the numbers of the new rules (AD-18): the <b>demo</b> profile the video's link, <b>local</b> and <b>test</b> none
+/// (so the queue view's <b>teaser</b> is null there), and every profile the idle rule's 300 and 60 seconds, the log's 3 days and the public call cap of 1000. The instance's own values are put back after the test.
+Method TestEachProfileStoresItsTeaserLinkAndTheNewLimits()
+{
+    Set tRoot = ##class(OcuRush.Engine.Config).Root(), tInstalled = ##class(OcuRush.Engine.Config).Profile(), tFault = ""
+    Try {
+        For tProfile = "local", "demo", "test" {
+            Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile), "the " _ tProfile _ " profile's configuration step succeeds")
+            Do $$$AssertEquals(##class(OcuRush.Engine.Config).TeaserLink(), $Select(tProfile = "demo": "https://www.youtube.com/watch?v=Ejkxns9Mv6c", 1: ""), "the " _ tProfile _ " profile stores " _ $Select(tProfile = "demo": "the teaser link", 1: "no teaser link"))
+            Do $$$AssertEquals(##class(OcuRush.Engine.Config).SeatActionIdle() _ "|" _ ##class(OcuRush.Engine.Config).SeatNotice() _ "|" _ ##class(OcuRush.Engine.Config).LogKeptDays() _ "|" _ ##class(OcuRush.Engine.Config).PublicCallCap(), "300|60|3|1000", "the " _ tProfile _ " profile stores the new limits")
+        }
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Install.Installer).StepConfig(tRoot, tInstalled)
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
+}
+
+/// The journal step sets the instance's <b>DaysBeforePurge</b> to <method>OcuRush.Engine.Config.DemoJournalDays</method> (1) for the <b>demo</b> profile and changes nothing for <b>local</b>
+/// and <b>test</b>, which keep the value the instance had. The instance's own value is put back after the test.
+Method TestTheJournalSettingIsTheDemosAndNoOthers()
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Do ##class(Config.Journal).Get(.tProps)
+    Set tKept = tProps("DaysBeforePurge")
+    Set $NAMESPACE = tNs
+    Try {
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).DemoJournalDays(), 1, "the demo keeps 1 day")
+        Do ..SetDays(2)
+        For tProfile = "local", "test" {
+            Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepJournal("", tProfile), "the " _ tProfile _ " step runs")
+            Do $$$AssertEquals(..Days(), 2, "the " _ tProfile _ " profile leaves the instance's value")
+        }
+        Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepJournal("", "demo"), "the demo step runs")
+        Do $$$AssertEquals(..Days(), 1, "the demo profile sets 1 day")
+        Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepJournal("", "demo"), "the demo step runs again")
+        Do $$$AssertEquals(..Days(), 1, "and it stays 1")
+        Do $$$AssertEquals($NAMESPACE, tNs, "the step leaves the namespace as it found it")
+    } Catch ex {
+        Do $$$AssertEquals(ex.DisplayString(), "", "the test ran to its end")
+    }
+    Do ..SetDays(tKept)
+}
+
+/// <b>Config.Journal</b>'s <b>DaysBeforePurge</b>, read in <b>%SYS</b>.
+ClassMethod Days() As %Integer
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Do ##class(Config.Journal).Get(.tProps)
+    Set $NAMESPACE = tNs
+    Return tProps("DaysBeforePurge")
+}
+
+/// Sets <b>Config.Journal</b>'s <b>DaysBeforePurge</b> to <var>days</var>, in <b>%SYS</b>.
+ClassMethod SetDays(days As %Integer)
+{
+    Set tNs = $NAMESPACE
+    New $NAMESPACE
+    Set $NAMESPACE = "%SYS"
+    Do ##class(Config.Journal).Get(.tProps)
+    Set tProps("DaysBeforePurge") = days
+    Do ##class(Config.Journal).Modify(.tProps)
+    Set $NAMESPACE = tNs
+}
+
+/// The last step records the start of the production as the start the duty has finished for (<b>^OcuRush.Start("done")</b>), prints a <b>Start:</b> line and no password, and for an image
+/// it also seals the service user; here it runs without the image flag, so the credential is still there. The record the instance held is put back after the test.
+Method TestTheLastStepRecordsTheStartAsDone()
+{
+    Merge tKept = ^OcuRush.Start
+    Kill ^OcuRush.Start("done")
+    Set tStart = ##class(OcuRush.Product.Production).ProductionStartedAt()
+    Do $$$AssertTrue(tStart '= "", "the production runs and has a start")
+    Set tSC = ##class(OcuRush.Install.Installer).StepStart("", "local")
+    Do $$$AssertStatusOK(tSC, "the step runs")
+    Do $$$AssertEquals($Get(^OcuRush.Start("done")), tStart, "it records the start now")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Due(), 0, "so the duty is not due")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Restart).Ready(), 1, "and the server is ready")
+    Do $$$AssertTrue(##class(OcuRush.Product.ServiceUser).ServiceUserState().credentialExists, "the credential is still there, as it is without the image flag")
+    Kill ^OcuRush.Start
+    Merge ^OcuRush.Start = tKept
+}
+
+/// The last step seals the service user only for the Docker build (the image flag, <b>Run</b>'s fourth argument): with the flag the credential is gone and the user remains; the pair is put back after the test.
+Method TestTheImageFlagSealsTheServiceUser()
+{
+    Merge tKept = ^OcuRush.Start
+    Set tSC = ##class(OcuRush.Install.Installer).StepStart("", "local", 1)
+    Set tState = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
+    Do ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
+    Set tBack = ##class(OcuRush.Product.ServiceUser).ServiceUserState()
+    Kill ^OcuRush.Start
+    Merge ^OcuRush.Start = tKept
+    Do $$$AssertStatusOK(tSC, "the step runs with the image flag")
+    Do $$$AssertEquals(tState.exists _ "|" _ tState.credentialExists, "1|0", "the user remains and the credential is gone")
+    Do $$$AssertEquals(tBack.exists _ "|" _ tBack.credentialExists, "1|1", "the pair is put back after the test")
 }
 
 /// Each install profile names exactly one season, and a profile that names none stops the step with a message that
@@ -264,6 +368,106 @@ Method TestTheWeatherLineStatesOnlyTrueReasons()
     Do ##class(OcuRush.Test.WeatherThrowDouble).Check(.tMode, .tUrl, .tPoint, .tReason)
     Do $$$AssertEquals(tMode _ "|" _ tUrl _ "|" _ tPoint _ "|" _ tReason, "recorded|||the forecast check stopped with an error", "a check that throws is recorded, with no address and no point, and says it stopped")
     Do $$$AssertEquals(##class(OcuRush.Install.Installer).WeatherLine("recorded", "", tReason), "Weather: recorded (the forecast check stopped with an error)", "the line is the ruled one")
+}
+
+/// <method>OcuRush.Install.Installer.PreflightWords</method> refuses each wrong state in plain words and passes a good one: the namespace is not SC, a transaction is open, UnknownUser holds <b>%All</b>
+/// (alone or among other roles), the web server is off, and the web server has no port. The namespace is decided first, then the transaction. A call made before the system's settings are read
+/// (both empty) skips the last two clauses. <method>Preflight</method> passes in this session, and inside a transaction it refuses, and <method>Run</method> then stops before its first step, naming the
+/// transaction. That <method>Run</method> is given a scratch root whose one class file cannot load, so a <method>Run</method> that did not check first would stop at its class load and change nothing.
+Method TestPreflightRefusesEachCase()
+{
+    Set tClass = "OcuRush.Install.Installer"
+    Do $$$AssertEquals($ClassMethod(tClass, "PreflightWords", "SC", 0, "", 1, 52773), "", "a good set passes")
+    Do $$$AssertEquals($ClassMethod(tClass, "PreflightWords", "SC", 0, "%Operator,%Manager", 1, 52773), "", "UnknownUser's other roles pass")
+    Set tWords = $ClassMethod(tClass, "PreflightWords", "USER", 0, "", 1, 52773)
+    Do $$$AssertTrue((tWords [ "run it in the namespace SC") && (tWords [ "USER"), "another namespace is refused, by name: " _ tWords)
+    Set tWords = $ClassMethod(tClass, "PreflightWords", "SC", 2, "", 1, 52773)
+    Do $$$AssertTrue((tWords [ "transaction") && (tWords [ "level 2"), "a transaction is refused, by its level: " _ tWords)
+    Set tWords = $ClassMethod(tClass, "PreflightWords", "SC", 0, "%All", 1, 52773)
+    Do $$$AssertTrue(tWords [ "UnknownUser holds %All", "%All on UnknownUser is refused: " _ tWords)
+    Set tWords = $ClassMethod(tClass, "PreflightWords", "SC", 0, "%Operator,%All", 1, 52773)
+    Do $$$AssertTrue(tWords [ "UnknownUser holds %All", "%All among other roles is refused: " _ tWords)
+    Set tWords = $ClassMethod(tClass, "PreflightWords", "SC", 0, "", 0, 52773)
+    Do $$$AssertTrue(tWords [ "web server is off or has no port", "a web server that is off is refused: " _ tWords)
+    Set tWords = $ClassMethod(tClass, "PreflightWords", "SC", 0, "", 1, 0)
+    Do $$$AssertTrue(tWords [ "web server is off or has no port", "a web server with no port is refused: " _ tWords)
+    Do $$$AssertTrue($ClassMethod(tClass, "PreflightWords", "USER", 1, "%All", 0, 0) [ "namespace SC", "the namespace is decided first")
+    Do $$$AssertTrue($ClassMethod(tClass, "PreflightWords", "SC", 1, "%All", 0, 0) [ "transaction", "then the transaction")
+    Do $$$AssertEquals($ClassMethod(tClass, "PreflightWords", "SC", 0, "%All", "", ""), "", "settings not read yet skip the last two clauses")
+    Do $$$AssertStatusOK($ClassMethod(tClass, "Preflight"), "this session, in SC outside a transaction, passes the preflight")
+    Set tFault = "", tText = "", tSC2 = $$$OK, tScratch = ..NewDir()
+    Do ..Touch(tScratch, "Engine/Y.cls")
+    TStart
+    Try {
+        Set tSC = $ClassMethod(tClass, "Preflight")
+        If $$$ISERR(tSC) Set tSC2 = ..CallText(tClass, "Run", .tText, tScratch, "test")
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    While $TLevel > 0 {
+        TRollback
+    }
+    If '$$$AssertEquals(tFault, "", "the calls inside the transaction ran to their end") Return
+    Do $$$AssertStatusNotOK(tSC, "inside a transaction the preflight refuses")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC) [ "transaction", "and names it")
+    Do $$$AssertStatusNotOK(tSC2, "inside a transaction Run refuses (it is called only when the preflight refused, so a missing refusal never runs a real install here)")
+    Do $$$AssertTrue($System.Status.GetOneStatusText(tSC2) [ "transaction", "and names the transaction: " _ $System.Status.GetOneStatusText(tSC2))
+    Do $$$AssertEquals($ZStrip(tText, "<>W"), "", "and writes no step line")
+}
+
+/// The <b>Classes:</b> line (<method>OcuRush.Install.Installer.ClassesLine</method>) says every class has its file when none lacks one, and otherwise gives the count and at most ten names, then how many more.
+/// A class definition of the package <b>OcuRush</b> that was written by hand and has no file under the installed source is named by
+/// <method>OcuRush.Install.Installer.OrphanClasses</method>, and is not once it is deleted; the installer's own class, which has a file, is never named. Nothing is deleted by the report.
+Method TestClassesWithNoFileAreReported()
+{
+    Set tClass = "OcuRush.Install.Installer", tProbe = "OcuRush.Test.OrphanProbe"
+    Do $$$AssertEquals($ClassMethod(tClass, "ClassesLine", 0, ""), "Classes: every OcuRush class has its file", "none without a file")
+    Do $$$AssertEquals($ClassMethod(tClass, "ClassesLine", 2, $ListBuild("OcuRush.A", "OcuRush.B")), "Classes: 2 without a file under src/OcuRush/: OcuRush.A, OcuRush.B", "two are named")
+    Set tMany = ""
+    For i = 1:1:12 {
+        Set tMany = tMany _ $ListBuild("C" _ i)
+    }
+    Do $$$AssertEquals($ClassMethod(tClass, "ClassesLine", 12, tMany), "Classes: 12 without a file under src/OcuRush/: C1, C2, C3, C4, C5, C6, C7, C8, C9, C10 and 2 more", "ten are named, then the rest are counted")
+    Set tRoot = ##class(OcuRush.Engine.Config).Root()
+    Do ##class(%Dictionary.ClassDefinition).%DeleteId(tProbe)
+    Set tBefore = $ClassMethod(tClass, "OrphanClasses", tRoot, .tBeforeNames)
+    Do $$$AssertEquals($ListFind(tBeforeNames, tProbe), 0, "the probe class is not named before it exists")
+    Do $$$AssertEquals($ListFind(tBeforeNames, tClass), 0, "the installer's own class is never named")
+    Set tDef = ##class(%Dictionary.ClassDefinition).%New(tProbe)
+    Set tDef.Super = "%RegisteredObject"
+    Do $$$AssertStatusOK(tDef.%Save(), "the class is defined, with no file")
+    Set tDef = ""
+    Set tAfter = $ClassMethod(tClass, "OrphanClasses", tRoot, .tAfterNames)
+    Set tLine = $ClassMethod(tClass, "ClassesLine", tAfter, tAfterNames)
+    Do ##class(%Dictionary.ClassDefinition).%DeleteId(tProbe)
+    Do $$$AssertTrue($ListFind(tAfterNames, tProbe) > 0, "the probe class is named")
+    Do $$$AssertEquals(tAfter, tBefore + 1, "and it is the one more")
+    Do $$$AssertTrue(tLine [ tProbe, "the line names it: " _ tLine)
+    Do $$$AssertEquals($ClassMethod(tClass, "OrphanClasses", tRoot, .tGone), tBefore, "it is not named once it is deleted")
+}
+
+/// The configuration step stores the instance's web port (read from the instance's own setting, not the one already stored) and the package flag, and the step called with no flag stores 0:
+/// a stored port that is not the instance's is replaced, <method>OcuRush.Engine.Config.WebPort</method> and <method>OcuRush.Engine.Config.Package</method> read them back. On an instance whose web server is on
+/// another port than the image's (<class>OcuRush.Test.InstallerFactsDouble</class>) the step stores that port. The instance's own settings are put back after the test.
+Method TestThePackageFlagAndWebPortAreStored()
+{
+    Set tRoot = ##class(OcuRush.Engine.Config).Root(), tProfile = ##class(OcuRush.Engine.Config).Profile()
+    Set tPort = ##class(OcuRush.Engine.Config).WebPort(), tPackage = ##class(OcuRush.Engine.Config).Package(), tFault = ""
+    Try {
+        Do ##class(OcuRush.Engine.Config).Put("webPort", 1)
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).WebPort(), 1, "the stored port is read back")
+        Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile, 1), "the configuration step with the package flag succeeds")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).Package(), 1, "the package flag is stored")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).WebPort(), tPort, "the web port is the instance's own, in place of the one stored before")
+        Do $$$AssertStatusOK(##class(OcuRush.Test.InstallerFactsDouble).StepConfig(tRoot, tProfile, 1), "the step on an instance whose web server is on another port succeeds")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).WebPort(), ##class(OcuRush.Test.InstallerFactsDouble).#WEBPORT, "it stores that port, not a fixed one")
+        Do $$$AssertStatusOK(##class(OcuRush.Install.Installer).StepConfig(tRoot, tProfile), "the step with no flag succeeds")
+        Do $$$AssertEquals(##class(OcuRush.Engine.Config).Package(), 0, "the flag is 0 without it")
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Config).StoreInstance(tPort, tPackage)
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
 }
 
 }

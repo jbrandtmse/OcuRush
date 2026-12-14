@@ -78,6 +78,7 @@ test.describe('without script', () => {
     await expect(page.locator('#frame')).toBeVisible();
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 44, 68)');
     await expect(page.locator('html')).not.toHaveAttribute('data-motion', /.*/);
+    await expect(page.locator('#motion')).toBeHidden();
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     await expect(page.locator('noscript p')).toHaveCSS('background-color', 'rgb(12, 32, 52)');
   });
@@ -236,6 +237,7 @@ const TEXT_KINDS = [
   'button[give-up]',
   'button[join]',
   'button[leave-queue]',
+  'button[motion]',
   'button[new-game]',
   'button[next-day]',
   'button[option]',
@@ -413,12 +415,13 @@ test.describe('focus is always visible', () => {
     return hasRing(got.shadow, got.warm) || (parseFloat(got.outline) >= 3 && got.outlineColor === got.warm);
   };
 
-  test('an option, New game and a seat button show a 3 px warm ring when focused by keyboard', async ({ page }) => {
+  test('an option, New game, a seat button and the motion button show a 3 px warm ring when focused by keyboard', async ({ page }) => {
     await open(page, { state: ['state-scenes'] });
     await expect(page.locator('#game button[data-option]').first()).toBeVisible();
     await expect(page.locator('#new-game')).toBeVisible();
     await expect(page.locator('#seat button[data-key="give-up"]')).toBeVisible();
-    for (const selector of ['#new-game', '#seat button[data-key="give-up"]', '#game button[data-option]']) {
+    await expect(page.locator('#motion')).toBeVisible();
+    for (const selector of ['#new-game', '#seat button[data-key="give-up"]', '#motion', '#game button[data-option]']) {
       await page.evaluate(() => document.activeElement && document.activeElement.blur());
       await tabTo(page, selector);
       await expect.poll(() => shows(page), { message: `ring on ${selector}` }).toBe(true);

@@ -8,7 +8,7 @@
 # Suites:
 #   shell    every tests/ci/*.test.sh, in name order, each in its own process
 #   unit     ci/unit-test.sh: the OcuRush.Test.* classes on a throwaway stack
-#   install  ci/install-test.sh: the README's install command on a throwaway stack
+#   install  ci/install-test.sh: the README's install command on a throwaway stack; then ci/ipm-test.sh: the README's IPM command on another (it downloads IPM, so it needs the network)
 #   content  every content/<season>/ folder that has a season.json has a playthrough.json
 #            whose result is pass, whose hash is the folder's current hash, whose inputsHash is the
 #            hash of the art ids and the weather samples the season names (ci/season-hash.sh --inputs)
@@ -21,6 +21,8 @@
 #   contract ci/e2e.sh contract: the state's shape checked from outside the container, on its own throwaway stack
 #   browser  ci/e2e.sh browser: the page played by keyboard and by touch in Chromium, on its own throwaway stack; then the dashboard's spec
 #            (tests/e2e/dashboard.spec.js) on a second one, installed with the local profile, the only one with a dashboard link and a viewer
+#   demo     ci/demo-test.sh: the demo profile on a throwaway stack with the demo host's override and the nginx sample in front of it: a restart starts a new game, health, the proxy's paths and limits, the
+#            idle rule, the call-log cap and the sealed image
 #
 # A story that adds a gating suite appends it to SUITES and defines suite_<name>.
 # Needs: bash, git, jq, curl and docker with the compose plugin; for contract and browser also
@@ -31,7 +33,7 @@ set -uo pipefail
 REPO=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=ci/playthrough-report.sh
 . "$REPO/ci/playthrough-report.sh"
-SUITES="shell unit install content paths contract browser"
+SUITES="shell unit install content paths contract browser demo"
 
 suite_shell() {
   local rc=0 f found=0
@@ -50,7 +52,9 @@ suite_shell() {
 
 suite_unit() { bash "$REPO/ci/unit-test.sh"; }
 
-suite_install() { bash "$REPO/ci/install-test.sh"; }
+suite_install() { bash "$REPO/ci/install-test.sh" && bash "$REPO/ci/ipm-test.sh"; }
+
+suite_demo() { bash "$REPO/ci/demo-test.sh"; }
 
 # content: a line for each season whose report is missing, failed, stale, past a timing limit or holding a later effect that no game applied; the suite fails on any.
 suite_content() {
@@ -105,7 +109,7 @@ suite_content() {
       done <<<"$over"
       srcrc=1
     fi
-    unapplied=$(jq -r '(.later // [])[]? | select(.applied == 0) | .option' "$report")
+    unapplied=$(unapplied_later "$report")
     if [ -n "$unapplied" ]; then
       while read -r name; do
         echo "content: $season: the later effect of the option $name was applied in no game"

@@ -6,7 +6,7 @@
 /// an admission and <b>Clear</b> removing it), that a join whose handover step throws leaves no place and logs no token
 /// (<class>OcuRush.Test.TurnHandOverDouble</class>), the
 /// defaults and an override of <class>OcuRush.Engine.Config</class>, and that the queue view holds no field of the game's store. Each test empties the
-/// seat first and the end of the run empties it again; each test runs on the config's defaults, and the four config keys it found are put back. It needs an installed instance whose active season is on file and
+/// seat first and the end of the run empties it again; each test runs on the config's defaults, and the nine config keys it found are put back, so that the instance's stored config is the same after the class as before it. It needs an installed instance whose active season is on file and
 /// runs no reset.
 Class OcuRush.Test.SeatRule Extends %UnitTest.TestCase
 {
@@ -16,14 +16,14 @@ Method %OnNew(initvalue As %String = "") As %Status
     Return ##super(initvalue)
 }
 
-/// The four config keys the test found, as one JSON text, put back after the test.
+/// The nine config keys the test found (the nine <method>OcuRush.Engine.Config.StoreSeat</method> writes), as one JSON text, put back after the test.
 Property SavedConfig As %String(MAXLEN = "");
 
-/// Empties the seat, saves the four limits of the config and removes them, so that each test runs on <class>OcuRush.Engine.Config</class>'s defaults whatever the instance stored.
+/// Empties the seat, saves the nine keys <method>OcuRush.Engine.Config.StoreSeat</method> writes and removes them, so that each test runs on <class>OcuRush.Engine.Config</class>'s defaults whatever the instance stored.
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     Set tSaved = {}
-    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds" {
+    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds", "seatActionIdleSeconds", "seatNoticeSeconds", "logKeptDays", "publicCallCap", "teaserLink" {
         If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
         Kill ^OcuRush.Config(tKey)
     }
@@ -32,12 +32,12 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Empties the seat and puts the four limits of the config back.
+/// Empties the seat and puts the nine keys of the config back.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Do ##class(OcuRush.Engine.Seat).Clear()
     Set tSaved = {}.%FromJSON(..SavedConfig)
-    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds" {
+    For tKey = "queueCap", "seatIdleWaitingSeconds", "seatIdleSeconds", "queueIdleSeconds", "seatActionIdleSeconds", "seatNoticeSeconds", "logKeptDays", "publicCallCap", "teaserLink" {
         If tSaved.%IsDefined(tKey) {
             Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
         } Else {
@@ -359,6 +359,51 @@ Method TestTheLimitsAreTheDefaultsAndCanBeOverridden()
     Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "1|none|", "with the limit at 40 the seat of 41 seconds ends")
 }
 
+/// A stored numeric config value that is out of range, not a whole number or empty is read as the accessor's default, and an in-range value as it is stored. Each key of
+/// <class>OcuRush.Engine.Config</class> that holds a seat, log, cap or port number is tried at its low bound less one, its high bound plus one, "x", "1.5" and "", and at its low and its high bound.
+/// The test saves and puts back <b>webPort</b> itself; the case puts back the other eight, which <method>OcuRush.Engine.Config.StoreSeat</method> writes.
+Method TestOutOfRangeConfigValuesFallBackToTheirDefaults()
+{
+    Set tRows = $ListBuild(
+        $ListBuild("queueCap", "QueueCap", 1, 100, ##class(OcuRush.Engine.Config).#QUEUECAP),
+        $ListBuild("seatIdleWaitingSeconds", "SeatIdleWaiting", 1, 3600, ##class(OcuRush.Engine.Config).#SEATIDLEWAITING),
+        $ListBuild("seatIdleSeconds", "SeatIdleAlone", 1, 86400, ##class(OcuRush.Engine.Config).#SEATIDLEALONE),
+        $ListBuild("queueIdleSeconds", "QueueIdle", 1, 3600, ##class(OcuRush.Engine.Config).#QUEUEIDLE),
+        $ListBuild("seatActionIdleSeconds", "SeatActionIdle", 1, 3600, ##class(OcuRush.Engine.Config).#SEATACTIONIDLE),
+        $ListBuild("seatNoticeSeconds", "SeatNotice", 1, 600, ##class(OcuRush.Engine.Config).#SEATNOTICE),
+        $ListBuild("logKeptDays", "LogKeptDays", 1, 30, ##class(OcuRush.Engine.Config).#LOGKEPTDAYS),
+        $ListBuild("publicCallCap", "PublicCallCap", 1, 100000, ##class(OcuRush.Engine.Config).#PUBLICCALLCAP),
+        $ListBuild("webPort", "WebPort", 1, 65535, ##class(OcuRush.Product.Gateway).#PORT))
+    Set tSaved = {}
+    For tKey = "webPort" {
+        If $Data(^OcuRush.Config(tKey)) Do tSaved.%Set(tKey, ^OcuRush.Config(tKey))
+    }
+    Set tError = ""
+    Try {
+        For i = 1:1:$ListLength(tRows) {
+            Set tRow = $List(tRows, i), tKey = $List(tRow, 1), tMethod = $List(tRow, 2), tLow = $List(tRow, 3), tHigh = $List(tRow, 4), tDefault = $List(tRow, 5)
+            For tValue = (tLow - 1), (tHigh + 1), "x", "1.5", "" {
+                Set ^OcuRush.Config(tKey) = tValue
+                Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tDefault, tKey _ " stored as '" _ tValue _ "' reads its default " _ tDefault)
+            }
+            For tValue = tLow, tHigh {
+                Set ^OcuRush.Config(tKey) = tValue
+                Do $$$AssertEquals($ClassMethod("OcuRush.Engine.Config", tMethod), tValue, tKey _ " stored as " _ tValue _ ", inside its range, is read as stored")
+            }
+        }
+    } Catch ex {
+        Set tError = ex.DisplayString()
+    }
+    For tKey = "webPort" {
+        If tSaved.%IsDefined(tKey) {
+            Set ^OcuRush.Config(tKey) = tSaved.%Get(tKey)
+        } Else {
+            Kill ^OcuRush.Config(tKey)
+        }
+    }
+    Do $$$AssertEquals(tError, "", "no error")
+}
+
 /// The queue view is the season's start with nothing of the game: the seat as given, the active season at day 0 on its day-0 date, the phase <b>queue</b>, no scenes and
 /// nothing else, also on an instance that stores a dashboard link, and its code reads no table of the game's store.
 Method TestTheQueueViewHoldsNothingOfTheGame()
@@ -381,13 +426,174 @@ Method TestTheQueueViewHoldsNothingOfTheGame()
     While tIter.%GetNext(.tName) {
         Set tKeys = tKeys _ "," _ tName
     }
-    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight,dashboard", "it has exactly the keys of the state")
+    Do $$$AssertEquals(tKeys, ",seat,game,scenes,board,result,weather,overnight,dashboard,teaser", "it has exactly the keys of the state")
+    Do $$$AssertEquals(tState.%GetTypeOf("teaser"), $Select(##class(OcuRush.Engine.Config).TeaserLink() = "": "null", 1: "string"), "its teaser is the install's link, or null")
     Set tCode = ##class(%Dictionary.MethodDefinition).%OpenId("OcuRush.Engine.Seat||QueueView").Implementation
     Set tText = ""
     While 'tCode.AtEnd {
         Set tText = tText _ tCode.ReadLine()
     }
     Do $$$AssertEquals(tText [ "OcuRush.Store", 0, "the view's code names no class of the store")
+}
+
+/// Moves the clock of the seat and the place by <var>seconds</var>, in steps of at most 100 seconds, and after each step has the waiter poll and the holder send a heartbeat (a request with
+/// no game action), so that the place and the seat stay alive under their own limits while the holder makes no game action.
+Method Pass(seated As %String, waiter As %String, seconds As %Integer)
+{
+    While seconds > 0 {
+        Set tStep = $Select(seconds > 100: 100, 1: seconds)
+        Do ##class(OcuRush.Engine.Seat).Age(tStep)
+        Set seconds = seconds - tStep
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Gate(waiter, .tW, .tDue), "the waiter polls")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Gate(seated, .tS, .tDue, 0), "the holder sends a heartbeat")
+    }
+}
+
+/// Brings the holder to the start of the idle notice: 299 seconds of heartbeats, then 2 seconds, and the holder's next request carries the notice with 60 seconds.
+Method Begin(seated As %String, waiter As %String)
+{
+    Do ..Pass(seated, waiter, 299)
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Notice(seated), 60, "the notice begins with 60 seconds")
+}
+
+/// The idle notice of the holder's request, as <b>passesIn</b> or <b>none</b>, after the gate for <var>token</var> with <var>action</var> (1 for a game action).
+Method Notice(token As %String, action As %Boolean = 0) As %String
+{
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Gate(token, .tView, .tDue, action), "the gate is passed")
+    Return $Select(tView.status '= "seated": "not-seated", $IsObject(tView.idleNotice): tView.idleNotice.passesIn, 1: "none")
+}
+
+/// While a place waits, a holder who sends only heartbeats is given the idle notice at 300 seconds without a game action and not at 299: the next request answers
+/// <b>{passesIn: 60}</b> and the seat is still the holder's.
+Method TestTheNoticeComesAfterFiveMinutesWithoutAGameActionWhileSomeoneWaits()
+{
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ..Pass(tSeated, tB, 299)
+    Do $$$AssertEquals(..Notice(tSeated), "none", "at 299 seconds there is no notice")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Notice(tSeated), 60, "at 301 seconds the next request carries the notice with 60 seconds")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "and the holder still has the seat")
+    Do ##class(OcuRush.Engine.Seat).Age(10)
+    Do $$$AssertEquals(..Notice(tSeated), 50, "the notice counts down from the request that began it")
+}
+
+/// With nobody waiting there is no notice and no pass, whatever the time since the last game action: 1,000 seconds of heartbeats, then the same with a waiter who leaves.
+Method TestAloneThereIsNoNoticeAndNoPass()
+{
+    Set tSeated = ..Seated()
+    For i = 1:1:10 {
+        Do ##class(OcuRush.Engine.Seat).Age(100)
+        Do $$$AssertEquals(..Notice(tSeated), "none", "no notice alone after " _ (i * 100) _ " seconds")
+    }
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "and the seat is kept")
+}
+
+/// A game action clears the notice and starts the 300 seconds again: after it, the notice is absent at 299 seconds and back at 301; the waiter's leaving also clears it.
+Method TestAGameActionClearsTheNoticeAndTheQueueEmptyingDoesToo()
+{
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ..Begin(tSeated, tB)
+    Do ##class(OcuRush.Engine.Seat).Age(30)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls")
+    Do $$$AssertEquals(..Notice(tSeated, 1), "none", "a game action clears it")
+    Do ..Pass(tSeated, tB, 299)
+    Do $$$AssertEquals(..Notice(tSeated), "none", "299 seconds after the action there is none")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Notice(tSeated), 60, "301 seconds after it the notice is back")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(tB), "the waiter leaves")
+    Do $$$AssertEquals(..Notice(tSeated), "none", "with nobody waiting the notice is cleared")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "and the holder keeps the seat")
+}
+
+/// The 300 seconds count only while a place waits: a holder alone for 400 seconds without a game action, then joined by a waiter, is given no notice until 300 seconds after the join; and when
+/// the queue empties during a notice, the clock starts again, so the next waiter's arrival brings no notice at once.
+Method TestTheGameActionClockCountsOnlyWhileSomeoneWaits()
+{
+    Set tSeated = ..Seated()
+    For i = 1:1:4 {
+        Do ##class(OcuRush.Engine.Seat).Age(100)
+        Do $$$AssertEquals(..Notice(tSeated), "none", "alone after " _ (i * 100) _ " seconds without a game action")
+    }
+    Set tB = ..Join()
+    Do $$$AssertEquals(..Notice(tSeated), "none", "a waiter joins: the holder's next request carries no notice")
+    Do ..Pass(tSeated, tB, 299)
+    Do $$$AssertEquals(..Notice(tSeated), "none", "299 seconds after the join there is none")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Notice(tSeated), 60, "301 seconds after the join the notice comes")
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Seat).Leave(tB), "the waiter leaves")
+    Do $$$AssertEquals(..Notice(tSeated), "none", "the queue is empty: the notice is cleared")
+    Set tC = ..Join()
+    Do $$$AssertEquals(..Notice(tSeated), "none", "the next waiter's arrival brings no notice: the clock started again")
+    Do ..Pass(tSeated, tC, 299)
+    Do $$$AssertEquals(..Notice(tSeated), "none", "nor 299 seconds later")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "and the holder keeps the seat")
+}
+
+/// The seat passes 60 seconds after the notice began and not before: kept at 59 seconds, and ended by any request at 61, with a handover due for the waiter.
+Method TestTheSeatPassesSixtySecondsAfterTheNoticeAndNotBefore()
+{
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ..Begin(tSeated, tB)
+    Do ##class(OcuRush.Engine.Seat).Age(59)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls at 59 seconds")
+    Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "0|seated|", "at 59 seconds the seat is kept and no handover is due")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls at 61 seconds")
+    Do $$$AssertEquals(tDue _ "|" _ ..Show(tSeated), "1|none|", "at 61 seconds the seat has passed and a handover is due")
+}
+
+/// Heartbeats and state reads (requests that are no game action) never clear the notice: ten of them, 5 seconds apart, leave it running and counting down.
+Method TestHeartbeatsAndStateReadsNeverClearTheNotice()
+{
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ..Begin(tSeated, tB)
+    For i = 1:1:10 {
+        Do ##class(OcuRush.Engine.Seat).Age(4)
+        Do $$$AssertEquals(..Notice(tSeated), 60 - (i * 4), "a request that is no game action leaves the notice running: " _ (i * 4) _ " seconds in")
+    }
+}
+
+/// The seat and queue that <method>OcuRush.Engine.Seat.Status</method> (the health route's reading) reports, as <b>seat|queue</b>.
+ClassMethod Status() As %String
+{
+    Set tStatus = ##class(OcuRush.Engine.Seat).Status()
+    Return tStatus.seat _ "|" _ tStatus.queue
+}
+
+/// <method>OcuRush.Engine.Seat.Status</method> judges the seat by the idle rules and the places by their limit, and writes nothing: free with nobody there; taken alone until 1,800 seconds without
+/// activity and free after; free after 180 seconds without activity while a live place waits; a place that has not been seen for more than 120 seconds is not counted, so the longer alone limit
+/// applies; free once the notice's 60 seconds have run, while the seat's own row is still there.
+Method TestTheStatusFollowsTheIdleRulesAndWritesNothing()
+{
+    Do $$$AssertEquals(..Status(), "free|0", "nobody there")
+    Set tSeated = ..Seated()
+    Do $$$AssertEquals(..Status(), "taken|0", "a holder alone")
+    Do ##class(OcuRush.Engine.Seat).Age(1799)
+    Do $$$AssertEquals(..Status(), "taken|0", "alone at 1799 seconds")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Status(), "free|0", "alone at 1801 seconds")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(100)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls")
+    Do $$$AssertEquals(..Status(), "taken|1", "a live place and a seat idle for 100 seconds")
+    Do ##class(OcuRush.Engine.Seat).Age(90)
+    Do $$$AssertEquals(..Status(), "free|1", "with a live place the seat is free after 180 seconds without activity")
+    Do $$$AssertEquals(..Show(tSeated), "seated|", "the reading wrote nothing: the seat's row is still there")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ##class(OcuRush.Engine.Seat).Age(130)
+    Do $$$AssertEquals(..Status(), "taken|0", "a place not seen for 130 seconds is not counted, and the longer limit applies")
+    Do ##class(OcuRush.Engine.Seat).Clear()
+    Set tSeated = ..Seated(), tB = ..Join()
+    Do ..Begin(tSeated, tB)
+    Do ##class(OcuRush.Engine.Seat).Age(59)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls at 59 seconds")
+    Do $$$AssertEquals(..Status(), "taken|1", "59 seconds into the notice")
+    Do ##class(OcuRush.Engine.Seat).Age(2)
+    Do $$$AssertEquals(..Gate(tB, .tDue), "queued|1", "the waiter polls at 61 seconds")
+    Do $$$AssertEquals(..Status(), "free|1", "61 seconds into the notice")
 }
 
 /// The seat's clock is the elapsed-time counter of <method>OcuRush.Engine.Seat.Now</method>: a reading of <method>OcuRush.Engine.Seat.Clock</method> is not before an earlier reading of

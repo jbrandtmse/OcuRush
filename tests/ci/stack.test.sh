@@ -21,7 +21,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 STACK="$REPO/ci/stack.sh"
 KEY=1-1-stacktest
-IMAGE=$(sed -n 's/^FROM //p' "$REPO/Dockerfile")
+IMAGE=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' "$REPO/Dockerfile" | head -1)
 LABEL=com.docker.compose.project
 
 # stack_out <args...>: run stack.sh from outside the repository, keep stdout and
@@ -189,13 +189,15 @@ check "the instance answers HTTP on the printed port (got $http_status)" test "$
 # The healthcheck that up --wait relies on: run its resolved command in the smoke
 # container as is, and with iris or curl replaced by a failing stub.
 HEALTHCHECK=$(docker compose -f "$REPO/docker-compose.yml" config --format json | jq -r '.services.iris.healthcheck.test[1]')
-# healthcheck_status <none|iris|curl>: prints the command's exit status, or nothing.
+# healthcheck_status <none|iris|curl|notready>: prints the command's exit status, or nothing. notready replaces curl with a stub that answers
+# every request with a health body whose "ready" is false.
 healthcheck_status() {
   docker exec "$CID" sh -c '
     d=$(mktemp -d) || exit 1
     case $1 in
       iris) printf "#!/bin/sh\necho down\n" >"$d/iris"; chmod +x "$d/iris" ;;
       curl) printf "#!/bin/sh\nexit 7\n" >"$d/curl"; chmod +x "$d/curl" ;;
+      notready) printf "#!/bin/sh\necho \047{\"status\":\"ok\",\"ready\":false}\047\nexit 0\n" >"$d/curl"; chmod +x "$d/curl" ;;
     esac
     PATH="$d:$PATH" sh -c "$2"
     echo "healthcheck-status=$?"
@@ -204,6 +206,7 @@ healthcheck_status() {
 check "the healthcheck passes on the running instance" test "$(healthcheck_status none)" = 0
 check "the healthcheck fails when iris qlist does not report running" test "$(healthcheck_status iris)" -gt 0
 check "the healthcheck fails when the web server does not answer" test "$(healthcheck_status curl)" -gt 0
+check "the healthcheck fails when the health answer says ready is false" test "$(healthcheck_status notready)" -gt 0
 
 stack_out up "$KEY" smoke
 if [ "$RC" -ne 0 ] && out_has 'exists' && [ "$(docker inspect -f '{{.State.Running}}' "$CID" 2>/dev/null)" = true ]; then

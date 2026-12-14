@@ -75,6 +75,7 @@ const STATUS_OF_FIXTURE = (name) => (name.startsWith('error-') ? 409 : 200);
 // answer 200 that says the visitor has no seat. An entry is:
 //   'state-scenes'                      a fixture (an error-* fixture answers 409, any other 200)
 //   { status, file | body, delayMs }    an answer of that status (after delayMs, and after the promise `until` is settled, when given)
+//   { status, raw, contentType }        an answer whose body is the text `raw`, sent as it is (a proxy's refusal is not JSON)
 //   'network'                           a request that fails the way a lost connection does
 // A request that is not one of the six routes on the stack's origin goes on to the network guard, which records it.
 // A route the plan has no entry for is aborted, never sent to the stack, listed in serve.unplanned and recorded by the
@@ -108,6 +109,7 @@ export async function serveFixtures(page, plan = {}) {
     const spec = typeof entry === 'string' ? { file: entry, status: STATUS_OF_FIXTURE(entry) } : entry;
     if (spec.delayMs) await sleep(spec.delayMs);
     if (spec.until) await spec.until;
+    if (spec.raw !== undefined) return route.fulfill({ status: spec.status ?? 200, contentType: spec.contentType ?? 'text/plain', body: spec.raw });
     const body = spec.body ?? fixture(spec.file);
     return route.fulfill({ status: spec.status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
   };
@@ -238,6 +240,9 @@ export async function recordFetchInit(page) {
 }
 
 // Every word the page shows that the server does not send, byte for byte as the stories' specs set them.
+// The words of the teaser link: outside R1, as in the page, because WORDS holds no digit.
+export const TEASER = Object.freeze({ link: 'Teaser (30 s)', note: ': made by the author with Google Gemini (Veo), AI-generated.' });
+
 export const R1 = Object.freeze({
   loading: 'Loading the game.',
   networkRead: 'The game could not be reached. The page keeps trying.',
@@ -276,6 +281,7 @@ export const R1 = Object.freeze({
   giveUpWait: 'Giving up the seat. Keep this page open.',
   queued: 'You are waiting for the seat. Your place in the queue:',
   queueWait: 'The game opens here when your turn comes. Keep this page open.',
+  idleNotice: 'Someone is waiting for the seat. To keep it, choose an option, press Next day or press New game within one minute.',
   leaveQueue: 'Leave the queue',
   seatEnded: 'Your seat has ended.',
   placeEnded: 'Your place in the queue has ended.',
@@ -317,5 +323,8 @@ export const R1 = Object.freeze({
   realHttp: 'HTTP status',
   realMs: 'Milliseconds',
   realBusy: 'A busy day takes a second or two longer, because the product starts one issue analysis per second.',
+  motionPause: 'Pause the snow and lights',
+  motionPlay: 'Play the snow and lights',
+  seatedTitle: 'Your turn: OcuRush',
   noscript: 'This game needs JavaScript to run.',
 });

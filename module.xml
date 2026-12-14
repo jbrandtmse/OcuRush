@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="ocurush.ZPM">
+    <Module>
+      <Name>ocurush</Name>
+      <Version>0.1.0</Version>
+      <Description>OcuRush: a warehouse game played on the Supply Chain Orchestrator.</Description>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Defaults>
+        <Parameter Name="NoTransaction">1</Parameter>
+      </Defaults>
+      <Resource Name="OcuRush.Install.Installer.CLS"/>
+      <FileCopy Name="src/OcuRush/Api/" Target="${mgrdir}ocurush/src/OcuRush/Api/"/>
+      <FileCopy Name="src/OcuRush/BI/" Target="${mgrdir}ocurush/src/OcuRush/BI/"/>
+      <FileCopy Name="src/OcuRush/Content/" Target="${mgrdir}ocurush/src/OcuRush/Content/"/>
+      <FileCopy Name="src/OcuRush/Engine/" Target="${mgrdir}ocurush/src/OcuRush/Engine/"/>
+      <FileCopy Name="src/OcuRush/Install/" Target="${mgrdir}ocurush/src/OcuRush/Install/"/>
+      <FileCopy Name="src/OcuRush/Product/" Target="${mgrdir}ocurush/src/OcuRush/Product/"/>
+      <FileCopy Name="src/OcuRush/Production/" Target="${mgrdir}ocurush/src/OcuRush/Production/"/>
+      <FileCopy Name="src/OcuRush/Season/" Target="${mgrdir}ocurush/src/OcuRush/Season/"/>
+      <FileCopy Name="src/OcuRush/Store/" Target="${mgrdir}ocurush/src/OcuRush/Store/"/>
+      <FileCopy Name="content/" Target="${mgrdir}ocurush/content/"/>
+      <FileCopy Name="web/" Target="${mgrdir}ocurush/web/"/>
+      <Invoke Class="OcuRush.Install.Installer" Method="Run" Phase="Activate" When="After">
+        <Arg>${mgrdir}ocurush/</Arg>
+        <Arg>local</Arg>
+        <Arg>1</Arg>
+      </Invoke>
+    </Module>
+  </Document>
+</Export>

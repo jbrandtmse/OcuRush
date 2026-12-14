@@ -37,6 +37,9 @@ EXAMPLE=content/fixture-3day/scenes/supplier-late-truck.json
 PLAYTHROUGH=src/OcuRush/Engine/PlayThrough.cls
 CUT=src/OcuRush/Test/RushWeekCut.cls
 GENERATOR=src/OcuRush/Season/Generator.cls
+ADVANCE=src/OcuRush/Engine/Advance.cls
+CONTENT_GATE=ci/content-gate.sh
+GATE=ci/gate.sh
 
 # vocab_json <Vocabulary.cls>: the JSON of the class's XData Vocabulary.
 vocab_json() {
@@ -351,12 +354,75 @@ every_object() {
 }
 all_fields_agree() { every_object fields_agree "$1"; }
 
-# fails_with <text> <command...>: true when the command fails and its output holds <text>.
-fails_with() {
-  local want=$1 out
-  shift
-  out=$("$@" 2>&1) && return 1
-  grep -q -F -- "$want" <<<"$out"
+# literal_text <file> <fragment> <name>...: the string literals of the first line of the file that holds the fragment, joined with the names between them (one name fewer than literals), or
+# nothing and status 1 when the line is not found or its literals do not match the names.
+literal_text() {
+  local file=$1 fragment=$2 line lits out i=0 lit names
+  shift 2
+  names=("$@")
+  line=$(grep -F -- "$fragment" "$file" | head -1)
+  [ -n "$line" ] || return 1
+  lits=$(grep -o '"[^"]*"' <<<"$line")
+  out=
+  while IFS= read -r lit; do
+    lit=${lit#\"}
+    lit=${lit%\"}
+    if [ "$i" -gt 0 ]; then
+      [ "$i" -le "${#names[@]}" ] || return 1
+      out=$out${names[$((i - 1))]}
+    fi
+    out=$out$lit
+    i=$((i + 1))
+  done <<<"$lits"
+  [ "$i" -eq $((${#names[@]} + 1)) ] || return 1
+  printf '%s' "$out"
+}
+
+# reraised_agrees <guide> <PlayThrough.cls>: "Before you save" quotes the fault of a day whose scenes needed another advance (the class's text, with <d>, <g> and <n> for its values), as the class writes it.
+reraised_agrees() {
+  local section want
+  section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$1")
+  want=$(literal_text "$2" 'more advance(s) before every scene was ready' '<d>' '<g>' '<n>') || { echo "re-advance fault: its sentence was not read from $2"; return 1; }
+  grep -qF -- "$want" <<<"$section" || { echo "re-advance fault: 'Before you save' does not quote '$want'"; return 1; }
+}
+
+# later_gate_agrees <guide> <content-gate.sh> <gate.sh>: "Before you save" gives the line of the content gate and the line of ci/gate.sh content for a later effect that no game applied, as the scripts print them.
+later_gate_agrees() {
+  local section line rc=0
+  section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$1")
+  line=$(sed -n -E 's/^.*say "(4\. the later effect of the option )\$option([^"]*)".*$/\1<id>\2/p' "$2" | head -1)
+  [ -n "$line" ] || { echo "later-effect gate line: the line of $2 was not read"; return 1; }
+  grep -qF -- "$line" <<<"$section" || { echo "later-effect gate line: 'Before you save' does not give '$line'"; rc=1; }
+  line=$(sed -n -E 's/^.*echo "(content: )\$season(: the later effect of the option )\$name([^"]*)".*$/\1<season>\2<id>\3/p' "$3" | head -1)
+  [ -n "$line" ] || { echo "later-effect gate line: the line of $3 was not read"; return 1; }
+  grep -qF -- "$line" <<<"$section" || { echo "later-effect gate line: 'Before you save' does not give '$line'"; rc=1; }
+  return "$rc"
+}
+
+# check_ten_agrees <guide> <Advance.cls>: check 10 is a per-day check that says so, no longer says no event can match no scene, and quotes the fault of an event that matches no scene.
+check_ten_agrees() {
+  local line want rc=0
+  line=$(grep -E '^10\. On each day' "$1" | head -1)
+  [ -n "$line" ] || { echo "check 10: the guide has no check 10"; return 1; }
+  ! grep -qF -- 'so that no event can match no scene' "$1" || { echo "check 10: the guide still says that no event can match no scene"; rc=1; }
+  grep -qF -- 'each kind that has a scene on that day' <<<"$line" || { echo "check 10: it does not say that a kind is checked on a day that has a scene of it"; rc=1; }
+  want=$(literal_text "$2" 'matches no scene of the season' '<uid>' '<id>') || { echo "check 10: the fault of an event that matches no scene was not read from $2"; return 1; }
+  grep -qF -- "$want" <<<"$line" || { echo "check 10: it does not quote '$want'"; rc=1; }
+  return "$rc"
+}
+
+# reload_phrases_agree <guide>: the guide says what a play-through checks in recorded weather only, the one reload-then-play path, what takes the slow reload and what a passing reload leaves.
+reload_phrases_agree() {
+  local piece rc=0
+  while IFS= read -r piece; do
+    grep -qF -- "$piece" "$1" || { echo "reload phrases: the guide does not say '$piece'"; rc=1; }
+  done <<PIECES
+The play-through checks this in recorded weather only. In live weather a damp day can raise all three kinds, and nothing faults it.
+A change to the \`design\` object or to \`dayZero\` makes the game generate the season's rows again and load them, which is the slower path. A reload of another season, or a stack whose snapshot or product cubes are not current, takes it too.
+A reload changes the active season but not the stack's installed \`content/\` folder, and the content gate plays that folder. Build the stack from the folder you are about to save, reload it with \`ci/content-reload.sh\` if it is not yet active, then run \`ci/content-gate.sh\`.
+A reload that passes leaves a new game at day 0, ready to play.
+PIECES
+  return "$rc"
 }
 
 check "the guide's event kinds are the vocabulary's" kinds_agree "$GUIDE" "$VOCAB" "$ART"
@@ -381,6 +447,10 @@ check "the guide gives the play-through's three-kind fault sentence and the rule
 check "the guide gives the loader's fault for a later effect that falls due after the season" later_agrees "$GUIDE" "$LOADER"
 check "the guide gives the first-match rule, the first report of a new season and the three-day cut" statements_agree "$GUIDE" "$CUT"
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
+check "the guide quotes the play-through's re-advance fault as the class writes it" reraised_agrees "$GUIDE" "$PLAYTHROUGH"
+check "the guide gives the later-effect line of the content gate and of ci/gate.sh content as the scripts print them" later_gate_agrees "$GUIDE" "$CONTENT_GATE" "$GATE"
+check "the guide's check 10 is a per-day check and quotes the fault of an event that matches no scene" check_ten_agrees "$GUIDE" "$ADVANCE"
+check "the guide says what the play-through checks in recorded weather only, the one reload-then-play path, what takes the slow reload and what a passing reload leaves" reload_phrases_agree "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 
 # Scratch copies that break one comparison each; the check must fail and name the list.
@@ -534,5 +604,29 @@ check "a first-match rule the guide lost is found" fails_with "first matching sc
 check "a first report the guide no longer explains is found" fails_with "first content gate" statements_agree "$SCRATCH/guide-first-report.md" "$CUT"
 check "a scene of the cut that the guide does not name is found" fails_with "humidity-friday-dried" statements_agree "$SCRATCH/guide-cut-scene.md" "$CUT"
 check "a scene the cut removes that the guide does not know is found" fails_with "supplier-wednesday" statements_agree "$GUIDE" "$SCRATCH/cut-removed.cls"
+
+# The faults and phrases of the guide: a quote that lost a word, a gate line that changed, the old sentence of check 10, and a phrase that is gone, each on a copy; and the code's side of each.
+sed -E 's/needed <n> more advance\(s\)/needed <n> advance(s)/' "$GUIDE" >"$SCRATCH/guide-reraised.md"
+sed -E 's/was applied in no game; nothing was copied/was never applied; nothing was copied/' "$GUIDE" >"$SCRATCH/guide-later-gate.md"
+sed -E 's/content: <season>: the later effect/content: the later effect/' "$GUIDE" >"$SCRATCH/guide-later-gate-sh.md"
+sed -E 's/^(10\. On each day, each kind that has a scene) on that day/\1/; s/ The loader does not check a kind that has no scene on a day:.*$/, so that no event can match no scene./' "$GUIDE" >"$SCRATCH/guide-check-ten.md"
+sed -E 's/, so the day was not advanced\./, so the day did not advance./' "$ADVANCE" >"$SCRATCH/advance-text.cls"
+sed -E 's/so a player would have seen the scene fail\./so a player would have seen it fail./' "$PLAYTHROUGH" >"$SCRATCH/playthrough-reraised.cls"
+sed -E 's/say "4\. the later effect of the option \$option was applied in no game; nothing was copied"/say "4. the later effect of the option $option never applied; nothing was copied"/' "$CONTENT_GATE" >"$SCRATCH/content-gate-line.sh"
+sed -E 's/The play-through checks this in recorded weather only\.//' "$GUIDE" >"$SCRATCH/guide-recorded-only.md"
+sed -E 's/design` object or to `dayZero`/design` object/' "$GUIDE" >"$SCRATCH/guide-dayzero.md"
+sed -E "s/A reload changes the active season but not the stack's installed/A reload changes the stack's installed/" "$GUIDE" >"$SCRATCH/guide-reload-path.md"
+sed -E 's/^- A reload that passes leaves a new game at day 0, ready to play\.$/- A reload that passes leaves the game as it was./' "$GUIDE" >"$SCRATCH/guide-reload-leaves.md"
+check "a re-advance fault quote that lost a word is found" fails_with "re-advance fault" reraised_agrees "$SCRATCH/guide-reraised.md" "$PLAYTHROUGH"
+check "a re-advance fault the class changed is found" fails_with "'Before you save' does not quote" reraised_agrees "$GUIDE" "$SCRATCH/playthrough-reraised.cls"
+check "a later-effect line of the content gate that the guide changed is found" fails_with "later-effect gate line" later_gate_agrees "$SCRATCH/guide-later-gate.md" "$CONTENT_GATE" "$GATE"
+check "a later-effect line of ci/gate.sh that the guide changed is found" fails_with "later-effect gate line" later_gate_agrees "$SCRATCH/guide-later-gate-sh.md" "$CONTENT_GATE" "$GATE"
+check "a later-effect line the content gate changed is found" fails_with "later-effect gate line" later_gate_agrees "$GUIDE" "$SCRATCH/content-gate-line.sh" "$GATE"
+check "a check 10 that says again that no event can match no scene is found" fails_with "check 10" check_ten_agrees "$SCRATCH/guide-check-ten.md" "$ADVANCE"
+check "a fault of an event with no scene that the code changed is found" fails_with "check 10" check_ten_agrees "$GUIDE" "$SCRATCH/advance-text.cls"
+check "a guide that lost the recorded-weather-only sentence is found" fails_with "recorded weather only" reload_phrases_agree "$SCRATCH/guide-recorded-only.md"
+check "a guide that lost the dayZero reload is found" fails_with "dayZero" reload_phrases_agree "$SCRATCH/guide-dayzero.md"
+check "a guide that lost the reload-then-play path is found" fails_with "installed" reload_phrases_agree "$SCRATCH/guide-reload-path.md"
+check "a guide that lost what a passing reload leaves is found" fails_with "a new game at day 0" reload_phrases_agree "$SCRATCH/guide-reload-leaves.md"
 
 finish

@@ -305,6 +305,31 @@ Method TestAFailedForecastIsNamedInTheFallback()
     }
 }
 
+/// A forecast call that has no outcome blocks a new fetch only while it is younger than <b>CLAIMSECONDS</b> (DW-157): a call armed by a new game carries the time it was armed; with its outcome removed
+/// and that time 0 seconds old, <b>Ahead</b> arms nothing; with the time 2 minutes old, <b>Ahead</b> arms it again, the row keeps its one place for the day, carries a newer time and gets a new outcome (<b>failed</b> <b>not-reached</b>, because the stub that served the new game's fetch has exited).
+Method TestAClaimWithNoOutcomeExpiresAndIsArmedAgain()
+{
+    If '..StartLive("ok", ..Body48(), .tUrl) Return
+    Set tBefore = ..Stamped()
+    If '$$$AssertEquals(..Post("/game", .tNew), 200, "a new game is answered 200") Return
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    If '..WaitRows(tRun) Return
+    Set tArmed = $Extract(##class(OcuRush.Store.WeatherCall).Forecasts(tRun).%Get(0).armedAt, 1, 19) _ "Z"
+    Do $$$AssertTrue(('(tBefore ] tArmed)) && ('(tArmed ] ..Stamped())), "the call carries the time it was armed: " _ tArmed _ " (not before " _ tBefore _ ")")
+    Set tFresh = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Outcome = NULL, Series = NULL, Sent = 1, ArmedAt = ? WHERE Run = ? AND Kind = 'forecast'", ##class(OcuRush.Store.CallLog).Stamp(), tRun)
+    Do $$$AssertEquals(tFresh.%SQLCODE, 0, "the call is made a claim that has no outcome, armed just now")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Ahead(tRun, 0, 1), 0, "a claim 0 seconds old blocks a new fetch")
+    Do $$$AssertEquals(..Pending(tRun) _ "|" _ ..ForecastCount(tRun), "1|1", "and it is still the one pending call")
+    Set tOld = ..MinutesAgo(2)
+    Set tStale = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET ArmedAt = ? WHERE Run = ? AND Kind = 'forecast'", tOld, tRun)
+    Do $$$AssertEquals(tStale.%SQLCODE, 0, "the claim is made 2 minutes old")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Ahead(tRun, 0, 1), 1, "a claim 2 minutes old is armed again")
+    If '..WaitRows(tRun) Return
+    Set tRow = ##class(OcuRush.Store.WeatherCall).Forecasts(tRun).%Get(0)
+    Do $$$AssertEquals(..ForecastCount(tRun) _ "|" _ tRow.outcome _ "|" _ tRow.series.error, "1|failed|not-reached", "the day still has its one call, and a fetch was made again: it ends failed, as the stub that served the new game's fetch has exited")
+    Do $$$AssertTrue(($Extract(tRow.armedAt, 1, 19) _ "Z") ] tOld, "its armed time is newer than the old claim's: " _ tRow.armedAt)
+}
+
 /// AC 5 (Rule 3): a series of an earlier run is never used. (a) A <b>kept</b> Body48 series of run - 1 is in the store, and live mode has no address: day 1, over HTTP, falls back
 /// <b>no-series</b>; the row is deleted after. (b) With a stub that serves Body48, a new game keeps the series; then with an address nothing listens at a new game leaves no row of the
 /// earlier run, its own call fails <b>not-reached</b>, and day 1 over HTTP falls back <b>not-reached</b>.

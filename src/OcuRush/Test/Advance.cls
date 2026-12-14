@@ -125,6 +125,28 @@ Method CallsTo(prefix As %String, uid As %String = "") As %Integer
     Return +tRS.%GetData(1)
 }
 
+/// The call log rows made since the mark that start an issue analysis (a <b>POST</b> whose path starts with <b>/api/SC/scbi/v1/runissueanalysis</b>), as text, one row a line:
+/// <b>ID, Method, Path, Status, Run, Day, EventUid, At</b>. <var>uids</var> returns the distinct event uids of those rows, in order and comma-separated; <var>foreign</var> the number of rows
+/// whose run is not <var>run</var>.
+Method AnalysisStarts(run As %Integer, Output uids As %String, Output foreign As %Integer) As %String
+{
+    Set tText = "", foreign = 0
+    Kill tSeen
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, Method, Path, Status, Run, Day, EventUid, ""At"" FROM OcuRush_Store.CallLog WHERE ID > ? AND Method = 'POST' AND Path %STARTSWITH ? ORDER BY ID", +..CallLogMark, "/api/SC/scbi/v1/runissueanalysis")
+    While tRS.%Next() {
+        Set tText = tText _ tRS.%GetData(1) _ " " _ tRS.%GetData(2) _ " " _ tRS.%GetData(3) _ " " _ tRS.%GetData(4) _ " run " _ tRS.%GetData(5) _ " day " _ tRS.%GetData(6) _ " " _ tRS.%GetData(7) _ " " _ tRS.%GetData(8) _ $Char(10)
+        Set tSeen($Select(tRS.%GetData(7) = "": "(no event uid)", 1: tRS.%GetData(7))) = ""
+        If tRS.%GetData(5) '= run Set foreign = foreign + 1
+    }
+    Set uids = "", tKey = ""
+    For {
+        Set tKey = $Order(tSeen(tKey))
+        Quit:tKey=""
+        Set uids = uids _ $Select(uids = "": "", 1: ",") _ tKey
+    }
+    Return tText
+}
+
 /// Day 1 from a new game: the world step lands 16 lots; two events, the damp day's <b>OCR-&lt;run&gt;-D1-humidity-1</b> (the reading is the event: it has no event row) after the one grouped expiry event, <b>OCR-&lt;run&gt;-D1-expiry-1</b>, which leads with the lot of
 /// PART010 (1,804 units, 20 days left) and lists the three lots that cross the 21-day line; its scene is <b>expiry-whole-lot</b> and
 /// the product holds one issue for it, raised by the expiry KPI, <b>open</b>, with one analysis, which the KPI's analysis service
@@ -174,7 +196,26 @@ Method TestAnAdvanceRaisesTheDaysIssue()
     Do $$$AssertEquals(tScene.IssueId, tIssues.%Get(0).uid, "the scene holds the product's issue")
     Set tFingerprint = ##class(OcuRush.Test.Issues).Fingerprint()
     Do $$$AssertEquals(tFingerprint.issues _ "|" _ tFingerprint.analyses, "2|2", "two issues and their analyses")
-    Do $$$AssertEquals(..CallsTo("/api/SC/scbi/v1/runissueanalysis"), 2, "two analyses were started: each kind names the scene process")
+    Set tRows = ..AnalysisStarts(tRun, .tStarted, .tForeign)
+    Kill tWant
+    Set tWant(tUid) = "", tWant(tDamp.uid) = ""
+    Set tWanted = "", tHeld = "", tKey = ""
+    For {
+        Set tKey = $Order(tWant(tKey))
+        Quit:tKey=""
+        Set tWanted = tWanted _ $Select(tWanted = "": "", 1: ",") _ tKey
+        Set tIssueUid = ##class(OcuRush.Test.Issues).IssuesOf(tKey).%Get(0).uid
+        Set tRead = ##class(OcuRush.Product.Dataset).GetRecord("issues", tIssueUid, .tIssue, {"run": (tRun), "day": 1, "eventUid": (tKey)}, .tHttp)
+        If (tHttp = 500) || ($$$ISOK(tRead) && $IsObject(tIssue) && (tIssue.%Get("latestAnalysis") '= "")) Set tHeld = tHeld _ $Select(tHeld = "": "", 1: ",") _ tKey
+    }
+    Do $$$AssertEquals(tHeld, tWanted, "the issue of each of the day's two events holds an analysis (the product reads HTTP 500 while one runs a custom process), whoever started it (the product's minute task may start one first); OcuRush's own starts are:" _ $Char(10) _ tRows)
+    Set tStray = ""
+    For tIndex = 1:1:$Length(tStarted, ",") {
+        Set tStartedUid = $Piece(tStarted, ",", tIndex)
+        If (tStartedUid '= "") && '$Data(tWant(tStartedUid)) Set tStray = tStray _ $Select(tStray = "": "", 1: ",") _ tStartedUid
+    }
+    Do $$$AssertEquals(tStray, "", "OcuRush started no analysis for an event other than the day's two; the starts are:" _ $Char(10) _ tRows)
+    Do $$$AssertEquals(tForeign, 0, "no analysis of another run was started; the starts are:" _ $Char(10) _ tRows)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Advance).Settle(), "settling at once succeeds")
     Set tStatus = ..SceneOf(tUid).Status
     Do $$$AssertTrue((tStatus = "raised") || (tStatus = "ready"), "a scene younger than 10 s is not failed: " _ tStatus)
@@ -378,9 +419,11 @@ Method TestAnAdvanceFinishesADayLeftRaising()
     Do $$$AssertEquals(tNext.refusal _ "|" _ tNext.day _ "|" _ ##class(OcuRush.Store.Game).Current().Day, "|2|2", "and goes on to day 2")
 }
 
-/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: <method>OcuRush.Engine.PlayThrough.Ready</method> advances again (the engine's own phase 2 finishes the day), so that every scene
-/// of the state reads <b>ready</b> before the scene time, <b>reraised</b> of the day's probe counts the advance and the day's seconds are below <parameter>OcuRush.Engine.Advance.SCENESECONDS</parameter>.
-Method TestThePlayThroughAdvancesAgainWhileASceneIsRaising()
+/// Advances the game to its next day, <var>day</var>, with <class>OcuRush.Test.AdvanceDouble</class> over the product's real analysis and a phase 2 that fails at its last step, so the day is
+/// left <b>raising</b>; then waits for it as a play-through does (<method>OcuRush.Engine.PlayThrough.Ready</method>, which advances again so that the engine's own phase 2 finishes the day) and asserts
+/// that the wait ends with no fault once every scene of the state reads <b>ready</b>, before the scene time (<parameter>OcuRush.Engine.Advance.SCENESECONDS</parameter>), with <b>reraised</b> of the
+/// day's probe counting the advance again and the day's seconds recorded. Returns 1 when every assertion held.
+Method RaisingDayIsWaitedFor(day As %Integer) As %Boolean
 {
     Set tMark = ##class(OcuRush.Store.CallLog).LastId()
     Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(1)
@@ -388,20 +431,44 @@ Method TestThePlayThroughAdvancesAgainWhileASceneIsRaising()
     Set tSC = ##class(OcuRush.Test.AdvanceDouble).Advance()
     Do ##class(OcuRush.Test.AdvanceDouble).Fail(0)
     Do ##class(OcuRush.Test.AdvanceDouble).RealAnalysis(0)
-    Do $$$AssertStatusNotOK(tSC, "phase 2 stops when it cannot open the day")
-    Do $$$AssertEquals(##class(OcuRush.Store.Game).Current().Status, "raising", "day 1 is left raising")
+    Set tHeld = $$$AssertStatusNotOK(tSC, "phase 2 stops when it cannot open the day")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Set tHeld = $$$AssertEquals(tGame.Day _ "|" _ tGame.Status, day _ "|raising", "day " _ day _ " is left raising") && tHeld
     Set tRecord = {"run": (##class(OcuRush.Engine.Reset).Run()), "advance": []}
-    Set tDay = {"day": 1, "readySeconds": "", "scenes": []}
-    Set tFault = ##class(OcuRush.Engine.PlayThrough).Ready(1, tRecord, tDay, $ClassMethod(##class(OcuRush.Engine.PlayThrough).#COUNTER, "Now"), tMark, "", .tReply)
-    Do $$$AssertEquals(tFault, "", "the play-through's wait for the day ends with no fault")
+    Set tDay = {"day": (day), "readySeconds": "", "scenes": []}
+    Set tFault = ##class(OcuRush.Engine.PlayThrough).Ready(day, tRecord, tDay, $ClassMethod(##class(OcuRush.Engine.PlayThrough).#COUNTER, "Now"), tMark, "", .tReply)
+    If '$$$AssertEquals(tFault, "", "the play-through's wait for day " _ day _ " ends with no fault") Return 0
     Set tStates = "", tIter = tReply.state.scenes.%GetIterator()
     While tIter.%GetNext(, .tScene) {
         Set tStates = tStates _ $Select(tStates = "": "", 1: ",") _ tScene.status
     }
-    Do $$$AssertEquals(tStates, "ready,ready", "both scenes of day 1 read ready: " _ tStates)
-    Do $$$AssertTrue(tDay.probe.reraised >= 1, "the advance again is counted: " _ tDay.probe.%ToJSON())
-    Do $$$AssertTrue((tDay.readySeconds '= "") && (tDay.readySeconds < ##class(OcuRush.Engine.Advance).#SCENESECONDS), "the day was ready before the scene time: " _ tDay.readySeconds _ " s")
-    Do $$$AssertEquals(tRecord.advance.%Size(), 1, "the day's seconds are recorded")
+    Set tHeld = $$$AssertEquals(tStates, "ready,ready", "both scenes of day " _ day _ " read ready: " _ tStates) && tHeld
+    Set tHeld = $$$AssertTrue(tDay.probe.reraised >= 1, "the advance again is counted: " _ tDay.probe.%ToJSON()) && tHeld
+    Set tHeld = $$$AssertTrue((tDay.readySeconds '= "") && (tDay.readySeconds < ##class(OcuRush.Engine.Advance).#SCENESECONDS), "the day was ready before the scene time: " _ tDay.readySeconds _ " s") && tHeld
+    Set tHeld = $$$AssertEquals(tRecord.advance.%Size(), 1, "the day's seconds are recorded") && tHeld
+    Return tHeld
+}
+
+/// Day 1 left <b>raising</b> by a phase 2 that failed at its last step: the play-through's wait advances again and the day is ready before the scene time, with the advance again counted
+/// (<method>RaisingDayIsWaitedFor</method>).
+Method TestThePlayThroughAdvancesAgainWhileASceneIsRaising()
+{
+    Do ..RaisingDayIsWaitedFor(1)
+}
+
+/// The season's last day left <b>raising</b> by a phase 2 that failed at its last step: the advance again that <method>OcuRush.Engine.PlayThrough.Ready</method> makes finishes the day's phase 2 and is then refused
+/// <b>season-over</b>, which the wait takes as it takes <b>day-in-play</b>: it ends with no fault once every scene of day 3 reads <b>ready</b>, before the scene time, and its probe counts the advance again
+/// (<method>RaisingDayIsWaitedFor</method>); an advance after it is refused <b>season-over</b>. Days 1 and 2 advance with <class>OcuRush.Test.AdvanceDouble</class>, whose scene time of 0 fails an earlier
+/// day's scene that is not ready at once, as <method>TestTheSeasonEndsAfterItsLastDay</method> does.
+Method TestThePlayThroughAcceptsTheSeasonOverRefusalOnTheLastDay()
+{
+    For tDay = 1:1:2 {
+        Do $$$AssertStatusOK(##class(OcuRush.Test.AdvanceDouble).Advance(), "day " _ tDay _ " advances")
+        Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes(), "the cubes are synchronized after day " _ tDay)
+    }
+    If '..RaisingDayIsWaitedFor(3) Return
+    Do $$$AssertStatusNotOK(##class(OcuRush.Engine.Turn).Advance(.tAgain), "an advance after the last day is refused")
+    Do $$$AssertEquals(tAgain.refusal, "season-over", "with the code season-over")
 }
 
 /// Day 1 advanced by the class <var>class</var> (the engine's own by default), with its scene <b>raised</b> and holding the product's

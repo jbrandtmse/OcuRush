@@ -59,7 +59,7 @@ On a game in which the player makes no choice, the week bites. The figures in th
 | Thursday | 2 | `PART004`, `PART008` | none | yes |
 | Friday | 2 | `PART008` | none | yes |
 
-Each day two to four trucks slip, and every day keeps one of the three kinds of scene away: Monday to Wednesday raise a late truck and an expiring lot, Thursday and Friday a late truck and damp air.
+In the recorded weather the play-through uses, every day keeps one of the three kinds of scene away: Monday to Wednesday raise a late truck and an expiring lot, Thursday and Friday a late truck and damp air. In live weather a damp forecast can bring damp air on any day.
 Each crossing part keeps a good lot to pack from, and two parts, `PART008` and `PART004`, fall short during the week. The play-through fails a game on a day
 outside the range of two to four slips, on a day that raises a late truck, an expiring lot and damp air together, and on a crossing part that has no good lot left, in every game it plays.
 

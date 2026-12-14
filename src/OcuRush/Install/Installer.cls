@@ -14,9 +14,9 @@ Parameter PROFILES = "local,demo,test";
 /// The step methods, in the order they run (AD-15): the custom objects come after the kit load, the
 /// cube classes over them after the objects, the production after the cubes, the weather settings right after the production, the
 /// dashboard and its viewer right after the web applications, and the season's activation right after the viewer, the warm-up game right after the activation, and the new game, AD-15's "reset to
-/// day 0", last (it is also the last step of <method>ReloadContent</method>, which runs it with the turn held). Each is a class method
+/// day 0", right after the warm-up game (it is also the last step of <method>ReloadContent</method>, which runs it with the turn held), and the record of the production's start last (<method>StepStart</method>). Each is a class method
 /// taking (root, profile) and returning a status. A story that adds a step inserts its name at AD-15's position.
-Parameter STEPS = "StepConfig,StepServiceUser,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepDashboard,StepViewer,StepActivateSeason,StepWarm,StepNewGame";
+Parameter STEPS = "StepConfig,StepServiceUser,StepJournal,StepEnableBI,StepFetchKit,StepLoadKit,StepCustomObjects,StepLateCubes,StepProduction,StepWeather,StepWebApps,StepDashboard,StepViewer,StepActivateSeason,StepWarm,StepNewGame,StepStart";
 
 /// The season each install profile activates (AD-4), as <b>profile:season</b> pairs.
 Parameter SEASONS = "local:rush-week,demo:rush-week,test:fixture-3day";
@@ -29,20 +29,40 @@ Parameter LATE = "BI/Late";
 /// before it starts, so the class load leaves it out.
 Parameter SELF = "Install/Installer.cls";
 
+/// The folder under <b>root</b>/src/OcuRush/ that holds the package <b>OcuRush.Test</b>: the test classes and the doubles. It is the one definition of what is test-only,
+/// and the IPM module copies every source folder but this one. <method>Run</method> loads it when it is there, as the Docker and test installs need it.
+Parameter TESTONLY = "Test";
+
 /// Installs OcuRush under <var>root</var> (a folder holding src/, content/ and web/) with
-/// <var>profile</var> (local, demo or test). Returns a status whose text is plain words;
-/// writes progress lines to the current device. Running it again is safe.
-ClassMethod Run(root As %String, profile As %String) As %Status
+/// <var>profile</var> (local, demo or test). <var>package</var> 1 is an install by the IPM package: it makes no viewer
+/// and its closing line asks for an account of the instance (<method>StepViewer</method>, <method>ClosingLines</method>). <var>image</var> 1 is the Docker build: its last step seals the
+/// service user's password (<method>StepStart</method>). The start duty (<class>OcuRush.Engine.Restart</class>) never runs during an install: <method>Run</method> removes the record
+/// of the last start the duty finished for when it begins, and its last step records the start now. Returns a status whose text is plain words;
+/// writes progress lines to the current device. Running it again is safe. It stops before any step, changing nothing, when the arguments are wrong
+/// (<method>Check</method>) or the instance is not ready for it (<method>Preflight</method>); it then loads the classes, prints which OcuRush classes have no file
+/// (<method>ClassesLine</method>) and runs the steps.
+ClassMethod Run(root As %String, profile As %String, package As %Boolean = 0, image As %Boolean = 0) As %Status
 {
     Try {
         Set tSC = ..Check(.root, profile)
         If $$$ISERR(tSC) Return tSC
+        Set tSC = ..Preflight()
+        If $$$ISERR(tSC) Return tSC
+        Kill ^OcuRush.Start("done")
         Write "Install: profile ", profile, ", root ", root, !
         Set tSC = ..LoadClasses(root)
         If $$$ISERR(tSC) Return tSC
+        Set tOrphans = ..OrphanClasses(root, .tNames)
+        Write ..ClassesLine(tOrphans, tNames), !
         For i = 1:1:$Length(..#STEPS, ",") {
             Set tStep = $Piece(..#STEPS, ",", i)
-            Set tSC = $ClassMethod($CLASSNAME(), tStep, root, profile)
+            If tStep = "StepConfig" {
+                Set tSC = ..StepConfig(root, profile, package)
+            } ElseIf tStep = "StepStart" {
+                Set tSC = ..StepStart(root, profile, image)
+            } Else {
+                Set tSC = $ClassMethod($CLASSNAME(), tStep, root, profile)
+            }
             If $$$ISERR(tSC) Return tSC
         }
         Write "Install: done", !
@@ -53,9 +73,15 @@ ClassMethod Run(root As %String, profile As %String) As %Status
     Return $$$OK
 }
 
-/// The two lines a <b>local</b> install ends with, after <b>Install: done</b>: where the dashboard is and who signs in to it. The password is in the README, never here.
+/// The lines a <b>local</b> install ends with, after <b>Install: done</b>. A Docker install prints two: where the dashboard is and who signs in to it, and where the viewer's password is; the password
+/// is in the README, never here. A package install (<method>OcuRush.Engine.Config.Package</method>) makes no viewer and prints one: where the dashboard is and that the reader signs in with an account of this
+/// instance that may open /csp/sc.
 ClassMethod ClosingLines() As %Status
 {
+    If ##class(OcuRush.Engine.Config).Package() {
+        Write "Dashboard: open ", ##class(OcuRush.BI.Dashboard).#LINK, " on this instance's web port and sign in with an account of this instance that may open /csp/sc.", !
+        Return $$$OK
+    }
     Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER
     Write "Dashboard: open ", ##class(OcuRush.BI.Dashboard).#LINK, " on this instance's web port and sign in as ", tUser, ".", !
     Write "Viewer: ", tUser, " is read-only; its password is in README.md, under ""The warehouse dashboard"".", !
@@ -75,6 +101,101 @@ ClassMethod Check(ByRef root As %String, profile As %String) As %Status
         Return $$$ERROR($$$GeneralError, "The install root " _ root _ " has no src/OcuRush folder; expected the folder " _ tSource _ ".")
     }
     Return $$$OK
+}
+
+/// Checks that the instance is ready for the install, before any step and before any OcuRush class is loaded, so it uses no other OcuRush class: the session's
+/// namespace and transaction level, then, only when those are right, UnknownUser's roles and the web server's setting (<method>SystemFacts</method>). Returns an error
+/// whose text is <method>PreflightWords</method>'s refusal, or OK. It changes nothing.
+ClassMethod Preflight() As %Status
+{
+    Set tWords = ..PreflightWords($NAMESPACE, $TLevel, "", "", "")
+    If tWords = "" {
+        Set tSC = ..SystemFacts(.tRoles, .tServer, .tPort)
+        If $$$ISERR(tSC) Return tSC
+        Set tWords = ..PreflightWords($NAMESPACE, $TLevel, tRoles, tServer, tPort)
+    }
+    If tWords '= "" Return $$$ERROR($$$GeneralError, tWords)
+    Return $$$OK
+}
+
+/// The refusal of an install in the namespace <var>namespace</var>, at the transaction level <var>tlevel</var>, on an instance where UnknownUser holds the
+/// roles <var>unknownRoles</var> (comma separated), the web server is <var>webServer</var> (1 on, 0 off) and listens on <var>webPort</var>: plain words that
+/// say what stopped the install and what to do, or "" when it may go on. The clauses are decided in this order: the namespace (<b>SC</b> only), the transaction
+/// (none), the role <b>%All</b> of UnknownUser, and the web server (on, with a port). The last two are skipped when <var>webServer</var> and <var>webPort</var> are both "", the
+/// values of a call made before the instance's settings are read. Pure.
+ClassMethod PreflightWords(namespace As %String, tlevel As %Integer, unknownRoles As %String, webServer As %String, webPort As %String) As %String
+{
+    If namespace '= "SC" {
+        Return "The install stopped before any step: it installs into the namespace SC and this session is in the namespace " _ namespace _ ", so run it in the namespace SC."
+    }
+    If tlevel > 0 {
+        Return "The install stopped before any step: it is running inside a transaction (level " _ tlevel _ "), and the install must run outside one. Run it again outside a transaction."
+    }
+    If (webServer = "") && (webPort = "") Return ""
+    If $ListFind($ListFromString(unknownRoles, ","), "%All") {
+        Return "The install stopped before any step: UnknownUser holds %All, and the game's pages run with UnknownUser's rights without a sign-in. Take %All away from UnknownUser and run the install again."
+    }
+    If 'webServer || (+webPort < 1) {
+        Return "The install stopped before any step: this instance's web server is off or has no port, and the game calls the product through it. Turn the web server on, give it a port and run the install again."
+    }
+    Return ""
+}
+
+/// Reads, in the namespace <b>%SYS</b> and back, the roles UnknownUser holds (<var>unknownRoles</var>, "" when the user does not exist) and the web server's setting
+/// (<var>webServer</var> 1 or 0, <var>webPort</var> its port) from the instance's startup configuration. Only <method>Preflight</method> and <method>StepConfig</method>
+/// call it. The session is back in its own namespace on every path.
+ClassMethod SystemFacts(Output unknownRoles As %String, Output webServer As %Boolean, Output webPort As %Integer) As %Status [ Private ]
+{
+    Set unknownRoles = "", webServer = "", webPort = "", tNamespace = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Roles FROM Security.Users WHERE Name = ?", "UnknownUser")
+        If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+        If tRS.%Next() {
+            Set tRoles = tRS.%GetData(1)
+            Set unknownRoles = $Select($ListValid(tRoles): $ListToString(tRoles, ","), 1: tRoles)
+        }
+        $$$ThrowOnError(##class(Config.Startup).Get(.tStartup))
+        Set webServer = +$Get(tStartup("WebServer")), webPort = +$Get(tStartup("WebServerPort"))
+    } Catch ex {
+        Set $NAMESPACE = tNamespace
+        Set tSC = $$$ERROR($$$GeneralError, "The install could not read UnknownUser's roles and the web server's setting: " _ $System.Status.GetOneStatusText(ex.AsStatus()))
+    }
+    Set $NAMESPACE = tNamespace
+    Return tSC
+}
+
+/// The names of the classes in the package <b>OcuRush</b> of this namespace that were written by hand (not generated) and have no file under <var>root</var>/src/OcuRush/
+/// (<method>ClassFiles</method>, normal and late), this class excepted, sorted, as a <b>$ListBuild</b> in <var>names</var>; returns how many. It reports only and deletes nothing.
+ClassMethod OrphanClasses(root As %String, Output names As %List) As %Integer
+{
+    Set names = ""
+    For tLate = 0, 1 {
+        Do ..ClassFiles(root, .tFiles, tLate)
+        For i = 1:1:tFiles {
+            Set tKnown("OcuRush." _ $Replace($Piece(tFiles(i), ".cls", 1), "/", ".")) = ""
+        }
+    }
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ? AND (GeneratedBy IS NULL OR GeneratedBy = '') ORDER BY Name", "OcuRush.")
+    While tRS.%Next() {
+        Set tName = tRS.%GetData(1)
+        If (tName = $CLASSNAME()) || $Data(tKnown(tName)) Continue
+        Set names = names _ $ListBuild(tName)
+    }
+    Return $ListLength(names)
+}
+
+/// The <b>Classes:</b> line for <var>count</var> classes (<var>names</var>, as <method>OrphanClasses</method> returns them) that have no file: <b>Classes: every OcuRush class has its file</b>,
+/// or <b>Classes: N without a file under src/OcuRush/: A, B</b> naming at most 10 and then <b>and M more</b>. Pure.
+ClassMethod ClassesLine(count As %Integer, names As %List) As %String
+{
+    If count < 1 Return "Classes: every OcuRush class has its file"
+    Set tText = ""
+    For i = 1:1:$Select(count > 10: 10, 1: count) {
+        Set tText = tText _ $Select(tText = "": "", 1: ", ") _ $List(names, i)
+    }
+    Return "Classes: " _ count _ " without a file under src/OcuRush/: " _ tText _ $Select(count > 10: " and " _ (count - 10) _ " more", 1: "")
 }
 
 /// Fills <var>list</var> with the class files to load: <var>list</var> is the count and
@@ -138,13 +259,17 @@ ClassMethod LoadClasses(root As %String, late As %Boolean = 0, Output count As %
     Return $$$OK
 }
 
-/// Stores the root, the profile, the seat's limits (<method>OcuRush.Engine.Config.StoreSeat</method>) and the profile's dashboard link
-/// (<method>OcuRush.Engine.Config.StoreDashboard</method>) in the engine's config.
-ClassMethod StepConfig(root As %String, profile As %String) As %Status
+/// Stores the root, the profile, the seat's limits, the idle rule's numbers, the log's kept days, the public call cap and the teaser link (<method>OcuRush.Engine.Config.StoreSeat</method>), the profile's dashboard link
+/// (<method>OcuRush.Engine.Config.StoreDashboard</method>), the instance's web port (<b>webPort</b>, read by <method>SystemFacts</method>, which the game calls
+/// the product on) and <var>package</var> (<b>package</b>: 1 for an install by the IPM package) in the engine's config.
+ClassMethod StepConfig(root As %String, profile As %String, package As %Boolean = 0) As %Status
 {
+    Set tSC = ..SystemFacts(, , .tPort)
+    If $$$ISERR(tSC) Return ..StepError("StepConfig", "the web server's port", tSC)
     Do ##class(OcuRush.Engine.Config).Store(root, profile)
     Do ##class(OcuRush.Engine.Config).StoreSeat(profile)
     Do ##class(OcuRush.Engine.Config).StoreDashboard(profile, ##class(OcuRush.BI.Dashboard).#LINK)
+    Do ##class(OcuRush.Engine.Config).StoreInstance(tPort, package)
     Return $$$OK
 }
 
@@ -157,6 +282,31 @@ ClassMethod StepServiceUser(root As %String, profile As %String) As %Status
     Set tSC = ##class(OcuRush.Product.ServiceUser).EnsureServiceUser()
     If $$$ISERR(tSC) Return ..StepError("StepServiceUser", "the service user " _ tUser, tSC)
     Write "Service user: ", tUser, " ready (roles ", ##class(OcuRush.Product.ServiceUser).#SERVICEROLES, ")", !
+    Return $$$OK
+}
+
+/// The <b>demo</b> profile's journal setting (AD-18): sets <b>DaysBeforePurge</b> of <b>Config.Journal</b> to <method>OcuRush.Engine.Config.DemoJournalDays</method> in <b>%SYS</b> and prints a
+/// <b>Journal:</b> line. Every other profile changes nothing and keeps the instance's own value. Switches to %SYS and back.
+ClassMethod StepJournal(root As %String, profile As %String) As %Status
+{
+    If profile '= "demo" Return $$$OK
+    Set tDays = ##class(OcuRush.Engine.Config).DemoJournalDays()
+    Set tNs = $NAMESPACE, tSC = $$$OK
+    New $NAMESPACE
+    Try {
+        Set $NAMESPACE = "%SYS"
+        $$$ThrowOnError(##class(Config.Journal).Get(.tProps))
+        If +$Get(tProps("DaysBeforePurge")) '= tDays {
+            Set tProps("DaysBeforePurge") = tDays
+            $$$ThrowOnError(##class(Config.Journal).Modify(.tProps))
+        }
+    } Catch ex {
+        Set $NAMESPACE = tNs
+        Set tSC = ex.AsStatus()
+    }
+    Set $NAMESPACE = tNs
+    If $$$ISERR(tSC) Return ..StepError("StepJournal", "the journal setting", tSC)
+    Write "Journal: keeps ", tDays, " day", $Select(tDays = 1: "", 1: "s"), " (profile demo)", !
     Return $$$OK
 }
 
@@ -224,7 +374,7 @@ ClassMethod StepLateCubes(root As %String, profile As %String) As %Status
     }
     Set tSC = ..LoadClasses(root, 1, .tCount)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", "the cube classes", tSC)
-    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, 5, 2, .tAttempts, .tFacts, .tFailed)
+    Set tSC = ##class(OcuRush.Product.Cubes).BuildOwnCubes(tCubes, , , .tAttempts, .tFacts, .tFailed)
     If $$$ISERR(tSC) Return ..StepError("StepLateCubes", $Select(tFailed '= "": "the cube " _ tFailed, 1: "the cubes"), tSC)
     Set tText = "", tIter = tCubes.%GetIterator()
     While tIter.%GetNext(, .tCube) {
@@ -310,17 +460,24 @@ ClassMethod StepDashboard(root As %String, profile As %String) As %Status
     Return $$$OK
 }
 
-/// Makes the dashboard's read-only viewer (<method>OcuRush.Product.Viewer.EnsureViewer</method>) in the <b>local</b> profile only, and prints
+/// Makes the dashboard's read-only viewer (<method>OcuRush.Product.Viewer.EnsureViewer</method>) in the <b>local</b> profile of a Docker install only, and prints
 /// <b>Viewer: ocurushviewer ready (role &lt;role&gt;)</b>, or <b>Viewer: unchanged (ocurushviewer, role &lt;role&gt;)</b> when it was as wanted. The <b>demo</b> and
 /// <b>test</b> profiles make no viewer, remove the one an earlier <b>local</b> install of the same instance made (<method>OcuRush.Product.Viewer.DeleteViewer</method>) and print
-/// <b>Viewer: none (profile &lt;profile&gt;)</b>. It prints the user's name and role, never the password.
+/// <b>Viewer: none (profile &lt;profile&gt;)</b>. A package install (<method>OcuRush.Engine.Config.Package</method>), whatever its profile, does the same and prints
+/// <b>Viewer: none (package install; sign in to the dashboard with an account of this instance)</b>: its web port may face a network, so no account with a published password is made.
+/// It prints the user's name and role, never the password.
 ClassMethod StepViewer(root As %String, profile As %String) As %Status
 {
     Set tUser = ##class(OcuRush.Product.Viewer).#VIEWER, tRole = ##class(OcuRush.Product.Viewer).#VIEWERROLE
-    If profile '= "local" {
+    Set tPackage = ##class(OcuRush.Engine.Config).Package()
+    If tPackage || (profile '= "local") {
         Set tSC = ##class(OcuRush.Product.Viewer).DeleteViewer()
         If $$$ISERR(tSC) Return ..StepError("StepViewer", "the viewer " _ tUser, tSC)
-        Write "Viewer: none (profile ", profile, ")", !
+        If tPackage {
+            Write "Viewer: none (package install; sign in to the dashboard with an account of this instance)", !
+        } Else {
+            Write "Viewer: none (profile ", profile, ")", !
+        }
         Return $$$OK
     }
     Set tSC = ##class(OcuRush.Product.Viewer).EnsureViewer(.tChanged)
@@ -353,29 +510,43 @@ ClassMethod StepActivateSeason(root As %String, profile As %String) As %Status
 
 /// Plays one warm-up game (AD-15), so that a fresh container's first game runs on SQL statements that are already compiled: in recorded weather
 /// mode (this process only; the stored mode is the one <method>StepWeather</method> set) one game of the active season through
-/// <method>OcuRush.Engine.PlayThrough.Game</method>, then a new game through <method>OcuRush.Engine.PlayThrough.Reset</method>, which checks that
+/// the class <var>playThrough</var>'s <b>Game</b> (<method>OcuRush.Engine.PlayThrough.Game</method>), then a new game through its <b>Reset</b>, which checks that
 /// the fingerprint is the starting one and that no option is left. Nothing of the warm-up stays visible to the first player: the run number goes
 /// back to what it was before the warm-up (<method>OcuRush.Engine.Reset.RestoreRun</method>), so the first game after the install is the first
 /// run of the instance, and the call log and engine log rows written while the warm-up ran, every row whose id is above the mark the step took before
 /// it began, are removed (<method>OcuRush.Store.CallLog.RemoveAfter</method>, <method>OcuRush.Engine.Log.RemoveAfter</method>); during an install the
 /// warm-up is the only work that writes them. The rows are removed only when the warm-up passed. Prints <b>Warm: one game of
-/// &lt;season&gt; played in &lt;s.s&gt; s; new game, run &lt;n&gt;, at the starting fingerprint</b>, where <b>n</b> is the run of the warm-up's last new game
-/// and the seconds, a call timing (AD-19), are the game's. A fault of the game, of the new game or of the clean-up stops the install; a fault of the game, when phase 2 of an
+/// &lt;season&gt; played in &lt;s.s&gt; s (re-advances &lt;n&gt;); new game, run &lt;r&gt;, at the starting fingerprint</b>, where <b>r</b> is the run of the warm-up's last new game,
+/// <b>n</b> is the number of times the game advanced a day again because a scene was still <b>raising</b> (the sum of its days' <b>probe.reraised</b>) and the seconds, a call timing (AD-19), are the game's.
+/// A game whose fault is a scene that failed because the product did not raise it within the scene time (the fault holds ") failed: " and <parameter>OcuRush.Engine.Advance.NOISSUETEXT</parameter>'s words;
+/// a fault that only quotes those words among the states of a day's scenes is another fault) is played once more, its new game making <b>r</b> one higher, and the line, for the game
+/// that passed, ends with <b>; played again after: &lt;the first game's fault&gt;</b>; a second game that faults at all fails the step with both faults. Any other fault of the game, a
+/// fault of the new game or of the clean-up stops the install; a fault of the game, when phase 2 of an
 /// advance logged failures since the step began, ends with " Phase 2: " and <method>RaiseWords</method> of them. The play-through advances again while a scene is
 /// still <b>raising</b>, so a failure of phase 2 that passes does not stop the install.
-ClassMethod StepWarm(root As %String, profile As %String) As %Status
+ClassMethod StepWarm(root As %String, profile As %String, playThrough As %String = "OcuRush.Engine.PlayThrough") As %Status
 {
     Set tRunBefore = ##class(OcuRush.Engine.Reset).Run()
     Set tCallMark = ##class(OcuRush.Store.CallLog).LastId(), tLogMark = ##class(OcuRush.Engine.Log).LastId()
-    Set tFault = "", tSeconds = "", tRun = "", tCoverage = {}
+    Set tFault = "", tSeconds = "", tRun = "", tReraised = 0, tFirst = ""
     Do ##class(OcuRush.Engine.Weather).Recorded(1)
     Try {
-        Set tStart = $ZHorolog
-        Set tSC = ##class(OcuRush.Engine.PlayThrough).Game(.tCoverage, .tRecord)
-        Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
-        If $$$ISERR(tSC) Set tFault = $System.Status.GetOneStatusText(tSC)
+        For tGame = 1:1:2 {
+            Set tCoverage = {}
+            Set tStart = $ZHorolog
+            Set tSC = $ClassMethod(playThrough, "Game", .tCoverage, .tRecord)
+            Set tSeconds = $FNumber($ZHorolog - tStart, "", 1)
+            Set tFault = $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: "")
+            If (tFault '= "") && (tGame = 1) && (tFault [ (") failed: " _ ##class(OcuRush.Engine.Advance).Words(##class(OcuRush.Engine.Advance).#NOISSUETEXT))) {
+                Set tFirst = tFault
+                Continue
+            }
+            Quit
+        }
+        If (tFirst '= "") && (tFault '= "") Set tFault = "The warm-up game faulted twice. The first game: " _ tFirst _ " The game played again after it: " _ tFault
+        Set tReraised = ..Reraised($Get(tRecord))
         Set tFinal = {"run": "", "resetSeconds": "", "differences": ""}
-        Set tNew = ##class(OcuRush.Engine.PlayThrough).Reset(tFinal)
+        Set tNew = $ClassMethod(playThrough, "Reset", tFinal)
         If tFault = "" Set tFault = tNew
         Set tRun = tFinal.run
     } Catch ex {
@@ -391,8 +562,21 @@ ClassMethod StepWarm(root As %String, profile As %String) As %Status
     If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Store.CallLog).RemoveAfter(tCallMark)
     If $$$ISOK(tSC) Set tSC = ##class(OcuRush.Engine.Log).RemoveAfter(tLogMark)
     If $$$ISERR(tSC) Return ..StepError("StepWarm", "the clean-up of the warm-up (the run number and the log rows)", tSC)
-    Write "Warm: one game of ", ##class(OcuRush.Season.Active).Id(), " played in ", tSeconds, " s; new game, run ", tRun, ", at the starting fingerprint", !
+    Write "Warm: one game of ", ##class(OcuRush.Season.Active).Id(), " played in ", tSeconds, " s (re-advances ", tReraised, "); new game, run ", tRun, ", at the starting fingerprint", $Select(tFirst '= "": "; played again after: " _ tFirst, 1: ""), !
     Return $$$OK
+}
+
+/// The number of times the game <var>record</var> (a play-through's record, "" when there is none) advanced a day again because a scene was still <b>raising</b>: the sum of its days'
+/// <b>probe.reraised</b>. Pure.
+ClassMethod Reraised(record As %DynamicObject) As %Integer
+{
+    Set tTotal = 0
+    If '$IsObject(record) || '$IsObject(record.days) Return 0
+    Set tIter = record.days.%GetIterator()
+    While tIter.%GetNext(, .tDay) {
+        If $IsObject(tDay.probe) Set tTotal = tTotal + +tDay.probe.reraised
+    }
+    Return tTotal
 }
 
 /// The words of phase 2's failures since <var>mark</var> (an <method>OcuRush.Engine.Log.LastId</method>): for each engine log row after it whose kind is <b>failure</b> and whose source is
@@ -420,6 +604,22 @@ ClassMethod StepNewGame(root As %String, profile As %String) As %Status
         Return ..StepError("StepNewGame", "the new game", tSC)
     }
     Write "Game: new game, run ", tReply.run, ", day 0 (", ##class(OcuRush.Engine.Clock).Today(), ") in ", $FNumber($ZHorolog - tStart, "", 1), " s", !
+    Return $$$OK
+}
+
+/// The last step: records the start of the production now as the start the duty has finished for (<b>^OcuRush.Start("done")</b>, <class>OcuRush.Engine.Restart</class>), so that the first start after the install runs the duty and an
+/// install never does. With <var>image</var> 1 (the Docker build) it then seals the service user (<method>OcuRush.Product.ServiceUser.Seal</method>), so that the image holds no password that signs in.
+/// Prints a <b>Start:</b> line, and an <b>Image:</b> line after a seal; never a password.
+ClassMethod StepStart(root As %String, profile As %String, image As %Boolean = 0) As %Status
+{
+    Set ^OcuRush.Start("done") = ##class(OcuRush.Product.Production).ProductionStartedAt()
+    Kill ^OcuRush.Start("retry")
+    Write "Start: the production's start is recorded as set up", !
+    If image {
+        Set tSC = ##class(OcuRush.Product.ServiceUser).Seal()
+        If $$$ISERR(tSC) Return ..StepError("StepStart", "the seal of the service user " _ ##class(OcuRush.Product.ServiceUser).#SERVICEUSER, tSC)
+        Write "Image: the service user's password is sealed; the first start makes a new one", !
+    }
     Return $$$OK
 }
 

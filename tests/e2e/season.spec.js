@@ -66,10 +66,12 @@ test('the season is played by keyboard from New game to the result, and leaving 
   let lastScene = null;
   let days = 0;
   for (;;) {
-    // the next day: Tab from New game reaches Give up the seat, and the next Tab Next day, at day 0; later it is focused already
+    // the next day: Tab from New game reaches Give up the seat, the next Tab the motion button (the header's last child) and the next Next day, at day 0; later it is focused already
     if (days === 0) {
       await page.keyboard.press('Tab');
       await expect(page.locator('#seat button[data-key="give-up"]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#motion')).toBeFocused();
       await page.keyboard.press('Tab');
     }
     await expect(nextDay).toBeFocused();

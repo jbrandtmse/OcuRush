@@ -41,6 +41,10 @@ Property Kind As %String(MAXLEN = 16) [ InitialExpression = "reading" ];
 /// failed; "" for a reading and while a forecast has no outcome.
 Property Series As %String(MAXLEN = 32000);
 
+/// When the call was armed (made, or armed again): UTC, ISO 8601 with milliseconds and a Z (<method>OcuRush.Store.CallLog.Stamp</method>). A provenance time, never a game clock; a call with no
+/// <b>Outcome</b> that is older than <parameter>OcuRush.Engine.Weather.CLAIMSECONDS</parameter> counts as expired (<method>OcuRush.Engine.Weather.Needs</method>).
+Property ArmedAt As %String(MAXLEN = 30);
+
 Index RunDayIdx On (Run, Day, Kind) [ Unique ];
 
 /// Records the call of run <var>run</var> for game day <var>day</var> and returns its id. A day that has a row whose <b>Outcome</b> is not
@@ -52,12 +56,12 @@ ClassMethod Arm(run As %Integer, day As %Integer, gameDate As %String, mode As %
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the weather call of run " _ run _ " day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     If tRS.%Next() {
         Set tId = tRS.%GetData(1)
-        Set tUpdate = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Sent = 0, Outcome = NULL, Mode = ?, Sample = ?, GameDate = ? WHERE ID = ? AND (Outcome IS NULL OR Outcome <> 'written')", mode, sample, gameDate, tId)
+        Set tUpdate = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Sent = 0, Outcome = NULL, Mode = ?, Sample = ?, GameDate = ?, ArmedAt = ? WHERE ID = ? AND (Outcome IS NULL OR Outcome <> 'written')", mode, sample, gameDate, ##class(OcuRush.Store.CallLog).Stamp(), tId)
         If tUpdate.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Arming the weather call " _ tId _ " failed: SQLCODE " _ tUpdate.%SQLCODE _ " " _ tUpdate.%Message))
         Return tId
     }
     Set tCall = ..%New()
-    Set tCall.Run = run, tCall.Day = day, tCall.GameDate = gameDate, tCall.Mode = mode, tCall.Sample = sample, tCall.Outcome = ""
+    Set tCall.Run = run, tCall.Day = day, tCall.GameDate = gameDate, tCall.Mode = mode, tCall.Sample = sample, tCall.Outcome = "", tCall.ArmedAt = ##class(OcuRush.Store.CallLog).Stamp()
     $$$ThrowOnError(tCall.%Save())
     Return tCall.%Id()
 }
@@ -107,9 +111,20 @@ ClassMethod Ahead(run As %Integer, day As %Integer) As %Boolean
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the forecast call of run " _ run _ " day " _ day _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     If tRS.%Next() Return 0
     Set tCall = ..%New()
-    Set tCall.Run = run, tCall.Day = day, tCall.Mode = "live", tCall.Kind = "forecast", tCall.Outcome = ""
+    Set tCall.Run = run, tCall.Day = day, tCall.Mode = "live", tCall.Kind = "forecast", tCall.Outcome = "", tCall.ArmedAt = ##class(OcuRush.Store.CallLog).Stamp()
     $$$ThrowOnError(tCall.%Save())
     Return 1
+}
+
+/// Arms the call <var>id</var> again when it still has no outcome: <b>Sent</b> 0 and <b>ArmedAt</b> <var>armedAt</var>, in one SQL <b>UPDATE</b> with no transaction around it, so that the adapter sends it again.
+/// Returns the number of rows changed. Throws a status when the statement fails.
+ClassMethod Rearm(id As %Integer, armedAt As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "UPDATE OcuRush_Store.WeatherCall SET Sent = 0, ArmedAt = ? WHERE ID = ? AND (Outcome IS NULL OR Outcome = '')", armedAt, id)
+    If tRS.%SQLCODE < 0 {
+        $$$ThrowStatus($$$ERROR($$$GeneralError, "Arming the weather call " _ id _ " again failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
+    }
+    Return +tRS.%ROWCOUNT
 }
 
 /// Gives run <var>run</var> the forecast series <var>series</var> (a dynamic object, as <method>Forecasts</method> parses it) as its own kept forecast: one row with <b>Day</b> 0,
@@ -121,7 +136,7 @@ ClassMethod Carry(run As %Integer, series As %DynamicObject) As %Boolean
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Reading the forecast call of run " _ run _ " day 0 failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     If tRS.%Next() Return 0
     Set tCall = ..%New()
-    Set tCall.Run = run, tCall.Day = 0, tCall.Mode = "live", tCall.Kind = "forecast", tCall.Sent = 1, tCall.Outcome = "kept", tCall.Series = series.%ToJSON()
+    Set tCall.Run = run, tCall.Day = 0, tCall.Mode = "live", tCall.Kind = "forecast", tCall.Sent = 1, tCall.Outcome = "kept", tCall.Series = series.%ToJSON(), tCall.ArmedAt = ##class(OcuRush.Store.CallLog).Stamp()
     $$$ThrowOnError(tCall.%Save())
     Return 1
 }
@@ -160,17 +175,17 @@ ClassMethod Keep(id As %Integer, run As %Integer, outcome As %String, series As 
     Return +tRS.%ROWCOUNT
 }
 
-/// The forecast calls of run <var>run</var> as a dynamic array of <b>{id, day, outcome, series}</b>, newest first (<b>Day</b> descending,
+/// The forecast calls of run <var>run</var> as a dynamic array of <b>{id, day, outcome, series, armedAt}</b>, newest first (<b>Day</b> descending,
 /// then the id), with <b>series</b> the parsed <b>Series</b> or "" when the row has none. Only the run's rows: a series of another run is never
 /// returned. One SQL <b>SELECT</b> with no lock and no transaction. Throws a status when the statement fails.
 ClassMethod Forecasts(run As %Integer) As %DynamicArray
 {
     Set tRows = []
-    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, Day, Outcome, Series FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Kind = 'forecast' ORDER BY Day DESC, ID DESC", run)
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, Day, Outcome, Series, ArmedAt FROM OcuRush_Store.WeatherCall WHERE Run = ? AND Kind = 'forecast' ORDER BY Day DESC, ID DESC", run)
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the forecast calls of run " _ run _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     While tRS.%Next() {
         Set tSeries = tRS.%GetData(4)
-        Do tRows.%Push({"id": (+tRS.%GetData(1)), "day": (+tRS.%GetData(2)), "outcome": (tRS.%GetData(3)), "series": ($Select(tSeries = "": "", 1: {}.%FromJSON(tSeries)))})
+        Do tRows.%Push({"id": (+tRS.%GetData(1)), "day": (+tRS.%GetData(2)), "outcome": (tRS.%GetData(3)), "series": ($Select(tSeries = "": "", 1: {}.%FromJSON(tSeries))), "armedAt": (tRS.%GetData(5))})
     }
     If tRS.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Listing the forecast calls of run " _ run _ " failed: SQLCODE " _ tRS.%SQLCODE _ " " _ tRS.%Message))
     Return tRows
@@ -208,6 +223,9 @@ Storage Default
 </Value>
 <Value name="10">
 <Value>Series</Value>
+</Value>
+<Value name="11">
+<Value>ArmedAt</Value>
 </Value>
 </Data>
 <DataLocation>^OcuRush.Store.WeatherCallD</DataLocation>

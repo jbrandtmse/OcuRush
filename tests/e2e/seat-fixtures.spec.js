@@ -1,6 +1,6 @@
 // The page's seat, from fixtures (no live game): the seat line, the queue, the heartbeat and the pagehide leave, rendered on a paused clock. The
 // page files come from the stack; the six routes are answered by serveFixtures. The live seat is e2e/seat.spec.js. Failure messages hold counts and codes only.
-import { test, expect, fixture, R1, TEST_SEAT_TOKEN, emulateVisibility, setVisibility, recordFetchInit, hold, sleep, open, status, newGameButton, nextDay, enabledOptions, options, game, bodyText } from './support.js';
+import { test, expect, fixture, R1, TEASER, TEST_SEAT_TOKEN, emulateVisibility, setVisibility, recordFetchInit, hold, sleep, open, status, newGameButton, nextDay, enabledOptions, options, game, bodyText } from './support.js';
 
 // The seat, the queue and the heartbeat, from fixtures on a paused clock (the clock is installed and paused before the page
 // loads, so a timer fires only when runFor moves it). Each test answers the six routes itself and calls no live game.
@@ -109,6 +109,38 @@ test.describe('the page shows the seat and keeps it', () => {
     await expect.poll(() => serve.count('state')).toBe(3);
   });
 
+  test('a queued tab that is hidden when a read seats it gets the cue in its title, and the title is back when the tab is visible', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue', 'state-scenes'] }, queueWait(page), true);
+    await expect(page).toHaveTitle('OcuRush');
+    await setVisibility(page, 'hidden');
+    await page.clock.runFor(5000);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(page).toHaveTitle(R1.seatedTitle);
+    await setVisibility(page, 'visible');
+    await expect(page).toHaveTitle('OcuRush');
+    await expect(scenesShown(page)).toBeVisible();
+  });
+
+  test('a queued tab that is visible when a read seats it keeps its title', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-queue', 'state-scenes'] }, queueWait(page), true);
+    await page.clock.runFor(5000);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(scenesShown(page)).toBeVisible();
+    await expect(page).toHaveTitle('OcuRush');
+  });
+
+  test('a tab opened hidden that is seated by its join gets the cue in its title, and the title is back when the tab is visible', async ({ page }) => {
+    await emulateVisibility(page);
+    await page.addInitScript(() => {
+      window.__ocrVisibility = 'hidden';
+    });
+    await open(page, { state: ['state-scenes'] });
+    await expect(page).toHaveTitle(R1.seatedTitle);
+    await setVisibility(page, 'visible');
+    await expect(page).toHaveTitle('OcuRush');
+    await expect(scenesShown(page)).toBeVisible();
+  });
+
   test('the queued view: the place as the server sent it, the waiting line, Leave the queue, no game and no New game', async ({ page }) => {
     for (const position of [3, 17]) {
       const state = fixture('state-queue');
@@ -126,6 +158,48 @@ test.describe('the page shows the seat and keeps it', () => {
       await serve.dispose();
       await page.evaluate(() => sessionStorage.clear());
     }
+  });
+
+  test('the idle notice shows while the seat carries it, and the page reads again half a second after the seat is due to pass', async ({ page }) => {
+    const noticed = fixture('state-scenes');
+    noticed.seat.idleNotice = { passesIn: 20 };
+    const serve = await openClock(page, { state: [{ body: noticed }, 'state-scenes'] }, scenesShown(page));
+    await expect(status(page)).toHaveText(R1.idleNotice);
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(20400);
+    await settle();
+    expect(serve.count('state')).toBe(1);
+    await page.clock.runFor(100);
+    await expect.poll(() => serve.count('state')).toBe(2);
+    await expect(status(page)).toHaveText('');
+    expect(serve.unplanned).toEqual([]);
+  });
+
+  test('a seat with no notice shows no notice words', async ({ page }) => {
+    await open(page, { state: ['state-scenes'] });
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(status(page)).not.toHaveText(R1.idleNotice);
+  });
+
+  test('the queued view shows the teaser link only when the answer has one: a new tab, no embed, its note after it', async ({ page }) => {
+    const withTeaser = fixture('state-queue');
+    withTeaser.teaser = 'https://www.youtube.com/watch?v=Ejkxns9Mv6c';
+    await open(page, { seat: [joinAnswer('seat-queued')], state: [{ body: withTeaser }] });
+    await expect(queueWait(page)).toBeVisible();
+    const link = page.locator('#seat [data-key="seat:teaser-link"]');
+    await expect(link).toHaveText(TEASER.link);
+    await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=Ejkxns9Mv6c');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.locator('#seat [data-key="seat:teaser-note"]')).toHaveText(TEASER.note);
+    await expect(page.locator('#seat iframe, #seat video, #seat embed, #seat object')).toHaveCount(0);
+  });
+
+  test('the queued view shows no teaser when the answer has none', async ({ page }) => {
+    await open(page, { seat: [joinAnswer('seat-queued')], state: ['state-queue'] });
+    await expect(queueWait(page)).toBeVisible();
+    await expect(page.locator('#seat [data-key="seat:teaser-link"]')).toHaveCount(0);
+    await expect(page.locator('#seat [data-key="seat:teaser-note"]')).toHaveCount(0);
   });
 
   test('the seated line and Give up the seat show with New game and the game', async ({ page }) => {
@@ -207,6 +281,21 @@ test.describe('the page shows the seat and keeps it', () => {
     expect(serve.count('seat')).toBe(1);
   });
 
+  test('a seat that ended on the season result keeps the result, shows its line and Join, and neither joins nor reads again', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-season-end', 'state-none'] }, page.locator('[data-key="result"]'));
+    await page.clock.runFor(30000);
+    await expect(seatLine(page)).toHaveText(R1.seatEnded);
+    await expect(page.locator('[data-key="result"]')).toBeVisible();
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(newGameButton(page)).toBeHidden();
+    await page.clock.runFor(120000);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+    expect(serve.count('seat')).toBe(1);
+    expect(serve.count('leave')).toBe(0);
+    expect(serve.unplanned).toEqual([]);
+  });
+
   test('a place that ended shows its line and Join, takes focus to Join, and neither joins nor reads again', async ({ page }) => {
     const serve = await openClock(page, { state: ['state-queue', 'state-none'] }, queueWait(page));
     await page.clock.runFor(5000);
@@ -273,6 +362,39 @@ test.describe('the page shows the seat and keeps it', () => {
     await expect(seatButtons(page)).toHaveText([R1.join]);
     await sleep(900);
     expect(serve.count('state')).toBe(0);
+  });
+
+  // A proxy's 429 is not JSON: the page reads it as no message and shows its own words, and a press later is a new request.
+  const refused = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+
+  test('a join the proxy refuses with a 429 that is not JSON shows the action line and Join, and the next press seats the visitor', async ({ page }) => {
+    const serve = await open(page, { seat: [refused, joinAnswer('seat-seated')], state: ['state-scenes'] });
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(newGameButton(page)).toBeHidden();
+    await sleep(900);
+    expect(serve.count('state')).toBe(0);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('seat')).toBe(2);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+  });
+
+  test('a leave the proxy refuses with a 429 that is not JSON keeps the seat and shows the action line, and the next press gives the seat up', async ({ page }) => {
+    const serve = await open(page, { state: ['state-scenes'], leave: [refused, { status: 200, body: { seat: { status: 'none', position: null } } }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(status(page)).toHaveText(R1.networkAction);
+    await expect(seatLine(page)).toHaveText(R1.seated);
+    await expect(seatButtons(page)).toHaveText([R1.giveUp]);
+    expect(await token(page)).toBe(TEST_SEAT_TOKEN);
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(seatLine(page)).toHaveText(R1.gaveUp);
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    expect(serve.count('leave')).toBe(2);
+    expect(await token(page)).toBeNull();
   });
 
   test('a leave that fails keeps the token and the seat and shows the message (network, then 500)', async ({ page }) => {

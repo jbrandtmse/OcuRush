@@ -20,7 +20,8 @@ Property InstalledState As %String;
 /// Reads what the instance's own install made, before any test removes it.
 Method OnBeforeAllTests() As %Status
 {
-    Set tState = ##class(OcuRush.Product.Viewer).ViewerState()
+    Set tState = ##class(OcuRush.Product.Viewer).ViewerState(.tSC)
+    If $$$ISERR(tSC) Return tSC
     Set ..InstalledState = tState.userExists _ "|" _ tState.roleExists
     Return $$$OK
 }
@@ -48,7 +49,8 @@ Method TestOnlyTheLocalProfileMakesTheViewer()
         Set tSC = ..CallText("OcuRush.Install.Installer", "StepViewer", .tText, tRoot, tProfile)
         Do $$$AssertStatusOK(tSC, "the " _ tProfile _ " profile's step succeeds")
         Do $$$AssertEquals($ZStrip(tText, "<>C"), "Viewer: none (profile " _ tProfile _ ")", "it says there is no viewer")
-        Set tState = ##class(OcuRush.Product.Viewer).ViewerState()
+        Set tState = ##class(OcuRush.Product.Viewer).ViewerState(.tReadSC)
+        Do $$$AssertStatusOK(tReadSC, "the read of the viewer's state worked, so the empty state is not a failed read")
         Do $$$AssertEquals(tState.userExists _ "|" _ tState.roleExists, "0|0", "and no user and no role exist after the " _ tProfile _ " profile's step")
     }
     Set tSC = ..CallText("OcuRush.Install.Installer", "StepViewer", .tText, tRoot, "local")
@@ -60,7 +62,8 @@ Method TestOnlyTheLocalProfileMakesTheViewer()
     For tProfile = "demo", "test" {
         Do $$$AssertStatusOK(##class(OcuRush.Product.Viewer).EnsureViewer(), "the viewer of a local install is there")
         Do $$$AssertStatusOK(..CallText("OcuRush.Install.Installer", "StepViewer", .tText, tRoot, tProfile), "the " _ tProfile _ " profile's step over it succeeds")
-        Set tState = ##class(OcuRush.Product.Viewer).ViewerState()
+        Set tState = ##class(OcuRush.Product.Viewer).ViewerState(.tReadSC)
+        Do $$$AssertStatusOK(tReadSC, "the read of the viewer's state worked")
         Do $$$AssertEquals(tState.userExists _ "|" _ tState.roleExists _ "|" _ tState.privileges.%Size(), "0|0|0", "and leaves no user, no role and no privilege")
     }
     Set tSC = ..CallText("OcuRush.Install.Installer", "ClosingLines", .tText)
@@ -122,6 +125,45 @@ Method TestThePasswordIsInNoStateConfigOrLogRow()
     Set tFound = ##class(OcuRush.Test.ServiceUser).GlobalsHoldPassword(tSearch)
     Do $$$AssertStatusOK(##class(OcuRush.Engine.Log).%DeleteId(tRow.%Id()), "and deleted")
     Do $$$AssertEquals(tFound, 1, "and the scan finds it in an engine log row")
+}
+
+/// A failed read is reported: <method>OcuRush.Product.Viewer.ViewerState</method> of <class>OcuRush.Test.ViewerReadDouble</class>, whose application namespace does not exist, returns the error in its
+/// status, still returns the object with its defaults, and leaves the session in its own namespace; the class's own read is OK.
+Method TestAFailedReadIsReported()
+{
+    Set tNamespace = $NAMESPACE
+    Set tState = ##class(OcuRush.Test.ViewerReadDouble).ViewerState(.tSC)
+    Do $$$AssertStatusNotOK(tSC, "a read in a namespace that does not exist fails")
+    Do $$$AssertEquals(tState.userExists _ "|" _ tState.roleExists _ "|" _ tState.privileges.%Size(), "0|0|0", "and the object holds the defaults")
+    Do $$$AssertEquals($NAMESPACE, tNamespace, "and the session is in its own namespace")
+    Set tState = ##class(OcuRush.Product.Viewer).ViewerState(.tOK)
+    Do $$$AssertStatusOK(tOK, "the viewer's own read worked")
+}
+
+/// A package install makes no viewer (DW-231): with the config's <b>package</b> flag on, <b>StepViewer</b> of the <b>local</b> profile prints <b>Viewer: none (package install; ...)</b>, removes a viewer an earlier
+/// install made, and leaves neither user nor role, the read of the state being OK; the closing line of a package install is the one dashboard line that asks for an account of the instance, names no
+/// viewer and no password. The flag is put back after the test.
+Method TestAPackageInstallMakesNoViewer()
+{
+    Set tRoot = ##class(OcuRush.Engine.Config).Root(), tPackage = ##class(OcuRush.Engine.Config).Package(), tFault = ""
+    Try {
+        Do $$$AssertStatusOK(##class(OcuRush.Product.Viewer).EnsureViewer(), "a viewer is there, as an earlier install of the instance would have left it")
+        Do ##class(OcuRush.Engine.Config).StoreInstance(##class(OcuRush.Engine.Config).WebPort(), 1)
+        Set tSC = ..CallText("OcuRush.Install.Installer", "StepViewer", .tText, tRoot, "local")
+        Do $$$AssertStatusOK(tSC, "the local profile's step of a package install succeeds")
+        Do $$$AssertEquals($ZStrip(tText, "<>C"), "Viewer: none (package install; sign in to the dashboard with an account of this instance)", "it says there is no viewer")
+        Set tState = ##class(OcuRush.Product.Viewer).ViewerState(.tReadSC)
+        Do $$$AssertStatusOK(tReadSC, "the read of the viewer's state worked")
+        Do $$$AssertEquals(tState.userExists _ "|" _ tState.roleExists _ "|" _ tState.privileges.%Size(), "0|0|0", "and the earlier viewer, its role and its privilege are gone")
+        Set tSC = ..CallText("OcuRush.Install.Installer", "ClosingLines", .tText)
+        Do $$$AssertStatusOK(tSC, "the closing lines are written")
+        Do $$$AssertEquals($ZStrip(tText, "<>C"), "Dashboard: open " _ ##class(OcuRush.BI.Dashboard).#LINK _ " on this instance's web port and sign in with an account of this instance that may open /csp/sc.", "one dashboard line asks for an account of the instance")
+        Do $$$AssertTrue((tText '[ ##class(OcuRush.Product.Viewer).#VIEWER) && (tText '[ ##class(OcuRush.Product.Viewer).#VIEWERPASSWORD), "it names no viewer and no password")
+    } Catch ex {
+        Set tFault = ex.DisplayString()
+    }
+    Do ##class(OcuRush.Engine.Config).StoreInstance(##class(OcuRush.Engine.Config).WebPort(), tPackage)
+    Do $$$AssertEquals(tFault, "", "the test ran to its end")
 }
 
 }

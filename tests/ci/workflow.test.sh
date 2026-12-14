@@ -5,7 +5,8 @@
 # ci-check/** only; top-level permissions are contents: read and no job sets its own; one job
 # on ubuntu-24.04 with a time limit and the bash shell; no secret or token text; every action
 # is pinned to a full commit SHA and the only action is actions/checkout without persisted
-# credentials; the steps are checkout, df, the runner's CPUs (nproc and the model name), the README's install block (from
+# credentials; the steps are checkout, df, the runner's CPUs (nproc and the model name), the pull of the Dockerfile's FROM pin (the check also fails on a pull of
+# another image, a workflow without the pull and a pull after the install), the README's install block (from
 # ci/readme-block.sh), the health check, the content gate (bash ci/content-gate.sh . rush-week,
 # with no condition) and the failure diagnostics, last; no step continues on
 # error or sets its own shell or folder; the workflow, its job and its steps use only known
@@ -107,22 +108,85 @@ check "readme-block fails on two marked blocks" block_fails "$WORK/two.md"
 check "readme-block fails on a marker inside a line" block_fails "$WORK/inline.md"
 block_prints_unfenced() { [ "$(bash ci/readme-block.sh "$WORK/fenced.md")" = "docker compose up" ]; }
 check "readme-block prints a fenced block without its fences" block_prints_unfenced
-steps_match() {
-  jq -e --arg block "$BLOCK" '
+
+# A second block, named: the README's ipm-commands block prints on its own, the default block is untouched by it, a name that is not lower-case letters, digits and hyphens is refused,
+# and a block of another name is not read as the default one.
+printf 'x\n<!-- install-commands -->\n```\ndocker compose up\n```\n<!-- /install-commands -->\n<!-- ipm-commands -->\n```\nzpm "install a"\n```\n<!-- /ipm-commands -->\n' >"$WORK/named.md"
+printf 'x\n<!-- ipm-commands -->\n```\nzpm "install a"\n```\n<!-- /ipm-commands -->\n' >"$WORK/only-ipm.md"
+named_block_prints() { [ "$(bash ci/readme-block.sh "$WORK/named.md" ipm-commands)" = 'zpm "install a"' ] && [ "$(bash ci/readme-block.sh "$WORK/named.md")" = "docker compose up" ]; }
+check "readme-block prints the named block, and the default block beside it" named_block_prints
+printf 'x\n<!-- task-2-commands -->\n```\ncurl "http://127.0.0.1:52773/x"\n```\n<!-- /task-2-commands -->\n' >"$WORK/digit-name.md"
+digit_block_prints() { [ "$(bash ci/readme-block.sh "$WORK/digit-name.md" task-2-commands)" = 'curl "http://127.0.0.1:52773/x"' ]; }
+check "readme-block prints a block whose name holds a digit" digit_block_prints
+named_block_missing_fails() {
+  local out rc
+  out=$(bash ci/readme-block.sh "$WORK/only-ipm.md" 2>/dev/null)
+  rc=$?
+  [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
+}
+check "readme-block fails for the default block when the README has only the IPM block" named_block_missing_fails
+# A name that is not lower-case letters, digits and hyphens (a space, a slash, a semicolon, a leading digit, a dot and a star, a capital) is refused even when
+# the README marks a block of exactly that name: without the name check, the block would print.
+odd_name_refused() {
+  local out rc
+  printf 'x\n<!-- %s -->\n```\nodd\n```\n<!-- /%s -->\n' "$1" "$1" >"$WORK/odd-name.md"
+  out=$(bash ci/readme-block.sh "$WORK/odd-name.md" "$1" 2>/dev/null)
+  rc=$?
+  [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
+}
+check "readme-block refuses a marked block whose name holds a space" odd_name_refused 'task 2'
+check "readme-block refuses a marked block whose name holds a slash" odd_name_refused 'task/2'
+check "readme-block refuses a marked block whose name holds a semicolon" odd_name_refused 'task;2'
+check "readme-block refuses a marked block whose name begins with a digit" odd_name_refused '2task'
+check "readme-block refuses a marked block whose name holds a dot and a star" odd_name_refused 'ipm.*'
+check "readme-block refuses a marked block whose name holds a capital" odd_name_refused 'Task-2'
+# The README's IPM block is one line, and one of two: the load form from the clone folder (D3), or the release-day form once the package is in the registry.
+ipm_block_is_allowed() {
+  local block
+  block=$(bash ci/readme-block.sh "$1" ipm-commands) || return 1
+  [ "$block" = 'zpm "load /home/irisowner/OcuRush"' ] || [ "$block" = 'zpm "install ocurush"' ]
+}
+readme_has_ipm_command() { ipm_block_is_allowed README.md; }
+check "the README's ipm-commands block is the one command zpm \"load /home/irisowner/OcuRush\" or zpm \"install ocurush\"" readme_has_ipm_command
+ipm_fixture() { printf 'x\n<!-- ipm-commands -->\n```\n%b\n```\n<!-- /ipm-commands -->\n' "$1" >"$WORK/ipm-fixture.md"; }
+ipm_fixture_allowed() { ipm_fixture "$1" && ipm_block_is_allowed "$WORK/ipm-fixture.md"; }
+ipm_fixture_refused() { ipm_fixture "$1" && ! ipm_block_is_allowed "$WORK/ipm-fixture.md"; }
+check "an ipm-commands block of the load form is allowed" ipm_fixture_allowed 'zpm "load /home/irisowner/OcuRush"'
+check "an ipm-commands block of the release form is allowed" ipm_fixture_allowed 'zpm "install ocurush"'
+check "an ipm-commands block that loads another folder is refused" ipm_fixture_refused 'zpm "load /home/irisowner/Elsewhere"'
+check "an ipm-commands block of another package is refused" ipm_fixture_refused 'zpm "install ocurush-x"'
+check "an ipm-commands block of two lines is refused" ipm_fixture_refused 'zpm "load /home/irisowner/OcuRush"\nzpm "install ocurush"'
+PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)
+steps_match_in() {
+  jq -e --arg block "$BLOCK" --arg pin "$PIN" '
     .jobs | to_entries[0].value.steps as $s
-    | ($s | length) == 7
+    | ($s | length) == 8
       and ($s[0].uses | startswith("actions/checkout@"))
       and ($s[1].run | rtrimstr("\n")) == "df -h /"
       and $s[2].name == "Show the runner'"'"'s CPUs"
       and ($s[2].run | rtrimstr("\n")) == "nproc && grep -m1 '"'"'model name'"'"' /proc/cpuinfo"
-      and ($s[3].run | rtrimstr("\n")) == $block
-      and ($s[4].run | rtrimstr("\n")) == "bash ci/health-check.sh"
-      and ($s[5].run | rtrimstr("\n")) == "bash ci/content-gate.sh . rush-week"
-      and $s[6].if == "failure()"
-      and ($s[6].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
-      and ([$s[1], $s[2], $s[3], $s[4], $s[5]] | all(has("if") | not))' "$J" >/dev/null
+      and $s[3].name == "Pull the base image"
+      and ($s[3].run | rtrimstr("\n")) == ("docker pull " + $pin)
+      and ($s[4].run | rtrimstr("\n")) == $block
+      and ($s[5].run | rtrimstr("\n")) == "bash ci/health-check.sh"
+      and ($s[6].run | rtrimstr("\n")) == "bash ci/content-gate.sh . rush-week"
+      and $s[7].if == "failure()"
+      and ($s[7].run | rtrimstr("\n")) == "docker compose ps -a\ndocker compose logs --no-color --tail 200 iris"
+      and ([$s[1], $s[2], $s[3], $s[4], $s[5], $s[6]] | all(has("if") | not))' "$1" >/dev/null
 }
-check "the steps are checkout, df, the runner's CPUs, the README block, the health check, the content gate and the failure diagnostics" steps_match
+steps_match() { steps_match_in "$J"; }
+check "the steps are checkout, df, the runner's CPUs, the pull of the Dockerfile's pin, the README block, the health check, the content gate and the failure diagnostics, in that order" steps_match
+# The pull step pulls exactly the Dockerfile's FROM pin, and the check fails on a copy with another image, a copy without the step and a copy with the step moved after the install.
+check "the Dockerfile has a FROM pin" test -n "$PIN"
+pull_step_is_the_pin() { [ "$(jq -r '.jobs | to_entries[0].value.steps[] | select(.name == "Pull the base image") | .run' "$J" | sed 's/[[:space:]]*$//')" = "docker pull $PIN" ]; }
+check "the step Pull the base image runs docker pull on exactly the Dockerfile's pin" pull_step_is_the_pin
+broken_copy_fails() {
+  local filter=$1
+  jq "$filter" "$J" >"$WORK/broken.json" && ! steps_match_in "$WORK/broken.json"
+}
+check "the step check fails on a pull of another image" broken_copy_fails '.jobs |= with_entries(.value.steps |= map(if .name == "Pull the base image" then .run = "docker pull example.invalid/other:1" else . end))'
+check "the step check fails on a workflow without the pull step" broken_copy_fails '.jobs |= with_entries(.value.steps |= map(select(.name != "Pull the base image")))'
+check "the step check fails on a pull after the install" broken_copy_fails '.jobs |= with_entries(.value.steps |= (.[0:3] + [.[4], .[3]] + .[5:]))'
 check "no step continues on error or sets its own shell or folder" \
   jq_ok '[.jobs[].steps[] | has("continue-on-error") or has("working-directory") or has("shell")] | any | not'
 # Only known keys at each level, so no env, job-level if, continue-on-error or defaults can let

@@ -4,7 +4,7 @@
 /// <method>OcuRush.Engine.Seat.Age</method>, and the waiter polls so that its place stays alive) and after more than 1800 seconds alone, and an idle seat
 /// alone is kept and not reset until someone joins; a handover that finds the turn held is skipped plainly and done by the next poll; a reset that fails admits nobody and writes one row, the requests of the next 30 seconds
 /// are answered as the queue with no reset and no row, and the first request after that tries again (a handover that finds the stamp of the failure runs no second reset); a request of the seated visitor that waits for the turn while its seat ends reads and changes nothing of the game; and a handover after a quiet game takes
-/// at most 2 seconds, the gate's limit for a reset (AD-17). The case holds the seat of the visitor <b>A</b> (<property>SeatToken</property>); the visitor
+/// at most 2 seconds, the gate's limit for a reset (AD-17); a holder who plays no game action loses the seat after the idle notice, and a game action over HTTP clears the notice. The case holds the seat of the visitor <b>A</b> (<property>SeatToken</property>); the visitor
 /// <b>B</b> is made by <method>Visitor</method>. A test that breaks the starting snapshot's signature puts the exact value back, also when it fails
 /// (<method>OnAfterOneTest</method>).
 Class OcuRush.Test.SeatHandover Extends OcuRush.Test.ApiCase
@@ -113,6 +113,48 @@ Method TestAnIdleSeatIsHandedOverToTheWaiter()
     Do $$$AssertEquals(tStatus _ "|" _ tRefused.error.code _ "|" _ tRefused.error.%GetTypeOf("position"), "423|not-seated|null", "the old player's advance is refused with no place")
 }
 
+/// A holder who plays no game action while a visitor waits is given the idle notice and then loses the seat to the waiter, over HTTP: the holder's reads keep the seat alive for 300 seconds
+/// (the times move through <method>OcuRush.Engine.Seat.Age</method>, and the waiter polls so that its place stays alive), the read that makes it 300 seconds since the admission answers <b>seat.idleNotice</b> with
+/// <b>{passesIn}</b> of at most 60, and 61 seconds on the waiter's poll hands over: the waiter is seated at day 0 of a new game, the run is one higher, and the old holder's advance is refused 423 not-seated.
+Method TestAHolderWhoPlaysNothingLosesTheSeatToTheWaiterAfterTheNotice()
+{
+    Set tRun = ##class(OcuRush.Engine.Reset).Run()
+    Do ..Visitor(.tB)
+    For i = 1:1:3 {
+        Do ##class(OcuRush.Engine.Seat).Age(100)
+        Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "the waiter polls at " _ (i * 100) _ " seconds")
+        Do $$$AssertEquals(..SeatOf(..SeatToken), "seated||dayStart|0", "the holder reads at " _ (i * 100) _ " seconds and keeps the seat")
+    }
+    Do $$$AssertEquals(..Get("/state", .tNotice, , ..SeatToken), 200, "the holder's next read is answered 200")
+    Set tPasses = $Select($IsObject(tNotice) && $IsObject(tNotice.seat.idleNotice): tNotice.seat.idleNotice.passesIn, 1: "")
+    Do $$$AssertTrue((tPasses '= "") && (tPasses > 50) && (tPasses '> 60), "its seat carries the idle notice, with at most 60 seconds left: " _ tPasses)
+    Do ##class(OcuRush.Engine.Seat).Age(61)
+    Do $$$AssertEquals(..SeatOf(tB), "seated||dayStart|0", "61 seconds after the notice the waiter's poll hands over: it is seated at day 0")
+    Do $$$AssertEquals(##class(OcuRush.Engine.Reset).Run(), tRun + 1, "the run is one higher")
+    Do ..AssertStarting("after the idle pass")
+    Set tStatus = ..Post("/day/advance", .tRefused)
+    Do $$$AssertEquals(tStatus _ "|" _ tRefused.error.code, "423|not-seated", "the old holder's advance is refused")
+}
+
+/// A game action over HTTP clears the idle notice and keeps the seat (<b>POST /day/advance</b> is a game action of <method>OcuRush.Engine.Turn.Gated</method>): with a visitor waiting and 300 seconds
+/// without a game action, the holder's read carries the notice; the holder then advances, its next read carries none, and 61 seconds later the waiter's poll still finds the seat held.
+Method TestAGameActionOverHttpClearsTheNoticeAndKeepsTheSeat()
+{
+    Do ..Visitor(.tB)
+    For i = 1:1:3 {
+        Do ##class(OcuRush.Engine.Seat).Age(100)
+        Do $$$AssertEquals(..SeatOf(tB), "queued|1|queue|0", "the waiter polls at " _ (i * 100) _ " seconds")
+        Do $$$AssertEquals(..SeatOf(..SeatToken), "seated||dayStart|0", "the holder reads at " _ (i * 100) _ " seconds and keeps the seat")
+    }
+    Do $$$AssertEquals(..Get("/state", .tNotice, , ..SeatToken), 200, "the holder's next read is answered 200")
+    Do $$$AssertTrue($IsObject(tNotice) && $IsObject(tNotice.seat.idleNotice), "its seat carries the idle notice")
+    Do $$$AssertEquals(..Post("/day/advance", .tAdvanced), 200, "the holder advances, a game action")
+    Do $$$AssertEquals(..Get("/state", .tAfter, , ..SeatToken), 200, "the holder's read after it is answered 200")
+    Do $$$AssertEquals($Select($IsObject(tAfter): tAfter.seat.status _ "|" _ tAfter.seat.%GetTypeOf("idleNotice"), 1: ""), "seated|null", "and its seat carries no notice")
+    Do ##class(OcuRush.Engine.Seat).Age(61)
+    Do $$$AssertEquals($Piece(..SeatOf(tB), "|", 1, 2), "queued|1", "61 seconds later the waiter's poll still finds the seat held")
+}
+
 /// Alone, an idle seat is kept after 181 seconds (the player's own poll counts as activity) and ends after more than 1800 seconds with no reset; the next visitor to join is
 /// seated after a new game.
 Method TestAnIdleSeatAloneIsKeptThenEnds()
@@ -140,8 +182,8 @@ Method TestTheSeatedPlayersNewGameGivesTheStartingFingerprint()
     Do $$$AssertEquals(..SeatOf(..SeatToken), "seated||dayStart|0", "the player keeps the seat at day 0")
 }
 
-/// A handover due while another process holds the turn is skipped plainly: the give-up waits the turn's 5 seconds and is answered 200, nobody is admitted and nothing in the world changes;
-/// once the turn is free, the waiter's next poll does the handover.
+/// A handover due while another process holds the turn is skipped at once: the give-up is answered 200 in under a second, the waiter's read is answered in under a second with the queue view and a join in under a second with a queued place,
+/// nobody is admitted and nothing in the world changes; once the turn is free, the waiter's next poll does the handover.
 Method TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt()
 {
     Do ..Visitor(.tB)
@@ -150,7 +192,13 @@ Method TestAHandoverWhileTheTurnIsHeldIsSkippedAndTheNextPollDoesIt()
     If $Get(^OcuRush.Test.WorldLock) '= "held" Return
     Set tStatus = ..Send("DELETE", "/seat", .tGone, .tMs)
     Do $$$AssertEquals(tStatus _ "|" _ tGone.seat.status, "200|none", "giving up is answered 200 none")
-    Do $$$AssertTrue((tMs >= 4500) && (tMs < 10000), "after the turn's wait: " _ tMs _ " ms")
+    Do $$$AssertTrue(tMs < 1000, "the give-up does not wait for the turn: " _ tMs _ " ms")
+    Set tStatus = ..Send("GET", "/state", .tQueue, .tQueueMs, , , tB)
+    Do $$$AssertEquals(tStatus _ "|" _ tQueue.seat.status _ "|" _ tQueue.game.phase, "200|queued|queue", "the waiter's read is answered with the queue view")
+    Do $$$AssertTrue(tQueueMs < 1000, "and does not wait for the turn: " _ tQueueMs _ " ms")
+    Set tStatus = ..Send("POST", "/seat", .tJoin, .tJoinMs, , , "")
+    Do $$$AssertEquals(tStatus _ "|" _ tJoin.seat.status _ "|" _ tJoin.seat.position, "200|queued|2", "a visitor who joins is given a queued place behind the waiter")
+    Do $$$AssertTrue(tJoinMs < 1000, "and does not wait for the turn: " _ tJoinMs _ " ms")
     Do $$$AssertEquals(##class(OcuRush.Engine.Seat).View(tB).status _ "|" _ ##class(OcuRush.Engine.Seat).View(tB).position, "queued|1", "the waiter is still first in the queue")
     Do $$$AssertEquals(..State(), tState, "and the run and the game are unchanged")
     Do ##class(OcuRush.Test.WorldLock).StopHolder()

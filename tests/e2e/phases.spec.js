@@ -37,7 +37,7 @@ test.describe('the words of the page', () => {
     expect(html).toContain(`>${R1.newGame}</button>`);
     expect(html).toContain('<div id="seat" aria-live="polite"></div>');
     expect(html).toContain('<html lang="en-US">');
-    expect(html).toContain('<link rel="icon" href="data:,">');
+    expect(html).toContain('<link rel="icon" href="/ocurush/favicon.svg" type="image/svg+xml">');
   });
 
   test('the loading line shows before the first answer, and then goes', async ({ page }) => {
@@ -170,6 +170,34 @@ test.describe('the rows of the I/O matrix', () => {
     const settled = serve.count('state');
     await sleep(1500);
     expect(serve.count('state')).toBe(settled);
+  });
+
+  test('the page plays its phases under the Content-Security-Policy: no securitypolicyviolation event and no console error about the policy', async ({ page }) => {
+    const reasons = [];
+    await page.addInitScript(() => {
+      window.__violations = 0;
+      document.addEventListener('securitypolicyviolation', () => {
+        window.__violations += 1;
+      });
+    });
+    page.on('console', (message) => {
+      if (/content security policy|refused to (load|execute|apply|connect)/i.test(message.text())) reasons.push(message.type());
+    });
+    const scenes = fixture('state-scenes');
+    const first = scenes.scenes[0];
+    const answer = { run: 3, scene: first.id, decision: { status: 'pending', productStatus: 'awaiting', outcome: null, option: { id: first.options[0].id, letter: 'A' } } };
+    const serve = await open(page, { state: ['state-day0', 'state-scenes', 'state-pending', { body: appliedState('confirmed') }, 'state-outcome'], advance: [{ body: { run: 3, game: { season: 'fixture-3day', day: 1, date: '2026-12-14' }, events: [] } }], choice: [{ status: 202, body: answer }] });
+    const response = await page.request.get('/ocurush/');
+    expect(response.headers()['content-security-policy']).toBe("default-src 'self'");
+    await expect(page.locator('[data-key="line:day-zero"]')).toBeVisible();
+    await nextDay(page).click();
+    await expect(enabledOptions(page).first()).toBeVisible();
+    await enabledOptions(page).first().click();
+    await expect(page.locator(`[data-key="scene:${first.id}"] [data-key="pending"], [data-key="scene:${first.id}"] [data-key="product-status"]`).first()).toBeVisible();
+    await sleep(1500);
+    expect(await page.evaluate(() => window.__violations)).toBe(0);
+    expect(reasons).toEqual([]);
+    expect(serve.unplanned).toEqual([]);
   });
 
   test('choice refused (409 and 400): the server message shows and the options are enabled again', async ({ page }) => {

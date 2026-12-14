@@ -21,15 +21,78 @@ Parameter SERVICEROLES = "SC_SC_API_Analytics,SC_SC_API_CRUD,SC_SC_API_Datamodel
 /// <method>ServiceCredential</method>, and gives that role. Stores the user name and the
 /// password as the credential <parameter>CREDENTIAL</parameter>, replacing an earlier one. The password goes
 /// only to those two stores: it is never written to a device, a file, a global of OcuRush or a status. No
-/// other account, role or application is touched. Each call rotates the password. Switches to %SYS and back.
+/// other account, role or application is touched. Each call rotates the password. The user and the credential change in one transaction, so that when
+/// either write fails both keep the password they held before and the pair still signs in. Switches to %SYS and back.
 ClassMethod EnsureServiceUser() As %Status
 {
     Set tSC = $$$OK
     Try {
-        Set tPassword = $Translate($System.Encryption.Base64Encode($System.Encryption.GenCryptRand(24)), "+/=", "xyz")
+        Set tPassword = ..NewPassword()
         $$$ThrowOnError(..EnsureCredentialAccess())
-        $$$ThrowOnError(..EnsureUserInSys(tPassword))
-        $$$ThrowOnError(##class(Ens.Config.Credentials).SetCredential(..#CREDENTIAL, ..#SERVICEUSER, tPassword, 1))
+        TStart
+        Try {
+            $$$ThrowOnError(..EnsureUserInSys(tPassword))
+            $$$ThrowOnError(..WriteCredential(tPassword))
+            TCommit
+        } Catch exWrite {
+            TRollback 1
+            Throw exWrite
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Return tSC
+}
+
+/// A new random password of 32 letters and digits.
+ClassMethod NewPassword() As %String [ Private ]
+{
+    Return $Translate($System.Encryption.Base64Encode($System.Encryption.GenCryptRand(24)), "+/=", "xyz")
+}
+
+/// Exception (i): stores <var>password</var> as the credential <parameter>CREDENTIAL</parameter> of the service user, replacing an earlier one.
+ClassMethod WriteCredential(password As %String) As %Status [ Private ]
+{
+    Return ##class(Ens.Config.Credentials).SetCredential(..#CREDENTIAL, ..#SERVICEUSER, password, 1)
+}
+
+/// Exception (i), <b>test support</b>: the password the credential holds, "" when there is none. It goes to a caller that signs in with it (<method>SignIn</method>) and is never shown, logged or stored.
+ClassMethod StoredPassword() As %String
+{
+    Set tCredential = ##class(Ens.Config.Credentials).%OpenId(..#CREDENTIAL)
+    Return $Select($IsObject(tCredential): tCredential.Password, 1: "")
+}
+
+/// Exception (i), <b>test support</b>: signs in to the product's REST API as the service user with <var>password</var> and returns the HTTP status of the answer (200 when the password signs in,
+/// 401 when it does not), 0 when no answer came. The password is never shown.
+ClassMethod SignIn(password As %String) As %Integer
+{
+    Set tRequest = ##class(%Net.HttpRequest).%New()
+    Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
+    Set tRequest.Port = ##class(OcuRush.Engine.Config).WebPort()
+    Set tRequest.Timeout = 30
+    Set tRequest.Username = ..#SERVICEUSER
+    Set tRequest.Password = password
+    Set tSC = tRequest.Send("GET", "/api/SC/scmodel/v1/objects")
+    Return $Select($$$ISOK(tSC): +tRequest.HttpResponse.StatusCode, 1: 0)
+}
+
+/// Exception (i), the Docker build's last step: gives the service user a random password that is never kept, in one transaction with the deletion of the credential
+/// <parameter>CREDENTIAL</parameter>, so that no password that signs in is left in the image. The first start of the container makes a new pair
+/// (<method>OcuRush.Engine.Restart.Run</method>). Needs the user to exist. Switches to %SYS and back.
+ClassMethod Seal() As %Status
+{
+    Set tSC = $$$OK
+    Try {
+        TStart
+        Try {
+            $$$ThrowOnError(..EnsureUserInSys(..NewPassword()))
+            If ##class(Ens.Config.Credentials).%ExistsId(..#CREDENTIAL) $$$ThrowOnError(##class(Ens.Config.Credentials).%DeleteId(..#CREDENTIAL))
+            TCommit
+        } Catch exSeal {
+            TRollback 1
+            Throw exSeal
+        }
     } Catch ex {
         Set tSC = ex.AsStatus()
     }

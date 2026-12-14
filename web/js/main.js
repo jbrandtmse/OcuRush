@@ -11,6 +11,7 @@ const statusEl = document.getElementById('status');
 const gameEl = document.getElementById('game');
 const newGameEl = document.getElementById('new-game');
 const seatEl = document.getElementById('seat');
+const loadedTitle = document.title; // restored when a tab that was seated while hidden becomes visible
 
 const FAST = 250;
 const SOON = 1000;
@@ -30,7 +31,7 @@ let readsStarted = 0;
 let justActed = false;
 let timer = null;
 let timerDue = 0;
-const seat = { status: 'unknown', position: null }; // see seatNodes in view.js for the statuses
+const seat = { status: 'unknown', position: null, idleNotice: null, teaser: '' }; // see seatNodes in view.js for the statuses; idleNotice is the seconds until the seat passes, while its notice runs
 let seatNotice = ''; // the server's message of a refused join or a 423, until the next action, join or leave
 let seatEpoch = 0; // counts the starts and ends of a join or leave, so that a read begun before one cannot change the status
 let again = false; // a read was asked for while one was on its way
@@ -51,6 +52,9 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const reads = () => !ui.busy.has('give-up') && !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
 const hiddenSeated = () => seat.status === 'seated' && document.visibilityState === 'hidden';
 
+// True when a reply is the season's result: the one game view a page keeps after its seat has ended.
+const showsResult = (r) => isObject(r) && isObject(r.game) && r.game.phase === 'seasonEnd';
+
 function clearTimer() {
   if (timer !== null) clearTimeout(timer);
   timer = null;
@@ -60,14 +64,18 @@ function clearTimer() {
 // status yet (a token the server no longer knows), else ''.
 function takeSeat(s) {
   if (s.status === 'seated' || s.status === 'queued') {
+    // A hidden tab that is seated gets a cue in its title; a visible tab's title never changes.
+    if (s.status === 'seated' && seat.status !== 'seated' && document.visibilityState === 'hidden') document.title = WORDS.seatedTitle;
     seat.status = s.status;
     seat.position = typeof s.position === 'number' ? s.position : null;
+    seat.idleNotice = s.status === 'seated' && isObject(s.idleNotice) && typeof s.idleNotice.passesIn === 'number' ? s.idleNotice.passesIn : null;
   } else if (s.status === 'none') {
     if (seat.status === 'unknown') return 'stale';
     if (seat.status === 'seated') seat.status = 'seatEnded';
     else if (seat.status === 'queued') seat.status = 'placeEnded';
     else return '';
     seat.position = null;
+    seat.idleNotice = null;
     clearTimer();
   }
   return '';
@@ -81,13 +89,13 @@ function render() {
   const seated = seat.status === 'seated';
   patch(seatEl, seatNodes(seat, ui.busy));
   if (newGameEl.hidden === seated) newGameEl.hidden = !seated;
-  patch(gameEl, reply && (seated || seat.status === 'unknown') ? build(reply, ui) : []);
+  patch(gameEl, reply && (seated || seat.status === 'unknown' || (seat.status === 'seatEnded' && showsResult(reply))) ? build(reply, ui) : []);
   const newGameBusy = ui.busy.has('new-game');
   if ((newGameEl.getAttribute('aria-disabled') === 'true') !== newGameBusy) {
     if (newGameBusy) newGameEl.setAttribute('aria-disabled', 'true');
     else newGameEl.removeAttribute('aria-disabled');
   }
-  let line = readNotice || actionNotice || seatNotice;
+  let line = seated && seat.idleNotice !== null ? WORDS.idleNotice : readNotice || actionNotice || seatNotice;
   // A new game or a give-up on its way waits for the reset behind it: the line says what is happening until it is done.
   if (!line && ui.busy.has('new-game')) line = WORDS.newGameWait;
   else if (!line && ui.busy.has('give-up')) line = WORDS.giveUpWait;
@@ -129,6 +137,8 @@ function delayFor(outcome, fast) {
   const waits = [];
   if (fast) waits.push(FAST);
   if (seat.status === 'seated') waits.push(Math.max(0, HEARTBEAT - (Date.now() - lastCallAt())));
+  // While the idle notice runs, the page reads again half a second after the seat is due to pass, so the answer shows whether it did.
+  if (seat.status === 'seated' && seat.idleNotice !== null) waits.push(seat.idleNotice * 1000 + 500);
   if (outcome === 'nogame') return waits.length ? Math.min(...waits) : null;
   const game = reply && reply.game;
   const phase = game ? game.phase : null;
@@ -169,8 +179,11 @@ function handle(r) {
     readNotice = errorMessage(r.body) || WORDS.networkRead;
     return 'error';
   }
+  const wasSeated = seat.status === 'seated';
   if (isObject(r.body.seat) && takeSeat(r.body.seat) === 'stale') return 'stale';
-  reply = r.body;
+  seat.teaser = typeof r.body.teaser === 'string' ? r.body.teaser : '';
+  // A seat that ends while the season's result is shown keeps that result on the page: the answer of a seat that has ended holds no game.
+  if (!(wasSeated && seat.status === 'seatEnded' && showsResult(reply))) reply = r.body;
   noGame = false;
   readNotice = '';
   return 'ok';
@@ -357,6 +370,7 @@ document.addEventListener('click', (event) => {
 
 // A seated tab that is hidden sends nothing and has no timer; when it is visible again it reads at once.
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.title !== loadedTitle) document.title = loadedTitle;
   if (seat.status !== 'seated') return;
   if (document.visibilityState === 'hidden') clearTimer();
   else readOnce();

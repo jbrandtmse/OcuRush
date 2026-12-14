@@ -5,12 +5,13 @@
 /// the player only sees as a plain answer can still be found. A row is a
 /// <b>refusal</b> (work that was refused and changed nothing) or a <b>failure</b> (an error of a route or of a choice, an error of the product or a
 /// missing KPI definition in phase 2 of a day, a scene that moved to <b>failed</b>, or a reset's wait for the product's analyses that ran out), has a short kebab-case <b>Code</b>, the
-/// <b>Source</b> that decided it (<b>&lt;class&gt;:&lt;method&gt;</b>), the run, the game day and the <b>Subject</b> it concerns (a scene id, event
+/// <b>Source</b> that decided it (<b>&lt;class&gt;:&lt;method&gt;</b>; a <b>notice</b> is something the engine did on its own, as the start duty does), the run, the game day and the <b>Subject</b> it concerns (a scene id, event
 /// uid, event kind, issue id or route) when there is one, and its words in <b>Text</b>. The log is not part of <class>OcuRush.Store</class>, so a
-/// reset and a new game keep it; nothing purges it (only the installer's warm-up game removes the rows written while it ran, and the tests their own, through
-/// <method>RemoveAfter</method>), so <method>Save</method>, the one place a row is written, keeps the log bounded: it writes
+/// reset and a new game keep its rows. <method>Purge</method> removes the rows older than the configured kept days, oldest first (a reset's finish and every production start call it, with
+/// <method>OcuRush.Engine.Config.LogKeptDays</method>); the installer's warm-up game removes the rows written while it ran, and the tests their own, through
+/// <method>RemoveAfter</method>. <method>Save</method>, the one place a row is written, keeps the log bounded: it writes
 /// no row once the log holds <parameter>ROWMAX</parameter> rows, apart from one marker row (code <b>log-full</b>), and writes nothing past it until older rows
-/// are removed. A row holds no player data, no seat token, no password, no credential and no
+/// are removed; <method>Purge</method> removes the marker once the log is below the cap, and <method>Full</method> says whether a marker exists. A row holds no player data, no seat token, no password, no credential and no
 /// request body. <method>Record</method> cuts every field at its property bound, so a long route or scene id never loses the row.
 /// <p>Before it saves or holds a row, <method>Record</method> redacts <b>Text</b> and <b>Subject</b> by their shape alone
 /// (<method>Redact</method>): the writer looks up no credential and calls no class of the product, because a public request reaches it through
@@ -50,10 +51,13 @@ Parameter REFUSAL = "refusal";
 /// The kind of a row that records an error.
 Parameter FAILURE = "failure";
 
+/// The kind of a row that records something the engine did on its own, such as a start duty (<class>OcuRush.Engine.Restart</class>).
+Parameter NOTICE = "notice";
+
 /// When the row was made: UTC, ISO 8601 with milliseconds and a Z. A provenance time, never a game clock.
 Property LoggedAt As %String(MAXLEN = 30);
 
-/// <b>refusal</b> or <b>failure</b>.
+/// <b>refusal</b>, <b>failure</b> or <b>notice</b>.
 Property Kind As %String(MAXLEN = 16);
 
 /// What happened, kebab-case, for example <b>stale-run</b> or <b>server-error</b>.
@@ -108,6 +112,12 @@ ClassMethod Record(kind As %String, source As %String, code As %String, text As 
 ClassMethod Refusal(source As %String, code As %String, text As %String, run As %Integer = "", day As %Integer = "", subject As %String = "") As %Status
 {
     Return ..Record(..#REFUSAL, source, code, text, run, day, subject)
+}
+
+/// <method>Record</method> of a <b>notice</b>: what the engine did on its own.
+ClassMethod Notice(source As %String, code As %String, text As %String, run As %Integer = "", day As %Integer = "", subject As %String = "") As %Status
+{
+    Return ..Record(..#NOTICE, source, code, text, run, day, subject)
 }
 
 /// <method>Record</method> of a <b>failure</b>: an error, with the status text <var>text</var>.
@@ -220,6 +230,52 @@ ClassMethod Rows() As %Integer [ Private ]
     Set tFirst = $Order(^OcuRush.Engine.LogD(""))
     If tFirst = "" Return 0
     Return $Order(^OcuRush.Engine.LogD(""), -1) - tFirst + 1
+}
+
+/// Deletes the rows whose <b>LoggedAt</b> is older than now less <var>keptDays</var> days, in id order from the first id, and stops at the first row that is not older (ids grow with time, so the
+/// rows after it are newer). It then deletes every row of the code <b>log-full</b> when <method>Rows</method> is below <parameter>ROWMAX</parameter>, so that rows are written again. The rows are
+/// deleted as objects: the engine role holds no SQL <b>DELETE</b> on the table. Returns the first error of a delete, else OK; the delete of the other rows goes on. A log still at the cap keeps its marker.
+ClassMethod Purge(keptDays As %Integer) As %Status
+{
+    Set tSC = $$$OK
+    Try {
+        Set tNow = $ZTimeStamp
+        Set tCutoff = $Translate($ZDateTime(($Piece(tNow, ",", 1) - keptDays) _ "," _ $Piece(tNow, ",", 2), 3, 1, 3), " ", "T") _ "Z"
+        Set tId = $Order(^OcuRush.Engine.LogD(""))
+        While tId '= "" {
+            If '(tCutoff ] $ListGet($Get(^OcuRush.Engine.LogD(tId)), 2)) Quit
+            Set tNext = $Order(^OcuRush.Engine.LogD(tId))
+            Set tDeleted = ..%DeleteId(tId)
+            If $$$ISERR(tDeleted) && $$$ISOK(tSC) Set tSC = tDeleted
+            Set tId = tNext
+        }
+        If ..Rows() < ..#ROWMAX {
+            Set tId = $Order(^OcuRush.Engine.LogD(""), -1)
+            While tId '= "" {
+                Set tPrior = $Order(^OcuRush.Engine.LogD(tId), -1)
+                If $ListGet($Get(^OcuRush.Engine.LogD(tId)), 4) = "log-full" {
+                    Set tDeleted = ..%DeleteId(tId)
+                    If $$$ISERR(tDeleted) && $$$ISOK(tSC) Set tSC = tDeleted
+                }
+                Set tId = tPrior
+            }
+        }
+    } Catch ex {
+        Set tSC = ex.AsStatus()
+    }
+    Return tSC
+}
+
+/// 1 while the log holds a row of the code <b>log-full</b>, that is, while <method>Save</method> has stopped writing rows at the cap; 0 otherwise.
+ClassMethod Full() As %Boolean
+{
+    Set tId = ""
+    For {
+        Set tId = $Order(^OcuRush.Engine.LogD(tId), -1)
+        Quit:tId=""
+        If $ListGet($Get(^OcuRush.Engine.LogD(tId)), 4) = "log-full" Return 1
+    }
+    Return 0
 }
 
 /// The greatest id a row has, 0 when the log is empty. A mark for <method>RemoveAfter</method>.

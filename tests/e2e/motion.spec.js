@@ -1,7 +1,8 @@
 // Story 4.3, the one motion module, live on the stack (Rule 3): with reduced motion nothing moves (no data-motion, no animation, no
 // animation-frame request, a snow canvas that stays clear), with motion allowed the snow and the twinkle run, and a change of the
-// preference mid-run stops both within 1 second. Failure messages hold counts and booleans only.
-import { test, expect, openOnScene } from './support.js';
+// preference mid-run stops both within 1 second. The header's #motion button (Story 8.2c) pauses and plays them again, is hidden while the preference
+// is "reduce" and keeps the pause across a change of the preference. Failure messages hold counts and booleans only.
+import { test, expect, openOnScene, R1 } from './support.js';
 import { clearSeat } from '../contract/stack.js';
 
 // Every test starts and ends with nobody seated: the page's own join takes the seat of a stack that is free.
@@ -71,6 +72,37 @@ test.describe('reduced motion at load and through a choice', () => {
   });
 });
 
+test.describe('the pause button under reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('is hidden at load, shows when the preference allows motion again, and keeps its pause through a change of the preference', async ({ page }) => {
+    await watchFrames(page);
+    await page.goto('/ocurush/');
+    const button = page.locator('#motion');
+    await expect(page.locator('#game button[data-key="next-day"]')).toBeVisible();
+    await expect(button).toBeHidden();
+    await expectAtRest(page, 'with the button hidden');
+
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(button).toBeVisible();
+    await expect(button).toHaveText(R1.motionPause);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+    await button.click();
+    await expect(button).toHaveText(R1.motionPlay);
+    await expect(page.locator('html')).not.toHaveAttribute('data-motion', /.*/);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(button).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(button).toBeVisible();
+    await expect(button).toHaveText(R1.motionPlay);
+    await expect(page.locator('html')).not.toHaveAttribute('data-motion', /.*/);
+    const paused = (await sample(page)).frames;
+    await page.waitForTimeout(700);
+    expect((await sample(page)).frames).toBe(paused);
+  });
+});
+
 test.describe('motion allowed', () => {
   test.use({ reducedMotion: 'no-preference' });
 
@@ -114,6 +146,35 @@ test.describe('motion allowed', () => {
     const durations = await nextDay.evaluate((el) => getComputedStyle(el).transitionDuration.split(', '));
     expect(durations.length).toBeGreaterThan(0);
     expect(durations.filter((d) => d !== '0.15s')).toEqual([]);
+  });
+
+  test('the pause button stops the snow and the twinkle and plays them again', async ({ page }) => {
+    await watchFrames(page);
+    await page.goto('/ocurush/');
+    const button = page.locator('#motion');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+    await expect(button).toBeVisible();
+    await expect(button).toHaveText(R1.motionPause);
+
+    await button.click();
+    await expect(button).toHaveText(R1.motionPlay);
+    await expect(page.locator('html')).not.toHaveAttribute('data-motion', /.*/);
+    await expect
+      .poll(async () => {
+        const got = await sample(page);
+        return { animations: got.animations, motion: got.motion, alpha: got.alpha };
+      }, { timeout: 1000, intervals: [50] })
+      .toEqual({ animations: 0, motion: false, alpha: 0 });
+    const stopped = (await sample(page)).frames;
+    await page.waitForTimeout(1000);
+    expect((await sample(page)).frames).toBe(stopped);
+
+    await button.click();
+    await expect(button).toHaveText(R1.motionPause);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+    await expect.poll(async () => (await sample(page)).frames, { timeout: 2000 }).toBeGreaterThan(stopped);
+    await expect.poll(async () => (await sample(page)).animations, { timeout: 2000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await sample(page)).alpha, { timeout: 2000 }).toBeGreaterThan(0);
   });
 
   test('a change of the viewport width rebuilds the snow canvas', async ({ page }) => {

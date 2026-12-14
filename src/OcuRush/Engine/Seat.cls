@@ -3,7 +3,8 @@
 /// written as 43 characters of base64url without padding (<method>NewToken</method>, <method>Valid</method>). The class stores and
 /// finds a token only by <method>Hash</method>, the SHA-256 of the token in hex, and no token or hash is written to a log, an error
 /// text or a reply: the one place a token is ever given out is the answer of <b>POST /seat</b> (<method>OcuRush.Engine.Turn.Join</method>).
-/// <p>Storage: <b>("seat")</b> holds <b>$ListBuild(hash, admittedAt, lastActive)</b>; <b>("queue", seq)</b> holds <b>$ListBuild(hash, joinedAt,
+/// <p>Storage: <b>("seat")</b> holds <b>$ListBuild(hash, admittedAt, lastActive, lastAction, noticeAt)</b> (<b>lastAction</b> is the second of the holder's last game action, or of the last gated
+/// request that found no place waiting, <b>noticeAt</b> the second at which the idle notice began, "" for none); <b>("queue", seq)</b> holds <b>$ListBuild(hash, joinedAt,
 /// lastSeen)</b>, with <b>seq</b> from <b>("next")</b>; <b>("token", hash)</b> holds <b>"seat"</b> or the <b>seq</b> of the place; <b>("retry")</b> holds the second of
 /// <method>Now</method> at which the last handover's reset failed (the stamp that makes <method>Gate</method> and <method>Handover</method> wait
 /// <parameter>RETRYSECONDS</parameter> before they try again). Times are the seconds of <method>Now</method>, which reads <b>$ZHorolog</b>, the instance's elapsed-time counter (AD-19's
@@ -12,10 +13,14 @@
 /// and takes the world lock second, as the lock order says, and runs the reset outside the world lock.</p>
 /// <p>The limits come from <class>OcuRush.Engine.Config</class>: <method>OcuRush.Engine.Config.QueueCap</method> (default 20),
 /// <method>OcuRush.Engine.Config.SeatIdleWaiting</method> (180 seconds, while a live place waits), <method>OcuRush.Engine.Config.SeatIdleAlone</method>
-/// (1800 seconds) and <method>OcuRush.Engine.Config.QueueIdle</method> (120 seconds). The callers are the engine's routes
-/// (<method>OcuRush.Engine.Turn.Route</method>), which run in the privileged routine application's role, and tests. Only tests clear the seat: nothing clears it when the
-/// instance starts, and clearing at a restart is Story 8.2's. <method>Age</method> and <method>Clear</method> are called by the unit classes, and by the contract and page specs
-/// through an iris session on a throwaway stack; no route and no <b>Turn.Route</b> action reaches either. The class writes nothing to the current device
+/// (1800 seconds) and <method>OcuRush.Engine.Config.QueueIdle</method> (120 seconds). The idle rule for a holder who plays no game action (AD-10, DW-180): while a live place waits and the holder has made
+/// no game action for <method>OcuRush.Engine.Config.SeatActionIdle</method> seconds (300), the holder's next request sets <b>noticeAt</b>, which <method>ViewOf</method> shows as <b>idleNotice</b>; any request ends the seat
+/// <method>OcuRush.Engine.Config.SeatNotice</method> seconds (60) after <b>noticeAt</b> while a place still waits. A game action (<b>action</b> 1 of <method>Gate</method>) stamps <b>lastAction</b> and clears the notice;
+/// a heartbeat or a state read never does. A gated request that finds no place waiting clears the notice and starts the game-action clock again (it stamps <b>lastAction</b>), so the 300
+/// seconds count only while a place waits. The callers are the engine's routes
+/// (<method>OcuRush.Engine.Turn.Route</method>), which run in the privileged routine application's role, and tests. <method>OcuRush.Engine.Restart</method> clears the seat at every production start.
+/// <method>Age</method> is called by the unit classes, and by the contract and page specs
+/// through an iris session on a throwaway stack; no route and no <b>Turn.Route</b> action reaches it. The class writes nothing to the current device
 /// and no seat row to <class>OcuRush.Engine.Log</class>.</p>
 Class OcuRush.Engine.Seat Extends %RegisteredObject
 {
@@ -66,12 +71,18 @@ ClassMethod Hash(token As %String) As %String
     Return tHex
 }
 
-/// The view <b>{status, position}</b> of the token whose hash is <var>hash</var>: <b>seated</b> (position null), <b>queued</b> (the place, 1 is next) or
+/// The view <b>{status, position}</b> of the token whose hash is <var>hash</var>: <b>seated</b> (position null, and <b>idleNotice</b>, <b>{passesIn}</b> with the whole seconds left until the
+/// seat passes while the idle notice runs, else null), <b>queued</b> (the place, 1 is next) or
 /// <b>none</b> (position null). Under the world lock the caller holds. Pure but for its read of the store.
 ClassMethod ViewOf(hash As %String) As %DynamicObject
 {
     Set tWhere = $Select(hash = "": "", 1: $Get(^OcuRush.Seat("token", hash)))
-    If tWhere = "seat" Return {"status": "seated", "position": null}
+    If tWhere = "seat" {
+        Set tNoticeAt = $ListGet($Get(^OcuRush.Seat("seat")), 5)
+        If tNoticeAt = "" Return {"status": "seated", "position": null, "idleNotice": null}
+        Set tLeft = tNoticeAt + ##class(OcuRush.Engine.Config).SeatNotice() - ..Clock()
+        Return {"status": "seated", "position": null, "idleNotice": {"passesIn": ($Select(tLeft <= 0: 0, tLeft = (tLeft \ 1): tLeft, 1: (tLeft \ 1) + 1))}}
+    }
     If tWhere = "" Return {"status": "none", "position": null}
     Set tPosition = 0, tSeq = ""
     For {
@@ -101,12 +112,13 @@ ClassMethod Held() As %Boolean
 
 /// The step of every gated request, under the world lock (10 seconds): drops the places that have expired (no request that carried their token for more than
 /// <method>OcuRush.Engine.Config.QueueIdle</method> seconds), then applies the seat's idle rule (it ends after more than <method>OcuRush.Engine.Config.SeatIdleWaiting</method>
-/// seconds without activity while a live place waits, otherwise after more than <method>OcuRush.Engine.Config.SeatIdleAlone</method>), then stamps the activity of <var>token</var> (a
-/// <method>Valid</method> token that holds the seat or a place), so a refused or busy request counts too. <var>view</var> returns the token's view
+/// seconds without activity while a live place waits, otherwise after more than <method>OcuRush.Engine.Config.SeatIdleAlone</method>), then the idle rule of the class description, then stamps the activity of <var>token</var> (a
+/// <method>Valid</method> token that holds the seat or a place), so a refused or busy request counts too. <var>action</var> is 1 for a request that is a game action (a new game, an
+/// advance or a choice, also when refused): a seated token's request then stamps its last game action and clears the idle notice. <var>view</var> returns the token's view
 /// (<method>ViewOf</method>) after that and <var>handover</var> is 1 when the seat is empty, a place waits and no failed handover is waiting out its
 /// <parameter>RETRYSECONDS</parameter> (<method>RetryWaiting</method>), so that a handover is due. Returns an error, changing
 /// nothing, when the world lock was not taken.
-ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handover As %Boolean) As %Status
+ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handover As %Boolean, action As %Boolean = 0) As %Status
 {
     Set view = {"status": "none", "position": null}, handover = 0
     Set tSC = ##class(OcuRush.Engine.WorldLock).Take()
@@ -115,20 +127,37 @@ ClassMethod Gate(token As %String, Output view As %DynamicObject, Output handove
         Set tNow = ..Clock()
         Do ..Expire(tNow)
         Set tSeat = $Get(^OcuRush.Seat("seat"))
+        Set tWaiting = ($Order(^OcuRush.Seat("queue", "")) '= "")
         If tSeat '= "" {
-            Set tLimit = $Select($Order(^OcuRush.Seat("queue", "")) '= "": ##class(OcuRush.Engine.Config).SeatIdleWaiting(), 1: ##class(OcuRush.Engine.Config).SeatIdleAlone())
-            If ($List(tSeat, 3) > tNow) || ((tNow - $List(tSeat, 3)) > tLimit) Do ..EndSeat()
+            Set tLimit = $Select(tWaiting: ##class(OcuRush.Engine.Config).SeatIdleWaiting(), 1: ##class(OcuRush.Engine.Config).SeatIdleAlone())
+            Set tNoticeAt = $ListGet(tSeat, 5)
+            If ($List(tSeat, 3) > tNow) || ((tNow - $List(tSeat, 3)) > tLimit) {
+                Do ..EndSeat()
+            } ElseIf tWaiting && (tNoticeAt '= "") && ((tNow - tNoticeAt) >= ##class(OcuRush.Engine.Config).SeatNotice()) {
+                Do ..EndSeat()
+            }
         }
         Set tHash = ..Hash(token)
         If tHash '= "" {
             Set tWhere = $Get(^OcuRush.Seat("token", tHash))
             If tWhere = "seat" {
                 Set tSeat = ^OcuRush.Seat("seat")
-                Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2), tNow)
+                Set tAction = $ListGet(tSeat, 4, $List(tSeat, 2)), tNoticeAt = $ListGet(tSeat, 5)
+                If action Set tAction = tNow, tNoticeAt = ""
+                If 'tWaiting {
+                    Set tAction = tNow, tNoticeAt = ""
+                } ElseIf (tNoticeAt = "") && ((tNow - tAction) >= ##class(OcuRush.Engine.Config).SeatActionIdle()) {
+                    Set tNoticeAt = tNow
+                }
+                Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2), tNow, tAction, tNoticeAt)
             } ElseIf tWhere '= "" {
                 Set tPlace = ^OcuRush.Seat("queue", tWhere)
                 Set ^OcuRush.Seat("queue", tWhere) = $ListBuild($List(tPlace, 1), $List(tPlace, 2), tNow)
             }
+        }
+        If ($Get(^OcuRush.Seat("seat")) '= "") && 'tWaiting {
+            Set tSeat = ^OcuRush.Seat("seat")
+            Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2), $List(tSeat, 3), tNow, "")
         }
         Set view = ..ViewOf(tHash)
         Set handover = ($Get(^OcuRush.Seat("seat")) = "") && ($Order(^OcuRush.Seat("queue", "")) '= "") && '..RetryWaiting(tNow)
@@ -259,7 +288,7 @@ ClassMethod Admit() As %Boolean
     If tSeq = "" Return 0
     Set tNow = ..Clock()
     Kill ^OcuRush.Seat("queue", tSeq)
-    Set ^OcuRush.Seat("seat") = $ListBuild($List(tPlace, 1), tNow, tNow)
+    Set ^OcuRush.Seat("seat") = $ListBuild($List(tPlace, 1), tNow, tNow, tNow, "")
     Set ^OcuRush.Seat("token", $List(tPlace, 1)) = "seat"
     Kill ^OcuRush.Seat("retry")
     Return 1
@@ -300,19 +329,41 @@ ClassMethod EndSeat() [ Private ]
 }
 
 /// The state a visitor without the seat reads (the phase <b>queue</b>): <b>{seat: <var>seat</var>, game: {season: the active season's id, day: 0, date: the season's day-0 date,
-/// phase: "queue"}, scenes: [], board: null, result: null, weather: null, overnight: null, dashboard: null}</b>. It reads no game row and makes no product call, so it holds nothing of the game
+/// phase: "queue"}, scenes: [], board: null, result: null, weather: null, overnight: null, dashboard: null, teaser: <method>OcuRush.Engine.Config.TeaserLink</method> or null}</b>. It reads no game row and makes no product call, so it holds nothing of the game
 /// being played. Returns an error when no season is active.
 ClassMethod QueueView(seat As %DynamicObject, Output state As %DynamicObject) As %Status
 {
     Set state = ""
     Set tSC = ##class(OcuRush.Season.Active).Copy(.tSeason)
     If $$$ISERR(tSC) Return tSC
-    Set state = {"seat": (seat), "game": {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null, "dashboard": null}
+    Set state = {"seat": (seat), "game": {"season": (##class(OcuRush.Season.Active).Id()), "day": 0, "date": (tSeason.dayZero), "phase": "queue"}, "scenes": [], "board": null, "result": null, "weather": null, "overnight": null, "dashboard": null, "teaser": null}
+    If ##class(OcuRush.Engine.Config).TeaserLink() '= "" Set state.teaser = ##class(OcuRush.Engine.Config).TeaserLink()
     Return $$$OK
 }
 
-/// Empties the seat, the queue, the token index and the stamp of a failed handover, under the world lock when it can be taken. For tests only: nothing calls it when the
-/// instance starts, and no route reaches it.
+/// The seat's state for the health route: <b>{seat, queue}</b>, <b>seat</b> being <b>taken</b> while the seat holds a player that the idle rules (the activity limit and the notice's pass)
+/// have not ended and <b>free</b> otherwise, and <b>queue</b> the places that have not expired. Reads the store and the clock only; it takes no lock, writes nothing and counts as no activity (AD-10).
+ClassMethod Status() As %DynamicObject
+{
+    Set tNow = ..Clock(), tQueueIdle = ##class(OcuRush.Engine.Config).QueueIdle()
+    Set tPlaces = 0, tSeq = ""
+    For {
+        Set tSeq = $Order(^OcuRush.Seat("queue", tSeq), 1, tPlace)
+        Quit:tSeq=""
+        If ($List(tPlace, 3) <= tNow) && ((tNow - $List(tPlace, 3)) <= tQueueIdle) Set tPlaces = tPlaces + 1
+    }
+    Set tSeat = $Get(^OcuRush.Seat("seat")), tTaken = 0
+    If tSeat '= "" {
+        Set tLimit = $Select(tPlaces > 0: ##class(OcuRush.Engine.Config).SeatIdleWaiting(), 1: ##class(OcuRush.Engine.Config).SeatIdleAlone())
+        Set tNoticeAt = $ListGet(tSeat, 5)
+        Set tTaken = ($List(tSeat, 3) <= tNow) && ((tNow - $List(tSeat, 3)) <= tLimit)
+        If tTaken && (tPlaces > 0) && (tNoticeAt '= "") && ((tNow - tNoticeAt) >= ##class(OcuRush.Engine.Config).SeatNotice()) Set tTaken = 0
+    }
+    Return {"seat": ($Select(tTaken: "taken", 1: "free")), "queue": (tPlaces)}
+}
+
+/// Empties the seat, the queue, the token index and the stamp of a failed handover, under the world lock when it can be taken.
+/// <method>OcuRush.Engine.Restart.Run</method> calls it at every production start; no route reaches it.
 ClassMethod Clear()
 {
     Set tTaken = $$$ISOK(##class(OcuRush.Engine.WorldLock).Take())
@@ -327,7 +378,8 @@ ClassMethod Age(seconds As %Numeric)
     If $Get(^OcuRush.Seat("retry")) '= "" Set ^OcuRush.Seat("retry") = ^OcuRush.Seat("retry") - seconds
     If $Get(^OcuRush.Seat("seat")) '= "" {
         Set tSeat = ^OcuRush.Seat("seat")
-        Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2) - seconds, $List(tSeat, 3) - seconds)
+        Set tAction = $ListGet(tSeat, 4, $List(tSeat, 2)), tNoticeAt = $ListGet(tSeat, 5)
+        Set ^OcuRush.Seat("seat") = $ListBuild($List(tSeat, 1), $List(tSeat, 2) - seconds, $List(tSeat, 3) - seconds, tAction - seconds, $Select(tNoticeAt = "": "", 1: tNoticeAt - seconds))
     }
     Set tSeq = ""
     For {

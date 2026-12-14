@@ -1,5 +1,6 @@
 /// Serves the files of the installed web/ folder at /ocurush: unauthenticated, no session, GET
-/// only. It holds no game logic. A path is served only when <method>FilePath</method> accepts it.
+/// only. It holds no game logic. A path is served only when <method>FilePath</method> accepts it. Every answer, a file, a 404 or an error, carries the
+/// <b>Content-Security-Policy</b> header <parameter>CSP</parameter> (<method>Page</method>): the page loads only its own files.
 Class OcuRush.Api.Page Extends %CSP.REST
 {
 
@@ -9,11 +10,21 @@ Parameter UseSession = 0;
 /// The content type is the file's, set per answer.
 Parameter CONTENTTYPE = "";
 
+/// The value of the <b>Content-Security-Policy</b> header of every answer.
+Parameter CSP = "default-src 'self'";
+
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
   <Route Url="/(.*)" Method="GET" Call="Serve"/>
 </Routes>
+}
+
+/// Sets the <b>Content-Security-Policy</b> header (<parameter>CSP</parameter>) and dispatches the request as the framework does, so the header is on every answer.
+ClassMethod Page(skipheader As %Boolean = 1) As %Status [ ProcedureBlock = 1 ]
+{
+    Do %response.SetHeader("Content-Security-Policy", ..#CSP)
+    Return ##super(skipheader)
 }
 
 /// The path <var>rel</var> (relative to web/, with / separators) when it may be served, "" when it

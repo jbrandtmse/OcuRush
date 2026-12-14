@@ -10,7 +10,7 @@ Parameter CLOSED = "http://127.0.0.1:1/forecast/hourly";
 
 /// A run on a scratch copy returns OK; every option of the four scenes was taken; <b>unreachable</b>, <b>faults</b> and <b>literal</b> are empty;
 /// the report holds one score for each game, a number other than the starting score (every game ended at <b>seasonEnd</b> with a result; a day with no board or a season that does not end with a result is a fault); the timings have 9 advances, 18 choices and 3 resets and none is over its limit; the fingerprint is <b>starting</b>; the most rows the
-/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each advance with its probe <b>{call, queue, scenes, reraised}</b>, each click with its probe, <b>{sent, completing, facts, read, settle, close, state, at}</b>: it was seen sent and completing, the choices' reads took time and the state read that showed it applied has its three parts and the time of the click's first call), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
+/// registry tables held at a game's end are recorded (155 lots, 5 event rows (the humidity events have none), 9 ledger rows, 3 humidity readings, 8 trucks in transit); each timing names its 3 slowest steps, slowest first (each advance with its probe <b>{call, queue, scenes, reraised}</b>, each click with its probe, <b>{sent, completing, facts, read, settle, close, state, synchAttempts, buildAttempts, lockRows, at}</b>: it was seen sent and completing, the choices' reads took time and the state read that showed it applied has its three parts, its three sync counts, all "" or all counts (at least one of the slowest clicks made its board in that read), and the time of the click's first call), the first click of each game is listed in <b>clickToApplied.first</b>, the first equal to its max, and the three resets name games 1, 2 and 3 (the last ended by the run's final new game); and the copy's <b>playthrough.json</b> parses, equals the report and holds the hash of the copy, the hash of its inputs (the art ids and the weather samples the season names) and the engine source's hash.
 Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
 {
     Set tDir = ..ContentCopy()
@@ -91,12 +91,21 @@ Method TestAPassingPlayThroughCoversEveryOptionAndWritesItsReport()
                 Do $$$AssertEquals(tParts, "number/number/number", "the state read that showed the click applied is split into settle, close and state: " _ tProbe.%ToJSON())
                 If tParts = "number/number/number" Do $$$AssertTrue(tProbe.settle + tProbe.close + tProbe.state <= (tProbe.read + 0.005), "the parts add up to at most the read: " _ tProbe.%ToJSON())
                 Do $$$AssertTrue(tProbe.state > 0, "the state read itself took measured time: " _ tProbe.state)
+                Do $$$AssertEquals(tProbe.%IsDefined("synchAttempts") + tProbe.%IsDefined("buildAttempts") + tProbe.%IsDefined("lockRows"), 3, "which holds synchAttempts, buildAttempts and lockRows: " _ tProbe.%ToJSON())
+                For tKey = "synchAttempts", "buildAttempts", "lockRows" {
+                    Set tCount = tProbe.%Get(tKey)
+                    Do $$$AssertTrue((tCount = "") || ((tCount ? 1.N) && ((tKey = "lockRows") || (tCount >= 1))), tKey _ " is empty or a count (attempts at least 1): '" _ tCount _ "'")
+                }
+                Set tFilled = (tProbe.synchAttempts '= "") + (tProbe.buildAttempts '= "") + (tProbe.lockRows '= "")
+                Do $$$AssertTrue((tFilled = 0) || (tFilled = 3), "the three sync counts are all empty (no board made in that read) or all counts: " _ tProbe.%ToJSON())
+                If tFilled = 3 Set tSynced = $Get(tSynced) + 1
                 Do $$$AssertTrue(tProbe.at ? 4N1"-"2N1"-"2N1"T".E, "the click's first call has its time: " _ tProbe.at)
             }
         }
     }
     Do $$$AssertTrue($Get(tTwoScenes) >= 1, "at least one of the slowest advances is a day of two scenes or more")
     Do $$$AssertTrue($Get(tFactSeconds) > 0, "the choices' product reads of the slowest clicks took measured time: " _ $Get(tFactSeconds))
+    Do $$$AssertTrue($Get(tSynced) >= 1, "at least one of the slowest clicks read a board made in that read, so its three sync counts are counts: " _ $Get(tSynced))
     Do $$$AssertEquals(tTimings.clickToApplied.first.%Size(), tReport.games, "the report holds the first click of each game")
     Do $$$AssertTrue(tTimings.clickToApplied.first.%Get(0) > 0, "and the first game's is a number of seconds: " _ tTimings.clickToApplied.first.%ToJSON())
     Kill tResetGame
@@ -153,6 +162,47 @@ Method TestThePlayThroughPlaysRecordedWhateverTheStoredModeIs()
     Do $$$AssertEquals(..LogRows("OcuRush.Engine.Weather:Prefetch", "forecast-failed").%Size(), 0, "the engine log holds no forecast-failed row")
     Do $$$AssertEquals(##class(OcuRush.Engine.Weather).Mode() _ "|" _ ##class(OcuRush.Engine.Config).WeatherMode(), "live|live", "the mode is the stored live again")
     Do $$$AssertEquals(..Unclean(), "", "the game is at day 0 with the starting fingerprint")
+}
+
+/// <method>OcuRush.Engine.PlayThrough.TimeAdvance</method> in recorded weather: it returns OK with exactly the keys <b>seconds, call, queue, scenes, kinds, reraised, run, day, mode, fallback, log</b>,
+/// times one advance of day 1 (<b>seconds</b> a positive number that is not below <b>call</b>), counts the fixture's 2 scenes of the day and names their kinds, reads the reading as <b>recorded</b> with no
+/// fallback, holds the engine log rows of the advance as an array, and leaves the game at day 1 of the run it started.
+Method TestTimeAdvanceTimesOneDayWithoutTheDayChecks()
+{
+    Set tSC = ##class(OcuRush.Engine.PlayThrough).TimeAdvance(.tResult)
+    Do $$$AssertStatusOK(tSC, "the advance is timed: " _ $Select($IsObject($Get(tResult)): tResult.%ToJSON(), 1: "no result"))
+    Set tKeys = "", tIter = tResult.%GetIterator()
+    While tIter.%GetNext(.tKey) {
+        Set tKeys = tKeys _ $Select(tKeys = "": "", 1: ",") _ tKey
+    }
+    Do $$$AssertEquals(tKeys, "seconds,call,queue,scenes,kinds,reraised,run,day,mode,fallback,log", "the result holds exactly the documented keys")
+    Do $$$AssertTrue((tResult.seconds > 0) && (tResult.seconds >= tResult.call), "the advance took " _ tResult.seconds _ " s, not less than its call of " _ tResult.call _ " s")
+    Do $$$AssertEquals(tResult.scenes, 2, "the fixture's day 1 holds 2 scenes")
+    Do $$$AssertEquals(tResult.kinds.%ToJSON(), "[""expiry"",""humidity""]", "and the result names them in the scenes' order")
+    Do $$$AssertEquals(tResult.reraised, 0, "no advance was repeated")
+    Do $$$AssertEquals(tResult.mode _ "|" _ tResult.fallback, "recorded|", "the reading is recorded, with no fallback")
+    Do $$$AssertEquals(tResult.%GetTypeOf("log"), "array", "the engine log rows of the advance are an array")
+    Do $$$AssertEquals(tResult.day, 1, "the result is for day 1")
+    Set tGame = ##class(OcuRush.Store.Game).Current()
+    Do $$$AssertEquals(tGame.Day, 1, "the game is at day 1")
+    Do $$$AssertEquals(tResult.run, ##class(OcuRush.Engine.Reset).Run(), "of the run the call started")
+}
+
+/// <method>OcuRush.Engine.PlayThrough.TimeAdvance</method> follows the stored mode, <b>live</b> included: with an address that nothing listens at (127.0.0.1, port 1) the forecast fetch of the
+/// new game fails at once, <b>AwaitForecast</b> sees its outcome, the day's reading is the recorded one with the fallback code <b>not-reached</b>, and <b>log</b> holds the
+/// engine log's <b>weather-fallback</b> row that the advance wrote. The settings are put back after the test.
+Method TestTimeAdvanceFollowsTheStoredLiveModeAndReportsAFallback()
+{
+    Do ..KeepWeather()
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Config).SetWeather("live", ..#CLOSED, "40.2641,-76.7954"), "the stored mode is live, with an address nothing listens at")
+    Set tSC = ##class(OcuRush.Engine.PlayThrough).TimeAdvance(.tResult)
+    Do $$$AssertStatusOK(tSC, "the advance is timed: " _ $Select($IsObject($Get(tResult)): tResult.%ToJSON(), 1: "no result"))
+    Do $$$AssertEquals(tResult.mode _ "|" _ tResult.fallback, "recorded|not-reached", "the reading's mode and fallback code")
+    Set tFound = 0, tIter = tResult.log.%GetIterator()
+    While tIter.%GetNext(, .tRow) {
+        If (tRow.Source = "OcuRush.Engine.Weather:Take") && (tRow.Code = "weather-fallback") Set tFound = tFound + 1
+    }
+    Do $$$AssertEquals(tFound, 1, "the log holds the advance's weather-fallback row: " _ tResult.log.%ToJSON())
 }
 
 }

@@ -1,5 +1,5 @@
 /// Tests of the gateway's product cube rebuild and synchronization when another process holds a cube's lock (on
-/// <b>SalesShipmentCube</b>) or is still writing its own cube event rows. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
+/// <b>SalesShipmentCube</b>, or on the ledger cube for the board's sync) or is still writing its own cube event rows. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
 /// minute synch, and <class>OcuRush.Test.CubeTaskDouble</class> stands in for the product's cube task
 /// where a test needs a build the product does not make, and, with its writer, for another process that keeps writing unfinished
 /// <b>synch</b> rows. Needs an installed instance. After each test the
@@ -8,7 +8,7 @@
 Class OcuRush.Test.CubeBuild Extends OcuRush.Test.ScratchCase
 {
 
-/// The cube whose lock the tests hold.
+/// The product cube whose lock most tests hold.
 Parameter CUBE = "SalesShipmentCube";
 
 /// <b>ProductCubesBuilt</b> as it was before the running test.
@@ -36,12 +36,13 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Lets the lock go, stops the task double's writer and deletes every row the task double wrote, rebuilds the product cubes when the
+/// Lets the locks go (this cube's and the ledger cube's), stops the task double's writer and deletes every row the task double wrote, rebuilds the product cubes when the
 /// cube's latest build did not succeed, and restores <b>ProductCubesBuilt</b>; returns the status of
 /// all of it with the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
 {
     Set tSC = ##class(OcuRush.Test.SynchDouble).Stop(..#CUBE)
+    Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Test.SynchDouble).Stop(##class(OcuRush.Engine.Board).#CUBE))
     Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Test.CubeTaskDouble).Reset())
     If '##class(OcuRush.Product.Cubes).LatestCubeBuild(..#CUBE).ok {
         Set tSC = $$$ADDSC(tSC, ##class(OcuRush.Product.Cubes).BuildProductCubes())
@@ -77,11 +78,11 @@ Method TestALockThatNeverClearsFailsNamingTheCube()
     Do $$$AssertTrue(tText '[ "ERROR #", "no error prefix is repeated: " _ tText)
 }
 
-/// The install's load step with the lock held through every attempt stops with the cube named and
-/// does not record the cubes as built.
+/// The install's load step with the lock held through every attempt (<parameter>OcuRush.Product.Cubes.LOCKATTEMPTS</parameter> rebuilds; the holder is stopped
+/// after the test, so its longest hold costs no time) stops with the cube named and does not record the cubes as built.
 Method TestInstallStopsWhileACubeStaysLocked()
 {
-    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 120), "the lock is held")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 300), "the lock is held")
     Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
     Set tSC = ..CallText("OcuRush.Install.Installer", "StepLoadKit", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
     Do $$$AssertStatusNotOK(tSC, "the load step stops")
@@ -215,6 +216,88 @@ Method TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows()
     Do $$$AssertTrue(tAfter > tBefore, "the writer wrote rows while the sync ran: " _ tBefore _ " to " _ tAfter)
 }
 
+/// A lost cube lock that a synchronization task reports at once (<class>OcuRush.Test.CubeTaskDouble</class>'s <b>locked-once</b> mode: a finished
+/// <b>synch</b> row with error 20005 at the first call, an OK row at the second) is retried after the first, short pause: <method>OcuRush.Product.Cubes.SynchProductCubes</method> and
+/// <method>OcuRush.Product.Cubes.SynchIssueCube</method> succeed in under half a second (AD-17's click target), with two calls of the task each, and <method>OcuRush.Product.Cubes.SynchProductCubes</method>
+/// returns the two attempts in its <var>attempts</var>. Needs an installed instance.
+Method TestALockLostAtOnceOnTheBoardsProductSyncIsRetriedAfterAShortPause()
+{
+    For tMethod = "SynchProductCubes", "SynchIssueCube" {
+        Do ##class(OcuRush.Test.CubeTaskDouble).Arm("locked-once", "synch")
+        Set tSeconds = ..Timed(.tSC, "OcuRush.Test.GatewayDouble", tMethod, , .tAttempts)
+        Do $$$AssertStatusOK(tSC, tMethod _ " succeeds on the second attempt: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
+        Do $$$AssertEquals(##class(OcuRush.Test.CubeTaskDouble).Calls(), 2, tMethod _ " made two attempts")
+        If tMethod = "SynchProductCubes" Do $$$AssertEquals(tAttempts, 2, tMethod _ " returns its two attempts")
+        Do $$$AssertTrue(tSeconds < 0.5, tMethod _ " took under half a second: " _ tSeconds)
+    }
+}
+
+/// A cube lock that the product holds on the ledger cube (<class>OcuRush.Test.SynchDouble</class> holds the lock the product's synchronization takes, until one build has failed on it)
+/// makes the board's sync (<method>OcuRush.Engine.Reset.SyncCubes</method> of the ledger cube alone, the call a supplier click's state read makes) lose the lock once: the product's
+/// build waits 1 second for it, and the retry then pauses for the short first step, not for 2 seconds. The sync succeeds in under 2.5 seconds with exactly one lost build row in
+/// the cube event log, and the ledger cube's latest build is OK. The sync's probe reads one synchronization attempt, two build attempts and at least one lock row, where a sync that loses no lock reads one attempt each and no lock row. Needs an installed instance.
+Method TestALockLostOnTheBoardsLedgerBuildIsRetriedAfterAShortPause()
+{
+    Set tCube = ##class(OcuRush.Engine.Board).#CUBE
+    Do $$$AssertStatusOK(##class(OcuRush.Engine.Reset).SyncCubes([(tCube)], .tClean), "a sync that loses no lock succeeds")
+    Do $$$AssertTrue($IsObject(tClean), "and returns its probe")
+    If $IsObject(tClean) Do $$$AssertEquals(tClean.synchAttempts _ "/" _ tClean.buildAttempts _ "/" _ tClean.lockRows, "1/1/0", "which reads one attempt each and no lock row: " _ tClean.%ToJSON())
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(tCube, 1, 60), "the ledger cube's lock is held until one build has failed on it")
+    Set tBefore = ..LastEventId()
+    Set tSeconds = ..Timed(.tSC, "OcuRush.Engine.Reset", "SyncCubes", [(tCube)], .tProbe)
+    Set tAfter = ..LastEventId()
+    Do $$$AssertStatusOK(tSC, "the sync succeeds once the lock is let go: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
+    Do $$$AssertEquals(..LostBuildRows(tBefore, tAfter, tCube), 1, "the lock was lost once (one build row of the cube with error 20005 in the window ID " _ tBefore _ " to " _ tAfter _ ")")
+    Do $$$AssertTrue(tSeconds < 2.5, "the sync took under 2.5 seconds, the product's 1 second wait and a short pause: " _ tSeconds)
+    Do $$$AssertTrue(##class(OcuRush.Product.Cubes).LatestCubeBuild(tCube).ok, "the cube's latest build is OK")
+    Do $$$AssertTrue($IsObject(tProbe), "the sync returns its probe")
+    If '$IsObject(tProbe) Return
+    Do $$$AssertEquals(tProbe.synchAttempts, 1, "the product's synchronization took one attempt")
+    Do $$$AssertEquals(tProbe.buildAttempts, 2, "the ledger build took two attempts")
+    Do $$$AssertTrue(tProbe.lockRows >= 1, "the probe counts the lost lock row: " _ tProbe.lockRows)
+}
+
+/// <method>OcuRush.Product.Cubes.LockRows</method> counts the finished rows after an event ID that carry the lock error, and only those, of any event kind: rows the test writes with
+/// <class>OcuRush.Test.CubeTaskDouble</class> that are finished and OK, finished with an error that is not the lock error, or lock errors with no finish time are not counted, a finished lock
+/// error of the <b>build</b> kind and of the <b>synch</b> kind are, and a row at or before the ID given is not. Needs an installed instance.
+Method TestLockRowsCountsOnlyFinishedRowsWithTheLockError()
+{
+    Set tLock = $System.Status.Error(20005, ##class(OcuRush.Test.CubeTaskDouble).#CUBEKEY, "OcuRush.Test.CubeTaskDouble")
+    Set tBefore = ..LastEventId()
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 0, "no row is written after the ID: no lock row")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild($$$OK, "build"), "a finished OK row is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild($$$ERROR($$$GeneralError, ##class(OcuRush.Test.CubeTaskDouble).#MESSAGE), "build"), "a finished row with another error is written")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild(tLock, "build", 1), "an unfinished row with the lock error is written")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 0, "a finished OK row, a finished row with another error and an unfinished lock row are no lock row")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild(tLock, "build", 0, .tFirst), "a finished build row with the lock error is written")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 1, "the finished build row with the lock error is the one lock row")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.CubeTaskDouble).WriteBuild(tLock, "synch"), "a finished synch row with the lock error is written")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tBefore), 2, "a finished synch row with the lock error counts too")
+    Do $$$AssertEquals(##class(OcuRush.Product.Cubes).LockRows(tFirst), 1, "a row at the ID given is not counted: only the synch row after it")
+}
+
+/// The retry pauses start at <parameter>OcuRush.Product.Cubes.LOCKSTEP</parameter> and double up to the caller's cap: a call that loses its lock on four attempts and succeeds on
+/// the fifth, with a cap of 0.2 seconds, pauses 0.1, 0.2, 0.2 and 0.2 seconds (0.7 in all), not 0.4 (no doubling) and not 1.5 (no cap).
+Method TestTheRetryPausesDoubleUpToTheCap()
+{
+    Kill ^||OcuRush.Test.CubeBuildCalls
+    Set tStart = $ZHorolog
+    Set tSC = ##class(OcuRush.Product.Cubes).RetryOnLock($CLASSNAME(), "LockedFourTimes", 9, 0.2, .tAttempts)
+    Set tSeconds = $ZHorolog - tStart
+    Do $$$AssertStatusOK(tSC, "the call succeeds on its fifth attempt")
+    Do $$$AssertEquals(tAttempts, 5, "five attempts were made")
+    Do $$$AssertTrue(tSeconds >= 0.65, "the pauses doubled: at least 0.65 seconds in all: " _ tSeconds)
+    Do $$$AssertTrue(tSeconds < 1.4, "the pauses stopped at the cap: under 1.4 seconds in all: " _ tSeconds)
+    Kill ^||OcuRush.Test.CubeBuildCalls
+}
+
+/// A double that fails with the lock error on its first four calls, then succeeds.
+Method LockedFourTimes() As %Status
+{
+    If $Increment(^||OcuRush.Test.CubeBuildCalls) <= 4 Return $System.Status.Error(20005, "the cube is locked")
+    Return $$$OK
+}
+
 /// A task that returns its own error is answered with that error at once, even when the build rows
 /// it wrote are OK.
 Method TestATaskErrorIsReturnedAtOnce()
@@ -223,6 +306,87 @@ Method TestATaskErrorIsReturnedAtOnce()
     Set tSC = ##class(OcuRush.Test.GatewayDouble).RetryOnLock("OcuRush.Test.GatewayDouble", "RebuildAllCubes", 5, 0, .tAttempts)
     Do $$$AssertEquals($System.Status.GetOneStatusText(tSC), ##class(OcuRush.Test.CubeTaskDouble).#TASKERROR, "the task's own error is returned")
     Do $$$AssertEquals(tAttempts, 1, "a task error is not retried")
+}
+
+/// Calls the class method <var>method</var> of <var>class</var> with <var>arg</var> and returns the seconds it took; <var>status</var> returns its status. <var>result</var> returns the
+/// output argument of <b>SyncCubes</b> (its probe, called with a dynamic array) or of <b>SynchProductCubes</b> (its attempts), "" for another call.
+ClassMethod Timed(Output status As %Status, class As %String, method As %String, arg As %String = "", Output result) As %Numeric
+{
+    Set result = ""
+    Set tStart = $ZHorolog
+    If $IsObject(arg) {
+        Set status = $ClassMethod(class, method, arg, .result)
+    } ElseIf method = "SynchProductCubes" {
+        Set status = $ClassMethod(class, method, .result)
+    } Else {
+        Set status = $ClassMethod(class, method)
+    }
+    Return $ZHorolog - tStart
+}
+
+/// The number of build rows of the cube <var>cube</var> in the window <var>before</var> (exclusive) to <var>after</var> (inclusive) of the cube event log that were written by this
+/// process's user and hold the lock error 20005.
+ClassMethod LostBuildRows(before As %Integer, after As %Integer, cube As %String) As %Integer
+{
+    Set tCount = 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND ID <= ? AND CubeEvent = 'build' AND CubeKey = ? AND UserName = ? ORDER BY ID", +before, +after, $ZConvert(cube, "U"), $Username)
+    While tRS.%Next() {
+        Set tEvent = ##class(%DeepSee.CubeManager.CubeEvent).%OpenId(tRS.%GetData(1))
+        If $IsObject(tEvent), $$$ISERR(tEvent.EventStatus), ("," _ $System.Status.GetErrorCodes(tEvent.EventStatus) _ ",") [ ("," _ ##class(OcuRush.Product.Cubes).#LOCKERROR _ ",") Set tCount = tCount + 1
+    }
+    Return tCount
+}
+
+/// The greatest ID of the cube event log, 0 when it holds no row.
+ClassMethod LastEventId() As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) FROM %DeepSee_CubeManager.CubeEvent")
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The number of rows of the cube event log in the window <var>before</var> (exclusive) to <var>after</var> (inclusive) that are of the event kind <var>event</var>
+/// (<b>build</b> or <b>synch</b>), were written by this process's user and have no finish time. <var>named</var> returns those rows, one a line:
+/// <b>ID, CubeKey, StartTime</b>.
+ClassMethod UnfinishedRows(before As %Integer, after As %Integer, event As %String, Output named As %String) As %Integer
+{
+    Set named = "", tCount = 0
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, CubeKey, StartTime FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND ID <= ? AND CubeEvent = ? AND UserName = ? AND FinishTime IS NULL ORDER BY ID", +before, +after, event, $Username)
+    While tRS.%Next() {
+        Set tCount = tCount + 1
+        Set named = named _ "id " _ tRS.%GetData(1) _ ", cube " _ tRS.%GetData(2) _ ", started " _ tRS.%GetData(3) _ $Char(10)
+    }
+    Return tCount
+}
+
+/// The number of rows of the event kind <var>event</var> in the window <var>before</var> (exclusive) to <var>after</var> (inclusive) of the cube event log that were written
+/// by this process's user (a row of the product's own minute task, written by another user, is not counted).
+ClassMethod EventRows(before As %Integer, after As %Integer, event As %String) As %Integer
+{
+    Set tRS = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) FROM %DeepSee_CubeManager.CubeEvent WHERE ID > ? AND ID <= ? AND CubeEvent = ? AND UserName = ?", +before, +after, event, $Username)
+    Return $Select(tRS.%Next(): +tRS.%GetData(1), 1: 0)
+}
+
+/// The product's real synchronization of its cubes (<method>OcuRush.Product.Cubes.SynchProductCubes</method>), of its issue cube (<method>OcuRush.Product.Cubes.SynchIssueCube</method>) and its
+/// cube rebuild (<method>OcuRush.Product.Cubes.BuildProductCubes</method>) each leave at least one row of their event kind, written by this process's user, in the cube event log, and every
+/// such row has a finish time: the premise of <method>OcuRush.Product.Cubes.CheckEventRows</method>, which ignores a row with no finish time as another process's. A row
+/// that fails is named by ID, cube and start time. <method>UnfinishedRows</method> reports the one unfinished <b>synch</b> row that <class>OcuRush.Test.CubeTaskDouble</class> writes, so the assertion can fail.
+Method TestTheRealSyncTasksFinishEveryEventRowTheyWrite()
+{
+    For tCall = "SynchProductCubes|synch", "SynchIssueCube|synch", "BuildProductCubes|build" {
+        Set tMethod = $Piece(tCall, "|", 1), tEvent = $Piece(tCall, "|", 2)
+        Set tBefore = ..LastEventId()
+        Set tSC = $ClassMethod("OcuRush.Product.Cubes", tMethod)
+        Set tAfter = ..LastEventId()
+        Do $$$AssertStatusOK(tSC, tMethod _ " succeeds: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
+        Do $$$AssertTrue(..EventRows(tBefore, tAfter, tEvent) >= 1, tMethod _ " left at least one " _ tEvent _ " row of " _ $Username _ " in the cube event log (ID " _ tBefore _ " to " _ tAfter _ ")")
+        Set tUnfinished = ..UnfinishedRows(tBefore, tAfter, tEvent, .tNamed)
+        Do $$$AssertEquals(tUnfinished, 0, tMethod _ ": every " _ tEvent _ " row written by " _ $Username _ " has a finish time; the rows with none are:" _ $Char(10) _ tNamed)
+    }
+    Set tBefore = ..LastEventId()
+    Do ##class(OcuRush.Test.CubeTaskDouble).Arm("unfinished", "synch")
+    Do ##class(OcuRush.Test.GatewayDouble).%New().SynchAllCubes()
+    Set tAfter = ..LastEventId()
+    Do $$$AssertEquals(..UnfinishedRows(tBefore, tAfter, "synch", .tNamed), 1, "the helper reports the double's one unfinished synch row: " _ tNamed)
 }
 
 }

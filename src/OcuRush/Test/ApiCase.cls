@@ -74,7 +74,7 @@ Method Exchange(verb As %String, location As %String, Output response As %Net.Ht
     Set tRequest = ##class(%Net.HttpRequest).%New()
     If tToken '= "" Do tRequest.SetHeader("X-OcuRush-Seat", tToken)
     Set tRequest.Server = ##class(OcuRush.Product.Gateway).#HOST
-    Set tRequest.Port = ##class(OcuRush.Product.Gateway).#PORT
+    Set tRequest.Port = ##class(OcuRush.Engine.Config).WebPort()
     Set tRequest.Timeout = timeout
     If entity '= "" {
         Do tRequest.EntityBody.Write(entity)

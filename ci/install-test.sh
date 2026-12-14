@@ -14,14 +14,15 @@
 # generated rows (SC_Data.DemandPlan 2, SC_Data.ProductInventory 2, SC_Data.PurchaseOrder 4, SC_Data.PurchaseOrderLine 4, SC_Data.SupplyShipment 4,
 # SC_Data.SupplyShipmentLine 4) in <n.n> s; dataset <12 hex>", with n at most 30 (AD-17), and Active.Report() must print "season rush-week RW <64 hex>" and
 # the six lines "generated <table> <n>" of the season's rows, and no other. The local profile also makes the dashboard and its read-only viewer (Story 7.1): the build log
-# must hold "Dashboard: OcuRush/Warehouse.dashboard ready" and "Viewer: ocurushviewer ready (role OcuRushViewerRole)" and, after "Install: done", the two closing lines that name
+# must hold "Classes: every OcuRush class has its file", "Dashboard: OcuRush/Warehouse.dashboard ready" and "Viewer: ocurushviewer ready (role OcuRushViewerRole)" and, after "Install: done", the two closing lines that name
 # the dashboard's link, the viewer and the README; the password the README gives signs the viewer in to /csp/sc once (one cookie jar, then a logout, so the license is
 # spared), the dashboard answers 200 titled "Dashboard Viewer", the Analyzer, the Architect and an interoperability page are refused and the product's REST API answers
 # 403, a wrong password gets the login page, and the viewer holds exactly its resources and privileges, can edit nothing and its state holds no password. It must also
 # hold, before that line, "Snapshot: taken for dataset <the same 12 hex> (SC_Data.ProductInventory 122 rows, SC_Data.SupplyShipment 114 rows)" and, after
-# it, "Warm: one game of rush-week played in <n.n> s; new game, run 2, at the starting fingerprint" (the warm-up game of
+# it, "Warm: one game of rush-week played in <n.n> s (re-advances <n>); new game, run 2, at the starting fingerprint" (or, when the game was played once
+# more after a missed scene, "run 3, at the starting fingerprint; played again after: <the first fault>", and one higher on the later runs too) (the warm-up game of
 # Story 3.5, five days long) and then "Game: new game, run 1, day 0 (2026-12-11) in <n.n> s"; a session then reads Clock.Today() as 2026-12-11 and
-# the run as 1, the engine log empty, no call log row of a run above 1 or of a day above 0, an empty store (but the first game's
+# the run as 1, the engine log empty (but the one row of the start duty, code restart), no call log row of a run above 1 or of a day above 0, an empty store (but the first game's
 # own forecast row) and the starting fingerprint: nothing of the warm-up is left for the first player. A session then reads the KPI definition OcuRushExpiry through the product's documented call and prints
 # "kpi=<issueKpi>|<cube>", which must be "kpi=1|OcuRushEventCube" (the season's activation made it), again after the second
 # run. The second run must print "Season: rush-week active; dataset <the same 12 hex> already loaded", "Snapshot:
@@ -38,6 +39,8 @@
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
 # The project and its built image are removed on exit, also on failure, and the test fails
 # when a container, network, volume or built image of the project is left after that.
+# The README's task 2 follows the first install's HTTP checks, while the game is at day 0: the block task-2-commands, with only the port of
+# 127.0.0.1:52773 replaced by the stack's, must answer 200 and a body equal (jq -S) to the block task-2-answer; one "task-2:" line says so.
 # Also runs ci/health-check.sh from the scratch copy with no argument, as the amd64 workflow's
 # step 4 does (there compose names the project after the folder; here COMPOSE_PROJECT_NAME
 # names it), and prints its health: line.
@@ -101,7 +104,7 @@ SCRATCH=$(mktemp -d) || fail "cannot make a scratch folder"
   [ -e "$f" ] && printf '%s\n' "$f"
 done | tar -cf - -T -) | tar -xf - -C "$SCRATCH" || fail "cannot copy the repository files to the scratch folder"
 
-PIN=$(sed -n 's/^FROM //p' "$REPO/Dockerfile")
+PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' "$REPO/Dockerfile" | head -1)
 [ -n "$PIN" ] || fail "the Dockerfile has no FROM line"
 docker image inspect "$PIN" >/dev/null 2>&1 || docker pull -q "$PIN" >/dev/null || fail "cannot pull the base image $PIN"
 
@@ -176,6 +179,13 @@ if grep -qF "$VIEWER_PASSWORD" "$LOG"; then
   fail "the Docker build log holds the viewer's password"
 fi
 echo "closing lines: the dashboard's link and the viewer's README line follow 'Install: done'; the log holds no viewer password"
+# The classes the install loaded all have their file (DW-45): the report line names none.
+tr -d '\r' <"$LOG" | grep -qF 'Classes: every OcuRush class has its file' || {
+  tail -30 "$LOG" >&2
+  rm -f "$LOG"
+  fail "the build log has no line 'Classes: every OcuRush class has its file'"
+}
+echo "classes: every OcuRush class has its file"
 
 # The season line of the build, with its seconds checked against AD-17's 30 s; sets HASH12 (the dataset's first
 # 12 hex digits, which the second run must repeat).
@@ -206,11 +216,11 @@ game_line=$(tr -d '\r' <"$LOG" | grep -E 'Game: new game, run 1, day 0 \(2026-12
   rm -f "$LOG"
   fail "the build log has no line 'Game: new game, run 1, day 0 (2026-12-11) in <n.n> s'"
 }
-warm_line=$(tr -d '\r' <"$LOG" | grep -E 'Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s; new game, run 2, at the starting fingerprint$' | head -1)
+warm_line=$(tr -d '\r' <"$LOG" | grep -E 'Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run (2, at the starting fingerprint|3, at the starting fingerprint; played again after: .*)$' | head -1)
 [ -n "$warm_line" ] || {
   tail -30 "$LOG" >&2
   rm -f "$LOG"
-  fail "the build log has no line 'Warm: one game of <season> played in <n.n> s; new game, run 2, at the starting fingerprint'"
+  fail "the build log has no line 'Warm: one game of <season> played in <n.n> s (re-advances <n>); new game, run 2, at the starting fingerprint'"
 }
 snapshot_at=$(tr -d '\r' <"$LOG" | grep -n 'Snapshot: taken for dataset ' | head -1 | cut -d: -f1)
 season_at=$(tr -d '\r' <"$LOG" | grep -n 'Season: rush-week active; loaded ' | head -1 | cut -d: -f1)
@@ -226,6 +236,28 @@ echo "game: $game_line"
 session() {
   docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris iris session IRIS -U SC
 }
+
+# The image holds no test code (DW-46): no src/OcuRush/Test folder under the installed root, no OcuRush.Test class in the instance and no
+# /ocurush-test-probe web application (the same three reads as ci/ipm-test.sh's package check).
+image_reads=$(printf '%s\n' \
+  'Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM %Dictionary.ClassDefinition WHERE Name %STARTSWITH ?","OcuRush.Test.") Do rs.%Next() Write "test-classes=",rs.%GetData(1),!' \
+  'Write "test-folder=",##class(%File).DirectoryExists(##class(OcuRush.Engine.Config).Root()_"src/OcuRush/Test"),!' \
+  'Set $NAMESPACE="%SYS" Set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM Security.Applications WHERE Name = ?","/ocurush-test-probe") Do rs.%Next() Write "probe-apps=",rs.%GetData(1),!' \
+  'Halt' | session 2>&1 | tr -d '\r' | grep -E '^(test-classes|test-folder|probe-apps)=')
+[ "$image_reads" = "$(printf 'test-classes=0\ntest-folder=0\nprobe-apps=0')" ] || fail "the local image holds test code; its reads: $(printf '%s' "$image_reads" | tr '\n' ' ')"
+if docker compose -f "$REPO/docker-compose.yml" -p "$NAME" exec -T iris sh -c 'find /opt/ocurush /usr/irissys/mgr/ocurush -path "*/OcuRush/Test*" -o -name "*test-probe*" 2>/dev/null | grep -q .'; then
+  fail "a Test folder or a test-probe file is in the local image"
+fi
+echo "image: no src/OcuRush/Test folder, no OcuRush.Test class, no /ocurush-test-probe (local profile)"
+
+# The checks below call test helpers (OcuRush.Test.ServiceUser, Production and SynchDouble): the folder is copied into the container and compiled now, after the image was
+# checked. It sits where the installer's own folder would, so the second run's list of classes with no file is the same.
+CID=$(docker compose -f "$REPO/docker-compose.yml" -p "$NAME" ps -q iris)
+[ -n "$CID" ] || fail "no iris container in $NAME"
+docker cp "$SCRATCH/src/OcuRush/Test" "$CID:/opt/ocurush/src/OcuRush/Test" >/dev/null || fail "cannot copy src/OcuRush/Test into the container"
+loaded=$(printf '%s\n' 'Set sc=$System.OBJ.LoadDir("/opt/ocurush/src/OcuRush/Test","ck-d",,1) Write "test-load=",sc,!' 'Halt' | session 2>&1 | tr -d '\r' | grep '^test-load=')
+[ "$loaded" = "test-load=1" ] || fail "the test classes did not compile in the container ($loaded)"
+echo "test helpers: src/OcuRush/Test copied into the container and compiled"
 
 # Whether the service user's password occurs in a text the install printed: the text is copied into the
 # container and searched there; prints 0 or 1, never the password.
@@ -297,7 +329,7 @@ echo "game: Clock.Today() 2026-12-11, run 1"
 # warm-up left, so this checks the start the first player gets; the warm-up's own clean-up (the run set back, its call log rows
 # that carry no run and its engine log rows removed) is pinned by OcuRush.Test.WarmUp and OcuRush.Test.Reset.
 left=$(printf '%s\n' \
-  'Set a=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Engine.Log") Do a.%Next()' \
+  'Set a=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Engine.Log WHERE Code <> ?","restart") Do a.%Next()' \
   'Set b=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.CallLog WHERE Run > 1 OR Day > 0") Do b.%Next()' \
   'Set c=0 For t="Scene","Decision","IssueCache","Consequence","Board","BoardFailure" { Set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store."_t) If r.%SQLCODE<0 { Set c="sql"_r.%SQLCODE Quit } Do r.%Next() Set c=c+r.%GetData(1) }' \
   'Set w=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM OcuRush_Store.WeatherCall WHERE Run <> 1") Do w.%Next()' \
@@ -405,7 +437,7 @@ fetch /ocurush/api/health
 [ "$CODE" = 200 ] || fail "GET /ocurush/api/health answered $CODE; expected 200 with no credentials"
 case $CTYPE in application/json*) ;; *) fail "GET /ocurush/api/health answered the content type '$CTYPE'";; esac
 [ "$COOKIES" -eq 0 ] || fail "GET /ocurush/api/health set a cookie"
-[ "$BODY" = "{\"status\":\"ok\",\"version\":\"$version\"}" ] || fail "GET /ocurush/api/health answered '$BODY'"
+printf '%s' "$BODY" | jq -e --arg v "$version" '.status == "ok" and .version == $v and .ready == true and (.weatherMode == "live" or .weatherMode == "recorded") and .seat == "free" and .queue == 0 and .logFull == false and (keys | length) == 7' >/dev/null || fail "GET /ocurush/api/health answered '$BODY'"
 echo "http: /ocurush/api/health 200 $BODY, no cookie"
 
 # The workflow's step 4 on this stack: no argument; COMPOSE_PROJECT_NAME names the project.
@@ -436,6 +468,27 @@ for path in /ocurush/missing.js /ocurush/../x; do
   [ "$CODE" = 404 ] || fail "GET $path answered $CODE; expected 404"
   echo "http: $path 404"
 done
+
+# The README's task 2 (D7): its command, with only the port of 127.0.0.1:52773 replaced by this stack's, answers 200 and the answer the README gives, while the game is at day 0.
+TASK2_COMMAND=$(bash "$REPO/ci/readme-block.sh" "$REPO/README.md" task-2-commands) || fail "README.md has no block between <!-- task-2-commands --> and <!-- /task-2-commands -->"
+TASK2_ANSWER=$(bash "$REPO/ci/readme-block.sh" "$REPO/README.md" task-2-answer) || fail "README.md has no block between <!-- task-2-answer --> and <!-- /task-2-answer -->"
+case $TASK2_COMMAND in *127.0.0.1:52773*) ;; *) fail "the README's task-2 command does not name 127.0.0.1:52773" ;; esac
+TASK2_RUN=${TASK2_COMMAND//127.0.0.1:52773/127.0.0.1:$PORT}
+TASK2_URL=$(printf '%s\n' "$TASK2_RUN" | grep -o 'http://[^" ]*' | head -1)
+[ -n "$TASK2_URL" ] || fail "the README's task-2 command holds no address"
+fetch "${TASK2_URL#"$BASE"}"
+[ "$CODE" = 200 ] || fail "the README's task-2 request answered $CODE; expected 200 with no credentials"
+TASK2_BODY=$(bash -c "$TASK2_RUN" 2>/dev/null) || fail "the README's task-2 command failed"
+printf '%s' "$TASK2_ANSWER" | jq -e . >/dev/null 2>&1 || fail "the README's task-2 answer is not JSON"
+printf '%s' "$TASK2_BODY" | jq -e . >/dev/null 2>&1 || fail "the README's task-2 command did not answer JSON"
+if [ "$(printf '%s' "$TASK2_BODY" | jq -S . 2>/dev/null)" != "$(printf '%s' "$TASK2_ANSWER" | jq -S . 2>/dev/null)" ]; then
+  echo "install-test: the README's task-2 command answered:" >&2
+  printf '%s\n' "$TASK2_BODY" >&2
+  echo "install-test: the README gives this answer:" >&2
+  printf '%s\n' "$TASK2_ANSWER" >&2
+  fail "the README's task-2 answer is not what its command answers"
+fi
+echo "task-2: the README's command answered 200 and the README's answer"
 
 unknown=$(printf '%s\n' \
   'Set sc=##class(Security.Users).Get("UnknownUser",.p)' \
@@ -500,7 +553,7 @@ printf '%s\n' "$second" | grep -qx 'second-run=ok' || fail "the second run did n
 printf '%s\n' "$second" | grep -q 'already loaded; nothing to do' || fail "the second run did not say the kit is already loaded with nothing to do"
 printf '%s\n' "$second" | tr -d '\r' | grep -qx "Season: rush-week active; dataset $HASH12 already loaded" || fail "the second run did not report 'Season: rush-week active; dataset $HASH12 already loaded'"
 printf '%s\n' "$second" | tr -d '\r' | grep -qx "Snapshot: dataset $HASH12 already taken" || fail "the second run did not report 'Snapshot: dataset $HASH12 already taken'"
-printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s; new game, run 3, at the starting fingerprint$' || fail "the second run did not report 'Warm: one game of <season> played in <n.n> s; new game, run 3, at the starting fingerprint'"
+printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run (3, at the starting fingerprint|4, at the starting fingerprint; played again after: .*)$' || fail "the second run did not report 'Warm: one game of <season> played in <n.n> s (re-advances <n>); new game, run 3, at the starting fingerprint'"
 printf '%s\n' "$second" | tr -d '\r' | grep -qE '^Game: new game, run 2, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the second run did not report 'Game: new game, run 2, day 0 (2026-12-11) in <n.n> s'"
 printf '%s\n' "$second" | grep -q 'fetched 0 files' || fail "the second run fetched files again"
 printf '%s\n' "$second" | grep -q "^Dashboard: unchanged (OcuRush/Warehouse.dashboard)" || fail "the second run did not report the dashboard as unchanged"
@@ -551,7 +604,7 @@ printf '%s\n' "$third" | grep -qx 'Kit: already loaded; the product cubes are no
 printf '%s\n' "$third" | grep -qx 'Kit: product cubes built' || fail "the run after the stopped activation did not build the product cubes"
 printf '%s\n' "$third" | grep -qx "Season: rush-week active; dataset $HASH12 already loaded" || fail "the run after the stopped activation did not report the season as already loaded"
 printf '%s\n' "$third" | grep -qE "^Snapshot: taken for dataset $HASH12 \(SC_Data\.ProductInventory 122 rows, SC_Data\.SupplyShipment 114 rows\)$" || fail "the run after the stopped activation did not take the snapshot"
-printf '%s\n' "$third" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s; new game, run 4, at the starting fingerprint$' || fail "the run after the stopped activation did not report 'Warm: ... new game, run 4, at the starting fingerprint'"
+printf '%s\n' "$third" | tr -d '\r' | grep -qE '^Warm: one game of [a-z0-9-]+ played in [0-9]+\.[0-9] s \(re-advances [0-9]+\); new game, run (4, at the starting fingerprint|5, at the starting fingerprint; played again after: .*)$' || fail "the run after the stopped activation did not report 'Warm: ... new game, run 4, at the starting fingerprint'"
 printf '%s\n' "$third" | grep -qE '^Game: new game, run 3, day 0 \(2026-12-11\) in [0-9]+\.[0-9] s$' || fail "the run after the stopped activation did not start 'Game: new game, run 3'"
 [ "$(report)" = "$counts" ] || fail "the row counts changed after the stopped activation and its resume"
 [ "$(active_report)" = "$active" ] || fail "Active.Report() changed after the stopped activation and its resume"

@@ -26,7 +26,8 @@ Parameter CREDENTIALAPP = "OcuRushCredentialRead";
 /// The host the product's REST API is called on: the instance itself.
 Parameter HOST = "127.0.0.1";
 
-/// The web server port of the instance, as the image fixes it inside the container.
+/// The web server port that <method>Rest</method> calls when the instance's stored web port (<method>OcuRush.Engine.Config.WebPort</method>) is not asked: the image's own. A class that
+/// extends this one and sets another <b>PORT</b> is called on its own port; every other class is called on the stored one.
 Parameter PORT = 52773;
 
 /// The seconds <method>Rest</method> waits for the product's answer.
@@ -84,14 +85,15 @@ ClassMethod ServiceCredential(Output user As %String, Output password As %String
 }
 
 /// Sends the request <var>method</var> <var>path</var> to the product's documented REST API on
-/// <parameter>HOST</parameter>:<parameter>PORT</parameter>, signed in as <parameter>OcuRush.Product.ServiceUser.SERVICEUSER</parameter> from its
+/// <parameter>HOST</parameter>:<parameter>PORT</parameter> (the instance's stored web port unless the class sets its own <parameter>PORT</parameter>), signed in as <parameter>OcuRush.Product.ServiceUser.SERVICEUSER</parameter> from its
 /// credential, and returns the parsed JSON answer in <var>reply</var> (<b>%DynamicAbstractObject</b>; "" when
 /// the answer has no body). <var>httpStatus</var> returns the HTTP status of the answer, 0 when no answer came (the
 /// request was refused, the credential could not be read or the product did not answer). <var>path</var> must start with <parameter>RESTPREFIX</parameter> and, with <var>method</var>,
 /// match an entry of <parameter>ROUTES</parameter>, else nothing is sent and no row is written. <var>body</var> (a dynamic object or array) is sent as JSON when given.
 /// <var>context</var> (a dynamic object) may hold <b>run</b>, <b>day</b> and <b>eventUid</b>, which go to
-/// the call log unchanged. Refuses, before it sends anything and without a row, arguments <method>Refusal</method>
-/// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends,
+/// the call log unchanged, and <b>log</b>: the number 0 makes the call write no call-log row (the public reads past their cap,
+/// <method>OcuRush.Engine.Lots.NextInStock</method>); any other value, or none, writes the row. Refuses, before it sends anything and without a row, arguments <method>Refusal</method>
+/// names. Writes one <class>OcuRush.Store.CallLog</class> row for every request it sends (none when <b>context.log</b> is 0),
 /// with HTTP status 0 when no answer came. A status other than 2xx, and a failure to reach the product, come
 /// back as an error status in plain words that names the method and path, and holds the product's own
 /// message once. An error status it returns never holds the password it signed in with, an <b>Authorization</b> header or the login of a URL: where the
@@ -106,13 +108,15 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     If tRefusal '= "" Return $$$ERROR($$$GeneralError, ..Scrub(tRefusal _ " Nothing was sent."))
     Set tSC = ..ServiceCredential(.tUser, .tPassword)
     If $$$ISERR(tSC) Return tSC
-    Set tRun = "", tDay = "", tUid = ""
+    Set tRun = "", tDay = "", tUid = "", tWrite = 1
     If context '= "" {
         Set tRun = context.%Get("run"), tDay = context.%Get("day"), tUid = context.%Get("eventUid")
+        If context.%IsDefined("log") && (context.%Get("log") = 0) && (context.%Get("log") '= "") Set tWrite = 0
     }
     Set tRequest = ##class(%Net.HttpRequest).%New()
     Set tRequest.Server = ..#HOST
-    Set tRequest.Port = ..#PORT
+    Set tPort = $Select(..#PORT '= ##class(OcuRush.Product.Gateway).#PORT: ..#PORT, 1: ##class(OcuRush.Engine.Config).WebPort())
+    Set tRequest.Port = tPort
     Set tRequest.Timeout = ..#TIMEOUT
     Set tRequest.Username = tUser
     Set tRequest.Password = tPassword
@@ -140,16 +144,16 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
             }
         } Else {
             Set tStatus = 0
-            Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ ..#PORT _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage($System.Status.GetOneStatusText(tSC)))
+            Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ tPort _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage($System.Status.GetOneStatusText(tSC)))
         }
     } Catch ex {
         Set tMs = $Number(($ZHorolog - tStart) * 1000, 1)
         Set tStatus = 0
-        Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ ..#PORT _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage(ex.DisplayString()))
+        Set tSC = $$$ERROR($$$GeneralError, "The product at " _ ..#HOST _ ":" _ tPort _ " did not answer " _ tMethod _ " " _ path _ ": " _ ..ProductMessage(ex.DisplayString()))
     }
     Do ..CaptureStop(tCapture)
     Set httpStatus = tStatus
-    Set tLog = $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid)
+    Set tLog = $Select(tWrite: $ClassMethod(..#CALLLOG, "Record", tMethod, path, tStatus, tMs, tRun, tDay, tUid), 1: $$$OK)
     If $$$ISOK(tSC) {
         If $$$ISERR(tLog) {
             Set tSC = $$$ERROR($$$GeneralError, "The call " _ tMethod _ " " _ path _ " worked but its call log row was not written: " _ ..ProductMessage($System.Status.GetOneStatusText(tLog)))
