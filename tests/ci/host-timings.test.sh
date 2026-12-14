@@ -5,11 +5,17 @@
 # Static: every compose project the script names is ocr-host-timings, started and removed only through ci/stack.sh (up host timings, down "$STACK", names), and the stub's name is
 # ocr-host-timings-stub; the stub is a docker run with no -p, --publish or -P and with --network container:<the iris container>; a trap on EXIT, INT and TERM runs cleanup, which
 # removes the stub and calls ci/stack.sh down; no non-comment line reads Credentials, Security.Users, StoredPassword or a Password property; the gate's report file is saved and
-# put back (also by cleanup); the nginx image is the digest pin of ci/demo-test.sh; AD-17's numbers (advance 2 and 4, click 0.5 and 1, reset 1 and 2, install 180) are in the script.
-# Dynamic: with another IRIS container running (an image that is the Dockerfile's FROM image, or a build of it) the script refuses with one plain line and exit 1 before it pulls
-# or starts anything; OCR_HOST_ALLOW_OTHER_IRIS=1 is the only way past that check and skips nothing else (the stack cap still refuses, and any other value of the variable
-# still refuses); with two ocr-* projects the script refuses naming them and removes nothing; a TERM while the stack is being started ends the script with exit 143,
-# calls ci/stack.sh down for ocr-host-timings once, leaves no child running and puts the report file back.
+# put back (also by cleanup); the nginx image is the digest pin of ci/demo-test.sh; AD-17's numbers (advance 2 and 4, click 0.5 and 1, reset 1 and 2, install 180) are in the script;
+# the instance session writes engine-log rows and a trial's result only under "If ok=0" (OcuRush.Product.Gateway.SecretIn answered 0) and sets a trial's log to "withheld" otherwise.
+# Dynamic: with another IRIS container running (an image that is the Dockerfile's FROM image, or a build of it, or, when the host does not hold that image, an image with
+# InterSystems' product label) the script refuses with one plain line and exit 1 before it pulls or starts anything; OCR_HOST_ALLOW_OTHER_IRIS=1 is the only way past that
+# check, prints a host: line that says so and skips nothing else (the stack cap still refuses, and any other value of the variable still refuses); with two ocr-* projects
+# the script refuses naming them and removes nothing; a TERM while the stack is being started ends the script with exit 143,
+# calls ci/stack.sh down for ocr-host-timings once, leaves no child running and puts the report file back; a second TERM while that removal runs is ignored (the removal finishes, the
+# report file is put back, the scratch folder is gone, exit 143); the output scan refuses a printed line that holds a dummy secret, and its refusal does not repeat the line.
+# Behavior (the script sourced, on canned inputs): verdicts, the summary, a gate run (nothing of its report printed unless the instance found no password in it, a run that
+# exited non-zero not counted as passed, the last lines of a run without a report printed only after the same check), the live trials, the output scan, and the removal of the
+# stub when its start fails.
 # Needs: bash, jq, pgrep.
 
 set -uo pipefail
@@ -105,6 +111,26 @@ check "  the check rejects a copy that reads StoredPassword" broken_reads_passwo
 broken_reads_credentials() { { cat "$SCRIPT"; echo 'Set c=##class(Ens.Config.Credentials).%OpenId("x")'; } >"$WORK/b12.sh"; ! no_secret_read "$WORK/b12.sh" >/dev/null 2>&1; }
 check "  the check rejects a copy that reads Credentials" broken_reads_credentials
 
+# The instance session writes a text t only under "If ok=0", ok being what OcuRush.Product.Gateway.SecretIn answered for t, and a trial's log becomes "withheld" when the
+# search does not answer 0 for it (the engine-log rows of an over-limit advance and a trial's result are never written unchecked).
+# The script's text of the trial's withholding: "If <log is an array>,SecretIn(<log>)'=0 Set r.log="withheld"", as the shell quotes it.
+IFS= read -r WITHHOLD_LOG <<'EOF'
+SecretIn(r.log.%ToJSON())'"'"'=0 Set r.log="withheld"'
+EOF
+guards_ok() {
+  local writes
+  writes=$(code "$1" | grep -c -F "Write t'")
+  [ "$writes" -eq 2 ] || { echo "session lines that write t: $writes"; return 1; }
+  [ "$(code "$1" | grep -c -F "'If ok=0 Write t'")" -eq 2 ] || { echo "a session line writes t without If ok=0"; return 1; }
+  [ "$(code "$1" | grep -c -F "'Set ok=##class(OcuRush.Product.Gateway).SecretIn(t)'")" -eq 2 ] || { echo "ok is not SecretIn(t) in both sessions"; return 1; }
+  code "$1" | q -F -- "$WITHHOLD_LOG" || { echo "a trial's log is not withheld"; return 1; }
+}
+check "the instance session writes engine-log rows and a trial's result only when SecretIn answered 0, and withholds a trial's log otherwise" guards_ok "$SCRIPT"
+broken_unguarded_write() { awk '!d && sub(/If ok=0 Write t/, "Write t") { d = 1 } { print }' "$SCRIPT" >"$WORK/b18.sh"; ! guards_ok "$WORK/b18.sh" >/dev/null 2>&1; }
+check "  the check rejects a copy whose session writes the rows unguarded" broken_unguarded_write
+broken_log_not_withheld() { grep -v -F 'Set r.log="withheld"' "$SCRIPT" >"$WORK/b19.sh"; ! guards_ok "$WORK/b19.sh" >/dev/null 2>&1; }
+check "  the check rejects a copy that does not withhold a trial's log" broken_log_not_withheld
+
 # The gate's report file is saved before the gates and put back.
 report_ok() {
   code "$1" | q -F 'cp "$REPORT_FILE" "$TMP/report.saved"' || { echo "the report is not saved"; return 1; }
@@ -140,7 +166,7 @@ check "  the check rejects a copy with a raised limit" broken_numbers
 
 # The other-IRIS refusal has one override, and only that override is in the code.
 override_ok() {
-  [ "$(code "$1" | grep -c 'OCR_HOST_ALLOW_OTHER_IRIS')" -eq 1 ] && code "$1" | q -F '[ "${OCR_HOST_ALLOW_OTHER_IRIS:-}" = 1 ] && return 0'
+  [ "$(code "$1" | grep -c 'OCR_HOST_ALLOW_OTHER_IRIS')" -eq 1 ] && code "$1" | q -F '[ "${OCR_HOST_ALLOW_OTHER_IRIS:-}" = 1 ] && { say "host: other_iris_check=skipped'
 }
 check "OCR_HOST_ALLOW_OTHER_IRIS is read in one place, where the other-IRIS check starts" override_ok "$SCRIPT"
 broken_override() { { cat "$SCRIPT"; echo '[ -n "${OCR_HOST_SKIP_PREFLIGHT:-}" ] && exit 0; : "${OCR_HOST_ALLOW_OTHER_IRIS:-}"'; } >"$WORK/b17.sh"; ! override_ok "$WORK/b17.sh" >/dev/null 2>&1; }
@@ -168,7 +194,11 @@ case "${1:-}" in
     [ -n "${SHIM_UP_HANG:-}" ] && sleep 41
     exit 1
     ;;
-  down) exit 0 ;;
+  down)
+    [ -z "${SHIM_DOWN_SLOW:-}" ] || sleep 2
+    echo "stack down finished $2" >>"$SHIM_LOG"
+    exit 0
+    ;;
 esac
 STACKEOF
 SHIM="$WORK/shim"
@@ -184,9 +214,11 @@ case "$*" in
   "ps -a -q"*) [ -z "${SHIM_EXISTS:-}" ] || echo cid ;;
   "network ls -q"* | "volume ls -q"*) ;;
   "ps --format"*) [ -z "${SHIM_RUNNING:-}" ] || printf '%s\n' "$SHIM_RUNNING" ;;
-  "image inspect example.invalid/base/iris:1"*) echo '["l1","l2"]' ;;
+  "image inspect example.invalid/base/iris:1"*) [ -z "${SHIM_NO_BASE:-}" ] || exit 1; echo '["l1","l2"]' ;;
   "inspect --format {{.Image}} abc123") echo "sha256:other" ;;
   "inspect --format {{.Image}} def456") echo "sha256:nginx" ;;
+  "image inspect sha256:other --format {{index .Config.Labels"*) echo "IRIS for Supply Chain" ;;
+  "image inspect sha256:nginx --format {{index .Config.Labels"*) echo "<no value>" ;;
   "image inspect sha256:other"*) echo '["l1","l2","l3"]' ;;
   "image inspect sha256:nginx"*) echo '["n1"]' ;;
   "image inspect ocr-host-timings-iris"*) echo 0 ;;
@@ -226,9 +258,20 @@ check "a running container of another image does not make it refuse: the script 
 
 override_skips_only_that_check() {
   ht OCR_HOST_ALLOW_OTHER_IRIS=1 SHIM_RUNNING='abc123|live-demo-iris-1|example.invalid/base/iris:1'
-  ! out_has 'another IRIS container' && grep -q -E '^docker pull' "$SHIM_LOG" && out_has '^host: architecture='
+  ! out_has 'another IRIS container' && grep -q -E '^docker pull' "$SHIM_LOG" && out_has '^host: architecture=' && out_has '^host: other_iris_check=skipped .*never for the demo host\)$'
 }
-check "OCR_HOST_ALLOW_OTHER_IRIS=1 skips the other-IRIS refusal: the script goes on to the host lines and the pull" override_skips_only_that_check
+check "OCR_HOST_ALLOW_OTHER_IRIS=1 skips the other-IRIS refusal, says so on a host: line, and the script goes on to the host lines and the pull" override_skips_only_that_check
+
+refuses_a_build_when_the_base_image_is_not_here() {
+  ht SHIM_NO_BASE=1 SHIM_RUNNING='abc123|demo-iris-1|demo-iris'
+  [ "$RC" -eq 1 ] && out_has 'another IRIS container is running \(demo-iris-1' && no_start_calls
+}
+check "when the host does not hold the Dockerfile's image, a running container whose image carries InterSystems' product label makes the script refuse" refuses_a_build_when_the_base_image_is_not_here
+ignores_other_containers_without_the_base_image() {
+  ht SHIM_NO_BASE=1 SHIM_RUNNING='def456|proxy-1|nginx:1.28.0-alpine'
+  ! out_has 'another IRIS container' && grep -q -E '^docker pull' "$SHIM_LOG"
+}
+check "  and a running container of an image without that label still does not make it refuse" ignores_other_containers_without_the_base_image
 
 any_other_value_still_refuses() {
   ht OCR_HOST_ALLOW_OTHER_IRIS=yes SHIM_RUNNING='abc123|live-demo-iris-1|example.invalid/base/iris:1'
@@ -255,6 +298,7 @@ check "the script needs no git and no .git folder (the scratch tree has none, an
 term_during_the_install() {
   local pid rc tries=0 started=$SECONDS
   : >"$SHIM_LOG"
+  printf '{"saved":"original"}\n' >"$TREE/content/rush-week/playthrough.json"
   (cd "$TREE" && SHIM_UP_HANG=1 OCR_HOST_ALLOW_OTHER_IRIS=1 PATH="$SHIM:$PATH" exec bash "$TREE/ci/host-timings.sh" >"$WORK/term.out" 2>&1) &
   pid=$!
   while ! grep -q '^stack up host timings' "$SHIM_LOG" && [ "$tries" -lt 100 ]; do
@@ -271,6 +315,43 @@ term_during_the_install() {
     || { echo "rc=$rc"; cat "$SHIM_LOG"; return 1; }
 }
 check "a TERM while the stack starts ends the script with exit 143, one ci/stack.sh down of ocr-host-timings, no child left running and the report file put back" term_during_the_install
+
+# A second TERM while the first one's cleanup runs (the stack's removal takes 2 s in the shim) is ignored: the removal finishes, the report file is put back, the scratch folder is
+# gone and the exit status is still 143. <script> is the file of the scratch tree's ci folder to run.
+second_term_during_cleanup() {
+  local script=$1 pid rc tries=0 started=$SECONDS
+  : >"$SHIM_LOG"
+  rm -rf "$WORK/tmp2" && mkdir -p "$WORK/tmp2" || return 1
+  printf '{"saved":"original"}\n' >"$TREE/content/rush-week/playthrough.json"
+  (cd "$TREE" && TMPDIR="$WORK/tmp2" SHIM_UP_HANG=1 SHIM_DOWN_SLOW=1 OCR_HOST_ALLOW_OTHER_IRIS=1 PATH="$SHIM:$PATH" exec bash "$TREE/ci/$script" >"$WORK/term2.out" 2>&1) &
+  pid=$!
+  while ! grep -q '^stack up host timings' "$SHIM_LOG" && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  grep -q '^stack up host timings' "$SHIM_LOG" || { kill -KILL "$pid" 2>/dev/null; echo "the install step never started"; return 1; }
+  printf '{"changed":"by a gate run"}\n' >"$TREE/content/rush-week/playthrough.json"
+  kill -TERM "$pid"
+  tries=0
+  while ! grep -q '^stack down ocr-host-timings$' "$SHIM_LOG" && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  grep -q '^stack down ocr-host-timings$' "$SHIM_LOG" || { kill -KILL "$pid" 2>/dev/null; echo "the removal never started"; return 1; }
+  kill -TERM "$pid"
+  wait "$pid"
+  rc=$?
+  [ "$rc" -eq 143 ] && [ "$(grep -c '^stack down finished ocr-host-timings$' "$SHIM_LOG")" -eq 1 ] && [ "$(jq -r .saved "$TREE/content/rush-week/playthrough.json")" = original ] \
+    && [ -z "$(ls -A "$WORK/tmp2")" ] && [ $((SECONDS - started)) -lt 30 ] \
+    || { echo "rc=$rc"; cat "$SHIM_LOG"; ls -A "$WORK/tmp2"; return 1; }
+}
+check "a second TERM while the cleanup removes the stack is ignored: the removal finishes, the report file is put back, the scratch folder is removed and the exit is 143" second_term_during_cleanup host-timings.sh
+second_term_check_rejects_a_script_that_does_not_ignore_it() {
+  grep -v -F -x "  trap '' INT TERM" "$SCRIPT" >"$TREE/ci/host-timings-broken.sh" || return 1
+  [ "$(grep -c -F -x "  trap '' INT TERM" "$SCRIPT")" -eq 1 ] || return 1
+  ! second_term_during_cleanup host-timings-broken.sh >/dev/null 2>&1
+}
+check "  the check rejects a copy whose cleanup does not ignore a second INT or TERM" second_term_check_rejects_a_script_that_does_not_ignore_it
 
 bad_run_count() {
   ht OCR_HOST_ALLOW_OTHER_IRIS=1 OCR_HOST_RUNS=0
@@ -339,7 +420,7 @@ check "the summary does not say ok for a gate run that did not pass, a trial who
 gate_run_reads_the_report() {
   local fixture="$WORK/gate-out.txt"
   { echo 'content-gate: 2. reloading'; echo 'content-gate: 3. playing'; printf '  | %s\n' "$(report_json 4.5 pass)"; echo 'content-gate: 4. done'; } >"$fixture"
-  lib 'engine_mark() { echo 7; }; engine_rows() { echo "    | 8 warn code src run 1 day 3 subject text"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 1; echo "MAX=$ADVANCE_MAX CLICK=$CLICK_MAX RESET=$RESET_MAX PASSED=$GATE_PASSED DONE=$GATE_RUNS_DONE"'
+  lib 'secret_in() { echo 0; }; engine_mark() { echo 7; }; engine_rows() { echo "    | 8 warn code src run 1 day 3 subject text"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 1; echo "MAX=$ADVANCE_MAX CLICK=$CLICK_MAX RESET=$RESET_MAX PASSED=$GATE_PASSED DONE=$GATE_RUNS_DONE"'
   lib_has '^gate run 1: result=pass exit=0 ' && lib_has '^gate run 1: advance max=4.5 s \(target 2, limit 4\), click max=0.31 s \(target 0.5, limit 1\), reset max=0.4 s \(target 1, limit 2\)$' \
     && lib_has '^gate run 1: advance slowest 4.5 s: game 2, day 3, call 1.1 s, queue 3.1 s, scenes 3, reraised 0$' \
     && lib_has '^gate run 1: click slowest 0.31 s: game 1, day 1, scene s-1, option o-a, sent 0.04, facts 0.1' \
@@ -350,7 +431,7 @@ check "a gate run's report gives the advance, click and reset maxima with their 
 gate_run_in_limits_prints_no_rows() {
   local fixture="$WORK/gate-out2.txt"
   { echo 'content-gate: 3. playing'; printf '  | %s\n' "$(report_json 2.2 pass)"; } >"$fixture"
-  lib 'engine_mark() { echo 7; }; engine_rows() { echo "    | rows"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 2'
+  lib 'secret_in() { echo 0; }; engine_mark() { echo 7; }; engine_rows() { echo "    | rows"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 2'
   lib_has '^gate run 2: advance max=2.2 s' && ! lib_has 'over-limit' && ! lib_has '^    \| rows$'
 }
 check "a gate run within its limits prints no engine-log rows" gate_run_in_limits_prints_no_rows
@@ -361,6 +442,30 @@ gate_run_without_a_report_stops() {
   [ "$LIBRC" -eq 1 ] && lib_has '^host-timings: gate run 1 could not be measured: the gate gave no report \(exit 1\)'
 }
 check "a gate run that gave no report ends the script with 'could not be measured' and exit 1" gate_run_without_a_report_stops
+gate_run_tail_only_after_the_check() {
+  local fixture="$WORK/gate-out4.txt"
+  printf 'content-gate: 1. nothing played\ncontent-gate: the last line\n' >"$fixture"
+  lib 'secret_in() { echo 0; }; engine_mark() { echo 7; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 1; }; gate_run 1'
+  [ "$LIBRC" -eq 1 ] && lib_has "^host-timings: the gate's last lines:$" && lib_has '^content-gate: the last line$' || return 1
+  lib 'secret_in() { echo 1; }; engine_mark() { echo 7; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 1; }; gate_run 1'
+  [ "$LIBRC" -eq 1 ] && lib_has "^host-timings: the gate's last lines were withheld" && ! lib_has 'the last line$'
+}
+check "the last lines of a gate run without a report are printed only when the instance found no password in them" gate_run_tail_only_after_the_check
+gate_run_report_withheld() {
+  local fixture="$WORK/gate-out5.txt"
+  { echo 'content-gate: 3. playing'; printf '  | %s\n' "$(report_json 4.5 pass | jq -c '.faults = ["a fault text"]')"; } >"$fixture"
+  lib 'secret_in() { echo 1; }; engine_mark() { echo 7; }; engine_rows() { echo "    | rows"; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 0; }; gate_run 1'
+  [ "$LIBRC" -eq 1 ] && lib_has '^host-timings: gate run 1 could not be measured: its report held the service password or could not be checked, so nothing of it was printed$' \
+    && ! lib_has 'a fault text' && ! lib_has 'advance max' && ! lib_has 'result=pass' && ! lib_has 'rows'
+}
+check "a gate run whose report the instance did not find clean prints nothing of the report (result, faults, maxima or rows) and ends the script with exit 1" gate_run_report_withheld
+gate_run_that_exited_non_zero_is_not_passed() {
+  local fixture="$WORK/gate-out6.txt"
+  { echo 'content-gate: 3. playing'; printf '  | %s\n' "$(report_json 2.2 pass)"; } >"$fixture"
+  lib 'secret_in() { echo 0; }; engine_mark() { echo 7; }; run_child() { local o=$1; shift; cp "'"$fixture"'" "$o"; return 1; }; gate_run 1; echo "PASSED=$GATE_PASSED DONE=$GATE_RUNS_DONE"'
+  lib_has '^gate run 1: result=pass exit=1 ' && lib_has '^PASSED=0 DONE=1$'
+}
+check "a gate run whose report passes but whose gate exited non-zero is not counted as passed" gate_run_that_exited_non_zero_is_not_passed
 
 trial_result() { # trial_result <seconds> <kinds json> <mode> <fallback>
   printf 'RESULT={"seconds":%s,"call":1,"queue":3,"scenes":3,"kinds":%s,"reraised":0,"run":9,"day":1,"mode":"%s","fallback":"%s","log":[{"ID":5,"Kind":"warn","Code":"c","Source":"s","Run":9,"Day":1,"Subject":"x","Text":"t"}]}\nTRIALSTATUS=ok\n' "$1" "$2" "$3" "$4"
@@ -397,5 +502,26 @@ output_scan_branches() {
   [ "$LIBRC" -eq 1 ] && lib_has 'the output scan could not be measured: the instance could not check the printed lines'
 }
 check "the output scan prints clean when the password is in no printed line, and stops with exit 1 when it is, or when it cannot tell" output_scan_branches
+
+# The scan of the printed lines. A canned line holding a dummy value (not a credential) stands for the service password: the instance's answer is stood in for by a check of the copy of
+# the printed lines that reached it, and the instance's own search (OcuRush.Product.Gateway.SecretIn) is pinned in the unit tests (Test.Routes, whose control shows that it answers 1 for a text that holds the password).
+SECRET_DUMMY=dummy-secret-0123456789
+scan_refuses_a_secret_bearing_line() {
+  local stubs='docker() { [ "$1" = cp ] && cp "$2" "$TMP/instance-copy.out"; return 0; }; CID=cid; session() { if grep -q -F -- "'"$SECRET_DUMMY"'" "$TMP/instance-copy.out" 2>/dev/null; then echo "SCAN=1"; else echo "SCAN=0"; fi; }'
+  lib "$stubs"'; printf "%s\n" "a printed line" "the line that holds '"$SECRET_DUMMY"'" >>"$LOG"; scan_output'
+  [ "$LIBRC" -eq 1 ] && lib_has 'the printed lines held the service password; do not keep or send this output' && ! lib_has "$SECRET_DUMMY" && ! lib_has '^output_scan=clean' || return 1
+  lib "$stubs"'; printf "%s\n" "a printed line" "another printed line" >>"$LOG"; scan_output'
+  [ "$LIBRC" -eq 0 ] && lib_has '^output_scan=clean' && ! lib_has "$SECRET_DUMMY"
+}
+check "the output scan refuses printed lines that hold the secret (a dummy value) with exit 1, its refusal does not repeat the line, and it passes the same lines without it" scan_refuses_a_secret_bearing_line
+
+# A stub whose docker run fails is still removed by the cleanup (it counts as started before docker run).
+stub_removed_when_its_start_fails() {
+  : >"$WORK/stub-calls.log"
+  lib 'CID=cid; docker() { echo "docker $*" >>"'"$WORK"'/stub-calls.log"; [ "$1" = run ] && return 1; return 0; }; trap cleanup EXIT; step_stub'
+  [ "$LIBRC" -eq 1 ] && lib_has 'the damp forecast could not be measured: the stub server did not start' && grep -q '^docker run -d --name ocr-host-timings-stub ' "$WORK/stub-calls.log" \
+    && grep -q '^docker rm -f ocr-host-timings-stub$' "$WORK/stub-calls.log"
+}
+check "a stub whose start fails is still removed by the cleanup" stub_removed_when_its_start_fails
 
 finish

@@ -5,8 +5,9 @@
 #
 # Run it from a clone or a `git archive` export of the release commit (it needs no git and no .git folder), in a folder other than the live demo's, at a quiet
 # time. The live demo's instance must be stopped first: on a small host the live instance and this stack together do not fit, and the script refuses to start while
-# another IRIS container runs (a running container whose image is the Dockerfile's FROM image or a build of it). It never stops, starts or changes any
-# container, project, network, volume, image or port that it did not start, and it never calls the demo's public address.
+# another IRIS container runs (a running container whose image is the Dockerfile's FROM image or a build of it; when the host does not hold that image, so that its
+# layers cannot be compared, any running container whose image carries InterSystems' product label). It never stops, starts or changes any container, project,
+# network, volume, image or port that it did not start, and it never calls the demo's public address.
 #
 # What it starts, in order, and prints:
 #   1. Preflight, before anything starts: bash, docker with the compose plugin, curl, jq and sha256sum or shasum are there; no project named ocr-host-timings
@@ -16,23 +17,28 @@
 #   3. "install_seconds=": ci/stack.sh up host timings with the demo profile (the project is ocr-host-timings, its web port is bound to 127.0.0.1), timed. A stamp makes the
 #      install step run again, so that a layer cache of an earlier build of the same files does not make the number small.
 #   4. OCR_HOST_RUNS (default 3) runs of ci/content-gate.sh ocr-host-timings rush-week, in recorded weather, each with an engine-log mark. Each run prints its advance, click
-#      and reset maxima against AD-17's targets and limits and their slowest steps with their probes. The gate's own report file in the clone is saved first and put back.
+#      and reset maxima against AD-17's targets and limits and their slowest steps with their probes, after OcuRush.Product.Gateway.SecretIn, inside the instance, has found
+#      the service password nowhere in the run's report; otherwise the script prints nothing of the report and stops. The gate's own report file in the clone is saved
+#      first and put back.
 #   5. A forecast of damp air for the next week, in the shape the engine reads, served by the pinned nginx image on 127.0.0.1:18080 inside the stack's own network
 #      namespace (no port is published), and the stack's weather set to live at that address.
-#   6. OCR_HOST_LIVE (default 5) trials of OcuRush.Engine.PlayThrough.TimeAdvance: a new game and one timed advance of day 1 that follows the live path (the fetch, the parse
-#      and the kept series), each trial printing its advance seconds, scenes, kinds, call, queue, reraised and the reading's mode and fallback code.
+#   6. OCR_HOST_LIVE (default 5) trials of OcuRush.Engine.PlayThrough.TimeAdvance: a new game and one timed advance of day 1 in live weather (the first trial's new game
+#      fetches the stub's forecast; a later one reuses that kept forecast, as any new game does within the hour), each trial printing its advance seconds, scenes, kinds,
+#      call, queue, reraised and the reading's mode and fallback code.
 #   7. A scan of the result lines this script printed on its standard output (everything that "say" printed, before the summary) for the stack's service password
 #      (OcuRush.Product.Gateway.SecretIn), then the "summary:" block, which holds each number against its AD-17 target and limit, says "over-limit" for any number past its
 #      limit and "not-ok" for a gate run that did not pass, a number nothing measured or a trial whose reading was not live, and the line "three_kind_trials=<n> of <m>".
 # An advance over its limit prints its probe and the engine-log rows written during it; the rows pass OcuRush.Product.Gateway.SecretIn first, inside the instance, and are withheld,
 # with one line, when they hold the password or the check could not be made. The script reads no credential or password: only that check does.
-# A step that cannot measure prints "host-timings: <step> could not be measured: <reason>", removes what the script started and exits 1.
+# A step that cannot measure prints "host-timings: <step> could not be measured: <reason>", removes what the script started and exits 1. The last lines of a failed gate
+# run go to the error output only after the same check; the last lines of a failed pull or install go there unchecked (docker's output of the pull and of the image
+# build, written before there is an instance to ask).
 # On exit, also on INT and TERM (130 and 143), the stub container and the stack ocr-host-timings (its containers, network, volumes and image) are removed and the report file
 # content/rush-week/playthrough.json is put back as it was found.
 #
-# What to send back: the "host:" lines, "pull_seconds=", "install_seconds=" and the "summary:" block, and any "over-limit" block.
+# What to send back: the "host:" lines, "pull_seconds=", "install_seconds=", "output_scan=", the "summary:" block and "three_kind_trials=", and any "over-limit" block.
 # OCR_HOST_RUNS, OCR_HOST_LIVE: counts of gate runs and live trials, positive whole numbers. OCR_HOST_ALLOW_OTHER_IRIS=1 skips only the check for another running IRIS
-# container, for a development machine that runs other instances; it is never for the demo host.
+# container, for a development machine that runs other instances, and prints a "host:" line that says so; it is never for the demo host.
 # Needs: docker with the compose plugin, curl, jq, pgrep, sha256sum or shasum, and the tools of ci/stack.sh and ci/content-gate.sh.
 
 set -uo pipefail
@@ -86,8 +92,8 @@ could_not() {
 # cleanup: runs on every exit. Ends the child that is running, removes the stub and the stack this script started, puts the report file back and removes the scratch folder.
 cleanup() {
   local rc=$? left
-  trap - EXIT
   trap '' INT TERM
+  trap - EXIT
   stop_child
   if [ "$STUB_STARTED" -eq 1 ]; then
     docker rm -f "$STUB" >/dev/null 2>&1
@@ -225,9 +231,11 @@ preflight_stack_cap() {
   fi
 }
 
-# other_iris: prints the names of the running containers whose image is the pin or a build of it (the pin's layers are the first layers of the container's image).
+# other_iris: prints the names of the running containers whose image is the pin or a build of it (the pin's layers are the first layers of the container's image). When
+# the host does not hold the pin, its layers cannot be compared, and a container whose image carries InterSystems' product label counts instead (a build keeps the labels
+# of the image it starts from).
 other_iris() {
-  local base_layers id name image layers
+  local base_layers id name image ref layers label
   base_layers=$(docker image inspect "$BASE_PIN" --format '{{json .RootFS.Layers}}' 2>/dev/null || true)
   docker ps --format '{{.ID}}|{{.Names}}|{{.Image}}' | while IFS='|' read -r id name image; do
     [ -n "$id" ] || continue
@@ -235,8 +243,14 @@ other_iris() {
       echo "$name"
       continue
     fi
-    [ -n "$base_layers" ] || continue
-    layers=$(docker image inspect "$(docker inspect --format '{{.Image}}' "$id" 2>/dev/null)" --format '{{json .RootFS.Layers}}' 2>/dev/null || true)
+    ref=$(docker inspect --format '{{.Image}}' "$id" 2>/dev/null)
+    [ -n "$ref" ] || continue
+    if [ -z "$base_layers" ]; then
+      label=$(docker image inspect "$ref" --format '{{index .Config.Labels "com.intersystems.product-name"}}' 2>/dev/null || true)
+      [ -z "$label" ] || [ "$label" = "<no value>" ] || echo "$name"
+      continue
+    fi
+    layers=$(docker image inspect "$ref" --format '{{json .RootFS.Layers}}' 2>/dev/null || true)
     [ -n "$layers" ] || continue
     if jq -n -e --argjson base "$base_layers" --argjson mine "$layers" '($base | length) > 0 and ($mine[0:($base | length)] == $base)' >/dev/null 2>&1; then
       echo "$name"
@@ -246,7 +260,7 @@ other_iris() {
 
 preflight_other_iris() {
   local running
-  [ "${OCR_HOST_ALLOW_OTHER_IRIS:-}" = 1 ] && return 0
+  [ "${OCR_HOST_ALLOW_OTHER_IRIS:-}" = 1 ] && { say "host: other_iris_check=skipped (the override for a development machine that runs other instances; never for the demo host)"; return 0; }
   running=$(other_iris | tr '\n' ' ')
   if [ -n "${running// /}" ]; then
     fail "refusing to run: another IRIS container is running ($running); stop it first (the demo host's live instance is stopped for this run and started again after it)"
@@ -389,10 +403,19 @@ gate_run() {
   restore_report
   report=$(awk '/content-gate: 3\. playing/ { f = 1; next } f && /^  \| / { print substr($0, 5) }' "$out" | jq -s -c '.[0] // empty' 2>/dev/null)
   if [ -z "$report" ] || ! printf '%s' "$report" | jq -e '.timings' >/dev/null 2>&1; then
-    echo "host-timings: $prefix could not be measured: the gate gave no report (exit $rc); its last lines:" >&2
-    tail -n 12 "$out" >&2
+    echo "host-timings: $prefix could not be measured: the gate gave no report (exit $rc)" >&2
+    tail -n 12 "$out" >"$TMP/gate-$n.tail"
+    if [ "$(secret_in "$TMP/gate-$n.tail")" = 0 ]; then
+      echo "host-timings: the gate's last lines:" >&2
+      cat "$TMP/gate-$n.tail" >&2
+    else
+      echo "host-timings: the gate's last lines were withheld: they held the service password or could not be checked" >&2
+    fi
     exit 1
   fi
+  # Nothing of the report is printed before the instance has found the service password nowhere in it.
+  printf '%s\n' "$report" >"$TMP/gate-$n.report"
+  [ "$(secret_in "$TMP/gate-$n.report")" = 0 ] || could_not "$prefix" "its report held the service password or could not be checked, so nothing of it was printed"
   result=$(printf '%s' "$report" | jq -r '.result')
   say "$prefix: result=$result exit=$rc seconds=$(( $(now) - start )) games=$(printf '%s' "$report" | jq -r '.games // 0')"
   printf '%s' "$report" | jq -r '.faults[]? | "gate run '"$n"': fault: \(.[0:300])"' | head -n 5 | while IFS= read -r line; do say "$line"; done
@@ -406,7 +429,7 @@ gate_run() {
   ADVANCE_MAX=$(max_of "$ADVANCE_MAX" "$adv")
   CLICK_MAX=$(max_of "$CLICK_MAX" "$click")
   RESET_MAX=$(max_of "$RESET_MAX" "$reset")
-  [ "$result" = pass ] && GATE_PASSED=$((GATE_PASSED + 1))
+  [ "$result" = pass ] && [ "$rc" -eq 0 ] && GATE_PASSED=$((GATE_PASSED + 1))
   GATE_RUNS_DONE=$((GATE_RUNS_DONE + 1))
   # An advance over its limit: its probe was printed above; the engine-log rows of its day since the run's mark follow.
   printf '%s' "$report" | jq -r --argjson limit "$ADVANCE_LIMIT" '.timings.advanceToReady.slowest[]? | select(.seconds > $limit) | "\(.day) \(.seconds) \(.game)"' | while read -r day secs _; do
@@ -519,17 +542,24 @@ step_trials() {
   done
 }
 
-# scan_output: asks the instance whether the service password occurs in anything this script printed; only the answer is used.
-scan_output() {
-  local out
-  docker cp "$LOG" "$CID:/tmp/host-timings.out" >/dev/null 2>&1 || could_not "the output scan" "the printed lines could not be copied into the instance"
+# secret_in <file>: copies the file into the stack's instance and prints what OcuRush.Product.Gateway.SecretIn answers for its text there: 0 (the service password is not in
+# it), 1 (it is) or -1 (nothing was searched: the credential could not be read, or the file could not be copied or read in the instance). Only the answer leaves the instance.
+secret_in() {
+  local out answer
+  [ -n "$CID" ] && chmod a+r "$1" 2>/dev/null && docker cp "$1" "$CID:/tmp/host-timings.check" >/dev/null 2>&1 || { echo -1; return 0; }
   out=$(printf '%s\n' \
     'Set f=##class(%Stream.FileCharacter).%New()' \
-    'Set sc=f.LinkToFile("/tmp/host-timings.out")' \
+    'Set sc=f.LinkToFile("/tmp/host-timings.check")' \
     'Set t="" While '"'"'f.AtEnd { Set t=t_f.Read(30000) }' \
-    'Write "SCAN=",##class(OcuRush.Product.Gateway).SecretIn(t),!' \
+    'Write "SCAN=",$Select($System.Status.IsError(sc)||(t=""):-1,1:##class(OcuRush.Product.Gateway).SecretIn(t)),!' \
     'Halt' | session)
-  case $(printf '%s\n' "$out" | sed -n 's/.*SCAN=\(-\{0,1\}[0-9]*\).*/\1/p' | tail -1) in
+  answer=$(printf '%s\n' "$out" | sed -n 's/.*SCAN=\(-\{0,1\}[0-9]*\).*/\1/p' | tail -1)
+  echo "${answer:--1}"
+}
+
+# scan_output: asks the instance whether the service password occurs in anything this script printed (secret_in); only the answer is used.
+scan_output() {
+  case $(secret_in "$LOG") in
     0) say "output_scan=clean (the service password occurs in no printed line)" ;;
     1) echo "host-timings: the printed lines held the service password; do not keep or send this output" >&2; exit 1 ;;
     *) could_not "the output scan" "the instance could not check the printed lines" ;;
@@ -584,14 +614,14 @@ main() {
   START=$(now)
   preflight_tools
   read_pin
-  TMP=$(mktemp -d) || fail "cannot make a scratch folder"
+  TMP=$(mktemp -d "${TMPDIR:-/tmp}/host-timings.XXXXXX") || fail "cannot make a scratch folder"
   LOG=$TMP/printed.log
   trap cleanup EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  save_report
   preflight_stack_cap
   preflight_other_iris
+  save_report
   host_facts
   step_pull
   step_install

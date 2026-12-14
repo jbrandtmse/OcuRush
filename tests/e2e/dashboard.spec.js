@@ -1,7 +1,7 @@
 // The dashboard link and the matching figures (Story 7.1, AD-14), on a stack installed with the local profile: Rush Week is played to the result
 // screen, the result's link is opened (in a tab of its own, so the result and the seat stay), the viewer signs in on /csp/sc's login form with the password the README
 // gives, and the dashboard's score, supplier on-time share, on-time count and delivered count are compared with the board's. The play also asserts that the stack ships rush-week, that the season has five days and ends at seasonEnd, and that every state answer
-// the page read fits tests/contract/state-shape.json. ci/gate.sh's browser suite runs this file on a
+// the page read (each 2xx answer of GET /state) fits tests/contract/state-shape.json. ci/gate.sh's browser suite runs this file on a
 // stack of the local profile; on any other stack both tests skip. One browser context, so one session, and the session is ended at the end (a Community
 // Edition license has few units). This spec uses Playwright's own test and not the guarded one of support.js, because the
 // dashboard is served by /csp/sc and the guard only lets the page's own files and the game's routes through. Failure messages hold counts and codes only.
@@ -62,12 +62,12 @@ function onlyOnALocalStack() {
   test.skip(profile !== 'local' && process.env.OCR_STACK_PROFILE !== 'local', `the dashboard link and the viewer exist only on a stack installed with the local profile; this one is ${profile}`);
 }
 
-// Records the page's state answers; latest(pred) is the newest answer with a game that pred accepts.
+// Records the page's state answers (a refusal such as 409 busy is not a state answer and is not recorded); latest(pred) is the newest answer with a game that pred accepts.
 function watchState(page) {
   const answers = [];
   page.on('response', async (res) => {
     const url = new URL(res.url());
-    if (res.request().method() !== 'GET' || url.pathname !== '/ocurush/api/state') return;
+    if (res.request().method() !== 'GET' || url.pathname !== '/ocurush/api/state' || !res.ok()) return;
     try {
       answers.push(await res.json());
     } catch {
@@ -171,8 +171,6 @@ test('Rush Week is played to the result, its link opens the dashboard, and the v
   const final = watch.latest((a) => a.game.phase === 'seasonEnd' && a.result !== null);
   expect(final.game.season, 'the season the local install ships').toBe('rush-week');
   expect(final.game.day, 'the season has five days').toBe(5);
-  expect(final.game.phase, 'the season ended at seasonEnd').toBe('seasonEnd');
-  expect(watch.answers.length, 'state answers were read during the play').toBeGreaterThan(0);
   const schema = loadStateShape();
   const misfits = watch.answers.map((a) => faultPaths(check(a, schema))).filter((paths) => paths.length > 0);
   expect(misfits.length, `state answers that do not fit the shape (paths: ${misfits.slice(0, 3).map((p) => p.slice(0, 3).join(' ')).join(' | ')})`).toBe(0);

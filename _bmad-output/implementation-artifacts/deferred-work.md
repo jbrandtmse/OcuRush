@@ -1389,6 +1389,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T04:01:13Z status=resolved-by:6-3-epic-6-burn-down by=lead note=U-138 (3) click-path evidence: the 2 s RetryOnLock in Board.Close's SyncCubes (measured 2.069 s in 6.2c CR) is removed by the CheckEventRows rule; board sync after the fix 0.042-0.062 s at 11 minute-task offsets; clickToApplied.max 0.233-0.306 s over 14 local Rush Week runs with the click probe on every run; the probe stays on every gate run; reopen_if=any click over 1 s, or a hosted click whose probe puts the time in Board.Close (a hosted occurrence is a defect, U-138 (3)); hosted proof follows in this story's amd64 run
 - 2026-12-12T04:01:18Z status=resolved-by:6-3-epic-6-burn-down by=lead note=correction to the line above: 13 local Rush Week runs after the fix (implement 7, QA 3, lead smoke 3), not 14
 - 2026-12-12T04:08:22Z status=resolved-by:6-3-epic-6-burn-down by=lead note=hosted proof: run 48928460913 amd64 rush-week clickToApplied.max 0.496 s, reset.max 0.996 s
+- 2026-12-14T01:50:26Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=lead smoke ocr-8-2b-smk1-smoke (local, 2 CPU, host load ~12 with two other stacks up), first rush-week gate run of a fresh stack: clickToApplied 2.59 s (g3 d3 supplier-wednesday wednesday-truck-reorder; probe sent .037 facts .071 read 2.429 = settle 0 + close 2.399 + state .029; at 00:26:02.437Z, second 2 of the minute); runs 2 and 3 passed (click max under .4 s); reopen_if fired (a click over 1 s with its time in Board.Close)
+- 2026-12-14T01:50:26Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=reopened: smoke red, rework iteration 1 of 8.2b ([Smoke] item); inference: the 2 s RetryOnLock pause in Board.Compute's SyncCubes (SynchProductCubes or BuildOwnCubes, 5 attempts 2 s apart) after a real lock loss to the product's minute task
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1400,6 +1402,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T04:08:22Z occurrence=6-3-epic-6-burn-down by=lead note=run 48928460913: install step 213 s (04:02:22-04:05:55Z) against 180 s
 - 2026-12-13T08:24:40Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-13T17:19:10Z occurrence=8-2-the-demo-profile-runs-unattended note=run 49139064925 (2560b8e): install step 183 s against 180 s; warm-up 25.4 s
+- 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=pull_step_built(amd64-install.yml;workflow.test.sh);residual:record_the_demo_host's_and_next_hosted_install_numbers_vs_180s(Planner_run_of_ci/host-timings.sh)
 
 ### DW-207: The loader has no per-day check that a kind an event can raise on a day has a scene that day: with rules.humidity and live weather, a damp day outside the humidity scenes' day bounds stalls the advance ('matches no scene'); guide check 10 says no event can match no scene
 - source: spec-6-2-a-first-draft-of-rush-week-the-whole-week-and-the-result.md | severity: med | fix-risk: high | footprint: in-story
@@ -1439,6 +1442,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T14:12:14Z occurrence=7-1-the-warehouse-dashboard-task-4 by=lead note=local stack at host load 14-24: click max 0.288-0.874 s over 7 gates (limit 1 s, all passed); reset max 0.41-1.02 s, the outliers measured step by step in Reset.RestoreTables (0.44-0.61 s against about 0.15 s), the product's data API calls; hosted 7.1 build 0.409 / 0.818 s
 - 2026-12-13T08:24:40Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
 - 2026-12-13T08:30:34Z occurrence=8-1-the-ipm-package by=lead note=hosted amd64 run 49086815188 (ba2769b): clickToApplied 1.018 s past the 1 s limit (g2 d3 supplier-wednesday; sent .196 facts .353 read .434 close .316 state .116), next 0.705 s; the whole run ~25 pct slower (install 210 s, warm 31.1 s); a hosted click past the limit is a defect (U-136), 8.2b measures and fixes it
+- 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=explained_in_platform-facts_M1-M3(D4);residual:record_the_demo_host's_click_maxima_from_the_Planner's_run
 
 ### DW-213: A live-weather day that raises all three problems (a damp Monday to Wednesday) advanced in 4.118 s on the hosted amd64 runner, past AD-17's 4 s limit; no gate plays it, and the demo host's speed is unmeasured
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1448,6 +1452,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T04:23:31Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=Epic 6 retro F6 (U-140 item 5): the busiest day a player can meet, a live three-kind day, is gated nowhere; AD-17 names the busiest fixture day
 - 2026-12-13T00:18:56Z occurrence=8-2-the-demo-profile-runs-unattended by=x0 note=Epic 7 retro R13: AwaitReport can hold a scene job up to 15 s plus the product's wait (SceneProcess.cls:23-26,109-116), past the 5-10 s the pool formula assumes (ProductionItems.cls:7-10); re-measure the pool with the busiest live day on the demo host
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=TimeAdvance+stub_three-kind_trials_built(11/11_raised_all_three_here);residual:record_the_demo_host's_live_advances_vs_4s
 
 ### DW-214: StepWarm's " Phase 2: " suffix is pinned only through RaiseWords, not at the step
 - source: spec-6-2c-the-advance-and-the-reset-meet-their-timing-targets.md | severity: low | fix-risk: low | footprint: in-story
@@ -1503,6 +1508,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T03:46:09Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=not reproduced: QA's first gate run straight after a fresh stack came up passed (adv.max 2.032 s, g1d1), 9 more local runs passed; CR: 6.3's diff cannot cause it (inference); re-owned with the hosted timing entries (DW-212, DW-213): a second occurrence, or any on the hosted runner or demo host, is a defect per U-138 (3) and is investigated with the advance probe (call vs queue) and that advance's engine log rows
 - 2026-12-12T04:02:40Z status=routed owner=8-2-the-demo-profile-runs-unattended by=lead note=U-139 condition (1) applies: any advance over 4 s on the hosted runner or the demo host is a defect, goes to the Contest Planner with the numbers, no rerun-to-green
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-14T00:20:08Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=adjudication note=over-4s_advances_now_print_probe+rows;no_recurrence;residual:read_the_Planner's_run_for_an_over-limit_block
 
 ### DW-223: CubeTaskDouble.StartWriter/StopWriter repeat SynchDouble.Start/Stop's job shape (Job ::5, a 10 s wait on a state global, a stop flag) instead of sharing one helper
 - source: spec-6-3-epic-6-burn-down.md | severity: low | fix-risk: low | footprint: in-story
@@ -1521,6 +1527,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: ci/content-gate.sh ~230-256 checks result and hashes only; release_seat ~263 runs only on normal ends
 - 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 2 accepted; not Epic 7 scope: the jq check gate.sh uses plus one content-gate.test.sh case, and a signal trap
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-14T00:20:08Z status=resolved-by:8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=adjudication note=unapplied_later_refusal+INT/TERM_trap(ci/content-gate.sh);content-gate.test.sh_later-effect_and_TERM_cases
 
 ### DW-226: Content guide and dataset doc wording: the one-problem-off-per-day rule holds in recorded weather only; reload-then-play after a staging reload is ambiguous; the re-advance fault and the later-effect gate line are undocumented; a dayZero-only change takes the slow reload path; guide check 10 claims no event can match no scene (DW-207)
 - source: epic-6-retro-2026-12-12.md (F5, F15, F18, F20; DW-207) | severity: medium | fix-risk: low | footprint: out-of-footprint
@@ -1532,12 +1539,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Installer.cls SEASONS ~22; ci/stack.sh ~43/145; tests/e2e, tests/contract
 - 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: one smoke with OCR_STACK_PROFILE=local in 8.2's demo checks
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-14T00:20:08Z status=resolved-by:8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=adjudication note=dashboard.spec.js_asserts_rush-week,5_days,seasonEnd,state_shape_on_local
 
 ### DW-228: Cubes.CheckEventRows skips every unfinished event row on an inferred premise (a real product sync finishes its own rows before it returns); no committed test runs the real sync tasks to pin it
 - source: epic-6-retro-2026-12-12.md (F8) | severity: medium | fix-risk: low | footprint: out-of-footprint
 - evidence: Cubes.cls ~116-118; CubeTaskDouble writes its unfinished row inside OnTask; 6.3 QA scratch measurement 34 calls all finished
 - 2026-12-12T04:23:30Z status=routed owner=8-2-the-demo-profile-runs-unattended by=retro note=U-140 item 5: a stack test asserting every row a real SynchCube/SynchIssueCube/BuildCubes call wrote has a FinishTime
 - 2026-12-13T08:24:41Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=re-owned with its epics.md bullet when 8.2 was split before its plan (veto)
+- 2026-12-14T00:20:08Z status=resolved-by:8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=adjudication note=Test.CubeBuild.TestTheRealSyncTasksFinishEveryEventRowTheyWrite(user-filtered)
 
 ### DW-229: Epic 6 retro lows F9, F10, F12-F14, F16, F17, F19, F21-F23 (pool test asserts 10 not the measured 12 jobs; timed-out gate releases the seat while the container play-through runs; slipsPerDayMin with nothing to slip; Active.Copy error masked; day checks only after advances; ShelfLife skips only OCR- lots; day-0 exceptions only season-tested; ClickAt any process's row; install-test literals; per-day slips unchecked; AD-7 omits the Source refusal and warm-error rows log as Choice:Apply)
 - source: epic-6-retro-2026-12-12.md (lows) | severity: low | fix-risk: low | footprint: out-of-footprint
@@ -1666,8 +1675,30 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: smoke-8-2 | severity: med | fix-risk: low | footprint: in-epic
 - evidence: s82-full.log: Advance 36/37, assertion 'two analyses were started: each kind names the scene process'; reruns on fresh ocr-8-2-r1-adv 37/37 x3; Advance.cls untouched by 8.2
 - 2026-12-13T17:13:24Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=8.2b (gates hold): count distinct uids, as PlayThrough does, or show why a repost happened, with the call-log rows; Rule 19
+- 2026-12-14T00:20:08Z status=resolved-by:8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=adjudication note=Test.Advance_basis_D16(issues_hold_analyses;no_stray_or_foreign_start;rows_named);37/37_on_3_fresh_stacks;residual_by-design_DW-255
 
 ### DW-253: PlayThrough.TimeAdvance cannot withhold its own log through Gateway.SecretIn (test-support only under AD-1 exception (i)); the host script withholds the log in its instance session before printing (D11); the spec's task text still says TimeAdvance withholds
 - source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: Test.Boundary TestRealTreeHasNoFindings red on a draft that called SecretIn from PlayThrough
 - 2026-12-13T22:36:55Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=harvest note=lead ruling: keep the host-script withholding and AD-1 as it is; 8.2b's code review checks no path prints a log unwithheld and amends the task text
+- 2026-12-14T00:20:08Z status=resolved-by:8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=adjudication note=task_text_amended(lead_ruling);host_script_withholds_in_session;CR_extended_to_gate-run_lines(secret_in)
+
+### DW-254: ci/host-timings.sh prints the probe and rows of an over-limit gate advance only for the report's three slowest advances (PlayThrough SLOWEST 3); a fourth advance over 4 s prints none
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: PlayThrough Parameter SLOWEST = 3; gate_run selects from .timings.advanceToReady.slowest[] only
+- 2026-12-14T00:17:12Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a host run's gate report lists its three slowest advances all over 4 s (more may be hidden)
+
+### DW-255: Test.Advance's AC8 check (D16) passes when OcuRush starts no analysis and the product's minute task starts both inside the test's few seconds
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: TestAnAdvanceRaisesTheDaysIssue: tHeld accepts an analysis whoever started it; the stray and foreign-run checks are subset checks
+- 2026-12-14T00:17:12Z status=by-design owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=D16 spec-bound; a skipped start re-raises and faults the content gate; lead: AC8 wording predates D16
+
+### DW-256: PlayThrough.TimeAdvance's skip of DayFault (TimeDay checks 0) is pinned by no unit test: the fixture's day 1 raises no fault, so checks 1 passes too
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: Test.PlayThroughRun uses the fixture's two-kind day 1; only the host run's three-kind trials exercise it
+- 2026-12-14T00:17:12Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a host run's live trial stops as could-not-be-measured on a three-kind day, or TimeDay's checks changes
+
+### DW-257: ci/host-timings.sh repeats ci/content-gate.sh helpers (dc and session, the SecretIn capture tail, the TERM-poll-KILL loop) instead of sharing them (Rule 2)
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: engine_rows vs content-gate capture_session; stop_child vs stop_children; content-gate.sh runs main when sourced
+- 2026-12-14T00:17:12Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a third ci/ script copies one of these helpers, or a fix lands in one copy and not the other

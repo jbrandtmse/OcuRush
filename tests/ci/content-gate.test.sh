@@ -46,7 +46,7 @@
 # copied and a return within 15 seconds; a limit that is not a positive number (abc) exits 2 with its
 # line and calls docker and the stub server never; a passing report whose later list holds an effect applied in no game (applied 0) exits 1 with "4. the later effect of the option <id> was applied in no game;
 # nothing was copied", copies nothing and sends one DELETE, while one whose effects were all applied is copied; a TERM during the play-through (SHIM_HANG) ends the script with exit 143 within 10 seconds,
-# one DELETE with the seat's token, nothing copied and no sleep of the shim left running.
+# one DELETE with the seat's token, nothing copied and no process of the gate left running (the shim's sleep, the time watchdog and its sleep), and the case ends any it finds.
 # Needs: bash, python3, jq, curl.
 
 set -uo pipefail
@@ -978,28 +978,61 @@ a_report_whose_later_effects_were_all_applied_is_copied() {
 }
 check "a passing report whose later effects were each applied is copied" a_report_whose_later_effects_were_all_applied_is_copied
 
-# TERM while the play-through runs: the script ends its children, sends one DELETE with the token, copies nothing, exits 143 within 10 seconds and leaves no sleep of the shim behind.
-# (A background job of a non-interactive shell ignores INT, so only TERM is sent.)
+# TERM while the play-through runs: the script ends its children, sends one DELETE with the token, copies nothing, exits 143 within 10 seconds and leaves no process of its
+# own behind: neither the shim's sleep nor the time watchdog of run_bounded, whose sleep is the gate's limit (a value used by no other case, 431). The test ends whatever
+# process of the gate's tree is still running when it returns, whether it passed or failed. (A background job of a non-interactive shell ignores INT, so only TERM is sent.)
+# gate_tree <pid>: the pid and its descendants.
+gate_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do
+    gate_tree "$child"
+  done
+  echo "$1"
+}
 a_terminated_gate_gives_the_seat_up_once_and_leaves_nothing_running() {
   cp "$WORK/pass.json" "$SHIM_REPORT"
   rm -f "$TREE/content/fx/playthrough.json"
   : >"$SHIM_LOG"
   : >"$SHIM_STDIN"
   : >"$SERVE/requests.log"
-  (cd "$WORK" && SHIM_HANG=1 SHIM_HANG_SECONDS=37 PATH="$SHIM:$PATH" exec bash "$TREE/ci/content-gate.sh" ocr-9-x fx >"$WORK/term.out" 2>&1) &
-  local gpid=$! tries=0 started=$SECONDS rc
+  (cd "$WORK" && SHIM_HANG=1 SHIM_HANG_SECONDS=37 OCR_CONTENT_GATE_TIMEOUT=431 PATH="$SHIM:$PATH" exec bash "$TREE/ci/content-gate.sh" ocr-9-x fx >"$WORK/term.out" 2>&1) &
+  local gpid=$! tries=0 started=$SECONDS rc tree left p ok=1
   while ! grep -q PlayThrough "$SHIM_STDIN" && [ "$tries" -lt 100 ]; do
     sleep 0.1
     tries=$((tries + 1))
   done
-  grep -q PlayThrough "$SHIM_STDIN" || { kill -KILL "$gpid" 2>/dev/null; echo "the play-through never started"; return 1; }
-  kill -TERM "$gpid"
+  tree=$(gate_tree "$gpid" | grep -v -x "$gpid")
+  if grep -q PlayThrough "$SHIM_STDIN"; then
+    kill -TERM "$gpid"
+  else
+    echo "the play-through never started"
+    ok=0
+    kill -KILL "$gpid" 2>/dev/null
+  fi
   wait "$gpid"
   rc=$?
   local took=$((SECONDS - started))
-  [ "$rc" -eq 143 ] && [ "$took" -lt 10 ] && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] \
+  # what is left of the gate's tree a second after it ended (a process just ended may still be listed for a moment)
+  tries=0
+  while :; do
+    left=
+    for p in $tree; do
+      kill -0 "$p" 2>/dev/null && left="$left $p"
+    done
+    [ -n "$left" ] && [ "$tries" -lt 10 ] || break
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  if [ -n "$left" ]; then
+    echo "left running:$left"
+    # shellcheck disable=SC2086
+    kill -KILL $left 2>/dev/null
+    ok=0
+  fi
+  [ "$ok" -eq 1 ] && [ "$rc" -eq 143 ] && [ "$took" -lt 10 ] && [ "$(grep -c '^DELETE /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] \
     && [ "$(grep -c '^SEATHEADER /ocurush/api/seat$' "$SERVE/requests.log")" -eq 1 ] && [ ! -e "$TREE/content/fx/playthrough.json" ] \
-    && ! grep -q 'cp iris:' "$SHIM_LOG" && ! pgrep -f 'sleep 37' >/dev/null && ! grep -q -F -- "$SEATTOKEN" "$WORK/term.out" \
+    && ! grep -q 'cp iris:' "$SHIM_LOG" && ! pgrep -f 'sleep 37' >/dev/null && ! pgrep -f 'sleep 431' >/dev/null && ! pgrep -f "$TREE/ci/content-gate.sh" >/dev/null \
+    && ! grep -q -F -- "$SEATTOKEN" "$WORK/term.out" \
     || { echo "rc=$rc took=$took"; cat "$WORK/term.out"; return 1; }
 }
 check "a TERM during the play-through ends the gate with exit 143 within 10 seconds, one DELETE with the seat's token, nothing copied and no child left running" a_terminated_gate_gives_the_seat_up_once_and_leaves_nothing_running

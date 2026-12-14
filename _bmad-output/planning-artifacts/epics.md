@@ -168,6 +168,10 @@ So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors
 **Then** each item below holds, with AD-17's numbers unchanged
 - DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
 - epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
+- DW-206: record in docs/handoff/platform-facts.md the demo host's `pull_seconds=` and `install_seconds=` from the Contest Planner's `ci/host-timings.sh` run and the next hosted amd64 install step (now timed after its own pull step), against AD-17's 180 s; a number past it goes to the Planner (U-136) (ledger; routed by adjudication 2026-12-13)
+- DW-212: record the demo host's click maxima from the Planner's run against the 1 s gate (ledger; routed by adjudication 2026-12-13)
+- DW-213: record the demo host's three-kind live advances from the Planner's run against the 4 s limit (ledger; routed by adjudication 2026-12-13)
+- DW-222: read the Planner's run for an over-limit advance block; if one appears, investigate it with the printed probe and rows (ledger; routed by adjudication 2026-12-13)
 
 ## Epic 9: A second season (if time allows)
 A second, shorter season from the same generator, chosen at install or by reload.
