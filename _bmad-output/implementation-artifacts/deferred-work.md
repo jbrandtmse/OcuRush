@@ -1761,6 +1761,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Installer steps make a service user, unauthenticated web apps, production items, KPIs, custom objects and IRIS BI on /csp/sc before the kit load; Installer.cls:1104 stops with 'Remove the instance and install again'
 - 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=public text the spec does not give (veto window): owner decides the words, e.g. install on a fresh instance of the contest image
 - 2026-12-14T15:17:40Z status=routed owner=9-1-a-second-season by=unattended note=veto U-170: README package-install caveats in the ruled words (fresh instance of the contest image; changes the instance; needs internet for the kit; stops part way on foreign kit rows; no uninstall; a rerun changes no setting and starts a new game, retro R3; one sign-in wording, retro R11)
+- 2026-12-14T15:31:52Z by=owner note=U-170 kept: the caveat wording as ruled; ships before the release, in Epic 9's X.0 pass
 
 ### DW-266: D9(2)'s release-day fill of the Survey, Article and Video bonus rows turns tests/ci/repo.test.sh red: EMPTY_BONUSES requires those rows empty (task 10)
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
@@ -1818,3 +1819,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: platform-facts.md 8.2c M4 and Reading of M4; live trials call 1.058-1.215 s, queue 2.404-3.013 s, reraised 0, no engine-log row; hosted runner plays no live trial (nearest: Story 6.2c local three-kind day 2.79 s)
 - 2026-12-14T15:19:34Z status=decision-pending owner=burndown by=lead note=human=Contest Planner (U-139 (1): a live three-kind day over 4 s on the demo host is a defect, to the Contest Planner with numbers); Planner's reading: the product's queue floor kept by U-139, not host size; no raise, no rerun, no host change pending
 - 2026-12-14T15:19:44Z status=dropped by=unattended note=action_item:epic-8-retro-item-77-the-live-three-scene-advance-on-the-demo (human: the Contest Planner, U-139 (1))
+- 2026-12-14T15:31:52Z by=owner note=U-169 (relay, owner's delegation): kept as a recorded defect at the product's queue floor (U-139); no raise, no rerun; action item 77 done
