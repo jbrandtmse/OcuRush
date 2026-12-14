@@ -1702,3 +1702,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
 - evidence: engine_rows vs content-gate capture_session; stop_child vs stop_children; content-gate.sh runs main when sourced
 - 2026-12-14T00:17:12Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a third ci/ script copies one of these helpers, or a fix lands in one copy and not the other
+
+### DW-258: Board.Close: a ledger-cube lock held past about 0.9 s still reads a click over 1 s (the product's build waits 1 s for its lock before it fails); the smoke's 2.4 s trigger was not reproduced live
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md (rework 1 deferred) | severity: low | fix-risk: med | footprint: in-epic
+- evidence: rework 1 on ocr-8-2b-rw1 (local, 2 CPU): held lock 1.05/1.5/2.5 s -> board sync 1.16/1.53/2.53 s with the new retry (3.06 s before); minute task at 31+300 offsets never overlapped a lost lock
+- 2026-12-14T02:59:20Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=harvest note=reopen_if a hosted or smoke click over 1 s whose probe puts the time in Board.Close; 8.2c reads the Planner's host run for click maxima (with DW-212)
