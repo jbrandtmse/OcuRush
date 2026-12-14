@@ -4,6 +4,7 @@ type: 'feature'
 created: '2026-12-14'
 status: 'done'
 baseline_revision: '4073a3efd8c96594c60b405c24f1cdef13deb357'
+baseline_commit: '4073a3efd8c96594c60b405c24f1cdef13deb357'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -198,6 +199,54 @@ deferred:
 - AC6 (DW-226). Given the content guide and `docs/season-dataset.md`, when `tests/ci/content-guide.test.sh` and `tests/ci/season-dataset.test.sh` run, then they pass, and each of D1's six points is in place, with (c), (d) and (f) quoting the code's current texts.
 - AC7 (story AC1, ASSETS.md complete). Given ASSETS.md, when `tests/ci/web.test.sh` and `tests/ci/repo.test.sh` run, then the art, the weather samples and the teaser are each listed with source and license or status.
 - AC8 (no regression). Given the final tree, when the gates run, then the shell suites, the browser suite, `ci/gate.sh content` (engine hash unchanged) and the full unit suite pass. The unit total stays 809.
+
+### Review Findings
+
+Code review 2026-12-14 (first full review; layers blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor, all on the session's model; 40 raw rows, 24 entries after grouping: high 1, medium 11, low 12; 12 rejected).
+
+Decision-needed (resolved by Rule 15 disposition, not by a code change):
+- [x] [Review][Defer] The README's TL;DR, demo section and Online Demo row say the demo can be played now, and nothing in the repository shows the host serves the release [README.md:10,115,128] — deferred: DW-264 decision-pending, human=confirm https://demo.ocurush.com/ocurush/ serves the release before the README is published
+- [x] [Review][Defer] The IPM section does not say the install changes the instance (service user, open web applications, production items, KPIs, custom objects, IRIS BI), needs internet access for the kit, stops part way when the kit tables hold other rows, and has no uninstall [README.md:93-111] — deferred: DW-265 decision-pending (public text the spec does not give)
+- [x] [Review][Defer] D9(2)'s release-day fill of the Survey, Article and Video rows turns `repo.test.sh` red, because task 10 pins them empty [tests/ci/repo.test.sh EMPTY_BONUSES] — deferred: DW-266 decision-pending (owner: edit the list with each fill, or pin only BI and Community Idea)
+
+Patch (all applied in this review):
+- [x] [Review][Patch] (high) The demo links named the bare host, which the repository's own proxy sample answers with 404 (only /ocurush/ is forwarded); the links now name https://demo.ocurush.com/ocurush/ [README.md:10,115,128]
+- [x] [Review][Patch] (medium) The sudo sentence said "each `docker` command below" after the paragraph moved under the install block; "below" dropped [README.md:25]
+- [x] [Review][Patch] (medium) The task-2 answer holds only on a new game: every Monday option changes PART010's crossing lot, and the route reads the stock as it stands; "On a new game," added [README.md:59]
+- [x] [Review][Patch] (medium) R8c said the installer's lines end with `Install: done`; a package install (profile local) prints the Dashboard closing line after it; "end with" made "include" [README.md:105]
+- [x] [Review][Patch] (medium, Rule 2) `day_phrase` and the dry/damp loop were copied between `repo.test.sh` and `season-dataset.test.sh`, and `fails_with` was a fourth copy; now `fails_with`, `day_phrase` and `dry_damp_days` live in `tests/ci/lib.sh` (the copies in repo, season-dataset and content-guide removed; `api-docs.test.sh` keeps its older copy) [tests/ci/lib.sh]
+- [x] [Review][Patch] (medium, Rule 19) AC4's README half pinned only R5's minutes; `readme_dashboard_words` pins R5's sentences, with a broken copy [tests/ci/repo.test.sh]
+- [x] [Review][Patch] (medium, Rule 19) `bad_block_name_fails` asked for a name no fixture marks, so it could not fail; replaced by marked-block fixtures `ipm.*` and `Task-2` [tests/ci/workflow.test.sh]
+- [x] [Review][Patch] (low) ASSETS.md's opening said "every asset of this entry", wider than the file lists; now "every asset in this repository, and the teaser it links to," [ASSETS.md:3]
+- [x] [Review][Patch] (low) The bonus-table loop read rows with IFS set to a tab, which joins two tabs and names the wrong defect for a claimed row with no proof; it splits on each tab, with a broken copy [tests/ci/repo.test.sh]
+- [x] [Review][Patch] (low) D6's six claimed rows were not pinned as claimed; `CLAIMED_BONUSES`, with a broken copy [tests/ci/repo.test.sh]
+- [x] [Review][Patch] (low) `no_video_file` missed git-quoted names and .mkv, .avi and .m4v files; with a broken copy [tests/ci/repo.test.sh]
+- [x] [Review][Patch] (low) Nothing tied R8b to the block's form, so a release-day swap that kept R8b passed; `readme_ipm_form`, with two broken copies [tests/ci/repo.test.sh]
+- [x] [Review][Patch] (low) Step 4c's no-credentials request wrote over the administrator's page and ignored curl's status, so a failed request read as "opened with no credentials"; its own file and `|| fail` [ci/ipm-test.sh]
+- [x] [Review][Patch] (low) D1(b)'s "A reload that passes leaves a new game at day 0" had no broken copy; added [tests/ci/content-guide.test.sh]
+
+Defer:
+- [x] [Review][Defer] (medium) The proxy sample answers 404 at / while the teaser's end card names the bare host [deploy/nginx-ocurush.conf:63-65] — deferred: DW-263 routed to 8-2c (a root redirect to /ocurush/; the Planner redeploys)
+- [x] [Review][Defer] (medium) In live weather any day can be damp, but check 10 and the recorded play-through do not catch a season whose humidity scenes skip a day (fixture-3day: day-at-most 2 of 3) [src/OcuRush/Engine/Advance.cls:207] — deferred: DW-267 routed to 9-1 (Rush Week covers every day)
+- [x] [Review][Defer] (low) The guide's new "Build the stack from the folder you are about to save" names no command to start the gate's stack [docs/content-guide.md:524] — deferred: occurrence on DW-187 (9-1)
+- [x] [Review][Defer] (low) The "raise a late truck and an expiring lot" days are pinned only as the days that are not damp [tests/ci/lib.sh dry_damp_days] — deferred: DW-268 wontfix-accepted
+- [x] [Review][Defer] (low) The dashboard section's viewer sign-in reads as covering a package install, which also runs profile local and shows the link [README.md:71-73] — deferred: DW-269 wontfix-accepted
+- [x] [Review][Defer] (low) R7 and (a2) describe the recorded week; a dry live forecast also takes Thursday's and Friday's damp air away [README.md:89] — by-design: D1 (a2) words, qualified and true
+- [x] [Review][Defer] (low) ASSETS.md's art rows say "the owner", its teaser row "the author" [ASSETS.md:12,15] — by-design: the spine's Public text row names the owner "the owner"; the epic gives the teaser "the author"
+
+Rejected:
+- low, wontfix-theoretical: `day_phrase` writes "A to C" for days that are not a run (real when a season's dry or damp days are not consecutive).
+- low, wontfix-theoretical: `readme_rushweek` fixes "six of the supplied files" and four rows per truck (real when a design has no lots or firm orders, or the generator writes other rows per truck).
+- low, wontfix-theoretical: `literal_text` would split an ObjectScript literal holding `""` (real when a quoted fault text holds a doubled quote).
+- low: the guide's slow-reload list omits the case of season row counts that are off (a tampered dataset only; the sentence is true as far as it goes).
+- low: no `git clone` address (kept D8 text; the reader is on the repository's page).
+- low: tasks 1 and 3 have no README pointer (decided in the implement review: R4 as specified).
+- low: the demo section does not offer task 2 (new public text; the demo's answer depends on the seated player's game).
+- low: the spec's own record (a date, a row count, the residual line) — the fix edits the spec under review.
+- low: `ci/readme-block.sh`'s digit change is not in the Spec Change Log — it is in the Auto Run Result; the fix edits the spec.
+- low: the spec names stacks `ocr-8-3-*` and runs one `ocr-8-3b-*` — process only; the fix edits the spec.
+- low: AC8 has no `mutation:` line — decided in the implement review (a regression run).
+- low: step 4c's sign-out checks only curl's status — the same as `ci/install-test.sh`'s viewer sign-out; the stack is removed on exit.
 
 ## Spec Change Log
 
@@ -459,6 +508,39 @@ Mutations run on the implemented tree (each applied, red observed, reverted from
 - mutation: AC2/AC5, the administrator check's title expectation in `ci/ipm-test.sh` step 4c made `Dashboard Viewer X` -> `ci/ipm-test.sh` red ("the package install's dashboard page is not titled 'Dashboard Viewer' for an administrator account"). File restored from a copy, byte-identical.
 - mutation: no_video_file broken-copy variant (a listed `media/trailer.mp4`) -> `tests/ci/repo.test.sh` check "a video file in the listing is found" passes only because the check fails on it.
 - Release form run once: the README's `ipm-commands` line made `zpm "install ocurush"` (restored from a copy, byte-identical) -> `ci/ipm-test.sh` passed (`ipm-test: ok, elapsed=49 second=20`), through the filesystem-repository branch.
+
+QA stage (each mutation applied to the real file, red observed, the file restored from a copy and the tree confirmed unchanged with `cmp` and `git status --short`):
+- mutation: AC1, the Online Demo row's `+` removed in `README.md` -> `tests/ci/repo.test.sh` red ("the row 'Online Demo' has a proof and no '+'"). The Rush Week figures check (QA, new) is pinned by nine broken copies (days, last day, day 0, prefix, row total, trucks, damp days, and two seasons with another Wednesday or four days).
+- mutation: AC2, the README's `task-2-commands` asking `PART011` in place of `PART010` -> `ci/install-test.sh` red ("the README's task-2 answer is not what its command answers"; the stack was removed).
+- mutation: AC3, `ipm-commands` made `zpm "load /home/irisowner/ocurush"` -> `tests/ci/workflow.test.sh` red.
+- mutation: AC4 (page), the `seatEnded && showsResult(reply)` clause removed from `render` in `web/js/main.js` -> `seat-fixtures.spec.js` "a seat that ended on the season result keeps the result..." red (the result is not visible). A second mutation, `showsResult` always true (every phase kept) -> the sibling "a seat that ended shows its line and Join..." (:239) red (the game area is not empty), which pins "every other phase still empties the game area".
+- mutation: AC4 (README), each of `QUEUECAP`, `SEATIDLEWAITING`, `SEATIDLEALONE`, `SEATACTIONIDLE` and `SEATNOTICE` raised in a scratch copy of `Config.cls` (never in `src/OcuRush`) -> `readme_figures` fails naming that parameter; with the real `Config.cls` it passes. The test reads the parameter from the class file.
+- mutation: AC5, "inside a transaction, " removed from R8e -> `tests/ci/repo.test.sh` red (the IPM sentences check).
+- mutation: AC6 (d), the printed line of `ci/content-gate.sh` ("applied in no game" made "applied in nowhere") -> `tests/ci/content-guide.test.sh` red ("'Before you save' does not give '4. the later effect of the option <id> was applied in nowhere; nothing was copied'"); the same for `ci/gate.sh` ("no game" made "no run"). Before the QA edit the test read the script's line with its words fixed in the pattern and went red as "the line was not read"; the pattern now reads the words from the script.
+- mutation: AC6 (f), the guide's quote in check 10 ("so the day was not advanced" made "so the day did not advance") -> `tests/ci/content-guide.test.sh` red (check 10 does not quote the fault of `Advance.cls:207`).
+- mutation: AC6 (a2), "In the recorded weather the play-through uses, every day keeps" made "In every weather, every day keeps" in `docs/season-dataset.md` -> `tests/ci/season-dataset.test.sh` red. The clause "Monday to Wednesday raise a late truck and an expiring lot" made "Monday to Tuesday" went unnoticed (27 passed) before the QA edit; the new `kinds_away_agree` check, which builds the sentence from the season's weather samples, now fails it.
+- mutation: AC7, the `nws-2026-12-07.json` row removed from `ASSETS.md` -> `tests/ci/repo.test.sh` red ("ASSETS.md does not name the weather sample content/weather/nws-2026-12-07.json").
+- mutation: `ci/readme-block.sh`, its name check turned off -> `tests/ci/workflow.test.sh` stayed green (48 passed) before the QA edit, because the old refusal test asked for a name no README marks and the reader failed on "no block" anyway. The four new fixtures (a marked block named with a space, a slash, a semicolon, and one that begins with a digit) go red (4 failed) with the check off.
+
+Files created or changed by the QA stage (QA):
+- `tests/ci/repo.test.sh` (QA): `readme_rushweek` with `number_word` and `day_phrase`, one check on the real README and season, nine broken copies.
+- `tests/ci/workflow.test.sh` (QA): `odd_name_refused`, four checks for a block name the reader must refuse.
+- `tests/ci/content-guide.test.sh` (QA): the two gate-line patterns read the words from the scripts.
+- `tests/ci/season-dataset.test.sh` (QA): `kinds_away_agree` and `day_phrase`, one check and three broken copies.
+
+QA runs (the dev slot was not used; stacks `ocr-8-3-qa-*` were removed by their starters):
+- Hermeticity, reverse order, on one fresh stack `ocr-8-3-qa-rev`: `e2e/phases.spec.js` alone 80 passed, then `e2e/seat-fixtures.spec.js` alone 35 passed. Forward order, `OCR_STORY_KEY=8-3-qa bash ci/e2e.sh browser e2e/seat-fixtures.spec.js e2e/phases.spec.js` on a fresh stack, after the QA edits: 115 passed.
+- Shell suites after the QA edits: repo 83, workflow 52, content-guide 98, season-dataset 31, web 23, platform-facts 7, all passed.
+- `ci/ipm-test.sh` step 4c read for secret handling (no change): the password is made with `od` from `/dev/urandom` into a shell variable, goes to the instance on a session's standard input and to curl on its `-K -` standard input (never in an argument), no failure message holds it, and the cookie jar and body files are in the scratch folder, which the exit trap removes. The user lives in the throwaway container (`ci/ipm-compose.yml` has no volume), so it is removed with the stack on success, on a failed check and on INT or TERM; the script also deletes it by name on success.
+
+Code review (each mutation applied to the real file, red observed, the file restored from a copy and the tree confirmed unchanged with `cmp`, `git status --short` and `git diff --stat`):
+- mutation: AC4 (README), R5's sentence "The game tab then still shows the season's result, and taking the seat again starts a new game." removed from `README.md` -> `tests/ci/repo.test.sh` red ("README's dashboard section holds R5's sentences ...").
+- mutation: AC1, the Find a Bug row made `| Find a Bug in Supply Chain Orchestrator | | |` -> `tests/ci/repo.test.sh` red ("the row 'Find a Bug in Supply Chain Orchestrator' is not claimed"). The Online Demo row's proof removed with its `+` kept -> red, now named "the claimed row 'Online Demo' has no proof".
+- mutation: AC5/D9, the `ipm-commands` line made `zpm "install ocurush"` with R8b kept -> `tests/ci/repo.test.sh` red ("the block is the release form and the section still says to load from a clone").
+- mutation: AC3 (`ci/readme-block.sh`), the name check turned off (`true || {`) -> `tests/ci/workflow.test.sh` red, 6 failed (space, slash, semicolon, leading digit, `ipm.*`, `Task-2`).
+- mutation: AC6 (b), the guide's "A reload that passes leaves a new game at day 0, ready to play." changed -> `tests/ci/content-guide.test.sh` red (reload phrases).
+- mutation: AC6 (a2) after the helpers moved to `tests/ci/lib.sh`, "Monday to Wednesday raise" made "Monday to Tuesday raise" in `docs/season-dataset.md` -> `tests/ci/season-dataset.test.sh` red (kinds of scene); the README's "Thursday and Friday a late truck and damp air" made "Wednesday and Friday ..." -> `tests/ci/repo.test.sh` red (Rush Week damp days).
+- Runs after the review's patches: shell suites repo 91, workflow 53, content-guide 99, season-dataset 31, web 23, platform-facts 7, and every other `tests/ci` suite that sources `lib.sh` (api-docs 45, build 19, content-gate 86, content-reload 29, demo 28, e2e 18, gate 8, host-timings 60, local-paths 23, package 19, stack-cap 14, stack 65, unit-test 13), all passed. `OCR_STORY_KEY=8-3cr bash ci/ipm-test.sh`: `ipm-test: ok, elapsed=47 second=21`, the load form, step 4c's administrator line; no secret in the output; the stack was removed.
 
 ## Auto Run Result
 

@@ -125,13 +125,21 @@ named_block_missing_fails() {
   [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
 }
 check "readme-block fails for the default block when the README has only the IPM block" named_block_missing_fails
-bad_block_name_fails() {
+# A name that is not lower-case letters, digits and hyphens (a space, a slash, a semicolon, a leading digit, a dot and a star, a capital) is refused even when
+# the README marks a block of exactly that name: without the name check, the block would print.
+odd_name_refused() {
   local out rc
-  out=$(bash ci/readme-block.sh "$WORK/named.md" 'ipm.*' 2>/dev/null)
+  printf 'x\n<!-- %s -->\n```\nodd\n```\n<!-- /%s -->\n' "$1" "$1" >"$WORK/odd-name.md"
+  out=$(bash ci/readme-block.sh "$WORK/odd-name.md" "$1" 2>/dev/null)
   rc=$?
   [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
 }
-check "readme-block refuses a block name that is not lower-case letters, digits and hyphens" bad_block_name_fails
+check "readme-block refuses a marked block whose name holds a space" odd_name_refused 'task 2'
+check "readme-block refuses a marked block whose name holds a slash" odd_name_refused 'task/2'
+check "readme-block refuses a marked block whose name holds a semicolon" odd_name_refused 'task;2'
+check "readme-block refuses a marked block whose name begins with a digit" odd_name_refused '2task'
+check "readme-block refuses a marked block whose name holds a dot and a star" odd_name_refused 'ipm.*'
+check "readme-block refuses a marked block whose name holds a capital" odd_name_refused 'Task-2'
 # The README's IPM block is one line, and one of two: the load form from the clone folder (D3), or the release-day form once the package is in the registry.
 ipm_block_is_allowed() {
   local block

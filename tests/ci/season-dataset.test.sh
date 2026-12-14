@@ -147,6 +147,14 @@ recorded_only() {
   grep -qF -- 'In the recorded weather the play-through uses, every day keeps one of the three kinds of scene away' "$1" || { echo "recorded weather: the page does not say that the one-problem-off rule holds in the recorded weather the play-through uses"; return 1; }
   grep -qF -- 'In live weather a damp forecast can bring damp air on any day.' "$1" || { echo "recorded weather: the page does not say that a damp live forecast can bring damp air on any day"; return 1; }
 }
+# kinds_away_agree <doc> <season>: the page's sentence on the kinds of scene each day raises names the season's days: the days whose recorded sample stays under the humidity line raise a late truck and an expiring lot, the days whose sample peaks at or above it a late truck and damp air.
+kinds_away_agree() {
+  local days line
+  days=$(dry_damp_days "$2") || { echo "kinds of scene: the season has no damp day, or only damp days"; return 1; }
+  line="${days%%$'\t'*} raise a late truck and an expiring lot, ${days#*$'\t'} a late truck and damp air."
+  grep -qF -- "$line" "$1" || { echo "kinds of scene: the page does not say '$line'"; return 1; }
+}
+check "the page's sentence on the kinds of scene names the season's dry and damp days" kinds_away_agree "$DOC" "$SEASON"
 check "the page says the scene limit only sizes the installer's jobs and changes nothing a player sees" scene_limit_reason "$DOC"
 check "the page says the one-problem-off rule holds in the recorded weather only" recorded_only "$DOC"
 
@@ -172,13 +180,6 @@ jq '.design.trucks += [.design.trucks[0]]' "$SEASON" >"$SCRATCH/season-trucks.js
 jq '.design.exceptions |= map(select(.figure != "units"))' "$SEASON" >"$SCRATCH/season-exceptions.json"
 sed -E 's/"commit": "90f15b90705043aab2cd79092db925acc3604a62"/"commit": "0000000000000000000000000000000000000000"/' "$MANIFEST" >"$SCRATCH/manifest.cls"
 
-fails_with() {
-  local want=$1 out
-  shift
-  out=$("$@" 2>&1) && return 1
-  grep -q -F -- "$want" <<<"$out"
-}
-
 check "a truck count the page changed is found" fails_with "the counts of the rows Rush Week adds" counts_agree "$SCRATCH/doc-trucks.md" "$SEASON"
 check "a lot count the page changed is found" fails_with "the counts of the rows Rush Week adds" counts_agree "$SCRATCH/doc-lots.md" "$SEASON"
 check "a total the page changed is found" fails_with "the total of the rows" counts_agree "$SCRATCH/doc-total.md" "$SEASON"
@@ -196,6 +197,12 @@ check "a note that the 6 changes nothing a player sees, lost from the page, is f
 check "a note that the 6 is not the week's design, lost from the page, is found" fails_with "not a choice of the week" scene_limit_reason "$SCRATCH/doc-design.md"
 sed -E 's/In live weather a damp forecast can bring damp air on any day\.//' "$DOC" >"$SCRATCH/doc-live.md"
 sed -E 's/In the recorded weather the play-through uses, every day/Every day/' "$DOC" >"$SCRATCH/doc-recorded.md"
+sed -E 's/Monday to Wednesday raise a late truck/Monday to Tuesday raise a late truck/' "$DOC" >"$SCRATCH/doc-dry-days.md"
+sed -E 's/Thursday and Friday a late truck and damp air/Wednesday and Friday a late truck and damp air/' "$DOC" >"$SCRATCH/doc-damp-days.md"
+jq '.design.weather |= map(if .date == "2026-12-16" then .sample = "nws-2026-12-07" else . end)' "$SEASON" >"$SCRATCH/season-damp-wednesday.json"
+check "a page that names other dry days is found" fails_with "kinds of scene:" kinds_away_agree "$SCRATCH/doc-dry-days.md" "$SEASON"
+check "a page that names other damp days is found" fails_with "kinds of scene:" kinds_away_agree "$SCRATCH/doc-damp-days.md" "$SEASON"
+check "a season whose Wednesday is damp makes the page's sentence wrong" fails_with "kinds of scene:" kinds_away_agree "$DOC" "$SCRATCH/season-damp-wednesday.json"
 check "a page that lost the live-weather sentence is found" fails_with "recorded weather:" recorded_only "$SCRATCH/doc-live.md"
 check "a page that says the rule holds in every weather is found" fails_with "recorded weather:" recorded_only "$SCRATCH/doc-recorded.md"
 

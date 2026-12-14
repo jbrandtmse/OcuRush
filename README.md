@@ -7,7 +7,7 @@
 - **The three problems are the game.** A day can bring a late truck, stock close to its expiry date, or damp air on the way. Each one is a real issue that SCO raises from a KPI. Your choice completes the issue's workflow in SCO, and a choice with effects changes the warehouse data that later days play on.
 - **The four contest tasks are in it:** a supplier on-time KPI, an API that names the next lot to pack, humidity alerts from a weather forecast, and a warehouse dashboard.
 - **You can see what is real.** Every scene has a "What is real here" panel: the product's issue, the KPI that raised it, where each figure comes from, and the calls the game made to SCO.
-- **Play it now** at https://demo.ocurush.com, in your browser, with nothing to install. One player plays at a time, and anyone else waits in a short queue.
+- **Play it now** at https://demo.ocurush.com/ocurush/, in your browser, with nothing to install. One player plays at a time, and anyone else waits in a short queue.
 - **Or install it** with one command: `docker compose up -d --build --wait`.
 
 [Teaser (30 s)](https://www.youtube.com/watch?v=Ejkxns9Mv6c): made by the author with Google Gemini (Veo), AI-generated.
@@ -22,7 +22,7 @@ docker compose up -d --build --wait
 ```
 <!-- /install-commands -->
 
-You need Docker with the `docker compose` plugin (v2 or later), on arm64 or amd64 (an Apple silicon Mac, or a Linux machine). The build downloads the supplied data files over HTTPS from raw.githubusercontent.com, so the machine needs internet access. Leave room for the 6.5 GB contest image and about 2.3 GB more in use while it runs. If your Docker needs `sudo`, put it before each `docker` command below.
+You need Docker with the `docker compose` plugin (v2 or later), on arm64 or amd64 (an Apple silicon Mac, or a Linux machine). The build downloads the supplied data files over HTTPS from raw.githubusercontent.com, so the machine needs internet access. Leave room for the 6.5 GB contest image and about 2.3 GB more in use while it runs. If your Docker needs `sudo`, put it before each `docker` command.
 
 The first run builds the image on top of the contest image. During the build, the installer fetches the 17 supplied data files at the pinned commit, checks each one against a committed SHA-256 manifest, loads them with the product's own loader, compares every table's row count with the manifest, and rebuilds the product's cubes. If any of that fails, the build stops with a plain message that names the file or table. The command returns when the container is healthy.
 
@@ -56,7 +56,7 @@ curl "http://127.0.0.1:52773/ocurush/api/lots/next/PART010?asOf=2026-12-11"
 ```
 <!-- /task-2-commands -->
 
-It answers with the lot that expires first among those with more than 21 days left on that date:
+On a new game, it answers with the lot that expires first among those with more than 21 days left on that date:
 
 <!-- task-2-answer -->
 ```
@@ -102,7 +102,7 @@ zpm "load /home/irisowner/OcuRush"
 
 It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush. Give the folder you cloned to, one the instance can read.
 
-The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines end with `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again changes nothing.
+The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines include `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again changes nothing.
 
 A package install serves the game's pages (`/ocurush`) and its API (`/ocurush/api`) without sign-in on the instance's own web port. The Docker install binds its port to 127.0.0.1. On your instance, anyone who can reach the web port can play the game and call its API.
 
@@ -112,7 +112,7 @@ A package install makes no viewer account. Open the dashboard at `/csp/sc/_DeepS
 
 ## The online demo
 
-Play at https://demo.ocurush.com. There is nothing to sign in to. One player plays at a time, and up to 20 more wait in a queue. Every player starts a new game at the start of the season. While someone is waiting, the seat passes on after 3 minutes without activity, or after 5 minutes without a game action and a one-minute notice. The demo reads the humidity from the National Weather Service forecast for the warehouse, and from a recorded sample when the forecast cannot be read. It has no dashboard link. It shows the same score and supplier on-time figures on the board and on the result screen.
+Play at https://demo.ocurush.com/ocurush/. There is nothing to sign in to. One player plays at a time, and up to 20 more wait in a queue. Every player starts a new game at the start of the season. While someone is waiting, the seat passes on after 3 minutes without activity, or after 5 minutes without a game action and a one-minute notice. The demo reads the humidity from the National Weather Service forecast for the warehouse, and from a recorded sample when the forecast cannot be read. It has no dashboard link. It shows the same score and supplier on-time figures on the board and on the result screen.
 
 ## Bonuses
 
@@ -125,7 +125,7 @@ Bonus points this entry claims, in the contest's table.
 | Embedded Python | Python methods fetch and read the weather forecast (`OcuRush.Engine.Weather`), generate the season (`OcuRush.Season.Generator`), and download and check the supplied data (`OcuRush.Install.Kit`) | + |
 | Docker Container Usage | `Dockerfile` and `docker-compose.yml`: see "Install" | + |
 | IPM Package Deployment | `module.xml`: see "Install with IPM" | + |
-| Online Demo | https://demo.ocurush.com | + |
+| Online Demo | https://demo.ocurush.com/ocurush/ | + |
 | Implement an InterSystems Community Idea | | |
 | Find a Bug in Supply Chain Orchestrator | Reported by the author: [issue 12](https://github.com/intersystems-community/sco-bug-reports/issues/12) and [issue 13](https://github.com/intersystems-community/sco-bug-reports/issues/13), also [issue 14](https://github.com/intersystems-community/sco-bug-reports/issues/14) | + |
 | Complete the Survey | | |

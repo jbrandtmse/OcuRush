@@ -354,14 +354,6 @@ every_object() {
 }
 all_fields_agree() { every_object fields_agree "$1"; }
 
-# fails_with <text> <command...>: true when the command fails and its output holds <text>.
-fails_with() {
-  local want=$1 out
-  shift
-  out=$("$@" 2>&1) && return 1
-  grep -q -F -- "$want" <<<"$out"
-}
-
 # literal_text <file> <fragment> <name>...: the string literals of the first line of the file that holds the fragment, joined with the names between them (one name fewer than literals), or
 # nothing and status 1 when the line is not found or its literals do not match the names.
 literal_text() {
@@ -398,10 +390,10 @@ reraised_agrees() {
 later_gate_agrees() {
   local section line rc=0
   section=$(awk '/^#/ { on = ($0 == "## Before you save"); next } on { print }' "$1")
-  line=$(sed -n -E 's/^.*say "(4\. the later effect of the option )\$option( was applied in no game; nothing was copied)".*$/\1<id>\2/p' "$2" | head -1)
+  line=$(sed -n -E 's/^.*say "(4\. the later effect of the option )\$option([^"]*)".*$/\1<id>\2/p' "$2" | head -1)
   [ -n "$line" ] || { echo "later-effect gate line: the line of $2 was not read"; return 1; }
   grep -qF -- "$line" <<<"$section" || { echo "later-effect gate line: 'Before you save' does not give '$line'"; rc=1; }
-  line=$(sed -n -E 's/^.*echo "(content: )\$season(: the later effect of the option )\$name( was applied in no game)".*$/\1<season>\2<id>\3/p' "$3" | head -1)
+  line=$(sed -n -E 's/^.*echo "(content: )\$season(: the later effect of the option )\$name([^"]*)".*$/\1<season>\2<id>\3/p' "$3" | head -1)
   [ -n "$line" ] || { echo "later-effect gate line: the line of $3 was not read"; return 1; }
   grep -qF -- "$line" <<<"$section" || { echo "later-effect gate line: 'Before you save' does not give '$line'"; rc=1; }
   return "$rc"
@@ -624,6 +616,7 @@ sed -E 's/say "4\. the later effect of the option \$option was applied in no gam
 sed -E 's/The play-through checks this in recorded weather only\.//' "$GUIDE" >"$SCRATCH/guide-recorded-only.md"
 sed -E 's/design` object or to `dayZero`/design` object/' "$GUIDE" >"$SCRATCH/guide-dayzero.md"
 sed -E "s/A reload changes the active season but not the stack's installed/A reload changes the stack's installed/" "$GUIDE" >"$SCRATCH/guide-reload-path.md"
+sed -E 's/^- A reload that passes leaves a new game at day 0, ready to play\.$/- A reload that passes leaves the game as it was./' "$GUIDE" >"$SCRATCH/guide-reload-leaves.md"
 check "a re-advance fault quote that lost a word is found" fails_with "re-advance fault" reraised_agrees "$SCRATCH/guide-reraised.md" "$PLAYTHROUGH"
 check "a re-advance fault the class changed is found" fails_with "'Before you save' does not quote" reraised_agrees "$GUIDE" "$SCRATCH/playthrough-reraised.cls"
 check "a later-effect line of the content gate that the guide changed is found" fails_with "later-effect gate line" later_gate_agrees "$SCRATCH/guide-later-gate.md" "$CONTENT_GATE" "$GATE"
@@ -634,5 +627,6 @@ check "a fault of an event with no scene that the code changed is found" fails_w
 check "a guide that lost the recorded-weather-only sentence is found" fails_with "recorded weather only" reload_phrases_agree "$SCRATCH/guide-recorded-only.md"
 check "a guide that lost the dayZero reload is found" fails_with "dayZero" reload_phrases_agree "$SCRATCH/guide-dayzero.md"
 check "a guide that lost the reload-then-play path is found" fails_with "installed" reload_phrases_agree "$SCRATCH/guide-reload-path.md"
+check "a guide that lost what a passing reload leaves is found" fails_with "a new game at day 0" reload_phrases_agree "$SCRATCH/guide-reload-leaves.md"
 
 finish

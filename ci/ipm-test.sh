@@ -361,8 +361,8 @@ admin_code=$(admin_get -o "$SCRATCH/.admin-body" -w '%{http_code}' "$BASE$DASHBO
 grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.admin-body" || fail "the package install's dashboard page is not titled 'Dashboard Viewer' for an administrator account"
 curl -s --max-time 60 -c "$ADMIN_JAR" -b "$ADMIN_JAR" -o /dev/null "$BASE$DASHBOARD_LINK&IRISLogout=end" || fail "the administrator's sign-out failed"
 rm -f "$ADMIN_JAR"
-curl -s --max-time 60 -o "$SCRATCH/.admin-body" "$BASE$DASHBOARD_LINK"
-if grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.admin-body"; then
+curl -s --max-time 60 -o "$SCRATCH/.anonymous-body" "$BASE$DASHBOARD_LINK" || fail "no answer from $BASE$DASHBOARD_LINK to a request with no credentials"
+if grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.anonymous-body"; then
   fail "the package install's dashboard opened with no credentials"
 fi
 gone=$(printf '%s\n' "Set sc=##class(Security.Users).Delete(\"$ADMIN_USER\") Write \"admin-deleted=\",sc,!" 'Halt' | session %SYS 2>&1 | tr -d '\r' | sed -n 's/^admin-deleted=//p')

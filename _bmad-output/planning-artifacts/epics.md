@@ -1447,6 +1447,7 @@ So that I can play again and see other choices hold up.
 **And** the installer's profile or the README names how to choose it
 - DW-187: `docs/content-guide.md` gives a season writer what R1's sections leave out: each slot's meaning, an example `season.json` with its JSON types, the weather sample's format, which scene an event becomes and what fails a play-through, how to start the gate's stack, and the reload paths in full; every claim true of the code (ledger; routed by Epic 5 decision sheet 2026-12-10, unattended ruling, veto)
 - DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
+- DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
 
 ## Epic 10: External BI report (Superset)
 

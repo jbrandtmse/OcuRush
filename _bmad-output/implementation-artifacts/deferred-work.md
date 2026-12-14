@@ -1258,6 +1258,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-10T08:50:39Z status=escalated owner=burndown by=cr note=owner rules the guide's scope (public text beyond R1); the candidates are in the evidence
 - 2026-12-10T21:16:19Z status=routed owner=9-1-a-second-season by=unattended note=decision sheet Epic 5 (veto, public text): the guide's fuller writer reference is built where a second season is written, after Epic 8 (Planner: no new scope before Epic 8); DW-187 bullet under Story 9.1
 - 2026-12-11T04:17:47Z occurrence=6-1-the-generator-designs-the-week by=cr note=the guide exempts a season with no slip range from the three-kind rule and never says a three-scene day waits 2 s or more in the product's queue
+- 2026-12-14T08:32:31Z occurrence=8-3-the-readme
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1535,6 +1536,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-6-retro-2026-12-12.md (F5, F15, F18, F20; DW-207) | severity: medium | fix-risk: low | footprint: out-of-footprint
 - evidence: docs/content-guide.md ~95, 450, 478, 514-524; docs/season-dataset.md ~62
 - 2026-12-12T04:23:30Z status=routed owner=8-3-the-readme by=retro note=U-140 item 3 accepted; docs only, with the README work
+- 2026-12-14T08:35:26Z status=resolved-by:8-3-the-readme by=adjudication note=D1_(a)-(f),(a2)_applied:docs/content-guide.md:95,450,480,482,519,521,524;docs/season-dataset.md:62;pinned_by_content-guide.test.sh+season-dataset.test.sh(kinds_away_agree)
 
 ### DW-227: No contract or e2e suite plays the season the default local and demo installs ship (Rush Week): ci/stack.sh and the suites default to the test profile and fixture-3day
 - source: epic-6-retro-2026-12-12.md (F7) | severity: medium | fix-risk: low | footprint: out-of-footprint
@@ -1625,6 +1627,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: web/js/view.js:344 target _blank; web/js/main.js:108,359-363 hidden tab clears its timer; Engine/Config.cls:25,28; Engine/Seat.cls:119
 - 2026-12-13T00:18:56Z status=routed owner=8-3-the-readme by=x0 note=Epic 7 retro R1: the README's dashboard section says to come back to the game tab within the idle time (recommended), or the result screen keeps the seat while hidden; 8.3 decides
+- 2026-12-14T08:35:26Z status=resolved-by:8-3-the-readme by=adjudication note=both_halves(U-150):README.md:75_come-back_line_with_Config_idle_minutes;web/js/main.js:89,183_keeps_the_seasonEnd_result_after_the_seat_ends;seat-fixtures.spec.js_new_test
 
 ### DW-243: Viewer.ViewerState swallows every error and returns its all-false defaults, which the demo and test installs' no-viewer checks assert, so a failed read passes as viewer removed
 - source: epic-7-retro-2026-12-13.md | severity: med | fix-risk: low | footprint: out-of-footprint
@@ -1646,6 +1649,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-1-the-ipm-package.md | severity: med | fix-risk: low | footprint: in-epic
 - evidence: StepWebApps makes both applications unauthenticated (AutheEnabled 64, OcuRushPlayer) on the IPM path as on Docker, where ports bind to 127.0.0.1; AD-13 allows the routes; ClosingLines' package form and README ## Install with IPM say nothing of it
 - 2026-12-13T06:58:09Z status=routed owner=8-3-the-readme by=cr note=the IPM paragraph says the game's routes answer without sign-in on the instance's web port (AD-13); veto-window words
+- 2026-12-14T08:35:26Z status=resolved-by:8-3-the-readme by=adjudication note=README.md:107_Install_with_IPM_says_the_game_and_API_are_served_without_sign-in_on_the_instance's_web_port(AD-13);the_installer's_closing_line_is_unchanged(installer_output_out_of_8.3_scope;the_README_is_where_the_judge_reads_it)
 
 ### DW-247: The test-only folder is named in three places (Installer.TESTONLY, PlayThrough.SOURCESKIP for the engine hash, ci/content-gate.sh's host hash) though the spec defines it once
 - source: spec-8-1-the-ipm-package.md | severity: low | fix-risk: med | footprint: in-story
@@ -1730,3 +1734,38 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-3-the-readme.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Loader.cls:1203-1235 (CheckDays) and Advance.cls:207 (the runtime fault); AD-16
 - 2026-12-14T07:43:44Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=harvest note=correct the doc comment in a story that already changes src/OcuRush (the engine hash and both play-through reports change with it)
+
+### DW-263: The demo proxy sample answers 404 at / while the teaser's end card and other public text name the bare host demo.ocurush.com; the README now links /ocurush/
+- source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: deploy/nginx-ocurush.conf:63-65 returns 404 for every path but /ocurush/ and the lots path; docs/handoff/teaser-asset.md:23 says the demo plan must serve that hostname
+- 2026-12-14T08:32:31Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=add a root redirect to /ocurush/ in the sample (no new route reaches the instance, AD-13); the Planner redeploys the proxy
+
+### DW-264: The README's TL;DR, demo section and Online Demo bonus row say the demo can be played now; nothing in this repository shows the host serves the release
+- source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: README.md:10,115,128; docs/handoff/demo-deploy.md says the Planner deploys; this review may send no request to the host
+- 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=human=confirm https://demo.ocurush.com/ocurush/ serves this release before the README is published
+
+### DW-265: The README's IPM section does not say the install changes the instance, needs internet access for the kit, stops part way when the kit tables hold other rows, and has no uninstall
+- source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: Installer steps make a service user, unauthenticated web apps, production items, KPIs, custom objects and IRIS BI on /csp/sc before the kit load; Installer.cls:1104 stops with 'Remove the instance and install again'
+- 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=public text the spec does not give (veto window): owner decides the words, e.g. install on a fresh instance of the contest image
+
+### DW-266: D9(2)'s release-day fill of the Survey, Article and Video bonus rows turns tests/ci/repo.test.sh red: EMPTY_BONUSES requires those rows empty (task 10)
+- source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: a README copy with '| Complete the Survey | <proof> | + |' fails 'bonus table: the row Complete the Survey is not empty'; D9 lists test updates for its step (1) only
+- 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=owner decides: edit EMPTY_BONUSES with each fill before the code freeze, or keep only BI and Community Idea pinned empty
+
+### DW-267: In live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene and the play-through plays recorded weather, so a season whose humidity scenes skip a day stops a live game's advance on a damp day
+- source: spec-8-3-the-readme.md | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: Advance.cls:207 stops the advance; Installer.StepWeather stores live for local and demo; content/fixture-3day humidity scene is day-at-most 2 of 3 days; Rush Week covers every day
+- 2026-12-14T08:32:31Z status=routed owner=9-1-a-second-season by=cr note=a loader check (or a guide rule) that humidity has a day-only scene on every day when the season can play live; Rush Week is safe
+
+### DW-268: The README's and the season page's 'raise a late truck and an expiring lot' days are pinned only as the days that are not damp; no test reads which days have a crossing lot
+- source: spec-8-3-the-readme.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: tests/ci/repo.test.sh readme_rushweek and tests/ci/season-dataset.test.sh kinds_away_agree derive the dry days from the weather samples (lib.sh dry_damp_days); the kit's lots are not in the repository
+- 2026-12-14T08:32:37Z status=wontfix-accepted owner=8-3-the-readme by=cr note=reopen_if=a season edit moves a day's crossing lot while repo.test.sh and season-dataset.test.sh stay green
+
+### DW-269: The README's dashboard section tells a local install to sign in as ocurushviewer on a 127.0.0.1 port; a package install also runs profile local and shows the result screen's dashboard link but has no viewer
+- source: spec-8-3-the-readme.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Installer.StepConfig stores the dashboard link for profile local (package installs included); R8f in the IPM section gives the package install's sign-in
+- 2026-12-14T08:32:37Z status=wontfix-accepted owner=8-3-the-readme by=cr note=reopen_if=a package-install reader reports the viewer sign-in failing from the result screen's dashboard link

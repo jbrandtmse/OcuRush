@@ -1,6 +1,6 @@
 # Assets
 
-This file lists every asset of this entry with its source and license or status: the art drawn in this repository, the data it did not make, and the linked teaser.
+This file lists every asset in this repository, and the teaser it links to, with its source and license or status: the art drawn in this repository, the data it did not make, and the linked teaser.
 
 ## Art drawn in this repository
 

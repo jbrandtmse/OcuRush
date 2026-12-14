@@ -248,6 +248,12 @@ Complete the Survey
 First Article on Developer Community
 Second Article on Developer Community
 Video'
+CLAIMED_BONUSES='Build Your Own Dataset
+Embedded Python
+Docker Container Usage
+IPM Package Deployment
+Online Demo
+Find a Bug in Supply Chain Orchestrator'
 # bonus_rows <README>: the table's data rows under "## Bonuses", one per line: title, proof and added, tab-separated and trimmed.
 bonus_rows() {
   section "$1" '## Bonuses' | awk -F'|' '
@@ -259,13 +265,16 @@ bonus_rows() {
     }'
 }
 readme_bonus_table() {
-  local head titles rows title proof added
+  local head titles rows row title proof added
   head=$(section "$1" '## Bonuses' | grep -E '^\|' | head -1)
   [ "$head" = '| Bonus Title | Proof | Added |' ] || { echo "bonus table: the header is not 'Bonus Title | Proof | Added' (it is: $head)"; return 1; }
   rows=$(bonus_rows "$1")
   titles=$(cut -f1 <<<"$rows")
   [ "$titles" = "$BONUS_TITLES" ] || { echo "bonus table: the 12 rows are not the staff template's, in its order (they are: $(tr '\n' '|' <<<"$titles"))"; return 1; }
-  while IFS=$'\t' read -r title proof added; do
+  # Split on each tab: read with IFS set to a tab would join two tabs and lose an empty Proof cell.
+  while IFS= read -r row; do
+    title=${row%%$'\t'*} row=${row#*$'\t'}
+    proof=${row%%$'\t'*} added=${row#*$'\t'}
     case $added in
       '+') [ -n "$proof" ] || { echo "bonus table: the claimed row '$title' has no proof"; return 1; } ;;
       '') [ -z "$proof" ] || { echo "bonus table: the row '$title' has a proof and no '+'"; return 1; } ;;
@@ -275,6 +284,9 @@ readme_bonus_table() {
   while IFS= read -r title; do
     awk -F'\t' -v t="$title" '$1 == t && $2 == "" && $3 == "" { found = 1 } END { exit !found }' <<<"$rows" || { echo "bonus table: the row '$title' is not empty"; return 1; }
   done <<<"$EMPTY_BONUSES"
+  while IFS= read -r title; do
+    awk -F'\t' -v t="$title" '$1 == t && $3 == "+" { found = 1 } END { exit !found }' <<<"$rows" || { echo "bonus table: the row '$title' is not claimed"; return 1; }
+  done <<<"$CLAIMED_BONUSES"
 }
 
 # readme_teaser <README> <ASSETS.md> <view.js> <Config.cls>: the README's TL;DR holds the page's teaser words with the demo's address, ASSETS.md has a row with the same
@@ -293,7 +305,7 @@ readme_teaser() {
 }
 no_video_file() {
   local found
-  found=$({ git ls-files -co --exclude-standard; [ $# -eq 0 ] || printf '%s\n' "$@"; } | grep -i -E '\.(mp4|mov|webm)$')
+  found=$({ git -c core.quotePath=false ls-files -co --exclude-standard; [ $# -eq 0 ] || printf '%s\n' "$@"; } | grep -i -E '\.(mp4|mov|webm|mkv|avi|m4v)$')
   [ -z "$found" ] || { echo "teaser: a video file is in the repository: $found"; return 1; }
 }
 
@@ -331,6 +343,54 @@ readme_figures() {
   return "$rc"
 }
 
+# readme_dashboard_words <README>: the dashboard section says R5: the new tab and the hidden game tab, the result kept after the seat ends, and how the
+# supplier on-time figure is rounded (DW-242, U-150, U-51).
+readme_dashboard_words() {
+  local sec rc=0 piece
+  sec=$(section "$1" '## The warehouse dashboard')
+  while IFS= read -r piece; do
+    grep -qF -- "$piece" <<<"$sec" || { echo "dashboard section: it does not say '$piece'"; rc=1; }
+  done <<'PIECES'
+The link opens the dashboard in a new tab, and the game tab sends nothing while it is hidden.
+The game tab then still shows the season's result, and taking the seat again starts a new game.
+The supplier on-time figure is the product's on-time KPI value as the product rounds it.
+PIECES
+  return "$rc"
+}
+
+# number_word <n>: a whole number from 1 to 10 as the README writes it.
+number_word() {
+  case $1 in
+    1) echo one ;; 2) echo two ;; 3) echo three ;; 4) echo four ;; 5) echo five ;; 6) echo six ;; 7) echo seven ;; 8) echo eight ;; 9) echo nine ;; 10) echo ten ;;
+    *) echo "$1" ;;
+  esac
+}
+# readme_rushweek <README> <season.json>: the Rush Week section's figures are the season's own: the number of game days, the first and the last day, the day 0 date, the prefix, the
+# counts of the rows the generator adds, and which days are damp (the recorded sample the design gives a day peaks at or above the season's humidity line) and which are not.
+readme_rushweek() {
+  local readme=$1 season=$2 sec n first last year zero prefix trucks lots forecasts total days rc=0
+  sec=$(section "$readme" "## Rush Week: the entry's own dataset")
+  need() { grep -qF -- "$2" <<<"$sec" || { echo "Rush Week: the README does not say '$2' ($1 is that in $season)"; rc=1; }; }
+  n=$(jq -r '.days | length' "$season")
+  first=$(jq -r '.days[0] | (.date | strptime("%Y-%m-%d") | mktime | strftime("%A, %B ")) + (.date[8:] | tonumber | tostring)' "$season")
+  last=$(jq -r '.days[-1] | (.date | strptime("%Y-%m-%d") | mktime | strftime("%A, %B ")) + (.date[8:] | tonumber | tostring)' "$season")
+  year=$(jq -r '.days[-1].date[0:4]' "$season")
+  zero=$(jq -r '.dayZero | (strptime("%Y-%m-%d") | mktime | strftime("%A, %B ")) + (.[8:] | tonumber | tostring)' "$season")
+  prefix=$(jq -r '.design.idPrefix' "$season")
+  trucks=$(jq -r '.design.trucks | length' "$season")
+  lots=$(jq -r '.design.lots | length' "$season")
+  forecasts=$(jq -r '.design.forecasts | length' "$season")
+  total=$((trucks * 4 + lots + forecasts))
+  need "the number of days" "It is $(number_word "$n") game days, $first to $last, $year, played from the contest's supplied data as of $zero."
+  need "the id prefix" "all with the prefix \`$prefix\`"
+  need "the rows added" "adds $total rows to six of the supplied files"
+  need "the rows added" "$(number_word "$trucks") trucks with their lines and purchase orders, $(number_word "$lots") lots and $(number_word "$forecasts") firm orders"
+  days=$(dry_damp_days "$season") || { echo "Rush Week: the season has no damp day, or only damp days; the README's sentence on the kinds of scene does not apply"; return 1; }
+  need "the dry days" "${days%%$'\t'*} raise a late truck and an expiring lot"
+  need "the damp days" "${days#*$'\t'} a late truck and damp air"
+  return "$rc"
+}
+
 # readme_ipm_sentences <README>: the IPM section says how to verify the install, the open routes, the four stops and the administrator sign-in (DW-246, U-153).
 readme_ipm_sentences() {
   local sec link rc=0 piece
@@ -352,6 +412,22 @@ PIECES
   return "$rc"
 }
 
+# readme_ipm_form <README>: the IPM section's sentence on the clone folder goes with the block's form (D3, D9): the load form's section names the block's
+# folder, and the release form's section no longer says to load from a clone.
+readme_ipm_form() {
+  local block sec folder
+  block=$(bash ci/readme-block.sh "$1" ipm-commands) || { echo "IPM form: the README has no ipm-commands block"; return 1; }
+  sec=$(section "$1" '## Install with IPM')
+  case $block in
+    'zpm "install ocurush"')
+      ! grep -qF -- 'a clone of this repository' <<<"$sec" || { echo "IPM form: the block is the release form and the section still says to load from a clone"; return 1; } ;;
+    'zpm "load '*'"')
+      folder=${block#zpm \"load } folder=${folder%\"}
+      grep -qF -- "from a clone of this repository in $folder." <<<"$sec" || { echo "IPM form: the section does not name the load form's folder $folder"; return 1; } ;;
+    *) echo "IPM form: the block is neither form: $block"; return 1 ;;
+  esac
+}
+
 # weather_listed <ASSETS.md>: every recorded weather sample of content/weather/ is named in ASSETS.md.
 weather_listed() {
   local f rc=0
@@ -365,12 +441,6 @@ README_SCRATCH=$(mktemp -d) || exit 1
 trap 'rm -rf "$README_SCRATCH"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-fails_with() {
-  local want=$1 out
-  shift
-  out=$("$@" 2>&1) && return 1
-  grep -qF -- "$want" <<<"$out"
-}
 # swap_rows <title> <title> <file>: the file with the two table rows that start with those titles exchanged.
 swap_rows() {
   awk -v a="| $1 |" -v b="| $2 |" '
@@ -386,7 +456,11 @@ check "README's bonus table has the staff template's 12 rows, Proof exactly wher
 check "README's TL;DR holds the page's teaser line, ASSETS.md has its row, and the README never says Santa" readme_teaser README.md ASSETS.md "$VIEW" "$CONFIG"
 check "no video file is tracked or about to be" no_video_file
 check "README's idle minutes, queue size, action minutes and notice are Config's" readme_figures README.md
+SEASON=content/rush-week/season.json
+check "README's Rush Week section holds the season's days, dates, prefix, row counts and damp days (content/rush-week/season.json)" readme_rushweek README.md "$SEASON"
 check "README's IPM section holds the sentences on verifying, the open routes, the four stops and the administrator sign-in" readme_ipm_sentences README.md
+check "README's dashboard section holds R5's sentences on the new tab, the kept result and the rounded on-time figure" readme_dashboard_words README.md
+check "README's IPM sentence on the clone folder goes with the ipm-commands block's form" readme_ipm_form README.md
 check "ASSETS.md names every recorded weather sample" weather_listed ASSETS.md
 
 swap_rows 'Complete the Survey' 'Video' README.md >"$README_SCRATCH/readme-swapped.md"
@@ -402,8 +476,28 @@ sed -E 's/after 5 minutes without a game action/after 6 minutes without a game a
 sed -E 's/a one-minute notice/a two-minute notice/' README.md >"$README_SCRATCH/readme-notice.md"
 sed -E "s/without sign-in on the instance's own web port\\./with a sign-in./" README.md >"$README_SCRATCH/readme-open-routes.md"
 { cat README.md; echo 'A Santa is in the game.'; } >"$README_SCRATCH/readme-santa.md"
+sed -E 's/It is five game days/It is six game days/' README.md >"$README_SCRATCH/readme-rw-days.md"
+sed -E 's/to Friday, December 18, 2026/to Friday, December 19, 2026/' README.md >"$README_SCRATCH/readme-rw-last.md"
+sed -E 's/as of Friday, December 11/as of Thursday, December 10/' README.md >"$README_SCRATCH/readme-rw-zero.md"
+sed -E 's/all with the prefix `RW`/all with the prefix `XX`/' README.md >"$README_SCRATCH/readme-rw-prefix.md"
+sed -E 's/adds 20 rows/adds 21 rows/' README.md >"$README_SCRATCH/readme-rw-rows.md"
+sed -E 's/four trucks with/five trucks with/' README.md >"$README_SCRATCH/readme-rw-trucks.md"
+sed -E 's/Thursday and Friday a late truck and damp air/Wednesday and Friday a late truck and damp air/' README.md >"$README_SCRATCH/readme-rw-damp.md"
+jq '.design.weather |= map(if .date == "2026-12-16" then .sample = "nws-2026-12-07" else . end)' "$SEASON" >"$README_SCRATCH/season-damp-wednesday.json"
+jq '.days |= .[0:4]' "$SEASON" >"$README_SCRATCH/season-four-days.json"
 grep -v -F -- 'nws-2026-12-08.json' ASSETS.md >"$README_SCRATCH/assets-weather.md"
 grep -v -F -- 'Ejkxns9Mv6c' ASSETS.md >"$README_SCRATCH/assets-teaser.md"
+sed -E 's/^(\| Online Demo \|) [^|]* (\| \+ \|)$/\1 \2/' README.md >"$README_SCRATCH/readme-demo-no-proof.md"
+sed -E 's/^(\| Find a Bug in Supply Chain Orchestrator \|).*$/\1 | |/' README.md >"$README_SCRATCH/readme-bug-unclaimed.md"
+sed -E "s/ The game tab then still shows the season's result, and taking the seat again starts a new game\\.//" README.md >"$README_SCRATCH/readme-no-kept-result.md"
+sed -E 's#^zpm "load /home/irisowner/OcuRush"$#zpm "install ocurush"#' README.md >"$README_SCRATCH/readme-release-with-clone.md"
+sed -E 's#a clone of this repository in /home/irisowner/OcuRush\.#a clone of this repository in /home/irisowner/repo.#' README.md >"$README_SCRATCH/readme-other-clone.md"
+check "a claimed bonus row with no proof is found as such" fails_with "the claimed row 'Online Demo' has no proof" readme_bonus_table "$README_SCRATCH/readme-demo-no-proof.md"
+check "a claimed bonus row made empty is found" fails_with "the row 'Find a Bug in Supply Chain Orchestrator' is not claimed" readme_bonus_table "$README_SCRATCH/readme-bug-unclaimed.md"
+check "a dashboard section without the kept-result sentence is found" fails_with "The game tab then still shows the season's result" readme_dashboard_words "$README_SCRATCH/readme-no-kept-result.md"
+check "a release-form block whose section still names the clone folder is found" fails_with "still says to load from a clone" readme_ipm_form "$README_SCRATCH/readme-release-with-clone.md"
+check "a load-form block whose section names another folder is found" fails_with "does not name the load form's folder /home/irisowner/OcuRush" readme_ipm_form "$README_SCRATCH/readme-other-clone.md"
+check "a video file of another container format in the listing is found" fails_with "a video file is in the repository" no_video_file "media/teaser.mkv"
 check "a README with two bonus rows swapped is found" fails_with "bonus table: the 12 rows" readme_bonus_table "$README_SCRATCH/readme-swapped.md"
 check "a README whose Video row has a proof and no + is found" fails_with "has a proof and no '+'" readme_bonus_table "$README_SCRATCH/readme-video-proof.md"
 check "a README that claims Business Intelligence Visualization is found" fails_with "Business Intelligence Visualization" readme_bonus_table "$README_SCRATCH/readme-bi.md"
@@ -418,6 +512,15 @@ check "a README minute figure that is not SEATIDLEWAITING is found" fails_with "
 check "a README queue size that is not QUEUECAP is found" fails_with "QUEUECAP" readme_figures "$README_SCRATCH/readme-queue.md"
 check "a README action minute figure that is not SEATACTIONIDLE is found" fails_with "SEATACTIONIDLE" readme_figures "$README_SCRATCH/readme-action.md"
 check "a README notice that is not SEATNOTICE is found" fails_with "SEATNOTICE" readme_figures "$README_SCRATCH/readme-notice.md"
+check "a README that says another number of game days is found" fails_with "It is five game days" readme_rushweek "$README_SCRATCH/readme-rw-days.md" "$SEASON"
+check "a README that gives another last day is found" fails_with "December 18" readme_rushweek "$README_SCRATCH/readme-rw-last.md" "$SEASON"
+check "a README that gives another day 0 is found" fails_with "as of Friday, December 11" readme_rushweek "$README_SCRATCH/readme-rw-zero.md" "$SEASON"
+check "a README that gives another row prefix is found" fails_with "the prefix \`RW\`" readme_rushweek "$README_SCRATCH/readme-rw-prefix.md" "$SEASON"
+check "a README that gives another total of rows is found" fails_with "adds 20 rows" readme_rushweek "$README_SCRATCH/readme-rw-rows.md" "$SEASON"
+check "a README that gives another number of trucks is found" fails_with "four trucks with" readme_rushweek "$README_SCRATCH/readme-rw-trucks.md" "$SEASON"
+check "a README that names other damp days is found" fails_with "Thursday and Friday a late truck and damp air" readme_rushweek "$README_SCRATCH/readme-rw-damp.md" "$SEASON"
+check "a season whose Wednesday is damp makes the README's damp days wrong" fails_with "damp air" readme_rushweek README.md "$README_SCRATCH/season-damp-wednesday.json"
+check "a season of four days makes the README's number of days wrong" fails_with "It is four game days" readme_rushweek README.md "$README_SCRATCH/season-four-days.json"
 check "a README IPM section without the open-routes sentence is found" fails_with "without sign-in on the instance's own web port" readme_ipm_sentences "$README_SCRATCH/readme-open-routes.md"
 check "an ASSETS.md that does not name a weather sample is found" fails_with "nws-2026-12-08.json" weather_listed "$README_SCRATCH/assets-weather.md"
 
