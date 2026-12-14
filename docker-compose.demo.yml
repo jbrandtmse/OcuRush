@@ -1,0 +1,6 @@
+# The demo host's override (AD-18). It changes only the restart policy: the base file already binds the web port to 127.0.0.1, where the host's proxy points.
+# Set OCURUSH_PROFILE=demo in the .env next to this file, then:
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build --wait
+services:
+  iris:
+    restart: unless-stopped

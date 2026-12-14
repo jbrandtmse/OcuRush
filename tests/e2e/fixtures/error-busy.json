@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "busy",
+    "message": "Another change to the game is still running; try again in a moment."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "queue-full",
+    "message": "The queue is full. Try again later."
+  }
+}

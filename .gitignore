@@ -1,0 +1,48 @@
+# Secrets: passwords, tokens
+.env
+.env.*
+!.env.example
+
+# InterSystems source exported from a Supply Chain Orchestrator instance, for reference only: never publish.
+# The anchored forms also ignore a symlink, which a worktree bootstrap makes (a pattern with a trailing slash does not).
+irislib/
+irissys/
+/irislib
+/irissys
+
+# Editor settings that can hold IRIS server passwords
+.vscode/settings.json
+*.code-workspace
+
+# BMAD working-memory logs: they quote the owner word for word and are not deliverables
+.memlog.md
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# macOS
+.DS_Store
+
+# /epic-cycle --unattended run state (inbox, run lock, resume prompts)
+_bmad-output/unattended/
+
+# /epic-cycle parallel epic worktrees
+.worktrees/
+
+# Generated outputs: never committed
+node_modules/
+web/dist/
+web/dist-gallery/
+web/.angular/
+web/src/generated/
+web/test-results/
+web/playwright-report/
+tests/test-results/
+tests/playwright-report/
+__pycache__/
+*.pyc
+/release-tree/
+
+# The contest kit and generated data are never committed; test fixtures may hold small CSV files.
+*.csv
+!tests/**/fixtures/**/*.csv

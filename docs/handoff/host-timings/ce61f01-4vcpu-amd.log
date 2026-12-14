@@ -1,0 +1,77 @@
+host: architecture=x86_64
+host: cpus=4
+host: cpu_model=DO-Premium-AMD
+host: memory_total_mb=7941
+host: memory_available_mb=7376
+host: disk_free_mb=62618 (folder 62G free of 77G)
+host: load_average=0.25 0.06 0.02
+host: docker_cpus=4 docker_memory_mb=7941
+pull_seconds=1
+pull_note=the host already held the image, so only its check was timed; a pull of a missing image is not measured here
+install_seconds=143 (a demo-profile stack, built after the pull, web port bound to 127.0.0.1:32768)
+image_size_mb=6137
+gate run 1: result=pass exit=0 seconds=139 games=5
+gate run 1: advance max=3.269 s (target 2, limit 4), click max=0.762 s (target 0.5, limit 1), reset max=1.352 s (target 1, limit 2)
+gate run 1: advance slowest 3.269 s: game 4, day 1, call 0.904 s, queue 1.851 s, scenes 2, reraised 0
+gate run 1: advance slowest 3.199 s: game 4, day 3, call 0.735 s, queue 1.912 s, scenes 2, reraised 0
+gate run 1: advance slowest 3.133 s: game 1, day 4, call 0.712 s, queue 1.919 s, scenes 2, reraised 0
+gate run 1: click slowest 0.762 s: game 3, day 3, scene supplier-wednesday, option wednesday-truck-reorder, sent 0.118, facts 0.229, read 0.37 (settle 0, close 0.279, state 0.09), sync attempts 1/1, lock rows 0
+gate run 1: click slowest 0.744 s: game 2, day 1, scene supplier-monday, option monday-truck-rush, sent 0.112, facts 0.237, read 0.371 (settle 0.001, close 0.267, state 0.103), sync attempts 1/1, lock rows 0
+gate run 1: click slowest 0.717 s: game 4, day 1, scene supplier-monday, option monday-truck-reorder, sent 0.116, facts 0.232, read 0.342 (settle 0.001, close 0.244, state 0.097), sync attempts 1/1, lock rows 0
+gate run 1: reset slowest 1.352 s: after game 3, settle wait 0 s (not counted)
+gate run 1: reset slowest 1.296 s: after game 1, settle wait 0 s (not counted)
+gate run 1: reset slowest 1.219 s: after game 5, settle wait 0 s (not counted)
+gate run 2: result=pass exit=0 seconds=133 games=5
+gate run 2: advance max=3.296 s (target 2, limit 4), click max=0.773 s (target 0.5, limit 1), reset max=1.574 s (target 1, limit 2)
+gate run 2: advance slowest 3.296 s: game 3, day 3, call 0.867 s, queue 1.951 s, scenes 2, reraised 0
+gate run 2: advance slowest 3.221 s: game 1, day 4, call 0.762 s, queue 2.001 s, scenes 2, reraised 0
+gate run 2: advance slowest 3.195 s: game 4, day 4, call 0.754 s, queue 1.947 s, scenes 2, reraised 0
+gate run 2: click slowest 0.773 s: game 3, day 4, scene supplier-thursday, option thursday-truck-reorder, sent 0.135, facts 0.245, read 0.35 (settle 0, close 0.243, state 0.106), sync attempts 1/1, lock rows 0
+gate run 2: click slowest 0.764 s: game 3, day 5, scene supplier-friday, option friday-truck-reorder, sent 0.128, facts 0.137, read 0.491 (settle 0.001, close 0.37, state 0.119), sync attempts 1/1, lock rows 0
+gate run 2: click slowest 0.718 s: game 5, day 4, scene supplier-thursday, option thursday-truck-rush, sent 0.13, facts 0.221, read 0.323 (settle 0.001, close 0.23, state 0.092), sync attempts 1/1, lock rows 0
+gate run 2: reset slowest 1.574 s: after game 5, settle wait 0 s (not counted)
+gate run 2: reset slowest 1.396 s: after game 3, settle wait 0 s (not counted)
+gate run 2: reset slowest 1.212 s: after game 2, settle wait 0 s (not counted)
+gate run 3: result=pass exit=0 seconds=141 games=5
+gate run 3: advance max=3.405 s (target 2, limit 4), click max=0.797 s (target 0.5, limit 1), reset max=1.54 s (target 1, limit 2)
+gate run 3: advance slowest 3.405 s: game 5, day 1, call 0.943 s, queue 1.981 s, scenes 2, reraised 0
+gate run 3: advance slowest 3.293 s: game 1, day 4, call 0.735 s, queue 1.99 s, scenes 2, reraised 0
+gate run 3: advance slowest 3.205 s: game 1, day 3, call 0.72 s, queue 2.008 s, scenes 2, reraised 0
+gate run 3: click slowest 0.797 s: game 5, day 5, scene supplier-friday, option friday-truck-rush, sent 0.133, facts 0.158, read 0.515 (settle 0.001, close 0.392, state 0.122), sync attempts 1/1, lock rows 0
+gate run 3: click slowest 0.794 s: game 5, day 4, scene supplier-thursday, option thursday-truck-rush, sent 0.112, facts 0.242, read 0.362 (settle 0.001, close 0.26, state 0.101), sync attempts 1/1, lock rows 0
+gate run 3: click slowest 0.779 s: game 5, day 2, scene supplier-tuesday, option tuesday-truck-reorder, sent 0.132, facts 0.213, read 0.37 (settle 0.001, close 0.272, state 0.096), sync attempts 1/1, lock rows 0
+gate run 3: reset slowest 1.54 s: after game 2, settle wait 3.015 s (not counted)
+gate run 3: reset slowest 1.407 s: after game 5, settle wait 0 s (not counted)
+gate run 3: reset slowest 1.25 s: after game 3, settle wait 0 s (not counted)
+live weather: a damp forecast (every hour at 95 percent) is served at 127.0.0.1:18080 inside the stack, no port is published
+live trial 1: advance=4.086 s scenes=3 kinds=supplier,expiry,humidity call=1.134 s queue=2.404 s reraised=0 mode=live fallback=none log_rows=0
+live trial 1: over-limit: the advance took 4.086 s; the engine-log rows written during it:
+live trial 2: advance=4.462 s scenes=3 kinds=supplier,expiry,humidity call=1.215 s queue=2.63 s reraised=0 mode=live fallback=none log_rows=0
+live trial 2: over-limit: the advance took 4.462 s; the engine-log rows written during it:
+live trial 3: advance=4.607 s scenes=3 kinds=supplier,expiry,humidity call=1.16 s queue=2.869 s reraised=0 mode=live fallback=none log_rows=0
+live trial 3: over-limit: the advance took 4.607 s; the engine-log rows written during it:
+live trial 4: advance=4.575 s scenes=3 kinds=supplier,expiry,humidity call=1.058 s queue=2.966 s reraised=0 mode=live fallback=none log_rows=0
+live trial 4: over-limit: the advance took 4.575 s; the engine-log rows written during it:
+live trial 5: advance=4.724 s scenes=3 kinds=supplier,expiry,humidity call=1.121 s queue=3.013 s reraised=0 mode=live fallback=none log_rows=0
+live trial 5: over-limit: the advance took 4.724 s; the engine-log rows written during it:
+output_scan=clean (the service password occurs in no printed line)
+summary:
+summary: pull_seconds=1 (AD-17's install limit counts after the pull)
+summary: install_seconds=143 limit=180 ok
+summary: gate_advance_max=3.405 target=2 limit=4 ok
+summary: gate_click_max=0.797 target=0.5 limit=1 ok
+summary: gate_reset_max=1.574 target=1 limit=2 ok
+summary: live_advance_max=4.724 target=2 limit=4 over-limit
+summary: gate_runs_passed=3 of 3
+summary: live_reading_trials=5 of 5 (the day's reading was live, with no fallback code)
+summary: result=over-limit (live advance 4.724s)
+three_kind_trials=5 of 5
+elapsed_seconds=590
+ Container ocr-host-timings-iris-1 Stopping 
+ Container ocr-host-timings-iris-1 Stopped 
+ Container ocr-host-timings-iris-1 Removing 
+ Container ocr-host-timings-iris-1 Removed 
+ Network ocr-host-timings_default Removing 
+ Network ocr-host-timings_default Removed 
+ Image ocr-host-timings-iris:latest Removing 
+ Image ocr-host-timings-iris:latest Removed 

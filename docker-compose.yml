@@ -1,0 +1,27 @@
+# OcuRush on the contest image. Every published port is bound to 127.0.0.1.
+# The base image's pin is the FROM line of the Dockerfile; the build installs OcuRush.
+# OCURUSH_WEB_PORT: host port for the instance's web server; set it empty and
+# Docker picks a free port (ci/stack.sh does).
+# OCURUSH_PROFILE: install profile (local, demo, test); default local.
+# healthcheck: the instance runs, the web server answers and GET /ocurush/api/health says "ready":true, which is so once the start duty has finished for this start (the new
+# service password, the cleared seat and queue and the new game), so the command that waits for health returns when the game can be played.
+# sysctls: reserves 53274, the image's %Java Server port; LOAD DATA starts that server on first use, and a socket left in TIME_WAIT on the port makes the start fail and the load add no row.
+services:
+  iris:
+    build:
+      context: .
+      args:
+        PROFILE: ${OCURUSH_PROFILE:-local}
+        INSTALL_STAMP: ${OCURUSH_INSTALL_STAMP:-}
+    sysctls:
+      - net.ipv4.ip_local_reserved_ports=53274
+    ports:
+      - "127.0.0.1:${OCURUSH_WEB_PORT-52773}:52773"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'iris qlist | grep -q "running" && curl -s -o /dev/null http://localhost:52773/csp/sys/UtilHome.csp && curl -s http://localhost:52773/ocurush/api/health | grep -q "\"ready\":true"'
+      interval: 5s
+      timeout: 10s
+      retries: 120
+      start_period: 10s

@@ -1,0 +1,29 @@
+{
+  "id": "expiry-whole-lot",
+  "on": {"kind": "expiry", "when": [{"condition": "units-at-least", "value": 1000}, {"condition": "day-at-most", "value": 2}]},
+  "art": "short-dated-shelf",
+  "mood": "urgent",
+  "situation": "{units} units of {item} in lot {lot} expire on {expiresOn}, too soon to ship to customers. Packing now takes the next good lot, {nextLot}: {nextUnits} units with {nextDaysLeft} days left.",
+  "stakes": "That is {value} at cost if it ages out on the shelf.",
+  "recommendation": "Move the whole lot while it can still sell.",
+  "options": [
+    {
+      "id": "whole-lot-markdown",
+      "label": "Mark the whole lot down",
+      "outcome": "The whole lot is sold at a lower price.",
+      "effects": [{"verb": "sell-lot", "share": 100, "price": 60}]
+    },
+    {
+      "id": "whole-lot-donate",
+      "label": "Give half of the lot to a food bank",
+      "outcome": "Half of the lot is given to a food bank and leaves stock at its cost. The rest stays on the shelf.",
+      "effects": [{"verb": "donate-lot", "share": 50}]
+    },
+    {
+      "id": "whole-lot-keep",
+      "label": "Keep it on the shelf",
+      "outcome": "The lot stays in stock, and packing still takes lot {nextLot} first.",
+      "effects": [{"verb": "write-off-lot", "share": 50, "after": 1, "overnight": "Lot {lot} stayed on the shelf, too close to its expiry date to ship to customers. Overnight, {units} units of {item} were pulled and written off, worth {amount} at cost."}]
+    }
+  ]
+}

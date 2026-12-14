@@ -1,0 +1,23 @@
+{
+  "id": "expiry-short-dated",
+  "on": {"kind": "expiry"},
+  "art": "short-dated-shelf",
+  "mood": "tense",
+  "situation": "{units} units of {item} in lot {lot} have {daysLeft} days left, too few to ship to customers. Packing now takes the next good lot, {nextLot}, which expires on {nextExpiresOn}.",
+  "stakes": "That is {value} at cost if they are not sold.",
+  "recommendation": "Clear the lot before it expires.",
+  "options": [
+    {
+      "id": "short-dated-write-off",
+      "label": "Write the lot off",
+      "outcome": "The whole lot is removed from stock.",
+      "effects": [{"verb": "write-off-lot", "share": 100}]
+    },
+    {
+      "id": "short-dated-keep",
+      "label": "Keep it on the shelf",
+      "outcome": "The lot stays in stock, and packing still takes lot {nextLot} first.",
+      "effects": []
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+# /epic-cycle --unattended policy. Project-owned: the kit writes this template only when the file is absent and
+# never overwrites it. The categories are data the lead classifies against (doctrine: epic-cycle-unattended.md U3):
+# hard_stops first, then owner_only (park), then veto_window (decide and report); anything else is decided.
+# Changing this file mid-run stops the run at the next story boundary: change it during a hold, commit it, then resume
+# (the resume records the new version). Orchestrator mode reads it from the main checkout.
+version: 2
+product_defaults:      # tie-break principles for calls made alone, most important first (edit for this project)
+  - The architecture spine is the contract; where it is silent, choose the simplest option consistent with it.
+  - When a choice trades safety for convenience, keep the safe behaviour and make it convenient.
+  - Measure, don't guess; anything not yet measured is labelled (inference).
+  - Smaller is better; split rather than stretch a story.
+  - Text claims only what the product does.
+owner_fixed:           # values the owner chose; quoted verbatim in every stage, runner and resume prompt; never re-derived
+  - "Use only the dev slot Rule 21 assigns. Never another IRIS instance, container or MCP profile."
+  - "Every committed file will be public: name no other contest entry or entrant, use US spellings, and never paste InterSystems reference source."
+  - "Code freezes on Sunday, December 20, 2026, at 8:59 pm Pacific. Nothing changes after it."
+  - "The game has a holiday theme and graphics. All art is original or under an allowed license, and every asset is listed with its source and license."
+  - "The season starts on Monday, December 14, 2026."
+  - "The season is five game days, Monday, December 14 to Friday, December 18, 2026."
+  - "The online demo is single-seat: one player at a time. No multiplayer."
+  - "The game resets between players: every player starts from a clean day 1."
+  - "Recorded forecast samples from the United States National Weather Service may be committed as US government public-domain data, each recorded in ASSETS.md with its source, fetch time and that status. This covers those samples only; it adds no license to licences_allowed."
+  - "No AI model in the product."
+  - "The game is original: no character, art, music, level, name or look taken from an existing game."
+stage_preamble: ""     # a project line that must head every stage prompt (e.g. "one test-runner call per message")
+milestones:            # set by the Contest Planner on 2026-12-03 from the epics; they define "the release"
+  - {date: 2026-12-08, scope: [1, 2], name: "one game day end to end in the real code"}
+  - {date: 2026-12-13, scope: [3, 4, 5, 6], name: "engine complete; Rush Week playable in the page"}
+  - {date: 2026-12-16, scope: [7, 8], name: "dashboard, package, demo and README"}
+                       # Epic 9 (a second season) is outside every milestone: it is built only if time allows.
+licences_allowed: [MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD]   # 0BSD allowed by the owner's ruling of 2026-12-01
+hard_stops:            # checked FIRST. Stop the affected unit (story, epic, slot or run); record; continue elsewhere
+  - a security incident (a secret in a commit, log, trace or ANY printed output; pushing to any remote other than origin; changing repository or package visibility) - never rewrite history
+  - a red CI head that is not a known flake and cannot be fixed inside its story, nor fixed forward (limits.fix_forward_per_cause)
+  - a conflict that cannot be classified
+  - agent liveness that cannot be established; a live orphan writer that cannot be stopped
+  - a tooling need that cannot be met
+  - a workspace integrity error; a policy or doctrine file whose hash changed without a logged resume
+owner_only:            # park: record in the inbox, continue with independent work. Park ONLY on an explicit match here.
+  - releases, tags, release pull requests, anything landing on the trunk
+  - anything outward-facing (publishing, posting, filing external reports, DNS or hosting, repository or service settings, making anything public)
+  - dropping scope from a release, or deferring it out of the release; moving an AC when no milestone defines the release
+  - changing a number stated as a product target in the PRD or epics (implementation details such as timeouts, batch sizes and retry counts are decide)
+  - changing epic boundaries, story-to-epic assignment, or dependency statements
+  - waiving a HIGH finding
+  - money, accounts, keys, quota; a dependency under a licence not in licences_allowed
+  - destroying or migrating data on a shared (non-throwaway) runtime
+  - agent instruction files (CLAUDE.md, AGENTS.md, anything under .claude/) and anything under _bmad/ (the kit's own run-state writes excepted)
+  - stopping, recreating or tearing down a runtime resource this run did not start (using one is fine)
+  - rewriting pushed history (force-push); deleting branches or tags other than the kit's own merged epic branches
+veto_window:           # decide now and report; the owner may reverse before the next release
+  - security posture; how secrets and credentials are stored or handled
+  - privileges, roles and access grants
+  - a change to how stored data is kept (schema, format, retention)
+  - weakening a guarantee stated in the PRD, the spine or a spec's intent
+  - public-facing text NOT already specified in the UX or PRD; claims about what the product does; licence and attribution notices; project or owner identity
+  - a new third-party dependency under a licence in licences_allowed, pinned to an exact version
+  - moving an AC to a not-yet-planned story in the same release (never one a release gate, milestone or end-to-end acceptance test depends on)
+  - adding an AC to another epic's not-yet-planned story (sequential; parallel runs route this to the orchestrator)
+  - amending an architecture decision (AD), within the bounds of the doctrine's U7
+gates:
+  retrospective: headless      # headless | skip (skip for quota-tight runs)
+  model_tier: record_only      # offers are recorded, never applied (tier and effort changes are spend); the mandatory rollbacks still apply
+  merge_to_feature: when_green # when_green | hold
+  merge_conflicts: resolve     # resolve | ask. Overrides parallel.yaml integrate_conflicts for the run
+  gap_fill: burndown           # burndown | none
+  gap_fill_stories: []         # standing cleanup stories, per epic, that plan the gap-fill supply (e.g. ["4-9-epic-4-cleanup"])
+limits:
+  clarification_rounds: 3      # per stage per story; then the story stops
+  split_children: 6            # stories one original story may become; past that the story stops
+  fix_forward_per_cause: 1     # per first-red sha; then the epic stops
+  gap_fill_per_epic: 2         # gap-fill stories one epic may charter while its other stories are blocked
+  veto_open_max: 20            # open veto items; at the limit, merges to the feature branch are held until --review
+  unverified_stories: 1        # stories that may be committed past an unresolved CI result during a CI outage
+ci: {queue_minutes: 60, blocked_hours: 6, without_ci: local_green}   # without_ci: local_green | hold - asked at launch when empty and CI is none/unavailable
+hold: {at: "", after_hours: 0} # your time hold: a clock time (ISO 8601, UTC) or hours since the run started or you last resumed it; a relaunch honours it
+notify: {push: true}

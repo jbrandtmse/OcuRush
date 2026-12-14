@@ -1,0 +1,55 @@
+{
+  "id": "supplier-thursday",
+  "on": {
+    "kind": "supplier",
+    "when": [
+      {
+        "condition": "day-at-least",
+        "value": 4
+      },
+      {
+        "condition": "day-at-most",
+        "value": 4
+      }
+    ]
+  },
+  "art": "late-truck-bay",
+  "mood": "urgent",
+  "situation": "Only Friday is left after today. A truck from {supplier} with {units} units of parts was due on {due} and is now expected on {arrives}.",
+  "stakes": "The parts are worth {worth} at cost. {supplier} has delivered {delivered} trucks, {onTime} of them on time, and its share stands at {share} percent.",
+  "recommendation": "A truck that lands after the week ends does nothing for this week.",
+  "options": [
+    {
+      "id": "thursday-truck-wait",
+      "label": "Wait for the truck",
+      "outcome": "The truck stays on the road and is expected on {arrives}.",
+      "effects": []
+    },
+    {
+      "id": "thursday-truck-rush",
+      "label": "Pay to rush it in today",
+      "outcome": "The truck lands today, {date}, and its parts go into stock. The rush costs a fee.",
+      "effects": [
+        {
+          "verb": "expedite-truck",
+          "fee": 14
+        }
+      ]
+    },
+    {
+      "id": "thursday-truck-reorder",
+      "label": "Cancel it and buy elsewhere",
+      "outcome": "The truck is canceled and the same parts are bought elsewhere, arriving today. They cost a fee on top of their price, and so does the cancellation.",
+      "effects": [
+        {
+          "verb": "cancel-truck",
+          "fee": 5
+        },
+        {
+          "verb": "reorder-elsewhere",
+          "fee": 20
+        }
+      ]
+    }
+  ]
+}

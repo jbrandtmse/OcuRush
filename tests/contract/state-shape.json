@@ -1,0 +1,771 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ocurush:state-shape",
+  "$comment": "The required keys and enum values of the reply of GET /ocurush/api/state (AD-9). Keys may be added to a reply; this file lists the ones a reader may rely on. Only the keywords $schema, $id, $comment, title, description, type, required, properties, items and enum are used, so a small checker can apply the file.",
+  "title": "The state of an OcuRush game",
+  "type": "object",
+  "required": [
+    "seat",
+    "game",
+    "scenes",
+    "board",
+    "result",
+    "weather",
+    "overnight",
+    "dashboard"
+  ],
+  "properties": {
+    "seat": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "status",
+        "position"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "seated",
+            "queued",
+            "none"
+          ]
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "idleNotice": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "passesIn"
+          ],
+          "properties": {
+            "passesIn": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "teaser": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "game": {
+      "type": "object",
+      "required": [
+        "season",
+        "day",
+        "date",
+        "phase"
+      ],
+      "properties": {
+        "season": {
+          "type": "string"
+        },
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "queue",
+            "dayStart",
+            "scenes",
+            "outcome",
+            "seasonEnd",
+            "resetting"
+          ]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "message",
+          "art",
+          "mood",
+          "text",
+          "options",
+          "decision",
+          "real"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The scene id, which is the uid of the event."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "supplier",
+              "expiry",
+              "humidity"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "raising",
+              "raised",
+              "ready",
+              "applied",
+              "failed"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Plain words that say why a scene failed; empty otherwise."
+          },
+          "art": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mood": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "situation",
+              "stakes",
+              "recommendation"
+            ],
+            "properties": {
+              "situation": {
+                "type": "string"
+              },
+              "stakes": {
+                "type": "string"
+              },
+              "recommendation": {
+                "type": "string"
+              }
+            }
+          },
+          "options": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "letter",
+                "label"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "letter": {
+                  "type": "string",
+                  "enum": [
+                    "A",
+                    "B",
+                    "C"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "decision": {
+            "type": "object",
+            "required": [
+              "status",
+              "productStatus",
+              "outcome",
+              "option"
+            ],
+            "properties": {
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "pending",
+                  "applied",
+                  "failed",
+                  null
+                ]
+              },
+              "productStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "awaiting",
+                  "confirmed",
+                  "actionError",
+                  "repaired",
+                  null
+                ]
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "object",
+                  "null"
+                ]
+              },
+              "option": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "id",
+                  "letter"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "letter": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "real": {
+            "type": "object",
+            "required": [
+              "issue",
+              "kpi",
+              "figures",
+              "rules",
+              "calls",
+              "dayCalls",
+              "weather"
+            ],
+            "properties": {
+              "issue": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "uid",
+                  "status",
+                  "kpi"
+                ],
+                "properties": {
+                  "uid": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kpi": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "kpi": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "name",
+                  "value",
+                  "watchingThreshold",
+                  "warningThreshold"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "watchingThreshold": {
+                    "type": "number"
+                  },
+                  "warningThreshold": {
+                    "type": "number"
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "description": "The real date (YYYY-MM-DD, UTC) the product computed the value from its own clock; present only when the KPI's value counts something the product works out from the real clock."
+                  }
+                }
+              },
+              "figures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "slot",
+                    "label",
+                    "value",
+                    "text",
+                    "source"
+                  ],
+                  "properties": {
+                    "slot": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "The figure's words, from the server."
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object"
+                    },
+                    "asOf": {
+                      "type": "string",
+                      "description": "The real date (YYYY-MM-DD, UTC) the product computed the value from its own clock; present only on a value that counts something the product works out from the real clock."
+                    }
+                  }
+                }
+              },
+              "rules": {
+                "type": "array",
+                "description": "The game rules the scene's kind states, each worded by the server with its numbers filled in from the season's rules or the engine's own rule: the rules of the game itself, apart from what the product holds.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "calls": {
+                "type": "array",
+                "description": "The call log rows of the scene's own calls, in the order they were written.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "path",
+                    "status",
+                    "ms"
+                  ],
+                  "properties": {
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "ms": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "dayCalls": {
+                "type": "array",
+                "description": "The call log rows of the day that belong to no scene of that day, in the order they were written: those with no event uid, and those whose uid names no scene of that day (the product reads of a later effect, on the day they run, and the reading of a dry day's weather).",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "path",
+                    "status",
+                    "ms"
+                  ],
+                  "properties": {
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "ms": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "weather": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The weather block of a humidity scene's reading, null for any other scene and before the humidity scene's view is composed: the reading's own mode, fetch time and source, the hour of its peak, and the code of the fallback when a recorded sample stood in for the live forecast.",
+                "required": [
+                  "mode",
+                  "fetchedAt",
+                  "source",
+                  "peakAt",
+                  "fallback"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "recorded"
+                    ]
+                  },
+                  "fetchedAt": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "peakAt": {
+                    "type": "string"
+                  },
+                  "fallback": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "board": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The day's board: null until every scene of the day is settled; its figures come from the product's KPIs and the season's score rule.",
+      "required": [
+        "day",
+        "date",
+        "figures"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "label",
+              "value",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The season's result: null until the season's last day is settled.",
+      "required": [
+        "season",
+        "lines",
+        "figures"
+      ],
+      "properties": {
+        "season": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slot",
+              "value",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "slot": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "weather": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The game day's weather: the day's humidity reading against the season's damp-air line; null at day 0, while a reset is in progress and when the day has no reading. text is the plain line of a day with no damp air, and null on a damp day and when the season has no damp-air line.",
+      "required": [
+        "date",
+        "peakHumidity",
+        "threshold",
+        "damp",
+        "mode",
+        "source",
+        "fetchedAt",
+        "peakAt",
+        "fallback",
+        "text"
+      ],
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "peakHumidity": {
+          "type": "integer"
+        },
+        "threshold": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "damp": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "recorded"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "fetchedAt": {
+          "type": "string"
+        },
+        "peakAt": {
+          "type": "string"
+        },
+        "fallback": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "overnight": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What earlier choices brought about overnight on the game day: null at day 0 and while a reset is in progress; consequences is [] when nothing came back.",
+      "required": [
+        "day",
+        "date",
+        "consequences"
+      ],
+      "properties": {
+        "day": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string"
+        },
+        "consequences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "scene",
+              "option",
+              "verb",
+              "decidedOn",
+              "text",
+              "figures",
+              "ledger"
+            ],
+            "properties": {
+              "scene": {
+                "type": "string"
+              },
+              "option": {
+                "type": "string"
+              },
+              "verb": {
+                "type": "string"
+              },
+              "decidedOn": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "figures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "slot",
+                    "value",
+                    "text",
+                    "source"
+                  ],
+                  "properties": {
+                    "slot": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "ledger": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dashboard": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The install profile's link to the warehouse dashboard, a path on the instance's web port: a string on a local install and null on every other profile, and in the queue's view."
+    }
+  }
+}
