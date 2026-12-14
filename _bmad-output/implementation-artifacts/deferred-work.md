@@ -1769,3 +1769,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-3-the-readme.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Installer.StepConfig stores the dashboard link for profile local (package installs included); R8f in the IPM section gives the package install's sign-in
 - 2026-12-14T08:32:37Z status=wontfix-accepted owner=8-3-the-readme by=cr note=reopen_if=a package-install reader reports the viewer sign-in failing from the result screen's dashboard link
+
+### DW-270: The demo host misses every AD-17 limit at ce61f01: 2 vCPU install 262 s, advance 5.428, click 1.878, reset 3.238, live advance 5.484; 4 vCPU install 212 s, advance 4.287, click 1.218, reset 2.117, live advance 6.382; 0 of 3 gate runs pass on each
+- source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: high | fix-risk: med | footprint: out-of-footprint
+- evidence: docs/handoff/platform-facts.md 8.2c section M2, M3; docs/handoff/host-timings/ce61f01-2vcpu.log and ce61f01-4vcpu.log; every slow click sync 1/1, lock rows 0; queue 1.5-2.0 s as on the hosted runner, call 1.0-2.7 s against 0.58-0.78 s hosted
+- 2026-12-14T13:05:24Z status=decision-pending owner=burndown by=lead note=human=Contest Planner (demo host operator, U-136, U-139): choose a host whose cores meet AD-17 and re-run ci/host-timings.sh; a number past its limit gets no rerun-to-green, no raise, no exclusion
+
+### DW-271: On a slower CPU the advance's call grows 1.3-3x (1.017-2.653 s on the demo host against 0.579-0.777 s hosted) while the product's queue stays about 2 s; OcuRush's own share of the call on a slow CPU is not measured
+- source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: platform-facts.md 8.2c M2, M3 and Reading; hosted run 49251269085 slowest advances call .777/.579/.586, queue 1.911/1.997/1.999
+- 2026-12-14T13:05:24Z status=routed owner=burndown by=lead note=measure where the advance call's time goes on a CPU-capped stack (docker --cpus, as 8.2b M1) and cut OcuRush's own share if measurable; no limit, pool, poll or queue changed; asked by the Contest Planner 2026-12-14
