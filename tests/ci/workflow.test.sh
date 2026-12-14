@@ -109,12 +109,15 @@ check "readme-block fails on a marker inside a line" block_fails "$WORK/inline.m
 block_prints_unfenced() { [ "$(bash ci/readme-block.sh "$WORK/fenced.md")" = "docker compose up" ]; }
 check "readme-block prints a fenced block without its fences" block_prints_unfenced
 
-# A second block, named: the README's ipm-commands block prints on its own, the default block is untouched by it, a name that is not lower-case letters and hyphens is refused,
+# A second block, named: the README's ipm-commands block prints on its own, the default block is untouched by it, a name that is not lower-case letters, digits and hyphens is refused,
 # and a block of another name is not read as the default one.
 printf 'x\n<!-- install-commands -->\n```\ndocker compose up\n```\n<!-- /install-commands -->\n<!-- ipm-commands -->\n```\nzpm "install a"\n```\n<!-- /ipm-commands -->\n' >"$WORK/named.md"
 printf 'x\n<!-- ipm-commands -->\n```\nzpm "install a"\n```\n<!-- /ipm-commands -->\n' >"$WORK/only-ipm.md"
 named_block_prints() { [ "$(bash ci/readme-block.sh "$WORK/named.md" ipm-commands)" = 'zpm "install a"' ] && [ "$(bash ci/readme-block.sh "$WORK/named.md")" = "docker compose up" ]; }
 check "readme-block prints the named block, and the default block beside it" named_block_prints
+printf 'x\n<!-- task-2-commands -->\n```\ncurl "http://127.0.0.1:52773/x"\n```\n<!-- /task-2-commands -->\n' >"$WORK/digit-name.md"
+digit_block_prints() { [ "$(bash ci/readme-block.sh "$WORK/digit-name.md" task-2-commands)" = 'curl "http://127.0.0.1:52773/x"' ]; }
+check "readme-block prints a block whose name holds a digit" digit_block_prints
 named_block_missing_fails() {
   local out rc
   out=$(bash ci/readme-block.sh "$WORK/only-ipm.md" 2>/dev/null)
@@ -128,9 +131,23 @@ bad_block_name_fails() {
   rc=$?
   [ "$rc" -eq 1 ] && [ -z "$out" ] || { echo "rc=$rc out=$out"; return 1; }
 }
-check "readme-block refuses a block name that is not lower-case letters and hyphens" bad_block_name_fails
-readme_has_ipm_command() { [ "$(bash ci/readme-block.sh README.md ipm-commands)" = 'zpm "install ocurush"' ]; }
-check "the README's ipm-commands block is the one command zpm \"install ocurush\"" readme_has_ipm_command
+check "readme-block refuses a block name that is not lower-case letters, digits and hyphens" bad_block_name_fails
+# The README's IPM block is one line, and one of two: the load form from the clone folder (D3), or the release-day form once the package is in the registry.
+ipm_block_is_allowed() {
+  local block
+  block=$(bash ci/readme-block.sh "$1" ipm-commands) || return 1
+  [ "$block" = 'zpm "load /home/irisowner/OcuRush"' ] || [ "$block" = 'zpm "install ocurush"' ]
+}
+readme_has_ipm_command() { ipm_block_is_allowed README.md; }
+check "the README's ipm-commands block is the one command zpm \"load /home/irisowner/OcuRush\" or zpm \"install ocurush\"" readme_has_ipm_command
+ipm_fixture() { printf 'x\n<!-- ipm-commands -->\n```\n%b\n```\n<!-- /ipm-commands -->\n' "$1" >"$WORK/ipm-fixture.md"; }
+ipm_fixture_allowed() { ipm_fixture "$1" && ipm_block_is_allowed "$WORK/ipm-fixture.md"; }
+ipm_fixture_refused() { ipm_fixture "$1" && ! ipm_block_is_allowed "$WORK/ipm-fixture.md"; }
+check "an ipm-commands block of the load form is allowed" ipm_fixture_allowed 'zpm "load /home/irisowner/OcuRush"'
+check "an ipm-commands block of the release form is allowed" ipm_fixture_allowed 'zpm "install ocurush"'
+check "an ipm-commands block that loads another folder is refused" ipm_fixture_refused 'zpm "load /home/irisowner/Elsewhere"'
+check "an ipm-commands block of another package is refused" ipm_fixture_refused 'zpm "install ocurush-x"'
+check "an ipm-commands block of two lines is refused" ipm_fixture_refused 'zpm "load /home/irisowner/OcuRush"\nzpm "install ocurush"'
 PIN=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' Dockerfile | head -1)
 steps_match_in() {
   jq -e --arg block "$BLOCK" --arg pin "$PIN" '

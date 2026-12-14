@@ -39,6 +39,8 @@
 # OCR_INSTALL_LIMIT: the limit in seconds (default 360, twice AD-17's 3 minutes).
 # The project and its built image are removed on exit, also on failure, and the test fails
 # when a container, network, volume or built image of the project is left after that.
+# The README's task 2 follows the first install's HTTP checks, while the game is at day 0: the block task-2-commands, with only the port of
+# 127.0.0.1:52773 replaced by the stack's, must answer 200 and a body equal (jq -S) to the block task-2-answer; one "task-2:" line says so.
 # Also runs ci/health-check.sh from the scratch copy with no argument, as the amd64 workflow's
 # step 4 does (there compose names the project after the folder; here COMPOSE_PROJECT_NAME
 # names it), and prints its health: line.
@@ -466,6 +468,27 @@ for path in /ocurush/missing.js /ocurush/../x; do
   [ "$CODE" = 404 ] || fail "GET $path answered $CODE; expected 404"
   echo "http: $path 404"
 done
+
+# The README's task 2 (D7): its command, with only the port of 127.0.0.1:52773 replaced by this stack's, answers 200 and the answer the README gives, while the game is at day 0.
+TASK2_COMMAND=$(bash "$REPO/ci/readme-block.sh" "$REPO/README.md" task-2-commands) || fail "README.md has no block between <!-- task-2-commands --> and <!-- /task-2-commands -->"
+TASK2_ANSWER=$(bash "$REPO/ci/readme-block.sh" "$REPO/README.md" task-2-answer) || fail "README.md has no block between <!-- task-2-answer --> and <!-- /task-2-answer -->"
+case $TASK2_COMMAND in *127.0.0.1:52773*) ;; *) fail "the README's task-2 command does not name 127.0.0.1:52773" ;; esac
+TASK2_RUN=${TASK2_COMMAND//127.0.0.1:52773/127.0.0.1:$PORT}
+TASK2_URL=$(printf '%s\n' "$TASK2_RUN" | grep -o 'http://[^" ]*' | head -1)
+[ -n "$TASK2_URL" ] || fail "the README's task-2 command holds no address"
+fetch "${TASK2_URL#"$BASE"}"
+[ "$CODE" = 200 ] || fail "the README's task-2 request answered $CODE; expected 200 with no credentials"
+TASK2_BODY=$(bash -c "$TASK2_RUN" 2>/dev/null) || fail "the README's task-2 command failed"
+printf '%s' "$TASK2_ANSWER" | jq -e . >/dev/null 2>&1 || fail "the README's task-2 answer is not JSON"
+printf '%s' "$TASK2_BODY" | jq -e . >/dev/null 2>&1 || fail "the README's task-2 command did not answer JSON"
+if [ "$(printf '%s' "$TASK2_BODY" | jq -S . 2>/dev/null)" != "$(printf '%s' "$TASK2_ANSWER" | jq -S . 2>/dev/null)" ]; then
+  echo "install-test: the README's task-2 command answered:" >&2
+  printf '%s\n' "$TASK2_BODY" >&2
+  echo "install-test: the README gives this answer:" >&2
+  printf '%s\n' "$TASK2_ANSWER" >&2
+  fail "the README's task-2 answer is not what its command answers"
+fi
+echo "task-2: the README's command answered 200 and the README's answer"
 
 unknown=$(printf '%s\n' \
   'Set sc=##class(Security.Users).Get("UnknownUser",.p)' \

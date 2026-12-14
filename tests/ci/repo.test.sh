@@ -207,6 +207,220 @@ viewer_password_only_where_allowed() {
 }
 check "the viewer's password is only in README.md and in the VIEWERPASSWORD class" viewer_password_only_where_allowed
 
+# Story 8.3: the README's shape and its numbers, each checked on the README and on a copy that breaks it (the broken copy must fail and name the part).
+CONFIG=src/OcuRush/Engine/Config.cls
+VIEW=web/js/view.js
+# section <file> <heading>: the lines of the README's section with that exact heading line, without it.
+section() { awk -v h="$2" '/^## / { on = ($0 == h); next } on' "$1"; }
+# param <name>: the value of the Config class's parameter.
+param() { sed -n -E "s/^Parameter $1 = \"?([^\";]*)\"?;\$/\\1/p" "$CONFIG" | head -1; }
+
+README_HEADINGS='## TL;DR
+## Install
+## Try a warehouse task
+## The warehouse dashboard
+## What is real here
+## Rush Week: the entry'"'"'s own dataset
+## Install with IPM
+## The online demo
+## Bonuses'
+readme_headings() {
+  local have
+  have=$(grep -E '^## ' "$1")
+  [ "$have" = "$README_HEADINGS" ] || { echo "README headings: the '##' headings are not the nine in order; they are: $(tr '\n' '|' <<<"$have")"; return 1; }
+}
+
+BONUS_TITLES='Build Your Own Dataset
+Business Intelligence Visualization
+Embedded Python
+Docker Container Usage
+IPM Package Deployment
+Online Demo
+Implement an InterSystems Community Idea
+Find a Bug in Supply Chain Orchestrator
+Complete the Survey
+First Article on Developer Community
+Second Article on Developer Community
+Video'
+EMPTY_BONUSES='Business Intelligence Visualization
+Implement an InterSystems Community Idea
+Complete the Survey
+First Article on Developer Community
+Second Article on Developer Community
+Video'
+# bonus_rows <README>: the table's data rows under "## Bonuses", one per line: title, proof and added, tab-separated and trimmed.
+bonus_rows() {
+  section "$1" '## Bonuses' | awk -F'|' '
+    /^\|/ {
+      n++
+      if (n <= 2) next
+      for (i = 2; i <= 4; i++) { gsub(/^ +| +$/, "", $i) }
+      printf "%s\t%s\t%s\n", $2, $3, $4
+    }'
+}
+readme_bonus_table() {
+  local head titles rows title proof added
+  head=$(section "$1" '## Bonuses' | grep -E '^\|' | head -1)
+  [ "$head" = '| Bonus Title | Proof | Added |' ] || { echo "bonus table: the header is not 'Bonus Title | Proof | Added' (it is: $head)"; return 1; }
+  rows=$(bonus_rows "$1")
+  titles=$(cut -f1 <<<"$rows")
+  [ "$titles" = "$BONUS_TITLES" ] || { echo "bonus table: the 12 rows are not the staff template's, in its order (they are: $(tr '\n' '|' <<<"$titles"))"; return 1; }
+  while IFS=$'\t' read -r title proof added; do
+    case $added in
+      '+') [ -n "$proof" ] || { echo "bonus table: the claimed row '$title' has no proof"; return 1; } ;;
+      '') [ -z "$proof" ] || { echo "bonus table: the row '$title' has a proof and no '+'"; return 1; } ;;
+      *) echo "bonus table: the row '$title' has '$added' in Added; it is '+' or empty"; return 1 ;;
+    esac
+  done <<<"$rows"
+  while IFS= read -r title; do
+    awk -F'\t' -v t="$title" '$1 == t && $2 == "" && $3 == "" { found = 1 } END { exit !found }' <<<"$rows" || { echo "bonus table: the row '$title' is not empty"; return 1; }
+  done <<<"$EMPTY_BONUSES"
+}
+
+# readme_teaser <README> <ASSETS.md> <view.js> <Config.cls>: the README's TL;DR holds the page's teaser words with the demo's address, ASSETS.md has a row with the same
+# link and note, and the README never says Santa.
+readme_teaser() {
+  local readme=$1 assets=$2 view=$3 config=$4 link note url line plain
+  link=$(sed -n -E "s/.*TEASER = Object.freeze\(\{ link: '([^']*)', note: '([^']*)' \}\);.*/\\1/p" "$view" | head -1)
+  note=$(sed -n -E "s/.*TEASER = Object.freeze\(\{ link: '([^']*)', note: '([^']*)' \}\);.*/\\2/p" "$view" | head -1)
+  url=$(sed -n -E 's/^Parameter DEMOTEASER = "([^"]*)";$/\1/p' "$config" | head -1)
+  [ -n "$link" ] && [ -n "$note" ] && [ -n "$url" ] || { echo "teaser: the words or the address were not read from $view and $config"; return 1; }
+  line="[$link]($url)$note"
+  section "$readme" '## TL;DR' | grep -qxF -- "$line" || { echo "teaser: the README's TL;DR has no line equal to the page's teaser: $line"; return 1; }
+  plain=${note#: }
+  grep -F -- "$url" "$assets" | grep -qF -- "| $link |" && grep -F -- "$url" "$assets" | grep -qF -- "| $plain |" || { echo "teaser: ASSETS.md has no teaser row with the link $url, '$link' and the note '$plain'"; return 1; }
+  ! grep -qi 'santa' "$readme" || { echo "teaser: the README says Santa"; return 1; }
+}
+no_video_file() {
+  local found
+  found=$({ git ls-files -co --exclude-standard; [ $# -eq 0 ] || printf '%s\n' "$@"; } | grep -i -E '\.(mp4|mov|webm)$')
+  [ -z "$found" ] || { echo "teaser: a video file is in the repository: $found"; return 1; }
+}
+
+# figure_is <label> <parameter> <divisor> <the README's number>: the README's figure is the parameter's value in minutes (or places).
+figure_is() {
+  local want have
+  want=$(param "$2")
+  [[ $want =~ ^[1-9][0-9]*$ ]] || { echo "figures: $2 reads '$want' in $CONFIG"; return 1; }
+  have=$4
+  [ "$have" = "$((want / $3))" ] || { echo "figures: the README's $1 is '$have'; $2 is $((want / $3))"; return 1; }
+}
+# word_number <word or digits>: the number a figure is written as ("one" to "ten" or digits).
+word_number() {
+  case $1 in
+    one) echo 1 ;; two) echo 2 ;; three) echo 3 ;; four) echo 4 ;; five) echo 5 ;; six) echo 6 ;; seven) echo 7 ;; eight) echo 8 ;; nine) echo 9 ;; ten) echo 10 ;;
+    *) echo "$1" ;;
+  esac
+}
+readme_figures() {
+  local readme=$1 dash demo a b c d rc=0
+  dash=$(section "$readme" '## The warehouse dashboard')
+  demo=$(section "$readme" '## The online demo')
+  a=$(sed -n -E 's/.*within ([0-9]+) minutes, or within [0-9]+ minutes if someone else is waiting.*/\1/p' <<<"$dash" | head -1)
+  b=$(sed -n -E 's/.*within [0-9]+ minutes, or within ([0-9]+) minutes if someone else is waiting.*/\1/p' <<<"$dash" | head -1)
+  figure_is "idle minutes of a seat nobody waits for (dashboard section)" SEATIDLEALONE 60 "$a" || rc=1
+  figure_is "idle minutes of a seat someone waits for (dashboard section)" SEATIDLEWAITING 60 "$b" || rc=1
+  a=$(sed -n -E 's/.*up to ([0-9]+) more wait in a queue.*/\1/p' <<<"$demo" | head -1)
+  b=$(sed -n -E 's/.*the seat passes on after ([0-9]+) minutes without activity.*/\1/p' <<<"$demo" | head -1)
+  c=$(sed -n -E 's/.*or after ([0-9]+) minutes without a game action and a ([a-z0-9]+)-minute notice.*/\1/p' <<<"$demo" | head -1)
+  d=$(sed -n -E 's/.*or after ([0-9]+) minutes without a game action and a ([a-z0-9]+)-minute notice.*/\2/p' <<<"$demo" | head -1)
+  figure_is "queue size (demo section)" QUEUECAP 1 "$a" || rc=1
+  figure_is "idle minutes of a seat someone waits for (demo section)" SEATIDLEWAITING 60 "$b" || rc=1
+  figure_is "minutes without a game action (demo section)" SEATACTIONIDLE 60 "$c" || rc=1
+  figure_is "notice minutes (demo section)" SEATNOTICE 60 "$(word_number "$d")" || rc=1
+  return "$rc"
+}
+
+# readme_ipm_sentences <README>: the IPM section says how to verify the install, the open routes, the four stops and the administrator sign-in (DW-246, U-153).
+readme_ipm_sentences() {
+  local sec link rc=0 piece
+  sec=$(section "$1" '## Install with IPM')
+  link=$(dashboard_link)
+  while IFS= read -r piece; do
+    grep -qF -- "$piece" <<<"$sec" || { echo "IPM section: it does not say '$piece'"; rc=1; }
+  done <<PIECES
+The install has worked when IPM prints \`Activate SUCCESS\`
+\`Install: done\`
+\`/ocurush/api/health\`
+without sign-in on the instance's own web port
+anyone who can reach the web port can play the game and call its API
+in four cases: in a namespace other than SC, inside a transaction, when UnknownUser holds %All, and when the instance's web server is off or has no port
+A package install makes no viewer account
+sign in with an administrator account of the instance
+$link
+PIECES
+  return "$rc"
+}
+
+# weather_listed <ASSETS.md>: every recorded weather sample of content/weather/ is named in ASSETS.md.
+weather_listed() {
+  local f rc=0
+  for f in content/weather/*.json; do
+    grep -qF -- "\`$f\`" "$1" || { echo "ASSETS.md does not name the weather sample $f"; rc=1; }
+  done
+  return "$rc"
+}
+
+README_SCRATCH=$(mktemp -d) || exit 1
+trap 'rm -rf "$README_SCRATCH"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+fails_with() {
+  local want=$1 out
+  shift
+  out=$("$@" 2>&1) && return 1
+  grep -qF -- "$want" <<<"$out"
+}
+# swap_rows <title> <title> <file>: the file with the two table rows that start with those titles exchanged.
+swap_rows() {
+  awk -v a="| $1 |" -v b="| $2 |" '
+    { lines[NR] = $0; if (index($0, a) == 1) ia = NR; if (index($0, b) == 1) ib = NR }
+    END {
+      t = lines[ia]; lines[ia] = lines[ib]; lines[ib] = t
+      for (i = 1; i <= NR; i++) print lines[i]
+    }' "$3"
+}
+
+check "README has the nine '##' headings in order" readme_headings README.md
+check "README's bonus table has the staff template's 12 rows, Proof exactly where Added is +, and the six unclaimed rows empty" readme_bonus_table README.md
+check "README's TL;DR holds the page's teaser line, ASSETS.md has its row, and the README never says Santa" readme_teaser README.md ASSETS.md "$VIEW" "$CONFIG"
+check "no video file is tracked or about to be" no_video_file
+check "README's idle minutes, queue size, action minutes and notice are Config's" readme_figures README.md
+check "README's IPM section holds the sentences on verifying, the open routes, the four stops and the administrator sign-in" readme_ipm_sentences README.md
+check "ASSETS.md names every recorded weather sample" weather_listed ASSETS.md
+
+swap_rows 'Complete the Survey' 'Video' README.md >"$README_SCRATCH/readme-swapped.md"
+sed -E 's/^(\| Video \|) \|/\1 a link |/' README.md >"$README_SCRATCH/readme-video-proof.md"
+sed -E 's/^\| Business Intelligence Visualization \| \| \|$/| Business Intelligence Visualization | a dashboard | + |/' README.md >"$README_SCRATCH/readme-bi.md"
+sed -E 's/^\| Bonus Title \| Proof \| Added \|$/| Bonus | Proof | Added |/' README.md >"$README_SCRATCH/readme-bonus-head.md"
+sed -E 's/^## The online demo$/## Demo/' README.md >"$README_SCRATCH/readme-heading.md"
+sed -E 's/made by the author with/made by the owner with/' README.md >"$README_SCRATCH/readme-owner.md"
+sed -E 's/within 30 minutes/within 20 minutes/' README.md >"$README_SCRATCH/readme-30.md"
+sed -E 's/within 3 minutes/within 4 minutes/' README.md >"$README_SCRATCH/readme-3.md"
+sed -E 's/up to 20 more wait/up to 25 more wait/' README.md >"$README_SCRATCH/readme-queue.md"
+sed -E 's/after 5 minutes without a game action/after 6 minutes without a game action/' README.md >"$README_SCRATCH/readme-action.md"
+sed -E 's/a one-minute notice/a two-minute notice/' README.md >"$README_SCRATCH/readme-notice.md"
+sed -E "s/without sign-in on the instance's own web port\\./with a sign-in./" README.md >"$README_SCRATCH/readme-open-routes.md"
+{ cat README.md; echo 'A Santa is in the game.'; } >"$README_SCRATCH/readme-santa.md"
+grep -v -F -- 'nws-2026-12-08.json' ASSETS.md >"$README_SCRATCH/assets-weather.md"
+grep -v -F -- 'Ejkxns9Mv6c' ASSETS.md >"$README_SCRATCH/assets-teaser.md"
+check "a README with two bonus rows swapped is found" fails_with "bonus table: the 12 rows" readme_bonus_table "$README_SCRATCH/readme-swapped.md"
+check "a README whose Video row has a proof and no + is found" fails_with "has a proof and no '+'" readme_bonus_table "$README_SCRATCH/readme-video-proof.md"
+check "a README that claims Business Intelligence Visualization is found" fails_with "Business Intelligence Visualization" readme_bonus_table "$README_SCRATCH/readme-bi.md"
+check "a README with another bonus table header is found" fails_with "the header" readme_bonus_table "$README_SCRATCH/readme-bonus-head.md"
+check "a README with a renamed heading is found" fails_with "README headings" readme_headings "$README_SCRATCH/readme-heading.md"
+check "a teaser note that says the owner is found" fails_with "teaser:" readme_teaser "$README_SCRATCH/readme-owner.md" ASSETS.md "$VIEW" "$CONFIG"
+check "an ASSETS.md with no teaser row is found" fails_with "ASSETS.md has no teaser row" readme_teaser README.md "$README_SCRATCH/assets-teaser.md" "$VIEW" "$CONFIG"
+check "a video file in the listing is found" fails_with "a video file is in the repository" no_video_file "media/trailer.mp4"
+check "a README that says Santa is found" fails_with "says Santa" readme_teaser "$README_SCRATCH/readme-santa.md" ASSETS.md "$VIEW" "$CONFIG"
+check "a README minute figure that is not SEATIDLEALONE is found" fails_with "SEATIDLEALONE" readme_figures "$README_SCRATCH/readme-30.md"
+check "a README minute figure that is not SEATIDLEWAITING is found" fails_with "SEATIDLEWAITING" readme_figures "$README_SCRATCH/readme-3.md"
+check "a README queue size that is not QUEUECAP is found" fails_with "QUEUECAP" readme_figures "$README_SCRATCH/readme-queue.md"
+check "a README action minute figure that is not SEATACTIONIDLE is found" fails_with "SEATACTIONIDLE" readme_figures "$README_SCRATCH/readme-action.md"
+check "a README notice that is not SEATNOTICE is found" fails_with "SEATNOTICE" readme_figures "$README_SCRATCH/readme-notice.md"
+check "a README IPM section without the open-routes sentence is found" fails_with "without sign-in on the instance's own web port" readme_ipm_sentences "$README_SCRATCH/readme-open-routes.md"
+check "an ASSETS.md that does not name a weather sample is found" fails_with "nws-2026-12-08.json" weather_listed "$README_SCRATCH/assets-weather.md"
+
 SEED_DIRS="
 src/OcuRush/Content src/OcuRush/Season src/OcuRush/Engine src/OcuRush/Store
 src/OcuRush/Product src/OcuRush/Production src/OcuRush/Api src/OcuRush/BI

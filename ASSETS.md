@@ -1,6 +1,6 @@
 # Assets
 
-This file lists every asset in this repository with its source and license: the art drawn in this repository and the data it did not make.
+This file lists every asset of this entry with its source and license or status: the art drawn in this repository, the data it did not make, and the linked teaser.
 
 ## Art drawn in this repository
 
@@ -24,3 +24,11 @@ National Weather Service data is a work of the United States government and is i
 | --- | --- | --- | --- | --- | --- |
 | `content/weather/nws-2026-12-07.json` | https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly | 2026-12-06 10:57:29 | December 7, 2026, midnight to midnight, Eastern Standard Time | 93% | US government public domain |
 | `content/weather/nws-2026-12-08.json` | https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly | 2026-12-06 10:57:29 | December 8, 2026, midnight to midnight, Eastern Standard Time | 82% | US government public domain |
+
+## The teaser video
+
+| Link | What | Source | Status |
+| --- | --- | --- | --- |
+| https://www.youtube.com/watch?v=Ejkxns9Mv6c | Teaser (30 s) | made by the author with Google Gemini (Veo), AI-generated. | the author's own asset |
+
+A link only: no video file is in this repository or in the IPM package.

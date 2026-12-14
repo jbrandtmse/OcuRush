@@ -249,6 +249,21 @@ test.describe('the page shows the seat and keeps it', () => {
     expect(serve.count('seat')).toBe(1);
   });
 
+  test('a seat that ended on the season result keeps the result, shows its line and Join, and neither joins nor reads again', async ({ page }) => {
+    const serve = await openClock(page, { state: ['state-season-end', 'state-none'] }, page.locator('[data-key="result"]'));
+    await page.clock.runFor(30000);
+    await expect(seatLine(page)).toHaveText(R1.seatEnded);
+    await expect(page.locator('[data-key="result"]')).toBeVisible();
+    await expect(seatButtons(page)).toHaveText([R1.join]);
+    await expect(newGameButton(page)).toBeHidden();
+    await page.clock.runFor(120000);
+    await settle();
+    expect(serve.count('state')).toBe(2);
+    expect(serve.count('seat')).toBe(1);
+    expect(serve.count('leave')).toBe(0);
+    expect(serve.unplanned).toEqual([]);
+  });
+
   test('a place that ended shows its line and Join, takes focus to Join, and neither joins nor reads again', async ({ page }) => {
     const serve = await openClock(page, { state: ['state-queue', 'state-none'] }, queueWait(page));
     await page.clock.runFor(5000);

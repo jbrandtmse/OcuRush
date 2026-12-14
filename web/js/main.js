@@ -51,6 +51,9 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const reads = () => !ui.busy.has('give-up') && !['seatEnded', 'placeEnded', 'gaveUp', 'leftQueue', 'refused', 'joining'].includes(seat.status);
 const hiddenSeated = () => seat.status === 'seated' && document.visibilityState === 'hidden';
 
+// True when a reply is the season's result: the one game view a page keeps after its seat has ended.
+const showsResult = (r) => isObject(r) && isObject(r.game) && r.game.phase === 'seasonEnd';
+
 function clearTimer() {
   if (timer !== null) clearTimeout(timer);
   timer = null;
@@ -83,7 +86,7 @@ function render() {
   const seated = seat.status === 'seated';
   patch(seatEl, seatNodes(seat, ui.busy));
   if (newGameEl.hidden === seated) newGameEl.hidden = !seated;
-  patch(gameEl, reply && (seated || seat.status === 'unknown') ? build(reply, ui) : []);
+  patch(gameEl, reply && (seated || seat.status === 'unknown' || (seat.status === 'seatEnded' && showsResult(reply))) ? build(reply, ui) : []);
   const newGameBusy = ui.busy.has('new-game');
   if ((newGameEl.getAttribute('aria-disabled') === 'true') !== newGameBusy) {
     if (newGameBusy) newGameEl.setAttribute('aria-disabled', 'true');
@@ -173,9 +176,11 @@ function handle(r) {
     readNotice = errorMessage(r.body) || WORDS.networkRead;
     return 'error';
   }
+  const wasSeated = seat.status === 'seated';
   if (isObject(r.body.seat) && takeSeat(r.body.seat) === 'stale') return 'stale';
-  reply = r.body;
   seat.teaser = typeof r.body.teaser === 'string' ? r.body.teaser : '';
+  // A seat that ends while the season's result is shown keeps that result on the page: the answer of a seat that has ended holds no game.
+  if (!(wasSeated && seat.status === 'seatEnded' && showsResult(reply))) reply = r.body;
   noGame = false;
   readNotice = '';
   return 'ok';

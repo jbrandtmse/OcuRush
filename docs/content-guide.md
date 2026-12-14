@@ -92,7 +92,7 @@ with the design and changes no row yet, because every row is designed.
 
 A season that gives a slip range makes the play-through fail a game day on which a number of trucks outside the range slip. The slips of a day are
 counted from the day's `supplier` scene, so a season with a range must let that scene happen: its `maxScenesPerDay` is at least the number of event kinds the season raises.
-A season with a range is a designed week, and it keeps at least one of the three kinds of scene (`supplier`, `expiry` and `humidity`) away from every day: a day that raises all three fails the play-through. Set the weather
+A season with a range is a designed week, and it keeps at least one of the three kinds of scene (`supplier`, `expiry` and `humidity`) away from every day: a day that raises all three fails the play-through. The play-through checks this in recorded weather only. In live weather a damp day can raise all three kinds, and nothing faults it. Set the weather
 and the lots' expiry dates so that a day with a lot crossing the expiry line has a sample under the humidity threshold.
 
 ### A forecast
@@ -447,7 +447,7 @@ nothing is loaded and nothing changes. The checks, in this order:
 7. Vocabulary: the event kind, the mood and the art id are listed, each condition is allowed for the kind, holds the `value` or the `option` its "Takes" says and not the other, and an `option` is the id of an option of the season, each verb exists and is allowed for the kind, and an effect has exactly its verb's parameters, each inside its type's range. A later effect has `after` and `overnight` together, `after` within the range of `days`, and an overnight line of the later slots only.
 8. Text: slots, braces and digits, as the digit rule says.
 9. No day can produce more scenes than `maxScenesPerDay`, counting one scene per event kind.
-10. On each day, each kind that has a scene has one whose only conditions are day conditions, so that no event can match no scene.
+10. On each day, each kind that has a scene on that day has one whose only conditions are day conditions. The loader does not check a kind that has no scene on a day: an event of that kind then stops its advance with `The event <uid> matches no scene of the season <id>, so the day was not advanced.`
 11. Later effects: each later effect falls due on or before the season's last day, counted from the last day its scene can occur (see "Later verbs").
 12. Weather: each entry of `design.weather` is a day of the season, no day has two, every day has one when the list is not empty, and each sample name is kebab-case and has a file `weather/<name>.json`. A sample file must name its source (an address starting `https://api.weather.gov/`), its fetch time and coordinates, at least 24 hourly periods with times, and humidity in percent.
 
@@ -477,8 +477,9 @@ What the reload does depends on what you changed:
 - It refuses while a player holds the seat. Wait for the seat to be free.
 - Edits to scenes and rules alone keep the game's dataset, and the reload takes the new text and rules and starts a new game. On the fixture,
   the whole script, with the play-through, took 43 seconds (measured on a fresh stack).
-- A change to the `design` object makes the game generate the season's rows again and load them, which is the slower path. The game's target for loading a season (`ActivateSeason`, without the play-through) is 30 seconds.
+- A change to the `design` object or to `dayZero` makes the game generate the season's rows again and load them, which is the slower path. A reload of another season, or a stack whose snapshot or product cubes are not current, takes it too. The game's target for loading a season (`ActivateSeason`, without the play-through) is 30 seconds.
 - The play-through runs after either, and the reload passes only when it passes.
+- A reload that passes leaves a new game at day 0, ready to play.
 
 The report of the play-through stays in the container. The play-through's result and one line for each fault are printed, then the literal fields and each timing with its three slowest steps. Writing
 `content/<season>/playthrough.json` in the repository is the content gate's job, not the reload's.
@@ -515,8 +516,12 @@ than the range allows fails with `Day <d> of game <g> (<date>) had <n> slips; th
 a good lot of each crossing part. When the design gives a slip range, a day that raises a `supplier`, an `expiry` and a `humidity` scene together also fails, with
 `Day <d> of game <g> (<date>) raised a late truck, an expiring lot and damp air together; a designed week keeps one of the three away.` A season with no range, such as a small test season, is not held to it.
 
+When a day's scenes are not ready after its advance, the play-through advances again, and the report then fails with `Day <d> of game <g> needed <n> more advance(s) before every scene was ready; a player's page does not advance again, so a player would have seen the scene fail.`
+
+A report that passes still fails the gates when a later effect was applied in no game: `ci/content-gate.sh` prints `4. the later effect of the option <id> was applied in no game; nothing was copied`, and `ci/gate.sh content` prints `content: <season>: the later effect of the option <id> was applied in no game`.
+
 The play-through refuses to run, plays nothing and writes nothing when the game holds a copy of the season that was loaded from other files than the folder it is asked to play holds now
-(`The active season '<id>' was loaded from other files than <folder> holds, so the play-through refused to run. Nothing was played or written.`): reload the folder you are about to save, then play it. The content
+(`The active season '<id>' was loaded from other files than <folder> holds, so the play-through refused to run. Nothing was played or written.`). A reload changes the active season but not the stack's installed `content/` folder, and the content gate plays that folder. Build the stack from the folder you are about to save, reload it with `ci/content-reload.sh` if it is not yet active, then run `ci/content-gate.sh`. The content
 gate gives up the seat it took when it ends, and it stops with `3. the stack's seat is taken: queued at position <n>; free it and run again` when the stack's seat is held by a player.
 
 The play-through plays the season in at most 20 games and at most 5 minutes. The first game takes, in each scene, the option taken least so far. A scene behind

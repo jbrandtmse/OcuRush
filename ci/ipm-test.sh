@@ -3,7 +3,9 @@
 # as project ocr-<OCR_STORY_KEY|gate>-ipm (from ci/ipm-compose.yml: no OcuRush code is in the image). IPM is test-time only: this script
 # downloads IPM 0.10.11 from its GitHub release, checks the file's SHA-256 against the pin below, loads it in %SYS and maps it globally
 # (IPM does not load in SC; the package installs in SC). The files git would track (git ls-files -co --exclude-standard) are copied into the
-# container and made a filesystem repository of IPM in USER and in SC. In order:
+# container. With the README's load form (any block other than exactly zpm "install ocurush") they go to /home/irisowner/OcuRush, the folder a
+# clone makes in the image's own user's home, and no repository is registered, so a README that names another folder fails step 1. With the
+# release-day form, zpm "install ocurush", they go to a folder that is made a filesystem repository of IPM in USER and in SC. In order:
 #   1. the README's ipm-commands lines, verbatim, in USER: the install stops before any step, in words that say to run it in the namespace SC,
 #      and no /ocurush web application exists;
 #   1b. the same lines in SC with UnknownUser holding %All (its roles are put back): the install stops before any step, in words that say so;
@@ -19,6 +21,9 @@
 #      kit and season counts), the same command runs again (the second install's time is printed), the season reads already loaded and the snapshot
 #      already taken, and the state is written down again and equal, the first difference named;
 #   4b. a viewer an earlier Docker install made (made here) is removed by the same command, with its role, its role grants and its SQL privileges;
+#   4c. an administrator account of the instance opens the package install's dashboard (U-153): a %All user made in %SYS on this stack, with a random
+#      password that lives in a shell variable only and is never printed, logged or written to a file, reads the dashboard's link with one cookie jar and
+#      gets 200 titled "Dashboard Viewer"; the same link with no credentials does not give that page; the user signs out and is removed;
 #   5. OcuRush.Engine.PlayThrough.Run("rush-week") in recorded weather passes;
 #   6. OcuRush.Install.Installer.ReloadSeason("fixture-3day") in recorded weather passes.
 # Prints elapsed=<seconds of the first install> and the second install's seconds. The stack and its volumes are removed on exit, also on failure,
@@ -40,6 +45,7 @@ LIMIT=${OCR_IPM_LIMIT:-360}
 IPM_URL=https://github.com/intersystems/ipm/releases/download/v0.10.11/zpm-0.10.11.xml
 IPM_SHA256=9dcb6a893183e70ad4d128921ef356adece9994c0773bef595de541e7e9599a4
 REPO_IN_CONTAINER=/home/irisowner/repo
+CLONE_IN_CONTAINER=/home/irisowner/OcuRush
 SCRATCH=
 CID=
 
@@ -125,16 +131,25 @@ version=$(printf '%s\n' 'zpm "version"' 'Halt' | session SC 2>&1)
 printf '%s\n' "$version" | grep -q '0\.10\.11' || { printf '%s\n' "$version" | tail -10 >&2; fail "zpm in SC does not read version 0.10.11"; }
 echo "ipm: loaded in %SYS, mapped globally; zpm in SC reads 0.10.11"
 
-# The repository files, as a clean clone holds them, are copied into the container and made a filesystem repository of IPM.
-docker exec -u irisowner "$CID" mkdir -p "$REPO_IN_CONTAINER/ocurush" || fail "cannot make the repository folder in the container"
-(cd "$REPO" && git ls-files -co --exclude-standard | while IFS= read -r f; do
-  [ -e "$f" ] && printf '%s\n' "$f"
-done | COPYFILE_DISABLE=1 tar -cf - -T -) | docker exec -i -u irisowner "$CID" tar -xf - --warning=no-unknown-keyword -C "$REPO_IN_CONTAINER/ocurush" || fail "cannot copy the repository files into the container"
-for ns in USER SC; do
-  repo=$(printf '%s\n' "zpm \"repo -fs -name ocurush-clone -path $REPO_IN_CONTAINER/ -depth 1\"" 'Halt' | session "$ns" 2>&1)
-  printf '%s\n' "$repo" | grep -q 'ocurush-clone' || { printf '%s\n' "$repo" | tail -10 >&2; fail "the filesystem repository could not be added in $ns"; }
-done
-echo "repository: the tracked files are at $REPO_IN_CONTAINER/ocurush, a repository of IPM in USER and SC"
+# The repository files, as a clean clone holds them, are copied into the container: to the clone folder of the README's load form, or, for the release-day
+# form, to a folder that is made a filesystem repository of IPM.
+copy_tracked() {
+  docker exec -u irisowner "$CID" mkdir -p "$1" || fail "cannot make the folder $1 in the container"
+  (cd "$REPO" && git ls-files -co --exclude-standard | while IFS= read -r f; do
+    [ -e "$f" ] && printf '%s\n' "$f"
+  done | COPYFILE_DISABLE=1 tar -cf - -T -) | docker exec -i -u irisowner "$CID" tar -xf - --warning=no-unknown-keyword -C "$1" || fail "cannot copy the repository files into the container"
+}
+if [ "$BLOCK" = 'zpm "install ocurush"' ]; then
+  copy_tracked "$REPO_IN_CONTAINER/ocurush"
+  for ns in USER SC; do
+    repo=$(printf '%s\n' "zpm \"repo -fs -name ocurush-clone -path $REPO_IN_CONTAINER/ -depth 1\"" 'Halt' | session "$ns" 2>&1)
+    printf '%s\n' "$repo" | grep -q 'ocurush-clone' || { printf '%s\n' "$repo" | tail -10 >&2; fail "the filesystem repository could not be added in $ns"; }
+  done
+  echo "repository: the tracked files are at $REPO_IN_CONTAINER/ocurush, a repository of IPM in USER and SC (the release form of the README's command)"
+else
+  copy_tracked "$CLONE_IN_CONTAINER"
+  echo "clone: the tracked files are at $CLONE_IN_CONTAINER and no repository is registered (the load form of the README's command)"
+fi
 
 # install <namespace> <output file>: the README's lines, verbatim, in the namespace; returns after the session ends.
 install() {
@@ -330,6 +345,30 @@ viewer_grants "third, over an earlier viewer"
 facts=$(printf '%s\n' 'Set v=##class(OcuRush.Product.Viewer).ViewerState(.vsc) Write "viewer=",vsc,"|",v.userExists,"|",v.roleExists,"|",v.privileges.%Size(),!' 'Halt' | session SC 2>&1 | tr -d '\r' | grep -E '^viewer=')
 [ "$facts" = "viewer=1|0|0|0" ] || { printf '%s\n' "$facts" >&2; fail "the install over an earlier viewer left it behind (state read $facts; expected viewer=1|0|0|0)"; }
 echo "an earlier install's viewer: removed by the package command (user, role and privilege gone, state read OK)"
+
+# 4c. An administrator account of the instance opens the dashboard of the package install (U-153), as the README says. The account is a %All
+# user made in %SYS on this stack, with a random password held in ADMIN_PASSWORD only: it is sent to the instance on a session's input and to curl on its configuration input,
+# never printed, logged or written to a file, and every output read here is cut down to one value first. One cookie jar, then a sign-out, so the license is spared.
+ADMIN_USER=ocrcheck$$
+ADMIN_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+[ "${#ADMIN_PASSWORD}" -eq 48 ] || fail "cannot make a random password for the administrator check"
+made=$(printf '%s\n' "Set sc=##class(Security.Users).Create(\"$ADMIN_USER\",\"%All\",\"$ADMIN_PASSWORD\") Write \"admin-created=\",sc,!" 'Halt' | session %SYS 2>&1 | tr -d '\r' | sed -n 's/^admin-created=//p')
+[ "$made" = 1 ] || fail "cannot make the administrator account for the dashboard check (the account's creation read '$made')"
+ADMIN_JAR=$SCRATCH/.admin-jar
+admin_get() { printf 'user = "%s:%s"\n' "$ADMIN_USER" "$ADMIN_PASSWORD" | curl -s --max-time 60 -K - -c "$ADMIN_JAR" -b "$ADMIN_JAR" "$@"; }
+admin_code=$(admin_get -o "$SCRATCH/.admin-body" -w '%{http_code}' "$BASE$DASHBOARD_LINK") || fail "no answer from $BASE$DASHBOARD_LINK to the administrator"
+[ "$admin_code" = 200 ] || fail "the package install's dashboard answered $admin_code to an administrator account of the instance; expected 200"
+grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.admin-body" || fail "the package install's dashboard page is not titled 'Dashboard Viewer' for an administrator account"
+curl -s --max-time 60 -c "$ADMIN_JAR" -b "$ADMIN_JAR" -o /dev/null "$BASE$DASHBOARD_LINK&IRISLogout=end" || fail "the administrator's sign-out failed"
+rm -f "$ADMIN_JAR"
+curl -s --max-time 60 -o "$SCRATCH/.admin-body" "$BASE$DASHBOARD_LINK"
+if grep -q '<title>Dashboard Viewer</title>' "$SCRATCH/.admin-body"; then
+  fail "the package install's dashboard opened with no credentials"
+fi
+gone=$(printf '%s\n' "Set sc=##class(Security.Users).Delete(\"$ADMIN_USER\") Write \"admin-deleted=\",sc,!" 'Halt' | session %SYS 2>&1 | tr -d '\r' | sed -n 's/^admin-deleted=//p')
+[ "$gone" = 1 ] || fail "cannot remove the administrator account of the dashboard check"
+unset ADMIN_PASSWORD
+echo "administrator: an account of the instance with %All opens $DASHBOARD_LINK (200, 'Dashboard Viewer'), signs out, and the link without credentials does not open it; the account is removed"
 
 # 5 and 6. The package's season and the fixture, played through in recorded weather.
 play() {

@@ -141,7 +141,14 @@ check "the page's late trucks by day are the season's" late_trucks_agree "$DOC" 
 check "the page's lot expiry dates are the season's" lots_agree "$DOC" "$SEASON"
 check "the page's damp-air column is the season's weather" weather_agree "$DOC" "$SEASON"
 check "the page's scene limit is the season's" scene_limit_agrees "$DOC" "$SEASON"
+
+# recorded_only <doc>: the page says that the week keeps one of the three kinds of scene away from every day in the recorded weather the play-through uses, and that live weather can bring damp air on any day (DW-226).
+recorded_only() {
+  grep -qF -- 'In the recorded weather the play-through uses, every day keeps one of the three kinds of scene away' "$1" || { echo "recorded weather: the page does not say that the one-problem-off rule holds in the recorded weather the play-through uses"; return 1; }
+  grep -qF -- 'In live weather a damp forecast can bring damp air on any day.' "$1" || { echo "recorded weather: the page does not say that a damp live forecast can bring damp air on any day"; return 1; }
+}
 check "the page says the scene limit only sizes the installer's jobs and changes nothing a player sees" scene_limit_reason "$DOC"
+check "the page says the one-problem-off rule holds in the recorded weather only" recorded_only "$DOC"
 
 # Scratch copies that break one comparison each; the check must fail and name what differs.
 SCRATCH=$(mktemp -d) || exit 1
@@ -187,5 +194,9 @@ check "a late truck dropped from the page is found" fails_with "the late trucks"
 check "a scene limit the page changed is found" fails_with "the scene limit" scene_limit_agrees "$SCRATCH/doc-limit.md" "$SEASON"
 check "a note that the 6 changes nothing a player sees, lost from the page, is found" fails_with "changes nothing a player sees" scene_limit_reason "$SCRATCH/doc-player.md"
 check "a note that the 6 is not the week's design, lost from the page, is found" fails_with "not a choice of the week" scene_limit_reason "$SCRATCH/doc-design.md"
+sed -E 's/In live weather a damp forecast can bring damp air on any day\.//' "$DOC" >"$SCRATCH/doc-live.md"
+sed -E 's/In the recorded weather the play-through uses, every day/Every day/' "$DOC" >"$SCRATCH/doc-recorded.md"
+check "a page that lost the live-weather sentence is found" fails_with "recorded weather:" recorded_only "$SCRATCH/doc-live.md"
+check "a page that says the rule holds in every weather is found" fails_with "recorded weather:" recorded_only "$SCRATCH/doc-recorded.md"
 
 finish

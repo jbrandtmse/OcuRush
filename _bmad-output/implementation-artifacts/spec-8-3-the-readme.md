@@ -2,7 +2,8 @@
 title: 'Story 8.3: The README'
 type: 'feature'
 created: '2026-12-14'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '4073a3efd8c96594c60b405c24f1cdef13deb357'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -201,6 +202,36 @@ deferred:
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-13 -- Review pass
+- verdicts: 26 rows (the four layers' findings, one row per claim where several layers or points shared it) -- high 0, medium 1, low 23, false 2, maybe-false 0
+- findings:
+  - `[low]` `[reject]` Blind: IPM load folder text ("Give the folder you cloned to") needs an edit by the reader -- R8b is the spec's veto text (D3); the test pins the folder
+  - `[low]` `[reject]` Blind: BI row empty, IPM row cites module.xml for a load form -- U-76 and D6/R10 words as specified
+  - `[low]` `[reject]` Blind: bug row proof is vague -- R10 words as specified
+  - `[low]` `[reject]` Blind: only task 2 has a walk-through; 21-day boundary not stated -- R4 as specified; `Lots.cls` MINDAYS says "after the asOf date plus minDays", matching "more than 21 days"
+  - `[low]` `[reject]` Blind and Edge: a kept `seasonEnd` reply with no `result` shows `lastDayNoResult` -- reachable only on a server fault, text is truthful ("start a new game", Join shows); the spec says "the kept reply is at phase seasonEnd", and narrowing it adds a guard
+  - `[low]` `[reject]` Blind: the keep rule is written in `render` and `handle` -- two sites with different jobs (what to show, what to keep); no divergence path found
+  - `[low]` `[patch]` Blind: `docs/content-guide.md` joins the refusal quote and the new advice as "): A reload ..." -- patched to "). A reload ..."; guide test green
+  - `[low]` `[reject]` Blind and Edge: the admin account is left behind when step 4c fails early; the no-credentials check asserts only the title's absence -- the stack is throwaway and removed on exit; the absence of the title is what M4 measured
+  - `[false]` `[reject]` Edge: a newer body is dropped when a seated read answers seatEnded -- the answer of a seat that has ended holds no game (AD-10), so nothing newer is lost
+  - `[low]` `[reject]` Edge: non-whole-minute Config values truncate in `figure_is` -- the parameters are whole minutes; theoretical
+  - `[low]` `[reject]` Edge: task-2 command with a second URL, a continuation or a missing `--max-time` -- the README holds one line; theoretical
+  - `[low]` `[reject]` Edge: cookie jar removed before the no-credentials request -- the request is meant to carry no session
+  - `[low]` `[reject]` Edge: CRLF or trailing space in the ipm block -- theoretical; `workflow.test.sh` pins the block
+  - `[low]` `[reject]` Edge: the TL;DR repeats the compose command with no pin -- R1 words as specified
+  - `[low]` `[reject]` Edge: `## ` inside a fenced block would read as a heading -- the README has none
+  - `[low]` `[reject]` Edge: "Restarting the container starts a new game" has no added test -- `docs/api.md` "A restart" (8.2) is its source (Design Notes Claims)
+  - `[false]` `[reject]` Edge: guide check 10 quotes a fault of Advance, not the loader -- the text says the loader does not check it and that the advance stops with the quoted text
+  - `[medium]` `[patch]` Verification-gap: the task-2 comparison passes when both `jq -S` sides are empty -- patched: `jq -e .` guards on the README's answer and the live body before the comparison; `ci/install-test.sh` rerun green
+  - `[low]` `[reject]` Verification-gap: the release-form branch of `ci/ipm-test.sh` is never run -- run once on this tree with the release line (passed); the owner's D9 swap keeps it green
+  - `[low]` `[patch]` Verification-gap: step 4c has no `mutation:` line -- mutated the title expectation, red observed, reverted; line written
+  - `[low]` `[reject]` Verification-gap: AC8 has no mutation line -- the spec says it has none of its own
+  - `[low]` `[patch]` Verification-gap: `no_video_file` has no broken-copy variant -- added one (a listed `.mp4`); `repo.test.sh` 73 passed
+  - `[low]` `[reject]` Verification-gap: `readme_ipm_sentences` has one variant for nine pieces -- task 10 asks one variant per check
+  - `[low]` `[reject]` Verification-gap: README Rush Week figures and the wording pins are tied to no code -- spec-bound (Claims table reads them from the docs and the code; the pins are wording pins by design)
+  - `[low]` `[reject]` Verification-gap: an empty `$link` would make `grep -qF` match anything; `ipm_fixture_refused` ambiguity; `no_video_file` reads the working tree -- the link is non-empty today, the paired allowed fixtures prove the harness, and the tree is the subject
+  - `[low]` `[reject]` Intent-alignment (descriptive, five rows): the hidden-tab path is not driven in the page test, executable checks live in the container scripts, the README's numbers rest on authoring -- the spec scopes the page test to the scripted reads, and AC2 is run on fresh stacks
 
 ## Design Notes
 
@@ -414,7 +445,49 @@ Every command runs in the foreground with `timeout: 600000`. On this machine the
 - AC7: the teaser row removed from ASSETS.md → `repo.test.sh` red.
 - AC8: none of its own. It is a regression run.
 
+Mutations run on the implemented tree (each applied, red observed, reverted from a copy, and the tree confirmed byte-identical with `cmp`):
+- mutation: AC1, README rows Complete the Survey and Video swapped -> `tests/ci/repo.test.sh` red (the bonus table check).
+- mutation: AC1, the teaser note's "the author" made "the owner" -> `tests/ci/repo.test.sh` red (the teaser check).
+- mutation: AC2, the `ipm-commands` folder made `/home/irisowner/Elsewhere` -> `ci/ipm-test.sh` red ("the install in USER did not say to run it in the namespace SC").
+- mutation: AC2, the `task-2-answer` `daysLeft` made 24 -> `ci/install-test.sh` red ("the README's task-2 answer is not what its command answers").
+- mutation: AC3, the `ipm-commands` line made `zpm "install ocurush-x"` -> `tests/ci/workflow.test.sh` red.
+- mutation: AC4, the `seasonEnd` keep in `web/js/main.js` removed (`reply = r.body;` always) -> the new `seat-fixtures.spec.js` test "a seat that ended on the season result keeps the result..." red.
+- mutation: AC4, R5's "30 minutes" made "20 minutes" -> `tests/ci/repo.test.sh` red (the figures check, naming SEATIDLEALONE).
+- mutation: AC5, R8d removed from the IPM section -> `tests/ci/repo.test.sh` red (the IPM sentences check).
+- mutation: AC6, the guide's (c) quote made "needed <n> advance(s)" (missing "more") -> `tests/ci/content-guide.test.sh` red (the re-advance quote check).
+- mutation: AC7, the teaser row removed from ASSETS.md -> `tests/ci/repo.test.sh` red (the teaser check).
+- mutation: AC2/AC5, the administrator check's title expectation in `ci/ipm-test.sh` step 4c made `Dashboard Viewer X` -> `ci/ipm-test.sh` red ("the package install's dashboard page is not titled 'Dashboard Viewer' for an administrator account"). File restored from a copy, byte-identical.
+- mutation: no_video_file broken-copy variant (a listed `media/trailer.mp4`) -> `tests/ci/repo.test.sh` check "a video file in the listing is found" passes only because the check fails on it.
+- Release form run once: the README's `ipm-commands` line made `zpm "install ocurush"` (restored from a copy, byte-identical) -> `ci/ipm-test.sh` passed (`ipm-test: ok, elapsed=49 second=20`), through the filesystem-repository branch.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** The README is rewritten in the order the epic gives (TL;DR with the teaser line, Install, Try a warehouse task, the dashboard, What is real here, Rush Week, Install with IPM, the online demo, Bonuses). Its Docker, task-2 and IPM blocks are run verbatim by the clean-clone scripts; its idle minutes and queue size are read from `Config` by `tests/ci/repo.test.sh`. ASSETS.md lists the teaser. The two content documents carry D1's six corrections, pinned to the code's own fault texts. The game tab keeps the season's result when the seat ends on it. No file under `src/OcuRush` changed. No R-text (R1 to R11, D1) needed correcting to the code.
+
+**Files changed.**
+- `README.md`: the rewrite; the `ipm-commands` block holds `zpm "load /home/irisowner/OcuRush"`; new blocks `task-2-commands` and `task-2-answer`.
+- `ASSETS.md`: the teaser section and the widened opening sentence.
+- `docs/content-guide.md`, `docs/season-dataset.md`: D1 (a) to (f), (a2).
+- `web/js/main.js`: keeps a `seasonEnd` reply when the seat ends on it (DW-242, U-150).
+- `tests/e2e/seat-fixtures.spec.js`: the new test beside the one at :239.
+- `ci/install-test.sh`: the task-2 check and its `task-2:` line, with JSON guards.
+- `ci/ipm-test.sh`: the load form copies to `/home/irisowner/OcuRush`; the release form keeps the repository path; new step 4c, an administrator opens the package dashboard.
+- `ci/readme-block.sh`: header lists the new blocks; the name check now allows digits (needed by `task-2-*`).
+- `tests/ci/repo.test.sh`, `tests/ci/workflow.test.sh`, `tests/ci/content-guide.test.sh`, `tests/ci/season-dataset.test.sh`: the new pins and broken-copy variants.
+
+**Review findings (this pass).** 26 triage rows from four layers: patches applied 4 (1 medium, 3 low: the task-2 JSON guards; the guide's sentence join; the step-4c mutation line; the `no_video_file` variant), deferred 0 (the frontmatter `deferred:` list is unchanged), every rejected finding with its reason in `## Review Triage Log`. Follow-up review recommended: false (one medium patched, no high).
+
+**Verification.**
+- Unit totals: 809 declared, 809 passed, 0 failed (9 batches on `ocr-8-3-u1`: 100, 100, 100, 100, 95, 91, 93, 95, 35). No class changed.
+- `ci/install-test.sh` (final run, after the patches): `ok, elapsed=71`; `task-2: the README's command answered 200 and the README's answer`.
+- `ci/ipm-test.sh`: `ok, elapsed=48 second=20` with the load form (`clone: the tracked files are at /home/irisowner/OcuRush and no repository is registered`), the USER and UnknownUser `%All` refusals fired, identical state on the second install, rush-week play-through 81 s and fixture-3day 42 s. The admin line: "an account of the instance with %All opens /csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard (200, 'Dashboard Viewer'), signs out, and the link without credentials does not open it; the account is removed". A second run with the release-form line passed too (`elapsed=49 second=20`). The random password was never printed (the full output was checked).
+- Browser suite: 211 passed (full); `seat-fixtures` + `phases` 115 passed, `seat-fixtures` alone 35, `phases` alone 80; the local-profile `dashboard.spec.js` 2 passed.
+- Shell suites after the patches: repo 73, workflow 48, content-guide 98, season-dataset 27, web 23, platform-facts 7, all passed.
+- Gates: `ci/gate.sh shell`, `content` and `paths` PASS (content run on the implemented tree before the review patches, which touch no engine or content file; the engine hash is unchanged).
+- Hermeticity: `seat-fixtures` and `phases` each alone on a fresh stack and combined, all green (Playwright orders files alphabetically; no reverse-order run was forced).
+- Mutations: every `mutation:` line is under `## Verification`.
+
+**Residual risks.** The release-day swap (D9) is the owner's; both forms are green in `ci/ipm-test.sh`. The README's Rush Week figures and wording pins are checked against the docs, not against the season code.

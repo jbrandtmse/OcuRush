@@ -1,8 +1,18 @@
 # OcuRush
 
-## Install
+## TL;DR
 
-You need Docker with the `docker compose` plugin (v2 or later), on arm64 or amd64 (an Apple silicon Mac, or a Linux machine). The build downloads the supplied data files over HTTPS from raw.githubusercontent.com, so the machine needs internet access. Leave room for the 6.5 GB contest image and about 2.3 GB more in use while it runs. If your Docker needs `sudo`, put it before each `docker` command below.
+**OcuRush** is a browser game built on InterSystems Supply Chain Orchestrator (SCO). You run a gift-basket warehouse through the holiday rush, one day at a time. Play the week before you work it.
+
+- **The three problems are the game.** A day can bring a late truck, stock close to its expiry date, or damp air on the way. Each one is a real issue that SCO raises from a KPI. Your choice completes the issue's workflow in SCO, and a choice with effects changes the warehouse data that later days play on.
+- **The four contest tasks are in it:** a supplier on-time KPI, an API that names the next lot to pack, humidity alerts from a weather forecast, and a warehouse dashboard.
+- **You can see what is real.** Every scene has a "What is real here" panel: the product's issue, the KPI that raised it, where each figure comes from, and the calls the game made to SCO.
+- **Play it now** at https://demo.ocurush.com, in your browser, with nothing to install. One player plays at a time, and anyone else waits in a short queue.
+- **Or install it** with one command: `docker compose up -d --build --wait`.
+
+[Teaser (30 s)](https://www.youtube.com/watch?v=Ejkxns9Mv6c): made by the author with Google Gemini (Veo), AI-generated.
+
+## Install
 
 Clone this repository, then from its folder run:
 
@@ -12,7 +22,11 @@ docker compose up -d --build --wait
 ```
 <!-- /install-commands -->
 
+You need Docker with the `docker compose` plugin (v2 or later), on arm64 or amd64 (an Apple silicon Mac, or a Linux machine). The build downloads the supplied data files over HTTPS from raw.githubusercontent.com, so the machine needs internet access. Leave room for the 6.5 GB contest image and about 2.3 GB more in use while it runs. If your Docker needs `sudo`, put it before each `docker` command below.
+
 The first run builds the image on top of the contest image. During the build, the installer fetches the 17 supplied data files at the pinned commit, checks each one against a committed SHA-256 manifest, loads them with the product's own loader, compares every table's row count with the manifest, and rebuilds the product's cubes. If any of that fails, the build stops with a plain message that names the file or table. The command returns when the container is healthy.
+
+When the command returns, open http://127.0.0.1:52773/ocurush/ in your browser to play. Restarting the container starts a new game.
 
 If port 52773 is taken on your machine, pick another one:
 
@@ -32,16 +46,25 @@ To remove the container and the image the build made:
 docker compose down --rmi local
 ```
 
-## Install with IPM
+## Try a warehouse task
 
-Needs IPM 0.10.11 (InterSystems Package Manager) on a Supply Chain Orchestrator instance.
-In an IRIS terminal, in the namespace SC:
+Contest task 2 is an API that names the next lot to pack. With the game installed, ask it which lot of the part PART010 to pack next on the season's day 0, December 11, 2026. It needs no seat and no sign-in:
 
-<!-- ipm-commands -->
+<!-- task-2-commands -->
 ```
-zpm "install ocurush"
+curl "http://127.0.0.1:52773/ocurush/api/lots/next/PART010?asOf=2026-12-11"
 ```
-<!-- /ipm-commands -->
+<!-- /task-2-commands -->
+
+It answers with the lot that expires first among those with more than 21 days left on that date:
+
+<!-- task-2-answer -->
+```
+{"itemId":"PART010","asOf":"2026-12-11","minDays":21,"lot":{"uid":"6742eed0-28ce-41d8-9e13-4f691b079fe2","productId":"PART010","siteLocationId":"LOC-WARE-001","quantity":1804,"expirationDate":"2027-01-03T11:24:00Z","daysLeft":23}}
+```
+<!-- /task-2-answer -->
+
+Use your port in place of 52773 if you chose another. The game packs by the same rule.
 
 ## The warehouse dashboard
 
@@ -49,4 +72,63 @@ On a local install, the season's result screen links to the warehouse dashboard,
 
 Sign in as `ocurushviewer` with the password `ocurush-dashboard`. The account is a read-only viewer for a local install, and the install's web port is reachable on 127.0.0.1 only.
 
-The online demo has no dashboard link. It shows the same score and on-time figures on the board and on the result screen.
+The link opens the dashboard in a new tab, and the game tab sends nothing while it is hidden. Come back to the game tab within 30 minutes, or within 3 minutes if someone else is waiting for the seat: after that the seat ends. The game tab then still shows the season's result, and taking the seat again starts a new game.
+
+The supplier on-time figure is the product's on-time KPI value as the product rounds it.
+
+## What is real here
+
+Every scene has a "What is real here" panel. It shows what the product holds for the scene: the issue and its status, the KPI that raised it with its value and thresholds, each figure in the scene and where it comes from (a product record or a rule of the game), the game's own rules that apply, and the calls the game made to the product, with their status and time. For damp air it also shows how the forecast was read: live from the National Weather Service, or from a recorded sample.
+
+## Rush Week: the entry's own dataset
+
+Rush Week is this entry's own dataset. It is five game days, Monday, December 14 to Friday, December 18, 2026, played from the contest's supplied data as of Friday, December 11.
+
+The season generator (`OcuRush.Season.Generator`) adds 20 rows to six of the supplied files, all with the prefix `RW`: four trucks with their lines and purchase orders, two lots and two firm orders. The supplied rows stay as they are.
+
+The season sets which trucks may slip, which lots cross the 21-day line on which day, and which days are damp. In the recorded weather the play-through uses, every day keeps one of the three kinds of scene away: Monday to Wednesday raise a late truck and an expiring lot, Thursday and Friday a late truck and damp air. In live weather a damp forecast can bring damp air on any day.
+
+[docs/season-dataset.md](docs/season-dataset.md) lists every row and every figure that moves.
+
+## Install with IPM
+
+On your own Supply Chain Orchestrator instance, OcuRush also installs as an IPM package. It needs IPM 0.10.11 (the InterSystems Package Manager), loaded in the namespace %SYS and mapped to every namespace with `zpm "enable -map -globally"`. In an IRIS terminal, in the namespace SC, run:
+
+<!-- ipm-commands -->
+```
+zpm "load /home/irisowner/OcuRush"
+```
+<!-- /ipm-commands -->
+
+It loads OcuRush from a clone of this repository in /home/irisowner/OcuRush. Give the folder you cloned to, one the instance can read.
+
+The install has worked when IPM prints `Activate SUCCESS` with no `ERROR!` and the installer's lines end with `Install: done`. Then `/ocurush/api/health` on the instance's web port answers with `"status":"ok"` and `"ready":true`, and `/ocurush/` plays the game. Running the command again changes nothing.
+
+A package install serves the game's pages (`/ocurush`) and its API (`/ocurush/api`) without sign-in on the instance's own web port. The Docker install binds its port to 127.0.0.1. On your instance, anyone who can reach the web port can play the game and call its API.
+
+The install stops before any of its steps, on purpose, in four cases: in a namespace other than SC, inside a transaction, when UnknownUser holds %All, and when the instance's web server is off or has no port. Its message says what to change.
+
+A package install makes no viewer account. Open the dashboard at `/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=OcuRush/Warehouse.dashboard` on the instance's web port, and sign in with an administrator account of the instance.
+
+## The online demo
+
+Play at https://demo.ocurush.com. There is nothing to sign in to. One player plays at a time, and up to 20 more wait in a queue. Every player starts a new game at the start of the season. While someone is waiting, the seat passes on after 3 minutes without activity, or after 5 minutes without a game action and a one-minute notice. The demo reads the humidity from the National Weather Service forecast for the warehouse, and from a recorded sample when the forecast cannot be read. It has no dashboard link. It shows the same score and supplier on-time figures on the board and on the result screen.
+
+## Bonuses
+
+Bonus points this entry claims, in the contest's table.
+
+| Bonus Title | Proof | Added |
+| --- | --- | --- |
+| Build Your Own Dataset | Rush Week, made by `OcuRush.Season.Generator` over the supplied data: see "Rush Week: the entry's own dataset" and `docs/season-dataset.md` | + |
+| Business Intelligence Visualization | | |
+| Embedded Python | Python methods fetch and read the weather forecast (`OcuRush.Engine.Weather`), generate the season (`OcuRush.Season.Generator`), and download and check the supplied data (`OcuRush.Install.Kit`) | + |
+| Docker Container Usage | `Dockerfile` and `docker-compose.yml`: see "Install" | + |
+| IPM Package Deployment | `module.xml`: see "Install with IPM" | + |
+| Online Demo | https://demo.ocurush.com | + |
+| Implement an InterSystems Community Idea | | |
+| Find a Bug in Supply Chain Orchestrator | Reported by the author: [issue 12](https://github.com/intersystems-community/sco-bug-reports/issues/12) and [issue 13](https://github.com/intersystems-community/sco-bug-reports/issues/13), also [issue 14](https://github.com/intersystems-community/sco-bug-reports/issues/14) | + |
+| Complete the Survey | | |
+| First Article on Developer Community | | |
+| Second Article on Developer Community | | |
+| Video | | |
