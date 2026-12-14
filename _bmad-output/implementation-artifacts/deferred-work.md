@@ -1762,6 +1762,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=public text the spec does not give (veto window): owner decides the words, e.g. install on a fresh instance of the contest image
 - 2026-12-14T15:17:40Z status=routed owner=9-1-a-second-season by=unattended note=veto U-170: README package-install caveats in the ruled words (fresh instance of the contest image; changes the instance; needs internet for the kit; stops part way on foreign kit rows; no uninstall; a rerun changes no setting and starts a new game, retro R3; one sign-in wording, retro R11)
 - 2026-12-14T15:31:52Z by=owner note=U-170 kept: the caveat wording as ruled; ships before the release, in Epic 9's X.0 pass
+- 2026-12-14T15:34:12Z by=x0 note=to Epic 9 X.0 (owner U-169, U-170: ships before the release); with retro R3, R11
+- 2026-12-14T15:34:31Z status=routed owner=9-0-epic-8-deferred-cleanup by=x0 note=moved from 9.1 to 9.0 (owner decision U-169: release work ahead of the season); its epics.md bullet moved with it
 
 ### DW-266: D9(2)'s release-day fill of the Survey, Article and Video bonus rows turns tests/ci/repo.test.sh red: EMPTY_BONUSES requires those rows empty (task 10)
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
@@ -1813,6 +1815,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: U-168 answer #522: KEEP W1, W1b, W2, S1, S2 with one change; Config.Whole ranges from 8.2c (ce61f01) fall back silently
 - 2026-12-14T15:05:53Z status=routed owner=burndown by=lead note=veto change U-168: engine change (src/OcuRush/Engine/Config.cls), so both content/*/playthrough.json reports are regenerated; no public text
 - 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow (as DW-271); U-168's change: an out-of-range config value logs one line (key, value given, default used), log only; an engine change, so both play-through reports are regenerated
+- 2026-12-14T15:34:12Z by=x0 note=Epic 8 retro R7 joins it: the ranges' lower bounds for QueueIdle and SeatIdleWaiting sit above the page's poll intervals (queued 5 s, seated 30 s); to Epic 9 X.0 (owner U-169: release work ahead of the season)
+- 2026-12-14T15:34:31Z status=routed owner=9-0-epic-8-deferred-cleanup by=x0 note=moved from 9.1 to 9.0 (owner decision U-169: release work ahead of the season); its epics.md bullet moved with it
 
 ### DW-275: On the demo host's premium AMD cores every gate number meets AD-17 (3 of 3 gate runs pass), but the live three-scene advance is 4.086-4.724 s against the 4 s limit: its queue alone is 2.404-3.013 s at the product's one-analysis-per-second floor
 - source: Contest Planner host run 2026-12-14 (docs/handoff/host-timings/ce61f01-4vcpu-amd.log) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1820,3 +1824,26 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T15:19:34Z status=decision-pending owner=burndown by=lead note=human=Contest Planner (U-139 (1): a live three-kind day over 4 s on the demo host is a defect, to the Contest Planner with numbers); Planner's reading: the product's queue floor kept by U-139, not host size; no raise, no rerun, no host change pending
 - 2026-12-14T15:19:44Z status=dropped by=unattended note=action_item:epic-8-retro-item-77-the-live-three-scene-advance-on-the-demo (human: the Contest Planner, U-139 (1))
 - 2026-12-14T15:31:52Z by=owner note=U-169 (relay, owner's delegation): kept as a recorded defect at the product's queue floor (U-139); no raise, no rerun; action item 77 done
+
+### DW-276: The proxy sample has no per-address limit on the game's own API routes (GET /state, POST /game, /day/advance, /scenes/*/choice); each takes the world lock in Seat.Gate (up to 10 s), so one address flooding /state can delay the seated player's turn
+- source: epic-8-retro-2026-12-14.md R1 | severity: med | fix-risk: low | footprint: in-epic
+- evidence: deploy/nginx-ocurush.conf location /ocurush/ (no limit_req); src/OcuRush/Engine/Seat.cls:124; ci/demo-test.sh:333-355 floods lots/next only
+- 2026-12-14T15:34:12Z status=routed owner=burndown by=x0 note=owner decision U-169: release work, Epic 9 X.0; a limit generous enough for a seated page's real poll intervals, plus a /state flood check in demo-test.sh; the Contest Planner redeploys the sample
+- 2026-12-14T15:34:31Z owner=9-0-epic-8-deferred-cleanup by=x0 note=Story 9.0 item
+
+### DW-277: ci/ipm-test.sh and ci/install-test.sh hard-code the Test folder while Installer.TESTONLY is the one definition; a rename would leave their checks passing while checking nothing
+- source: epic-8-retro-2026-12-14.md R13 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: ci/ipm-test.sh:271,292; ci/install-test.sh:244,248,257; src/OcuRush/Install/Installer.cls:32-34
+- 2026-12-14T15:34:12Z status=routed owner=burndown by=x0 note=Epic 9 X.0 (small)
+- 2026-12-14T15:34:31Z owner=9-0-epic-8-deferred-cleanup by=x0 note=Story 9.0 item
+
+### DW-278: Every reset's finish purges the engine log, but no timing covers a purge that deletes rows: the purge test times nothing and host-timings.sh runs on a fresh stack; a demo up more than 3 days is that case
+- source: epic-8-retro-2026-12-14.md R4 | severity: low | fix-risk: low | footprint: in-epic
+- evidence: src/OcuRush/Engine/Reset.cls:564-567; src/OcuRush/Test/EngineLog.cls:301-315; ci/host-timings.sh:17-21
+- 2026-12-14T15:34:12Z status=routed owner=burndown by=x0 note=Epic 9 X.0: time a new game over a full aged log against AD-17's reset limit; no limit raised
+- 2026-12-14T15:34:31Z owner=9-0-epic-8-deferred-cleanup by=x0 note=Story 9.0 item
+
+### DW-279: Epic 8 retro lows accepted with reopen conditions: R2 proxy 120 s budget vs cube-lock retries; R5 Seat.Clear deletes without the world lock; R6 a failed rerun leaves Restart.Due 0; R8 web port read once; R9 IPM FileCopy may keep removed classes (inferred); R10 host-timings stack restarts with the demo override
+- source: epic-8-retro-2026-12-14.md R2,R5,R6,R8,R9,R10 | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: see the retro's findings table for each source
+- 2026-12-14T15:34:12Z status=wontfix-accepted owner=burndown by=x0 note=reopen_if=R2 a 504 or a request over 88 s in the proxy log; R5 a token survives a restart; R6 a failed package rerun is reported; R8 a port-change report; R9 a version after 0.1.0 removes a class; R10 a leftover ocr-host-timings stack after a host restart

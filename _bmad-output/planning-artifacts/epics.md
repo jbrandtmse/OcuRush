@@ -1421,7 +1421,7 @@ So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors
 **When** the page plays and the public-demo edges are exercised
 **Then** each item below holds, with AD-17's numbers unchanged
 - DW-173: a visible control pauses the snow and the string-light twinkle (WCAG 2.2.2, level A); its words are ruled in this story (ledger; decided at the Epic 4 decision sheet 2026-12-09)
-- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro)
+- epic-4-retro-item-38 (retro R5): public-demo hardening: a queued handover tries the turn lock with no wait; a queued tab seated while hidden gets a cue; per-address limits on `POST`/`DELETE /seat`; config values range-checked; no `data:` favicon; a second browser in the Playwright run (Epic 4 retro) [AMENDED 2026-12-14, Epic 8 retro R12: the second browser is the Contest Planner's one-time Firefox and Safari hand check at the first deployment, owner decision U-160; the Playwright run stays Chromium only.]
 - DW-206: record in docs/handoff/platform-facts.md the demo host's `pull_seconds=` and `install_seconds=` from the Contest Planner's `ci/host-timings.sh` run and the next hosted amd64 install step (now timed after its own pull step), against AD-17's 180 s; a number past it goes to the Planner (U-136) (ledger; routed by adjudication 2026-12-13)
 - DW-212: record the demo host's click maxima from the Planner's run against the 1 s gate (ledger; routed by adjudication 2026-12-13)
 - DW-213: record the demo host's three-kind live advances from the Planner's run against the 4 s limit (ledger; routed by adjudication 2026-12-13)
@@ -1432,6 +1432,24 @@ So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors
 ## Epic 9: A second season (if time allows)
 
 A second, shorter season from the same generator. Governing decision: AD-4.
+
+### Story 9.0: Epic 8 Deferred Cleanup
+
+As the owner,
+I want the release work Epic 8's retrospective found done before the second season,
+So that the release does not wait on the season.
+[ADDED 2026-12-14, Epic 9 retro review; owner decisions U-169 and U-170 (relayed by the Contest Planner): R1, R3 and the README's package-install caveats are release work and go in Epic 9's X.0 pass ahead of any second-season story.]
+
+**Acceptance Criteria:**
+
+**Given** Epic 8's merged tree
+**When** each item below lands
+**Then** it holds with AD-17's numbers unchanged, both play-through reports regenerated if the engine hash changes, and the demo-profile suite, the content gates and the browser suite green
+- DW-276: the proxy sample limits each address on the game's own API routes (`/ocurush/api/`), generous enough for a seated page's real poll intervals (measured from the page), and `ci/demo-test.sh` floods `GET /state` from one address and shows the limit while another address and a seated page keep playing (ledger; Epic 8 retro R1; owner decision U-169)
+- DW-265: the README's package-install section says to install on a fresh instance of the contest image, that the install changes the instance (a service user, web apps without sign-in, production items, KPIs and cubes), that the kit load needs internet access, that it stops part way if the kit tables hold other rows, that there is no uninstall (remove the instance), and that running it again changes no setting and starts a new game; one dashboard sign-in wording shared with the installer's last line (ledger; routed by the Epic 8 decision sheet 2026-12-14, unattended ruling, veto U-170; Epic 8 retro R3, R11)
+- DW-274: an out-of-range config value still falls back to its default, and the server logs one line naming the key, the value given and the default used (log only, no public text), so a deployment typo is visible; an engine change, so both play-through reports are regenerated ; and the ranges' lower bounds for `QueueIdle` and `SeatIdleWaiting` sit above the page's poll intervals (Epic 8 retro R7) (ledger; routed by burndown 2026-12-14, owner decision U-168; to 9.0 by owner decision U-169)
+- DW-277: `ci/ipm-test.sh` and `ci/install-test.sh` read the test folder from `Installer.TESTONLY` instead of typing `Test` (ledger; Epic 8 retro R13)
+- DW-278: a new game is timed over a full engine log whose rows are older than the kept days, against AD-17's reset limit, and the number is written down; no limit is raised (ledger; Epic 8 retro R4)
 
 ### Story 9.1: A second season
 
@@ -1449,8 +1467,6 @@ So that I can play again and see other choices hold up.
 - DW-244: the dashboard's expiring figure and its title read the good-stock rule from `Lots` (the window and `MINDAYS`), or a test ties the dashboard to `Lots.Good` (ledger; routed by x0 2026-12-13)
 - DW-267: in live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene, so a season whose humidity scenes skip a day stops a live advance on a damp day; add a loader check (or a guide rule) that a season that can play live has a day-only humidity scene on every day (Rush Week is safe) (ledger; routed by code review 2026-12-14)
 - DW-271: on a slower CPU the advance's call grows 1.3-3x while the product's queue stays about 2 s; measure where the call's time goes on a CPU-capped stack (`docker --cpus`) and cut OcuRush's own share if it is measurable, with no limit, pool, poll or queue changed (ledger; routed by burndown 2026-12-14)
-- DW-274: an out-of-range config value still falls back to its default, and the server logs one line naming the key, the value given and the default used (log only, no public text), so a deployment typo is visible; an engine change, so both play-through reports are regenerated (ledger; routed by burndown 2026-12-14, owner decision U-168)
-- DW-265: the README's package-install section says to install on a fresh instance of the contest image, that the install changes the instance (a service user, web apps without sign-in, production items, KPIs and cubes), that the kit load needs internet access, that it stops part way if the kit tables hold other rows, that there is no uninstall (remove the instance), and that running it again changes no setting and starts a new game; one dashboard sign-in wording shared with the installer's last line (ledger; routed by the Epic 8 decision sheet 2026-12-14, unattended ruling, veto U-170; Epic 8 retro R3, R11)
 
 ## Epic 10: External BI report (Superset)
 
