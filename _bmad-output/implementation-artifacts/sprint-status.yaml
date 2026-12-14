@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 07:17
+last_updated: 12-14-2026 07:19
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -714,6 +714,15 @@ action_items:
     action: "Release day: when the Survey, Article and Video bonus rows are filled,
       remove each filled row from EMPTY_BONUSES in tests/ci/repo.test.sh in the same
       commit; BI and Community Idea stay pinned empty (DW-266)"
+    owner: "owner (Contest Planner)"
+    status: open
+    ref: ""
+  - id: "epic-8-retro-item-77-the-live-three-scene-advance-on-the-demo"
+    epic: 8
+    action: "The live three-scene advance on the demo host (premium AMD, 4 vCPU) is
+      4.086-4.724 s against the 4 s limit at the product queue floor kept by U-139;
+      every gate number is met. Decide whether it stands as a recorded defect (U-139
+      (1)) or needs anything further; no raise, rerun or host change is pending (DW-275)"
     owner: "owner (Contest Planner)"
     status: open
     ref: ""

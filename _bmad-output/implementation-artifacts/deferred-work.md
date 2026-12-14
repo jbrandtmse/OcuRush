@@ -1788,6 +1788,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: docs/handoff/platform-facts.md 8.2c section M2, M3; docs/handoff/host-timings/ce61f01-2vcpu.log and ce61f01-4vcpu.log; every slow click sync 1/1, lock rows 0; queue 1.5-2.0 s as on the hosted runner, call 1.0-2.7 s against 0.58-0.78 s hosted
 - 2026-12-14T13:05:24Z status=decision-pending owner=burndown by=lead note=human=Contest Planner (demo host operator, U-136, U-139): choose a host whose cores meet AD-17 and re-run ci/host-timings.sh; a number past its limit gets no rerun-to-green, no raise, no exclusion
 - 2026-12-14T15:17:40Z status=dropped by=unattended note=action_item:epic-8-retro-item-75-choose-a-demo-host-whose-cores-meet-ad-1 (human: the Contest Planner chooses the host and re-runs ci/host-timings.sh)
+- 2026-12-14T15:19:34Z occurrence=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=lead note=host decided by the owner (s-4vcpu-8gb-amd, premium AMD); re-run at ce61f01 meets every gate limit, 3 of 3 gate runs pass (platform-facts M4); the remaining live three-scene advance over 4 s is DW-275; action item 75 can be closed by the owner through the inbox
 
 ### DW-271: On a slower CPU the advance's call grows 1.3-3x (1.017-2.653 s on the demo host against 0.579-0.777 s hosted) while the product's queue stays about 2 s; OcuRush's own share of the call on a slow CPU is not measured
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: med | fix-risk: med | footprint: in-epic
@@ -1811,3 +1812,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: U-168 answer #522: KEEP W1, W1b, W2, S1, S2 with one change; Config.Whole ranges from 8.2c (ce61f01) fall back silently
 - 2026-12-14T15:05:53Z status=routed owner=burndown by=lead note=veto change U-168: engine change (src/OcuRush/Engine/Config.cls), so both content/*/playthrough.json reports are regenerated; no public text
 - 2026-12-14T15:07:09Z owner=9-1-a-second-season by=burndown note=overflow (as DW-271); U-168's change: an out-of-range config value logs one line (key, value given, default used), log only; an engine change, so both play-through reports are regenerated
+
+### DW-275: On the demo host's premium AMD cores every gate number meets AD-17 (3 of 3 gate runs pass), but the live three-scene advance is 4.086-4.724 s against the 4 s limit: its queue alone is 2.404-3.013 s at the product's one-analysis-per-second floor
+- source: Contest Planner host run 2026-12-14 (docs/handoff/host-timings/ce61f01-4vcpu-amd.log) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: platform-facts.md 8.2c M4 and Reading of M4; live trials call 1.058-1.215 s, queue 2.404-3.013 s, reraised 0, no engine-log row; hosted runner plays no live trial (nearest: Story 6.2c local three-kind day 2.79 s)
+- 2026-12-14T15:19:34Z status=decision-pending owner=burndown by=lead note=human=Contest Planner (U-139 (1): a live three-kind day over 4 s on the demo host is a defect, to the Contest Planner with numbers); Planner's reading: the product's queue floor kept by U-139, not host size; no raise, no rerun, no host change pending
+- 2026-12-14T15:19:44Z status=dropped by=unattended note=action_item:epic-8-retro-item-77-the-live-three-scene-advance-on-the-demo (human: the Contest Planner, U-139 (1))
