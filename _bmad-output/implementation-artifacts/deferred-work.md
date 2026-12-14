@@ -1754,16 +1754,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: README.md:10,115,128; docs/handoff/demo-deploy.md says the Planner deploys; this review may send no request to the host
 - 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=human=confirm https://demo.ocurush.com/ocurush/ serves this release before the README is published
+- 2026-12-14T15:17:40Z status=dropped by=unattended note=action_item:epic-8-retro-item-74-confirm-https-demo-ocurush-com-ocurush-s (human: the Contest Planner confirms the host serves the release; U-167)
 
 ### DW-265: The README's IPM section does not say the install changes the instance, needs internet access for the kit, stops part way when the kit tables hold other rows, and has no uninstall
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: Installer steps make a service user, unauthenticated web apps, production items, KPIs, custom objects and IRIS BI on /csp/sc before the kit load; Installer.cls:1104 stops with 'Remove the instance and install again'
 - 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=public text the spec does not give (veto window): owner decides the words, e.g. install on a fresh instance of the contest image
+- 2026-12-14T15:17:40Z status=routed owner=9-1-a-second-season by=unattended note=veto U-170: README package-install caveats in the ruled words (fresh instance of the contest image; changes the instance; needs internet for the kit; stops part way on foreign kit rows; no uninstall; a rerun changes no setting and starts a new game, retro R3; one sign-in wording, retro R11)
 
 ### DW-266: D9(2)'s release-day fill of the Survey, Article and Video bonus rows turns tests/ci/repo.test.sh red: EMPTY_BONUSES requires those rows empty (task 10)
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: low | footprint: in-story
 - evidence: a README copy with '| Complete the Survey | <proof> | + |' fails 'bonus table: the row Complete the Survey is not empty'; D9 lists test updates for its step (1) only
 - 2026-12-14T08:32:31Z status=decision-pending owner=burndown by=cr note=owner decides: edit EMPTY_BONUSES with each fill before the code freeze, or keep only BI and Community Idea pinned empty
+- 2026-12-14T15:17:40Z status=dropped by=unattended note=action_item:epic-8-retro-item-76-release-day-when-the-survey-article-and (decide: keep the pins; the release-day fill, the owner's work per U-165, edits EMPTY_BONUSES in the same commit)
 
 ### DW-267: In live weather any day can be damp, but the loader checks the humidity kind only on days with a humidity scene and the play-through plays recorded weather, so a season whose humidity scenes skip a day stops a live game's advance on a damp day
 - source: spec-8-3-the-readme.md | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1784,6 +1787,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: high | fix-risk: med | footprint: out-of-footprint
 - evidence: docs/handoff/platform-facts.md 8.2c section M2, M3; docs/handoff/host-timings/ce61f01-2vcpu.log and ce61f01-4vcpu.log; every slow click sync 1/1, lock rows 0; queue 1.5-2.0 s as on the hosted runner, call 1.0-2.7 s against 0.58-0.78 s hosted
 - 2026-12-14T13:05:24Z status=decision-pending owner=burndown by=lead note=human=Contest Planner (demo host operator, U-136, U-139): choose a host whose cores meet AD-17 and re-run ci/host-timings.sh; a number past its limit gets no rerun-to-green, no raise, no exclusion
+- 2026-12-14T15:17:40Z status=dropped by=unattended note=action_item:epic-8-retro-item-75-choose-a-demo-host-whose-cores-meet-ad-1 (human: the Contest Planner chooses the host and re-runs ci/host-timings.sh)
 
 ### DW-271: On a slower CPU the advance's call grows 1.3-3x (1.017-2.653 s on the demo host against 0.579-0.777 s hosted) while the product's queue stays about 2 s; OcuRush's own share of the call on a slow CPU is not measured
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: med | fix-risk: med | footprint: in-epic

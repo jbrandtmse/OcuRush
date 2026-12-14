@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-14-2026 15:07
+last_updated: 12-14-2026 07:17
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -120,7 +120,7 @@ development_status:
   8-2b-the-demo-s-timings-are-measured-and-its-gates-hold: done
   8-3-the-readme: done
   8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened: done
-  epic-8-retrospective: optional
+  epic-8-retrospective: done
 
   epic-9: backlog
   9-1-a-second-season: backlog
@@ -645,5 +645,75 @@ action_items:
       a judge instance (owner-only, outward-facing; Story 8.1 plan, spec Design Notes
       (3))"
     owner: "owner"
+    status: open
+    ref: ""
+  - id: "epic-8-retro-item-68-r3-r11-with-dw-265-the-readme-package-in"
+    epic: 8
+    action: "R3+R11 with DW-265: the README package-install section says what a rerun
+      does (changes no setting; it starts a new game) and uses one dashboard sign-in
+      wording shared with the installer last line (public text, veto window)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
+  - id: "epic-8-retro-item-69-r1-epic-9-retro-review-a-per-address-lim"
+    epic: 8
+    action: "R1 (Epic 9 retro review): a per-address limit_req on /ocurush/api/ generous
+      enough for a seated page, plus a /state flood check in demo-test.sh; the Contest
+      Planner redeploys the proxy sample"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
+  - id: "epic-8-retro-item-70-r12-spec-reconciliation-amend-story-8-2c"
+    epic: 8
+    action: "R12 spec reconciliation: amend Story 8.2c item-38 bullet in epics.md:
+      part 6 is the Contest Planner Firefox and Safari hand check (U-160), with an
+      AMENDED marker"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
+  - id: "epic-8-retro-item-71-r4-r7-r13-story-9-1-or-epic-9-x-0-time-a"
+    epic: 8
+    action: "R4, R7, R13 (Story 9.1 or Epic 9 X.0): time a new game over an aged engine
+      log; config lower bounds above the page poll intervals with DW-274; install
+      scripts read Installer.TESTONLY"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
+  - id: "epic-8-retro-item-72-r2-r5-r6-r8-r9-r10-ledger-each-as-wontfi"
+    epic: 8
+    action: "R2, R5, R6, R8, R9, R10: ledger each as wontfix-accepted with its reopen
+      condition at Epic 9 retro review"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
+  - id: "epic-8-retro-item-73-process-push-the-ci-proof-branch-only-th"
+    epic: 8
+    action: "Process: push the CI proof branch only through one shell function that
+      never passes -f (a written correction did not hold twice)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-14.md"
+  - id: "epic-8-retro-item-74-confirm-https-demo-ocurush-com-ocurush-s"
+    epic: 8
+    action: "Confirm https://demo.ocurush.com/ocurush/ serves this release before
+      the README is published; the README TL;DR, demo section and Online Demo row
+      say the demo can be played now (DW-264)"
+    owner: "owner (Contest Planner)"
+    status: open
+    ref: ""
+  - id: "epic-8-retro-item-75-choose-a-demo-host-whose-cores-meet-ad-1"
+    epic: 8
+    action: "Choose a demo host whose cores meet AD-17 and re-run ci/host-timings.sh
+      there; a number past its limit gets no rerun-to-green, no raise and no exclusion
+      (DW-270; 2 and 4 vCPU at ce61f01 both miss)"
+    owner: "owner (Contest Planner)"
+    status: open
+    ref: ""
+  - id: "epic-8-retro-item-76-release-day-when-the-survey-article-and"
+    epic: 8
+    action: "Release day: when the Survey, Article and Video bonus rows are filled,
+      remove each filled row from EMPTY_BONUSES in tests/ci/repo.test.sh in the same
+      commit; BI and Community Idea stay pinned empty (DW-266)"
+    owner: "owner (Contest Planner)"
     status: open
     ref: ""
