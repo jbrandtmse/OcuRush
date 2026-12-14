@@ -1,0 +1,128 @@
+---
+title: 'Story 11.0: Epic 9 deferred cleanup'
+type: 'bugfix'
+created: '2026-12-14'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - '{project-root}/_bmad-output/planning-artifacts/architecture/architecture-OcuRush-2026-12-03/ARCHITECTURE-SPINE.md'
+warnings: ['oversized']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** After the server accepts a seated page's action (New game, Next day or a choice), the page keeps the control busy only until the next `GET /state` read that began after it. A read that comes back as `'error'` releases it too (`web/js/main.js:227`), and the demo proxy's HTML 429 is an `'error'`. So when the proxy refuses that read, New game is enabled again on the old game's view, and a second press starts a second reset (DW-286, Epic 9 retro F2).
+
+**Approach:** Release an accepted action's control only on a read whose outcome is `ok` or `nogame`. A refused read (429, 500 or any other `'error'`) keeps it busy until a later good read. Pin it with `phases.spec.js` cases.
+
+## Boundaries & Constraints
+
+**Always:**
+- The page's controls follow the server's answer, never a local guess (AD-9). The rule that a release needs a read that began after the action (`from <= number`) stays.
+- Read pacing does not change: after an `'error'` read the next read comes `SLOW` (5 s) later, as today. A read answered `409 busy` or failed by the network still releases nothing, as today.
+- The refused read still shows its read notice (`WORDS.networkRead`, or the server's message) in the status line while the control waits.
+- Comments state the contract only (Rule 14).
+
+**Never:**
+- No change to `api.js`, `view.js` words, the server, the proxy sample, read intervals (`FAST`, `SOON`, `SLOW`, `HEARTBEAT`) or `delayFor`.
+- No timer or count that releases a control without a good read.
+- No new page words.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Refused read after an accepted New game (DW-286) | Seated on scenes; New game answered 200; the next read answered 429 (HTML, not JSON) | New game stays `aria-disabled="true"`; the status line shows `R1.networkRead`; a press sends no second `POST /game` | Next read 5 s later |
+| Error read after an accepted New game | As above, but the read answered 500 `{"error":{...}}` | New game stays busy; the status line shows the server's message | Next read 5 s later |
+| Good read after the refused one | The read 5 s later answered `state-day0` | New game is released (no `aria-disabled`), the day-0 line shows, the status line is empty | No error expected |
+| Seat given up while an accepted New game waits | New game accepted, a 429 read, then Give up answered 200 | Seat line says `R1.gaveUp`; the status line does not say `R1.newGameWait` | Reads stop, as today |
+
+</intent-contract>
+
+## Code Map
+
+- `web/js/main.js:38` -- `releaseAt`: busy key -> number of the first read that may release it.
+- `web/js/main.js:161-190` -- `handle(r)`: outcomes `network`, `busy`, `nogame`, `error` (any non-ok or non-object body, which covers the proxy's HTML 429 and a 500), `stale`, `ok`.
+- `web/js/main.js:226-231` -- the release loop in `readOnce`; `outcome === 'error'` in its condition is the defect.
+- `web/js/main.js:98-101` -- the status line; `newGameWait` shows while `new-game` is busy and no other line is set, whatever the seat status.
+- `web/js/main.js:286-312` -- `leaveSeat`: on 200 sets `gaveUp`/`leftQueue` and stops reading; it leaves `releaseAt` and `ui.busy` alone.
+- `web/js/main.js:314-342` -- `act`: on a good answer `releaseAt.set(key, readsStarted + 1)`; its doc comment says "until a read that began after it".
+- `web/js/main.js:52,91` -- `reads()` is false once the seat has ended; New game is hidden when not seated, so it can be pressed only while seated.
+- `tests/e2e/phases.spec.js:433-499` -- the 9.0 429 cases (a refused read with no action in flight; refused actions). Model for the new cases: the `refused` object, `open`, `status`, `newGameButton`, `R1`.
+- `tests/e2e/phases.spec.js:536-552` -- "while New game is on its way ...": the `hold()` + `serve.set('state', ...)` pattern to order the action, the reads and the assertions.
+- `tests/e2e/seat-fixtures.spec.js:384-397` -- a Give up answered 200 (`leave` plan entry), seat line `R1.gaveUp`.
+- `tests/e2e/support.js:77-130` -- `serveFixtures` plan entries (`raw`, `until`, `delayMs`), `serve.set`, `serve.count`; `hold()` at :201.
+
+## Tasks & Acceptance
+
+**Execution:**
+1. `web/js/main.js` -- in `readOnce`'s release loop, release only when the outcome is `ok` or `nogame`; reword `act`'s doc comment to say the control waits for a good read (an `ok` or no-game answer) that began after the action -- DW-286.
+2. `web/js/main.js` -- show `WORDS.newGameWait` only while the seat is `seated` -- the fix lengthens the wait, and a seat given up meanwhile would otherwise keep a "Setting up a new game" line (Decided in-stage D2).
+3. `tests/e2e/phases.spec.js` -- in "the rows of the I/O matrix", after the 9.0 429 cases, add a table-driven case run for a 429 that is not JSON and for a 500 with a JSON error, each title starting "an accepted New game" (for example "an accepted New game stays busy through a read refused with a 429 that is not JSON, until a good read"): open on `state-scenes` with `POST /game` held; click New game; `serve.set('state', [refused, { file: 'state-day0', until: second.until }])`; release the action; wait for the status line to show the refused read's text; assert New game is `aria-disabled="true"`, that a press (`dispatchEvent('click')`) sends no second `POST /game`, and that it is still busy after 1 s; release the good read; assert New game is no longer `aria-disabled`, the day-0 line shows, and `serve.count('game')` is 1 -- DW-286 pinning test.
+4. `tests/e2e/phases.spec.js` -- add the matrix's last row, its title starting "an accepted New game" (for example "an accepted New game still waiting when Give up is answered leaves no new-game line"): New game accepted, a 429 read, then Give up answered 200; assert the seat line `R1.gaveUp` and an empty status line (never `R1.newGameWait`) -- pins task 2.
+
+**Acceptance Criteria:**
+- AC1 (DW-286): Given a seated page whose New game the server has accepted, when the next `GET /state` read is refused with a 429 that is not JSON, or answered 500 with an error body, then New game stays `aria-disabled="true"` and a press sends no second `POST /game`; and when a later read answers `ok`, New game is released and the new game's day 0 shows.
+- AC2: Given a seated page whose accepted New game is still waiting after a refused read, when Give up is answered 200, then the seat line says the seat was given up and the status line does not say a new game is being set up.
+- AC3: Given the browser suite after the change, when it runs on its throwaway stacks, then every existing case passes unchanged (no existing test relied on an error read releasing a control).
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+**Governing decisions:**
+- AD-9: the page renders server state only and holds no game rule; busy and released follow the server's answer.
+- AD-10: the seated page reads at most every 250 ms; the pacing does not change.
+- AD-12: the browser suite runs on throwaway `ocr-11-0-*` stacks through `ci/e2e.sh`, never on the dev slot.
+
+No AC contradicts an AD's Rule. The story touches no ObjectScript, so neither `engineHash` nor any `playthrough.json` changes (AD-7), and no IRIS slot call is needed.
+
+**Ledger inbox (Rule 17):** DW-286 is tasks 1 and 3 (AC1). None is declined.
+
+**Integration ACs (Rule 1/2):** The story introduces no service, module or shared component; it changes one condition and one line in `web/js/main.js`. `Consumes:` the `GET /state` and `POST /game` routes (AD-9) and the proxy's 429 (Story 9.0). `Consumed-by:` none.
+
+**Extend, don't copy (Rule 2):** The new cases reuse the 9.0 `refused` entry, `hold()`, `serve.set` and the `support.js` locators; no helper is added.
+
+**Decided in-stage:**
+- D1. Only `ok` and `nogame` release. `network` and `busy` already did not; `stale` returns before the loop. A page whose reads keep failing keeps the control busy and keeps its read notice ("The page keeps trying"); that matches the AC's "released only on an ok or nogame read".
+- D2. Give up stays pressable while New game waits (it is its own control). Before, that window was one 250 ms read; with D1 it can be several 5 s reads, and after a 200 Give up the page stops reading, so `new-game` would stay in `ui.busy` and the status line would keep saying a new game is being set up. Showing that line only while seated fixes it without releasing the control early; a later join's first good read releases it as today.
+- D3. The pinning case covers New game, the AC's example. Next day and the choices use the same `act` and release loop, so one control pins the shared condition.
+
+## Verification
+
+**Shared surfaces:**
+- The release rule of `act`'s controls: any test that expects a control enabled after an accepted action followed by an error read. A search of `tests/e2e` found none (the 9.0 cases refuse the action itself, or a read with no action in flight); the implement stage repeats it (`rg -n "status: (429|5[0-9][0-9])" tests/e2e`).
+- The status line while `new-game` is busy (`R1.newGameWait`): `phases.spec.js` "while New game is on its way ...".
+- The browser total: 223 + 2 after Story 9.0's QA; this story adds 3 desktop cases (226 + 2). If the first run counts a different "before", record it and expect +3.
+
+Every test added or changed passes on a fresh environment, in either order.
+
+Every command runs in the foreground with `timeout: 600000`, its output in a file under the session scratchpad. Stacks are `ocr-11-0-*`, at most two at once, each removed by its starter (`ci/e2e.sh` removes its own).
+
+**Commands:**
+- (loop) `OCR_STORY_KEY=11-0 bash ci/e2e.sh browser e2e/phases.spec.js` -- expected: pass, with the 3 new cases.
+- (loop) `bash tests/ci/demo.test.sh` and `bash tests/ci/api-docs.test.sh` (each reads `main.js`) -- expected: pass.
+- (once) The browser suite in three calls:
+  - `OCR_STORY_KEY=11-0 bash ci/e2e.sh browser e2e/art.spec.js e2e/frame.spec.js e2e/motion.spec.js e2e/phases.spec.js e2e/real.spec.js e2e/pace.spec.js`;
+  - `OCR_STORY_KEY=11-0b bash ci/e2e.sh browser e2e/board-null.spec.js e2e/heartbeat.spec.js e2e/season.spec.js e2e/seat-fixtures.spec.js e2e/seat.spec.js e2e/tablet.spec.js`;
+  - `OCR_STORY_KEY=11-0d OCR_STACK_PROFILE=local bash ci/e2e.sh browser e2e/dashboard.spec.js`.
+  - Expected: pass; the total of the shared-surfaces line.
+- (once) Hermeticity: `OCR_STORY_KEY=11-0h bash ci/e2e.sh browser e2e/phases.spec.js -g "an accepted New game"` (the 3 new cases alone, on a fresh stack; the (loop) run has them inside the whole file) -- expected: 3 passed.
+- (once) `bash ci/gate.sh shell`, then `bash ci/gate.sh paths`, with no `ocr-*` stack up -- expected: PASS.
+
+**Pinning mutations** (each applied, observed red, reverted, the tree byte-identical, then recorded here as a `mutation:` line):
+- AC1: `|| outcome === 'error'` put back in the release condition of `readOnce` → the new case red on "still busy" for both the 429 and the 500 rows.
+- AC2: the `seated` condition removed from the `newGameWait` line → the Give-up case red on the status line.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
+
+Planned and halted after planning, as the dispatch asked. Ledger inbox: DW-286 addressed (tasks 1 and 3, AC1); none declined. Governing ADs: AD-9, AD-10, AD-12. Decided in-stage: D1 to D3 under Design Notes.
