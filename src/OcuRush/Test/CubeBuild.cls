@@ -1,5 +1,5 @@
 /// Tests of the gateway's product cube rebuild and synchronization when another process holds a cube's lock (on
-/// <b>SalesShipmentCube</b>) or is still writing its own cube event rows. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
+/// <b>SalesShipmentCube</b>, or on the ledger cube for the board's sync) or is still writing its own cube event rows. <class>OcuRush.Test.SynchDouble</class> stands in for the product's
 /// minute synch, and <class>OcuRush.Test.CubeTaskDouble</class> stands in for the product's cube task
 /// where a test needs a build the product does not make, and, with its writer, for another process that keeps writing unfinished
 /// <b>synch</b> rows. Needs an installed instance. After each test the
@@ -8,7 +8,7 @@
 Class OcuRush.Test.CubeBuild Extends OcuRush.Test.ScratchCase
 {
 
-/// The cube whose lock the tests hold.
+/// The product cube whose lock most tests hold.
 Parameter CUBE = "SalesShipmentCube";
 
 /// <b>ProductCubesBuilt</b> as it was before the running test.
@@ -36,7 +36,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
     Return $$$OK
 }
 
-/// Lets the lock go, stops the task double's writer and deletes every row the task double wrote, rebuilds the product cubes when the
+/// Lets the locks go (this cube's and the ledger cube's), stops the task double's writer and deletes every row the task double wrote, rebuilds the product cubes when the
 /// cube's latest build did not succeed, and restores <b>ProductCubesBuilt</b>; returns the status of
 /// all of it with the base class's clean-up.
 Method OnAfterOneTest(testname As %String) As %Status
@@ -78,11 +78,11 @@ Method TestALockThatNeverClearsFailsNamingTheCube()
     Do $$$AssertTrue(tText '[ "ERROR #", "no error prefix is repeated: " _ tText)
 }
 
-/// The install's load step with the lock held through every attempt stops with the cube named and
-/// does not record the cubes as built.
+/// The install's load step with the lock held through every attempt (<parameter>OcuRush.Product.Cubes.LOCKATTEMPTS</parameter> rebuilds; the holder is stopped
+/// after the test, so its longest hold costs no time) stops with the cube named and does not record the cubes as built.
 Method TestInstallStopsWhileACubeStaysLocked()
 {
-    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 120), "the lock is held")
+    Do $$$AssertStatusOK(##class(OcuRush.Test.SynchDouble).Start(..#CUBE, 0, 300), "the lock is held")
     Do ##class(OcuRush.Engine.Config).SetProductCubesBuilt(0)
     Set tSC = ..CallText("OcuRush.Install.Installer", "StepLoadKit", .tText, ##class(OcuRush.Engine.Config).Root(), ##class(OcuRush.Engine.Config).Profile())
     Do $$$AssertStatusNotOK(tSC, "the load step stops")
@@ -216,9 +216,9 @@ Method TestTheBoardsSyncDoesNotWaitOnAnotherProcesssUnfinishedRows()
     Do $$$AssertTrue(tAfter > tBefore, "the writer wrote rows while the sync ran: " _ tBefore _ " to " _ tAfter)
 }
 
-/// A cube lock that the product reports at once on the board's product-cube synchronization (<class>OcuRush.Test.CubeTaskDouble</class>'s <b>locked-once</b> mode: a finished
-/// <b>synch</b> row with error 20005 at the first call, an OK row at the second) is retried after a short pause: <method>OcuRush.Product.Cubes.SynchProductCubes</method> and
-/// <method>OcuRush.Product.Cubes.SynchIssueCube</method> succeed in under 1 second (a click is read in 1 second), with two calls of the task each. Needs an installed instance.
+/// A lost cube lock that a synchronization task reports at once (<class>OcuRush.Test.CubeTaskDouble</class>'s <b>locked-once</b> mode: a finished
+/// <b>synch</b> row with error 20005 at the first call, an OK row at the second) is retried after the first, short pause: <method>OcuRush.Product.Cubes.SynchProductCubes</method> and
+/// <method>OcuRush.Product.Cubes.SynchIssueCube</method> succeed in under half a second (AD-17's click target), with two calls of the task each. Needs an installed instance.
 Method TestALockLostAtOnceOnTheBoardsProductSyncIsRetriedAfterAShortPause()
 {
     For tMethod = "SynchProductCubes", "SynchIssueCube" {
@@ -226,7 +226,7 @@ Method TestALockLostAtOnceOnTheBoardsProductSyncIsRetriedAfterAShortPause()
         Set tSeconds = ..Timed(.tSC, "OcuRush.Test.GatewayDouble", tMethod)
         Do $$$AssertStatusOK(tSC, tMethod _ " succeeds on the second attempt: " _ $Select($$$ISERR(tSC): $System.Status.GetOneStatusText(tSC), 1: ""))
         Do $$$AssertEquals(##class(OcuRush.Test.CubeTaskDouble).Calls(), 2, tMethod _ " made two attempts")
-        Do $$$AssertTrue(tSeconds < 1, tMethod _ " took under 1 second: " _ tSeconds)
+        Do $$$AssertTrue(tSeconds < 0.5, tMethod _ " took under half a second: " _ tSeconds)
     }
 }
 

@@ -24,7 +24,7 @@ Parameter TASKERROR = "The double's cube task failed on its own.";
 /// "error" writes one OK row and returns <parameter>TASKERROR</parameter>; "unfinished" writes one OK row and one row
 /// with no finish time and an "in progress" error, as another process's row that is still being written; "unfinished-locked" writes
 /// one finished row that lost its lock (error 20005) and one such unfinished row; "unfinished-only" writes only the unfinished row; "locked-once" writes one finished row
-/// that lost its lock (error 20005) at its first call and one OK row at each later call, as a product task does that loses a lock at once and finds it free the next time
+/// that lost its lock (error 20005) at its first call and one OK row at each later call, as a task would that reports a lost lock at once and finds the lock free at its next call
 /// (<method>Calls</method> counts the calls); "none" writes no
 /// row. <var>event</var> is the event kind of the rows: <b>build</b> or <b>synch</b>.
 ClassMethod Arm(mode As %String, event As %String = "build")

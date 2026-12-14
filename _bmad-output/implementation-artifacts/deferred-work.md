@@ -1391,6 +1391,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-12T04:08:22Z status=resolved-by:6-3-epic-6-burn-down by=lead note=hosted proof: run 48928460913 amd64 rush-week clickToApplied.max 0.496 s, reset.max 0.996 s
 - 2026-12-14T01:50:26Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=lead smoke ocr-8-2b-smk1-smoke (local, 2 CPU, host load ~12 with two other stacks up), first rush-week gate run of a fresh stack: clickToApplied 2.59 s (g3 d3 supplier-wednesday wednesday-truck-reorder; probe sent .037 facts .071 read 2.429 = settle 0 + close 2.399 + state .029; at 00:26:02.437Z, second 2 of the minute); runs 2 and 3 passed (click max under .4 s); reopen_if fired (a click over 1 s with its time in Board.Close)
 - 2026-12-14T01:50:26Z status=routed owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=lead note=reopened: smoke red, rework iteration 1 of 8.2b ([Smoke] item); inference: the 2 s RetryOnLock pause in Board.Compute's SyncCubes (SynchProductCubes or BuildOwnCubes, 5 attempts 2 s apart) after a real lock loss to the product's minute task
+- 2026-12-14T03:27:10Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=cr r1: fix not shown on the trigger; sync waits 30 s for its lock, no at-once 20005 found; 2.4 s fits a lock wait
+- 2026-12-14T03:27:10Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=rework 1 did not identify or fix the trigger; with DW-258 (8.2c measures and fixes a Board.Close click over 1 s)
 
 ### DW-206: The amd64 'Install with the README command' step took 205 s on run 48725567649 against AD-17's 180 s install figure; 5 of the last 12 amd64 runs were over (142-248 s since Epic 2)
 - source: cycle-log-epic-6 ci_resolved 6.1 (U-136 condition 4) | severity: med | fix-risk: med | footprint: out-of-epic
@@ -1707,3 +1709,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md (rework 1 deferred) | severity: low | fix-risk: med | footprint: in-epic
 - evidence: rework 1 on ocr-8-2b-rw1 (local, 2 CPU): held lock 1.05/1.5/2.5 s -> board sync 1.16/1.53/2.53 s with the new retry (3.06 s before); minute task at 31+300 offsets never overlapped a lost lock
 - 2026-12-14T02:59:20Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=harvest note=reopen_if a hosted or smoke click over 1 s whose probe puts the time in Board.Close; 8.2c reads the Planner's host run for click maxima (with DW-212)
+- 2026-12-14T03:27:10Z occurrence=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=cr r1: med per cr (AD-17 click path seen twice in play); holder unknown, OcuRush's own ledger builds not ruled out
+
+### DW-259: The click probe records no cube-retry attempts or lost locks for the board's sync, so a Board.Close over 1 s cannot be told apart as a lock wait or a retry pause
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: Reset.SyncCubes drops BuildOwnCubes' attempts and SynchProductCubes returns none; the smoke's 2.399 s close (DW-205) could not be attributed
+- 2026-12-14T03:27:10Z status=routed owner=8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened by=cr note=add the board sync's attempts and lost-lock rows to the click probe before the Planner's host run (DW-205, DW-258)
+
+### DW-260: Cube-lock retry defaults: no test pins LOCKATTEMPTS 9 and LOCKPAUSE 2, and the cost of a lock that never clears grew (about 18 s per own cube, 46 s per install rebuild) unmeasured against before
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: every default-retry test lets its lock go after one failure; cr r1 timed TestInstallStopsWhileACubeStaysLocked at 46.1 s with 9 attempts (ocr-8-2bcr-m2)
+- 2026-12-14T03:27:10Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a cube call fails 'locked on all N attempts' with N not 9, or after under 9 s of pauses
+
+### DW-261: RetryOnLock's pauseSeconds became a cap: test callers passing 5,2 or 5,1 (Test.Reset, Test.CustomObjects, Test.CustomCubes) now pause 1.5 s in all, not 8 s or 4 s
+- source: spec-8-2b-the-demo-s-timings-are-measured-and-its-gates-hold.md | severity: low | fix-risk: low | footprint: out-of-footprint
+- evidence: pauses 0.1+0.2+0.4+0.8 s; each BuildOwnCube attempt still waits 1 s for a held lock, so 5 attempts span about 6.5 s against holds of 0.02-0.14 s measured
+- 2026-12-14T03:27:10Z status=wontfix-accepted owner=8-2b-the-demo-s-timings-are-measured-and-its-gates-hold by=cr note=reopen_if=a Test.Reset, CustomObjects or CustomCubes run fails with 'locked on all 5 attempts'

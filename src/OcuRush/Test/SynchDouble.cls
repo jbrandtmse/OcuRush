@@ -11,7 +11,8 @@ Class OcuRush.Test.SynchDouble Extends %RegisteredObject
 /// Starts the holder for <var>cube</var> and waits up to 10 seconds until it holds the lock; an error
 /// when it does not. The holder lets go when <method>Stop</method> asks, after <var>seconds</var>, or,
 /// when <var>releaseAfterOneFailure</var> is 1, once a cube build that began after the holder started
-/// has failed on the lock.
+/// has failed on the lock: its build row holds error 20005, or a later build's row follows it (a build saves its row before it
+/// waits for the lock, so the next attempt's row can hide the failed one between two looks).
 ClassMethod Start(cube As %String, releaseAfterOneFailure As %Boolean = 0, seconds As %Integer = 60) As %Status
 {
     Kill ^OcuRush.Test.SynchDouble(cube)
@@ -33,7 +34,7 @@ ClassMethod Start(cube As %String, releaseAfterOneFailure As %Boolean = 0, secon
 ClassMethod Hold(cube As %String, releaseAfterOneFailure As %Boolean, seconds As %Integer)
 {
     Set tKey = $ZConvert(cube, "U")
-    Set tNoted = ##class(OcuRush.Product.Cubes).LatestCubeBuild(cube).%Get("id", 0)
+    Set tNoted = ##class(OcuRush.Product.Cubes).LatestCubeBuild(cube).%Get("id", 0), tFirst = 0
     Lock +^DeepSee.Build(tKey, "SYNC"):8
     If '$Test {
         Set ^OcuRush.Test.SynchDouble(cube) = "failed"
@@ -44,8 +45,10 @@ ClassMethod Hold(cube As %String, releaseAfterOneFailure As %Boolean, seconds As
     While $ZHorolog < tEnd {
         If $Get(^OcuRush.Test.SynchDouble(cube, "stop")) Quit
         If releaseAfterOneFailure {
-            Set tLatest = ##class(OcuRush.Product.Cubes).LatestCubeBuild(cube)
-            If tLatest.%Get("id", 0) > tNoted, ("," _ tLatest.codes _ ",") [ ",20005," Quit
+            Set tLatest = ##class(OcuRush.Product.Cubes).LatestCubeBuild(cube), tId = tLatest.%Get("id", 0)
+            If tId > tNoted, ("," _ tLatest.codes _ ",") [ ",20005," Quit
+            If 'tFirst, tId > tNoted Set tFirst = tId
+            If tFirst, tId > tFirst Quit
         }
         Hang 0.1
     }

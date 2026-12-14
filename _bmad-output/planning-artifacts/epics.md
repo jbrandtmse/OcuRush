@@ -173,6 +173,7 @@ So that the page meets WCAG 2.2.2 and the demo holds up when judges and visitors
 - DW-213: record the demo host's three-kind live advances from the Planner's run against the 4 s limit (ledger; routed by adjudication 2026-12-13)
 - DW-222: read the Planner's run for an over-limit advance block; if one appears, investigate it with the printed probe and rows (ledger; routed by adjudication 2026-12-13)
 - DW-258: Board.Close still reads a click over 1 s when a ledger-cube lock is held past about 0.9 s; read the Planner's host run for click maxima with DW-212, and if a click over 1 s puts its time in Board.Close, measure and fix it (ledger; routed by harvest 2026-12-14)
+- DW-205: a Rush Week click read 2.59 s with 2.399 s in Board.Close in 8.2b's smoke, cause unknown (a retry pause or a wait on a product cube lock the minute task holds); first add the board sync's attempts and lost-lock rows to the click probe (DW-259, ledger-only), then read the Planner's host run (ledger; routed by code review 2026-12-14)
 
 ## Epic 9: A second season (if time allows)
 A second, shorter season from the same generator, chosen at install or by reload.
