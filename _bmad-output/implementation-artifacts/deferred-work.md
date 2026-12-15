@@ -1936,3 +1936,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: src/OcuRush/Content/Design.cls slipsPerDayMin comment; Loader.CheckDays tDesigned; guide row fixed by 11.1d (D12)
 - 2026-12-15T10:17:50Z status=wontfix-accepted owner=11-1d-the-season-writer-s-guide by=spec_gate note=reopen_if=the next src/OcuRush change that regenerates the three reports (fix the comment then)
 - 2026-12-15T10:50:00Z occurrence=11-1d-the-season-writer-s-guide by=harvest note=implement review deferred the same Design.cls:36 comment gap
+
+### DW-293: Hosted amd64 rush-week click 1.211 s past its 1 s limit at ed2b91b (g3 d3 supplier-wednesday: read 0.646, close 0.599 s)
+- source: spec-11-1d-the-season-writer-s-guide.md | severity: high | fix-risk: med | footprint: out-of-footprint
+- evidence: run 49532860827: clickToApplied max 1.211 s (sent .061 facts .113 read .646 close .599 state .047), next 0.411; advance 2.745 s, reset 0.735 s; same engine green at 7660ad2 run 49515189156
+- 2026-12-15T11:53:43Z status=escalated owner=burndown by=lead note=U-136: hosted click red is a defect; no rerun, raise or exclusion without the Planner; 11.1d changed docs/tests only
