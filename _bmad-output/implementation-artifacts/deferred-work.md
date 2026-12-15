@@ -1904,3 +1904,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md#F3 | severity: low | fix-risk: low | footprint: in-epic
 - evidence: Epic 9 retro F3; epic-9-retro item 80; the default and the demo profile keep queueCap at or below 30
 - 2026-12-14T22:38:14Z status=wontfix-accepted owner=11-0-epic-9-deferred-cleanup by=x0 note=reopen_if=a deployment stores queueCap above 30 (owner decision U-174: low, deferred as proposed)
+
+### DW-288: At 0.5 CPU the reset's maximum is over its 2 s limit (2.89 s unprobed, 2.964 and 2.523 s probed on the Epic 11 tree); Story 8.2b M1 read 1.705 s at that cap
+- source: spec-11-1b-the-advance-s-call-on-a-slower-cpu.md | severity: med | fix-risk: high | footprint: out-of-footprint
+- evidence: 11.1b measurement; lead comparison on the epic's base 613c10f at 0.5 CPU, same machine: reset 2.616 s (advance 5.775 s, click 11.017 s in that run), so not an Epic 11 regression; 2-CPU and hosted gates pass
+- 2026-12-15T04:53:04Z status=escalated owner=burndown by=harvest note=for the decision sheet and the Contest Planner (a timing red stays a ledgered defect; nothing rerun, raised or excluded); cause unknown (machine load at the cap, or an older change since 8.2b)

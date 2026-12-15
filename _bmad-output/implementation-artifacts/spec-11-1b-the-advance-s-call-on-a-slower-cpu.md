@@ -4,6 +4,7 @@ type: 'chore'
 created: '2026-12-14'
 status: 'done'
 baseline_revision: '4583ade03605bf87f494068d4d3fa4e74aae5047'
+baseline_commit: '4583ade03605bf87f494068d4d3fa4e74aae5047'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
