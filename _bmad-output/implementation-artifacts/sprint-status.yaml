@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-03-2026 00:36
-last_updated: 12-15-2026 11:54
+last_updated: 12-15-2026 04:00
 project: OcuRush
 project_key: NOKEY
 tracking_system: file-system
@@ -136,7 +136,7 @@ development_status:
   11-1b-the-advance-s-call-on-a-slower-cpu: done
   11-1c-a-second-season: done
   11-1d-the-season-writer-s-guide: done
-  epic-11-retrospective: optional
+  epic-11-retrospective: done
 action_items:
   - id: "epic-1-retro-item-1-split-ocurush-product-gateway-1-359-line"
     epic: 1
@@ -766,3 +766,37 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-9-retro-2026-12-14.md"
+  - id: "epic-11-retro-item-82-make-ci-unit-test-sh-refuse-an-ocr_unit_"
+    epic: 11
+    action: "Make ci/unit-test.sh refuse an OCR_UNIT_CLASSES that is set but empty,
+      with a case in tests/ci/unit-test.test.sh (next X.0)"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-83-ledger-the-fixture-3day-live-weather-res"
+    epic: 11
+    action: "Ledger the fixture-3day live-weather residual left by DW-267 narrowing,
+      with a reopen condition"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-84-decide-dw-293-hosted-click-1-211-s-at-ed"
+    epic: 11
+    action: "Decide DW-293 (hosted click 1.211 s at ed2b91b): rerun once, accept as
+      runner variance, or investigate the read and close steps (inbox U-184)"
+    owner: "Contest Planner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-85-process-report-a-before-and-after-compar"
+    epic: 11
+    action: "Process: report a before-and-after comparison only when both sides have
+      clean runs, and name any open hosted red on epic_status_done"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"
+  - id: "epic-11-retro-item-86-move-the-three-number-word-helpers-into"
+    epic: 11
+    action: "Move the three number-word helpers into tests/ci/lib.sh on the next touch"
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-11-retro-2026-12-15.md"

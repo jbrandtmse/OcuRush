@@ -1915,6 +1915,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-15T05:19:35Z status=escalated owner=burndown by=cr note=cr caveat: the base 613c10f run was disturbed (click 11.017 s, advance 5.775 s), so not-a-regression is unproven
 - 2026-12-15T05:34:06Z occurrence=11-1b-the-advance-s-call-on-a-slower-cpu by=lead note=second comparison at 0.5 CPU, same machine, back to back, unprobed Rush Week gate: base 613c10f reset 2.389 s (advance 3.71, click 7.912); epic head e043b12 reset 4.189 s (advance 5.099, click 1.911). Base runs: reset 2.616, 2.389; epic-tree runs: 2.89, 2.964, 2.523, 4.189. Both trees fail at this cap and the cap is noisy here; the epic tree's resets read higher, so an Epic 11 share is NOT ruled out (inconclusive). 2-CPU (reset 0.482 s) and hosted gates pass.
 - 2026-12-15T05:34:20Z occurrence=11-1b-the-advance-s-call-on-a-slower-cpu by=lead note=(inference) Epic 11's engine changes since 613c10f are Loader (load only), Figures/ExpiringKpi (KPI query only), Config VERSION, and Lots.Good computing its date limit per lot through IsGood (two date conversions per lot, about 120 lots: well under a millisecond); none is on the reset's path, so the reset spread at 0.5 CPU is more likely the cap's noise on this machine than Epic 11; not measured per step
+- 2026-12-15T12:01:12Z status=decision-pending owner=burndown by=unattended note=inbox=U-186
 
 ### DW-289: Gingerbread Week reuses ten of Rush Week's stakes, recommendation and overnight lines word for word, where the spec asks for new holiday text
 - source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: in-story
@@ -1941,3 +1942,9 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-11-1d-the-season-writer-s-guide.md | severity: high | fix-risk: med | footprint: out-of-footprint
 - evidence: run 49532860827: clickToApplied max 1.211 s (sent .061 facts .113 read .646 close .599 state .047), next 0.411; advance 2.745 s, reset 0.735 s; same engine green at 7660ad2 run 49515189156
 - 2026-12-15T11:53:43Z status=escalated owner=burndown by=lead note=U-136: hosted click red is a defect; no rerun, raise or exclusion without the Planner; 11.1d changed docs/tests only
+- 2026-12-15T12:01:12Z status=decision-pending owner=burndown by=unattended note=inbox=U-187
+
+### DW-294: fixture-3day can stop an advance in live weather: no slip range, so 11.1's humidity-coverage check does not hold it; its only humidity scene is day-at-most 2 of 3 days
+- source: epic-11-retro-2026-12-15.md | severity: med | fix-risk: low | footprint: in-footprint
+- evidence: spec-11-1-a-second-season.md:262 residual; content/fixture-3day humidity scene day-at-most 2; Loader.CheckDays tDesigned needs both slip ends and the humidity rule
+- 2026-12-15T12:01:00Z status=wontfix-accepted owner=11-1-a-second-season by=retro note=reopen_if=a profile plays fixture-3day with live weather (today only the test profile, recorded samples)
