@@ -1810,6 +1810,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
 - 2026-12-15T00:33:46Z owner=11-1b-the-advance-s-call-on-a-slower-cpu by=spec_gate note=moved with Story 11.1's split (lead ruling, decide); Declined DW-271 in spec-11-1
 - 2026-12-15T02:41:00Z occurrence=11-1-a-second-season by=cr note=11.1 rush-week report (OCR_STACK_CPUS=2): advance max 2.404 s over the 2 s target, within the 4 s limit; slowest call 0.273 s, queue 1.995 s
+- 2026-12-15T05:28:22Z status=resolved-by:11-1b-the-advance-s-call-on-a-slower-cpu by=adjudication note=measured on a CPU-capped stack (2 and 0.5 CPU): docs/handoff/platform-facts.md 'The advance's call on a slower CPU (measured, Story 11.1b)'; OcuRush's own share about 48 percent; no cut qualified (discarded work 0.008 s under the 0.02 s floor); candidate ledger-cube build recorded; 40 checks in tests/ci/platform-facts.test.sh
 
 ### DW-272: The doc comments of Turn.Join and Turn.Leave still say a join that finds the seat free is seated before the answer and a leave's handover runs before it; since D12 a busy turn skips the handover at once
 - source: spec-8-2c-the-page-s-motion-and-the-public-demo-s-edges-are-hardened.md | severity: low | fix-risk: med | footprint: in-story
@@ -1909,3 +1910,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-11-1b-the-advance-s-call-on-a-slower-cpu.md | severity: med | fix-risk: high | footprint: out-of-footprint
 - evidence: 11.1b measurement; lead comparison on the epic's base 613c10f at 0.5 CPU, same machine: reset 2.616 s (advance 5.775 s, click 11.017 s in that run), so not an Epic 11 regression; 2-CPU and hosted gates pass
 - 2026-12-15T04:53:04Z status=escalated owner=burndown by=harvest note=for the decision sheet and the Contest Planner (a timing red stays a ledgered defect; nothing rerun, raised or excluded); cause unknown (machine load at the cap, or an older change since 8.2b)
+- 2026-12-15T05:19:35Z status=escalated owner=burndown by=cr note=cr caveat: the base 613c10f run was disturbed (click 11.017 s, advance 5.775 s), so not-a-regression is unproven
