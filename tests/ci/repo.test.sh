@@ -401,7 +401,8 @@ anyone who can reach the web port can play the game and call its API
 in four cases: in a namespace other than SC, inside a transaction, when UnknownUser holds %All, and when the instance's web server is off or has no port
 A package install makes no viewer account
 sign in with an administrator account of the instance
-Install it on a fresh instance of the contest image.
+Install it on a fresh instance of the Supply Chain Orchestrator Community Edition image, \`containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3\`.
+It does not install on plain InterSystems IRIS.
 The install changes the instance: it adds a service user with its roles and a stored credential, web applications without sign-in, production items, KPIs, cubes, a dashboard in the BI library, and the kit's and the season's rows.
 It also turns on IRIS BI for the product's web application, adds objects and attributes to the product's data model, and gives the game's engine a routine application and SQL privileges.
 The kit load needs internet access.
