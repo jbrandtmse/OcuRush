@@ -331,6 +331,37 @@ XData Windows [ MimeType = application/json ]
           "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 3 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
         },
         {
+          "name": "a designed week with a gap of two days names the first of them, once",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-first", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 1}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 2 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
+          "name": "a designed week with a gap between two scenes names the day in the middle",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-first", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 1}]},
+            {"id": "hum-last", "kind": "humidity", "when": [{"condition": "day-at-least", "value": 3}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 2 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
+          "name": "a designed week whose humidity scenes start late names the first day",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-late", "kind": "humidity", "when": [{"condition": "day-at-least", "value": 2}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 1 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
           "name": "a season with no slip range is not held to the damp-air coverage",
           "max": 1,
           "damp": true,
@@ -378,6 +409,15 @@ XData Windows [ MimeType = application/json ]
             {"id": "sup-all", "kind": "supplier"}
           ],
           "faults": []
+        },
+        {
+          "name": "a designed week with a humidity scene and no damp-air rule keeps the scene's fault alone",
+          "max": 1,
+          "range": true,
+          "scenes": [
+            {"id": "hum-early", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 2}]}
+          ],
+          "faults": [{"file": "win/scenes/hum-early.json", "path": "$.on.kind", "text": "Humidity scenes need a damp-air rule"}]
         }
       ]
     }
@@ -593,7 +633,9 @@ Method TestShapeIdAndVocabularyFaultsAreReported()
 
 /// The day conditions of the scenes decide the limit and the catch-all check, one day at a time: a season whose
 /// kinds exceed the limit only if the windows are ignored is accepted, and a limit exceeded, or a kind with no
-/// catch-all, on one day only is refused with the file, the path and the day number.
+/// catch-all, on one day only is refused with the file, the path and the day number. A designed week (a slip range) with a
+/// damp-air rule is refused, once, for the first day that no humidity scene allows, with the reason; a season with no range or
+/// no rule, a day with only a gated humidity scene and a rule with no humidity scene get no such fault.
 Method TestDayWindowsDecideTheLimits()
 {
     Set tIter = ..Block("Windows").cases.%GetIterator()

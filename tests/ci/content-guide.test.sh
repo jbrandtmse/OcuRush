@@ -453,7 +453,7 @@ check "the guide gives the first-match rule, the first report of a new season an
 check "the guide gives the fixture's measured reload seconds" measured_given "$GUIDE"
 check "the guide quotes the play-through's re-advance fault as the class writes it" reraised_agrees "$GUIDE" "$PLAYTHROUGH"
 check "the guide gives the later-effect line of the content gate and of ci/gate.sh content as the scripts print them" later_gate_agrees "$GUIDE" "$CONTENT_GATE" "$GATE"
-check "the guide's check 10 is a per-day check and quotes the fault of an event that matches no scene" check_ten_agrees "$GUIDE" "$ADVANCE" "$LOADER"
+check "the guide's check 10 is a per-day check and quotes the fault of an event that matches no scene and the loader's fault for a designed week's day with no humidity scene" check_ten_agrees "$GUIDE" "$ADVANCE" "$LOADER"
 check "the guide says what the play-through checks in recorded weather only, the one reload-then-play path, what takes the slow reload and what a passing reload leaves" reload_phrases_agree "$GUIDE"
 check "ci/content-reload.sh with no argument exits 2 with the usage line the guide shows" usage_refusal "$RELOAD" "$GUIDE"
 

@@ -91,6 +91,35 @@ deferred: []
 - AC4: Given `docs/content-guide.md`, when `tests/ci/content-guide.test.sh` runs, then check 10 quotes the loader's new fault and the suite passes. A scratch guide without the sentence fails, naming check 10.
 - AC5: Given the final tree, when both seasons' reports are regenerated and `bash ci/gate.sh content` runs, then both reports pass against the new `engineHash` and every timing is within AD-17's limits. No limit is changed.
 
+### Review Findings
+
+Code review 2026-12-14 (full mode; layers blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor, plus the reviewer's Rule 2 check). 27 rows, 6 entries after grouping (high 0, med 1, low 5), 16 rejected.
+
+- [x] [Review][Patch] AC1's damp-air term has no case that can fail: a designed week with a humidity scene and no damp-air rule [src/OcuRush/Test/ContentLoader.cls:405] -- med, fix-risk low (one test-side `Windows` case), in-story, clear. The only range-without-rule case has no humidity scene, so `AnyHumiditySceneRead` already blocks the new fault. Dropping `$IsObject(..Obj(tRules, "humidity"))` from `tDesigned` adds a second fault at `season.json $.scenes` beside the scene's `$.on.kind` fault, and nothing goes red (verification-gap).
+- [x] [Review][Patch] Check 10's new text names the wrong first day and points at "the fault above" [docs/content-guide.md:450] -- low, fix-risk low (one line, guide checks re-run), in-story, clear (D5: the guide stays true of the code). The fault names the first day with no humidity scene at all, not the first day with no day-only one. "The fault above" reads as the quoted `Day <d>` fault or the advance's fault, while a gated-only day gets this check's per-day fault (blind-hunter+acceptance-auditor).
+- [x] [Review][Patch] Two test descriptions were not updated for what they now check [src/OcuRush/Test/ContentLoader.cls:625, tests/ci/content-guide.test.sh:456] -- low, fix-risk low (comment and label only), in-story, clear. `TestDayWindowsDecideTheLimits`' header names only the limit and the catch-all; the guide check's label names only the advance's fault (Rule 14) (blind-hunter+acceptance-auditor).
+- [x] [Review][Patch] `LotsWindow` and `AssertWindowEdges` rebuild `WorldRule`'s `Lot` and `Uids` inline [src/OcuRush/Test/LotsWindow.cls:47,50,51-54,73; src/OcuRush/Test/Dashboard.cls:224] -- low, fix-risk low (test-side, same values), in-story, clear. Rule 2: `OcuRush.Test.WorldRule` already has both helpers for the pure `Lots` tests, and no reason is recorded for the copies (reviewer).
+- [x] [Review][Defer] Rush Week's advance maximum (2.404 s) is over AD-17's 2 s target [content/rush-week/playthrough.json] -- deferred: pre-existing, not caused by this change (slowest sample: call 0.273 s, queue 1.995 s; within the 4 s limit AC5 names). Low, fix-risk med, out-of-footprint; ledger: occurrence on DW-271 (routed, 11-1b) (blind-hunter).
+- [x] [Review][Defer] The slip range's field docs do not name the loader's new humidity coverage [docs/content-guide.md:83, src/OcuRush/Content/Design.cls:36] -- deferred: the guide's season.json table is DW-187's scope (11-1d, "each slot's meaning"); the `Design.cls` half is engine source (an engineHash regeneration for one doc clause), and the rule is stated in `Loader`'s class doc and `CheckDays`. Low, fix-risk low, in-epic; ledger: occurrence on DW-187 (blind-hunter).
+
+**Rejected:**
+- `low` Unit total records disagree (D8 and the Auto Run Result say 815, QA says 818) and no full run at 818 is recorded (verification-gap, acceptance-auditor) -- the fix edits the spec under review; 818 is the declared count (`ci/unit-test.sh` counts 818 `Test*` methods), the 3 new methods are pure and ran green in both orders, and the lead's fresh check runs the full suite.
+- `low` Check 10 adds four sentences where Task 6 says one (acceptance-auditor) -- each sentence is guidance D5 asked for ("stays true"); trimming accurate text is not a correction, and the lead's D5 veto sees the text as written.
+- `false` `IsGood`'s own doc does not say every reader uses it (acceptance-auditor) -- the sentence is in `Lots`' class doc beside it ("The date test itself is IsGood, which every reader of the window uses"); no reader is misled.
+- `low` The guard test reads the fault with its own `sed`, tied to `tNoDamp`, not `literal_text` (acceptance-auditor, blind-hunter) -- `literal_text` joins every literal on the line and the `Fault` line starts with `"$.scenes"`, so it cannot be used as is; a rename or a matching doc line fails loudly ("was not read").
+- `false` Matrix row 4 uses `option-chosen`, not `units-at-least` (acceptance-auditor) -- `units-at-least` is allowed for `expiry` only (`Vocabulary.cls:73`), so the row cannot be built as written; the case pins the row's behavior with an allowed gated condition.
+- `low` The gap case checks that the message contains "Day 3 ...", not that it starts with it (acceptance-auditor) -- the whole first sentence is matched; a prefix that kept it is not a realistic regression, and the fix adds a branch.
+- `false` No test has a gated-only day and an uncovered day together (blind-hunter) -- the gated-only case already fails if the new check counted gated-only days (`AssertFaults` counts faults: 2 against 1).
+- `low` The window-edge test is duplicated, a pure copy sits in the instance-bound `Dashboard`, and `LotsWindow` has a pass-through `%OnNew` (blind-hunter) -- Task 5a puts the edge case in `Dashboard`; `LotsWindow`'s edges derive from `MINDAYS` and add year-end, leap-day and date-time cases; the `%OnNew` shape is the project's test-class convention.
+- `false` A test pins a date-time `asOf` that the doc does not promise (blind-hunter) -- `IsGood`, like `Good` before it, reads `$Extract(asOf, 1, 10)` on purpose; the assertion pins real behavior and nothing breaks.
+- `false` `CoverDampDays`' doc promises more than its hard-coded day 3 (blind-hunter) -- the fixture's scene is `day-at-most 2` in a three-day season, so the days it leaves out are day 3; a changed fixture fails both tests at reload.
+- `low` `tests_added=4` in the cycle log, and D8 before D7 in the spec (blind-hunter, edge-case-hunter) -- the fixes edit the lead's cycle log and the spec under review, which this stage does not write.
+- `false` `AssertWindowEdges` collides when `MINDAYS` is 0 or 1 (edge-case-hunter) -- `MINDAYS` is 21 by AD-14, and `WorldRule` asserts it.
+- `false` A date-time `byDate` key on the game date counts as expiring (edge-case-hunter) -- the only caller (`ExpiringKpi.Read`) keys `byDate` by `$ZDate(..., 3)`, and the old window counted such a key the same way.
+- `false` An empty `productId` raises `<SUBSCRIPT>` in `AssertAgainstReference` (edge-case-hunter) -- every listed lot of the kit has a part id; a loud error on input the data cannot produce is correct.
+- `false` `2 ** (tOffset + 2)` loses precision past `MINDAYS` 57 (edge-case-hunter) -- `MINDAYS` is 21 (AD-14); the largest value is 2 ** 26.
+- `false` A malformed `asOf` or `today` no longer raises when no lot reaches `IsGood` (edge-case-hunter) -- every caller passes an engine-stamped date or one the route checks (`NextInStock`).
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -198,6 +227,18 @@ Every command runs in the foreground with `timeout: 600000`, with its output in 
 - mutation: AC3: `ExpiringUnits` set back to its own window with `days + 1` → `Dashboard.TestTheExpiringShareUsesTheGameDate` red (the edge case and both reference reads); `Lots.MINDAYS` 21 → 20 → `Dashboard.TestTheDashboardShowsTheSixFigures` red on the Expiring title; both reverted.
 - mutation: AC4: the sentence "There is one exception, for a designed week: ..." removed from check 10 of `docs/content-guide.md` → `content-guide.test.sh` red, "check 10: it does not quote 'Day <d> has no humidity scene ...'"; restored, byte-identical.
 - mutation: AC5: one added newline at the end of `src/OcuRush/Engine/Lots.cls` -> `bash ci/gate.sh content` red on both seasons ("the report's engine hash ... is not the source's"); reverted from a copy, tree byte-identical, and the gate green again.
+
+**QA additions (QA):**
+- (QA) `src/OcuRush/Test/LotsWindow.cls` (new, 3 `Test*` methods, pure, no instance; the unit total is now 815 + 3 = 818): `IsGood` at the window's edges, over a year end and a leap day, with a date-time and with 0, 7 and the default days; `Good` keeps exactly the lots after the window; `ExpiringUnits` counts the units from the day after the game date to the last day of the window and nothing else, equal to the units after the game date less the units of `Good`'s lots.
+- (QA) `src/OcuRush/Test/ContentLoader.cls`: three more `Windows` cases (no new method): a two-day gap names the first day, once; a gap between two scenes names the middle day; humidity scenes that start on day 2 name day 1. The build's single-gap case could not tell the first uncovered day from the last, because only day 3 was uncovered.
+- mutation: AC1 first uncovered day (QA): the `(tNoDamp = "")` guard dropped in `CheckDays`, so the last uncovered day is named → `ContentLoader.TestDayWindowsDecideTheLimits` red on "a designed week with a gap of two days names the first of them, once" (the build's single-gap case stayed green); reverted, `Loader.cls` byte-identical.
+- mutation: AC3 `IsGood` edge (QA): `+ minDays` changed to `+ minDays - 1` in `Lots.IsGood` → `LotsWindow` all 3 methods red; reverted, `Lots.cls` byte-identical.
+- mutation: AC3 "and nothing else" (QA): the `(tDate ] today)` term dropped from `Figures.ExpiringUnits` → `LotsWindow.TestExpiringUnitsCountsWhatTheWindowLeavesOutAndNothingElse` red (the two `Lots` tests stay green); reverted, `Figures.cls` byte-identical.
+- (QA) Run: `ContentLoader LotsWindow` then `LotsWindow ContentLoader` on a fresh `ocr-11-1-q1`: 27 passed, 0 failed, 27 declared, in both orders; `Dashboard` 10 of 10 and `RushWeekContent` 4 of 4 on the same stack; `tests/ci/content-guide.test.sh` 101 passed. The stack was removed.
+
+**Code review additions (CR):**
+- mutation: AC1 damp-air term (CR): `&& $IsObject(..Obj(tRules, "humidity"))` dropped from `tDesigned` in `CheckDays`, in a scratch copy loaded into `ocr-11-1-cr` (the tree untouched) → `ContentLoader.TestDayWindowsDecideTheLimits` red on "a designed week with a humidity scene and no damp-air rule keeps the scene's fault alone" ("nothing else is reported", "each fault is reported once"; 23 of 24); the tree's `Loader.cls` reloaded → 24 of 24; tree byte-identical.
+- (CR) Run on a fresh `ocr-11-1-cr` built from the patched tree: `ContentLoader LotsWindow` and `LotsWindow ContentLoader` 27 of 27 each; `Dashboard` 10 of 10; `tests/ci/content-guide.test.sh` 101 passed; `bash ci/gate.sh content` PASS (no engine source changed, so the reports stand). The stack was removed. Unit total declared: 818 (+0 `Test*` methods; the new case is inside `TestDayWindowsDecideTheLimits`).
 
 ## Auto Run Result
 

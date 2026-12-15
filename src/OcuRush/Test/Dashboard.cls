@@ -221,7 +221,7 @@ Method AssertWindowEdges()
     For {
         Set tDate = $Order(tByDate(tDate), 1, tUnits)
         Quit:tDate=""
-        Do tLots.%Push({"uid": ("L" _ tDate), "productId": "P1", "siteLocationId": "W1", "quantity": (tUnits), "expirationDate": (tDate)})
+        Do tLots.%Push(##class(OcuRush.Test.WorldRule).Lot("L" _ tDate, "P1", "W1", tUnits, tDate))
         If tDate ] tToday Set tAfter = tAfter + tUnits
     }
     Set tGoodUnits = 0, tIter = ##class(OcuRush.Engine.Lots).Good(tLots, "P1", tToday).%GetIterator()
