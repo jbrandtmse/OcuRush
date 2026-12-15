@@ -2,14 +2,23 @@
 title: 'Story 11.1d: The season writer''s guide'
 type: 'feature'
 created: '2026-12-15'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'cc7be27dd944e86b56a36893d76da31fae1ae0a0'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '{project-root}/docs/content-guide.md'
   - '{project-root}/tests/ci/content-guide.test.sh'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      The doc comment of OcuRush.Content.Design.slipsPerDayMin does not mention the humidity coverage check (a slip range with the humidity rule needs a humidity scene with only day conditions on every day), the same gap as the guide's slipsPerDayMin row had.
+    evidence: |-
+      Design.cls:36-37 names the range and its pairing with slipsPerDayMax only; Loader.CheckDays' tDesigned line applies check 10 to a design with both ends and the humidity rule. Fixing it edits src/OcuRush, which changes engineHash and forces all three committed playthrough.json reports to be made again (spec D12, ruling R1).
+    location: >-
+      src/OcuRush/Content/Design.cls:36
+    severity: low
+
 ---
 
 <intent-contract>
@@ -93,6 +102,37 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-15 -- Review pass
+- verdicts: 27 findings -- high 0, medium 5, low 18, false 4, maybe-false 0 (the medium rows are three root causes; two are duplicates of earlier rows)
+- findings:
+  - `[medium]` `[patch]` (blind) "Every way to load a season" says each way ends in `ActivateSeason`; the reload keeps the dataset and does not call it -- verified in `Installer.ReloadHeld` (the keep branch calls `Keep`, `EnsureKpis`, `EnsureProductionItems`). Patched: the opening sentence now says that the install step always runs it and a reload runs it unless the reload keeps the dataset.
+  - `[low]` `[patch]` (blind) type-fault paragraph leaves out `The value must not be null.` -- verified in `Loader.WalkField`. Patched: the guide quotes it and `type_faults_agree` reads it, with a break case.
+  - `[low]` `[reject]` (blind) the sample section quotes four of six `CheckSample` faults (source address, 24 periods) -- the table row for `source` and the caption already state both rules; nothing the guide says is false.
+  - `[low]` `[reject]` (blind) the guide does not say how to make a sample or what `ASSETS.md` records -- outside the intent (DW-187 and the task list ask only that a sample be named in `ASSETS.md`).
+  - `[low]` `[reject]` (blind) the guide gives no way to find kit uids -- pre-existing text, not caused by this change.
+  - `[low]` `[reject]` (blind) "keep a recorded day to two scenes" has no how-to -- the advice is a task line of the spec (spec-bound).
+  - `[low]` `[patch]` (blind) `<story-key>` is undefined for a writer -- patched: the guide says that `<story-key>` and `<purpose>` are names of the writer's own that match the script's pattern, and `stack_agrees` reads the pattern from `ci/stack.sh`, with two break cases. The citation of handoff headings stays: matrix 7 requires it.
+  - `[low]` `[reject]` (blind) Monday example says "no listed truck slips", not "none is due" -- the claim is true and pinned (`tWantSlips(1)` empty, D11); the truck dates are not in the repository.
+  - `[false]` `[reject]` (blind) two headings "A weather sample" -- both names are fixed by the spec's task list; the test reads the exact heading lines.
+  - `[low]` `[reject]` (blind) new checks read source formatting and break on harmless edits -- the same parsers the file already uses (spec Rule 2); a changed line is a signal to look at the guide.
+  - `[medium]` `[patch]` (edge) same as the first blind finding (the `ActivateSeason` claim) -- patched with it.
+  - `[low]` `[patch]` (edge) same as the second blind finding (null) -- patched with it.
+  - `[false]` `[reject]` (edge) a damp day with no good lot has no lot facts in the humidity event -- the guide says what the scene is about when there is a lot; check 10 and the day-only condition rule already keep a designed week clear of the case; nothing it says is false.
+  - `[medium]` `[patch]` (edge) `queue_wait_agrees` matches "2 s" inside "12 s" -- verified, the figures were found as substrings. Patched with the verification-gap finding below: figures are matched at a word start.
+  - `[low]` `[reject]` (edge) add "take the stack down if a step fails" -- the guide already says to take the stack down when done; added advice is outside the spec.
+  - `[low]` `[reject]` (edge) `stack_agrees` ends its section at any heading -- the constraint is recorded in the spec's Code Map and the block is at the end of the section; works today.
+  - `[medium]` `[patch]` (verification-gap) the "4 s" limit and the "half" of the queue sentence are matched by substring and cannot fail (Rule 19) -- verified. Patched: the figures match at a word start, the sentence must say "half of the <limit> s limit or more" with the limit read from the guide's timing table (which the timing check ties to `ADVANCETARGET` times `LIMITFACTOR`), and the floor must be at least half of it; two break cases and a mutation line.
+  - `[medium]` `[patch]` (verification-gap) "quotes five of them ... four more" is unpinned, and the list is not complete (the runtime-error and the confirmation faults are not in it) -- verified. Patched: the counts and "any of these faults" are gone; the section says what the other section quotes and that these are four more.
+  - `[low]` `[reject]` (verification-gap) AC1 and AC3 have no `mutation:` line -- both are process acceptance criteria (a test total, a diff stat and a gate) with no pinning test to mutate; AC2 and AC4 are covered by the twelve lines.
+  - `[low]` `[reject]` (verification-gap) a check completeness test of every fault `PlayThrough` can return -- a judgement of which faults a writer must see, not a comparison; the count claim that needed it is removed.
+  - `[low]` `[defer]` (verification-gap) `Design.slipsPerDayMin` doc comment has the same gap (D12) -- deferred in the frontmatter for the lead: a `src/OcuRush` edit re-makes the three reports.
+  - `[low]` `[reject]` (verification-gap) Monday's "no listed truck slips" is checked by pin strings only -- spec decision D11.
+  - `[low]` `[reject]` (intent) claims with no check: the refusal of `"5"` and `1.5`, the three event bullets, fault completeness -- each is read from the loader's fault text or a quoted class sentence; the completeness claim is removed.
+  - `[low]` `[reject]` (intent) Monday is pinned by the instance test's pins, not by reading `lateTrucks` -- spec decision D11.
+  - `[false]` `[reject]` (intent) the one-analysis-a-second sentence lacks "(inference)" -- `platform-facts.md` records the 1.00 s spacing as measured (Story 6.2c); the guide cites it as measured.
+  - `[low]` `[reject]` (intent) the section reader stops at any heading -- same as the edge finding above.
+  - `[false]` `[reject]` (intent) the no-range sentence is not new and three existing break-case seds changed -- the spec names both: the sentence is pinned only, and the seds anchor on the new last column; no existing check or break case was removed.
+
 ## Design Notes
 
 **Governing decisions:** AD-4 (a season is content, and `ActivateSeason` is the one activation path), AD-6 (one loader and closed vocabularies; the schema refuses unknown fields), AD-7 (the play-through is the gate; its faults and report), AD-12 (`ocr-<key>-<purpose>` stacks, at most two at once, ports on 127.0.0.1), AD-14 and AD-11 (recorded NWS samples listed in `ASSETS.md`), AD-16 (first match in declared order, at most `maxScenesPerDay` events, like events grouped), AD-17 (targets 2 / 0.5 / 1 s, the gate fails past twice the target, `ActivateSeason` 30 s) and AD-19 (gates play recorded weather). No AC contradicts an AD's Rule.
@@ -123,27 +163,48 @@ deferred: []
 
 **Shared surfaces:** `docs/content-guide.md`'s headings and tables, which only `tests/ci/content-guide.test.sh` reads (searched in `tests`, `ci`, `src`, `web`, `docs` and `README.md`); the test's `OBJECTS`, `NOTDOCUMENTED` and check count (101 before). Every test added or changed passes on a fresh environment, in either order: the file is self-contained and writes only to its own `mktemp -d` scratch folder.
 
-Every command runs in the foreground with `timeout: 600000`, from `/Users/jbrandt/git/contests/contest-50/OcuRush`, with its output in a file under the session scratchpad. No stack, slot or instance is used.
+Every command runs in the foreground with `timeout: 600000`, from the repository root, with its output in a file under the session scratchpad. No stack, slot or instance is used.
 
 **Commands:**
-- (loop) `bash tests/ci/content-guide.test.sh` -- expected: `0 failed`, with the passed count above 101 (each new check and each new break case adds one); record the final count here.
+- (loop) `bash tests/ci/content-guide.test.sh` -- expected: `0 failed`, with the passed count above 101 (each new check and each new break case adds one); record the final count here. Final count after review: 182 passed, 0 failed.
 - (once) `bash ci/gate.sh shell` -- expected: PASS. If it does not finish in one call, run each `tests/ci/*.test.sh` as its own call.
 - (once) `bash ci/gate.sh content` -- expected: PASS for `fixture-3day`, `rush-week` and `gingerbread-week`, with the reports unchanged.
 - (once) `bash ci/gate.sh paths` -- expected: PASS.
 - (once) `git diff --stat` -- expected: only `docs/content-guide.md`, `tests/ci/content-guide.test.sh` and this spec.
 
 **Pinning mutations** (lead ruling at the spec gate: save a byte copy of the file to the session scratchpad first, apply the mutation, observe red, restore from that byte copy with `cp`, and confirm with `cmp` and `git diff --stat` that the file is exactly as before; never `git checkout`, `git restore` or `git stash` a file that holds this story's uncommitted work; record a `mutation:` line here):
-- Matrix 1: one Composer label in the guide changed ("Was due" to "Due") → the slot-label check red.
-- Matrix 2: `seed`'s type cell changed to `string` → the JSON-type check red.
-- Matrix 3: `"seed": 1217` changed to `1218` in the guide's example → the example-season check red.
-- Matrix 7: "2.05 to 3.01 s" changed to "2.5 to 3.01 s" → the queue-wait check red.
-- Matrix 8: the "is not held to it" sentence removed → the no-range check red.
-- Matrix 10: the guide's example day changed to Tuesday → the damp-crossing check red.
-- Matrix 12: the guide's README line changed to name `rush-week` → the reload-paths check red.
+- mutation: Matrix 1: one Composer label in the guide changed ("Was due" to "Due") → the slot-label check red. Applied to docs/content-guide.md after a byte copy: red ("slot labels: ... only in the code: supplier|due|Was due"), 176 passed, 1 failed; restored with `cp`, `cmp` identical.
+- mutation: Matrix 2: `seed`'s type cell changed to `string` → the JSON-type check red. Red ("JSON type of Design ... only in the guide: seed|string"), 176 passed, 1 failed; restored, `cmp` identical.
+- mutation: Matrix 3: `"seed": 1217` changed to `1218` in the guide's example → the example-season check red. Red ("example: the guide's example season is not content/gingerbread-week/season.json"); the break case "an example season the guide does not name" also reads red, because its scratch copy inherits the mutation; restored, `cmp` identical.
+- mutation: Matrix 7: "2.05 to 3.01 s" changed to "2.5 to 3.01 s" → the queue-wait check red. Red ("queue wait: the range '2.5 to 3.01 s' is not in the section '## Timings on slower CPUs (measured, Story 8.2b)'"), 176 passed, 1 failed; restored, `cmp` identical.
+- mutation: Matrix 8: the "is not held to it" sentence removed → the no-range check red. Red ("no slip range: the guide does not say that a season with no range is not held to it"), 176 passed, 1 failed; restored, `cmp` identical.
+- mutation: Matrix 10: the guide's example day changed to Tuesday → the damp-crossing check red. Red ("damp crossing: the guide does not give Gingerbread Week's Monday (day 1) as a damp crossing day ..."), 176 passed, 1 failed; restored, `cmp` identical.
+- mutation: Matrix 12: the guide's README line changed to name `rush-week` → the reload-paths check red. Red ("reload paths: the guide does not give the README's line ..."); the break case "a reload line the README changed" also reads red under it; restored, `cmp` identical.
+- mutation: Matrix 4: the guide's `number` row of `### An hourly period` deleted → "fields of WeatherPeriod" and "JSON type" red (175 passed, 2 failed); restored, `cmp` identical.
+- mutation: Matrix 5: the guide's quote "The scene is about the late truck with the most units." shortened → "event to scene" red (the rule text largest-truck); restored, `cmp` identical.
+- mutation: Matrix 6: the guide's `reset` limit changed from 2 to 3 → "play-through faults (the timing table)" red; restored, `cmp` identical.
+- mutation: Matrix 9: the sentence of the `slipsPerDayMin` row on the humidity scene removed → "slipsPerDayMin" red; restored, `cmp` identical.
+- mutation: Matrix 11: "At most two such stacks" changed to "At most three such stacks" → "gate's stack" red (175 passed, 2 failed, the second is the break case that reads the same sentence); restored, `cmp` identical.
+- mutation: Matrix 7 (review patch, the advance limit and the half): "half of the 4 s limit or more" changed to "half of the 5 s limit or more" in the guide → "queue wait: the guide's sentence does not say 'half of the 4 s limit or more'" red (181 passed, 1 failed); restored from a byte copy, `cmp` identical. Break cases: a changed limit, a floor of 1 s.
+- mutation: Matrix 2 (review patch, the null fault): the guide's "A null gives `The value must not be null.`" removed → "JSON type faults: the guide does not quote the loader's 'The value must not be null.'" red (181 passed, 1 failed); restored from a byte copy, `cmp` identical.
+- mutation: Matrix 11 (review patch, the name pattern): the guide's "each matches `[a-z0-9][a-z0-9-]*`" changed to "`[a-z]*`" → "gate's stack: ... each name part matches" red (180 passed, 2 failed, the second a break case whose scratch copy was built from the mutated guide); restored from a byte copy, `cmp` identical. Break cases: a changed pattern in the script's usage line, and in the guide.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Planned only (invoked with "Halt after planning."). Baseline HEAD at planning: `399c92807a0072abc855df68504d0ea0a675885f` on `OCR-epic11`, clean tree. Epic context reused (`epic-11-context.md`, newer than every planning artifact); continuity from Story 11.1c (`spec-11-1c-a-second-season.md`, done). `bash tests/ci/content-guide.test.sh` read 101 passed, 0 failed before any change. No subagent, stack, slot or IRIS call was used.
+**Summary.** `docs/content-guide.md` gained a `JSON type` column in every field table and the type paragraph, the example season, the slot-label table, the weather sample section (four field tables, example sample, formats, peak rule, `ASSETS.md`), "Which scene an event becomes", the throwaway-stack commands in "Before you save", "What fails a play-through" (faults, timing table, measured queue wait) and "Every way to load a season". The `slipsPerDayMin` row and the damp-crossing sentence (DW-187 a, b) were corrected. `tests/ci/content-guide.test.sh` has 14 new checks (matrix 1-12) and their break cases; the existing parsers were extended (`vocab_json`, `class_fields`, `example_agrees`) and `section` was added.
+
+**Files changed.**
+- `docs/content-guide.md` -- the deliverable.
+- `tests/ci/content-guide.test.sh` -- 101 checks became 182; header comment, `OBJECTS`, `NOTDOCUMENTED` and one check label updated; three existing break-case seds anchor on the new last column.
+- This spec -- frontmatter, triage log, `mutation:` lines.
+
+**Review.** 27 findings from four layers. Patched (first pass): the `ActivateSeason` claim (medium), the queue-wait assertion that could not fail (medium), the unpinned count and completeness claim in "What fails a play-through" (medium), the null fault (low), `<story-key>` (low). Deferred: the `Design.slipsPerDayMin` doc comment (low, frontmatter). Every other finding is rejected with its reason in the triage log.
+
+**Follow-up review recommended: true.** Three medium entries were patched, and the patched guide sentences and the new queue and stack assertions were checked by their break cases and mutations only, not by a second review.
+
+**Verification.** `bash tests/ci/content-guide.test.sh`: 182 passed, 0 failed. `bash ci/gate.sh shell`: PASS (every shell test). `bash ci/gate.sh content`: PASS, reports unchanged (no change under `content/`). `bash ci/gate.sh paths`: PASS. Mutations of twelve matrix rows plus three review patches went red and restored byte-identical. No stack, slot, IRIS call or unit suite.
+
+**Residual risks.** The stack and reload commands are checked against the scripts' usage lines, not run. The Monday damp-crossing claim rests on the instance test's pins (D11). The text carries measured queue-wait figures from three platform-facts sections.
