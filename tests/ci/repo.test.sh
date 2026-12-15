@@ -247,7 +247,8 @@ Embedded Python
 Docker Container Usage
 IPM Package Deployment
 Online Demo
-Find a Bug in Supply Chain Orchestrator'
+Find a Bug in Supply Chain Orchestrator
+First Article on Developer Community'
 # bonus_rows <README>: the table's data rows under "## Bonuses", one per line: title, proof and added, tab-separated and trimmed.
 bonus_rows() {
   section "$1" '## Bonuses' | awk -F'|' '
@@ -468,7 +469,7 @@ swap_rows() {
 }
 
 check "README has the nine '##' headings in order" readme_headings README.md
-check "README's bonus table lists only completed bonuses: template titles in its order, each with a proof and +, the six claimed ones present" readme_bonus_table README.md
+check "README's bonus table lists only completed bonuses: template titles in its order, each with a proof and +, every claimed one present" readme_bonus_table README.md
 check "README's TL;DR holds the page's teaser line, ASSETS.md has its row, and the README never says Santa" readme_teaser README.md ASSETS.md "$VIEW" "$CONFIG"
 check "no video file is tracked or about to be" no_video_file
 check "README's idle minutes, queue size, action minutes and notice are Config's" readme_figures README.md
@@ -482,7 +483,7 @@ check "README's IPM sentence on the clone folder goes with the ipm-commands bloc
 check "ASSETS.md names every recorded weather sample" weather_listed ASSETS.md
 
 swap_rows 'Embedded Python' 'Docker Container Usage' README.md >"$README_SCRATCH/readme-swapped.md"
-awk '{ print } /^\| Find a Bug in Supply Chain Orchestrator \|/ { print "| Video | | |" }' README.md >"$README_SCRATCH/readme-unclaimed-row.md"
+awk 'NR == FNR { if ($0 ~ /^\| .* \| \+ \|$/) last = FNR; next } { print } FNR == last { print "| Video | | |" }' README.md README.md >"$README_SCRATCH/readme-unclaimed-row.md"
 awk '{ print } /^\| Find a Bug in Supply Chain Orchestrator \|/ { print "| Best Game Ever | a link | + |" }' README.md >"$README_SCRATCH/readme-other-title.md"
 sed -E 's/^\| Bonus Title \| Proof \| Added \|$/| Bonus | Proof | Added |/' README.md >"$README_SCRATCH/readme-bonus-head.md"
 sed -E 's/^## The online demo$/## Demo/' README.md >"$README_SCRATCH/readme-heading.md"

@@ -134,3 +134,4 @@ Bonus points this entry claims, in the contest's table. A bonus is listed once i
 | IPM Package Deployment | `module.xml`: see "Install with IPM" | + |
 | Online Demo | https://demo.ocurush.com/ocurush/ | + |
 | Find a Bug in Supply Chain Orchestrator | Reported by the author: [issue 12](https://github.com/intersystems-community/sco-bug-reports/issues/12) and [issue 13](https://github.com/intersystems-community/sco-bug-reports/issues/13), also [issue 14](https://github.com/intersystems-community/sco-bug-reports/issues/14) | + |
+| First Article on Developer Community | [How a late truck becomes a game event: raising issues from your own KPIs in Supply Chain Orchestrator](https://community.intersystems.com/post/how-late-truck-becomes-game-event-raising-issues-your-own-kpis-supply-chain-orchestrator) | + |
