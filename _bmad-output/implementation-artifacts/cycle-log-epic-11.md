@@ -40,3 +40,5 @@
 2026-12-15T00:23:40Z	Story 11.0	ledger_adjudicated	owned=1(DW-286) resolved=1 reowned=0 terminal=0 slice_after=empty model=claude-opus-5-5
 2026-12-15T00:23:40Z	Story 11.0	smoke_complete	method=browser+api(throwaway ocr-11-0s* stacks) result=pass iterations=1 defects_caught=0 evidence=browser_182+48+2=232_passed(3_calls;0_failed),contract_37,shell_demo56,api-docs45,web24,gates_shell+paths_PASS,stacks_left=none model=claude-opus-5-5
 2026-12-15T00:23:40Z	Story 11.0	fresh_check	env=recipe(fresh ocr-11-0-fresh stack) tests=7(phases.spec.js_an_accepted_cases) result=pass order=forward(7_together),reverse(each_alone,reversed)
+2026-12-15T00:24:10Z	Story 11.0	committed	sha=e604535 branch=OCR-epic11 verified_on_origin=true submodules= ci=pending runs=49428645629(amd64-install.yml via ci-check/epic11-amd64, plain push via cipush, no -f) epic_branch_ci=none(no_push_trigger) amendments=none
+2026-12-15T00:24:10Z	Story 11.0	story_cycle	plan_to_commit_min=104 implement_passes=1 reviews=1 rework=0 first_ci=pending models=plan:opus@high,implement:sonnet@high,qa:sonnet@high,cr:opus@xhigh commit=e604535 build_sha=7949ef0 browser=232 contract=37 ledger_resolved=DW-286
