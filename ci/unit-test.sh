@@ -15,7 +15,8 @@
 #   OCR_UNIT_CLASSES  optional: short class names separated by spaces, for example
 #                     "Advance Gateway". Each runs as OcuRush.Test.<name>, in the order
 #                     given, in one session; the declared count is then the Test* methods
-#                     of those files. Without it every class runs and every file counts.
+#                     those classes run, their own and those they inherit from a class of
+#                     src/OcuRush/Test. Without it every class runs and every file counts.
 #   OCR_UNIT_STACK    optional: the name of an ocr-* compose project that is already up
 #                     (for example ocr-2-4d-f1). The script runs on it and neither starts
 #                     nor removes it, so batches of classes can share one stack. Batches
@@ -65,7 +66,20 @@ if [ -n "$CLASSES" ]; then
 else
   files=("$REPO"/src/OcuRush/Test/*.cls)
 fi
-declared=$(cat "${files[@]}" | grep -c -E '^Method Test[A-Za-z0-9]*\(')
+# test_methods <file>: the names of the Test* methods the class of <file> runs: those it declares and, when it extends
+# a class of src/OcuRush/Test, those that class runs.
+test_methods() {
+  local parent
+  {
+    grep -E '^Method Test[A-Za-z0-9]*\(' "$1" | sed -E 's/^Method (Test[A-Za-z0-9]*)\(.*/\1/'
+    parent=$(sed -n -E 's/^Class OcuRush\.Test\.[A-Za-z0-9]+ Extends OcuRush\.Test\.([A-Za-z0-9]+)( .*)?$/\1/p' "$1")
+    if [ -n "$parent" ] && [ -f "$REPO/src/OcuRush/Test/$parent.cls" ]; then test_methods "$REPO/src/OcuRush/Test/$parent.cls"; fi
+  } | sort -u
+}
+declared=0
+for f in "${files[@]}"; do
+  declared=$((declared + $(test_methods "$f" | grep -c .)))
+done
 if [ "$declared" -eq 0 ]; then
   echo "unit-test: no Test* method is declared in the test files to run" >&2
   exit 1

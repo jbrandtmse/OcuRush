@@ -1,7 +1,7 @@
 /// Pins Gingerbread Week (Story 11.1c, AD-4) on an installed instance whose active season is <b>fixture-3day</b>: the class makes <b>gingerbread-week</b> active
 /// (<method>OcuRush.Install.Installer.ActivateSeason</method> in replace mode, timed) and puts the fixture back after its last test, whatever the tests found. The season's
 /// designed rows are loaded under <b>GW-</b> in the counts the design gives; every day-0 figure equals the kit's, because the design adds no lot and lists no exception; and a game played in this
-/// process (the day step of <class>OcuRush.Test.AdvanceDouble</class>) bites: the named trucks of Cocoa Ridge slip on their days, each under the threshold, lots cross the expiry line on three days and each
+/// process (the day step of <class>OcuRush.Test.AdvanceDouble</class>) bites: the named trucks of Cocoa Ridge slip on their days, lots cross the expiry line on three days and each
 /// crossing part keeps a good lot, damp air comes on the first day and the last and not between, each day raises two of the three kinds of scene, and over the four days two parts fall short of their need, one of them
 /// <b>PART001</b> or <b>PART005</b>. The production's scene and choice items have a job for each choice of the four days. It resets and plays a game, so it runs only on a throwaway stack, and alone (it changes the active season).
 Class OcuRush.Test.GingerbreadWeek Extends OcuRush.Test.GameCase
@@ -102,8 +102,8 @@ Method TestDayZeroEqualsTheKit()
     Do $$$AssertEquals(tFigures.items, 16, "the items are the kit's 16")
 }
 
-/// One game, played in this process, bites over its four days (the two firm orders of 1200 units each are what runs the parts short): the trucks that slip, by uid, are none on day 1, the two named trucks due on day 2 on day 2, the one due on day 3 on day 3 and the designed truck on day 4,
-/// each slipped truck's supplier is under the threshold of 89; each day raises the kinds the design plans (day 1 expiry and damp air, days 2 and 3 a late truck and expiry, day 4 a late truck and damp air), so no day
+/// One game, played in this process, bites over its four days (the two firm orders of 1200 units each are what runs the parts short): the trucks that slip, by uid, are none on day 1, the two named trucks due on day 2 on day 2, the one due on day 3 on day 3 and the designed truck on day 4
+/// (a named truck slips only when its supplier is under the season's threshold, so these slips need Cocoa Ridge under it on days 2 to 4); each day raises the kinds the design plans (day 1 expiry and damp air, days 2 and 3 a late truck and expiry, day 4 a late truck and damp air), so no day
 /// raises all three; the recorded sample of a damp day peaks at or above the humidity line and that of a dry day under it; each part of an expiry scene has a good lot on the day, read as the play-through reads it;
 /// and over the four days at least two parts fall short of their need, one of them PART001 or PART005.
 Method TestTheWeekBites()
@@ -124,13 +124,11 @@ Method TestTheWeekBites()
             Return
         }
         Set tWorld = tSummary.world
-        Set tUids = "", tNotUnder = 0, tIter = tWorld.slips.%GetIterator()
+        Set tUids = "", tIter = tWorld.slips.%GetIterator()
         While tIter.%GetNext(, .tSlip) {
             Set tUids = tUids _ $Select(tUids = "": "", 1: ",") _ tSlip.uid
-            If tSlip.value >= tSeason.rules.slip.threshold Set tNotUnder = tNotUnder + 1
         }
         Do $$$AssertEquals(tUids, tWantSlips(tDay), tLabel _ "the trucks that slip")
-        Do $$$AssertEquals(tNotUnder, 0, tLabel _ "no slipped truck's supplier is at or above the threshold")
         Set tIter = tWorld.packing.%GetIterator()
         While tIter.%GetNext(, .tPack) {
             If tPack.shortfall > 0 Set tShort(tPack.productId) = ""

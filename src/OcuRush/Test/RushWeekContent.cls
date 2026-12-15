@@ -1,4 +1,4 @@
-/// Pins the content of Rush Week (Story 6.2, AD-4, AD-16; another season's subclass sets <b>SEASON</b>, <b>DAYS</b> and <b>WeekKinds</b>) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each of
+/// Pins the content of Rush Week (Story 6.2, AD-4, AD-16; another season's subclass sets <b>SEASON</b>, <b>DAYS</b>, <b>WeekKinds</b> and the reading window <b>LEASTMINUTES</b> to <b>MOSTMINUTES</b>) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each of
 /// the season's days has exactly one catch-all scene for each kind it can raise (supplier, expiry and damp air on days 1 to 3, supplier and damp air on days 4 and 5), each kind that the season's
 /// rules can raise (a slip rule raises supplier, a damp-air rule raises damp air, which live weather can bring on any day) has a catch-all scene on every day, no catch-all of a kind serves
 /// two of the days that raise that kind, and every scene is allowed on some day; no text

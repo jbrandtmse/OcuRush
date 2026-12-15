@@ -1263,6 +1263,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-14T15:37:18Z owner=11-1-a-second-season by=owner note=U-171: the second season moved from Story 9.1 to Epic 11, Story 11.1; its epics.md bullet moved with it
 - 2026-12-15T00:33:46Z owner=11-1d-the-season-writer-s-guide by=spec_gate note=moved with Story 11.1's split (lead ruling, decide); Declined DW-187 in spec-11-1
 - 2026-12-15T02:41:00Z occurrence=11-1-a-second-season by=cr note=the slipsPerDayMin row (guide season.json table, Design.cls doc) does not say a slip range plus a damp-air rule needs a day-only humidity scene every day
+- 2026-12-15T09:02:38Z occurrence=11-1c-a-second-season by=cr note=guide :92-93 asks a dry sample on a crossing day; Gingerbread Week's damp Monday crossing is legal (no truck due); qualify it
 
 ### DW-188: The content gate's season hash covers the season folder only: an edit to a sample in content/weather/ or to content/art-ids.json leaves every playthrough.json current, so a season passes ci/gate.sh content on weather or art ids it was never played with
 - source: spec-5-1b-the-content-guide-and-the-reset-s-settle-wait.md (cr) | severity: med | fix-risk: med | footprint: out-of-footprint
@@ -1913,3 +1914,18 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-15T05:19:35Z status=escalated owner=burndown by=cr note=cr caveat: the base 613c10f run was disturbed (click 11.017 s, advance 5.775 s), so not-a-regression is unproven
 - 2026-12-15T05:34:06Z occurrence=11-1b-the-advance-s-call-on-a-slower-cpu by=lead note=second comparison at 0.5 CPU, same machine, back to back, unprobed Rush Week gate: base 613c10f reset 2.389 s (advance 3.71, click 7.912); epic head e043b12 reset 4.189 s (advance 5.099, click 1.911). Base runs: reset 2.616, 2.389; epic-tree runs: 2.89, 2.964, 2.523, 4.189. Both trees fail at this cap and the cap is noisy here; the epic tree's resets read higher, so an Epic 11 share is NOT ruled out (inconclusive). 2-CPU (reset 0.482 s) and hosted gates pass.
 - 2026-12-15T05:34:20Z occurrence=11-1b-the-advance-s-call-on-a-slower-cpu by=lead note=(inference) Epic 11's engine changes since 613c10f are Loader (load only), Figures/ExpiringKpi (KPI query only), Config VERSION, and Lots.Good computing its date limit per lot through IsGood (two date conversions per lot, about 120 lots: well under a millisecond); none is on the reset's path, so the reset spread at 0.5 CPU is more likely the cap's noise on this machine than Epic 11; not measured per step
+
+### DW-289: Gingerbread Week reuses ten of Rush Week's stakes, recommendation and overnight lines word for word, where the spec asks for new holiday text
+- source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: content/gingerbread-week/scenes: 34 of 63 distinct strings equal Rush Week's (13 labels and 11 outcomes, the reused verb patterns; 5 stakes, 3 recommendations, 2 overnight lines); every situation is new
+- 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=the lead's R3 veto of the scene text asks for new wording of the shared stakes, recommendation or overnight lines
+
+### DW-290: GingerbreadWeek repeats RushWeek's activation hooks, timing parameters and properties instead of sharing a season test base
+- source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: in-story
+- evidence: src/OcuRush/Test/GingerbreadWeek.cls:10-48 repeats src/OcuRush/Test/RushWeek.cls:10-48 (about 30 lines); spec D6: a RushWeek subclass would inherit Rush Week's pins, a shared base rewrites a passing class
+- 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=a third season's instance test copies OnBeforeAllTests/OnAfterAllTests again (Rule 2: extract a shared base then)
+
+### DW-291: No automated test chooses a season other than fixture-3day with ci/content-reload.sh and reads it back from GET /ocurush/api/state; 11.1c row 7 was a run by hand
+- source: spec-11-1c-a-second-season.md | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: tests/contract/reload.spec.js reloads fixture-3day only; GingerbreadWeek activates through ActivateSeason; row 7 ran once with docker compose -p ocr-11-1c-gw
+- 2026-12-15T09:02:45Z status=wontfix-accepted owner=11-1c-a-second-season by=cr note=reopen_if=ci/content-reload.sh or Installer.ReloadSeason changes while reload.spec.js still reloads only fixture-3day

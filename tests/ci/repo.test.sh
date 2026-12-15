@@ -387,8 +387,8 @@ readme_rushweek() {
 }
 
 # readme_second_season <README> <season.json>: the Rush Week section's subsection for a second season says, in the season's own figures, its title, its number of game days, the first and the last
-# day and the day 0 date, the prefix, the rows the generator adds and in how many files, which days are damp and which dry, and the line that chooses it (the reload command carrying the season's id)
-# and how to go back. Built from section, number_word and dry_damp_days.
+# day and the day 0 date, the prefix, the rows the generator adds and in how many files, the size of a firm order, which days are damp and which dry, that live weather can bring damp air on any
+# day, and the line that chooses it (the reload command carrying the season's id) and how to go back. Built from section, number_word and dry_damp_days.
 readme_second_season() {
   local readme=$1 season=$2 sec sub title id n first last year zero prefix trucks lots forecasts total files days rc=0 truck_word qty
   sec=$(section "$readme" "## Rush Week: the entry's own dataset")
@@ -420,8 +420,27 @@ readme_second_season() {
   fi
   days=$(dry_damp_days "$season") || { echo "second season: the season has no damp day, or only damp days; the README's sentence on the weather does not apply"; return 1; }
   need "the damp and dry days" "damp on ${days#*$'\t'} and dry on ${days%%$'\t'*}"
+  need "the live-weather caveat" "In live weather a damp forecast can bring damp air on any day."
   need "the line that chooses it" "bash ci/content-reload.sh \"\$(docker compose ps -q iris)\" $id"
   need "the way back" "with \`rush-week\` in place of \`$id\` to go back"
+  return "$rc"
+}
+
+# second_season_folder <season folder>: no file of a second season's folder marks an object literal, and each scene uses only the art ids late-truck-bay, short-dated-shelf and
+# damp-dock-door, the ones Rush Week's scenes use (so ASSETS.md needs no row for it, Story 11.1c). The folder's report is ci/gate.sh content's to check.
+second_season_folder() {
+  local dir=$1 rc=0 f art
+  for f in "$dir/season.json" "$dir"/scenes/*.json; do
+    if jq -e '[.. | objects | select(.literal == true)] | length > 0' "$f" >/dev/null; then
+      echo "second season: ${f#"$dir"/} marks an object literal"
+      rc=1
+    fi
+    art=$(jq -r '.art // empty' "$f")
+    case $art in
+      ''|late-truck-bay|short-dated-shelf|damp-dock-door) ;;
+      *) echo "second season: ${f#"$dir"/} uses the art id $art, which is not one of Rush Week's"; rc=1 ;;
+    esac
+  done
   return "$rc"
 }
 
@@ -516,6 +535,7 @@ SEASON=content/rush-week/season.json
 check "README's Rush Week section holds the season's days, dates, prefix, row counts and damp days (content/rush-week/season.json)" readme_rushweek README.md "$SEASON"
 SECOND=content/gingerbread-week/season.json
 check "README's Rush Week section has a subsection for the second season with its days, prefix, row counts, damp days and the line that chooses it (content/gingerbread-week/season.json)" readme_second_season README.md "$SECOND"
+check "the second season's folder holds no literal text and only Rush Week's art ids (content/gingerbread-week)" second_season_folder "${SECOND%/season.json}"
 check "README's IPM section holds the sentences on verifying, the open routes, the four stops and the administrator sign-in" readme_ipm_sentences README.md
 check "README's IPM section no longer says that running the command again changes nothing" readme_ipm_rerun README.md
 check "README's IPM section and the installer's package closing line share the sign-in phrase" signin_phrase_shared README.md src/OcuRush/Install/Installer.cls
@@ -551,6 +571,14 @@ sed -E 's/Thursday and Friday a late truck and damp air/Wednesday and Friday a l
 sed -E 's/gingerbread-week$/rush-week/' README.md >"$README_SCRATCH/readme-gw-other-id.md"
 jq '.days |= .[0:3]' "$SECOND" >"$README_SCRATCH/season-gw-three-days.json"
 jq '.design.forecasts |= map(.quantity = 1100)' "$SECOND" >"$README_SCRATCH/season-gw-quantity.json"
+sed -E 's/damp on Monday and Thursday and dry on Tuesday and Wednesday/damp on Monday and Friday and dry on Tuesday and Wednesday/' README.md >"$README_SCRATCH/readme-gw-damp.md"
+sed -E 's/adds six rows to five of the supplied files/adds seven rows to five of the supplied files/' README.md >"$README_SCRATCH/readme-gw-rows.md"
+sed -E 's/to go back\./to stay./' README.md >"$README_SCRATCH/readme-gw-back.md"
+sed -E 's/^### Gingerbread Week, a second season$/### Gingerbread Week/' README.md >"$README_SCRATCH/readme-gw-heading.md"
+sed -E 's/kinds of scene\. In live weather a damp forecast can bring damp air on any day\./kinds of scene./' README.md >"$README_SCRATCH/readme-gw-live.md"
+for v in literal art; do mkdir -p "$README_SCRATCH/gw-$v" && cp -R "${SECOND%/season.json}/." "$README_SCRATCH/gw-$v/"; done
+jq '.literal = true' "$README_SCRATCH/gw-literal/scenes/expiry-monday.json" >"$README_SCRATCH/gw-literal/scenes/x.json" && mv "$README_SCRATCH/gw-literal/scenes/x.json" "$README_SCRATCH/gw-literal/scenes/expiry-monday.json"
+jq '.art = "tinsel-bay"' "$README_SCRATCH/gw-art/scenes/expiry-monday.json" >"$README_SCRATCH/gw-art/scenes/x.json" && mv "$README_SCRATCH/gw-art/scenes/x.json" "$README_SCRATCH/gw-art/scenes/expiry-monday.json"
 jq '.design.weather |= map(if .date == "2026-12-16" then .sample = "nws-2026-12-07" else . end)' "$SEASON" >"$README_SCRATCH/season-damp-wednesday.json"
 jq '.days |= .[0:4]' "$SEASON" >"$README_SCRATCH/season-four-days.json"
 grep -v -F -- 'nws-2026-12-08.json' ASSETS.md >"$README_SCRATCH/assets-weather.md"
@@ -592,6 +620,13 @@ check "a season of four days makes the README's number of days wrong" fails_with
 check "a README whose command names another season is found" fails_with "the line that chooses it" readme_second_season "$README_SCRATCH/readme-gw-other-id.md" "$SECOND"
 check "a season of three days makes the README's second-season number of days wrong" fails_with "Gingerbread Week has three game days" readme_second_season README.md "$README_SCRATCH/season-gw-three-days.json"
 check "a season whose firm orders are another size makes the README's second-season figure wrong" fails_with "the size of a firm order" readme_second_season README.md "$README_SCRATCH/season-gw-quantity.json"
+check "a README that names other damp days for the second season is found" fails_with "the damp and dry days" readme_second_season "$README_SCRATCH/readme-gw-damp.md" "$SECOND"
+check "a README that gives another number of rows for the second season is found" fails_with "the rows added" readme_second_season "$README_SCRATCH/readme-gw-rows.md" "$SECOND"
+check "a README that does not say how to go back is found" fails_with "the way back" readme_second_season "$README_SCRATCH/readme-gw-back.md" "$SECOND"
+check "a README without the second season's subsection is found" fails_with "has no '### Gingerbread Week, a second season' subsection" readme_second_season "$README_SCRATCH/readme-gw-heading.md" "$SECOND"
+check "a README whose second-season passage drops the live-weather caveat is found" fails_with "the live-weather caveat" readme_second_season "$README_SCRATCH/readme-gw-live.md" "$SECOND"
+check "a second-season scene marked literal is found" fails_with "marks an object literal" second_season_folder "$README_SCRATCH/gw-literal"
+check "a second-season scene with another art id is found" fails_with "uses the art id tinsel-bay" second_season_folder "$README_SCRATCH/gw-art"
 check "a README IPM section without the open-routes sentence is found" fails_with "without sign-in on the instance's own web port" readme_ipm_sentences "$README_SCRATCH/readme-open-routes.md"
 check "a README IPM section without the kit's internet sentence is found" fails_with "The kit load needs internet access." readme_ipm_sentences "$README_SCRATCH/readme-no-internet.md"
 check "a README IPM section without the no-uninstall sentence is found" fails_with "There is no uninstall" readme_ipm_sentences "$README_SCRATCH/readme-no-uninstall.md"
