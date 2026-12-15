@@ -1,0 +1,49 @@
+{
+  "id": "gingerbread-week",
+  "title": "Gingerbread Week",
+  "dayZero": "2026-12-11",
+  "days": [
+    {"date": "2026-12-14", "label": "Monday"},
+    {"date": "2026-12-15", "label": "Tuesday"},
+    {"date": "2026-12-16", "label": "Wednesday"},
+    {"date": "2026-12-17", "label": "Thursday"}
+  ],
+  "design": {
+    "seed": 1217,
+    "idPrefix": "GW",
+    "forecasts": [
+      {"product": "PROD004", "location": "LOC-WARE-001", "start": "2026-12-16", "days": 1, "quantity": 1200},
+      {"product": "PROD004", "location": "LOC-WARE-001", "start": "2026-12-17", "days": 1, "quantity": 1200}
+    ],
+    "trucks": [
+      {"supplier": "SUP-0003", "carrier": "CAR002", "location": "LOC-WARE-001", "eta": "2026-12-17", "part": "PART005", "quantity": 400}
+    ],
+    "lateTrucks": [
+      {"shipment": "822ba292-11dc-4e01-a12c-ea9845c23082"},
+      {"shipment": "99571a54-2447-4517-bc51-04cd31d803c3"},
+      {"shipment": "134ab82d-db77-45ec-9a0f-82aed5a5c664"},
+      {"shipment": "GW-SS-001"}
+    ],
+    "slipsPerDayMin": 0,
+    "slipsPerDayMax": 2,
+    "weather": [
+      {"date": "2026-12-14", "sample": "nws-2026-12-07"},
+      {"date": "2026-12-15", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-16", "sample": "nws-2026-12-08"},
+      {"date": "2026-12-17", "sample": "nws-2026-12-07"}
+    ]
+  },
+  "rules": {"maxScenesPerDay": 6, "slip": {"threshold": 89, "days": 2}, "humidity": {"threshold": 88, "items": ["PART005", "PART006"]}, "score": {"start": 100000}},
+  "scenes": [
+    "supplier-tuesday",
+    "supplier-wednesday-rushed-again",
+    "supplier-wednesday",
+    "supplier-thursday",
+    "expiry-monday",
+    "expiry-tuesday",
+    "expiry-wednesday",
+    "humidity-monday",
+    "humidity-thursday-dried",
+    "humidity-later"
+  ]
+}

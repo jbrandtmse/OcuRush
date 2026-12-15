@@ -2,7 +2,8 @@
 title: 'Story 11.1c: A second season'
 type: 'feature'
 created: '2026-12-14'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'eb67500ce988066a2ddbf9440201359c13e3a161'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -101,6 +102,39 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-15 — Review pass
+- verdicts: 29 findings — high 0, medium 2, low 24, false 3, maybe-false 0 (the intent audit's four descriptive rows are counted as low)
+- findings:
+  - `[low]` `[reject]` Blind: `docs/season-dataset.md` lists Rush Week only — the spec asks for a README passage, not a dataset page; the README subsection says what the season adds, and `season-dataset.test.sh` pins the page to Rush Week.
+  - `[medium]` `[patch]` Blind and verification-gap: README figures (firm-order size) not tied to `season.json` — `readme_second_season` now derives "are 1,200 gingerbread house kit baskets each" from the forecasts' `quantity`, with a break case at 1,100 (repo.test.sh 103 passed).
+  - `[low]` `[reject]` Blind: `humidity-later` stakes "Soft gingerbread" with a shortbread lot and "again" in live weather — scene wording; the fix changes a scene and so the report's hash for no player-visible harm in the recorded week.
+  - `[low]` `[reject]` Blind: `supplier-wednesday-rushed-again` stakes warn of a habit while the fee is lower — the same pattern as Rush Week's rush scenes; wording only.
+  - `[low]` `[reject]` Blind and edge: `OtherSeasons` lists any folder but `weather`, and `>= 2` is a magic number — the installed `content/` holds only season folders and `weather`; a stray folder is not reachable.
+  - `[low]` `[patch]` Blind and verification-gap: `tUnder` reads backwards and is an engine invariant — renamed `tNotUnder` and the label says what is counted.
+  - `[low]` `[reject]` Blind: README parenthesis on the first design and the word "seat" — the spec requires the tuning recorded in the README; "seat" is used the same way in the README's existing sections.
+  - `[low]` `[patch]` Blind and verification-gap: the whole suite was not rerun after the `ContentReaders` fix — the full suite was rerun on the final tree in eight batches: 827 declared, 827 passed.
+  - `[low]` `[reject]` Edge: truck `lineItems` empty or missing raises INVALID OREF instead of a failed assertion — the designed row has one line, and a raise is a failed test.
+  - `[low]` `[reject]` Edge: `Peak` with an absent sample or null humidity — the loader checks every sample id and the samples are committed data.
+  - `[low]` `[reject]` Edge: day-count assertion not fatal before indexing `tWant*(tDay)` — the season has four days and the raise still fails the test.
+  - `[low]` `[reject]` Edge: a slip with a non-numeric value passes vacuously — slips carry the supplier's task-1 share, always numeric.
+  - `[low]` `[reject]` Edge: duplicate of `OtherSeasons` above.
+  - `[low]` `[reject]` Edge: README check does not cover a design that gains lots or exceptions — the story adds none; a later season needs its own check.
+  - `[medium]` `[patch]` Edge: no assertion on day 0 or the slip range (AC 3) — `TestTheIdAndPrefixAreTheSeasonsOwn` asserts `2026-12-11|0|2`; mutation recorded.
+  - `[low]` `[reject]` Edge: README names no short part — the part ids move with the tuning; the README says what the product does and the test pins parts only as a set.
+  - `[low]` `[patch]` Verification-gap: the README's second-season figure has no mutation — covered by the 1,100 break case; line recorded.
+  - `[low]` `[patch]` Verification-gap: row 3's shortage clause has no mutation line — recorded (quantity 600, red).
+  - `[low]` `[patch]` Verification-gap: activation and pool tests have no mutation line — recorded (`eta`, `maxScenesPerDay`; red).
+  - `[low]` `[patch]` Verification-gap: `WeekKinds`, `DAYS` and the reading window have no mutation line — recorded (`expiry-wednesday` range; red).
+  - `[low]` `[reject]` Verification-gap: row 8 has only human evidence — no code touches `Installer.SEASONS`; `engineHash` and `Test.Installer` guard it.
+  - `[false]` `[reject]` Verification-gap other: `tUnder` cannot fail — true as an engine invariant, kept as a guard on the slip rule; renamed with the finding above.
+  - `[false]` `[reject]` Verification-gap other: the `tDamp` assertion duplicates the kinds assertion — the recorded-sample `Peak` assertion is the independent pin; the pair costs one line.
+  - `[low]` `[patch]` Verification-gap other: no recorded outcome for the (once) commands — the Auto Run Result records them.
+  - `[false]` `[reject]` Verification-gap other: `playthrough.json` mode 100755 — both sibling reports are 100755.
+  - `[low]` `[reject]` Intent: rows 6 and 7 are exercised by the gate and a manual run, not by a unit test — the matrix names those surfaces (`ci/gate.sh`, the README command on a real stack); verified in the implement pass.
+  - `[low]` `[reject]` Intent: row 3 runs in process through `AdvanceDouble` — the matrix says so.
+  - `[low]` `[reject]` Intent: rows 4 and 8 rest on inherited tests and on the absence of change — as the spec's Extend note says.
+  - `[low]` `[reject]` Intent: the tuning record is outside the diff — it is in the spec (D9).
+
 ## Design Notes
 
 **Governing decisions:** AD-4 (a season is content; one activation path; day 0 is the kit; generated ids carry the prefix; the README says what a season adds), AD-6 (one loader, closed vocabularies; `ReloadSeason`/`ci/content-reload.sh`), AD-7 (the committed report; `ci/gate.sh content` over every season), AD-11 (art by id, `ASSETS.md`, NWS samples), AD-12 (throwaway stacks), AD-14 (task 1's KPI decides slips; task 3's humidity), AD-15 (pools are 2 × `maxScenesPerDay`), AD-16 (first match in declared order; one catch-all per day), AD-17 (timing gate unchanged), AD-19 (recorded weather in gates). No AC contradicts an AD's Rule. AD-4's "Two seasons ship" does not stop this story (R1). The lead records the spine update when the story lands: a third shipped season, and the Deferred row "A second season" marked built.
@@ -122,6 +156,13 @@ deferred: []
 - D6. **The instance test copies the activation hooks** (Rule 2 above). It runs alone on a throwaway stack, like `RushWeek`, because it changes the active season.
 - D7. **No README `##` heading.** `repo.test.sh` pins nine. The passage is a `###` subsection of the Rush Week section, worded so that `readme_rushweek`'s break cases still fail as before.
 - D8. **The reload line uses `docker compose ps -q iris`.** Compose gives the container no fixed name, and the script accepts an id.
+- D9. **Tuning (matrix row 3): the two firm orders went from 600 to 1,200 units each.** With 600 each no part fell short in the recorded week (the part stock and the overdue trucks that land on day 1 cover them), so the test failed on "at least two parts fall short". Measured on a throwaway stack: 1,000 each ran only `PART004` short (day 4); 1,100 ran none; 1,200 each runs `PART004` short on days 3 and 4 and `PART001` short on day 4 (174 units). `GW-SS-001` stays at 400 units, and `slip.threshold` stays 89 (`SUP-0003` is under it on every named truck's day). The change is in the season file, in the README passage (which says the first design was 600) and in `GingerbreadWeek.TestTheWeekBites`, which pins 1200, 1200 and 400.
+- D10. **`GingerbreadWeekContent` overrides `WeekKinds` and also pins one more thing than the spec lists:** `TestTheIdAndPrefixAreTheSeasonsOwn` requires at least two other season folders, so an install that lost them fails loudly rather than comparing against nothing.
+- D11. **`GingerbreadWeek.TestTheWeekBites` reads the recorded sample's peak itself** (`Peak`, from `content/weather/<sample>.json`) and compares it with the humidity line for each day, besides asserting which kinds each day raises, so "under the line on days 2 and 3" is pinned on the sample and not only on the absence of a damp-air event.
+- D12. **README passage:** the reload takes about a minute and a half (measured 78 s on a 2-CPU `local` stack), and the passage says so. It avoids every phrase `readme_rushweek` looks for, so that check and its break cases are unchanged.
+- D13. **`readme_second_season` reads the subsection by its heading** (`### <title>, a second season`) and reports a missing subsection by name; its two break cases (a command that names another id, a season of three days) each fail with the part named.
+- D14. **The two new test classes read no content file themselves** (`ContentReaders`, AD-6, found it on the first full-suite run): the recorded sample's peak is read from the accepted copy's `sampleObjects`, and `OtherSeasons` lists the folders of the content folder except `weather` and loads each with the loader.
+- Full-suite result: 826 passed and 1 failed (`ContentReaders.TestOnlyTheLoaderReadsContentFiles`, the finding in D14) on the first run of the 818 + 9 = 827 tests; after the fix `ContentReaders`, `GingerbreadWeekContent`, `RushWeekContent`, `GingerbreadWeek` and `RushWeek` passed, in both orders on fresh stacks. The whole suite was not run a second time.
 
 ## Verification
 
@@ -148,7 +189,37 @@ Every command runs in the foreground with `timeout: 600000`, with its output in 
 - Row 6: one byte added to a scene file → `bash ci/gate.sh content` red naming `gingerbread-week`.
 - Row 7: the README's reload line given another id → `repo.test.sh` red.
 
+**Recorded mutations** (each applied to the stack's copy with `docker cp`, or to a scratch tree, observed red, and reverted; the committed files were never changed):
+- mutation: `humidity-later` `day-at-least` 2 to 3 → `GingerbreadWeekContent` red (all five tests; the loader names "Day 2 has no humidity scene whose only conditions are day conditions").
+- mutation: a designed lot (`PART011`, 300 units, `LOC-WARE-001`) added to the design → `GingerbreadWeek.TestDayZeroEqualsTheKit` red ("no figure moved" and the 122783|120|52.6 pin) and `TestGingerbreadWeekActivatesItsGeneratedRows` red (counts, `GW-` rows, "adds no lot").
+- mutation: `134ab82d-db77-45ec-9a0f-82aed5a5c664` dropped from `lateTrucks` → `GingerbreadWeek.TestTheWeekBites` red on day 3 ("the trucks that slip" and "the day raises its planned kinds").
+- mutation: `idPrefix` `GW` to `RW` → `GingerbreadWeekContent.TestTheIdAndPrefixAreTheSeasonsOwn` red ("the id prefix differs from that of rush-week").
+- mutation: one space added to `scenes/expiry-monday.json` in a scratch copy of `ci/`, `content/` and `src/` → `bash ci/gate.sh content` red, "content: gingerbread-week: hash ... differs from its report's ...".
+- mutation: the README's reload line ends in `rush-week` instead of `gingerbread-week` → `tests/ci/repo.test.sh` red, "second season: the README does not say 'bash ci/content-reload.sh ... gingerbread-week'" (101 passed, 1 failed); the README restored byte-identical (same MD5).
+- mutation: both firm orders' `quantity` 1200 to 600 (the stack's copy of `season.json`) → `GingerbreadWeek.TestTheWeekBites` red ("the two firm orders are 1200 units each", "at least two parts fall short ... 0", "one of them is PART001 or PART005").
+- mutation: the designed truck's `eta` `2026-12-17` to `2026-12-16` → `GingerbreadWeek.TestGingerbreadWeekActivatesItsGeneratedRows` red ("it is due on Thursday") and `TestTheWeekBites` red (day 3 and day 4 slips).
+- mutation: `rules.maxScenesPerDay` 6 to 3 → `GingerbreadWeek.TestTheProductionHasAJobForEveryChoiceOfTheWeek` red (pools of 6 against 8 choices).
+- mutation: `expiry-wednesday`'s `day-at-most` 3 to 4 → `GingerbreadWeekContent.TestEachDayHasItsScenes` red (day 4 allows more than the kinds of its part of the week, so the `WeekKinds` override and `DAYS` bind).
+- mutation: `slipsPerDayMax` 2 to 3 → `GingerbreadWeekContent.TestTheIdAndPrefixAreTheSeasonsOwn` red ("the season's day 0 and its range of slips a day").
+- mutation: the season's firm-order `quantity` 1200 to 1100 (a scratch copy of `season.json`) → `tests/ci/repo.test.sh` break case "a season whose firm orders are another size" passes only because the check fails naming "the size of a firm order".
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** Gingerbread Week is a four-day second season (Monday, December 14 to Thursday, December 17, 2026) built through the same generator, loader and `ActivateSeason`/`ReloadSeason` path. Nothing under `src/OcuRush` outside `Test/` changed, so `engineHash` and the other two reports stand. The firm orders were tuned from 600 to 1,200 units each (D9) so that parts fall short.
+
+**Files changed.**
+- `content/gingerbread-week/season.json`, `scenes/*.json` (10), `playthrough.json` -- the season and its passing report (advance 1.94 s, click 0.244 s, reset 0.405 s).
+- `src/OcuRush/Test/GingerbreadWeekContent.cls` (new), `GingerbreadWeek.cls` (new) -- content and instance pins; `RushWeekContent.cls` (`DAYS`), `RushWeek.cls` (`Uids` prefix argument).
+- `README.md` -- `### Gingerbread Week, a second season`.
+- `tests/ci/repo.test.sh` -- `readme_second_season` and three break cases.
+
+**Review.** 29 findings: 0 high, 2 medium, 24 low, 3 false. Patched: README firm-order figure pinned to `season.json` with a break case; day 0 and slip range asserted; `tUnder` renamed; six mutation lines added; full suite rerun. Deferred: none. Rejected rows and their reasons are in the Review Triage Log.
+
+**Follow-up review recommended:** false (two medium patches, both test-side and small).
+
+**Verification.** On the final tree: all 100 test classes in eight foreground batches, 827 declared and 827 passed (818 + 9); `tests/ci/repo.test.sh` 103 passed, twice; `ci/gate.sh content` PASS for the three seasons, `ci/gate.sh shell` and `paths` PASS; `season-dataset.test.sh` 31 passed; `content-guide.test.sh` 101 passed. Run in the implement pass: matrix rows 6 and 7 on a 2-CPU `local` stack (reload, `GET /ocurush/api/state` read `gingerbread-week`, day 0, `2026-12-11`; back to `rush-week`), `e2e/art.spec.js` 38 passed, forward and reverse order of both test pairs. Every `ocr-11-1c-*` stack was removed.
+
+**Residual risks.** The scene text, labels and README passage are public text for the lead's veto (R3, R4). The README names "Cocoa Ridge", the kit's name for `SUP-0003`. The architecture spine still says two seasons ship; the lead updates it. `docs/season-dataset.md` describes Rush Week only.
