@@ -553,6 +553,77 @@ AD-17's numbers did not change: a reset has a 1 s target and a 2 s limit, and th
 
 - **Reading.** Measured: every number is under the 1 s target and the 2 s limit, and so is the warm-up run left out (0.270 s). The aged log adds about 0.04 s to a new game and about 0.03 s to a handover (the difference of the three trials' means), close to the purge's own time (0.038 to 0.040 s); that the difference is the purge is an inference. The settle wait was 0 in every trial. The numbers are from an arm64 host with a 2-CPU cap; they are not a measurement of the amd64 demo host. Nothing was raised or changed, the one run left out is the warm-up named above with its time, and no defect is recorded. `Test.EngineLog` pins both reset paths over a full aged log at 2 s.
 
+## The advance's call on a slower CPU (measured, Story 11.1b)
+
+AD-17's numbers did not change: advance 2 s target and 4 s limit, click 0.5 s and 1 s, reset 1 s and 2 s. The question (DW-271): the `call` of the play-through's advance probe, the seconds of `OcuRush.Engine.Turn` `Advance`, grew from 0.579 to 0.777 s on the hosted runner and from 1.017 to 2.653 s on the demo host (Story 8.2c, M1 to M3), while the product's analysis queue stayed about 2 s. How much of the call is OcuRush's own work, and how much is the product's calls? Nothing is raised, rerun or excluded here, and nothing was run on the demo host, the hosted runner or the dev slot.
+
+- **Method.** One throwaway stack of the `local` profile, `ocr-11-1b-m1`, built from the tree of commit `4583ade`, playing Rush Week in recorded weather (`OcuRush.Engine.PlayThrough` `Run` sets the override itself). The stack was started with `OCR_STACK_CPUS=2` (it printed `cpus=2 cpu.max=200000 100000`) and then recapped with `docker update --cpus 0.5` on its `iris` container, with `cpu.max` read as `50000 100000` before the runs at that cap (the method of Story 8.2b, M1). The order of the runs: at 2 CPUs an unprobed `ci/content-gate.sh ocr-11-1b-m1 rush-week` (its report file restored with `git checkout` afterwards) and a first probed run of `OcuRush.Engine.PlayThrough` `Run` in an iris session of namespace `SC`; the tree's classes loaded back; the recap to 0.5 CPU, an unprobed gate run, a first and a second probed run; the recap back to 2 CPUs (`cpu.max` read as `200000 100000` again) and the second probed run at that cap; the tree's classes loaded back. The first probed run at each cap timed the three own cubes as one step; the second timed each cube, and is the table below. Each probed run is 25 advances (5 games of 5 days, no advance again), and each advance is one sample.
+  - **The probe** is scratch copies, loaded onto that stack only and never committed, of `OcuRush.Engine.Turn`, `OcuRush.Engine.Advance`, `OcuRush.Engine.Weather` (its `Call`) and every class method of `OcuRush.Product.Dataset`, `OcuRush.Product.Issues`, `OcuRush.Product.Analysis`, `OcuRush.Product.Cubes`, `OcuRush.Product.World`, `OcuRush.Product.Gateway` and `OcuRush.Product.DataModel`. `OcuRush.Engine.Reset` was not copied: the calls of its `SyncCubes` are timed inside the product class's methods. It adds the elapsed seconds of each step to a process-private node, only while an advance's call runs; a product method's scope is timed exclusive of the product methods it calls, so no second counts twice. The probe's `call` is the time from the start to the end of `OcuRush.Engine.Turn` `Advance`, and equals the report's `call` of the slowest advances within 0.001 s.
+  - **The side** of a step is `product` when it runs inside a class method of the OcuRush.Product package (AD-1): the REST round trips with their sign-in, `SynchProductCubes`, `StampAnalyses` and the world writes. The exceptions are `BuildOwnCubes` (OcuRush's own cubes), `LastCubeEventId` and `LockRows`, which are `OcuRush` rows of their own because OcuRush chose to run them. Everything else is `OcuRush`. A step that holds both has two rows. The `unattributed` row is the call less the timed steps, so each cap's step means add up to its mean call (the rows are rounded to 0.0001 s).
+- **The machine, as the stack's host reports it.** `architecture=arm64` (Docker's `aarch64`), `cpus=16` (Apple M4 Max), `docker_cpus=16 docker_memory_mb=64182`; the stack's `iris` container capped at 2 CPUs and then at 0.5 CPU. The host's load average was 3.6 to 5.8 from other work while the runs went. The numbers are not a measurement of the amd64 demo host.
+- **The steps of the call (measured).** Seconds, the mean and the maximum of the 25 advances of the second probed run at each cap. A row's maximum is that row's own slowest advance, so the maxima do not add up.
+
+| Step | Side | 2 CPUs mean | 2 CPUs max | 0.5 CPU mean | 0.5 CPU max |
+|---|---|---|---|---|---|
+| `Serve` before the advance (role check, turn lock, reset check, game read) | OcuRush | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| `Advance` entry (summary, run, game read) | OcuRush | 0.0000 | 0.0000 | 0.0000 | 0.0001 |
+| `Settle(1)` | OcuRush | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| `Repair` | OcuRush | 0.0001 | 0.0001 | 0.0020 | 0.0480 |
+| game read and refusal check | OcuRush | 0.0020 | 0.0023 | 0.0045 | 0.0566 |
+| `World.Plan`, OcuRush's part | OcuRush | 0.0047 | 0.0052 | 0.0123 | 0.0866 |
+| `World.Plan`, the product's REST lists | product | 0.0572 | 0.0754 | 0.1301 | 0.2011 |
+| `Season.Active.Copy` | OcuRush | 0.0019 | 0.0021 | 0.0043 | 0.0561 |
+| weather: sample lookup | OcuRush | 0.0000 | 0.0000 | 0.0018 | 0.0448 |
+| weather: arm the request | OcuRush | 0.0001 | 0.0001 | 0.0001 | 0.0002 |
+| weather: wait for the weather item's outcome | OcuRush | 0.0304 | 0.0507 | 0.0364 | 0.0810 |
+| weather: read back, OcuRush's part | OcuRush | 0.0000 | 0.0001 | 0.0000 | 0.0001 |
+| weather: read back, the product's REST read | product | 0.0054 | 0.0063 | 0.0110 | 0.0472 |
+| `Later.Work`, OcuRush's part | OcuRush | 0.0006 | 0.0037 | 0.0010 | 0.0059 |
+| `Later.Work`, the product's calls | product | 0.0073 | 0.0498 | 0.0137 | 0.1117 |
+| the three detectors | OcuRush | 0.0025 | 0.0030 | 0.0050 | 0.0276 |
+| `Decision.Chosen` | OcuRush | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| `Events` | OcuRush | 0.0005 | 0.0005 | 0.0025 | 0.0504 |
+| `Commit` (phase 1), OcuRush's part | OcuRush | 0.0026 | 0.0030 | 0.0060 | 0.0528 |
+| `Commit` (phase 1), the world writes | product | 0.0037 | 0.0096 | 0.0056 | 0.0384 |
+| summary build | OcuRush | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| `Weather.Ahead` | OcuRush | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| phase 2 entry (game read, run) | OcuRush | 0.0000 | 0.0001 | 0.0001 | 0.0001 |
+| phase 2 `SyncCubes`, OcuRush's glue | OcuRush | 0.0002 | 0.0002 | 0.0023 | 0.0530 |
+| phase 2 `SyncCubes`, the product's cube synchronization | product | 0.0253 | 0.0493 | 0.0490 | 0.1343 |
+| phase 2 `SyncCubes`: `LastCubeEventId` | OcuRush | 0.0050 | 0.0054 | 0.0082 | 0.0494 |
+| phase 2 `SyncCubes`: `BuildOwnCubes`, the event cube | OcuRush | 0.0267 | 0.0276 | 0.0593 | 0.0922 |
+| phase 2 `SyncCubes`: `BuildOwnCubes`, the humidity cube | OcuRush | 0.0279 | 0.0295 | 0.0556 | 0.1000 |
+| phase 2 `SyncCubes`: `BuildOwnCubes`, the ledger cube | OcuRush | 0.0293 | 0.0312 | 0.0799 | 0.1101 |
+| phase 2 `SyncCubes`: `LockRows` | OcuRush | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| phase 2 scene lists | OcuRush | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| phase 2 KPI definitions, OcuRush's part | OcuRush | 0.0007 | 0.0007 | 0.0051 | 0.0562 |
+| phase 2 `RaiseKpiIssues`, the product's REST calls | product | 0.0161 | 0.0216 | 0.0513 | 0.0915 |
+| phase 2 per scene, OcuRush's part | OcuRush | 0.0007 | 0.0008 | 0.0025 | 0.0448 |
+| phase 2 per scene, the product's REST reads and the analysis start | product | 0.0260 | 0.0287 | 0.0544 | 0.0983 |
+| phase 2 `MarkOpen` | OcuRush | 0.0004 | 0.0005 | 0.0005 | 0.0007 |
+| `Serve` after the advance (reply, `Log.Flush`, release) | OcuRush | 0.0002 | 0.0004 | 0.0002 | 0.0004 |
+| unattributed (the call less the timed steps) | unattributed | 0.0004 | 0.0006 | 0.0007 | 0.0007 |
+
+- **OcuRush's own share at 2 CPUs.** OcuRush's own share: 0.137 s of a 0.278 s call. The product's calls took 0.141 s and the `unattributed` row 0.0004 s.
+- **OcuRush's own share at 0.5 CPU.** OcuRush's own share: 0.290 s of a 0.606 s call. The product's calls took 0.315 s and the `unattributed` row 0.0007 s.
+- **The product's REST requests inside those rows.** 15.9 requests in an advance on average (21 at most): 0.112 s at 2 CPUs and 0.260 s at 0.5 CPU. The rest of the product's rows is `SynchProductCubes` (0.025 and 0.049 s) and the world writes of phase 1 (0.004 and 0.006 s).
+- **The probes against the unprobed gate runs.** Seconds. The report prints the `call` of its three slowest advances only, so an unprobed mean is not available; the probed means are of all 25 advances.
+
+  | Run | Result | Advance max | Click max | Reset max | `call` of the three slowest advances | Probed mean call |
+  |---|---|---|---|---|---|---|
+  | 2 CPUs, unprobed gate | pass | 2.107 | 0.289 | 0.536 | 0.355, 0.381, 0.270 | not printed |
+  | 2 CPUs, probed run 1 | pass | 2.491 | 0.249 | 0.478 | 0.333, 0.308, 0.308 | 0.2816 |
+  | 2 CPUs, probed run 2 (the table) | pass | 1.879 | 0.248 | 0.461 | 0.306, 0.256, 0.253 | 0.2784 |
+  | 0.5 CPU, unprobed gate | fail: reset | 3.157 | 0.879 | 2.89 | 0.692, 0.521, 0.590 | not printed |
+  | 0.5 CPU, probed run 1 | fail: reset | 3.224 | 0.867 | 2.964 | 0.522, 0.682, 0.597 | 0.6114 |
+  | 0.5 CPU, probed run 2 (the table) | fail: reset | 3.088 | 0.892 | 2.523 | 0.656, 0.686, 0.704 | 0.6059 |
+
+  The probe's own cost: a micro-benchmark of 50,000 timed scopes read 2.4 microseconds a scope at 2 CPUs and 4.8 at 0.5 CPU, and an advance held about 303 scopes, so the probes add about 0.7 ms and 1.4 ms to a call (computed). The two probed means at one cap differ by 0.0032 s at 2 CPUs and 0.0055 s at 0.5 CPU. The probed runs gave the same results as the gate runs: a pass at 2 CPUs and, at 0.5 CPU, the same single fault (the reset's maximum over its limit), with 5 games and 25 advances each.
+- **The time after the call.** The advance less its `call` and `queue` (the take-up to ready, which no probe field prints), from the three slowest advances of a run: at 2 CPUs 0.146, 0.148 and 0.263 s (unprobed gate) and 0.188, 0.187 and 0.177 s (probed run 2); at 0.5 CPU 0.545, 0.672 and 0.556 s (unprobed gate) and 0.533, 0.396 and 0.512 s (probed run 2). It lies outside the call and is not split here. The `queue` of those advances was 1.293 to 1.606 s at 2 CPUs and 1.895 to 1.941 s at 0.5 CPU in the unprobed gate runs, and 1.308 to 1.385 s and 1.789 to 1.951 s in probed run 2. Story 11.1's slowest Rush Week advance, 2.404 s, held a `call` of 0.273 s and a `queue` of 1.995 s; at 2 CPUs this stack's slowest advance was 2.107 s in the unprobed gate run (`call` 0.355 s, `queue` 1.606 s).
+- **Reading.** Measured: from 2 CPUs to 0.5 CPU the mean call grew 2.18 times (0.278 to 0.606 s), OcuRush's rows 2.1 times (0.137 to 0.290 s) and the product's rows 2.2 times (0.141 to 0.315 s), so both sides slow with the quota and neither explains the growth alone; OcuRush's share was 49 and 48 percent. The product's side is mostly REST: about 7 ms a request at 2 CPUs and 16 ms at 0.5 CPU, each with its sign-in. OcuRush's largest steps are the three cube builds of phase 2's `SyncCubes` (0.084 s at 2 CPUs, 0.195 s at 0.5 CPU: the event cube 0.027 and 0.059 s, the humidity cube 0.028 and 0.056 s, the ledger cube 0.029 and 0.080 s) and the wait for the weather item (0.030 and 0.036 s, 1.2 times). `LastCubeEventId` took 0.005 and 0.008 s and `LockRows` 0.0001 s: the result of phase 2's `LastCubeEventId` and `LockRows` is not where the time goes; that `OcuRush.Engine.Advance` discards it is read from the code of its `Find`, which calls `SyncCubes` with no probe, and was not measured (inference). The weather wait is `OcuRush.Engine.Weather` `Call` polling every 0.02 s for an outcome that the production item writes in another process; from its small growth, the time is the hand-off to that item and the item's own work, not CPU of the advance's process (inference). A row's maximum at 0.5 CPU holds single spikes of 0.04 to 0.06 s on rows that take 0.002 s or less at 2 CPUs (for example `Repair`: mean 0.0020 s, maximum 0.0480 s); each is a throttle period of the quota (`cpu.max` 50000 100000, 50 ms of CPU in each 100 ms) landing on one row (inference), so the means and the sums are what the table is for. The hosted runner's call (0.579 to 0.777 s) is near the 0.521 to 0.704 s that this stack made at 0.5 CPU (the `call` of the three slowest advances in each of its three runs), but the demo host's 1.017 to 2.653 s is not reproduced by a quota on this Mac's cores (inference: the demo host's cores are slower and shared, which a quota on a fast core does not make); this story did not measure either. At 0.5 CPU the reset's maximum was over its 2 s limit in all three runs (2.89, 2.964 and 2.523 s), where Story 8.2b's M1 read 1.705 s at that cap on an earlier tree; the cause was not looked into (the reset is outside this question), nothing was rerun, raised or excluded, and the three readings are recorded for the Contest Planner (DW-288).
+- **Candidates, not cut.** For the Contest Planner, with the measured seconds at 0.5 CPU (2 CPUs in brackets): phase 2's build of all three own cubes is 0.195 s (0.084 s) of the call, and the ledger cube's share of it is 0.080 s (0.029 s). The issue KPIs read `OcuRushEventCube` and `OcuRushHumidityCube` (`OcuRush.Install.KpiDefinitions`). The ledger cube is read by the day's board, which rebuilds it first (`OcuRush.Engine.Board`), and at any time by the dashboard's score (`OcuRush.BI.ScoreKpi`); phase 1 writes ledger lines when a later effect falls due (`OcuRush.Product.World`), so without the advance's build that score could lag until the day's board (inference: read from the code, not measured). Skipping it is a change of what the advance builds, which this story's boundaries rule out. The weather wait (0.036 s) is a poll and a hand-off, and no poll is changed here. The advance's own read of the active season (`Season.Active.Copy`, 0.002 s and 0.004 s) and the plan's second read, inside `World.Plan`'s OcuRush row (0.005 and 0.012 s together with the rest of that row), are each under the 0.02 s floor.
+- **Result.** No cut: the largest OcuRush step is the three cube builds of phase 2's `SyncCubes`, 0.195 s at 0.5 CPU (0.084 s at 2 CPUs), and their result is used, so they are not work the call discards; the one discarded result, phase 2's `LastCubeEventId` and `LockRows`, costs 0.008 s at 0.5 CPU (below the 0.02 s a cut needs), and no repeated in-process read reaches 0.02 s either. Nothing under `src/OcuRush` and nothing under `content/` changed, and the measurement is the deliverable. The answer to DW-271 is the table: OcuRush's own rows are 49 and 48 percent of the mean call at 2 CPUs and 0.5 CPU, and both sides slow about 2.1 to 2.2 times; a CPU quota on this host did not reproduce the demo host's growth (inference: only 0.5 CPU was tried, and the demo host was not measured here). The stack was removed with `bash ci/stack.sh down ocr-11-1b-m1`.
+
 ## Public tracker facts (Story 4.0b)
 
 Six reports from the public bug tracker, as the tracker states them (summarized in the Contest Planner's brief of December 7). "(tracker)" marks what the project takes from the tracker and has not measured on its own instance; "measured" marks what it has.

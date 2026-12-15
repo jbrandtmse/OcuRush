@@ -1,5 +1,5 @@
-/// Pins the content of Rush Week (Story 6.2, AD-4, AD-16) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each day of
-/// the five has exactly one catch-all scene for each kind it can raise (supplier, expiry and damp air on days 1 to 3, supplier and damp air on days 4 and 5), each kind that the season's
+/// Pins the content of Rush Week (Story 6.2, AD-4, AD-16; another season's subclass sets <b>SEASON</b>, <b>DAYS</b>, <b>WeekKinds</b> and the reading window <b>LEASTMINUTES</b> to <b>MOSTMINUTES</b>) through <method>OcuRush.Content.Loader.Load</method> on the installed <b>content/</b> folder, with no instance state: each of
+/// the season's days has exactly one catch-all scene for each kind it can raise (supplier, expiry and damp air on days 1 to 3, supplier and damp air on days 4 and 5), each kind that the season's
 /// rules can raise (a slip rule raises supplier, a damp-air rule raises damp air, which live weather can bring on any day) has a catch-all scene on every day, no catch-all of a kind serves
 /// two of the days that raise that kind, and every scene is allowed on some day; no text
 /// names a lot by its uid (<b>{lot}</b> or <b>{nextLot}</b>); every scene has options with different effects, and the season holds a later effect and two <b>option-chosen</b> gates; and
@@ -9,6 +9,9 @@ Class OcuRush.Test.RushWeekContent Extends %UnitTest.TestCase
 
 /// The season the tests read.
 Parameter SEASON = "rush-week";
+
+/// The number of days the season has.
+Parameter DAYS = 5;
 
 /// The words a minute of the reading speed of the estimate.
 Parameter WORDSPERMINUTE = 200;
@@ -94,7 +97,7 @@ ClassMethod SceneWords(scene As OcuRush.Content.Scene) As %Integer
     Return tWords
 }
 
-/// AC1: on each of the five days, each kind that has a scene allowed has exactly one allowed scene whose only conditions are day conditions, so a gated scene is never a catch-all;
+/// AC1: on each of the season's days, each kind that has a scene allowed has exactly one allowed scene whose only conditions are day conditions, so a gated scene is never a catch-all;
 /// the kinds allowed on a day are exactly the kinds of the day's part of the week (<method>WeekKinds</method>) and the kinds the season's rules can raise (<b>rules.slip</b>: supplier;
 /// <b>rules.humidity</b>: damp air, which live weather can bring on any day), so days 1 to 3 allow supplier, expiry and damp-air scenes, days 4 and 5 allow supplier and damp-air scenes and no
 /// expiry scene, and no day stalls in live weather on a kind the season's rules can raise (AD-16); no
@@ -103,7 +106,7 @@ Method TestEachDayHasItsScenes()
 {
     Set tSeason = ..Season()
     If tSeason = "" Return
-    Do $$$AssertEquals(tSeason.days.Count(), 5, "the week has five days")
+    Do $$$AssertEquals(tSeason.days.Count(), ..#DAYS, "the season has " _ ..#DAYS _ " days")
     Set tShared = ""
     Kill tRaisable
     If $IsObject(tSeason.rules.slip) Set tRaisable("supplier") = ""

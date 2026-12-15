@@ -498,6 +498,144 @@ test.describe('the rows of the I/O matrix', () => {
     await expect(status(page)).not.toHaveText(R1.networkAction);
   });
 
+  // An accepted action releases its control only on a good read; a refused read (the proxy's 429, a 500) keeps it busy.
+  const refusedRead = { status: 429, raw: '<html><body>429 Too Many Requests</body></html>', contentType: 'text/html' };
+  const refusedReads = [
+    { title: 'a 429 that is not JSON', entry: refusedRead, line: R1.networkRead },
+    { title: 'a 500 with an error body', entry: { status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } }, line: 'The server could not answer.' },
+  ];
+  for (const { title, entry, line } of refusedReads) {
+    test(`an accepted New game stays busy through a read refused with ${title}, until a good read`, async ({ page }) => {
+      const action = hold();
+      const second = hold();
+      const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: action.until }] });
+      await expect(enabledOptions(page)).toHaveCount(5);
+      await newGameButton(page).click();
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+      serve.set('state', [entry, { file: 'state-day0', until: second.until }]);
+      action.release();
+      await expect(status(page)).toHaveText(line);
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await newGameButton(page).dispatchEvent('click');
+      await sleep(1000);
+      expect(serve.count('game')).toBe(1);
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+      second.release();
+      await expect(page.locator('[data-key="line:day-zero"]')).toHaveText(R1.dayZero);
+      await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(status(page)).toHaveText('');
+      expect(serve.count('game')).toBe(1);
+    });
+  }
+
+  // Next day and a choice share the release rule of New game: a refused read after the accepted action releases nothing.
+  test('an accepted Next day stays busy through a read refused with a 429 that is not JSON, until a good read', async ({ page }) => {
+    const action = hold();
+    const second = hold();
+    const serve = await open(page, { state: ['state-day0'], advance: [{ status: 200, body: { run: 4, game: fixture('state-raising').game, events: [] }, until: action.until }] });
+    await expect(nextDay(page)).toBeVisible();
+    await nextDay(page).click();
+    await expect(nextDay(page)).toHaveAttribute('aria-disabled', 'true');
+    serve.set('state', [refusedRead, { file: 'state-day0', until: second.until }]);
+    action.release();
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect(nextDay(page)).toHaveAttribute('aria-disabled', 'true');
+    await nextDay(page).dispatchEvent('click');
+    await sleep(1000);
+    expect(serve.count('advance')).toBe(1);
+    await expect(nextDay(page)).toHaveAttribute('aria-disabled', 'true');
+    second.release();
+    await expect(status(page)).toHaveText('');
+    await expect(nextDay(page)).not.toHaveAttribute('aria-disabled', 'true');
+    expect(serve.count('advance')).toBe(1);
+  });
+
+  test('an accepted choice keeps its options busy through a read refused with a 429 that is not JSON, until a good read', async ({ page }) => {
+    const action = hold();
+    const second = hold();
+    const first = fixture('state-scenes').scenes[0];
+    const serve = await open(page, { state: ['state-scenes'], choice: [{ body: fixture('state-pending').scenes[0].decision, status: 202, until: action.until }] });
+    const sceneButtons = page.locator(`[data-key="scene:${first.id}"] button[data-option]`);
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await sceneButtons.first().click();
+    serve.set('state', [refusedRead, { file: 'state-scenes', until: second.until }]);
+    action.release();
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect(sceneButtons.first()).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator(`[data-key="scene:${first.id}"] button[data-option]:not([aria-disabled="true"])`)).toHaveCount(0);
+    await sceneButtons.first().dispatchEvent('click');
+    await sleep(1000);
+    expect(serve.count('choice')).toBe(1);
+    await expect(sceneButtons.first()).toHaveAttribute('aria-disabled', 'true');
+    second.release();
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('choice')).toBe(1);
+  });
+
+  test('an accepted New game still waiting when Give up is answered leaves no new-game line, and a rejoin releases it', async ({ page }) => {
+    const action = hold();
+    const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: action.until }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await newGameButton(page).click();
+    serve.set('state', [refusedRead]);
+    action.release();
+    await expect(status(page)).toHaveText(R1.networkRead);
+    await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByRole('button', { name: R1.giveUp }).click();
+    await expect(page.locator('#seat [data-key="seat:line"]')).toHaveText(R1.gaveUp);
+    await expect(status(page)).toHaveText('');
+    expect(serve.count('leave')).toBe(1);
+    serve.set('state', ['state-scenes']);
+    await page.getByRole('button', { name: R1.join }).click();
+    await expect(page.locator('#seat [data-key="seat:line"]')).toHaveText(R1.seated);
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(status(page)).toHaveText('');
+  });
+
+  test('an accepted New game is released by a read that says there is no game', async ({ page }) => {
+    const action = hold();
+    const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: action.until }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await newGameButton(page).click();
+    await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+    serve.set('state', ['error-no-game']);
+    action.release();
+    await expect(status(page)).toHaveText(fixture('error-no-game').error.message);
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    expect(serve.count('game')).toBe(1);
+  });
+
+  // On a paused clock (see the cadence cases below): reads that keep failing keep the control busy, however long they fail.
+  test('an accepted New game stays busy through reads that keep failing, with no second request, until a good read', async ({ page }) => {
+    await page.clock.install({ time: 1000000 });
+    await page.clock.pauseAt(1001000);
+    const action = hold();
+    const serve = await open(page, { state: ['state-scenes'], game: [{ status: 200, body: { run: 4, game: fixture('state-day0').game }, until: action.until }] });
+    await expect(enabledOptions(page)).toHaveCount(5);
+    await newGameButton(page).click();
+    serve.set('state', [refusedRead]);
+    action.release();
+    await sleep(300);
+    await page.clock.runFor(250);
+    await expect(status(page)).toHaveText(R1.networkRead);
+    for (const reads of [3, 4]) {
+      await page.clock.runFor(5000);
+      await expect.poll(() => serve.count('state')).toBe(reads);
+      await sleep(300);
+      await expect(newGameButton(page)).toHaveAttribute('aria-disabled', 'true');
+    }
+    await newGameButton(page).dispatchEvent('click');
+    await sleep(300);
+    expect(serve.count('game')).toBe(1);
+    serve.set('state', ['state-day0']);
+    await page.clock.runFor(5000);
+    await expect(page.locator('[data-key="line:day-zero"]')).toHaveText(R1.dayZero);
+    await expect(newGameButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    expect(serve.count('game')).toBe(1);
+  });
+
   test('an error answer shows the server message', async ({ page }) => {
     await open(page, { state: [{ status: 500, body: { error: { code: 'server-error', message: 'The server could not answer.' } } }] });
     await expect(status(page)).toHaveText('The server could not answer.');

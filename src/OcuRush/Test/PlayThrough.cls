@@ -126,6 +126,21 @@ Method TestACopyFromAnotherFolderIsRefused()
     Do $$$AssertEquals(##class(OcuRush.Season.Active).Source(), $ListBuild(tHash, tInputs), "the record holds the source of the installed folder again")
 }
 
+/// Adds to the scratch season <var>copy</var> (the accepted fixture's <b>season.json</b> as a dynamic object, in the scratch folder <var>dir</var>) a humidity scene for the days the fixture's own scene leaves out, and
+/// writes it into <var>files</var> (a dynamic object of the files to write): a designed week, one with a slip range and a damp-air rule, must have a day-only humidity scene on every day.
+/// The scene has no later effect, so that it can fall on the last day.
+Method CoverDampDays(dir As %String, copy As %DynamicObject, files As %DynamicObject)
+{
+    Set tScene = {}.%FromJSON(..Bytes(dir _ ..#SEASON _ "/scenes/humidity-damp-air.json"))
+    Set tScene.id = "humidity-damp-air-late"
+    Set tScene.on = {"kind": "humidity", "when": [{"condition": "day-at-least", "value": 3}]}
+    Set tWait = tScene.options.%Get(0), tSell = tScene.options.%Get(2)
+    Set tWait.id = "late-damp-wait", tSell.id = "late-damp-sell"
+    Set tScene.options = [(tWait), (tSell)]
+    Do files.%Set(..#SEASON _ "/scenes/humidity-damp-air-late.json", tScene)
+    Do copy.scenes.%Push("humidity-damp-air-late")
+}
+
 /// A copy whose design asks for a slip range that the fixture's trucks cannot satisfy fails the run at the first day's advance (<method>OcuRush.Engine.PlayThrough.DayFault</method>, which <b>PlayDay</b> calls right after each
 /// advance): the fixture is reloaded from a scratch copy whose design carries <b>slipsPerDayMin</b> and <b>slipsPerDayMax</b> of 9, and a run for the scratch folder, by a double that plays one game, is an error whose report
 /// says <b>fail</b> and whose first fault is the text of <method>OcuRush.Engine.PlayThrough.SlipFault</method> (the day, game and date, the slips counted, and the range 9 to 9), and which writes no report. The fixture is loaded
@@ -138,6 +153,7 @@ Method TestADayOutsideTheSlipRangeFailsTheRun()
     Do tCopy.design.%Set("slipsPerDayMin", 9)
     Do tCopy.design.%Set("slipsPerDayMax", 9)
     Set tFiles = {}
+    Do ..CoverDampDays(tDir, tCopy, tFiles)
     Do tFiles.%Set(tFile, tCopy)
     Do ..WriteFiles(tDir, tFiles)
     Set tError = ""
@@ -176,6 +192,7 @@ Method TestADayWithAllThreeKindsFailsTheRun()
     Do tCopy.design.%Set("slipsPerDayMax", 9)
     Do tCopy.design.%Set("lateTrucks", [{"shipment": "edfb787c-8f6c-40d4-b024-dbcf19349821"}, {"shipment": "460f6db3-9b81-45dd-860a-d4a97f3da18a"}, {"shipment": "83cec37e-62fb-4075-854b-37ca435dac44"}])
     Set tFiles = {}
+    Do ..CoverDampDays(tDir, tCopy, tFiles)
     Do tFiles.%Set(tFile, tCopy)
     Do ..WriteFiles(tDir, tFiles)
     Set tError = ""

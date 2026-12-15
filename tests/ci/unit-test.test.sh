@@ -53,11 +53,21 @@ exit 0
 EOF
 chmod +x "$SCRATCH/bin/docker"
 
-# declared <class...>: the Test* methods the script expects for those test files.
+# declared <class...>: the Test* methods those test files declare themselves.
 declared() {
   local c n=0
   for c in "$@"; do
     n=$((n + $(grep -c -E '^Method Test[A-Za-z0-9]*\(' "$REPO/src/OcuRush/Test/$c.cls")))
+  done
+  echo "$n"
+}
+# inherited <class...>: the Test* methods those classes inherit: for each that extends a class of src/OcuRush/Test, the
+# methods that class declares (one level, which is all the test files use; none of them declares an inherited method again).
+inherited() {
+  local c p n=0
+  for c in "$@"; do
+    p=$(sed -n -E 's/^Class OcuRush\.Test\.[A-Za-z0-9]+ Extends OcuRush\.Test\.([A-Za-z0-9]+)( .*)?$/\1/p' "$REPO/src/OcuRush/Test/$c.cls")
+    if [ -n "$p" ] && [ -f "$REPO/src/OcuRush/Test/$p.cls" ]; then n=$((n + $(declared "$p"))); fi
   done
   echo "$n"
 }
@@ -119,9 +129,29 @@ whole_suite_runs_one_run_test() {
   [ "$RC" -eq 1 ] || { echo "rc=$RC $OUT"; return 1; }
   [ "$(grep -c '^Do ##class(%UnitTest.Manager).RunTest(' "$SCRATCH/session1.in")" -eq 1 ] \
     && grep -q '^Do ##class(%UnitTest.Manager).RunTest("Test","/noload/nodelete/run")$' "$SCRATCH/session1.in" \
-    && out_has "^unit: [0-9]+ passed, 0 failed, $(declared "${all[@]}") declared$"
+    && out_has "^unit: [0-9]+ passed, 0 failed, $(( $(declared "${all[@]}") + $(inherited "${all[@]}") )) declared$"
 }
-check "without OCR_UNIT_CLASSES the whole suite runs in one RunTest and every test file counts" whole_suite_runs_one_run_test
+check "without OCR_UNIT_CLASSES the whole suite runs in one RunTest and every test file counts, with the Test* methods its class inherits" whole_suite_runs_one_run_test
+
+# GingerbreadWeekContent runs its own Test* methods and those of RushWeekContent, which it extends; GingerbreadWeek
+# cannot start (a failed class line and no method line), so the run is short by GingerbreadWeek's methods.
+inherited_methods_keep_a_class_that_cannot_start_short() {
+  local m
+  {
+    echo "MARK=7"
+    echo "    OcuRush.Test.GingerbreadWeekContent begins ..."
+    while read -r m; do echo "      $m passed"; done < <(cat "$REPO/src/OcuRush/Test/GingerbreadWeekContent.cls" "$REPO/src/OcuRush/Test/RushWeekContent.cls" | grep -E '^Method Test[A-Za-z0-9]*\(' | sed -E 's/^Method (Test[A-Za-z0-9]*)\(.*/\1/' | sort -u)
+    echo "    OcuRush.Test.GingerbreadWeekContent passed"
+    echo "    OcuRush.Test.GingerbreadWeek failed"
+  } >"$SCRATCH/run.out"
+  printf '%s\n' 'FAIL OcuRush.Test.GingerbreadWeek: the case could not start' >"$SCRATCH/fails.out"
+  unit OCR_UNIT_CLASSES='GingerbreadWeekContent GingerbreadWeek'
+  [ "$RC" -eq 1 ] || { echo "rc=$RC $OUT"; return 1; }
+  [ "$(inherited GingerbreadWeekContent)" -gt 0 ] \
+    && out_has "^unit: $(declared GingerbreadWeekContent RushWeekContent) passed, 0 failed, $(declared GingerbreadWeekContent RushWeekContent GingerbreadWeek) declared$" \
+    && out_has "unit-test: only $(declared GingerbreadWeekContent RushWeekContent) of $(declared GingerbreadWeekContent RushWeekContent GingerbreadWeek) declared Test\* methods ran"
+}
+check "a class's inherited Test* methods are declared, so a class that cannot start beside it still makes a short run" inherited_methods_keep_a_class_that_cannot_start_short
 
 # --- a red run -----------------------------------------------------------------
 red_run_prints_each_failure() {

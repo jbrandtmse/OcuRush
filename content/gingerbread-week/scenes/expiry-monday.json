@@ -1,0 +1,55 @@
+{
+  "id": "expiry-monday",
+  "on": {
+    "kind": "expiry",
+    "when": [
+      {
+        "condition": "day-at-most",
+        "value": 1
+      }
+    ]
+  },
+  "art": "short-dated-shelf",
+  "mood": "calm",
+  "situation": "A lot of {item} on the shelf is running out of time: {units} units expire on {expiresOn}, with {daysLeft} days left, too few to ship to customers. Packing now takes the next good lot instead: {nextUnits} units that expire on {nextExpiresOn}.",
+  "stakes": "That is {value} at cost sitting on the shelf, and it ages out if nobody moves it.",
+  "recommendation": "Clear the lot before the holiday rush buries it.",
+  "options": [
+    {
+      "id": "monday-lot-markdown",
+      "label": "Mark the whole lot down",
+      "outcome": "The whole lot is sold at a holiday markdown, for less than it cost, and leaves stock.",
+      "effects": [
+        {
+          "verb": "sell-lot",
+          "share": 100,
+          "price": 65
+        }
+      ]
+    },
+    {
+      "id": "monday-lot-donate",
+      "label": "Give some to a holiday food drive",
+      "outcome": "A share of the lot goes to a holiday food drive and leaves stock at its cost. The rest stays on the shelf.",
+      "effects": [
+        {
+          "verb": "donate-lot",
+          "share": 40
+        }
+      ]
+    },
+    {
+      "id": "monday-lot-keep",
+      "label": "Keep it on the shelf",
+      "outcome": "The lot stays in stock for now. Packing still takes the next good lot first.",
+      "effects": [
+        {
+          "verb": "write-off-lot",
+          "share": 50,
+          "after": 1,
+          "overnight": "On {date}, {units} units of {item} that stayed on the shelf were pulled for being too close to their expiry date and written off, worth {amount} at cost."
+        }
+      ]
+    }
+  ]
+}

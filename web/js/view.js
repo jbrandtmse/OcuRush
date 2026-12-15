@@ -305,8 +305,9 @@ function sceneNode(scene, busy, open) {
   return parent('section', `scene:${id}`, kids);
 }
 
-// The nodes of the page for a state. ui.busy is the set of action keys sent and not yet answered
-// ("new-game", "next-day", "scene:<id>"); ui.open is the set of the ids of the scenes whose "What is real here" panel is open.
+// The nodes of the page for a state. ui.busy is the set of action keys whose control is busy: sent and not yet answered, or
+// accepted and waiting for a good read ("new-game", "next-day", "scene:<id>"); ui.open is the set of the ids of the scenes whose
+// "What is real here" panel is open.
 export function build(state, ui = {}) {
   const busy = ui.busy ?? new Set();
   const open = ui.open ?? new Set();

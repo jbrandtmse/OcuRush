@@ -319,6 +319,105 @@ XData Windows [ MimeType = application/json ]
             {"id": "exp-late", "kind": "expiry", "when": [{"condition": "day-at-least", "value": 3}, {"condition": "units-at-least", "value": 5}]}
           ],
           "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "On day 3 "}]
+        },
+        {
+          "name": "a designed week with a gap in its humidity scenes is refused",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-early", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 2}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 3 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
+          "name": "a designed week with a gap of two days names the first of them, once",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-first", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 1}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 2 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
+          "name": "a designed week with a gap between two scenes names the day in the middle",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-first", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 1}]},
+            {"id": "hum-last", "kind": "humidity", "when": [{"condition": "day-at-least", "value": 3}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 2 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
+          "name": "a designed week whose humidity scenes start late names the first day",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-late", "kind": "humidity", "when": [{"condition": "day-at-least", "value": 2}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "Day 1 has no humidity scene whose only conditions are day conditions.", "says": "live weather can bring damp air on any day"}]
+        },
+        {
+          "name": "a season with no slip range is not held to the damp-air coverage",
+          "max": 1,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-early", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 2}]}
+          ],
+          "faults": []
+        },
+        {
+          "name": "a designed week covered on every day is accepted",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-all", "kind": "humidity"}
+          ],
+          "faults": []
+        },
+        {
+          "name": "a designed week whose day has only a gated humidity scene keeps the catch-all fault alone",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "hum-early", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 2}]},
+            {"id": "hum-late", "kind": "humidity", "when": [{"condition": "day-at-least", "value": 3}, {"condition": "option-chosen", "option": "hum-early-a"}]}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.scenes", "text": "On day 3 "}]
+        },
+        {
+          "name": "a designed week with a damp-air rule and no humidity scene keeps the damp-air fault alone",
+          "max": 1,
+          "range": true,
+          "damp": true,
+          "scenes": [
+            {"id": "sup-all", "kind": "supplier"}
+          ],
+          "faults": [{"file": "win/season.json", "path": "$.rules.humidity", "text": "A damp-air rule "}]
+        },
+        {
+          "name": "a designed week with no damp-air rule needs no humidity scene",
+          "max": 1,
+          "range": true,
+          "scenes": [
+            {"id": "sup-all", "kind": "supplier"}
+          ],
+          "faults": []
+        },
+        {
+          "name": "a designed week with a humidity scene and no damp-air rule keeps the scene's fault alone",
+          "max": 1,
+          "range": true,
+          "scenes": [
+            {"id": "hum-early", "kind": "humidity", "when": [{"condition": "day-at-most", "value": 2}]}
+          ],
+          "faults": [{"file": "win/scenes/hum-early.json", "path": "$.on.kind", "text": "Humidity scenes need a damp-air rule"}]
         }
       ]
     }
@@ -388,7 +487,8 @@ ClassMethod Faulty() As %DynamicObject
 }
 
 /// The files of a season <b>win</b> from a case of the XData block <b>Windows</b>: its scenes, each with two
-/// options and a valid text, and a season of three days with the limit <b>max</b>.
+/// options and a valid text, and a season of three days with the limit <b>max</b>. A case with <b>range</b> true gives the design a slip range (0 to 4 slips a day)
+/// and one with <b>damp</b> true gives the rules a damp-air rule.
 ClassMethod WindowFiles(case As %DynamicObject) As %DynamicObject
 {
     Set tFiles = {}, tIds = []
@@ -398,7 +498,11 @@ ClassMethod WindowFiles(case As %DynamicObject) As %DynamicObject
         Do tIds.%Push(tScene.id)
         Do tFiles.%Set("win/scenes/" _ tScene.id _ ".json", {"id": (tScene.id), "on": {"kind": (tScene.kind), "when": (tWhen)}, "art": "late-truck-bay", "mood": "calm", "situation": "Something happened on {date}.", "stakes": "It matters.", "recommendation": "Decide.", "options": [{"id": (tScene.id _ "-a"), "label": "Act", "outcome": "It is done."}, {"id": (tScene.id _ "-b"), "label": "Wait", "outcome": "It is not."}]})
     }
-    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": {"seed": 1, "idPrefix": "WN"}, "rules": {"maxScenesPerDay": (case.max), "score": {"start": 0}}, "scenes": (tIds)})
+    Set tDesign = {"seed": 1, "idPrefix": "WN"}
+    If case.range { Do tDesign.%Set("slipsPerDayMin", 0, "number"), tDesign.%Set("slipsPerDayMax", 4, "number") }
+    Set tRules = {"maxScenesPerDay": (case.max), "score": {"start": 0}}
+    If case.damp Do tRules.%Set("humidity", {"threshold": 88, "items": ["PART001"]})
+    Do tFiles.%Set("win/season.json", {"id": "win", "title": "A window season", "dayZero": "2026-12-11", "days": [{"date": "2026-12-14", "label": "Monday"}, {"date": "2026-12-15", "label": "Tuesday"}, {"date": "2026-12-16", "label": "Wednesday"}], "design": (tDesign), "rules": (tRules), "scenes": (tIds)})
     Return tFiles
 }
 
@@ -529,7 +633,9 @@ Method TestShapeIdAndVocabularyFaultsAreReported()
 
 /// The day conditions of the scenes decide the limit and the catch-all check, one day at a time: a season whose
 /// kinds exceed the limit only if the windows are ignored is accepted, and a limit exceeded, or a kind with no
-/// catch-all, on one day only is refused with the file, the path and the day number.
+/// catch-all, on one day only is refused with the file, the path and the day number. A designed week (a slip range) with a
+/// damp-air rule is refused, once, for the first day that no humidity scene allows, with the reason; a season with no range or
+/// no rule, a day with only a gated humidity scene and a rule with no humidity scene get no such fault.
 Method TestDayWindowsDecideTheLimits()
 {
     Set tIter = ..Block("Windows").cases.%GetIterator()
@@ -544,6 +650,7 @@ Method TestDayWindowsDecideTheLimits()
         Do ..AssertFaults(tFaults, tCase.faults, tCase.name _ ": ")
         Set tWant = tCase.faults.%Get(0)
         Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ tWant.text), tCase.name _ ": the message names the day: " _ tFaults.%ToJSON())
+        If tWant.%IsDefined("says") Do $$$AssertTrue(tFaults.%Size() && (tFaults.%Get(0).message [ tWant.says), tCase.name _ ": the message says why: " _ tFaults.%ToJSON())
     }
 }
 

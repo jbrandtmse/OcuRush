@@ -92,6 +92,22 @@ The season sets which trucks may slip, which lots cross the 21-day line on which
 
 [docs/season-dataset.md](docs/season-dataset.md) lists every row and every figure that moves.
 
+### Gingerbread Week, a second season
+
+Gingerbread Week has four game days, Monday, December 14 to Thursday, December 17, 2026, from the same supplied data as of Friday, December 11. It is a second season in the same game, built with the same generator and loaded the same way.
+
+The generator adds six rows to five of the supplied files, with the prefix `GW`: one truck with its line and purchase order, and two firm orders for the gingerbread house kit basket. It adds no lot, so every figure at day 0 is the supplied data's, with no exception.
+
+Its trouble differs from Rush Week's. Only Cocoa Ridge's trucks run late: two due on Tuesday, one on Wednesday and the designed one on Thursday. The two firm orders, for Wednesday and Thursday, are 1,200 gingerbread house kit baskets each, and they can run two of the basket's parts short by Thursday. The recorded weather is damp on Monday and Thursday and dry on Tuesday and Wednesday. In that weather each day raises two of the three kinds of scene. In live weather a damp forecast can bring damp air on any day.
+
+The install plays Rush Week. To play Gingerbread Week instead, run this from the repository root with the container running and no player holding the seat (it needs bash, docker, tar and jq), and it takes about a minute and a half:
+
+```
+bash ci/content-reload.sh "$(docker compose ps -q iris)" gingerbread-week
+```
+
+The script loads the season, starts a new game and plays the season through, and it ends with `content-reload: PASS gingerbread-week`. Run it with `rush-week` in place of `gingerbread-week` to go back.
+
 ## Install with IPM
 
 On your own Supply Chain Orchestrator instance, OcuRush also installs as an IPM package. It does not install on plain InterSystems IRIS. It needs IPM 0.10.11 (the InterSystems Package Manager), loaded in the namespace %SYS and mapped to every namespace with `zpm "enable -map -globally"`. In an IRIS terminal, in the namespace SC, run:
